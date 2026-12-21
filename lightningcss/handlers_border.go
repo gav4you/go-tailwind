@@ -154,6 +154,7 @@ var borderLogical = [4]string{"block-start", "block-end", "inline-start", "inlin
 type borderHandler struct {
 	sides  map[string]*borderShort
 	cat    category
+	image  borderImageHandler
 	radius borderRadiusHandler
 	hasAny bool
 }
@@ -178,7 +179,10 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 	name := pr.propName()
 	if !strings.HasPrefix(name, "border") || strings.HasSuffix(name, "radius") || strings.HasPrefix(name, "border-image") ||
 		name == "border-collapse" || name == "border-spacing" {
-		return h.radius.handle(pr, dest, ctx)
+		if h.image.willFlush(pr) {
+			h.flush(dest, ctx)
+		}
+		return h.image.handle(pr, dest, ctx) || h.radius.handle(pr, dest, ctx)
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
@@ -227,6 +231,8 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 		for _, s := range borderLogical {
 			h.side(s).reset()
 		}
+		// Setting the border property resets border-image.
+		h.image.reset()
 		h.hasAny = true
 		return true
 	}
@@ -274,6 +280,7 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 
 func (h *borderHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	h.flush(dest, ctx)
+	h.image.finalize(dest, ctx)
 	h.radius.finalize(dest, ctx)
 }
 
