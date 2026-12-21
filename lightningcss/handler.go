@@ -60,8 +60,8 @@ func newHandlers() []propertyHandler {
 
 var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return &backgroundHandler{} },
-	nil, // border
-	nil, // outline
+	func() propertyHandler { return &borderHandler{} },
+	func() propertyHandler { return &outlineHandler{} },
 	func() propertyHandler { return &flexHandler{} },
 	nil, // grid
 	func() propertyHandler { return &alignHandler{} },

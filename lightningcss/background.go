@@ -232,12 +232,12 @@ type gradItem struct {
 }
 
 type gradientV struct {
-	Kind      string // linear, repeating-linear, radial, repeating-radial
-	VP        VendorPrefix
-	Dir       lineDir
-	Shape     string // radial: printed EndingShape ("" = default ellipse farthest-corner)
-	Position  positionV
-	Items     []gradItem
+	Kind     string // linear, repeating-linear, radial, repeating-radial
+	VP       VendorPrefix
+	Dir      lineDir
+	Shape    string // radial: printed EndingShape ("" = default ellipse farthest-corner)
+	Position positionV
+	Items    []gradItem
 }
 
 type lineDir struct {
@@ -924,20 +924,20 @@ func parseList[T Value](p *Parser, f func(*Parser) (T, error)) (listVal, error) 
 // ---- handler ----
 
 type backgroundHandler struct {
-	color                                               *CssColor
-	images                                              []imageV
-	hasPrefix                                           bool
-	xPos, yPos                                          []posComp
-	repeats                                             []bgRepeat
-	sizes                                               []bgSize
-	attachments, origins                                []string
-	clips                                               []string
-	clipsVP                                             VendorPrefix
-	hasImages, hasX, hasY, hasRepeats, hasSizes         bool
-	hasAttachments, hasOrigins, hasClips                bool
-	decls                                               []Property
-	flushed                                             map[string]bool
-	hasAny                                              bool
+	color                                       *CssColor
+	images                                      []imageV
+	hasPrefix                                   bool
+	xPos, yPos                                  []posComp
+	repeats                                     []bgRepeat
+	sizes                                       []bgSize
+	attachments, origins                        []string
+	clips                                       []string
+	clipsVP                                     VendorPrefix
+	hasImages, hasX, hasY, hasRepeats, hasSizes bool
+	hasAttachments, hasOrigins, hasClips        bool
+	decls                                       []Property
+	flushed                                     map[string]bool
+	hasAny                                      bool
 }
 
 var backgroundProps = map[string]bool{
