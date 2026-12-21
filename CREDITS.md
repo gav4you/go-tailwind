@@ -25,7 +25,7 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 | Crate | Version | Copyright | Ported into |
 |---|---|---|---|
-| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier and printer; `data/compat.json`, `data/prefixes.json` (exported by `reference/export-lightningcss-tables.cjs`) |
+| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
 | [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
 | [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
