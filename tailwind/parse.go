@@ -8,8 +8,16 @@ import (
 // into a root node, keeping the raws Tailwind's output depends on.
 func ParseCSS(src string) *Node {
 	src = strings.ReplaceAll(src, "\r\n", "\n")
-	p := &cssParser{s: src}
 	root := &Node{Type: RootNode}
+	// postcss Input: a leading U+FEFF/U+FFFE is dropped and remembered;
+	// postcss 8.5.26's Stringifier#root prints U+FEFF again.
+	for _, bom := range []string{"\ufeff", "\ufffe"} {
+		if strings.HasPrefix(src, bom) {
+			src, root.HasBOM = src[len(bom):], true
+			break
+		}
+	}
+	p := &cssParser{s: src}
 	p.parseInto(root, false)
 	return root
 }

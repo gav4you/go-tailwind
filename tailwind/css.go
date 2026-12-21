@@ -55,6 +55,8 @@ type Node struct {
 	// ImportantRaw is raws.important (set when it is not " !important").
 	ImportantRaw    string
 	ImportantRawSet bool
+	// HasBOM is a parsed root's source.input.hasBOM.
+	HasBOM bool
 	// OwnSemicolon is a rule's raws.ownSemicolon (a free ";" after it).
 	OwnSemicolon string
 
@@ -124,7 +126,7 @@ func (n *Node) last() *Node {
 	return n.Nodes[len(n.Nodes)-1]
 }
 
-// normalize is postcss 8.5.23 Container#normalize (and Root#normalize for
+// normalize is postcss 8.5.26 Container#normalize (and Root#normalize for
 // a root): detach the nodes, give a node without a before raw the sample's
 // (non-space characters removed), and at the root apply Root's rules.
 func (n *Node) normalize(nodes []*Node, sample *Node, prepend bool) []*Node {

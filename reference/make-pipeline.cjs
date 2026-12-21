@@ -5,7 +5,7 @@
 // postcss.config.mjs (plugins: { tailwindcss: {} }; a custom config replaces
 // all of Next's default plugins, so no autoprefixer/preset-env), then
 // Turbopack's lightningcss. This script reproduces the PostCSS stage with the
-// versions Postiz's pnpm-lock pins (tailwindcss 3.4.17, postcss 8.5.23,
+// versions Postiz's pnpm-lock pins (tailwindcss 3.4.17, postcss 8.5.26,
 // tailwind-scrollbar 3.1.0, tailwindcss-rtl 0.9.0): no CLI postcss-import, no
 // CLI formatNodes, no autoprefixer.
 //   input:  out/global.css (compile-global.cjs; = testdata/ref/global.css)
@@ -15,7 +15,7 @@ const { pathToFileURL } = require('url');
 const postcss = require('postcss');
 const fe = path.join(__dirname, 'postiz-src', 'apps', 'frontend');
 (async () => {
-  if (require('postcss/package.json').version !== '8.5.23') throw new Error('postcss must be 8.5.23 (Postiz lockfile)');
+  if (require('postcss/package.json').version !== '8.5.26') throw new Error('postcss must be 8.5.26 (Postiz lockfile: tailwindcss 3.4.17 and the root project)');
   const cfg = (await import(pathToFileURL(path.join(fe, 'postcss.config.mjs')).href)).default;
   // Like Next's getPostCssPlugins/loadPlugin: object form, plugins by name;
   // an empty options object means require(plugin) as is.

@@ -14,7 +14,7 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
-| [postcss](https://github.com/postcss/postcss) | 8.5.23 (Stringifier, parser raws, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`apListComma`, `apListSpace`) |
+| [postcss](https://github.com/postcss/postcss) | 8.5.26 (Stringifier, parser raws, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`apListComma`, `apListSpace`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 (bundled) | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `postcssImport` in `build.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
