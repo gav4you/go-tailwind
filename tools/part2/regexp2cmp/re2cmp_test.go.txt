@@ -1,0 +1,90 @@
+package tailwind
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unicode/utf16"
+	"time"
+
+	"github.com/dlclark/regexp2"
+)
+
+func TestRegexp2VsJSRegex(t *testing.T) {
+	srcs := buildExtractorRegexps(":", "")
+	var files []string
+	root := os.Getenv("POSTIZ_FE")
+	for _, g := range []string{"src", "../../libraries"} {
+		filepath.Walk(filepath.Join(root, g), func(p string, info os.FileInfo, err error) error {
+			if err == nil && !info.IsDir() && (strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".tsx") || strings.HasSuffix(p, ".html")) && !strings.Contains(p, "node_modules") {
+				files = append(files, p)
+			}
+			return nil
+		})
+	}
+	var texts []string
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		texts = append(texts, string(b))
+	}
+	t.Logf("%d files", len(files))
+	var tOwn, tR2 time.Duration
+	mism, compileFail, total := 0, 0, 0
+	for i, r := range srcs {
+		r2, err := regexp2.Compile(r.src, regexp2.ECMAScript)
+		if err != nil {
+			compileFail++
+			t.Logf("pattern %d: regexp2 compile error: %v", i, err)
+			continue
+		}
+		for _, txt := range texts {
+			s := time.Now()
+			own := r.MatchAll(txt)
+			tOwn += time.Since(s)
+			s = time.Now()
+			var got []string
+			u := utf16.Encode([]rune(txt))
+			rs := make([]rune, len(u))
+			for k, c := range u {
+				rs[k] = rune(c)
+			}
+			m, _ := r2.FindRunesMatch(rs)
+			for m != nil {
+				g := m.Runes()
+				w := make([]uint16, len(g))
+				for k, c := range g {
+					w[k] = uint16(c)
+				}
+				got = append(got, string(utf16.Decode(w)))
+				m, _ = r2.FindNextMatch(m)
+			}
+			tR2 += time.Since(s)
+			total += len(own)
+			if strings.Join(own, "\x00") != strings.Join(got, "\x00") {
+				mism++
+				if mism <= 2 {
+					k := 0
+					for k < len(own) && k < len(got) && own[k] == got[k] {
+						k++
+					}
+					a, b := "", ""
+					if k < len(own) {
+						a = own[k]
+					}
+					if k < len(got) {
+						b = got[k]
+					}
+					idx := strings.Index(txt, a)
+					ctx := ""
+					if idx >= 0 {
+						lo, hi := max(0, idx-60), min(len(txt), idx+len(a)+20)
+						ctx = txt[lo:hi]
+					}
+					t.Logf("pattern %d first diff at #%d: own %q regexp2 %q\ncontext %q", i, k, a, b, ctx)
+				}
+			}
+		}
+	}
+	t.Logf("patterns=%d compileFail=%d fileMismatches=%d matches=%d own=%v regexp2=%v", len(srcs), compileFail, mism, total, tOwn, tR2)
+}

@@ -1,7 +1,7 @@
 # Notes
 
 ## State: **autoprefixer done: 0 differences against the official reference** (CLI defaults, autoprefixer on: 1766 blocks / 121,322 bytes, byte-identical) and against the full prefixed sheet (Tailwind 3.4.17 + global.scss: 5956 blocks / 618,309 bytes, byte-identical). The `--no-autoprefixer` sheets stay at 0 too (`-no-autoprefixer` flag): 1763 / 120,117 and 5962 / 617,832. `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's), expands the 35 live `@apply` rules, prefixes and writes the full sheet in ~2.7 s.
-Next (PM-DECISIONS.md order): Part 2 write-up, then extractor tests from Tailwind's own cases. SCSS option 1 done (`testdata/ref/global.css`, `THIRD-PARTY.md`).
+Next (PM-DECISIONS.md order): extractor tests from Tailwind's own cases. Part 2 write-up done (below). SCSS option 1 done (`testdata/ref/global.css`, `THIRD-PARTY.md`).
 Run: `go run ./cmd/gotw -c testdata/postiz-resolved-config.json -cwd reference/postiz-src/apps/frontend -plugins tailwind-scrollbar,tailwindcss-rtl,postiz-child -o out.css`
 
 ## Diff metric (fixed)
@@ -69,5 +69,23 @@ Port of tailwindcss 3.4.17 `src/` (MIT), file by file:
 ## Decision
 No existing repo reimplements Tailwind 3's config-to-CSS engine in pure Go (measured above: the one pure-Go project emits no utilities; the other config-capable ones embed JS). **Build fresh**, porting from tailwindcss 3.4.17 `src/` (MIT, shipped in node_modules). Reused: `tailwind/preflight.css` (verbatim copy of tailwindcss 3.4.17 src/css/preflight.css, MIT; license in `tailwind/LICENSE.tailwindcss`), `tailwind/static_plugins.json` (data exported from tailwindcss 3.4.17 corePlugins, MIT), `tailwind/colornames.go` (from tailwindcss colorNames.js, MIT). All Go code is a port of MIT sources (tailwindcss, postcss-selector-parser/cssesc, postcss-js, postcss-nested, tailwind-scrollbar, tailwindcss-rtl); see CREDITS.md.
 
-## Part 2 tool candidates (metadata only so far)
-tdewolff/parse + minify (MIT, active Dec 2026): good CSS parser/printer for the diff tool. esbuild (MIT): its CSS printer is internal. goja (MIT, active): can run Tailwind JS only in test tooling, never in the library. typescript-go is archived/staging (Apache-2.0). Not yet tried. Note: the diff tool ended up stdlib-only (own flattening scanner), so tdewolff is not needed there.
+## Part 2: Go tools for porting Tailwind's JS (tried 2026-12-21)
+Experiments live in `tools/part2/` (a separate module; the library has no dependencies). Measured on this machine (go1.27.4, Windows).
+
+| Tool | Tried how | Result | Verdict |
+|---|---|---|---|
+| **goja** (MIT, pure-Go JS engine) + **esbuild Go API** (MIT) | `tools/part2/gojatw`: esbuild bundles tailwindcss 3.4.17 + postcss (+ the Postiz config and its plugins) into one 1.2 MB script in ~60 ms; goja runs it with ~15 lines of Node shims (`process`, `path`, `fs` serving preflight.css, `os.cpus`, `crypto.createHash`, `util.deprecate`, `global`). | Real Tailwind runs inside a Go process with no Node: Postiz config + plugins + the hit candidates give **the same 1763 blocks as the reference** (twdiff total 1 = whitespace only, because the Tailwind API path skips the CLI's formatNodes). Load 85 ms, run 1.26 s (Go engine: ~0.1 s). | Best oracle tool: an in-Go reference for differential tests without Node at test time (it still needs the JS sources: one `npm install`, or a committed bundle). Not for the library (a JS engine is out of scope by the rules). |
+| **dlclark/regexp2** (MIT, pure Go, ECMAScript mode) | Compiled the 3 extractor regexes from `buildExtractorRegexps` verbatim; ran them over the 741 Postiz files against `jsregex.go`. | All 3 compile. On Go strings it differs in 5 files: it matches runes, JS (non-unicode) matches UTF-16 units, so characters like `𝗮` split differently. Fed UTF-16 units as runes (`FindRunesMatch`): **0 mismatches over 1,119,341 matches**, 2.9 s vs 4.7 s for `jsregex.go`. | Verified drop-in for the hand-written engine if a dependency is acceptable (1.6x faster). Kept `jsregex.go` for now (stdlib-only, verified against Tailwind). PM's call. |
+| **tdewolff/parse** v2.25.0 (MIT) | `tools/part2/csstools` on the full prefixed sheet (618,309 bytes). | Lexer: 170,456 tokens in 2.6 ms, exact byte round-trip. Grammar parser: 5.8 ms but drops whitespace/comments/raws (naive re-print: 537,434 bytes, 7376 block differences). | Good tokenizer; cannot reproduce postcss raws, which byte-identity needs. Not used. |
+| **esbuild** CSS printer (MIT) | Public `api.Transform`, CSS loader (its parser/printer packages are `internal/`). | 17 ms, but rewrites CSS: unquotes attribute values (`[type='search']` -> `[type=search]`), re-escapes selectors (`\2c ` -> `\,`), normalises values: 239 block differences against its own input. | Not usable for byte-identical output; useful as a bundler (goja row). |
+| **typescript-go** (Apache-2.0) | Metadata only. | Repository archived/staging; Tailwind 3 is plain JS. | Not relevant for v3. |
+| **tree-sitter** (Go bindings) | Not tried. | The Go bindings need cgo; the rules exclude cgo, and no cgo toolchain was set up for tooling. | Skipped. |
+| **ast-grep** | Not tried (not installed). | Would help search Tailwind's JS; `grep` on the bundle covered what was needed. | Optional. |
+| JS-to-Go transpilers | Not tried. | None found that is maintained and handles Tailwind's dynamic objects and closures. | Not worth it. |
+
+**What made the port work (LLM-assisted translation checked by oracles).** The engine (13.1k lines of Go, 3k of them autoprefixer) was translated function by function, keeping JS control flow, iteration order and quirks (V8 sort, non-global `String#replace`, `valueOf` coercion, postcss walk indexes, raws inference). Each step was checked against data from the real JS, not by reading code:
+- *Exported data instead of JS:* resolved config (`export-config.cjs`), static core plugins (`static_plugins.json`), autoprefixer's browser/prefix tables (`export-autoprefixer.cjs`).
+- *Fixture oracles:* self-written inputs run through the real CLI (`make-apply-fixtures.cjs`: 22 @apply + 21 autoprefixer cases), extractor lines (`dump-extractor.cjs`).
+- *Whole-sheet oracles:* twdiff against the official sheets; 2565 -> 0 for the generator, 37 -> 0 for @apply, 70 -> 0 for autoprefixer.
+- Bugs only the oracles caught: the CLI's bundled postcss-import rewriting `@media a,b` to `a, b`; postcss `Root#normalize` raws on prepend; JS `"str" + Fraction` calling `valueOf`; `\s` inside a JS character class; an at-rule with no params keeping its space before `{`.
+- Recommendation for the next feature or Tailwind version: keep this method and add the goja runner as a differential oracle (random candidate lists through both engines), with no Node at test time.
