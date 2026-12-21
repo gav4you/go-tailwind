@@ -197,8 +197,13 @@ func nestRule(rule *Node) {
 	if len(decls) > 0 {
 		pickDeclarations(rule.Selector, decls, after)
 	}
-	if unwrapped && len(rule.Nodes) == 0 && parent != nil {
-		rule.Remove()
+	if unwrapped {
+		// postcss-nested: rule.raws.semicolon = true (visible when the
+		// stylesheet's own raws infer no semicolon, e.g. compressed input).
+		rule.Semi, rule.SemiSet = true, true
+		if len(rule.Nodes) == 0 && parent != nil {
+			rule.Remove()
+		}
 	}
 }
 

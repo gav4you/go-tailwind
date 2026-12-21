@@ -52,3 +52,24 @@ Optional, later: for a rule-by-rule check against the CSS Postiz really ships, t
    - **The sheet to compare is `0hyfa9l_9i0cn.css`** (471,559 bytes). It's the only file with Tailwind's `--tw-` variables (796), and all 29 app pages load it. The other five are bundled third-party CSS, or loaded on demand.
    - **Check:** that sheet holds 79 `-webkit-` strings although Postiz runs no autoprefixer. Find out whether they come from the sources (preflight, global.scss, the bundled CSS) or from Next 16's minifier, and record it.
    - Merge it yourself, normalize the minified sheet, compare rule by rule against `-pipeline postcss`, and report the difference count with causes.
+
+## Added after the shipped-CSS milestone (01c4b46)
+
+9. **The PM's default; Andy can redirect.**
+
+   **9a, now: reproduce the shipped sheet byte for byte in standard Go.** That means porting the part of lightningcss Postiz's sheet needs. Target: `gotw`'s output for Postiz equals `testdata/ref/shipped/0hyfa9l_9i0cn.css`, with 0 of 5187 rules different.
+   - Match the crate Turbopack really runs (`1.0.0-alpha.72` inside `@next/swc` for Next 16.4.6), including:
+     - its effective targets: the 22 `@media` range-syntax rules;
+     - its printing: `,0`, and `white` → `#fff`.
+   - Make it data-driven where you can: export the browser and prefix tables from the crate's sources once into committed JSON, as you did for autoprefixer, and port the minifier and printer.
+   - Add the mode as `gotw -pipeline next` (or a `-minify` flag). Keep all five current references at 0.
+   - Write down how every new reference is made.
+   - **Ask before installing a toolchain.** If a reference truly needs the crate built natively (Rust) rather than npm's lightningcss 1.33.0, stop and ask through the MSI manager; don't install it yourself.
+   - Push at each milestone. If you're blocked for more than an hour, write BLOCKED in NOTES with the reason and stop.
+
+   **9b, next:** make `gotw` usable from the port, for V5 and later:
+   - a small Go package API (config path, content globs, write the sheet) that the port can call from `go:generate`;
+   - content globs that cover `.templ` and `.go` files;
+   - a test showing the default extractor finds classes in templ syntax the way Tailwind's CLI does over the same files.
+
+   **Option 2** (the Go SCSS compiler) stays parked; the PM will ask Andy. No pull requests, and no repos beyond go-tailwind.

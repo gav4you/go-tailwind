@@ -89,25 +89,35 @@ func runCLIFixtures(t *testing.T, dir string, postcss bool) {
 // plugin from apps/frontend/postcss.config.mjs (reference/make-pipeline.cjs),
 // and expects testdata/ref/postiz-pipeline.css byte for byte.
 func TestPostizPipeline(t *testing.T) {
-	in, err := os.ReadFile("../testdata/ref/global.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.ReadFile("../testdata/ref/postiz-pipeline.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cands []string
-	for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
-		cands = append(cands, readLines(t, f)...)
-	}
-	got, err := BuildWith(postizConfig(t), strings.ReplaceAll(string(in), "\r\n", "\n"), cands, Options{PostCSS: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w := strings.ReplaceAll(string(want), "\r\n", "\n"); got != w {
-		r := cssdiff.Compare(w, got)
-		t.Fatalf("differs from Postiz's PostCSS pipeline: %s\n%s", r.Summary(), r.Report(10))
+	// global.css: sass "expanded" (reference/make-pipeline.cjs);
+	// global.min.css: sass "compressed", what Postiz's Turbopack build feeds
+	// Tailwind (reference/make-shipped.cjs).
+	for in, want := range map[string]string{
+		"global.css":     "postiz-pipeline.css",
+		"global.min.css": "postiz-pipeline.min.css",
+	} {
+		t.Run(in, func(t *testing.T) {
+			src, err := os.ReadFile("../testdata/ref/" + in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			exp, err := os.ReadFile("../testdata/ref/" + want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cands []string
+			for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
+				cands = append(cands, readLines(t, f)...)
+			}
+			got, err := BuildWith(postizConfig(t), strings.ReplaceAll(string(src), "\r\n", "\n"), cands, Options{PostCSS: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w := strings.ReplaceAll(string(exp), "\r\n", "\n"); got != w {
+				r := cssdiff.Compare(w, got)
+				t.Fatalf("differs from Postiz's PostCSS pipeline: %s\n%s", r.Summary(), r.Report(10))
+			}
+		})
 	}
 }
 

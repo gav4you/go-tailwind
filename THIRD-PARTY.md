@@ -17,6 +17,10 @@ Postiz's `apps/frontend/src/app/global.scss` (postiz-app v2.26.4) compiled with 
 
 **Note on polonto.css (open question for the PM).** Postiz names this file after Polotno, the editor it uses (`polotno ^3.0.0-beta.25`, whose npm licence field is "SEE LICENSE IN LICENSE.md", a proprietary licence). But the CSS itself contains no Polotno-specific class names: it is Blueprint 5 styles (`bp5-*` classes, `blueprint-icons-16/20` fonts). `@blueprintjs/core` 5.x is **Apache-2.0** (Palantir). So the likely licence is Apache-2.0 for Blueprint, as vendored by Postiz (AGPL-3.0). That is inferred from the content, not stated anywhere in the file, which has no licence header. Confirm before any public release.
 
+## testdata/ref/global.min.css (437,243 bytes), postiz-pipeline.min.css (540,090 bytes)
+
+The same as `global.css` and `postiz-pipeline.css`, with Sass in compressed style as Postiz's Turbopack build runs it (`reference/make-shipped.cjs`, PM decision 9a). Same parts and licences.
+
 ## testdata/ref/postiz-pipeline.css (615,840 bytes)
 
 `global.css` above run through Postiz's PostCSS config (Tailwind CSS 3.4.17, MIT) by `reference/make-pipeline.cjs`, committed under PM decision 1 (clarified): the same parts and licences as `global.css`, plus Tailwind-generated CSS (preflight and utilities, MIT).
