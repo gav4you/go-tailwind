@@ -76,7 +76,7 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return newSideHandler("scroll-padding-", catPhysical, "", "") },
 	func() propertyHandler { return &fontHandler{} },
 	func() propertyHandler { return &textHandler{} },
-	nil, // list
+	func() propertyHandler { return &listHandler{} },
 	func() propertyHandler { return &transitionHandler{} },
 	func() propertyHandler { return &animationHandler{} },
 	func() propertyHandler { return &displayHandler{} },
@@ -87,7 +87,7 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return &boxShadowHandler{} },
 	nil, // mask
 	nil, // container
-	nil, // color_scheme
+	func() propertyHandler { return colorSchemeHandler{} },
 	func() propertyHandler { return &fallbackHandler{} },
 	func() propertyHandler { return &prefixHandler{} },
 }

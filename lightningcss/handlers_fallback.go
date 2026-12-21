@@ -514,3 +514,152 @@ func init() {
 		})
 	}
 }
+
+// ---- color-scheme (src/properties/ui.rs ColorSchemeHandler) ----
+
+const (
+	csLight = 1 << iota
+	csDark
+	csOnly
+)
+
+type colorSchemeVal uint8
+
+func (c colorSchemeVal) ToCSS(p *Printer) {
+	if c == 0 {
+		p.WriteString("normal")
+		return
+	}
+	if c&csLight != 0 {
+		p.WriteString("light")
+		if c&csDark != 0 {
+			p.WriteByte(' ')
+		}
+	}
+	if c&csDark != 0 {
+		p.WriteString("dark")
+	}
+	if c&csOnly != 0 {
+		if c&(csLight|csDark) == 0 {
+			p.WriteString("only")
+			return
+		}
+		p.WriteString(" only")
+	}
+}
+
+func parseColorScheme(p *Parser) (colorSchemeVal, error) {
+	kw := func(s string) bool { return p.Try(func(p *Parser) error { return p.ExpectIdentMatching(s) }) == nil }
+	if kw("normal") {
+		return 0, nil
+	}
+	var r colorSchemeVal
+	if kw("only") {
+		r |= csOnly
+	}
+	for {
+		if kw("light") {
+			r |= csLight
+			continue
+		}
+		if kw("dark") {
+			r |= csDark
+			continue
+		}
+		break
+	}
+	if r&csOnly == 0 && kw("only") {
+		r |= csOnly
+	}
+	if r == 0 {
+		return 0, errInvalidValue
+	}
+	return r, nil
+}
+
+func defineVar(name string, tok Token) Property {
+	return Property{ID: PropertyID{Name: name}, Tokens: TokenList{{Kind: tovToken, Tok: tok}}}
+}
+
+type colorSchemeHandler struct{}
+
+func (colorSchemeHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
+	if pr.propName() != "color-scheme" || pr.Value == nil {
+		return false
+	}
+	c := pr.Value.(colorSchemeVal)
+	if ctx.targets.ShouldCompile("LightDark", FeatLightDark) {
+		ws, initial := Token{Type: TWhiteSpace, Value: " "}, Token{Type: TIdent, Value: "initial"}
+		switch {
+		case c&csLight != 0:
+			*dest = append(*dest, defineVar("--lightningcss-light", initial), defineVar("--lightningcss-dark", ws))
+			if c&csDark != 0 {
+				// context.add_dark_rule (a prefers-color-scheme:dark rule) is not ported.
+				panic("lightningcss: color-scheme: light dark needs add_dark_rule, which is not ported")
+			}
+		case c&csDark != 0:
+			*dest = append(*dest, defineVar("--lightningcss-light", ws), defineVar("--lightningcss-dark", initial))
+		}
+	}
+	*dest = append(*dest, *pr)
+	return true
+}
+
+func (colorSchemeHandler) finalize(dest *[]Property, ctx *handlerContext) {}
+
+// aspectRatioVal is AspectRatio (src/properties/size.rs) with Ratio
+// (src/values/ratio.rs).
+type aspectRatioVal struct {
+	Auto     bool
+	HasRatio bool
+	A, B     float32
+}
+
+func (v aspectRatioVal) ToCSS(p *Printer) {
+	if v.Auto {
+		p.WriteString("auto")
+	}
+	if v.HasRatio {
+		if v.Auto {
+			p.WriteByte(' ')
+		}
+		p.WriteNumber(v.A)
+		if v.B != 1 {
+			p.Delim('/', true)
+			p.WriteNumber(v.B)
+		}
+	}
+}
+
+func parseAspectRatio(p *Parser) (aspectRatioVal, error) {
+	kw := func() bool { return p.Try(func(p *Parser) error { return p.ExpectIdentMatching("auto") }) == nil }
+	v := aspectRatioVal{Auto: kw()}
+	type ratio [2]float32
+	if r, err := TryParse(p, func(p *Parser) (ratio, error) {
+		a, err := parseCSSNumber(p)
+		if err != nil {
+			return ratio{}, err
+		}
+		b := numberVal(1)
+		if p.Try(func(p *Parser) error { return p.ExpectDelim('/') }) == nil {
+			if b, err = parseCSSNumber(p); err != nil {
+				return ratio{}, err
+			}
+		}
+		return ratio{float32(a), float32(b)}, nil
+	}); err == nil {
+		v.HasRatio, v.A, v.B = true, r[0], r[1]
+	}
+	if !v.Auto {
+		v.Auto = kw()
+	}
+	if !v.Auto && !v.HasRatio {
+		return v, errInvalidValue
+	}
+	return v, nil
+}
+
+func init() {
+	reg("color-scheme", func(p *Parser, _ PropertyID) (Value, error) { return parseColorScheme(p) })
+	reg("aspect-ratio", func(p *Parser, _ PropertyID) (Value, error) { return parseAspectRatio(p) })
+}
