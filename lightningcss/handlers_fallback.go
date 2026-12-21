@@ -594,8 +594,8 @@ func (colorSchemeHandler) handle(pr *Property, dest *[]Property, ctx *handlerCon
 		case c&csLight != 0:
 			*dest = append(*dest, defineVar("--lightningcss-light", initial), defineVar("--lightningcss-dark", ws))
 			if c&csDark != 0 {
-				// context.add_dark_rule (a prefers-color-scheme:dark rule) is not ported.
-				panic("lightningcss: color-scheme: light dark needs add_dark_rule, which is not ported")
+				ctx.addDarkRule(defineVar("--lightningcss-light", ws))
+				ctx.addDarkRule(defineVar("--lightningcss-dark", initial))
 			}
 		case c&csDark != 0:
 			*dest = append(*dest, defineVar("--lightningcss-light", ws), defineVar("--lightningcss-dark", initial))

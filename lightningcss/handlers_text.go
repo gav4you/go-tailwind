@@ -5,9 +5,7 @@
 // Go port of the text-decoration and text-emphasis parts of lightningcss
 // 1.0.0-alpha.72's src/properties/text.rs (TextDecorationHandler). Not
 // ported: colour fallbacks (only colours the Go port parses reach the
-// handler, and none needs one for the targets) and the percentage-thickness
-// calc() lowering (TextDecorationThicknessPercent is supported by the
-// targets).
+// handler, and none needs one for the targets).
 
 package lightningcss
 
@@ -94,6 +92,24 @@ func parseTextDecorationLine(p *Parser) (textDecorationLine, error) {
 		return 0, errInvalidValue
 	}
 	return v, nil
+}
+
+// emProductCalc is calc(Calc::Product(p, 1em)) as calc.rs prints it.
+type emProductCalc float32
+
+func (c emProductCalc) ToCSS(p *Printer) {
+	num := float32(c)
+	p.WriteString("calc(")
+	if num < 1 && num > -1 {
+		p.WriteString("1em")
+		p.Delim('/', true)
+		p.WriteNumber(1 / num)
+	} else {
+		p.WriteNumber(num)
+		p.Delim('*', true)
+		p.WriteString("1em")
+	}
+	p.WriteByte(')')
 }
 
 // textDecorationThickness: auto | from-font | <length-percentage>.
@@ -313,6 +329,11 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 		}
 	}
 	if thickness != nil {
+		// Percentages in text-decoration-thickness are based on 1em; when
+		// the targets lack them, they become calc(<p> * 1em).
+		if n, ok := thickness.(numVal); ok && n.N.Kind == nPct && ctx.targets.ShouldCompile("TextDecorationThicknessPercent", FeatTextDecorationThicknessPercent) {
+			thickness = emProductCalc(n.N.V)
+		}
 		*dest = append(*dest, newProp("text-decoration-thickness", thickness))
 	}
 	if emStyle.set && emColor.set {

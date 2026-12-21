@@ -1253,6 +1253,38 @@ func downlevelSelectors(list []Selector, t Targets) VendorPrefix {
 	return necessary
 }
 
+// rtlLangs is RTL_LANGS (selector.rs).
+var rtlLangs = []string{"ae", "ar", "arc", "bcc", "bqi", "ckb", "dv", "fa", "glk", "he", "ku", "mzn", "nqo", "pnb", "ps", "sd", "ug", "ur", "yi"}
+
+func langListToSelectors(langs []Token) []Selector {
+	out := make([]Selector, len(langs))
+	for i, l := range langs {
+		out[i] = Selector{{kind: cPseudoClass, name: "lang", args: []Token{l}}}
+	}
+	return out
+}
+
+// downlevelDir is downlevel_dir: :dir() becomes :lang() of the
+// right-to-left languages (or its negation), as a list in one :lang() when
+// the targets support that, else through :is()/:not().
+func downlevelDir(dir string, t Targets) component {
+	langs := make([]Token, len(rtlLangs))
+	for i, l := range rtlLangs {
+		langs[i] = Token{Type: TIdent, Value: l}
+	}
+	if !t.ShouldCompile("LangSelectorList", FeatLangSelectorList) {
+		c := component{kind: cPseudoClass, name: "lang", args: langs}
+		if dir == "ltr" {
+			return component{kind: cNot, list: []Selector{{c}}}
+		}
+		return c
+	}
+	if dir == "ltr" {
+		return component{kind: cNot, list: langListToSelectors(langs)}
+	}
+	return component{kind: cIs, list: langListToSelectors(langs)}
+}
+
 func downlevelComponent(c *component, t Targets) VendorPrefix {
 	switch c.kind {
 	case cPseudoClass:
@@ -1261,9 +1293,23 @@ func downlevelComponent(c *component, t Targets) VendorPrefix {
 		}
 		feature := map[string]string{"fullscreen": "PseudoClassFullscreen", "any-link": "PseudoClassAnyLink", "read-only": "PseudoClassReadOnly",
 			"read-write": "PseudoClassReadWrite", "placeholder-shown": "PseudoClassPlaceholderShown", "autofill": "PseudoClassAutofill"}[c.name]
+		switch c.name {
+		case "dir":
+			if t.ShouldCompile("DirSelector", FeatDirSelector) {
+				*c = downlevelDir(c.value, t)
+				return downlevelComponent(c, t)
+			}
+			return 0
+		case "lang":
+			// :lang() with several languages is not supported everywhere:
+			// :is(:lang(a), :lang(b)).
+			if len(c.args) > 1 && t.ShouldCompile("LangSelectorList", FeatLangSelectorList) {
+				*c = component{kind: cIs, list: langListToSelectors(c.args)}
+				return downlevelComponent(c, t)
+			}
+			return 0
+		}
 		if feature == "" {
-			// :dir() and :lang() lists are compiled only when targets need it;
-			// Turbopack's targets support both.
 			return 0
 		}
 		c.prefix = t.Prefixes(c.prefix, feature)

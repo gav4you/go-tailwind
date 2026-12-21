@@ -84,6 +84,9 @@ type Result struct {
 	Candidates int      // candidates extracted or given
 }
 
+// runLightningCSS is the Next pipeline's minifier (a variable for tests).
+var runLightningCSS = lightningcss.Run
+
 // Build builds the stylesheet. Unsupported input that the Go ports would
 // otherwise panic on comes back as an error.
 func Build(o Options) (res Result, err error) {
@@ -152,7 +155,7 @@ func Build(o Options) (res Result, err error) {
 		return res, err
 	}
 	if o.Pipeline == Next {
-		out = lightningcss.Run(out, lightningcss.NextTargets)
+		out = runLightningCSS(out, lightningcss.NextTargets)
 	}
 	res.CSS = out
 	return res, nil

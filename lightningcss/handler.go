@@ -20,6 +20,14 @@ type handlerContext struct {
 	targets     Targets
 	isImportant bool
 	context     declContext
+	mctx        *minifyContext
+}
+
+// addDarkRule is PropertyHandlerContext::add_dark_rule.
+func (c *handlerContext) addDarkRule(pr Property) {
+	if c.mctx != nil {
+		c.mctx.dark = append(c.mctx.dark, pr)
+	}
 }
 
 // propertyHandler is one of the DeclarationHandler's member handlers.
@@ -196,7 +204,7 @@ func (p *Printer) writeValueKey(pr *Property) {
 
 // minifyDeclarations is DeclarationBlock::minify.
 func minifyDeclarations(d *DeclarationBlock, mctx *minifyContext, dctx declContext) {
-	ctx := &handlerContext{targets: mctx.targets, context: dctx}
+	ctx := &handlerContext{targets: mctx.targets, context: dctx, mctx: mctx}
 	if mctx.normal == nil {
 		mctx.normal, mctx.important = newDeclarationHandler(), newDeclarationHandler()
 	}

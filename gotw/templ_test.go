@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go-tailwind/lightningcss"
 	"github.com/gav4you/go-tailwind/tailwind"
 )
 
@@ -158,21 +159,30 @@ func TestTemplContentGlobs(t *testing.T) {
 	}
 }
 
-// TestBuildRecoversPanics: input the Go lightningcss port does not cover
-// (here color-scheme: light dark, which needs a prefers-color-scheme rule
-// upstream adds) is an error from Build, not a panic.
+// TestBuildRecoversPanics: a panic in the Go ports (input they refuse) is
+// an error from Build, not a crash. No input reaches one through Next's
+// targets now (color-scheme: light dark, which did, is ported), so the
+// minifier is swapped for one that panics.
 func TestBuildRecoversPanics(t *testing.T) {
 	in := filepath.Join(t.TempDir(), "input.css")
 	if err := os.WriteFile(in, []byte(".a{color-scheme:light dark}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Build(Options{
+	opts := Options{
 		ConfigPath: "../testdata/default-resolved-config.json",
 		Input:      in,
 		Candidates: []string{},
 		Pipeline:   Next,
-	})
-	if err == nil || !strings.Contains(err.Error(), "add_dark_rule") {
-		t.Fatalf("want an add_dark_rule error, got %v", err)
+	}
+	res, err := Build(opts)
+	const want = ".a{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light dark}@media (prefers-color-scheme:dark){.a{--lightningcss-light: ;--lightningcss-dark:initial}}"
+	if err != nil || !strings.Contains(res.CSS, want) {
+		t.Fatalf("light dark: err %v, CSS %q", err, res.CSS)
+	}
+	saved := runLightningCSS
+	defer func() { runLightningCSS = saved }()
+	runLightningCSS = func(string, lightningcss.Targets) string { panic("not ported") }
+	if _, err := Build(opts); err == nil || !strings.Contains(err.Error(), "not ported") {
+		t.Fatalf("want the panic as an error, got %v", err)
 	}
 }

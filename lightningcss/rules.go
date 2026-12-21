@@ -444,6 +444,24 @@ type minifyContext struct {
 	// behind (the logical/physical category, the prefix handler's indices)
 	// carries over from one rule to the next there too.
 	normal, important *declarationHandler
+	// dark is PropertyHandlerContext's dark list: declarations for a
+	// prefers-color-scheme:dark copy of the current style rule.
+	dark []Property
+}
+
+// additionalRules is PropertyHandlerContext::get_additional_rules for the
+// parts this port has: the dark rule (no :dir() rules, see NOTES).
+func (ctx *minifyContext) additionalRules(r *StyleRule) []Rule {
+	if len(ctx.dark) == 0 {
+		return nil
+	}
+	q, err := parseMediaList(NewParser("(prefers-color-scheme: dark)"))
+	if err != nil {
+		panic(err)
+	}
+	style := &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)),
+		Decls: DeclarationBlock{Normal: append([]Property(nil), ctx.dark...)}}
+	return []Rule{&MediaRule{Query: q, Rules: []Rule{style}}}
 }
 
 // Minify is StyleSheet::minify.
@@ -552,12 +570,23 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 					merged = true
 				}
 			}
+			logical := ctx.additionalRules(r)
 			var incompatibleRules []*StyleRule
+			var incompatibleLogical [][]Rule
 			for _, s := range incompatible {
 				c := r.clone()
 				c.Selectors = SelectorList{s}
 				c.updatePrefix(ctx)
 				incompatibleRules = append(incompatibleRules, c)
+				incompatibleLogical = append(incompatibleLogical, ctx.additionalRules(c))
+			}
+			ctx.dark = nil
+			// With extra rules to insert, a rule with nested rules is split so
+			// they go between its declarations and its nested rules.
+			var nestedRule *StyleRule
+			if len(r.Rules) > 0 && len(r.Selectors) > 0 && (len(logical) > 0 || len(incompatibleRules) > 0) {
+				nestedRule = &StyleRule{Selectors: r.Selectors, Rules: r.Rules, VendorPrefix: r.VendorPrefix}
+				r.Rules = nil
 			}
 			if !merged && !r.isEmpty() {
 				idx := len(rules)
@@ -575,10 +604,19 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 					styleIdx[key] = idx
 				}
 			}
-			for _, c := range incompatibleRules {
+			if len(logical) > 0 {
+				rules = append(rules, minifyRules(logical, ctx, parentIsUnused)...)
+			}
+			for i, c := range incompatibleRules {
 				if !c.isEmpty() {
 					rules = append(rules, c)
 				}
+				if len(incompatibleLogical[i]) > 0 {
+					rules = append(rules, minifyRules(incompatibleLogical[i], ctx, parentIsUnused)...)
+				}
+			}
+			if nestedRule != nil {
+				rules = append(rules, nestedRule)
 			}
 			continue
 		}
@@ -612,7 +650,12 @@ func (r *StyleRule) isEmpty() bool {
 func (r *StyleRule) minify(ctx *minifyContext) bool {
 	minifyDeclarations(&r.Decls, ctx, contextStyleRule)
 	if len(r.Rules) > 0 {
+		// Nested rules get a child handler context (handler_context.child),
+		// so this rule's own additional rules survive them.
+		saved := ctx.dark
+		ctx.dark = nil
 		r.Rules = minifyRules(r.Rules, ctx, false)
+		ctx.dark = saved
 	}
 	return false
 }
