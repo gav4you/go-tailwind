@@ -1,0 +1,6 @@
+node_modules/
+.env*
+# large reference outputs (over 1 MB)
+reference/out/
+reference/*.css
+*.log
