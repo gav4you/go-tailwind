@@ -118,9 +118,9 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 			raw := p.scan(";{}")
 			params := strings.TrimSpace(raw)
 			n := &Node{Type: AtRuleNode, Name: name, Params: params, OpenSet: true}
-			if params != "" {
-				n.Open = raw[len(strings.TrimRight(raw, " \t\n\r\f")):]
-			}
+			// postcss: between = spacesAndCommentsFromEnd(params), so with no
+			// params all of the whitespace is the between raw.
+			n.Open = raw[len(strings.TrimRight(raw, " \t\n\r\f")):]
 			if lead := raw[:len(raw)-len(strings.TrimLeft(raw, " \t\n\r\f"))]; params != "" && lead != " " {
 				n.AfterName = lead
 				n.AfterNameSet = true

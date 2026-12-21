@@ -44,7 +44,16 @@ type Node struct {
 	// for parsed blocks with children (SemiSet); others infer it from the root.
 	Semi    bool
 	SemiSet bool
-	Parent  *Node
+	// Before is the raw text before the node once frozen by freezeFormat
+	// (the CLI's formatNodes result that autoprefixer then edits).
+	Before    string
+	BeforeSet bool
+	// BeforeInfer marks a before raw that postcss deleted (Root#normalize on
+	// prepend); the printer infers it the way postcss's stringifier does.
+	BeforeInfer bool
+
+	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
+	Parent *Node
 
 	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
 }
@@ -168,6 +177,9 @@ func (n *Node) Clone() *Node {
 	if n.TW != nil {
 		m := *n.TW
 		c.TW = &m
+	}
+	if n.ap != nil {
+		c.ap = n.ap.clone()
 	}
 	c.Nodes = make([]*Node, 0, len(n.Nodes))
 	for _, ch := range n.Nodes {

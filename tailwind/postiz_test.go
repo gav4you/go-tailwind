@@ -38,20 +38,31 @@ func postizConfig(t *testing.T) *Config {
 
 // TestPostizGenerator feeds every candidate Tailwind 3.4.17 extracted from
 // the Postiz sources (the ones it used and the ones it rejected) and expects
-// the reference stylesheet byte for byte (Tailwind alone, no autoprefixer).
+// the reference stylesheets byte for byte, with and without autoprefixer.
 func TestPostizGenerator(t *testing.T) {
-	cands := append(readLines(t, "../testdata/candidates-hit.txt"), readLines(t, "../testdata/candidates-miss.txt")...)
-	got, err := Build(postizConfig(t), "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n", cands)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ref, err := os.ReadFile("../testdata/ref/postiz-noprefix.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := cssdiff.Compare(strings.ReplaceAll(string(ref), "\r\n", "\n"), got)
-	if r.Total() != 0 {
-		t.Fatalf("diff vs reference: %s\n%s", r.Summary(), r.Report(20))
+	for _, tc := range []struct {
+		ref    string
+		prefix bool
+	}{{"../testdata/ref/postiz-noprefix.css", false}, {"../testdata/ref/postiz.css", true}} {
+		t.Run(tc.ref[len("../testdata/ref/"):], func(t *testing.T) {
+			cands := append(readLines(t, "../testdata/candidates-hit.txt"), readLines(t, "../testdata/candidates-miss.txt")...)
+			got, err := BuildWith(postizConfig(t), "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n", cands, Options{Autoprefixer: tc.prefix})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref, err := os.ReadFile(tc.ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := strings.ReplaceAll(string(ref), "\r\n", "\n")
+			r := cssdiff.Compare(want, got)
+			if r.Total() != 0 {
+				t.Fatalf("diff vs reference: %s\n%s", r.Summary(), r.Report(20))
+			}
+			if got != want {
+				t.Fatalf("same blocks but bytes differ (%d vs %d)", len(got), len(want))
+			}
+		})
 	}
 }
 

@@ -1,0 +1,108 @@
+[
+ {
+  "name": "user-select",
+  "autoprefixer": true,
+  "css": ".a { user-select: none; }\n.b { user-select: contain; }\n.c { user-select: all; }\n.d { user-select: var(--s); }\n.e { user-select: text !important; }\n"
+ },
+ {
+  "name": "decls",
+  "autoprefixer": true,
+  "css": ".a {\n  appearance: none;\n  backdrop-filter: blur(4px);\n  background-clip: text;\n  hyphens: auto;\n  tab-size: 4;\n  text-size-adjust: 100%;\n  box-decoration-break: clone;\n  object-fit: cover;\n  object-position: top;\n  text-align-last: right;\n  text-emphasis: dot;\n  text-emphasis-position: under left;\n  text-emphasis-style: open;\n  text-emphasis-color: red;\n  print-color-adjust: exact;\n  color-adjust: exact;\n  border-image: url(a.png) 30 fill round;\n}\n.b { background-clip: padding-box; }\n"
+ },
+ {
+  "name": "columns",
+  "autoprefixer": true,
+  "css": ".a {\n  columns: 2;\n  column-width: 10em;\n  column-gap: 1rem;\n  column-rule: 1px solid red;\n  column-count: 3;\n  column-span: all;\n  column-fill: auto;\n  break-inside: avoid-column;\n  break-before: page;\n  break-after: column;\n}\n.b { break-inside: avoid-page; }\n"
+ },
+ {
+  "name": "mask",
+  "autoprefixer": true,
+  "css": ".a {\n  mask: url(a.svg) add, url(b.svg) intersect, url(c.svg);\n}\n.b {\n  mask-composite: subtract, add;\n  mask-image: url(m.png);\n  mask-size: cover;\n  mask-border: url(b.png) 30;\n  mask-border-source: url(b.png);\n}\n"
+ },
+ {
+  "name": "text-decoration",
+  "autoprefixer": true,
+  "css": ".a { text-decoration: underline dotted red; }\n.b { text-decoration: none; }\n.c { text-decoration-skip-ink: auto; }\n.d { text-decoration-skip: ink; }\n.e { text-decoration-skip-ink: none; }\n"
+ },
+ {
+  "name": "values",
+  "autoprefixer": true,
+  "css": ".a {\n  width: fit-content;\n  height: stretch;\n  max-width: max-content;\n  min-width: min-content;\n  min-height: fill;\n  width: fill-available;\n  grid-template-columns: max-content 1fr;\n  background-image: image-set(\"a.png\" 1x, \"b.png\" 2x);\n  background: cross-fade(url(a.png), url(b.png), 50%);\n}\n.b { width: calc(100% - 2px); content: 'max-content'; }\n"
+ },
+ {
+  "name": "selectors",
+  "autoprefixer": true,
+  "css": "::placeholder { color: gray; }\ninput::placeholder, textarea::placeholder { color: red; }\n.a, .b::selection { color: blue; }\n.c:placeholder-shown { color: green; }\ninput:autofill { color: black; }\n.d:read-only { color: pink; }\n.e:read-write { color: pink; }\na:any-link { color: navy; }\n.f:fullscreen { color: white; }\n.g::file-selector-button { color: teal; }\n@media (min-width: 10px) {\n  .h::placeholder { color: gray; }\n}\n"
+ },
+ {
+  "name": "transition",
+  "autoprefixer": true,
+  "css": ".a { transition: opacity 0.3s, backdrop-filter 1s ease; }\n.b { transition-property: user-select, mask, color; }\n.c { transition: -webkit-transform 1s; }\n.d { transition: all 0.2s; }\n.e { transition: 1s backdrop-filter; }\n.f::-moz-selection { transition: user-select 1s; }\n"
+ },
+ {
+  "name": "remove",
+  "autoprefixer": true,
+  "css": ".a {\n  -webkit-border-radius: 3px;\n  border-radius: 3px;\n}\n.b {\n  -webkit-box-shadow: 0 0 1px red;\n  box-shadow: 0 0 1px red;\n}\n.c {\n  display: -webkit-box;\n  display: -ms-flexbox;\n  display: flex;\n}\n.d {\n  background: -webkit-linear-gradient(top, red, blue);\n  background: linear-gradient(red, blue);\n}\n.e {\n  -ms-user-select: none;\n  user-select: none;\n}\n.f {\n  -webkit-transition: -webkit-transform 1s;\n  transition: transform 1s;\n}\n.g { -webkit-transform: none; }\n.h:-ms-input-placeholder { color: red; }\n.h::placeholder { color: red; }\n.i:-ms-input-placeholder { color: red; }\n@-webkit-keyframes spin { to { color: red; } }\n@keyframes spin { to { color: red; } }\n.j {\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n.k {\n  -webkit-background-clip: text;\n  background-clip: text;\n}\n.l {\n  -webkit-flex: 1;\n  -ms-flex: 1;\n  flex: 1;\n  -webkit-box-flex: 1;\n}\n"
+ },
+ {
+  "name": "control-comments",
+  "autoprefixer": true,
+  "css": ".a {\n  /* autoprefixer: off */\n  user-select: none;\n}\n.b {\n  /* autoprefixer: ignore next */\n  user-select: none;\n  appearance: none;\n}\n/* autoprefixer: ignore next */\n.c::placeholder { color: red; }\n.d { user-select: none; }\n@media print {\n  /* autoprefixer: off */\n  .e { user-select: none; }\n}\n"
+ },
+ {
+  "name": "supports",
+  "autoprefixer": true,
+  "css": "@supports (user-select: none) {\n  .a { color: red; }\n}\n@supports ((-webkit-backdrop-filter: none) or (backdrop-filter: none)) {\n  .b { color: red; }\n}\n@supports (display: grid) and (not (display: inline-grid)) {\n  .c { color: red; }\n}\n@supports (appearance: none) and (columns: 2) {\n  .d { color: red; }\n}\n@supports selector(:fullscreen) {\n  .e { color: red; }\n}\n"
+ },
+ {
+  "name": "resolution",
+  "autoprefixer": true,
+  "css": "@media (min-resolution: 2dppx) {\n  .a { color: red; }\n}\n@media (min-resolution: 144dpi), print {\n  .b { color: red; }\n}\n@media (max-resolution: 1.5x) and (min-width: 1px),screen {\n  .c { color: red; }\n}\n@media (min-resolution: 118dpcm) {\n  .d { color: red; }\n}\n@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {\n  .e { color: red; }\n}\n"
+ },
+ {
+  "name": "at-rules",
+  "autoprefixer": true,
+  "css": "@viewport {\n  width: device-width;\n}\n@keyframes fade {\n  from { opacity: 0; }\n  to { opacity: 1; user-select: none; }\n}\n@-o-viewport {\n  width: device-width;\n}\n"
+ },
+ {
+  "name": "grid-and-flex",
+  "autoprefixer": true,
+  "css": ".a {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  -ms-grid-columns: 1fr 1fr;\n  grid-area: 1 / 2;\n}\n.b {\n  /* autoprefixer grid: on */\n  display: grid;\n  grid-gap: 1px;\n}\n.c {\n  display: inline-flex;\n  flex-direction: column;\n  align-self: flex-end;\n  order: 2;\n  image-rendering: pixelated;\n  writing-mode: vertical-rl;\n  transform: rotateZ(10deg);\n}\n"
+ },
+ {
+  "name": "cascade-and-raws",
+  "autoprefixer": true,
+  "css": "@charset \"UTF-8\";\n.a{user-select:none;appearance:none}\n.b {\n  color: red;\n      user-select: none;\n}\n.c {\n  -webkit-user-select: none;\n          user-select: none;\n}\n"
+ },
+ {
+  "name": "tailwind",
+  "autoprefixer": true,
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n.btn {\n  @apply select-none backdrop-blur placeholder:text-red-500 columns-2;\n}\n",
+  "content": "<div class=\"select-none backdrop-blur-sm placeholder:text-gray-500 columns-3 gap-x-4 appearance-none box-decoration-clone bg-clip-text object-cover hyphens-auto w-fit h-max min-w-min transition-all transition [mask-type:alpha] [mask-image:url(a.png)] print:hidden\"></div>"
+ },
+ {
+  "name": "single-root-rule",
+  "autoprefixer": true,
+  "css": "::placeholder{color:red}"
+ },
+ {
+  "name": "minified",
+  "autoprefixer": true,
+  "css": ".a{user-select:none;transition:backdrop-filter 1s}.b::placeholder{color:red}@media (min-resolution:2dppx){.c{appearance:none}}"
+ },
+ {
+  "name": "old-syntax",
+  "autoprefixer": true,
+  "css": ".a {\n  background: -webkit-gradient(linear, left top, left bottom, from(red), to(blue));\n  background: -moz-linear-gradient(top, red, blue);\n  background: linear-gradient(red, blue);\n}\n.b {\n  display: -webkit-box;\n  -webkit-box-orient: horizontal;\n  -webkit-box-direction: normal;\n  -ms-flex-direction: row;\n  flex-direction: row;\n  -webkit-box-pack: justify;\n  -ms-flex-pack: justify;\n  justify-content: space-between;\n}\n.c {\n  width: -webkit-fill-available;\n  width: -moz-available;\n  width: stretch;\n}\n.d { width: -moz-fit-content; width: fit-content; }\n.e { -webkit-appearance: none; -moz-appearance: none; appearance: none; }\n.f { -webkit-transition: opacity 1s, -webkit-transform 1s; transition: opacity 1s, transform 1s; }\n"
+ },
+ {
+  "name": "supports-nested",
+  "autoprefixer": true,
+  "css": "@supports not ((-webkit-user-select: none) or (user-select: none)) {\n  .a { color: red; }\n}\n@supports ((position: sticky) and (backdrop-filter: blur(1px))) or (mask: none) {\n  .b { color: red; }\n}\n@supports (width: fit-content) {\n  .c { color: red; }\n}\n"
+ },
+ {
+  "name": "media-commas",
+  "autoprefixer": false,
+  "css": "@media screen,print { .a { color: red; } }\n@media (min-width:1px) , (max-width: 2px) and (orientation:portrait) { .b { color: red; } }\n.c { @media print,screen { color: red; } }\n"
+ }
+]

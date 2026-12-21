@@ -1,0 +1,39 @@
+// Exports the data the Go autoprefixer pass needs, from the autoprefixer that
+// produced the official reference: the copy bundled in tailwindcss 3.4.17's
+// peers/index.js (the CLI loads it when no local autoprefixer is installed;
+// Postiz's lockfile has none). Browsers: browserslist with no config found
+// (Postiz has none) = its defaults query, resolved against the bundled
+// caniuse-lite data, so the list does not depend on today's date.
+// Run: node export-autoprefixer.cjs  -> ../tailwind/autoprefixer_data.json
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), Module = require('module');
+const file = require.resolve('tailwindcss/peers/index.js');
+const text = fs.readFileSync(file, 'utf8');
+// Compile a copy of the bundle with one extra export line (nothing on disk changes).
+const m = new Module(file, module);
+m.filename = file;
+m.paths = Module._nodeModulePaths(path.dirname(file));
+m._compile(text + '\nmodule.exports.__ap = { Browsers: require_browsers3(), data: require_prefixes2(), agents: require_agents2().agents, browserslist: require_browserslist(), feature: require_feature(), featureQueries: require_css_featurequeries() };\n', file);
+const { Browsers, data, agents, browserslist, feature, featureQueries } = m.exports.__ap;
+const from = path.join(__dirname, 'input.css');
+if (browserslist.loadConfig({ path: from })) throw new Error('a browserslist config was found; the export assumes none');
+const selected = new Browsers(agents, undefined, { from }, {}).selected;
+const agentList = Object.keys(agents).map((name) => [name, agents[name].prefix, agents[name].prefix_exceptions || null]);
+const prefixes = {};
+for (const name of Object.keys(data)) {
+  const d = data[name], o = { browsers: d.browsers };
+  if (d.props) o.props = d.props;
+  if (d.selector) o.selector = true;
+  if (d.mistakes) o.mistakes = d.mistakes;
+  prefixes[name] = o;
+}
+const fq = feature(featureQueries), supported = [];
+for (const b in fq.stats) for (const v in fq.stats[b]) if (/y/.test(fq.stats[b][v])) supported.push(b + ' ' + v);
+const out = {
+  source: 'tailwindcss 3.4.17 peers/index.js sha256:' + crypto.createHash('sha256').update(text).digest('hex') +
+    ' (bundles autoprefixer ^10.4.20, browserslist ^4.24.0, caniuse-lite as of its publish)',
+  query: 'browserslist defaults (no config): ' + browserslist.defaults.join(', '),
+  options: {},
+  selected, agents: agentList, prefixes, featureQueriesSupported: supported,
+};
+fs.writeFileSync(path.join(__dirname, '..', 'tailwind', 'autoprefixer_data.json'), JSON.stringify(out) + '\n');
+console.log('selected', selected.length, 'names', Object.keys(prefixes).length, 'bytes', JSON.stringify(out).length);

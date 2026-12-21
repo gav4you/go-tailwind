@@ -10,3 +10,14 @@ Relayed by the MSI manager. These follow the byte-identical milestone (c015247, 
 6. **@apply:** `global.scss` is SCSS. Write down how the SCSS part is handled without a JS engine or cgo: for example, a Go compiler for just the SCSS features `global.scss` uses, or a one-time compiled CSS committed with its step recorded. The finish line is 0 differences against the full sheet, Tailwind plus `global.scss`, as revision 4 said.
 
 **Order:** @apply, then autoprefixer, then the Part 2 write-up. Report each milestone as before, with the commit and the difference count. The HANDOFF.md rules still apply.
+
+## Added after the @apply milestone (7ac9e8c)
+
+7. **SCSS: option 1 now.**
+   - Commit the compiled `global.css` as a build input under `testdata/ref/` (or `reference/`), with the step in `reference/compile-global.cjs` as it is.
+   - Add a `THIRD-PARTY.md` naming each part's licence: Postiz AGPL-3.0, @uppy MIT, and Polotno's own licence for its CSS.
+   - The repo stays private. Licences must be checked again before it's ever made public.
+   - Option 2 (a Go compiler for that SCSS subset, with dart-sass's exact printing) is parked as an optional stretch goal after autoprefixer and the Part 2 write-up. The PM will ask Andy whether he wants it.
+   - On Next's compressed output: keep byte-identity on the expanded sheet as the main check. Compare rule by rule against the CSS Postiz actually ships only if it can be had without Docker; otherwise record it as an open check.
+
+**Order now:** autoprefixer (already under way), then the Part 2 write-up, then the extractor tests from Tailwind's own cases.

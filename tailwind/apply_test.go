@@ -10,10 +10,19 @@ import (
 // TestApplyFixtures runs the self-written @apply cases in testdata/apply
 // (expected output from the Tailwind 3.4.17 CLI, see
 // reference/make-apply-fixtures.cjs) with the default config.
-func TestApplyFixtures(t *testing.T) {
-	var cases []struct{ Name, CSS, Content string }
+func TestApplyFixtures(t *testing.T) { runCLIFixtures(t, "apply") }
+
+// TestAutoprefixerFixtures runs the self-written autoprefixer cases (CLI
+// output with its default autoprefixer pass).
+func TestAutoprefixerFixtures(t *testing.T) { runCLIFixtures(t, "autoprefixer") }
+
+func runCLIFixtures(t *testing.T, dir string) {
+	var cases []struct {
+		Name, CSS, Content string
+		Autoprefixer       bool
+	}
 	var expected map[string]struct{ CSS, Error string }
-	for path, v := range map[string]any{"../testdata/apply/cases.json": &cases, "../testdata/apply/expected.json": &expected} {
+	for path, v := range map[string]any{"../testdata/" + dir + "/cases.json": &cases, "../testdata/" + dir + "/expected.json": &expected} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -34,7 +43,7 @@ func TestApplyFixtures(t *testing.T) {
 			for k := range set {
 				cands = append(cands, k)
 			}
-			got, err := Build(cfg, c.CSS, cands)
+			got, err := BuildWith(cfg, c.CSS, cands, Options{Autoprefixer: c.Autoprefixer})
 			want := expected[c.Name]
 			if want.Error != "" {
 				if err == nil || !strings.Contains(want.Error, err.Error()) {
@@ -57,20 +66,27 @@ func TestApplyFixtures(t *testing.T) {
 // Postiz candidates and expects the Tailwind CLI's output byte for byte.
 // Skips when the compiled files (ignored, AGPL content) are not present.
 func TestPostizGlobalApply(t *testing.T) {
-	in, err1 := os.ReadFile("../reference/out/global.css")
-	want, err2 := os.ReadFile("../reference/out/global-tw-noprefix.css")
-	if err1 != nil || err2 != nil {
-		t.Skip("run reference/compile-global.cjs first")
-	}
-	var cands []string
-	for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
-		cands = append(cands, readLines(t, f)...)
-	}
-	got, err := Build(postizConfig(t), string(in), cands)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
-		t.Fatalf("global.scss output differs from Tailwind (%d vs %d bytes); see cmd/twdiff", len(got), len(want))
+	for _, tc := range []struct {
+		ref    string
+		prefix bool
+	}{{"../reference/out/global-tw-noprefix.css", false}, {"../reference/out/global-tw.css", true}} {
+		t.Run(tc.ref[len("../reference/out/"):], func(t *testing.T) {
+			in, err1 := os.ReadFile("../reference/out/global.css")
+			want, err2 := os.ReadFile(tc.ref)
+			if err1 != nil || err2 != nil {
+				t.Skip("run reference/compile-global.cjs first")
+			}
+			var cands []string
+			for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
+				cands = append(cands, readLines(t, f)...)
+			}
+			got, err := BuildWith(postizConfig(t), string(in), cands, Options{Autoprefixer: tc.prefix})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+				t.Fatalf("global.scss output differs from Tailwind (%d vs %d bytes); see cmd/twdiff", len(got), len(want))
+			}
+		})
 	}
 }

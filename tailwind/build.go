@@ -12,7 +12,20 @@ import (
 // given candidates and returns the CSS text as the Tailwind CLI writes it.
 // Errors are the ones Tailwind throws (unknown @apply class, ...).
 func Build(cfg *Config, inputCSS string, candidates []string) (string, error) {
+	return BuildWith(cfg, inputCSS, candidates, Options{})
+}
+
+// Options are the Tailwind CLI's switches.
+type Options struct {
+	// Autoprefixer runs the autoprefixer pass after formatting, like the
+	// Tailwind CLI does unless --no-autoprefixer is given.
+	Autoprefixer bool
+}
+
+// BuildWith is Build with CLI options.
+func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (string, error) {
 	ctx := NewContext(cfg)
+	ctx.opts = opts
 	return ctx.Build(inputCSS, candidates)
 }
 
@@ -38,6 +51,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 			}
 		}
 	})
+	postcssImport(root)
 	partitionApplyRules(root)
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
@@ -47,6 +61,10 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	resolveDefaults(root)
 	collapseAdjacentRules(root)
 	collapseDuplicateDeclarations(root)
+	if c.opts.Autoprefixer {
+		freezeFormat(root)
+		Autoprefix(root)
+	}
 	return Format(root, rootAfter), nil
 }
 
@@ -430,4 +448,33 @@ func appendUnique(list []*Node, n *Node) []*Node {
 		}
 	}
 	return append(list, n)
+}
+
+// postcssImport is the part of postcss-import (MIT, bundled in tailwindcss's
+// peers) that the CLI's default pipeline applies to a sheet without @import:
+// each top-level @media statement has its params split at top-level commas
+// with postcss-value-parser and joined again with ", ". @import is refused.
+func postcssImport(root *Node) {
+	for _, n := range root.Nodes {
+		if n.Type != AtRuleNode {
+			continue
+		}
+		switch n.Name {
+		case "import":
+			fail("go-tailwind: @import is not supported; inline the imported CSS first")
+		case "media":
+			var list []string
+			item := ""
+			for _, v := range vpParse(n.Params) {
+				if v.typ == "div" && v.value == "," {
+					list = append(list, item)
+					item = ""
+					continue
+				}
+				item += vpStringifyNode(v)
+			}
+			list = append(list, item)
+			n.Params = strings.Join(list, ", ")
+		}
+	}
 }

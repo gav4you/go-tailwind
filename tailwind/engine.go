@@ -74,6 +74,7 @@ type Context struct {
 	notClassCache      map[string]bool
 	classCache         map[string]bool
 	classMatches       map[string][]*match
+	opts               Options
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule

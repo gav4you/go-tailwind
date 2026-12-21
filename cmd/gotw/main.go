@@ -25,6 +25,7 @@ func main() {
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the config's content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
+	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	flag.Parse()
 	if *cfgPath == "" {
 		fmt.Fprintln(os.Stderr, "gotw: -c is required")
@@ -70,7 +71,7 @@ func main() {
 		}
 		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(files), len(cands))
 	}
-	out, err := tailwind.Build(cfg, css, cands)
+	out, err := tailwind.BuildWith(cfg, css, cands, tailwind.Options{Autoprefixer: !*noPrefix})
 	check(err)
 	if *output == "" {
 		os.Stdout.WriteString(out)

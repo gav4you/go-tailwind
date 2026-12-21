@@ -31,12 +31,12 @@ func printChildren(b *strings.Builder, parent *Node, indent int, isRoot bool) {
 		semi = parent.Semi
 	}
 	for i, c := range parent.Nodes {
-		if !(isRoot && i == 0) {
-			b.WriteByte('\n')
-			if parent.Type != RuleNode && i > 0 {
-				b.WriteByte('\n')
-			}
-			b.WriteString(ind)
+		if c.BeforeInfer && !(isRoot && i == 0) {
+			b.WriteString(rawBeforeRule(parent))
+		} else if c.BeforeSet {
+			b.WriteString(c.Before)
+		} else if !(isRoot && i == 0) {
+			b.WriteString(formatBefore(parent, i, ind))
 		}
 		printNode(b, c, indent, i != last || semi)
 	}
@@ -98,6 +98,32 @@ func printBlock(b *strings.Builder, n *Node, indent int) {
 	b.WriteByte('\n')
 	b.WriteString(strings.Repeat("  ", indent))
 	b.WriteByte('}')
+}
+
+// formatBefore is the before raw the CLI's formatNodes (indentRecursive)
+// gives the i-th child of parent at indentation ind.
+func formatBefore(parent *Node, i int, ind string) string {
+	if parent.Type != RuleNode && i > 0 {
+		return "\n\n" + ind
+	}
+	return "\n" + ind
+}
+
+// freezeFormat stores formatNodes' before raws on every node, as they are
+// when autoprefixer (which runs after formatNodes) reads and edits them.
+func freezeFormat(root *Node) {
+	var rec func(n *Node, indent int)
+	rec = func(n *Node, indent int) {
+		ind := strings.Repeat("  ", indent)
+		for i, c := range n.Nodes {
+			c.Before, c.BeforeSet = formatBefore(n, i, ind), true
+			rec(c, indent+1)
+		}
+	}
+	rec(root, 0)
+	if len(root.Nodes) > 0 {
+		root.Nodes[0].Before = ""
+	}
 }
 
 // rootColon is postcss's rawColon: the first parsed declaration's between
@@ -196,4 +222,36 @@ func inferCommentRaws(root *Node) (string, string) {
 		return !(foundL && foundR)
 	})
 	return left, right
+}
+
+// rawBeforeRule is postcss Stringifier#rawBeforeRule (default "\n").
+func rawBeforeRule(root *Node) string {
+	value, found := "", false
+	var walk func(n *Node) bool
+	walk = func(n *Node) bool {
+		for _, c := range n.Nodes {
+			hasNodes := c.Type == RuleNode || (c.Type == AtRuleNode && c.HasBody)
+			if hasNodes && (c.Parent != root || root.Nodes[0] != c) && c.BeforeSet && !c.BeforeInfer {
+				value, found = c.Before, true
+				if i := strings.LastIndex(value, "\n"); i >= 0 {
+					value = value[:i+1]
+				}
+				return true
+			}
+			if walk(c) {
+				return true
+			}
+		}
+		return false
+	}
+	walk(root)
+	if !found {
+		return "\n"
+	}
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(" \t\n\r\f\v", r) {
+			return r
+		}
+		return -1
+	}, value)
 }
