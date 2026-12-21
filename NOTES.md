@@ -1,7 +1,8 @@
 # Notes
 
-## State: Go generator = **0 differences, byte-identical** to `testdata/ref/postiz-noprefix.css` (Tailwind 3.4.17 alone, 1763 blocks / 120,117 bytes) when fed the candidates Tailwind itself extracted (1,659 used + 74,192 rejected). vs the official autoprefixer reference: 20 (all autoprefixer).
-Next: (a) Go port of Tailwind's content extractor so globs replace the dumped candidate list; (b) the fixed autoprefixer pass (PM decision pending); (c) @apply for global.scss (38 lines).
+## State: **end-to-end pure Go = 0 differences, byte-identical** to `testdata/ref/postiz-noprefix.css` (Tailwind 3.4.17 alone, 1763 blocks / 120,117 bytes): `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's) and generates the sheet in ~2.6 s. vs the official autoprefixer reference: 20 (all autoprefixer).
+Next: (a) @apply for global.scss (38 lines); (b) the fixed autoprefixer pass (PM decision pending); (c) Part 2 write-up.
+Run: `go run ./cmd/gotw -c testdata/postiz-resolved-config.json -cwd reference/postiz-src/apps/frontend -plugins tailwind-scrollbar,tailwindcss-rtl,postiz-child -o out.css`
 
 ## Diff metric (fixed)
 `go run ./cmd/twdiff reference.css output.css` flattens both sheets into leaf blocks (key = at-rule context + selector, body = declarations in order) and reports
@@ -43,6 +44,7 @@ Port of tailwindcss 3.4.17 `src/` (MIT), file by file:
 - `plugins.go`: Go ports of tailwind-scrollbar 3.1.0 (MIT, Graham Still), tailwindcss-rtl 0.9.0 (MIT, 20lives) and Postiz's inline child/child-hover plugin. JS plugins cannot be loaded; a config's plugins are named on the CLI (`-plugins`).
 - CLI: `go run ./cmd/gotw -c testdata/postiz-resolved-config.json -candidates FILE -plugins tailwind-scrollbar,tailwindcss-rtl,postiz-child -o out.css`.
 - Test: `go test -p 4 ./...` (TestPostizGenerator is the byte-for-byte golden test).
+- Extractor: `extractor.go` ports defaultExtractor/regex.js/getClassCandidates; its regex sources are kept verbatim and run on `jsregex.go`, a small backtracking engine with JS semantics (UTF-16 units, lookahead, backreferences, Annex-B class rules) because RE2 cannot express `((?=((...)+))\2)?`. `glob.go` is the fast-glob subset configs use (braces, `**`, no dotfiles). Oracles: `reference/dump-extractor.cjs` runs Tailwind's extractor on hand-written lines (`reference/extractor-lines.txt` -> `testdata/extractor-cases.json`, exact order and duplicates) and dumps fast-glob's file list (ignored `reference/out/`). `TestPostizExtractor` (skips without the read-only Postiz clone) requires the same 741 files and the identical candidate set. Custom `content.extract`/`content.transform` functions are not supported (JS).
 - Candidate lists: `reference/dump-candidates.cjs` dumps Tailwind's own classCache/notClassCache to `testdata/candidates-{hit,miss}.txt`; this splits generator parity (done) from extractor parity (next).
 - Not yet ported (not used by the Postiz config): min-*/max-* screen sort functions for simple screens, `important` selector strategy edge cases, prefix-specific paths beyond the basics, `@apply`, `@layer` user rules, theme()/screen() in user CSS beyond decl values/at-rule params.
 

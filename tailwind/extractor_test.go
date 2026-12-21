@@ -1,0 +1,100 @@
+package tailwind
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// TestExtractorCases compares ExtractLine with Tailwind's defaultExtractor
+// output (order and duplicates included) for hand-written lines
+// (reference/extractor-lines.txt, dumped by reference/dump-extractor.cjs).
+func TestExtractorCases(t *testing.T) {
+	b, err := os.ReadFile("../testdata/extractor-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Line string   `json:"line"`
+		Out  []string `json:"out"`
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	e := NewExtractor(&Config{Separator: ":"})
+	for _, c := range cases {
+		var got []string
+		for _, m := range e.ExtractLine(c.Line) {
+			if m != "!*" {
+				got = append(got, m)
+			}
+		}
+		if !reflect.DeepEqual(got, c.Out) && !(len(got) == 0 && len(c.Out) == 0) {
+			t.Errorf("line %q\n got  %q\n want %q", c.Line, got, c.Out)
+		}
+	}
+}
+
+// TestPostizExtractor needs the read-only Postiz clone (not in git) and
+// checks that globbing + extraction reproduce Tailwind's candidate set.
+func TestPostizExtractor(t *testing.T) {
+	src := "../reference/postiz-src"
+	fe := filepath.Join(src, "apps", "frontend")
+	if _, err := os.Stat(fe); err != nil {
+		t.Skip("reference/postiz-src not present")
+	}
+	files, err := GlobFiles(fe, []string{"./src/**/*.{ts,tsx,html}", "../../libraries/**/*.{ts,tsx,html}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, err := os.ReadFile("../reference/out/postiz-files.txt"); err == nil {
+		absSrc, _ := filepath.Abs(src)
+		var rel []string
+		for _, f := range files {
+			r, _ := filepath.Rel(absSrc, filepath.FromSlash(f))
+			rel = append(rel, filepath.ToSlash(r))
+		}
+		sort.Strings(rel)
+		if got := strings.Join(rel, "\n") + "\n"; got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+			t.Fatalf("file list differs from fast-glob (%d files vs %d lines)", len(rel), strings.Count(string(want), "\n"))
+		}
+	}
+	set, err := ExtractFiles(&Config{Separator: ":"}, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
+		for _, l := range readLines(t, f) {
+			want[l] = true
+		}
+	}
+	delete(set, "")
+	var missing, extra []string
+	for k := range want {
+		if !set[k] {
+			missing = append(missing, k)
+		}
+	}
+	for k := range set {
+		if !want[k] {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(missing)
+	sort.Strings(extra)
+	if len(missing)+len(extra) > 0 {
+		lim := func(s []string) []string {
+			if len(s) > 15 {
+				return s[:15]
+			}
+			return s
+		}
+		t.Fatalf("%d files; candidates: missing %d %q, extra %d %q", len(files), len(missing), lim(missing), len(extra), lim(extra))
+	}
+	t.Logf("%d files, %d candidates: identical to Tailwind's", len(files), len(set))
+}

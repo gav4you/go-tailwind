@@ -1,9 +1,11 @@
 // Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
 //
-//	gotw -c resolved-config.json [-i input.css] [-o out.css] [-candidates file] [-plugins a,b]
+//	gotw -c resolved-config.json [-cwd dir] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b]
 //
 // The config is a JSON export of the resolved Tailwind config
-// (reference/export-config.cjs). Candidates are read one per line.
+// (reference/export-config.cjs). Without -candidates, the config's content
+// globs are scanned (relative to -cwd) with the Go port of Tailwind's
+// default extractor.
 package main
 
 import (
@@ -20,7 +22,8 @@ func main() {
 	cfgPath := flag.String("c", "", "resolved config JSON")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
 	output := flag.String("o", "", "output file (default stdout)")
-	candPath := flag.String("candidates", "", "file with one candidate per line")
+	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the config's content globs)")
+	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	flag.Parse()
 	if *cfgPath == "" {
@@ -57,6 +60,15 @@ func main() {
 			}
 		}
 		f.Close()
+	} else {
+		files, err := tailwind.GlobFiles(*cwd, cfg.Content)
+		check(err)
+		set, err := tailwind.ExtractFiles(cfg, files)
+		check(err)
+		for c := range set {
+			cands = append(cands, c)
+		}
+		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(files), len(cands))
 	}
 	out := tailwind.Build(cfg, css, cands)
 	if *output == "" {

@@ -1,0 +1,18 @@
+<div class="flex items-center justify-between px-4 py-2.5 hover:bg-red-500/50">
+<div className={clsx('text-[14px] font-[500]', open && 'bg-[#123456]')}>
+className="w-[calc(100%-theme('spacing[1.5]'))] h-[50vh]"
+class="[mask-type:luminance] [--scroll-offset:56px] lg:[--scroll-offset:44px]"
+div.flex.px-5.underline
+a.b.1.5 px-1.5 py-0.5 w-1/2 top-1/3
+<p class="group-hover:text-white group-[.is-open]:block peer-checked/name:bg-sky-500">
+const x = `mobile:hidden ${active ? 'tablet:flex' : ''}`;
+'after:content-[\'\'] before:content-["hi"] after:content-[`x`]'
+grid-cols-[minmax(0,1fr)_auto] [grid-template-columns:repeat(7,_minmax(100px,_1fr))]
+!font-bold !mt-0 -mt-4 -translate-x-1/2 @container @lg:flex @[17rem]:hidden
+data-[state=open]:bg-white aria-[sort=ascending]:bg-red-400 supports-[display:grid]:grid
+text-[#336699]/[.35] bg-[url('/img/hero.png')] font-['Open_Sans'] shadow-[0_35px_60px_-15px_rgba(0,0,0,0.3)]
+{x: 'rounded-[4px]'} (flex) [hidden] {{block}} "inline" a=b c#d e%f
+foo:bar:baz:hover:focus:text-sm min-[320px]:text-center max-[600px]:bg-sky-300
+<span class="bg-gradient-to-r from-[#ff0000] via-50% to-blue-500/[0.5]">ü émoji 😀 text-😀</span>
+w-[10px]] h-[20px]]] p-[3px]x m-[1px]'
+.a. a.. ...b 1.5.2 x.y.z
