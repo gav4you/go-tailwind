@@ -84,7 +84,7 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return newSideHandler("inset-", catLogical, "LogicalInset", "LogicalInset") },
 	func() propertyHandler { return &overflowHandler{} },
 	nil, // transform
-	nil, // box_shadow
+	func() propertyHandler { return &boxShadowHandler{} },
 	nil, // mask
 	nil, // container
 	nil, // color_scheme
