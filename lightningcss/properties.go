@@ -32,15 +32,16 @@ type propInfo struct {
 	allowed      VendorPrefix
 }
 
-var propTable = map[string]*propInfo{}
+var propTable = loadProperties()
 
-func init() {
+func loadProperties() map[string]*propInfo {
 	var d struct {
 		Properties []*propInfo `json:"properties"`
 	}
 	if err := json.Unmarshal(propertiesJSON, &d); err != nil {
 		panic(err)
 	}
+	t := map[string]*propInfo{}
 	for _, p := range d.Properties {
 		if p.Unprefixed {
 			p.allowed = PrefixNone
@@ -48,10 +49,11 @@ func init() {
 		for _, x := range p.Prefixes {
 			p.allowed |= prefixFromName(x)
 		}
-		if _, dup := propTable[p.Name]; !dup {
-			propTable[p.Name] = p
+		if _, dup := t[p.Name]; !dup {
+			t[p.Name] = p
 		}
 	}
+	return t
 }
 
 // PropertyID identifies a property: a known one (Info set) with a vendor
@@ -156,7 +158,7 @@ func parseProperty(id PropertyID, p *Parser) (Property, error) {
 }
 
 // typedParsers holds the value parsers of the properties ported so far.
-var typedParsers = map[string]func(p *Parser, id PropertyID) (Value, error){}
+var typedParsers = map[string]func(p *Parser, id PropertyID) (Value, error){} // filled by init()s
 
 // WriteProperty is Property::to_css.
 func (p *Printer) WriteProperty(pr *Property, important bool) {

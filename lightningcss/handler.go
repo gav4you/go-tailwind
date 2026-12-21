@@ -30,13 +30,67 @@ type propertyHandler interface {
 
 // declarationHandler is DeclarationHandler.
 type declarationHandler struct {
-	handlers []propertyHandler
-	custom   map[string]int
-	decls    []Property
+	handlers    []propertyHandler
+	custom      map[string]int
+	decls       []Property
+	direction   *Property
+	unicodeBidi *Property
 }
 
-// newHandlers builds the member handlers in DeclarationHandler's order.
-var newHandlers = func() []propertyHandler { return nil }
+// newHandlers builds the member handlers in DeclarationHandler's order:
+// background, border, outline, flex, grid, align, size, margin, padding,
+// scroll_margin, scroll_padding, font, text, list, transition, animation,
+// display, position, inset, overflow, transform, box_shadow, mask,
+// container, color_scheme, fallback, prefix. Handlers not ported yet are
+// left out; their properties pass through in place.
+func newHandlers() []propertyHandler {
+	var hs []propertyHandler
+	add := func(h propertyHandler) {
+		if h != nil {
+			hs = append(hs, h)
+		}
+	}
+	for _, f := range handlerOrder {
+		if f != nil {
+			add(f())
+		}
+	}
+	return hs
+}
+
+var handlerOrder = []func() propertyHandler{
+	nil, // background
+	nil, // border
+	nil, // outline
+	nil, // flex
+	nil, // grid
+	nil, // align
+	func() propertyHandler { return newSizeHandler() },
+	func() propertyHandler {
+		return newSideHandler("margin-", catPhysical, "LogicalMargin", "LogicalMarginShorthand")
+	},
+	func() propertyHandler {
+		return newSideHandler("padding-", catPhysical, "LogicalPadding", "LogicalPaddingShorthand")
+	},
+	func() propertyHandler { return newSideHandler("scroll-margin-", catPhysical, "", "") },
+	func() propertyHandler { return newSideHandler("scroll-padding-", catPhysical, "", "") },
+	nil, // font
+	nil, // text
+	nil, // list
+	nil, // transition
+	nil, // animation
+	func() propertyHandler { return &displayHandler{} },
+	func() propertyHandler { return &positionHandler{} },
+	func() propertyHandler { return newSideHandler("inset-", catLogical, "LogicalInset", "LogicalInset") },
+	func() propertyHandler { return &overflowHandler{} },
+	nil, // transform
+	nil, // box_shadow
+	nil, // mask
+	nil, // container
+	nil, // color_scheme
+	func() propertyHandler { return &fallbackHandler{} },
+	func() propertyHandler { return &prefixHandler{} },
+}
 
 func newDeclarationHandler() *declarationHandler {
 	return &declarationHandler{handlers: newHandlers(), custom: map[string]int{}}
@@ -48,7 +102,45 @@ func (h *declarationHandler) handleProperty(pr *Property, ctx *handlerContext) b
 			return true
 		}
 	}
-	return h.handleCustomProperty(pr)
+	return h.handleAll(pr) || h.handleCustomProperty(pr)
+}
+
+// handleAll is DeclarationHandler::handle_all.
+func (h *declarationHandler) handleAll(pr *Property) bool {
+	switch {
+	case pr.typed("unicode-bidi"):
+		c := *pr
+		h.unicodeBidi = &c
+		return true
+	case pr.typed("direction"):
+		c := *pr
+		h.direction = &c
+		return true
+	case pr.ID.All:
+		nh := &declarationHandler{handlers: newHandlers(), custom: map[string]int{}, unicodeBidi: h.unicodeBidi, direction: h.direction}
+		// custom_properties is an IndexMap: insertion order.
+		for _, i := range h.customOrder() {
+			nh.custom[h.decls[i].ID.Name] = len(nh.decls)
+			nh.decls = append(nh.decls, h.decls[i])
+		}
+		nh.decls = append(nh.decls, *pr)
+		*h = *nh
+		return true
+	}
+	return false
+}
+
+func (h *declarationHandler) customOrder() []int {
+	idx := make([]int, 0, len(h.custom))
+	for _, i := range h.custom {
+		idx = append(idx, i)
+	}
+	for a := 1; a < len(idx); a++ {
+		for b := a; b > 0 && idx[b] < idx[b-1]; b-- {
+			idx[b], idx[b-1] = idx[b-1], idx[b]
+		}
+	}
+	return idx
 }
 
 func (h *declarationHandler) handleCustomProperty(pr *Property) bool {
@@ -68,6 +160,14 @@ func (h *declarationHandler) handleCustomProperty(pr *Property) bool {
 }
 
 func (h *declarationHandler) finalize(ctx *handlerContext) {
+	if h.direction != nil {
+		h.decls = append(h.decls, *h.direction)
+		h.direction = nil
+	}
+	if h.unicodeBidi != nil {
+		h.decls = append(h.decls, *h.unicodeBidi)
+		h.unicodeBidi = nil
+	}
 	for _, x := range h.handlers {
 		x.finalize(&h.decls, ctx)
 	}

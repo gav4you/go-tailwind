@@ -55,7 +55,7 @@ func (p VendorPrefix) String() string {
 
 // Each prefix in p, in lightningcss's iteration order (bit order).
 func (p VendorPrefix) each(f func(VendorPrefix)) {
-	for _, q := range []VendorPrefix{PrefixNone, PrefixWebKit, PrefixMoz, PrefixMs, PrefixO} {
+	for _, q := range []VendorPrefix{PrefixWebKit, PrefixMoz, PrefixMs, PrefixO, PrefixNone} {
 		if p&q != 0 {
 			f(q)
 		}

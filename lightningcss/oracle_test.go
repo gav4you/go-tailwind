@@ -6,6 +6,8 @@ package lightningcss
 
 import (
 	"encoding/json"
+
+	"github.com/gav4you/go-tailwind/internal/cssdiff"
 	"os"
 	"strings"
 	"testing"
@@ -38,7 +40,7 @@ func loadPairs(t *testing.T, path string) [][2]string {
 }
 
 // ratchet: the pass counts may only go up. Raise them as the port grows.
-var ratchet = map[string]int{"decls": 3369, "rules": 3782, "heldout": 14}
+var ratchet = map[string]int{"decls": 3416, "rules": 3999, "heldout": 21}
 
 func TestOracle(t *testing.T) {
 	for _, name := range []string{"decls", "rules", "heldout"} {
@@ -85,61 +87,8 @@ func TestDumpFailures(t *testing.T) {
 	os.WriteFile(out, []byte(b.String()), 0o644)
 }
 
-// splitTopLevel splits minified CSS into its top-level rules.
-func splitTopLevel(css string) []string {
-	var out []string
-	depth, start := 0, 0
-	var quote byte
-	for i := 0; i < len(css); i++ {
-		c := css[i]
-		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == '{':
-			depth++
-		case c == '}':
-			depth--
-			if depth == 0 {
-				out = append(out, css[start:i+1])
-				start = i + 1
-			}
-		case c == ';' && depth == 0:
-			out = append(out, css[start:i+1])
-			start = i + 1
-		}
-	}
-	if start < len(css) {
-		out = append(out, css[start:])
-	}
-	return out
-}
-
-// ruleDiff counts the rules of want missing from got (as multisets).
-func ruleDiff(want, got string) (int, int, []string) {
-	w, g := splitTopLevel(want), splitTopLevel(got)
-	have := map[string]int{}
-	for _, r := range g {
-		have[r]++
-	}
-	var missing []string
-	for _, r := range w {
-		if have[r] > 0 {
-			have[r]--
-		} else {
-			missing = append(missing, r)
-		}
-	}
-	return len(missing), len(w), missing
-}
-
-// sheetRatchet: rules of the reference that differ; may only go down.
-var sheetRatchet = map[string]int{"shipped": 1126, "next": 1190}
+// sheetRatchet: twdiff totals against the reference; may only go down.
+var sheetRatchet = map[string]int{"shipped": 957, "next": 1020}
 
 func TestSheets(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
@@ -155,14 +104,16 @@ func TestSheets(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := Run(string(in), NextTargets)
-		n, total, missing := ruleDiff(string(want), got)
-		t.Logf("%s: %d of %d rules differ; byte-identical: %v", c.name, n, total, got == string(want))
+		r := cssdiff.Compare(string(want), got)
+		n := r.Total()
+		t.Logf("%s: twdiff total %d (missing %d, extra %d, changed %d, misordered %d) of %d blocks; byte-identical: %v",
+			c.name, n, len(r.Missing), len(r.Extra), len(r.Changed), len(r.Misordered), r.RefBlocks, r.ByteEqual)
 		if testing.Verbose() {
-			for i, m := range missing {
+			for i, ch := range r.Changed {
 				if i >= 5 {
 					break
 				}
-				t.Logf("  missing: %.200s", m)
+				t.Logf("  changed %.120s\n    want %.200s\n    got  %.200s", ch[0].Key, ch[0].Body, ch[1].Body)
 			}
 		}
 		if n > sheetRatchet[c.name] {

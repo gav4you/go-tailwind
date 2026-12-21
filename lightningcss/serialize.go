@@ -336,6 +336,7 @@ type Printer struct {
 	ctx *styleContext
 	// vendorPrefix of the rule being printed (selectors), 0 if none
 	vendorPrefix VendorPrefix
+	inCalc       bool
 }
 
 func (p *Printer) Whitespace() {

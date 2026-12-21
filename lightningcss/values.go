@@ -144,12 +144,23 @@ type colorKind uint8
 const (
 	colorRGBA colorKind = iota
 	colorCurrent
+	colorSystem
 )
+
+// systemColors are SystemColor's keywords (#[css(case = lower)]).
+var systemColors = map[string]bool{}
+
+func init() {
+	for _, c := range strings.Fields("AccentColor AccentColorText ActiveText ButtonBorder ButtonFace ButtonText Canvas CanvasText Field FieldText GrayText Highlight HighlightText LinkText Mark MarkText SelectedItem SelectedItemText VisitedText ActiveBorder ActiveCaption AppWorkspace Background ButtonHighlight ButtonShadow CaptionText InactiveBorder InactiveCaption InactiveCaptionText InfoBackground InfoText Menu MenuText Scrollbar ThreeDDarkShadow ThreeDFace ThreeDHighlight ThreeDLightShadow ThreeDShadow Window WindowFrame WindowText") {
+		systemColors[strings.ToLower(c)] = true
+	}
+}
 
 // CssColor is the subset of lightningcss's CssColor that Tailwind needs.
 type CssColor struct {
 	Kind       colorKind
 	R, G, B, A uint8
+	System     string
 }
 
 func clampUnitF32(v float32) uint8 {
@@ -216,6 +227,9 @@ func ParseColor(p *Parser) (CssColor, error) {
 		}
 		if rgb, ok := namedColors[l]; ok {
 			return CssColor{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}, nil
+		}
+		if systemColors[l] {
+			return CssColor{Kind: colorSystem, System: l}, nil
 		}
 	case TFunction:
 		switch strings.ToLower(tok.Value) {
@@ -424,6 +438,10 @@ func expandHex(v uint32) uint32 {
 func (p *Printer) WriteColor(c CssColor) {
 	if c.Kind == colorCurrent {
 		p.WriteString("currentColor")
+		return
+	}
+	if c.Kind == colorSystem {
+		p.WriteString(c.System)
 		return
 	}
 	if c.A == 255 {
