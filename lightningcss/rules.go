@@ -51,6 +51,56 @@ func containerEqual(a, b *ContainerRule) bool {
 	return pa.String() == pb.String()
 }
 
+// LayerStatementRule is @layer a, b; (rules/layer.rs). A name is its
+// dot-separated parts.
+type LayerStatementRule struct {
+	Names [][]string
+}
+
+// LayerBlockRule is @layer [name] { rules }; Name is nil when anonymous.
+type LayerBlockRule struct {
+	Name  []string
+	Rules []Rule
+}
+
+func layerKey(n []string) string { return strings.Join(n, "\x00") }
+
+// parseLayerName is LayerName::parse: identifiers joined by '.' with no
+// whitespace around the dots.
+func parseLayerName(p *Parser) ([]string, error) {
+	id, err := p.ExpectIdent()
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{id}
+	for {
+		part, err := TryParse(p, func(p *Parser) (string, error) {
+			t, err := p.NextIncludingWhitespace()
+			if err != nil || t.Type != TDelim || t.Delim != '.' {
+				return "", errInvalidValue
+			}
+			t, err = p.NextIncludingWhitespace()
+			if err != nil || t.Type != TIdent {
+				return "", errInvalidValue
+			}
+			return t.Value, nil
+		})
+		if err != nil {
+			return parts, nil
+		}
+		parts = append(parts, part)
+	}
+}
+
+func (p *Printer) writeLayerName(n []string) {
+	for i, s := range n {
+		if i > 0 {
+			p.WriteByte('.')
+		}
+		p.WriteIdent(s)
+	}
+}
+
 // SupportsRule is @supports.
 type SupportsRule struct {
 	Condition *SupportsCondition
@@ -91,6 +141,8 @@ func (*StyleRule) isRule()              {}
 func (*MediaRule) isRule()              {}
 func (*SupportsRule) isRule()           {}
 func (*ContainerRule) isRule()          {}
+func (*LayerStatementRule) isRule()     {}
+func (*LayerBlockRule) isRule()         {}
 func (*KeyframesRule) isRule()          {}
 func (*UnknownAtRule) isRule()          {}
 func (*NestedDeclarationsRule) isRule() {}
@@ -115,6 +167,15 @@ func ParseStylesheet(css string) *Stylesheet {
 	p := NewParser(css)
 	s := &Stylesheet{}
 	first := true
+	// TopLevelRuleParser's State: @import is valid only before any rule
+	// other than @layer statements (and unknown statements).
+	const (
+		stStart = iota + 1
+		stLayers
+		stImports
+		stBody
+	)
+	state := stStart
 	for {
 		p.skipCDCAndCDO()
 		start := p.State()
@@ -132,7 +193,39 @@ func ParseStylesheet(css string) *Stylesheet {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
 					continue
 				}
-				if r, err := parseAtRule(p, name, false); err == nil && r != nil {
+				if strings.EqualFold(name, "import") {
+					r, err := ParseUntilBefore(p, DelimSemicolon|DelimCurlyBracketBlock, func(p *Parser) (*ImportRule, error) {
+						if state > stImports {
+							return nil, errInvalidValue
+						}
+						return parseImportPrelude(p)
+					})
+					if t, e := p.Next(); e == nil && t.Type == TCurlyBracketBlock {
+						err = errInvalidValue
+					}
+					if err == nil {
+						state = stImports
+						s.Rules = append(s.Rules, r)
+					}
+					continue
+				}
+				r, err := parseAtRule(p, name, false)
+				switch r := r.(type) {
+				case *LayerStatementRule:
+					if state <= stLayers {
+						state = stLayers
+					} else {
+						state = stBody
+					}
+				case *UnknownAtRule:
+					if r.Block != nil {
+						state = stBody
+					}
+				case nil:
+				default:
+					state = stBody
+				}
+				if err == nil && r != nil {
 					s.Rules = append(s.Rules, r)
 				}
 				continue
@@ -140,6 +233,7 @@ func ParseStylesheet(css string) *Stylesheet {
 			p.Reset(start)
 		}
 		first = false
+		state = stBody
 		if r, err := parseQualifiedRule(p, false); err == nil {
 			s.Rules = append(s.Rules, r)
 		}
@@ -154,6 +248,7 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		media MediaList
 		cond  *SupportsCondition
 		ccond *MediaCondition
+		names [][]string
 		name  string
 		str   bool
 		vp    VendorPrefix
@@ -167,6 +262,15 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		case "supports":
 			c, err := parseSupportsCondition(p)
 			return prelude{kind: "supports", cond: c}, err
+		case "font-face":
+			return prelude{kind: "font-face"}, nil
+		case "layer":
+			// Vec::<LayerName>::parse; an empty prelude is an anonymous layer.
+			if p.IsExhausted() {
+				return prelude{kind: "layer"}, nil
+			}
+			names, err := ParseCommaSeparated(p, parseLayerName)
+			return prelude{kind: "layer", names: names}, err
 		case "container":
 			// ContainerName::parse is a CustomIdent other than none/and/not/or.
 			var name string
@@ -217,6 +321,7 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 			}
 			return prelude{}, errUnexpected(tok)
 		}
+		p.SkipWhitespace()
 		t, err := ParseTokenList(p)
 		return prelude{kind: "unknown", toks: t}, err
 	})
@@ -229,6 +334,9 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		if pre.kind == "unknown" {
 			return &UnknownAtRule{Name: name, Prelude: pre.toks}, nil
 		}
+		if pre.kind == "layer" && !nested && len(pre.names) > 0 {
+			return &LayerStatementRule{Names: pre.names}, nil
+		}
 		return nil, errInvalidValue
 	}
 	switch pre.kind {
@@ -238,6 +346,19 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 	case "supports":
 		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
 		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
+	case "font-face":
+		return ParseNestedBlock(p, func(p *Parser) (Rule, error) { return parseFontFaceBody(p) })
+	case "layer":
+		if len(pre.names) > 1 {
+			ParseNestedBlock(p, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+			return nil, errInvalidValue
+		}
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
+		r := &LayerBlockRule{Rules: rules}
+		if len(pre.names) == 1 {
+			r.Name = pre.names[0]
+		}
+		return r, err
 	case "container":
 		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
 		return &ContainerRule{Name: pre.name, Condition: pre.ccond, Rules: rules}, err
@@ -518,12 +639,85 @@ func (s *Stylesheet) Minify(t Targets) {
 	s.Rules = minifyRules(s.Rules, ctx, false)
 }
 
+// optimizeLayers is the end of CssRuleList::minify: every @layer block is
+// minified, and empty ones become (or join) one @layer statement so the
+// layers stay declared in order.
+func optimizeLayers(rules []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
+	declared := map[string]bool{}
+	var stmt *LayerStatementRule
+	out := rules[:0]
+	for _, rule := range rules {
+		layer, ok := rule.(*LayerBlockRule)
+		if !ok {
+			if imp, ok := rule.(*ImportRule); ok && imp.HasLayer {
+				// A new statement keeps the import's layer in order.
+				stmt = nil
+				if imp.Layer != nil {
+					declared[layerKey(imp.Layer)] = true
+				}
+			}
+			out = append(out, rule)
+			continue
+		}
+		layer.Rules = minifyRules(layer.Rules, ctx, parentIsUnused)
+		if len(layer.Rules) > 0 {
+			stmt = nil
+			out = append(out, rule)
+			continue
+		}
+		if layer.Name == nil {
+			continue
+		}
+		k := layerKey(layer.Name)
+		if declared[k] {
+			continue
+		}
+		declared[k] = true
+		if stmt != nil {
+			stmt.Names = append(stmt.Names, layer.Name)
+			continue
+		}
+		stmt = &LayerStatementRule{Names: [][]string{layer.Name}}
+		out = append(out, stmt)
+	}
+	return out
+}
+
 func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 	var rules []Rule
 	keyframeIdx := map[string]int{}
 	styleIdx := map[string]int{}
+	layerIdx := map[string]int{}
+	hasLayers := false
 	for _, rule := range in {
 		switch r := rule.(type) {
+		case *LayerBlockRule:
+			// Merging non-adjacent layer rules is safe because they are
+			// applied in the order they are first defined.
+			if r.Name != nil {
+				k := layerKey(r.Name)
+				if i, ok := layerIdx[k]; ok {
+					if last, ok := rules[i].(*LayerBlockRule); ok {
+						last.Rules = append(last.Rules, r.Rules...)
+						continue
+					}
+				}
+				layerIdx[k] = len(rules)
+				hasLayers = true
+			}
+		case *ImportRule:
+			// @layer blocks can't be inlined into layers declared before imports.
+			layerIdx = map[string]int{}
+		case *LayerStatementRule:
+			// A block for each declared name, so later blocks merge into it.
+			for _, n := range r.Names {
+				if _, ok := layerIdx[layerKey(n)]; !ok {
+					layerIdx[layerKey(n)] = len(rules)
+					hasLayers = true
+					rules = append(rules, &LayerBlockRule{Name: n})
+				}
+			}
+			continue
 		case *KeyframesRule:
 			r.minify(ctx)
 			if i, ok := keyframeIdx[r.key()]; ok {
@@ -681,6 +875,9 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			continue
 		}
 		rules = append(rules, rule)
+	}
+	if hasLayers {
+		rules = optimizeLayers(rules, ctx, parentIsUnused)
 	}
 	return rules
 }
@@ -922,6 +1119,26 @@ func (p *Printer) writeRule(r Rule) {
 	case *SupportsRule:
 		p.WriteString("@supports ")
 		r.Condition.toCSS(p)
+		p.writeRuleBlock(r.Rules)
+	case *FontFaceRule:
+		p.writeFontFace(r)
+	case *ImportRule:
+		p.writeImport(r)
+	case *LayerStatementRule:
+		p.WriteString("@layer ")
+		for i, n := range r.Names {
+			if i > 0 {
+				p.Delim(',', false)
+			}
+			p.writeLayerName(n)
+		}
+		p.WriteByte(';')
+	case *LayerBlockRule:
+		p.WriteString("@layer")
+		if r.Name != nil {
+			p.WriteByte(' ')
+			p.writeLayerName(r.Name)
+		}
 		p.writeRuleBlock(r.Rules)
 	case *ContainerRule:
 		p.WriteString("@container ")

@@ -32,7 +32,7 @@ var realSheetRatchet = map[string]int{
 var realRulesRatchet = map[string]int{
 	"bootstrap": 0, "pico": 1, "open-props": 0, "open-props-normalize": 0, "bulma": 0,
 	"tailwind-arbitrary-values": 3, "tailwind-basic-usage": 0, "tailwind-raw-content": 0, "tailwind-variants": 0,
-	"twtests": 75,
+	"twtests": 5,
 }
 
 func TestRealSheets(t *testing.T) {
