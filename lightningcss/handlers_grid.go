@@ -2,12 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Go port of part of lightningcss 1.0.0-alpha.72's src/properties/grid.rs:
-// track lists (grid-template-rows/columns, grid-auto-rows/columns), grid
-// lines (grid-row/column-start/end, grid-row, grid-column, grid-area) and
-// GridHandler. Not ported: grid-template-areas, grid-auto-flow and the
-// grid-template/grid shorthands: those stay unparsed, so the handler
-// flushes around them where upstream would buffer them (Postiz has none).
+// Go port of lightningcss 1.0.0-alpha.72's src/properties/grid.rs: track
+// lists (grid-template-rows/columns, grid-auto-rows/columns),
+// grid-template-areas, grid-auto-flow, the grid-template and grid
+// shorthands, grid lines (grid-row/column-start/end, grid-row, grid-column,
+// grid-area) and GridHandler. Only the minified printing is ported (the
+// non-minified one indents area rows).
 
 package lightningcss
 
@@ -221,6 +221,16 @@ type trackSizing struct {
 	None  bool
 	Names [][]string
 	Items []trackItem
+}
+
+// isExplicit: no repeat().
+func (t trackSizing) isExplicit() bool {
+	for _, it := range t.Items {
+		if it.Size == nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (t trackSizing) ToCSS(p *Printer) {
@@ -458,9 +468,13 @@ var gridProps = map[string]bool{"grid-template-columns": true, "grid-template-ro
 	"grid-row": true, "grid-column": true, "grid-area": true}
 
 type gridHandler struct {
-	rows, columns, autoRows, autoColumns Value
-	rowStart, colStart, rowEnd, colEnd   *gridLine
-	hasAny                               bool
+	rows, columns         *trackSizing
+	areas                 *gridTemplateAreas
+	autoRows, autoColumns *trackSizeList
+	autoFlow              *gridAutoFlow
+	rowStart, colStart    *gridLine
+	rowEnd, colEnd        *gridLine
+	hasAny                bool
 }
 
 func (h *gridHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
@@ -477,15 +491,30 @@ func (h *gridHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 		return false
 	}
 	ln := func(g gridLine) *gridLine { return &g }
+	ts := func(v Value) *trackSizing { t := v.(trackSizing); return &t }
+	tl := func(v trackSizeList) *trackSizeList { return &v }
 	switch name {
 	case "grid-template-columns":
-		h.columns = pr.Value
+		h.columns = ts(pr.Value)
 	case "grid-template-rows":
-		h.rows = pr.Value
+		h.rows = ts(pr.Value)
+	case "grid-template-areas":
+		a := pr.Value.(gridTemplateAreas)
+		h.areas = &a
 	case "grid-auto-columns":
-		h.autoColumns = pr.Value
+		h.autoColumns = tl(pr.Value.(trackSizeList))
 	case "grid-auto-rows":
-		h.autoRows = pr.Value
+		h.autoRows = tl(pr.Value.(trackSizeList))
+	case "grid-auto-flow":
+		f := pr.Value.(gridAutoFlow)
+		h.autoFlow = &f
+	case "grid-template":
+		t := pr.Value.(gridTemplate)
+		h.rows, h.columns, h.areas = &t.Rows, &t.Columns, &t.Areas
+	case "grid":
+		g := pr.Value.(gridVal)
+		h.rows, h.columns, h.areas = &g.Rows, &g.Columns, &g.Areas
+		h.autoRows, h.autoColumns, h.autoFlow = &g.AutoRows, &g.AutoColumns, &g.AutoFlow
 	case "grid-row-start":
 		h.rowStart = ln(pr.Value.(gridLine))
 	case "grid-row-end":
@@ -503,8 +532,6 @@ func (h *gridHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 	case "grid-area":
 		g := pr.Value.(gridArea)
 		h.rowStart, h.rowEnd, h.colStart, h.colEnd = ln(g.RowStart), ln(g.RowEnd), ln(g.ColStart), ln(g.ColEnd)
-	default:
-		panic("lightningcss: typed " + name + " is not ported")
 	}
 	h.hasAny = true
 	return true
@@ -517,8 +544,31 @@ func (h *gridHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	h.hasAny = false
 	x := *h
 	*h = gridHandler{}
-	// grid-template / grid need grid-template-areas, which is never typed here,
-	// so the template shorthands are never formed.
+	if x.rows != nil && x.columns != nil && x.areas != nil {
+		hasTemplate := true
+		if x.autoRows != nil && x.autoColumns != nil && x.autoFlow != nil &&
+			gridIsValid(*x.rows, *x.columns, *x.areas, *x.autoRows, *x.autoColumns, *x.autoFlow) {
+			flow := *x.autoFlow
+			needsSeparate := !x.areas.None && ((x.rows.None && flow.direction() == 0) || (x.columns.None && flow.direction() == gafColumn))
+			areas := *x.areas
+			if !needsSeparate {
+				areas = padGridTemplateAreas(*x.rows, areas)
+			}
+			*dest = append(*dest, newProp("grid", gridVal{*x.rows, *x.columns, areas, *x.autoRows, *x.autoColumns, flow}))
+			hasTemplate = false
+			x.autoRows, x.autoColumns, x.autoFlow = nil, nil, nil
+			if needsSeparate {
+				*dest = append(*dest, newProp("grid-template-areas", *x.areas))
+			}
+		}
+		if hasTemplate && gridTemplateIsValid(*x.rows, *x.columns, *x.areas) {
+			*dest = append(*dest, newProp("grid-template", gridTemplate{*x.rows, *x.columns, padGridTemplateAreas(*x.rows, *x.areas)}))
+			hasTemplate = false
+		}
+		if !hasTemplate {
+			x.rows, x.columns, x.areas = nil, nil, nil
+		}
+	}
 	if x.rowStart != nil && x.rowEnd != nil && x.colStart != nil && x.colEnd != nil {
 		*dest = append(*dest, newProp("grid-area", gridArea{*x.rowStart, *x.colStart, *x.rowEnd, *x.colEnd}))
 		x.rowStart, x.rowEnd, x.colStart, x.colEnd = nil, nil, nil, nil
@@ -532,14 +582,23 @@ func (h *gridHandler) finalize(dest *[]Property, ctx *handlerContext) {
 			x.colStart, x.colEnd = nil, nil
 		}
 	}
-	for _, s := range []struct {
-		n string
-		v Value
-	}{{"grid-template-rows", x.rows}, {"grid-template-columns", x.columns},
-		{"grid-auto-rows", x.autoRows}, {"grid-auto-columns", x.autoColumns}} {
-		if s.v != nil {
-			*dest = append(*dest, newProp(s.n, s.v))
-		}
+	if x.rows != nil {
+		*dest = append(*dest, newProp("grid-template-rows", *x.rows))
+	}
+	if x.columns != nil {
+		*dest = append(*dest, newProp("grid-template-columns", *x.columns))
+	}
+	if x.areas != nil {
+		*dest = append(*dest, newProp("grid-template-areas", *x.areas))
+	}
+	if x.autoRows != nil {
+		*dest = append(*dest, newProp("grid-auto-rows", *x.autoRows))
+	}
+	if x.autoColumns != nil {
+		*dest = append(*dest, newProp("grid-auto-columns", *x.autoColumns))
+	}
+	if x.autoFlow != nil {
+		*dest = append(*dest, newProp("grid-auto-flow", *x.autoFlow))
 	}
 	for _, s := range []struct {
 		n string
@@ -557,4 +616,479 @@ func init() {
 	reg("grid-row-start grid-row-end grid-column-start grid-column-end", func(p *Parser, _ PropertyID) (Value, error) { return parseGridLine(p) })
 	reg("grid-row grid-column", func(p *Parser, _ PropertyID) (Value, error) { return parseGridPlacement(p) })
 	reg("grid-area", func(p *Parser, _ PropertyID) (Value, error) { return parseGridArea(p) })
+	reg("grid-auto-flow", func(p *Parser, _ PropertyID) (Value, error) { return parseGridAutoFlow(p) })
+	reg("grid-template-areas", func(p *Parser, _ PropertyID) (Value, error) { return parseGridTemplateAreas(p) })
+	reg("grid-template", func(p *Parser, _ PropertyID) (Value, error) { return parseGridTemplate(p) })
+	reg("grid", func(p *Parser, _ PropertyID) (Value, error) { return parseGrid(p) })
+}
+
+// ---- grid-auto-flow ----
+
+// gridAutoFlow is GridAutoFlow: row (0) or column, optionally dense.
+type gridAutoFlow uint8
+
+const (
+	gafColumn gridAutoFlow = 1
+	gafDense  gridAutoFlow = 2
+)
+
+func (f gridAutoFlow) direction() gridAutoFlow { return f & gafColumn }
+
+func (f gridAutoFlow) ToCSS(p *Printer) {
+	switch f {
+	case 0:
+		p.WriteString("row")
+	case gafColumn:
+		p.WriteString("column")
+	case gafDense:
+		if p.Minify {
+			p.WriteString("dense")
+		} else {
+			p.WriteString("row dense")
+		}
+	default:
+		p.WriteString("column dense")
+	}
+}
+
+func parseGridAutoFlow(p *Parser) (gridAutoFlow, error) {
+	var f gridAutoFlow
+	dense := func() {
+		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("dense") }) == nil {
+			f |= gafDense
+		}
+	}
+	id, err := p.ExpectIdent()
+	if err != nil {
+		return 0, err
+	}
+	switch strings.ToLower(id) {
+	case "row":
+		dense()
+	case "column":
+		f = gafColumn
+		dense()
+	case "dense":
+		if err := p.Try(func(p *Parser) error {
+			id, err := p.ExpectIdent()
+			if err != nil {
+				return err
+			}
+			switch strings.ToLower(id) {
+			case "row":
+			case "column":
+				f = gafColumn
+			default:
+				return errInvalidValue
+			}
+			return nil
+		}); err != nil {
+			return 0, err
+		}
+		f |= gafDense
+	default:
+		return 0, errInvalidValue
+	}
+	return f, nil
+}
+
+// ---- grid-template-areas ----
+
+// gridTemplateAreas is GridTemplateAreas: none, or Columns columns of
+// named cells (nil = a "." null cell token).
+type gridTemplateAreas struct {
+	None    bool
+	Columns int
+	Areas   []*string
+}
+
+func parseGridTemplateAreas(p *Parser) (gridTemplateAreas, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("none") }) == nil {
+		return gridTemplateAreas{None: true}, nil
+	}
+	var a gridTemplateAreas
+	row := 0
+	for {
+		s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() })
+		if err != nil {
+			break
+		}
+		cols, ok := parseAreaString(s, &a.Areas)
+		if !ok {
+			return a, errInvalidValue
+		}
+		if row == 0 {
+			a.Columns = cols
+		} else if cols != a.Columns {
+			return a, errInvalidValue
+		}
+		row++
+	}
+	return a, nil
+}
+
+func isNameCodePoint(c rune) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x80 || c == '_' || c >= '0' && c <= '9' || c == '-'
+}
+
+// parseAreaString is GridTemplateAreas::parse_string.
+func parseAreaString(s string, tokens *[]*string) (int, bool) {
+	col := 0
+	for {
+		rest := strings.TrimLeft(s, " \t\n\f\r")
+		if rest == "" {
+			if col == 0 {
+				return 0, false
+			}
+			return col, true
+		}
+		col++
+		if rest[0] == '.' {
+			i := strings.IndexFunc(rest, func(c rune) bool { return c != '.' })
+			if i < 0 {
+				i = len(rest)
+			}
+			s = rest[i:]
+			*tokens = append(*tokens, nil)
+			continue
+		}
+		r := []rune(rest)[0]
+		if !isNameCodePoint(r) {
+			return 0, false
+		}
+		n := strings.IndexFunc(rest, func(c rune) bool { return !isNameCodePoint(c) })
+		if n < 0 {
+			n = len(rest)
+		}
+		t := rest[:n]
+		*tokens = append(*tokens, &t)
+		s = rest[n:]
+	}
+}
+
+func (a gridTemplateAreas) ToCSS(p *Printer) {
+	if a.None {
+		p.WriteString("none")
+		return
+	}
+	i := 0
+	for i < len(a.Areas) {
+		if i > 0 {
+			p.Newline()
+		}
+		i = a.writeString(p, i)
+	}
+}
+
+// writeString writes the row starting at cell i and returns the next cell.
+func (a gridTemplateAreas) writeString(p *Printer, i int) int {
+	p.WriteByte('"')
+	lastNull := false
+	for c := 0; c < a.Columns; c++ {
+		if i < len(a.Areas) {
+			if t := a.Areas[i]; t != nil {
+				if c > 0 && (!lastNull || !p.Minify) {
+					p.WriteByte(' ')
+				}
+				p.WriteIdent(*t)
+				lastNull = false
+			} else {
+				if c > 0 && (lastNull || !p.Minify) {
+					p.WriteByte(' ')
+				}
+				p.WriteByte('.')
+				lastNull = true
+			}
+		}
+		i++
+	}
+	p.WriteByte('"')
+	return i
+}
+
+// padGridTemplateAreas fills missing rows with null cells.
+func padGridTemplateAreas(rows trackSizing, a gridTemplateAreas) gridTemplateAreas {
+	if rows.None || a.None || a.Columns == 0 {
+		return a
+	}
+	have := len(a.Areas) / a.Columns
+	if have < len(rows.Items) {
+		areas := append([]*string{}, a.Areas...)
+		for r := have; r < len(rows.Items); r++ {
+			for c := 0; c < a.Columns; c++ {
+				areas = append(areas, nil)
+			}
+		}
+		a.Areas = areas
+	}
+	return a
+}
+
+// ---- grid-template ----
+
+type gridTemplate struct {
+	Rows, Columns trackSizing
+	Areas         gridTemplateAreas
+}
+
+func parseGridTemplate(p *Parser) (gridTemplate, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("none") }) == nil {
+		if !p.IsExhausted() {
+			return gridTemplate{}, errInvalidValue
+		}
+		return gridTemplate{trackSizing{None: true}, trackSizing{None: true}, gridTemplateAreas{None: true}}, nil
+	}
+	start := p.State()
+	var names [][]string
+	var items []trackItem
+	var tokens []*string
+	cols, row := 0, 0
+	for {
+		if first, err := TryParse(p, parseLineNames); err == nil {
+			if len(names) > 0 {
+				names[len(names)-1] = append(names[len(names)-1], first...)
+			} else {
+				names = append(names, first)
+			}
+		}
+		s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() })
+		if err != nil {
+			break
+		}
+		c, ok := parseAreaString(s, &tokens)
+		if !ok {
+			return gridTemplate{}, errInvalidValue
+		}
+		if row == 0 {
+			cols = c
+		} else if c != cols {
+			return gridTemplate{}, errInvalidValue
+		}
+		row++
+		size, err := TryParse(p, parseTrackSize)
+		if err != nil {
+			size = defaultTrackSize()
+		}
+		items = append(items, trackItem{Size: &size})
+		last, _ := TryParse(p, parseLineNames)
+		names = append(names, last)
+	}
+	if len(tokens) > 0 {
+		if len(names) == len(items) {
+			names = append(names, nil)
+		}
+		t := gridTemplate{Rows: trackSizing{Names: names, Items: items}, Areas: gridTemplateAreas{Columns: cols, Areas: tokens}}
+		if p.Try(func(p *Parser) error { return p.ExpectDelim('/') }) == nil {
+			l, err := parseTrackList(p)
+			if err != nil {
+				return t, err
+			}
+			if !l.isExplicit() {
+				return t, errInvalidValue
+			}
+			t.Columns = l
+		} else {
+			t.Columns = trackSizing{None: true}
+		}
+		return t, nil
+	}
+	p.Reset(start)
+	rows, err := parseTrackSizing(p)
+	if err != nil {
+		return gridTemplate{}, err
+	}
+	if err := p.ExpectDelim('/'); err != nil {
+		return gridTemplate{}, err
+	}
+	columns, err := parseTrackSizing(p)
+	return gridTemplate{rows, columns, gridTemplateAreas{None: true}}, err
+}
+
+// parseTrackList is TrackList::parse: a track list, not none.
+func parseTrackList(p *Parser) (trackSizing, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("none") }) == nil {
+		return trackSizing{}, errInvalidValue
+	}
+	return parseTrackSizing(p)
+}
+
+func defaultTrackSize() trackSize { return trackSize{Kind: "breadth", Min: trackBreadth{Kw: "auto"}} }
+
+func isDefaultTrackSize(s *trackSize) bool {
+	return s != nil && s.Kind == "breadth" && s.Min.Kw == "auto"
+}
+
+func (t gridTemplate) ToCSS(p *Printer) {
+	if t.Areas.None {
+		if t.Rows.None && t.Columns.None {
+			p.WriteString("none")
+		} else {
+			t.Rows.ToCSS(p)
+			p.Delim('/', true)
+			t.Columns.ToCSS(p)
+		}
+		return
+	}
+	li, ii, i := 0, 0, 0
+	first := true
+	for i < len(t.Areas.Areas) {
+		if li < len(t.Rows.Names) {
+			names := t.Rows.Names[li]
+			li++
+			if len(names) > 0 {
+				if !first {
+					p.Newline()
+				}
+				writeLineNames(p, names)
+				p.Whitespace()
+			} else if !first {
+				p.Newline()
+			}
+		} else if !first {
+			p.Newline()
+		}
+		i = t.Areas.writeString(p, i)
+		if ii < len(t.Rows.Items) {
+			it := t.Rows.Items[ii]
+			ii++
+			if !isDefaultTrackSize(it.Size) {
+				p.Whitespace()
+				it.Size.ToCSS(p)
+			}
+		}
+		first = false
+	}
+	if li < len(t.Rows.Names) {
+		if names := t.Rows.Names[li]; len(names) > 0 {
+			p.Whitespace()
+			writeLineNames(p, names)
+		}
+	}
+	if !t.Columns.None {
+		p.Newline()
+		p.Delim('/', false)
+		t.Columns.ToCSS(p)
+	}
+}
+
+// gridTemplateIsValid is GridTemplate::is_valid.
+func gridTemplateIsValid(rows, columns trackSizing, areas gridTemplateAreas) bool {
+	return areas.None || (!rows.None && rows.isExplicit() && columns.isExplicit())
+}
+
+// ---- grid ----
+
+type gridVal struct {
+	Rows, Columns         trackSizing
+	Areas                 gridTemplateAreas
+	AutoRows, AutoColumns trackSizeList
+	AutoFlow              gridAutoFlow
+}
+
+func parseGrid(p *Parser) (gridVal, error) {
+	if t, err := TryParse(p, parseGridTemplate); err == nil {
+		return gridVal{Rows: t.Rows, Columns: t.Columns, Areas: t.Areas}, nil
+	}
+	if rows, err := TryParse(p, parseTrackSizing); err == nil {
+		if err := p.ExpectDelim('/'); err != nil {
+			return gridVal{}, err
+		}
+		flow, err := parseGridShorthandFlow(p, gafColumn)
+		if err != nil {
+			return gridVal{}, err
+		}
+		cols, _ := parseTrackSizeList(p)
+		return gridVal{Rows: rows, Columns: trackSizing{None: true}, Areas: gridTemplateAreas{None: true}, AutoColumns: cols, AutoFlow: flow}, nil
+	}
+	flow, err := parseGridShorthandFlow(p, 0)
+	if err != nil {
+		return gridVal{}, err
+	}
+	rows, _ := TryParse(p, parseTrackSizeList)
+	if err := p.ExpectDelim('/'); err != nil {
+		return gridVal{}, err
+	}
+	columns, err := parseTrackSizing(p)
+	return gridVal{Rows: trackSizing{None: true}, Columns: columns, Areas: gridTemplateAreas{None: true}, AutoRows: rows, AutoFlow: flow}, err
+}
+
+// parseGridShorthandFlow is parse_grid_auto_flow: [ auto-flow && dense? ].
+func parseGridShorthandFlow(p *Parser, f gridAutoFlow) (gridAutoFlow, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("auto-flow") }) == nil {
+		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("dense") }) == nil {
+			return f | gafDense, nil
+		}
+		return f, nil
+	}
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("dense") }) == nil {
+		if err := p.ExpectIdentMatching("auto-flow"); err != nil {
+			return f, err
+		}
+		return f | gafDense, nil
+	}
+	return f, errInvalidValue
+}
+
+func (g gridVal) ToCSS(p *Printer) {
+	autoInitial := len(g.AutoRows) == 0 && len(g.AutoColumns) == 0 && g.AutoFlow == 0
+	flow := func() {
+		p.WriteString("auto-flow")
+		if g.AutoFlow&gafDense != 0 {
+			p.WriteString(" dense")
+		}
+	}
+	if !g.Areas.None && g.Rows.None {
+		flow()
+		if len(g.AutoRows) > 0 {
+			p.WriteByte(' ')
+			g.AutoRows.ToCSS(p)
+		}
+		p.Delim('/', true)
+		g.Columns.ToCSS(p)
+		return
+	}
+	if !g.Areas.None && g.Columns.None && g.AutoFlow.direction() == gafColumn {
+		g.Rows.ToCSS(p)
+		p.Delim('/', true)
+		flow()
+		if len(g.AutoColumns) > 0 {
+			p.WriteByte(' ')
+			g.AutoColumns.ToCSS(p)
+		}
+		return
+	}
+	if !g.Areas.None || (!g.Rows.None && !g.Columns.None) || (g.Areas.None && autoInitial) {
+		if !autoInitial {
+			panic("lightningcss: invalid grid shorthand: mixed implicit and explicit values")
+		}
+		gridTemplate{g.Rows, g.Columns, g.Areas}.ToCSS(p)
+	} else if g.AutoFlow.direction() == gafColumn {
+		g.Rows.ToCSS(p)
+		p.Delim('/', true)
+		flow()
+		if len(g.AutoColumns) > 0 {
+			p.WriteByte(' ')
+			g.AutoColumns.ToCSS(p)
+		}
+	} else {
+		flow()
+		if len(g.AutoRows) > 0 {
+			p.WriteByte(' ')
+			g.AutoRows.ToCSS(p)
+		}
+		p.Delim('/', true)
+		g.Columns.ToCSS(p)
+	}
+}
+
+// gridIsValid is Grid::is_valid.
+func gridIsValid(rows, columns trackSizing, areas gridTemplateAreas, autoRows, autoColumns trackSizeList, flow gridAutoFlow) bool {
+	if !areas.None && rows.None {
+		return flow.direction() == 0
+	}
+	isTemplate := gridTemplateIsValid(rows, columns, areas)
+	isExplicit := len(autoRows) == 0 && len(autoColumns) == 0 && flow == 0
+	isAutoRows := flow.direction() == 0 && rows.None && len(autoColumns) == 0
+	isAutoColumns := flow.direction() == gafColumn && columns.None && len(autoRows) == 0
+	return (isTemplate && isExplicit) || isAutoRows || isAutoColumns
 }

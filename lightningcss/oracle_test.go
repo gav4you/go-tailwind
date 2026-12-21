@@ -63,7 +63,7 @@ func loadPairs(t *testing.T, path string) [][2]string {
 }
 
 // ratchet: the pass counts may only go up. Raise them as the port grows.
-var ratchet = map[string]int{"decls": 3610, "rules": 4928, "heldout": 33, "upstream": 1707, "twfull-decls": 117641}
+var ratchet = map[string]int{"decls": 3610, "rules": 4928, "heldout": 33, "upstream": 1789, "twfull-decls": 117648}
 
 // oracleFiles: decls/rules/heldout come from Postiz's sheet and Tailwind's
 // fixtures (make-lightningcss-fixtures.cjs); upstream from lightningcss's own
@@ -127,7 +127,7 @@ func TestDumpFailures(t *testing.T) {
 }
 
 // sheetRatchet: twdiff totals against the reference; may only go down.
-var sheetRatchet = map[string]int{"shipped": 0, "next": 0, "twfull": 7}
+var sheetRatchet = map[string]int{"shipped": 0, "next": 0, "twfull": 0}
 
 func TestSheets(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
