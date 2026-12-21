@@ -62,9 +62,9 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return &backgroundHandler{} },
 	nil, // border
 	nil, // outline
-	nil, // flex
+	func() propertyHandler { return &flexHandler{} },
 	nil, // grid
-	nil, // align
+	func() propertyHandler { return &alignHandler{} },
 	func() propertyHandler { return newSizeHandler() },
 	func() propertyHandler {
 		return newSideHandler("margin-", catPhysical, "LogicalMargin", "LogicalMarginShorthand")
