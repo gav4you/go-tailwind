@@ -17,17 +17,38 @@ import (
 //go:embed data/enums.json
 var enumsJSON []byte
 
-var enumTable = loadEnums()
+// enumsData is data/enums.json, made by reference/export-lightningcss-tables.cjs
+// from the crates' sources: every keyword list the port uses comes from it.
+type enumsData struct {
+	Digest      string              `json:"digest"`
+	Enums       map[string][]string `json:"enums"`
+	LengthUnits map[string]string   `json:"lengthUnits"`
+	NamedColors map[string][3]uint8 `json:"namedColors"`
+	ShortColors map[string]string   `json:"shortColorNames"`
+}
 
-func loadEnums() map[string]map[string]bool {
-	var d struct {
-		Enums map[string][]string `json:"enums"`
-	}
+var enumsFile = func() enumsData {
+	var d enumsData
 	if err := json.Unmarshal(enumsJSON, &d); err != nil {
 		panic(err)
 	}
+	return d
+}()
+
+var enumTable = loadEnums()
+
+// enumList is one generated keyword list, in source order.
+func enumList(name string) []string {
+	l, ok := enumsFile.Enums[name]
+	if !ok {
+		panic("lightningcss: no list " + name + " in data/enums.json")
+	}
+	return l
+}
+
+func loadEnums() map[string]map[string]bool {
 	t := map[string]map[string]bool{}
-	for k, vs := range d.Enums {
+	for k, vs := range enumsFile.Enums {
 		m := map[string]bool{}
 		for _, v := range vs {
 			m[v] = true
@@ -101,19 +122,16 @@ func (v numVal) isZero() bool                  { return v.N.isZero() }
 func newNumVal(n Num) numVal                   { return numVal{N: n} }
 func (v numVal) withNum(f func(Num) Num) Value { return numVal{N: f(v.N)} }
 
-var unitFeatures = map[string]string{
-	"q": "QUnit", "rem": "RemUnit", "ex": "ExUnit", "ch": "ChUnit", "cap": "CapUnit", "ic": "IcUnit",
-	"lh": "LhUnit", "rlh": "RlhUnit", "vw": "VwUnit", "vh": "VhUnit", "vi": "ViUnit", "vb": "VbUnit",
-	"vmin": "VminUnit", "vmax": "VmaxUnit",
-	"lvw": "ViewportPercentageUnitsLarge", "lvh": "ViewportPercentageUnitsLarge", "lvi": "ViewportPercentageUnitsLarge",
-	"lvb": "ViewportPercentageUnitsLarge", "lvmin": "ViewportPercentageUnitsLarge", "lvmax": "ViewportPercentageUnitsLarge",
-	"svw": "ViewportPercentageUnitsSmall", "svh": "ViewportPercentageUnitsSmall", "svi": "ViewportPercentageUnitsSmall",
-	"svb": "ViewportPercentageUnitsSmall", "svmin": "ViewportPercentageUnitsSmall", "svmax": "ViewportPercentageUnitsSmall",
-	"dvw": "ViewportPercentageUnitsDynamic", "dvh": "ViewportPercentageUnitsDynamic", "dvi": "ViewportPercentageUnitsDynamic",
-	"dvb": "ViewportPercentageUnitsDynamic", "dvmin": "ViewportPercentageUnitsDynamic", "dvmax": "ViewportPercentageUnitsDynamic",
-	"cqw": "ContainerQueryLengthUnits", "cqh": "ContainerQueryLengthUnits", "cqi": "ContainerQueryLengthUnits",
-	"cqb": "ContainerQueryLengthUnits", "cqmin": "ContainerQueryLengthUnits", "cqmax": "ContainerQueryLengthUnits",
-}
+// unitFeatures: length unit -> the compat feature it needs (define_length_units!).
+var unitFeatures = func() map[string]string {
+	m := map[string]string{}
+	for u, f := range enumsFile.LengthUnits {
+		if f != "" {
+			m[u] = f
+		}
+	}
+	return m
+}()
 
 func numCompatible(n Num, t Targets) bool {
 	if t.Browsers == nil {

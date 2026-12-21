@@ -10,26 +10,12 @@ package lightningcss
 
 import "strings"
 
+// predefinedCounterStyles: keyword -> variant name (counter_styles!, data/enums.json).
 var predefinedCounterStyles = func() map[string]string {
 	m := map[string]string{}
-	for _, id := range strings.Fields("Decimal DecimalLeadingZero ArabicIndic Armenian UpperArmenian LowerArmenian " +
-		"Bengali Cambodian Khmer CjkDecimal Devanagari Georgian Gujarati Gurmukhi Hebrew Kannada Lao Malayalam " +
-		"Mongolian Myanmar Oriya Persian LowerRoman UpperRoman Tamil Telugu Thai Tibetan LowerAlpha LowerLatin " +
-		"UpperAlpha UpperLatin LowerGreek Hiragana HiraganaIroha Katakana KatakanaIroha Disc Circle Square " +
-		"DisclosureOpen DisclosureClosed CjkEarthlyBranch CjkHeavenlyStem JapaneseInformal JapaneseFormal " +
-		"KoreanHangulFormal KoreanHanjaInformal KoreanHanjaFormal SimpChineseInformal SimpChineseFormal " +
-		"TradChineseInformal TradChineseFormal EthiopicNumeric") {
-		var b strings.Builder
-		for i, r := range id {
-			if r >= 'A' && r <= 'Z' {
-				if i > 0 {
-					b.WriteByte('-')
-				}
-				r += 'a' - 'A'
-			}
-			b.WriteRune(r)
-		}
-		m[b.String()] = id
+	ids := enumList("PredefinedCounterStyleIds")
+	for i, k := range enumList("PredefinedCounterStyle") {
+		m[k] = ids[i]
 	}
 	return m
 }()

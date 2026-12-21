@@ -671,11 +671,7 @@ type appearanceVal string
 func (v appearanceVal) ToCSS(p *Printer) { p.WriteString(string(v)) }
 
 func init() {
-	known := map[string]bool{}
-	for _, k := range strings.Fields("none auto textfield menulist-button button checkbox listbox menulist meter " +
-		"progress-bar push-button radio searchfield slider-horizontal square-button textarea") {
-		known[k] = true
-	}
+	known := enumTable["Appearance"]
 	reg("appearance", func(p *Parser, _ PropertyID) (Value, error) {
 		id, err := p.ExpectIdent()
 		if err != nil {

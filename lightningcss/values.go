@@ -57,13 +57,14 @@ func (p *Printer) WritePercentage(v float32) {
 
 // ---- dimensions ----
 
-var lengthUnits = map[string]bool{}
-
-func init() {
-	for _, u := range strings.Fields("px in cm mm q pt pc em rem ex rex ch rch cap rcap ic ric lh rlh vw lvw svw dvw cqw vh lvh svh dvh cqh vi svi lvi dvi cqi vb svb lvb dvb cqb vmin svmin lvmin dvmin cqmin vmax svmax lvmax dvmax cqmax") {
-		lengthUnits[u] = true
+// lengthUnits are define_length_units!'s units (data/enums.json).
+var lengthUnits = func() map[string]bool {
+	m := map[string]bool{}
+	for u := range enumsFile.LengthUnits {
+		m[u] = true
 	}
-}
+	return m
+}()
 
 // dimKind classifies a dimension token the way TokenList::parse_into does.
 type dimKind uint8
@@ -147,14 +148,8 @@ const (
 	colorSystem
 )
 
-// systemColors are SystemColor's keywords (#[css(case = lower)]).
-var systemColors = map[string]bool{}
-
-func init() {
-	for _, c := range strings.Fields("AccentColor AccentColorText ActiveText ButtonBorder ButtonFace ButtonText Canvas CanvasText Field FieldText GrayText Highlight HighlightText LinkText Mark MarkText SelectedItem SelectedItemText VisitedText ActiveBorder ActiveCaption AppWorkspace Background ButtonHighlight ButtonShadow CaptionText InactiveBorder InactiveCaption InactiveCaptionText InfoBackground InfoText Menu MenuText Scrollbar ThreeDDarkShadow ThreeDFace ThreeDHighlight ThreeDLightShadow ThreeDShadow Window WindowFrame WindowText") {
-		systemColors[strings.ToLower(c)] = true
-	}
-}
+// systemColors are SystemColor's keywords (#[css(case = lower)], data/enums.json).
+var systemColors = enumTable["SystemColor"]
 
 // CssColor is the subset of lightningcss's CssColor that Tailwind needs.
 type CssColor struct {

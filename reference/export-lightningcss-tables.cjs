@@ -21,10 +21,26 @@
 const fs = require('fs');
 const path = require('path');
 
-const src = process.argv[2];
-if (!src) { console.error('usage: export-lightningcss-tables.cjs <lightningcss checkout>'); process.exit(2); }
+const args = process.argv.slice(2);
+const check = args[0] === '--check';
+if (check) args.shift();
+const [src, cssparserSrc] = args;
+if (!src || !cssparserSrc) {
+  console.error('usage: export-lightningcss-tables.cjs [--check] <lightningcss checkout at v1.33.0> <cssparser-0.37.0 crate source>');
+  process.exit(2);
+}
+if (!/^version = "1\.0\.0-alpha\.72"$/m.test(fs.readFileSync(path.join(src, 'Cargo.toml'), 'utf8'))) throw new Error('lightningcss checkout is not crate 1.0.0-alpha.72');
+if (!/^version = "0\.37\.0"$/m.test(fs.readFileSync(path.join(cssparserSrc, 'Cargo.toml'), 'utf8'))) throw new Error('cssparser source is not 0.37.0');
 const out = path.join(__dirname, '..', 'lightningcss', 'data');
 fs.mkdirSync(out, { recursive: true });
+// write, or with --check compare with what is committed.
+let stale = 0;
+function emit(name, text) {
+  const file = path.join(out, name);
+  if (!check) return fs.writeFileSync(file, text);
+  const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  if (cur !== text) { console.error(`${name} differs from what the generator makes`); stale++; }
+}
 
 function fail(file, n, line) { throw new Error(`${file}:${n + 1}: unrecognised line: ${line}`); }
 
@@ -227,7 +243,126 @@ function enums() {
         res[h[1]] = vals;
         i = j;
       }
+      // #[derive(.., Parse, ..)] enums whose variants are all unit variants:
+      // the derive matches kebab-case names, or flat lower case with
+      // #[css(case = lower)] (derive/src/parse.rs).
+      for (let i = 0; i < lines.length; i++) {
+        if (!/^#\[derive\(.*\bParse\b.*\)\]$/.test(lines[i])) continue;
+        let j = i + 1, lower = false;
+        while (/^(#\[|\/\/\/|\s+[a-z#(].*|\)\]$)/.test(lines[j]) && !/^pub enum /.test(lines[j])) {
+          if (lines[j] === '#[css(case = lower)]') lower = true;
+          j++;
+        }
+        const h = lines[j].match(/^pub enum (\w+)(<'i>)? \{$/);
+        if (!h) continue; // a struct
+        const vals = [];
+        let unit = true;
+        for (j++; lines[j] !== '}'; j++) {
+          const l = lines[j].trim();
+          if (l === '' || l.startsWith('//')) continue;
+          if (l.startsWith('#[')) { if (l.startsWith('#[css')) fail(file, j, l); continue; }
+          const m = l.match(/^(\w+),$/);
+          if (!m) { unit = false; continue; }
+          vals.push(lower ? m[1].toLowerCase() : caseKebab(m[1]));
+        }
+        if (!unit) continue;
+        if (res[h[1]]) throw new Error('duplicate enum ' + h[1]);
+        res[h[1]] = vals;
+      }
     }
+  }
+  // counter_styles! (src/properties/list.rs) wraps an enum_property! in a
+  // macro, so its variants are listed separately; the Go side also needs the
+  // ids for the <Id>ListStyleType compat features.
+  {
+    const file = path.join(src, 'src', 'properties', 'list.rs');
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    let i = lines.indexOf('counter_styles! {');
+    if (i < 0) throw new Error('counter_styles! not found');
+    while (!/^\s*pub enum PredefinedCounterStyle \{$/.test(lines[i])) i++;
+    const ids = [];
+    for (i++; !/^\s*\}$/.test(lines[i]); i++) {
+      const l = lines[i].trim();
+      if (l === '' || l.startsWith('//')) continue;
+      const m = l.match(/^(\w+),$/);
+      if (!m) fail(file, i, l);
+      ids.push(m[1]);
+    }
+    res.PredefinedCounterStyle = ids.map(kebab);
+    res.PredefinedCounterStyleIds = ids;
+  }
+  // Appearance (src/properties/ui.rs) parses through a match, not a macro.
+  {
+    const file = path.join(src, 'src', 'properties', 'ui.rs');
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    let i = lines.findIndex((l) => /^\s*"none" => Appearance::None,$/.test(l));
+    if (i < 0) throw new Error('Appearance match not found');
+    const vals = [];
+    for (; !/^\s*_ => return None$/.test(lines[i]); i++) {
+      const m = lines[i].trim().match(/^"([a-z-]+)" => Appearance::\w+,$/);
+      if (!m) fail(file, i, lines[i]);
+      vals.push(m[1]);
+    }
+    res.Appearance = vals;
+  }
+  return res;
+}
+
+// convert_case's Case::Kebab, as the Parse derive uses: a word break before
+// an upper-case letter that follows a lower-case one or a digit, and before
+// the last of a run of upper-case letters followed by a lower-case one.
+function caseKebab(id) {
+  return id.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2').toLowerCase();
+}
+
+// define_length_units! (src/values/length.rs): every length unit and the
+// compat feature it needs, if any.
+function lengthUnits() {
+  const file = path.join(src, 'src', 'values', 'length.rs');
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  let i = lines.indexOf('define_length_units! {');
+  if (i < 0) throw new Error('define_length_units! not found');
+  const res = {};
+  for (i++; lines[i] !== '}'; i++) {
+    const l = lines[i].trim();
+    if (l === '' || l.startsWith('//')) continue;
+    const m = l.match(/^(\w+)(?: \/ (\w+))?,$/);
+    if (!m) fail(file, i, l);
+    res[m[1].toLowerCase()] = m[2] || '';
+  }
+  return res;
+}
+
+// short_color_name (src/values/color.rs): colours printed by name because
+// the name is shorter than the hex code.
+function shortColorNames() {
+  const file = path.join(src, 'src', 'values', 'color.rs');
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  let i = lines.indexOf('fn short_color_name(v: u32) -> Option<&\'static str> {');
+  if (i < 0) throw new Error('short_color_name not found');
+  while (lines[i].trim() !== 'let s = match v {') i++;
+  const res = {};
+  for (i++; lines[i].trim() !== '_ => return None,'; i++) {
+    const m = lines[i].trim().match(/^0x([0-9a-f]{6}) => "([a-z]+)",$/);
+    if (!m) fail(file, i, lines[i]);
+    res[m[1]] = m[2];
+  }
+  return res;
+}
+
+// cssparser 0.37.0's named colours (src/color.rs, parse_named_color).
+function namedColors(dir) {
+  const file = path.join(dir, 'src', 'color.rs');
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  let i = lines.findIndex((l) => /^\s*"black" => \(0, 0, 0\),$/.test(l));
+  if (i < 0) throw new Error('named colours not found');
+  const res = {};
+  for (; !/^\s*\}$/.test(lines[i]); i++) {
+    const l = lines[i].trim();
+    if (l === '' || l.startsWith('//')) continue;
+    const m = l.match(/^"([a-z]+)" => \((\d+), (\d+), (\d+)\),$/);
+    if (!m) fail(file, i, l);
+    res[m[1]] = [+m[2], +m[3], +m[4]];
   }
   return res;
 }
@@ -235,11 +370,43 @@ function enums() {
 const c = compat();
 const p = prefixes();
 const header = 'lightningcss v1.33.0 (crate 1.0.0-alpha.72), MPL-2.0; made by reference/export-lightningcss-tables.cjs';
-fs.writeFileSync(path.join(out, 'compat.json'), JSON.stringify({ source: header, features: c }, null, 0) + '\n');
-fs.writeFileSync(path.join(out, 'prefixes.json'), JSON.stringify({ source: header, ...p }, null, 0) + '\n');
+emit('compat.json', JSON.stringify({ source: header, features: c }, null, 0) + '\n');
+emit('prefixes.json', JSON.stringify({ source: header, ...p }, null, 0) + '\n');
 const props = properties();
-fs.writeFileSync(path.join(out, 'properties.json'), JSON.stringify({ source: header, properties: props }, null, 0).replace(/\},\{/g, '},\n{') + '\n');
+emit('properties.json', JSON.stringify({ source: header, properties: props }, null, 0).replace(/\},\{/g, '},\n{') + '\n');
 const en = enums();
-fs.writeFileSync(path.join(out, 'enums.json'), JSON.stringify({ source: header, enums: en }, null, 0).replace(/\],"/g, '],\n"') + '\n');
-console.log(`properties: ${props.length}; enums: ${Object.keys(en).length}`);
+const units = lengthUnits();
+const colors = namedColors(cssparserSrc);
+const shortNames = shortColorNames();
+// digest: sha256 over "name=v1,v2,...\n" for every list in name order
+// (enums, then "unit:<u>=<feature>", "color:<name>=r,g,b" and "short:<rrggbb>=<name>"), recomputed by
+// the Go test TestEnumsDigest so a hand edit of enums.json is caught.
+const crypto = require('crypto');
+const canon = Object.keys(en).sort().map((k) => k + '=' + en[k].join(',') + '\n').join('')
+  + Object.keys(units).sort().map((k) => 'unit:' + k + '=' + units[k] + '\n').join('')
+  + Object.keys(colors).sort().map((k) => 'color:' + k + '=' + colors[k].join(',') + '\n').join('')
+  + Object.keys(shortNames).sort().map((k) => 'short:' + k + '=' + shortNames[k] + '\n').join('');
+const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const sources = {};
+for (const dir of ['properties', 'values']) {
+  for (const f of fs.readdirSync(path.join(src, 'src', dir)).filter((f) => f.endsWith('.rs')).sort()) {
+    sources['lightningcss v1.33.0 src/' + dir + '/' + f] = sha(path.join(src, 'src', dir, f));
+  }
+}
+sources['cssparser 0.37.0 src/color.rs'] = sha(path.join(cssparserSrc, 'src', 'color.rs'));
+emit('enums.json', JSON.stringify({
+  source: header + '; namedColors from cssparser 0.37.0 src/color.rs (MPL-2.0)',
+  lists: {
+    enums: 'enum_property! enums and unit-only #[derive(Parse)] enums of src/properties and src/values',
+    PredefinedCounterStyle: 'counter_styles! in src/properties/list.rs (PredefinedCounterStyleIds: its variant names)',
+    Appearance: 'Appearance::from_str match in src/properties/ui.rs',
+    lengthUnits: 'define_length_units! in src/values/length.rs: unit -> compat feature ("" = none)',
+    namedColors: 'ascii_case_insensitive_map! named_colors in cssparser 0.37.0 src/color.rs',
+    shortColorNames: 'short_color_name in src/values/color.rs: rrggbb -> name',
+  },
+  sources, digest: crypto.createHash('sha256').update(canon).digest('hex'),
+  enums: en, lengthUnits: units, namedColors: colors, shortColorNames: shortNames,
+}, null, 0).replace(/\],"/g, '],\n"') + '\n');
+if (check) { if (stale) process.exit(1); console.log('tables match the generator'); }
+console.log(`properties: ${props.length}; enums: ${Object.keys(en).length}; units: ${Object.keys(units).length}; colors: ${Object.keys(colors).length}`);
 console.log(`compat: ${Object.keys(c).length} features; prefixes: ${Object.keys(p.features).length} features`);
