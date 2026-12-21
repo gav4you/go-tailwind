@@ -19,6 +19,8 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
 
+`reference/compare-shipped.cjs` runs [lightningcss](https://github.com/parcel-bundler/lightningcss) 1.33.0 (MPL-2.0, Devon Govett) from npm for the shipped-CSS analysis only; no lightningcss code or data is in the Go engine.
+
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
 The autoprefixer fixtures (`testdata/autoprefixer/`) and @apply fixtures (`testdata/apply/`) are self-written inputs run through the real Tailwind 3.4.17 CLI.

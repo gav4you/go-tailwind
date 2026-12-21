@@ -36,3 +36,19 @@ Relayed by the MSI manager. These follow the byte-identical milestone (c015247, 
 **Order now:** this check first, since it closes decision 1. Then the Part 2 write-up, then the extractor tests, then revision 4 (the V5 committed sheet as the reference).
 
 Optional, later: for a rule-by-rule check against the CSS Postiz really ships, the PM can supply the stylesheet files from the V2 static export built on the XPS (minified, so normalize first). Ask through the MSI manager when you reach that point.
+
+## Added after the all-references milestone (fdb0470, 2082d51, 3346c14)
+
+8. **Postiz ships unprefixed CSS: references and order.**
+   - **There is no V5 committed sheet yet.** V5's CSS slice hasn't run (V2 and V3 come first), so revision 4 waits. Until that slice exists, the reference is the sheet generated from the pinned Postiz build (`-pipeline postcss`, `testdata/ref/postiz-pipeline.css`).
+   - **Shipped-CSS check: yes, from the pinned image itself** rather than the V2 static export, which avoids V2's frontend patches. The PM will extract the stylesheet files that `ghcr.io/gitroomhq/postiz-app@sha256:cf0d1bb5be39…` ships. The PM will push them to a new branch `pm/shipped-css` of gav4you/go-tailwind under `testdata/ref/shipped/`, with a README naming the image digest, the upstream commit and the file paths inside the image. You merge that branch yourself; the PM won't touch `main`. Next minifies these files, so normalize before comparing rule by rule against `-pipeline postcss`.
+   - **Order:**
+     1. the shipped-CSS check, once `pm/shipped-css` lands (`git fetch` to see it);
+     2. tidy NOTES: state "Postiz runs no autoprefixer" up front, and mark the CLI-with-autoprefixer reference as Tailwind's own output, not Postiz's (item 2 can be done while waiting for the branch);
+     3. revision 4, when the V5 slice exists.
+
+   **Update: `pm/shipped-css` has landed** at `66312eb`: one commit on top of `main` as of `3346c14`, adding only `testdata/ref/shipped/`.
+   - **Contents:** the six stylesheets of the pinned image's build, byte for byte from `/app/apps/frontend/.next/static/chunks/*.css` (image `…@sha256:cf0d1bb5…`, v2.26.4, upstream commit `2174aebd`). Its README gives each file's size, SHA-256 and which pages load it.
+   - **The sheet to compare is `0hyfa9l_9i0cn.css`** (471,559 bytes). It's the only file with Tailwind's `--tw-` variables (796), and all 29 app pages load it. The other five are bundled third-party CSS, or loaded on demand.
+   - **Check:** that sheet holds 79 `-webkit-` strings although Postiz runs no autoprefixer. Find out whether they come from the sources (preflight, global.scss, the bundled CSS) or from Next 16's minifier, and record it.
+   - Merge it yourself, normalize the minified sheet, compare rule by rule against `-pipeline postcss`, and report the difference count with causes.

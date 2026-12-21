@@ -21,6 +21,10 @@ Postiz's `apps/frontend/src/app/global.scss` (postiz-app v2.26.4) compiled with 
 
 `global.css` above run through Postiz's PostCSS config (Tailwind CSS 3.4.17, MIT) by `reference/make-pipeline.cjs`, committed under PM decision 1 (clarified): the same parts and licences as `global.css`, plus Tailwind-generated CSS (preflight and utilities, MIT).
 
+## testdata/ref/shipped/ (six stylesheets)
+
+The CSS the pinned Postiz v2.26.4 image ships, copied unchanged by the PM (decision 8; see its README): Postiz's build output (AGPL-3.0) with Tailwind (MIT) and the bundled third-party CSS listed above, minified by Next.js (Turbopack/lightningcss). Used only as a comparison reference.
+
 ## testdata/ref/postiz.css, postiz-noprefix.css; testdata/postiz-resolved-config.json; testdata/candidates-*.txt
 
 Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. No Postiz code is copied.
