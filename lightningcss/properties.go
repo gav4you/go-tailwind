@@ -277,3 +277,45 @@ func (p *Printer) writeDeclarationBlock(d *DeclarationBlock) {
 	p.Newline()
 	p.WriteByte('}')
 }
+
+// upstreamUnparsed reports whether upstream would hold this declaration as
+// Property::Unparsed. For a property whose value type is ported that is
+// pr.Unparsed. For one not yet ported every value is a token list here, so
+// guess: upstream's typed parse fails on var()/env() and on CSS-wide
+// keywords, and succeeds otherwise.
+func (pr *Property) upstreamUnparsed() bool {
+	if !pr.Unparsed || pr.ID.Info == nil {
+		return false
+	}
+	if typedParsers[pr.ID.Info.Name] != nil {
+		return true
+	}
+	var hasSub func(t TokenList) bool
+	hasSub = func(t TokenList) bool {
+		for _, v := range t {
+			if v.Kind == tovVar || v.Kind == tovEnv {
+				return true
+			}
+			if v.Args != nil && hasSub(*v.Args) {
+				return true
+			}
+		}
+		return false
+	}
+	if hasSub(pr.Tokens) {
+		return true
+	}
+	var toks []TokenOrValue
+	for _, v := range pr.Tokens {
+		if !v.isWhitespace() {
+			toks = append(toks, v)
+		}
+	}
+	if len(toks) == 1 && toks[0].Kind == tovToken && toks[0].Tok.Type == TIdent {
+		switch strings.ToLower(toks[0].Tok.Value) {
+		case "initial", "inherit", "unset", "revert", "revert-layer", "default":
+			return true
+		}
+	}
+	return false
+}

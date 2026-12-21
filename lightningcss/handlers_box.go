@@ -298,6 +298,11 @@ func (h *sizeHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 	if !pr.Unparsed {
 		return false
 	}
+	// Upstream flushes on any Property::Unparsed that reaches this handler,
+	// before looking at its id.
+	if pr.upstreamUnparsed() {
+		h.flush(dest, ctx)
+	}
 	switch name {
 	case "width", "height", "min-width", "max-width", "min-height", "max-height":
 		h.flush(dest, ctx)
