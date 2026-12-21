@@ -86,7 +86,7 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return &transformHandler{} },
 	func() propertyHandler { return &boxShadowHandler{} },
 	nil, // mask
-	nil, // container
+	func() propertyHandler { return &containerHandler{} },
 	func() propertyHandler { return colorSchemeHandler{} },
 	func() propertyHandler { return &fallbackHandler{} },
 	func() propertyHandler { return &prefixHandler{} },

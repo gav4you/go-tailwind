@@ -2,11 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Go port of the text-decoration part of lightningcss 1.0.0-alpha.72's
-// src/properties/text.rs (TextDecorationHandler). Not ported: the
-// text-emphasis half of the handler, colour fallbacks (no colour Postiz
-// writes needs one for its targets) and the percentage-thickness calc()
-// lowering (TextDecorationThicknessPercent is supported by the targets).
+// Go port of the text-decoration and text-emphasis parts of lightningcss
+// 1.0.0-alpha.72's src/properties/text.rs (TextDecorationHandler). Not
+// ported: colour fallbacks (only colours the Go port parses reach the
+// handler, and none needs one for the targets) and the percentage-thickness
+// calc() lowering (TextDecorationThicknessPercent is supported by the
+// targets).
 
 package lightningcss
 
@@ -172,9 +173,10 @@ type tdSlot struct {
 }
 
 type textHandler struct {
-	line, style, color tdSlot
-	thickness          Value
-	hasAny             bool
+	line, style, color      tdSlot
+	thickness               Value
+	emStyle, emColor, emPos tdSlot
+	hasAny                  bool
 }
 
 func isTextDecorationProp(n string) bool {
@@ -185,9 +187,17 @@ func isTextDecorationProp(n string) bool {
 	return false
 }
 
+func isTextEmphasisProp(n string) bool {
+	switch n {
+	case "text-emphasis", "text-emphasis-style", "text-emphasis-color", "text-emphasis-position":
+		return true
+	}
+	return false
+}
+
 func (h *textHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
 	name := pr.propName()
-	if !isTextDecorationProp(name) {
+	if !isTextDecorationProp(name) && !isTextEmphasisProp(name) {
 		return false
 	}
 	if pr.Unparsed {
@@ -198,7 +208,11 @@ func (h *textHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 			if vp == 0 {
 				vp = PrefixNone
 			}
-			np.ID.Prefix = ctx.targets.Prefixes(vp, "TextDecoration")
+			feature := "TextDecoration"
+			if isTextEmphasisProp(name) {
+				feature = "TextEmphasis"
+			}
+			np.ID.Prefix = ctx.targets.Prefixes(vp, feature)
 		}
 		*dest = append(*dest, np)
 		return true
@@ -241,6 +255,18 @@ func (h *textHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 		h.thickness = d.Thickness
 		property(&h.style, sv)
 		property(&h.color, cv)
+	case "text-emphasis-style":
+		property(&h.emStyle, pr.Value)
+	case "text-emphasis-color":
+		property(&h.emColor, pr.Value)
+	case "text-emphasis-position":
+		property(&h.emPos, pr.Value)
+	case "text-emphasis":
+		e := pr.Value.(textEmphasisVal)
+		maybeFlush(&h.emStyle, e.Style)
+		maybeFlush(&h.emColor, e.Color)
+		property(&h.emStyle, e.Style)
+		property(&h.emColor, e.Color)
 	}
 	return true
 }
@@ -252,6 +278,8 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	h.hasAny = false
 	line, style, color, thickness := h.line, h.style, h.color, h.thickness
 	h.line, h.style, h.color, h.thickness = tdSlot{}, tdSlot{}, tdSlot{}, nil
+	emStyle, emColor, emPos := h.emStyle, h.emColor, h.emPos
+	h.emStyle, h.emColor, h.emPos = tdSlot{}, tdSlot{}, tdSlot{}
 	if line.set && thickness != nil && style.set && color.set {
 		// Upstream uses the union here (line_vp | style_vp | color_vp).
 		inter := line.vp | style.vp | color.vp
@@ -287,6 +315,150 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	if thickness != nil {
 		*dest = append(*dest, newProp("text-decoration-thickness", thickness))
 	}
+	if emStyle.set && emColor.set {
+		if inter := emStyle.vp | emColor.vp; inter != 0 {
+			*dest = append(*dest, newPrefixedProp("text-emphasis", textEmphasisVal{emStyle.v, emColor.v},
+				ctx.targets.Prefixes(inter, "TextEmphasis")))
+			emStyle.vp &^= inter
+			emColor.vp &^= inter
+		}
+	}
+	if emStyle.set && emStyle.vp != 0 {
+		*dest = append(*dest, newPrefixedProp("text-emphasis-style", emStyle.v, ctx.targets.Prefixes(emStyle.vp, "TextEmphasisStyle")))
+	}
+	if emColor.set && emColor.vp != 0 {
+		*dest = append(*dest, newPrefixedProp("text-emphasis-color", emColor.v, ctx.targets.Prefixes(emColor.vp, "TextEmphasisColor")))
+	}
+	if emPos.set && emPos.vp != 0 {
+		prefix := ctx.targets.Prefixes(emPos.vp, "TextEmphasisPosition")
+		// The prefixed version does not support the horizontal keyword.
+		if emPos.v.(textEmphasisPos).Horizontal != "right" {
+			prefix = PrefixNone
+		}
+		*dest = append(*dest, newPrefixedProp("text-emphasis-position", emPos.v, prefix))
+	}
+}
+
+// ---- text-emphasis ----
+
+// textEmphasisStyle is TextEmphasisStyle: none, a string, or a fill mode
+// and an optional shape.
+type textEmphasisStyle struct {
+	Kind        string // none, string, keyword
+	S           string
+	Fill, Shape string
+}
+
+func (v textEmphasisStyle) ToCSS(p *Printer) {
+	switch v.Kind {
+	case "none":
+		p.WriteString("none")
+	case "string":
+		serializeString(&p.Builder, v.S)
+	default:
+		sp := false
+		if v.Fill != "filled" || v.Shape == "" {
+			p.WriteString(v.Fill)
+			sp = true
+		}
+		if v.Shape != "" {
+			if sp {
+				p.WriteByte(' ')
+			}
+			p.WriteString(v.Shape)
+		}
+	}
+}
+
+func parseTextEmphasisStyle(p *Parser) (textEmphasisStyle, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("none") }) == nil {
+		return textEmphasisStyle{Kind: "none"}, nil
+	}
+	if s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() }); err == nil {
+		return textEmphasisStyle{Kind: "string", S: s}, nil
+	}
+	shape := func() string {
+		s, _ := TryParse(p, func(p *Parser) (string, error) { return parseEnum(p, "TextEmphasisShape") })
+		return s
+	}
+	sh := shape()
+	fill, _ := TryParse(p, func(p *Parser) (string, error) { return parseEnum(p, "TextEmphasisFillMode") })
+	if sh == "" {
+		sh = shape()
+	}
+	if sh == "" && fill == "" {
+		return textEmphasisStyle{}, errInvalidValue
+	}
+	if fill == "" {
+		fill = "filled"
+	}
+	return textEmphasisStyle{Kind: "keyword", Fill: fill, Shape: sh}, nil
+}
+
+// textEmphasisVal is the text-emphasis shorthand.
+type textEmphasisVal struct{ Style, Color Value }
+
+func (v textEmphasisVal) ToCSS(p *Printer) {
+	v.Style.ToCSS(p)
+	if v.Style.(textEmphasisStyle).Kind != "none" && v.Color.(colorVal).C.Kind != colorCurrent {
+		p.WriteByte(' ')
+		v.Color.ToCSS(p)
+	}
+}
+
+func parseTextEmphasis(p *Parser) (textEmphasisVal, error) {
+	var style, color Value
+	for {
+		if style == nil {
+			if s, err := TryParse(p, parseTextEmphasisStyle); err == nil {
+				style = s
+				continue
+			}
+		}
+		if color == nil {
+			if c, err := TryParse(p, ParseColor); err == nil {
+				color = colorVal{c}
+				continue
+			}
+		}
+		break
+	}
+	if style == nil {
+		style = textEmphasisStyle{Kind: "none"}
+	}
+	if color == nil {
+		color = colorVal{CssColor{Kind: colorCurrent}}
+	}
+	return textEmphasisVal{style, color}, nil
+}
+
+// textEmphasisPos is TextEmphasisPosition.
+type textEmphasisPos struct{ Vertical, Horizontal string }
+
+func (v textEmphasisPos) ToCSS(p *Printer) {
+	p.WriteString(v.Vertical)
+	if v.Horizontal != "right" {
+		p.WriteByte(' ')
+		p.WriteString(v.Horizontal)
+	}
+}
+
+func parseTextEmphasisPos(p *Parser) (textEmphasisPos, error) {
+	vert := func(p *Parser) (string, error) { return parseEnum(p, "TextEmphasisPositionVertical") }
+	horiz := func(p *Parser) (string, error) { return parseEnum(p, "TextEmphasisPositionHorizontal") }
+	if h, err := TryParse(p, horiz); err == nil {
+		v, err := vert(p)
+		return textEmphasisPos{v, h}, err
+	}
+	v, err := vert(p)
+	if err != nil {
+		return textEmphasisPos{}, err
+	}
+	h, err := TryParse(p, horiz)
+	if err != nil {
+		h = "right"
+	}
+	return textEmphasisPos{v, h}, nil
 }
 
 func init() {
@@ -297,4 +469,7 @@ func init() {
 	})
 	reg("text-decoration-thickness", func(p *Parser, _ PropertyID) (Value, error) { return parseTextDecorationThickness(p) })
 	reg("text-decoration", func(p *Parser, _ PropertyID) (Value, error) { return parseTextDecoration(p) })
+	reg("text-emphasis-style", func(p *Parser, _ PropertyID) (Value, error) { return parseTextEmphasisStyle(p) })
+	reg("text-emphasis", func(p *Parser, _ PropertyID) (Value, error) { return parseTextEmphasis(p) })
+	reg("text-emphasis-position", func(p *Parser, _ PropertyID) (Value, error) { return parseTextEmphasisPos(p) })
 }

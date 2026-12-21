@@ -2,9 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Go port of lightningcss 1.0.0-alpha.72's src/properties/animation.rs.
-// Not ported: scroll()/view() timelines and animation-range (Postiz uses
-// neither; those values stay unparsed and are pushed in place).
+// Go port of lightningcss 1.0.0-alpha.72's src/properties/animation.rs,
+// with animation-range, animation-range-start and animation-range-end.
 
 package lightningcss
 
@@ -214,10 +213,12 @@ type animSlot struct {
 }
 
 type animationHandler struct {
-	s         map[string]*animSlot
-	timelines listVal
-	hasTL     bool
-	hasAny    bool
+	s                      map[string]*animSlot
+	timelines              listVal
+	hasTL                  bool
+	rangeStarts, rangeEnds listVal
+	hasStarts, hasEnds     bool
+	hasAny                 bool
 }
 
 func (h *animationHandler) slot(n string) *animSlot {
@@ -236,6 +237,9 @@ func (h *animationHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 		return false
 	}
 	if pr.Unparsed {
+		if name == "animation" {
+			h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds = nil, nil, false, false
+		}
 		h.flush(dest, ctx)
 		np := *pr
 		if np.ID.Info != nil && np.ID.Info.Prefixed {
@@ -275,6 +279,21 @@ func (h *animationHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 	case "animation-timeline":
 		h.timelines, h.hasTL, h.hasAny = pr.Value.(listVal), true, true
 		return true
+	case "animation-range-start":
+		h.rangeStarts, h.hasStarts, h.hasAny = pr.Value.(listVal), true, true
+		return true
+	case "animation-range-end":
+		h.rangeEnds, h.hasEnds, h.hasAny = pr.Value.(listVal), true, true
+		return true
+	case "animation-range":
+		var st, en listVal
+		for _, x := range pr.Value.(listVal) {
+			r := x.(animRangeVal)
+			st = append(st, r.Start)
+			en = append(en, r.End)
+		}
+		h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds, h.hasAny = st, en, true, true, true
+		return true
 	case "animation":
 		l := pr.Value.(listVal)
 		lists := map[string]listVal{}
@@ -298,6 +317,8 @@ func (h *animationHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 		for _, n := range animSlots {
 			property(n, lists[n])
 		}
+		// The animation shorthand resets animation-range.
+		h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds = nil, nil, false, false
 		return true
 	}
 	return false
@@ -317,6 +338,8 @@ func (h *animationHandler) flush(dest *[]Property, ctx *handlerContext) {
 	}
 	tl, hasTL := h.timelines, h.hasTL
 	h.timelines, h.hasTL = nil, false
+	starts, ends, hasStarts, hasEnds := h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds
+	h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds = nil, nil, false, false
 	all := true
 	for _, n := range animSlots {
 		if !s[n].set {
@@ -393,6 +416,116 @@ func (h *animationHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if hasTL {
 		*dest = append(*dest, newProp("animation-timeline", tl))
 	}
+	if hasStarts && hasEnds && len(starts) == len(ends) {
+		var l listVal
+		for i := range starts {
+			l = append(l, animRangeVal{starts[i].(animAttachRange), ends[i].(animAttachRange)})
+		}
+		*dest = append(*dest, newProp("animation-range", l))
+		return
+	}
+	if hasStarts {
+		*dest = append(*dest, newProp("animation-range-start", starts))
+	}
+	if hasEnds {
+		*dest = append(*dest, newProp("animation-range-end", ends))
+	}
+}
+
+// ---- animation-range ----
+
+// animAttachRange is AnimationAttachmentRange: normal, a
+// <length-percentage>, or a timeline range name with an offset. Def is the
+// default offset (0% for a start, 100% for an end), omitted when printing.
+type animAttachRange struct {
+	Kind   string // normal, lp, name
+	LP     Num
+	Name   string
+	Offset Num
+	Def    float32
+}
+
+func (r animAttachRange) ToCSS(p *Printer) {
+	switch r.Kind {
+	case "normal":
+		p.WriteString("normal")
+	case "lp":
+		p.WriteNum(r.LP)
+	default:
+		p.WriteString(r.Name)
+		if !(r.Offset.Kind == nPct && r.Offset.V == r.Def) {
+			p.WriteByte(' ')
+			p.WriteNum(r.Offset)
+		}
+	}
+}
+
+func (r animAttachRange) withDef(d float32) animAttachRange { r.Def = d; return r }
+
+func parseAnimAttachRange(p *Parser, def float32) (animAttachRange, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("normal") }) == nil {
+		return animAttachRange{Kind: "normal", Def: def}, nil
+	}
+	lp := func(p *Parser) (Num, error) { return parseNum(p, vtLengthPct) }
+	if n, err := TryParse(p, lp); err == nil {
+		return animAttachRange{Kind: "lp", LP: n, Def: def}, nil
+	}
+	name, err := parseEnum(p, "TimelineRangeName")
+	if err != nil {
+		return animAttachRange{}, err
+	}
+	off, err := TryParse(p, lp)
+	if err != nil {
+		off = Num{Kind: nPct, V: def}
+	}
+	return animAttachRange{Kind: "name", Name: name, Offset: off, Def: def}, nil
+}
+
+type animRangeVal struct{ Start, End animAttachRange }
+
+func (v animRangeVal) ToCSS(p *Printer) {
+	v.Start.ToCSS(p)
+	var omit bool
+	if v.Start.Kind == "name" && v.End.Kind == "name" {
+		omit = v.Start.Name == v.End.Name && v.End.Offset.Kind == nPct && v.End.Offset.V == 1
+	} else {
+		omit = v.End.Kind == "normal"
+	}
+	if !omit {
+		p.WriteByte(' ')
+		v.End.ToCSS(p)
+	}
+}
+
+func parseAnimRange(p *Parser) (animRangeVal, error) {
+	start, err := parseAnimAttachRange(p, 0)
+	if err != nil {
+		return animRangeVal{}, err
+	}
+	end, err := TryParse(p, func(p *Parser) (animAttachRange, error) { return parseAnimAttachRange(p, 0) })
+	if err == nil {
+		end = end.withDef(1)
+	} else if start.Kind == "name" {
+		end = animAttachRange{Kind: "name", Name: start.Name, Offset: Num{Kind: nPct, V: 1}, Def: 1}
+	} else {
+		end = animAttachRange{Kind: "normal", Def: 1}
+	}
+	return animRangeVal{start, end}, nil
+}
+
+func init() {
+	reg("animation-range-start", func(p *Parser, _ PropertyID) (Value, error) {
+		l, err := ParseCommaSeparated(p, func(p *Parser) (Value, error) { return parseAnimAttachRange(p, 0) })
+		return listVal(l), err
+	})
+	reg("animation-range-end", func(p *Parser, _ PropertyID) (Value, error) {
+		l, err := ParseCommaSeparated(p, func(p *Parser) (Value, error) { return parseAnimAttachRange(p, 1) })
+		return listVal(l), err
+	})
+	reg("animation-range", func(p *Parser, _ PropertyID) (Value, error) {
+		l, err := ParseCommaSeparated(p, func(p *Parser) (Value, error) { return parseAnimRange(p) })
+		return listVal(l), err
+	})
 }
 
 func init() {
