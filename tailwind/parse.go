@@ -69,15 +69,27 @@ func (p *cssParser) scan(stops string) string {
 	return p.s[start:]
 }
 
+// parseInto parses children into parent, recording postcss's raws: the
+// whitespace (and free semicolons) before each node, the text before "}"
+// (after), raws.semicolon, and a rule's ownSemicolon.
 func (p *cssParser) parseInto(parent *Node, inner bool) {
 	semi := false
+	spaces := ""
+	add := func(n *Node) {
+		n.Before, n.BeforeSet = spaces, true
+		spaces = ""
+		parent.Append(n)
+	}
 	end := func() {
 		if len(parent.Nodes) > 0 {
 			parent.Semi, parent.SemiSet = semi, true
 		}
+		parent.After, parent.AfterSet = parent.After+spaces, true
 	}
 	for {
+		ws := p.i
 		p.skipSpace()
+		spaces += p.s[ws:p.i]
 		if p.i >= len(p.s) {
 			end()
 			return
@@ -89,10 +101,17 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 				end()
 				return
 			}
+			spaces += "}"
 			continue
 		}
 		if c == ';' {
+			// postcss freeSemicolon
 			p.i++
+			spaces += ";"
+			if prev := parent.last(); prev != nil && prev.Type == RuleNode && prev.OwnSemicolon == "" {
+				prev.OwnSemicolon = spaces
+				spaces = ""
+			}
 			continue
 		}
 		if strings.HasPrefix(p.s[p.i:], "/*") {
@@ -105,7 +124,7 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 				text = p.s[p.i+2 : p.i+2+end]
 				p.i += end + 4
 			}
-			parent.Append(&Node{Type: CommentNode, Text: text})
+			add(&Node{Type: CommentNode, Text: text})
 			continue
 		}
 		if c == '@' {
@@ -125,7 +144,7 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 				n.AfterName = lead
 				n.AfterNameSet = true
 			}
-			parent.Append(n)
+			add(n)
 			semi = false
 			if p.i < len(p.s) && p.s[p.i] == '{' {
 				p.i++
@@ -137,26 +156,28 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 			}
 			continue
 		}
-		start := p.i
 		head := p.scan(";{}")
 		if p.i < len(p.s) && p.s[p.i] == '{' {
 			p.i++
 			r := &Node{Type: RuleNode, Selector: strings.TrimSpace(head), OpenSet: true,
 				Open: head[len(strings.TrimRight(head, " \t\n\r\f")):]}
-			parent.Append(r)
+			add(r)
 			semi = false
 			p.parseInto(r, true)
 			continue
 		}
-		_ = start
 		hasSemi := false
 		if p.i < len(p.s) && p.s[p.i] == ';' {
 			p.i++
 			hasSemi = true
 		}
 		if d := parseDecl(head); d != nil {
-			parent.Append(d)
+			add(d)
 			semi = hasSemi
+			if !hasSemi {
+				// postcss gives the spaces before "}" to the block's after raw
+				spaces = head[len(strings.TrimRight(head, " \t\n\r\f")):]
+			}
 		}
 	}
 }
@@ -177,7 +198,11 @@ func parseDecl(raw string) *Node {
 	val = strings.TrimRight(val, " \t\n\r\f")
 	if i := strings.LastIndexByte(val, '!'); i >= 0 && strings.EqualFold(strings.TrimSpace(val[i+1:]), "important") {
 		d.Important = true
-		val = strings.TrimRight(val[:i], " \t\n\r\f")
+		v := strings.TrimRight(val[:i], " \t\n\r\f")
+		if r := val[len(v):]; r != " !important" {
+			d.ImportantRaw, d.ImportantRawSet = r, true
+		}
+		val = v
 	}
 	d.Value = val
 	return d

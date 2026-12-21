@@ -21,3 +21,18 @@ Relayed by the MSI manager. These follow the byte-identical milestone (c015247, 
    - On Next's compressed output: keep byte-identity on the expanded sheet as the main check. Compare rule by rule against the CSS Postiz actually ships only if it can be had without Docker; otherwise record it as an open check.
 
 **Order now:** autoprefixer (already under way), then the Part 2 write-up, then the extractor tests from Tailwind's own cases.
+
+## Added after the autoprefixer milestone (33415ab, e32645f)
+
+**Decision 1, clarified.**
+- Decision 1 meant Postiz's real pipeline: Postiz's own `apps/frontend` PostCSS config, with the autoprefixer, caniuse-lite and browserslist versions pinned in Postiz's pnpm-lock, and Postiz's browserslist targets (package.json or `.browserslistrc`; Next's defaults if it has none).
+- First check whether that pipeline already equals the Tailwind CLI's: same autoprefixer and caniuse-lite versions, same targets, same plugin order. If it does, record the evidence in NOTES, and one check covers both.
+- If it doesn't, make a second reference once with Node:
+  - the pinned versions, run through Postiz's PostCSS config, with the script under `reference/`;
+  - commit it as `testdata/ref/postiz-pipeline.css`, and export its prefix data the same way;
+  - make `gotw` match it with 0 differences, through a flag or config naming the data set, while keeping the CLI reference at 0.
+- No build may need Node, as before.
+
+**Order now:** this check first, since it closes decision 1. Then the Part 2 write-up, then the extractor tests, then revision 4 (the V5 committed sheet as the reference).
+
+Optional, later: for a rule-by-rule check against the CSS Postiz really ships, the PM can supply the stylesheet files from the V2 static export built on the XPS (minified, so normalize first). Ask through the MSI manager when you reach that point.

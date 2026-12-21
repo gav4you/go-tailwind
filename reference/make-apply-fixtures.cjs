@@ -5,6 +5,9 @@
 //          (autoprefixer: true keeps the CLI's default autoprefixer pass,
 //          otherwise --no-autoprefixer)
 //   writes ../testdata/<dir>/expected.json {name: {css} | {error}}
+//          ../testdata/<dir>/expected-postcss.json: the same inputs through
+//          postcss([tailwindcss(config)]) (the PostCSS-plugin pipeline a
+//          bundler runs; no autoprefixer, no postcss-import, no formatNodes)
 //          ../testdata/default-resolved-config.json
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawnSync } = require('child_process');
@@ -15,11 +18,21 @@ fs.writeFileSync(path.join(td, 'default-resolved-config.json'), JSON.stringify(
   { darkMode: cfg.darkMode, prefix: cfg.prefix, important: cfg.important, separator: cfg.separator, content: [], theme: cfg.theme, plugins: 0 },
   (k, v) => typeof v === 'function' ? undefined : v));
 const bin = path.join(__dirname, 'node_modules', 'tailwindcss', 'lib', 'cli.js');
+const postcss = require('postcss');
+const tailwindcss = require('tailwindcss');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-apply-'));
+(async () => {
 for (const dir of process.argv.slice(2).length ? process.argv.slice(2) : ['apply', 'autoprefixer']) {
 const cases = JSON.parse(fs.readFileSync(path.join(td, dir, 'cases.json'), 'utf8'));
-const expected = {};
+const expected = {}, expectedPostcss = {};
 for (const c of cases) {
+  try {
+    const res = await postcss([tailwindcss({ content: [{ raw: c.content || '' }] })])
+      .process(c.css, { from: path.join(tmp, 'in.css') });
+    expectedPostcss[c.name] = { css: res.css };
+  } catch (e) {
+    expectedPostcss[c.name] = { error: e.reason || e.message };
+  }
   const conf = path.join(tmp, 'tailwind.config.cjs');
   fs.writeFileSync(conf, 'module.exports = ' + JSON.stringify({ content: [{ raw: c.content || '' }] }));
   fs.writeFileSync(path.join(tmp, 'in.css'), c.css);
@@ -36,6 +49,8 @@ for (const c of cases) {
   }
 }
 fs.writeFileSync(path.join(td, dir, 'expected.json'), JSON.stringify(expected, null, 1) + '\n');
+fs.writeFileSync(path.join(td, dir, 'expected-postcss.json'), JSON.stringify(expectedPostcss, null, 1) + '\n');
 console.log(dir, Object.keys(expected).length, 'cases');
 }
 fs.rmSync(tmp, { recursive: true, force: true });
+})().catch(e => { console.error(e); process.exit(1); });

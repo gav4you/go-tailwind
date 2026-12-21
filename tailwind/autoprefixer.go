@@ -277,20 +277,9 @@ func apClone(n *Node) *Node {
 
 func rawBefore(n *Node) string { return n.Before }
 
-// apInsertBefore is postcss Container#insertBefore including Root#normalize:
-// prepending to the root hands the old first node the before raw of the
-// node after it (or deletes it when there is none).
-func apInsertBefore(parent, exist, add *Node) {
-	if parent.Type == RootNode && parent.Index(exist) == 0 {
-		if len(parent.Nodes) > 1 {
-			n := parent.Nodes[1]
-			exist.Before, exist.BeforeSet, exist.BeforeInfer = n.Before, n.BeforeSet, n.BeforeInfer
-		} else {
-			exist.Before, exist.BeforeSet, exist.BeforeInfer = "", false, true
-		}
-	}
-	parent.InsertBefore(exist, add)
-}
+// apInsertBefore is postcss Container#insertBefore; Node.InsertBefore
+// implements Container#normalize and Root#normalize.
+func apInsertBefore(parent, exist, add *Node) { parent.InsertBefore(exist, add) }
 
 // apWalk is postcss Container#walk: children inserted before the current
 // node are not visited, and removing the current node continues with the next.
@@ -2873,7 +2862,7 @@ func (pr *apProcessor) remove(root *Node) {
 }
 
 // Autoprefix runs autoprefixer (remove, then add) on a root whose before
-// raws were frozen by freezeFormat.
+// raws were set by formatNodes.
 func Autoprefix(root *Node) {
 	d := loadAPData()
 	p := newAPPrefixes(d, d.selected)

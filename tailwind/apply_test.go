@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/gav4you/go-tailwind/internal/cssdiff"
 	"os"
 	"strings"
 	"testing"
@@ -12,19 +13,31 @@ import (
 // TestApplyFixtures runs the self-written @apply cases in testdata/apply
 // (expected output from the Tailwind 3.4.17 CLI, see
 // reference/make-apply-fixtures.cjs) with the default config.
-func TestApplyFixtures(t *testing.T) { runCLIFixtures(t, "apply") }
+func TestApplyFixtures(t *testing.T) { runCLIFixtures(t, "apply", false) }
 
 // TestAutoprefixerFixtures runs the self-written autoprefixer cases (CLI
 // output with its default autoprefixer pass).
-func TestAutoprefixerFixtures(t *testing.T) { runCLIFixtures(t, "autoprefixer") }
+func TestAutoprefixerFixtures(t *testing.T) { runCLIFixtures(t, "autoprefixer", false) }
 
-func runCLIFixtures(t *testing.T, dir string) {
+// TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
+// pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
+func TestPostCSSFixtures(t *testing.T) {
+	for _, dir := range []string{"apply", "autoprefixer"} {
+		t.Run(dir, func(t *testing.T) { runCLIFixtures(t, dir, true) })
+	}
+}
+
+func runCLIFixtures(t *testing.T, dir string, postcss bool) {
+	expFile := "expected.json"
+	if postcss {
+		expFile = "expected-postcss.json"
+	}
 	var cases []struct {
 		Name, CSS, Content string
 		Autoprefixer       bool
 	}
 	var expected map[string]struct{ CSS, Error string }
-	for path, v := range map[string]any{"../testdata/" + dir + "/cases.json": &cases, "../testdata/" + dir + "/expected.json": &expected} {
+	for path, v := range map[string]any{"../testdata/" + dir + "/cases.json": &cases, "../testdata/" + dir + "/" + expFile: &expected} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -45,7 +58,11 @@ func runCLIFixtures(t *testing.T, dir string) {
 			for k := range set {
 				cands = append(cands, k)
 			}
-			got, err := BuildWith(cfg, c.CSS, cands, Options{Autoprefixer: c.Autoprefixer})
+			opts := Options{Autoprefixer: c.Autoprefixer}
+			if postcss {
+				opts = Options{PostCSS: true}
+			}
+			got, err := BuildWith(cfg, c.CSS, cands, opts)
 			want := expected[c.Name]
 			if want.Error != "" {
 				if err == nil || !strings.Contains(want.Error, err.Error()) {
@@ -60,6 +77,33 @@ func runCLIFixtures(t *testing.T, dir string) {
 				t.Errorf("mismatch\n--- want\n%s\n--- got\n%s", want.CSS, got)
 			}
 		})
+	}
+}
+
+// TestPostizPipeline builds Postiz's global.scss output (testdata/ref/
+// global.css) the way Postiz's own pipeline runs Tailwind: as a PostCSS
+// plugin from apps/frontend/postcss.config.mjs (reference/make-pipeline.cjs),
+// and expects testdata/ref/postiz-pipeline.css byte for byte.
+func TestPostizPipeline(t *testing.T) {
+	in, err := os.ReadFile("../testdata/ref/global.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("../testdata/ref/postiz-pipeline.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cands []string
+	for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
+		cands = append(cands, readLines(t, f)...)
+	}
+	got, err := BuildWith(postizConfig(t), strings.ReplaceAll(string(in), "\r\n", "\n"), cands, Options{PostCSS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := strings.ReplaceAll(string(want), "\r\n", "\n"); got != w {
+		r := cssdiff.Compare(w, got)
+		t.Fatalf("differs from Postiz's PostCSS pipeline: %s\n%s", r.Summary(), r.Report(10))
 	}
 }
 

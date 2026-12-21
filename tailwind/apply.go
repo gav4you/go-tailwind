@@ -332,9 +332,9 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				if len(box.Nodes) == 0 {
 					continue
 				}
+				// Like JS, the node stays in its temporary root until parent.after()
+				// moves it, so Root#normalize gives it the parent's before raw.
 				n := box.Nodes[0]
-				box.removeChild(n)
-				n.Parent = nil
 				siblings = append(siblings, &sortedRule{sort: entry.sort, node: n})
 			}
 		}

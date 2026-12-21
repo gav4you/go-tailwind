@@ -15,11 +15,16 @@ func Build(cfg *Config, inputCSS string, candidates []string) (string, error) {
 	return BuildWith(cfg, inputCSS, candidates, Options{})
 }
 
-// Options are the Tailwind CLI's switches.
+// Options choose the pipeline around Tailwind.
 type Options struct {
 	// Autoprefixer runs the autoprefixer pass after formatting, like the
 	// Tailwind CLI does unless --no-autoprefixer is given.
 	Autoprefixer bool
+	// PostCSS runs Tailwind as a PostCSS plugin (postcss([tailwindcss])),
+	// as a bundler such as Next.js does with a postcss.config, instead of
+	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
+	// output keeps the input's raws and postcss infers the rest.
+	PostCSS bool
 }
 
 // BuildWith is Build with CLI options.
@@ -42,7 +47,6 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	}()
 	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
 	root := ParseCSS(inputCSS)
-	rootAfter := inputCSS[len(strings.TrimRight(inputCSS, " \t\n\r\f")):]
 	root.WalkAtRules(func(n *Node) {
 		if n.Name == "layer" && len(n.Nodes) > 0 {
 			switch n.Params {
@@ -51,7 +55,9 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 			}
 		}
 	})
-	postcssImport(root)
+	if !c.opts.PostCSS {
+		postcssImport(root)
+	}
 	partitionApplyRules(root)
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
@@ -61,11 +67,16 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	resolveDefaults(root)
 	collapseAdjacentRules(root)
 	collapseDuplicateDeclarations(root)
+	if !c.opts.PostCSS {
+		formatNodes(root)
+	}
 	if c.opts.Autoprefixer {
-		freezeFormat(root)
+		if c.opts.PostCSS {
+			fail("go-tailwind: autoprefixer is only supported in the CLI pipeline")
+		}
 		Autoprefix(root)
 	}
-	return Format(root, rootAfter), nil
+	return Format(root), nil
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers

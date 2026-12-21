@@ -26,6 +26,7 @@ func main() {
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
+	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer")
 	flag.Parse()
 	if *cfgPath == "" {
 		fmt.Fprintln(os.Stderr, "gotw: -c is required")
@@ -71,7 +72,15 @@ func main() {
 		}
 		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(files), len(cands))
 	}
-	out, err := tailwind.BuildWith(cfg, css, cands, tailwind.Options{Autoprefixer: !*noPrefix})
+	opts := tailwind.Options{Autoprefixer: !*noPrefix}
+	switch *pipeline {
+	case "cli":
+	case "postcss":
+		opts = tailwind.Options{PostCSS: true}
+	default:
+		check(fmt.Errorf("-pipeline must be cli or postcss, not %q", *pipeline))
+	}
+	out, err := tailwind.BuildWith(cfg, css, cands, opts)
 	check(err)
 	if *output == "" {
 		os.Stdout.WriteString(out)
