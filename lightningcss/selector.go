@@ -627,11 +627,38 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 		}
 		return component{kind: kind, list: list}, nil
 	}
+	// forgiving is parse_is_or_where: ParseErrorRecovery::IgnoreInvalidSelector,
+	// lightningcss's choice, drops an invalid selector and keeps the rest
+	// (even none: :is()).
+	forgiving := func(kind compKind, st uint16, relative bool) component {
+		var list SelectorList
+		for {
+			sel, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (Selector, error) {
+				s := st
+				if relative {
+					return parseRelative(p, &s, false)
+				}
+				return parseSelector(p, &s, false)
+			})
+			if err == nil {
+				list = append(list, sel)
+			}
+			for {
+				tok, err := p.Next()
+				if err != nil {
+					return component{kind: kind, list: list}
+				}
+				if tok.Type == TComma {
+					break
+				}
+			}
+		}
+	}
 	switch lower {
 	case "is":
-		return sub(cIs, *state|stSkipDefaultNS|stDisallowPseudos)
+		return forgiving(cIs, *state|stSkipDefaultNS|stDisallowPseudos, false), nil
 	case "where":
-		return sub(cWhere, *state|stSkipDefaultNS|stDisallowPseudos)
+		return forgiving(cWhere, *state|stSkipDefaultNS|stDisallowPseudos, false), nil
 	case "not":
 		return sub(cNot, *state|stSkipDefaultNS|stDisallowPseudos)
 	case "host":
@@ -643,27 +670,12 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 		}
 		return component{kind: cHost, list: []Selector{inner}}, nil
 	case "has":
-		// parse_has: a relative selector list (NestingRequirement::None); a
-		// leading combinator is relative to an implicit :scope.
-		var list SelectorList
-		for {
-			sel, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (Selector, error) {
-				st := *state
-				return parseRelative(p, &st, false)
-			})
-			if err != nil {
-				return component{}, err
-			}
-			list = append(list, sel)
-			if tok, err := p.Next(); err != nil {
-				break
-			} else if tok.Type != TComma {
-				return component{}, errSelector
-			}
-		}
-		return component{kind: cHas, list: list}, nil
+		// parse_has: a forgiving relative selector list
+		// (NestingRequirement::None); a leading combinator is relative to an
+		// implicit :scope.
+		return forgiving(cHas, *state, true), nil
 	case "-webkit-any", "-moz-any":
-		c, err := sub(cAny, *state|stSkipDefaultNS|stDisallowPseudos)
+		c, err := forgiving(cAny, *state|stSkipDefaultNS|stDisallowPseudos, false), error(nil)
 		if lower == "-webkit-any" {
 			c.prefix = PrefixWebKit
 		} else {

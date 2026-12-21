@@ -30,6 +30,27 @@ type MediaRule struct {
 	Rules []Rule
 }
 
+// ContainerRule is @container (rules/container.rs): an optional name and
+// an optional condition, kept as tokens when it does not parse.
+type ContainerRule struct {
+	Name      string
+	Condition *MediaCondition
+	Rules     []Rule
+}
+
+func containerEqual(a, b *ContainerRule) bool {
+	if a.Name != b.Name || (a.Condition == nil) != (b.Condition == nil) {
+		return false
+	}
+	if a.Condition == nil {
+		return true
+	}
+	pa, pb := &Printer{Minify: true}, &Printer{Minify: true}
+	pa.writeQueryCondition(a.Condition, false)
+	pb.writeQueryCondition(b.Condition, false)
+	return pa.String() == pb.String()
+}
+
 // SupportsRule is @supports.
 type SupportsRule struct {
 	Condition *SupportsCondition
@@ -69,6 +90,7 @@ type ignoredRule struct{}
 func (*StyleRule) isRule()              {}
 func (*MediaRule) isRule()              {}
 func (*SupportsRule) isRule()           {}
+func (*ContainerRule) isRule()          {}
 func (*KeyframesRule) isRule()          {}
 func (*UnknownAtRule) isRule()          {}
 func (*NestedDeclarationsRule) isRule() {}
@@ -131,6 +153,7 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		kind  string
 		media MediaList
 		cond  *SupportsCondition
+		ccond *MediaCondition
 		name  string
 		str   bool
 		vp    VendorPrefix
@@ -144,6 +167,28 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		case "supports":
 			c, err := parseSupportsCondition(p)
 			return prelude{kind: "supports", cond: c}, err
+		case "container":
+			// ContainerName::parse is a CustomIdent other than none/and/not/or.
+			var name string
+			st := p.State()
+			if id, err := p.ExpectIdent(); err == nil {
+				switch strings.ToLower(id) {
+				case "none", "and", "not", "or", "initial", "inherit", "unset", "default", "revert", "revert-layer":
+					p.Reset(st)
+				default:
+					name = id
+				}
+			} else {
+				p.Reset(st)
+			}
+			c, err := parseQueryConditionRecover(p, true, containerFeatures)
+			if err != nil {
+				if name != "" && p.IsExhausted() {
+					return prelude{kind: "container", name: name}, nil
+				}
+				return prelude{}, err
+			}
+			return prelude{kind: "container", name: name, ccond: c}, nil
 		case "keyframes", "-webkit-keyframes", "-moz-keyframes", "-o-keyframes", "-ms-keyframes":
 			vp := PrefixNone
 			switch lower {
@@ -193,6 +238,9 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 	case "supports":
 		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
 		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
+	case "container":
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
+		return &ContainerRule{Name: pre.name, Condition: pre.ccond, Rules: rules}, err
 	case "keyframes":
 		kfs, err := ParseNestedBlock(p, parseKeyframes)
 		return &KeyframesRule{Name: pre.name, NameIsString: pre.str, VendorPrefix: pre.vp, Keyframes: kfs}, err
@@ -510,6 +558,18 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 		case *SupportsRule:
 			if len(rules) > 0 {
 				if last, ok := rules[len(rules)-1].(*SupportsRule); ok && last.Condition.equal(r.Condition) {
+					last.Rules = append(last.Rules, r.Rules...)
+					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
+					continue
+				}
+			}
+			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			if len(r.Rules) == 0 {
+				continue
+			}
+		case *ContainerRule:
+			if len(rules) > 0 {
+				if last, ok := rules[len(rules)-1].(*ContainerRule); ok && containerEqual(last, r) {
 					last.Rules = append(last.Rules, r.Rules...)
 					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
 					continue
@@ -862,6 +922,18 @@ func (p *Printer) writeRule(r Rule) {
 	case *SupportsRule:
 		p.WriteString("@supports ")
 		r.Condition.toCSS(p)
+		p.writeRuleBlock(r.Rules)
+	case *ContainerRule:
+		p.WriteString("@container ")
+		if r.Name != "" {
+			p.WriteIdent(r.Name)
+			if r.Condition != nil {
+				p.WriteByte(' ')
+			}
+		}
+		if r.Condition != nil {
+			p.writeQueryCondition(r.Condition, false)
+		}
 		p.writeRuleBlock(r.Rules)
 	case *KeyframesRule:
 		first := true

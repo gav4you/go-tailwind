@@ -51,6 +51,8 @@ func parseClasses(css string) (out string) {
 				addBlock(&r.Decls)
 			case *MediaRule:
 				walk(r.Rules)
+			case *ContainerRule:
+				walk(r.Rules)
 			case *SupportsRule:
 				walk(r.Rules)
 			case *KeyframesRule:
@@ -68,7 +70,7 @@ func parseClasses(css string) (out string) {
 // classRatchet: the number of inputs whose classification differs from
 // upstream's may only go down. 0 means every declaration is typed or
 // unparsed exactly as in alpha.72, so no handler flushes on a guess.
-var classRatchet = map[string]int{"decls": 0, "rules": 0, "heldout": 3, "upstream": 580, "twfull-decls": 0}
+var classRatchet = map[string]int{"decls": 0, "rules": 0, "heldout": 3, "upstream": 547, "twfull-decls": 0}
 
 // TestParseClasses (PM decision 10a): the Go parser holds a declaration as
 // Property::Unparsed exactly when npm lightningcss 1.33.0 does

@@ -31,6 +31,7 @@ const (
 	mcNot
 	mcAnd
 	mcOr
+	mcUnknown // MediaCondition::Unknown: tokens kept under error recovery
 )
 
 // MediaCondition is a media condition tree.
@@ -38,6 +39,45 @@ type MediaCondition struct {
 	Kind     mcKind
 	Feature  mediaFeature
 	Children []*MediaCondition
+	Tokens   TokenList // mcUnknown
+}
+
+// parseMediaConditionRecover is MediaCondition::parse_with_flags: with
+// error recovery (always on here) a condition that does not parse is kept
+// as its tokens.
+func parseMediaConditionRecover(p *Parser, allowOr bool) (*MediaCondition, error) {
+	return parseQueryConditionRecover(p, allowOr, mediaFeatures)
+}
+
+// queryFeatures is the FeatureId type of parse_query_condition: which
+// names take range syntax (and min-/max- prefixes).
+type queryFeatures struct {
+	isRange func(string) bool
+	// anyRange: a range comparison is accepted for any name (container
+	// queries print an unknown name's range as for a known one).
+	anyRange bool
+}
+
+var (
+	mediaFeatures     = &queryFeatures{isRange: isRangeFeature}
+	containerFeatures = &queryFeatures{isRange: func(n string) bool {
+		switch n {
+		case "width", "height", "inline-size", "block-size", "aspect-ratio":
+			return true
+		}
+		return false
+	}, anyRange: true}
+)
+
+func parseQueryConditionRecover(p *Parser, allowOr bool, qf *queryFeatures) (*MediaCondition, error) {
+	if c, err := TryParse(p, func(p *Parser) (*MediaCondition, error) { return parseQueryCondition(p, allowOr, qf) }); err == nil {
+		return c, nil
+	}
+	tl, err := ParseTokenList(p)
+	if err != nil {
+		return nil, err
+	}
+	return &MediaCondition{Kind: mcUnknown, Tokens: tl}, nil
 }
 
 type mediaFeature struct {
@@ -68,23 +108,29 @@ func parseMediaList(p *Parser) (MediaList, error) {
 func parseMediaQuery(p *Parser) (MediaQuery, error) {
 	q := MediaQuery{MediaType: "all"}
 	st := p.State()
-	ident, err := p.ExpectIdent()
-	if err == nil {
+	// parse_with_options: try (qualifier? media-type); on failure rewind and
+	// parse a condition.
+	qual, typ, ok := "", "", false
+	if ident, err := p.ExpectIdent(); err == nil {
 		l := strings.ToLower(ident)
 		if l == "only" || l == "not" {
-			q.Qualifier = l
-			if ident, err = p.ExpectIdent(); err != nil {
-				return q, err
-			}
+			qual = l
+			ident, err = p.ExpectIdent()
 			l = strings.ToLower(ident)
+			if err != nil {
+				l = ""
+			}
 		}
 		switch l {
-		case "and", "or", "not", "only", "layer":
-			return q, errInvalidValue
+		case "", "and", "or", "not", "only", "layer":
+		default:
+			typ, ok = l, true
 		}
-		q.MediaType = l
+	}
+	if ok {
+		q.Qualifier, q.MediaType = qual, typ
 		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("and") }) == nil {
-			c, err := parseMediaCondition(p, false)
+			c, err := parseMediaConditionRecover(p, false)
 			if err != nil {
 				return q, err
 			}
@@ -93,7 +139,7 @@ func parseMediaQuery(p *Parser) (MediaQuery, error) {
 		return q, nil
 	}
 	p.Reset(st)
-	c, err := parseMediaCondition(p, true)
+	c, err := parseMediaConditionRecover(p, true)
 	if err != nil {
 		return q, err
 	}
@@ -102,14 +148,18 @@ func parseMediaQuery(p *Parser) (MediaQuery, error) {
 }
 
 func parseMediaCondition(p *Parser, allowOr bool) (*MediaCondition, error) {
+	return parseQueryCondition(p, allowOr, mediaFeatures)
+}
+
+func parseQueryCondition(p *Parser, allowOr bool, qf *queryFeatures) (*MediaCondition, error) {
 	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("not") }) == nil {
-		c, err := parseMediaInParens(p)
+		c, err := parseMediaInParens(p, qf)
 		if err != nil {
 			return nil, err
 		}
 		return &MediaCondition{Kind: mcNot, Children: []*MediaCondition{c}}, nil
 	}
-	first, err := parseMediaInParens(p)
+	first, err := parseMediaInParens(p, qf)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +181,7 @@ func parseMediaCondition(p *Parser, allowOr bool) (*MediaCondition, error) {
 			break
 		}
 		op = l
-		c, err := parseMediaInParens(p)
+		c, err := parseMediaInParens(p, qf)
 		if err != nil {
 			return nil, err
 		}
@@ -147,15 +197,15 @@ func parseMediaCondition(p *Parser, allowOr bool) (*MediaCondition, error) {
 	return &MediaCondition{Kind: k, Children: conds}, nil
 }
 
-func parseMediaInParens(p *Parser) (*MediaCondition, error) {
+func parseMediaInParens(p *Parser, qf *queryFeatures) (*MediaCondition, error) {
 	if err := p.ExpectParenthesisBlock(); err != nil {
 		return nil, err
 	}
 	return ParseNestedBlock(p, func(p *Parser) (*MediaCondition, error) {
-		if c, err := TryParse(p, func(p *Parser) (*MediaCondition, error) { return parseMediaCondition(p, true) }); err == nil {
+		if c, err := TryParse(p, func(p *Parser) (*MediaCondition, error) { return parseQueryCondition(p, true, qf) }); err == nil {
 			return c, nil
 		}
-		f, err := parseMediaFeature(p)
+		f, err := parseMediaFeature(p, qf)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +213,7 @@ func parseMediaInParens(p *Parser) (*MediaCondition, error) {
 	})
 }
 
-func parseMediaFeature(p *Parser) (mediaFeature, error) {
+func parseMediaFeature(p *Parser, qf *queryFeatures) (mediaFeature, error) {
 	st := p.State()
 	if name, err := p.ExpectIdent(); err == nil {
 		l := strings.ToLower(name)
@@ -177,16 +227,16 @@ func parseMediaFeature(p *Parser) (mediaFeature, error) {
 			}
 			op := ":"
 			switch {
-			case strings.HasPrefix(l, "min-") && isRangeFeature(l[4:]):
+			case strings.HasPrefix(l, "min-") && qf.isRange(l[4:]):
 				l, op = l[4:], ">="
-			case strings.HasPrefix(l, "max-") && isRangeFeature(l[4:]):
+			case strings.HasPrefix(l, "max-") && qf.isRange(l[4:]):
 				l, op = l[4:], "<="
 			}
 			return mediaFeature{name: l, op: op, value: v}, nil
 		}
 		// name <op> value
 		op, err := parseMediaOp(p)
-		if err == nil && isRangeFeature(l) {
+		if err == nil && (qf.anyRange || qf.isRange(l)) {
 			v, err := ParseTokenList(p)
 			if err == nil && len(v) > 0 {
 				return mediaFeature{name: l, op: op, value: v}, nil
@@ -298,31 +348,75 @@ func (p *Printer) writeMediaQuery(q MediaQuery) {
 	}
 }
 
+// needsParens is QueryCondition::needs_parens; a range feature that is
+// printed as not (min-/max-...) needs them (MediaRangeSyntax is compiled).
 func (c *MediaCondition) needsParens(parent mcKind, hasParent bool) bool {
 	switch c.Kind {
 	case mcNot:
 		return true
 	case mcAnd, mcOr:
 		return !hasParent || parent != c.Kind
+	case mcFeature:
+		return c.Feature.op == ">" || c.Feature.op == "<"
 	}
 	return false
 }
 
-func (p *Printer) writeMediaCondition(c *MediaCondition) {
+// negate is MediaCondition::negate: not not x is x, and a range feature
+// takes the opposite comparison (= stays =, as upstream).
+func (c *MediaCondition) negate() *MediaCondition {
 	switch c.Kind {
-	case mcFeature:
-		p.writeMediaFeature(c.Feature)
 	case mcNot:
-		p.WriteString("not ")
-		ch := c.Children[0]
-		paren := ch.Kind == mcAnd || ch.Kind == mcOr || ch.Kind == mcNot
+		return c.Children[0]
+	case mcFeature:
+		f := c.Feature
+		switch f.op {
+		case ">":
+			f.op = "<="
+		case ">=":
+			f.op = "<"
+		case "<":
+			f.op = ">="
+		case "<=":
+			f.op = ">"
+		case "=":
+		default:
+			return nil
+		}
+		return &MediaCondition{Kind: mcFeature, Feature: f}
+	}
+	return nil
+}
+
+func (p *Printer) writeMediaCondition(c *MediaCondition) { p.writeQueryCondition(c, true) }
+
+// writeQueryCondition prints a media condition (media) or a container
+// condition, whose not is never folded into its operand.
+func (p *Printer) writeQueryCondition(c *MediaCondition, media bool) {
+	withParens := func(ch *MediaCondition, paren bool) {
 		if paren {
 			p.WriteByte('(')
 		}
-		p.writeMediaCondition(ch)
+		p.writeQueryCondition(ch, media)
 		if paren {
 			p.WriteByte(')')
 		}
+	}
+	switch c.Kind {
+	case mcUnknown:
+		p.WriteTokenList(c.Tokens, false)
+	case mcFeature:
+		p.writeMediaFeature(c.Feature)
+	case mcNot:
+		ch := c.Children[0]
+		if media {
+			if n := ch.negate(); n != nil {
+				p.writeQueryCondition(n, media)
+				return
+			}
+		}
+		p.WriteString("not ")
+		withParens(ch, ch.needsParens(0, false))
 	case mcAnd, mcOr:
 		word := " and "
 		if c.Kind == mcOr {
@@ -332,19 +426,16 @@ func (p *Printer) writeMediaCondition(c *MediaCondition) {
 			if i > 0 {
 				p.WriteString(word)
 			}
-			paren := ch.Kind != mcFeature && (ch.Kind == mcNot || ch.Kind != c.Kind)
-			if paren {
-				p.WriteByte('(')
-			}
-			p.writeMediaCondition(ch)
-			if paren {
-				p.WriteByte(')')
-			}
+			withParens(ch, ch.needsParens(c.Kind, true))
 		}
 	}
 }
 
 func (p *Printer) writeMediaFeature(f mediaFeature) {
+	if f.op == ">" || f.op == "<" {
+		// write_min_max with is_range false: not (max-/min-name:value).
+		p.WriteString("not ")
+	}
 	p.WriteByte('(')
 	switch f.op {
 	case "":
@@ -363,7 +454,6 @@ func (p *Printer) writeMediaFeature(f mediaFeature) {
 		p.Delim(':', false)
 		p.writeMediaValue(f.value)
 	case ">", "<":
-		p.WriteString("not (")
 		if f.op == ">" {
 			p.WriteString("max-")
 		} else {
@@ -372,7 +462,6 @@ func (p *Printer) writeMediaFeature(f mediaFeature) {
 		p.WriteString(f.name)
 		p.Delim(':', false)
 		p.writeMediaValue(f.value)
-		p.WriteByte(')')
 	}
 	p.WriteByte(')')
 }
