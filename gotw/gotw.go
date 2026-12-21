@@ -46,10 +46,12 @@ const (
 	// CSS a Next production build ships. Checked byte for byte against npm
 	// lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set,
 	// Tailwind's whole variant list as templ content, and Bootstrap, Pico,
-	// Open Props and Bulma. Known gaps, all in hand-written CSS or arbitrary
-	// values: min()/max()/clamp() simplification, light-dark() and the
-	// lab/lch/oklch/color()/color-mix colour spaces print as written where
-	// upstream would rewrite them (NOTES.md, decision 10c).
+	// Open Props and Bulma. Hand-written CSS or arbitrary values outside
+	// that can print unminified where upstream would rewrite them; known
+	// gaps include light-dark(), the lab/lch/oklch/color()/color-mix colour
+	// spaces and math functions other than calc/min/max/clamp (the full list
+	// is in NOTES.md, decision 10c). A path that is not ported returns an
+	// error, not CSS.
 	Next Pipeline = "next"
 )
 

@@ -48,6 +48,9 @@ const (
 	cSum
 	cProduct
 	cFunction // MathFunction::Calc
+	cMin      // MathFunction::Min (Args)
+	cMax      // MathFunction::Max (Args)
+	cClamp    // MathFunction::Clamp (Args: min, center, max)
 )
 
 // Calc is Calc<V>; MathFunction is only Calc(c) here.
@@ -56,7 +59,11 @@ type Calc struct {
 	Val  *Num
 	N    float32
 	A, B *Calc
+	Args []*Calc
 }
+
+// isMathFn reports a MathFunction other than calc().
+func (c *Calc) isMathFn() bool { return c.Kind == cMin || c.Kind == cMax || c.Kind == cClamp }
 
 const (
 	pxPerIn = float32(96.0)
@@ -159,13 +166,81 @@ func parseNum(p *Parser, t vt) (Num, error) {
 	return Num{}, errInvalidValue
 }
 
-// parseCalc is Calc::parse (calc() only).
+// parseCalc is Calc::parse_with: calc(), min(), max() and clamp() (the
+// other math functions are not ported).
 func parseCalc(p *Parser, t vt) (*Calc, error) {
 	f, err := p.ExpectFunction()
 	if err != nil {
 		return nil, err
 	}
-	if !strings.EqualFold(f, "calc") {
+	switch strings.ToLower(f) {
+	case "calc":
+	case "min", "max":
+		args, err := ParseNestedBlock(p, func(p *Parser) ([]*Calc, error) {
+			return ParseCommaSeparated(p, func(p *Parser) (*Calc, error) { return parseCalcSum(p, t) })
+		})
+		if err != nil {
+			return nil, err
+		}
+		kind, want := cMin, -1
+		if strings.EqualFold(f, "max") {
+			kind, want = cMax, 1
+		}
+		reduced := reduceCalcArgs(args, want)
+		if len(reduced) == 1 {
+			return reduced[0], nil
+		}
+		return &Calc{Kind: kind, Args: reduced}, nil
+	case "clamp":
+		args, err := ParseNestedBlock(p, func(p *Parser) ([]*Calc, error) {
+			a, err := parseCalcSum(p, t)
+			if err != nil {
+				return nil, err
+			}
+			if err := p.ExpectComma(); err != nil {
+				return nil, err
+			}
+			b, err := parseCalcSum(p, t)
+			if err != nil {
+				return nil, err
+			}
+			if err := p.ExpectComma(); err != nil {
+				return nil, err
+			}
+			c, err := parseCalcSum(p, t)
+			if err != nil {
+				return nil, err
+			}
+			return []*Calc{a, b, c}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		min, center, max := args[0], args[1], args[2]
+		// The minimum wins over the maximum if they are in the wrong order.
+		cmp, ok := calcCmp(center, max)
+		if ok {
+			if cmp > 0 {
+				center = max
+			}
+			max = nil
+			if cmp2, ok2 := calcCmp(center, min); ok2 {
+				if cmp2 < 0 {
+					center = min
+				}
+				min = nil
+			}
+		}
+		switch {
+		case min == nil && max == nil:
+			return center, nil
+		case max == nil:
+			return &Calc{Kind: cMax, Args: []*Calc{min, center}}, nil
+		case min == nil:
+			return &Calc{Kind: cMin, Args: []*Calc{center, max}}, nil
+		}
+		return &Calc{Kind: cClamp, Args: []*Calc{min, center, max}}, nil
+	default:
 		return nil, errInvalidValue
 	}
 	c, err := ParseNestedBlock(p, func(p *Parser) (*Calc, error) { return parseCalcSum(p, t) })
@@ -304,6 +379,81 @@ func parseCalcValue(p *Parser, t vt) (*Calc, error) {
 		return nil, err
 	}
 	return v.toCalc(), nil
+}
+
+// calcCmp is partial_cmp between two Calc::Value or two Calc::Number.
+func calcCmp(a, b *Calc) (int, bool) {
+	if a == nil || b == nil {
+		return 0, false
+	}
+	switch {
+	case a.Kind == cValue && b.Kind == cValue:
+		return numCmp(*a.Val, *b.Val)
+	case a.Kind == cNumber && b.Kind == cNumber:
+		return floatCmp(a.N, b.N)
+	}
+	return 0, false
+}
+
+func floatCmp(a, b float32) (int, bool) {
+	switch {
+	case a < b:
+		return -1, true
+	case a > b:
+		return 1, true
+	case a == b:
+		return 0, true
+	}
+	return 0, false // NaN
+}
+
+// numCmp is partial_cmp of LengthValue (same unit, or both absolute) and of
+// DimensionPercentage (dimension with dimension, percentage with percentage).
+func numCmp(a, b Num) (int, bool) {
+	switch {
+	case a.Kind == nDim && b.Kind == nDim:
+		if a.Unit == b.Unit {
+			return floatCmp(a.V, b.V)
+		}
+		x, ok1 := lengthToPx(a.V, a.Unit)
+		y, ok2 := lengthToPx(b.V, b.Unit)
+		if ok1 && ok2 {
+			return floatCmp(x, y)
+		}
+	case a.Kind == nPct && b.Kind == nPct:
+		return floatCmp(a.V, b.V)
+	}
+	return 0, false
+}
+
+// reduceCalcArgs is Calc::reduce_args: comparable arguments of min()/max()
+// are combined, keeping the one that wins (want -1 for min, 1 for max).
+func reduceCalcArgs(args []*Calc, want int) []*Calc {
+	var reduced []*Calc
+	for _, arg := range args {
+		found, replace := false, -1
+		if arg.Kind == cValue || arg.Kind == cNumber {
+			for i, b := range reduced {
+				if b.Kind != arg.Kind {
+					continue
+				}
+				if ord, ok := calcCmp(arg, b); ok {
+					found = true
+					if ord == want {
+						replace = i
+					}
+					break
+				}
+			}
+		}
+		switch {
+		case !found:
+			reduced = append(reduced, arg)
+		case replace >= 0:
+			reduced[replace] = arg
+		}
+	}
+	return reduced
 }
 
 // ---- arithmetic ----
@@ -477,6 +627,8 @@ func (c *Calc) mul(f float32) *Calc {
 		return &Calc{Kind: cProduct, N: n, A: c.A}
 	case cFunction:
 		return &Calc{Kind: cFunction, A: c.A.mul(f)}
+	case cMin, cMax, cClamp:
+		return &Calc{Kind: cProduct, N: f, A: c}
 	}
 	return c
 }
@@ -512,7 +664,7 @@ func (c *Calc) add(o *Calc, t vt) (*Calc, error) {
 		return &Calc{Kind: cSum, A: c, B: o}, nil
 	case c.Kind == cNumber || o.Kind == cNumber || c.Kind == cProduct || o.Kind == cProduct:
 		return &Calc{Kind: cSum, A: c, B: o}, nil
-	case c.Kind == cFunction || o.Kind == cFunction:
+	case c.Kind == cFunction || o.Kind == cFunction || c.isMathFn() || o.isMathFn():
 		return &Calc{Kind: cSum, A: c, B: o}, nil
 	case t == vtNumber:
 		return nil, errInvalidValue
@@ -535,6 +687,24 @@ func (c *Calc) trySign() (float32, bool) {
 		return s * numSign(c.N), true
 	case cFunction:
 		return c.A.trySign()
+	case cMin, cMax:
+		sign, ok := c.Args[0].trySign()
+		if !ok {
+			return 0, false
+		}
+		for _, v := range c.Args[1:] {
+			if s, ok := v.trySign(); !ok || s != sign {
+				return 0, false
+			}
+		}
+		return sign, true
+	case cClamp:
+		a, ok1 := c.Args[0].trySign()
+		b, ok2 := c.Args[1].trySign()
+		d, ok3 := c.Args[2].trySign()
+		if ok1 && ok2 && ok3 && a == b && b == d {
+			return a, true
+		}
 	}
 	return 0, false
 }
@@ -596,6 +766,40 @@ func (p *Printer) writeCalc(c *Calc) {
 	case cFunction:
 		p.WriteString("calc(")
 		p.writeCalc(c.A)
+		p.WriteByte(')')
+	case cMin, cMax:
+		if c.Kind == cMin {
+			p.WriteString("min(")
+		} else {
+			p.WriteString("max(")
+		}
+		for i, a := range c.Args {
+			if i > 0 {
+				p.Delim(',', false)
+			}
+			p.writeCalc(a)
+		}
+		p.WriteByte(')')
+	case cClamp:
+		// If clamp() is unsupported by the targets, print max(min, min(center, max)).
+		if !p.Targets.IsCompatible("ClampFunction") {
+			p.WriteString("max(")
+			p.writeCalc(c.Args[0])
+			p.Delim(',', false)
+			p.WriteString("min(")
+			p.writeCalc(c.Args[1])
+			p.Delim(',', false)
+			p.writeCalc(c.Args[2])
+			p.WriteString("))")
+			break
+		}
+		p.WriteString("clamp(")
+		for i, a := range c.Args {
+			if i > 0 {
+				p.Delim(',', false)
+			}
+			p.writeCalc(a)
+		}
 		p.WriteByte(')')
 	}
 	p.inCalc = was

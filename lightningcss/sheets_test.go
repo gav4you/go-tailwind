@@ -24,15 +24,15 @@ var realSheets = []string{"bootstrap", "pico", "open-props", "open-props-normali
 // realSheetRatchet: whole-sheet twdiff totals; may only go down.
 var realSheetRatchet = map[string]int{
 	"bootstrap": 0, "pico": 0, "open-props": 0, "open-props-normalize": 0, "bulma": 0,
-	"tailwind-arbitrary-values": 1, "tailwind-basic-usage": 0, "tailwind-raw-content": 0, "tailwind-variants": 0,
+	"tailwind-arbitrary-values": 0, "tailwind-basic-usage": 0, "tailwind-raw-content": 0, "tailwind-variants": 0,
 }
 
 // realRulesRatchet: per-rule failures (and the Tailwind test literals);
 // may only go down.
 var realRulesRatchet = map[string]int{
 	"bootstrap": 0, "pico": 0, "open-props": 0, "open-props-normalize": 0, "bulma": 0,
-	"tailwind-arbitrary-values": 1, "tailwind-basic-usage": 0, "tailwind-raw-content": 0, "tailwind-variants": 0,
-	"twtests": 2,
+	"tailwind-arbitrary-values": 0, "tailwind-basic-usage": 0, "tailwind-raw-content": 0, "tailwind-variants": 0,
+	"twtests": 1,
 }
 
 func TestRealSheets(t *testing.T) {

@@ -46,7 +46,7 @@ variants.push('[&>*]', '[&:nth-child(3)]', '[@media(any-hover:hover)]', '[@suppo
 
 const utilities = ['underline', 'bg-sky-500/50', 'p-[3px]', 'grid-cols-[1fr_2fr]', 'shadow-lg', 'translate-x-1',
   'ring-2', 'text-[color:var(--c)]', '!font-bold', '-mt-2', 'space-x-4', 'divide-y', 'placeholder:italic',
-  'before:content-[\'x\']', 'rounded-[--r]'];
+  'before:content-[\'x\']', 'rounded-[--r]', '[mask-type:alpha]'];
 const classes = new Set();
 for (const v of variants) for (const u of utilities) classes.add(v + ':' + u);
 const stack = ['hover', 'focus', 'dark', 'md', 'max-lg', 'group-hover', 'peer-focus', 'aria-checked', 'data-[state=open]',

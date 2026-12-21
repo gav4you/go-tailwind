@@ -157,6 +157,17 @@ func calcCompatible(c *Calc, t Targets) bool {
 		return calcCompatible(c.A, t)
 	case cFunction:
 		return t.IsCompatible("CalcFunction") && calcCompatible(c.A, t)
+	case cMin, cMax, cClamp:
+		f := map[calcKind]string{cMin: "MinFunction", cMax: "MaxFunction", cClamp: "ClampFunction"}[c.Kind]
+		if !t.IsCompatible(f) {
+			return false
+		}
+		for _, a := range c.Args {
+			if !calcCompatible(a, t) {
+				return false
+			}
+		}
+		return true
 	case cValue:
 		return numCompatible(*c.Val, t)
 	}

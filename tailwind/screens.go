@@ -3,6 +3,7 @@ package tailwind
 // Ports of util/normalizeScreens.js and util/buildMediaQuery.js.
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -106,7 +107,7 @@ func isScreenSortable(s *screen) (bool, string) {
 // sortNaN is what a variant sort returns where JavaScript's comparator
 // gives NaN (a missing bound): offsets.sort stops there, and V8's sort reads
 // it as equal.
-const sortNaN = -1 << 62
+const sortNaN = math.MinInt32
 
 // toScreen is normalizeScreens.toScreen: an arbitrary value is a screen with
 // that one bound.
