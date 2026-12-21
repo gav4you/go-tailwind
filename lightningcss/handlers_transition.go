@@ -4,9 +4,8 @@
 //
 // Go port of lightningcss 1.0.0-alpha.72's src/values/easing.rs,
 // src/values/time.rs (parsing) and src/properties/transition.rs. Logical
-// property expansion in transition-property and the -webkit-mask fallbacks
-// are not ported: the Postiz targets support logical properties, and the
-// sheet transitions no mask properties.
+// property expansion in transition-property is not ported: the targets
+// support logical properties.
 
 package lightningcss
 
@@ -450,9 +449,16 @@ func (h *transitionHandler) flush(dest *[]Property, ctx *handlerContext) {
 	h.hasAny = false
 	if h.hasP {
 		// expand_properties: no logical expansion for these targets.
-		props := append([]propIdVal(nil), h.props...)
-		for i := range props {
-			props[i].setPrefixesForTargets(ctx.targets)
+		var props []propIdVal
+		webkitMask := ctx.targets.Prefixes(PrefixNone, "MaskBorder").Contains(PrefixWebKit)
+		for _, pid := range h.props {
+			pid.setPrefixesForTargets(ctx.targets)
+			// Mask properties use different vendor-prefixed names.
+			if wk := webkitMaskPropertyID(pid.ID.name()); wk != "" && webkitMask {
+				w := propIdVal{PropertyID{Info: propTable[wk], Prefix: PrefixNone}}
+				props = append(props, w.withPrefix(PrefixWebKit))
+			}
+			props = append(props, pid)
 		}
 		h.props = props
 	}
