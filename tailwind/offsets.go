@@ -151,6 +151,9 @@ func (o *offsets) compare(a, b ruleOffset) int {
 				continue
 			}
 			if r := ao.sort(sortArg{ao.value, ao.modifier}, sortArg{bo.value, bo.modifier}); r != 0 {
+				if r == sortNaN {
+					return 0
+				}
 				return r
 			}
 		}

@@ -103,6 +103,92 @@ func isScreenSortable(s *screen) (bool, string) {
 	return true, ""
 }
 
+// sortNaN is what a variant sort returns where JavaScript's comparator
+// gives NaN (a missing bound): offsets.sort stops there, and V8's sort reads
+// it as equal.
+const sortNaN = -1 << 62
+
+// toScreen is normalizeScreens.toScreen: an arbitrary value is a screen with
+// that one bound.
+func toScreen(value any, typ string) (*screen, bool) {
+	switch v := value.(type) {
+	case *screen:
+		return v, true
+	case screen:
+		return &v, true
+	case string:
+		sv := screenValue{}
+		if typ == "min" {
+			sv.min, sv.hasMin = v, true
+		} else {
+			sv.max, sv.hasMax = v, true
+		}
+		return &screen{name: "arbitrary-screen", values: []screenValue{sv}}, true
+	}
+	return nil, false
+}
+
+// compareScreens is normalizeScreens.compareScreens, the sort of the min-*,
+// max-* and screen variants: min ascending, max descending.
+func compareScreens(typ string, a, z any) int {
+	as, ok1 := toScreen(a, typ)
+	zs, ok2 := toScreen(z, typ)
+	if !ok1 || !ok2 || len(as.values) == 0 || len(zs.values) == 0 {
+		return sortNaN
+	}
+	type bound struct {
+		v  float64
+		ok bool
+	}
+	get := func(s *screen) (min, max bound) {
+		v := s.values[0]
+		if v.hasMin {
+			min = bound{parseFloatJS(v.min), jsParseFloatOK(v.min)}
+		}
+		if v.hasMax {
+			max = bound{parseFloatJS(v.max), jsParseFloatOK(v.max)}
+		}
+		// Negating screens flip their behavior: not min-width is max-width.
+		if s.not {
+			min, max = max, min
+		}
+		return
+	}
+	aMin, aMax := get(as)
+	zMin, zMax := get(zs)
+	av, zv := aMin, zMin
+	if typ != "min" {
+		av, zv = zMax, aMax
+	}
+	if !av.ok || !zv.ok {
+		return sortNaN
+	}
+	switch d := av.v - zv.v; {
+	case d < 0:
+		return -1
+	case d > 0:
+		return 1
+	}
+	return 0
+}
+
+// jsParseFloatOK reports whether parseFloat(s) is a number (not NaN).
+func jsParseFloatOK(s string) bool {
+	s = strings.TrimLeft(s, " \t\n\r\f\v")
+	if s == "" {
+		return false
+	}
+	c := s[0]
+	if c == '+' || c == '-' {
+		s = s[1:]
+		if s == "" {
+			return false
+		}
+		c = s[0]
+	}
+	return (c >= '0' && c <= '9') || (c == '.' && len(s) > 1 && s[1] >= '0' && s[1] <= '9') || strings.HasPrefix(s, "Infinity")
+}
+
 func parseFloatJS(s string) float64 {
 	// parseFloat: longest numeric prefix
 	end := 0

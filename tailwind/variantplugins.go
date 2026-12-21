@@ -368,9 +368,17 @@ func screenVariants(api *PluginAPI) {
 			}
 		}
 	}
-	api.MatchVariant("max", build("max"), &VariantOptions{Values: maxValues})
-	for _, s := range screens {
-		api.AddVariantOpts(s.name, &VariantOptions{ID: "min-screens", Value: s}, "@media "+buildMediaQuery([]*screen{s}))
+	sortFor := func(typ string) func(a, b sortArg) int {
+		return func(a, b sortArg) int { return compareScreens(typ, a.value, b.value) }
 	}
-	api.MatchVariant("min", build("min"), &VariantOptions{ID: "min-screens"})
+	api.MatchVariant("max", build("max"), &VariantOptions{Values: maxValues, Sort: sortFor("max")})
+	// Screens and min-* are sorted together when they can be.
+	var screenSort func(a, b sortArg) int
+	if areSimple && consistent {
+		screenSort = sortFor("min")
+	}
+	for _, s := range screens {
+		api.AddVariantOpts(s.name, &VariantOptions{ID: "min-screens", Value: s, Sort: screenSort}, "@media "+buildMediaQuery([]*screen{s}))
+	}
+	api.MatchVariant("min", build("min"), &VariantOptions{ID: "min-screens", Sort: sortFor("min")})
 }
