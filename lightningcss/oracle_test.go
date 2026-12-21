@@ -13,13 +13,6 @@ import (
 	"testing"
 )
 
-// Run is the whole Turbopack step: parse, minify, print minified.
-func Run(css string, t Targets) string {
-	s := ParseStylesheet(strings.TrimPrefix(css, "\ufeff"))
-	s.Minify(t)
-	return s.ToCSS(true, t)
-}
-
 func loadPairs(t *testing.T, path string) [][2]string {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -88,7 +81,7 @@ func TestDumpFailures(t *testing.T) {
 }
 
 // sheetRatchet: twdiff totals against the reference; may only go down.
-var sheetRatchet = map[string]int{"shipped": 0, "next": 1}
+var sheetRatchet = map[string]int{"shipped": 0, "next": 0}
 
 func TestSheets(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{

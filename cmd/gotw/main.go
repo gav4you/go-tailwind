@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/gav4you/go-tailwind/lightningcss"
 	"github.com/gav4you/go-tailwind/tailwind"
 )
 
@@ -26,7 +27,7 @@ func main() {
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
-	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer")
+	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
 	flag.Parse()
 	if *cfgPath == "" {
 		fmt.Fprintln(os.Stderr, "gotw: -c is required")
@@ -75,13 +76,16 @@ func main() {
 	opts := tailwind.Options{Autoprefixer: !*noPrefix}
 	switch *pipeline {
 	case "cli":
-	case "postcss":
+	case "postcss", "next":
 		opts = tailwind.Options{PostCSS: true}
 	default:
-		check(fmt.Errorf("-pipeline must be cli or postcss, not %q", *pipeline))
+		check(fmt.Errorf("-pipeline must be cli, postcss or next, not %q", *pipeline))
 	}
 	out, err := tailwind.BuildWith(cfg, css, cands, opts)
 	check(err)
+	if *pipeline == "next" {
+		out = lightningcss.Run(out, lightningcss.NextTargets)
+	}
 	if *output == "" {
 		os.Stdout.WriteString(out)
 		return

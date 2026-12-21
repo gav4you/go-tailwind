@@ -792,3 +792,65 @@ func init() {
 	reg("clip-path", func(p *Parser, _ PropertyID) (Value, error) { return parseClipPath(p) })
 	reg("tab-size", func(p *Parser, _ PropertyID) (Value, error) { return parseLengthOrNumber(p) })
 }
+
+// cursorVal is Cursor (src/properties/ui.rs): url() images with optional
+// hotspots, then a keyword.
+type cursorImage struct {
+	URL  string
+	Hot  bool
+	X, Y float32
+}
+
+type cursorVal struct {
+	Images  []cursorImage
+	Keyword string
+}
+
+func (v cursorVal) ToCSS(p *Printer) {
+	for _, im := range v.Images {
+		p.WriteURL(im.URL)
+		if im.Hot {
+			p.WriteByte(' ')
+			p.WriteNumber(im.X)
+			p.WriteByte(' ')
+			p.WriteNumber(im.Y)
+		}
+		p.Delim(',', false)
+	}
+	p.WriteString(v.Keyword)
+}
+
+func parseCursor(p *Parser) (cursorVal, error) {
+	var v cursorVal
+	for {
+		im, err := TryParse(p, func(p *Parser) (cursorImage, error) {
+			u, err := p.ExpectURL()
+			if err != nil {
+				return cursorImage{}, err
+			}
+			im := cursorImage{URL: u}
+			if x, err := TryParse(p, parseCSSNumber); err == nil {
+				y, err := parseCSSNumber(p)
+				if err != nil {
+					return im, err
+				}
+				im.Hot, im.X, im.Y = true, float32(x), float32(y)
+			}
+			return im, nil
+		})
+		if err != nil {
+			break
+		}
+		v.Images = append(v.Images, im)
+		if err := p.ExpectComma(); err != nil {
+			return v, err
+		}
+	}
+	kw, err := parseEnum(p, "CursorKeyword")
+	v.Keyword = kw
+	return v, err
+}
+
+func init() {
+	reg("cursor", func(p *Parser, _ PropertyID) (Value, error) { return parseCursor(p) })
+}
