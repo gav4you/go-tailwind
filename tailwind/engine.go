@@ -1,0 +1,499 @@
+package tailwind
+
+// Port of tailwindcss src/lib/setupContextUtils.js (plugin API and registration).
+
+import (
+	"strings"
+)
+
+// notOnDemand is the key for rules that are always generated (JS NOT_ON_DEMAND).
+const notOnDemand = "\x00*"
+
+// TypeSpec is a matchUtilities value type ("color", "length", "any" ...).
+type TypeSpec struct {
+	Type             string
+	PreferOnConflict bool
+}
+
+// UtilOptions are the options of addUtilities / matchUtilities.
+type UtilOptions struct {
+	RespectPrefix          bool
+	RespectImportant       bool
+	PreserveSource         bool
+	Types                  []TypeSpec
+	Values                 *Obj
+	SupportsNegativeValues bool
+	Modifiers              any // nil, "any" or *Obj
+}
+
+type pluginEntry struct {
+	sort    ruleOffset
+	layer   string
+	options *UtilOptions
+	static  *Node
+	fn      func(modifier string, isOnlyPlugin bool) []*Obj
+}
+
+// UtilityFn builds declarations for a matched value. modifier is nil when absent.
+type UtilityFn func(value any, modifier any) []*Obj
+
+// NamedUtility is one entry of a matchUtilities call (kept ordered).
+type NamedUtility struct {
+	Name string
+	Fn   UtilityFn
+}
+
+// VariantOptions are addVariant / matchVariant options.
+type VariantOptions struct {
+	ID            any
+	Sort          func(a, b sortArg) int
+	Value         any
+	Values        *Obj
+	RespectPrefix *bool
+	matchVariant  bool
+}
+
+type variantTuple struct {
+	sort      ruleOffset
+	fn        variantFn
+	container *Node
+}
+
+// Context holds everything registered by plugins for one config.
+type Context struct {
+	cfg              *Config
+	candidateRuleMap map[string][]*pluginEntry
+	offs             *offsets
+	variantList      []string
+	variantFns       map[string][]variantFn
+	variantFnOrder   []string
+	variantMap       map[string][]*variantTuple
+	variantOptions   map[string]*VariantOptions
+	variantID        int
+
+	notClassCache      map[string]bool
+	classCache         map[string]bool
+	candidateRuleCache map[string][]*sortedRule
+	ruleCache          []*sortedRule
+	classList          []string
+}
+
+// PluginAPI is what plugins receive.
+type PluginAPI struct {
+	ctx *Context
+}
+
+// NewContext registers core plugins, variants and the config's plugins.
+func NewContext(cfg *Config) *Context {
+	ctx := &Context{
+		cfg:                cfg,
+		candidateRuleMap:   map[string][]*pluginEntry{},
+		offs:               newOffsets(),
+		variantFns:         map[string][]variantFn{},
+		variantMap:         map[string][]*variantTuple{},
+		variantOptions:     map[string]*VariantOptions{},
+		notClassCache:      map[string]bool{},
+		classCache:         map[string]bool{},
+		candidateRuleCache: map[string][]*sortedRule{},
+	}
+	for _, b := range cfg.Blocklist {
+		ctx.notClassCache[b] = true
+	}
+	api := &PluginAPI{ctx: ctx}
+
+	enabled := map[string]bool{}
+	if cfg.CorePlugins == nil {
+		for _, n := range corePluginList {
+			enabled[n] = true
+		}
+	} else {
+		for _, n := range cfg.CorePlugins {
+			enabled[n] = true
+		}
+	}
+	for _, name := range corePluginList {
+		if enabled[name] {
+			if p := corePlugins[name]; p != nil {
+				p(api)
+			}
+		}
+	}
+	for _, name := range []string{"childVariant", "pseudoElementVariants", "pseudoClassVariants", "hasVariants", "ariaVariants", "dataVariants"} {
+		variantPlugins[name](api)
+	}
+	for _, p := range cfg.Plugins {
+		p(api)
+	}
+	after := []string{"supportsVariants", "reducedMotionVariants", "prefersContrastVariants", "screenVariants", "orientationVariants", "directionVariants", "darkVariants", "forcedColorsVariants", "printVariant"}
+	if isLegacyDarkMode(cfg.DarkMode) {
+		after = []string{"supportsVariants", "reducedMotionVariants", "prefersContrastVariants", "darkVariants", "screenVariants", "orientationVariants", "directionVariants", "forcedColorsVariants", "printVariant"}
+	}
+	for _, name := range after {
+		variantPlugins[name](api)
+	}
+
+	ctx.offs.recordVariants(ctx.variantList, func(v string) int { return len(ctx.variantFns[v]) })
+	for _, name := range ctx.variantFnOrder {
+		fns := ctx.variantFns[name]
+		tuples := make([]*variantTuple, len(fns))
+		for i, f := range fns {
+			tuples[i] = &variantTuple{sort: ctx.offs.forVariant(name, i), fn: f}
+		}
+		ctx.variantMap[name] = tuples
+	}
+	return ctx
+}
+
+func isLegacyDarkMode(d any) bool {
+	if s, ok := d.(string); ok {
+		return s == "class"
+	}
+	if a, ok := d.([]any); ok && len(a) > 0 {
+		return a[0] == "class"
+	}
+	return false
+}
+
+// ---- theme / config access ----
+
+// Theme returns theme(path) with the section's value transform applied; nil if missing.
+func (a *PluginAPI) Theme(path string) any {
+	parts := toPath(path)
+	v, ok := lookupPath(a.ctx.cfg.Theme, parts)
+	if !ok {
+		return nil
+	}
+	return transformThemeValue(parts[0], v)
+}
+
+// ThemeObj returns theme(path) as an object (nil if not an object).
+func (a *PluginAPI) ThemeObj(path string) *Obj {
+	o, _ := a.Theme(path).(*Obj)
+	return o
+}
+
+// Config returns the config.
+func (a *PluginAPI) Config() *Config { return a.ctx.cfg }
+
+// Prefix applies the configured prefix to a selector.
+func (a *PluginAPI) Prefix(sel string) string {
+	if a.ctx.cfg.Prefix == "" {
+		return sel
+	}
+	return prefixSelector(a.ctx.cfg.Prefix, sel)
+}
+
+func prefixSelector(prefix, sel string) string {
+	if prefix == "" {
+		return sel
+	}
+	r := parseSelector(sel)
+	r.walk(func(n *selNode, _ *selSel) bool {
+		if n.kind == selClass {
+			if strings.HasPrefix(n.value, "-") {
+				n.setClassValue("-" + prefix + n.value[1:])
+			} else {
+				n.setClassValue(prefix + n.value)
+			}
+		}
+		return true
+	})
+	return r.String()
+}
+
+// ---- registration ----
+
+// withIdentifiers pairs every node with each candidate it contains.
+func withIdentifiers(nodes []*Node) [][2]any {
+	var out [][2]any
+	for _, node := range nodes {
+		var selectors []string
+		if node.Type == RuleNode {
+			selectors = append(selectors, node.Selectors()...)
+		} else if node.Type == AtRuleNode {
+			node.WalkRules(func(r *Node) { selectors = append(selectors, r.Selectors()...) })
+		}
+		nonOnDemand := false
+		var classes []string
+		for _, s := range selectors {
+			c := getClassesIgnoringNot(s)
+			if len(c) == 0 {
+				nonOnDemand = true
+			}
+			classes = append(classes, c...)
+		}
+		if nonOnDemand || len(classes) == 0 {
+			classes = append([]string{notOnDemand}, classes...)
+		}
+		for _, c := range classes {
+			out = append(out, [2]any{c, node})
+		}
+	}
+	return out
+}
+
+func toNodes(styles []any) []*Node {
+	var out []*Node
+	for _, s := range styles {
+		switch x := s.(type) {
+		case *Node:
+			out = append(out, x)
+		case *Obj:
+			out = append(out, parseObjectStyles(x)...)
+		case []*Obj:
+			out = append(out, parseObjectStyles(x...)...)
+		case []*Node:
+			out = append(out, x...)
+		}
+	}
+	return out
+}
+
+func (c *Context) addEntry(key string, e *pluginEntry) {
+	c.candidateRuleMap[key] = append(c.candidateRuleMap[key], e)
+}
+
+func (c *Context) prefixIdentifier(id string, respect bool) string {
+	if id == notOnDemand || !respect {
+		return id
+	}
+	return c.cfg.Prefix + id
+}
+
+// AddBase registers base styles (*Obj, []*Obj or *Node values).
+func (a *PluginAPI) AddBase(styles ...any) {
+	for _, p := range withIdentifiers(toNodes(styles)) {
+		id := a.ctx.prefixIdentifier(p[0].(string), false)
+		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("base"), layer: "base", options: &UtilOptions{}, static: p[1].(*Node)})
+	}
+}
+
+// AddDefaults registers @defaults declarations.
+func (a *PluginAPI) AddDefaults(group string, decls *Obj) {
+	for _, p := range withIdentifiers(toNodes([]any{NewObj("@defaults "+group, decls)})) {
+		id := a.ctx.prefixIdentifier(p[0].(string), false)
+		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("defaults"), layer: "defaults", options: &UtilOptions{}, static: p[1].(*Node)})
+	}
+}
+
+// AddComponents registers component styles.
+func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
+	if opts == nil {
+		opts = &UtilOptions{RespectPrefix: true}
+	}
+	for _, p := range withIdentifiers(toNodes([]any{styles})) {
+		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
+		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("components"), layer: "components", options: opts, static: p[1].(*Node)})
+	}
+}
+
+// AddUtilities registers static utilities.
+func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
+	if opts == nil {
+		opts = &UtilOptions{RespectPrefix: true, RespectImportant: true}
+	}
+	for _, p := range withIdentifiers(toNodes([]any{styles})) {
+		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
+		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("utilities"), layer: "utilities", options: opts, static: p[1].(*Node)})
+	}
+}
+
+// MatchOptions configure MatchUtilities.
+type MatchOptions struct {
+	Types                  []TypeSpec // default any
+	Values                 *Obj
+	SupportsNegativeValues bool
+	Modifiers              any
+	NoRespectPrefix        bool
+	NoRespectImportant     bool
+}
+
+func typesOf(names ...string) []TypeSpec {
+	out := make([]TypeSpec, len(names))
+	for i, n := range names {
+		out[i] = TypeSpec{Type: n}
+	}
+	return out
+}
+
+// MatchUtilities registers dynamic utilities.
+func (a *PluginAPI) MatchUtilities(utils []NamedUtility, mo MatchOptions) {
+	a.matchLayer("utilities", utils, mo, !mo.NoRespectImportant)
+}
+
+// MatchComponents registers dynamic components.
+func (a *PluginAPI) MatchComponents(utils []NamedUtility, mo MatchOptions) {
+	a.matchLayer("components", utils, mo, false)
+}
+
+func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptions, respectImportant bool) {
+	types := mo.Types
+	if len(types) == 0 {
+		types = []TypeSpec{{Type: "any"}}
+	}
+	opts := &UtilOptions{
+		RespectPrefix:          !mo.NoRespectPrefix,
+		RespectImportant:       respectImportant,
+		Types:                  types,
+		Values:                 mo.Values,
+		SupportsNegativeValues: mo.SupportsNegativeValues,
+		Modifiers:              mo.Modifiers,
+	}
+	offset := a.ctx.offs.create(layer)
+	for _, u := range utils {
+		identifier := u.Name
+		rule := u.Fn
+		id := a.ctx.prefixIdentifier(identifier, opts.RespectPrefix)
+		a.ctx.classList = append(a.ctx.classList, id)
+		cfg := a.ctx.cfg
+		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
+			value, coercedType, utilModifier, ok := coerceValue(opts.Types, modifier, opts, cfg)
+			if !ok || value == nil {
+				return nil
+			}
+			found := false
+			for _, t := range opts.Types {
+				if t.Type == coercedType {
+					found = true
+				}
+			}
+			if !found && !isOnlyPlugin {
+				return nil
+			}
+			if s, isStr := value.(string); isStr && !isSyntacticallyValidPropertyValue(s) {
+				return nil
+			}
+			var out []*Obj
+			for _, decl := range rule(value, utilModifier) {
+				if decl == nil {
+					continue
+				}
+				out = append(out, NewObj(nameClass(identifier, modifier), decl))
+			}
+			return out
+		}
+		a.ctx.addEntry(id, &pluginEntry{sort: offset, layer: layer, options: opts, fn: wrapped})
+	}
+}
+
+// ---- variants ----
+
+// AddVariant registers a variant made of format strings.
+func (a *PluginAPI) AddVariant(name string, formats ...string) {
+	var fns []variantFn
+	for _, f := range formats {
+		fns = append(fns, parseVariant(f))
+	}
+	a.addVariantFns(name, fns, &VariantOptions{})
+}
+
+// VariantFunc computes a variant. It returns a format string, a list of
+// format strings (parallel variants), or skip=true (JS null).
+type VariantFunc func(v *VariantCtx) (format string, list []string, skip bool)
+
+// AddVariantFunc registers a variant computed by functions (one per entry,
+// like addVariant(name, [fn1, fn2])).
+func (a *PluginAPI) AddVariantFunc(name string, opts *VariantOptions, fns ...VariantFunc) {
+	if opts == nil {
+		opts = &VariantOptions{}
+	}
+	var vf []variantFn
+	for _, f := range fns {
+		vf = append(vf, wrapUserVariant(f))
+	}
+	a.addVariantFns(name, vf, opts)
+}
+
+// AddVariantOpts registers format-string variants with options.
+func (a *PluginAPI) AddVariantOpts(name string, opts *VariantOptions, formats ...string) {
+	var fns []variantFn
+	for _, f := range formats {
+		fns = append(fns, parseVariant(f))
+	}
+	a.addVariantFns(name, fns, opts)
+}
+
+func wrapUserVariant(fn VariantFunc) variantFn {
+	return func(api *variantAPI) variantRet {
+		format, list, skip := fn(&VariantCtx{api: api})
+		if skip {
+			return variantRet{null: true}
+		}
+		if list != nil {
+			var ps []variantFn
+			for _, l := range list {
+				ps = append(ps, parseVariant(l))
+			}
+			return variantRet{list: ps, isList: true}
+		}
+		if format != "" {
+			return parseVariant(format)(api)
+		}
+		return variantRet{}
+	}
+}
+
+func (a *PluginAPI) addVariantFns(name string, fns []variantFn, opts *VariantOptions) {
+	a.ctx.variantList = append(a.ctx.variantList, name)
+	if _, ok := a.ctx.variantFns[name]; !ok {
+		a.ctx.variantFnOrder = append(a.ctx.variantFnOrder, name)
+	}
+	a.ctx.variantFns[name] = fns
+	a.ctx.variantOptions[name] = opts
+}
+
+// MatchVariant registers a dynamic variant. fn receives the value and the
+// modifier (nil when absent) and returns a format string, a list, or skip.
+func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v *VariantCtx) (string, []string, bool), opts *VariantOptions) {
+	if opts == nil {
+		opts = &VariantOptions{}
+	}
+	id := opts.ID
+	if id == nil {
+		a.ctx.variantID++
+		id = a.ctx.variantID
+	}
+	isSpecial := name == "@"
+	values := opts.Values
+	for _, key := range values.keys() {
+		if key == "DEFAULT" {
+			continue
+		}
+		value := values.M[key]
+		vname := name + "-" + key
+		if isSpecial {
+			vname = name + key
+		}
+		o := *opts
+		o.Value = value
+		o.ID = id
+		o.matchVariant = true
+		a.addVariantFns(vname, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
+			return fn(value, v.api.args.modifier, v)
+		})}, &o)
+	}
+	_, hasDefault := values.Get("DEFAULT")
+	o := *opts
+	o.ID = id
+	o.matchVariant = true
+	a.addVariantFns(name, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
+		args := v.api.args
+		if !args.hasValue && !hasDefault {
+			return "", nil, true
+		}
+		var value any = args.value
+		if !args.hasValue {
+			value, _ = values.Get("DEFAULT")
+		}
+		return fn(value, args.modifier, v)
+	})}, &o)
+}
+
+func (o *Obj) keys() []string {
+	if o == nil {
+		return nil
+	}
+	return o.Keys
+}

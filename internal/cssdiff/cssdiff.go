@@ -99,6 +99,20 @@ func Flatten(src string) []Block {
 				buf.WriteString(com)
 			}
 			i += len(com)
+		case c == '\\':
+			// escape: keep the next byte verbatim (selectors like .a\'b)
+			if buf.Len() == 0 || strings.TrimSpace(buf.String()) == "" {
+				bufLine = line
+			}
+			j := i + 2
+			if j > n {
+				j = n
+			}
+			if src[j-1] == '\n' {
+				line++
+			}
+			buf.WriteString(src[i:j])
+			i = j
 		case c == '"' || c == '\'':
 			j := i + 1
 			for j < n && src[j] != c {

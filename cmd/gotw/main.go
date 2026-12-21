@@ -1,0 +1,74 @@
+// Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
+//
+//	gotw -c resolved-config.json [-i input.css] [-o out.css] [-candidates file] [-plugins a,b]
+//
+// The config is a JSON export of the resolved Tailwind config
+// (reference/export-config.cjs). Candidates are read one per line.
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+func main() {
+	cfgPath := flag.String("c", "", "resolved config JSON")
+	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
+	output := flag.String("o", "", "output file (default stdout)")
+	candPath := flag.String("candidates", "", "file with one candidate per line")
+	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
+	flag.Parse()
+	if *cfgPath == "" {
+		fmt.Fprintln(os.Stderr, "gotw: -c is required")
+		os.Exit(2)
+	}
+	cfg, err := tailwind.LoadResolvedConfigFile(*cfgPath)
+	check(err)
+	if *plugins != "" {
+		for _, name := range strings.Split(*plugins, ",") {
+			p, ok := tailwind.LookupPlugin(strings.TrimSpace(name))
+			if !ok {
+				fmt.Fprintf(os.Stderr, "gotw: unknown plugin %q\n", name)
+				os.Exit(2)
+			}
+			cfg.Plugins = append(cfg.Plugins, p)
+		}
+	}
+	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+	if *input != "" {
+		b, err := os.ReadFile(*input)
+		check(err)
+		css = string(b)
+	}
+	var cands []string
+	if *candPath != "" {
+		f, err := os.Open(*candPath)
+		check(err)
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 1<<20), 1<<20)
+		for sc.Scan() {
+			if l := strings.TrimRight(sc.Text(), "\r"); l != "" {
+				cands = append(cands, l)
+			}
+		}
+		f.Close()
+	}
+	out := tailwind.Build(cfg, css, cands)
+	if *output == "" {
+		os.Stdout.WriteString(out)
+		return
+	}
+	check(os.WriteFile(*output, []byte(out), 0o644))
+}
+
+func check(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gotw:", err)
+		os.Exit(1)
+	}
+}

@@ -4,176 +4,259 @@ import (
 	"strings"
 )
 
-// NodeKind is the kind of a CSS AST node (a minimal postcss-like tree).
-type NodeKind int
+// NodeType is the kind of a CSS node (a small postcss-like tree).
+type NodeType int
 
 const (
-	KindComment NodeKind = iota
-	KindDecl
-	KindRule
-	KindAtRule
+	RootNode NodeType = iota
+	RuleNode
+	AtRuleNode
+	DeclNode
+	CommentNode
 )
 
-// Node is a CSS AST node.
+// Node is a CSS node. Only the raws Tailwind's CLI output depends on are kept.
 type Node struct {
-	Kind     NodeKind
-	Text     string // comment text (without /* */), rule selector, at-rule params
-	Name     string // declaration property or at-rule name
-	Value    string // declaration value
-	Children []*Node
-	HasBody  bool // at-rule with { }
+	Type      NodeType
+	Selector  string // rule
+	Name      string // at-rule name
+	Params    string // at-rule params
+	Prop      string // declaration
+	Value     string
+	Important bool
+	Between   string // declaration raw between prop and value; "" means ": "
+	Text      string // comment text, raw between /* and */
+	// NoRaws marks a comment built in code (postcss infers its spacing
+	// from the first parsed comment of the root).
+	NoRaws  bool
+	Nodes   []*Node
+	HasBody bool // at-rule with a { } block
+	// AfterName is the raw text between an at-rule's name and params, used
+	// only when AfterNameSet (default: one space when there are params).
+	AfterName    string
+	AfterNameSet bool
+	Parent       *Node
+
+	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
 }
 
-// ParseCSS parses CSS into a tree. It is lenient and only understands what Tailwind needs.
-func ParseCSS(src string) []*Node {
-	p := &parser{s: src}
-	return p.parseBlock(false)
+type nodeMeta struct {
+	Candidate      string
+	ClassCandidate string
+	ParentLayer    string
+	Layer          string
+	PreserveSource bool
 }
 
-type parser struct {
-	s string
-	i int
+// NewRule creates a rule with the given selector.
+func NewRule(sel string, children ...*Node) *Node {
+	n := &Node{Type: RuleNode, Selector: sel}
+	n.Append(children...)
+	return n
 }
 
-func (p *parser) skipSpace() {
-	for p.i < len(p.s) && strings.IndexByte(" \t\r\n", p.s[p.i]) >= 0 {
-		p.i++
+// NewAtRule creates an at-rule with a body.
+func NewAtRule(name, params string, children ...*Node) *Node {
+	n := &Node{Type: AtRuleNode, Name: name, Params: params, HasBody: true}
+	n.Append(children...)
+	return n
+}
+
+// NewDecl creates a declaration.
+func NewDecl(prop, value string) *Node {
+	return &Node{Type: DeclNode, Prop: prop, Value: value}
+}
+
+// Append adds children.
+func (n *Node) Append(children ...*Node) {
+	for _, c := range children {
+		if c.Parent != nil && c.Parent != n {
+			c.Parent.removeChild(c)
+		}
+		c.Parent = n
+		n.Nodes = append(n.Nodes, c)
+	}
+	if n.Type == AtRuleNode {
+		n.HasBody = true
 	}
 }
 
-// readUntil reads up to (not including) one of the stop bytes at nesting depth 0,
-// skipping strings, comments and parens.
-func (p *parser) readUntil(stops string) string {
-	start := p.i
+// Prepend adds children at the start.
+func (n *Node) Prepend(children ...*Node) {
+	for _, c := range children {
+		c.Parent = n
+	}
+	n.Nodes = append(append([]*Node{}, children...), n.Nodes...)
+}
+
+func (n *Node) removeChild(c *Node) {
+	for i, x := range n.Nodes {
+		if x == c {
+			n.Nodes = append(n.Nodes[:i], n.Nodes[i+1:]...)
+			break
+		}
+	}
+	c.Parent = nil
+}
+
+// Remove detaches the node from its parent.
+func (n *Node) Remove() {
+	if n.Parent != nil {
+		n.Parent.removeChild(n)
+	}
+}
+
+// Index returns the position of c among n's children, or -1.
+func (n *Node) Index(c *Node) int {
+	for i, x := range n.Nodes {
+		if x == c {
+			return i
+		}
+	}
+	return -1
+}
+
+// InsertAfter inserts nodes after the child ref.
+func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
+	i := n.Index(ref)
+	if i < 0 {
+		n.Append(nodes...)
+		return
+	}
+	for _, c := range nodes {
+		if c.Parent != nil {
+			c.Parent.removeChild(c)
+		}
+		c.Parent = n
+	}
+	i = n.Index(ref)
+	rest := append([]*Node{}, n.Nodes[i+1:]...)
+	n.Nodes = append(append(n.Nodes[:i+1], nodes...), rest...)
+}
+
+// InsertBefore inserts nodes before the child ref.
+func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
+	for _, c := range nodes {
+		if c.Parent != nil {
+			c.Parent.removeChild(c)
+		}
+		c.Parent = n
+	}
+	i := n.Index(ref)
+	if i < 0 {
+		n.Nodes = append(n.Nodes, nodes...)
+		return
+	}
+	rest := append([]*Node{}, n.Nodes[i:]...)
+	n.Nodes = append(append(n.Nodes[:i], nodes...), rest...)
+}
+
+// Clone deep-copies the node (without parent).
+func (n *Node) Clone() *Node {
+	c := new(Node)
+	*c = *n
+	c.Parent = nil
+	if n.TW != nil {
+		m := *n.TW
+		c.TW = &m
+	}
+	c.Nodes = make([]*Node, 0, len(n.Nodes))
+	for _, ch := range n.Nodes {
+		cc := ch.Clone()
+		cc.Parent = c
+		c.Nodes = append(c.Nodes, cc)
+	}
+	return c
+}
+
+// Walk visits all descendants depth first. Returning false stops the walk.
+func (n *Node) Walk(fn func(*Node) bool) bool {
+	for _, c := range append([]*Node{}, n.Nodes...) {
+		if !fn(c) {
+			return false
+		}
+		if len(c.Nodes) > 0 {
+			if !c.Walk(fn) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// WalkRules visits all rules.
+func (n *Node) WalkRules(fn func(*Node)) {
+	n.Walk(func(x *Node) bool {
+		if x.Type == RuleNode {
+			fn(x)
+		}
+		return true
+	})
+}
+
+// WalkDecls visits all declarations.
+func (n *Node) WalkDecls(fn func(*Node)) {
+	n.Walk(func(x *Node) bool {
+		if x.Type == DeclNode {
+			fn(x)
+		}
+		return true
+	})
+}
+
+// WalkAtRules visits all at-rules.
+func (n *Node) WalkAtRules(fn func(*Node)) {
+	n.Walk(func(x *Node) bool {
+		if x.Type == AtRuleNode {
+			fn(x)
+		}
+		return true
+	})
+}
+
+// Selectors splits a rule selector at top-level commas (like postcss rule.selectors).
+func (n *Node) Selectors() []string {
+	return splitSelectorList(n.Selector)
+}
+
+// SetSelectors joins selectors the way postcss does (", ").
+func (n *Node) SetSelectors(sels []string) {
+	n.Selector = strings.Join(sels, ", ")
+}
+
+// splitSelectorList splits on commas outside of brackets, parens and strings,
+// trimming each part (postcss list.comma).
+func splitSelectorList(s string) []string {
+	var out []string
 	depth := 0
-	for p.i < len(p.s) {
-		c := p.s[p.i]
-		switch {
-		case c == '"' || c == '\'':
-			q := c
-			p.i++
-			for p.i < len(p.s) && p.s[p.i] != q {
-				if p.s[p.i] == '\\' {
-					p.i++
-				}
-				p.i++
+	var quote byte
+	start := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
 			}
-		case c == '/' && p.i+1 < len(p.s) && p.s[p.i+1] == '*':
-			end := strings.Index(p.s[p.i+2:], "*/")
-			if end < 0 {
-				p.i = len(p.s)
-				return p.s[start:]
-			}
-			p.i += end + 3
-		case c == '(':
+			continue
+		}
+		switch c {
+		case '\\':
+			i++
+		case '"', '\'':
+			quote = c
+		case '(', '[':
 			depth++
-		case c == ')':
+		case ')', ']':
 			depth--
-		case depth <= 0 && strings.IndexByte(stops, c) >= 0:
-			return strings.TrimSpace(p.s[start:p.i])
-		}
-		p.i++
-	}
-	return strings.TrimSpace(p.s[start:])
-}
-
-func (p *parser) parseBlock(inner bool) []*Node {
-	var out []*Node
-	for {
-		p.skipSpace()
-		if p.i >= len(p.s) {
-			return out
-		}
-		c := p.s[p.i]
-		if c == '}' {
-			if inner {
-				p.i++
-				return out
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(s[start:i]))
+				start = i + 1
 			}
-			p.i++
-			continue
-		}
-		if c == '/' && strings.HasPrefix(p.s[p.i:], "/*") {
-			end := strings.Index(p.s[p.i+2:], "*/")
-			var text string
-			if end < 0 {
-				text = p.s[p.i+2:]
-				p.i = len(p.s)
-			} else {
-				text = p.s[p.i+2 : p.i+2+end]
-				p.i += end + 4
-			}
-			out = append(out, &Node{Kind: KindComment, Text: text})
-			continue
-		}
-		if c == '@' {
-			p.i++
-			name := p.readUntil(" \t\r\n;{")
-			params := p.readUntil(";{")
-			n := &Node{Kind: KindAtRule, Name: name, Text: params}
-			if p.i < len(p.s) && p.s[p.i] == '{' {
-				p.i++
-				n.HasBody = true
-				n.Children = p.parseBlock(true)
-			} else if p.i < len(p.s) {
-				p.i++
-			}
-			out = append(out, n)
-			continue
-		}
-		head := p.readUntil(";{}")
-		if p.i < len(p.s) && p.s[p.i] == '{' {
-			p.i++
-			out = append(out, &Node{Kind: KindRule, Text: head, Children: p.parseBlock(true), HasBody: true})
-			continue
-		}
-		if p.i < len(p.s) && p.s[p.i] == ';' {
-			p.i++
-		}
-		if k := strings.IndexByte(head, ':'); k > 0 {
-			out = append(out, &Node{Kind: KindDecl, Name: strings.TrimSpace(head[:k]), Value: strings.TrimSpace(head[k+1:])})
 		}
 	}
-}
-
-// Print serialises nodes the way Tailwind's CLI output looks (2-space indent,
-// blank line between rules, no raws kept).
-func Print(nodes []*Node) string {
-	var b strings.Builder
-	printNodes(&b, nodes, 0)
-	return b.String()
-}
-
-func printNodes(b *strings.Builder, nodes []*Node, depth int) {
-	ind := strings.Repeat("  ", depth)
-	for i, n := range nodes {
-		if i > 0 {
-			if depth == 0 || n.Kind == KindRule || n.Kind == KindAtRule || nodes[i-1].Kind == KindRule || nodes[i-1].Kind == KindAtRule {
-				if depth == 0 || n.Kind != KindDecl {
-					b.WriteString("\n")
-				}
-			}
-		}
-		switch n.Kind {
-		case KindComment:
-			b.WriteString(ind + "/*" + n.Text + "*/\n")
-		case KindDecl:
-			b.WriteString(ind + n.Name + ": " + n.Value + ";\n")
-		case KindRule, KindAtRule:
-			head := n.Text
-			if n.Kind == KindAtRule {
-				head = "@" + n.Name
-				if n.Text != "" {
-					head += " " + n.Text
-				}
-			}
-			if !n.HasBody {
-				b.WriteString(ind + head + ";\n")
-				continue
-			}
-			b.WriteString(ind + strings.ReplaceAll(head, ",\n", ",\n"+ind) + " {\n")
-			printNodes(b, n.Children, depth+1)
-			b.WriteString(ind + "}\n")
-		}
-	}
+	out = append(out, strings.TrimSpace(s[start:]))
+	return out
 }

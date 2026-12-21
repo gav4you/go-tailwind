@@ -1,0 +1,406 @@
+package tailwind
+
+// Ports of expandTailwindAtRules.js (layer assembly), evaluateTailwindFunctions.js,
+// resolveDefaultsAtRules.js, collapseAdjacentRules.js and collapseDuplicateDeclarations.js.
+
+import (
+	"regexp"
+	"strings"
+)
+
+// Build processes an input stylesheet (with @tailwind directives) using the
+// given candidates and returns the CSS text as the Tailwind CLI writes it.
+func Build(cfg *Config, inputCSS string, candidates []string) string {
+	ctx := NewContext(cfg)
+	return ctx.Build(inputCSS, candidates)
+}
+
+// Build runs the pipeline on this context.
+func (c *Context) Build(inputCSS string, candidates []string) string {
+	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
+	root := ParseCSS(inputCSS)
+	rootAfter := inputCSS[len(strings.TrimRight(inputCSS, " \t\n\r\f")):]
+
+	layerNodes := map[string]*Node{}
+	root.WalkAtRules(func(n *Node) {
+		if n.Name == "tailwind" {
+			switch n.Params {
+			case "base", "components", "utilities", "variants":
+				layerNodes[n.Params] = n
+			}
+		}
+	})
+	if len(layerNodes) == 0 {
+		return Format(root, rootAfter)
+	}
+
+	set := map[string]bool{notOnDemand: true}
+	all := []string{notOnDemand}
+	for _, cd := range candidates {
+		if !set[cd] {
+			set[cd] = true
+			all = append(all, cd)
+		}
+	}
+	for _, s := range c.cfg.Safelist {
+		if !set[s] {
+			set[s] = true
+			all = append(all, s)
+		}
+	}
+	c.generateRules(sortCandidates(all))
+	sorted := c.offs.sortRules(c.ruleCache)
+
+	byLayer := map[string][]*Node{}
+	for _, r := range sorted {
+		byLayer[r.sort.layer] = append(byLayer[r.sort.layer], r.node)
+	}
+	cloneAll := func(nodes []*Node, layer string) []*Node {
+		out := make([]*Node, len(nodes))
+		for i, n := range nodes {
+			cl := n.Clone()
+			if cl.TW == nil {
+				cl.TW = &nodeMeta{}
+			}
+			cl.TW.Layer = layer
+			out[i] = cl
+		}
+		return out
+	}
+	if n := layerNodes["base"]; n != nil {
+		nodes := append(append([]*Node{}, byLayer["defaults"]...), byLayer["base"]...)
+		n.Parent.InsertBefore(n, cloneAll(nodes, "base")...)
+		n.Remove()
+	}
+	if n := layerNodes["components"]; n != nil {
+		n.Parent.InsertBefore(n, cloneAll(byLayer["components"], "components")...)
+		n.Remove()
+	}
+	if n := layerNodes["utilities"]; n != nil {
+		n.Parent.InsertBefore(n, cloneAll(byLayer["utilities"], "utilities")...)
+		n.Remove()
+	}
+	var variantNodes []*Node
+	for _, v := range byLayer["variants"] {
+		pl := ""
+		if v.TW != nil {
+			pl = v.TW.ParentLayer
+		}
+		if pl == "components" && layerNodes["components"] == nil {
+			continue
+		}
+		if pl == "utilities" && layerNodes["utilities"] == nil {
+			continue
+		}
+		variantNodes = append(variantNodes, v)
+	}
+	if n := layerNodes["variants"]; n != nil {
+		n.Parent.InsertBefore(n, cloneAll(variantNodes, "variants")...)
+		n.Remove()
+	} else if len(variantNodes) > 0 {
+		root.Append(cloneAll(variantNodes, "variants")...)
+	}
+	root.WalkAtRules(func(n *Node) {
+		if n.Name == "layer" {
+			switch n.Params {
+			case "base", "components", "utilities", "variants":
+				n.Remove()
+			}
+		}
+	})
+
+	c.evaluateFunctions(root)
+	resolveDefaults(root)
+	collapseAdjacentRules(root)
+	collapseDuplicateDeclarations(root)
+	return Format(root, rootAfter)
+}
+
+// ---- theme() / screen() ----
+
+func (c *Context) evaluateFunctions(root *Node) {
+	root.Walk(func(n *Node) bool {
+		switch n.Type {
+		case DeclNode:
+			n.Value = c.resolveFunctions(n.Value)
+		case AtRuleNode:
+			n.Params = c.resolveFunctions(n.Params)
+		}
+		return true
+	})
+}
+
+var quoteTrimRe = regexp.MustCompile(`^['"]+|['"]+$`)
+
+func (c *Context) resolveFunctions(input string) string {
+	if !strings.Contains(input, "theme(") && !strings.Contains(input, "screen(") {
+		return input
+	}
+	var b strings.Builder
+	i := 0
+	for i < len(input) {
+		fn := ""
+		if strings.HasPrefix(input[i:], "theme(") && (i == 0 || !isIdentChar(input[i-1])) {
+			fn = "theme"
+		} else if strings.HasPrefix(input[i:], "screen(") && (i == 0 || !isIdentChar(input[i-1])) {
+			fn = "screen"
+		}
+		if fn == "" {
+			b.WriteByte(input[i])
+			i++
+			continue
+		}
+		start := i + len(fn) + 1
+		depth := 1
+		j := start
+		var q byte
+		for j < len(input) && depth > 0 {
+			ch := input[j]
+			if q != 0 {
+				if ch == '\\' {
+					j++
+				} else if ch == q {
+					q = 0
+				}
+			} else if ch == '"' || ch == '\'' {
+				q = ch
+			} else if ch == '(' {
+				depth++
+			} else if ch == ')' {
+				depth--
+				if depth == 0 {
+					break
+				}
+			}
+			j++
+		}
+		inner := c.resolveFunctions(input[start:j])
+		var args []string
+		for _, a := range splitAtTopLevelOnly(inner, ",") {
+			args = append(args, strings.TrimSpace(a))
+		}
+		if fn == "theme" {
+			b.WriteString(c.themeFn(args))
+		} else {
+			b.WriteString(c.screenFn(args[0]))
+		}
+		i = j + 1
+	}
+	return b.String()
+}
+
+func isIdentChar(ch byte) bool {
+	return ch == '-' || ch == '_' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+}
+
+var themeAlphaRe = regexp.MustCompile(`^(\S+)(?:\s*/\s*([^/\s]+))$`)
+
+func (c *Context) themeFn(args []string) string {
+	path := quoteTrimRe.ReplaceAllString(args[0], "")
+	var defaults []any
+	for _, d := range args[1:] {
+		defaults = append(defaults, d)
+	}
+	try := func(p string) (any, bool) {
+		parts := toPath(p)
+		v, ok := lookupPath(c.cfg.Theme, parts)
+		if !ok || v == nil {
+			if len(defaults) == 0 {
+				return nil, false
+			}
+			v = defaults
+		}
+		switch v.(type) {
+		case string, float64, []any:
+		default:
+			return nil, false
+		}
+		return transformThemeValue(parts[0], v), true
+	}
+	value, ok := try(path)
+	alpha := ""
+	if !ok {
+		if m := themeAlphaRe.FindStringSubmatch(path); m != nil && !dotInsideLaterBracket(m[1], len(m[1])-1) {
+			if v, ok2 := try(m[1]); ok2 {
+				value, ok, alpha = v, true, m[2]
+			}
+		}
+	}
+	if !ok {
+		return "theme(" + strings.Join(args, ", ") + ")"
+	}
+	mc := parseColorFormat(value)
+	_, isFn := mc.(colorFn)
+	if alpha != "" || isFn {
+		if alpha == "" {
+			alpha = "1"
+		}
+		if s, ok := withAlphaValue(mc, alpha); ok {
+			return s
+		}
+		return jsString(mc)
+	}
+	return jsString(value)
+}
+
+func (c *Context) screenFn(name string) string {
+	name = quoteTrimRe.ReplaceAllString(name, "")
+	for _, s := range normalizeScreens(c.cfg.Theme.M["screens"]) {
+		if s.name == name {
+			return buildMediaQuery([]*screen{s})
+		}
+	}
+	return "screen(" + name + ")"
+}
+
+// ---- @defaults ----
+
+func resolveDefaults(root *Node) {
+	var universals []*Node
+	root.WalkAtRules(func(n *Node) {
+		if n.Name != "defaults" {
+			return
+		}
+		if len(n.Nodes) > 0 {
+			universals = append(universals, n)
+			return
+		}
+		n.Remove()
+	})
+	if len(universals) == 0 {
+		return
+	}
+	u := NewRule("*, ::before, ::after")
+	for i, un := range universals {
+		nodes := append([]*Node{}, un.Nodes...)
+		for _, x := range nodes {
+			x.Parent = nil
+		}
+		un.Nodes = nil
+		u.Append(nodes...)
+		if i == 0 {
+			un.Parent.InsertBefore(un, u)
+		}
+		un.Remove()
+	}
+	bd := u.Clone()
+	bd.Selector = "::backdrop"
+	u.Parent.InsertAfter(u, bd)
+}
+
+// ---- collapse ----
+
+func collapseAdjacentRules(root *Node) {
+	var current *Node
+	for _, n := range append([]*Node{}, root.Nodes...) {
+		if n.Type != RuleNode && n.Type != AtRuleNode {
+			current = nil
+			continue
+		}
+		if current == nil {
+			current = n
+			continue
+		}
+		same := false
+		if n.Type == current.Type {
+			if n.Type == RuleNode {
+				same = normWS(n.Selector) == normWS(current.Selector)
+			} else {
+				same = n.Name == current.Name && normWS(n.Params) == normWS(current.Params)
+			}
+		}
+		if n.Type == AtRuleNode && n.Name == "font-face" {
+			current = n
+		} else if same {
+			if n.HasBody || len(n.Nodes) > 0 {
+				kids := append([]*Node{}, n.Nodes...)
+				for _, k := range kids {
+					k.Parent = nil
+				}
+				n.Nodes = nil
+				current.Append(kids...)
+			}
+			n.Remove()
+		} else {
+			current = n
+		}
+	}
+	for _, n := range root.Nodes {
+		if n.Type == AtRuleNode {
+			collapseAdjacentRules(n)
+		}
+	}
+}
+
+var wsRunRe = regexp.MustCompile(`\s+`)
+
+func normWS(s string) string { return wsRunRe.ReplaceAllString(s, " ") }
+
+var unitRe = regexp.MustCompile(`^-?\d*.?\d+([\w%]+)?$`)
+
+func collapseDuplicateDeclarations(root *Node) {
+	root.WalkRules(func(rule *Node) {
+		seen := map[string]*Node{}
+		droppable := map[*Node]bool{}
+		var dropOrder []*Node
+		byProp := map[string][]*Node{}
+		var propOrder []string
+		for _, d := range rule.Nodes {
+			if d.Type != DeclNode {
+				continue
+			}
+			if prev, ok := seen[d.Prop]; ok {
+				if prev.Value == d.Value {
+					if !droppable[prev] {
+						droppable[prev] = true
+						dropOrder = append(dropOrder, prev)
+					}
+					seen[d.Prop] = d
+					continue
+				}
+				if _, ok := byProp[d.Prop]; !ok {
+					propOrder = append(propOrder, d.Prop)
+				}
+				byProp[d.Prop] = appendUnique(byProp[d.Prop], prev)
+				byProp[d.Prop] = appendUnique(byProp[d.Prop], d)
+			}
+			seen[d.Prop] = d
+		}
+		for _, d := range dropOrder {
+			d.Remove()
+		}
+		for _, p := range propOrder {
+			byUnit := map[string][]*Node{}
+			var unitOrder []string
+			for _, d := range byProp[p] {
+				m := unitRe.FindStringSubmatch(d.Value)
+				if m == nil {
+					continue
+				}
+				unit := m[1]
+				if unit == "" {
+					unit = "\x00unitless"
+				}
+				if _, ok := byUnit[unit]; !ok {
+					unitOrder = append(unitOrder, unit)
+				}
+				byUnit[unit] = append(byUnit[unit], d)
+			}
+			for _, u := range unitOrder {
+				ds := byUnit[u]
+				for _, d := range ds[:len(ds)-1] {
+					d.Remove()
+				}
+			}
+		}
+	})
+}
+
+func appendUnique(list []*Node, n *Node) []*Node {
+	for _, x := range list {
+		if x == n {
+			return list
+		}
+	}
+	return append(list, n)
+}
