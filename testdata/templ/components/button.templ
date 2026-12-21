@@ -1,0 +1,40 @@
+package components
+
+import "fmt"
+
+type Variant string
+
+templ Button(label string, variant Variant, disabled bool) {
+	<button
+		type="button"
+		class={ "inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium",
+			templ.KV("bg-red-500 hover:bg-red-600 text-white", variant == "danger"),
+			templ.KV("opacity-50 cursor-not-allowed", disabled),
+			"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" }
+		disabled?={ disabled }
+	>
+		{ label }
+	</button>
+}
+
+templ Badge(count int) {
+	if count > 99 {
+		<span class="absolute -top-1 -right-1 min-w-[1.25rem] rounded-full bg-[#ff4d4f] px-1 text-[10px] leading-4">99+</span>
+	} else if count > 0 {
+		<span class="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-blue-600/90 text-center text-xs">{ fmt.Sprint(count) }</span>
+	}
+}
+
+// Classes built at run time are not seen by Tailwind: "text-" + color.
+templ Dot(color string) {
+	<span class={ "h-2 w-2 rounded-full", "bg-" + color + "-500" }></span>
+}
+
+css highlight() {
+	background-color: #fef08a;
+	padding: 0.25rem;
+}
+
+script toggle(id string) {
+	document.getElementById(id).classList.toggle('hidden');
+}

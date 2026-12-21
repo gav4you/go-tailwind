@@ -1,0 +1,34 @@
+package main
+
+import "example.com/app/components"
+
+templ Layout(title string) {
+	<!DOCTYPE html>
+	<html lang="en" class="h-full scroll-smooth">
+		<head>
+			<title>{ title }</title>
+		</head>
+		<body class="min-h-screen bg-gray-50 font-sans antialiased dark:bg-slate-900 md:text-lg">
+			<!-- sidebar: w-64 lg:w-72 -->
+			<aside class="fixed inset-y-0 left-0 hidden w-64 border-r lg:block lg:w-72 xl:w-80">
+				<nav class="flex flex-col space-y-1.5 p-4 [&>a]:rounded [&>a]:px-2 [&>a:hover]:bg-gray-100">
+					for _, item := range items {
+						<a href={ templ.SafeURL(item.Href) } class={ templ.Classes("block", templ.KV("font-semibold text-indigo-600", item.Active)) }>{ item.Name }</a>
+					}
+				</nav>
+			</aside>
+			<main class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] lg:pl-72">
+				{ children... }
+				@components.Button("Save", "primary", false)
+				<div class="group relative w-1/2 md:w-[calc(100%-2rem)]">
+					<img src="/a.png" class="aspect-video object-cover transition-transform duration-300 group-hover:scale-105"/>
+					<p class="peer invisible absolute bottom-2 text-white/80 group-hover:visible">Caption</p>
+					<input class="peer-checked:bg-emerald-500 data-[state=open]:block !mt-0 -mt-2 placeholder:text-gray-400"/>
+				</div>
+				<section class={ "bg-[url('/img/hero.png')] bg-cover", templ.KV("ring-1 ring-black/5", true) } style="--x: 1">
+					<h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">{ title }</h1>
+				</section>
+			</main>
+		</body>
+	</html>
+}

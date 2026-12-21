@@ -1,11 +1,11 @@
 // Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
 //
-//	gotw -c resolved-config.json [-cwd dir] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b]
+//	gotw -c resolved-config.json [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next]
 //
 // The config is a JSON export of the resolved Tailwind config
-// (reference/export-config.cjs). Without -candidates, the config's content
-// globs are scanned (relative to -cwd) with the Go port of Tailwind's
-// default extractor.
+// (reference/export-config.cjs). Without -candidates, the content globs (the
+// config's, or -content) are scanned relative to -cwd with the Go port of
+// Tailwind's default extractor. The library form is package gotw.
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/lightningcss"
+	"github.com/gav4you/go-tailwind/gotw"
 	"github.com/gav4you/go-tailwind/tailwind"
 )
 
@@ -23,8 +23,9 @@ func main() {
 	cfgPath := flag.String("c", "", "resolved config JSON")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
 	output := flag.String("o", "", "output file (default stdout)")
-	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the config's content globs)")
+	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
+	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
@@ -33,64 +34,65 @@ func main() {
 		fmt.Fprintln(os.Stderr, "gotw: -c is required")
 		os.Exit(2)
 	}
-	cfg, err := tailwind.LoadResolvedConfigFile(*cfgPath)
-	check(err)
+	o := gotw.Options{
+		ConfigPath:     *cfgPath,
+		Dir:            *cwd,
+		Input:          *input,
+		Pipeline:       gotw.Pipeline(*pipeline),
+		NoAutoprefixer: *noPrefix,
+	}
 	if *plugins != "" {
-		for _, name := range strings.Split(*plugins, ",") {
-			p, ok := tailwind.LookupPlugin(strings.TrimSpace(name))
-			if !ok {
-				fmt.Fprintf(os.Stderr, "gotw: unknown plugin %q\n", name)
-				os.Exit(2)
-			}
-			cfg.Plugins = append(cfg.Plugins, p)
-		}
+		o.Plugins = strings.Split(*plugins, ",")
 	}
-	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
-	if *input != "" {
-		b, err := os.ReadFile(*input)
-		check(err)
-		css = string(b)
+	if *content != "" {
+		o.Content = splitGlobs(*content)
 	}
-	var cands []string
 	if *candPath != "" {
 		f, err := os.Open(*candPath)
 		check(err)
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 1<<20), 1<<20)
+		o.Candidates = []string{}
 		for sc.Scan() {
 			if l := strings.TrimRight(sc.Text(), "\r"); l != "" {
-				cands = append(cands, l)
+				o.Candidates = append(o.Candidates, l)
 			}
 		}
 		f.Close()
-	} else {
-		files, err := tailwind.GlobFiles(*cwd, cfg.Content)
-		check(err)
-		set, err := tailwind.ExtractFiles(cfg, files)
-		check(err)
-		for c := range set {
-			cands = append(cands, c)
-		}
-		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(files), len(cands))
 	}
-	opts := tailwind.Options{Autoprefixer: !*noPrefix}
-	switch *pipeline {
-	case "cli":
-	case "postcss", "next":
-		opts = tailwind.Options{PostCSS: true}
-	default:
-		check(fmt.Errorf("-pipeline must be cli, postcss or next, not %q", *pipeline))
-	}
-	out, err := tailwind.BuildWith(cfg, css, cands, opts)
+	res, err := gotw.Build(o)
 	check(err)
-	if *pipeline == "next" {
-		out = lightningcss.Run(out, lightningcss.NextTargets)
+	if o.Candidates == nil {
+		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(res.Files), res.Candidates)
 	}
 	if *output == "" {
-		os.Stdout.WriteString(out)
+		os.Stdout.WriteString(res.CSS)
 		return
 	}
-	check(os.WriteFile(*output, []byte(out), 0o644))
+	check(os.WriteFile(*output, []byte(res.CSS), 0o644))
+}
+
+// splitGlobs splits a comma-separated glob list at commas outside braces,
+// so "./**/*.{templ,go},./x/*.html" is two globs.
+func splitGlobs(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, c := range s {
+		switch c {
+		case '{':
+			depth++
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	return append(out, strings.TrimSpace(s[start:]))
 }
 
 func check(err error) {
