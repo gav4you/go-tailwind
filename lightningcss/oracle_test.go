@@ -40,7 +40,7 @@ func loadPairs(t *testing.T, path string) [][2]string {
 }
 
 // ratchet: the pass counts may only go up. Raise them as the port grows.
-var ratchet = map[string]int{"decls": 3609, "rules": 4926, "heldout": 32}
+var ratchet = map[string]int{"decls": 3610, "rules": 4928, "heldout": 33}
 
 func TestOracle(t *testing.T) {
 	for _, name := range []string{"decls", "rules", "heldout"} {
@@ -88,7 +88,7 @@ func TestDumpFailures(t *testing.T) {
 }
 
 // sheetRatchet: twdiff totals against the reference; may only go down.
-var sheetRatchet = map[string]int{"shipped": 4, "next": 5}
+var sheetRatchet = map[string]int{"shipped": 0, "next": 1}
 
 func TestSheets(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{

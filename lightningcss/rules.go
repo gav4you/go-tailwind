@@ -364,6 +364,11 @@ func parseDeclarationsOnly(p *Parser, decls *DeclarationBlock, _ *[]Rule) {
 
 type minifyContext struct {
 	targets Targets
+	// One handler pair per style sheet, reused by every declaration block,
+	// as upstream does (stylesheet.rs). Handler state that finalize leaves
+	// behind (the logical/physical category, the prefix handler's indices)
+	// carries over from one rule to the next there too.
+	normal, important *declarationHandler
 }
 
 // Minify is StyleSheet::minify.

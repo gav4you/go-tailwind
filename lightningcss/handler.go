@@ -197,7 +197,10 @@ func (p *Printer) writeValueKey(pr *Property) {
 // minifyDeclarations is DeclarationBlock::minify.
 func minifyDeclarations(d *DeclarationBlock, mctx *minifyContext, dctx declContext) {
 	ctx := &handlerContext{targets: mctx.targets, context: dctx}
-	normal, important := newDeclarationHandler(), newDeclarationHandler()
+	if mctx.normal == nil {
+		mctx.normal, mctx.important = newDeclarationHandler(), newDeclarationHandler()
+	}
+	normal, important := mctx.normal, mctx.important
 	for i := range d.Important {
 		ctx.isImportant = true
 		if !important.handleProperty(&d.Important[i], ctx) {
@@ -214,6 +217,6 @@ func minifyDeclarations(d *DeclarationBlock, mctx *minifyContext, dctx declConte
 	normal.finalize(ctx)
 	ctx.isImportant = true
 	important.finalize(ctx)
-	d.Important = important.decls
-	d.Normal = normal.decls
+	d.Important, important.decls = important.decls, nil
+	d.Normal, normal.decls = normal.decls, nil
 }
