@@ -77,7 +77,7 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return &fontHandler{} },
 	nil, // text
 	nil, // list
-	nil, // transition
+	func() propertyHandler { return &transitionHandler{} },
 	nil, // animation
 	func() propertyHandler { return &displayHandler{} },
 	func() propertyHandler { return &positionHandler{} },
