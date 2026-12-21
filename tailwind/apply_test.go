@@ -19,10 +19,14 @@ func TestApplyFixtures(t *testing.T) { runCLIFixtures(t, "apply", false) }
 // output with its default autoprefixer pass).
 func TestAutoprefixerFixtures(t *testing.T) { runCLIFixtures(t, "autoprefixer", false) }
 
+// TestExtractorE2EFixtures runs the two end-to-end cases of Tailwind's
+// tests/extractor-edge-cases.test.js (inputs copied verbatim) through the CLI.
+func TestExtractorE2EFixtures(t *testing.T) { runCLIFixtures(t, "extractor-e2e", false) }
+
 // TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
 func TestPostCSSFixtures(t *testing.T) {
-	for _, dir := range []string{"apply", "autoprefixer"} {
+	for _, dir := range []string{"apply", "autoprefixer", "extractor-e2e"} {
 		t.Run(dir, func(t *testing.T) { runCLIFixtures(t, dir, true) })
 	}
 }

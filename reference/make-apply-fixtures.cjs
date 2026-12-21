@@ -1,6 +1,6 @@
 // Builds the CLI fixtures: self-written inputs (no third-party CSS) run
 // through the Tailwind 3.4.17 CLI with the default config.
-// Run: node make-apply-fixtures.cjs [dir ...]   (default: apply autoprefixer)
+// Run: node make-apply-fixtures.cjs [dir ...]   (default: apply autoprefixer extractor-e2e)
 //   reads  ../testdata/<dir>/cases.json   [{name, css, content, autoprefixer}]
 //          (autoprefixer: true keeps the CLI's default autoprefixer pass,
 //          otherwise --no-autoprefixer)
@@ -22,7 +22,7 @@ const postcss = require('postcss');
 const tailwindcss = require('tailwindcss');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-apply-'));
 (async () => {
-for (const dir of process.argv.slice(2).length ? process.argv.slice(2) : ['apply', 'autoprefixer']) {
+for (const dir of process.argv.slice(2).length ? process.argv.slice(2) : ['apply', 'autoprefixer', 'extractor-e2e']) {
 const cases = JSON.parse(fs.readFileSync(path.join(td, dir, 'cases.json'), 'utf8'));
 const expected = {}, expectedPostcss = {};
 for (const c of cases) {

@@ -1,0 +1,12 @@
+[
+ {
+  "name": "php-arrays",
+  "css": "@tailwind utilities",
+  "content": "<h1 class=\"<?php echo wrap(['class' => \"max-w-[16rem]\"]); ?>\">Hello world</h1>"
+ },
+ {
+  "name": "arbitrary-values-with-quotes",
+  "css": "@tailwind utilities",
+  "content": "<div class=\"content-['hello]']\"></div>"
+ }
+]

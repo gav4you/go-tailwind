@@ -98,3 +98,48 @@ func TestPostizExtractor(t *testing.T) {
 	}
 	t.Logf("%d files, %d candidates: identical to Tailwind's", len(files), len(set))
 }
+
+// TestTailwindExtractorTests runs Tailwind's own extractor tests (v3.4.17
+// tests/default-extractor.test.js, exported by
+// reference/dump-tailwind-extractor-tests.cjs): the Go extractor must give
+// exactly the real extractor's output for each input (order and duplicates
+// included), which also satisfies every toContain / not.toContain there.
+func TestTailwindExtractorTests(t *testing.T) {
+	b, err := os.ReadFile("../testdata/tailwind-extractor-tests.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name, Input        string
+		Out                []string
+		Includes, Excludes []string
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	e := NewExtractor(&Config{Separator: ":"})
+	n := 0
+	for _, c := range cases {
+		got := e.ExtractLine(c.Input)
+		has := map[string]bool{}
+		for _, g := range got {
+			has[g] = true
+		}
+		for _, s := range c.Includes {
+			if !has[s] {
+				t.Errorf("%s: missing %q", c.Name, s)
+			}
+			n++
+		}
+		for _, s := range c.Excludes {
+			if has[s] {
+				t.Errorf("%s: unexpected %q", c.Name, s)
+			}
+			n++
+		}
+		if !reflect.DeepEqual(got, c.Out) && !(len(got) == 0 && len(c.Out) == 0) {
+			t.Errorf("%s: output differs from Tailwind's extractor\n got  %d %q\n want %d %q", c.Name, len(got), got, len(c.Out), c.Out)
+		}
+	}
+	t.Logf("%d cases, %d assertions", len(cases), n)
+}

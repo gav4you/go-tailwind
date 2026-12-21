@@ -1,0 +1,8 @@
+{
+ "php-arrays": {
+  "css": ".max-w-\\[16rem\\] {\n    max-width: 16rem\n}"
+ },
+ "arbitrary-values-with-quotes": {
+  "css": ".content-\\[\\'hello\\]\\'\\] {\n    --tw-content: 'hello]';\n    content: var(--tw-content)\n}"
+ }
+}
