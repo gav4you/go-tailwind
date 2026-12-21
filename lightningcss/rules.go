@@ -101,6 +101,12 @@ func (p *Printer) writeLayerName(n []string) {
 	}
 }
 
+// MozDocumentRule is @-moz-document url-prefix() (rules/document.rs), the
+// legacy Firefox hack: the only form upstream parses.
+type MozDocumentRule struct {
+	Rules []Rule
+}
+
 // SupportsRule is @supports.
 type SupportsRule struct {
 	Condition *SupportsCondition
@@ -141,6 +147,7 @@ func (*StyleRule) isRule()              {}
 func (*MediaRule) isRule()              {}
 func (*SupportsRule) isRule()           {}
 func (*ContainerRule) isRule()          {}
+func (*MozDocumentRule) isRule()        {}
 func (*LayerStatementRule) isRule()     {}
 func (*LayerBlockRule) isRule()         {}
 func (*KeyframesRule) isRule()          {}
@@ -249,6 +256,7 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		cond  *SupportsCondition
 		ccond *MediaCondition
 		names [][]string
+		page  []pageSelector
 		name  string
 		str   bool
 		vp    VendorPrefix
@@ -264,6 +272,24 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 			return prelude{kind: "supports", cond: c}, err
 		case "font-face":
 			return prelude{kind: "font-face"}, nil
+		case "page":
+			return prelude{kind: "page", page: parsePagePrelude(p)}, nil
+		case "-moz-document":
+			if err := p.ExpectFunctionMatching("url-prefix"); err != nil {
+				return prelude{}, err
+			}
+			_, err := ParseNestedBlock(p, func(p *Parser) (struct{}, error) {
+				// Firefox also allows an empty string as the argument.
+				p.Try(func(p *Parser) error {
+					s, err := p.ExpectString()
+					if err == nil && s != "" {
+						return errInvalidValue
+					}
+					return err
+				})
+				return struct{}{}, p.ExpectExhausted()
+			})
+			return prelude{kind: "-moz-document"}, err
 		case "layer":
 			// Vec::<LayerName>::parse; an empty prelude is an anonymous layer.
 			if p.IsExhausted() {
@@ -348,6 +374,15 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
 	case "font-face":
 		return ParseNestedBlock(p, func(p *Parser) (Rule, error) { return parseFontFaceBody(p) })
+	case "page":
+		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
+			r := &PageRule{Selectors: pre.page}
+			parsePageBody(p, r)
+			return r, nil
+		})
+	case "-moz-document":
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
+		return &MozDocumentRule{Rules: rules}, err
 	case "layer":
 		if len(pre.names) > 1 {
 			ParseNestedBlock(p, func(*Parser) (struct{}, error) { return struct{}{}, nil })
@@ -705,6 +740,8 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 				layerIdx[k] = len(rules)
 				hasLayers = true
 			}
+		case *MozDocumentRule:
+			r.Rules = minifyRules(r.Rules, ctx, false)
 		case *ImportRule:
 			// @layer blocks can't be inlined into layers declared before imports.
 			layerIdx = map[string]int{}
@@ -757,6 +794,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 					continue
 				}
 			}
+			r.Condition.setPrefixesForTargets(ctx.targets)
 			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
 			if len(r.Rules) == 0 {
 				continue
@@ -1122,6 +1160,11 @@ func (p *Printer) writeRule(r Rule) {
 		p.writeRuleBlock(r.Rules)
 	case *FontFaceRule:
 		p.writeFontFace(r)
+	case *PageRule:
+		p.writePage(r)
+	case *MozDocumentRule:
+		p.WriteString("@-moz-document url-prefix()")
+		p.writeRuleBlock(r.Rules)
 	case *ImportRule:
 		p.writeImport(r)
 	case *LayerStatementRule:

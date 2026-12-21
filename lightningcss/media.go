@@ -616,6 +616,22 @@ func parseSupportsInParens(p *Parser) (*SupportsCondition, error) {
 	return &SupportsCondition{Kind: scUnknown, Raw: p.SliceFrom(pos)}, nil
 }
 
+// setPrefixesForTargets is SupportsCondition::set_prefixes_for_targets: a
+// declaration of an unprefixed property tests each prefix the targets need.
+func (c *SupportsCondition) setPrefixesForTargets(t Targets) {
+	switch c.Kind {
+	case scNot, scAnd, scOr:
+		for _, ch := range c.Children {
+			ch.setPrefixesForTargets(t)
+		}
+	case scDecl:
+		id := &c.ID
+		if (id.Prefix == 0 || id.Prefix.Contains(PrefixNone)) && id.Info != nil && id.Info.Prefixed && id.Info.Unprefixed {
+			id.Prefix = t.Prefixes(id.Prefix, id.Info.Variant)
+		}
+	}
+}
+
 func (c *SupportsCondition) needsParens(parent *SupportsCondition) bool {
 	switch c.Kind {
 	case scNot:

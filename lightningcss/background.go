@@ -229,11 +229,30 @@ type gradItem struct {
 	Hint  bool
 	Color CssColor
 	Pos   *Num
+	Ang   *angleVal // conic: an angle position (AnglePercentage); Pos holds a percentage
+}
+
+func (it *gradItem) hasPos() bool { return it.Pos != nil || it.Ang != nil }
+
+func (it *gradItem) writePos(p *Printer) {
+	if it.Ang != nil {
+		it.Ang.ToCSS(p)
+		return
+	}
+	p.WriteNum(*it.Pos)
+}
+
+func (it *gradItem) posEqual(o *gradItem) bool {
+	if it.Ang != nil || o.Ang != nil {
+		return it.Ang != nil && o.Ang != nil && *it.Ang == *o.Ang
+	}
+	return *it.Pos == *o.Pos
 }
 
 type gradientV struct {
-	Kind     string // linear, repeating-linear, radial, repeating-radial
+	Kind     string // linear, repeating-linear, radial, repeating-radial, conic, repeating-conic
 	VP       VendorPrefix
+	From     angleVal // conic
 	Dir      lineDir
 	Shape    string // radial: printed EndingShape ("" = default ellipse farthest-corner)
 	Position positionV
@@ -281,7 +300,8 @@ func (im imageV) compatible(t Targets) bool {
 	}
 	g := im.Gradient
 	f := map[string]string{"linear": "LinearGradient", "repeating-linear": "RepeatingLinearGradient",
-		"radial": "RadialGradient", "repeating-radial": "RepeatingRadialGradient"}[g.Kind]
+		"radial": "RadialGradient", "repeating-radial": "RepeatingRadialGradient",
+		"conic": "ConicGradient", "repeating-conic": "RepeatingConicGradient"}[g.Kind]
 	if !t.IsCompatible(f) {
 		return false
 	}
@@ -360,6 +380,40 @@ func parseGradient(p *Parser) (gradientV, error) {
 				g.Position = centerPos
 			}
 			items, err := parseGradItems(p)
+			g.Items = items
+			return g, err
+		case "conic-gradient", "repeating-conic-gradient":
+			if vp != PrefixNone {
+				return gradientV{}, errInvalidValue
+			}
+			g := gradientV{Kind: strings.TrimSuffix(name, "-gradient"), VP: vp}
+			// Unitless zero angles are allowed here.
+			from, fromErr := TryParse(p, func(p *Parser) (angleVal, error) {
+				if err := p.ExpectIdentMatching("from"); err != nil {
+					return angleVal{}, err
+				}
+				return parseAngle(p, true)
+			})
+			pos, posErr := TryParse(p, func(p *Parser) (positionV, error) {
+				if err := p.ExpectIdentMatching("at"); err != nil {
+					return positionV{}, err
+				}
+				return parsePositionV(p)
+			})
+			if fromErr == nil || posErr == nil {
+				if err := p.ExpectComma(); err != nil {
+					return g, err
+				}
+			}
+			g.From = angleVal{V: 0, Unit: "deg"}
+			if fromErr == nil {
+				g.From = from
+			}
+			g.Position = centerPos
+			if posErr == nil {
+				g.Position = pos
+			}
+			items, err := parseGradItemsWith(p, true)
 			g.Items = items
 			return g, err
 		}
@@ -469,15 +523,35 @@ func parseLineDir(p *Parser, prefixed bool) (lineDir, error) {
 	return lineDir{Kind: 2, V: y}, nil
 }
 
-func parseGradItems(p *Parser) ([]gradItem, error) {
+func parseGradItems(p *Parser) ([]gradItem, error) { return parseGradItemsWith(p, false) }
+
+// parseGradItemsWith is parse_items with D = LengthPercentage, or with
+// AnglePercentage for a conic gradient.
+func parseGradItemsWith(p *Parser, conic bool) ([]gradItem, error) {
 	var items []gradItem
 	seenStop := false
+	tryPos := func(it *gradItem) bool {
+		if !conic {
+			it.Pos = tryLP(p)
+			return it.Pos != nil
+		}
+		if a, err := TryParse(p, func(p *Parser) (angleVal, error) { return parseAngle(p, false) }); err == nil {
+			it.Ang = &a
+			return true
+		}
+		if v, err := TryParse(p, func(p *Parser) (Num, error) { return parseNum(p, vtPercentage) }); err == nil {
+			it.Pos = &v
+			return true
+		}
+		return false
+	}
 	for {
 		_, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (struct{}, error) {
 			if seenStop {
-				if h := tryLP(p); h != nil {
+				h := gradItem{Hint: true}
+				if tryPos(&h) {
 					seenStop = false
-					items = append(items, gradItem{Hint: true, Pos: h})
+					items = append(items, h)
 					return struct{}{}, nil
 				}
 			}
@@ -485,9 +559,11 @@ func parseGradItems(p *Parser) ([]gradItem, error) {
 			if err != nil {
 				return struct{}{}, err
 			}
-			stop := gradItem{Color: c, Pos: tryLP(p)}
-			if pos := tryLP(p); pos != nil {
-				items = append(items, stop, gradItem{Color: c, Pos: pos})
+			stop := gradItem{Color: c}
+			tryPos(&stop)
+			second := gradItem{Color: c}
+			if tryPos(&second) {
+				items = append(items, stop, second)
 			} else {
 				items = append(items, stop)
 			}
@@ -555,13 +631,13 @@ func (p *Printer) writeGradItems(items []gradItem) {
 	var last *gradItem
 	for i := range items {
 		it := &items[i]
-		if it.Hint && it.Pos.Kind == nPct && it.Pos.V == 0.5 {
+		if it.Hint && it.Pos != nil && it.Pos.Kind == nPct && it.Pos.V == 0.5 {
 			continue
 		}
 		if last != nil && !p.Targets.ShouldCompile("DoublePositionGradients", FeatDoublePositionGradients) {
-			if !last.Hint && last.Pos != nil && !it.Hint && it.Pos != nil && colorEqual(last.Color, it.Color) {
+			if !last.Hint && last.hasPos() && !it.Hint && it.hasPos() && colorEqual(last.Color, it.Color) {
 				p.WriteByte(' ')
-				p.WriteNum(*it.Pos)
+				it.writePos(p)
 				last = nil
 				continue
 			}
@@ -572,12 +648,12 @@ func (p *Printer) writeGradItems(items []gradItem) {
 			p.Delim(',', false)
 		}
 		if it.Hint {
-			p.WriteNum(*it.Pos)
+			it.writePos(p)
 		} else {
 			p.WriteColor(it.Color)
-			if it.Pos != nil {
+			if it.hasPos() {
 				p.WriteByte(' ')
-				p.WriteNum(*it.Pos)
+				it.writePos(p)
 			}
 		}
 		last = it
@@ -628,6 +704,22 @@ func (g *gradientV) ToCSS(p *Printer) {
 			}
 			p.writeGradItems(g.Items)
 		}
+	case "conic", "repeating-conic":
+		if !g.From.isZero() {
+			p.WriteString("from ")
+			g.From.ToCSS(p)
+			if g.Position.isCenter() {
+				p.Delim(',', false)
+			} else {
+				p.WriteByte(' ')
+			}
+		}
+		if !g.Position.isCenter() {
+			p.WriteString("at ")
+			g.Position.ToCSS(p)
+			p.Delim(',', false)
+		}
+		p.writeGradItems(g.Items)
 	default:
 		if g.Shape != "" {
 			p.WriteString(g.Shape)
