@@ -1,0 +1,417 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Go port of lightningcss 1.0.0-alpha.72's src/properties/animation.rs.
+// Not ported: scroll()/view() timelines and animation-range (Postiz uses
+// neither; those values stay unparsed and are pushed in place).
+
+package lightningcss
+
+import "strings"
+
+type animName struct {
+	Kind string // none, ident, string
+	S    string
+}
+
+func (n animName) ToCSS(p *Printer) {
+	switch n.Kind {
+	case "none":
+		p.WriteString("none")
+	case "ident":
+		p.WriteIdent(n.S)
+	default:
+		switch strings.ToLower(n.S) {
+		case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
+			serializeString(&p.Builder, n.S)
+		default:
+			p.WriteIdent(n.S)
+		}
+	}
+}
+
+func parseAnimName(p *Parser) (animName, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("none") }) == nil {
+		return animName{Kind: "none"}, nil
+	}
+	if id, err := TryParse(p, func(p *Parser) (string, error) {
+		id, err := p.ExpectIdent()
+		if err != nil {
+			return "", err
+		}
+		switch strings.ToLower(id) {
+		case "initial", "inherit", "unset", "default", "revert", "revert-layer":
+			return "", errInvalidValue
+		}
+		return id, nil
+	}); err == nil {
+		return animName{Kind: "ident", S: id}, nil
+	}
+	s, err := p.ExpectString()
+	return animName{Kind: "string", S: s}, err
+}
+
+func parseIterationCount(p *Parser) (Value, error) {
+	if n, err := TryParse(p, parseCSSNumber); err == nil {
+		return n, nil
+	}
+	if err := p.ExpectIdentMatching("infinite"); err != nil {
+		return nil, err
+	}
+	return kwVal("infinite"), nil
+}
+
+func parseTimeline(p *Parser) (Value, error) {
+	id, err := p.ExpectIdent()
+	if err != nil {
+		return nil, err
+	}
+	switch l := strings.ToLower(id); {
+	case l == "auto" || l == "none":
+		return kwVal(l), nil
+	case strings.HasPrefix(id, "--"):
+		return identVal(id), nil
+	}
+	return nil, errInvalidValue
+}
+
+type animationVal struct {
+	Name                           animName
+	Dur, Delay                     timeVal
+	Easing                         easingVal
+	Count                          Value
+	Direction, PlayState, FillMode string
+	Timeline                       Value
+}
+
+func (a animationVal) ToCSS(p *Printer) {
+	if a.Name.Kind != "none" {
+		name := a.Name.S
+		if !a.Dur.isZero() || !a.Delay.isZero() {
+			a.Dur.ToCSS(p)
+			p.WriteByte(' ')
+		}
+		switch name {
+		case "linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end":
+			a.Easing.ToCSS(p)
+			p.WriteByte(' ')
+		default:
+			if !a.Easing.isEase() {
+				a.Easing.ToCSS(p)
+				p.WriteByte(' ')
+			}
+		}
+		if !a.Delay.isZero() {
+			a.Delay.ToCSS(p)
+			p.WriteByte(' ')
+		}
+		if !valuesEqual(a.Count, numberVal(1)) || name == "infinite" {
+			a.Count.ToCSS(p)
+			p.WriteByte(' ')
+		}
+		if a.Direction != "normal" || isEnum("AnimationDirection", name) {
+			p.WriteString(a.Direction)
+			p.WriteByte(' ')
+		}
+		if a.FillMode != "none" || (!strings.EqualFold(name, "none") && isEnum("AnimationFillMode", name)) {
+			p.WriteString(a.FillMode)
+			p.WriteByte(' ')
+		}
+		if a.PlayState != "running" || isEnum("AnimationPlayState", name) {
+			p.WriteString(a.PlayState)
+			p.WriteByte(' ')
+		}
+	}
+	a.Name.ToCSS(p)
+	if a.Name.Kind != "none" && !valuesEqual(a.Timeline, kwVal("auto")) {
+		p.WriteByte(' ')
+		a.Timeline.ToCSS(p)
+	}
+}
+
+func parseAnimation(p *Parser) (animationVal, error) {
+	a := animationVal{Name: animName{Kind: "none"}, Dur: timeVal{0, "s"}, Delay: timeVal{0, "s"}, Easing: easingVal{Kind: "ease"},
+		Count: numberVal(1), Direction: "normal", PlayState: "running", FillMode: "none", Timeline: kwVal("auto")}
+	var hasDur, hasEasing, hasDelay, hasCount, hasDir, hasFill, hasPlay, hasName, hasTimeline bool
+	enum := func(e string) func(*Parser) (string, error) {
+		return func(p *Parser) (string, error) { return parseEnum(p, e) }
+	}
+	for {
+		if !hasDur {
+			if v, err := TryParse(p, parseTime); err == nil {
+				a.Dur, hasDur = v, true
+				continue
+			}
+		}
+		if !hasEasing {
+			if v, err := TryParse(p, parseEasing); err == nil {
+				a.Easing, hasEasing = v, true
+				continue
+			}
+		}
+		if !hasDelay {
+			if v, err := TryParse(p, parseTime); err == nil {
+				a.Delay, hasDelay = v, true
+				continue
+			}
+		}
+		if !hasCount {
+			if v, err := TryParse(p, parseIterationCount); err == nil {
+				a.Count, hasCount = v, true
+				continue
+			}
+		}
+		if !hasDir {
+			if v, err := TryParse(p, enum("AnimationDirection")); err == nil {
+				a.Direction, hasDir = v, true
+				continue
+			}
+		}
+		if !hasFill {
+			if v, err := TryParse(p, enum("AnimationFillMode")); err == nil {
+				a.FillMode, hasFill = v, true
+				continue
+			}
+		}
+		if !hasPlay {
+			if v, err := TryParse(p, enum("AnimationPlayState")); err == nil {
+				a.PlayState, hasPlay = v, true
+				continue
+			}
+		}
+		if !hasName {
+			if v, err := TryParse(p, parseAnimName); err == nil {
+				a.Name, hasName = v, true
+				continue
+			}
+		}
+		if !hasTimeline {
+			if v, err := TryParse(p, parseTimeline); err == nil {
+				a.Timeline, hasTimeline = v, true
+				continue
+			}
+		}
+		break
+	}
+	return a, nil
+}
+
+// ---- handler ----
+
+var animSlots = []string{"animation-name", "animation-duration", "animation-timing-function", "animation-iteration-count",
+	"animation-direction", "animation-play-state", "animation-delay", "animation-fill-mode"}
+
+var animFeature = map[string]string{"animation-name": "AnimationName", "animation-duration": "AnimationDuration",
+	"animation-timing-function": "AnimationTimingFunction", "animation-iteration-count": "AnimationIterationCount",
+	"animation-direction": "AnimationDirection", "animation-play-state": "AnimationPlayState",
+	"animation-delay": "AnimationDelay", "animation-fill-mode": "AnimationFillMode"}
+
+type animSlot struct {
+	v   listVal
+	vp  VendorPrefix
+	set bool
+}
+
+type animationHandler struct {
+	s         map[string]*animSlot
+	timelines listVal
+	hasTL     bool
+	hasAny    bool
+}
+
+func (h *animationHandler) slot(n string) *animSlot {
+	if h.s == nil {
+		h.s = map[string]*animSlot{}
+		for _, k := range animSlots {
+			h.s[k] = &animSlot{}
+		}
+	}
+	return h.s[n]
+}
+
+func (h *animationHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
+	name := pr.propName()
+	if name != "animation" && !strings.HasPrefix(name, "animation-") {
+		return false
+	}
+	if pr.Unparsed {
+		h.flush(dest, ctx)
+		np := *pr
+		if np.ID.Info != nil && np.ID.Info.Prefixed {
+			vp := np.ID.Prefix
+			if vp == 0 {
+				vp = PrefixNone
+			}
+			np.ID.Prefix = ctx.targets.Prefixes(vp, "Animation")
+		}
+		*dest = append(*dest, np)
+		return true
+	}
+	if pr.Value == nil {
+		return false
+	}
+	vp := pr.ID.Prefix
+	maybeFlush := func(n string, v listVal) {
+		if s := h.slot(n); s.set && !valuesEqual(s.v, v) && !s.vp.Contains(vp) {
+			h.flush(dest, ctx)
+		}
+	}
+	property := func(n string, v listVal) {
+		maybeFlush(n, v)
+		if s := h.slot(n); s.set {
+			s.v = v
+			s.vp |= vp
+		} else {
+			*s = animSlot{v, vp, true}
+			h.hasAny = true
+		}
+	}
+	if h.slot(name) != nil {
+		property(name, pr.Value.(listVal))
+		return true
+	}
+	switch name {
+	case "animation-timeline":
+		h.timelines, h.hasTL, h.hasAny = pr.Value.(listVal), true, true
+		return true
+	case "animation":
+		l := pr.Value.(listVal)
+		lists := map[string]listVal{}
+		var tl listVal
+		for _, x := range l {
+			a := x.(animationVal)
+			lists["animation-name"] = append(lists["animation-name"], a.Name)
+			lists["animation-duration"] = append(lists["animation-duration"], a.Dur)
+			lists["animation-timing-function"] = append(lists["animation-timing-function"], a.Easing)
+			lists["animation-iteration-count"] = append(lists["animation-iteration-count"], a.Count)
+			lists["animation-direction"] = append(lists["animation-direction"], kwVal(a.Direction))
+			lists["animation-play-state"] = append(lists["animation-play-state"], kwVal(a.PlayState))
+			lists["animation-delay"] = append(lists["animation-delay"], a.Delay)
+			lists["animation-fill-mode"] = append(lists["animation-fill-mode"], kwVal(a.FillMode))
+			tl = append(tl, a.Timeline)
+		}
+		for _, n := range animSlots {
+			maybeFlush(n, lists[n])
+		}
+		h.timelines, h.hasTL = tl, true
+		for _, n := range animSlots {
+			property(n, lists[n])
+		}
+		return true
+	}
+	return false
+}
+
+func (h *animationHandler) finalize(dest *[]Property, ctx *handlerContext) { h.flush(dest, ctx) }
+
+func (h *animationHandler) flush(dest *[]Property, ctx *handlerContext) {
+	if !h.hasAny {
+		return
+	}
+	h.hasAny = false
+	s := map[string]animSlot{}
+	for _, n := range animSlots {
+		s[n] = *h.slot(n)
+		*h.slot(n) = animSlot{}
+	}
+	tl, hasTL := h.timelines, h.hasTL
+	h.timelines, h.hasTL = nil, false
+	all := true
+	for _, n := range animSlots {
+		if !s[n].set {
+			all = false
+		}
+	}
+	if all {
+		names := s["animation-name"].v
+		n := len(names)
+		inter := VendorPrefix(0xff)
+		for _, k := range animSlots {
+			inter &= s[k].vp
+		}
+		timelines := tl
+		if !hasTL {
+			if !inter.Contains(PrefixNone) {
+				timelines = nil
+				for i := 0; i < n; i++ {
+					timelines = append(timelines, kwVal("auto"))
+				}
+			} else {
+				timelines = listVal{}
+			}
+		}
+		lensOK := len(timelines) == n
+		for _, k := range animSlots {
+			if len(s[k].v) != n {
+				lensOK = false
+			}
+		}
+		if inter != 0 && lensOK {
+			var timelineProp *Property
+			anyNonAuto := false
+			for _, t := range timelines {
+				if !valuesEqual(t, kwVal("auto")) {
+					anyNonAuto = true
+				}
+			}
+			if anyNonAuto && (inter != PrefixNone || !ctx.targets.IsCompatible("AnimationTimelineShorthand")) {
+				pp := newProp("animation-timeline", timelines)
+				timelineProp = &pp
+			}
+			var anims listVal
+			for i := 0; i < n; i++ {
+				a := animationVal{
+					Name: names[i].(animName), Dur: s["animation-duration"].v[i].(timeVal),
+					Easing: s["animation-timing-function"].v[i].(easingVal), Count: s["animation-iteration-count"].v[i],
+					Direction: string(s["animation-direction"].v[i].(kwVal)), PlayState: string(s["animation-play-state"].v[i].(kwVal)),
+					Delay: s["animation-delay"].v[i].(timeVal), FillMode: string(s["animation-fill-mode"].v[i].(kwVal)),
+					Timeline: timelines[i],
+				}
+				if timelineProp != nil {
+					a.Timeline = kwVal("auto")
+				}
+				anims = append(anims, a)
+			}
+			*dest = append(*dest, newPrefixedProp("animation", anims, ctx.targets.Prefixes(inter, "Animation")))
+			for _, k := range animSlots {
+				x := s[k]
+				x.vp &^= inter
+				s[k] = x
+			}
+			if timelineProp != nil {
+				*dest = append(*dest, *timelineProp)
+			}
+			hasTL = false
+		}
+	}
+	for _, k := range animSlots {
+		if x := s[k]; x.set && x.vp != 0 {
+			*dest = append(*dest, newPrefixedProp(k, x.v, ctx.targets.Prefixes(x.vp, animFeature[k])))
+		}
+	}
+	if hasTL {
+		*dest = append(*dest, newProp("animation-timeline", tl))
+	}
+}
+
+func init() {
+	enumList := func(e string) func(p *Parser, _ PropertyID) (Value, error) {
+		return func(p *Parser, _ PropertyID) (Value, error) {
+			return parseList(p, func(p *Parser) (kwVal, error) {
+				s, err := parseEnum(p, e)
+				return kwVal(s), err
+			})
+		}
+	}
+	reg("animation-name", func(p *Parser, _ PropertyID) (Value, error) { return parseList(p, parseAnimName) })
+	reg("animation-duration animation-delay", func(p *Parser, _ PropertyID) (Value, error) { return parseList(p, parseTime) })
+	reg("animation-timing-function", func(p *Parser, _ PropertyID) (Value, error) { return parseList(p, parseEasing) })
+	reg("animation-iteration-count", func(p *Parser, _ PropertyID) (Value, error) { return parseList(p, parseIterationCount) })
+	reg("animation-direction", enumList("AnimationDirection"))
+	reg("animation-play-state", enumList("AnimationPlayState"))
+	reg("animation-fill-mode", enumList("AnimationFillMode"))
+	reg("animation-composition", enumList("AnimationComposition"))
+	reg("animation-timeline", func(p *Parser, _ PropertyID) (Value, error) { return parseList(p, parseTimeline) })
+	reg("animation", func(p *Parser, _ PropertyID) (Value, error) { return parseList(p, parseAnimation) })
+}

@@ -78,7 +78,7 @@ var handlerOrder = []func() propertyHandler{
 	nil, // text
 	nil, // list
 	func() propertyHandler { return &transitionHandler{} },
-	nil, // animation
+	func() propertyHandler { return &animationHandler{} },
 	func() propertyHandler { return &displayHandler{} },
 	func() propertyHandler { return &positionHandler{} },
 	func() propertyHandler { return newSideHandler("inset-", catLogical, "LogicalInset", "LogicalInset") },
