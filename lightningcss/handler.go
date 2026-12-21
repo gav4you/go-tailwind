@@ -59,7 +59,7 @@ func newHandlers() []propertyHandler {
 }
 
 var handlerOrder = []func() propertyHandler{
-	nil, // background
+	func() propertyHandler { return &backgroundHandler{} },
 	nil, // border
 	nil, // outline
 	nil, // flex
