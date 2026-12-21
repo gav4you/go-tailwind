@@ -1,7 +1,10 @@
-// PM decision 8: compares the stylesheet Postiz v2.26.4 ships
-// (testdata/ref/shipped/0hyfa9l_9i0cn.css, from the pinned image) with
-// gotw's Postiz-pipeline output (testdata/ref/postiz-pipeline.css, which
-// `gotw -pipeline postcss` reproduces byte for byte).
+// PM decision 8, first pass (kept for the record; superseded). It compared
+// the stylesheet Postiz v2.26.4 ships (testdata/ref/shipped/0hyfa9l_9i0cn.css)
+// with npm lightningcss run on the *expanded*-Sass pipeline output
+// (testdata/ref/postiz-pipeline.css) and left 25 rules different. The causes
+// were found later (NOTES.md, "Shipped CSS"): Postiz builds from *compressed*
+// Sass, and Turbopack passes include = MediaRangeSyntax | Nesting. The exact
+// chain is reference/make-shipped.cjs; in Go it is `gotw -pipeline next`.
 //
 // Next 16.4.6 builds with Turbopack, which minifies CSS with the Rust crate
 // lightningcss 1.0.0-alpha.72 (the path is in @next/swc-win32-x64-msvc
