@@ -41,7 +41,10 @@ func postizConfig(t *testing.T) *Config {
 // the reference stylesheet byte for byte (Tailwind alone, no autoprefixer).
 func TestPostizGenerator(t *testing.T) {
 	cands := append(readLines(t, "../testdata/candidates-hit.txt"), readLines(t, "../testdata/candidates-miss.txt")...)
-	got := Build(postizConfig(t), "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n", cands)
+	got, err := Build(postizConfig(t), "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n", cands)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ref, err := os.ReadFile("../testdata/ref/postiz-noprefix.css")
 	if err != nil {
 		t.Fatal(err)

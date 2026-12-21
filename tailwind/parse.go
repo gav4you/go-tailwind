@@ -70,15 +70,23 @@ func (p *cssParser) scan(stops string) string {
 }
 
 func (p *cssParser) parseInto(parent *Node, inner bool) {
+	semi := false
+	end := func() {
+		if len(parent.Nodes) > 0 {
+			parent.Semi, parent.SemiSet = semi, true
+		}
+	}
 	for {
 		p.skipSpace()
 		if p.i >= len(p.s) {
+			end()
 			return
 		}
 		c := p.s[p.i]
 		if c == '}' {
 			p.i++
 			if inner {
+				end()
 				return
 			}
 			continue
@@ -109,18 +117,23 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 			name := p.s[ns:p.i]
 			raw := p.scan(";{}")
 			params := strings.TrimSpace(raw)
-			n := &Node{Type: AtRuleNode, Name: name, Params: params}
+			n := &Node{Type: AtRuleNode, Name: name, Params: params, OpenSet: true}
+			if params != "" {
+				n.Open = raw[len(strings.TrimRight(raw, " \t\n\r\f")):]
+			}
 			if lead := raw[:len(raw)-len(strings.TrimLeft(raw, " \t\n\r\f"))]; params != "" && lead != " " {
 				n.AfterName = lead
 				n.AfterNameSet = true
 			}
 			parent.Append(n)
+			semi = false
 			if p.i < len(p.s) && p.s[p.i] == '{' {
 				p.i++
 				n.HasBody = true
 				p.parseInto(n, true)
 			} else if p.i < len(p.s) && p.s[p.i] == ';' {
 				p.i++
+				semi = true
 			}
 			continue
 		}
@@ -128,17 +141,22 @@ func (p *cssParser) parseInto(parent *Node, inner bool) {
 		head := p.scan(";{}")
 		if p.i < len(p.s) && p.s[p.i] == '{' {
 			p.i++
-			r := &Node{Type: RuleNode, Selector: strings.TrimSpace(head)}
+			r := &Node{Type: RuleNode, Selector: strings.TrimSpace(head), OpenSet: true,
+				Open: head[len(strings.TrimRight(head, " \t\n\r\f")):]}
 			parent.Append(r)
+			semi = false
 			p.parseInto(r, true)
 			continue
 		}
 		_ = start
+		hasSemi := false
 		if p.i < len(p.s) && p.s[p.i] == ';' {
 			p.i++
+			hasSemi = true
 		}
 		if d := parseDecl(head); d != nil {
 			parent.Append(d)
+			semi = hasSemi
 		}
 	}
 }
@@ -155,9 +173,7 @@ func parseDecl(raw string) *Node {
 	val := strings.TrimLeft(rest, " \t\n\r\f")
 	between := raw[len(prop) : len(raw)-len(val)]
 	d := &Node{Type: DeclNode, Prop: prop}
-	if between != ": " {
-		d.Between = between
-	}
+	d.Between = between
 	val = strings.TrimRight(val, " \t\n\r\f")
 	if i := strings.LastIndexByte(val, '!'); i >= 0 && strings.EqualFold(strings.TrimSpace(val[i+1:]), "important") {
 		d.Important = true

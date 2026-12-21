@@ -509,13 +509,52 @@ func resortSelector(nodes []*selNode) []*selNode {
 		}
 		return 0 // original order (stable)
 	}
-	out := append([]*selNode{}, nodes...)
-	// binary insertion sort like V8 for short arrays (stable)
-	for i := 1; i < len(out); i++ {
+	return v8Sort(nodes, cmp)
+}
+
+// v8Sort sorts a copy of list the way V8's Array.prototype.sort (TimSort)
+// does for arrays shorter than 64: the first run (a strictly descending run
+// is reversed), then binary insertion. With inconsistent comparators this
+// matters.
+func v8Sort[T any](list []T, cmp func(a, b T) int) []T {
+	out := append([]T{}, list...)
+	n := len(out)
+	if n < 2 {
+		return out
+	}
+	if n >= 64 {
+		// not needed by the callers (selectors are short); fall back to a stable insertion sort
+		return binaryInsertion(out, 1, cmp)
+	}
+	run := 2
+	desc := cmp(out[1], out[0]) < 0
+	prev := out[1]
+	for i := 2; i < n; i++ {
+		o := cmp(out[i], prev)
+		if desc {
+			if o >= 0 {
+				break
+			}
+		} else if o < 0 {
+			break
+		}
+		prev = out[i]
+		run++
+	}
+	if desc {
+		for i, j := 0, run-1; i < j; i, j = i+1, j-1 {
+			out[i], out[j] = out[j], out[i]
+		}
+	}
+	return binaryInsertion(out, run, cmp)
+}
+
+func binaryInsertion[T any](out []T, start int, cmp func(a, b T) int) []T {
+	for i := start; i < len(out); i++ {
 		x := out[i]
 		lo, hi := 0, i
 		for lo < hi {
-			mid := (lo + hi) / 2
+			mid := lo + (hi-lo)>>1
 			if cmp(x, out[mid]) < 0 {
 				hi = mid
 			} else {

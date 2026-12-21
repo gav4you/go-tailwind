@@ -24,7 +24,7 @@ type Node struct {
 	Prop      string // declaration
 	Value     string
 	Important bool
-	Between   string // declaration raw between prop and value; "" means ": "
+	Between   string // declaration raw between prop and value; "" (generated) means inferred from the root
 	Text      string // comment text, raw between /* and */
 	// NoRaws marks a comment built in code (postcss infers its spacing
 	// from the first parsed comment of the root).
@@ -35,7 +35,16 @@ type Node struct {
 	// only when AfterNameSet (default: one space when there are params).
 	AfterName    string
 	AfterNameSet bool
-	Parent       *Node
+	// Open is a parsed rule's or at-rule's raw text before "{" (or before ";"
+	// for an at-rule without a body); generated nodes (OpenSet false) take
+	// it from the root like postcss's rawBeforeOpen.
+	Open    string
+	OpenSet bool
+	// Semi is postcss's raws.semicolon (a ";" after the last child), known
+	// for parsed blocks with children (SemiSet); others infer it from the root.
+	Semi    bool
+	SemiSet bool
+	Parent  *Node
 
 	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
 }

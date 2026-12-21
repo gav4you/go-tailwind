@@ -12,6 +12,9 @@ import (
 func Format(root *Node, rootAfter string) string {
 	var b strings.Builder
 	commentLeft, commentRight = inferCommentRaws(root)
+	beforeOpen = inferBeforeOpen(root)
+	rootSemi = inferSemicolon(root)
+	rootColon = inferColon(root)
 	printChildren(&b, root, 0, true)
 	b.WriteString(rootAfter)
 	return b.String()
@@ -19,6 +22,14 @@ func Format(root *Node, rootAfter string) string {
 
 func printChildren(b *strings.Builder, parent *Node, indent int, isRoot bool) {
 	ind := strings.Repeat("  ", indent)
+	last := len(parent.Nodes) - 1
+	for last > 0 && parent.Nodes[last].Type == CommentNode {
+		last--
+	}
+	semi := rootSemi
+	if parent.SemiSet {
+		semi = parent.Semi
+	}
 	for i, c := range parent.Nodes {
 		if !(isRoot && i == 0) {
 			b.WriteByte('\n')
@@ -27,11 +38,11 @@ func printChildren(b *strings.Builder, parent *Node, indent int, isRoot bool) {
 			}
 			b.WriteString(ind)
 		}
-		printNode(b, c, indent)
+		printNode(b, c, indent, i != last || semi)
 	}
 }
 
-func printNode(b *strings.Builder, n *Node, indent int) {
+func printNode(b *strings.Builder, n *Node, indent int, semicolon bool) {
 	switch n.Type {
 	case CommentNode:
 		b.WriteString("/*")
@@ -46,16 +57,19 @@ func printNode(b *strings.Builder, n *Node, indent int) {
 		if n.Between != "" {
 			b.WriteString(n.Between)
 		} else {
-			b.WriteString(": ")
+			b.WriteString(rootColon)
 		}
 		b.WriteString(n.Value)
 		if n.Important {
 			b.WriteString(" !important")
 		}
-		b.WriteByte(';')
+		if semicolon {
+			b.WriteByte(';')
+		}
 	case RuleNode:
 		b.WriteString(n.Selector)
-		b.WriteString(" {")
+		b.WriteString(openRaw(n))
+		b.WriteByte('{')
 		printBlock(b, n, indent)
 	case AtRuleNode:
 		b.WriteByte('@')
@@ -67,10 +81,14 @@ func printNode(b *strings.Builder, n *Node, indent int) {
 		}
 		b.WriteString(n.Params)
 		if !n.HasBody {
-			b.WriteByte(';')
+			b.WriteString(n.Open)
+			if semicolon {
+				b.WriteByte(';')
+			}
 			return
 		}
-		b.WriteString(" {")
+		b.WriteString(openRaw(n))
+		b.WriteByte('{')
 		printBlock(b, n, indent)
 	}
 }
@@ -80,6 +98,66 @@ func printBlock(b *strings.Builder, n *Node, indent int) {
 	b.WriteByte('\n')
 	b.WriteString(strings.Repeat("  ", indent))
 	b.WriteByte('}')
+}
+
+// rootColon is postcss's rawColon: the first parsed declaration's between
+// with everything but whitespace and ":" removed (default ": ").
+var rootColon = ": "
+
+func inferColon(root *Node) string {
+	v := ": "
+	root.Walk(func(n *Node) bool {
+		if n.Type == DeclNode && n.Between != "" {
+			v = strings.Map(func(r rune) rune {
+				if r == ':' || r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' {
+					return r
+				}
+				return -1
+			}, n.Between)
+			return false
+		}
+		return true
+	})
+	return v
+}
+
+// rootSemi is postcss's rawSemicolon: raws.semicolon of the first block
+// whose last child is a declaration (default false).
+var rootSemi bool
+
+func inferSemicolon(root *Node) bool {
+	v := false
+	root.Walk(func(n *Node) bool {
+		if len(n.Nodes) > 0 && n.Nodes[len(n.Nodes)-1].Type == DeclNode && n.SemiSet {
+			v = n.Semi
+			return false
+		}
+		return true
+	})
+	return v
+}
+
+// beforeOpen is postcss's rawBeforeOpen: the between raw of the first
+// non-declaration node that has one (default " ").
+var beforeOpen = " "
+
+func inferBeforeOpen(root *Node) string {
+	v := " "
+	root.Walk(func(n *Node) bool {
+		if (n.Type == RuleNode || n.Type == AtRuleNode) && n.OpenSet {
+			v = n.Open
+			return false
+		}
+		return true
+	})
+	return v
+}
+
+func openRaw(n *Node) string {
+	if n.OpenSet {
+		return n.Open
+	}
+	return beforeOpen
 }
 
 // Spacing for comments built in code, inferred like postcss's

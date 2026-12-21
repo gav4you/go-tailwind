@@ -73,6 +73,8 @@ type Context struct {
 
 	notClassCache      map[string]bool
 	classCache         map[string]bool
+	classMatches       map[string][]*match
+	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
 	classList          []string
@@ -94,6 +96,7 @@ func NewContext(cfg *Config) *Context {
 		variantOptions:     map[string]*VariantOptions{},
 		notClassCache:      map[string]bool{},
 		classCache:         map[string]bool{},
+		classMatches:       map[string][]*match{},
 		candidateRuleCache: map[string][]*sortedRule{},
 	}
 	for _, b := range cfg.Blocklist {

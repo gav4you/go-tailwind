@@ -444,6 +444,7 @@ func (c *Context) generateRules(candidates []string) {
 			continue
 		}
 		c.classCache[cand] = true
+		c.classMatches[cand] = matches
 		var rules []*sortedRule
 		for _, m := range matches {
 			rule := m.node

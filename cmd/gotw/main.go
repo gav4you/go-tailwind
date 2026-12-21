@@ -70,7 +70,8 @@ func main() {
 		}
 		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(files), len(cands))
 	}
-	out := tailwind.Build(cfg, css, cands)
+	out, err := tailwind.Build(cfg, css, cands)
+	check(err)
 	if *output == "" {
 		os.Stdout.WriteString(out)
 		return

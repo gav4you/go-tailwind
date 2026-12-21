@@ -10,16 +10,49 @@ import (
 
 // Build processes an input stylesheet (with @tailwind directives) using the
 // given candidates and returns the CSS text as the Tailwind CLI writes it.
-func Build(cfg *Config, inputCSS string, candidates []string) string {
+// Errors are the ones Tailwind throws (unknown @apply class, ...).
+func Build(cfg *Config, inputCSS string, candidates []string) (string, error) {
 	ctx := NewContext(cfg)
 	return ctx.Build(inputCSS, candidates)
 }
 
-// Build runs the pipeline on this context.
-func (c *Context) Build(inputCSS string, candidates []string) string {
+// Build runs the pipeline on this context (processTailwindFeatures order).
+func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			be, ok := r.(*BuildError)
+			if !ok {
+				panic(r)
+			}
+			out, err = "", be
+		}
+	}()
 	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
 	root := ParseCSS(inputCSS)
 	rootAfter := inputCSS[len(strings.TrimRight(inputCSS, " \t\n\r\f")):]
+	root.WalkAtRules(func(n *Node) {
+		if n.Name == "layer" && len(n.Nodes) > 0 {
+			switch n.Params {
+			case "base", "components", "utilities", "variants":
+				fail("go-tailwind: @layer %s blocks in the input CSS are not supported yet", n.Params)
+			}
+		}
+	})
+	partitionApplyRules(root)
+	c.expandTailwind(root, candidates)
+	partitionApplyRules(root)
+	c.expandApply(root)
+	c.evaluateFunctions(root)
+	c.substituteScreens(root)
+	resolveDefaults(root)
+	collapseAdjacentRules(root)
+	collapseDuplicateDeclarations(root)
+	return Format(root, rootAfter), nil
+}
+
+// expandTailwind replaces the @tailwind directives with the generated layers
+// (expandTailwindAtRules.js).
+func (c *Context) expandTailwind(root *Node, candidates []string) {
 
 	layerNodes := map[string]*Node{}
 	root.WalkAtRules(func(n *Node) {
@@ -31,7 +64,7 @@ func (c *Context) Build(inputCSS string, candidates []string) string {
 		}
 	})
 	if len(layerNodes) == 0 {
-		return Format(root, rootAfter)
+		return
 	}
 
 	set := map[string]bool{notOnDemand: true}
@@ -108,12 +141,6 @@ func (c *Context) Build(inputCSS string, candidates []string) string {
 			}
 		}
 	})
-
-	c.evaluateFunctions(root)
-	resolveDefaults(root)
-	collapseAdjacentRules(root)
-	collapseDuplicateDeclarations(root)
-	return Format(root, rootAfter)
 }
 
 // ---- theme() / screen() ----
