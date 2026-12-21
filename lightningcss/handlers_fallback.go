@@ -663,3 +663,27 @@ func init() {
 	reg("color-scheme", func(p *Parser, _ PropertyID) (Value, error) { return parseColorScheme(p) })
 	reg("aspect-ratio", func(p *Parser, _ PropertyID) (Value, error) { return parseAspectRatio(p) })
 }
+
+// appearanceVal is Appearance (src/properties/ui.rs): a known keyword,
+// lower-cased, or a non-standard ident written as given.
+type appearanceVal string
+
+func (v appearanceVal) ToCSS(p *Printer) { p.WriteString(string(v)) }
+
+func init() {
+	known := map[string]bool{}
+	for _, k := range strings.Fields("none auto textfield menulist-button button checkbox listbox menulist meter " +
+		"progress-bar push-button radio searchfield slider-horizontal square-button textarea") {
+		known[k] = true
+	}
+	reg("appearance", func(p *Parser, _ PropertyID) (Value, error) {
+		id, err := p.ExpectIdent()
+		if err != nil {
+			return nil, err
+		}
+		if l := strings.ToLower(id); known[l] {
+			return appearanceVal(l), nil
+		}
+		return appearanceVal(id), nil
+	})
+}

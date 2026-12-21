@@ -313,7 +313,7 @@ func (pr *Property) upstreamUnparsed() bool {
 	}
 	if len(toks) == 1 && toks[0].Kind == tovToken && toks[0].Tok.Type == TIdent {
 		switch strings.ToLower(toks[0].Tok.Value) {
-		case "initial", "inherit", "unset", "revert", "revert-layer", "default":
+		case "initial", "inherit", "unset", "revert", "revert-layer":
 			return true
 		}
 	}
