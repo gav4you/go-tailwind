@@ -486,7 +486,7 @@ func (p *Printer) writeMediaValue(v TokenList) {
 
 // WriteLength is LengthValue::to_css (a zero length prints as 0).
 func (p *Printer) WriteLength(v float32, unit string) {
-	if v == 0 {
+	if v == 0 && !p.key {
 		p.WriteByte('0')
 		return
 	}

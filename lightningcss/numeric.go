@@ -554,7 +554,7 @@ func (p *Printer) WriteNum(n Num) {
 			p.WriteNumber(n.V)
 			return
 		}
-		if !p.inCalc && n.V == 0 {
+		if !p.inCalc && n.V == 0 && !p.key {
 			p.WriteByte('0')
 			return
 		}

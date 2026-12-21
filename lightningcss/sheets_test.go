@@ -23,7 +23,7 @@ var realSheets = []string{"bootstrap", "pico", "open-props", "open-props-normali
 
 // realSheetRatchet: whole-sheet twdiff totals; may only go down.
 var realSheetRatchet = map[string]int{
-	"bootstrap": 0, "pico": 0, "open-props": 0, "open-props-normalize": 0, "bulma": 3,
+	"bootstrap": 0, "pico": 0, "open-props": 0, "open-props-normalize": 0, "bulma": 0,
 	"tailwind-arbitrary-values": 1, "tailwind-basic-usage": 0, "tailwind-raw-content": 0, "tailwind-variants": 0,
 }
 

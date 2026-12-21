@@ -337,6 +337,9 @@ type Printer struct {
 	// vendorPrefix of the rule being printed (selectors), 0 if none
 	vendorPrefix VendorPrefix
 	inCalc       bool
+	// key: printing for an equality check (PartialEq), where a zero length
+	// keeps its unit (Px(0) and Rem(0) are not equal upstream).
+	key bool
 }
 
 func (p *Printer) Whitespace() {

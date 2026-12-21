@@ -1080,7 +1080,7 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 }
 
 func propertiesKey(d *DeclarationBlock) string {
-	p := &Printer{Minify: true}
+	p := &Printer{Minify: true, key: true}
 	for _, list := range [][]Property{d.Normal, d.Important} {
 		for i := range list {
 			p.WriteString(list[i].ID.key())

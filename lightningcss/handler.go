@@ -186,7 +186,7 @@ func propertyEqual(a, b *Property) bool {
 	if !a.ID.Equal(b.ID) || a.Unparsed != b.Unparsed {
 		return false
 	}
-	pa, pb := &Printer{Minify: true}, &Printer{Minify: true}
+	pa, pb := &Printer{Minify: true, key: true}, &Printer{Minify: true, key: true}
 	pa.writeValueKey(a)
 	pb.writeValueKey(b)
 	return pa.String() == pb.String()
