@@ -24,6 +24,6 @@ From Go (for example a generator run by `go:generate`):
         Pipeline:   gotw.Next,             // or gotw.CLI, gotw.PostCSS
     }, "static/app.css")
 
-`next` runs the Go port of the lightningcss minify Next 16 applies. It is checked byte for byte on Postiz's sheet and on Tailwind's output, not on arbitrary CSS: input outside that can stop with an error or print a value unminified. `postcss` is plain Tailwind output.
+`next` runs the Go port of the lightningcss minify Next 16 applies. It is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Known gaps, in hand-written CSS or arbitrary values: `min()`/`max()`/`clamp()` simplification, `light-dark()` and the lab/lch/oklch/`color()`/`color-mix()` colour spaces print as written where upstream would rewrite them. `postcss` is plain Tailwind output.
 
 There is no JavaScript engine, so `tailwind.config.js` is not loaded directly: export its resolved form to JSON once with `reference/export-config.cjs`, and enable plugins by name from the Go ports (`gotw -h` lists them).
