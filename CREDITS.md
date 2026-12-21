@@ -19,7 +19,20 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
 
-`reference/compare-shipped.cjs` runs [lightningcss](https://github.com/parcel-bundler/lightningcss) 1.33.0 (MPL-2.0, Devon Govett) from npm for the shipped-CSS analysis only; no lightningcss code or data is in the Go engine.
+## lightningcss/ (MPL-2.0)
+
+The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go-tailwind keeps its own licence. Licence texts are in `licenses/`.
+
+| Crate | Version | Copyright | Ported into |
+|---|---|---|---|
+| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier and printer; `data/compat.json`, `data/prefixes.json` (exported by `reference/export-lightningcss-tables.cjs`) |
+| [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
+| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing |
+| [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
+| [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
+| [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay | number layout in `serialize.go` |
+
+`reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 

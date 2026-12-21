@@ -1,0 +1,574 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Go port of the Parser of cssparser 0.37.0 (src/parser.rs, Copyright The
+// Servo Project Developers, MPL-2.0). See licenses/cssparser.txt.
+
+package lightningcss
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+func powf64(a, b float64) float64 { return math.Pow(a, b) }
+
+type blockType uint8
+
+const (
+	blockNone blockType = iota
+	blockParen
+	blockSquare
+	blockCurly
+)
+
+func openingBlock(t Token) blockType {
+	switch t.Type {
+	case TFunction, TParenthesisBlock:
+		return blockParen
+	case TSquareBracketBlock:
+		return blockSquare
+	case TCurlyBracketBlock:
+		return blockCurly
+	}
+	return blockNone
+}
+
+func closingBlock(t Token) blockType {
+	switch t.Type {
+	case TCloseParenthesis:
+		return blockParen
+	case TCloseSquareBracket:
+		return blockSquare
+	case TCloseCurlyBracket:
+		return blockCurly
+	}
+	return blockNone
+}
+
+// Delimiters is cssparser's Delimiters bit set.
+type Delimiters uint8
+
+const (
+	DelimNone              Delimiters = 0
+	DelimCurlyBracketBlock Delimiters = 1 << 1
+	DelimSemicolon         Delimiters = 1 << 2
+	DelimBang              Delimiters = 1 << 3
+	DelimComma             Delimiters = 1 << 4
+	closeCurly             Delimiters = 1 << 5
+	closeSquare            Delimiters = 1 << 6
+	closeParen             Delimiters = 1 << 7
+)
+
+func delimFromByte(b byte, ok bool) Delimiters {
+	if !ok {
+		return 0
+	}
+	switch b {
+	case ';':
+		return DelimSemicolon
+	case '!':
+		return DelimBang
+	case ',':
+		return DelimComma
+	case '{':
+		return DelimCurlyBracketBlock
+	case '}':
+		return closeCurly
+	case ']':
+		return closeSquare
+	case ')':
+		return closeParen
+	}
+	return 0
+}
+
+func (d Delimiters) contains(o Delimiters) bool { return d&o != 0 }
+
+// ErrKind classifies parse errors.
+type ErrKind uint8
+
+const (
+	ErrEndOfInput ErrKind = iota
+	ErrUnexpectedToken
+	ErrCustom
+)
+
+// ParseError is a parse failure (cssparser BasicParseError / ParseError).
+type ParseError struct {
+	Kind  ErrKind
+	Token Token
+	Msg   string
+}
+
+func (e *ParseError) Error() string {
+	switch e.Kind {
+	case ErrEndOfInput:
+		return "unexpected end of input"
+	case ErrUnexpectedToken:
+		return fmt.Sprintf("unexpected token %v", e.Token)
+	}
+	return e.Msg
+}
+
+func errEOF() error                 { return &ParseError{Kind: ErrEndOfInput} }
+func errUnexpected(t Token) error   { return &ParseError{Kind: ErrUnexpectedToken, Token: t} }
+func errCustom(msg string) error    { return &ParseError{Kind: ErrCustom, Msg: msg} }
+func isEOFErr(err error) bool       { pe, ok := err.(*ParseError); return ok && pe.Kind == ErrEndOfInput }
+var errInvalidValue = errCustom("invalid value")
+
+// ParserState is a saved parser position.
+type ParserState struct {
+	pos       int
+	atStartOf blockType
+}
+
+// Parser is cssparser's Parser: a view on a shared tokenizer that stops at
+// its delimiters and treats blocks as single units.
+type Parser struct {
+	t          *tokenizer
+	atStartOf  blockType
+	stopBefore Delimiters
+}
+
+// NewParser returns a parser over input.
+func NewParser(input string) *Parser { return &Parser{t: &tokenizer{input: input}} }
+
+func (p *Parser) State() ParserState { return ParserState{pos: p.t.pos, atStartOf: p.atStartOf} }
+func (p *Parser) Reset(s ParserState) { p.t.pos = s.pos; p.atStartOf = s.atStartOf }
+func (p *Parser) Position() int       { return p.t.pos }
+func (p *Parser) SliceFrom(start int) string { return p.t.input[start:p.t.pos] }
+func (p *Parser) Slice(a, b int) string      { return p.t.input[a:b] }
+
+func (p *Parser) LookForSubstitution(fns ...string) {
+	p.t.lookingFor = fns
+	p.t.looking = true
+	p.t.seenSubst = false
+}
+
+func (p *Parser) SeenSubstitution() bool {
+	seen := p.t.seenSubst
+	p.t.looking = false
+	p.t.seenSubst = false
+	return seen
+}
+
+func consumeUntilEndOfBlock(bt blockType, t *tokenizer) {
+	stack := []blockType{bt}
+	for {
+		tok, ok := t.next()
+		if !ok {
+			return
+		}
+		if b := closingBlock(tok); b != blockNone && stack[len(stack)-1] == b {
+			stack = stack[:len(stack)-1]
+			if len(stack) == 0 {
+				return
+			}
+		}
+		if b := openingBlock(tok); b != blockNone {
+			stack = append(stack, b)
+		}
+	}
+}
+
+func (p *Parser) SkipWhitespace() {
+	if p.atStartOf != blockNone {
+		bt := p.atStartOf
+		p.atStartOf = blockNone
+		consumeUntilEndOfBlock(bt, p.t)
+	}
+	p.t.skipWhitespace()
+}
+
+func (p *Parser) skipCDCAndCDO() {
+	if p.atStartOf != blockNone {
+		bt := p.atStartOf
+		p.atStartOf = blockNone
+		consumeUntilEndOfBlock(bt, p.t)
+	}
+	p.t.skipCDCAndCDO()
+}
+
+// nextByte is the next input byte, unless it is one of the delimiters.
+func (p *Parser) nextByte() (byte, bool) {
+	b, ok := p.t.nextByte()
+	if p.stopBefore.contains(delimFromByte(b, ok)) {
+		return 0, false
+	}
+	return b, ok
+}
+
+// NextIncludingWhitespaceAndComments returns the next token.
+func (p *Parser) NextIncludingWhitespaceAndComments() (Token, error) {
+	if p.atStartOf != blockNone {
+		bt := p.atStartOf
+		p.atStartOf = blockNone
+		consumeUntilEndOfBlock(bt, p.t)
+	}
+	b, ok := p.t.nextByte()
+	if p.stopBefore.contains(delimFromByte(b, ok)) {
+		return Token{}, errEOF()
+	}
+	tok, ok := p.t.next()
+	if !ok {
+		return Token{}, errEOF()
+	}
+	if bt := openingBlock(tok); bt != blockNone {
+		p.atStartOf = bt
+	}
+	return tok, nil
+}
+
+// NextIncludingWhitespace skips comments only.
+func (p *Parser) NextIncludingWhitespace() (Token, error) {
+	for {
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err != nil {
+			return tok, err
+		}
+		if tok.Type != TComment {
+			return tok, nil
+		}
+	}
+}
+
+// Next skips whitespace and comments.
+func (p *Parser) Next() (Token, error) {
+	p.SkipWhitespace()
+	return p.NextIncludingWhitespaceAndComments()
+}
+
+// TryParse runs f and rewinds the parser if it fails.
+func TryParse[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
+	s := p.State()
+	v, err := f(p)
+	if err != nil {
+		p.Reset(s)
+	}
+	return v, err
+}
+
+// Try runs f and rewinds the parser if it fails.
+func (p *Parser) Try(f func(*Parser) error) error {
+	s := p.State()
+	err := f(p)
+	if err != nil {
+		p.Reset(s)
+	}
+	return err
+}
+
+func (p *Parser) ExpectExhausted() error {
+	s := p.State()
+	tok, err := p.Next()
+	var res error
+	if err == nil {
+		res = errUnexpected(tok)
+	}
+	p.Reset(s)
+	return res
+}
+
+func (p *Parser) IsExhausted() bool { return p.ExpectExhausted() == nil }
+
+func ParseEntirely[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
+	v, err := f(p)
+	if err != nil {
+		return v, err
+	}
+	if err := p.ExpectExhausted(); err != nil {
+		var zero T
+		return zero, err
+	}
+	return v, nil
+}
+
+// ParseNestedBlock parses the contents of the block just opened.
+func ParseNestedBlock[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
+	bt := p.atStartOf
+	if bt == blockNone {
+		panic("ParseNestedBlock without an open block")
+	}
+	p.atStartOf = blockNone
+	var closing Delimiters
+	switch bt {
+	case blockCurly:
+		closing = closeCurly
+	case blockSquare:
+		closing = closeSquare
+	default:
+		closing = closeParen
+	}
+	nested := &Parser{t: p.t, stopBefore: closing}
+	v, err := ParseEntirely(nested, f)
+	if nested.atStartOf != blockNone {
+		consumeUntilEndOfBlock(nested.atStartOf, p.t)
+	}
+	consumeUntilEndOfBlock(bt, p.t)
+	return v, err
+}
+
+// ParseUntilBefore parses up to (not including) one of delimiters.
+func ParseUntilBefore[T any](p *Parser, delims Delimiters, f func(*Parser) (T, error)) (T, error) {
+	delims |= p.stopBefore
+	d := &Parser{t: p.t, atStartOf: p.atStartOf, stopBefore: delims}
+	p.atStartOf = blockNone
+	v, err := ParseEntirely(d, f)
+	if d.atStartOf != blockNone {
+		consumeUntilEndOfBlock(d.atStartOf, p.t)
+	}
+	for {
+		b, ok := p.t.nextByte()
+		if delims.contains(delimFromByte(b, ok)) {
+			break
+		}
+		tok, ok := p.t.next()
+		if !ok {
+			break
+		}
+		if bt := openingBlock(tok); bt != blockNone {
+			consumeUntilEndOfBlock(bt, p.t)
+		}
+	}
+	return v, err
+}
+
+// ParseUntilAfter parses up to and including one of delimiters.
+func ParseUntilAfter[T any](p *Parser, delims Delimiters, f func(*Parser) (T, error)) (T, error) {
+	v, err := ParseUntilBefore(p, delims, f)
+	b, ok := p.t.nextByte()
+	if ok && !p.stopBefore.contains(delimFromByte(b, ok)) {
+		p.t.pos++
+		if b == '{' {
+			consumeUntilEndOfBlock(blockCurly, p.t)
+		}
+	}
+	return v, err
+}
+
+// ParseCommaSeparated parses a comma separated list.
+func ParseCommaSeparated[T any](p *Parser, f func(*Parser) (T, error)) ([]T, error) {
+	return parseCommaSeparatedInternal(p, f, false)
+}
+
+func ParseCommaSeparatedIgnoringErrors[T any](p *Parser, f func(*Parser) (T, error)) []T {
+	v, _ := parseCommaSeparatedInternal(p, f, true)
+	return v
+}
+
+func parseCommaSeparatedInternal[T any](p *Parser, f func(*Parser) (T, error), ignore bool) ([]T, error) {
+	var values []T
+	for {
+		p.SkipWhitespace()
+		v, err := ParseUntilBefore(p, DelimComma, f)
+		if err == nil {
+			values = append(values, v)
+		} else if !ignore {
+			return nil, err
+		}
+		tok, err := p.Next()
+		if err != nil {
+			return values, nil
+		}
+		if tok.Type != TComma {
+			panic("ParseCommaSeparated: unreachable")
+		}
+	}
+}
+
+// expect helpers
+
+func (p *Parser) ExpectIdent() (string, error) {
+	t, err := p.Next()
+	if err != nil {
+		return "", err
+	}
+	if t.Type != TIdent {
+		return "", errUnexpected(t)
+	}
+	return t.Value, nil
+}
+
+func (p *Parser) ExpectIdentMatching(s string) error {
+	t, err := p.Next()
+	if err != nil {
+		return err
+	}
+	if t.Type != TIdent || !strings.EqualFold(t.Value, s) {
+		return errUnexpected(t)
+	}
+	return nil
+}
+
+func (p *Parser) ExpectString() (string, error) {
+	t, err := p.Next()
+	if err != nil {
+		return "", err
+	}
+	if t.Type != TQuotedString {
+		return "", errUnexpected(t)
+	}
+	return t.Value, nil
+}
+
+func (p *Parser) ExpectIdentOrString() (string, error) {
+	t, err := p.Next()
+	if err != nil {
+		return "", err
+	}
+	if t.Type != TIdent && t.Type != TQuotedString {
+		return "", errUnexpected(t)
+	}
+	return t.Value, nil
+}
+
+func (p *Parser) ExpectURL() (string, error) {
+	t, err := p.Next()
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case t.Type == TUnquotedURL:
+		return t.Value, nil
+	case t.Type == TFunction && strings.EqualFold(t.Value, "url"):
+		return ParseNestedBlock(p, func(p *Parser) (string, error) { return p.ExpectString() })
+	}
+	return "", errUnexpected(t)
+}
+
+func (p *Parser) ExpectURLOrString() (string, error) {
+	t, err := p.Next()
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case t.Type == TUnquotedURL || t.Type == TQuotedString:
+		return t.Value, nil
+	case t.Type == TFunction && strings.EqualFold(t.Value, "url"):
+		return ParseNestedBlock(p, func(p *Parser) (string, error) { return p.ExpectString() })
+	}
+	return "", errUnexpected(t)
+}
+
+func (p *Parser) ExpectNumber() (float32, error) {
+	t, err := p.Next()
+	if err != nil {
+		return 0, err
+	}
+	if t.Type != TNumber {
+		return 0, errUnexpected(t)
+	}
+	return t.Num, nil
+}
+
+func (p *Parser) ExpectInteger() (int32, error) {
+	t, err := p.Next()
+	if err != nil {
+		return 0, err
+	}
+	if t.Type != TNumber || !t.HasInt {
+		return 0, errUnexpected(t)
+	}
+	return t.IntValue, nil
+}
+
+func (p *Parser) ExpectPercentage() (float32, error) {
+	t, err := p.Next()
+	if err != nil {
+		return 0, err
+	}
+	if t.Type != TPercentage {
+		return 0, errUnexpected(t)
+	}
+	return t.Num, nil
+}
+
+func (p *Parser) expectType(tt TokenType) error {
+	t, err := p.Next()
+	if err != nil {
+		return err
+	}
+	if t.Type != tt {
+		return errUnexpected(t)
+	}
+	return nil
+}
+
+func (p *Parser) ExpectColon() error     { return p.expectType(TColon) }
+func (p *Parser) ExpectSemicolon() error { return p.expectType(TSemicolon) }
+func (p *Parser) ExpectComma() error     { return p.expectType(TComma) }
+func (p *Parser) ExpectCurlyBracketBlock() error {
+	return p.expectType(TCurlyBracketBlock)
+}
+func (p *Parser) ExpectSquareBracketBlock() error {
+	return p.expectType(TSquareBracketBlock)
+}
+func (p *Parser) ExpectParenthesisBlock() error {
+	return p.expectType(TParenthesisBlock)
+}
+
+func (p *Parser) ExpectDelim(c rune) error {
+	t, err := p.Next()
+	if err != nil {
+		return err
+	}
+	if t.Type != TDelim || t.Delim != c {
+		return errUnexpected(t)
+	}
+	return nil
+}
+
+func (p *Parser) ExpectFunction() (string, error) {
+	t, err := p.Next()
+	if err != nil {
+		return "", err
+	}
+	if t.Type != TFunction {
+		return "", errUnexpected(t)
+	}
+	return t.Value, nil
+}
+
+func (p *Parser) ExpectFunctionMatching(name string) error {
+	t, err := p.Next()
+	if err != nil {
+		return err
+	}
+	if t.Type != TFunction || !strings.EqualFold(t.Value, name) {
+		return errUnexpected(t)
+	}
+	return nil
+}
+
+func (p *Parser) ExpectWhitespace() (string, error) {
+	t, err := p.NextIncludingWhitespace()
+	if err != nil {
+		return "", err
+	}
+	if t.Type != TWhiteSpace {
+		return "", errUnexpected(t)
+	}
+	return t.Value, nil
+}
+
+func (p *Parser) ExpectNoErrorToken() error {
+	for {
+		t, err := p.NextIncludingWhitespaceAndComments()
+		if err != nil {
+			return nil
+		}
+		switch t.Type {
+		case TFunction, TParenthesisBlock, TSquareBracketBlock, TCurlyBracketBlock:
+			if _, err := ParseNestedBlock(p, func(p *Parser) (struct{}, error) { return struct{}{}, p.ExpectNoErrorToken() }); err != nil {
+				return err
+			}
+		default:
+			if t.isParseError() {
+				return errUnexpected(t)
+			}
+		}
+	}
+}
