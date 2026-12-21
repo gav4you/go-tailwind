@@ -63,7 +63,7 @@ var handlerOrder = []func() propertyHandler{
 	func() propertyHandler { return &borderHandler{} },
 	func() propertyHandler { return &outlineHandler{} },
 	func() propertyHandler { return &flexHandler{} },
-	nil, // grid
+	func() propertyHandler { return &gridHandler{} },
 	func() propertyHandler { return &alignHandler{} },
 	func() propertyHandler { return newSizeHandler() },
 	func() propertyHandler {
