@@ -4,3 +4,5 @@ node_modules/
 reference/out/
 reference/*.css
 *.log
+reference/postiz-src/
+reference/node_modules/
