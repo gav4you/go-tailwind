@@ -74,7 +74,7 @@ var handlerOrder = []func() propertyHandler{
 	},
 	func() propertyHandler { return newSideHandler("scroll-margin-", catPhysical, "", "") },
 	func() propertyHandler { return newSideHandler("scroll-padding-", catPhysical, "", "") },
-	nil, // font
+	func() propertyHandler { return &fontHandler{} },
 	nil, // text
 	nil, // list
 	nil, // transition
