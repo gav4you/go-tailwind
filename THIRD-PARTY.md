@@ -36,3 +36,15 @@ Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sour
 ## Not committed
 
 `reference/out/global-tw.css` and `global-tw-noprefix.css` (the Tailwind CLI's output for global.css) stay in the ignored `reference/out/`. The tests pin them by size and sha256 instead.
+
+## testdata/sheets/ (PM decision 10c)
+
+Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as inputs for the differential test of the lightningcss port, with npm lightningcss 1.33.0's output for each. Made by `reference/make-sheets.cjs`, which fetches each npm tarball by exact version, checks its sha256 and copies the package's own LICENSE file into `testdata/sheets/licenses/`. `testdata/sheets/SOURCES.json` lists each file with its tarball and file sha256.
+
+| File | Source | Licence |
+|---|---|---|
+| `bootstrap.css` | npm `bootstrap` 5.3.9, `dist/css/bootstrap.css` | MIT (The Bootstrap Authors) |
+| `pico.css` | npm `@picocss/pico` 2.1.1, `css/pico.css` | MIT (Pico) |
+| `open-props.css`, `open-props-normalize.css` | npm `open-props` 1.7.23, `open-props.min.css`, `normalize.min.css` | MIT (Adam Argyle) |
+| `bulma.css` | npm `bulma` 1.0.4, `css/bulma.css` | MIT (Jeremy Thomas) |
+| `tailwind-*.css`, `twtests.json.gz` | tailwindcss git tag v3.4.17: `tests/*.test.css`, and the `css` template literals of `tests/*.test.js` | MIT (Tailwind Labs, Inc.) |

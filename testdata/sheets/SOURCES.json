@@ -1,0 +1,79 @@
+[
+ {
+  "name": "bootstrap",
+  "package": "bootstrap",
+  "version": "5.3.9",
+  "tarballSha256": "06bdf78289c3c12ea99d40df84eedf6278c724c73eebf38f11f3a65b44ec8c94",
+  "file": "dist/css/bootstrap.css",
+  "fileSha256": "ec743fa098b0dc109177873c05296547234dcff6777c5a7d7324974a1aa4c172",
+  "license": "MIT"
+ },
+ {
+  "name": "pico",
+  "package": "@picocss/pico",
+  "version": "2.1.1",
+  "tarballSha256": "4affbb56f49df6d5325610b06762156f1dcdbc6ef57cea5c136d7e8a00a8cd24",
+  "file": "css/pico.css",
+  "fileSha256": "55dae2996f4f2dc108cea27ffecd3ad8eaf0063fc96fa8d92306ed76a3ad33ec",
+  "license": "MIT"
+ },
+ {
+  "name": "open-props",
+  "package": "open-props",
+  "version": "1.7.23",
+  "tarballSha256": "b251723ca5b16660b4c97980b17b39d7c8cb6c8df6c39a6deaf439362027437f",
+  "file": "open-props.min.css",
+  "fileSha256": "4bc9bec663eb7fef2cb7680d2983e21f0f79778a61a77bee74224030dc981f5c",
+  "license": "MIT"
+ },
+ {
+  "name": "open-props-normalize",
+  "package": "open-props",
+  "version": "1.7.23",
+  "tarballSha256": "b251723ca5b16660b4c97980b17b39d7c8cb6c8df6c39a6deaf439362027437f",
+  "file": "normalize.min.css",
+  "fileSha256": "4de6907a35c5f343da7b6c6683f71b8cdd990619bb78fe1152d5e472856b5b03",
+  "license": "MIT"
+ },
+ {
+  "name": "bulma",
+  "package": "bulma",
+  "version": "1.0.4",
+  "tarballSha256": "4a3669880f72a69d13c34eafc294073ca106927e3ca8c534f56828a837b99105",
+  "file": "css/bulma.css",
+  "fileSha256": "ee66316c24a2f62971913bce50e10847349b9cd6d05538ca54825589b75b5901",
+  "license": "MIT"
+ },
+ {
+  "name": "tailwind-arbitrary-values",
+  "package": "tailwindcss (git v3.4.17)",
+  "version": "3.4.17",
+  "file": "tests/arbitrary-values.test.css",
+  "fileSha256": "311e2dbb848b88a2fa9795f78aad73b5cd60febb7e045f7d3d59acfef1799ec6",
+  "license": "MIT"
+ },
+ {
+  "name": "tailwind-basic-usage",
+  "package": "tailwindcss (git v3.4.17)",
+  "version": "3.4.17",
+  "file": "tests/basic-usage.test.css",
+  "fileSha256": "cf5312718c11b55879639086bed15b1a5228834c5a760c8b91c2f8fa940f7cf0",
+  "license": "MIT"
+ },
+ {
+  "name": "tailwind-raw-content",
+  "package": "tailwindcss (git v3.4.17)",
+  "version": "3.4.17",
+  "file": "tests/raw-content.test.css",
+  "fileSha256": "f4f37e6d5838d706fb0581a5cb6d63eda100ae58cb7974a7eaed70936f87b415",
+  "license": "MIT"
+ },
+ {
+  "name": "tailwind-variants",
+  "package": "tailwindcss (git v3.4.17)",
+  "version": "3.4.17",
+  "file": "tests/variants.test.css",
+  "fileSha256": "11edd6a593ab4ab0714c1732e9b3bbfd44b1edbf090b55a9c49d47cf556bbfd7",
+  "license": "MIT"
+ }
+]

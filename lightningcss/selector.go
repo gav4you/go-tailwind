@@ -170,6 +170,12 @@ func parseSelectorList(p *Parser, state uint16, nested bool) (SelectorList, erro
 // leading combinator is relative to the parent (& > .b), and a selector
 // without & is a descendant of it (& .b), as add_nesting_prefix does.
 func parseRelativeSelector(p *Parser, state *uint16) (Selector, error) {
+	return parseRelative(p, state, true)
+}
+
+// parseRelative is parse_relative_selector; implicit selects
+// NestingRequirement::Implicit (& is the anchor) over None (:scope).
+func parseRelative(p *Parser, state *uint16, implicit bool) (Selector, error) {
 	st := p.State()
 	var comb combinator
 	found := false
@@ -186,14 +192,18 @@ func parseRelativeSelector(p *Parser, state *uint16) (Selector, error) {
 	if !found {
 		p.Reset(st)
 	}
-	sel, err := parseSelector(p, state, true)
+	sel, err := parseSelector(p, state, implicit)
 	if err != nil {
 		return nil, err
 	}
 	if found {
-		return append(Selector{{kind: cNesting}, {kind: cCombinator, comb: comb}}, sel...), nil
+		anchor := component{kind: cScope}
+		if implicit {
+			anchor = component{kind: cNesting}
+		}
+		return append(Selector{anchor, {kind: cCombinator, comb: comb}}, sel...), nil
 	}
-	if !selectorHasNesting(sel) {
+	if implicit && !selectorHasNesting(sel) {
 		return append(Selector{{kind: cNesting}, {kind: cCombinator, comb: combDescendant}}, sel...), nil
 	}
 	return sel, nil
@@ -624,9 +634,34 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 		return sub(cWhere, *state|stSkipDefaultNS|stDisallowPseudos)
 	case "not":
 		return sub(cNot, *state|stSkipDefaultNS|stDisallowPseudos)
+	case "host":
+		// :host(<compound-selector>) (parse_inner_compound_selector).
+		st := *state | stDisallowCombinators
+		inner, err := parseSelector(p, &st, false)
+		if err != nil {
+			return component{}, err
+		}
+		return component{kind: cHost, list: []Selector{inner}}, nil
 	case "has":
-		c, err := sub(cHas, *state)
-		return c, err
+		// parse_has: a relative selector list (NestingRequirement::None); a
+		// leading combinator is relative to an implicit :scope.
+		var list SelectorList
+		for {
+			sel, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (Selector, error) {
+				st := *state
+				return parseRelative(p, &st, false)
+			})
+			if err != nil {
+				return component{}, err
+			}
+			list = append(list, sel)
+			if tok, err := p.Next(); err != nil {
+				break
+			} else if tok.Type != TComma {
+				return component{}, errSelector
+			}
+		}
+		return component{kind: cHas, list: list}, nil
 	case "-webkit-any", "-moz-any":
 		c, err := sub(cAny, *state|stSkipDefaultNS|stDisallowPseudos)
 		if lower == "-webkit-any" {
@@ -888,6 +923,9 @@ func selectorSpecificity(s Selector) uint32 {
 			sp.c++
 		case cHost:
 			sp.b++
+			for _, x := range c.list {
+				add(unpack(selectorSpecificity(x)))
+			}
 		case cID:
 			sp.a++
 		case cClass, cAttr, cAttrExists, cRoot, cEmpty, cScope, cNth, cPseudoClass:
@@ -1558,6 +1596,11 @@ func serializeComponent(p *Printer, c *component, ctx *styleContext) {
 		p.WriteIdent(c.name)
 	case cHost:
 		p.WriteString(":host")
+		if len(c.list) == 1 {
+			p.WriteByte('(')
+			serializeSelector(p, c.list[0], ctx, false)
+			p.WriteByte(')')
+		}
 	case cNthOf:
 		writeNthStart(p, c.nth, true)
 		writeNthAffine(p, c.nth)

@@ -946,8 +946,21 @@ func (p *Printer) writeRuleBlock(rules []Rule) {
 func (p *Printer) writeStyleRuleBase(r *StyleRule) {
 	compileNesting := p.Targets.ShouldCompile("Nesting", FeatNesting)
 	supportsNesting := len(r.Rules) == 0 || !compileNesting
+	// Unknown at-rules stay inside the style block; other nested rules are
+	// written after the parent when nesting is compiled.
+	preserve := func(x Rule) bool { _, ok := x.(*UnknownAtRule); return ok }
+	hasPreserved, hasHoisted := false, false
+	if !supportsNesting {
+		for _, x := range r.Rules {
+			if preserve(x) {
+				hasPreserved = true
+			} else {
+				hasHoisted = true
+			}
+		}
+	}
 	n := r.Decls.Len()
-	hasDecls := supportsNesting || n > 0 || len(r.Rules) == 0
+	hasDecls := supportsNesting || n > 0 || len(r.Rules) == 0 || hasPreserved
 	if hasDecls {
 		serializeSelectorList(p, r.Selectors, p.ctx, false)
 		p.Whitespace()
@@ -956,36 +969,52 @@ func (p *Printer) writeStyleRuleBase(r *StyleRule) {
 		if n > 0 {
 			p.Newline()
 		}
-		p.writeDeclarations(&r.Decls, supportsNesting && len(r.Rules) > 0)
+		p.writeDeclarations(&r.Decls, (supportsNesting && len(r.Rules) > 0) || hasPreserved)
 	}
-	if supportsNesting {
-		if !p.Minify && len(r.Rules) > 0 {
-			if n > 0 {
+	newline := func() {
+		if !p.Minify && (supportsNesting || n > 0 || hasPreserved) && len(r.Rules) > 0 {
+			if n > 0 || hasPreserved {
 				p.WriteByte('\n')
 			}
 			p.Newline()
 		}
-		p.writeRules(r.Rules)
+	}
+	end := func() {
 		if hasDecls {
 			p.Dedent()
 			p.Newline()
 			p.WriteByte('}')
 		}
+	}
+	if supportsNesting {
+		newline()
+		p.writeRules(r.Rules)
+		end()
 		return
 	}
-	if hasDecls {
-		p.Dedent()
-		p.Newline()
-		p.WriteByte('}')
-	}
-	if len(r.Rules) > 0 {
-		if !p.Minify && n > 0 {
-			p.WriteByte('\n')
+	first := true
+	for _, x := range r.Rules {
+		if !preserve(x) {
+			continue
+		}
+		if !p.Minify || first {
 			p.Newline()
 		}
+		p.writeRule(x)
+		first = false
+	}
+	end()
+	if hasHoisted {
+		newline()
 		saved := p.ctx
 		p.ctx = &styleContext{selectors: r.Selectors, parent: saved}
-		p.writeRules(r.Rules)
+		var hoisted []Rule
+		for _, x := range r.Rules {
+			if !preserve(x) {
+				hoisted = append(hoisted, x)
+			}
+		}
+		p.writeRules(hoisted)
 		p.ctx = saved
 	}
 }
