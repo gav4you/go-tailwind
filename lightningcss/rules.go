@@ -57,14 +57,22 @@ type UnknownAtRule struct {
 	Block   *TokenList
 }
 
+// NestedDeclarationsRule is the invisible rule upstream (rules/nesting.rs)
+// wraps declarations in when they follow a nested rule, or sit directly
+// inside an @media/@supports block nested in a style rule.
+type NestedDeclarationsRule struct {
+	Decls DeclarationBlock
+}
+
 type ignoredRule struct{}
 
-func (*StyleRule) isRule()     {}
-func (*MediaRule) isRule()     {}
-func (*SupportsRule) isRule()  {}
-func (*KeyframesRule) isRule() {}
-func (*UnknownAtRule) isRule() {}
-func (*ignoredRule) isRule()   {}
+func (*StyleRule) isRule()              {}
+func (*MediaRule) isRule()              {}
+func (*SupportsRule) isRule()           {}
+func (*KeyframesRule) isRule()          {}
+func (*UnknownAtRule) isRule()          {}
+func (*NestedDeclarationsRule) isRule() {}
+func (*ignoredRule) isRule()            {}
 
 // Stylesheet is a parsed stylesheet.
 type Stylesheet struct {
@@ -180,10 +188,10 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 	}
 	switch pre.kind {
 	case "media":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseRuleList(p, nested), nil })
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
 		return &MediaRule{Query: pre.media, Rules: rules}, err
 	case "supports":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseRuleList(p, nested), nil })
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
 		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
 	case "keyframes":
 		kfs, err := ParseNestedBlock(p, parseKeyframes)
@@ -191,6 +199,22 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 	}
 	block, err := ParseNestedBlock(p, ParseTokenList)
 	return &UnknownAtRule{Name: name, Prelude: pre.toks, Block: &block}, err
+}
+
+// parseGroupBody is parse_style_block for @media/@supports: inside a style
+// rule declarations are allowed, and those before any nested rule are
+// wrapped in a NestedDeclarationsRule put first.
+func parseGroupBody(p *Parser, nested bool) []Rule {
+	if !nested {
+		return parseRuleList(p, false)
+	}
+	var decls DeclarationBlock
+	var rules []Rule
+	parseStyleBody(p, &decls, &rules)
+	if decls.Len() > 0 {
+		rules = append([]Rule{&NestedDeclarationsRule{Decls: decls}}, rules...)
+	}
+	return rules
 }
 
 // parseRuleList parses the rules inside @media/@supports at top level.
@@ -221,7 +245,21 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 
 func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 	p.SkipWhitespace()
-	sel, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) (SelectorList, error) {
+	// cssparser's parse_qualified_rule: a prelude that looks like a custom
+	// property is the remnant of a bad declaration (nested) or a block.
+	if looksLikeCustomProperty(p) {
+		d := DelimCurlyBracketBlock
+		if nested {
+			d = DelimSemicolon
+		}
+		ParseUntilAfter(p, d, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+		return nil, errInvalidValue
+	}
+	delims := DelimCurlyBracketBlock
+	if nested {
+		delims |= DelimSemicolon
+	}
+	sel, err := ParseUntilBefore(p, delims, func(p *Parser) (SelectorList, error) {
 		return parseSelectorList(p, 0, nested)
 	})
 	tok, err2 := p.Next()
@@ -239,9 +277,27 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 	})
 }
 
-// parseStyleBody is the RuleBodyParser loop of a style rule: declarations
-// and nested rules.
+// looksLikeCustomProperty is cssparser's looks_like_a_custom_property; it
+// leaves the parser where it was.
+func looksLikeCustomProperty(p *Parser) bool {
+	st := p.State()
+	defer p.Reset(st)
+	tok, err := p.Next()
+	if err != nil || tok.Type != TIdent || !strings.HasPrefix(tok.Value, "--") {
+		return false
+	}
+	return p.ExpectColon() == nil
+}
+
+// parseStyleBody is lightningcss's parse_nested with declarations allowed,
+// over cssparser's RuleBodyParser: declarations and nested rules. A
+// declaration after a nested rule goes into a NestedDeclarationsRule. An
+// item that is neither a declaration nor a rule is an error, and upstream
+// then drops every declaration parsed so far into decls.
 func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
+	fail := func() {
+		decls.Normal, decls.Important = nil, nil
+	}
 	for {
 		p.SkipWhitespace()
 		start := p.State()
@@ -253,34 +309,53 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseAtRule(p, tok.Value, true); err == nil && r != nil {
-				*rules = append(*rules, r)
+			if r, err := parseAtRule(p, tok.Value, true); err == nil {
+				if r != nil {
+					*rules = append(*rules, r)
+				}
+			} else {
+				fail()
 			}
 			continue
 		case TIdent:
 			name := tok.Value
-			mark := len(decls.Normal) + len(decls.Important)
+			// The target block: the rule's own declarations until a nested
+			// rule, then the last NestedDeclarationsRule or a new one.
+			target := decls
+			var fresh *NestedDeclarationsRule
+			if len(*rules) > 0 {
+				if nd, ok := (*rules)[len(*rules)-1].(*NestedDeclarationsRule); ok {
+					target = &nd.Decls
+				} else {
+					fresh = &NestedDeclarationsRule{}
+					target = &fresh.Decls
+				}
+			}
 			_, err := ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
 				if err := p.ExpectColon(); err != nil {
 					return struct{}{}, err
 				}
-				return struct{}{}, parseDeclaration(name, p, decls)
+				return struct{}{}, parseDeclaration(name, p, target)
 			})
-			if err != nil {
-				_ = mark
-				p.Reset(start)
-				if r, err := parseQualifiedRule(p, true); err == nil {
-					*rules = append(*rules, r)
-				} else {
-					p.Reset(start)
-					ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+			if err == nil {
+				if fresh != nil {
+					*rules = append(*rules, fresh)
 				}
+				continue
+			}
+			p.Reset(start)
+			if r, err := parseQualifiedRule(p, true); err == nil {
+				*rules = append(*rules, r)
+			} else {
+				fail()
 			}
 			continue
 		}
 		p.Reset(start)
 		if r, err := parseQualifiedRule(p, true); err == nil {
 			*rules = append(*rules, r)
+		} else {
+			fail()
 		}
 	}
 }
@@ -426,6 +501,11 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			if len(r.Rules) == 0 {
 				continue
 			}
+		case *NestedDeclarationsRule:
+			if parentIsUnused {
+				continue
+			}
+			minifyDeclarations(&r.Decls, ctx, contextStyleRule)
 		case *StyleRule:
 			if parentIsUnused || r.minify(ctx) {
 				continue
@@ -686,7 +766,7 @@ func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 
 func (p *Printer) writeRules(rules []Rule) {
 	first := true
-	for _, r := range rules {
+	for i, r := range rules {
 		if _, ok := r.(*ignoredRule); ok {
 			continue
 		}
@@ -699,6 +779,12 @@ func (p *Printer) writeRules(rules []Rule) {
 			p.Newline()
 		}
 		p.writeRule(r)
+		// An invisible nested declarations rule that is not last needs a
+		// semicolon when nesting is printed as is.
+		if _, ok := r.(*NestedDeclarationsRule); ok && p.Minify && i != len(rules)-1 &&
+			!p.Targets.ShouldCompile("Nesting", FeatNesting) {
+			p.WriteByte(';')
+		}
 	}
 }
 
@@ -765,6 +851,22 @@ func (p *Printer) writeRule(r Rule) {
 			p.Newline()
 			p.WriteByte('}')
 		}
+	case *NestedDeclarationsRule:
+		if p.Targets.ShouldCompile("Nesting", FeatNesting) && p.ctx != nil {
+			if r.Decls.Len() > 0 {
+				serializeSelectorList(p, p.ctx.selectors, p.ctx.parent, false)
+				p.Whitespace()
+				p.WriteByte('{')
+				p.Indent()
+				p.Newline()
+				p.writeDeclarations(&r.Decls, false)
+				p.Dedent()
+				p.Newline()
+				p.WriteByte('}')
+			}
+			return
+		}
+		p.writeDeclarations(&r.Decls, false)
 	case *UnknownAtRule:
 		p.WriteByte('@')
 		p.WriteString(r.Name)

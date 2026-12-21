@@ -144,7 +144,10 @@ func parseSelectorList(p *Parser, state uint16, nested bool) (SelectorList, erro
 	for {
 		s, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (Selector, error) {
 			st := state
-			return parseSelector(p, &st, nested)
+			if nested {
+				return parseRelativeSelector(p, &st)
+			}
+			return parseSelector(p, &st, false)
 		})
 		if err != nil {
 			return nil, err
@@ -160,6 +163,56 @@ func parseSelectorList(p *Parser, state uint16, nested bool) (SelectorList, erro
 			}
 		}
 	}
+}
+
+// parseRelativeSelector is parcel_selectors' parse_relative_selector with
+// NestingRequirement::Implicit (a style rule nested in a style rule): a
+// leading combinator is relative to the parent (& > .b), and a selector
+// without & is a descendant of it (& .b), as add_nesting_prefix does.
+func parseRelativeSelector(p *Parser, state *uint16) (Selector, error) {
+	st := p.State()
+	var comb combinator
+	found := false
+	if tok, err := p.Next(); err == nil && tok.Type == TDelim {
+		switch tok.Delim {
+		case '>':
+			comb, found = combChild, true
+		case '+':
+			comb, found = combNextSibling, true
+		case '~':
+			comb, found = combLaterSibling, true
+		}
+	}
+	if !found {
+		p.Reset(st)
+	}
+	sel, err := parseSelector(p, state, true)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		return append(Selector{{kind: cNesting}, {kind: cCombinator, comb: comb}}, sel...), nil
+	}
+	if !selectorHasNesting(sel) {
+		return append(Selector{{kind: cNesting}, {kind: cCombinator, comb: combDescendant}}, sel...), nil
+	}
+	return sel, nil
+}
+
+// selectorHasNesting reports whether & occurs, at top level or in a
+// selector-list argument (parcel's AFTER_NESTING state propagates out).
+func selectorHasNesting(sel Selector) bool {
+	for i := range sel {
+		if sel[i].kind == cNesting {
+			return true
+		}
+		for _, inner := range sel[i].list {
+			if selectorHasNesting(inner) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func parseSelector(p *Parser, state *uint16, nested bool) (Selector, error) {
