@@ -18,8 +18,10 @@ import (
 // strings and an excerpt shaped like templ's generated *_templ.go;
 // reference/make-templ-fixtures.cjs ran Tailwind over them as a PostCSS
 // plugin with content ./**/*.{templ,go} and recorded the files it read, every
-// candidate it looked up (hit and miss) and its CSS. Go must give the same
-// files, the same candidate set and the same CSS byte for byte.
+// candidate it looked up (hit and miss) and its CSS, and ran the Tailwind CLI
+// binary (--no-autoprefixer) on the same content, and npm lightningcss 1.33.0
+// with Turbopack's options on the PostCSS output. Go must give the same
+// files, the same candidate set and all three CSS outputs byte for byte.
 func TestTemplContent(t *testing.T) {
 	const dir = "../testdata/templ"
 	b, err := os.ReadFile(filepath.Join(dir, "expected.json"))
@@ -28,11 +30,20 @@ func TestTemplContent(t *testing.T) {
 	}
 	var want struct {
 		Content, Files, Hit, Miss []string
-		CSS                       string
+		CSS, CLICSS, NextCSS      string `json:"-"`
+	}
+	var raw struct {
+		CSS     string `json:"css"`
+		CLICSS  string `json:"cliCss"`
+		NextCSS string `json:"nextCss"`
 	}
 	if err := json.Unmarshal(b, &want); err != nil {
 		t.Fatal(err)
 	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	want.CSS, want.CLICSS, want.NextCSS = raw.CSS, raw.CLICSS, raw.NextCSS
 
 	cfg, err := tailwind.LoadResolvedConfigFile("../testdata/default-resolved-config.json")
 	if err != nil {
@@ -94,6 +105,39 @@ func TestTemplContent(t *testing.T) {
 	if res.CSS != want.CSS {
 		r := cssdiff.Compare(want.CSS, res.CSS)
 		t.Fatalf("CSS differs from Tailwind's: %s\n%s", r.Summary(), r.Report(10))
+	}
+
+	// The same through the Tailwind CLI binary (--no-autoprefixer).
+	res, err = Build(Options{
+		ConfigPath:     "../testdata/default-resolved-config.json",
+		Content:        want.Content,
+		Dir:            dir,
+		Input:          in,
+		Pipeline:       CLI,
+		NoAutoprefixer: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want.CLICSS == "" || res.CSS != want.CLICSS {
+		r := cssdiff.Compare(want.CLICSS, res.CSS)
+		t.Fatalf("CSS differs from the Tailwind CLI's: %s\n%s", r.Summary(), r.Report(10))
+	}
+
+	// And through the Next pipeline: npm lightningcss 1.33.0 is the oracle.
+	res, err = Build(Options{
+		ConfigPath: "../testdata/default-resolved-config.json",
+		Content:    want.Content,
+		Dir:        dir,
+		Input:      in,
+		Pipeline:   Next,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want.NextCSS == "" || res.CSS != want.NextCSS {
+		r := cssdiff.Compare(want.NextCSS, res.CSS)
+		t.Fatalf("CSS differs from lightningcss's: %s\n%s", r.Summary(), r.Report(10))
 	}
 }
 

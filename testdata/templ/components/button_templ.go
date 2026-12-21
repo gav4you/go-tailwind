@@ -9,6 +9,8 @@ func Dot(color string) templ.Component {
 		var templ_7745c5c3_Var1 = []any{"h-2 w-2 rounded-full", "bg-" + color + "-500"}
 		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var1...)
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString("<span class=\"")
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString("\"></span><div class=\"flex items-center justify-between rounded-lg bg-slate-800/50 p-3\"><p class=\"truncate text-sm/6 text-slate-300\">")
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString("</p><a href=\"/x\" class=\"ml-auto shrink-0 underline-offset-4 hover:underline\">Open</a></div>")
 		return templ_7745c5c3_Err
 	})
 }

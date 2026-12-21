@@ -43,7 +43,10 @@ const (
 	PostCSS Pipeline = "postcss"
 	// Next is PostCSS followed by the lightningcss minify of Next 16's
 	// Turbopack build (targets chrome/edge/firefox 111, safari 16.4): the
-	// CSS a Next production build ships.
+	// CSS a Next production build ships. The Go lightningcss covers what
+	// Tailwind and Postiz's sheet produce (checked byte for byte on those and
+	// on the templ fixtures); CSS outside that can stop with an error or,
+	// for some values, print unminified where upstream would rewrite it.
 	Next Pipeline = "next"
 )
 
