@@ -4,7 +4,7 @@
 
 ## State: **0 differences on all five reference sheets, byte-identical.**
 - **Postiz (the reference):** `-pipeline postcss`, global.scss output through `postcss([tailwindcss])` as Postiz's Next build runs it: 5962 blocks / 615,840 bytes, `testdata/ref/postiz-pipeline.css`.
-- **Shipped CSS (decisions 8, 9a):** the stylesheet the pinned Postiz image ships is now **reproduced byte for byte from the sources** with Node (`reference/make-shipped.cjs`): sass *compressed* -> Tailwind -> lightningcss with Turbopack's exact options. gotw matches the Tailwind step of that chain too (`testdata/ref/postiz-pipeline.min.css`, 0 differences). The lightningcss step in Go is under way (9a).
+- **Shipped CSS (decisions 8, 9a):** the stylesheet the pinned Postiz image ships is now **reproduced byte for byte from the sources** with Node (`reference/make-shipped.cjs`): sass *compressed* -> Tailwind -> lightningcss with Turbopack's exact options. gotw matches the Tailwind step of that chain too (`testdata/ref/postiz-pipeline.min.css`, 0 differences). The lightningcss step in Go is under way (9a): package `lightningcss/` (parser, selectors, media/supports/keyframes, rule minify and merging, printer; typed property values not yet ported). Measured by `go test ./lightningcss -v`: shipped sheet **1126 of 4754 top-level rules differ** (`postiz-pipeline.next.css`: 1190); oracle fixtures: declarations 3369/3610, rules 3782/4928, held-out 14/42. See "lightningcss port" below.
 - **Tailwind CLI, not Postiz:** with autoprefixer (official `@tailwind` sheet 1766 / 121,322; full sheet 5956 / 618,309) and with `-no-autoprefixer` (1763 / 120,117; 5962 / 617,832).
 - `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's) and writes the full sheet in ~2.7 s.
 
@@ -116,3 +116,15 @@ Experiments live in `tools/part2/` (a separate module; the library has no depend
 - *Whole-sheet oracles:* twdiff against the official sheets; 2565 -> 0 for the generator, 37 -> 0 for @apply, 70 -> 0 for autoprefixer.
 - Bugs only the oracles caught: the CLI's bundled postcss-import rewriting `@media a,b` to `a, b`; postcss `Root#normalize` raws on prepend; JS `"str" + Fraction` calling `valueOf`; `\s` inside a JS character class; an at-rule with no params keeping its space before `{`.
 - Recommendation for the next feature or Tailwind version: keep this method and add the goja runner as a differential oracle (random candidate lists through both engines), with no Node at test time.
+
+## lightningcss port (decision 9a)
+Target: lightningcss crate 1.0.0-alpha.72 (= npm lightningcss 1.33.0, git tag v1.33.0), with Turbopack's options (Next 16.4.6 `process.rs`): error recovery, minify, targets chrome/edge/firefox 111 + safari 16.4, include = MediaRangeSyntax | Nesting. The ported files stay MPL-2.0 file by file (header in each; `licenses/`, `CREDITS.md`).
+
+How each reference is made (all from pinned versions; Node only, no Rust):
+- `testdata/ref/shipped/*.css`: the six stylesheets of the pinned Postiz v2.26.4 image, supplied by the PM (decision 8). The main one is `0hyfa9l_9i0cn.css`.
+- `testdata/ref/postiz-pipeline.min.css`: `reference/make-shipped.cjs`: sass 1.97.3 `style: "compressed"` (inferred: it is the only style that gives the shipped bytes) -> postcss 8.5.26 + tailwindcss 3.4.17; feeding it to lightningcss 1.33.0 with the options above reproduces `0hyfa9l_9i0cn.css` byte for byte.
+- `lightningcss/data/{compat,prefixes,properties}.json`: `node reference/export-lightningcss-tables.cjs <clone of lightningcss at v1.33.0>`, a strict line parser of `src/compat.rs`, `src/prefixes.rs` and `src/properties/mod.rs` (it fails on any shape it does not know).
+- `testdata/lightningcss/{decls,rules,heldout}.json` and `testdata/ref/postiz-pipeline.next.css`: `node reference/make-lightningcss-fixtures.cjs` (the oracle: npm lightningcss 1.33.0 with the options above). decls = every distinct declaration of postiz-pipeline.min.css alone in `a{}`; rules = every distinct top-level rule alone; heldout = the 42 Tailwind fixture outputs; next = the expanded-Sass sheet through the same options.
+- `reference/lcss-oracle.cjs`: the same oracle for ad-hoc input.
+
+Tests: `TestOracle` (pass counts per fixture file) and `TestSheets` (top-level rules of the reference missing from the Go output, as multisets) are ratchets: the recorded numbers may only improve. "5187 rules" in decision 9 counts nested rules too; the Go test counts top-level ones (4754).

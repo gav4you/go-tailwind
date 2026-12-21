@@ -113,10 +113,11 @@ func (e *ParseError) Error() string {
 	return e.Msg
 }
 
-func errEOF() error                 { return &ParseError{Kind: ErrEndOfInput} }
-func errUnexpected(t Token) error   { return &ParseError{Kind: ErrUnexpectedToken, Token: t} }
-func errCustom(msg string) error    { return &ParseError{Kind: ErrCustom, Msg: msg} }
-func isEOFErr(err error) bool       { pe, ok := err.(*ParseError); return ok && pe.Kind == ErrEndOfInput }
+func errEOF() error               { return &ParseError{Kind: ErrEndOfInput} }
+func errUnexpected(t Token) error { return &ParseError{Kind: ErrUnexpectedToken, Token: t} }
+func errCustom(msg string) error  { return &ParseError{Kind: ErrCustom, Msg: msg} }
+func isEOFErr(err error) bool     { pe, ok := err.(*ParseError); return ok && pe.Kind == ErrEndOfInput }
+
 var errInvalidValue = errCustom("invalid value")
 
 // ParserState is a saved parser position.
@@ -136,9 +137,9 @@ type Parser struct {
 // NewParser returns a parser over input.
 func NewParser(input string) *Parser { return &Parser{t: &tokenizer{input: input}} }
 
-func (p *Parser) State() ParserState { return ParserState{pos: p.t.pos, atStartOf: p.atStartOf} }
-func (p *Parser) Reset(s ParserState) { p.t.pos = s.pos; p.atStartOf = s.atStartOf }
-func (p *Parser) Position() int       { return p.t.pos }
+func (p *Parser) State() ParserState         { return ParserState{pos: p.t.pos, atStartOf: p.atStartOf} }
+func (p *Parser) Reset(s ParserState)        { p.t.pos = s.pos; p.atStartOf = s.atStartOf }
+func (p *Parser) Position() int              { return p.t.pos }
 func (p *Parser) SliceFrom(start int) string { return p.t.input[start:p.t.pos] }
 func (p *Parser) Slice(a, b int) string      { return p.t.input[a:b] }
 

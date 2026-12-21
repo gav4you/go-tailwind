@@ -86,7 +86,7 @@ type tokenizer struct {
 	looking    bool
 }
 
-func (t *tokenizer) eof() bool            { return t.pos >= len(t.input) }
+func (t *tokenizer) eof() bool             { return t.pos >= len(t.input) }
 func (t *tokenizer) hasAtLeast(n int) bool { return t.pos+n < len(t.input) }
 func (t *tokenizer) byteAt(n int) byte     { return t.input[t.pos+n] }
 func (t *tokenizer) nextByte() (byte, bool) {

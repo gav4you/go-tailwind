@@ -52,7 +52,7 @@ for (const dir of ['apply', 'autoprefixer', 'extractor-e2e']) {
 }
 const out = path.join(td, 'lightningcss');
 fs.mkdirSync(out, { recursive: true });
-const dump = (f, v) => fs.writeFileSync(path.join(out, f), JSON.stringify(v, null, 0).replace(/\],\[/g, '],\n[') + '\n');
+const dump = (f, v) => fs.writeFileSync(path.join(out, f), "[" + v.map((e) => JSON.stringify(e)).join(",\n") + "]\n");
 dump('decls.json', [...decls]);
 dump('rules.json', rules);
 fs.writeFileSync(path.join(out, 'heldout.json'), JSON.stringify(heldout, null, 1) + '\n');

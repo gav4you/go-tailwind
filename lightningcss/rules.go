@@ -1,0 +1,870 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Go port of lightningcss 1.0.0-alpha.72's stylesheet parser (src/parser.rs
+// with cssparser's rules_and_declarations.rs), its rules (src/rules/: mod.rs
+// minify and printing, style.rs, media.rs, supports.rs, keyframes.rs) and
+// media queries (src/media_query.rs), for the rules Tailwind writes.
+
+package lightningcss
+
+import (
+	"strings"
+)
+
+// Rule is a CSS rule.
+type Rule interface{ isRule() }
+
+// StyleRule is a qualified (style) rule.
+type StyleRule struct {
+	Selectors    SelectorList
+	Decls        DeclarationBlock
+	Rules        []Rule
+	VendorPrefix VendorPrefix
+}
+
+// MediaRule is @media.
+type MediaRule struct {
+	Query MediaList
+	Rules []Rule
+}
+
+// SupportsRule is @supports.
+type SupportsRule struct {
+	Condition *SupportsCondition
+	Rules     []Rule
+}
+
+// KeyframesRule is @keyframes.
+type KeyframesRule struct {
+	Name         string
+	NameIsString bool
+	VendorPrefix VendorPrefix
+	Keyframes    []Keyframe
+}
+
+// Keyframe is one keyframe of @keyframes.
+type Keyframe struct {
+	Selectors []float32 // percentages as unit values; from = 0, to = 1
+	Decls     DeclarationBlock
+}
+
+// UnknownAtRule is an at-rule kept as tokens.
+type UnknownAtRule struct {
+	Name    string
+	Prelude TokenList
+	Block   *TokenList
+}
+
+type ignoredRule struct{}
+
+func (*StyleRule) isRule()     {}
+func (*MediaRule) isRule()     {}
+func (*SupportsRule) isRule()  {}
+func (*KeyframesRule) isRule() {}
+func (*UnknownAtRule) isRule() {}
+func (*ignoredRule) isRule()   {}
+
+// Stylesheet is a parsed stylesheet.
+type Stylesheet struct {
+	Rules []Rule
+}
+
+// styleContext is the chain of parent style rules while printing nested rules.
+type styleContext struct {
+	selectors SelectorList
+	parent    *styleContext
+}
+
+// ---- parsing ----
+
+// ParseStylesheet parses css with error recovery (invalid rules and
+// declarations are dropped), as StyleSheet::parse with error_recovery.
+func ParseStylesheet(css string) *Stylesheet {
+	p := NewParser(css)
+	s := &Stylesheet{}
+	first := true
+	for {
+		p.skipCDCAndCDO()
+		start := p.State()
+		b, ok := p.nextByte()
+		if !ok {
+			break
+		}
+		if b == '@' {
+			tok, err := p.NextIncludingWhitespaceAndComments()
+			if err == nil && tok.Type == TAtKeyword {
+				name := tok.Value
+				wasFirst := first
+				first = false
+				if wasFirst && strings.EqualFold(name, "charset") {
+					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+					continue
+				}
+				if r, err := parseAtRule(p, name, false); err == nil && r != nil {
+					s.Rules = append(s.Rules, r)
+				}
+				continue
+			}
+			p.Reset(start)
+		}
+		first = false
+		if r, err := parseQualifiedRule(p, false); err == nil {
+			s.Rules = append(s.Rules, r)
+		}
+	}
+	return s
+}
+
+func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
+	lower := strings.ToLower(name)
+	type prelude struct {
+		kind  string
+		media MediaList
+		cond  *SupportsCondition
+		name  string
+		str   bool
+		vp    VendorPrefix
+		toks  TokenList
+	}
+	pre, err := ParseUntilBefore(p, DelimSemicolon|DelimCurlyBracketBlock, func(p *Parser) (prelude, error) {
+		switch lower {
+		case "media":
+			m, err := parseMediaList(p)
+			return prelude{kind: "media", media: m}, err
+		case "supports":
+			c, err := parseSupportsCondition(p)
+			return prelude{kind: "supports", cond: c}, err
+		case "keyframes", "-webkit-keyframes", "-moz-keyframes", "-o-keyframes", "-ms-keyframes":
+			vp := PrefixNone
+			switch lower {
+			case "-webkit-keyframes":
+				vp = PrefixWebKit
+			case "-moz-keyframes":
+				vp = PrefixMoz
+			case "-o-keyframes":
+				vp = PrefixO
+			case "-ms-keyframes":
+				vp = PrefixMs
+			}
+			tok, err := p.Next()
+			if err != nil {
+				return prelude{}, err
+			}
+			switch tok.Type {
+			case TIdent:
+				switch strings.ToLower(tok.Value) {
+				case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
+					return prelude{}, errInvalidValue
+				}
+				return prelude{kind: "keyframes", name: tok.Value, vp: vp}, nil
+			case TQuotedString:
+				return prelude{kind: "keyframes", name: tok.Value, str: true, vp: vp}, nil
+			}
+			return prelude{}, errUnexpected(tok)
+		}
+		t, err := ParseTokenList(p)
+		return prelude{kind: "unknown", toks: t}, err
+	})
+	if err != nil {
+		ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+		return nil, err
+	}
+	tok, err := p.Next()
+	if err != nil || tok.Type == TSemicolon {
+		if pre.kind == "unknown" {
+			return &UnknownAtRule{Name: name, Prelude: pre.toks}, nil
+		}
+		return nil, errInvalidValue
+	}
+	switch pre.kind {
+	case "media":
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseRuleList(p, nested), nil })
+		return &MediaRule{Query: pre.media, Rules: rules}, err
+	case "supports":
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseRuleList(p, nested), nil })
+		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
+	case "keyframes":
+		kfs, err := ParseNestedBlock(p, parseKeyframes)
+		return &KeyframesRule{Name: pre.name, NameIsString: pre.str, VendorPrefix: pre.vp, Keyframes: kfs}, err
+	}
+	block, err := ParseNestedBlock(p, ParseTokenList)
+	return &UnknownAtRule{Name: name, Prelude: pre.toks, Block: &block}, err
+}
+
+// parseRuleList parses the rules inside @media/@supports at top level.
+func parseRuleList(p *Parser, nested bool) []Rule {
+	var rules []Rule
+	for {
+		p.SkipWhitespace()
+		start := p.State()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err != nil {
+			return rules
+		}
+		switch tok.Type {
+		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
+			continue
+		case TAtKeyword:
+			if r, err := parseAtRule(p, tok.Value, nested); err == nil && r != nil {
+				rules = append(rules, r)
+			}
+			continue
+		}
+		p.Reset(start)
+		if r, err := parseQualifiedRule(p, nested); err == nil {
+			rules = append(rules, r)
+		}
+	}
+}
+
+func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
+	p.SkipWhitespace()
+	sel, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) (SelectorList, error) {
+		return parseSelectorList(p, 0, nested)
+	})
+	tok, err2 := p.Next()
+	if err2 != nil || tok.Type != TCurlyBracketBlock {
+		return nil, errInvalidValue
+	}
+	if err != nil {
+		ParseNestedBlock(p, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+		return nil, err
+	}
+	return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
+		r := &StyleRule{Selectors: sel}
+		parseStyleBody(p, &r.Decls, &r.Rules)
+		return r, nil
+	})
+}
+
+// parseStyleBody is the RuleBodyParser loop of a style rule: declarations
+// and nested rules.
+func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
+	for {
+		p.SkipWhitespace()
+		start := p.State()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err != nil {
+			return
+		}
+		switch tok.Type {
+		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
+			continue
+		case TAtKeyword:
+			if r, err := parseAtRule(p, tok.Value, true); err == nil && r != nil {
+				*rules = append(*rules, r)
+			}
+			continue
+		case TIdent:
+			name := tok.Value
+			mark := len(decls.Normal) + len(decls.Important)
+			_, err := ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
+				if err := p.ExpectColon(); err != nil {
+					return struct{}{}, err
+				}
+				return struct{}{}, parseDeclaration(name, p, decls)
+			})
+			if err != nil {
+				_ = mark
+				p.Reset(start)
+				if r, err := parseQualifiedRule(p, true); err == nil {
+					*rules = append(*rules, r)
+				} else {
+					p.Reset(start)
+					ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+				}
+			}
+			continue
+		}
+		p.Reset(start)
+		if r, err := parseQualifiedRule(p, true); err == nil {
+			*rules = append(*rules, r)
+		}
+	}
+}
+
+func parseKeyframes(p *Parser) ([]Keyframe, error) {
+	var out []Keyframe
+	for {
+		p.SkipWhitespace()
+		start := p.State()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err != nil {
+			return out, nil
+		}
+		switch tok.Type {
+		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
+			continue
+		}
+		p.Reset(start)
+		sels, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) ([]float32, error) {
+			return ParseCommaSeparated(p, func(p *Parser) (float32, error) {
+				tok, err := p.Next()
+				if err != nil {
+					return 0, err
+				}
+				switch {
+				case tok.Type == TPercentage:
+					return tok.Num, nil
+				case tok.Type == TIdent && strings.EqualFold(tok.Value, "from"):
+					return 0, nil
+				case tok.Type == TIdent && strings.EqualFold(tok.Value, "to"):
+					return 1, nil
+				}
+				return 0, errUnexpected(tok)
+			})
+		})
+		t2, err2 := p.Next()
+		if err2 != nil || t2.Type != TCurlyBracketBlock {
+			continue
+		}
+		var d DeclarationBlock
+		ParseNestedBlock(p, func(p *Parser) (struct{}, error) {
+			var dummy []Rule
+			parseDeclarationsOnly(p, &d, &dummy)
+			return struct{}{}, nil
+		})
+		if err == nil {
+			out = append(out, Keyframe{Selectors: sels, Decls: d})
+		}
+	}
+}
+
+// parseDeclarationsOnly parses a declaration list (no nested rules).
+func parseDeclarationsOnly(p *Parser, decls *DeclarationBlock, _ *[]Rule) {
+	for {
+		p.SkipWhitespace()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err != nil {
+			return
+		}
+		switch tok.Type {
+		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
+			continue
+		case TAtKeyword:
+			ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+			continue
+		case TIdent:
+			name := tok.Value
+			ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
+				if err := p.ExpectColon(); err != nil {
+					return struct{}{}, err
+				}
+				return struct{}{}, parseDeclaration(name, p, decls)
+			})
+			continue
+		}
+		ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+	}
+}
+
+// ---- minify ----
+
+type minifyContext struct {
+	targets Targets
+}
+
+// Minify is StyleSheet::minify.
+func (s *Stylesheet) Minify(t Targets) {
+	ctx := &minifyContext{targets: t}
+	s.Rules = minifyRules(s.Rules, ctx, false)
+}
+
+func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
+	var rules []Rule
+	keyframeIdx := map[string]int{}
+	styleIdx := map[string]int{}
+	for _, rule := range in {
+		switch r := rule.(type) {
+		case *KeyframesRule:
+			r.minify(ctx)
+			if i, ok := keyframeIdx[r.key()]; ok {
+				if existing, ok := rules[i].(*KeyframesRule); ok {
+					if existing.VendorPrefix == r.VendorPrefix {
+						rules[i] = r.clone()
+						continue
+					}
+					if keyframesEqual(existing.Keyframes, r.Keyframes) {
+						existing.VendorPrefix |= r.VendorPrefix
+						existing.VendorPrefix = ctx.targets.Prefixes(existing.VendorPrefix, "AtKeyframes")
+						continue
+					}
+				}
+			}
+			r.VendorPrefix = ctx.targets.Prefixes(r.VendorPrefix, "AtKeyframes")
+			keyframeIdx[r.key()] = len(rules)
+			rules = append(rules, r)
+			continue
+		case *MediaRule:
+			if len(rules) > 0 {
+				if last, ok := rules[len(rules)-1].(*MediaRule); ok && mediaListEqual(last.Query, r.Query) {
+					last.Rules = append(last.Rules, r.Rules...)
+					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
+					continue
+				}
+			}
+			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			if len(r.Rules) == 0 || r.Query.neverMatches() {
+				continue
+			}
+		case *SupportsRule:
+			if len(rules) > 0 {
+				if last, ok := rules[len(rules)-1].(*SupportsRule); ok && last.Condition.equal(r.Condition) {
+					last.Rules = append(last.Rules, r.Rules...)
+					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
+					continue
+				}
+			}
+			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			if len(r.Rules) == 0 {
+				continue
+			}
+		case *StyleRule:
+			if parentIsUnused || r.minify(ctx) {
+				continue
+			}
+			var incompatible []Selector
+			if len(r.Selectors) > 1 && ctx.targets.ShouldCompileSelectors() && !selectorsCompatible(r.Selectors, ctx.targets) {
+				allEqualSpec, anyPseudo := true, false
+				spec0 := selectorSpecificity(r.Selectors[0])
+				for _, s := range r.Selectors {
+					if hasPseudoElementFlag(s) {
+						anyPseudo = true
+					}
+					if selectorSpecificity(s) != spec0 {
+						allEqualSpec = false
+					}
+				}
+				if ctx.targets.IsCompatible("IsSelector") && !anyPseudo && allEqualSpec {
+					r.Selectors = SelectorList{{component{kind: cIs, list: r.Selectors}}}
+				} else {
+					var compatible SelectorList
+					for _, s := range r.Selectors {
+						if selectorsCompatible([]Selector{s}, ctx.targets) {
+							compatible = append(compatible, s)
+						} else {
+							incompatible = append(incompatible, s)
+						}
+					}
+					r.Selectors = compatible
+				}
+			}
+			r.updatePrefix(ctx)
+			merged := false
+			if len(rules) > 0 {
+				if last, ok := rules[len(rules)-1].(*StyleRule); ok && mergeStyleRules(r, last, ctx) {
+					for len(rules) >= 2 {
+						l, ok1 := rules[len(rules)-1].(*StyleRule)
+						prev, ok2 := rules[len(rules)-2].(*StyleRule)
+						if ok1 && ok2 && mergeStyleRules(l, prev, ctx) {
+							rules = rules[:len(rules)-1]
+							continue
+						}
+						break
+					}
+					merged = true
+				}
+			}
+			var incompatibleRules []*StyleRule
+			for _, s := range incompatible {
+				c := r.clone()
+				c.Selectors = SelectorList{s}
+				c.updatePrefix(ctx)
+				incompatibleRules = append(incompatibleRules, c)
+			}
+			if !merged && !r.isEmpty() {
+				idx := len(rules)
+				rules = append(rules, r)
+				if len(r.Rules) == 0 {
+					key := r.hashKey()
+					if idx > 0 {
+						if i, ok := styleIdx[key]; ok {
+							delete(styleIdx, key)
+							if other, ok := rules[i].(*StyleRule); ok && r.isDuplicate(other) {
+								rules[i] = &ignoredRule{}
+							}
+						}
+					}
+					styleIdx[key] = idx
+				}
+			}
+			for _, c := range incompatibleRules {
+				if !c.isEmpty() {
+					rules = append(rules, c)
+				}
+			}
+			continue
+		}
+		rules = append(rules, rule)
+	}
+	return rules
+}
+
+func hasPseudoElementFlag(s Selector) bool {
+	for i := range s {
+		if s[i].kind == cPseudoElement {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *StyleRule) clone() *StyleRule {
+	c := *r
+	c.Selectors = SelectorList(cloneList(r.Selectors))
+	c.Decls = DeclarationBlock{Important: append([]Property(nil), r.Decls.Important...), Normal: append([]Property(nil), r.Decls.Normal...)}
+	c.Rules = append([]Rule(nil), r.Rules...)
+	return &c
+}
+
+func (r *StyleRule) isEmpty() bool {
+	return len(r.Selectors) == 0 || (r.Decls.IsEmpty() && len(r.Rules) == 0)
+}
+
+// minify is StyleRule::minify; it reports whether the rule can be removed.
+func (r *StyleRule) minify(ctx *minifyContext) bool {
+	minifyDeclarations(&r.Decls, ctx, contextStyleRule)
+	if len(r.Rules) > 0 {
+		r.Rules = minifyRules(r.Rules, ctx, false)
+	}
+	return false
+}
+
+func (r *StyleRule) updatePrefix(ctx *minifyContext) {
+	r.VendorPrefix = getPrefix(r.Selectors)
+	if r.VendorPrefix.Contains(PrefixNone) && ctx.targets.ShouldCompileSelectors() {
+		r.VendorPrefix = downlevelSelectors(r.Selectors, ctx.targets)
+	}
+}
+
+func (r *StyleRule) hashKey() string {
+	var b strings.Builder
+	b.WriteString(r.Selectors.key())
+	for _, list := range [][]Property{r.Decls.Normal, r.Decls.Important} {
+		for i := range list {
+			b.WriteString(list[i].ID.key())
+			b.WriteByte(1)
+		}
+	}
+	return b.String()
+}
+
+func (id PropertyID) key() string {
+	if id.Info != nil {
+		return id.Info.Name + "/" + id.Prefix.String()
+	}
+	if id.All {
+		return "all"
+	}
+	return "custom:" + id.Name
+}
+
+func (r *StyleRule) isDuplicate(o *StyleRule) bool {
+	if r.Decls.Len() != o.Decls.Len() || !listEqual(r.Selectors, o.Selectors) {
+		return false
+	}
+	a := append(append([]Property(nil), r.Decls.Normal...), r.Decls.Important...)
+	b := append(append([]Property(nil), o.Decls.Normal...), o.Decls.Important...)
+	for i := range a {
+		if !a[i].ID.Equal(b[i].ID) {
+			return false
+		}
+	}
+	return true
+}
+
+func mergeStyleRules(style, last *StyleRule, ctx *minifyContext) bool {
+	if listEqual(style.Selectors, last.Selectors) && selectorsCompatible(style.Selectors, ctx.targets) &&
+		selectorsCompatible(last.Selectors, ctx.targets) && len(style.Rules) == 0 && len(last.Rules) == 0 {
+		last.Decls.Normal = append(last.Decls.Normal, style.Decls.Normal...)
+		last.Decls.Important = append(last.Decls.Important, style.Decls.Important...)
+		style.Decls = DeclarationBlock{}
+		minifyDeclarations(&last.Decls, ctx, contextStyleRule)
+		return true
+	}
+	if declarationBlocksEqual(&style.Decls, &last.Decls) && len(style.Rules) == 0 && len(last.Rules) == 0 {
+		if style.VendorPrefix != 0 && last.VendorPrefix != 0 && isEquivalent(style.Selectors, last.Selectors) {
+			if style.VendorPrefix.Contains(PrefixNone) && ctx.targets.ShouldCompileSelectors() {
+				last.VendorPrefix = style.VendorPrefix
+			} else {
+				last.VendorPrefix |= style.VendorPrefix
+			}
+			return true
+		}
+		if selectorsCompatible(style.Selectors, ctx.targets) && selectorsCompatible(last.Selectors, ctx.targets) {
+			last.Selectors = append(last.Selectors, style.Selectors...)
+			style.Selectors = nil
+			if style.VendorPrefix.Contains(PrefixNone) && ctx.targets.ShouldCompileSelectors() {
+				last.VendorPrefix = style.VendorPrefix
+			} else {
+				last.VendorPrefix |= style.VendorPrefix
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func (k *KeyframesRule) key() string {
+	if k.NameIsString {
+		return "s:" + k.Name
+	}
+	return "i:" + k.Name
+}
+
+func (k *KeyframesRule) clone() *KeyframesRule {
+	c := *k
+	c.Keyframes = append([]Keyframe(nil), k.Keyframes...)
+	return &c
+}
+
+func (k *KeyframesRule) minify(ctx *minifyContext) {
+	for i := range k.Keyframes {
+		minifyDeclarations(&k.Keyframes[i].Decls, ctx, contextKeyframes)
+	}
+}
+
+func keyframesEqual(a, b []Keyframe) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if len(a[i].Selectors) != len(b[i].Selectors) {
+			return false
+		}
+		for j := range a[i].Selectors {
+			if a[i].Selectors[j] != b[i].Selectors[j] {
+				return false
+			}
+		}
+		if !declarationBlocksEqual(&a[i].Decls, &b[i].Decls) {
+			return false
+		}
+	}
+	return true
+}
+
+// declarationBlocksEqual compares two blocks by their printed form, which
+// is equal exactly when the parsed values are (lightningcss compares the
+// values structurally).
+func declarationBlocksEqual(a, b *DeclarationBlock) bool {
+	if len(a.Normal) != len(b.Normal) || len(a.Important) != len(b.Important) {
+		return false
+	}
+	return propertiesKey(a) == propertiesKey(b)
+}
+
+func propertiesKey(d *DeclarationBlock) string {
+	p := &Printer{Minify: true}
+	for _, list := range [][]Property{d.Normal, d.Important} {
+		for i := range list {
+			p.WriteString(list[i].ID.key())
+			p.WriteByte(0)
+			p.writeValueKey(&list[i])
+			p.WriteByte(0)
+		}
+		p.WriteByte(1)
+	}
+	return p.String()
+}
+
+// ---- printing ----
+
+// ToCSS prints the stylesheet.
+func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
+	p := &Printer{Minify: minify, Targets: t}
+	p.writeRules(s.Rules)
+	return p.String()
+}
+
+func (p *Printer) writeRules(rules []Rule) {
+	first := true
+	for _, r := range rules {
+		if _, ok := r.(*ignoredRule); ok {
+			continue
+		}
+		if first {
+			first = false
+		} else {
+			if !p.Minify {
+				p.WriteByte('\n')
+			}
+			p.Newline()
+		}
+		p.writeRule(r)
+	}
+}
+
+func (p *Printer) writeRule(r Rule) {
+	switch r := r.(type) {
+	case *StyleRule:
+		if r.VendorPrefix == 0 {
+			p.writeStyleRuleBase(r)
+			return
+		}
+		first := true
+		r.VendorPrefix.each(func(vp VendorPrefix) {
+			if !first {
+				if !p.Minify {
+					p.WriteByte('\n')
+				}
+				p.Newline()
+			}
+			first = false
+			p.vendorPrefix = vp
+			p.writeStyleRuleBase(r)
+		})
+		p.vendorPrefix = 0
+	case *MediaRule:
+		if p.Minify && r.Query.alwaysMatches() {
+			p.writeRules(r.Rules)
+			return
+		}
+		p.WriteString("@media ")
+		p.writeMediaList(r.Query)
+		p.writeRuleBlock(r.Rules)
+	case *SupportsRule:
+		p.WriteString("@supports ")
+		r.Condition.toCSS(p)
+		p.writeRuleBlock(r.Rules)
+	case *KeyframesRule:
+		first := true
+		for _, vp := range []VendorPrefix{PrefixWebKit, PrefixMoz, PrefixO, PrefixNone} {
+			if !r.VendorPrefix.Contains(vp) {
+				continue
+			}
+			if !first {
+				if !p.Minify {
+					p.WriteByte('\n')
+				}
+				p.Newline()
+			}
+			first = false
+			p.WriteByte('@')
+			p.WriteString(vp.String())
+			p.WriteString("keyframes ")
+			p.writeKeyframesName(r)
+			p.Whitespace()
+			p.WriteByte('{')
+			p.Indent()
+			for i := range r.Keyframes {
+				if i > 0 && !p.Minify {
+					p.WriteByte('\n')
+				}
+				p.Newline()
+				p.writeKeyframe(&r.Keyframes[i])
+			}
+			p.Dedent()
+			p.Newline()
+			p.WriteByte('}')
+		}
+	case *UnknownAtRule:
+		p.WriteByte('@')
+		p.WriteString(r.Name)
+		if len(r.Prelude) > 0 {
+			p.WriteByte(' ')
+			p.WriteTokenList(r.Prelude, false)
+		}
+		if r.Block != nil {
+			p.Whitespace()
+			p.WriteByte('{')
+			p.Indent()
+			p.Newline()
+			p.WriteTokenList(*r.Block, false)
+			p.Dedent()
+			p.Newline()
+			p.WriteByte('}')
+		} else {
+			p.WriteByte(';')
+		}
+	}
+}
+
+func (p *Printer) writeRuleBlock(rules []Rule) {
+	p.Whitespace()
+	p.WriteByte('{')
+	p.Indent()
+	p.Newline()
+	p.writeRules(rules)
+	p.Dedent()
+	p.Newline()
+	p.WriteByte('}')
+}
+
+func (p *Printer) writeStyleRuleBase(r *StyleRule) {
+	compileNesting := p.Targets.ShouldCompile("Nesting", FeatNesting)
+	supportsNesting := len(r.Rules) == 0 || !compileNesting
+	n := r.Decls.Len()
+	hasDecls := supportsNesting || n > 0 || len(r.Rules) == 0
+	if hasDecls {
+		serializeSelectorList(p, r.Selectors, p.ctx, false)
+		p.Whitespace()
+		p.WriteByte('{')
+		p.Indent()
+		if n > 0 {
+			p.Newline()
+		}
+		p.writeDeclarations(&r.Decls, supportsNesting && len(r.Rules) > 0)
+	}
+	if supportsNesting {
+		if !p.Minify && len(r.Rules) > 0 {
+			if n > 0 {
+				p.WriteByte('\n')
+			}
+			p.Newline()
+		}
+		p.writeRules(r.Rules)
+		if hasDecls {
+			p.Dedent()
+			p.Newline()
+			p.WriteByte('}')
+		}
+		return
+	}
+	if hasDecls {
+		p.Dedent()
+		p.Newline()
+		p.WriteByte('}')
+	}
+	if len(r.Rules) > 0 {
+		if !p.Minify && n > 0 {
+			p.WriteByte('\n')
+			p.Newline()
+		}
+		saved := p.ctx
+		p.ctx = &styleContext{selectors: r.Selectors, parent: saved}
+		p.writeRules(r.Rules)
+		p.ctx = saved
+	}
+}
+
+func (p *Printer) writeKeyframesName(r *KeyframesRule) {
+	if r.NameIsString {
+		// KeyframesName::Custom: printed as an identifier when it is one.
+		switch strings.ToLower(r.Name) {
+		case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
+			serializeString(&p.Builder, r.Name)
+			return
+		}
+		p.WriteIdent(r.Name)
+		return
+	}
+	p.WriteIdent(r.Name)
+}
+
+func (p *Printer) writeKeyframe(k *Keyframe) {
+	for i, s := range k.Selectors {
+		if i > 0 {
+			p.Delim(',', false)
+		}
+		switch {
+		case p.Minify && s == 1:
+			p.WriteString("to")
+		default:
+			p.WritePercentage(s)
+		}
+	}
+	p.writeDeclarationBlock(&k.Decls)
+}
