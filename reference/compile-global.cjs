@@ -2,7 +2,8 @@
 // compiled with sass 1.97.3 (style "expanded"; @uppy styles from the
 // lockfile versions in node_modules), then run through the Tailwind 3.4.17
 // CLI with the Postiz config, like generate.cjs. All outputs contain Postiz
-// (AGPL) CSS, so they stay in the ignored out/ directory:
+// (AGPL) CSS, so they stay in the ignored out/ directory (global.css alone is
+// also committed as testdata/ref/global.css, PM decision 7; see THIRD-PARTY.md):
 //   out/global.css               sass output (input to Tailwind and to gotw)
 //   out/global-tw.css            Tailwind CLI, autoprefixer on
 //   out/global-tw-noprefix.css   Tailwind CLI, --no-autoprefixer

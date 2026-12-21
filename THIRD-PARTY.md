@@ -1,0 +1,26 @@
+# Third-party content in this repository
+
+The repository is private. **Check these licences again before it is ever made public** (PM decision 7).
+
+The Go code's own sources and licences are listed in `CREDITS.md` (Tailwind CSS, autoprefixer, postcss and the other MIT projects it ports; caniuse-lite data under CC BY 4.0). This file covers the third-party *content* committed as test data.
+
+## testdata/ref/global.css (499,128 bytes)
+
+Postiz's `apps/frontend/src/app/global.scss` (postiz-app v2.26.4) compiled with sass 1.97.3, `style: "expanded"` (step: `reference/compile-global.cjs`). It is a build input for the @apply/autoprefixer tests, committed under PM decision 7. It is made of:
+
+| Part | Source in Postiz | Licence |
+|---|---|---|
+| Postiz styles (global.scss, colors.scss) | `apps/frontend/src/app/` | AGPL-3.0 (Postiz) |
+| `polonto.css` (~414 KB, the bulk) | `apps/frontend/src/app/polonto.css` | See note below |
+| `@uppy/core` 4.5.3 `dist/style.css` | npm, lockfile version | MIT (Transloadit) |
+| `@uppy/dashboard` 4.4.3 `dist/style.css` | npm, lockfile version | MIT (Transloadit) |
+
+**Note on polonto.css (open question for the PM).** Postiz names this file after Polotno, the editor it uses (`polotno ^3.0.0-beta.25`, whose npm licence field is "SEE LICENSE IN LICENSE.md", a proprietary licence). But the CSS itself contains no Polotno-specific class names: it is Blueprint 5 styles (`bp5-*` classes, `blueprint-icons-16/20` fonts). `@blueprintjs/core` 5.x is **Apache-2.0** (Palantir). So the likely licence is Apache-2.0 for Blueprint, as vendored by Postiz (AGPL-3.0). That is inferred from the content, not stated anywhere in the file, which has no licence header. Confirm before any public release.
+
+## testdata/ref/postiz.css, postiz-noprefix.css; testdata/postiz-resolved-config.json; testdata/candidates-*.txt
+
+Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. No Postiz code is copied.
+
+## Not committed
+
+`reference/out/global-tw.css` and `global-tw-noprefix.css` (the Tailwind CLI's output for global.css) stay in the ignored `reference/out/`. The tests pin them by size and sha256 instead.

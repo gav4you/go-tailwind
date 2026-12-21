@@ -1,6 +1,8 @@
 package tailwind
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"strings"
@@ -61,31 +63,42 @@ func runCLIFixtures(t *testing.T, dir string) {
 	}
 }
 
-// TestPostizGlobalApply builds Postiz's global.scss (compiled by
-// reference/compile-global.cjs; it holds the 35 live @apply rules) with the
-// Postiz candidates and expects the Tailwind CLI's output byte for byte.
-// Skips when the compiled files (ignored, AGPL content) are not present.
+// TestPostizGlobalApply builds Postiz's global.scss as compiled by
+// reference/compile-global.cjs (committed as testdata/ref/global.css, PM
+// decision 7; it holds the 35 live @apply rules) with the Postiz candidates
+// and expects the Tailwind CLI's output byte for byte. The CLI outputs are
+// not committed: when reference/out/ has them they are compared directly,
+// otherwise the output must match their recorded sha256 and size.
 func TestPostizGlobalApply(t *testing.T) {
+	in, err := os.ReadFile("../testdata/ref/global.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cands []string
+	for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
+		cands = append(cands, readLines(t, f)...)
+	}
 	for _, tc := range []struct {
 		ref    string
 		prefix bool
-	}{{"../reference/out/global-tw-noprefix.css", false}, {"../reference/out/global-tw.css", true}} {
-		t.Run(tc.ref[len("../reference/out/"):], func(t *testing.T) {
-			in, err1 := os.ReadFile("../reference/out/global.css")
-			want, err2 := os.ReadFile(tc.ref)
-			if err1 != nil || err2 != nil {
-				t.Skip("run reference/compile-global.cjs first")
-			}
-			var cands []string
-			for _, f := range []string{"../testdata/candidates-hit.txt", "../testdata/candidates-miss.txt"} {
-				cands = append(cands, readLines(t, f)...)
-			}
-			got, err := BuildWith(postizConfig(t), string(in), cands, Options{Autoprefixer: tc.prefix})
+		size   int
+		sha    string
+	}{
+		{"global-tw-noprefix.css", false, 617832, "9d67d7e9001c08b89489600f6d09adf51091b8ca052c8611998680473cf17b9c"},
+		{"global-tw.css", true, 618309, "26b8bd3df2101ae46362d0cc582871f2abc596efae8973a2652319660768f69b"},
+	} {
+		t.Run(tc.ref, func(t *testing.T) {
+			got, err := BuildWith(postizConfig(t), strings.ReplaceAll(string(in), "\r\n", "\n"), cands, Options{Autoprefixer: tc.prefix})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
-				t.Fatalf("global.scss output differs from Tailwind (%d vs %d bytes); see cmd/twdiff", len(got), len(want))
+			if want, err := os.ReadFile("../reference/out/" + tc.ref); err == nil {
+				if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+					t.Fatalf("global.scss output differs from Tailwind (%d vs %d bytes); see cmd/twdiff", len(got), len(want))
+				}
+			}
+			if sum := sha256.Sum256([]byte(got)); len(got) != tc.size || hex.EncodeToString(sum[:]) != tc.sha {
+				t.Fatalf("output (%d bytes, sha256 %x) differs from the recorded Tailwind output (%d bytes, %s)", len(got), sum, tc.size, tc.sha)
 			}
 		})
 	}
