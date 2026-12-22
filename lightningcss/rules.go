@@ -165,6 +165,9 @@ func (*ignoredRule) isRule()            {}
 // Stylesheet is a parsed stylesheet.
 type Stylesheet struct {
 	Rules []Rule
+	// LicenseComments are the /*! ... */ comments before anything else,
+	// without the delimiters.
+	LicenseComments []string
 }
 
 // styleContext is the chain of parent style rules while printing nested rules.
@@ -180,6 +183,16 @@ type styleContext struct {
 func ParseStylesheet(css string) *Stylesheet {
 	p := NewParser(css)
 	s := &Stylesheet{}
+	for {
+		start := p.State()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err == nil && tok.Type == TComment && strings.HasPrefix(tok.Value, "!") {
+			s.LicenseComments = append(s.LicenseComments, tok.Value)
+		} else if err != nil || tok.Type != TWhiteSpace {
+			p.Reset(start)
+			break
+		}
+	}
 	first := true
 	// TopLevelRuleParser's State: @import is valid only before any rule
 	// other than @layer statements (and unknown statements).
@@ -1115,6 +1128,9 @@ func propertiesKey(d *DeclarationBlock) string {
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 	p := &Printer{Minify: minify, Targets: t}
+	for _, c := range s.LicenseComments {
+		p.WriteString("/*" + c + "*/\n")
+	}
 	p.writeRules(s.Rules)
 	return p.String()
 }
