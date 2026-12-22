@@ -431,6 +431,9 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 
 // generateRules generates the rules of the candidates (in the given order).
 func (c *Context) generateRules(candidates []string) {
+	if c.kept != nil {
+		c.kept.ctx = c
+	}
 	for _, cand := range candidates {
 		if c.notClassCache[cand] {
 			continue
@@ -438,7 +441,7 @@ func (c *Context) generateRules(candidates []string) {
 		if _, ok := c.candidateRuleCache[cand]; ok {
 			continue
 		}
-		matches := c.resolveMatches(cand)
+		matches := c.matchesOf(cand)
 		if len(matches) == 0 {
 			c.notClassCache[cand] = true
 			continue

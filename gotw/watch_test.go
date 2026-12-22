@@ -2,9 +2,9 @@ package gotw
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,11 +52,11 @@ func (p *project) options() Options {
 	return Options{ConfigPath: p.path("tailwind.json"), Dir: p.dir, Content: TemplContent, Input: p.path("input.css"), Pipeline: PostCSS}
 }
 
-// watch runs Watch until the test ends and returns its events.
-func (p *project) watch(o Options) <-chan Event {
+// watch runs b.Watch until the test ends and returns its events.
+func (p *project) watch(b *Builder) <-chan Event {
 	ctx, cancel := context.WithCancel(context.Background())
 	events, done := make(chan Event, 100), make(chan error)
-	go func() { done <- Watch(ctx, o, func(e Event) { events <- e }) }()
+	go func() { done <- b.Watch(ctx, func(e Event) { events <- e }) }()
 	p.t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -86,55 +86,238 @@ func quiet(t *testing.T, events <-chan Event) {
 	}
 }
 
-func testConfig(t *testing.T) string {
-	b, err := os.ReadFile("../testdata/default-resolved-config.json")
-	if err != nil {
-		t.Fatal(err)
+// names are the changed files of an event, relative to the project.
+func (p *project) names(e Event) string {
+	var names []string
+	for _, f := range e.Changed {
+		names = append(names, strings.TrimPrefix(f, filepath.ToSlash(p.dir)+"/"))
 	}
-	return string(b)
+	return strings.Join(names, " ")
+}
+
+// check checks an event: the files that changed, an error if one is wanted,
+// and which of the classes p-1 to p-9 the CSS has.
+func (p *project) check(e Event, changed, errText, classes string) {
+	p.t.Helper()
+	var got []string
+	for i := range 9 {
+		if c := fmt.Sprintf("p-%d", i+1); strings.Contains(e.CSS, "."+c+" {") {
+			got = append(got, c)
+		}
+	}
+	if (e.Err != nil) != (errText != "") || e.Err != nil && !strings.Contains(e.Err.Error(), errText) {
+		p.t.Fatalf("err %v, want %q", e.Err, errText)
+	}
+	if p.names(e) != changed {
+		p.t.Fatalf("changed %q, want %q", p.names(e), changed)
+	}
+	if strings.Join(got, " ") != classes {
+		p.t.Fatalf("classes %v, want %q, in\n%s", got, classes, e.CSS)
+	}
 }
 
 func TestWatch(t *testing.T) {
 	p := newProject(t, map[string]string{
 		"input.css": "@tailwind utilities;\n",
 		"a.templ":   `<p class="p-1">`,
+		"empty/x":   "",
 	})
-	events := p.watch(p.options())
-	want := func(changed string, classes ...string) {
+	events := p.watch(NewBuilder(p.options()))
+	want := func(changed, errText, classes string) {
 		t.Helper()
-		e := next(t, events)
-		var names []string
-		for _, f := range e.Changed {
-			names = append(names, strings.TrimPrefix(f, filepath.ToSlash(p.dir)+"/"))
-		}
-		if e.Err != nil || strings.Join(names, " ") != changed {
-			t.Fatalf("changed %v, err %v; want changed %q", e.Changed, e.Err, changed)
-		}
-		var got []string
-		for _, c := range []string{"p-1", "p-2", "p-3", "p-4"} {
-			if strings.Contains(e.CSS, "."+c+" {") {
-				got = append(got, c)
-			}
-		}
-		if !slices.Equal(got, classes) {
-			t.Fatalf("classes %v, want %v in\n%s", got, classes, e.CSS)
-		}
+		p.check(next(t, events), changed, errText, classes)
 	}
-
-	// Without a config the first build fails; writing one recovers.
-	if e := next(t, events); e.Err == nil || e.CSS != "" || e.Changed != nil {
-		t.Fatalf("want an error for the missing config, got %+v", e)
-	}
-	p.write("tailwind.json", testConfig(t))
-	want("a.templ input.css tailwind.json", "p-1")
+	// Without a config the first build fails. Writing one recovers.
+	want("", "tailwind.json", "")
+	p.write("tailwind.json", configJSON(t, nil))
+	want("tailwind.json", "", "p-1")
 
 	p.write("a.templ", `<p class="p-2">`) // the same size
-	want("a.templ", "p-2")
+	want("a.templ", "", "p-2")
 	p.write("new/b.templ", `<p class="p-3">`)
-	want("new/b.templ", "p-2", "p-3")
-	p.write("a.templ", `<p class="p-2">text</p>`)
-	want("a.templ", "p-2", "p-3")
+	want("new/b.templ", "", "p-2 p-3")
+	p.write("empty/c.templ", `<p class="p-4">`)
+	want("empty/c.templ", "", "p-2 p-3 p-4")
+	p.write("a.templ", `<p class="p-2">text</p>`) // no new class
+	want("a.templ", "", "p-2 p-3 p-4")
 	p.remove("new/b.templ")
-	want("new/b.templ", "p-2")
+	want("new/b.templ", "", "p-2 p-4")
+
+	// The last good stylesheet stays while there is an error.
+	p.write("input.css", "@tailwind utilities;\n.x { @apply nope }\n")
+	want("input.css", "nope", "p-2 p-4")
+	p.write("a.templ", `<p class="p-5">`)
+	want("a.templ", "nope", "p-2 p-4")
+	p.write("input.css", "@tailwind utilities;\n")
+	want("input.css", "", "p-4 p-5")
+	p.write("tailwind.json", "{")
+	want("tailwind.json", "JSON", "p-4 p-5")
+	p.write("tailwind.json", configJSON(t, map[string]any{"prefix": "x-"}))
+	want("tailwind.json", "", "")
+	p.write("tailwind.json", configJSON(t, nil))
+	want("tailwind.json", "", "p-4 p-5")
+
+	// A save that changes nothing is no event.
+	p.write("a.templ", `<p class="p-5">`)
 	quiet(t, events)
+}
+
+// TestWatchWaits goes through the looks of Watch one by one, to see what it
+// makes of files that are still being written.
+func TestWatchWaits(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "",
+	})
+	b := NewBuilder(p.options())
+	w := watcher{b: b}
+	look := func() Event {
+		t.Helper()
+		e, report, _ := w.look()
+		if !report {
+			t.Fatal("no event")
+		}
+		return e
+	}
+	none := func(looks int) {
+		t.Helper()
+		for i := range looks {
+			if e, report, _ := w.look(); report {
+				t.Fatalf("event at look %d: changed %q, err %v", i+1, p.names(e), e.Err)
+			}
+		}
+	}
+	p.check(look(), "", "", "p-1")
+	none(3)
+
+	// A file that is emptied, then written in two parts.
+	for _, text := range []string{"", "p-", "p-2 p-3"} {
+		p.write("a.templ", text)
+		none(1)
+	}
+	p.check(look(), "a.templ", "", "p-2 p-3")
+	none(3)
+
+	// A file that is moved out of the way, then replaced.
+	p.write("a.templ.new", "p-4")
+	if err := os.Rename(p.path("a.templ"), p.path("a.templ.old")); err != nil {
+		t.Fatal(err)
+	}
+	none(1)
+	if err := os.Rename(p.path("a.templ.new"), p.path("a.templ")); err != nil {
+		t.Fatal(err)
+	}
+	none(1)
+	p.check(look(), "a.templ", "", "p-4")
+	none(3)
+
+	// A file that cannot be read for a while, and one that stays so.
+	p.remove("input.css")
+	if err := os.Mkdir(p.path("input.css"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	none(maxPauses / 2)
+	p.remove("input.css")
+	p.write("input.css", "@tailwind utilities;\n.x {}\n")
+	none(1)
+	p.check(look(), "input.css", "", "p-4")
+	p.remove("input.css")
+	none(maxPauses)
+	p.check(look(), "input.css", "input.css", "p-4")
+	none(maxPauses + 3)
+	p.write("input.css", "@tailwind utilities;\n")
+	none(1)
+	p.check(look(), "input.css", "", "p-4")
+
+	// A file that never comes to rest.
+	for i := range maxPauses {
+		p.write("a.templ", strings.Repeat(" ", i)+"p-5")
+		none(1)
+	}
+	p.write("a.templ", "p-6")
+	p.check(look(), "a.templ", "", "p-6")
+
+	// A save with the same content, and one that Build sees first.
+	p.write("a.templ", "p-6")
+	none(3)
+	p.write("a.templ", "p-7 p-8")
+	if res, err := b.Build(); err != nil || !strings.Contains(res.CSS, ".p-7") {
+		t.Fatalf("Build missed the save: err %v, CSS\n%s", err, res.CSS)
+	}
+	none(1)
+	p.check(look(), "a.templ", "", "p-7 p-8")
+	none(3)
+}
+
+// TestWatchOptions: a mistake that no edit can put right ends Watch at once.
+func TestWatchOptions(t *testing.T) {
+	p := newProject(t, nil)
+	for want, change := range map[string]func(*Options){
+		"ConfigPath":  func(o *Options) { o.ConfigPath = "" },
+		"no-such-one": func(o *Options) { o.Plugins = []string{"no-such-one"} },
+		"webpack":     func(o *Options) { o.Pipeline = "webpack" },
+	} {
+		o := p.options()
+		change(&o)
+		err := Watch(context.Background(), o, func(e Event) { t.Errorf("%s: got an event", want) })
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err %v, want one about %s", err, want)
+		}
+	}
+}
+
+// TestWatchFolders: a look sees new files in folders near others, also if the
+// folder is new or was empty. Files farther away need a search, which Watch
+// does less often.
+func TestWatchFolders(t *testing.T) {
+	for file, needsSearch := range map[string]bool{
+		"b.templ": false, "views/b.templ": false, "views/sub/b.templ": false, "empty/b.templ": false, "new/sub/b.templ": false,
+		"empty/sub/b.templ": true,
+	} {
+		p := newProject(t, map[string]string{
+			"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "views/a.templ": "p-1", "views/sub/x": "", "empty/sub/x": "",
+		})
+		for _, folder := range []string{"", "views", "views/sub", "empty", "empty/sub"} {
+			if err := os.Chtimes(p.path(folder), time.Time{}, time.Now().Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w := watcher{b: NewBuilder(p.options())}
+		e, _, _ := w.look()
+		p.check(e, "", "", "p-1")
+		p.write(file, "p-2")
+		if needsSearch {
+			if _, _, wait := w.look(); wait == pause {
+				t.Fatalf("saw %s without a search", file)
+			}
+			w.search()
+		}
+		w.look()
+		e, _, _ = w.look()
+		p.check(e, file, "", "p-1 p-2")
+	}
+}
+
+// TestWatchAndBuild: one Builder can serve several Watch calls and Builds at
+// once. Whoever is the first to see a save, every Watch reports it. Run it
+// with -race.
+func TestWatchAndBuild(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1",
+	})
+	b := NewBuilder(p.options())
+	watches := []<-chan Event{p.watch(b), p.watch(b)}
+	for _, events := range watches {
+		p.check(next(t, events), "", "", "p-1")
+	}
+	p.write("a.templ", "p-2")
+	for range 50 {
+		if res, err := b.Build(); err != nil || !strings.Contains(res.CSS, ".p-2 {") {
+			t.Errorf("Build missed the save: err %v, CSS\n%s", err, res.CSS)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	for _, events := range watches {
+		p.check(next(t, events), "a.templ", "", "p-2")
+		quiet(t, events)
+	}
 }

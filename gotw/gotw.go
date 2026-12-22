@@ -146,9 +146,8 @@ func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error
 	return css, nil
 }
 
-// run builds the stylesheet from the loaded config, the input CSS and the
-// candidates.
-func (o Options) run(cfg *tailwind.Config, css string, cands []string) (string, error) {
+// engineOptions are Tailwind's options for the pipeline.
+func (o Options) engineOptions() tailwind.Options {
 	var opts tailwind.Options
 	switch o.Pipeline {
 	case "", CLI:
@@ -156,14 +155,15 @@ func (o Options) run(cfg *tailwind.Config, css string, cands []string) (string, 
 	case PostCSS, Next:
 		opts.PostCSS = true
 	}
-	out, err := tailwind.BuildWith(cfg, css, cands, opts)
-	if err != nil {
-		return "", err
-	}
+	return opts
+}
+
+// finish is what the pipeline does to Tailwind's output.
+func (o Options) finish(css string) string {
 	if o.Pipeline == Next {
-		out = runLightningCSS(out, lightningcss.NextTargets)
+		css = runLightningCSS(css, lightningcss.NextTargets)
 	}
-	return out, nil
+	return css
 }
 
 // Write builds the stylesheet and writes it to path, leaving the file

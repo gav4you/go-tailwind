@@ -2,6 +2,8 @@ package gotw
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"time"
 )
 
@@ -36,6 +38,23 @@ func Watch(ctx context.Context, o Options, fn func(Event)) error {
 	return NewBuilder(o).Watch(ctx, fn)
 }
 
+// Watch looks at the files instead of asking the system for notifications:
+// those need different code on each system, and do not come through
+// everywhere (network drives, containers, WSL).
+const (
+	pace = 100 * time.Millisecond // the time between two looks
+
+	// When something changed, Watch looks again after a short pause, until
+	// nothing moves any more: editors empty a file before they write it, or
+	// put a new one in its place, and tools write many at once.
+	pause     = 25 * time.Millisecond
+	maxPauses = 20
+
+	// While nothing changes, looking at the files takes at most one part in
+	// share of the time, and so does searching everywhere for new ones.
+	share = 50
+)
+
 // Watch is the function Watch on this Builder. Build can be called at the
 // same time, for example to serve the stylesheet: the two share their work,
 // and fn still hears of every change that Build was the first to see.
@@ -43,29 +62,92 @@ func (b *Builder) Watch(ctx context.Context, fn func(Event)) error {
 	if err := b.o.check(); err != nil {
 		return err
 	}
-	first, rev, lastErr := true, 0, ""
+	b.addWatcher(1)
+	defer b.addWatcher(-1)
+	w := watcher{b: b}
 	for ctx.Err() == nil {
-		start := time.Now()
-		b.mu.Lock()
-		b.update()
-		ev := Event{Result: b.res, Err: b.err, Changed: b.changedSince(rev), Took: time.Since(start)}
-		rev = b.rev
-		b.mu.Unlock()
-		errText := ""
-		if ev.Err != nil {
-			errText = ev.Err.Error()
+		w.search()
+		e, report, wait := w.look()
+		if report {
+			fn(e)
 		}
-		if first || len(ev.Changed) > 0 || errText != lastErr {
-			if first {
-				ev.Changed = nil
-			}
-			fn(ev)
-		}
-		first, lastErr = false, errText
 		select {
 		case <-ctx.Done():
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(wait):
 		}
 	}
 	return nil
+}
+
+func (b *Builder) addWatcher(n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.watchers += n
+}
+
+// watcher is one call of Watch.
+type watcher struct {
+	b       *Builder
+	started bool      // the first event was reported
+	next    time.Time // when to search for new files again
+	last    listing
+	pauses  int
+	rev     int    // the update that the last event reported
+	failed  string // and its error
+}
+
+// search searches for new files if it is time to. That can take a while in a
+// large tree, so a Build is not kept waiting meanwhile.
+func (w *watcher) search() {
+	b := w.b
+	b.mu.Lock()
+	cfg := b.cfg
+	b.mu.Unlock()
+	start := time.Now()
+	if cfg == nil || b.o.Candidates != nil || start.Before(w.next) {
+		return
+	}
+	f, _ := search(b.o.Dir, cfg.Content)
+	w.next = start.Add(max(5*pace, share*time.Since(start)))
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cfg == cfg {
+		b.found = f // after an error, look searches again and has the error
+	}
+}
+
+// look looks at the files and builds if any changed. It returns the event, if
+// there is one to report, and how long to wait before the next look.
+func (w *watcher) look() (e Event, report bool, wait time.Duration) {
+	b := w.b
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	l := b.look(false)
+	moved := w.started && !l.equal(w.last)
+	w.last = l
+	if moved && w.pauses < maxPauses {
+		w.pauses++
+		return e, false, pause
+	}
+
+	start := time.Now()
+	w.last = b.update(l)
+	e = Event{Result: b.res, Err: b.err(), Took: time.Since(start)}
+	failed := ""
+	if e.Err != nil {
+		failed = e.Err.Error()
+	}
+	// A file that cannot be read may be locked by the program that saves it.
+	var pathErr *fs.PathError
+	if w.started && failed != w.failed && errors.As(e.Err, &pathErr) && w.pauses < maxPauses {
+		w.pauses++
+		return e, false, pause
+	}
+	w.pauses = 0
+	if w.started {
+		e.Changed = b.changedSince(w.rev)
+	}
+	report = !w.started || len(e.Changed) > 0 || failed != w.failed
+	w.started, w.rev, w.failed = true, b.rev, failed
+	return e, report, max(pace, share*l.took)
 }
