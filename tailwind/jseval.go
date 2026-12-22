@@ -725,6 +725,9 @@ func (m *jsModule) evalAssign(s *jsScope, x *jsread.Assign) any {
 		get = func() any { return m.property(obj, name, t) }
 		switch o := obj.(type) {
 		case *Obj:
+			if name == "__proto__" {
+				m.unsupported(t, "the prototype of an object (__proto__)")
+			}
 			set = func(v any) { o.Set(name, v) }
 		case []any:
 			if i, ok := isArrayIndex(name); ok && i < uint64(len(o)) {

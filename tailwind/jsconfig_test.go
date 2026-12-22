@@ -111,6 +111,8 @@ func TestConfigErrors(t *testing.T) {
 		{"let a; (§{ a } = { a: 1 })", "assigning to several variables at once" + engine},
 		{"module.exports = { §get x() { return 1 } }", "a getter" + engine},
 		{"module.exports = { x: §new Set([1]) }", "new Set()" + engine},
+		{"module.exports = { §'__proto__': { x: 1 } }", "the prototype of an object (__proto__)" + engine},
+		{"const c = {}\nc§.__proto__ = { x: 1 }", "the prototype of an object (__proto__)" + engine},
 		{"module.exports = { x: [1, 2]§.map((x) => x) }", ".map" + engine},
 		{"module.exports = { x: 'a b'§.split(' ') }", ".split" + engine},
 		{"module.exports = { x: (1.5)§.toFixed(0) }", ".toFixed" + engine},

@@ -195,9 +195,53 @@ func (r *jsRun) config(o *Obj) *Obj {
 				}
 			}
 		}
+		if containsItself(v, map[any]bool{identity(o): true}) {
+			if configKeys[k] {
+				fail("config: %s contains itself, which Tailwind can't read either (an object that a file exports by name and also as its default gets a property with that name: itself)", k)
+			}
+			// So does the config itself in `export const config = {...};
+			// export default config`, where nothing reads it.
+			continue
+		}
 		out.Set(k, r.value(v))
 	}
 	return out
+}
+
+// configKeys are the properties of a config that Tailwind reads.
+var configKeys = map[string]bool{
+	"blocklist": true, "content": true, "corePlugins": true, "darkMode": true,
+	"experimental": true, "future": true, "important": true, "mode": true,
+	"plugins": true, "prefix": true, "presets": true, "purge": true,
+	"safelist": true, "separator": true, "theme": true, "variants": true,
+}
+
+// containsItself reports whether v holds one of the objects around it.
+func containsItself(v any, around map[any]bool) bool {
+	key := identity(v)
+	if key == nil {
+		return false
+	}
+	if around[key] {
+		return true
+	}
+	around[key] = true
+	defer delete(around, key)
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			if containsItself(e, around) {
+				return true
+			}
+		}
+	case *Obj:
+		for _, e := range x.All() {
+			if containsItself(e, around) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (r *jsRun) plugin(v any) any {

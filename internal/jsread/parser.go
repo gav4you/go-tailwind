@@ -1056,6 +1056,9 @@ func (p *parser) property(at At) Prop {
 		}
 	case p.eat(":"):
 		prop.Value = p.assignment()
+		if prop.Name == "__proto__" {
+			prop.Value = &Unsupported{at, "the prototype of an object (__proto__)"}
+		}
 	case shorthand && !slices.Contains(reserved, prop.Name):
 		prop.Value = &Ident{at, prop.Name}
 	default:

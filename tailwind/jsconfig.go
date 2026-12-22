@@ -98,6 +98,11 @@ var globEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`
 // ReadConfigFile reads a config file without resolving it: the value for
 // ResolveConfig. readFile is as for LoadConfigFile.
 func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *Obj, err error) {
+	defer func() {
+		if b, ok := err.(*BuildError); ok {
+			err = atFile(name, b)
+		}
+	}()
 	defer catchBuildError(&err)
 	if readFile == nil {
 		readFile = os.ReadFile

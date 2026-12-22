@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gav4you/go-tailwind/internal/cssdiff"
@@ -130,5 +131,71 @@ func TestConfigJSON(t *testing.T) {
 	}
 	if res.CSS != string(want) {
 		t.Errorf("differs from the CSS of the JavaScript config\n%s", cssdiff.Compare(string(want), res.CSS).Report(5))
+	}
+}
+
+// TestConfigRelative builds from another directory with a config whose globs
+// are relative to its own, which has the characters of globs in its name.
+func TestConfigRelative(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "app (new) [1] {a,b}")
+	for name, s := range map[string]string{
+		"tailwind.config.js": `module.exports = { content: { relative: true, files: ['./src/**/*.html', '!./src/old/*'] } }`,
+		"src/index.html":     `<p class="p-1">`,
+		"src/old/index.html": `<p class="p-2">`,
+	} {
+		name = filepath.Join(app, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Build(Options{Dir: root, ConfigPath: filepath.Join(app, "tailwind.config.js"), Pipeline: PostCSS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.CSS, ".p-1 {") || strings.Contains(res.CSS, ".p-2 {") {
+		t.Errorf("want the class of src/index.html alone, got\n%s", res.CSS)
+	}
+}
+
+// TestContentFuncs finds class names with the content.transform and
+// content.extract functions of a config written in Go.
+func TestContentFuncs(t *testing.T) {
+	dir := t.TempDir()
+	for name, s := range map[string]string{
+		"a.md":   "`p-1` p-2",         // extract takes what is in backticks
+		"b.html": "p-3 {{ p-4 }} p-5", // transform removes {{ }}
+		"c.txt":  "p-6",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code := regexp.MustCompile("`([^`]*)`")
+	config := tailwind.NewObj("content", tailwind.NewObj(
+		"files", []any{"./*"},
+		"extract", tailwind.NewObj("md", func(line string) (classes []string) {
+			for _, m := range code.FindAllStringSubmatch(line, -1) {
+				classes = append(classes, m[1])
+			}
+			return classes
+		}),
+		"transform", tailwind.NewObj("html", func(content string) string {
+			return regexp.MustCompile(`{{.*?}}`).ReplaceAllString(content, "")
+		}),
+	))
+	res, err := Build(Options{Dir: dir, Config: config, Pipeline: PostCSS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range regexp.MustCompile(`(?m)^\.(p-\d) \{`).FindAllStringSubmatch(res.CSS, -1) {
+		got = append(got, m[1])
+	}
+	if want := []string{"p-1", "p-3", "p-5", "p-6"}; !slices.Equal(got, want) {
+		t.Errorf("classes %q, want %q", got, want)
 	}
 }
