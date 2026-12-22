@@ -53,11 +53,39 @@ From Go, `gotw.Watch` calls a function after each build:
 
 To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
 
+## In a Node build
+
+A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can get its Tailwind CSS from `gotw` too. A Go back end and a Node front end then share one config and one engine.
+
+`gotw` writes the PostCSS plugin for it, one small file without dependencies. Put it in the front end's folder:
+
+    go install github.com/gav4you/go-tailwind/cmd/gotw@latest
+    gotw -postcss-plugin -o web/gotw.cjs
+
+In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
+
+    module.exports = {
+      plugins: {
+        [process.cwd() + '/gotw.cjs']: {},
+        autoprefixer: {},
+      },
+    }
+
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it.
+
+- **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules/**'`. These paths start in the folder where the Node tool runs. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
+- **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
+- **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go-tailwind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
+- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs@main` and `{ command: ['go', 'tool', 'gotwjs'] }`.
+- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+
+It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
+
 ## Config
 
 The config can be any of these:
 
-- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current directory; `-c` names another one.
+- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current directory; `-c`, or `@config` in the input CSS, names another one.
 - **JSON:** the same keys in `tailwind.config.json`, with plugins by name.
 
       {

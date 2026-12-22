@@ -61,7 +61,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
   - Endless loops are errors here: some circular `@apply`s in Tailwind, and in postcss-import circular `@import`s whose media queries or layers grow each time around.
   - Where the real tools crash, Go gives an error that says what is wrong (a body-less `@layer components;`, `@apply` directly in a layer) or the CSS: a `data:` URL imported twice, a chain of `@apply`s that ends at a class inside an at-rule, a property to prefix in a class that is applied from inside two nested at-rules.
   - An `@apply` error names the line where that `@apply` is written. Tailwind names the outer `@apply` when another one brought it in, and the `@tailwind base` line for one in `@layer base`.
-- **Gaps:** `@config` in the CSS is left in the output. `@import ... supports(...)` prints as postcss-import 15.1.0 prints it, which is not valid CSS. An unknown key in `theme()` is left in the output; Tailwind stops with an error, or drops the rule with a warning when it is in a layer.
+- **Gaps:** `@import ... supports(...)` prints as postcss-import 15.1.0 prints it, which is not valid CSS. An unknown key in `theme()` is left in the output; Tailwind stops with an error, or drops the rule with a warning when it is in a layer.
 
 ## Postiz's pipeline vs the Tailwind CLI (PM decision 1, clarified)
 **Check result: they differ, so there are two references.** Evidence (read from the pinned sources, 2026-12-21):
@@ -312,3 +312,39 @@ Closing the caveat fully would mean porting what is listed above: the colour spa
   From the save to the new stylesheet `gotw -watch` takes 0.1 to 0.2 s with 50 or 300 content files, and 0.2 to 0.5 s with 2,300 files next to 10,000 in `node_modules`. Waiting takes 1 to 2% of one core.
 - **Speed of the extractor.** It was the slowest part of a first build (3.3 s for 300 files of 65 lines, now 0.6 s). `jsregex.go` runs the same expressions about 8 times faster: the steps are linked when the expression is compiled, and before it tries a branch it looks whether the next character fits and whether a character the branch needs (`:`, `[`, a quote) is in the word at all. Checked against Tailwind's extractor on 100,000 lines (60,000 random, 40,000 from this repository and npm packages) with six separators and prefixes, and against Node on 20,000 random expressions: no differences. `reference/dump-extractor.cjs` writes 1,000 of each to `testdata/extractor-random.json` and `testdata/jsregex-random.json` (`node dump-extractor.cjs 20000` for more). This also showed that Tailwind does not escape the separator, so `.` is any character; the port does the same now. A separator that makes an invalid expression, such as `(` or `+`, is still escaped: Tailwind throws there.
 - **Tests:** `TestBuilder` (random sets of candidates) and `TestBuilderEdits` (200 random edits of a project in each pipeline: files added, removed, renamed, emptied, and the input CSS, the config or a file that one of them imports changed, removed or broken) require the bytes, or the error, of a clean build after every step. `TestWatchWaits` goes through half-written, replaced and unreadable files one look at a time, `TestWatchFolders` through new files and folders, and `TestWatch` in `cmd/gotw` runs the command and stops it with a signal. Run `TestBuildersAtOnce` and `TestWatchAndBuild` with `-race`.
+
+## In a Node build
+`gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` in a Node build. The CSS still comes from Go.
+
+**How it works**
+- The plugin starts `gotw -stdio` (`gotw/stdio.go`; from Go, `gotw.Stdio`) once in each Node process and asks it for every stylesheet: one line of JSON with the CSS, the file that it is from and the folder, and one line back. The program ends when Node does, because its input ends then.
+- The pipeline is `postcss`. What runs before and after stays with the other plugins, and an `@import` is left for the bundler without a warning.
+- For each node of the new CSS the answer has the byte in the request where the node begins that it comes from (`Node.SourceOffset`), and the plugin gives it that node's `source` back. Tailwind keeps `source` in the same way. Source maps are made of it, and bundlers need it to find the file of a `url()` that is relative to an imported stylesheet. An error has such a byte too, so a dev server shows the line.
+- What to watch is reported as `tailwindcss` reports it: the config and the files that it imports, and the files and folders of the content (`ContentPaths`). The content is listed again for each stylesheet with a `@tailwind` rule, and only files that changed are read, as under Watch mode. The stylesheets of a config share what its plugins registered (`Builder.Sheet`).
+- `@config` in a stylesheet is read as Tailwind reads it (`AtConfig`), by the command `gotw` as well.
+
+**How to name the plugin.** Tools find a local plugin by different rules. An absolute path as the key, `[process.cwd() + '/gotw.cjs']: {}`, works in all of those below. `'./gotw.cjs'` does not work in postcss-loader and Turbopack, and `require.resolve('./gotw.cjs')` does not in Turbopack. Next.js takes no plugins that are already loaded, so `require('./gotw.cjs')` in a list works only in the others.
+
+**What differs from tailwindcss 3.4.17**
+- A build gives the same CSS as a clean one. Tailwind keeps the classes that are not used any more until the Node process ends.
+- White space, when a plugin before it makes nodes that have none of their own: `@import 'x.css' screen` through postcss-import changes how the generated rules are indented. `\r\n` in the input becomes `\n`.
+- Source maps lead to the same places, but the `;` after the last declaration of a rule has an entry of its own. What Tailwind gives no source, such as the `content` that `before:` adds, points to the start of the file, and so do the declarations `*zoom` and `_top`, written for old browsers.
+- More files are watched: all that the config imports, where Tailwind looks for them with a regular expression.
+- The error for `@apply` in nested CSS has no hint about `tailwindcss/nesting`.
+- The config is always a file. `tailwindcss` can also get an object.
+
+**Checks that stay**
+- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 115 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; the hint above is all that differs. Run it after a change to `postcss.cjs` or to `stdio.go`. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
+
+**Checked once, not kept**
+- Vite 8.4.5, Next.js 16.5.3 with Turbopack and with webpack, webpack 5.114.2 with postcss-loader and css-loader, and postcss-cli 12.0.0, each with a `.templ` file next to the front end: the same CSS files as with `tailwindcss`. In the dev servers an edited `.templ` file is on the page after 0.1 to 0.2 s, and an edited config or a mistake in the CSS arrives as well.
+- The Go tests as Windows programs under Wine. The plugin has not run in Node on Windows.
+- Time, for 1,500 `.tsx` files (18 MB) on 4 shared cores:
+
+  | | gotw | tailwindcss |
+  |---|---|---|
+  | first build | 5.2 s | 9.2 s |
+  | after an edit | 0.07 s | 0.08 s |
+  | nothing changed | 0.06 s | 0.03 s |
+  | 200 small stylesheets with `@apply` | 0.09 s | 0.12 s |

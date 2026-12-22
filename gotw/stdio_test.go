@@ -262,7 +262,7 @@ func TestStdioOptions(t *testing.T) {
 		}
 	}
 	got := startStdio(t, Options{}).ask(req)
-	if got.Error == nil || !strings.Contains(got.Error.Reason, "tailwind.config.js:1:29: ") || !strings.Contains(got.Error.Reason, "`command: 'gotwjs'`") {
+	if got.Error == nil || !strings.Contains(got.Error.Reason, "tailwind.config.js:1:29: ") || !strings.Contains(got.Error.Reason, "The command gotwjs") {
 		t.Errorf("error %+v", got.Error)
 	}
 	if err := Stdio(Options{Plugins: []string{"nope"}}, strings.NewReader(""), io.Discard); err == nil {

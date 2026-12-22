@@ -110,7 +110,7 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 		}
 		var needsEngine *tailwind.UnsupportedError
 		if errors.As(err, &needsEngine) {
-			a.Error.Reason += "\nThe command gotwjs has one, in Go too. Install it and add `command: 'gotwjs'` to the options of the PostCSS plugin: https://github.com/gav4you/go-tailwind#configs-that-run-code"
+			a.Error.Reason += "\nThe command gotwjs has one, in Go too. The option `command` of the PostCSS plugin runs it: https://github.com/gav4you/go-tailwind#in-a-node-build"
 		}
 	}
 	return a
