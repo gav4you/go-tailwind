@@ -147,6 +147,9 @@ var directiveRe = regexp.MustCompile(`^[^\s=>{"'/]+`)
 
 // named reads the values of attributes, fields and variables named for classes.
 func (f *finder) named() {
+	if !strings.Contains(f.src, "lass") && !strings.Contains(f.src, "LASS") {
+		return // most files of a project, without the time the expression takes
+	}
 	for _, m := range nameRe.FindAllStringSubmatchIndex(f.src, -1) {
 		before, op, p := f.src[m[2]:m[3]], f.src[m[4]:m[5]], m[1]
 		if p >= len(f.src) || f.done[p] {
@@ -248,17 +251,21 @@ func (f *finder) script(start, end int, kind Kind) {
 	inner.expression(start, kind, nil)
 }
 
-var callRe = regexp.MustCompile("([A-Za-z_$][\\w$.]*)(\\(|`)")
-
 // calls reads the arguments of class helpers.
 func (f *finder) calls() {
-	for _, m := range callRe.FindAllStringSubmatchIndex(f.src, -1) {
-		name, open := f.src[m[2]:m[3]], m[4]
-		if f.src[open] == '`' {
-			if name == "tw" { // tw`flex gap-2`
-				f.expression(open, Code, nil)
-			}
-		} else if isClassFunc(name) {
+	for open := range len(f.src) {
+		c := f.src[open]
+		if c != '(' && c != '`' {
+			continue
+		}
+		start := open
+		for start > 0 && (isNameByte(f.src[start-1]) || f.src[start-1] == '.') {
+			start--
+		}
+		switch name := f.src[start:open]; {
+		case c == '`' && name == "tw": // tw`flex gap-2`
+			f.expression(open, Code, nil)
+		case c == '(' && isClassFunc(name):
 			f.expression(open+1, Code, []frame{callFrame(name)})
 		}
 	}

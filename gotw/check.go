@@ -136,7 +136,7 @@ func contentFiles(dir string, globs []string) ([]string, error) {
 // isOthers reports whether a folder has other projects' code in it.
 func isOthers(name string) bool { return name == "node_modules" || name == "vendor" }
 
-var generatedRe = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.$`)
+var generatedRe = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.\r?$`)
 
 // skipped reports whether a file is not one that classes are written in. The
 // Go files that templ generates repeat the classes of the .templ files.

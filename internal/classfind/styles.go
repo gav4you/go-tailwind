@@ -186,20 +186,26 @@ func Unescape(class string) string {
 	})
 }
 
-var (
-	selectorRe = regexp.MustCompile(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
-	stringRe   = regexp.MustCompile("\"[^\"\\n]*\"|'[^'\\n]*'|`[^`\\n]*`")
-)
+var selectorRe = regexp.MustCompile(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
 
 // Selected returns the classes that a script, a template or a test looks up:
 // the ones in strings that hold a selector, such as closest(".menu-item").
 func Selected(src string) []string {
 	var out []string
-	for _, s := range stringRe.FindAllString(src, -1) {
+	for i := 0; i < len(src); i++ {
+		if !isQuote(src[i]) {
+			continue
+		}
+		n := strings.IndexByte(src[i+1:], src[i])
+		if n < 0 || strings.Contains(src[i+1:i+1+n], "\n") {
+			continue
+		}
+		s := src[i+1 : i+1+n]
+		i += n + 1
 		if !strings.Contains(s, ".") {
 			continue
 		}
-		for _, m := range selectorRe.FindAllStringSubmatch(s[1:len(s)-1], -1) {
+		for _, m := range selectorRe.FindAllStringSubmatch(s, -1) {
 			out = append(out, strings.Split(m[1][1:], ".")...)
 		}
 	}

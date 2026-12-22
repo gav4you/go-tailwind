@@ -82,7 +82,7 @@ It looks at class attributes, at the arguments of class helpers such as `templ.K
 			"type": "process",
 			"command": "gotw",
 			"args": ["check", "-c", "tailwind.json", "-content", "./**/*.templ,./**/*.go", "-i", "input.css"],
-			"problemMatcher": "$go"
+			"problemMatcher": { "base": "$go", "owner": "gotw", "source": "gotw" }
 		}
 	]
 }
