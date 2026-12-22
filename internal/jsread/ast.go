@@ -103,8 +103,9 @@ type (
 		Op            string
 		Target, Value Node
 	}
-	// Func is a function, a method or an arrow function. Result is set instead
-	// of Body for an arrow function without a block.
+	// Func is a function, a method or an arrow function. Name is what a
+	// function calls itself (methods have none). Result is set instead of Body
+	// for an arrow function without a block.
 	Func struct {
 		At
 		Name   string

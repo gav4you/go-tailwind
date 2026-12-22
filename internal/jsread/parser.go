@@ -65,6 +65,22 @@ func (p *parser) expect(text string) {
 
 func (p *parser) at() At { return At(p.tok.start) }
 
+// closes moves over the bracket that closes open, if it comes next.
+func (p *parser) closes(open token, closer string) bool {
+	if p.tok.kind == tokEOF {
+		p.fail(open.start, `this "`+open.text+`" is not closed`)
+	}
+	return p.eat(closer)
+}
+
+// comma moves over the comma after an item of a list in brackets, which the
+// last one can go without.
+func (p *parser) comma(closer string) {
+	if !p.tok.is(closer) && p.tok.kind != tokEOF {
+		p.expect(",")
+	}
+}
+
 // try runs fn and goes back to where it was when fn finds a syntax error.
 func (p *parser) try(fn func()) (ok bool) {
 	saved := p.lexer
@@ -93,14 +109,23 @@ func (p *parser) skipBalanced() {
 	open := p.tok
 	closer := map[string]string{"(": ")", "[": "]", "{": "}"}
 	want := []string{}
+	operand := false // a "/" after an operand divides
 	for {
 		if p.tok.kind == tokEOF {
 			p.fail(open.start, `this "`+open.text+`" is not closed`)
 		}
 		if p.tok.is("`") {
 			p.template()
+			operand = true
 			continue
 		}
+		if !operand && (p.tok.is("/") || p.tok.is("/=")) {
+			p.readRegexp()
+			operand = true
+			continue
+		}
+		operand = p.tok.kind == tokNumber || p.tok.kind == tokString || p.tok.is(")") || p.tok.is("]") || p.tok.is("}") ||
+			p.tok.kind == tokName && (!slices.Contains(reserved, p.tok.text) || slices.Contains([]string{"false", "null", "super", "this", "true"}, p.tok.text))
 		if p.tok.kind == tokPunct {
 			if c, ok := closer[p.tok.text]; ok {
 				want = append(want, c)
@@ -125,13 +150,10 @@ func (p *parser) semicolon() {
 // ---- statements ----
 
 func (p *parser) block() []Stmt {
-	open := p.tok.start
+	open := p.tok
 	p.expect("{")
 	out := []Stmt{}
-	for !p.eat("}") {
-		if p.tok.kind == tokEOF {
-			p.fail(open, `this "{" is not closed`)
-		}
+	for !p.closes(open, "}") {
 		out = append(out, p.statement()...)
 	}
 	return out
@@ -650,7 +672,9 @@ func (p *parser) propertyName() (string, Node) {
 		p.next()
 		return "", n
 	}
-	p.expect("[")
+	if !p.eat("[") {
+		p.fail(p.tok.start, "expected the name of a property, found "+describe(p.tok))
+	}
 	x := p.assignment()
 	p.expect("]")
 	return "", x
@@ -838,7 +862,7 @@ func (p *parser) postfix(x Node) Node {
 		case p.eat("?."):
 			switch {
 			case p.tok.is("("):
-				x = &Call{at, x, p.arguments(), true}
+				x = &Call{At(x.Offset()), x, p.arguments(), true}
 			case p.eat("["):
 				x = &Member{At: at, X: x, Index: p.expression(), Optional: true}
 				p.expect("]")
@@ -849,7 +873,7 @@ func (p *parser) postfix(x Node) Node {
 			x = &Member{At: at, X: x, Index: p.expression()}
 			p.expect("]")
 		case p.tok.is("("):
-			x = &Call{at, x, p.arguments(), false}
+			x = &Call{At(x.Offset()), x, p.arguments(), false}
 		case p.tok.is("`"):
 			p.template()
 			x = &Unsupported{at, "a tagged template"}
@@ -871,13 +895,12 @@ func (p *parser) postfix(x Node) Node {
 }
 
 func (p *parser) arguments() []Node {
+	open := p.tok
 	p.expect("(")
 	args := []Node{}
-	for !p.eat(")") {
+	for !p.closes(open, ")") {
 		args = append(args, p.element())
-		if !p.tok.is(")") {
-			p.expect(",")
-		}
+		p.comma(")")
 	}
 	return args
 }
@@ -965,17 +988,16 @@ func (p *parser) primary() Node {
 			p.expect(")")
 			return x
 		case "[":
+			open := p.tok
 			p.next()
 			a := &Array{At: at}
-			for !p.eat("]") {
+			for !p.closes(open, "]") {
 				if p.eat(",") {
 					a.Elems = append(a.Elems, nil)
 					continue
 				}
 				a.Elems = append(a.Elems, p.element())
-				if !p.tok.is("]") {
-					p.expect(",")
-				}
+				p.comma("]")
 			}
 			return a
 		case "{":
@@ -995,17 +1017,16 @@ func (p *parser) primary() Node {
 
 func (p *parser) object() Node {
 	o := &Object{At: p.at()}
+	open := p.tok
 	p.expect("{")
-	for !p.eat("}") {
+	for !p.closes(open, "}") {
 		at := p.at()
 		if p.eat("...") {
 			o.Props = append(o.Props, Prop{Spread: true, Value: p.assignment()})
 		} else {
 			o.Props = append(o.Props, p.property(at))
 		}
-		if !p.tok.is("}") {
-			p.expect(",")
-		}
+		p.comma("}")
 	}
 	return o
 }
@@ -1026,7 +1047,7 @@ func (p *parser) property(at At) Prop {
 	prop.Name, prop.Computed = p.propertyName()
 	switch {
 	case p.tok.is("(") || p.tok.is("<"):
-		f := &Func{At: at, Name: prop.Name}
+		f := &Func{At: at}
 		p.signature(f)
 		f.Body = p.block()
 		prop.Value = f
@@ -1087,13 +1108,22 @@ func (p *parser) template() Node {
 // class moves over a class.
 func (p *parser) class() {
 	p.expect("class")
-	for !p.tok.is("{") {
-		if p.tok.kind == tokEOF {
-			p.unexpected()
-		}
+	if p.tok.kind == tokName && !p.tok.is("extends") && !p.tok.is("implements") {
 		p.next()
 	}
-	p.skipBalanced()
+	if p.tok.is("<") {
+		p.skipTypeBrackets()
+	}
+	if p.eat("extends") {
+		p.postfix(p.primary())
+		if p.tok.is("<") {
+			p.skipTypeBrackets()
+		}
+	}
+	if p.eat("implements") {
+		p.skipTypeList()
+	}
+	p.skipBalancedAt("{")
 }
 
 // ---- types ----
@@ -1124,13 +1154,14 @@ func (p *parser) typeDeclaration() bool {
 		p.semicolon()
 	case "interface":
 		p.next()
-		for !p.tok.is("{") {
-			if p.tok.kind == tokEOF {
-				p.unexpected()
-			}
-			p.next()
+		p.name()
+		if p.tok.is("<") {
+			p.skipTypeBrackets()
 		}
-		p.skipBalanced()
+		if p.eat("extends") {
+			p.skipTypeList()
+		}
+		p.skipBalancedAt("{")
 	case "declare":
 		p.next()
 		if p.tok.is("global") || p.tok.is("module") || p.tok.is("namespace") {
@@ -1202,6 +1233,36 @@ func (p *parser) skipType() {
 	}
 }
 
+// functionType reports whether the "(" that comes next starts the parameters
+// of a function type, by TypeScript's rule for it.
+func (p *parser) functionType() bool {
+	saved := p.lexer
+	defer func() { p.lexer = saved }()
+	p.next()
+	switch {
+	case p.tok.is(")") || p.tok.is("..."):
+		return true
+	case p.tok.kind == tokName:
+		p.next()
+	case p.tok.is("{") || p.tok.is("["):
+		p.skipBalanced()
+	default:
+		return false
+	}
+	if p.eat(")") {
+		return p.tok.is("=>")
+	}
+	return p.tok.is(":") || p.tok.is(",") || p.tok.is("?") || p.tok.is("=")
+}
+
+// skipTypeList moves over types with commas between them.
+func (p *parser) skipTypeList() {
+	p.skipType()
+	for p.eat(",") {
+		p.skipType()
+	}
+}
+
 func (p *parser) skipTypeOperand() {
 	switch {
 	case p.tok.kind == tokString || p.tok.kind == tokNumber:
@@ -1211,8 +1272,10 @@ func (p *parser) skipTypeOperand() {
 	case p.tok.is("`"):
 		p.template()
 	case p.tok.is("("): // (type), or (a: type) => type
+		function := p.functionType()
 		p.skipBalanced()
-		if p.eat("=>") {
+		if function {
+			p.expect("=>")
 			p.skipType()
 			return
 		}

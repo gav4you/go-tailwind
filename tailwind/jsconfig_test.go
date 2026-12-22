@@ -1,8 +1,10 @@
 package tailwind
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -57,4 +59,129 @@ func TestConfigFiles(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestConfigValues evaluates expressions, imports and exports as config files
+// write them, and expects Node's values (reference/make-config-fixtures.cjs).
+func TestConfigValues(t *testing.T) {
+	t.Setenv("GO_TAILWIND_TEST", "set")
+	for _, name := range []string{"values", "modules"} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ReadConfigFile("../testdata/config-values/"+name+".ts", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := jsonFile(t, "../testdata/config-values/expected-"+name+".json")
+			for k, v := range want.All() {
+				if g, w := toJSON(t, got.lookup(k)), toJSON(t, v); g != w {
+					t.Errorf("%s\ngot  %s\nwant %s", k, g, w)
+				}
+			}
+			for k, v := range got.All() {
+				if !want.Has(k) && hasJSON(v) {
+					t.Errorf("%s is not in Node's result", k)
+				}
+			}
+		})
+	}
+}
+
+// TestConfigErrors reads files that are wrong, or that need a JavaScript
+// engine. The error starts with the place marked with § in the file.
+func TestConfigErrors(t *testing.T) {
+	const engine = " can't be read without a JavaScript engine"
+	pkg := map[string]string{
+		"/p/node_modules/fancy/package.json": `{"main": "lib/index.js"}`,
+		"/p/node_modules/fancy/lib/index.js": "module.exports = {\n  a: [1].map(x => x),\n}",
+		"/p/broken.js":                       "module.exports = {",
+	}
+	for _, c := range []struct{ src, want string }{
+		// what needs an engine
+		{"§for (const x of []) {}", "a for loop" + engine},
+		{"§for await (const x of /[)]/) y()", "a for loop" + engine},
+		{"§while (true) {}", "a while loop" + engine},
+		{"§do { x() } while (false)", "a do loop" + engine},
+		{"§switch (1) { case 1: break; default: x() }", "a switch statement" + engine},
+		{"§try { require('x') } catch (e) {} finally {}", "a try statement" + engine},
+		{"if (true) { §throw 'x' }", "a throw statement" + engine},
+		{"§class A<T = {}> extends B<{}> implements C { x = /[}\"']/; m() { return `}${1}` } }", "a class" + engine},
+		{"§enum Size { S, M }", "TypeScript's enum" + engine},
+		{"let n = 1; §n++", "the ++ operator" + engine},
+		{"module.exports = { a: §this }", "this" + engine},
+		{"let a; (§{ a } = { a: 1 })", "assigning to several variables at once" + engine},
+		{"module.exports = { §get x() { return 1 } }", "a getter" + engine},
+		{"module.exports = { x: §new Set([1]) }", "new Set()" + engine},
+		{"module.exports = { x: [1, 2]§.map((x) => x) }", ".map" + engine},
+		{"module.exports = { x: 'a b'§.split(' ') }", ".split" + engine},
+		{"module.exports = { x: (1.5)§.toFixed(0) }", ".toFixed" + engine},
+		{"module.exports = { x: Object§.entries({}) }", "Object.entries" + engine},
+		{"module.exports = { x: §Math.max(1, 2) }", "JavaScript's Math" + engine},
+		{"module.exports = { x: process§.platform }", "process.platform" + engine},
+		{"module.exports = { x: Number§.MAX_VALUE }", "Number.MAX_VALUE" + engine},
+		{"module.exports = { x: (() => 1)§.name }", ".name" + engine},
+		{"module.exports = { x: {}§.constructor }", ".constructor" + engine},
+		{"module.exports = { x: 1 §== '1' }", "comparing different kinds of values with ==" + engine},
+		{"module.exports = { x: 5 §| 2 }", "the | operator here" + engine},
+		{"module.exports = { x: §~5 }", "the ~ operator" + engine},
+		{"module.exports = { x: String.raw§`a` }", "a tagged template" + engine},
+		{"module.exports = { x: /a/§.test('a') }", "using a regular expression" + engine},
+		{"module.exports = { x: `${(§() => 1)}` }", "the text of a function" + engine},
+		{"module.exports = { x: §require('fs').readFileSync('x') }", "Node's fs module" + engine},
+		{"module.exports = { x: §require('node:fs/promises') }", "Node's fs/promises module" + engine},
+		{"module.exports = { x: require§.resolve('x') }", "require.resolve" + engine},
+		{"module.exports = { x: §import.meta.url }", "import.meta" + engine},
+		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
+		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
+		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
+		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (.map at /p/node_modules/fancy/lib/index.js:2)` + engine},
+		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},
+		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', '&:b', { before: 'c' })] }", "addVariant with options" + engine},
+		{"module.exports = { plugins: [({ postcss }) => postcss§.rule()] }", "postcss.rule()" + engine},
+
+		// mistakes
+		{"module.exports = { x: §colors.red }", "colors is not defined"},
+		{"const a = { b: 1 }\nmodule.exports = { x: a.c§.d }", `cannot read "d" of a.c (undefined)`},
+		{"const a = null\nmodule.exports = { x: a§['d'] }", `cannot read "d" of a (null)`},
+		{"const a = 1\n§a = 2", "a is a constant"},
+		{"const a = 1\nmodule.exports = { x: §a() }", "a is not a function"},
+		{"module.exports = { x: §require('./missing') }", `cannot find "./missing"`},
+		{"\n§import x from './missing'\nexport default { x }", `cannot find "./missing"`},
+		{"module.exports = { plugins: [§require('daisyui')] }", `cannot find "daisyui": it is not installed, and not one of the plugins that go-tailwind has (`},
+		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ nocompatible: true })] }", "tailwind-scrollbar: the options of this plugin are not supported in Go: nocompatible"},
+		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', ':b')] }", "Your custom variant `a` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."},
+		{"module.exports = { x: §'a }", "this string is not closed"},
+		{"module.exports = { x: §`a${1} }", "this template string is not closed"},
+		{"module.exports = { x: §/a }", "this regular expression is not closed"},
+		{"/* */ §/* ", "this comment is not closed"},
+		{"module.exports = { x: [1, 2 §}", `expected ",", found "}"`},
+		{"module.exports = §{ x: 1", `this "{" is not closed`},
+		{"module.exports = { x: §[1, 2,", `this "[" is not closed`},
+		{"module.exports = require§('x', ", `this "(" is not closed`},
+		{"const f = () => §{ return 1", `this "{" is not closed`},
+		{"const §class = 1", `unexpected "class"`},
+		{"module.exports = { x: 1, §; }", `expected the name of a property, found ";"`},
+		{"module.exports = { x: §010 }", "invalid number 010"},
+		{"module.exports = { x: §10n }", "invalid number 10n"},
+		{"module.exports = { x: '§\\u00' }", "invalid escape"},
+	} {
+		src := strings.Replace(c.src, "§", "", 1)
+		read := func(p string) ([]byte, error) {
+			if s, ok := pkg[p]; ok {
+				return []byte(s), nil
+			}
+			if p == "/p/tailwind.config.ts" {
+				return []byte(src), nil
+			}
+			return nil, os.ErrNotExist
+		}
+		cfg, err := LoadConfigFile("/p/tailwind.config.ts", read)
+		if err == nil {
+			_, err = Build(cfg, "@tailwind utilities;", nil)
+		}
+		before, _, _ := strings.Cut(c.src, "§")
+		want := fmt.Sprintf("/p/tailwind.config.ts:%d:%d: %s", strings.Count(before, "\n")+1, len(before)-strings.LastIndexByte(before, '\n'), c.want)
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s\ngot  %v\nwant %s", c.src, err, want)
+		}
+	}
 }

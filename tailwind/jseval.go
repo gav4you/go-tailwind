@@ -33,6 +33,13 @@ type (
 		name  string
 		call  func(c *jsCall) any
 		props *Obj
+		// partly: JavaScript has more properties than props
+		partly bool
+	}
+	// jsHost is an object of JavaScript or Node of which props is a part.
+	jsHost struct {
+		name  string
+		props *Obj
 	}
 	// jsCall is one call of a jsNative.
 	jsCall struct {
@@ -147,7 +154,7 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		declare(d.Default, func() any { return load().member(m, "default", d) })
 	}
 	if d.Namespace != "" {
-		declare(d.Namespace, func() any { return load().namespace() })
+		declare(d.Namespace, func() any { return load().namespace(m) })
 	}
 	for _, n := range d.Names {
 		declare(n.Local, func() any { return load().member(m, n.Name, d) })
@@ -161,11 +168,6 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 	}
 	switch p.Kind {
 	case jsread.NamePattern:
-		if f, ok := v.(*jsFunc); ok && f.fn.Name == "" && kind != "" {
-			named := *f.fn
-			named.Name = p.Name
-			v = &jsFunc{f.m, &named, f.scope}
-		}
 		if kind == "var" {
 			s = s.fn
 		}
@@ -242,7 +244,12 @@ func (m *jsModule) eval(s *jsScope, n jsread.Node) any {
 	case *jsread.Object:
 		return m.evalObject(s, x)
 	case *jsread.Func:
-		return &jsFunc{m, x, s}
+		f := &jsFunc{m, x, s}
+		if x.Name != "" { // it can call itself
+			f.scope = newScope(s)
+			f.scope.vars[x.Name] = &jsVar{value: f, constant: true}
+		}
+		return f
 	case *jsread.Cond:
 		if truthy(m.eval(s, x.Test)) {
 			return m.eval(s, x.Then)
@@ -442,36 +449,39 @@ func (m *jsModule) themeArgument(v any) any {
 	return nil
 }
 
+// What values have besides their own properties.
 var (
-	objectMethods = []string{"hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf"}
+	objectMethods = []string{"__proto__", "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf"}
 	arrayMethods  = []string{"at", "copyWithin", "entries", "every", "fill", "filter", "find", "findIndex", "findLast", "findLastIndex",
 		"flat", "flatMap", "forEach", "includes", "indexOf", "keys", "lastIndexOf", "map", "pop", "push", "reduce", "reduceRight",
 		"reverse", "shift", "slice", "some", "sort", "splice", "toReversed", "toSorted", "toSpliced", "unshift", "values", "with"}
-	stringMethods = []string{"at", "charAt", "charCodeAt", "codePointAt", "concat", "endsWith", "includes", "indexOf", "lastIndexOf",
-		"localeCompare", "match", "matchAll", "normalize", "padEnd", "padStart", "repeat", "replace", "replaceAll", "search", "slice",
-		"split", "startsWith", "substring", "substr", "toLowerCase", "toUpperCase", "trim", "trimEnd", "trimStart"}
+	stringMethods = []string{"at", "charAt", "charCodeAt", "codePointAt", "concat", "endsWith", "includes", "indexOf", "isWellFormed",
+		"lastIndexOf", "localeCompare", "match", "matchAll", "normalize", "padEnd", "padStart", "repeat", "replace", "replaceAll", "search",
+		"slice", "split", "startsWith", "substr", "substring", "toLocaleLowerCase", "toLocaleUpperCase", "toLowerCase", "toUpperCase",
+		"toWellFormed", "trim", "trimEnd", "trimLeft", "trimRight", "trimStart"}
 	numberMethods   = []string{"toExponential", "toFixed", "toPrecision"}
-	functionMethods = []string{"apply", "bind", "call"}
+	functionMethods = []string{"apply", "arguments", "bind", "call", "caller", "length", "name", "prototype"}
 )
 
 // property reads one property of a value that is not null or undefined.
 func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	var methods []string
-	kind := ""
 	switch x := v.(type) {
 	case *Obj:
 		if e, ok := x.Get(name); ok {
 			return e
 		}
+	case *jsHost:
+		if e, ok := x.props.Get(name); ok {
+			return e
+		}
+		m.unsupported(at, x.name+"."+name)
 	case []any:
 		if name == "length" {
 			return float64(len(x))
 		}
-		if i, ok := isArrayIndex(name); ok {
-			if i < uint64(len(x)) {
-				return x[i]
-			}
-			return nil
+		if i, ok := isArrayIndex(name); ok && i < uint64(len(x)) {
+			return x[i]
 		}
 		switch name {
 		case "join":
@@ -501,7 +511,7 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 				return out
 			}}
 		}
-		methods, kind = arrayMethods, "the array method "
+		methods = arrayMethods
 	case string:
 		units := utf16Encode(x)
 		if name == "length" {
@@ -513,9 +523,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 			}
 			return nil
 		}
-		methods, kind = stringMethods, "the string method "
+		methods = stringMethods
 	case float64:
-		methods, kind = numberMethods, "the number method "
+		methods = numberMethods
 	case *RegExp:
 		switch name {
 		case "source":
@@ -528,19 +538,22 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 		if e, ok := x.props.Get(name); ok {
 			return e
 		}
-		methods, kind = functionMethods, "the function method "
+		if x.partly {
+			m.unsupported(at, x.name+"."+name)
+		}
+		methods = functionMethods
 	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
 		m.unsupported(at, "looking inside a plugin")
 	case bool:
 	default:
 		if isFunction(v) {
-			methods, kind = functionMethods, "the function method "
+			methods = functionMethods
 		}
 	}
 	if containsStr(methods, name) || containsStr(objectMethods, name) {
-		m.unsupported(at, kind+"."+name+"()")
+		m.unsupported(at, "."+name)
 	}
-	return nil
+	return m.run.extras[identity(v)].lookup(name)
 }
 
 func (m *jsModule) evalUnary(s *jsScope, x *jsread.Unary) any {
@@ -807,7 +820,7 @@ func (m *jsModule) str(at jsread.Node, v any) string {
 		m.unsupported(at, "the text of a function")
 	}
 	switch v.(type) {
-	case *PluginDef:
+	case *PluginDef, *jsHost:
 		return "[object Object]"
 	}
 	return jsToString(v)
@@ -874,7 +887,7 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 	case "exports":
 		return m.module.M["exports"], true
 	case "require":
-		return &jsNative{name: "require", call: func(c *jsCall) any {
+		return &jsNative{name: "require", partly: true, call: func(c *jsCall) any {
 			m.unsupported(c.at, "require passed on as a value")
 			return nil
 		}}, true
@@ -883,30 +896,24 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 	case "__dirname":
 		return resolvePath(m.path, ".."), true
 	case "process":
-		return NewObj("env", environment(), "cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
-			wd, err := os.Getwd()
-			if err != nil {
-				m.fail(c.at, "%v", err)
-			}
-			return wd
-		}}), true
+		return m.run.nodeProcess(), true
 	case "console":
 		o := NewObj()
 		for _, k := range []string{"debug", "error", "info", "log", "warn"} {
 			o.Set(k, &jsNative{name: k, call: func(*jsCall) any { return nil }})
 		}
-		return o, true
+		return &jsHost{"console", o}, true
 	case "Object":
 		return objectGlobal, true
 	case "String":
-		return &jsNative{name: "String", call: func(c *jsCall) any {
+		return &jsNative{name: "String", partly: true, call: func(c *jsCall) any {
 			if len(c.args) == 0 {
 				return ""
 			}
 			return m.str(c.at, c.args[0])
 		}}, true
 	case "Number":
-		return &jsNative{name: "Number", call: func(c *jsCall) any {
+		return &jsNative{name: "Number", partly: true, call: func(c *jsCall) any {
 			if len(c.args) == 0 {
 				return 0.0
 			}
@@ -914,11 +921,16 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		}}, true
 	case "parseFloat":
 		return &jsNative{name: "parseFloat", call: func(c *jsCall) any {
-			s := m.str(c.at, c.arg(0))
+			s := jsTrim(m.str(c.at, c.arg(0)))
+			for prefix, sign := range map[string]int{"Infinity": 1, "+Infinity": 1, "-Infinity": -1} {
+				if strings.HasPrefix(s, prefix) {
+					return math.Inf(sign)
+				}
+			}
 			if !jsParseFloatOK(s) {
 				return math.NaN()
 			}
-			return parseFloatJS(strings.TrimSpace(s))
+			return parseFloatJS(s)
 		}}, true
 	case "parseInt":
 		return &jsNative{name: "parseInt", call: func(c *jsCall) any {
@@ -931,35 +943,60 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 			}
 			return float64(n)
 		}}, true
-	case "Array", "Boolean", "Date", "Error", "JSON", "Map", "Math", "Promise", "Proxy", "Reflect", "RegExp", "Set", "Symbol",
-		"arguments", "decodeURIComponent", "encodeURIComponent", "eval", "fetch", "globalThis", "isNaN", "setTimeout", "structuredClone", "Buffer":
+	}
+	if containsStr(jsGlobals, id.Name) {
 		m.unsupported(id, "JavaScript's "+id.Name)
 	}
 	return nil, false
 }
 
+// jsGlobals are the other global names in Node.
+var jsGlobals = strings.Fields(`AbortController AbortSignal AggregateError Array ArrayBuffer Atomics BigInt BigInt64Array
+	BigUint64Array Blob Boolean BroadcastChannel Buffer ByteLengthQueuingStrategy CompressionStream CountQueuingStrategy Crypto
+	CryptoKey CustomEvent DOMException DataView Date DecompressionStream Error EvalError Event EventTarget File
+	FinalizationRegistry Float32Array Float64Array FormData Function Headers Int16Array Int32Array Int8Array Intl Iterator JSON
+	Map Math MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver Promise Proxy
+	RangeError ReadableStream ReferenceError Reflect RegExp Request Response Set SharedArrayBuffer SubtleCrypto Symbol
+	SyntaxError TextDecoder TextEncoder TransformStream TypeError URIError URL URLSearchParams Uint16Array Uint32Array
+	Uint8Array Uint8ClampedArray WeakMap WeakRef WeakSet WebAssembly WebSocket WritableStream arguments atob btoa
+	clearImmediate clearInterval clearTimeout crypto decodeURI decodeURIComponent encodeURI encodeURIComponent escape eval fetch
+	global globalThis isFinite isNaN navigator performance queueMicrotask setImmediate setInterval setTimeout structuredClone
+	unescape`)
+
 // objectGlobal is the part of Object that needs no engine.
 var objectGlobal = &jsNative{
-	name: "Object",
-	call: func(c *jsCall) any { c.m.unsupported(c.at, "Object()"); return nil },
-	props: func() *Obj {
-		o := NewObj("assign", &jsNative{name: "assign", call: func(c *jsCall) any {
-			target, ok := c.arg(0).(*Obj)
-			if !ok {
-				c.m.unsupported(c.at, "this Object.assign()")
-			}
-			for _, src := range c.args[1:] {
-				for _, kv := range forIn(src) {
-					target.Set(kv.k, kv.v)
-				}
-			}
-			return target
-		}})
-		for _, k := range []string{"create", "defineProperty", "entries", "freeze", "fromEntries", "getOwnPropertyNames", "keys", "values"} {
-			o.Set(k, &jsNative{name: k, call: func(c *jsCall) any { c.m.unsupported(c.at, "Object."+k+"()"); return nil }})
+	name:   "Object",
+	partly: true,
+	call:   func(c *jsCall) any { c.m.unsupported(c.at, "Object()"); return nil },
+	props: NewObj("assign", &jsNative{name: "assign", call: func(c *jsCall) any {
+		target, ok := c.arg(0).(*Obj)
+		if !ok {
+			c.m.unsupported(c.at, "this Object.assign()")
 		}
-		return o
-	}(),
+		for _, src := range c.args[1:] {
+			for _, kv := range forIn(src) {
+				target.Set(kv.k, kv.v)
+			}
+		}
+		return target
+	}}),
+}
+
+// nodeProcess is Node's process, with the environment as it is now.
+func (r *jsRun) nodeProcess() *jsHost {
+	if r.process == nil {
+		r.process = &jsHost{"process", NewObj(
+			"env", environment(),
+			"cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
+				wd, err := os.Getwd()
+				if err != nil {
+					c.m.fail(c.at, "%v", err)
+				}
+				return wd
+			}},
+		)}
+	}
+	return r.process
 }
 
 func environment() *Obj {

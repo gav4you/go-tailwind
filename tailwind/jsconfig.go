@@ -173,6 +173,8 @@ type jsRun struct {
 	modules  map[string]*jsModule // by absolute path
 	depth    int                  // of function calls
 	steps    int                  // expressions worked out so far
+	process  *jsHost              // see nodeProcess
+	extras   map[any]*Obj         // see interopDefault
 }
 
 // jsModule is one file.
@@ -262,9 +264,17 @@ func (m *jsModule) exportNames(d *jsread.ExportNames) {
 	}
 	from := m.importModule(d.From, d)
 	for _, n := range d.Names {
-		if n.Name == "*" && n.Local == "*" {
-			for k, v := range from.namespace().All() {
-				if k != "default" && !m.exports.Has(k) {
+		if n.Name == "*" && n.Local != "*" {
+			m.exports.Set(n.Local, from.namespace(m))
+			continue
+		}
+		if n.Name == "*" {
+			all, ok := from.namespace(m).(*Obj)
+			if !ok {
+				m.unsupported(d, "passing on "+d.From)
+			}
+			for k, v := range all.All() {
+				if k != "default" && k != "__esModule" && !m.exports.Has(k) {
 					m.exports.Set(k, v)
 				}
 			}
@@ -280,69 +290,108 @@ func (m *jsModule) value() any {
 	case m.file == nil:
 		return m.json
 	case m.esm:
-		return interopDefault(m.exports)
+		return m.run.interopDefault(m.exports)
 	}
-	return interopDefault(m.module.M["exports"])
+	return m.run.interopDefault(m.module.M["exports"])
 }
 
 // interopDefault is what Tailwind's loader (jiti 1) makes of a module with a
-// default export: that export, to which it adds the other exports.
-func interopDefault(exports any) any {
-	o, ok := exports.(*Obj)
-	if !ok || !o.Has("default") {
+// default export: that export, to which it adds the other exports and, as a
+// property that listing it does not show, "default".
+func (r *jsRun) interopDefault(exports any) any {
+	o, _ := exports.(*Obj)
+	def := o.lookup("default")
+	if isNullish(def) {
 		return exports
 	}
-	def, ok := o.M["default"].(*Obj)
-	for k, v := range o.All() {
-		if ok && k != "default" && k != "__esModule" && v != any(def) {
-			def.Set(k, v)
+	if d, ok := def.(*Obj); ok {
+		for k, v := range o.All() {
+			if k != "default" && !d.Has(k) {
+				d.Set(k, v)
+			}
 		}
 	}
-	return o.M["default"]
+	if key := identity(def); key != nil {
+		if r.extras == nil {
+			r.extras = map[any]*Obj{}
+		}
+		r.extras[key] = o
+	}
+	return def
 }
 
-// jsImported is a module as an import statement sees it.
+// identity is a key for the object, list or function that v is, or nil.
+func identity(v any) any {
+	switch x := v.(type) {
+	case *Obj, *jsFunc:
+		return x
+	case []any:
+		if len(x) > 0 {
+			return &x[0]
+		}
+	}
+	return nil
+}
+
+// jsImported is a module as an import statement sees it. Tailwind's loader
+// turns import statements into require() calls, so what they give is what
+// require() returns, with the properties of a default export as names.
 type jsImported struct {
-	value any  // what require() returns
-	esm   *Obj // export statements' values, for a file that has them
+	value any
+	esm   *Obj // the values of its export statements, for a file that has them
 }
 
-func (i *jsImported) namespace() *Obj {
-	if i.esm != nil {
-		return i.esm
+// namespace is the value of x in `import * as x`.
+func (i *jsImported) namespace(m *jsModule) any {
+	props := m.run.extras[identity(i.value)]
+	switch x := i.value.(type) {
+	case *Obj:
+		if x == i.esm || x.Has("__esModule") {
+			return x
+		}
+		props = x
+	case *jsNative:
+		props = x.props
+	case *jsHost:
+		props = x.props
 	}
 	out := NewObj()
-	if o, ok := i.value.(*Obj); ok {
-		out = o.Clone()
+	for k, v := range props.All() {
+		out.Set(k, v)
 	}
 	out.Set("default", i.value)
+	if h, ok := i.value.(*jsHost); ok {
+		return &jsHost{h.name, out}
+	}
 	return out
 }
 
 // member returns one export; at is where it is imported.
 func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
-	switch {
-	case name == "module.exports":
-		return i.value
-	case i.esm != nil:
-		v, ok := i.esm.Get(name)
-		if !ok {
-			m.fail(at, "the imported file has no export %q", name)
-		}
-		return v
-	case name == "default":
-		if o, ok := i.value.(*Obj); ok && o.Has("__esModule") {
-			return o.M["default"]
-		}
+	if name == "module.exports" {
 		return i.value
 	}
-	return m.property(i.value, name, at)
+	o, isObj := i.value.(*Obj)
+	if name == "default" && !(isObj && (o == i.esm || o.Has("__esModule"))) {
+		return i.value
+	}
+	v := m.property(i.value, name, at)
+	if v == nil && i.esm != nil {
+		ok := false
+		if v, ok = i.esm.Get(name); !ok {
+			m.fail(at, "the imported file has no export %q", name)
+		}
+	}
+	return v
 }
 
 // importModule finds a module by the name in require() or import.
 func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	if v, ok := m.builtin(name); ok {
 		return &jsImported{value: v}
+	}
+	if n, ok := strings.CutPrefix(name, "node:"); ok || containsStr(nodeModules, strings.SplitN(name, "/", 2)[0]) {
+		m.unsupported(at, "Node's "+n+" module")
 	}
 	var file string
 	var src []byte
@@ -514,13 +563,14 @@ func packageExport(e any, sub string) string {
 	if v, ok := o.Get(key); ok {
 		return target(v, "")
 	}
+	found, longest := "", -1
 	for k, v := range o.All() {
 		before, after, ok := strings.Cut(k, "*")
-		if ok && len(key) >= len(k) && strings.HasPrefix(key, before) && strings.HasSuffix(key, after) {
-			return target(v, key[len(before):len(key)-len(after)])
+		if ok && len(before) > longest && len(key) >= len(k) && strings.HasPrefix(key, before) && strings.HasSuffix(key, after) {
+			found, longest = target(v, key[len(before):len(key)-len(after)]), len(before)
 		}
 	}
-	return ""
+	return found
 }
 
 // builtin returns the modules go-tailwind has itself: Tailwind's own, the
@@ -548,8 +598,10 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		}), true
 	case "mini-svg-data-uri":
 		return svgModule, true
-	case "path":
+	case "path", "path/posix":
 		return pathModule, true
+	case "process":
+		return m.run.nodeProcess(), true
 	}
 	if _, ok := namedPlugins[name]; ok {
 		return &jsNamedPlugin{name}, true
@@ -584,7 +636,7 @@ var svgModule = func() *jsNative {
 
 // pathModule is the part of Node's path module that configs use to build
 // content globs.
-var pathModule = func() *Obj {
+var pathModule = func() *jsHost {
 	args := func(c *jsCall) []string {
 		out := make([]string, len(c.args))
 		for i, a := range c.args {
@@ -598,10 +650,12 @@ var pathModule = func() *Obj {
 	}
 	o := NewObj("sep", "/")
 	o.Set("join", &jsNative{name: "join", call: func(c *jsCall) any {
-		if p := path.Join(args(c)...); p != "" {
-			return p
+		a := args(c)
+		p := path.Join(append(a, ".")...)
+		if len(a) > 0 && strings.HasSuffix(a[len(a)-1], "/") && p != "/" {
+			p += "/"
 		}
-		return "."
+		return p
 	}})
 	o.Set("resolve", &jsNative{name: "resolve", call: func(c *jsCall) any {
 		wd, err := os.Getwd()
@@ -623,8 +677,21 @@ var pathModule = func() *Obj {
 		if len(a) != 1 {
 			c.m.fail(c.at, "path.dirname needs one string")
 		}
-		return path.Dir(a[0])
+		p := strings.TrimRight(a[0], "/")
+		if i := strings.LastIndexByte(p, '/'); i > 0 {
+			return p[:i]
+		}
+		if strings.HasPrefix(a[0], "/") {
+			return "/"
+		}
+		return "."
 	}})
-	o.Set("posix", o)
-	return o
+	host := &jsHost{"path", o}
+	o.Set("posix", host)
+	return host
 }()
+
+// nodeModules are the other modules that Node has itself.
+var nodeModules = strings.Fields(`assert async_hooks buffer child_process cluster console constants crypto dgram
+	diagnostics_channel dns domain events fs http http2 https inspector module net os perf_hooks punycode querystring readline
+	repl sea sqlite stream string_decoder sys test timers tls trace_events tty url util v8 vm wasi worker_threads zlib`)

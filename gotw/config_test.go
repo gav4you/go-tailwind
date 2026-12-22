@@ -3,9 +3,12 @@ package gotw
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go-tailwind/tailwind"
 )
 
 // TestConfigFiles builds the projects in testdata/config from their own
@@ -39,5 +42,93 @@ func TestConfigFiles(t *testing.T) {
 				t.Errorf("differs from Tailwind's CSS: %s\n%s", r.Summary(), r.Report(5))
 			}
 		})
+	}
+}
+
+// TestConfigSources gives Build its config in the other ways it takes one.
+func TestConfigSources(t *testing.T) {
+	const js = `module.exports = { content: ['./index.html'], theme: { extend: { spacing: { js: '1px' } } } }`
+	const ts = `export default { content: ['./index.html'], theme: { extend: { spacing: { ts: '2px' } } } }`
+	const html = `<p class="p-js p-ts p-go p-cwd p-1 prose"></p>`
+	const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
+	goConfig := tailwind.NewObj("content", []any{"./index.html"},
+		"theme", tailwind.NewObj("extend", tailwind.NewObj("spacing", tailwind.NewObj("go", "3px"))))
+	for _, c := range []struct {
+		name     string
+		files    map[string]string
+		options  Options
+		want     []string // classes with a rule
+		warnings []string
+	}{
+		{"a file in Dir", map[string]string{"tailwind.config.js": js}, Options{}, []string{"p-1", "p-js"}, nil},
+		{"the first of two files", map[string]string{"tailwind.config.ts": ts, "tailwind.config.js": js}, Options{}, []string{"p-1", "p-js"}, nil},
+		{"TypeScript", map[string]string{"tailwind.config.ts": ts}, Options{}, []string{"p-1", "p-ts"}, nil},
+		{"no file", nil, Options{Content: []string{"*.html"}}, []string{"p-1"}, nil},
+		{"no file and no content", nil, Options{}, nil, []string{noContent}},
+		{"a value", map[string]string{"tailwind.config.js": js}, Options{Config: goConfig}, []string{"p-1", "p-go"}, nil},
+		{"plugins", map[string]string{"tailwind.config.js": js}, Options{Plugins: []string{"@tailwindcss/typography"}}, []string{"p-1", "p-js", "prose"}, nil},
+		{"candidates", nil, Options{Candidates: []string{"p-2", "p-js"}}, []string{"p-2"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, s := range c.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(html), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c.options.Dir = dir
+			c.options.Pipeline = PostCSS
+			res, err := Build(c.options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, m := range regexp.MustCompile(`(?m)^\.([\w-]+) \{`).FindAllStringSubmatch(res.CSS, -1) {
+				if !slices.Contains(got, m[1]) {
+					got = append(got, m[1])
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("classes %q, want %q", got, c.want)
+			}
+			if !slices.Equal(res.Warnings, c.warnings) {
+				t.Errorf("warnings %q, want %q", res.Warnings, c.warnings)
+			}
+		})
+	}
+}
+
+// TestConfigJSON builds a project from the same config as JSON.
+func TestConfigJSON(t *testing.T) {
+	const config = `{
+		"content": ["./index.html"],
+		"theme": {
+			"typography": {
+				"DEFAULT": { "css": { "color": "red", "a": { "color": "blue", "&:hover": { "color": "green" } }, "ul > li::marker": { "color": "red" } } },
+				"wide": { "css": { "maxWidth": "90ch" } }
+			}
+		},
+		"corePlugins": { "preflight": false },
+		"plugins": [["@tailwindcss/typography", { "className": "wysiwyg", "target": "legacy" }], ["@tailwindcss/forms", { "strategy": "base" }]]
+	}`
+	dir := "../testdata/config/typography-legacy"
+	want, err := os.ReadFile(dir + "/expected.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "tailwind.json")
+	if err := os.WriteFile(file, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Build(Options{ConfigPath: file, Dir: dir, Input: dir + "/input.css"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.CSS != string(want) {
+		t.Errorf("differs from the CSS of the JavaScript config\n%s", cssdiff.Compare(string(want), res.CSS).Report(5))
 	}
 }

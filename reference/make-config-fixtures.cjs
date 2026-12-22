@@ -7,6 +7,9 @@
 //                  functions: the names of its sections in order, and the
 //                  sections that differ from the default theme
 //   expected.css   the Tailwind CLI's output, run in the directory
+// It also writes expected-values.json and expected-modules.json in
+// testdata/config-values: the value of each property that values.ts and
+// modules.ts there export.
 // Run: cd reference && node make-config-fixtures.cjs [name ...]
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
@@ -36,4 +39,12 @@ for (const name of fs.readdirSync(root).sort()) {
   if (r.status !== 0) throw new Error(name + ': the Tailwind CLI failed\n' + r.stderr)
   const notes = r.stderr.split('\n').filter((l) => l && !/^(Rebuilding|Done in)/.test(l))
   console.log(name, 'theme', differs.length, 'css', fs.statSync('expected.css').size, notes.length ? '\n  ' + notes.join('\n  ') : '')
+}
+process.env.GO_TAILWIND_TEST = 'set'
+process.chdir(path.join(root, '..', 'config-values'))
+for (const name of ['values', 'modules']) {
+  if (only.length && !only.includes(name)) continue
+  const values = Object.entries(loadConfig(path.resolve(name + '.ts'))).filter(([, v]) => typeof v !== 'function')
+  fs.writeFileSync(`expected-${name}.json`, '{\n' + values.map(([k, v]) => ` ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n')
+  console.log(name, values.length)
 }
