@@ -334,7 +334,7 @@ Closing the caveat fully would mean porting what is listed above: the colour spa
 - The config is always a file. `tailwindcss` can also get an object.
 
 **Checks that stay**
-- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 115 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; the hint above is all that differs. Run it after a change to `postcss.cjs` or to `stdio.go`. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 116 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; the hint above is all that differs. Run it after a change to `postcss.cjs` or to `stdio.go`. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
 - `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
 
 **Checked once, not kept**
