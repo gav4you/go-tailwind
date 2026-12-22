@@ -52,6 +52,7 @@ func (e *UnsupportedError) Error() string {
 //	  "plugins": ["@tailwindcss/forms", ["@tailwindcss/typography", { "className": "wysiwyg" }]]
 //	}
 //
+// A safelist pattern is text there: { "pattern": "bg-red-\\d+", "flags": "i" }.
 // A JSON export of a resolved config (reference/export-config.cjs) is read
 // too. plugins are enabled besides the config's own, and are given like those.
 //
