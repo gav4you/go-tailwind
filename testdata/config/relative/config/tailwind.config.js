@@ -1,3 +1,3 @@
 module.exports = {
-  content: { relative: true, files: ['../views/**/*.html', '!../views/no.html'] },
+  content: { relative: true, files: ['../views/**/*.html', '!../views/n*.html'] },
 }

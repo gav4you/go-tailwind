@@ -44,6 +44,16 @@ type Config struct {
 	resolved *Obj // the resolved config as an object, for config() in plugins
 }
 
+// ContentFiles lists the files that the content globs match, with absolute
+// paths. The globs are relative to dir, or to the config file when it sets
+// content.relative.
+func (c *Config) ContentFiles(dir string) ([]string, error) {
+	if c.ContentRelative && c.Dir != "" {
+		dir = c.Dir
+	}
+	return GlobFiles(dir, c.Content)
+}
+
 // Plugin is a Tailwind plugin written in Go.
 type Plugin func(api *PluginAPI)
 

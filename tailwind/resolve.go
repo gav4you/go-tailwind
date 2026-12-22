@@ -71,7 +71,7 @@ var loadDefaults = sync.OnceValue(func() *defaultData {
 })
 
 // decodeThemeExpr turns the {"$theme": ...}, {"$breakpoints": ...} and
-// {"$merge": ...} expressions of a JSON config into functions, at any depth.
+// {"$merge": ...} expressions of default_config.json into functions.
 func decodeThemeExpr(v any) any {
 	switch x := v.(type) {
 	case []any:
@@ -455,11 +455,19 @@ func (r *configResolver) warn(format string, a ...any) {
 // configs, theme functions and defaults. Values are the ones Obj documents,
 // plus ConfigFunc and ColorFunc for functions, *RegExp in the safelist, and
 // for plugins Plugin, *PluginDef, the name of a Go plugin (PluginNames) or
-// ["name", options].
-func ResolveConfig(user *Obj) (cfg *Config, err error) {
+// ["name", options]. plugins are enabled besides the config's own.
+func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 	defer catchBuildError(&err)
 	if user == nil {
 		user = NewObj()
+	}
+	if len(plugins) > 0 {
+		list, ok := user.M["plugins"].([]any)
+		if !ok && user.M["plugins"] != nil {
+			fail("config: plugins is not a list")
+		}
+		user = user.Clone()
+		user.Set("plugins", append(list[:len(list):len(list)], plugins...))
 	}
 	r := &configResolver{plugins: map[*Obj][]*PluginDef{}}
 	configs := getAllConfigs(user, 0)

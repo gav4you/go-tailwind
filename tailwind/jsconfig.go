@@ -22,24 +22,12 @@ import (
 	"github.com/gav4you/go-tailwind/internal/jsread"
 )
 
-// ConfigFiles are the names a config file can have, in the order
-// FindConfigFile looks for them (Tailwind's order, then JSON).
+// ConfigFiles are the names a project's config file can have, in the order in
+// which they are looked for: Tailwind's order, then JSON.
 var ConfigFiles = []string{
 	"tailwind.config.js", "tailwind.config.cjs", "tailwind.config.mjs",
 	"tailwind.config.ts", "tailwind.config.cts", "tailwind.config.mts",
 	"tailwind.config.json",
-}
-
-// FindConfigFile returns the config file of the project in dir, "" when it
-// has none.
-func FindConfigFile(dir string) string {
-	for _, name := range ConfigFiles {
-		p := filepath.Join(dir, name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
-	}
-	return ""
 }
 
 // UnsupportedError is the error for a config file that needs a JavaScript
@@ -64,15 +52,18 @@ func (e *UnsupportedError) Error() string {
 //	  "plugins": ["@tailwindcss/forms", ["@tailwindcss/typography", { "className": "wysiwyg" }]]
 //	}
 //
+// A JSON export of a resolved config (reference/export-config.cjs) is read
+// too. plugins are enabled besides the config's own, and are given like those.
+//
 // Every file is read with readFile, by absolute path: the config, what it
 // imports, and names tried for an import without an extension, which may not
 // exist. nil means os.ReadFile.
-func LoadConfigFile(name string, readFile func(string) ([]byte, error)) (*Config, error) {
+func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins ...any) (*Config, error) {
 	user, err := ReadConfigFile(name, readFile)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := ResolveConfig(user)
+	cfg, err := ResolveConfig(user, plugins...)
 	if err != nil {
 		return nil, atFile(name, err)
 	}
@@ -103,9 +94,15 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		if err != nil {
 			return nil, err
 		}
-		o, ok := decodeThemeExpr(v).(*Obj)
+		o, ok := v.(*Obj)
 		if !ok {
 			return nil, fmt.Errorf("%s: the config is not an object", name)
+		}
+		if _, ok := o.M["plugins"].(float64); ok {
+			// An export of a resolved config has the number of plugins, and
+			// a theme that needs no defaults.
+			o.Set("plugins", []any{})
+			o.Set("presets", []any{})
 		}
 		return o, nil
 	}

@@ -1,39 +1,9 @@
 {
- "sections": [
-  "colors",
-  "spacing",
-  "padding",
-  "margin"
- ],
+ "sections": ["colors","spacing","padding","margin"],
  "theme": {
-  "colors": {
-   "ink": "#111"
-  },
-  "spacing": {
-   "1": "4px"
-  },
-  "padding": {
-   "1": "4px"
-  },
-  "margin": {
-   "1": "5px"
-  }
- },
- "config": {
-  "corePlugins": [
-   "padding",
-   "margin",
-   "textColor",
-   "textOpacity",
-   "display"
-  ],
-  "content": {
-   "relative": false,
-   "files": [
-    "./index.html"
-   ],
-   "extract": {},
-   "transform": {}
-  }
+  "colors": {"ink":"#111"},
+  "spacing": {"1":"4px"},
+  "padding": {"1":"4px"},
+  "margin": {"1":"5px"}
  }
 }

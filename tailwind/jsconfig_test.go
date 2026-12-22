@@ -15,15 +15,16 @@ func configFixtures(t *testing.T, f func(t *testing.T, dir, file string)) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
 		dir := filepath.Join("../testdata/config", e.Name())
-		file := FindConfigFile(dir)
-		if file == "" {
-			file = FindConfigFile(filepath.Join(dir, "config"))
+		files, _ := filepath.Glob(dir + "/tailwind.config.*")
+		more, _ := filepath.Glob(dir + "/config/tailwind.config.*")
+		if files = append(files, more...); len(files) != 1 {
+			t.Fatalf("%s has %d config files", dir, len(files))
 		}
-		if file == "" {
-			t.Fatalf("%s has no config file", dir)
-		}
-		t.Run(e.Name(), func(t *testing.T) { f(t, dir, file) })
+		t.Run(e.Name(), func(t *testing.T) { f(t, dir, files[0]) })
 	}
 }
 

@@ -6,6 +6,7 @@ package tailwind
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -90,6 +91,7 @@ func reEscapeIfSpecial(s string) string {
 
 // Extractor finds class candidates in content, like Tailwind's default extractor.
 type Extractor struct {
+	cfg      *Config
 	patterns []*jsRegex
 	seen     map[string]bool
 	cache    map[string][]string
@@ -101,7 +103,7 @@ func NewExtractor(cfg *Config) *Extractor {
 	if sep == "" {
 		sep = ":"
 	}
-	return &Extractor{patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
+	return &Extractor{cfg: cfg, patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
 }
 
 // ExtractLine returns the candidates of one (already trimmed) line, in the
@@ -135,13 +137,40 @@ func (e *Extractor) ExtractLine(line string) []string {
 // AddContent extracts candidates from file content into set
 // (getClassCandidates: per line, trimmed, each distinct line once).
 func (e *Extractor) AddContent(content string, set map[string]bool) {
+	e.addContent(content, e.ExtractLine, set)
+}
+
+// AddFile is AddContent for a file with the given extension ("html"), with
+// the config's Transform and Extract functions for it. Without them svelte's
+// `class:` directive is all that is changed.
+func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
+	if f := byExtension(e.cfg.Transform, ext); f != nil {
+		content = f(content)
+	} else if ext == "svelte" {
+		content = svelteClassRe.ReplaceAllString(content, " ")
+	}
+	extract := byExtension(e.cfg.Extract, ext)
+	if extract == nil {
+		extract = e.ExtractLine
+	}
+	e.addContent(content, extract, set)
+}
+
+func byExtension[F any](funcs map[string]F, ext string) F {
+	if f, ok := funcs[ext]; ok {
+		return f
+	}
+	return funcs["DEFAULT"]
+}
+
+func (e *Extractor) addContent(content string, extract func(string) []string, set map[string]bool) {
 	for _, line := range strings.Split(content, "\n") {
 		line = jsTrim(line)
 		if e.seen[line] {
 			continue
 		}
 		e.seen[line] = true
-		for _, m := range e.ExtractLine(line) {
+		for _, m := range extract(line) {
 			if m != "!*" {
 				set[m] = true
 			}
@@ -231,7 +260,7 @@ func allowedClassChar(ch string) bool {
 var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
-// collect from them (built-in transformers: svelte's `class:` directive).
+// collect from them.
 func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
 	e := NewExtractor(cfg)
 	set := map[string]bool{}
@@ -240,11 +269,7 @@ func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		content := string(b)
-		if strings.HasSuffix(f, ".svelte") {
-			content = svelteClassRe.ReplaceAllStringFunc(content, func(string) string { return " " })
-		}
-		e.AddContent(content, set)
+		e.AddFile(strings.TrimPrefix(filepath.Ext(f), "."), string(b), set)
 	}
 	return set, nil
 }

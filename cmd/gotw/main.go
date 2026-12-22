@@ -1,11 +1,12 @@
 // Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
 //
-//	gotw -c resolved-config.json [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next]
+//	gotw [-c config] [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next]
 //
-// The config is a JSON export of the resolved Tailwind config
-// (reference/export-config.cjs). Without -candidates, the content globs (the
-// config's, or -content) are scanned relative to -cwd with the Go port of
-// Tailwind's default extractor. The library form is package gotw.
+// The config is a tailwind.config.js or .ts file, or JSON with the same keys;
+// it is read in Go, without Node. Without -c it is the one in -cwd. Without
+// -candidates, the content globs (the config's, or -content) are scanned
+// relative to -cwd with the Go port of Tailwind's default extractor. The
+// library form is package gotw.
 package main
 
 import (
@@ -20,20 +21,16 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("c", "", "resolved config JSON")
+	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd)")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
 	output := flag.String("o", "", "output file (default stdout)")
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
-	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
+	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
 	flag.Parse()
-	if *cfgPath == "" {
-		fmt.Fprintln(os.Stderr, "gotw: -c is required")
-		os.Exit(2)
-	}
 	o := gotw.Options{
 		ConfigPath:     *cfgPath,
 		Dir:            *cwd,
@@ -62,6 +59,9 @@ func main() {
 	}
 	res, err := gotw.Build(o)
 	check(err)
+	for _, w := range res.Warnings {
+		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
+	}
 	if o.Candidates == nil {
 		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(res.Files), res.Candidates)
 	}
