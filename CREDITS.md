@@ -1,6 +1,6 @@
 # Credits
 
-go-tailwind is a Go port. The code in `tailwind/` translates the following JavaScript projects (MIT unless noted). Their licence texts are in `licenses/`.
+go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
@@ -21,6 +21,7 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
 | [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
+| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
 
 ## lightningcss/ (MPL-2.0)
 
