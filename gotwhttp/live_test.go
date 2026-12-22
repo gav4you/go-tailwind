@@ -70,8 +70,14 @@ func follow(t *testing.T, url string) <-chan state {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := res.Header.Get("Content-Type"); got != "text/event-stream" {
-		t.Errorf("Content-Type = %q", got)
+	for name, want := range map[string]string{
+		"Content-Type":      "text/event-stream",
+		"Cache-Control":     "no-cache, no-transform",
+		"X-Accel-Buffering": "no",
+	} {
+		if got := res.Header.Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
 	}
 	states := make(chan state)
 	go func() {

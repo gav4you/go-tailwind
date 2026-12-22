@@ -38,7 +38,7 @@
   // it shows in this page instead. Until then the page keeps its stylesheet:
   // the new one may lack what the page still uses.
   async function reload(state) {
-    const res = await fetch(location.href, { redirect: 'manual' });
+    const res = await fetch(location.href, { headers: { Accept: 'text/html' }, redirect: 'manual' });
     const text = await res.text();
     if (res.type !== 'opaqueredirect' && !/live\.js"? data-page=/.test(text)) {
       failure = 'This page did not load again, because the app now answers:\n\n' + text.slice(0, 5000);
