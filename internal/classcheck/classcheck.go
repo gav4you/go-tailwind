@@ -35,7 +35,6 @@ type Checker struct {
 	letters  []uint64           // letterSet of each
 	roots    map[string]*root
 	variants []string // the variants that need no value in brackets
-	probe    string   // a class that exists, to try variants on
 }
 
 // root is the part of a class before its value: p in p-4, bg-red in
@@ -55,9 +54,6 @@ func New(e Engine, prefix, separator string, known func(string) bool) *Checker {
 	c := &Checker{engine: e, prefix: prefix, separator: separator, known: known, made: map[string]bool{}, judged: map[string]Finding{}, classes: e.ClassList(), roots: map[string]*root{}}
 	for _, class := range c.classes {
 		c.letters = append(c.letters, letterSet(class))
-		if c.probe == "" && c.Has(class) {
-			c.probe = class
-		}
 		for i := 1; i < len(class); i++ {
 			if class[i] == '-' {
 				c.addValue(class[:i], class[i+1:])
@@ -131,9 +127,10 @@ func (c *Checker) Exists(class string) bool {
 	return len(variants) > 0 && c.known(strings.TrimPrefix(name, "!")) && !slices.ContainsFunc(variants, func(v string) bool { return !c.hasVariant(v) })
 }
 
-// hasVariant reports whether v can be put in front of a class.
+// hasVariant reports whether v can be put in front of a class. It tries v on
+// one that every config has.
 func (c *Checker) hasVariant(v string) bool {
-	return v != "" && c.Has(v+c.separator+c.probe)
+	return v != "" && c.Has(v+c.separator+"[color:red]")
 }
 
 // Finding is what is wrong with a class.

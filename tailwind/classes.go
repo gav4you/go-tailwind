@@ -4,7 +4,11 @@ package tailwind
 // ClassList and Variants follow getClassList and getVariants of tailwindcss
 // src/lib/setupContextUtils.js (v3.4.17, MIT).
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 // HasClass reports whether class, with its variants, generates CSS.
 func (c *Context) HasClass(class string) bool {
@@ -22,13 +26,11 @@ func (c *Context) ClassList() []string {
 			out = append(out, class)
 		}
 	}
-	done := map[string]bool{}
-	for _, id := range c.classList {
-		if id == notOnDemand || done[id] {
-			continue
-		}
-		done[id] = true
+	for _, id := range slices.Sorted(maps.Keys(c.candidateRuleMap)) {
 		for _, e := range c.candidateRuleMap[id] {
+			if id == notOnDemand || e.layer != "utilities" && e.layer != "components" {
+				continue
+			}
 			if e.fn == nil {
 				add(id)
 				continue
