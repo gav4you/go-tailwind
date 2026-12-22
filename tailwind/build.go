@@ -48,13 +48,12 @@ type Options struct {
 
 // BuildWith is Build with CLI options.
 func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (out string, err error) {
-	defer catchBuildError(&err)
-	ctx := NewContext(cfg)
-	ctx.opts = opts
+	ctx := &Context{cfg: cfg, opts: opts}
 	return ctx.Build(inputCSS, candidates)
 }
 
 // Build runs the pipeline on this context (processTailwindFeatures order).
+// Up to withPlugins only the config and the options are used of it.
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
 	defer catchBuildError(&err)
 	from := c.opts.From
@@ -76,12 +75,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		// nodes without their own, which are those postcss-import made.
 		Format(root)
 	}
-	if layers := collectLayerPlugins(root); len(layers) > 0 {
-		// The layers belong to this sheet, not to the next Build.
-		opts := c.opts
-		c = newContext(c.cfg, layers)
-		c.opts = opts
-	}
+	c = c.withPlugins(collectLayerPlugins(root))
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
 	c.expandApply(root)
@@ -97,7 +91,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		if c.opts.PostCSS {
 			fail("go-tailwind: autoprefixer is only supported in the CLI pipeline")
 		}
-		Autoprefix(root)
+		c.autoprefix(root)
 	}
 	return Format(root), nil
 }

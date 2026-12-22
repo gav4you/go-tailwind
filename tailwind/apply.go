@@ -218,7 +218,7 @@ func (c *Context) applyCacheFor(cand string) ([]applyEntry, bool) {
 	if m, ok := c.classMatches[cand]; ok {
 		matches = m
 	} else {
-		matches = c.resolveMatches(cand)
+		matches = c.matchesOf(cand)
 		if len(matches) == 0 {
 			c.notClassCache[cand] = true
 			return nil, false

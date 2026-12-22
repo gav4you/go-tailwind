@@ -31,6 +31,28 @@ The input CSS can hold your own styles in `@layer base`, `@layer components` and
 
 It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the Tailwind CLI does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
 
+## Watch mode
+
+Add `-watch` (or `-w`) and `gotw` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
+
+    gotw -i input.css -o static/app.css -watch
+
+- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
+- The file is written only when the CSS changed. Stop with Ctrl-C.
+
+From Go, `gotw.Watch` calls a function after each build:
+
+    err := gotw.Watch(ctx, options, func(e gotw.Event) {
+        if e.Err != nil {
+            log.Print(e.Err)
+            return
+        }
+        // e.CSS is the stylesheet, e.Changed lists the files that were saved
+    })
+
+To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
+
 ## Config
 
 The config can be any of these:

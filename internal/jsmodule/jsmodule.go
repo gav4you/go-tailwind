@@ -62,7 +62,7 @@ func RealPath(p string) string {
 // RelPath shortens a path for messages when it is below the working directory.
 func RelPath(p string) string {
 	wd, err := os.Getwd()
-	if err != nil {
+	if err != nil || !filepath.IsAbs(p) {
 		return p
 	}
 	for _, dir := range []string{wd, RealPath(wd)} {
