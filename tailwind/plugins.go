@@ -1,6 +1,8 @@
 package tailwind
 
-// Go ports of third-party Tailwind plugins used by the first target config.
+// Go ports of Tailwind plugins: @tailwindcss/forms (forms.go),
+// @tailwindcss/typography (typography.go), and here those of the first target
+// config.
 //
 //   - tailwind-scrollbar 3.1.0 (MIT, Graham Still): default options
 //     (preferredStrategy "standard", nocompatible false).
@@ -16,10 +18,12 @@ import (
 // namedPlugins makes each Go plugin from the options of its JavaScript
 // original.
 var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
-	"tailwind-scrollbar": handlerOnly(ScrollbarPlugin),
-	"tailwindcss-rtl":    handlerOnly(RTLPlugin),
-	"postiz-child":       handlerOnly(ChildVariantsPlugin),
-	lineClampPlugin:      handlerOnly(nil),
+	"@tailwindcss/forms":      formsPlugin,
+	"@tailwindcss/typography": typographyPlugin,
+	"tailwind-scrollbar":      handlerOnly(ScrollbarPlugin),
+	"tailwindcss-rtl":         handlerOnly(RTLPlugin),
+	"postiz-child":            handlerOnly(ChildVariantsPlugin),
+	lineClampPlugin:           handlerOnly(nil),
 }
 
 // lineClampPlugin is part of Tailwind since 3.3, which drops it from the

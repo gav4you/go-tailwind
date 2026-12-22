@@ -124,7 +124,7 @@ func Build(o Options) (res Result, err error) {
 		if len(cfg.Content) == 0 && len(cfg.RawContent) == 0 {
 			res.Warnings = append(res.Warnings, "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles.")
 		}
-		files, err := cfg.ContentFiles(o.Dir)
+		files, err := tailwind.GlobFiles(o.Dir, cfg.Content)
 		if err != nil {
 			return res, err
 		}

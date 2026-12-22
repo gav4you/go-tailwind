@@ -30,10 +30,6 @@ type Config struct {
 	SafelistPatterns []SafelistPattern
 	Blocklist        []string
 
-	// Dir is the directory of the config file, "" when there is none. With
-	// ContentRelative set, the globs in Content are relative to it.
-	Dir             string
-	ContentRelative bool
 	// Extract and Transform replace how class names are found in content, and
 	// change content before that, by file extension ("DEFAULT": all others).
 	Extract   map[string]func(content string) []string
@@ -41,17 +37,8 @@ type Config struct {
 	// Warnings are what Tailwind prints about the config.
 	Warnings []string
 
-	resolved *Obj // the resolved config as an object, for config() in plugins
-}
-
-// ContentFiles lists the files that the content globs match, with absolute
-// paths. The globs are relative to dir, or to the config file when it sets
-// content.relative.
-func (c *Config) ContentFiles(dir string) ([]string, error) {
-	if c.ContentRelative && c.Dir != "" {
-		dir = c.Dir
-	}
-	return GlobFiles(dir, c.Content)
+	contentRelative bool // content.relative: LoadConfigFile makes the globs absolute
+	resolved        *Obj // the resolved config as an object, for config() in plugins
 }
 
 // Plugin is a Tailwind plugin written in Go.

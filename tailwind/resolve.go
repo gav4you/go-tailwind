@@ -766,11 +766,7 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 			r.warn("The `blocklist` option must be an array of strings.")
 		}
 	}
-	if rel, ok := content.lookup("relative").(bool); ok && rel {
-		c.ContentRelative = true
-	} else {
-		c.ContentRelative = c.flagEnabled("relativeContentPathsByDefault")
-	}
+	c.contentRelative = content.lookup("relative") == true || c.flagEnabled("relativeContentPathsByDefault")
 	for _, f := range firstList(o.M["purge"], purge.lookup("content"), o.M["content"], content.lookup("content"), content.lookup("files")) {
 		switch x := f.(type) {
 		case string:

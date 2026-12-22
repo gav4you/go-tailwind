@@ -55,6 +55,9 @@ func (e *UnsupportedError) Error() string {
 // A JSON export of a resolved config (reference/export-config.cjs) is read
 // too. plugins are enabled besides the config's own, and are given like those.
 //
+// The content globs of a config with content.relative are absolute in the
+// result.
+//
 // Every file is read with readFile, by absolute path: the config, what it
 // imports, and names tried for an import without an extension, which may not
 // exist. nil means os.ReadFile.
@@ -67,11 +70,30 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 	if err != nil {
 		return nil, atFile(name, err)
 	}
-	if abs, err := filepath.Abs(name); err == nil {
-		cfg.Dir = filepath.Dir(abs)
+	if cfg.contentRelative {
+		abs, err := filepath.Abs(name)
+		if err != nil {
+			return nil, err
+		}
+		dir := filepath.ToSlash(filepath.Dir(abs))
+		if filepath.Separator == '/' {
+			dir = globEscaper.Replace(dir)
+		}
+		for i, p := range cfg.Content {
+			p, not := strings.CutPrefix(p, "!")
+			if !filepath.IsAbs(p) {
+				p = path.Join(dir, p)
+			}
+			if not {
+				p = "!" + p
+			}
+			cfg.Content[i] = p
+		}
 	}
 	return cfg, nil
 }
+
+var globEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`, "]", `\]`, "{", `\{`, "}", `\}`)
 
 // ReadConfigFile reads a config file without resolving it: the value for
 // ResolveConfig. readFile is as for LoadConfigFile.
@@ -502,7 +524,7 @@ func packageExport(e any, sub string) string {
 }
 
 // builtin returns the modules go-tailwind has itself: Tailwind's own, the
-// plugins ported to Go, and Node's path.
+// plugins ported to Go, mini-svg-data-uri and Node's path.
 func (m *jsModule) builtin(name string) (any, bool) {
 	name = strings.TrimSuffix(strings.TrimPrefix(name, "node:"), ".js")
 	switch name {
@@ -524,6 +546,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 			}
 			return v
 		}), true
+	case "mini-svg-data-uri":
+		return svgModule, true
 	case "path":
 		return pathModule, true
 	}
@@ -539,6 +563,24 @@ func moduleFunc(name string, call func(c *jsCall) any) *jsNative {
 	f.props = NewObj("default", f)
 	return f
 }
+
+// svgModule is mini-svg-data-uri.
+var svgModule = func() *jsNative {
+	uri := func(c *jsCall) string {
+		svg, ok := c.arg(0).(string)
+		if !ok {
+			c.m.fail(c.at, "%s() needs a string", c.name)
+		}
+		return svgToDataURI(svg)
+	}
+	return &jsNative{
+		name: "svgToTinyDataUri",
+		call: func(c *jsCall) any { return uri(c) },
+		props: NewObj("toSrcset", &jsNative{name: "toSrcset", call: func(c *jsCall) any {
+			return strings.ReplaceAll(uri(c), " ", "%20")
+		}}),
+	}
+}()
 
 // pathModule is the part of Node's path module that configs use to build
 // content globs.

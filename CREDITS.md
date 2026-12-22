@@ -4,7 +4,7 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` (exported data), `colornames.go` |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
 | [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `unesc` |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
 | [postcss-js](https://github.com/postcss/postcss-js) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (object styles to CSS) |
@@ -18,6 +18,9 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 (bundled) | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `postcssImport` in `build.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
+| [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
+| [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
+| [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
 
 ## lightningcss/ (MPL-2.0)
 
