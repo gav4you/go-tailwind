@@ -266,17 +266,7 @@ func TestErrors(t *testing.T) {
 		{"a plugin in Go", map[string]string{config: "module.exports = { plugins: [require('@tailwindcss/forms')('class')] }"}, "tailwind.config.js:1:59: the options of @tailwindcss/forms are not an object"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			dir := t.TempDir()
-			for name, s := range c.files {
-				name = filepath.Join(dir, name)
-				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			t.Chdir(dir)
+			inProject(t, c.files)
 			_, err := gotw.Build(gotw.Options{ReadConfig: ReadConfig})
 			if err == nil {
 				t.Fatalf("no error, want %s", c.want)
@@ -285,5 +275,72 @@ func TestErrors(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, c.want)
 			}
 		})
+	}
+}
+
+// inProject makes a directory with these files the working directory.
+func inProject(t *testing.T, files map[string]string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, s := range files {
+		name = filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+}
+
+// TestLineClamp expects that the plugin @tailwindcss/line-clamp is dropped, with
+// a warning, where Tailwind itself finds it, and used where it does not.
+func TestLineClamp(t *testing.T) {
+	const (
+		config = "import lineClamp from '@tailwindcss/line-clamp'\nexport default { content: [{ raw: 'line-clamp-9' }], corePlugins: { preflight: false }, plugins: [lineClamp] }"
+		plugin = "module.exports = ({ addUtilities }) => addUtilities({ '.line-clamp-9': { a: 'b' } })"
+		found  = "node_modules/@tailwindcss/line-clamp/index.js"
+	)
+	for _, c := range []struct {
+		name    string
+		files   map[string]string
+		dropped bool
+	}{
+		{"next to Tailwind", map[string]string{"tailwind.config.js": config, found: plugin, "node_modules/tailwindcss/package.json": "{}"}, true},
+		{"without Tailwind", map[string]string{"tailwind.config.js": config, found: plugin}, true},
+		{"not installed", map[string]string{"tailwind.config.js": config}, true},
+		{"out of Tailwind's sight", map[string]string{"a/tailwind.config.js": config, "a/" + found: plugin, "node_modules/tailwindcss/package.json": "{}"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inProject(t, c.files)
+			o := gotw.Options{ReadConfig: ReadConfig}
+			if !c.dropped {
+				o.ConfigPath = "a/tailwind.config.js"
+			}
+			res, err := gotw.Build(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if warned := len(res.Warnings) > 0; warned != c.dropped || strings.Contains(res.CSS, "a: b") == c.dropped {
+				t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
+			}
+		})
+	}
+}
+
+// TestPluginWithoutFunction has a module as a plugin in place of its default
+// export, which Tailwind ignores.
+func TestPluginWithoutFunction(t *testing.T) {
+	inProject(t, map[string]string{
+		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }] }",
+	})
+	res, err := gotw.Build(gotw.Options{ReadConfig: ReadConfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}
+	if !slices.Equal(res.Warnings, want) || !strings.Contains(res.CSS, ".p-1") {
+		t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
 	}
 }

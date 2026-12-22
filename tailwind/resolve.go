@@ -590,6 +590,9 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 	case []any:
 		for i, v := range list {
 			if d := r.pluginDef(v, i); d != nil {
+				if d.Handler == nil && d.Config == nil {
+					r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
+				}
 				defs = append(defs, d)
 			}
 		}
@@ -635,10 +638,6 @@ func (r *configResolver) pluginDef(v any, i int) *PluginDef {
 			d.Handler = f
 		case func(*PluginAPI):
 			d.Handler = f
-		default:
-			if d.Config == nil {
-				fail("config: plugins[%d] has neither a handler nor a config", i)
-			}
 		}
 		return d
 	}

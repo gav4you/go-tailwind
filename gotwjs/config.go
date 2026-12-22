@@ -161,6 +161,9 @@ func (e *engine) plugin(v goja.Value) any {
 	case goPluginName:
 		return string(g) // for the warning about a plugin that is part of Tailwind now
 	}
+	if e.isLineClamp(o) {
+		return string(lineClamp)
+	}
 	if f, ok := goja.AssertFunction(o); ok {
 		if isTrue(o.Get("__isOptionsFunction")) {
 			if o, ok = e.call(f).(*goja.Object); !ok {
@@ -177,9 +180,9 @@ func (e *engine) plugin(v goja.Value) any {
 	if c, ok := o.Get("config").(*goja.Object); ok && !isFunction(c) {
 		d.Config = e.config(c)
 	}
-	handler := o
+	var handler goja.Value = o
 	if !isFunction(o) {
-		handler, _ = o.Get("handler").(*goja.Object)
+		handler = o.Get("handler")
 	}
 	if f, ok := goja.AssertFunction(handler); ok {
 		d.Handler = func(api *tailwind.PluginAPI) {
@@ -277,13 +280,15 @@ func (e *engine) pluginModule() goja.Value {
 // goPluginName is a plugin that is part of Tailwind now.
 type goPluginName string
 
+const lineClamp goPluginName = "@tailwindcss/line-clamp"
+
 // goPlugin is a plugin from npm that go-tailwind has in Go, as its module
 // exports it: a function of its options.
 func (e *engine) goPlugin(name string) goja.Value {
-	if name == "@tailwindcss/line-clamp" {
+	if name == string(lineClamp) {
 		o := e.vm.NewObject()
 		set(o, "handler", e.function("handler", func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
-		e.setGoValue(o, goPluginName(name))
+		e.setGoValue(o, lineClamp)
 		return o
 	}
 	f := e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
