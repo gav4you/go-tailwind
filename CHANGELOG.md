@@ -12,6 +12,8 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - Go ports of the plugins `tailwind-scrollbar` 3.1.0 (default options only) and `tailwindcss-rtl` 0.9.0.
 - `twdiff`, a command that compares two stylesheets rule by rule.
 
+It is under the Apache License 2.0, except the minifier in `lightningcss/`, which stays under the Mozilla Public License 2.0.
+
 ### How it was checked
 
 The tests compare the output with the real tools' output, byte for byte:

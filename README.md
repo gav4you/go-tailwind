@@ -111,4 +111,6 @@ These give no error, but the CSS is incomplete or wrong:
 
 ## Licence
 
-Not chosen yet, see [RELEASING.md](RELEASING.md). `lightningcss/` is under the Mozilla Public License 2.0. [CREDITS.md](CREDITS.md) lists the projects this code is ported from, and [THIRD-PARTY.md](THIRD-PARTY.md) the test data.
+Copyright 2026 gav4you. go-tailwind is under the [Apache License 2.0](LICENSE), except the minifier in `lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](lightningcss/LICENSE) and stays under it.
+
+[CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.
