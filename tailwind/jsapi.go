@@ -272,14 +272,7 @@ func (r *jsRun) plugin(v any) any {
 // funcArgs is what Tailwind calls a function in a theme with.
 func (r *jsRun) funcArgs(a *FuncArgs) []any {
 	if a.Theme == nil {
-		o := NewObj()
-		if a.OpacityVariable != "" {
-			o.Set("opacityVariable", a.OpacityVariable)
-		}
-		if a.OpacityValue != nil {
-			o.Set("opacityValue", a.OpacityValue)
-		}
-		return []any{o}
+		return []any{a.colorArgs()}
 	}
 	utils := NewObj(
 		"colors", loadDefaults().colors,
@@ -301,165 +294,89 @@ func (c *jsCall) path() string {
 	return p
 }
 
-// styles returns an argument as style objects.
-func (c *jsCall) styles(i int) []*Obj {
-	var out []*Obj
-	var add func(v any)
-	add = func(v any) {
-		switch x := v.(type) {
-		case []any:
-			for _, e := range x {
-				add(e)
-			}
-		case *Obj:
-			out = append(out, x)
-		default:
-			c.m.fail(c.at, "%s() needs an object with styles", c.name)
-		}
-	}
-	add(c.value(i))
-	return out
-}
-
-// options returns an argument that holds options; a list is Tailwind 2's
-// way of naming variants, which Tailwind 3 ignores.
-func (c *jsCall) options(i int) *Obj {
-	o, _ := c.arg(i).(*Obj)
-	return o
-}
-
-func (o *Obj) flag(key string, def bool) bool {
-	if v, ok := o.Get(key); ok {
-		return truthy(v)
-	}
-	return def
-}
-
 // pluginAPI is the object a plugin function is called with.
 func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
 	o := NewObj()
-	add := func(name string, call func(c *jsCall) any) { o.Set(name, &jsNative{name: name, call: call}) }
-
-	add("theme", func(c *jsCall) any { return api.Theme(c.path(), r.value(c.arg(1))) })
-	add("config", func(c *jsCall) any {
-		if isNullish(c.arg(0)) {
-			return api.ConfigValue("", nil)
-		}
-		return api.ConfigValue(c.path(), c.arg(1))
-	})
-	add("corePlugins", func(c *jsCall) any { return api.corePluginEnabled(c.path()) })
-	add("variants", func(c *jsCall) any { return []any{} })
-	add("e", func(c *jsCall) any { return escapeClassName(c.m.str(c.at, c.arg(0))) })
-	add("prefix", func(c *jsCall) any { return api.Prefix(c.m.str(c.at, c.arg(0))) })
-
-	add("addBase", func(c *jsCall) any { api.AddBase(c.styles(0)); return nil })
-	add("addComponents", func(c *jsCall) any {
-		opts := c.options(1)
-		api.AddComponents(c.styles(0), &UtilOptions{
-			RespectPrefix:    opts.flag("respectPrefix", true),
-			RespectImportant: opts.flag("respectImportant", false),
-			PreserveSource:   opts.flag("preserveSource", false),
-		})
-		return nil
-	})
-	add("addUtilities", func(c *jsCall) any {
-		opts := c.options(1)
-		api.AddUtilities(c.styles(0), &UtilOptions{
-			RespectPrefix:    opts.flag("respectPrefix", true),
-			RespectImportant: opts.flag("respectImportant", true),
-			PreserveSource:   opts.flag("preserveSource", false),
-		})
-		return nil
-	})
-	match := func(layer string, respectImportant bool) func(c *jsCall) any {
-		return func(c *jsCall) any {
-			var utils []NamedUtility
-			for _, kv := range forIn(c.arg(0)) {
-				utils = append(utils, NamedUtility{kv.k, r.utility(c, api, kv.v)})
-			}
-			opts := c.options(1)
-			mo := MatchOptions{
-				Types:                  utilityTypes(r.value(opts.lookup("type"))),
-				SupportsNegativeValues: opts.flag("supportsNegativeValues", false),
-				NoRespectPrefix:        !opts.flag("respectPrefix", true),
-			}
-			mo.Values, _ = r.value(opts.lookup("values")).(*Obj)
-			switch m := r.value(opts.lookup("modifiers")).(type) {
-			case string:
-				mo.Modifiers = m
-			case *Obj:
-				mo.Modifiers = m
-			}
-			api.matchLayer(layer, utils, mo, opts.flag("respectImportant", respectImportant))
-			return nil
-		}
+	for name, f := range api.JS().All() {
+		o.Set(name, r.native(name, f.(JSFunc)))
 	}
-	add("matchUtilities", match("utilities", true))
-	add("matchComponents", match("components", false))
-
-	add("addVariant", func(c *jsCall) any {
-		name, defs := c.path(), []any{c.arg(1)}
-		if l, ok := defs[0].([]any); ok {
-			defs = l
-		}
-		var fns []VariantFunc
-		for _, d := range defs {
-			switch d := d.(type) {
-			case string:
-				c.checkVariant(name, d)
-				fns = append(fns, fixedFormat(d))
-			case *jsFunc:
-				fns = append(fns, func(v *VariantCtx) (string, []string, bool) {
-					return c.variantResult(name, r.invoke(d, r.variantAPI(v)))
-				})
-			default:
-				c.m.fail(c.at, "the variant %q is neither a string nor a function", name)
-			}
-		}
-		if len(forIn(c.arg(2))) > 0 {
-			c.m.unsupported(c.at, "addVariant with options")
-		}
-		api.AddVariantFunc(name, nil, fns...)
-		return nil
-	})
-	add("matchVariant", func(c *jsCall) any {
-		name, fn := c.path(), c.arg(1)
-		if !isFunction(fn) {
-			c.m.fail(c.at, "matchVariant() needs a function")
-		}
-		opts := c.options(2)
-		vo := &VariantOptions{}
-		vo.Values, _ = r.value(opts.lookup("values")).(*Obj)
-		if sort := opts.lookup("sort"); sort != nil {
-			side := func(a sortArg) *Obj { return NewObj("value", a.value, "modifier", nullable(a.modifier)) }
-			vo.Sort = func(a, b sortArg) int {
-				switch d := c.m.num(c.at, r.invoke(sort, side(a), side(b))); {
-				case d < 0:
-					return -1
-				case d > 0:
-					return 1
-				case d == 0:
-					return 0
-				}
-				return sortNaN
-			}
-		}
-		api.MatchVariant(name, func(value, modifier any, v *VariantCtx) (string, []string, bool) {
-			extra := r.variantAPI(v)
-			extra.Set("modifier", nullable(modifier))
-			return c.variantResult(name, r.invoke(fn, value, extra))
-		}, vo)
-		return nil
-	})
 	o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
 	return o
 }
 
-func nullable(v any) any {
-	if v == nil {
-		return jsread.Null{}
+// native makes a function of Go callable in a config file.
+func (r *jsRun) native(name string, f JSFunc) *jsNative {
+	return &jsNative{name: name, call: func(c *jsCall) any {
+		defer func() {
+			switch e := recover().(type) {
+			case nil:
+			case *BuildError:
+				c.m.fail(c.at, "%s", e.Msg)
+			default:
+				panic(e)
+			}
+		}()
+		if name == "addVariant" && len(forIn(c.arg(2))) > 0 {
+			c.m.unsupported(c.at, "addVariant with options")
+		}
+		args := make([]any, len(c.args))
+		for i, a := range c.args {
+			args[i] = r.toGo(a)
+		}
+		v := f(args...)
+		if name == "modifySelectors" {
+			return containerObject()
+		}
+		return v
+	}}
+}
+
+// toGo makes a value of a config file one for the plugin API: its functions
+// become JSFunc.
+func (r *jsRun) toGo(v any) any {
+	switch x := v.(type) {
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = r.toGo(e)
+		}
+		return out
+	case *Obj:
+		out := NewObj()
+		for k, e := range x.All() {
+			out.Set(k, r.toGo(e))
+		}
+		return out
+	case *jsFunc, *jsNative:
+		return JSFunc(func(args ...any) any {
+			for i, a := range args {
+				args[i] = r.fromGo(a)
+			}
+			return r.toGo(r.invoke(x, args...))
+		})
 	}
 	return v
+}
+
+// fromGo is what a function of a config file gets as v: for a variant, the
+// object with modifySelectors.
+func (r *jsRun) fromGo(v any) any {
+	o, ok := v.(*Obj)
+	if !ok || !o.Has("modifySelectors") {
+		return v
+	}
+	out := o.Clone()
+	for k, e := range o.All() {
+		if f, ok := e.(JSFunc); ok {
+			out.Set(k, r.native(k, f))
+		}
+	}
+	out.Set("container", containerObject())
+	return out
+}
+
+func containerObject() *Obj {
+	return unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules")
 }
 
 // unsupportedObject stands for an object of PostCSS: naming it is fine,
@@ -473,118 +390,4 @@ func unsupportedObject(name string, methods ...string) *Obj {
 		}})
 	}
 	return o
-}
-
-func utilityTypes(v any) []TypeSpec {
-	var out []TypeSpec
-	list, ok := v.([]any)
-	if !ok {
-		list = []any{v}
-	}
-	for _, t := range list {
-		switch t := t.(type) {
-		case string:
-			out = append(out, TypeSpec{Type: t})
-		case []any: // ["color", { preferOnConflict: true }]
-			if len(t) == 0 {
-				continue
-			}
-			spec := TypeSpec{Type: jsString(t[0])}
-			if len(t) > 1 {
-				o, _ := t[1].(*Obj)
-				spec.PreferOnConflict = o.flag("preferOnConflict", false)
-			}
-			out = append(out, spec)
-		}
-	}
-	return out
-}
-
-func (r *jsRun) utility(c *jsCall, api *PluginAPI, fn any) UtilityFn {
-	if !isFunction(fn) {
-		c.m.fail(c.at, "%s() needs functions", c.name)
-	}
-	return func(value, modifier any) []*Obj {
-		args := []any{value}
-		if api.ctx.cfg.flagEnabled("generalizedModifiers") {
-			args = append(args, NewObj("modifier", nullable(modifier)))
-		}
-		var out []*Obj
-		ret := r.value(r.invoke(fn, args...))
-		list, ok := ret.([]any)
-		if !ok {
-			list = []any{ret}
-		}
-		for _, v := range list {
-			if o, ok := v.(*Obj); ok {
-				out = append(out, o)
-			} else if truthy(v) {
-				c.m.fail(c.at, "a function of %s() returned something else than styles", c.name)
-			}
-		}
-		return out
-	}
-}
-
-func (c *jsCall) checkVariant(name, format string) {
-	if !isValidVariantFormatString(format) {
-		c.m.fail(c.at, "Your custom variant `%s` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder.", name)
-	}
-}
-
-func (c *jsCall) variantResult(name string, v any) (format string, list []string, skip bool) {
-	switch x := v.(type) {
-	case jsread.Null:
-		return "", nil, true
-	case string:
-		if x != "" {
-			c.checkVariant(name, x)
-		}
-		return x, nil, false
-	case []any:
-		list = []string{}
-		for _, e := range x {
-			if s, ok := e.(string); ok {
-				list = append(list, s)
-			}
-		}
-		return "", list, false
-	}
-	return "", nil, false
-}
-
-// variantAPI is what a variant function is called with.
-func (r *jsRun) variantAPI(v *VariantCtx) *Obj {
-	container := unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules")
-	return NewObj(
-		"modifySelectors", &jsNative{name: "modifySelectors", call: func(c *jsCall) any {
-			v.modifySelectors(func(className, selector string) string {
-				return c.m.str(c.at, r.invoke(c.arg(0), NewObj("className", className, "selector", selector)))
-			})
-			return container
-		}},
-		"container", container,
-		"separator", v.api.ctx.cfg.Separator,
-	)
-}
-
-// modifySelectors rewrites the selectors of the rules being varied, like
-// JavaScript's modifySelectors(({ className, selector }) => ...).
-func (v *VariantCtx) modifySelectors(fn func(className, selector string) string) {
-	for _, r := range v.Container().Nodes {
-		if r.Type != RuleNode {
-			continue
-		}
-		var sels []string
-		for _, s := range r.Selectors() {
-			class := ""
-			for _, n := range parseSelector(s).sels[0].nodes {
-				if n.kind == selClass {
-					class = n.value
-				}
-			}
-			sels = append(sels, fn(class, s))
-		}
-		r.Selector = joinSelectors(r.Selector, sels)
-	}
 }

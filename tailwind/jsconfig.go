@@ -16,9 +16,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
+	"github.com/gav4you/go-tailwind/internal/jsmodule"
 	"github.com/gav4you/go-tailwind/internal/jsread"
 )
 
@@ -56,9 +56,6 @@ func (e *UnsupportedError) Error() string {
 // A JSON export of a resolved config (reference/export-config.cjs) is read
 // too. plugins are enabled besides the config's own, and are given like those.
 //
-// The content globs of a config with content.relative are absolute in the
-// result.
-//
 // Every file is read with readFile, by absolute path: the config, what it
 // imports, and names tried for an import without an extension, which may not
 // exist. nil means os.ReadFile.
@@ -67,6 +64,13 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 	if err != nil {
 		return nil, err
 	}
+	return ResolveConfigFile(name, user, plugins...)
+}
+
+// ResolveConfigFile is ResolveConfig for a config that comes from the file
+// name, as ReadConfigFile returns it. The content globs of a config with
+// content.relative are absolute in the result.
+func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) {
 	cfg, err := ResolveConfig(user, plugins...)
 	if err != nil {
 		return nil, atFile(name, err)
@@ -403,18 +407,15 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	if v, ok := m.builtin(name); ok {
 		return &jsImported{value: v}
 	}
-	if n, ok := strings.CutPrefix(name, "node:"); ok || containsStr(nodeModules, strings.SplitN(name, "/", 2)[0]) {
-		m.unsupported(at, "Node's "+n+" module")
+	if jsmodule.IsNode(name) {
+		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")
 	}
-	var file string
-	var src []byte
-	local := strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || name == "." || name == ".." || filepath.IsAbs(name)
-	if local {
-		file, src = m.run.findFile(resolvePath(filepath.Dir(m.path), name))
-		if src == nil {
+	local := jsmodule.IsLocal(name)
+	file, src := jsmodule.ReadFile(m.run.readFile).Find(filepath.Dir(m.path), name)
+	if src == nil {
+		if local {
 			m.fail(at, "cannot find %q", name)
 		}
-	} else if file, src = m.run.findPackage(filepath.Dir(m.path), name); src == nil {
 		m.fail(at, "cannot find %q: it is not installed, and not one of the plugins that go-tailwind has (%s)", name, strings.Join(PluginNames(), ", "))
 	}
 	loaded := func() *jsModule {
@@ -449,141 +450,6 @@ func relPath(p string) string {
 		}
 	}
 	return p
-}
-
-func resolvePath(dir, name string) string {
-	if filepath.IsAbs(name) {
-		return filepath.Clean(name)
-	}
-	return filepath.Join(dir, filepath.FromSlash(name))
-}
-
-var moduleExtensions = []string{".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".json"}
-
-// findFile reads the file an import means: the name itself, the name with an
-// extension, or the index of a directory.
-func (r *jsRun) findFile(p string) (string, []byte) {
-	read := func(p string) []byte {
-		if b, err := r.readFile(p); err == nil {
-			return append([]byte{}, b...) // not nil, even when empty
-		}
-		return nil
-	}
-	if slices.Contains(moduleExtensions, filepath.Ext(p)) {
-		if b := read(p); b != nil {
-			return p, b
-		}
-		// TypeScript files import each other as ./x.js.
-		if ts := strings.TrimSuffix(p, "js") + "ts"; strings.HasSuffix(p, "js") {
-			if b := read(ts); b != nil {
-				return ts, b
-			}
-		}
-	}
-	for _, ext := range moduleExtensions {
-		if b := read(p + ext); b != nil {
-			return p + ext, b
-		}
-	}
-	for _, ext := range moduleExtensions {
-		if f := filepath.Join(p, "index"+ext); true {
-			if b := read(f); b != nil {
-				return f, b
-			}
-		}
-	}
-	return "", nil
-}
-
-// findPackage reads the file a package name means, from the node_modules
-// directories at and above dir.
-func (r *jsRun) findPackage(dir, name string) (string, []byte) {
-	parts := strings.SplitN(name, "/", 3)
-	n := 1
-	if strings.HasPrefix(name, "@") {
-		n = 2
-	}
-	if len(parts) < n || strings.Contains(name, `\`) {
-		return "", nil
-	}
-	pkg, sub := strings.Join(parts[:n], "/"), strings.Join(parts[n:], "/")
-	for {
-		root := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
-		if b, err := r.readFile(filepath.Join(root, "package.json")); err == nil {
-			v, _ := ParseJSON(b)
-			o, _ := v.(*Obj)
-			if e := o.lookup("exports"); e != nil {
-				target := packageExport(e, sub)
-				if target == "" {
-					return "", nil
-				}
-				return r.findFile(filepath.Join(root, filepath.FromSlash(target)))
-			}
-			if sub == "" {
-				if main, ok := o.lookup("main").(string); ok && main != "" {
-					if f, b := r.findFile(filepath.Join(root, filepath.FromSlash(main))); b != nil {
-						return f, b
-					}
-				}
-			}
-			return r.findFile(filepath.Join(root, filepath.FromSlash(sub)))
-		}
-		up := filepath.Dir(dir)
-		if up == dir {
-			return "", nil
-		}
-		dir = up
-	}
-}
-
-// packageExport looks a subpath up in the "exports" of a package.json.
-func packageExport(e any, sub string) string {
-	key := "."
-	if sub != "" {
-		key = "./" + sub
-	}
-	var target func(v any, star string) string
-	target = func(v any, star string) string {
-		switch x := v.(type) {
-		case string:
-			return strings.ReplaceAll(x, "*", star)
-		case []any:
-			for _, v := range x {
-				if t := target(v, star); t != "" {
-					return t
-				}
-			}
-		case *Obj:
-			for _, conditions := range [][]string{{"node", "require", "default"}, {"node", "import", "default"}} {
-				for k, v := range x.All() {
-					if slices.Contains(conditions, k) {
-						if t := target(v, star); t != "" {
-							return t
-						}
-					}
-				}
-			}
-		}
-		return ""
-	}
-	o, ok := e.(*Obj)
-	if !ok || o.Len() > 0 && !strings.HasPrefix(o.Keys[0], ".") {
-		if sub != "" {
-			return ""
-		}
-		return target(e, "")
-	}
-	if v, ok := o.Get(key); ok {
-		return target(v, "")
-	}
-	found, longest := "", -1
-	for k, v := range o.All() {
-		before, after, ok := strings.Cut(k, "*")
-		if ok && len(before) > longest && len(key) >= len(k) && strings.HasPrefix(key, before) && strings.HasSuffix(key, after) {
-			found, longest = target(v, key[len(before):len(key)-len(after)]), len(before)
-		}
-	}
-	return found
 }
 
 // builtin returns the modules go-tailwind has itself: Tailwind's own, the
@@ -706,8 +572,3 @@ var pathModule = func() *jsHost {
 	o.Set("posix", host)
 	return host
 }()
-
-// nodeModules are the other modules that Node has itself.
-var nodeModules = strings.Fields(`assert async_hooks buffer child_process cluster console constants crypto dgram
-	diagnostics_channel dns domain events fs http http2 https inspector module net os perf_hooks punycode querystring readline
-	repl sea sqlite stream string_decoder sys test timers tls trace_events tty url util v8 vm wasi worker_threads zlib`)
