@@ -27,9 +27,10 @@ func Main(name string, o gotw.Options) {
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
+	inlineImports := flag.Bool("inline-imports", false, "put the CSS files the input imports in the output of the postcss and next pipelines, like postcss-import before tailwindcss in a PostCSS config (cli always does)")
 	flag.Parse()
 	o.ConfigPath, o.Dir, o.Input = *cfgPath, *cwd, *input
-	o.Pipeline, o.NoAutoprefixer = gotw.Pipeline(*pipeline), *noPrefix
+	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}

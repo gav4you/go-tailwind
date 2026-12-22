@@ -27,6 +27,10 @@ From Go (for example a generator run by `go:generate`):
 
 `next` runs the Go port of the lightningcss minify Next 16 applies. It is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `light-dark()`, the lab/lch/oklch/`color()`/`color-mix()` colour spaces and math functions other than `calc()`/`min()`/`max()`/`clamp()` (full list in NOTES.md, decision 10c). A path that is not ported returns an error, not CSS. `postcss` is plain Tailwind output.
 
+The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
+
+It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the Tailwind CLI does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
+
 ## Config
 
 The config can be any of these:

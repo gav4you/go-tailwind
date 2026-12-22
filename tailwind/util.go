@@ -152,46 +152,6 @@ func splitAtTopLevelOnly(input, sep string) []string {
 	return append(parts, input[last:])
 }
 
-// listComma is postcss list.comma.
-func listComma(s string) []string {
-	var out []string
-	cur := strings.Builder{}
-	func_ := 0
-	var quote byte
-	escape := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		split := false
-		if escape {
-			escape = false
-		} else if c == '\\' {
-			escape = true
-		} else if quote != 0 {
-			if c == quote {
-				quote = 0
-			}
-		} else if c == '"' || c == '\'' {
-			quote = c
-		} else if c == '(' {
-			func_++
-		} else if c == ')' {
-			if func_ > 0 {
-				func_--
-			}
-		} else if func_ == 0 && c == ',' {
-			split = true
-		}
-		if split {
-			out = append(out, strings.TrimSpace(cur.String()))
-			cur.Reset()
-		} else {
-			cur.WriteByte(c)
-		}
-	}
-	out = append(out, strings.TrimSpace(cur.String()))
-	return out
-}
-
 // splitSpacesOutsideParens splits on runs of spaces not followed by a ")" before a "(",
 // like JS value.split(/\ +(?![^(]*\))/g).
 func splitSpacesOutsideParens(s string) []string {

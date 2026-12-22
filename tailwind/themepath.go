@@ -10,7 +10,9 @@ import "strings"
 func (c *Context) badThemePath(n *Node, path string) {
 	if p := n.Parent; p != nil && p.TW != nil && p.TW.Candidate != "" {
 		p.Remove()
-		c.warn("The utility `" + p.TW.Candidate + "` contains an invalid theme value and was not generated.")
+		if c.opts.Warn != nil {
+			c.opts.Warn("The utility `" + p.TW.Candidate + "` contains an invalid theme value and was not generated.")
+		}
 		return
 	}
 	fail("%s", c.themePathError(path))

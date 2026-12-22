@@ -1,0 +1,231 @@
+package tailwind
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// TestImportFixtures builds the stylesheets in testdata/imports, self-written
+// ones and random sets (random-*), like the Tailwind CLI, postcss([tailwindcss])
+// and postcss([postcss-import, tailwindcss]) did for
+// reference/make-import-fixtures.cjs. There is no tailwindcss package next to
+// them here, so @import "tailwindcss/..." must do without.
+func TestImportFixtures(t *testing.T) {
+	var cases []struct {
+		Name, Input, Content string
+		Files, Links         map[string]string
+	}
+	var expected map[string]map[string]struct {
+		CSS, Error string
+		Warnings   []string
+	}
+	readJSON(t, "../testdata/imports/cases.json", &cases)
+	readJSON(t, "../testdata/imports/expected.json", &expected)
+	cfg := fixtureConfig{CorePlugins: map[string]bool{"preflight": false}}.load(t)
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			dir := writeSheets(t, c.Files)
+			for link, target := range c.Links {
+				path := filepath.Join(dir, link)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.FromSlash(target), path); err != nil {
+					t.Skip("no symbolic links here:", err)
+				}
+			}
+			if c.Input == "" {
+				c.Input = "in.css"
+			}
+			// Messages have the directory as DIR and slashes, as in expected.json.
+			clean := func(s string) string {
+				return filepath.ToSlash(strings.ReplaceAll(s, dir, "DIR"))
+			}
+			for pipeline, opts := range map[string]Options{"cli": {}, "postcss": {PostCSS: true}, "inline": {PostCSS: true, InlineImports: true}} {
+				t.Run(pipeline, func(t *testing.T) {
+					want := expected[c.Name][pipeline]
+					warnings := []string{}
+					opts.From = filepath.Join(dir, c.Input)
+					opts.Warn = func(m string) {
+						if at, m, ok := strings.Cut(clean(m), ": postcss-import: "); ok {
+							warnings = append(warnings, "postcss-import: "+at+": "+m)
+						}
+					}
+					got, err := BuildWith(cfg, c.Files[c.Input], candidatesIn(cfg, c.Content), opts)
+					if want.Error != "" {
+						// Behind the name of the plugin that stopped.
+						if err == nil || !strings.HasSuffix(want.Error, clean(err.Error())) {
+							t.Fatalf("want error %q, got %v", want.Error, err)
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got != want.CSS {
+						t.Errorf("mismatch\n--- want\n%s\n--- got\n%s", want.CSS, got)
+					}
+					// The CLI prints no warnings, so there are none to compare with.
+					if pipeline != "cli" && !reflect.DeepEqual(warnings, want.Warnings) {
+						t.Errorf("want warnings %q, got %q", want.Warnings, warnings)
+					}
+				})
+			}
+		})
+	}
+}
+
+// writeSheets writes files in a new directory and returns its real path.
+func writeSheets(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestImportWarnings: an @import that Tailwind leaves in the output without a
+// word is reported, with what to do about it.
+func TestImportWarnings(t *testing.T) {
+	cfg := fixtureConfig{}.load(t)
+	css := "@import \"https://example.com/x.css\";\n@import \"./a.css\";\n@import \"tailwindcss/utilities\" screen;\n@import 'tailwindcss/utilities';\n@media print {\n  @import \"./a.css\";\n  @import \"tailwindcss\";\n}\n"
+	dir := writeSheets(t, map[string]string{"in.css": css, "a.css": ".a { color: red }"})
+	const lacks = " is not inlined, so the output lacks the styles of that file. "
+	inline := "Set InlineImports (gotw -inline-imports) to include them."
+	directives := "Use the `@tailwind` directives to include them."
+	top := "Move it to the top level of the file to include them."
+	for _, tc := range []struct {
+		name string
+		opts Options
+		want []string
+	}{
+		{"cli", Options{}, []string{
+			"in.css:3:1: `@import \"tailwindcss/utilities\" screen`" + lacks + directives,
+			"in.css:6:3: `@import \"./a.css\"`" + lacks + top,
+			"in.css:7:3: `@import \"tailwindcss\"`" + lacks + directives}},
+		{"postcss", Options{PostCSS: true}, []string{
+			"in.css:2:1: `@import \"./a.css\"`" + lacks + inline,
+			"in.css:3:1: `@import \"tailwindcss/utilities\" screen`" + lacks + directives,
+			"in.css:6:3: `@import \"./a.css\"`" + lacks + inline,
+			"in.css:7:3: `@import \"tailwindcss\"`" + lacks + directives}},
+		{"inline", Options{PostCSS: true, InlineImports: true}, []string{
+			"in.css:6:3: `@import \"./a.css\"`" + lacks + top,
+			"in.css:7:3: `@import \"tailwindcss\"`" + lacks + directives}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			tc.opts.From = filepath.Join(dir, "in.css")
+			tc.opts.Warn = func(m string) { got = append(got, strings.TrimPrefix(m, dir+string(filepath.Separator))) }
+			if _, err := BuildWith(cfg, css, nil, tc.opts); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("want\n%s\ngot\n%s", strings.Join(tc.want, "\n"), strings.Join(got, "\n"))
+			}
+		})
+	}
+}
+
+// TestImportReadFile: ReadFile is asked for every place an @import could mean,
+// in order, and its content is what gets built.
+func TestImportReadFile(t *testing.T) {
+	cfg := fixtureConfig{}.load(t)
+	dir := writeSheets(t, nil) // the files below are only in ReadFile
+	files := map[string]string{
+		"src/a.css":                     "@import \"kit\";\n.a { color: red }\n",
+		"node_modules/kit/package.json": `{"style": "dist/kit"}`,
+		"node_modules/kit/dist/kit.css": ".kit { color: red }\n",
+	}
+	var asked []string
+	opts := Options{From: filepath.Join(dir, "src", "in.css"), ReadFile: func(path string) ([]byte, error) {
+		if !filepath.IsAbs(path) {
+			t.Errorf("%s is not absolute", path)
+		}
+		name, err := filepath.Rel(dir, path)
+		if err != nil || strings.HasPrefix(name, "..") {
+			return nil, fs.ErrNotExist
+		}
+		name = filepath.ToSlash(name)
+		asked = append(asked, name)
+		if text, ok := files[name]; ok {
+			return []byte(text), nil
+		}
+		return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	}}
+	got, err := BuildWith(cfg, "@import \"./a\";\n@tailwind utilities;\n", nil, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := ".kit {\n  color: red\n}\n\n.a {\n  color: red\n}\n"; got != want {
+		t.Errorf("want %q, got %q", want, got)
+	}
+	folder := func(dir string) []string {
+		return []string{dir, dir + ".css", dir + "/package.json", dir + "/index", dir + "/index.css"}
+	}
+	want := []string{"src/a", "src/a.css"}
+	for _, dir := range []string{"src/kit", "src/web_modules/kit", "src/node_modules/kit", "web_modules/kit"} {
+		want = append(want, folder(dir)...)
+	}
+	want = append(want, "node_modules/kit", "node_modules/kit.css", "node_modules/kit/package.json", "node_modules/kit/dist/kit", "node_modules/kit/dist/kit.css")
+	if !reflect.DeepEqual(asked, want) {
+		t.Errorf("want\n%s\nasked\n%s", strings.Join(want, "\n"), strings.Join(asked, "\n"))
+	}
+
+	broken := errors.New("disk on fire")
+	opts.ReadFile = func(string) ([]byte, error) { return nil, broken }
+	if _, err := BuildWith(cfg, "@import \"./a\";\n", nil, opts); err == nil || !strings.Contains(err.Error(), broken.Error()) {
+		t.Errorf("want error %q, got %v", broken, err)
+	}
+}
+
+// TestImportFolder: a folder with the name of the import is not read as a file.
+func TestImportFolder(t *testing.T) {
+	cfg := fixtureConfig{}.load(t)
+	dir := writeSheets(t, map[string]string{"theme/x.txt": "", "theme.css": ".theme { color: red }\n"})
+	got, err := BuildWith(cfg, "@import \"./theme\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
+	if want := ".theme {\n  color: red\n}\n"; err != nil || got != want {
+		t.Errorf("want %q, got %q, %v", want, got, err)
+	}
+}
+
+// TestImportDataURLTwice: postcss-import crashes on this one.
+func TestImportDataURLTwice(t *testing.T) {
+	const imp = "@import url(data:text/css;base64,LmEge30=);\n" // .a {}
+	got, err := Build(fixtureConfig{}.load(t), imp+imp, nil)
+	if want := ".a {\n}\n"; err != nil || got != want {
+		t.Errorf("want %q, got %q, %v", want, got, err)
+	}
+}
+
+// TestImportCircularMedia: postcss-import never ends on a circle whose media
+// queries or layers grow each time around. Here it is an error.
+func TestImportCircularMedia(t *testing.T) {
+	cfg := fixtureConfig{}.load(t)
+	for name, files := range map[string]map[string]string{
+		"layer": {"a.css": "@import \"./b.css\" layer(x);\n.a { color: red }", "b.css": "@import \"./a.css\";\n.b { color: red }"},
+		"media": {"a.css": "@import \"./a.css\" (min-width: 1px);\n@import \"./a.css\" (min-width: 2px);\n.a { color: red }"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := writeSheets(t, files)
+			_, err := BuildWith(cfg, "@import \"./a.css\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
+			if err == nil || !strings.HasPrefix(err.Error(), "Circular `@import` of "+dir) {
+				t.Errorf("got %v", err)
+			}
+		})
+	}
+}

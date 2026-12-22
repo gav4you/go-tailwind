@@ -405,9 +405,13 @@ func applyImportant(matches []*match, classCandidate string) []*match {
 				}
 			}
 			ast.sels = kept
-			ast.walk(func(n *selNode, _ *selSel) bool {
-				if n.kind == selClass && n.value == classCandidate {
-					n.setClassValue("!" + n.value)
+			ast.walk(func(n *selNode) bool {
+				if n.kind == selClass {
+					name := n.value
+					if name == classCandidate {
+						name = "!" + name
+					}
+					n.setClassValue(name) // writes the escapes of every class anew
 					n.raw = escapeCommas(n.raw)
 				}
 				return true
@@ -428,30 +432,28 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 	if !m.varied {
 		return m
 	}
-	for _, f := range m.formats {
-		if !validSelector(f.format) {
-			return nil
-		}
-	}
-	formatAst := formatVariantSelector(m.formats, candidate, c.cfg.Prefix)
 	container := &Node{Type: RootNode}
 	container.Append(m.node.Clone())
-	valid := true
-	container.WalkRules(func(r *Node) {
-		if !valid || inKeyframes(r) {
-			return
+	threw := throwsSelectorError(func() {
+		for _, f := range m.formats {
+			if !validSelector(f.format) {
+				panic(selectorError{})
+			}
 		}
-		sel, keep, ok := finalizeSelector(r.Selector, formatAst, candidate, c.cfg.Separator)
-		switch {
-		case !ok:
-			valid = false
-		case keep:
+		formatAst := formatVariantSelector(m.formats, candidate, c.cfg.Prefix)
+		container.WalkRules(func(r *Node) {
+			if inKeyframes(r) {
+				return
+			}
+			sel, ok := finalizeSelector(r.Selector, formatAst, candidate, c.cfg.Separator)
+			if !ok {
+				r.Remove()
+				return
+			}
 			r.Selector = sel
-		default:
-			r.Remove()
-		}
+		})
 	})
-	if !valid || len(container.Nodes) == 0 {
+	if threw || len(container.Nodes) == 0 {
 		return nil
 	}
 	nm := *m

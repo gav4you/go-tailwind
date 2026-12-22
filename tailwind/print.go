@@ -11,7 +11,7 @@ import (
 // formatNodes pass (formatNodes below) is applied by Build before this in
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
 func Format(root *Node) string {
-	s := &stringifier{root: root, cache: map[string]any{}}
+	s := &stringifier{}
 	if root.HasBOM {
 		s.b.WriteString("\ufeff")
 	}
@@ -25,14 +25,10 @@ func Format(root *Node) string {
 // String returns the node as CSS, like PostCSS's toString(): without the space
 // before it or a semicolon after it.
 func (n *Node) String() string {
-	root := n
-	for root.Parent != nil {
-		root = root.Parent
-	}
 	if n.Type == RootNode {
 		return Format(n)
 	}
-	s := &stringifier{root: root, cache: map[string]any{}}
+	s := &stringifier{}
 	s.stringify(n, false)
 	return s.b.String()
 }
@@ -84,9 +80,23 @@ func escapeHTMLInCSS(s string) string {
 }
 
 type stringifier struct {
-	b     strings.Builder
-	root  *Node
-	cache map[string]any
+	b strings.Builder
+}
+
+// up is the node's parent in postcss, which an orphan has none of.
+func (n *Node) up() *Node {
+	if n.orphan {
+		return nil
+	}
+	return n.Parent
+}
+
+// top is Node#root.
+func (n *Node) top() *Node {
+	for p := n.up(); p != nil; p = n.up() {
+		n = p
+	}
+	return n
 }
 
 func hasNodes(n *Node) bool {
@@ -102,7 +112,7 @@ func ownRaw(n *Node, own string) (any, bool) {
 		return n.After, n.AfterSet
 	case "between":
 		if n.Type == DeclNode {
-			return n.Between, n.Between != ""
+			return n.Between, n.BetweenSet
 		}
 		return n.Open, n.OpenSet
 	case "semicolon":
@@ -125,7 +135,7 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 			return v
 		}
 	}
-	parent := n.Parent
+	parent := n.up()
 	if detect == "before" {
 		if parent == nil || (parent.Type == RootNode && parent.first() == n) {
 			return ""
@@ -134,7 +144,11 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 	if parent == nil {
 		return defaultRaw[detect]
 	}
-	if v, ok := s.cache[detect]; ok {
+	root := n.top()
+	if root.cache == nil {
+		root.cache = map[string]any{}
+	}
+	if v, ok := root.cache[detect]; ok {
 		return v
 	}
 	if detect == "before" || detect == "after" {
@@ -143,25 +157,25 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 	var value any
 	switch detect {
 	case "beforeClose":
-		value = s.rawBeforeClose()
+		value = rawBeforeClose(root)
 	case "beforeComment":
-		value = s.rawBeforeComment(n)
+		value = s.rawBeforeComment(root, n)
 	case "beforeDecl":
-		value = s.rawBeforeDecl(n)
+		value = s.rawBeforeDecl(root, n)
 	case "beforeOpen":
-		value = s.rawBeforeOpen()
+		value = rawBeforeOpen(root)
 	case "beforeRule":
-		value = s.rawBeforeRule()
+		value = rawBeforeRule(root)
 	case "colon":
-		value = s.rawColon()
+		value = rawColon(root)
 	case "emptyBody":
-		value = s.rawEmptyBody()
+		value = rawEmptyBody(root)
 	case "indent":
-		value = s.rawIndent()
+		value = rawIndent(root)
 	case "semicolon":
-		value = s.rawSemicolon()
+		value = rawSemicolon(root)
 	default: // commentLeft / commentRight: the first raws.left / raws.right
-		s.root.Walk(func(i *Node) bool {
+		root.Walk(func(i *Node) bool {
 			if i.Type == CommentNode && !i.NoRaws {
 				l, r := commentSides(i.Text)
 				if own == "left" {
@@ -177,7 +191,7 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 	if value == nil {
 		value = defaultRaw[detect]
 	}
-	s.cache[detect] = value
+	root.cache[detect] = value
 	return value
 }
 
@@ -207,7 +221,7 @@ func (s *stringifier) beforeAfter(n *Node, detect string) string {
 		value = s.rawStr(n, "", "beforeClose")
 	}
 	depth := 0
-	for buf := n.Parent; buf != nil && buf.Type != RootNode; buf = buf.Parent {
+	for buf := n.up(); buf != nil && buf.Type != RootNode; buf = buf.up() {
 		depth++
 	}
 	if strings.Contains(value, "\n") {
@@ -225,9 +239,9 @@ func lastLineCut(v string) string {
 	return v
 }
 
-func (s *stringifier) rawBeforeClose() any {
+func rawBeforeClose(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
+	root.Walk(func(i *Node) bool {
 		if hasNodes(i) && len(i.Nodes) > 0 && i.AfterSet {
 			value = lastLineCut(i.After)
 			return false
@@ -240,9 +254,9 @@ func (s *stringifier) rawBeforeClose() any {
 	return value
 }
 
-func (s *stringifier) rawBeforeComment(n *Node) any {
+func (s *stringifier) rawBeforeComment(root, n *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
+	root.Walk(func(i *Node) bool {
 		if i.Type == CommentNode && i.BeforeSet {
 			value = lastLineCut(i.Before)
 			return false
@@ -258,9 +272,9 @@ func (s *stringifier) rawBeforeComment(n *Node) any {
 	return value
 }
 
-func (s *stringifier) rawBeforeDecl(n *Node) any {
+func (s *stringifier) rawBeforeDecl(root, n *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
+	root.Walk(func(i *Node) bool {
 		if i.Type == DeclNode && i.BeforeSet {
 			value = lastLineCut(i.Before)
 			return false
@@ -276,9 +290,9 @@ func (s *stringifier) rawBeforeDecl(n *Node) any {
 	return value
 }
 
-func (s *stringifier) rawBeforeOpen() any {
+func rawBeforeOpen(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
+	root.Walk(func(i *Node) bool {
 		if i.Type != DeclNode {
 			if v, ok := ownRaw(i, "between"); ok {
 				value = v
@@ -290,10 +304,10 @@ func (s *stringifier) rawBeforeOpen() any {
 	return value
 }
 
-func (s *stringifier) rawBeforeRule() any {
+func rawBeforeRule(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
-		if hasNodes(i) && (i.Parent != s.root || s.root.first() != i) && i.BeforeSet {
+	root.Walk(func(i *Node) bool {
+		if hasNodes(i) && (i.up() != root || root.first() != i) && i.BeforeSet {
 			value = lastLineCut(i.Before)
 			return false
 		}
@@ -305,10 +319,10 @@ func (s *stringifier) rawBeforeRule() any {
 	return value
 }
 
-func (s *stringifier) rawColon() any {
+func rawColon(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
-		if i.Type == DeclNode && i.Between != "" {
+	root.Walk(func(i *Node) bool {
+		if i.Type == DeclNode && i.BetweenSet {
 			value = strings.Map(func(r rune) rune {
 				if r == ':' || (r < 0x10000 && isJSSpace(uint16(r))) {
 					return r
@@ -322,9 +336,9 @@ func (s *stringifier) rawColon() any {
 	return value
 }
 
-func (s *stringifier) rawEmptyBody() any {
+func rawEmptyBody(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
+	root.Walk(func(i *Node) bool {
 		if hasNodes(i) && len(i.Nodes) == 0 && i.AfterSet {
 			value = i.After
 			return false
@@ -334,11 +348,10 @@ func (s *stringifier) rawEmptyBody() any {
 	return value
 }
 
-func (s *stringifier) rawIndent() any {
+func rawIndent(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
-		p := i.Parent
-		if p != nil && p != s.root && p.Parent != nil && p.Parent == s.root && i.BeforeSet {
+	root.Walk(func(i *Node) bool {
+		if p := i.up(); p != nil && p != root && p.up() == root && i.BeforeSet {
 			parts := strings.Split(i.Before, "\n")
 			value = stripNonSpace(parts[len(parts)-1])
 			return false
@@ -348,9 +361,9 @@ func (s *stringifier) rawIndent() any {
 	return value
 }
 
-func (s *stringifier) rawSemicolon() any {
+func rawSemicolon(root *Node) any {
 	var value any
-	s.root.Walk(func(i *Node) bool {
+	root.Walk(func(i *Node) bool {
 		if hasNodes(i) && len(i.Nodes) > 0 && i.last().Type == DeclNode && i.SemiSet {
 			value = i.Semi
 			return false
@@ -382,7 +395,10 @@ func (s *stringifier) body(n *Node) {
 
 func (s *stringifier) atruleStart(n *Node) string {
 	name := "@" + n.Name
-	params := n.Params
+	params := ""
+	if n.Params != "" {
+		params = n.source(n.Params)
+	}
 	var afterName string
 	if !n.AfterNameSet {
 		if params != "" {
@@ -426,7 +442,7 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 		}
 		s.b.WriteString(escapeHTMLInCSS("/*" + text + "*/"))
 	case DeclNode:
-		str := n.Prop + s.rawStr(n, "between", "colon") + n.Value
+		str := n.Prop + s.rawStr(n, "between", "colon") + n.source(n.Value)
 		if n.Important {
 			if n.ImportantRawSet && n.ImportantRaw != "" {
 				str += n.ImportantRaw
@@ -439,7 +455,7 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 		}
 		s.b.WriteString(escapeHTMLInCSS(str))
 	case RuleNode:
-		s.block(n, n.Selector)
+		s.block(n, n.source(n.Selector))
 		if n.OwnSemicolon != "" {
 			s.b.WriteString(escapeHTMLInCSS(n.OwnSemicolon))
 		}
