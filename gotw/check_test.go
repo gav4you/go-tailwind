@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// project writes files to a new folder and returns options for it. The files
-// are in one string, each after a line "-- name --".
-func project(t *testing.T, files string) Options {
+// writeProject writes files to a new folder and returns options for it. The
+// files are in one string, each after a line "-- name --".
+func writeProject(t *testing.T, files string) Options {
 	t.Helper()
 	dir := t.TempDir()
 	for _, part := range strings.Split(files, "\n-- ")[1:] {
@@ -56,7 +56,7 @@ func want(t *testing.T, got, want string) {
 }
 
 func TestCheck(t *testing.T) {
-	o := project(t, `
+	o := writeProject(t, `
 -- views/home.templ --
 package views
 
@@ -120,7 +120,7 @@ func TestCheckNear(t *testing.T) {
 		{`<p class="bi bi-repeat p-4 gap-2"></p>` + more, ""},
 		{`<p class="bi-repeat p-4 gap-2"></p>` + more, "bi-repeat"},
 	} {
-		o := project(t, "\n-- a.html --\n"+tt.html)
+		o := writeProject(t, "\n-- a.html --\n"+tt.html)
 		o.Content = []string{"./*.html"}
 		res, err := Check(o, CheckOptions{})
 		if err != nil {
@@ -137,7 +137,7 @@ func TestCheckNear(t *testing.T) {
 }
 
 func TestCheckSpaces(t *testing.T) {
-	o := project(t, `
+	o := writeProject(t, `
 -- a.html --
 <p class="flex w-[calc(100% - 2rem)] p-4">
 <p class="flex w-[calc(100% - 2rem] p-4">
@@ -160,7 +160,7 @@ a.html:6:16: unknown class "w-[calc(100%"; did you mean "w-[calc(100%)]"?
 // TestCheckOwnClasses has classes that exist without Tailwind, wherever the
 // project says so.
 func TestCheckOwnClasses(t *testing.T) {
-	o := project(t, `
+	o := writeProject(t, `
 -- a.templ --
 package a
 
@@ -211,7 +211,7 @@ a.templ:6:24: unknown class "hover:unknown-two"
 }
 
 func TestCheckFiles(t *testing.T) {
-	o := project(t, `
+	o := writeProject(t, `
 -- a.templ --
 <p class="flx"></p>
 -- b.templ --

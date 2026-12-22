@@ -89,6 +89,9 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	}
 	files := co.Files
 	if len(files) == 0 {
+		if len(cfg.Content) == 0 {
+			return res, fmt.Errorf("gotw: no files to check: neither the config nor the options have content globs")
+		}
 		if files, err = contentFiles(o.Dir, cfg.Content); err != nil {
 			return res, err
 		}
