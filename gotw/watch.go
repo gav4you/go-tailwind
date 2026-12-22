@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"time"
 )
 
@@ -100,19 +101,25 @@ type watcher struct {
 // large tree, so a Build is not kept waiting meanwhile.
 func (w *watcher) search() {
 	b := w.b
-	b.mu.Lock()
-	cfg := b.cfg
-	b.mu.Unlock()
 	start := time.Now()
-	if cfg == nil || b.o.Candidates != nil || start.Before(w.next) {
+	if start.Before(w.next) {
 		return
 	}
-	f, _ := search(b.o.Dir, cfg.Content)
+	b.mu.Lock()
+	cfg, last := b.cfg, b.found
+	if cfg == nil || last == nil {
+		b.mu.Unlock()
+		return
+	}
+	f := &found{files: last.files, folders: maps.Clone(last.folders)}
+	b.mu.Unlock()
+
+	f, err := f.again(b.o.Dir, cfg.Content)
 	w.next = start.Add(max(10*pace, share*time.Since(start)))
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.cfg == cfg {
-		b.found = f // after an error, look searches again and has the error
+	if err == nil && b.found == last { // or a Build has searched since
+		b.found = f
 	}
 }
 

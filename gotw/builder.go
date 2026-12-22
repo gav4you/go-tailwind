@@ -104,12 +104,19 @@ func (b *Builder) look(everywhere bool) listing {
 	var l listing
 	start := time.Now()
 	if b.cfg != nil && b.o.Candidates == nil {
-		if everywhere || b.found == nil || b.found.outdated() {
-			b.found, l.err = search(b.o.Dir, b.cfg.Content)
+		f := b.found
+		switch {
+		case f == nil || everywhere:
+			f, l.err = search(b.o.Dir, b.cfg.Content)
+		case f.folders == nil || f.hasNews():
+			f, l.err = f.again(b.o.Dir, b.cfg.Content)
+		}
+		if f != b.found {
 			start = time.Now()
 		}
 		if l.err == nil {
-			for _, file := range b.found.files {
+			b.found = f
+			for _, file := range f.files {
 				if e := stat(file); e.size >= 0 {
 					l.content = append(l.content, e)
 				}
@@ -148,7 +155,7 @@ func (b *Builder) update(l listing) listing {
 // load brings the config, the input CSS and the candidates up to date.
 func (b *Builder) load(l *listing) error {
 	if b.config == nil || b.config.changed(b.note) {
-		b.config, b.cfg, b.engine, b.stale = deps{}, nil, nil, true
+		b.config, b.cfg, b.engine, b.found, b.stale = deps{}, nil, nil, nil, true
 		b.cfgErr = guard(func() (err error) {
 			b.cfg, err = b.o.loadConfig(b.config.read)
 			return err

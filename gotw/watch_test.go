@@ -12,11 +12,11 @@ import (
 
 // project is a small project in a temporary folder.
 type project struct {
-	t   *testing.T
+	t   testing.TB
 	dir string
 }
 
-func newProject(t *testing.T, files map[string]string) *project {
+func newProject(t testing.TB, files map[string]string) *project {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -203,6 +203,8 @@ func TestWatchWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	none(1)
+	w.next = time.Time{}
+	w.search()
 	if err := os.Rename(p.path("a.templ.new"), p.path("a.templ")); err != nil {
 		t.Fatal(err)
 	}
@@ -224,6 +226,9 @@ func TestWatchWaits(t *testing.T) {
 	none(maxPauses)
 	p.check(look(), "input.css", "input.css", "p-4")
 	none(maxPauses + 3)
+	if _, _, wait := w.look(); wait < pace {
+		t.Error("an old error still keeps Watch busy")
+	}
 	p.write("input.css", "@tailwind utilities;\n")
 	none(1)
 	p.check(look(), "input.css", "", "p-4")
@@ -246,6 +251,39 @@ func TestWatchWaits(t *testing.T) {
 	none(1)
 	p.check(look(), "a.templ", "", "p-7 p-8")
 	none(3)
+
+	// A Build in the middle of a save, while the file is gone.
+	p.remove("a.templ")
+	if res, err := b.Build(); err != nil || strings.Contains(res.CSS, ".p-7") {
+		t.Fatalf("Build missed that a file is gone: err %v, CSS\n%s", err, res.CSS)
+	}
+	p.write("a.templ", "p-9")
+	none(1)
+	p.check(look(), "a.templ", "", "p-9")
+	none(3)
+
+	// A new file that cannot be read.
+	if os.Symlink("/proc/self/mem", p.path("c.templ")) == nil {
+		if _, err := os.Stat(p.path("c.templ")); err == nil {
+			none(maxPauses)
+			p.check(look(), "", "c.templ", "p-9")
+			none(3)
+			p.remove("c.templ")
+			none(1)
+			p.check(look(), "c.templ", "", "p-9")
+		}
+	}
+
+	// Two new files so soon after each other that the folder keeps its time.
+	at := time.Now().Add(90 * time.Millisecond)
+	for _, file := range []string{"d.templ", "e.templ"} {
+		p.write(file, "p-1")
+		if err := os.Chtimes(p.dir, at, at); err != nil {
+			t.Fatal(err)
+		}
+		none(1)
+		p.check(look(), file, "", "p-1 p-9")
+	}
 }
 
 // TestWatchOptions: a mistake that no edit can put right ends Watch at once.
@@ -271,24 +309,37 @@ func TestWatchOptions(t *testing.T) {
 func TestWatchFolders(t *testing.T) {
 	for file, needsSearch := range map[string]bool{
 		"b.templ": false, "views/b.templ": false, "views/sub/b.templ": false, "empty/b.templ": false, "new/sub/b.templ": false,
+		"deep/1/2/b.templ": false, "deep/1/2/new/b.templ": false, "deep/1/2/sub/b.templ": false,
 		"empty/sub/b.templ": true,
 	} {
 		p := newProject(t, map[string]string{
-			"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "views/a.templ": "p-1", "views/sub/x": "", "empty/sub/x": "",
+			"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil),
+			"views/a.templ": "p-1", "views/sub/x": "", "empty/sub/x": "", "deep/1/2/3/c.templ": "", "deep/1/2/sub/x": "",
 		})
-		for _, folder := range []string{"", "views", "views/sub", "empty", "empty/sub"} {
-			if err := os.Chtimes(p.path(folder), time.Time{}, time.Now().Add(-time.Hour)); err != nil {
-				t.Fatal(err)
-			}
-		}
 		w := watcher{b: NewBuilder(p.options())}
 		e, _, _ := w.look()
 		p.check(e, "", "", "p-1")
+		w.search()
+		searched := w.b.found
+
+		// Files that come and go in a folder are news once.
+		for i := range 3 {
+			p.write("views/a.templ~", "p-9")
+			w.look()
+			if (w.b.found != searched) != (i == 0) {
+				t.Errorf("time %d: searched is %v", i, w.b.found != searched)
+			}
+			searched = w.b.found
+			p.remove("views/a.templ~")
+			w.look()
+		}
+
 		p.write(file, "p-2")
 		if needsSearch {
 			if _, _, wait := w.look(); wait == pause {
 				t.Fatalf("saw %s without a search", file)
 			}
+			w.next = time.Time{}
 			w.search()
 		}
 		w.look()
