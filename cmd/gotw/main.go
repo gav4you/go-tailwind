@@ -1,11 +1,12 @@
 // Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
 //
-//	gotw -c resolved-config.json [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next]
+//	gotw -c resolved-config.json [-cwd dir] [-content globs] [-frontend dirs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next]
 //
 // The config is a JSON export of the resolved Tailwind config
 // (reference/export-config.cjs). Without -candidates, the content globs (the
 // config's, or -content) are scanned relative to -cwd with the Go port of
-// Tailwind's default extractor. The library form is package gotw.
+// Tailwind's default extractor. -frontend adds the files of a Go project with
+// Node front ends in the folders it names. The library form is package gotw.
 package main
 
 import (
@@ -26,6 +27,7 @@ func main() {
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	frontend := flag.String("frontend", "", "comma-separated folders of Node front ends, e.g. \"web\", to scan together with the Go files and templates in -cwd")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
@@ -46,6 +48,9 @@ func main() {
 	}
 	if *content != "" {
 		o.Content = splitGlobs(*content)
+	}
+	if *frontend != "" {
+		o.Frontend = splitGlobs(*frontend)
 	}
 	if *candPath != "" {
 		f, err := os.Open(*candPath)

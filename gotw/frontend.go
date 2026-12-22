@@ -1,0 +1,95 @@
+package gotw
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// The files of each side that can hold class names.
+const (
+	goContent       = "./**/*.{templ,go,gohtml,gotmpl,tmpl,tpl,html}"
+	frontendContent = "**/*.{html,js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,astro,md,mdx}"
+)
+
+// addFrontends returns the globs that scan a Go project together with the
+// front ends in o.Frontend: the given ones and what Options.Frontend says.
+//
+// A folder that is left out is still scanned for a glob that starts in it,
+// such as ./node_modules/flowbite/**/*.js.
+func (o Options) addFrontends(globs []string) []string {
+	if len(o.Frontend) == 0 {
+		return globs
+	}
+	own := "" // the front end that the globs describe
+	if o.Content == nil && len(globs) > 0 {
+		own = o.configFrontend()
+	}
+	var out []string
+	for _, g := range globs {
+		out = append(out, rebase(g, own))
+	}
+	out = append(out, goContent, "!./**/node_modules")
+	for _, f := range o.Frontend {
+		f = slashPath(f)
+		if f != own {
+			// Scripts in public and static are ready to serve, often large
+			// and minified, and slow to scan.
+			out = append(out, f+"/"+frontendContent, "!"+f+"/{public,static}/**/*.{js,mjs,cjs}")
+		}
+		out = append(out, "!"+f+"/**/node_modules", "!"+f+"/{dist,build,out,coverage}")
+	}
+	return out
+}
+
+func slashPath(p string) string { return path.Clean(filepath.ToSlash(p)) }
+
+// checkFrontends returns an error for a front end that isn't there, because
+// the stylesheet would lack its classes.
+func (o Options) checkFrontends() error {
+	for _, f := range o.Frontend {
+		if st, err := os.Stat(o.frontendPath(f)); err != nil || !st.IsDir() {
+			return fmt.Errorf("gotw: front end %q: there is no such folder", f)
+		}
+	}
+	return nil
+}
+
+func (o Options) frontendPath(f string) string {
+	if filepath.IsAbs(f) {
+		return f
+	}
+	return filepath.Join(o.Dir, f)
+}
+
+// configFrontend returns the front end that the config file belongs to, or "".
+func (o Options) configFrontend() string {
+	config, err := filepath.Abs(o.ConfigPath)
+	if err != nil {
+		return ""
+	}
+	for _, f := range o.Frontend {
+		dir, err := filepath.Abs(o.frontendPath(f))
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(dir, config); err == nil && filepath.IsLocal(rel) {
+			return slashPath(f)
+		}
+	}
+	return ""
+}
+
+// rebase makes a glob that is relative to dir start where dir does.
+func rebase(glob, dir string) string {
+	not := ""
+	if strings.HasPrefix(glob, "!") && !strings.HasPrefix(glob, "!(") {
+		not, glob = "!", glob[1:]
+	}
+	if dir == "" || filepath.IsAbs(filepath.FromSlash(glob)) {
+		return not + glob
+	}
+	return not + path.Join(dir, glob)
+}

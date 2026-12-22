@@ -57,8 +57,9 @@ const (
 
 // TemplContent are content globs for a templ project: templ sources and Go
 // files (which include templ's generated *_templ.go). Tailwind's default
-// extractor reads them as plain text, like any other file.
-var TemplContent = []string{"./**/*.templ", "./**/*.go"}
+// extractor reads them as plain text, like any other file. For a project that
+// also has a Node front end, set Options.Frontend instead.
+var TemplContent = []string{"./**/*.templ", "./**/*.go", "!./**/node_modules"}
 
 // Options says what to build.
 type Options struct {
@@ -68,6 +69,20 @@ type Options struct {
 	Plugins []string
 	// Content replaces the config's content globs when not nil.
 	Content []string
+	// Frontend names the folders of Node front ends, such as "web", that share
+	// this stylesheet with the Go code. Next to the content globs, it scans the
+	// templ, Go and html/template files in Dir, and the HTML, JavaScript,
+	// TypeScript, JSX, Vue, Svelte, Astro and Markdown files of the front ends.
+	//
+	// If the config file is in one of these folders, its content globs start
+	// from there, where Node runs Tailwind, and they alone say which files of
+	// that front end to scan.
+	//
+	// It leaves out node_modules, the dist, build, out and coverage folders of
+	// a front end, and scripts in its public and static folders. A glob that
+	// starts in one of them, such as ./node_modules/flowbite/**/*.js, still
+	// finds its files.
+	Frontend []string
 	// Dir is the directory content globs are relative to (Tailwind uses the
 	// process's working directory). Empty means ".".
 	Dir string
@@ -103,6 +118,9 @@ func Build(o Options) (res Result, err error) {
 	if o.ConfigPath == "" {
 		return res, fmt.Errorf("gotw: ConfigPath is required")
 	}
+	if err := o.checkFrontends(); err != nil {
+		return res, err
+	}
 	cfg, err := tailwind.LoadResolvedConfigFile(o.ConfigPath)
 	if err != nil {
 		return res, err
@@ -117,6 +135,7 @@ func Build(o Options) (res Result, err error) {
 	if o.Content != nil {
 		cfg.Content = o.Content
 	}
+	cfg.Content = o.addFrontends(cfg.Content)
 	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
 	if o.Input != "" {
 		b, err := os.ReadFile(o.Input)

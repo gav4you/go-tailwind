@@ -1,0 +1,5 @@
+<table class="w-full table-fixed text-sm">
+{{range .Lines -}}
+<tr class="odd:bg-slate-50 {{if .Refund}}line-through{{end}}"><td class="truncate py-1.5">{{.Name | html}}</td><td class="w-1/4 text-right tabular-nums">{{.Total}}</td></tr>
+{{- end}}
+</table>
