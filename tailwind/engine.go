@@ -203,12 +203,7 @@ func (a *PluginAPI) ConfigValue(path string, def any) any {
 }
 
 func (a *PluginAPI) configValue(path []string, def any) any {
-	c := a.ctx.cfg
-	o := c.resolved
-	if o == nil {
-		o = NewObj("theme", c.Theme, "prefix", c.Prefix, "important", c.Important, "separator", c.Separator, "darkMode", c.DarkMode)
-	}
-	if v, _ := lookupPath(o, path); v != nil {
+	if v, _ := lookupPath(a.ctx.cfg.Object(), path); v != nil {
 		return v
 	}
 	return def

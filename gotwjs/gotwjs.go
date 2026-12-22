@@ -1,0 +1,223 @@
+// Package gotwjs runs a project's Tailwind config in a JavaScript engine that
+// is written in Go too. With it go-tailwind builds projects whose config or
+// plugins are programs, still without Node:
+//
+//	res, err := gotw.Build(gotw.Options{
+//		ReadConfig: gotwjs.ReadConfig,
+//		Input:      "styles/input.css",
+//	})
+//
+// The command gotwjs (cmd/gotwjs) is gotw with this package added.
+//
+// go-tailwind itself reads the configs that hold data and short functions, and
+// says what it can't read in the others. This package is a module of its own, so
+// that only projects that need an engine depend on one: it uses goja to run
+// JavaScript and esbuild to compile TypeScript and ES modules.
+//
+// The packages that a config imports come from node_modules, as in Node, but
+// only as files: nothing needs Node or npm to be installed. These modules are
+// built in and need no node_modules: tailwindcss/plugin, /colors, /defaultTheme,
+// /defaultConfig, /resolveConfig and the helpers of tailwindcss/lib/util that
+// plugins use, mini-svg-data-uri, a small postcss (used where the real one is not
+// installed), and the plugins that go-tailwind has in Go
+// (tailwind.PluginNames), which replace the ones on npm. Of Node's own modules a
+// config can use what it needs to find and read files; the others are an error
+// when they are used.
+package gotwjs
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/dop251/goja"
+
+	"github.com/gav4you/go-tailwind/internal/jsmodule"
+	"github.com/gav4you/go-tailwind/internal/jsread"
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+// ReadConfig runs a config file (.js, .cjs, .mjs, .ts, .cts or .mts) and
+// returns the config for tailwind.ResolveConfigFile. A .json file is read as
+// tailwind.ReadConfigFile reads it. It is meant for gotw.Options.ReadConfig.
+//
+// Files that are imported are read with readFile, by absolute path; nil means
+// os.ReadFile.
+//
+// The functions in the config run in one JavaScript engine, so only one build at
+// a time can use it.
+func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailwind.Obj, err error) {
+	if strings.EqualFold(filepath.Ext(name), ".json") {
+		return tailwind.ReadConfigFile(name, readFile)
+	}
+	if readFile == nil {
+		readFile = os.ReadFile
+	}
+	abs, err := filepath.Abs(name)
+	if err != nil {
+		return nil, err
+	}
+	src, err := readFile(abs)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case *jsread.Error:
+			err = r
+		case *tailwind.BuildError:
+			err = fmt.Errorf("%s: %w", name, r)
+		default:
+			panic(r)
+		}
+	}()
+	e := newEngine(readFile)
+	e.run(func() {
+		m := e.load(nil, abs, src)
+		v := e.defaultExport(e.interop(m.exports()))
+		o, ok := v.(*goja.Object)
+		if !ok || isFunction(o) {
+			fail("the file exports no config (module.exports = {...} or export default {...})")
+		}
+		user = e.config(o)
+	})
+	return user, nil
+}
+
+// engine runs one config file with everything it imports.
+type engine struct {
+	vm       *goja.Runtime
+	readFile jsmodule.ReadFile
+	modules  map[string]*module // by absolute path
+	files    []*module          // by number, which is a file's name in the engine
+	builtins map[string]*builtin
+	// goValue is the property of a JavaScript object that has the Go value
+	// it stands for.
+	goValue *goja.Symbol
+	nodes   nodePrototypes
+	console func(text string)
+}
+
+func newEngine(readFile func(string) ([]byte, error)) *engine {
+	e := &engine{
+		vm:       goja.New(),
+		readFile: readFile,
+		modules:  map[string]*module{},
+		builtins: map[string]*builtin{},
+		goValue:  goja.NewSymbol("Go value"),
+		console:  func(text string) { fmt.Fprintln(os.Stderr, text) },
+	}
+	e.vm.SetMaxCallStackSize(10_000)
+	e.setGlobals()
+	return e
+}
+
+// ---- errors ----
+
+func fail(format string, a ...any) {
+	panic(&tailwind.BuildError{Msg: fmt.Sprintf(format, a...)})
+}
+
+// run calls f, which works with JavaScript values, from Go. An exception in it
+// becomes a panic with an error that says where it was thrown, which the build
+// returns to its caller.
+func (e *engine) run(f func()) {
+	defer func() {
+		r := recover()
+		if err, ok := r.(error); ok {
+			var deep *goja.StackOverflowError
+			if errors.As(err, &deep) {
+				panic(e.failure("Maximum call stack size exceeded", deep.Stack()))
+			}
+		}
+		if r != nil {
+			panic(r)
+		}
+	}()
+	if ex := e.vm.Try(f); ex != nil {
+		if err, ok := e.goValueOf(ex.Value()).(error); ok {
+			panic(err)
+		}
+		panic(e.failure(e.message(ex.Value()), ex.Stack()))
+	}
+}
+
+// message is the text of something that was thrown.
+func (e *engine) message(v goja.Value) (s string) {
+	s = "an exception"
+	e.vm.Try(func() { s = strings.TrimPrefix(v.String(), "Error: ") })
+	return s
+}
+
+// failure is the error for an exception: where it was thrown, and for one in a
+// package also where the project's own files got there.
+func (e *engine) failure(msg string, stack []goja.StackFrame) error {
+	var first, own *jsread.Error
+	for _, f := range stack {
+		at := e.place(f)
+		if at == nil {
+			continue
+		}
+		if first == nil {
+			first = at
+		}
+		if !strings.Contains(at.File, "node_modules") {
+			own = at
+			break
+		}
+	}
+	if first == nil {
+		return &tailwind.BuildError{Msg: msg}
+	}
+	first.Msg = msg
+	if own != nil && own != first {
+		first.Msg += fmt.Sprintf(" (called from %s:%d:%d)", own.File, own.Line, own.Col)
+	}
+	return first
+}
+
+// place is where a stack frame is, or nil when it is not in a file.
+func (e *engine) place(f goja.StackFrame) *jsread.Error {
+	p := f.Position()
+	n, err := strconv.Atoi(p.Filename)
+	if err != nil || n >= len(e.files) {
+		return nil
+	}
+	m := e.files[n]
+	if p.Line == 1 {
+		p.Column -= m.shift
+	}
+	return &jsread.Error{File: m.name, Line: p.Line, Col: max(p.Column, 1)}
+}
+
+// throw raises an exception from a function in Go that JavaScript called.
+func (e *engine) throw(format string, a ...any) {
+	panic(e.newError(fmt.Sprintf(format, a...)))
+}
+
+func (e *engine) newError(msg string) *goja.Object {
+	o, err := e.vm.New(e.vm.Get("Error"), e.vm.ToValue(msg))
+	if err != nil {
+		panic(err)
+	}
+	return o
+}
+
+// rethrow, deferred, makes an exception of an error that the core raised.
+func (e *engine) rethrow() {
+	switch r := recover().(type) {
+	case nil:
+	case *tailwind.BuildError:
+		panic(e.newError(r.Msg))
+	case *jsread.Error:
+		o := e.newError(r.Error())
+		e.setGoValue(o, r)
+		panic(o)
+	default:
+		panic(r)
+	}
+}

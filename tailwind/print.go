@@ -22,6 +22,21 @@ func Format(root *Node) string {
 	return s.b.String()
 }
 
+// String returns the node as CSS, like PostCSS's toString(): without the space
+// before it or a semicolon after it.
+func (n *Node) String() string {
+	root := n
+	for root.Parent != nil {
+		root = root.Parent
+	}
+	if n.Type == RootNode {
+		return Format(n)
+	}
+	s := &stringifier{root: root, cache: map[string]any{}}
+	s.stringify(n, false)
+	return s.b.String()
+}
+
 // formatNodes is the Tailwind CLI's formatNodes (src/cli/build/plugin.js):
 // indentRecursive then an empty before for the first node.
 func formatNodes(root *Node) {

@@ -455,28 +455,25 @@ func relPath(p string) string {
 // builtin returns the modules go-tailwind has itself: Tailwind's own, the
 // plugins ported to Go, mini-svg-data-uri and Node's path.
 func (m *jsModule) builtin(name string) (any, bool) {
+	if v, ok := JSModule(name); ok {
+		return m.run.module(v), true
+	}
 	name = strings.TrimSuffix(strings.TrimPrefix(name, "node:"), ".js")
 	switch name {
 	case "tailwindcss/plugin":
 		return pluginModule(), true
-	case "tailwindcss/colors", "tailwindcss/lib/public/colors":
-		return Colors(), true
-	case "tailwindcss/defaultTheme":
-		return DefaultTheme(), true
-	case "tailwindcss/defaultConfig":
-		return DefaultConfig(), true
-	case "tailwindcss/lib/util/flattenColorPalette":
-		return moduleFunc("flattenColorPalette", func(c *jsCall) any { return flattenColorPalette(c.value(0)) }), true
-	case "tailwindcss/lib/util/toColorValue":
-		return moduleFunc("toColorValue", func(c *jsCall) any {
-			v := c.value(0)
-			if color, ok := callColor(v, ColorOptions{}); ok {
-				return color
+	case "tailwindcss/resolveConfig":
+		return &jsNative{name: "resolveConfig", call: func(c *jsCall) any {
+			o, ok := c.arg(0).(*Obj)
+			if !ok {
+				c.m.fail(c.at, "resolveConfig() needs a config")
 			}
-			return v
-		}), true
-	case "mini-svg-data-uri":
-		return svgModule, true
+			cfg, err := ResolveConfig(c.m.run.config(o))
+			if err != nil {
+				c.m.fail(c.at, "%v", err)
+			}
+			return cfg.Object()
+		}}, true
 	case "path", "path/posix":
 		return pathModule, true
 	case "process":
@@ -488,86 +485,53 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	return nil, false
 }
 
-// moduleFunc is a module whose default export is a function.
-func moduleFunc(name string, call func(c *jsCall) any) *jsNative {
-	f := &jsNative{name: name, call: call}
-	f.props = NewObj("default", f)
-	return f
-}
-
-// svgModule is mini-svg-data-uri.
-var svgModule = func() *jsNative {
-	uri := func(c *jsCall) string {
-		svg, ok := c.arg(0).(string)
-		if !ok {
-			c.m.fail(c.at, "%s() needs a string", c.name)
+// module is a module of Tailwind for a config file. One with a function as its
+// default export is that function, with the exports as properties.
+func (r *jsRun) module(exports any) any {
+	v := r.fromGo(exports)
+	if o, ok := exports.(*Obj); ok {
+		if f, ok := o.M["default"].(JSFunc); ok {
+			def := r.native("default", f)
+			def.props, _ = v.(*Obj)
+			return def
 		}
-		return svgToDataURI(svg)
 	}
-	return &jsNative{
-		name: "svgToTinyDataUri",
-		call: func(c *jsCall) any { return uri(c) },
-		props: NewObj("toSrcset", &jsNative{name: "toSrcset", call: func(c *jsCall) any {
-			return strings.ReplaceAll(uri(c), " ", "%20")
-		}}),
-	}
-}()
+	return v
+}
 
 // pathModule is the part of Node's path module that configs use to build
 // content globs.
 var pathModule = func() *jsHost {
-	args := func(c *jsCall) []string {
-		out := make([]string, len(c.args))
-		for i, a := range c.args {
-			s, ok := a.(string)
-			if !ok {
-				c.m.fail(c.at, "path.%s needs strings", c.name)
+	fn := func(name string, f func(c *jsCall, args []string) any) *jsNative {
+		return &jsNative{name: name, call: func(c *jsCall) any {
+			args := make([]string, len(c.args))
+			for i, a := range c.args {
+				s, ok := a.(string)
+				if !ok {
+					c.m.fail(c.at, "path.%s needs strings", name)
+				}
+				args[i] = s
 			}
-			out[i] = filepath.ToSlash(s)
-		}
-		return out
+			return f(c, args)
+		}}
 	}
-	o := NewObj("sep", "/")
-	o.Set("join", &jsNative{name: "join", call: func(c *jsCall) any {
-		a := args(c)
-		p := path.Join(append(a, ".")...)
-		if len(a) > 0 && strings.HasSuffix(a[len(a)-1], "/") && p != "/" {
-			p += "/"
-		}
-		return p
-	}})
-	o.Set("resolve", &jsNative{name: "resolve", call: func(c *jsCall) any {
-		wd, err := os.Getwd()
-		if err != nil {
-			c.m.fail(c.at, "%v", err)
-		}
-		p := filepath.ToSlash(wd)
-		for _, a := range args(c) {
-			switch {
-			case filepath.IsAbs(a):
-				p = a
-			case strings.HasPrefix(a, "/"): // on Windows: on the same drive
-				p = filepath.VolumeName(p) + a
-			default:
-				p = path.Join(p, a)
+	o := NewObj(
+		"sep", "/",
+		"join", fn("join", func(_ *jsCall, args []string) any { return jsmodule.Join(args...) }),
+		"resolve", fn("resolve", func(c *jsCall, args []string) any {
+			p, err := jsmodule.Resolve(args...)
+			if err != nil {
+				c.m.fail(c.at, "%v", err)
 			}
-		}
-		return path.Clean(p)
-	}})
-	o.Set("dirname", &jsNative{name: "dirname", call: func(c *jsCall) any {
-		a := args(c)
-		if len(a) != 1 {
-			c.m.fail(c.at, "path.dirname needs one string")
-		}
-		p := strings.TrimRight(a[0], "/")
-		if i := strings.LastIndexByte(p, '/'); i > 0 {
-			return p[:i]
-		}
-		if strings.HasPrefix(a[0], "/") {
-			return "/"
-		}
-		return "."
-	}})
+			return p
+		}),
+		"dirname", fn("dirname", func(c *jsCall, args []string) any {
+			if len(args) != 1 {
+				c.m.fail(c.at, "path.dirname needs one string")
+			}
+			return jsmodule.Dirname(args[0])
+		}),
+	)
 	host := &jsHost{"path", o}
 	o.Set("posix", host)
 	return host

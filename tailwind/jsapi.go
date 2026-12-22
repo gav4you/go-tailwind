@@ -323,11 +323,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 		for i, a := range c.args {
 			args[i] = r.toGo(a)
 		}
-		v := f(args...)
-		if name == "modifySelectors" {
-			return containerObject()
-		}
-		return v
+		return r.fromGo(f(args...))
 	}}
 }
 
@@ -358,25 +354,44 @@ func (r *jsRun) toGo(v any) any {
 	return v
 }
 
-// fromGo is what a function of a config file gets as v: for a variant, the
-// object with modifySelectors.
+// fromGo is what a config file gets for a value of the plugin API: functions
+// and CSS nodes in it become ones that a config file can use. Working on the
+// nodes themselves needs an engine.
 func (r *jsRun) fromGo(v any) any {
-	o, ok := v.(*Obj)
-	if !ok || !o.Has("modifySelectors") {
-		return v
-	}
-	out := o.Clone()
-	for k, e := range o.All() {
-		if f, ok := e.(JSFunc); ok {
-			out.Set(k, r.native(k, f))
-		}
-	}
-	out.Set("container", containerObject())
-	return out
+	v, _ = r.convertGo("function", v)
+	return v
 }
 
-func containerObject() *Obj {
-	return unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules")
+func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
+	switch x := v.(type) {
+	case JSFunc:
+		return r.native(name, x), true
+	case *Node:
+		return unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules"), true
+	case []any:
+		list := x
+		for i, e := range x {
+			if e, ok := r.convertGo(name, e); ok {
+				if !changed {
+					list, changed = append([]any{}, x...), true
+				}
+				list[i] = e
+			}
+		}
+		return list, changed
+	case *Obj:
+		o := x
+		for k, e := range x.All() {
+			if e, ok := r.convertGo(k, e); ok {
+				if !changed {
+					o, changed = x.Clone(), true
+				}
+				o.Set(k, e)
+			}
+		}
+		return o, changed
+	}
+	return v, false
 }
 
 // unsupportedObject stands for an object of PostCSS: naming it is fine,

@@ -306,9 +306,10 @@ func (n *Node) Selectors() []string {
 	return splitSelectorList(n.Selector)
 }
 
-// SetSelectors joins selectors the way postcss does (", ").
+// SetSelectors sets the selector to a list the way postcss does (", ", or what
+// the selector had between its first two).
 func (n *Node) SetSelectors(sels []string) {
-	n.Selector = strings.Join(sels, ", ")
+	n.Selector = joinSelectors(n.Selector, sels)
 }
 
 // splitSelectorList splits on commas outside of brackets, parens and strings,

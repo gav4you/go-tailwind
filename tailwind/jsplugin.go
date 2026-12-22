@@ -13,8 +13,9 @@ import (
 
 // JSFunc is a function of a JavaScript engine that this package calls, or one
 // that it gives to JavaScript. Arguments and results are values as in a config
-// (see ResolveConfig), with functions as JSFunc. undefined is nil; so is null,
-// except that an argument or a result that is null itself is Null{}.
+// (see ResolveConfig), with JavaScript's functions as JSFunc and PostCSS's nodes
+// as *Node. undefined is nil; so is null, except that an argument or a result
+// that is null itself is Null{}.
 type JSFunc func(args ...any) any
 
 // Null is JavaScript's null where that is something else than undefined.
@@ -205,8 +206,11 @@ func (a *PluginAPI) matchVariantJS(args jsArgs) {
 		}
 	}
 	a.MatchVariant(name, func(value, modifier any, v *VariantCtx) (string, []string, bool) {
-		extra := v.js()
-		extra.Set("modifier", nullable(modifier))
+		extra := NewObj()
+		if a.ctx.cfg.flagEnabled("generalizedModifiers") {
+			extra.Set("modifier", nullable(modifier))
+		}
+		extra.Set("container", v.Container())
 		return variantResult(name, f(value, extra))
 	}, vo)
 }
@@ -249,8 +253,9 @@ func (v *VariantCtx) js() *Obj {
 			v.modifySelectors(func(className, selector string) string {
 				return jsString(fromJS(f(NewObj("className", className, "selector", selector))))
 			})
-			return nil
+			return v.Container()
 		}),
+		"container", v.Container(),
 		"separator", v.api.ctx.cfg.Separator,
 	)
 }
