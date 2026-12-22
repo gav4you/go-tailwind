@@ -100,22 +100,9 @@ func Build(o Options) (res Result, err error) {
 			err = fmt.Errorf("gotw: %v", r)
 		}
 	}()
-	if o.ConfigPath == "" {
-		return res, fmt.Errorf("gotw: ConfigPath is required")
-	}
-	cfg, err := tailwind.LoadResolvedConfigFile(o.ConfigPath)
+	cfg, err := o.loadConfig()
 	if err != nil {
 		return res, err
-	}
-	for _, name := range o.Plugins {
-		p, ok := tailwind.LookupPlugin(strings.TrimSpace(name))
-		if !ok {
-			return res, fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
-		}
-		cfg.Plugins = append(cfg.Plugins, p)
-	}
-	if o.Content != nil {
-		cfg.Content = o.Content
 	}
 	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
 	if o.Input != "" {
@@ -164,6 +151,28 @@ func Build(o Options) (res Result, err error) {
 	}
 	res.CSS = out
 	return res, nil
+}
+
+// loadConfig reads the config and applies the options that change it.
+func (o Options) loadConfig() (*tailwind.Config, error) {
+	if o.ConfigPath == "" {
+		return nil, fmt.Errorf("gotw: ConfigPath is required")
+	}
+	cfg, err := tailwind.LoadResolvedConfigFile(o.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range o.Plugins {
+		p, ok := tailwind.LookupPlugin(strings.TrimSpace(name))
+		if !ok {
+			return nil, fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
+		}
+		cfg.Plugins = append(cfg.Plugins, p)
+	}
+	if o.Content != nil {
+		cfg.Content = o.Content
+	}
+	return cfg, nil
 }
 
 // Write builds the stylesheet and writes it to path, leaving the file

@@ -6,6 +6,11 @@
 // (reference/export-config.cjs). Without -candidates, the content globs (the
 // config's, or -content) are scanned relative to -cwd with the Go port of
 // Tailwind's default extractor. The library form is package gotw.
+//
+//	gotw check -c resolved-config.json [-cwd dir] [-content globs] [-i input.css] [-plugins a,b] [-css globs] [-ignore classes] [-strict] [-json] [files]
+//
+// reports misspelled and unknown classes in those files. gotw check -h says
+// more.
 package main
 
 import (
@@ -20,6 +25,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "check" {
+		os.Exit(runCheck(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	cfgPath := flag.String("c", "", "resolved config JSON")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
 	output := flag.String("o", "", "output file (default stdout)")
