@@ -180,9 +180,9 @@ func (e *engine) plugin(v goja.Value) any {
 	if c, ok := o.Get("config").(*goja.Object); ok && !isFunction(c) {
 		d.Config = e.config(c)
 	}
-	handler := o
+	var handler goja.Value = o
 	if !isFunction(o) {
-		handler, _ = o.Get("handler").(*goja.Object)
+		handler = o.Get("handler")
 	}
 	if f, ok := goja.AssertFunction(handler); ok {
 		d.Handler = func(api *tailwind.PluginAPI) {

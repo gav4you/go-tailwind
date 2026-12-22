@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -273,5 +274,21 @@ func TestLineClamp(t *testing.T) {
 				t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
 			}
 		})
+	}
+}
+
+// TestPluginWithoutFunction has a module as a plugin in place of its default
+// export, which Tailwind ignores.
+func TestPluginWithoutFunction(t *testing.T) {
+	inProject(t, map[string]string{
+		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }] }",
+	})
+	res, err := gotw.Build(gotw.Options{ReadConfig: ReadConfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}
+	if !slices.Equal(res.Warnings, want) || !strings.Contains(res.CSS, ".p-1") {
+		t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
 	}
 }
