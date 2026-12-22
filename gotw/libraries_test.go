@@ -1,0 +1,429 @@
+package gotw
+
+import (
+	"archive/zip"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+// The modules the tests below build an app with. Each class is in one place
+// only, so a class in the stylesheet tells which file was scanned.
+var (
+	// ui is a component library.
+	ui = map[string]string{
+		"go.mod": "module example.com/ui\n\ngo 1.24\n\nrequire github.com/a-h/templ v0.3.0\n",
+		"button/button.templ": `package button
+
+import "example.com/ui/internal/styles"
+
+templ Button() {
+	<button class={ "p-1", styles.Button }></button>
+}
+`,
+		// Generated from button.templ: not read, so p-2 must not turn up.
+		"button/button_templ.go": `package button
+
+import (
+	"example.com/ui/internal/styles"
+	"github.com/a-h/templ"
+)
+
+func Button() templ.Component { return templ.Raw("p-2", styles.Button) }
+`,
+		"button/button.js":          `chip.className = "p-3"`,
+		"button/button_test.go":     "package button\n\nconst inTest = \"p-4\"\n",
+		"internal/styles/styles.go": "package styles\n\nconst Button = \"p-5\"\n",
+		// Class names for the app's own markup, no components.
+		"theme/theme.go": "package theme\n\nconst Panel = \"p-6\"\n",
+		// Written by hand, without a template.
+		"icon/icon.go": `package icon
+
+import "github.com/a-h/templ"
+
+func Icon() templ.Component { return templ.Raw("p-7") }
+`,
+		// Not imported by the app.
+		"unused/unused_templ.go": `package unused
+
+import (
+	_ "example.com/missing"
+	"github.com/a-h/templ"
+)
+
+func Unused() templ.Component { return templ.Raw("p-8") }
+`,
+	}
+
+	templStub = map[string]string{
+		"go.mod":   "module github.com/a-h/templ\n\ngo 1.24\n",
+		"templ.go": "package templ\n\ntype Component interface{}\n\nfunc Raw(s ...string) Component { return \"p-9\" }\n",
+	}
+
+	// app uses ui/button and ui/theme from a template and ui/icon from Go.
+	app = map[string]string{
+		"go.mod": "module example.com/app\n\ngo 1.24\n\nrequire (\n\texample.com/ui v1.0.0\n\tgithub.com/a-h/templ v0.3.0\n)\n",
+		"main.go": `package main
+
+import (
+	"example.com/app/views"
+	"example.com/ui/icon"
+)
+
+func main() { println(views.Home(), icon.Icon()) }
+`,
+		"views/home.templ": `package views
+
+import (
+	"example.com/ui/button"
+	"example.com/ui/theme"
+)
+
+templ Home() {
+	<main class={ "m-1", theme.Panel }>@button.Button()</main>
+}
+`,
+		"views/home_templ.go": `package views
+
+import (
+	"example.com/ui/button"
+	"example.com/ui/theme"
+	"github.com/a-h/templ"
+)
+
+func Home() templ.Component { return templ.Raw("m-1", theme.Panel, button.Button().(string)) }
+`,
+		// The app's own files are up to its content globs, so m-9 must not turn up.
+		"views/home.js": `x.className = "m-9"`,
+		// A module of its own that is not part of the app.
+		"tools/go.mod":   "module example.com/app/tools\n\ngo 1.24\n",
+		"tools/tools.go": "package tools\n\nimport _ \"example.com/missing\"\n",
+	}
+)
+
+const (
+	replaceUI    = "\nreplace example.com/ui => ../ui\n"
+	replaceTempl = "\nreplace github.com/a-h/templ => ../templ\n"
+)
+
+// tree writes files into dir/name. A file given again later wins; an empty one
+// is left out.
+func tree(t *testing.T, dir, name string, files ...map[string]string) {
+	t.Helper()
+	all := map[string]string{}
+	for _, f := range files {
+		maps.Copy(all, f)
+	}
+	for f, text := range all {
+		if text == "" {
+			continue
+		}
+		path := filepath.Join(dir, name, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// remove deletes files or directories below dir.
+func remove(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if err := os.RemoveAll(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func goRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("go", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// offline makes the go command use nothing but the test's own files.
+func offline(t *testing.T) {
+	for k, v := range map[string]string{"GOENV": "off", "GOPROXY": "off", "GOFLAGS": "", "GOWORK": "", "GO111MODULE": "", "GOTOOLCHAIN": "local"} {
+		t.Setenv(k, v)
+	}
+}
+
+// classes builds the utilities for o and returns the p-* and m-* classes in the
+// stylesheet, in order, and the whole result.
+func classes(t *testing.T, o Options) (string, Result) {
+	t.Helper()
+	o.ConfigPath = "../testdata/default-resolved-config.json"
+	o.Input = filepath.Join(t.TempDir(), "input.css")
+	if err := os.WriteFile(o.Input, []byte("@tailwind utilities;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o.Pipeline = PostCSS
+	res, err := Build(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for line := range strings.Lines(res.CSS) {
+		if c, ok := strings.CutSuffix(strings.TrimSpace(line), " {"); ok && (strings.HasPrefix(c, ".p-") || strings.HasPrefix(c, ".m-")) {
+			found = append(found, c[1:])
+		}
+	}
+	slices.Sort(found)
+	return strings.Join(found, " "), res
+}
+
+// TestLibraries: an app gets the classes of the component packages it imports,
+// and only of those, wherever the go command finds them.
+func TestLibraries(t *testing.T) {
+	const (
+		ofUI = "p-1 p-3 p-5 p-6 p-7" // button, its script and its helper, theme, icon
+		all  = "m-1 " + ofUI
+	)
+	notGenerated := map[string]string{"views/home_templ.go": ""}
+	for _, tc := range []struct {
+		name    string
+		setup   func(t *testing.T, dir string)
+		app     string   // Options.Dir, below the test's directory (default app)
+		content []string // default TemplContent
+		want    string   // default all
+	}{
+		{name: "replace directive", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+		}},
+		{name: "templates not generated yet", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, notGenerated, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+		}},
+		{name: "import only in the template so far", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{
+				"go.mod":              app["go.mod"] + replaceUI + replaceTempl,
+				"views/home_templ.go": "package views\n\nfunc Home() any { return nil }\n",
+			})
+		}},
+		{name: "library newer than its generated code", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+			tree(t, dir, "ui", map[string]string{"button/button_templ.go": "package button\n\nimport \"github.com/a-h/templ\"\n\nfunc Button() templ.Component { return nil }\n"})
+		}},
+		{name: "library not generated yet", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+			remove(t, dir, "ui/button/button_templ.go", "ui/button/button_test.go")
+		}},
+		{name: "only templates in content", content: []string{"./**/*.templ"}, setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+		}},
+		{name: "vendor left out of content", content: append([]string{"!./vendor/**"}, TemplContent...), setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+			goRun(t, filepath.Join(dir, "app"), "mod", "vendor")
+			remove(t, dir, "ui") // so only the copy in vendor is left
+		}},
+		{name: "workspace", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app)
+			tree(t, dir, "", map[string]string{"go.work": "go 1.24\n\nuse (\n\t./app\n\t./ui\n)\n\nreplace github.com/a-h/templ => ./templ\n"})
+		}},
+		{name: "example app in the library's repository, nothing generated yet", app: "ui/example", setup: func(t *testing.T, dir string) {
+			example := maps.Clone(app)
+			for f, text := range example {
+				example[f] = strings.ReplaceAll(text, "example.com/app", "example.com/ui/example")
+			}
+			tree(t, dir, "ui/example", example, notGenerated)
+			tree(t, dir, "", map[string]string{"go.work": "go 1.24\n\nuse (\n\t./ui\n\t./ui/example\n)\n\nreplace github.com/a-h/templ => ./templ\n"})
+			remove(t, dir, "ui/button/button_templ.go", "ui/button/button_test.go")
+		}},
+		{name: "module cache", setup: moduleCache},
+		// As a Tailwind config lists a library by hand. The library is not taken
+		// for an app, or the import missing in ui/unused would give a warning.
+		{name: "module cache in content", content: append([]string{"../cache/example.com/ui@v1.0.0/**/*.templ"}, TemplContent...), setup: moduleCache},
+		{name: "front end beside the Go module", app: "web", content: []string{"./*.html", "../app/**/*.templ"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
+		{name: "front end beside the Go module, Go files only", app: "web", content: []string{"./**/*.{html,go}", "../app/**/*.go"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
+		{name: "library open in an editor", setup: func(t *testing.T, dir string) {
+			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+			// The lock Emacs makes, a link to nowhere.
+			if err := os.Symlink("me@host.1", filepath.Join(dir, "ui", "button", ".#button.templ")); err != nil {
+				t.Skip(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			offline(t)
+			dir := realPath(t.TempDir())
+			tree(t, dir, "ui", ui)
+			tree(t, dir, "templ", templStub)
+			tc.setup(t, dir)
+			if tc.app == "" {
+				tc.app = "app"
+			}
+			if tc.content == nil {
+				tc.content = TemplContent
+			}
+			if tc.want == "" {
+				tc.want = all
+			}
+			got, res := classes(t, Options{Dir: filepath.Join(dir, tc.app), Content: tc.content})
+			if got != tc.want {
+				t.Errorf("classes %s, want %s\nfiles %s", got, tc.want, strings.Join(res.Files, "\n      "))
+			}
+			if l := strings.Join(res.Libraries, " "); l != "example.com/ui" || len(res.Warnings) > 0 {
+				t.Errorf("libraries %q, warnings %q", l, res.Warnings)
+			}
+		})
+	}
+}
+
+// besideFrontEnd puts a front end that is not in a Go module next to the app. It
+// has a Go file, as some npm packages do.
+func besideFrontEnd(t *testing.T, dir string) {
+	tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+	tree(t, dir, "web", map[string]string{"index.html": `<p class="m-2"></p>`, "node_modules/pkg/pkg.go": "package pkg\n"})
+}
+
+// moduleCache has the app download ui from a proxy, which is a directory.
+func moduleCache(t *testing.T, dir string) {
+	proxy := filepath.Join(dir, "proxy")
+	t.Setenv("GOPROXY", "file:///"+strings.TrimPrefix(filepath.ToSlash(proxy), "/"))
+	t.Setenv("GOMODCACHE", filepath.Join(dir, "cache"))
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOFLAGS", "-mod=mod -modcacherw")
+	tree(t, proxy, "example.com/ui/@v", map[string]string{"v1.0.0.info": `{"Version":"v1.0.0"}`, "v1.0.0.mod": ui["go.mod"]})
+	f, err := os.Create(filepath.Join(proxy, "example.com", "ui", "@v", "v1.0.0.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z := zip.NewWriter(f)
+	for name, text := range ui {
+		w, err := z.Create("example.com/ui@v1.0.0/" + name)
+		if err == nil {
+			_, err = w.Write([]byte(text))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceTempl})
+	goRun(t, filepath.Join(dir, "app"), "mod", "download", "example.com/ui")
+}
+
+// TestLibrariesSameModule: components shared by the apps of one module. An app
+// gets the packages it imports with what they need, not the rest of its own
+// module's code and not the libraries of another app.
+func TestLibrariesSameModule(t *testing.T) {
+	mono := map[string]string{
+		"go.mod":                    strings.Replace(app["go.mod"], "example.com/app", "example.com/mono", 1) + replaceUI + replaceTempl,
+		"shop/home.templ":           "package shop\n\nimport \"example.com/mono/shared/card\"\n\ntempl Home() {\n\t<p class=\"m-1\">@card.Card()</p>\n}\n",
+		"shop/shop.go":              "package shop\n\nimport _ \"example.com/mono/store\"\n",
+		"store/store.go":            "package store\n\nconst Table = \"m-2\"\n",
+		"shared/card/card.templ":    "package card\n\nimport \"example.com/mono/shared/styles\"\n\ntempl Card() {\n\t<p class={ \"m-3\", styles.Card }></p>\n}\n",
+		"shared/card/card_templ.go": "package card\n\nimport (\n\t_ \"example.com/mono/shared/styles\"\n\t_ \"github.com/a-h/templ\"\n)\n",
+		"shared/styles/styles.go":   "package styles\n\nconst Card = \"m-4\"\n",
+		"admin/admin.go":            "package admin\n\nimport _ \"example.com/ui/button\"\n",
+	}
+	for _, tc := range []struct {
+		name    string
+		without []string
+		content []string
+		want    string
+	}{
+		{"generated", nil, TemplContent, "m-1 m-3 m-4"},
+		{"not generated yet", []string{"shop/shop.go", "shared/card/card_templ.go"}, TemplContent, "m-1 m-3 m-4"},
+		{"with Go files of another app", nil, append([]string{"../admin/*.go"}, TemplContent...), "m-1 m-3 m-4 p-1 p-3 p-5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			offline(t)
+			dir := realPath(t.TempDir())
+			tree(t, dir, "ui", ui)
+			tree(t, dir, "templ", templStub)
+			files := maps.Clone(mono)
+			for _, f := range tc.without {
+				delete(files, f)
+			}
+			tree(t, dir, "mono", files)
+			o := Options{Dir: filepath.Join(dir, "mono", "shop"), Content: tc.content}
+			got, res := classes(t, o)
+			if got != tc.want || len(res.Warnings) > 0 {
+				t.Errorf("classes %s, want %s; warnings %q", got, tc.want, res.Warnings)
+			}
+
+			// The same with dir given through a link, and the files not.
+			link := filepath.Join(dir, "link")
+			if err := os.Symlink("mono", link); err != nil {
+				t.Skip(err)
+			}
+			content, err := tailwind.GlobFiles(o.Dir, o.Content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := res.Files
+			if _, found, _ := findLibraries(filepath.Join(link, "shop"), content); !slices.Equal(sorted(append(content, found...)), want) {
+				t.Errorf("through a link: found %q, want what is not content of %q", found, want)
+			}
+		})
+	}
+}
+
+// TestLibrariesLikeContent: the stylesheet is the one that the same packages
+// listed by hand in the content globs give. NoLibraries leaves them out.
+func TestLibrariesLikeContent(t *testing.T) {
+	offline(t)
+	dir := realPath(t.TempDir())
+	tree(t, dir, "ui", ui)
+	tree(t, dir, "templ", templStub)
+	tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
+	o := Options{Dir: filepath.Join(dir, "app"), Content: TemplContent}
+	_, found := classes(t, o)
+	o.NoLibraries = true
+	if got, res := classes(t, o); got != "m-1" || res.Libraries != nil {
+		t.Errorf("NoLibraries: classes %s, want m-1; libraries %q", got, res.Libraries)
+	}
+	o.Content = append([]string{"../ui/button/*.{templ,js}", "../ui/{internal/styles,theme,icon}/*.go"}, TemplContent...)
+	if _, listed := classes(t, o); found.CSS != listed.CSS || !slices.Equal(found.Files, listed.Files) {
+		t.Errorf("found by import:\n%s\n%s\nlisted by hand:\n%s\n%s", found.Files, found.CSS, listed.Files, listed.CSS)
+	}
+}
+
+// TestLibrariesWarnings: what cannot be looked at is reported, and the rest is
+// built.
+func TestLibrariesWarnings(t *testing.T) {
+	offline(t)
+	dir := realPath(t.TempDir())
+	tree(t, dir, "ui", ui)
+	tree(t, dir, "templ", templStub)
+	tree(t, dir, "app", app, map[string]string{
+		"go.mod":           app["go.mod"] + replaceUI + replaceTempl,
+		"views/more.templ": "package views\n\nimport (\n\t\"example.com/missing/card\"\n\t\"example.com/ui/theme/dark\"\n)\n\ntempl More() {\n\t<p class={ \"m-2\", dark.Panel }>@card.Card()</p>\n}\n",
+	})
+	o := Options{Dir: filepath.Join(dir, "app"), Content: TemplContent}
+	got, res := classes(t, o)
+	if want := "m-1 m-2 p-1 p-3 p-5 p-6 p-7"; got != want {
+		t.Errorf("missing packages: classes %s, want %s", got, want)
+	}
+	if w := res.Warnings; len(w) != 2 || !strings.HasPrefix(w[0], "classes from example.com/missing/card may be missing: ") ||
+		!strings.HasPrefix(w[1], "classes from example.com/ui/theme/dark may be missing: ") {
+		t.Errorf("missing packages: warnings %q", w)
+	}
+
+	t.Setenv("PATH", "")
+	got, res = classes(t, o)
+	if got != "m-1 m-2" || len(res.Warnings) != 1 || !strings.HasPrefix(res.Warnings[0], "classes from packages imported in ") {
+		t.Errorf("no go command: classes %s, want m-1 m-2; warnings %q", got, res.Warnings)
+	}
+
+	remove(t, dir, "app/go.mod", "app/tools")
+	got, res = classes(t, o)
+	if got != "m-1 m-2" || len(res.Warnings) != 1 || !strings.HasSuffix(res.Warnings[0], ": there is no go.mod to find them with") {
+		t.Errorf("no go.mod: classes %s, want m-1 m-2; warnings %q", got, res.Warnings)
+	}
+}

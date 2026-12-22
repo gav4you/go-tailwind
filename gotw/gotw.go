@@ -57,7 +57,8 @@ const (
 
 // TemplContent are content globs for a templ project: templ sources and Go
 // files (which include templ's generated *_templ.go). Tailwind's default
-// extractor reads them as plain text, like any other file.
+// extractor reads them as plain text, like any other file. Packages of templ
+// components that the app imports need no glob: see Options.NoLibraries.
 var TemplContent = []string{"./**/*.templ", "./**/*.go"}
 
 // Options says what to build.
@@ -74,6 +75,12 @@ type Options struct {
 	// Input is the input CSS file. Empty means
 	// "@tailwind base; @tailwind components; @tailwind utilities;".
 	Input string
+	// NoLibraries scans only the content globs. Otherwise, when Go or templ
+	// files are among the content, the packages of templ components they
+	// import are scanned too, wherever the go command finds them: the module
+	// cache, vendor, a go.work workspace or a replace directive. This needs
+	// the go command. The config's theme applies to them as to the app.
+	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
 	// Pipeline defaults to CLI.
@@ -85,8 +92,10 @@ type Options struct {
 // Result is a built stylesheet and what went into it.
 type Result struct {
 	CSS        string
-	Files      []string // content files scanned (nil when Candidates were given)
+	Files      []string // files scanned, libraries included (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
+	Libraries  []string // modules of the imported component packages scanned
+	Warnings   []string // imported packages that could not be scanned, and why
 }
 
 // runLightningCSS is the Next pipeline's minifier (a variable for tests).
@@ -135,6 +144,11 @@ func Build(o Options) (res Result, err error) {
 		if err != nil {
 			return res, err
 		}
+		if !o.NoLibraries {
+			modules, found, warnings := findLibraries(dir, files)
+			res.Libraries, res.Warnings = modules, append(res.Warnings, warnings...)
+			files = sorted(append(files, found...))
+		}
 		set, err := tailwind.ExtractFiles(cfg, files)
 		if err != nil {
 			return res, err
@@ -168,11 +182,15 @@ func Build(o Options) (res Result, err error) {
 
 // Write builds the stylesheet and writes it to path, leaving the file
 // untouched when its content is already the same (so go:generate does not
-// change timestamps needlessly).
+// change timestamps needlessly). Warnings go to standard error, as from the
+// command.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
 		return err
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
 	}
 	if b, err := os.ReadFile(path); err == nil && string(b) == res.CSS {
 		return nil
