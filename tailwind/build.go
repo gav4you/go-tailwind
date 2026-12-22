@@ -115,9 +115,19 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 	c.generateRules(sortCandidates(all))
 	sorted := c.offs.sortRules(c.ruleCache)
 
+	// A rule with several classes (".card .title") is found once for each of
+	// them that is used. It is the same node each time, and written once.
 	byLayer := map[string][]*Node{}
+	type placed struct {
+		layer string
+		node  *Node
+	}
+	done := map[placed]bool{}
 	for _, r := range sorted {
-		byLayer[r.sort.layer] = append(byLayer[r.sort.layer], r.node)
+		if p := (placed{r.sort.layer, r.node}); !done[p] {
+			done[p] = true
+			byLayer[p.layer] = append(byLayer[p.layer], p.node)
+		}
 	}
 	cloneAll := func(nodes []*Node, layer string) []*Node {
 		out := make([]*Node, len(nodes))

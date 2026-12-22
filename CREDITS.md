@@ -5,7 +5,7 @@ go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
 | [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
-| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `unesc` |
+| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `selectorerrors.go`, `unesc` |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
 | [postcss-js](https://github.com/postcss/postcss-js) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (object styles to CSS) |
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (nesting) |
