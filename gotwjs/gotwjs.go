@@ -32,6 +32,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dop251/goja"
 	"golang.org/x/text/collate"
@@ -102,6 +103,7 @@ type engine struct {
 	nodes     map[tailwind.NodeType]*goja.Object // the classes of CSS nodes
 	collators map[string]*collate.Collator
 	console   func(text string)
+	start     time.Time
 
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object
@@ -119,6 +121,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		goValue:   goja.NewSymbol("Go value"),
 		collators: map[string]*collate.Collator{},
 		console:   func(text string) { fmt.Fprintln(os.Stderr, text) },
+		start:     time.Now(),
 	}
 	e.vm.SetMaxCallStackSize(10_000)
 	e.setLanguage()

@@ -10,12 +10,14 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dop251/goja"
 
@@ -47,9 +49,19 @@ func (e *engine) setGlobals() {
 			}
 			return e.vm.ToValue(base64.StdEncoding.EncodeToString(b))
 		}),
+		"performance": e.performance(),
 	} {
 		e.hide(g, name, v)
 	}
+}
+
+func (e *engine) performance() goja.Value {
+	o := e.vm.NewObject()
+	set(o, "now", e.function("now", func(goja.FunctionCall) goja.Value {
+		return e.vm.ToValue(float64(time.Since(e.start).Nanoseconds()) / 1e6)
+	}))
+	e.lacks(o, "performance", "getEntries getEntriesByName getEntriesByType mark measure timerify timeOrigin toJSON")
+	return o
 }
 
 func latin1(b []byte) string {
@@ -86,34 +98,54 @@ func (e *engine) nodeModule(name string) goja.Value {
 		return e.osModule()
 	case "util":
 		return e.utilModule()
+	case "events":
+		return e.eventsModule()
+	case "assert", "assert/strict":
+		return e.assertModule()
 	case "process":
 		return e.process()
+	}
+	if !jsmodule.IsNode(name) {
+		return nil
+	}
+	o := e.vm.NewObject()
+	_ = o.SetPrototype(e.vm.NewDynamicObject(&missing{e, name, map[string]goja.Value{}}))
+	global := func(names ...string) {
+		for _, n := range names {
+			set(o, n, e.vm.Get(n))
+		}
+	}
+	switch name {
 	case "buffer":
-		o := e.vm.NewObject()
-		set(o, "Buffer", e.vm.Get("Buffer"))
-		return o
+		global("Buffer", "atob", "btoa")
+	case "crypto":
+		set(o, "createHash", e.function("createHash", e.createHash))
+	case "perf_hooks":
+		global("performance")
+	case "timers":
+		global("setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate")
+	case "tty":
+		set(o, "isatty", e.function("isatty", func(goja.FunctionCall) goja.Value { return e.vm.ToValue(false) }))
 	}
-	if jsmodule.IsNode(name) {
-		o := e.vm.NewObject()
-		_ = o.SetPrototype(e.vm.NewDynamicObject(&missing{e, name}))
-		return o
-	}
-	return nil
+	return o
 }
 
 // missing is where a module of Node looks for what this package does not have.
 type missing struct {
 	e      *engine
 	module string
+	values map[string]goja.Value
 }
 
 func (m *missing) Get(key string) goja.Value {
 	switch key {
-	case "default", "__esModule", "then", "constructor", "toString", "valueOf", "toJSON":
-		return nil
+	case "default", "__esModule", "then", "constructor", "toString", "valueOf", "toJSON", "hasOwnProperty":
+		return m.e.vm.Get("Object").(*goja.Object).Get("prototype").(*goja.Object).Get(key)
 	}
-	m.e.throw("Node's %s.%s is not available in go-tailwind's JavaScript engine", m.module, key)
-	return nil
+	if m.values[key] == nil {
+		m.values[key] = m.e.unavailable(m.module + "." + key)
+	}
+	return m.values[key]
 }
 func (m *missing) Has(string) bool             { return false }
 func (m *missing) Set(string, goja.Value) bool { return false }
@@ -127,14 +159,42 @@ func (e *engine) functions(o *goja.Object, fns map[string]func(c goja.FunctionCa
 	}
 }
 
-// unavailable defines functions that a module of Node has, for code that looks
-// whether they are there. Calling one is an error.
-func (e *engine) unavailable(o *goja.Object, module string, names string) {
+// unavailable is the value of something that Node has and this package does
+// not. A file may look at it, keep it and derive a class from it, as packages do
+// with what they need for other things than a config. Using it is an error.
+func (e *engine) unavailable(name string) goja.Value {
+	use := func() goja.Value {
+		e.throw("Node's %s is not available in go-tailwind's JavaScript engine", name)
+		return nil
+	}
+	target := e.vm.ToValue(func(goja.ConstructorCall) *goja.Object { use(); return nil }).(*goja.Object)
+	primitive := e.vm.Get("Symbol").(*goja.Object).Get("toPrimitive")
+	return e.vm.ToValue(e.vm.NewProxy(target, &goja.ProxyTrapConfig{
+		Get: func(target *goja.Object, key string, _ goja.Value) goja.Value {
+			switch key {
+			case "toString", "valueOf", "toJSON":
+				return use()
+			case "default", "__esModule", "then":
+				return goja.Undefined()
+			}
+			if v := target.Get(key); v != nil {
+				return v
+			}
+			return e.unavailable(name + "." + key)
+		},
+		GetSym: func(target *goja.Object, key *goja.Symbol, _ goja.Value) goja.Value {
+			if primitive.SameAs(key) {
+				return use()
+			}
+			return target.GetSymbol(key)
+		},
+	}))
+}
+
+// lacks defines the names that a module of Node has but not this package.
+func (e *engine) lacks(o *goja.Object, module string, names string) {
 	for _, name := range strings.Fields(names) {
-		set(o, name, e.function(name, func(goja.FunctionCall) goja.Value {
-			e.throw("Node's %s.%s is not available in go-tailwind's JavaScript engine", module, name)
-			return nil
-		}))
+		set(o, name, e.unavailable(module+"."+name))
 	}
 }
 
@@ -341,13 +401,13 @@ func (e *engine) fsModule() goja.Value {
 			return e.vm.ToValue(filepath.ToSlash(p))
 		},
 	})
-	e.unavailable(o, "fs", `access accessSync appendFile appendFileSync chmod chmodSync chown chownSync close closeSync copyFile
+	e.lacks(o, "fs", `access accessSync appendFile appendFileSync chmod chmodSync chown chownSync close closeSync copyFile
 		copyFileSync cp cpSync createReadStream createWriteStream exists fchmod fstat fstatSync fsync ftruncate futimes glob globSync
 		link linkSync lstat mkdir mkdirSync mkdtemp mkdtempSync open openSync opendir opendirSync read readFile readSync readdir
 		readlink readlinkSync realpath rename renameSync rm rmSync rmdir rmdirSync stat statfs symlink symlinkSync truncate
 		truncateSync unlink unlinkSync unwatchFile utimes utimesSync watch watchFile write writeFile writeFileSync writeSync`)
 	promises := e.vm.NewObject()
-	e.unavailable(promises, "fs/promises", `access appendFile chmod copyFile cp lstat mkdir mkdtemp open opendir readFile readdir
+	e.lacks(promises, "fs/promises", `access appendFile chmod copyFile cp lstat mkdir mkdtemp open opendir readFile readdir
 		readlink realpath rename rm rmdir stat symlink unlink utimes watch writeFile`)
 	set(o, "promises", promises)
 	return o
@@ -357,6 +417,8 @@ func (e *engine) fileType(mode os.FileMode) *goja.Object {
 	o := e.vm.NewObject()
 	for name, is := range map[string]bool{
 		"isFile": mode.IsRegular(), "isDirectory": mode.IsDir(), "isSymbolicLink": mode&os.ModeSymlink != 0,
+		"isFIFO": mode&os.ModeNamedPipe != 0, "isSocket": mode&os.ModeSocket != 0,
+		"isCharacterDevice": mode&os.ModeCharDevice != 0, "isBlockDevice": mode&os.ModeDevice != 0 && mode&os.ModeCharDevice == 0,
 	} {
 		set(o, name, e.function(name, func(goja.FunctionCall) goja.Value { return e.vm.ToValue(is) }))
 	}
@@ -366,7 +428,13 @@ func (e *engine) fileType(mode os.FileMode) *goja.Object {
 func (e *engine) fileInfo(i os.FileInfo) goja.Value {
 	o := e.fileType(i.Mode())
 	set(o, "size", i.Size())
-	set(o, "mtimeMs", float64(i.ModTime().UnixNano())/1e6)
+	ms := float64(i.ModTime().UnixNano()) / 1e6
+	set(o, "mtimeMs", ms)
+	date, err := e.vm.New(e.vm.Get("Date"), e.vm.ToValue(math.Round(ms)))
+	if err != nil {
+		panic(err)
+	}
+	set(o, "mtime", date)
 	return o
 }
 
@@ -385,7 +453,7 @@ func (e *engine) urlModule() goja.Value {
 			return e.newURL(fileURL(p))
 		},
 	})
-	e.unavailable(o, "url", "parse format resolve domainToASCII domainToUnicode urlToHttpOptions")
+	e.lacks(o, "url", "parse format resolve domainToASCII domainToUnicode urlToHttpOptions")
 	return o
 }
 
@@ -472,6 +540,14 @@ func platform() string {
 	return runtime.GOOS
 }
 
+// arch is Node's name of the processor.
+func arch() string {
+	if a := map[string]string{"amd64": "x64", "386": "ia32"}[runtime.GOARCH]; a != "" {
+		return a
+	}
+	return runtime.GOARCH
+}
+
 func (e *engine) osModule() goja.Value {
 	o := e.vm.NewObject()
 	set(o, "EOL", "\n")
@@ -483,8 +559,15 @@ func (e *engine) osModule() goja.Value {
 	constant("platform", platform())
 	constant("release", "")
 	constant("tmpdir", filepath.ToSlash(os.TempDir()))
-	constant("arch", map[string]string{"amd64": "x64", "386": "ia32"}[runtime.GOARCH])
-	e.unavailable(o, "os", "cpus endianness freemem hostname loadavg networkInterfaces totalmem type uptime userInfo version")
+	constant("arch", arch())
+	set(o, "cpus", e.function("cpus", func(goja.FunctionCall) goja.Value {
+		list := make([]any, runtime.NumCPU())
+		for i := range list {
+			list[i] = tailwind.NewObj("model", "", "speed", 0)
+		}
+		return e.toJS(list)
+	}))
+	e.lacks(o, "os", "constants endianness freemem hostname loadavg networkInterfaces totalmem type uptime userInfo version")
 	return o
 }
 
@@ -496,6 +579,10 @@ func (e *engine) utilModule() goja.Value {
 	set(inspect, "custom", e.call(symbolFor, e.vm.ToValue("nodejs.util.inspect.custom")))
 	set(o, "inspect", inspect)
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
+		"debuglog": func(goja.FunctionCall) goja.Value {
+			return e.function("debuglog", func(goja.FunctionCall) goja.Value { return goja.Undefined() })
+		},
+		"promisify": e.promisify,
 		"deprecate": func(c goja.FunctionCall) goja.Value { return c.Argument(0) },
 		"format":    func(c goja.FunctionCall) goja.Value { return e.vm.ToValue(e.format(c.Arguments)) },
 		"inherits": func(c goja.FunctionCall) goja.Value {
@@ -507,8 +594,32 @@ func (e *engine) utilModule() goja.Value {
 			return goja.Undefined()
 		},
 	})
-	e.unavailable(o, "util", "callbackify debuglog isDeepStrictEqual parseArgs promisify stripVTControlCharacters styleText")
+	e.lacks(o, "util", "TextDecoder TextEncoder callbackify isDeepStrictEqual parseArgs stripVTControlCharacters styleText types")
 	return o
+}
+
+// promisify is util.promisify: a function that ends with a callback(error,
+// value) as one that returns a promise.
+func (e *engine) promisify(c goja.FunctionCall) goja.Value {
+	f, ok := goja.AssertFunction(c.Argument(0))
+	if !ok {
+		panic(e.vm.NewTypeError("The \"original\" argument must be of type function. Received %s", c.Argument(0)))
+	}
+	return e.function("promisified", func(c goja.FunctionCall) goja.Value {
+		p, resolve, reject := e.vm.NewPromise()
+		done := e.function("callback", func(c goja.FunctionCall) goja.Value {
+			if err := c.Argument(0); isTrue(err) {
+				_ = reject(err)
+			} else {
+				_ = resolve(c.Argument(1))
+			}
+			return goja.Undefined()
+		})
+		if _, err := f(c.This, append(slices.Clone(c.Arguments), done)...); err != nil {
+			panic(err)
+		}
+		return e.vm.ToValue(p)
+	})
 }
 
 // ---- process and console ----
@@ -530,8 +641,19 @@ func (e *engine) process() *goja.Object {
 	set(o, "platform", platform())
 	set(o, "version", "v22.0.0")
 	set(o, "versions", e.toJS(tailwind.NewObj("node", "22.0.0")))
-	set(o, "stdout", e.vm.NewObject())
-	set(o, "stderr", e.vm.NewObject())
+	set(o, "arch", arch())
+	set(o, "pid", os.Getpid())
+	// The CSS may go to the standard output, so all that a config prints goes
+	// to the other one.
+	for _, name := range []string{"stdout", "stderr"} {
+		out := e.vm.NewObject()
+		set(out, "isTTY", false)
+		set(out, "write", e.function("write", func(c goja.FunctionCall) goja.Value {
+			e.console(strings.TrimSuffix(c.Argument(0).String(), "\n"))
+			return e.vm.ToValue(true)
+		}))
+		set(o, name, out)
+	}
 	nothing := func(c goja.FunctionCall) goja.Value { return goja.Undefined() }
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
 		"cwd": func(goja.FunctionCall) goja.Value {
@@ -541,13 +663,28 @@ func (e *engine) process() *goja.Object {
 			}
 			return e.vm.ToValue(filepath.ToSlash(wd))
 		},
-		"on": nothing, "once": nothing, "off": nothing,
+		"on": nothing, "once": nothing, "off": nothing, "removeListener": nothing,
+		"hrtime": func(c goja.FunctionCall) goja.Value {
+			t := time.Since(e.start)
+			if from, ok := c.Argument(0).(*goja.Object); ok {
+				t -= time.Duration(from.Get("0").ToInteger())*time.Second + time.Duration(from.Get("1").ToInteger())
+			}
+			return e.vm.NewArray(int64(t/time.Second), int64(t%time.Second))
+		},
+		"nextTick": func(c goja.FunctionCall) goja.Value {
+			f, ok := goja.AssertFunction(c.Argument(0))
+			if !ok {
+				panic(e.vm.NewTypeError("The \"callback\" argument must be of type function. Received %s", c.Argument(0)))
+			}
+			e.later(func() { e.call(f, c.Arguments[1:]...) })
+			return goja.Undefined()
+		},
 		"emitWarning": func(c goja.FunctionCall) goja.Value {
 			e.console("Warning: " + e.message(c.Argument(0)))
 			return goja.Undefined()
 		},
 	})
-	e.unavailable(o, "process", "abort chdir exit hrtime kill nextTick")
+	e.lacks(o, "process", "abort binding chdir cpuUsage exit kill memoryUsage umask uptime")
 	e.builtins["process"] = &builtin{o}
 	return o
 }
@@ -579,8 +716,11 @@ func (e *engine) format(args []goja.Value) string {
 			}
 			b.WriteString(f[:i])
 			switch f[i+1] {
-			case 's', 'd', 'i', 'f', 'j', 'o', 'O':
+			case 's', 'd', 'i', 'f', 'o', 'O':
 				b.WriteString(e.show(args[0]))
+				args = args[1:]
+			case 'j':
+				b.WriteString(e.json(args[0], 0))
 				args = args[1:]
 			case 'c':
 				args = args[1:]
@@ -611,10 +751,14 @@ func (e *engine) show(v goja.Value) string {
 	if !ok || isFunction(o) || o.ClassName() == "Error" {
 		return v.String()
 	}
+	return e.json(o, 2)
+}
+
+func (e *engine) json(v goja.Value, indent int) string {
 	stringify, _ := goja.AssertFunction(e.vm.Get("JSON").ToObject(e.vm).Get("stringify"))
-	s, err := stringify(goja.Undefined(), o, goja.Null(), e.vm.ToValue(2))
+	s, err := stringify(goja.Undefined(), v, goja.Null(), e.vm.ToValue(indent))
 	if err != nil || isNullish(s) {
-		return o.String()
+		return v.String()
 	}
 	return s.String()
 }
@@ -696,7 +840,7 @@ func (e *engine) bufferClass() goja.Value {
 		},
 		"byteLength": func(c goja.FunctionCall) goja.Value { return e.vm.ToValue(len(c.Argument(0).String())) },
 	})
-	e.unavailable(class, "Buffer", "alloc allocUnsafe concat compare")
+	e.lacks(class, "Buffer", "alloc allocUnsafe concat compare")
 	return class
 }
 

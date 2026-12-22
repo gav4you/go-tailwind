@@ -254,6 +254,7 @@ func (e *engine) requireFunc(m *module) goja.Value {
 		return e.vm.ToValue(filepath.ToSlash(file))
 	}))
 	set(f, "cache", e.vm.NewObject())
+	set(f, "extensions", e.vm.NewObject()) // packages register loaders in it
 	return f
 }
 

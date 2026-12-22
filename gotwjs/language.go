@@ -56,15 +56,29 @@ func (e *engine) setLanguage() {
 		e.hide(g, name, e.function(name, func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
 	}
 	e.hide(g, "queueMicrotask", e.function("queueMicrotask", func(c goja.FunctionCall) goja.Value {
-		p, resolve, _ := e.vm.NewPromise()
-		_ = resolve(goja.Undefined())
-		promise := e.vm.ToValue(p).(*goja.Object)
-		then, _ := goja.AssertFunction(promise.Get("then"))
-		if _, err := then(promise, c.Argument(0)); err != nil {
-			panic(err)
+		f, ok := goja.AssertFunction(c.Argument(0))
+		if !ok {
+			panic(e.vm.NewTypeError("The \"callback\" argument must be of type function. Received %s", c.Argument(0)))
 		}
+		e.later(func() { e.call(f) })
 		return goja.Undefined()
 	}))
+}
+
+// later calls f when the JavaScript that runs now is done, like the reaction to
+// a promise.
+func (e *engine) later(f func()) {
+	p, resolve, _ := e.vm.NewPromise()
+	_ = resolve(goja.Undefined())
+	promise := e.vm.ToValue(p).(*goja.Object)
+	then, _ := goja.AssertFunction(promise.Get("then"))
+	reaction := e.function("", func(goja.FunctionCall) goja.Value {
+		f()
+		return goja.Undefined()
+	})
+	if _, err := then(promise, reaction); err != nil {
+		panic(err)
+	}
 }
 
 // pow is Math.pow, and the operator ** (see power).
