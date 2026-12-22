@@ -76,6 +76,17 @@ func TestExtractorRandom(t *testing.T) {
 	}
 }
 
+// TestExtractorSeparators: Tailwind throws for these separators, because they
+// make an invalid regular expression. Here they work like any other.
+func TestExtractorSeparators(t *testing.T) {
+	for _, sep := range []string{"+", "*", "(", ")", "[", `\`, "{2}", "(?:"} {
+		class := "hover" + sep + "p-2"
+		if got := NewExtractor(&Config{Separator: sep}).ExtractLine(class); !slices.Contains(got, class) {
+			t.Errorf("separator %q: found %q, not %q", sep, got, class)
+		}
+	}
+}
+
 // TestJSRegexRandom compares the engine the extractor runs on with Node, on
 // random regular expressions (reference/dump-extractor.cjs).
 func TestJSRegexRandom(t *testing.T) {

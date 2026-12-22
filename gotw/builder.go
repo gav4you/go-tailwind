@@ -169,14 +169,18 @@ func (b *Builder) update(l listing) listing {
 func (b *Builder) load(l *listing) error {
 	if b.config == nil || b.config.changed(b.note) {
 		b.config, b.cfg, b.engine, b.found, b.stale = deps{}, nil, nil, nil, true
-		b.cfgErr = guard(func() (err error) {
-			b.cfg, err = b.o.loadConfig(b.config.read)
-			return err
+		b.cfgErr = guard(func() error {
+			cfg, err := b.o.loadConfig(b.config.read)
+			if err != nil {
+				return err
+			}
+			if syntax := [2]string{cfg.Separator, cfg.Prefix}; b.content == nil || syntax != b.syntax {
+				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syntax
+			}
+			b.cfg = cfg
+			return nil
 		})
 		if b.cfgErr == nil {
-			if syntax := [2]string{b.cfg.Separator, b.cfg.Prefix}; b.content == nil || syntax != b.syntax {
-				b.files, b.content, b.syntax = nil, tailwind.NewContent(b.cfg), syntax
-			}
 			*l = b.look(true)
 		}
 	}

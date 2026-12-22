@@ -101,6 +101,9 @@ func NewExtractor(cfg *Config) *Extractor {
 	if sep == "" {
 		sep = ":"
 	}
+	if _, err := compileJSRegex("a?" + sep); err != nil {
+		sep = reEscape(sep) // Tailwind throws, for "(" for example
+	}
 	return &Extractor{patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
 }
 
