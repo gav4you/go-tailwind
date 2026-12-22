@@ -8,7 +8,8 @@ import (
 )
 
 // Config is a resolved Tailwind configuration (theme fully resolved, as
-// tailwindcss/resolveConfig returns it, minus functions).
+// tailwindcss/resolveConfig returns it). Colours written as functions are
+// ColorFunc leaves of Theme.
 type Config struct {
 	Theme      *Obj
 	Prefix     string
@@ -16,15 +17,17 @@ type Config struct {
 	Separator  string
 	DarkMode   any // "media", "class", "selector", []any{"class", ".dark"} ...
 	Content    []string
+	RawContent []RawContent
 	Future     map[string]bool
 	FutureAll  bool
 	Experiment map[string]bool
 	ExpAll     bool
 	// CorePlugins is the list of enabled core plugins (nil = all).
-	CorePlugins []string
-	Plugins     []Plugin
-	Safelist    []string
-	Blocklist   []string
+	CorePlugins      []string
+	Plugins          []Plugin
+	Safelist         []string
+	SafelistPatterns []SafelistPattern
+	Blocklist        []string
 }
 
 // Plugin is a Tailwind plugin written in Go.
