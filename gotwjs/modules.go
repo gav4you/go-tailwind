@@ -395,7 +395,7 @@ func (e *engine) newBuiltin(name string) goja.Value {
 	case "mini-svg-data-uri":
 		return e.svgModule()
 	case "postcss":
-		return e.postcss()
+		return e.newPostCSS()
 	}
 	if v, ok := tailwind.JSModule(name); ok {
 		exports := e.toJS(v)

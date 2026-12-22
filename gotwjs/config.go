@@ -192,8 +192,41 @@ func (e *engine) plugin(v goja.Value) any {
 // pluginAPI is the object a plugin is called with.
 func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 	o := e.toJS(api.JS()).(*goja.Object)
-	e.lazy(o, "postcss", func() goja.Value { return e.postcss() })
+	e.lazy(o, "postcss", e.apiPostCSS)
 	e.setGoValue(o, api)
+	return o
+}
+
+// variantAPI is the object that the function of a variant is called with.
+func (e *engine) variantAPI(v *tailwind.VariantCtx) goja.Value {
+	o := e.vm.NewObject()
+	container := func() goja.Value { return e.container(v.Container()) }
+	e.lazy(o, "container", container)
+	set(o, "separator", v.Separator())
+	set(o, "modifySelectors", e.function("modifySelectors", func(c goja.FunctionCall) goja.Value {
+		f, ok := goja.AssertFunction(c.Argument(0))
+		if !ok {
+			e.throw("modifySelectors() needs a function")
+		}
+		root := container().(*goja.Object)
+		e.vm.ForOf(root.Get("nodes"), func(node goja.Value) bool {
+			rule := node.(*goja.Object)
+			if rule.Get("type").String() != "rule" {
+				return true
+			}
+			var list []any
+			e.vm.ForOf(rule.Get("selectors"), func(selector goja.Value) bool {
+				arg := e.vm.NewObject()
+				e.lazy(arg, "className", func() goja.Value { return e.vm.ToValue(tailwind.ClassOf(selector.String())) })
+				set(arg, "selector", selector)
+				list = append(list, e.call(f, arg))
+				return true
+			})
+			set(rule, "selectors", e.vm.NewArray(list...))
+			return true
+		})
+		return root
+	}))
 	return o
 }
 

@@ -179,7 +179,12 @@ func (e *engine) jsFunc(o *goja.Object) tailwind.JSFunc {
 			for i, a := range args {
 				js[i] = e.toJS(a)
 			}
-			out = e.argument(e.call(f, js...))
+			open := len(e.containers)
+			v := e.call(f, js...)
+			e.closeContainers(open)
+			if o, ok := v.(*goja.Object); !ok || !e.isForeign(o) { // a variant may return its container
+				out = e.argument(v)
+			}
 		})
 		return out
 	}
@@ -223,11 +228,17 @@ func (e *engine) toJS(v any) goja.Value {
 		}
 		o := e.vm.NewObject()
 		for k, v := range x.All() {
+			if f, ok := v.(tailwind.JSLazy); ok {
+				e.lazy(o, k, func() goja.Value { return e.toJS(f()) })
+				continue
+			}
 			_ = o.DefineDataProperty(k, e.toJS(v), goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_TRUE)
 		}
 		return o
 	case *tailwind.Node:
-		return e.nodeObject(x)
+		return e.container(x)
+	case *tailwind.VariantCtx:
+		return e.variantAPI(x)
 	case tailwind.JSFunc:
 		return e.goFunction(x, func(args []goja.Value) any {
 			list := make([]any, len(args))

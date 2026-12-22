@@ -1,15 +1,16 @@
 // What real Tailwind 3.4.17 makes of the config files in testdata/config/,
-// the oracle for reading a config without Node (TestConfigFiles in gotw/).
+// the oracle for reading a config without Node (TestConfigFiles in tailwind/),
+// and of those in gotwjs/testdata/config/, which need a JavaScript engine.
 // Each directory there is a small project: a config file (tailwind.config.*
 // in it or in its config/ directory), content, and input.css (when missing:
-// testdata/config/input.css). For each one this writes
+// input.css in the directory above). For each one this writes
 //   expected.json  the theme of resolveConfig(loadConfig(file)), without
 //                  functions: the names of its sections in order, and the
 //                  sections that differ from the default theme
 //   expected.css   the Tailwind CLI's output, run in the directory
-// It also writes expected-values.json and expected-modules.json in
-// testdata/config-values: the value of each property that values.ts and
-// modules.ts there export.
+// It also writes expected-NAME.json, the value of each property that a file
+// exports, for values.ts and modules.ts in testdata/config-values and for
+// node.js and language.js in gotwjs/testdata/values.
 // Run: cd reference && node make-config-fixtures.cjs [name ...]
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
@@ -21,11 +22,12 @@ if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('t
 const { loadConfig } = require('tailwindcss/lib/lib/load-config')
 const resolveConfig = require('tailwindcss/resolveConfig')
 
-const root = path.join(__dirname, '..', 'testdata', 'config')
+const top = path.join(__dirname, '..')
 const only = process.argv.slice(2)
 const defaults = resolveConfig({ content: [] }).theme
-for (const name of fs.readdirSync(root).sort()) {
-  const dir = path.join(root, name)
+const projects = ['testdata/config', 'gotwjs/testdata/config'].flatMap((root) => fs.readdirSync(path.join(top, root)).sort().map((name) => path.join(top, root, name)))
+for (const dir of projects) {
+  const name = path.basename(dir)
   if ((only.length && !only.includes(name)) || !fs.statSync(dir).isDirectory()) continue
   const config = ['.', 'config'].flatMap((d) => (fs.existsSync(path.join(dir, d)) ? fs.readdirSync(path.join(dir, d)).map((f) => path.join(dir, d, f)) : []))
     .find((f) => /^tailwind\.config\.\w+$/.test(path.basename(f)))
@@ -41,10 +43,11 @@ for (const name of fs.readdirSync(root).sort()) {
   console.log(name, 'theme', differs.length, 'css', fs.statSync('expected.css').size, notes.length ? '\n  ' + notes.join('\n  ') : '')
 }
 process.env.GO_TAILWIND_TEST = 'set'
-process.chdir(path.join(root, '..', 'config-values'))
-for (const name of ['values', 'modules']) {
+for (const file of ['testdata/config-values/values.ts', 'testdata/config-values/modules.ts', 'gotwjs/testdata/values/node.js', 'gotwjs/testdata/values/language.js']) {
+  const name = path.parse(file).name
   if (only.length && !only.includes(name)) continue
-  const values = Object.entries(loadConfig(path.resolve(name + '.ts'))).filter(([, v]) => typeof v !== 'function')
+  process.chdir(path.join(top, path.dirname(file)))
+  const values = Object.entries(loadConfig(path.join(top, file))).filter(([, v]) => typeof v !== 'function')
   fs.writeFileSync(`expected-${name}.json`, '{\n' + values.map(([k, v]) => ` ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n')
   console.log(name, values.length)
 }

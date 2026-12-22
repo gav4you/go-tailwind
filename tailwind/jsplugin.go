@@ -15,8 +15,11 @@ import (
 // that it gives to JavaScript. Arguments and results are values as in a config
 // (see ResolveConfig), with JavaScript's functions as JSFunc and PostCSS's nodes
 // as *Node. undefined is nil; so is null, except that an argument or a result
-// that is null itself is Null{}.
+// that is null itself is Null{}. A variant's function gets its *VariantCtx.
 type JSFunc func(args ...any) any
+
+// JSLazy is a property of an argument that is worked out when it is read.
+type JSLazy func() any
 
 // Null is JavaScript's null where that is something else than undefined.
 type Null = jsread.Null
@@ -172,7 +175,7 @@ func (a *PluginAPI) addVariantJS(args jsArgs) {
 			fns = append(fns, fixedFormat(d))
 		case JSFunc:
 			fns = append(fns, func(v *VariantCtx) (string, []string, bool) {
-				return variantResult(name, d(v.js()))
+				return variantResult(name, d(v))
 			})
 		default:
 			fail("the variant %q is neither a string nor a function", name)
@@ -210,7 +213,7 @@ func (a *PluginAPI) matchVariantJS(args jsArgs) {
 		if a.ctx.cfg.flagEnabled("generalizedModifiers") {
 			extra.Set("modifier", nullable(modifier))
 		}
-		extra.Set("container", v.Container())
+		extra.Set("container", JSLazy(func() any { return v.Container() }))
 		return variantResult(name, f(value, extra))
 	}, vo)
 }
@@ -242,7 +245,7 @@ func variantResult(name string, v any) (format string, list []string, skip bool)
 	return "", nil, false
 }
 
-// js is what a variant function in JavaScript is called with.
+// js is what a variant function in a config file that is read is called with.
 func (v *VariantCtx) js() *Obj {
 	return NewObj(
 		"modifySelectors", JSFunc(func(args ...any) any {
@@ -250,36 +253,25 @@ func (v *VariantCtx) js() *Obj {
 			if !ok {
 				fail("modifySelectors() needs a function")
 			}
-			v.modifySelectors(func(className, selector string) string {
-				return jsString(fromJS(f(NewObj("className", className, "selector", selector))))
-			})
+			for _, r := range v.Container().Nodes {
+				if r.Type != RuleNode {
+					continue
+				}
+				sels := r.Selectors()
+				for i, s := range sels {
+					sels[i] = jsString(fromJS(f(NewObj("className", ClassOf(s), "selector", s))))
+				}
+				r.SetSelectors(sels)
+			}
 			return v.Container()
 		}),
 		"container", v.Container(),
-		"separator", v.api.ctx.cfg.Separator,
+		"separator", v.Separator(),
 	)
 }
 
-// modifySelectors rewrites the selectors of the rules being varied, like
-// JavaScript's modifySelectors(({ className, selector }) => ...).
-func (v *VariantCtx) modifySelectors(fn func(className, selector string) string) {
-	for _, r := range v.Container().Nodes {
-		if r.Type != RuleNode {
-			continue
-		}
-		var sels []string
-		for _, s := range r.Selectors() {
-			class := ""
-			for _, n := range parseSelector(s).sels[0].nodes {
-				if n.kind == selClass {
-					class = n.value
-				}
-			}
-			sels = append(sels, fn(class, s))
-		}
-		r.Selector = joinSelectors(r.Selector, sels)
-	}
-}
+// Separator is the separator of the config, ":" by default.
+func (v *VariantCtx) Separator() string { return v.api.ctx.cfg.Separator }
 
 // jsArgs are the arguments of a call from JavaScript.
 type jsArgs struct {

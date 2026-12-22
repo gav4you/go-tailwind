@@ -99,9 +99,15 @@ type engine struct {
 	// goValue is the property of a JavaScript object that has the Go value
 	// it stands for.
 	goValue   *goja.Symbol
-	nodes     nodePrototypes
+	nodes     map[tailwind.NodeType]*goja.Object // the classes of CSS nodes
 	collators map[string]*collate.Collator
 	console   func(text string)
+
+	// For projects with the package postcss (installed.go):
+	postcss      *goja.Object
+	postcssKnown bool
+	containers   []*tailwind.Node // that plugins have as nodes of the package
+	marked       []*tailwind.Node // the nodes behind those, by number
 }
 
 func newEngine(readFile func(string) ([]byte, error)) *engine {

@@ -366,6 +366,11 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 	switch x := v.(type) {
 	case JSFunc:
 		return r.native(name, x), true
+	case JSLazy:
+		v, _ = r.convertGo(name, x())
+		return v, true
+	case *VariantCtx:
+		return r.fromGo(x.js()), true
 	case *Node:
 		return unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules"), true
 	case []any:
