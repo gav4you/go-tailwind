@@ -54,8 +54,17 @@ func (s *source) Build() (css string, err error) {
 }
 
 func (s *source) Watch(ctx context.Context, changed func(pages bool)) {
+	if err := s.b.Watch(ctx, s.follow(changed)); err != nil {
+		slog.Error("gotwdev: the stylesheet cannot be built with these options", "err", err)
+		changed(false)
+	}
+}
+
+// follow returns the function that gets every build of the stylesheet. It
+// calls changed for those that open pages have to hear of.
+func (s *source) follow(changed func(pages bool)) func(gotw.Event) {
 	failed := false
-	err := s.b.Watch(ctx, func(e gotw.Event) {
+	return func(e gotw.Event) {
 		if e.Err != nil {
 			slog.Error("gotwdev: the stylesheet did not build", "err", e.Err)
 		} else if len(e.Files) == 0 && s.o.Candidates == nil {
@@ -67,10 +76,6 @@ func (s *source) Watch(ctx context.Context, changed func(pages bool)) {
 			changed(pages)
 		}
 		failed = e.Err != nil
-	})
-	if err != nil {
-		slog.Error("gotwdev: the stylesheet cannot be built with these options", "err", err)
-		changed(false)
 	}
 }
 

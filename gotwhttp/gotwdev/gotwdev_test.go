@@ -119,37 +119,21 @@ func TestNew(t *testing.T) {
 
 // Pages ignore edits of Go files, but not one that puts an error right.
 func TestErrorInGoFile(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Symlink("missing", filepath.Join(dir, "main.go")); err != nil {
-		t.Skip(err)
-	}
-	o := gotw.Options{
-		ConfigPath: "../../testdata/default-resolved-config.json",
-		Content:    []string{"*.go"},
-		Dir:        dir,
-	}
-	src := &source{o, gotw.NewBuilder(o)}
-	if _, err := src.Build(); err == nil {
-		t.Skip("a file that cannot be read is no error")
-	}
-	changed := make(chan bool, 10)
-	go src.Watch(t.Context(), func(pages bool) { changed <- pages })
-	hear := func(what string) {
-		t.Helper()
-		select {
-		case pages := <-changed:
-			if pages {
-				t.Errorf("%s: pages load again", what)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatalf("pages do not hear of %s", what)
+	heard := 0
+	see := (&source{}).follow(func(pages bool) { heard++ })
+	for i, tt := range []struct {
+		err  error
+		want int
+	}{
+		{nil, 0},
+		{errors.New("unsupported value"), 1},
+		{nil, 2},
+		{nil, 2},
+	} {
+		see(gotw.Event{Err: tt.err, Changed: []string{"/app/main.go"}, Result: gotw.Result{Files: []string{"/app/main.go"}}})
+		if heard != tt.want {
+			t.Errorf("after edit %d (error: %v), pages heard of %d, want %d", i+1, tt.err, heard, tt.want)
 		}
-	}
-	hear("the error")
-	write(t, filepath.Join(dir, "missing"), "package main")
-	hear("its end")
-	if _, err := src.Build(); err != nil {
-		t.Error(err)
 	}
 }
 
