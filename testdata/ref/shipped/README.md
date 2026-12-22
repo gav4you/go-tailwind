@@ -22,4 +22,4 @@ These are the references for decision 8's shipped-CSS check. The Postiz Go port'
 - The main sheet holds 79 `-webkit-` strings, although Postiz runs no autoprefixer. Check where they come from: the sources (preflight, global.scss, the bundled CSS) or Next's own minifier.
 
 ## Licences
-These files are Postiz's build output (AGPL-3.0), with Tailwind (MIT) and bundled third-party CSS; see `THIRD-PARTY.md`. This repository is private.
+These files are Postiz's build output (AGPL-3.0), with Tailwind (MIT) and bundled third-party CSS; `THIRD-PARTY.md` names the source of each file.
