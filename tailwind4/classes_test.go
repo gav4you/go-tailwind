@@ -95,3 +95,19 @@ func TestThemePaths(t *testing.T) {
 		})
 	}
 }
+
+// BenchmarkBuild makes the CSS of a large project from nothing.
+func BenchmarkBuild(b *testing.B) {
+	var data recordedClasses
+	readRecorded(b, "../testdata/tailwind4/classes.json.gz", &data)
+	var classes []string
+	for i, class := range data.Lists[0].Classes {
+		if i%10 == 0 {
+			classes = append(classes, class, "md:hover:"+class)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		build(b, `@import "tailwindcss";`, classes)
+	}
+}

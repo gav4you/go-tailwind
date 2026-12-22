@@ -10,6 +10,7 @@ package tailwind4
 
 import (
 	"embed"
+	"slices"
 	"strings"
 )
 
@@ -56,6 +57,19 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 		return options.LoadStylesheet(id, base)
 	}
 	return compile(css, options.Base, load, atPropertyPolyfill|colorMixPolyfill), nil
+}
+
+// Sources returns the places that the stylesheet names to find class names in.
+func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
+
+// Root returns the folder that the stylesheet names to find class names in, or
+// nil when it names none.
+func (c *Compiler) Root() *Root {
+	if c.root == nil {
+		return nil
+	}
+	root := *c.root
+	return &root
 }
 
 //go:embed css

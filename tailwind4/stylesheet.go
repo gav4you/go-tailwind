@@ -60,19 +60,6 @@ type customVariant struct {
 	dependencies []string // the variants that it uses
 }
 
-// Sources returns the places that the stylesheet names to find class names in.
-func (s *stylesheet) Sources() []Source { return slices.Clone(s.sources) }
-
-// Root returns the folder that the stylesheet names to find class names in. It
-// returns nil when the stylesheet names none.
-func (s *stylesheet) Root() *Root {
-	if s.root == nil {
-		return nil
-	}
-	root := *s.root
-	return &root
-}
-
 func readStylesheet(css, base string, load loadStylesheet, polyfills polyfills) *stylesheet {
 	s := &stylesheet{theme: &theme{}, polyfills: polyfills}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, parseCSS(css)...)}

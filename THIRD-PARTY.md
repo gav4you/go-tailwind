@@ -55,4 +55,4 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 
 ## testdata/tailwind4/
 
-`upstream.json.gz` holds the stylesheets and class names in tailwindcss's own unit tests (git tag v4.3.5, `packages/tailwindcss/src/**/*.test.ts`; MIT, Tailwind Labs, Inc.), taken by `reference/tailwind4/harvest-tests.mjs`, with the output of npm tailwindcss 4.3.5 for each.
+`upstream.json.gz` holds the stylesheets and class names in tailwindcss's own unit tests (git tag v4.3.5, `packages/tailwindcss/src/**/*.test.ts`; MIT, Tailwind Labs, Inc.), taken by `reference/tailwind4/harvest-tests.mjs`, with the output of npm tailwindcss 4.3.5 for each. `stylesheets.json.gz` holds examples written for this project, and stylesheets made by changing those tests at random (`reference/tailwind4/stylesheets.mjs`). `classes.json.gz` and `theme-paths.json.gz` hold names that tailwindcss lists, and its output for them (MIT).
