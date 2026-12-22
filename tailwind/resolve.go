@@ -32,17 +32,6 @@ type FuncArgs struct {
 	ColorOptions
 }
 
-// ColorFunc is a colour written as a function, such as
-// `({ opacityValue }) => "rgb(var(--brand) / " + opacityValue + ")"`. It
-// returns nil for undefined.
-type ColorFunc func(ColorOptions) (any, error)
-
-// ColorOptions are the arguments of a ColorFunc.
-type ColorOptions struct {
-	OpacityValue    any    // nil for undefined, a string, or the number 0
-	OpacityVariable string // "" for undefined
-}
-
 // PluginDef is a plugin together with the config it contributes, like
 // plugin(handler, config) in JavaScript. Handler may be nil.
 type PluginDef struct {
@@ -54,17 +43,6 @@ type PluginDef struct {
 type RegExp struct{ Source, Flags string }
 
 func (r *RegExp) String() string { return "/" + r.Source + "/" + r.Flags }
-
-// RawContent is content given in the config itself: { raw, extension }. No
-// extension means html.
-type RawContent struct{ Raw, Extension string }
-
-// SafelistPattern is a { pattern, variants } entry of the safelist. Pattern
-// is the source of the JavaScript regular expression.
-type SafelistPattern struct {
-	Pattern, Flags string
-	Variants       []string
-}
 
 // ---- default config ----
 
@@ -372,11 +350,7 @@ func callColor(v any, o ColorOptions) (result any, ok bool) {
 	case ConfigFunc:
 		return f(&FuncArgs{ColorOptions: o}), true
 	case ColorFunc:
-		c, err := f(o)
-		if err != nil {
-			fail("%v", err)
-		}
-		return c, true
+		return f.call(o), true
 	}
 	return nil, false
 }
@@ -451,11 +425,8 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 			if c, ok := callColor(val, ColorOptions{OpacityValue: p.alpha}); ok {
 				return c
 			}
-			normalized := parseColorFormat(val)
-			if s, ok := withAlphaValue(normalized, p.alpha); ok {
-				return s
-			}
-			return toColorValue(normalized)
+			color := parseColorFormat(val)
+			return withAlphaValue(color, p.alpha, toColorValue(color))
 		}
 		if o, ok := val.(*Obj); ok {
 			return cloneDeep(o)

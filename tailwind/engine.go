@@ -174,7 +174,7 @@ func (a *PluginAPI) Theme(path string, def ...any) any {
 		}
 		v = def[0]
 	}
-	return transformThemeValue(parts[0], v)
+	return transformThemeValue(parts[0], v, ColorOptions{})
 }
 
 // ThemeObj returns theme(path) as an object (nil if not an object).

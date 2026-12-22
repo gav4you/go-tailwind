@@ -7,37 +7,38 @@ import (
 	"strings"
 )
 
-// Config is a resolved Tailwind configuration (what
-// tailwindcss/resolveConfig returns). LoadConfigFile reads one from a
-// project's config file, ResolveConfig makes one from a config written in Go.
+// Config is a resolved Tailwind configuration (theme fully resolved, as
+// tailwindcss/resolveConfig returns it). Colours written as functions are
+// ColorFunc leaves of Theme. LoadConfigFile reads one from a project's config
+// file, ResolveConfig makes one from a config written in Go.
 type Config struct {
 	Theme      *Obj
 	Prefix     string
 	Important  any // false, true or a selector string
 	Separator  string
 	DarkMode   any // "media", "class", "selector", []any{"class", ".dark"} ...
+	Content    []string
+	RawContent []RawContent
 	Future     map[string]bool
 	FutureAll  bool
 	Experiment map[string]bool
 	ExpAll     bool
-	// Content holds the content globs, relative to Dir when ContentRelative
-	// is set and to the working directory otherwise.
-	Content         []string
-	ContentRelative bool
-	RawContent      []RawContent
-	// Extract and Transform replace the extractor of, and rewrite, content by
-	// file extension ("DEFAULT" for the rest).
-	Extract   map[string]func(content string) []string
-	Transform map[string]func(content string) string
 	// CorePlugins is the list of enabled core plugins (nil = all).
 	CorePlugins      []string
 	Plugins          []Plugin
 	Safelist         []string
 	SafelistPatterns []SafelistPattern
 	Blocklist        []string
-	// Dir is the directory of the config file ("" when there is none).
-	Dir string
-	// Warnings are what Tailwind would print about the config.
+
+	// Dir is the directory of the config file, "" when there is none. With
+	// ContentRelative set, the globs in Content are relative to it.
+	Dir             string
+	ContentRelative bool
+	// Extract and Transform replace how class names are found in content, and
+	// change content before that, by file extension ("DEFAULT": all others).
+	Extract   map[string]func(content string) []string
+	Transform map[string]func(content string) string
+	// Warnings are what Tailwind prints about the config.
 	Warnings []string
 
 	resolved *Obj // the resolved config as an object, for config() in plugins
