@@ -49,5 +49,8 @@ module.exports = {
       root.walk((node) => { names.push(node.type + (node.parent === root ? '!' : '') + root.index(node.parent.type === 'root' ? node : node.parent)) })
       addBase({ ':root': { '--nodes': JSON.stringify(names.join(' ')), '--text': JSON.stringify(rule.toString().length + ':' + rule.nodes.length + typeof api) } })
     }),
+    // Whole stylesheets, which are not split into utilities.
+    ({ addBase }) => addBase(postcss.parse('/* sheet */\n.sheet { color: red; &:hover { color: blue } }\n@media print { h1 { --x:  1; } }\n@font-face { font-family: A; src: url(a.woff) }')),
+    ({ addComponents }) => addComponents([postcss.parse('.unused { @apply flex; }\n\n.unused { top: 0 !important }'), { '.object': { top: '1px' } }, postcss.comment({ text: 'note' })]),
   ],
 }

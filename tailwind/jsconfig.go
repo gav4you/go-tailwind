@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go-tailwind/internal/jsmodule"
@@ -231,11 +232,20 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 	m.scope = &jsScope{vars: map[string]*jsVar{}}
 	m.scope.fn = m.scope
 	m.run.exec(m, m.scope, f.Body)
-	for _, s := range f.Body {
+	imported := map[string]bool{}
+	for i, s := range f.Body {
+		if from := importedFile(s); from != "" && !imported[from] {
+			imported[from] = true
+			for _, d := range exportsFrom(from, f.Body[i:]) {
+				m.exportNames(d)
+			}
+		}
 		switch d := s.(type) {
 		case *jsread.ExportNames:
 			m.esm = true
-			m.exportNames(d)
+			if d.From == "" {
+				m.exportNames(d)
+			}
 		case *jsread.ExportDefault:
 			m.esm = true
 		case *jsread.VarDecl:
@@ -253,6 +263,39 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 		}
 	}
 	return m
+}
+
+// importedFile is the file that a statement imports, or exports from.
+func importedFile(s jsread.Stmt) string {
+	switch d := s.(type) {
+	case *jsread.Import:
+		return d.From
+	case *jsread.ExportNames:
+		return d.From
+	}
+	return ""
+}
+
+// exportsFrom finds what the statements export from a file. Tailwind's loader
+// does all of it where the file is first imported: names, then "* as name",
+// then "*".
+func exportsFrom(file string, body []jsread.Stmt) (found []*jsread.ExportNames) {
+	for _, s := range body {
+		if d, ok := s.(*jsread.ExportNames); ok && d.From == file {
+			found = append(found, d)
+		}
+	}
+	rank := func(d *jsread.ExportNames) int {
+		switch {
+		case len(d.Names) != 1 || d.Names[0].Name != "*":
+			return 0
+		case d.Names[0].Local != "*":
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(found, func(a, b *jsread.ExportNames) int { return rank(a) - rank(b) })
+	return found
 }
 
 func patternNames(p *jsread.Pattern) []string {

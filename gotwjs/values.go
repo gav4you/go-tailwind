@@ -5,6 +5,7 @@ package gotwjs
 
 import (
 	"reflect"
+	"strings"
 
 	"github.com/dop251/goja"
 
@@ -17,6 +18,14 @@ func isNullish(v goja.Value) bool { return v == nil || goja.IsUndefined(v) || go
 func isTrue(v goja.Value) bool { return v != nil && v.ToBoolean() }
 
 func isFunction(v goja.Value) bool { _, ok := goja.AssertFunction(v); return ok }
+
+// typeOf is typeof v, for a value that is not an object.
+func (e *engine) typeOf(v goja.Value) string {
+	if _, ok := v.(*goja.Symbol); ok {
+		return "symbol"
+	}
+	return strings.ToLower(v.ToObject(e.vm).ClassName())
+}
 
 // flag is a bool for the attributes of a property.
 func flag(b bool) goja.Flag {
@@ -113,7 +122,7 @@ func (c *converter) convert(v goja.Value) any {
 		case v.ExportType() == reflect.TypeFor[bool]():
 			return v.ToBoolean()
 		}
-		c.e.throw("%s can't be used in a config", v)
+		c.e.throw("a config can't have a value of the type %s", c.e.typeOf(v))
 	}
 	switch x := c.e.goValueOf(o).(type) {
 	case tailwind.ConfigFunc, tailwind.ColorFunc, tailwind.JSFunc:

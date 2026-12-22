@@ -33,7 +33,12 @@ type module struct {
 	// what it exports, then goes through interop.
 	compiled bool
 	loaded   bool
-	shift    int // columns before the text of the file on its first line
+	order    []string // of its exports, when they need sorting (exportOrder)
+
+	// Where the code that runs is in the file: shift is the number of columns
+	// before the file's text on the first line, or sourceMap has it.
+	shift     int
+	sourceMap []byte
 }
 
 func (m *module) exports() goja.Value { return m.object.Get("exports") }
@@ -106,10 +111,11 @@ func (e *engine) load(parent *module, file string, src []byte) *module {
 		e.files = append(e.files, m)
 		f, _ := goja.AssertFunction(e.compile(m, strconv.Itoa(id), string(src)))
 		dir := filepath.ToSlash(filepath.Dir(file))
-		_, err := f(m.exports(), m.exports(), e.requireFunc(m), m.object, e.vm.ToValue(filepath.ToSlash(file)), e.vm.ToValue(dir), e.importMeta(m))
+		_, err := f(m.exports(), m.exports(), e.requireFunc(m), m.object, e.vm.ToValue(filepath.ToSlash(file)), e.vm.ToValue(dir), e.importMeta(m), e.function("", e.defaultLast))
 		if err != nil {
 			panic(err)
 		}
+		e.sortExports(m)
 	}
 	m.loaded = true
 	set(m.object, "loaded", true)
@@ -120,16 +126,13 @@ func (e *engine) parseJSON(m *module, src []byte) goja.Value {
 	parse, _ := goja.AssertFunction(e.vm.Get("JSON").ToObject(e.vm).Get("parse"))
 	v, err := parse(goja.Undefined(), e.vm.ToValue(strings.TrimPrefix(string(src), "\ufeff")))
 	if err != nil {
-		e.throw("%s: %s", m.name, strings.TrimPrefix(e.errorText(err), "SyntaxError: "))
+		// The core's error for it says where.
+		if _, err := tailwind.ReadConfigFile(m.name, func(string) ([]byte, error) { return src, nil }); err != nil {
+			e.throw("%v", err)
+		}
+		panic(err)
 	}
 	return v
-}
-
-func (e *engine) errorText(err error) string {
-	if ex, ok := err.(*goja.Exception); ok {
-		return e.message(ex.Value())
-	}
-	return err.Error()
 }
 
 // ---- compiling ----
@@ -137,7 +140,7 @@ func (e *engine) errorText(err error) string {
 const (
 	wrapper = "(function (exports, require, module, __filename, __dirname) {"
 	// wrapperES is for a file that was an ES module.
-	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta) {"use strict";`
+	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __defaultLast) {"use strict";`
 )
 
 // esModule is what jiti takes for the syntax of an ES module.
@@ -187,7 +190,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		Loader:         loader,
 		Format:         api.FormatCommonJS,
 		Target:         api.ES2022,
-		Sourcemap:      api.SourceMapInline,
+		Sourcemap:      api.SourceMapExternal,
 		SourcesContent: api.SourcesContentExclude,
 		Sourcefile:     id,
 		Banner:         banner,
@@ -199,12 +202,23 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 	})
 	if len(r.Errors) > 0 {
 		err := &jsread.Error{File: m.name, Line: 1, Col: 1, Msg: r.Errors[0].Text}
+		if strings.HasPrefix(err.Msg, "Top-level await") {
+			err.Msg = "await outside of a function can't be used, as in Tailwind's own loader"
+		}
 		if l := r.Errors[0].Location; l != nil {
 			err.Line, err.Col = l.Line, l.Column+1
 		}
 		panic(err)
 	}
-	program, err := goja.Parse(id, string(r.Code))
+	code := string(r.Code)
+	if m.compiled && !strings.Contains(src, "__toESM") { // a bundle has the same functions itself
+		code = moduleFuncs.Replace(code)
+		if strings.Count(src, "export") > 1 && !strings.Contains(src, "import.meta") {
+			m.order = exportOrder(src)
+		}
+	}
+	m.sourceMap = r.Map
+	program, err := goja.Parse(id, code, parser.WithDisableSourceMaps)
 	if err == nil {
 		var v goja.Value
 		if v, err = e.runAST(program); err == nil {
@@ -213,6 +227,156 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 	}
 	fail("%s: %v", m.name, err)
 	return nil
+}
+
+// ---- the order of exports ----
+
+// A config can depend on the order in which a module has its exports, when it
+// lists them: import * as screens from './screens'. In Tailwind's loader that is
+// the order of its export statements, with what stands for the whole module as
+// default at the end. esbuild sorts them by name, after default.
+
+// moduleFuncs changes the functions that esbuild adds to a file for this. It
+// also makes an export undefined that files which import each other read too
+// early, where esbuild has an exception.
+var moduleFuncs = strings.NewReplacer(
+	"=> (target = mod != null ?", "=> __defaultLast(mod, target = mod != null ?",
+	"{ value: mod, enumerable: true }", "{ value: mod, enumerable: true, configurable: true }",
+	"{ get: all[name], enumerable: true }", "{ get: ((get) => () => { try { return get() } catch {} })(all[name]), enumerable: true, configurable: true }",
+	"{ get: () => from[key], enumerable:", "{ get: () => from[key], configurable: true, enumerable:",
+)
+
+// defaultLast gets a module and, as the third argument, the object that an
+// import of it gives.
+func (e *engine) defaultLast(c goja.FunctionCall) goja.Value {
+	object := c.Argument(2)
+	if mod, ok := c.Argument(0).(*goja.Object); !ok || !isTrue(mod.Get("__esModule")) {
+		e.toEnd(object.(*goja.Object), "default")
+	}
+	return object
+}
+
+// toEnd moves properties of o to its end, in the order of keys.
+func (e *engine) toEnd(o *goja.Object, keys ...string) {
+	object := e.vm.Get("Object").(*goja.Object)
+	describe, _ := goja.AssertFunction(object.Get("getOwnPropertyDescriptor"))
+	define, _ := goja.AssertFunction(object.Get("defineProperty"))
+	for _, k := range keys {
+		key := e.vm.ToValue(k)
+		if p := e.call(describe, o, key); !goja.IsUndefined(p) && o.Delete(k) == nil {
+			e.call(define, o, key, p)
+		}
+	}
+}
+
+// sortExports puts the exports of a module that has run in the order m.order.
+func (e *engine) sortExports(m *module) {
+	o, ok := m.exports().(*goja.Object)
+	if !ok || m.order == nil {
+		return
+	}
+	var keys []string
+	add := func(k string) {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	for _, k := range m.order {
+		from, all := strings.CutPrefix(k, "* ")
+		if !all {
+			add(k)
+			continue
+		}
+		if other, ok := e.require(m, from).(*goja.Object); ok {
+			for _, k := range other.Keys() {
+				if k != "default" {
+					add(k)
+				}
+			}
+		}
+	}
+	for _, k := range o.Keys() {
+		add(k)
+	}
+	e.toEnd(o, keys...)
+}
+
+// exportOrder lists the names that an ES module exports in the order of its
+// statements, with "* file" for all those of another module. What it exports
+// from another module counts from where it first imports that.
+func exportOrder(src string) (names []string) {
+	r := api.Transform(src, api.TransformOptions{Loader: api.LoaderTS, Target: api.ES2022, TsconfigRaw: `{}`, LogLevel: api.LogLevelSilent})
+	code := string(r.Code) // each statement on a line of its own
+	type place struct{ names, modules, all []string }
+	var places []*place
+	files := map[string]*place{}
+	for _, at := range moduleStatement.FindAllStringSubmatchIndex(code, -1) {
+		group := func(name string) string {
+			if i := 2 * moduleStatement.SubexpIndex(name); at[i] >= 0 {
+				return code[at[i]:at[i+1]]
+			}
+			return ""
+		}
+		file := group("import") + group("star") + group("from")
+		p := files[file]
+		if p == nil || file == "" {
+			p = &place{}
+			places, files[file] = append(places, p), p
+		}
+		switch {
+		case group("import") != "":
+		case group("as") != "":
+			p.modules = append(p.modules, group("as"))
+		case group("star") != "":
+			p.all = []string{"* " + file}
+		case group("list") != "":
+			for _, item := range strings.Split(group("list"), ",") {
+				if words := strings.Fields(item); len(words) > 0 {
+					p.names = append(p.names, words[len(words)-1])
+				}
+			}
+		case group("pattern") != "":
+			for _, name := range bound.FindAllString(balanced(code[at[1]-1:]), -1) {
+				if !strings.HasSuffix(name, ":") {
+					p.names = append(p.names, name)
+				}
+			}
+		default:
+			p.names = append(p.names, group("default")+group("name"))
+		}
+	}
+	for _, p := range places {
+		names = slices.Concat(names, p.names, p.modules, p.all)
+	}
+	return names
+}
+
+var (
+	moduleStatement = regexp.MustCompile(`(?m)^(?:` +
+		`import (?:[^"]* from )?"(?P<import>[^"]*)"` +
+		`|export \* (?:as (?P<as>\S+) )?from "(?P<star>[^"]*)"` +
+		`|export \{(?P<list>[^}]*)\}(?: from "(?P<from>[^"]*)")?` +
+		`|export (?P<default>default)` +
+		`|export (?:async )?(?:function\*?|class|const|let|var) (?:(?P<name>[^\s({\[=;]+)|(?P<pattern>[{\[])))`)
+	// bound matches the names in a pattern such as { a, b: c }, and with a
+	// colon those of properties.
+	bound = regexp.MustCompile(`[\pL_$][\pL\pN_$]*:?`)
+)
+
+// balanced is the part of s up to the bracket that closes the first one.
+func balanced(s string) string {
+	depth := 0
+	for i := range len(s) {
+		switch s[i] {
+		case '{', '[', '(':
+			depth++
+		case '}', ']', ')':
+			if depth--; depth == 0 {
+				return s[:i]
+			}
+		}
+	}
+	return s
 }
 
 // packageType is the "type" in the package.json next to or above a file.
@@ -237,7 +401,9 @@ func (e *engine) requireFunc(m *module) goja.Value {
 	name := func(c goja.FunctionCall) string {
 		s, ok := c.Argument(0).(goja.String)
 		if !ok {
-			panic(e.vm.NewTypeError("The \"id\" argument must be of type string. Received %s", c.Argument(0)))
+			err := e.vm.NewTypeError("The \"id\" argument must be of type string. Received %s", c.Argument(0))
+			set(err, "code", "ERR_INVALID_ARG_TYPE")
+			panic(err)
 		}
 		return s.String()
 	}

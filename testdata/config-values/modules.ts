@@ -20,6 +20,7 @@ import env from 'process'
 import def, * as everything from './module'
 import required = require('./cjs')
 import './side-effect'
+import * as exported from './exports'
 import { cycle } from './cycle-a'
 const { spacing: { sm } } = require('tokens')
 const { default: viaDefault, one: viaRequire } = require('./module')
@@ -39,6 +40,7 @@ export default {
   tokens, spacing, scale, kit, preset, wild, deep, cjs, cjsB, esModule, esNamed, data, dir, fromTs, def, cycle: cycle(),
   same: [allTokens.default === tokens, allCjs.b, allCjs.default === cjs, required === cjs, require('./cjs') === cjs, require('./data.json') === data],
   everything: everything.two,
+  exported: { ...exported },
   path: [join('a', '..', 'b', 'c.js'), sep, nodePath.join('./x', '/y/'), allPath.dirname('a/b/c'), allPath.default.posix.join('', ''), nodePath.join(), nodePath.join('/', '..'), nodePath.join('a', '../'),
     nodePath.dirname('c'), nodePath.dirname(''), nodePath.dirname('/'), nodePath.dirname('/a'), nodePath.dirname('/a/b/'), nodePath.dirname('./a/../b'), nodePath.dirname('a/b//')],
   here: [nodePath.dirname(__filename) === __dirname, __filename.length - __dirname.length, nodePath.join(__dirname, 'a') === __dirname + '/a', nodePath.resolve('/a/b', '../c', './d') === nodePath.resolve('/a/c/d'), nodePath.resolve('a/b', '..') === nodePath.join(process.cwd(), 'a')],

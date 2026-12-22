@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/go-sourcemap/sourcemap"
 	"golang.org/x/text/collate"
 
 	"github.com/gav4you/go-tailwind/internal/jsmodule"
@@ -201,7 +202,18 @@ func (e *engine) place(f goja.StackFrame) *jsread.Error {
 		return nil
 	}
 	m := e.files[n]
-	if p.Line == 1 {
+	switch {
+	case m.sourceMap != nil:
+		sources, err := sourcemap.Parse("", m.sourceMap)
+		if err != nil {
+			return nil
+		}
+		_, _, line, col, ok := sources.Source(p.Line, p.Column-1)
+		if !ok {
+			return nil // in a function that esbuild added
+		}
+		p.Line, p.Column = line, col+1
+	case p.Line == 1:
 		p.Column -= m.shift
 	}
 	return &jsread.Error{File: m.name, Line: p.Line, Col: max(p.Column, 1)}

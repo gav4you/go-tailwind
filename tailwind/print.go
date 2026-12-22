@@ -414,6 +414,11 @@ func (s *stringifier) block(n *Node, start string) {
 
 func (s *stringifier) stringify(n *Node, semicolon bool) {
 	switch n.Type {
+	case RootNode: // in another one, as a plugin adds a stylesheet that it parsed
+		s.body(n)
+		if n.AfterSet {
+			s.b.WriteString(escapeHTMLInCSS(n.After))
+		}
 	case CommentNode:
 		text := n.Text
 		if n.NoRaws {

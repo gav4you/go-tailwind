@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,21 @@ func (e *engine) setLanguage() {
 	e.hide(class("Math"), "pow", e.function("pow", e.pow))
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
+
+	regexpClass := prototype("RegExp")
+	describe, _ := goja.AssertFunction(class("Object").Get("getOwnPropertyDescriptor"))
+	source, _ := goja.AssertFunction(e.call(describe, regexpClass, e.vm.ToValue("source")).(*goja.Object).Get("get"))
+	_ = regexpClass.DefineAccessorProperty("source", e.function("source", func(c goja.FunctionCall) goja.Value {
+		v, err := source(c.This)
+		if err != nil {
+			panic(err)
+		}
+		return e.vm.ToValue(regexpSource(v.String()))
+	}), nil, goja.FLAG_TRUE, goja.FLAG_FALSE)
+	e.hide(regexpClass, "toString", e.function("toString", func(c goja.FunctionCall) goja.Value {
+		o := c.This.ToObject(e.vm)
+		return e.vm.ToValue(fmt.Sprintf("/%s/%s", o.Get("source"), o.Get("flags")))
+	}))
 
 	e.hide(class("Error"), "stackTraceLimit", 10)
 	e.hide(class("Error"), "captureStackTrace", e.function("captureStackTrace", func(c goja.FunctionCall) goja.Value {
@@ -80,6 +96,26 @@ func (e *engine) later(f func()) {
 		panic(err)
 	}
 }
+
+// regexpSource is the source of a regular expression as Node shows it: a slash
+// is \/ or, between brackets, just /. goja has \u002f for both.
+func regexpSource(s string) string {
+	inClass := false
+	return regexpToken.ReplaceAllStringFunc(s, func(token string) string {
+		switch token {
+		case "[", "]":
+			inClass = token == "["
+		case `\u002f`:
+			if inClass {
+				return "/"
+			}
+			return `\/`
+		}
+		return token
+	})
+}
+
+var regexpToken = regexp.MustCompile(`(?s)\\u002f|\\.|[\[\]]`)
 
 // pow is Math.pow, and the operator ** (see power).
 func (e *engine) pow(c goja.FunctionCall) goja.Value {

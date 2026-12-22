@@ -262,9 +262,10 @@ var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
 // collect from them.
-func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
+func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) {
+	defer catchBuildError(&err) // from the config's content.extract and transform
 	e := NewExtractor(cfg)
-	set := map[string]bool{}
+	set = map[string]bool{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {

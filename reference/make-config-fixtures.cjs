@@ -10,7 +10,7 @@
 //   expected.css   the Tailwind CLI's output, run in the directory
 // It also writes expected-NAME.json, the value of each property that a file
 // exports, for values.ts and modules.ts in testdata/config-values and for
-// node.js and language.js in gotwjs/testdata/values.
+// those named below in gotwjs/testdata/values.
 // Run: cd reference && node make-config-fixtures.cjs [name ...]
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
@@ -43,7 +43,7 @@ for (const dir of projects) {
   console.log(name, 'theme', differs.length, 'css', fs.statSync('expected.css').size, notes.length ? '\n  ' + notes.join('\n  ') : '')
 }
 process.env.GO_TAILWIND_TEST = 'set'
-for (const file of ['testdata/config-values/values.ts', 'testdata/config-values/modules.ts', 'gotwjs/testdata/values/node.js', 'gotwjs/testdata/values/language.js']) {
+for (const file of ['testdata/config-values/values.ts', 'testdata/config-values/modules.ts', ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'gotwjs/testdata/values/' + f)]) {
   const name = path.parse(file).name
   if (only.length && !only.includes(name)) continue
   process.chdir(path.join(top, path.dirname(file)))
