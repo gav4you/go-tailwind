@@ -129,6 +129,28 @@
   "css": "@tailwind utilities;\n@layer utilities {\n  @media print {\n    .x { color: red }\n    .y { left: 1px }\n    @supports (display: grid) {\n      .x { display: grid }\n    }\n    .y { top: 1px }\n    .z { top: 2px }\n  }\n}\n"
  },
  {
+  "name": "important-selector-empty",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "important": "#app"
+  },
+  "content": "!-btn",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .btn::before { @apply p-2 }\n}\n"
+ },
+ {
+  "name": "stray-commas",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "important": "#app"
+  },
+  "content": "btn !btn hover:btn before:btn",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .btn , { @apply p-1 }\n  , .btn { @apply p-2 }\n  .x, , .btn { color: red }\n  .x:is( , .btn) { top: 1px }\n  .x:is(.btn ,) { top: 2px }\n  .btn:not( ) .x { top: 3px }\n}\n"
+ },
+ {
   "name": "important-selector",
   "config": {
    "corePlugins": {

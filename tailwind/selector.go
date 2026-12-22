@@ -42,7 +42,8 @@ type selSel struct {
 }
 
 type selRoot struct {
-	sels []*selSel
+	sels  []*selSel
+	comma bool // a comma at the very end, which does not start a selector
 }
 
 func (n *selNode) clone() *selNode {
@@ -113,7 +114,11 @@ func (r *selRoot) String() string {
 	for i, s := range r.sels {
 		parts[i] = s.String()
 	}
-	return strings.Join(parts, ",")
+	s := strings.Join(parts, ",")
+	if r.comma {
+		s += ","
+	}
+	return s
 }
 
 // setClassValue sets a class value the way the postcss-selector-parser setter
@@ -131,13 +136,17 @@ func (n *selNode) setClassValue(v string) {
 // ---- parsing ----
 
 type selParser struct {
-	s string
-	i int
+	s      string
+	i      int
+	spaces string // before the next node, which can be in the next selector
+	comma  bool   // see selRoot
 }
 
 func parseSelector(s string) *selRoot {
 	p := &selParser{s: s}
-	return &selRoot{sels: p.parseList(false)}
+	r := &selRoot{sels: p.parseList(false)}
+	r.comma = p.comma
+	return r
 }
 
 func isSelWordEnd(c byte) bool {
@@ -176,36 +185,34 @@ func (p *selParser) readWS() string {
 func (p *selParser) parseList(inParens bool) []*selSel {
 	var sels []*selSel
 	cur := &selSel{}
-	pendingBefore := ""
 	addNode := func(n *selNode) {
-		n.before = pendingBefore + n.before
-		pendingBefore = ""
+		if p.spaces != "" {
+			n.before, p.spaces = p.spaces, ""
+		}
 		cur.push(n)
 	}
 	for p.i < len(p.s) {
 		c := p.s[p.i]
 		switch {
 		case c == ')' && inParens:
-			if pendingBefore != "" {
-				attachTrailing(cur, &pendingBefore)
-			}
 			sels = append(sels, cur)
 			return sels
 		case c == ',':
-			if pendingBefore != "" {
-				attachTrailing(cur, &pendingBefore)
+			p.i++
+			if p.i == len(p.s) {
+				p.comma = true
+				continue
 			}
 			sels = append(sels, cur)
 			cur = &selSel{}
-			p.i++
 		case isSpace(c):
 			ws := p.readWS()
-			if p.i >= len(p.s) || p.s[p.i] == ',' || (p.s[p.i] == ')' && inParens) {
-				pendingBefore += ws
+			if len(cur.nodes) == 0 {
+				p.spaces = ws
 				continue
 			}
-			if len(cur.nodes) == 0 || cur.nodes[len(cur.nodes)-1].kind == selCombinator {
-				pendingBefore += ws
+			if p.i >= len(p.s) || p.s[p.i] == ',' || (p.s[p.i] == ')' && inParens) {
+				cur.nodes[len(cur.nodes)-1].after += ws
 				continue
 			}
 			nc := p.s[p.i]
@@ -214,6 +221,9 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				after := p.readWS()
 				addNode(&selNode{kind: selCombinator, value: string(nc), before: ws, after: after})
 				continue
+			}
+			if strings.HasSuffix(ws, " ") {
+				p.spaces = "" // the original does not print them here
 			}
 			addNode(&selNode{kind: selCombinator, value: " ", raw: ws})
 		case c == '>' || c == '+' || c == '~':
@@ -267,6 +277,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			}
 			p.readWord()
 			n := &selNode{kind: selPseudo, value: p.s[start:p.i]}
+			addNode(n)
 			if p.i < len(p.s) && p.s[p.i] == '(' {
 				p.i++
 				n.parens = true
@@ -275,7 +286,6 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 					p.i++
 				}
 			}
-			addNode(n)
 		case c == '&':
 			p.i++
 			addNode(&selNode{kind: selNesting, value: "&"})
@@ -299,20 +309,8 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			addNode(&selNode{kind: selTag, value: w})
 		}
 	}
-	if pendingBefore != "" {
-		attachTrailing(cur, &pendingBefore)
-	}
 	sels = append(sels, cur)
 	return sels
-}
-
-func attachTrailing(cur *selSel, ws *string) {
-	if len(cur.nodes) > 0 {
-		cur.nodes[len(cur.nodes)-1].after += *ws
-	} else {
-		cur.push(&selNode{kind: selComment, value: "", before: *ws})
-	}
-	*ws = ""
 }
 
 // unesc removes CSS escapes (postcss-selector-parser util/unesc).

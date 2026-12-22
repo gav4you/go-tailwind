@@ -322,47 +322,10 @@ func (n *Node) WalkAtRules(fn func(*Node)) {
 
 // Selectors splits a rule selector at top-level commas (like postcss rule.selectors).
 func (n *Node) Selectors() []string {
-	return splitSelectorList(n.Selector)
+	return listComma(n.Selector)
 }
 
 // SetSelectors joins selectors the way postcss does (", ").
 func (n *Node) SetSelectors(sels []string) {
 	n.Selector = strings.Join(sels, ", ")
-}
-
-// splitSelectorList splits on commas outside of brackets, parens and strings,
-// trimming each part (postcss list.comma).
-func splitSelectorList(s string) []string {
-	var out []string
-	depth := 0
-	var quote byte
-	start := 0
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if quote != 0 {
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-			continue
-		}
-		switch c {
-		case '\\':
-			i++
-		case '"', '\'':
-			quote = c
-		case '(', '[':
-			depth++
-		case ')', ']':
-			depth--
-		case ',':
-			if depth == 0 {
-				out = append(out, strings.TrimSpace(s[start:i]))
-				start = i + 1
-			}
-		}
-	}
-	out = append(out, strings.TrimSpace(s[start:]))
-	return out
 }

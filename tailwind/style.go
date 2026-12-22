@@ -262,8 +262,8 @@ func atruleChilds(rule, atrule *Node, bubbling bool) {
 // mergeSelectors combines parent and child selectors like SCSS.
 func mergeSelectors(parent, child string) []string {
 	var merged []string
-	for _, ps := range splitSelectorList(parent) {
-		for _, cs := range splitSelectorList(child) {
+	for _, ps := range listComma(parent) {
+		for _, cs := range listComma(child) {
 			if cs == "" {
 				continue
 			}
