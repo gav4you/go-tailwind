@@ -6,3 +6,6 @@ reference/out/
 reference/postiz-src/
 reference/node_modules/
 reference/candidates/
+# built by examples
+examples/*/web/dist/
+examples/*/web/package-lock.json
