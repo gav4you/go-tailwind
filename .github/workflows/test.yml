@@ -1,0 +1,29 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go ${{ matrix.go }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, go: "1.24" } # the oldest version go.mod allows
+          - { os: ubuntu-latest, go: stable }
+          - { os: windows-latest, go: stable }
+          - { os: macos-latest, go: stable } # ARM, where floating-point results can differ
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false # there are no dependencies to cache
+      - run: go vet ./...
+      - run: go test ./...
