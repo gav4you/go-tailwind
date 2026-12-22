@@ -4,8 +4,9 @@
 //
 // Go port of lightningcss 1.0.0-alpha.72's stylesheet parser (src/parser.rs
 // with cssparser's rules_and_declarations.rs), its rules (src/rules/: mod.rs
-// minify and printing, style.rs, media.rs, supports.rs, keyframes.rs) and
-// media queries (src/media_query.rs), for the rules Tailwind writes.
+// minify and printing, style.rs, media.rs, supports.rs, keyframes.rs,
+// starting_style.rs) and media queries (src/media_query.rs), for the rules
+// Tailwind writes.
 
 package lightningcss
 
@@ -45,10 +46,10 @@ func containerEqual(a, b *ContainerRule) bool {
 	if a.Condition == nil {
 		return true
 	}
-	pa, pb := &Printer{Minify: true}, &Printer{Minify: true}
+	pa, pb := keyPrinter(), keyPrinter()
 	pa.writeQueryCondition(a.Condition, false)
 	pb.writeQueryCondition(b.Condition, false)
-	return pa.String() == pb.String()
+	return pa.equalKey(pb)
 }
 
 // LayerStatementRule is @layer a, b; (rules/layer.rs). A name is its

@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestColors (decision 10e): hand-written cases for each gap the port had in
-// modern colours, by gap, made with npm lightningcss 1.33.0
+// TestColors: hand-written cases for each gap the port had in modern colours,
+// by gap, with npm lightningcss 1.33.0's output
 // (reference/make-color-fixtures.cjs). There is no ratchet: every case must
 // print what the reference prints.
 func TestColors(t *testing.T) {

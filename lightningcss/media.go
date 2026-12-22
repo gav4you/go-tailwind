@@ -300,10 +300,10 @@ func (l MediaList) neverMatches() bool {
 }
 
 func mediaListEqual(a, b MediaList) bool {
-	pa, pb := &Printer{Minify: true}, &Printer{Minify: true}
+	pa, pb := keyPrinter(), keyPrinter()
 	pa.writeMediaList(a)
 	pb.writeMediaList(b)
-	return len(a) == len(b) && pa.String() == pb.String()
+	return len(a) == len(b) && pa.equalKey(pb)
 }
 
 func (p *Printer) writeMediaList(l MediaList) {
@@ -474,6 +474,12 @@ func (p *Printer) writeMediaValue(v TokenList) {
 		switch {
 		case t.Kind == tovLength:
 			p.WriteLength(t.Num, t.Unit)
+		case t.Kind == tovToken && t.Tok.Type == TNumber:
+			if p.key && t.Tok.Num == 0 {
+				p.WriteLength(0, "px") // 0 is a length, if the feature takes one
+			} else {
+				p.WriteNumber(t.Tok.Num)
+			}
 		case t.Kind == tovToken && t.Tok.Type == TWhiteSpace:
 			// ratios print as a/b
 		case t.Kind == tovToken && t.Tok.Type == TDelim && t.Tok.Delim == '/':

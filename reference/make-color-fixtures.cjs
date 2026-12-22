@@ -1,7 +1,7 @@
 // Test data for modern colours in the Go port of lightningcss (package
-// lightningcss/, decision 10e in NOTES.md). The oracle and its options are
-// those of make-lightningcss-fixtures.cjs: npm lightningcss 1.33.0, as Next
-// 16.4.6's Turbopack runs it.
+// lightningcss/; "Modern colours" in NOTES.md). The oracle and its options
+// are those of make-lightningcss-fixtures.cjs: npm lightningcss 1.33.0, as
+// Next 16.4.6's Turbopack runs it.
 // Run: node make-color-fixtures.cjs
 //   writes ../testdata/lightningcss/colors.json:
 //     {gap: [[input, output], ...]}
@@ -175,6 +175,17 @@ add('math functions', ...[
   'width:round(22px)', 'width:round(sideways, 22px, 5px)', 'width:abs()', 'width:sin(1px)', 'width:calc(sin(1px) * 1px)', 'width:pow(1px, 2)', 'width:hypot(1px, 1s)', 'rotate:atan2(1px, 1s)',
 ].map((d) => `a{${d}}`));
 
+// Calculations with infinity, division by zero and numbers too large for f32,
+// all of which print as numbers.
+add('infinity and NaN', ...[
+  'border-radius:calc(infinity * 1px)', 'width:calc(-infinity * 1px)', 'width:calc(NaN * 1px)', 'width:1e99px', 'width:4e38px', 'width:3.4028235e38px', 'margin:calc(infinity * 1px) calc(-infinity * 1px)', 'margin:calc(NaN * 1px) calc(NaN * 1px)',
+  'width:calc(1px / 0)', 'width:calc(100% - infinity * 1px)', 'width:hypot(1e99px, 1px)', 'width:min(1e99px, 1px)', 'width:rem(1px, 0px)', 'width:mod(1px, 0px)', 'width:round(1px, 0px)', 'line-height:calc(infinity * 1%)',
+  'opacity:calc(infinity)', 'opacity:1e99', 'opacity:sqrt(-1)', 'opacity:log(0)', 'opacity:pow(0, -1)', 'z-index:calc(infinity)', 'z-index:1e99', 'order:99999999999', 'scale:calc(infinity)', 'font-weight:1e99',
+  'rotate:calc(infinity * 1deg)', 'rotate:calc(NaN * 1turn)', 'rotate:asin(2)', 'transition-duration:calc(infinity * 1s)', 'transition-duration:calc(-1ms * infinity)', 'animation:k 1e99s', 'grid-template-columns:1e99fr',
+  'accent-color:lab(calc(infinity) 0 0)', 'accent-color:color(srgb calc(infinity) calc(-infinity) calc(NaN))', 'accent-color:lch(1e99 1e99 1e99)', 'color:oklch(1e99 1e99 1e99)', 'color:rgb(calc(infinity) 0 0)', 'color:rgb(0 0 0 / calc(NaN))', 'color:hsl(calc(infinity) 50% 50%)',
+  '--x:calc(infinity * 1px)', '--x:1e99', '--x:-1e99foo', '--x:1e99%', '--x:1e99dppx',
+].map((d) => `a{${d}}`), '@media (width > 1e99px){a{color:red}}', '@keyframes k{1e99%{color:red}}');
+
 // ---- equality ----
 
 // Rules join and declarations replace each other only when their values are
@@ -186,7 +197,14 @@ add('equal values',
   `a{background-image:linear-gradient(to top,${ok},red);background-image:linear-gradient(0deg,${ok},red)}`, `a{background-image:linear-gradient(${ok},red);background-image:linear-gradient(to bottom,${ok},red)}`,
   '.a{background-image:linear-gradient(to top,red,blue)}.b{background-image:linear-gradient(0deg,red,blue)}', '.a{background-image:linear-gradient(red,blue)}.b{background-image:linear-gradient(to bottom,red,blue)}',
   '.a{background-position:center}.b{background-position:50% 50%}', '.a{background-position:center}.b{background-position:center center}', '.a{background-position:0 0}.b{background-position:0% 0%}', '.a{mask:url(a.png) 0 0}.b{mask:url(a.png)}', '.a{mask:url(a.png) 0% 0%}.b{mask:url(a.png)}',
-  '.a{rotate:180deg}.b{rotate:.5turn}');
+  '.a{rotate:180deg}.b{rotate:.5turn}', '.a{transition-duration:300ms}.b{transition-duration:.3s}',
+  // Numbers that print the same.
+  '.a{width:1.0000001px}.b{width:1px}', '.a{width:1.00000001px}.b{width:1px}', '.a{margin:33.33333%}.b{margin:33.33334%}', '.a{line-height:1.3333333}.b{line-height:1.3333335}', '.a{opacity:.12345671}.b{opacity:.12345672}',
+  '.a{margin:123456.7px 123456.8px}', '.a{padding-top:1.0000001px;padding-right:1px;padding-bottom:1px;padding-left:1px}', '.a{margin:0 -0}', '.a{width:0px}.b{width:-0px}', '.a{width:0px}.b{width:0em}',
+  '.a{width:calc(1.0000001px + 1%)}.b{width:calc(1px + 1%)}', '.a{transform:translate(1.0000001px,1px)}.b{transform:translate(1px,1px)}', '.a{box-shadow:0 0 1.0000001px red}.b{box-shadow:0 0 1px red}',
+  '.a{--x:1.0}.b{--x:1}', '.a{--x:+1}.b{--x:1}', '.a{--x:1.0000001px}.b{--x:1px}', '.a{--x:1px 50%}.b{--x:1px 50%}',
+  '@media (min-width:1.0000001px){.a{color:red}}@media (min-width:1px){.b{color:red}}', '@media (min-width:0px){.a{color:red}}@media (min-width:0){.b{color:red}}', '@media (min-width:0px){.a{color:red}}@media (min-width:0em){.b{color:red}}',
+  '@media (min-aspect-ratio:16/9){.a{color:red}}@media (min-aspect-ratio:16 / 9.0){.b{color:red}}', '@container (min-width:1.0000001px){.a{color:red}}@container (min-width:1px){.b{color:red}}');
 
 const out = path.join(__dirname, '..', 'testdata', 'lightningcss', 'colors.json');
 const lines = Object.entries(gaps).map(([gap, cases]) =>

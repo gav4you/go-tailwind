@@ -31,6 +31,11 @@ func clamp32(v, lo, hi float32) float32 {
 
 // WritePercentage is Percentage::to_css (v is the unit value: 0.5 = 50%).
 func (p *Printer) WritePercentage(v float32) {
+	if p.key {
+		p.writeExact(v)
+		p.WriteByte('%')
+		return
+	}
 	x := v * 100
 	t := Token{Type: TPercentage, Num: v, HasSign: v < 0}
 	if fract32(x) == 0 {
@@ -111,6 +116,11 @@ func (p *Printer) WriteAngle(v float32, unit string) {
 
 // WriteTime is Time::to_css.
 func (p *Printer) WriteTime(v float32, unit string) {
+	if p.key {
+		// Times are equal only in the same unit.
+		p.WriteDimension(v, unit)
+		return
+	}
 	if unit == "s" {
 		if v > 0 && v < 0.1 {
 			p.WriteNumber(v * 1000)

@@ -493,6 +493,10 @@ func (p *Printer) WriteTokenList(t TokenList, isCustom bool) {
 			p.WriteDashedIdent(v.Name)
 		case tovToken:
 			t := v.Tok
+			if p.key && (t.Type == TNumber || t.Type == TPercentage || t.Type == TDimension) {
+				p.writeNumericKey(t)
+				continue
+			}
 			switch t.Type {
 			case TDimension:
 				p.WriteDimension(t.Num, t.Unit)

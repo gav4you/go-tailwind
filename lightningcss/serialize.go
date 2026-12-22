@@ -10,6 +10,7 @@
 package lightningcss
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -40,6 +41,14 @@ func dtoaFormat(v float64, bits int) string {
 		v = -v
 	}
 	e := strconv.FormatFloat(v, 'e', -1, bits) // d.ddddde±xx
+	switch {
+	// dtoa does not look for infinity and NaN. It takes their bits, in f32,
+	// for the numbers 2^128 and 1.5 * 2^128.
+	case math.IsInf(v, 0):
+		e = "3.4028237e38"
+	case v != v:
+		e = "5.1042355e38"
+	}
 	mant, expStr, _ := strings.Cut(e, "e")
 	digits := strings.Replace(mant, ".", "", 1)
 	exp, _ := strconv.Atoi(expStr)
@@ -338,8 +347,8 @@ type Printer struct {
 	vendorPrefix VendorPrefix
 	inCalc       bool
 	// key: printing for an equality check (PartialEq), where a zero length
-	// keeps its unit (Px(0) and Rem(0) are not equal upstream) and a colour
-	// is written exactly.
+	// keeps its unit (Px(0) and Rem(0) are not equal upstream) and numbers
+	// are written exactly.
 	key bool
 	// unequal: what was printed holds a NaN, so it is not equal to anything,
 	// itself included.
@@ -351,6 +360,26 @@ func keyPrinter() *Printer { return &Printer{Minify: true, key: true} }
 
 // equalKey compares what two key printers printed.
 func (p *Printer) equalKey(o *Printer) bool { return !p.unequal && p.String() == o.String() }
+
+// writeExact writes a number for an equality check: its bits, where CSS shows
+// six digits.
+func (p *Printer) writeExact(v float32) {
+	if v != v {
+		p.unequal = true
+	}
+	if v == 0 {
+		v = 0 // -0 is equal to 0
+	}
+	p.WriteString(strconv.FormatUint(uint64(math.Float32bits(v)), 16))
+	p.WriteByte(';')
+}
+
+// writeNumericKey prints a number, percentage or dimension token for an
+// equality check. As tokens, 1, +1 and 1.0 differ.
+func (p *Printer) writeNumericKey(t Token) {
+	p.writeExact(t.Num)
+	fmt.Fprintf(&p.Builder, "%d,%t,%t,%d%s", t.Type, t.HasSign, t.HasInt, t.IntValue, t.Unit)
+}
 
 func (p *Printer) Whitespace() {
 	if !p.Minify {
@@ -478,6 +507,10 @@ func writeToken(b *strings.Builder, t Token) {
 
 // WriteNumber is lightningcss's CSSNumber::to_css (leading zero dropped).
 func (p *Printer) WriteNumber(v float32) {
+	if p.key {
+		p.writeExact(v)
+		return
+	}
 	if v != 0 && (v < 1 && v > -1) {
 		var s strings.Builder
 		writeF32(&s, v)
@@ -499,8 +532,13 @@ func (p *Printer) WriteInteger(v int32) { p.WriteString(strconv.Itoa(int(v))) }
 
 // WriteDimension is lightningcss's serialize_dimension.
 func (p *Printer) WriteDimension(v float32, unit string) {
+	if p.key {
+		p.writeExact(v)
+		p.WriteString(unit)
+		return
+	}
 	t := Token{Type: TDimension, Num: v, HasSign: v < 0, Unit: unit}
-	if v == float32(math.Trunc(float64(v))) {
+	if fract32(v) == 0 {
 		t.HasInt, t.IntValue = true, f32ToI32(v)
 	}
 	if v != 0 && v < 1 && v > -1 {

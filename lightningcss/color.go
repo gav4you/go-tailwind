@@ -946,11 +946,7 @@ func (p *Printer) writeSpaceColor(c spaceColor) {
 func (p *Printer) writeSpaceKey(c spaceColor) {
 	fmt.Fprintf(&p.Builder, "color(%d", c.Space)
 	for _, v := range [4]float32{c.C[0], c.C[1], c.C[2], c.Alpha} {
-		if isNaN32(v) {
-			p.unequal = true
-		}
-		// v+0 turns -0 into 0, which it is equal to.
-		fmt.Fprintf(&p.Builder, " %08x", math.Float32bits(v+0))
+		p.writeExact(v)
 	}
 	p.WriteByte(')')
 }
