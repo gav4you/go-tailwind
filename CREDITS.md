@@ -16,6 +16,10 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
 | [postcss](https://github.com/postcss/postcss) | 8.5.26 (Stringifier, parser raws, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`apListComma`, `apListSpace`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 (bundled) | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `postcssImport` in `build.go` |
+| [fast-glob](https://github.com/mrmlnc/fast-glob) | 3.3.3 | Denis Malinochkin | `glob.go` (which folders to read, "!" patterns) |
+| [picomatch](https://github.com/micromatch/picomatch) | 2.3.2 | Jon Schlinkert | `globseg.go` (matching a name) |
+| [is-glob](https://github.com/micromatch/is-glob) | 4.0.3 | Jon Schlinkert | `startsGlob` in `globseg.go` |
+| [glob-parent](https://github.com/gulpjs/glob-parent) (**ISC**) | 6.0.2 | Elan Shanker, Blaine Bublitz, Eric Schoffstall and other contributors | `startsGlob` in `globseg.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
 
