@@ -106,6 +106,12 @@ type engine struct {
 	console   func(text string)
 	start     time.Time
 
+	// For Migrate (migrate.go):
+	ownPlugins bool                          // Tailwind's official ones in Go, also when they are installed
+	made       map[*goja.Object]*goja.Object // plugins, by which function of options
+	// watch gets each call that plugins make to the plugin API.
+	watch func(name string, args []goja.Value, result goja.Value)
+
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object
 	postcssKnown bool
@@ -119,6 +125,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		readFile:  readFile,
 		modules:   map[string]*module{},
 		builtins:  map[string]*builtin{},
+		made:      map[*goja.Object]*goja.Object{},
 		goValue:   goja.NewSymbol("Go value"),
 		collators: map[string]*collate.Collator{},
 		console:   func(text string) { fmt.Fprintln(os.Stderr, text) },

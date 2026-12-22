@@ -511,7 +511,7 @@ func (e *engine) filePath(s string) string {
 // builtin returns a module that is not a file, or nil.
 func (e *engine) builtin(from *module, name string) *builtin {
 	name = strings.TrimPrefix(name, "node:")
-	if replaceable(name) {
+	if e.replaceable(name) {
 		if _, src := e.find(from, name); src != nil {
 			return nil
 		}
@@ -531,7 +531,10 @@ func (e *engine) builtin(from *module, name string) *builtin {
 // replaceable reports whether a built-in module only stands in for a package
 // that is not installed. Tailwind's own modules are always the built-in ones,
 // because those are of the version that go-tailwind is.
-func replaceable(name string) bool {
+func (e *engine) replaceable(name string) bool {
+	if e.ownPlugins && strings.HasPrefix(name, "@tailwindcss/") {
+		return false
+	}
 	return name == "postcss" || name == "mini-svg-data-uri" || slices.Contains(tailwind.PluginNames(), name)
 }
 
