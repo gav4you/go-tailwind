@@ -9,22 +9,17 @@ import esbuild from 'esbuild'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { gzipSync } from 'node:zlib'
+import { VERSION, random, writeFixture } from './lib.mjs'
 
-const VERSION = '4.3.5'
+Math.random = random(1) // some tests shuffle their class names
 const here = path.dirname(fileURLToPath(import.meta.url))
-const require = createRequire(import.meta.url)
 const checkout = process.argv[2]
-const out = process.argv[3] ?? path.join(here, '../../testdata/tailwind4/upstream.json.gz')
 if (!checkout) throw new Error('usage: node harvest-tests.mjs <tailwindcss checkout>')
 
 const src = path.join(checkout, 'packages/tailwindcss/src')
-for (const file of [require.resolve('tailwindcss/package.json'), path.join(src, '../package.json')]) {
-  const { version } = JSON.parse(fs.readFileSync(file, 'utf8'))
-  if (version !== VERSION) throw new Error(`${file} is ${version}, need ${VERSION}`)
-}
+const { version } = JSON.parse(fs.readFileSync(path.join(src, '../package.json'), 'utf8'))
+if (version !== VERSION) throw new Error(`the checkout is ${version}, need ${VERSION}`)
 
 const FILES = [
   'at-import',
@@ -216,6 +211,5 @@ for (const name of FILES) {
     globalThis.__records.reduce((n, r) => n + r.builds.length, 0), 'builds')
 }
 fs.rmSync(work, { recursive: true })
-fs.mkdirSync(path.dirname(out), { recursive: true })
-fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, files }), { level: 9 }))
-console.log(count, 'records,', fs.statSync(out).size, 'bytes')
+console.log(count, 'records')
+writeFixture('upstream', { files })
