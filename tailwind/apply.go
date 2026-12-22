@@ -181,7 +181,24 @@ func (c *Context) expandApply(root *Node) {
 		})
 		return local
 	}
-	c.processApply(root, localCache)
+	c.processApply(root, localCache, map[*Node]*applyStep{})
+}
+
+// applyStep is one @apply on the way to a rule that expandApply inserted.
+type applyStep struct {
+	node *Node // the applied rule
+	up   *applyStep
+}
+
+// times is how often node was applied on the way to the rule.
+func (s *applyStep) times(node *Node) int {
+	n := 0
+	for ; s != nil; s = s.up {
+		if s.node == node {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *Context) applyCacheFor(cand string) ([]applyEntry, bool) {
@@ -212,7 +229,9 @@ func (c *Context) applyCacheFor(cand string) ([]applyEntry, bool) {
 	return entries, true
 }
 
-func (c *Context) processApply(root *Node, localCache func() map[string][]applyEntry) {
+// processApply expands the @apply rules of root, and then those of the rules it
+// inserted. steps has the way to each of these.
+func (c *Context) processApply(root *Node, localCache func() map[string][]applyEntry, steps map[*Node]*applyStep) {
 	var applies []*Node
 	root.WalkAtRules(func(n *Node) {
 		if n.Name == "apply" {
@@ -275,6 +294,10 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 	sep := c.cfg.Separator
 	importantSel, _ := c.cfg.Important.(string)
 	for _, parent := range parentOrder {
+		var way *applyStep
+		for p := parent; p != nil && way == nil; p = p.Parent {
+			way = steps[p]
+		}
 		var siblings []*sortedRule
 		for _, ac := range perParent[parent] {
 			potential := append([]string{ac.cand}, extractBaseCandidates([]string{ac.cand}, sep)...)
@@ -293,8 +316,14 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				nodeClasses = append(nodeClasses, extractBaseCandidates(nodeClasses, sep)...)
 				for _, pc := range parentClasses {
 					if containsStr(nodeClasses, pc) {
-						fail("You cannot `@apply` the `%s` utility here because it creates a circular dependency.", ac.cand)
+						fail(circularApply, ac.cand)
 					}
+				}
+				// Tailwind misses some circles, as their classes leave the
+				// selector on the way, and never ends on them. A second time
+				// around shows each class of the circle to the check above.
+				if way.times(entry.node) > 1 {
+					fail(circularApply, ac.cand)
 				}
 				box := &Node{Type: RootNode}
 				box.Append(entry.node.Clone())
@@ -318,7 +347,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 						}
 						rule.Selector = replaceApplySelector(parentSelector, rule.Selector, ac.cand)
 						if importantSel != "" && parentSelector != parent.Selector {
-							rule.Selector = applyImportantSelectorStr(rule.Selector, importantSel)
+							rule.Selector = applyImportantSelector(rule.Selector, importantSel)
 						}
 						imp := entry.important || ac.important
 						rule.WalkDecls(func(d *Node) { d.Important = imp })
@@ -335,6 +364,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				// Like JS, the node stays in its temporary root until parent.after()
 				// moves it, so Root#normalize gives it the parent's before raw.
 				n := box.Nodes[0]
+				steps[n] = &applyStep{node: entry.node, up: way}
 				siblings = append(siblings, &sortedRule{sort: entry.sort, node: n})
 			}
 		}
@@ -358,8 +388,10 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 			p.Remove()
 		}
 	}
-	c.processApply(root, localCache)
+	c.processApply(root, localCache, steps)
 }
+
+const circularApply = "You cannot `@apply` the `%s` utility here because it creates a circular dependency."
 
 // replaceApplySelector puts the parent selector in place of the candidate
 // class in the utility's selectors (expandApplyAtRules replaceSelector).
@@ -436,8 +468,8 @@ func containsSel(list []*selSel, s *selSel) bool {
 	return false
 }
 
-// applyImportantSelectorStr is util/applyImportantSelector.js.
-func applyImportantSelectorStr(selector, important string) string {
+// applyImportantSelector is util/applyImportantSelector.js.
+func applyImportantSelector(selector, important string) string {
 	ast := parseSelector(selector)
 	for _, s := range ast.sels {
 		wrap := false

@@ -1,6 +1,6 @@
 // Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
 //
-//	gotw -c resolved-config.json [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next]
+//	gotw -c resolved-config.json [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next] [-inline-imports]
 //
 // The config is a JSON export of the resolved Tailwind config
 // (reference/export-config.cjs). Without -candidates, the content globs (the
@@ -29,6 +29,7 @@ func main() {
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
+	inlineImports := flag.Bool("inline-imports", false, "put the CSS files the input imports in the output of the postcss and next pipelines, like postcss-import before tailwindcss in a PostCSS config (cli always does)")
 	flag.Parse()
 	if *cfgPath == "" {
 		fmt.Fprintln(os.Stderr, "gotw: -c is required")
@@ -40,6 +41,7 @@ func main() {
 		Input:          *input,
 		Pipeline:       gotw.Pipeline(*pipeline),
 		NoAutoprefixer: *noPrefix,
+		InlineImports:  *inlineImports,
 	}
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
@@ -62,6 +64,9 @@ func main() {
 	}
 	res, err := gotw.Build(o)
 	check(err)
+	for _, w := range res.Warnings {
+		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
+	}
 	if o.Candidates == nil {
 		fmt.Fprintf(os.Stderr, "gotw: %d files, %d candidates\n", len(res.Files), res.Candidates)
 	}

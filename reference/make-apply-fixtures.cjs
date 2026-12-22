@@ -1,9 +1,9 @@
 // Builds the CLI fixtures: self-written inputs (no third-party CSS) run
 // through the Tailwind 3.4.17 CLI with the default config.
-// Run: node make-apply-fixtures.cjs [dir ...]   (default: apply autoprefixer extractor-e2e)
-//   reads  ../testdata/<dir>/cases.json   [{name, css, content, autoprefixer}]
+// Run: node make-apply-fixtures.cjs [dir ...]   (default: apply autoprefixer extractor-e2e layers)
+//   reads  ../testdata/<dir>/cases.json   [{name, css, content, autoprefixer, config}]
 //          (autoprefixer: true keeps the CLI's default autoprefixer pass,
-//          otherwise --no-autoprefixer)
+//          otherwise --no-autoprefixer; config: settings to change)
 //   writes ../testdata/<dir>/expected.json {name: {css} | {error}}
 //          ../testdata/<dir>/expected-postcss.json: the same inputs through
 //          postcss([tailwindcss(config)]) (the PostCSS-plugin pipeline a
@@ -22,19 +22,20 @@ const postcss = require('postcss');
 const tailwindcss = require('tailwindcss');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-apply-'));
 (async () => {
-for (const dir of process.argv.slice(2).length ? process.argv.slice(2) : ['apply', 'autoprefixer', 'extractor-e2e']) {
+for (const dir of process.argv.slice(2).length ? process.argv.slice(2) : ['apply', 'autoprefixer', 'extractor-e2e', 'layers']) {
 const cases = JSON.parse(fs.readFileSync(path.join(td, dir, 'cases.json'), 'utf8'));
 const expected = {}, expectedPostcss = {};
 for (const c of cases) {
+  const config = { content: [{ raw: c.content || '' }], ...c.config };
   try {
-    const res = await postcss([tailwindcss({ content: [{ raw: c.content || '' }] })])
+    const res = await postcss([tailwindcss(config)])
       .process(c.css, { from: path.join(tmp, 'in.css') });
     expectedPostcss[c.name] = { css: res.css };
   } catch (e) {
     expectedPostcss[c.name] = { error: e.reason || e.message };
   }
   const conf = path.join(tmp, 'tailwind.config.cjs');
-  fs.writeFileSync(conf, 'module.exports = ' + JSON.stringify({ content: [{ raw: c.content || '' }] }));
+  fs.writeFileSync(conf, 'module.exports = ' + JSON.stringify(config));
   fs.writeFileSync(path.join(tmp, 'in.css'), c.css);
   const outFile = path.join(tmp, 'out.css');
   try { fs.unlinkSync(outFile); } catch {}

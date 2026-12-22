@@ -221,13 +221,15 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		respectPrefix = false
 	}
 	var result []*match
+	// All matches share this list, as in JS: what a variant function that
+	// returns a list (max-*) adds for one match is applied again for the next.
+	tuples := append([]*variantTuple{}, tuplesOrig...)
 	for _, m := range matches {
 		if m.layer == "user" {
 			continue
 		}
 		container := &Node{Type: RootNode}
 		container.Append(m.node.Clone())
-		tuples := append([]*variantTuple{}, tuplesOrig...)
 		for ti := 0; ti < len(tuples); ti++ {
 			t := tuples[ti]
 			src := container

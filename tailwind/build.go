@@ -4,6 +4,7 @@ package tailwind
 // resolveDefaultsAtRules.js, collapseAdjacentRules.js and collapseDuplicateDeclarations.js.
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -25,6 +26,23 @@ type Options struct {
 	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
 	// output keeps the input's raws and postcss infers the rest.
 	PostCSS bool
+	// InlineImports runs postcss-import before Tailwind in the PostCSS
+	// pipeline, like postcss([postcssImport, tailwindcss]). Without it only
+	// @import "tailwindcss/base" and its siblings are read, and Warn hears of
+	// other local @imports. The Tailwind CLI always inlines.
+	InlineImports bool
+	// From is the path of the input stylesheet. Its @imports are relative to
+	// its directory, or to the working directory when From is empty.
+	From string
+	// ReadFile, when set, is called instead of os.ReadFile for the files that
+	// @imports name. It gets the absolute path of each place an @import could
+	// mean, package.json files included, in order until it reads one, so a
+	// caller can watch them all. fs.ErrNotExist means that there is no such
+	// file; any other error stops the build.
+	ReadFile func(path string) ([]byte, error)
+	// Warn, when set, receives problems in the CSS that do not stop the build,
+	// as "file:line:column: message".
+	Warn func(message string)
 }
 
 // BuildWith is Build with CLI options.
@@ -45,20 +63,31 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 			out, err = "", be
 		}
 	}()
-	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
-	root := ParseCSS(inputCSS)
-	root.WalkAtRules(func(n *Node) {
-		if n.Name == "layer" && len(n.Nodes) > 0 {
-			switch n.Params {
-			case "base", "components", "utilities", "variants":
-				fail("go-tailwind: @layer %s blocks in the input CSS are not supported yet", n.Params)
-			}
-		}
-	})
-	if !c.opts.PostCSS {
-		postcssImport(root)
+	from := c.opts.From
+	if from != "" {
+		from = absPath(from)
 	}
+	root := parseCSSFile(inputCSS, from)
+	if !c.opts.PostCSS {
+		c.inlineImportsCLI(root)
+	} else if c.opts.InlineImports {
+		c.inlineImports(root)
+	}
+	c.normalizeTailwindDirectives(root)
+	c.warnImports(root)
 	partitionApplyRules(root)
+	if c.opts.PostCSS && c.opts.InlineImports {
+		// The plugin prints the sheet here to see if it changed
+		// (hasContentChanged). postcss remembers the raws it infers then for
+		// nodes without their own, which are those postcss-import made.
+		Format(root)
+	}
+	if layers := collectLayerPlugins(root); len(layers) > 0 {
+		// The layers belong to this sheet, not to the next Build.
+		opts := c.opts
+		c = newContext(c.cfg, layers)
+		c.opts = opts
+	}
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
 	c.expandApply(root)
@@ -77,6 +106,13 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		Autoprefix(root)
 	}
 	return Format(root), nil
+}
+
+// warn reports something about the node n of the input CSS.
+func (c *Context) warn(n *Node, format string, a ...any) {
+	if c.opts.Warn != nil {
+		c.opts.Warn(n.where() + ": " + fmt.Sprintf(format, a...))
+	}
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers
@@ -113,9 +149,21 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 	c.generateRules(sortCandidates(all))
 	sorted := c.offs.sortRules(c.ruleCache)
 
+	// Each layer is a Set in buildStylesheet: a rule that several candidates
+	// match (`.a, .b {}`) is emitted once, where it sorts first.
+	type layerRule struct {
+		layer string
+		node  *Node
+	}
+	seen := map[layerRule]bool{}
 	byLayer := map[string][]*Node{}
 	for _, r := range sorted {
-		byLayer[r.sort.layer] = append(byLayer[r.sort.layer], r.node)
+		k := layerRule{r.sort.layer, r.node}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		byLayer[k.layer] = append(byLayer[k.layer], k.node)
 	}
 	cloneAll := func(nodes []*Node, layer string) []*Node {
 		out := make([]*Node, len(nodes))
@@ -459,33 +507,4 @@ func appendUnique(list []*Node, n *Node) []*Node {
 		}
 	}
 	return append(list, n)
-}
-
-// postcssImport is the part of postcss-import (MIT, bundled in tailwindcss's
-// peers) that the CLI's default pipeline applies to a sheet without @import:
-// each top-level @media statement has its params split at top-level commas
-// with postcss-value-parser and joined again with ", ". @import is refused.
-func postcssImport(root *Node) {
-	for _, n := range root.Nodes {
-		if n.Type != AtRuleNode {
-			continue
-		}
-		switch n.Name {
-		case "import":
-			fail("go-tailwind: @import is not supported; inline the imported CSS first")
-		case "media":
-			var list []string
-			item := ""
-			for _, v := range vpParse(n.Params) {
-				if v.typ == "div" && v.value == "," {
-					list = append(list, item)
-					item = ""
-					continue
-				}
-				item += vpStringifyNode(v)
-			}
-			list = append(list, item)
-			n.Params = strings.Join(list, ", ")
-		}
-	}
 }

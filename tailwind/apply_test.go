@@ -3,7 +3,6 @@ package tailwind
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"github.com/gav4you/go-tailwind/internal/cssdiff"
 	"os"
 	"strings"
@@ -23,10 +22,14 @@ func TestAutoprefixerFixtures(t *testing.T) { runCLIFixtures(t, "autoprefixer", 
 // tests/extractor-edge-cases.test.js (inputs copied verbatim) through the CLI.
 func TestExtractorE2EFixtures(t *testing.T) { runCLIFixtures(t, "extractor-e2e", false) }
 
+// TestLayerFixtures runs the custom @layer cases: self-written ones, then
+// random stylesheets (random-*).
+func TestLayerFixtures(t *testing.T) { runCLIFixtures(t, "layers", false) }
+
 // TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
 func TestPostCSSFixtures(t *testing.T) {
-	for _, dir := range []string{"apply", "autoprefixer", "extractor-e2e"} {
+	for _, dir := range []string{"apply", "autoprefixer", "extractor-e2e", "layers"} {
 		t.Run(dir, func(t *testing.T) { runCLIFixtures(t, dir, true) })
 	}
 }
@@ -39,34 +42,19 @@ func runCLIFixtures(t *testing.T, dir string, postcss bool) {
 	var cases []struct {
 		Name, CSS, Content string
 		Autoprefixer       bool
+		Config             fixtureConfig
 	}
 	var expected map[string]struct{ CSS, Error string }
-	for path, v := range map[string]any{"../testdata/" + dir + "/cases.json": &cases, "../testdata/" + dir + "/" + expFile: &expected} {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(b, v); err != nil {
-			t.Fatal(err)
-		}
-	}
+	readJSON(t, "../testdata/"+dir+"/cases.json", &cases)
+	readJSON(t, "../testdata/"+dir+"/"+expFile, &expected)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
-			if err != nil {
-				t.Fatal(err)
-			}
-			set := map[string]bool{}
-			NewExtractor(cfg).AddContent(c.Content, set)
-			var cands []string
-			for k := range set {
-				cands = append(cands, k)
-			}
+			cfg := c.Config.load(t)
 			opts := Options{Autoprefixer: c.Autoprefixer}
 			if postcss {
 				opts = Options{PostCSS: true}
 			}
-			got, err := BuildWith(cfg, c.CSS, cands, opts)
+			got, err := BuildWith(cfg, c.CSS, candidatesIn(cfg, c.Content), opts)
 			want := expected[c.Name]
 			if want.Error != "" {
 				if err == nil || !strings.Contains(want.Error, err.Error()) {
@@ -82,6 +70,49 @@ func runCLIFixtures(t *testing.T, dir string, postcss bool) {
 			}
 		})
 	}
+}
+
+// fixtureConfig is what a fixture changes in Tailwind's default config.
+type fixtureConfig struct {
+	Important   any
+	Separator   string
+	DarkMode    any
+	CorePlugins map[string]bool // false: off
+}
+
+func (f fixtureConfig) load(t *testing.T) *Config {
+	t.Helper()
+	cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Important != nil {
+		cfg.Important = f.Important
+	}
+	if f.Separator != "" {
+		cfg.Separator = f.Separator
+	}
+	if f.DarkMode != nil {
+		cfg.DarkMode = f.DarkMode
+	}
+	if f.CorePlugins != nil {
+		for name := range corePlugins {
+			if on, ok := f.CorePlugins[name]; on || !ok {
+				cfg.CorePlugins = append(cfg.CorePlugins, name)
+			}
+		}
+	}
+	return cfg
+}
+
+func candidatesIn(cfg *Config, content string) []string {
+	set := map[string]bool{}
+	NewExtractor(cfg).AddContent(content, set)
+	var cands []string
+	for k := range set {
+		cands = append(cands, k)
+	}
+	return cands
 }
 
 // TestPostizPipeline builds Postiz's global.scss output (testdata/ref/

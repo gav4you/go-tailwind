@@ -489,10 +489,6 @@ func (c *Context) generateRules(candidates []string) {
 	}
 }
 
-func applyImportantSelector(selector, important string) string {
-	return important + " " + selector
-}
-
 // sortCandidates sorts like JS string comparison (UTF-16 code units).
 func sortCandidates(cands []string) []string {
 	out := append([]string{}, cands...)
