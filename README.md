@@ -1,6 +1,6 @@
 # go-tailwind
 
-Tailwind CSS in pure standard Go (no cgo, no JS engine, no wasm).
+Tailwind CSS in pure standard Go (no cgo, no JS engine, no wasm; [an add-on](#configs-that-run-code) has an engine for configs that need one).
 
 Goal: take a Tailwind config and the class names used in templates, and write the same stylesheet real Tailwind writes.
 
@@ -51,7 +51,28 @@ A config that runs more of a program than that (loops, `.map()`, `Object.entries
 
     gotw: tailwind.config.js:12:28: .map can't be read without a JavaScript engine
 
-Write those values out in the config. Or, where Node is at hand, export the config with [`reference/export-config.cjs`](reference/export-config.cjs) and give `-c` the JSON file it writes; plugins are not in that file, so name them with `-plugins`.
+Write those values out in the config, or build it with `gotwjs`.
+
+### Configs that run code
+
+`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same flags, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports.
+
+    git clone https://github.com/gav4you/go-tailwind && cd go-tailwind/gotwjs && go install ./cmd/gotwjs
+
+    gotwjs -i input.css -o static/app.css
+
+From Go, with `go get github.com/gav4you/go-tailwind@main github.com/gav4you/go-tailwind/gotwjs@main`:
+
+    res, err := gotw.Build(gotw.Options{
+        ReadConfig: gotwjs.ReadConfig,
+        Input:      "input.css",
+    })
+
+It is a module of its own, so that go-tailwind itself has no dependencies.
+
+- **Packages** come from `node_modules`, however they got there; npm is not needed to build. `tailwindcss` and the plugins below don't have to be installed.
+- **What a config can use of Node:** files, paths, URLs, the environment, `Buffer`, `events`, `assert` and hashes. Other parts of Node, such as starting programs or the network, are an error when they are used.
+- **Checked against real Tailwind:** the CSS is the same, byte for byte, for every class of 43 popular plugins and for the configs of 143 public npm packages. How, and what differs from Node, is in [NOTES.md](NOTES.md#configs-that-run-code).
 
 ### Plugins
 
@@ -65,4 +86,4 @@ These are part of go-tailwind and don't have to be installed. They are used when
 | `tailwindcss-rtl` | 0.9.0 |
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
 
-Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins stop with an error. From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins need `gotwjs`. From Go, a plugin is a `tailwind.Plugin`.

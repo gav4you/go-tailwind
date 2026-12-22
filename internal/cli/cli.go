@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -90,7 +91,16 @@ var command string // the name in messages
 
 func check(err error) {
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", command, err)
+		fmt.Fprintln(os.Stderr, message(err))
 		os.Exit(1)
 	}
+}
+
+func message(err error) string {
+	s := fmt.Sprintf("%s: %v", command, err)
+	var needsEngine *tailwind.UnsupportedError
+	if errors.As(err, &needsEngine) {
+		s += "\nThe command gotwjs has one, in Go too: https://github.com/gav4you/go-tailwind#configs-that-run-code"
+	}
+	return s
 }
