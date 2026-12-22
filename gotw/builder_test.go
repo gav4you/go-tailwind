@@ -1,0 +1,295 @@
+package gotw
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gav4you/go-tailwind/lightningcss"
+)
+
+// configJSON is Tailwind's default config with some keys changed.
+func configJSON(t *testing.T, change map[string]any) string {
+	t.Helper()
+	b, err := os.ReadFile("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if change == nil {
+		return string(b)
+	}
+	var cfg map[string]json.RawMessage
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range change {
+		if cfg[k], err = json.Marshal(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, err = json.Marshal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestBuilderEdits: after every edit of a project, a Builder gives what a
+// clean build of the files gives, byte for byte, or the same error. The
+// edits follow each other faster than file times change.
+func TestBuilderEdits(t *testing.T) {
+	variants, err := os.ReadFile("../testdata/templ-variants/variants.templ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(variants), "\n")
+	inputs := []string{
+		"@tailwind base;\n@tailwind components;\n@tailwind utilities;\n",
+		"@tailwind utilities;\n.card { @apply p-2 hover:underline [color:red]; }\n",
+		"@tailwind utilities;\n.card { @apply nope; }\n",
+		".plain { color: theme('colors.red.500') }\n",
+	}
+	configs := []string{
+		configJSON(t, map[string]any{"content": []string{"./**/*.templ", "!./skip/**"}}),
+		configJSON(t, map[string]any{"content": []string{"./**/*.{templ,go}"}, "darkMode": "class"}),
+		configJSON(t, map[string]any{"content": []string{"./views/*.templ"}, "separator": "_"}),
+		"{",
+	}
+	for _, pipeline := range []Pipeline{CLI, PostCSS, Next} {
+		t.Run(string(pipeline), func(t *testing.T) {
+			t.Parallel()
+			rnd := rand.New(rand.NewSource(1))
+			pick := func(from []string) string { return from[rnd.Intn(len(from))] }
+			p := newProject(t, map[string]string{"input.css": inputs[0], "tailwind.json": configs[0]})
+			files := map[string][]string{}
+			save := func(name string) { p.write(name, strings.Join(files[name], "\n")) }
+			create := func() string {
+				name := fmt.Sprintf("%s%c.%s", pick([]string{"", "views/", "views/deep/", "skip/"}), 'a'+rune(rnd.Intn(5)), pick([]string{"templ", "templ", "go"}))
+				files[name] = nil
+				for range rnd.Intn(8) {
+					files[name] = append(files[name], pick(lines))
+				}
+				save(name)
+				return name
+			}
+			for range 4 {
+				create()
+			}
+			existing := func() string {
+				var names []string
+				for name := range files {
+					names = append(names, name)
+				}
+				if len(names) == 0 {
+					return create()
+				}
+				slices.Sort(names)
+				return pick(names)
+			}
+			edits := []struct {
+				name string
+				edit func() string
+			}{
+				{"create", create},
+				{"add a line", func() string {
+					name := existing()
+					files[name] = append(files[name], pick(lines))
+					save(name)
+					return name
+				}},
+				{"replace a line", func() string {
+					name := existing()
+					if l := files[name]; len(l) > 0 {
+						l[rnd.Intn(len(l))] = pick(lines)
+					}
+					save(name)
+					return name
+				}},
+				{"change one letter", func() string { // so the size stays the same
+					name := existing()
+					for i, l := range files[name] {
+						if strings.Contains(l, "font-bold") {
+							files[name][i] = strings.Replace(l, "font-bold", "font-sans", 1)
+							break
+						}
+					}
+					save(name)
+					return name
+				}},
+				{"empty", func() string {
+					name := existing()
+					files[name] = nil
+					save(name)
+					return name
+				}},
+				{"remove", func() string {
+					name := existing()
+					delete(files, name)
+					p.remove(name)
+					return name
+				}},
+				{"rename", func() string {
+					from, to := existing(), fmt.Sprintf("views/r%d.templ", rnd.Intn(3))
+					p.write(to, "") // makes the folder
+					if err := os.Rename(p.path(from), p.path(to)); err != nil {
+						t.Fatal(err)
+					}
+					files[to] = files[from]
+					if from != to {
+						delete(files, from)
+					}
+					return from + " to " + to
+				}},
+				{"touch", func() string { name := existing(); save(name); return name }},
+				{"input", func() string { p.write("input.css", pick(inputs)); return "input.css" }},
+				{"config", func() string { p.write("tailwind.json", pick(configs)); return "tailwind.json" }},
+			}
+
+			o := p.options()
+			o.Pipeline, o.Content = pipeline, nil
+			b := NewBuilder(o)
+			var last Result
+			did := "the start"
+			for i := range 80 {
+				got, gotErr := b.Build()
+				want, wantErr := Build(o)
+				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
+					t.Fatalf("after edit %d (%s): error %v, want %v", i, did, gotErr, wantErr)
+				}
+				if wantErr != nil {
+					want = last // the last one that built
+				}
+				if got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || got.Candidates != want.Candidates {
+					t.Fatalf("after edit %d (%s): %d candidates in %v, want %d in %v; CSS\n%s\nwant\n%s", i, did, got.Candidates, got.Files, want.Candidates, want.Files, got.CSS, want.CSS)
+				}
+				last = got
+				e := edits[rnd.Intn(len(edits))]
+				did = e.name + " " + e.edit()
+			}
+		})
+	}
+}
+
+// TestBuilderSameTime: a save that leaves the size and the time of a file as
+// they were is seen, because file systems keep times in steps.
+func TestBuilderSameTime(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1",
+	})
+	b := NewBuilder(p.options())
+	if _, err := b.Build(); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{time.Now().Add(90 * time.Millisecond), time.Now().Truncate(time.Second)} {
+		for _, class := range []string{"p-2", "p-3", "p-4"} {
+			p.write("a.templ", class)
+			if err := os.Chtimes(p.path("a.templ"), at, at); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := b.Build(); err != nil || !strings.Contains(res.CSS, "."+class+" {") {
+				t.Errorf("saved %s at %v: err %v, CSS\n%s", class, at, err, res.CSS)
+			}
+		}
+	}
+}
+
+// TestBuilderSkips: the minifier, which takes the longest, does not run
+// again when an edit leaves Tailwind's output as it was.
+func TestBuilderSkips(t *testing.T) {
+	saved := runLightningCSS
+	defer func() { runLightningCSS = saved }()
+	runs := 0
+	runLightningCSS = func(css string, targets lightningcss.Targets) string {
+		runs++
+		if strings.Contains(css, ".p-9") {
+			panic("not ported")
+		}
+		return saved(css, targets)
+	}
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "text",
+	})
+	o := p.options()
+	o.Pipeline = Next
+	b := NewBuilder(o)
+	for i, step := range []struct {
+		text string // of b.templ
+		runs int
+		fail bool
+	}{
+		{"text", 1, false},
+		{"text", 1, false},
+		{"other text p-1", 1, false},
+		{"p-2", 2, false},
+		{"p-2 text", 2, false},
+		{"p-9", 3, true},
+		{"p-9", 3, true},
+		{"p-2 text", 3, false},
+	} {
+		p.write("b.templ", step.text)
+		res, err := b.Build()
+		if runs != step.runs || (err != nil) != step.fail || !strings.Contains(res.CSS, ".p-1") {
+			t.Errorf("step %d: %d runs, err %v, want %d runs; CSS %s", i, runs, err, step.runs, res.CSS)
+		}
+	}
+}
+
+// TestBuilderCandidates: with Candidates no content is read, and edits of the
+// config and the input CSS still count.
+func TestBuilderCandidates(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1",
+	})
+	o := p.options()
+	o.Candidates = []string{"p-2", "hover:p-3"}
+	b := NewBuilder(o)
+	for _, input := range []string{"@tailwind utilities;\n", ".x{color:red}\n@tailwind utilities;\n"} {
+		p.write("input.css", input)
+		got, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want, err := Build(o); err != nil || got.CSS != want.CSS || got.Files != nil || got.Candidates != 2 {
+			t.Errorf("got %+v, want %+v (err %v)", got, want, err)
+		}
+		if strings.Contains(got.CSS, ".x") != strings.Contains(input, ".x") || !strings.Contains(got.CSS, ".p-2") || strings.Contains(got.CSS, ".p-1") {
+			t.Errorf("unexpected CSS\n%s", got.CSS)
+		}
+	}
+}
+
+// TestBuildersAtOnce: Builders of every pipeline can work at the same time,
+// and so can the callers of one. Run it with -race.
+func TestBuildersAtOnce(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind base;\n@tailwind utilities;\n.a{@apply select-none}\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1",
+	})
+	var wg sync.WaitGroup
+	for _, pipeline := range []Pipeline{CLI, PostCSS, Next} {
+		o := p.options()
+		o.Pipeline = pipeline
+		shared := NewBuilder(o)
+		for range 2 {
+			for _, b := range []*Builder{shared, NewBuilder(o)} {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for range 3 {
+						if _, err := b.Build(); err != nil {
+							t.Error(err)
+						}
+					}
+				}()
+			}
+		}
+	}
+	for _, text := range []string{"p-1 backdrop-blur", "p-1 hover:p-2", "p-1 sm:p-3"} {
+		p.write("a.templ", text)
+	}
+	wg.Wait()
+}

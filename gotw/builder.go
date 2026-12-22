@@ -1,9 +1,10 @@
 package gotw
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
-	"hash/maphash"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -14,51 +15,54 @@ import (
 
 // Builder builds one stylesheet again and again while its files are edited.
 // Each Build looks at the config, the input CSS and the content files, and
-// redoes only what changed since the one before. The stylesheet is always
-// the one a clean build of the same files gives, byte for byte.
+// redoes only what changed since the one before: it reads the lines of a file
+// that are new, generates the classes that are new, and does nothing more
+// when the stylesheet stays the same. The stylesheet is always the one a
+// clean build of the same files gives, byte for byte.
 //
 // A Builder is safe for concurrent use, and there is nothing to close.
 type Builder struct {
 	o  Options
 	mu sync.Mutex
 
-	config  deps // the files cfg was read from
+	config  deps // the files cfg comes from
 	cfg     *tailwind.Config
 	cfgErr  error
-	input   deps // the files css was read from
+	input   deps // the files css comes from
 	css     string
 	cssErr  error
-	content map[string]*source // the content files as last read
-	cands   map[string]map[string]bool
+	found   *found
+	files   map[string]*source // the content files
+	content *tailwind.Content  // their candidates
+	syntax  [2]string          // the separator and prefix content was read with
 
-	dirty   bool // the files changed since res was built
-	res     Result
-	err     error
-	rev     int            // counts the updates
-	changed map[string]int // the rev of each file's last change
+	stale    bool              // something changed since the last build
+	engine   *tailwind.Builder // for cfg and css, nil when either changed
+	built    string            // what the engine built for res
+	res      Result            // the last good build
+	loadErr  error             // why the files could not be read
+	buildErr error             // why the last build failed
+
+	rev      int            // counts the updates
+	changed  map[string]int // the update that found a file changed last
+	watchers int            // how many Watch calls are running
 }
 
-// NewBuilder returns a Builder for o. It reads nothing before the first Build
+// NewBuilder returns a Builder for o. It reads no file before the first Build
 // or Watch.
 func NewBuilder(o Options) *Builder {
 	if o.Dir == "" {
 		o.Dir = "."
 	}
-	o.Dir = absPath(o.Dir)
-	if o.ConfigPath != "" {
-		o.ConfigPath = absPath(o.ConfigPath)
+	for _, p := range []*string{&o.Dir, &o.ConfigPath, &o.Input} {
+		if *p == "" {
+			continue
+		}
+		if abs, err := filepath.Abs(*p); err == nil {
+			*p = abs
+		}
 	}
-	if o.Input != "" {
-		o.Input = absPath(o.Input)
-	}
-	return &Builder{o: o, dirty: true, content: map[string]*source{}, cands: map[string]map[string]bool{}, changed: map[string]int{}}
-}
-
-func absPath(p string) string {
-	if abs, err := filepath.Abs(p); err == nil {
-		return abs
-	}
-	return p
+	return &Builder{o: o, changed: map[string]int{}}
 }
 
 // Build brings the stylesheet up to date with the files on disk and returns
@@ -70,127 +74,196 @@ func (b *Builder) Build() (Result, error) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.update()
-	return b.res, b.err
+	// Searching a large tree for new files can take longer than the build. If
+	// Watch does that already, look only where files are.
+	b.update(b.look(b.watchers == 0 || b.found == nil || b.found.took < 10*time.Millisecond))
+	return b.res, b.err()
 }
 
-// update reads the files that changed and, if any did, builds again.
-func (b *Builder) update() {
-	files, err := b.load()
-	if err == nil && !b.dirty {
-		return
+func (b *Builder) err() error {
+	if b.loadErr != nil {
+		return b.loadErr
 	}
-	var out string
-	if err == nil {
-		err = guard(func() (err error) {
-			out, err = b.o.run(b.cfg, b.css, b.candidates())
-			return err
-		})
-	}
-	b.err = err
-	if err == nil {
-		b.dirty = false
-		b.res = Result{CSS: out, Files: files, Candidates: len(b.candidates())}
-	}
+	return b.buildErr
 }
 
-// load brings the config, the input CSS and the candidates up to date with
-// the files, and returns the content files.
-func (b *Builder) load() ([]string, error) {
+// listing is the files the stylesheet is built from, as they are on disk now.
+type listing struct {
+	deps, content []entry
+	err           error
+	took          time.Duration // without the search
+}
+
+func (l listing) equal(m listing) bool {
+	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content)
+}
+
+// look lists the files. Unless everywhere is set, it leaves out new ones in
+// folders that were not near any content at the last search.
+func (b *Builder) look(everywhere bool) listing {
+	var l listing
+	start := time.Now()
+	if b.cfg != nil && b.o.Candidates == nil {
+		if everywhere || b.found == nil || b.found.outdated() {
+			b.found, l.err = search(b.o.Dir, b.cfg.Content)
+			start = time.Now()
+		}
+		if l.err == nil {
+			for _, file := range b.found.files {
+				if e := stat(file); e.size >= 0 {
+					l.content = append(l.content, e)
+				}
+			}
+		}
+	}
+	l.deps = b.lookDeps()
+	l.took = time.Since(start)
+	return l
+}
+
+func (b *Builder) lookDeps() []entry {
+	var out []entry
+	for _, d := range []deps{b.config, b.input} {
+		for path := range d {
+			out = append(out, stat(path))
+		}
+	}
+	slices.SortFunc(out, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
+	return out
+}
+
+// update reads the files that changed and, if any did, builds again. It
+// returns the listing with what the config and the input CSS name now.
+func (b *Builder) update(l listing) listing {
 	b.rev++
+	b.loadErr = b.load(&l)
+	l.deps = b.lookDeps()
+	if b.loadErr == nil && b.stale {
+		b.stale = false
+		b.buildErr = guard(func() error { return b.build(l.content) })
+	}
+	return l
+}
+
+// load brings the config, the input CSS and the candidates up to date.
+func (b *Builder) load(l *listing) error {
 	if b.config == nil || b.config.changed(b.note) {
-		b.config = deps{}
+		b.config, b.cfg, b.engine, b.stale = deps{}, nil, nil, true
 		b.cfgErr = guard(func() (err error) {
 			b.cfg, err = b.o.loadConfig(b.config.read)
 			return err
 		})
-	}
-	if b.cfgErr != nil {
-		return nil, b.cfgErr
-	}
-	if b.input == nil || b.input.changed(b.note) {
-		b.input = deps{}
-		b.css, b.cssErr = b.o.loadInput(b.input.read)
-		for f := range b.input {
-			b.note(f)
+		if b.cfgErr == nil {
+			if syntax := [2]string{b.cfg.Separator, b.cfg.Prefix}; b.content == nil || syntax != b.syntax {
+				b.files, b.content, b.syntax = nil, tailwind.NewContent(b.cfg), syntax
+			}
+			*l = b.look(true)
 		}
 	}
+	if b.cfgErr != nil {
+		return b.cfgErr
+	}
+	if b.input == nil || b.input.changed(b.note) {
+		b.input, b.engine, b.stale = deps{}, nil, true
+		b.css, b.cssErr = b.o.loadInput(b.input.read)
+	}
 	if b.cssErr != nil {
-		return nil, b.cssErr
+		return b.cssErr
 	}
-	if b.o.Candidates != nil {
-		return nil, nil
+	if l.err != nil {
+		return l.err
 	}
-	files, err := tailwind.GlobFiles(b.o.Dir, b.cfg.Content)
-	if err != nil {
-		return nil, err
+	return b.loadContent(l.content)
+}
+
+func (b *Builder) loadContent(content []entry) (failed error) {
+	first := b.files == nil
+	if first {
+		b.files = map[string]*source{}
 	}
-	for _, f := range files {
-		s := b.content[f]
+	for _, e := range content {
+		s := b.files[e.path]
 		if s == nil {
 			s = &source{}
 		}
-		_, changed, err := s.refresh(f)
-		if err != nil {
-			return nil, err
+		text, changed, err := s.refresh(e)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // removed since it was listed
 		}
-		if !changed {
-			continue
+		b.files[e.path], s.rev = s, b.rev
+		if changed && !first {
+			b.note(e.path)
 		}
-		set, err := tailwind.ExtractFiles(b.cfg, []string{f})
-		if err != nil {
-			return nil, err
+		if err == nil {
+			if changed {
+				s.err = guard(func() error {
+					b.content.Set(e.path, string(text))
+					return nil
+				})
+			}
+			err = s.err
 		}
-		b.content[f], b.cands[f] = s, set
-		b.note(f)
+		if failed == nil {
+			failed = err
+		}
 	}
-	for f := range b.content {
-		if _, ok := slices.BinarySearch(files, f); !ok {
-			delete(b.content, f)
-			delete(b.cands, f)
-			b.note(f)
+	for path, s := range b.files {
+		if s.rev != b.rev {
+			delete(b.files, path)
+			b.content.Remove(path)
+			b.note(path)
 		}
 	}
-	return files, nil
+	return failed
 }
 
-func (b *Builder) candidates() []string {
-	if b.o.Candidates != nil {
-		return b.o.Candidates
+func (b *Builder) build(content []entry) error {
+	first := b.engine == nil
+	if first {
+		b.engine = tailwind.NewBuilder(b.cfg, b.css, b.o.engineOptions())
 	}
-	set := map[string]bool{}
-	for _, s := range b.cands {
-		for c := range s {
-			set[c] = true
+	cands := b.o.Candidates
+	var files []string
+	if cands == nil {
+		cands = b.content.Candidates()
+		for _, e := range content {
+			if b.files[e.path] != nil {
+				files = append(files, e.path)
+			}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for c := range set {
-		out = append(out, c)
+	built, err := b.engine.Build(cands)
+	if err != nil {
+		return err
 	}
-	return out
+	css := b.res.CSS
+	if first || built != b.built {
+		css = b.o.finish(built)
+	}
+	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands)}
+	return nil
 }
 
 // note records that a file changed.
-func (b *Builder) note(file string) {
-	b.dirty = true
-	b.changed[filepath.ToSlash(file)] = b.rev
+func (b *Builder) note(path string) {
+	b.stale = true
+	b.changed[filepath.ToSlash(path)] = b.rev
 }
 
-// changedSince lists the files that changed after rev, in order.
+// changedSince lists the files that changed after an update.
 func (b *Builder) changedSince(rev int) []string {
 	var out []string
-	for f, r := range b.changed {
+	for path, r := range b.changed {
 		if r > rev {
-			out = append(out, f)
+			out = append(out, path)
 		}
 	}
 	slices.Sort(out)
 	return out
 }
 
-// guard runs fn and returns a panic in it (input the Go ports refuse) as an
-// error.
+// guard runs fn and returns a panic, which is how the Go ports refuse some
+// input, as an error.
 func guard(fn func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -198,69 +271,4 @@ func guard(fn func() error) (err error) {
 		}
 	}()
 	return fn()
-}
-
-// source is a file as it was last read.
-type source struct {
-	size    int64
-	mod     time.Time
-	sum     uint64
-	missing bool // it could not be read
-	// settled is set once the file has been read long enough after its
-	// modification time that a later save must show a different one.
-	settled bool
-}
-
-// racy is the coarsest resolution of modification times in use (FAT).
-const racy = 2 * time.Second
-
-var seed = maphash.MakeSeed()
-
-// refresh reads the file if it may have changed since the last read, and
-// reports whether its content did.
-func (s *source) refresh(path string) (data []byte, changed bool, err error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		return nil, false, err
-	}
-	if s.settled && st.Size() == s.size && st.ModTime().Equal(s.mod) {
-		return nil, false, nil
-	}
-	now := time.Now()
-	data, err = os.ReadFile(path)
-	if err != nil {
-		return nil, false, err
-	}
-	sum := maphash.Bytes(seed, data)
-	changed = s.mod.IsZero() || s.missing || sum != s.sum
-	*s = source{size: st.Size(), mod: st.ModTime(), sum: sum, settled: now.Sub(st.ModTime()).Abs() > racy}
-	return data, changed, nil
-}
-
-// deps are the files something was read from.
-type deps map[string]*source
-
-// read reads a file and remembers it, or that it could not be read.
-func (d deps) read(path string) ([]byte, error) {
-	s := &source{}
-	d[path] = s
-	data, _, err := s.refresh(path)
-	if err != nil {
-		*s = source{missing: true}
-	}
-	return data, err
-}
-
-// changed calls note for each of the files that is no longer as it was read,
-// and reports whether there is one.
-func (d deps) changed(note func(string)) bool {
-	any := false
-	for path, s := range d {
-		_, changed, err := s.refresh(path)
-		if changed || err != nil && !s.missing {
-			note(path)
-			any = true
-		}
-	}
-	return any
 }
