@@ -48,3 +48,11 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 | `open-props.css`, `open-props-normalize.css` | npm `open-props` 1.7.23, `open-props.min.css`, `normalize.min.css` | MIT (Adam Argyle) |
 | `bulma.css` | npm `bulma` 1.0.4, `css/bulma.css` | MIT (Jeremy Thomas) |
 | `tailwind-*.css`, `twtests.json.gz` | tailwindcss git tag v3.4.17: `tests/*.test.css`, and the `css` template literals of `tests/*.test.js` | MIT (Tailwind Labs, Inc.) |
+
+## tailwind4/css/ (58 KB)
+
+`index.css`, `theme.css`, `preflight.css` and `utilities.css` of npm `tailwindcss` 4.3.5, unchanged; MIT (Tailwind Labs, Inc.). They are what `@import "tailwindcss"` loads, so the package embeds them.
+
+## testdata/tailwind4/
+
+`upstream.json.gz` holds the stylesheets and class names in tailwindcss's own unit tests (git tag v4.3.5, `packages/tailwindcss/src/**/*.test.ts`; MIT, Tailwind Labs, Inc.), taken by `reference/tailwind4/harvest-tests.mjs`, with the output of npm tailwindcss 4.3.5 for each.

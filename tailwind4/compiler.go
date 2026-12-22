@@ -1,0 +1,143 @@
+// Package tailwind4 is a port of the compiler of Tailwind CSS 4.3.5: it makes
+// the CSS for a stylesheet and the class names that a project uses.
+//
+//	c, err := tailwind4.Compile(`@import "tailwindcss";`, tailwind4.Options{})
+//	css, err := c.Build([]string{"flex", "md:hover:bg-red-500/50"})
+//
+// It gives the same CSS as the npm package, byte for byte. Finding the class
+// names in files, `@plugin`, `@config` and source maps are not supported yet.
+package tailwind4
+
+import (
+	"embed"
+	"strings"
+)
+
+// Port of index.ts. The at-rules that a stylesheet can use are in
+// stylesheet.go.
+
+// Version is the version of Tailwind CSS that this package is a port of.
+const Version = "4.3.5"
+
+// Options are the options of Compile.
+type Options struct {
+	// Base is the folder of the stylesheet. The paths in it start from there.
+	Base string
+
+	// LoadStylesheet reads a stylesheet that another one imports, such as
+	// "./button.css". base is the folder of the other one. The stylesheets of
+	// Tailwind itself are built in: it is not called for those.
+	LoadStylesheet func(id, base string) (Stylesheet, error)
+}
+
+// Compiler makes the CSS for class names. It must not be used by more than one
+// goroutine at a time.
+type Compiler struct {
+	input string // the stylesheet as it was given
+	*stylesheet
+
+	candidates orderedMap[string, struct{}] // the class names so far
+	changed    bool                         // there are class names from the stylesheet
+	rules      int                          // how many rules the last build had for them
+	built      bool
+	css        string
+}
+
+// Compile reads a stylesheet.
+func Compile(css string, options Options) (c *Compiler, err error) {
+	defer catch(&err)
+	load := func(id, base string) (Stylesheet, error) {
+		if css, ok := builtIn(id); ok {
+			return Stylesheet{Content: css, Base: "tailwindcss"}, nil
+		}
+		if options.LoadStylesheet == nil {
+			throw("No `LoadStylesheet` option to import `%s` with", id)
+		}
+		return options.LoadStylesheet(id, base)
+	}
+	return compile(css, options.Base, load, atPropertyPolyfill|colorMixPolyfill), nil
+}
+
+//go:embed css
+var packageCSS embed.FS
+
+// builtIn returns a stylesheet of the npm package.
+func builtIn(id string) (string, bool) {
+	switch id {
+	case "tailwindcss", "tailwindcss/index", "tailwindcss/index.css":
+		id = "index"
+	case "tailwindcss/theme", "tailwindcss/theme.css":
+		id = "theme"
+	case "tailwindcss/preflight", "tailwindcss/preflight.css":
+		id = "preflight"
+	case "tailwindcss/utilities", "tailwindcss/utilities.css":
+		id = "utilities"
+	default:
+		return "", false
+	}
+	css, err := packageCSS.ReadFile("css/" + id + ".css")
+	return string(css), err == nil
+}
+
+func compile(css, base string, load loadStylesheet, polyfills polyfills) *Compiler {
+	c := &Compiler{input: css, stylesheet: readStylesheet(css, base, load, polyfills)}
+	for _, class := range c.inline {
+		if !c.ds.invalid[class] {
+			c.candidates.set(class, struct{}{})
+			c.changed = true
+		}
+	}
+	return c
+}
+
+// Build returns the CSS for all class names that it was given so far. Names
+// that are not Tailwind's are ignored.
+//
+// A name that starts with `--` is a variable of the theme that is used outside
+// the stylesheet, so that it must be in the CSS.
+func (c *Compiler) Build(classes []string) (css string, err error) {
+	defer catch(&err)
+
+	// There is nothing of Tailwind in the stylesheet
+	if c.features == 0 {
+		return c.input, nil
+	}
+
+	if c.utilities != nil {
+		c.update(classes)
+	}
+	if !c.built {
+		c.css = toCSS(c.ds.optimizeAST(c.ast, c.polyfills))
+		c.built = true
+	}
+	return c.css, nil
+}
+
+// update makes the rules for new class names, if there are any.
+func (c *Compiler) update(classes []string) {
+	changed, usesVariables := c.changed, false
+	c.changed = false
+	for _, class := range classes {
+		if c.ds.invalid[class] {
+			continue
+		}
+		if strings.HasPrefix(class, "--") {
+			usesVariables = c.ds.theme.markUsed(class) || usesVariables
+		} else if !c.candidates.has(class) {
+			c.candidates.set(class, struct{}{})
+			changed = true
+		}
+	}
+	if !changed && !usesVariables {
+		return
+	}
+
+	rules := c.ds.compileCandidates(c.candidates.keys(), true, func(class string) { c.ds.invalid[class] = true })
+	// Rules are only ever added, so with the same number of them they are the same
+	if !usesVariables && len(rules) == c.rules {
+		return
+	}
+	c.rules = len(rules)
+	c.utilities.nodes = rules
+	c.built = false
+}
