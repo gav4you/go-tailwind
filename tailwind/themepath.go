@@ -15,7 +15,7 @@ func (c *Context) badThemePath(n *Node, path string) {
 		}
 		return
 	}
-	fail("%s", c.themePathError(path))
+	n.fail("%s", c.themePathError(path))
 }
 
 func (c *Context) themePathError(path string) string {

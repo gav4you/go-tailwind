@@ -25,7 +25,7 @@ func Main(name string, o gotw.Options) {
 	command = name
 	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd)")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
-	output := flag.String("o", "", "output file (default stdout)")
+	outputPath := flag.String("o", "", "output file (default stdout)")
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
 	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
@@ -35,8 +35,10 @@ func Main(name string, o gotw.Options) {
 	inlineImports := flag.Bool("inline-imports", false, "put the CSS files the input imports in the output of the postcss and next pipelines, like postcss-import before tailwindcss in a PostCSS config (cli always does)")
 	watching := flag.Bool("watch", false, "keep running, and build again each time a file is saved (needs -o)")
 	flag.BoolVar(watching, "w", false, "short for -watch")
+	stdio := flag.Bool("stdio", false, "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
+	postcssPlugin := flag.Bool("postcss-plugin", false, "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
 	flag.Parse()
-	if *watching && (*output == "" || *candPath != "") {
+	if *watching && (*outputPath == "" || *candPath != "") {
 		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
 		os.Exit(2)
 	}
@@ -64,7 +66,15 @@ func Main(name string, o gotw.Options) {
 	if *watching {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		check(watch(ctx, o, *output, os.Stderr))
+		check(watch(ctx, o, *outputPath, os.Stderr))
+		return
+	}
+	if *stdio {
+		check(gotw.Stdio(o, os.Stdin, os.Stdout))
+		return
+	}
+	if *postcssPlugin {
+		output(*outputPath, gotw.PostCSSPlugin)
 		return
 	}
 	res, err := gotw.Build(o)
@@ -75,11 +85,16 @@ func Main(name string, o gotw.Options) {
 	if o.Candidates == nil {
 		fmt.Fprintf(os.Stderr, "%s: %d files, %d candidates\n", command, len(res.Files), res.Candidates)
 	}
-	if *output == "" {
-		os.Stdout.WriteString(res.CSS)
+	output(*outputPath, res.CSS)
+}
+
+// output writes text to the file at path, or to standard output without one.
+func output(path, text string) {
+	if path == "" {
+		os.Stdout.WriteString(text)
 		return
 	}
-	check(os.WriteFile(*output, []byte(res.CSS), 0o644))
+	check(os.WriteFile(path, []byte(text), 0o644))
 }
 
 // splitGlobs splits a comma-separated glob list at commas outside braces,

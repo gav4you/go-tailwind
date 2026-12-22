@@ -1,9 +1,11 @@
 package gotwjs
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +33,57 @@ func TestConfigFiles(t *testing.T) {
 				checkCSS(t, o, f)
 				checkTheme(t, o.ConfigPath, readJSON(t, dir+"/expected.json"), defaults)
 			})
+		}
+	}
+}
+
+// TestNodeBuild: a Node build whose config runs code is told to watch the files
+// that the config is made of, and gets the CSS of what they are now.
+func TestNodeBuild(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("tailwind.config.js", "module.exports = { content: require('./content')(), theme: { colors: require('./colors') } }")
+	write("content.js", "module.exports = () => [{ raw: ['caret', 'brand'].join('-') }]")
+	in, requests, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers, out, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		gotw.Stdio(gotw.Options{ReadConfig: ReadConfig}, in, out)
+		in.Close()
+		out.Close()
+	}()
+	defer answers.Close()
+	defer requests.Close()
+	lines := bufio.NewReader(answers)
+	for i, brand := range []string{"tomato", "olive", "olive", "teal"} {
+		write("colors.js", "module.exports = Object.fromEntries([['brand', '"+brand+"']])")
+		request, _ := json.Marshal(map[string]any{"id": i, "css": "@tailwind utilities;", "from": filepath.Join(dir, "app.css"), "dir": dir})
+		if _, err := requests.Write(append(request, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		var answer struct {
+			ID    int
+			CSS   string
+			Files []string
+			Error any
+		}
+		if line, err := lines.ReadBytes('\n'); err != nil {
+			t.Fatal(err)
+		} else if err := json.Unmarshal(line, &answer); err != nil {
+			t.Fatal(err)
+		}
+		files := []string{filepath.Join(dir, "colors.js"), filepath.Join(dir, "content.js"), filepath.Join(dir, "tailwind.config.js")}
+		if answer.ID != i || !strings.Contains(answer.CSS, "caret-color: "+brand) || !slices.Equal(answer.Files, files) {
+			t.Errorf("%s: answered %+v, want %v", brand, answer, files)
 		}
 	}
 }

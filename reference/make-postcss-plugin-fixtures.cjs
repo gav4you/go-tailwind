@@ -1,0 +1,137 @@
+// Compares gotw's PostCSS plugin, ../gotw/postcss.cjs, with tailwindcss 3.4.17.
+// Run: cd reference && node make-postcss-plugin-fixtures.cjs
+//   reads  ../testdata/postcss-plugin/cases.json {files, cases}
+//          files: {path: text} of the project that all cases are in
+//          cases: [{name, css, noFile, config, imports}] (css is the text of
+//          styles/app.css, or of no file; config: the option of the plugin;
+//          imports: postcss-import runs first)
+//   writes ../testdata/postcss-plugin/expected.json {name: {request, ...}}: the
+//          CSS that the plugin sends to gotw, and what tailwindcss makes of it:
+//          css, sources (for each node of css, the byte in the request where the
+//          node begins that it comes from), files and globs (what to watch), or
+//          reason and offset of the error. The project's directory is DIR.
+// It then builds these cases, the projects in ../testdata/config and the
+// stylesheets of ../testdata/layers with both plugins, and prints where the CSS,
+// the source of a node or an error is not the same, or a file to watch is missing.
+// Only layers/err-nested should be there: its message lacks Tailwind's hint about
+// a plugin. Needs Go.
+const fs = require('fs'), path = require('path'), os = require('os')
+const postcss = require('postcss'), atImport = require('postcss-import'), gotw = require('../gotw/postcss.cjs')
+
+const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules')
+const command = ['go', 'run', '-C', top, './cmd/gotw']
+process.env.NODE_PATH = modules // for the configs
+process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
+require('module').Module._initPaths()
+
+// tailwindcss keeps what it built by file name, so each case gets a new one.
+function tailwindcss(config) {
+  for (const file of Object.keys(require.cache)) if (file.startsWith(path.join(modules, 'tailwindcss'))) delete require.cache[file]
+  return require('tailwindcss')(config)
+}
+
+async function build(plugin, { css, from, imports }) {
+  const out = { request: '' }, starts = new Map() // by source, the byte in out.request
+  const before = {
+    postcssPlugin: 'before',
+    Once(root) {
+      postcss.stringify(root, (text, node, type) => {
+        if (node === root) return
+        if (node && type !== 'end') starts.set(node.source, Buffer.byteLength(out.request))
+        out.request += text
+      })
+    },
+  }
+  const after = {
+    postcssPlugin: 'after',
+    OnceExit(root) {
+      out.sources = []
+      out.places = []
+      const add = (n) => {
+        const { input, start, end } = n.source || root.source
+        const name = (n.selector || n.prop || n.name || '').replace(/\/\*.*?\*\//g, '').trim()
+        out.places.push(`${n.type} ${name} ${input.file}:${start.line}:${start.column}-${end?.line}:${end?.column}`)
+      }
+      add(root)
+      root.walk((n) => {
+        out.sources.push(starts.get(n.source) ?? -1)
+        add(n)
+      })
+    },
+  }
+  const { warn, error } = console
+  console.warn = console.error = () => {}
+  try {
+    const { css: text, messages } = await postcss([...(imports ? [atImport()] : []), before, plugin, after]).process(css, { from })
+    out.css = text
+    out.files = messages.filter((m) => m.type === 'dependency' && m.plugin !== 'postcss-import').map((m) => m.file)
+    out.globs = messages.filter((m) => m.type === 'dir-dependency').map(({ dir, glob }) => ({ dir, glob }))
+  } catch (e) {
+    out.reason = e.reason || e.message
+    out.places = [`${e.file}:${e.line}:${e.column}`]
+    for (const [{ input, start }, at] of starts) if (input.file === e.file && start.line === e.line && start.column === e.column) out.offset = at
+  } finally {
+    Object.assign(console, { warn, error })
+  }
+  return out
+}
+
+let count = 0, differing = 0
+async function compare(name, config, sheet) {
+  const want = await build(tailwindcss(config), sheet), got = await build(gotw({ config, command }), sheet)
+  const problems = []
+  for (const key of ['reason', 'css', 'places']) {
+    const w = String(want[key]), g = String(got[key])
+    let i = 0
+    while (i < w.length && w[i] === g[i]) i++
+    if (w !== g) problems.push(`${key}, character ${i}\n    want ${JSON.stringify(w.slice(Math.max(0, i - 60), i + 80))}\n    got  ${JSON.stringify(g.slice(Math.max(0, i - 60), i + 80))}`)
+  }
+  for (const key of ['files', 'globs']) {
+    const g = JSON.stringify(got[key] || [])
+    for (const w of want[key] || []) if (!g.includes(JSON.stringify(w))) problems.push(`${key} has no ${JSON.stringify(w)}`)
+  }
+  count++
+  if (problems.length) differing++, console.log(`${name}\n  ${problems.join('\n  ')}`)
+  return want
+}
+
+function project(files) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-postcss-')))
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    fs.writeFileSync(path.join(dir, file), text)
+  }
+  fs.symlinkSync(modules, path.join(dir, 'node_modules'))
+  process.chdir(dir)
+  return dir
+}
+
+;(async () => {
+  const td = path.join(top, 'testdata'), json = (...p) => JSON.parse(fs.readFileSync(path.join(td, ...p), 'utf8'))
+  const { files, cases } = json('postcss-plugin', 'cases.json')
+  const expected = {}
+  let dir = project(files)
+  for (const { name, noFile, config, ...sheet } of cases) {
+    const { places, ...want } = await compare(name, config, { ...sheet, from: noFile ? undefined : path.join(dir, 'styles', 'app.css') })
+    if (want.reason) want.offset ??= -1
+    expected[name] = JSON.parse(JSON.stringify(want).replaceAll(dir, 'DIR'))
+  }
+  const text = JSON.stringify(expected, null, 1).replace(/\[[^[\]]*\]/g, (list) => list.replace(/\n */g, ' ')) // lists on one line
+  fs.writeFileSync(path.join(td, 'postcss-plugin', 'expected.json'), text + '\n')
+  fs.rmSync(dir, { recursive: true })
+
+  for (const name of fs.readdirSync(path.join(td, 'config'))) {
+    dir = path.join(td, 'config', name)
+    if (!fs.statSync(dir).isDirectory()) continue
+    process.chdir(dir)
+    const from = [path.join(dir, 'input.css'), path.join(dir, '..', 'input.css')].find((f) => fs.existsSync(f))
+    await compare(`config/${name}`, undefined, { from, css: fs.readFileSync(from, 'utf8') })
+  }
+  for (const { name, css, content = '', config } of json('layers', 'cases.json')) {
+    dir = project({ 'tailwind.config.js': `module.exports = ${JSON.stringify({ content: [{ raw: content }], ...config })}` })
+    await compare(`layers/${name}`, undefined, { css, from: path.join(dir, 'in.css') })
+    process.chdir(top)
+    fs.rmSync(dir, { recursive: true })
+  }
+  console.log(`${count} stylesheets, ${differing} not the same`)
+})().catch((e) => { console.error(e); process.exit(1) })

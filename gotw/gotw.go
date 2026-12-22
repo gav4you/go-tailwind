@@ -72,7 +72,8 @@ var TemplContent = []string{"./**/*.templ", "./**/*.go"}
 type Options struct {
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
-	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none.
+	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none. A config
+	// that Input names with @config is used instead.
 	ConfigPath string
 	// Config is the config as a Go value, instead of a file: what
 	// tailwind.ResolveConfig takes.
@@ -172,13 +173,17 @@ func (o Options) finish(css string) string {
 	return css
 }
 
-// loadConfig reads the config and applies the options that change it.
-func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	path := o.ConfigPath
-	for i := 0; path == "" && o.Config == nil && i < len(tailwind.ConfigFiles); i++ {
-		p := filepath.Join(o.Dir, tailwind.ConfigFiles[i])
-		if _, err := readFile(p); err == nil {
-			path = p
+// loadConfig reads the config and applies the options that change it. at is
+// the config that the input CSS names, or "".
+func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
+	path := at
+	if path == "" && o.Config == nil {
+		path = o.ConfigPath
+		for i := 0; path == "" && i < len(tailwind.ConfigFiles); i++ {
+			p := filepath.Join(o.Dir, tailwind.ConfigFiles[i])
+			if _, err := readFile(p); err == nil {
+				path = p
+			}
 		}
 	}
 	var plugins []any
@@ -187,7 +192,7 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	}
 	var cfg *tailwind.Config
 	var err error
-	if o.Config == nil && path != "" {
+	if path != "" {
 		read := o.ReadConfig
 		if read == nil {
 			read = tailwind.ReadConfigFile
