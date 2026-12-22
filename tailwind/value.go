@@ -208,6 +208,8 @@ func jsString(v any) string {
 		return strings.Join(parts, ",")
 	case *Obj:
 		return "[object Object]"
+	case ColorFunc: // JavaScript would write the function's source code
+		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
 	}
 	return fmt.Sprint(v)
 }

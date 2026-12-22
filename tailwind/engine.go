@@ -78,7 +78,7 @@ type Context struct {
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
-	classList          []string
+	classList          []classEntry
 }
 
 // PluginAPI is what plugins receive.
@@ -290,7 +290,7 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	}
 	for _, p := range withIdentifiers(toNodes([]any{styles})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("components"), layer: "components", options: opts, static: p[1].(*Node)})
 	}
 }
@@ -302,7 +302,7 @@ func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	}
 	for _, p := range withIdentifiers(toNodes([]any{styles})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("utilities"), layer: "utilities", options: opts, static: p[1].(*Node)})
 	}
 }
@@ -353,7 +353,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		identifier := u.Name
 		rule := u.Fn
 		id := a.ctx.prefixIdentifier(identifier, opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
 		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
 			value, coercedType, utilModifier, ok := coerceValue(opts.Types, modifier, opts, cfg)

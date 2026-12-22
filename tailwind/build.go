@@ -28,7 +28,8 @@ type Options struct {
 }
 
 // BuildWith is Build with CLI options.
-func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (string, error) {
+func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (out string, err error) {
+	defer catchBuildError(&err)
 	ctx := NewContext(cfg)
 	ctx.opts = opts
 	return ctx.Build(inputCSS, candidates)
@@ -36,15 +37,7 @@ func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) 
 
 // Build runs the pipeline on this context (processTailwindFeatures order).
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			be, ok := r.(*BuildError)
-			if !ok {
-				panic(r)
-			}
-			out, err = "", be
-		}
-	}()
+	defer catchBuildError(&err)
 	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
 	root := ParseCSS(inputCSS)
 	root.WalkAtRules(func(n *Node) {
@@ -104,7 +97,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 			all = append(all, cd)
 		}
 	}
-	for _, s := range c.cfg.Safelist {
+	for _, s := range c.configCandidates() {
 		if !set[s] {
 			set[s] = true
 			all = append(all, s)

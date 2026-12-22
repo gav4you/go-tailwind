@@ -53,6 +53,9 @@ func LoadResolvedConfig(data []byte) (*Config, error) {
 	if !ok {
 		return nil, fmt.Errorf("config: not an object")
 	}
+	if err := decodeExport(o); err != nil {
+		return nil, err
+	}
 	c := &Config{Separator: ":", Important: false, DarkMode: "media"}
 	if t, ok := o.Get("theme"); ok {
 		c.Theme, _ = t.(*Obj)
@@ -76,6 +79,7 @@ func LoadResolvedConfig(data []byte) (*Config, error) {
 	}
 	if ct, ok := o.Get("content"); ok {
 		c.Content = contentFiles(ct)
+		c.RawContent = rawContent(ct)
 	}
 	if f, ok := o.Get("future"); ok {
 		c.Future, c.FutureAll = flags(f)
@@ -95,8 +99,11 @@ func LoadResolvedConfig(data []byte) (*Config, error) {
 	if sl, ok := o.Get("safelist"); ok {
 		if arr, ok := sl.([]any); ok {
 			for _, x := range arr {
-				if s, ok := x.(string); ok {
-					c.Safelist = append(c.Safelist, s)
+				switch e := x.(type) {
+				case string:
+					c.Safelist = append(c.Safelist, e)
+				case SafelistPattern:
+					c.SafelistPatterns = append(c.SafelistPatterns, e)
 				}
 			}
 		}
@@ -125,6 +132,27 @@ func contentFiles(v any) []string {
 	case *Obj:
 		if f, ok := x.Get("files"); ok {
 			return contentFiles(f)
+		}
+	}
+	return out
+}
+
+// rawContent returns the content entries given as text ({raw, extension}).
+func rawContent(v any) []RawContent {
+	var out []RawContent
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			o, _ := e.(*Obj)
+			raw, _ := o.Get("raw")
+			if s, ok := raw.(string); ok {
+				extension, _ := o.M["extension"].(string)
+				out = append(out, RawContent{Raw: s, Extension: extension})
+			}
+		}
+	case *Obj:
+		if f, ok := x.Get("files"); ok {
+			return rawContent(f)
 		}
 	}
 	return out

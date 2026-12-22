@@ -868,6 +868,9 @@ var negNumRe = regexp.MustCompile(`^[+-]?(\d+|\d*\.\d+)(e[+-]?\d+)?(%|\w+)?$`)
 
 // negateValue returns the negated value, ok=false for undefined.
 func negateValue(v any) (string, bool) {
+	if _, ok := v.(ColorFunc); ok {
+		return "", false
+	}
 	s := jsString(v)
 	if s == "0" {
 		return "0", true

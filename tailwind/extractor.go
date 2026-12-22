@@ -6,6 +6,7 @@ package tailwind
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -132,6 +133,16 @@ func (e *Extractor) ExtractLine(line string) []string {
 	return results
 }
 
+// AddFile is AddContent for the content of a file with the given extension
+// ("html"). Tailwind's built-in transformers change only Svelte's, where a
+// class can be written class:p-4={big}.
+func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
+	if ext == "svelte" {
+		content = svelteClassRe.ReplaceAllString(content, " ")
+	}
+	e.AddContent(content, set)
+}
+
 // AddContent extracts candidates from file content into set
 // (getClassCandidates: per line, trimmed, each distinct line once).
 func (e *Extractor) AddContent(content string, set map[string]bool) {
@@ -231,7 +242,7 @@ func allowedClassChar(ch string) bool {
 var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
-// collect from them (built-in transformers: svelte's `class:` directive).
+// collect from them.
 func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
 	e := NewExtractor(cfg)
 	set := map[string]bool{}
@@ -240,11 +251,7 @@ func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		content := string(b)
-		if strings.HasSuffix(f, ".svelte") {
-			content = svelteClassRe.ReplaceAllStringFunc(content, func(string) string { return " " })
-		}
-		e.AddContent(content, set)
+		e.AddFile(strings.TrimPrefix(filepath.Ext(f), "."), string(b), set)
 	}
 	return set, nil
 }
