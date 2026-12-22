@@ -108,7 +108,7 @@ func (w *watcher) search() {
 		return
 	}
 	f, _ := search(b.o.Dir, cfg.Content)
-	w.next = start.Add(max(5*pace, share*time.Since(start)))
+	w.next = start.Add(max(10*pace, share*time.Since(start)))
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.cfg == cfg {
