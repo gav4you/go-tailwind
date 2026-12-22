@@ -49,7 +49,15 @@ func Resolve(parts ...string) (string, error) {
 			p = path.Join(p, a)
 		}
 	}
-	return path.Clean(p), nil
+	return withRoot(path.Clean(p)), nil
+}
+
+// withRoot gives a drive of Windows, such as C:, its slash back.
+func withRoot(p string) string {
+	if p != "" && p == filepath.VolumeName(p) {
+		return p + "/"
+	}
+	return p
 }
 
 // IsAbs is path.isAbsolute.
@@ -63,7 +71,7 @@ func Dirname(p string) string {
 		if i == 1 && p[0] == '/' {
 			return "//"
 		}
-		return trimmed[:i]
+		return withRoot(trimmed[:i])
 	}
 	if strings.HasPrefix(p, "/") {
 		return "/"

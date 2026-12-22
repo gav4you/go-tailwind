@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -33,7 +34,13 @@ func TestFind(t *testing.T) {
 	}
 	links := true
 	for p, to := range project.Links {
-		if err := os.Symlink(filepath.FromSlash(to), at(p)); err != nil {
+		_ = os.Symlink(filepath.FromSlash(to), at(p))
+	}
+	for p := range project.Links {
+		if _, err := os.Stat(at(p)); err != nil {
+			if runtime.GOOS != "windows" {
+				t.Fatal(err)
+			}
 			links = false // Windows allows it only to some users
 		}
 	}
