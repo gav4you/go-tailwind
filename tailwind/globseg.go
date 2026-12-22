@@ -16,9 +16,11 @@ import (
 
 // globSeg matches one name of a path.
 type globSeg struct {
-	any  bool              // "**": any number of folders
-	lit  string            // the name itself, when test is nil
-	test func(string) bool // a segment with wildcards
+	any   bool              // "**": any number of folders
+	lit   string            // the name itself, when test is nil
+	test  func(string) bool // a segment with wildcards
+	empty bool              // it can also match nothing, as !(foo) does
+	ends  bool              // a path can end here, whatever segments follow
 }
 
 func (s globSeg) match(name string) bool {
@@ -133,7 +135,19 @@ func compileSeg(seg string, dot, last bool) globSeg {
 		// picomatch's toRegex matches nothing with an invalid expression
 		return globSeg{test: func(string) bool { return false }}
 	}
-	return globSeg{test: re.matchesAll}
+	// A "*" at the start takes at least one character, unless "*" or "(" follows.
+	empty := (seg[0] != '*' || seg[1] == '*' || seg[1] == '(') && re.matchesAll("")
+	return globSeg{test: re.matchesAll, empty: empty}
+}
+
+// canBeNothing reports whether segments can match nothing where a path ends.
+// In picomatch a "**" can end the path, and the segment after it is then
+// matched with "": a*/**/!(foo) matches the file ab.
+func canBeNothing(segs []globSeg) bool {
+	for len(segs) > 1 && segs[0].any && segs[1].empty {
+		segs = segs[2:]
+	}
+	return len(segs) == 0 || len(segs) == 1 && segs[0].any
 }
 
 // globTok is a token of a segment: its kind is '^' at the start of the

@@ -107,6 +107,9 @@ func (g *glob) step(states uint64, name string) uint64 {
 			}
 		} else if s.match(name) {
 			next |= 1 << (i + 1)
+			if s.ends {
+				next |= 1 << len(g.segs)
+			}
 		}
 	}
 	return g.skipAny(next)
@@ -236,6 +239,9 @@ func newGlob(base string, rest []string, dot bool) (*glob, error) {
 	}
 	if len(g.segs) > 63 { // the states of a glob are a uint64
 		return nil, errors.New("too many folders")
+	}
+	for i := range g.segs {
+		g.segs[i].ends = canBeNothing(g.segs[i+1:])
 	}
 	return g, nil
 }

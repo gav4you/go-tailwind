@@ -1231,6 +1231,65 @@
    {
     "dir": "web",
     "content": [
+     "./src/*/**/!(*.stories)*"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/**/!(lib)/**"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/*/**/!(*.stories)*"
+    ],
+    "files": [
+     "web/src/lib/Card.stories.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
      "./src/?pp/**/*.tsx",
      "./src/lib/Card.?s"
     ],
