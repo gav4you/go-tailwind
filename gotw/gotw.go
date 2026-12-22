@@ -19,6 +19,16 @@
 //		Input:      "styles/input.css",
 //		Pipeline:   gotw.Next,
 //	}, "static/app.css")
+//
+// While you work on a project, Watch builds again each time a file is saved,
+// and a Builder builds when it is asked to. Both redo only what changed:
+//
+//	err := gotw.Watch(ctx, options, func(e gotw.Event) {
+//		if e.Err != nil {
+//			log.Print(e.Err) // and e.CSS is still the last good stylesheet
+//		}
+//		...
+//	})
 package gotw
 
 import (
@@ -121,7 +131,7 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	}
 	cfg, err := tailwind.LoadResolvedConfig(b)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", o.ConfigPath, err)
 	}
 	for _, name := range o.Plugins {
 		p, _ := tailwind.LookupPlugin(strings.TrimSpace(name))

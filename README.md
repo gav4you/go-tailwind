@@ -28,6 +28,28 @@ From Go (for example a generator run by `go:generate`):
 
 There is no JavaScript engine, so `tailwind.config.js` is not loaded directly: export its resolved form to JSON once with `reference/export-config.cjs`, and enable plugins by name from the Go ports (`gotw -h` lists them).
 
+## Watch mode
+
+Add `-watch` (or `-w`) and `gotw` keeps running. Each time you save a content file, the config or the input CSS, it updates the stylesheet:
+
+    gotw -c tailwind.json -content "./**/*.templ,./**/*.go" -i input.css -o static/app.css -watch
+
+- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
+- The file is written only when the CSS changed. Stop with Ctrl-C.
+
+From Go, `gotw.Watch` calls a function after each build:
+
+    err := gotw.Watch(ctx, options, func(e gotw.Event) {
+        if e.Err != nil {
+            log.Print(e.Err)
+            return
+        }
+        // e.CSS is the stylesheet, e.Changed lists the files that were saved
+    })
+
+To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
+
 ## Serve it from a Go web app
 
 Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy:

@@ -15,7 +15,7 @@ import (
 )
 
 // configJSON is Tailwind's default config with some keys changed.
-func configJSON(t *testing.T, change map[string]any) string {
+func configJSON(t testing.TB, change map[string]any) string {
 	t.Helper()
 	b, err := os.ReadFile("../testdata/default-resolved-config.json")
 	if err != nil {
@@ -292,4 +292,66 @@ func TestBuildersAtOnce(t *testing.T) {
 		p.write("a.templ", text)
 	}
 	wg.Wait()
+}
+
+// BenchmarkBuilder is what a save costs, next to a clean build: in a small
+// templ project, and in one with the input CSS and all the classes of Postiz
+// (75,850 candidates in 741 files).
+func BenchmarkBuilder(b *testing.B) {
+	read := func(name string) string {
+		text, err := os.ReadFile("../testdata/" + name)
+		if err != nil {
+			b.Fatal(err)
+		}
+		return string(text)
+	}
+	small := map[string]string{"tailwind.json": configJSON(b, nil), "input.css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"}
+	for _, name := range []string{"page.templ", "classes.go", "components/button.templ", "components/button_templ.go"} {
+		small["views/"+name] = read("templ/" + name)
+	}
+	large := map[string]string{"tailwind.json": read("postiz-resolved-config.json"), "input.css": read("ref/global.min.css")}
+	for i, line := range strings.Split(read("candidates-hit.txt")+read("candidates-miss.txt"), "\n") {
+		large[fmt.Sprintf("views/%d.templ", i%741)] += line + "\n"
+	}
+	for _, project := range []struct {
+		name    string
+		files   map[string]string
+		plugins []string
+	}{
+		{"small", small, nil},
+		{"large", large, []string{"tailwind-scrollbar", "tailwindcss-rtl", "postiz-child"}},
+	} {
+		p := newProject(b, project.files)
+		for _, pipeline := range []Pipeline{CLI, PostCSS, Next} {
+			o := p.options()
+			o.Pipeline, o.Plugins = pipeline, project.plugins
+			builder := NewBuilder(o)
+			for _, save := range []struct {
+				name string
+				text func(i int) string // of the file that is saved, or nil for a clean build
+			}{
+				{"clean", nil},
+				{"new class", func(i int) string { return fmt.Sprintf("<p class=\"p-[%dpx]\">", 1000+i) }},
+				{"new text", func(i int) string { return fmt.Sprintf("<p>text %d", i) }},
+			} {
+				b.Run(fmt.Sprintf("%s/%s/%s", project.name, pipeline, save.name), func(b *testing.B) {
+					build := func() (Result, error) { return Build(o) }
+					if save.text != nil {
+						build = builder.Build
+					}
+					if _, err := build(); err != nil {
+						b.Fatal(err)
+					}
+					for i := 0; b.Loop(); i++ {
+						if save.text != nil {
+							p.write("views/saved.templ", save.text(i))
+						}
+						if _, err := build(); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
 }

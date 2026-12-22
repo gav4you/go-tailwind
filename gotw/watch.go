@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"time"
 )
 
@@ -45,8 +46,10 @@ const (
 	pace = 100 * time.Millisecond // the time between two looks
 
 	// When something changed, Watch looks again after a short pause, until
-	// nothing moves any more: editors empty a file before they write it, or
-	// put a new one in its place, and tools write many at once.
+	// nothing moves any more: editors put a new file in the place of the old,
+	// and tools write many at once. A file that was just emptied counts as
+	// moving, because that is how most programs begin to save, and on a busy
+	// machine the text can take longer than a pause to follow.
 	pause     = 25 * time.Millisecond
 	maxPauses = 20
 
@@ -91,6 +94,7 @@ type watcher struct {
 	started bool      // the first event was reported
 	next    time.Time // when to search for new files again
 	last    listing
+	empty   map[string]bool // the files that were empty at the last update
 	pauses  int
 	rev     int    // the update that the last event reported
 	failed  string // and its error
@@ -100,19 +104,25 @@ type watcher struct {
 // large tree, so a Build is not kept waiting meanwhile.
 func (w *watcher) search() {
 	b := w.b
-	b.mu.Lock()
-	cfg := b.cfg
-	b.mu.Unlock()
 	start := time.Now()
-	if cfg == nil || b.o.Candidates != nil || start.Before(w.next) {
+	if start.Before(w.next) {
 		return
 	}
-	f, _ := search(b.o.Dir, cfg.Content)
-	w.next = start.Add(max(5*pace, share*time.Since(start)))
+	b.mu.Lock()
+	cfg, last := b.cfg, b.found
+	if cfg == nil || last == nil {
+		b.mu.Unlock()
+		return
+	}
+	f := &found{files: last.files, folders: maps.Clone(last.folders)}
+	b.mu.Unlock()
+
+	f, err := f.again(b.o.Dir, cfg.Content)
+	w.next = start.Add(max(10*pace, share*time.Since(start)))
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.cfg == cfg {
-		b.found = f // after an error, look searches again and has the error
+	if err == nil && b.found == last { // or a Build has searched since
+		b.found = f
 	}
 }
 
@@ -123,15 +133,19 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	l := b.look(false)
-	moved := w.started && !l.equal(w.last)
+	moved := !l.equal(w.last)
+	for file := range l.empty() {
+		moved = moved || !w.empty[file]
+	}
 	w.last = l
-	if moved && w.pauses < maxPauses {
+	if w.started && moved && w.pauses < maxPauses {
 		w.pauses++
 		return e, false, pause
 	}
 
 	start := time.Now()
 	w.last = b.update(l)
+	w.empty = w.last.empty()
 	e = Event{Result: b.res, Err: b.err(), Took: time.Since(start)}
 	failed := ""
 	if e.Err != nil {

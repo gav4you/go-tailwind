@@ -21,7 +21,7 @@ func reEscape(s string) string {
 }
 
 func buildExtractorRegexps(separator, prefix string) []*jsRegex {
-	sep := reEscapeIfSpecial(separator)
+	sep := separator // not escaped, as in Tailwind: "." is any character
 	pfx := ""
 	if prefix != "" {
 		pfx = reOptional(rePattern(`-?`, reEscapeIfSpecial(prefix)))
@@ -101,6 +101,9 @@ func NewExtractor(cfg *Config) *Extractor {
 	if sep == "" {
 		sep = ":"
 	}
+	if _, err := compileJSRegex("a?" + sep); err != nil {
+		sep = reEscape(sep) // Tailwind throws, for "(" for example
+	}
 	return &Extractor{patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
 }
 
@@ -109,13 +112,24 @@ func NewExtractor(cfg *Config) *Extractor {
 func (e *Extractor) ExtractLine(line string) []string {
 	var results []string
 	in := utf16Encode(line)
+	ascii := len(in) == len(line)
 	for _, p := range e.patterns {
 		for _, m := range p.matchAllUnits(in) {
-			results = append(results, clipAtBalancedParens(utf16Decode(in[m[0]:m[1]])))
+			var match string
+			if ascii {
+				match = line[m[0]:m[1]]
+			} else {
+				match = utf16Decode(in[m[0]:m[1]])
+			}
+			results = append(results, clipAtBalancedParens(match))
 		}
 	}
 	n := len(results)
 	for _, result := range results[:n] {
+		if !strings.Contains(result, ".") {
+			results = append(results, result)
+			continue
+		}
 		segs := splitAtTopLevelOnly(result, ".")
 		for idx := 0; idx < len(segs); idx++ {
 			if idx >= len(segs)-1 {
@@ -149,8 +163,6 @@ func (e *Extractor) AddContent(content string, set map[string]bool) {
 	}
 }
 
-var specialsRe = regexp.MustCompile(`[\[\]'"` + "`" + `]`)
-
 // clipAtBalancedParens clips an arbitrary-value candidate where its brackets
 // balance (defaultExtractor.js).
 func clipAtBalancedParens(input string) string {
@@ -164,11 +176,11 @@ func clipAtBalancedParens(input string) string {
 	var ents []ent
 	isSpecial := func(c byte) bool { return c == '[' || c == ']' || c == '\'' || c == '"' || c == '`' }
 	for i := 0; i < len(input); {
-		loc := specialsRe.FindStringIndex(input[i:])
-		if loc == nil {
+		idx := strings.IndexAny(input[i:], "[]'\"`")
+		if idx < 0 {
 			break
 		}
-		idx := i + loc[0]
+		idx += i
 		ents = append(ents, ent{input[idx : idx+1], idx})
 		j := idx + 1
 		if j < len(input) && !isSpecial(input[j]) {

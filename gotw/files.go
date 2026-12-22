@@ -96,69 +96,125 @@ func (d deps) changed(note func(path string)) bool {
 // found is what a search for the content files gave.
 //
 // The globs often take in folders that hold no content, such as node_modules,
-// and it takes long to go through those. So in between two searches it is
-// enough to look at the files found and at the times of the folders near
-// them, which change when a file is added there.
+// and it takes long to go through those. So in between two searches Watch
+// looks at the files found and at the folders near them, and searches again
+// when there is something new in one.
 type found struct {
-	files   []string
-	folders map[string]int64 // the times of the folders with content, those above them, and the ones in all of these
+	files   []string           // some may be gone
+	folders map[string]*folder // with content, above those, and in all of these; nil if they were not listed
 	took    time.Duration
 }
 
+// folder is a folder as it was last listed. It is not changed afterwards.
+type folder struct {
+	mod   int64           // its time, or -1 to list it again
+	names map[string]bool // what is or was in it: true for a folder
+}
+
+// search finds the content files.
 func search(dir string, globs []string) (*found, error) {
 	start := time.Now()
-	f := &found{folders: map[string]int64{}}
+	f := &found{}
 	err := guard(func() (err error) {
 		f.files, err = tailwind.GlobFiles(dir, globs)
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	add := func(folder string) bool {
-		if _, ok := f.folders[folder]; ok {
-			return false
+	f.took = time.Since(start)
+	return f, err
+}
+
+// again searches again for Watch, and lists the folders near the files. It
+// keeps files that are gone and names of others: many editors take a file
+// away before they save it, or put another one next to it each time, and
+// these are not news when they come back.
+func (f *found) again(dir string, globs []string) (*found, error) {
+	now := &found{files: f.files, folders: map[string]*folder{}}
+	maps.Copy(now.folders, f.folders)
+	now.hasNews()
+	for {
+		s, err := search(dir, globs)
+		if err != nil {
+			return nil, err
 		}
-		mod := folderTime(folder)
-		if !settled(mod, start) {
-			mod = -1 // a file added since may not show, so search again
-		}
-		f.folders[folder] = mod
-		return true
-	}
-	add(dir)
-	for _, file := range f.files {
-		folder := filepath.Dir(filepath.FromSlash(file))
-		for add(folder) && strings.HasPrefix(folder, dir+string(filepath.Separator)) {
-			folder = filepath.Dir(folder)
+		now.files = slices.Concat(now.files, s.files)
+		slices.Sort(now.files)
+		now.files = slices.Compact(now.files)
+		now.took = s.took
+		// A file added after the search is news only if its folder was listed
+		// before the search.
+		if !now.addFolders(dir) {
+			return now, nil
 		}
 	}
-	for _, folder := range slices.Collect(maps.Keys(f.folders)) {
-		list, _ := os.ReadDir(folder)
-		for _, e := range list {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-				add(filepath.Join(folder, e.Name()))
+}
+
+// hasNews lists the folders again and reports whether there is anything in
+// them that was not there before.
+func (f *found) hasNews() bool {
+	news := false
+	for path, last := range f.folders {
+		now, isNew := last.list(path)
+		f.folders[path] = now
+		news = news || isNew
+	}
+	return news
+}
+
+// addFolders lists the folders near the files that are not listed yet, and
+// reports whether there are any.
+func (f *found) addFolders(dir string) bool {
+	near := map[string]bool{}
+	mark := func(path string) {
+		for !near[path] {
+			near[path] = true
+			if strings.HasPrefix(path, dir+string(filepath.Separator)) {
+				path = filepath.Dir(path)
 			}
 		}
 	}
-	f.took = time.Since(start)
-	return f, nil
-}
-
-// outdated reports whether a file or folder was added to one of the folders.
-func (f *found) outdated() bool {
-	for path, mod := range f.folders {
-		if folderTime(path) != mod {
-			return true
+	mark(dir)
+	for _, file := range f.files {
+		mark(filepath.Dir(filepath.FromSlash(file)))
+	}
+	before := len(f.folders)
+	add := func(path string) *folder {
+		if f.folders[path] == nil {
+			f.folders[path], _ = (&folder{mod: -1}).list(path)
+		}
+		return f.folders[path]
+	}
+	for path := range near {
+		for name, isFolder := range add(path).names {
+			if isFolder && !strings.HasPrefix(name, ".") {
+				add(filepath.Join(path, name))
+			}
 		}
 	}
-	return false
+	return len(f.folders) > before
 }
 
-func folderTime(path string) int64 {
-	st, err := os.Stat(path)
-	if err != nil {
-		return 0
+// list returns the folder as it is now, and whether there is anything in it
+// that was not there before.
+func (d *folder) list(path string) (now *folder, isNew bool) {
+	start := time.Now()
+	mod := int64(0)
+	if st, err := os.Stat(path); err == nil {
+		mod = st.ModTime().UnixNano()
 	}
-	return st.ModTime().UnixNano()
+	if mod == d.mod {
+		return d, false
+	}
+	now = &folder{mod, map[string]bool{}}
+	maps.Copy(now.names, d.names)
+	entries, _ := os.ReadDir(path)
+	for _, e := range entries {
+		if _, ok := now.names[e.Name()]; !ok {
+			now.names[e.Name()] = e.IsDir()
+			isNew = true
+		}
+	}
+	if !settled(mod, start) {
+		now.mod = -1
+	}
+	return now, isNew
 }

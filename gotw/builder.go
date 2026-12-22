@@ -98,18 +98,38 @@ func (l listing) equal(m listing) bool {
 	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content)
 }
 
+// empty returns the files that are empty.
+func (l listing) empty() map[string]bool {
+	out := map[string]bool{}
+	for _, list := range [][]entry{l.deps, l.content} {
+		for _, e := range list {
+			if e.size == 0 {
+				out[e.path] = true
+			}
+		}
+	}
+	return out
+}
+
 // look lists the files. Unless everywhere is set, it leaves out new ones in
 // folders that were not near any content at the last search.
 func (b *Builder) look(everywhere bool) listing {
 	var l listing
 	start := time.Now()
 	if b.cfg != nil && b.o.Candidates == nil {
-		if everywhere || b.found == nil || b.found.outdated() {
-			b.found, l.err = search(b.o.Dir, b.cfg.Content)
+		f := b.found
+		switch {
+		case f == nil || everywhere:
+			f, l.err = search(b.o.Dir, b.cfg.Content)
+		case f.folders == nil || f.hasNews():
+			f, l.err = f.again(b.o.Dir, b.cfg.Content)
+		}
+		if f != b.found {
 			start = time.Now()
 		}
 		if l.err == nil {
-			for _, file := range b.found.files {
+			b.found = f
+			for _, file := range f.files {
 				if e := stat(file); e.size >= 0 {
 					l.content = append(l.content, e)
 				}
@@ -148,15 +168,19 @@ func (b *Builder) update(l listing) listing {
 // load brings the config, the input CSS and the candidates up to date.
 func (b *Builder) load(l *listing) error {
 	if b.config == nil || b.config.changed(b.note) {
-		b.config, b.cfg, b.engine, b.stale = deps{}, nil, nil, true
-		b.cfgErr = guard(func() (err error) {
-			b.cfg, err = b.o.loadConfig(b.config.read)
-			return err
+		b.config, b.cfg, b.engine, b.found, b.stale = deps{}, nil, nil, nil, true
+		b.cfgErr = guard(func() error {
+			cfg, err := b.o.loadConfig(b.config.read)
+			if err != nil {
+				return err
+			}
+			if syntax := [2]string{cfg.Separator, cfg.Prefix}; b.content == nil || syntax != b.syntax {
+				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syntax
+			}
+			b.cfg = cfg
+			return nil
 		})
 		if b.cfgErr == nil {
-			if syntax := [2]string{b.cfg.Separator, b.cfg.Prefix}; b.content == nil || syntax != b.syntax {
-				b.files, b.content, b.syntax = nil, tailwind.NewContent(b.cfg), syntax
-			}
 			*l = b.look(true)
 		}
 	}
