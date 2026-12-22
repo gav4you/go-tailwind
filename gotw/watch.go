@@ -46,8 +46,10 @@ const (
 	pace = 100 * time.Millisecond // the time between two looks
 
 	// When something changed, Watch looks again after a short pause, until
-	// nothing moves any more: editors empty a file before they write it, or
-	// put a new one in its place, and tools write many at once.
+	// nothing moves any more: editors put a new file in the place of the old,
+	// and tools write many at once. A file that was just emptied counts as
+	// moving, because that is how most programs begin to save, and on a busy
+	// machine the text can take longer than a pause to follow.
 	pause     = 25 * time.Millisecond
 	maxPauses = 20
 
@@ -92,6 +94,7 @@ type watcher struct {
 	started bool      // the first event was reported
 	next    time.Time // when to search for new files again
 	last    listing
+	empty   map[string]bool // the files that were empty at the last update
 	pauses  int
 	rev     int    // the update that the last event reported
 	failed  string // and its error
@@ -130,15 +133,19 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	l := b.look(false)
-	moved := w.started && !l.equal(w.last)
+	moved := !l.equal(w.last)
+	for file := range l.empty() {
+		moved = moved || !w.empty[file]
+	}
 	w.last = l
-	if moved && w.pauses < maxPauses {
+	if w.started && moved && w.pauses < maxPauses {
 		w.pauses++
 		return e, false, pause
 	}
 
 	start := time.Now()
 	w.last = b.update(l)
+	w.empty = w.last.empty()
 	e = Event{Result: b.res, Err: b.err(), Took: time.Since(start)}
 	failed := ""
 	if e.Err != nil {

@@ -98,6 +98,19 @@ func (l listing) equal(m listing) bool {
 	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content)
 }
 
+// empty returns the files that are empty.
+func (l listing) empty() map[string]bool {
+	out := map[string]bool{}
+	for _, list := range [][]entry{l.deps, l.content} {
+		for _, e := range list {
+			if e.size == 0 {
+				out[e.path] = true
+			}
+		}
+	}
+	return out
+}
+
 // look lists the files. Unless everywhere is set, it leaves out new ones in
 // folders that were not near any content at the last search.
 func (b *Builder) look(everywhere bool) listing {

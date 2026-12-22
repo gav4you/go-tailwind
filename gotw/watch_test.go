@@ -151,7 +151,7 @@ func TestWatch(t *testing.T) {
 	p.write("input.css", "@tailwind utilities;\n")
 	want("input.css", "", "p-4 p-5")
 	p.write("tailwind.json", "{")
-	want("tailwind.json", "JSON", "p-4 p-5")
+	want("tailwind.json", "tailwind.json: ", "p-4 p-5")
 	p.write("tailwind.json", configJSON(t, map[string]any{"prefix": "x-"}))
 	want("tailwind.json", "", "")
 	p.write("tailwind.json", configJSON(t, nil))
@@ -166,7 +166,7 @@ func TestWatch(t *testing.T) {
 // makes of files that are still being written.
 func TestWatchWaits(t *testing.T) {
 	p := newProject(t, map[string]string{
-		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "",
+		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "text",
 	})
 	b := NewBuilder(p.options())
 	w := watcher{b: b}
@@ -186,16 +186,36 @@ func TestWatchWaits(t *testing.T) {
 			}
 		}
 	}
+	// calm checks that Watch is back at its normal pace.
+	calm := func() {
+		t.Helper()
+		if e, report, wait := w.look(); report || wait < pace {
+			t.Fatalf("looks again after %v, event %v, err %v", wait, report, e.Err)
+		}
+	}
 	p.check(look(), "", "", "p-1")
-	none(3)
+	calm()
 
-	// A file that is emptied, then written in two parts.
-	for _, text := range []string{"", "p-", "p-2 p-3"} {
+	// A file that is emptied, then written in two parts. Linux can show it
+	// empty before it has its new time.
+	old := time.Now().Add(-time.Hour)
+	p.write("a.templ", "")
+	if err := os.Chtimes(p.path("a.templ"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	none(maxPauses - 3)
+	for _, text := range []string{"p-", "p-2 p-3"} {
 		p.write("a.templ", text)
 		none(1)
 	}
 	p.check(look(), "a.templ", "", "p-2 p-3")
-	none(3)
+	calm()
+
+	// One that stays empty.
+	p.write("a.templ", "")
+	none(maxPauses)
+	p.check(look(), "a.templ", "", "")
+	calm()
 
 	// A file that is moved out of the way, then replaced.
 	p.write("a.templ.new", "p-4")
@@ -210,7 +230,7 @@ func TestWatchWaits(t *testing.T) {
 	}
 	none(1)
 	p.check(look(), "a.templ", "", "p-4")
-	none(3)
+	calm()
 
 	// A file that cannot be read for a while, and one that stays so.
 	p.remove("input.css")
@@ -225,10 +245,7 @@ func TestWatchWaits(t *testing.T) {
 	p.remove("input.css")
 	none(maxPauses)
 	p.check(look(), "input.css", "input.css", "p-4")
-	none(maxPauses + 3)
-	if _, _, wait := w.look(); wait < pace {
-		t.Error("an old error still keeps Watch busy")
-	}
+	calm()
 	p.write("input.css", "@tailwind utilities;\n")
 	none(1)
 	p.check(look(), "input.css", "", "p-4")
@@ -243,14 +260,15 @@ func TestWatchWaits(t *testing.T) {
 
 	// A save with the same content, and one that Build sees first.
 	p.write("a.templ", "p-6")
-	none(3)
+	none(2)
+	calm()
 	p.write("a.templ", "p-7 p-8")
 	if res, err := b.Build(); err != nil || !strings.Contains(res.CSS, ".p-7") {
 		t.Fatalf("Build missed the save: err %v, CSS\n%s", err, res.CSS)
 	}
 	none(1)
 	p.check(look(), "a.templ", "", "p-7 p-8")
-	none(3)
+	calm()
 
 	// A Build in the middle of a save, while the file is gone.
 	p.remove("a.templ")
@@ -260,14 +278,14 @@ func TestWatchWaits(t *testing.T) {
 	p.write("a.templ", "p-9")
 	none(1)
 	p.check(look(), "a.templ", "", "p-9")
-	none(3)
+	calm()
 
 	// A new file that cannot be read.
 	if os.Symlink("/proc/self/mem", p.path("c.templ")) == nil {
 		if _, err := os.Stat(p.path("c.templ")); err == nil {
 			none(maxPauses)
 			p.check(look(), "", "c.templ", "p-9")
-			none(3)
+			calm()
 			p.remove("c.templ")
 			none(1)
 			p.check(look(), "c.templ", "", "p-9")
@@ -314,7 +332,7 @@ func TestWatchFolders(t *testing.T) {
 	} {
 		p := newProject(t, map[string]string{
 			"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil),
-			"views/a.templ": "p-1", "views/sub/x": "", "empty/sub/x": "", "deep/1/2/3/c.templ": "", "deep/1/2/sub/x": "",
+			"views/a.templ": "p-1", "views/sub/x": "", "empty/sub/x": "", "deep/1/2/3/c.templ": "text", "deep/1/2/sub/x": "",
 		})
 		w := watcher{b: NewBuilder(p.options())}
 		e, _, _ := w.look()

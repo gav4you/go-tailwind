@@ -131,7 +131,7 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	}
 	cfg, err := tailwind.LoadResolvedConfig(b)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", o.ConfigPath, err)
 	}
 	for _, name := range o.Plugins {
 		p, _ := tailwind.LookupPlugin(strings.TrimSpace(name))
