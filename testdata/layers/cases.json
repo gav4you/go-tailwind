@@ -109,6 +109,26 @@
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u1 { top: 1px }\n}\n.x { @apply u1 btn }\n"
  },
  {
+  "name": "important-escapes",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!x hover:!x",
+  "css": "@tailwind components;\n@layer components {\n  .é .x, .\\31\\30 > .x, .a\\3a b.x, .a\\,b + .x { color: red }\n}\n"
+ },
+ {
+  "name": "important-empty-selector",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!x md:!x",
+  "css": "@tailwind utilities;\n@layer utilities {\n  @media print {\n    .x { color: red }\n    .y { left: 1px }\n    @supports (display: grid) {\n      .x { display: grid }\n    }\n    .y { top: 1px }\n    .z { top: 2px }\n  }\n}\n"
+ },
+ {
   "name": "important-selector",
   "config": {
    "corePlugins": {
@@ -139,6 +159,16 @@
   },
   "content": "a",
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { color: red }\n  .a { color: red }\n  .a { margin: 0 }\n}\n@layer utilities {\n  .a { color: blue }\n}\n.a { color: green }\n"
+ },
+ {
+  "name": "class-twice",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "hover:t0 before:t0 file:t0 group-hover:t0 peer-focus:t0 before:group-hover:t0 [&_&]:t0 [&_&]:group-hover:t0 !t0 hover:t1 before:t1 file:t1 group-hover:t1 peer-focus:t1 before:group-hover:t1 [&_&]:t1 [&_&]:group-hover:t1 !t1 hover:t2 before:t2 file:t2 group-hover:t2 peer-focus:t2 before:group-hover:t2 [&_&]:t2 [&_&]:group-hover:t2 !t2 hover:t3 before:t3 file:t3 group-hover:t3 peer-focus:t3 before:group-hover:t3 [&_&]:t3 [&_&]:group-hover:t3 !t3 hover:t4 before:t4 file:t4 group-hover:t4 peer-focus:t4 before:group-hover:t4 [&_&]:t4 [&_&]:group-hover:t4 !t4 hover:t5 before:t5 file:t5 group-hover:t5 peer-focus:t5 before:group-hover:t5 [&_&]:t5 [&_&]:group-hover:t5 !t5 hover:t6 before:t6 file:t6 group-hover:t6 peer-focus:t6 before:group-hover:t6 [&_&]:t6 [&_&]:group-hover:t6 !t6 hover:t7 before:t7 file:t7 group-hover:t7 peer-focus:t7 before:group-hover:t7 [&_&]:t7 [&_&]:group-hover:t7 !t7 hover:t8 before:t8 file:t8 group-hover:t8 peer-focus:t8 before:group-hover:t8 [&_&]:t8 [&_&]:group-hover:t8 !t8 hover:t9 before:t9 file:t9 group-hover:t9 peer-focus:t9 before:group-hover:t9 [&_&]:t9 [&_&]:group-hover:t9 !t9 hover:t10 before:t10 file:t10 group-hover:t10 peer-focus:t10 before:group-hover:t10 [&_&]:t10 [&_&]:group-hover:t10 !t10 hover:t11 before:t11 file:t11 group-hover:t11 peer-focus:t11 before:group-hover:t11 [&_&]:t11 [&_&]:group-hover:t11 !t11 hover:t12 before:t12 file:t12 group-hover:t12 peer-focus:t12 before:group-hover:t12 [&_&]:t12 [&_&]:group-hover:t12 !t12",
+  "css": "@tailwind components;\n@layer components {\n  .t0.t0 { top: 0px }\n  .t1, .t1 { top: 1px }\n  a:not(.t2), .t2:where(.t2) { top: 2px }\n  .t3:is(.t3).t3 { top: 3px }\n  .t4.t4::after { top: 4px }\n  div.t5.t5:hover > .t5 { top: 5px }\n  :is(.t6, .t6 > a) .y { top: 6px }\n  .t7 .t7 { top: 7px }\n  .t8 + .t8.t8 { top: 8px }\n  .y.t9.t9, .t9 { top: 9px }\n  :where(.t10.t10) a { top: 10px }\n  .t11:has(> .t11) { top: 11px }\n  .t12:not(.y.t12) { top: 12px }\n}\n"
  },
  {
   "name": "overrides-utility",

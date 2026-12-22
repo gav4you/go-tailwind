@@ -44,14 +44,14 @@ func (c *Context) normalizeTailwindDirectives(root *Node) {
 	for _, n := range layers {
 		if n.Name != "layer" {
 			if !directives["utilities"] {
-				fail("`@%s` is used but `@tailwind utilities` is missing.", n.Name)
+				n.fail("`@%s` is used but `@tailwind utilities` is missing.", n.Name)
 			}
 			continue
 		}
 		switch n.Params {
 		case "base", "components", "utilities":
 			if !directives[n.Params] {
-				fail("`@layer %s` is used but no matching `@tailwind %s` directive is present.", n.Params, n.Params)
+				n.fail("`@layer %s` is used but no matching `@tailwind %s` directive is present.", n.Params, n.Params)
 			}
 		}
 	}
@@ -90,7 +90,7 @@ func collectLayerPlugins(root *Node) []Plugin {
 		}
 		if !layer.HasBody {
 			// Tailwind stops here too, with "layerRule.nodes is not iterable".
-			fail("`@layer %s` needs a block: Tailwind's own layers cannot be declared with a statement.", layer.Params)
+			layer.fail("`@layer %s` needs a block: Tailwind's own layers cannot be declared with a statement.", layer.Params)
 		}
 		for _, n := range layer.Nodes {
 			plugins = append(plugins, func(api *PluginAPI) { add(api, n) })

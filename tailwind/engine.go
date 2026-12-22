@@ -199,7 +199,7 @@ func prefixSelector(prefix, sel string) string {
 		return sel
 	}
 	r := parseSelector(sel)
-	r.walk(func(n *selNode, _ *selSel) bool {
+	r.walk(func(n *selNode) bool {
 		if n.kind == selClass {
 			if strings.HasPrefix(n.value, "-") {
 				n.setClassValue("-" + prefix + n.value[1:])

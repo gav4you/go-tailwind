@@ -405,18 +405,16 @@ func collapseAdjacentRules(root *Node) {
 			current = n
 			continue
 		}
-		same := false
-		if n.Type == current.Type {
-			if n.Type == RuleNode {
-				same = normWS(n.Selector) == normWS(current.Selector)
-			} else {
-				same = n.Name == current.Name && normWS(n.Params) == normWS(current.Params)
-			}
+		same := n.Name == current.Name && normWS(n.Params) == normWS(current.Params)
+		if n.Type == RuleNode {
+			// A rule that lost all its selectors (`!x` leaves none of .y) also
+			// joins an at-rule: Tailwind compares it with the at-rule's selector.
+			same = normWS(n.Selector) == normWS(current.Selector)
 		}
 		if n.Type == AtRuleNode && n.Name == "font-face" {
 			current = n
 		} else if same {
-			if n.HasBody || len(n.Nodes) > 0 {
+			if n.Type == RuleNode || n.HasBody || len(n.Nodes) > 0 {
 				kids := append([]*Node{}, n.Nodes...)
 				for _, k := range kids {
 					k.Parent = nil

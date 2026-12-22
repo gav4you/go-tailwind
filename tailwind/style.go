@@ -287,7 +287,7 @@ func interpolateAmp(sel *selSel, parent string) bool {
 			// postcss-nested replaces the nesting node with a clone of the parent
 			// selector; the nesting node's own whitespace is dropped.
 			pn := parseSelector(parent).sels[0]
-			sel.replace(n, pn.nodes)
+			n.replaceWith(pn.nodes...)
 			replaced = true
 			continue
 		}

@@ -58,6 +58,11 @@ func (n *Node) where() string {
 	return n.src.at(n.pos)
 }
 
+// fail stops with an error at the node, as postcss's node.error() does.
+func (n *Node) fail(format string, a ...any) {
+	fail("%s: %s", n.where(), fmt.Sprintf(format, a...))
+}
+
 func isSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
 }

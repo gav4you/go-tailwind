@@ -15,7 +15,7 @@ const (
 	CommentNode
 )
 
-// Node is a CSS node. Only the raws Tailwind's CLI output depends on are kept.
+// Node is a CSS node, with the raws postcss keeps on it.
 type Node struct {
 	Type      NodeType
 	Selector  string // rule
@@ -70,7 +70,8 @@ type Node struct {
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
 	src    *cssSource
 	pos    int            // offset of a parsed node in src
-	cache  map[string]any // a root's rawCache: raws inferred by an earlier Format
+	cache  map[string]any // rawCache of a root or orphan: raws inferred by Format
+	orphan bool           // postcss has no parent for it: see nestedClone
 	Parent *Node
 
 	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
@@ -165,7 +166,7 @@ func (n *Node) normalize(nodes []*Node, sample *Node, prepend bool) []*Node {
 		if n.Type != RootNode && !c.BeforeSet && sample != nil && sample.BeforeSet {
 			c.Before, c.BeforeSet = stripNonSpace(sample.Before), true
 		}
-		c.Parent = n
+		c.Parent, c.orphan = n, false
 	}
 	if n.Type == RootNode && sample != nil {
 		if prepend {

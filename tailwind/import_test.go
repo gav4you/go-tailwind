@@ -28,52 +28,55 @@ func TestImportFixtures(t *testing.T) {
 	readJSON(t, "../testdata/imports/expected.json", &expected)
 	cfg := fixtureConfig{CorePlugins: map[string]bool{"preflight": false}}.load(t)
 	for _, c := range cases {
-		dir := writeSheets(t, c.Files)
-		for link, target := range c.Links {
-			path := filepath.Join(dir, link)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(filepath.FromSlash(target), path); err != nil {
-				t.Skip("no symbolic links here:", err)
-			}
-		}
-		if c.Input == "" {
-			c.Input = "in.css"
-		}
-		// Messages have the directory as DIR and slashes, as in expected.json.
-		clean := func(s string) string {
-			return filepath.ToSlash(strings.ReplaceAll(s, dir, "DIR"))
-		}
-		for pipeline, opts := range map[string]Options{"cli": {}, "postcss": {PostCSS: true}, "inline": {PostCSS: true, InlineImports: true}} {
-			t.Run(c.Name+"/"+pipeline, func(t *testing.T) {
-				want := expected[c.Name][pipeline]
-				warnings := []string{}
-				opts.From = filepath.Join(dir, c.Input)
-				opts.Warn = func(m string) {
-					if at, m, ok := strings.Cut(clean(m), ": postcss-import: "); ok {
-						warnings = append(warnings, "postcss-import: "+at+": "+m)
-					}
-				}
-				got, err := BuildWith(cfg, c.Files[c.Input], candidatesIn(cfg, c.Content), opts)
-				if want.Error != "" {
-					if err == nil || !strings.Contains(want.Error, clean(err.Error())) {
-						t.Fatalf("want error %q, got %v", want.Error, err)
-					}
-					return
-				}
-				if err != nil {
+		t.Run(c.Name, func(t *testing.T) {
+			dir := writeSheets(t, c.Files)
+			for link, target := range c.Links {
+				path := filepath.Join(dir, link)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if got != want.CSS {
-					t.Errorf("mismatch\n--- want\n%s\n--- got\n%s", want.CSS, got)
+				if err := os.Symlink(filepath.FromSlash(target), path); err != nil {
+					t.Skip("no symbolic links here:", err)
 				}
-				// The CLI prints no warnings, so there are none to compare with.
-				if pipeline != "cli" && !reflect.DeepEqual(warnings, want.Warnings) {
-					t.Errorf("want warnings %q, got %q", want.Warnings, warnings)
-				}
-			})
-		}
+			}
+			if c.Input == "" {
+				c.Input = "in.css"
+			}
+			// Messages have the directory as DIR and slashes, as in expected.json.
+			clean := func(s string) string {
+				return filepath.ToSlash(strings.ReplaceAll(s, dir, "DIR"))
+			}
+			for pipeline, opts := range map[string]Options{"cli": {}, "postcss": {PostCSS: true}, "inline": {PostCSS: true, InlineImports: true}} {
+				t.Run(pipeline, func(t *testing.T) {
+					want := expected[c.Name][pipeline]
+					warnings := []string{}
+					opts.From = filepath.Join(dir, c.Input)
+					opts.Warn = func(m string) {
+						if at, m, ok := strings.Cut(clean(m), ": postcss-import: "); ok {
+							warnings = append(warnings, "postcss-import: "+at+": "+m)
+						}
+					}
+					got, err := BuildWith(cfg, c.Files[c.Input], candidatesIn(cfg, c.Content), opts)
+					if want.Error != "" {
+						// Behind the name of the plugin that stopped.
+						if err == nil || !strings.HasSuffix(want.Error, clean(err.Error())) {
+							t.Fatalf("want error %q, got %v", want.Error, err)
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got != want.CSS {
+						t.Errorf("mismatch\n--- want\n%s\n--- got\n%s", want.CSS, got)
+					}
+					// The CLI prints no warnings, so there are none to compare with.
+					if pipeline != "cli" && !reflect.DeepEqual(warnings, want.Warnings) {
+						t.Errorf("want warnings %q, got %q", want.Warnings, warnings)
+					}
+				})
+			}
+		})
 	}
 }
 

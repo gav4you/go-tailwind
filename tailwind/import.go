@@ -414,7 +414,7 @@ func decodeBase64(s string) string {
 func checkLayerNames(s *importStmt) {
 	for _, l := range s.layer {
 		if jsTrim(l) == "" {
-			fail(`When using anonymous layers in @import you must also set the "nameLayer" plugin option`)
+			s.node.fail(`When using anonymous layers in @import you must also set the "nameLayer" plugin option`)
 		}
 	}
 }

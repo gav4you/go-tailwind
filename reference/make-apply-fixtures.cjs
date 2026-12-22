@@ -21,6 +21,8 @@ const bin = path.join(__dirname, 'node_modules', 'tailwindcss', 'lib', 'cli.js')
 const postcss = require('postcss');
 const tailwindcss = require('tailwindcss');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-apply-'));
+// An error's text as postcss writes it for CSS that is in no file.
+const message = s => s.replace('tailwindcss: ', '').replace(path.join(tmp, 'in.css'), '<css input>');
 (async () => {
 for (const dir of process.argv.slice(2).length ? process.argv.slice(2) : ['apply', 'autoprefixer', 'extractor-e2e', 'layers']) {
 const cases = JSON.parse(fs.readFileSync(path.join(td, dir, 'cases.json'), 'utf8'));
@@ -32,7 +34,7 @@ for (const c of cases) {
       .process(c.css, { from: path.join(tmp, 'in.css') });
     expectedPostcss[c.name] = { css: res.css };
   } catch (e) {
-    expectedPostcss[c.name] = { error: e.reason || e.message };
+    expectedPostcss[c.name] = { error: message(e.message) };
   }
   const conf = path.join(tmp, 'tailwind.config.cjs');
   fs.writeFileSync(conf, 'module.exports = ' + JSON.stringify(config));
@@ -45,8 +47,8 @@ for (const c of cases) {
   if (fs.existsSync(outFile) && r.status === 0) {
     expected[c.name] = { css: fs.readFileSync(outFile, 'utf8') };
   } else {
-    const m = /(?:CssSyntaxError|Error): (?:[^\n]*?in\.css:\d+:\d+: )?([^\n]+)/.exec(r.stderr);
-    expected[c.name] = { error: m ? m[1] : r.stderr.trim() };
+    const m = /(?:CssSyntaxError|Error): ([^\n]+)/.exec(r.stderr);
+    expected[c.name] = { error: m ? message(m[1]) : r.stderr.trim() };
   }
 }
 fs.writeFileSync(path.join(td, dir, 'expected.json'), JSON.stringify(expected, null, 1) + '\n');

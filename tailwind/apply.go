@@ -87,11 +87,11 @@ func extractClasses(node *Node) ([]string, [][]string) {
 	has := map[string]map[string]bool{}
 	visit := func(r *Node) {
 		ast := parseSelector(r.Selector)
-		ast.walk(func(n *selNode, parent *selSel) bool {
+		ast.walk(func(n *selNode) bool {
 			if n.kind != selClass {
 				return true
 			}
-			key := parent.String()
+			key := n.parent.String()
 			if _, ok := groups[key]; !ok {
 				order = append(order, key)
 				groups[key] = nil
@@ -141,11 +141,14 @@ func hasLayer(n *Node) bool {
 }
 
 // nestedClone copies the rule with copies of just its ancestors (no siblings).
+// In Tailwind the at-rules inside another one get no parent there, so postcss
+// works out the spacing inside them without the rest of the sheet.
 func nestedClone(rule *Node) *Node {
 	node := rule.Clone()
 	for p := rule.Parent; p != nil && p.Type != RootNode; p = p.Parent {
 		c := shallowCloneNode(p)
 		c.Append(node)
+		node.orphan = node.Type == AtRuleNode
 		node = c
 	}
 	return node
@@ -266,17 +269,17 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				for _, cd := range cands {
 					withScreen = append(withScreen, parent.Params+":"+cd)
 				}
-				fail("@apply is not supported within nested at-rules like @screen. We suggest you write this as @apply %s instead.", strings.Join(withScreen, " "))
+				apply.fail("@apply is not supported within nested at-rules like @screen. We suggest you write this as @apply %s instead.", strings.Join(withScreen, " "))
 			}
-			fail("@apply is not supported within nested at-rules like @%s. You can fix this by un-nesting @%s.", parent.Name, parent.Name)
+			apply.fail("@apply is not supported within nested at-rules like @%s. You can fix this by un-nesting @%s.", parent.Name, parent.Name)
 		}
 		for _, cd := range cands {
 			if cd == c.cfg.Prefix+"group" || cd == c.cfg.Prefix+"peer" {
-				fail("@apply should not be used with the '%s' utility", cd)
+				apply.fail("@apply should not be used with the '%s' utility", cd)
 			}
 			rules, ok := lookup(cd)
 			if !ok {
-				fail("The `%s` class does not exist. If `%s` is a custom class, make sure it is defined within a `@layer` directive.", cd, cd)
+				apply.fail("The `%s` class does not exist. If `%s` is a custom class, make sure it is defined within a `@layer` directive.", cd, cd)
 			}
 			for _, r := range rules {
 				if r.node.Type == AtRuleNode {
@@ -285,7 +288,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				nested := false
 				r.node.WalkRules(func(*Node) { nested = true })
 				if nested {
-					fail("The `%s` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.", cd)
+					apply.fail("The `%s` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.", cd)
 				}
 			}
 			perParent[parent] = append(perParent[parent], applyCand{cd, important, rules})
@@ -316,14 +319,14 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				nodeClasses = append(nodeClasses, extractBaseCandidates(nodeClasses, sep)...)
 				for _, pc := range parentClasses {
 					if containsStr(nodeClasses, pc) {
-						fail(circularApply, ac.cand)
+						entry.node.fail(circularApply, ac.cand)
 					}
 				}
 				// Tailwind misses some circles, as their classes leave the
 				// selector on the way, and never ends on them. A second time
 				// around shows each class of the circle to the check above.
 				if way.times(entry.node) > 1 {
-					fail(circularApply, ac.cand)
+					entry.node.fail(circularApply, ac.cand)
 				}
 				box := &Node{Type: RootNode}
 				box.Append(entry.node.Clone())
@@ -414,7 +417,7 @@ func replaceApplySelector(selector, utilitySelectors, candidate string) string {
 						for _, x := range sel.nodes {
 							clones = append(clones, x.clone())
 						}
-						s.replace(n, clones)
+						n.replaceWith(clones...)
 						hasReplaced = true
 						if s == us {
 							replaced = append(replaced, us)
@@ -501,6 +504,6 @@ func (c *Context) substituteScreens(root *Node) {
 				return
 			}
 		}
-		fail("No `%s` screen found.", name)
+		n.fail("No `%s` screen found.", name)
 	})
 }
