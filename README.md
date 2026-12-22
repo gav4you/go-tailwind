@@ -107,7 +107,7 @@ These are part of go-tailwind and don't have to be installed. They are used when
 |---|---|
 | `@tailwindcss/forms` | 0.5.11 |
 | `@tailwindcss/typography` | 0.5.20 |
-| `tailwind-scrollbar` (default options only) | 3.1.0 |
+| `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-rtl` | 0.9.0 |
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
 
