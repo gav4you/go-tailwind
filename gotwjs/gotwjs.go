@@ -15,14 +15,14 @@
 // JavaScript and esbuild to compile TypeScript and ES modules.
 //
 // The packages that a config imports come from node_modules, as in Node, but
-// only as files: nothing needs Node or npm to be installed. These modules are
-// built in and need no node_modules: tailwindcss/plugin, /colors, /defaultTheme,
+// only as files: nothing needs Node or npm to be installed. Tailwind's own
+// modules are built in: tailwindcss/plugin, /colors, /defaultTheme,
 // /defaultConfig, /resolveConfig and the helpers of tailwindcss/lib/util that
-// plugins use, mini-svg-data-uri, a small postcss (used where the real one is not
-// installed), and the plugins that go-tailwind has in Go
-// (tailwind.PluginNames), which replace the ones on npm. Of Node's own modules a
-// config can use what it needs to find and read files; the others are an error
-// when they are used.
+// plugins use. So are the plugins that go-tailwind has in Go
+// (tailwind.PluginNames), mini-svg-data-uri and a small postcss, for projects
+// that do not have those packages installed. Of Node's own modules a config can
+// use what it needs to find and read files; the others are an error when they
+// are used.
 package gotwjs
 
 import (
@@ -77,7 +77,7 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 	}()
 	e := newEngine(readFile)
 	e.run(func() {
-		m := e.load(nil, abs, src)
+		m := e.load(nil, jsmodule.RealPath(abs), src)
 		v := e.defaultExport(e.interop(m.exports()))
 		o, ok := v.(*goja.Object)
 		if !ok || isFunction(o) {

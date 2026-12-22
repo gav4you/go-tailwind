@@ -88,7 +88,7 @@ func (e *engine) notFound(from *module, name string) {
 
 // load runs a file, or reads it when it is JSON.
 func (e *engine) load(parent *module, file string, src []byte) *module {
-	m := &module{file: file, name: relPath(file), object: e.vm.NewObject()}
+	m := &module{file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject()}
 	set(m.object, "exports", e.vm.NewObject())
 	set(m.object, "filename", filepath.ToSlash(file))
 	set(m.object, "id", filepath.ToSlash(file))
@@ -335,25 +335,20 @@ func (e *engine) filePath(s string) string {
 	return p
 }
 
-// relPath shortens a path for errors when it is below the working directory.
-func relPath(p string) string {
-	if wd, err := filepath.Abs("."); err == nil {
-		if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
-			return rel
-		}
-	}
-	return p
-}
-
 // ---- built-in modules ----
 
 // builtin returns a module that is not a file, or nil.
 func (e *engine) builtin(from *module, name string) *builtin {
 	name = strings.TrimPrefix(name, "node:")
+	if replaceable(name) {
+		if _, src := e.find(from, name); src != nil {
+			return nil
+		}
+	}
 	if b, ok := e.builtins[name]; ok {
 		return b
 	}
-	v := e.newBuiltin(from, name)
+	v := e.newBuiltin(name)
 	if v == nil {
 		return nil
 	}
@@ -362,19 +357,16 @@ func (e *engine) builtin(from *module, name string) *builtin {
 	return b
 }
 
-func (e *engine) newBuiltin(from *module, name string) goja.Value {
+// replaceable reports whether a built-in module only stands in for a package
+// that is not installed. Tailwind's own modules are always the built-in ones,
+// because those are of the version that go-tailwind is.
+func replaceable(name string) bool {
+	return name == "postcss" || name == "mini-svg-data-uri" || slices.Contains(tailwind.PluginNames(), name)
+}
+
+func (e *engine) newBuiltin(name string) goja.Value {
 	if v := e.nodeModule(name); v != nil {
 		return v
-	}
-	if name == "mini-svg-data-uri" {
-		return e.svgModule()
-	}
-	if v, ok := tailwind.JSModule(name); ok {
-		exports := e.toJS(v)
-		if o, ok := v.(*tailwind.Obj); ok && o.Has("default") {
-			e.markES(exports.(*goja.Object))
-		}
-		return exports
 	}
 	switch strings.TrimSuffix(name, ".js") {
 	case "tailwindcss/plugin":
@@ -396,10 +388,17 @@ func (e *engine) newBuiltin(from *module, name string) goja.Value {
 			}
 			return e.toJS(cfg.Object())
 		})
+	case "mini-svg-data-uri":
+		return e.svgModule()
 	case "postcss":
-		if _, src := e.find(from, name); src == nil {
-			return e.postcss()
+		return e.postcss()
+	}
+	if v, ok := tailwind.JSModule(name); ok {
+		exports := e.toJS(v)
+		if o, ok := v.(*tailwind.Obj); ok && o.Has("default") {
+			e.markES(exports.(*goja.Object))
 		}
+		return exports
 	}
 	if slices.Contains(tailwind.PluginNames(), name) {
 		return e.goPlugin(name)

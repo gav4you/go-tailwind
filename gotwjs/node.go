@@ -458,7 +458,7 @@ func (e *engine) moduleModule() goja.Value {
 		if !filepath.IsAbs(p) {
 			e.throw("createRequire() needs an absolute path or a file: URL, not %q", p)
 		}
-		return e.requireFunc(&module{file: filepath.FromSlash(p), name: relPath(p)})
+		return e.requireFunc(&module{file: filepath.FromSlash(p), name: jsmodule.RelPath(p)})
 	}))
 	set(o, "builtinModules", e.toJS([]string{"fs", "module", "os", "path", "process", "url", "util"}))
 	return o

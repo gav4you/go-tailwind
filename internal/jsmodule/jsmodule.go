@@ -5,6 +5,7 @@ package jsmodule
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,10 +13,6 @@ import (
 
 // ReadFile reads a file by its absolute path.
 type ReadFile func(path string) ([]byte, error)
-
-// Extensions are the extensions of files that can be imported, in the order
-// in which they are tried for a name without one.
-var Extensions = []string{".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".json"}
 
 // IsLocal reports whether name is a path and not the name of a package.
 func IsLocal(name string) bool {
@@ -34,50 +31,56 @@ var nodeModules = strings.Fields(`assert async_hooks buffer child_process cluste
 // Find returns the file that name means in a file of the directory dir, and
 // its content. The content is nil when there is no such file.
 func (r ReadFile) Find(dir, name string) (string, []byte) {
-	if !IsLocal(name) {
-		return r.findPackage(dir, name)
+	names := []string{name}
+	for _, ext := range []string{".mjs", ".cjs", ".ts", ".mts", ".cts"} { // added by the loader
+		names = append(names, name+ext, name+"/index"+ext)
 	}
-	if !filepath.IsAbs(name) {
-		name = filepath.Join(dir, filepath.FromSlash(name))
+	if js, ok := strings.CutSuffix(name, "js"); ok {
+		names = append(names, js+"ts") // TypeScript files import each other as ./x.js
 	}
-	return r.findFile(filepath.Clean(name))
-}
-
-// findFile reads p itself, p with an extension, or the index of a directory.
-func (r ReadFile) findFile(p string) (string, []byte) {
-	read := func(p string) []byte {
-		if b, err := r(p); err == nil {
-			return append([]byte{}, b...) // not nil, even when empty
-		}
-		return nil
-	}
-	if slices.Contains(Extensions, filepath.Ext(p)) {
-		if b := read(p); b != nil {
-			return p, b
-		}
-		// TypeScript files import each other as ./x.js.
-		if ts := strings.TrimSuffix(p, "js") + "ts"; strings.HasSuffix(p, "js") {
-			if b := read(ts); b != nil {
-				return ts, b
-			}
-		}
-	}
-	for _, ext := range Extensions {
-		if b := read(p + ext); b != nil {
-			return p + ext, b
-		}
-	}
-	for _, ext := range Extensions {
-		f := filepath.Join(p, "index"+ext)
-		if b := read(f); b != nil {
-			return f, b
+	for _, n := range names {
+		if f, b := r.resolve(dir, n); b != nil {
+			return RealPath(f), b
 		}
 	}
 	return "", nil
 }
 
-// findPackage looks in the node_modules directories at and above dir.
-func (r ReadFile) findPackage(dir, name string) (string, []byte) {
+// RealPath is the path that a module has in Node: where it is when a link
+// leads to it. That decides which packages it finds: pnpm makes a link of each
+// package that a project has, and puts what the package needs next to the real
+// one.
+func RealPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p
+}
+
+// RelPath shortens a path for messages when it is below the working directory.
+func RelPath(p string) string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return p
+	}
+	for _, dir := range []string{wd, RealPath(wd)} {
+		if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return rel
+		}
+	}
+	return p
+}
+
+// resolve is Node's require.resolve(). The names of the steps below are those
+// in its documentation.
+func (r ReadFile) resolve(dir, name string) (string, []byte) {
+	if IsLocal(name) {
+		p := filepath.FromSlash(name)
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		return r.fileOrDirectory(filepath.Clean(p), name)
+	}
 	parts := strings.SplitN(name, "/", 3)
 	n := 1
 	if strings.HasPrefix(name, "@") {
@@ -87,34 +90,114 @@ func (r ReadFile) findPackage(dir, name string) (string, []byte) {
 		return "", nil
 	}
 	pkg, sub := strings.Join(parts[:n], "/"), strings.Join(parts[n:], "/")
-	for {
-		root := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
-		if b, err := r(filepath.Join(root, "package.json")); err == nil {
-			var p struct {
-				Main    any
-				Exports value
+	if root, p := r.scope(dir); p != nil && p.Name == pkg && p.Exports.set() {
+		return r.export(root, p, sub)
+	}
+	for ; ; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) != "node_modules" {
+			root := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
+			if p := r.packageJSON(root); p != nil && p.Exports.set() {
+				return r.export(root, p, sub)
 			}
-			_ = json.Unmarshal(b, &p)
-			if p.Exports.set() {
-				target := packageExport(p.Exports, sub)
-				if target == "" {
-					return "", nil
-				}
-				return r.findFile(filepath.Join(root, filepath.FromSlash(target)))
+			if f, b := r.fileOrDirectory(filepath.Join(root, filepath.FromSlash(sub)), name); b != nil {
+				return f, b
 			}
-			if main, _ := p.Main.(string); sub == "" && main != "" {
-				if f, b := r.findFile(filepath.Join(root, filepath.FromSlash(main))); b != nil {
-					return f, b
-				}
-			}
-			return r.findFile(filepath.Join(root, filepath.FromSlash(sub)))
 		}
-		up := filepath.Dir(dir)
-		if up == dir {
+		if dir == filepath.Dir(dir) {
 			return "", nil
 		}
-		dir = up
 	}
+}
+
+func (r ReadFile) read(p string) []byte {
+	if b, err := r(p); err == nil {
+		return append([]byte{}, b...) // not nil, even when empty
+	}
+	return nil
+}
+
+// fileOrDirectory is LOAD_AS_FILE and LOAD_AS_DIRECTORY. name is what was
+// imported: one that ends in a slash can't be a file.
+func (r ReadFile) fileOrDirectory(p, name string) (string, []byte) {
+	switch name[strings.LastIndex(name, "/")+1:] {
+	case "", ".", "..":
+	default:
+		if f, b := r.file(p); b != nil {
+			return f, b
+		}
+	}
+	if pkg := r.packageJSON(p); pkg != nil {
+		if main, _ := pkg.Main.(string); main != "" {
+			main = filepath.Join(p, filepath.FromSlash(main))
+			if f, b := r.file(main); b != nil {
+				return f, b
+			}
+			if f, b := r.index(main); b != nil {
+				return f, b
+			}
+		}
+	}
+	return r.index(p)
+}
+
+// file is LOAD_AS_FILE.
+func (r ReadFile) file(p string) (string, []byte) {
+	for _, ext := range []string{"", ".js", ".json"} {
+		if b := r.read(p + ext); b != nil {
+			return p + ext, b
+		}
+	}
+	return "", nil
+}
+
+// index is LOAD_INDEX.
+func (r ReadFile) index(dir string) (string, []byte) {
+	for _, name := range []string{"index.js", "index.json"} {
+		if b := r.read(filepath.Join(dir, name)); b != nil {
+			return filepath.Join(dir, name), b
+		}
+	}
+	return "", nil
+}
+
+// packageJSON is what matters here of the package.json of a package.
+type packageJSON struct {
+	Name    any
+	Main    any
+	Exports value
+}
+
+func (r ReadFile) packageJSON(dir string) *packageJSON {
+	b := r.read(filepath.Join(dir, "package.json"))
+	if b == nil {
+		return nil
+	}
+	p := &packageJSON{}
+	_ = json.Unmarshal(b, p)
+	return p
+}
+
+// scope finds the package that a directory is in.
+func (r ReadFile) scope(dir string) (string, *packageJSON) {
+	for ; filepath.Base(dir) != "node_modules"; dir = filepath.Dir(dir) {
+		if p := r.packageJSON(dir); p != nil {
+			return dir, p
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	return "", nil
+}
+
+// export is LOAD_PACKAGE_EXPORTS.
+func (r ReadFile) export(root string, p *packageJSON, sub string) (string, []byte) {
+	target := packageExport(p.Exports, sub)
+	if target == "" {
+		return "", nil
+	}
+	target = filepath.Join(root, filepath.FromSlash(target))
+	return target, r.read(target)
 }
 
 // value is a part of the "exports" of a package.json: a string, a list, or an

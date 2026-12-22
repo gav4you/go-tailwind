@@ -145,7 +145,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		}
 		return o, nil
 	}
-	m := r.load(abs, name, src)
+	m := r.load(jsmodule.RealPath(abs), name, src)
 	v := m.value()
 	if v == nil {
 		return nil, fmt.Errorf("%s: the file exports no config (module.exports = {...} or export default {...})", name)
@@ -425,7 +425,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 				switch e := recover().(type) {
 				case nil:
 				case *UnsupportedError:
-					m.unsupported(at, fmt.Sprintf("the package %q (%s at %s:%d)", name, e.What, relPath(e.File), e.Line))
+					m.unsupported(at, fmt.Sprintf("the package %q (%s at %s:%d)", name, e.What, jsmodule.RelPath(e.File), e.Line))
 				case *jsread.Error:
 					m.unsupported(at, fmt.Sprintf("the package %q (%s)", name, e))
 				default:
@@ -433,23 +433,13 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 				}
 			}()
 		}
-		return m.run.load(file, relPath(file), src)
+		return m.run.load(file, jsmodule.RelPath(file), src)
 	}()
 	i := &jsImported{value: loaded.value()}
 	if loaded.esm {
 		i.esm = loaded.exports
 	}
 	return i
-}
-
-// relPath shortens a path for errors when it is below the working directory.
-func relPath(p string) string {
-	if wd, err := os.Getwd(); err == nil {
-		if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
-			return rel
-		}
-	}
-	return p
 }
 
 // builtin returns the modules go-tailwind has itself: Tailwind's own, the
