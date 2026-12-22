@@ -119,7 +119,8 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 **Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself and all of forms are ported by hand. Both are MIT, texts in `licenses/`.
 
 **Checks that stay** (no Node needed to run them):
-- `testdata/config/`: 25 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography.
+- `testdata/config/`: 27 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography.
+- `internal/jsmath/testdata/pow.txt`: what `**` gives in Node (`node reference/make-pow-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not.
 - `testdata/config-values/`: some 350 values of expressions, imports and exports, as Tailwind's loader gives them (`TestConfigValues`).
 - `TestConfigErrors`: the message and the place for some 65 mistakes and unsupported things.
 

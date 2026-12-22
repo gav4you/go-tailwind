@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go-tailwind/internal/jsmath"
 	"github.com/gav4you/go-tailwind/internal/jsread"
 )
 
@@ -660,7 +661,7 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 	case "%":
 		return math.Mod(m.num(at, l), m.num(at, r))
 	case "**":
-		return math.Pow(m.num(at, l), m.num(at, r))
+		return jsmath.Pow(m.num(at, l), m.num(at, r))
 	case "===":
 		return sameValue(l, r)
 	case "!==":

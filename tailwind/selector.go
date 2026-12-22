@@ -457,10 +457,13 @@ func consumeEscape(s string, i int) int {
 		for k < len(s) && k-j < 6 && isHexByte(s[k]) {
 			k++
 		}
-		if k < len(s) && s[k] == ' ' {
+		if k-j < 6 && k < len(s) && s[k] == ' ' {
 			k++
 		}
 		return k
+	}
+	if strings.IndexByte("\t\n\r\f", s[j]) >= 0 {
+		return j
 	}
 	return j + 1
 }
