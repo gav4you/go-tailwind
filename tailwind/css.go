@@ -24,8 +24,11 @@ type Node struct {
 	Prop      string // declaration
 	Value     string
 	Important bool
-	Between   string // declaration raw between prop and value; "" (generated) means inferred from the root
-	Text      string // comment text, raw between /* and */
+	// Between is a parsed declaration's raws.between (the text from the prop
+	// to the value); generated ones (BetweenSet false) take it from the root.
+	Between    string
+	BetweenSet bool
+	Text       string // comment text, raw between /* and */
 	// NoRaws marks a comment built in code (postcss infers its spacing
 	// from the first parsed comment of the root).
 	NoRaws  bool
@@ -59,11 +62,26 @@ type Node struct {
 	HasBOM bool
 	// OwnSemicolon is a rule's raws.ownSemicolon (a free ";" after it).
 	OwnSemicolon string
+	// RawText is the source text of the selector, params or value when the
+	// parser took comments or a last space out of it (raws.selector,
+	// raws.params, raws.value). It is printed while the text is still RawOf.
+	RawText, RawOf string
 
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
+	src    *cssSource
+	pos    int            // offset of a parsed node in src
+	cache  map[string]any // a root's rawCache: raws inferred by an earlier Format
 	Parent *Node
 
 	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
+}
+
+// source is text as the source has it, comments included (rawValue).
+func (n *Node) source(text string) string {
+	if n.RawText != "" && n.RawOf == text {
+		return n.RawText
+	}
+	return text
 }
 
 type nodeMeta struct {

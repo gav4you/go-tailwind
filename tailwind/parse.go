@@ -1,217 +1,572 @@
 package tailwind
 
+// Port of postcss 8.5.26 (MIT) lib/tokenize.js and lib/parser.js.
+
 import (
+	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
-// ParseCSS parses plain CSS (no nesting syntax beyond what postcss accepts)
-// into a root node, keeping the raws Tailwind's output depends on.
-func ParseCSS(src string) *Node {
-	src = strings.ReplaceAll(src, "\r\n", "\n")
+// ParseCSS parses plain CSS into a root node, keeping the raws Tailwind's
+// output depends on. It panics with a *BuildError where postcss throws a
+// syntax error.
+func ParseCSS(src string) *Node { return parseCSSFile(src, "") }
+
+// parseCSSFile is ParseCSS for the stylesheet at path file (postcss's from).
+func parseCSSFile(css, file string) *Node {
+	css = strings.ReplaceAll(css, "\r\n", "\n")
 	root := &Node{Type: RootNode}
 	// postcss Input: a leading U+FEFF/U+FFFE is dropped and remembered;
-	// postcss 8.5.26's Stringifier#root prints U+FEFF again.
+	// the Stringifier puts U+FEFF back.
 	for _, bom := range []string{"\ufeff", "\ufffe"} {
-		if strings.HasPrefix(src, bom) {
-			src, root.HasBOM = src[len(bom):], true
+		if strings.HasPrefix(css, bom) {
+			css, root.HasBOM = css[len(bom):], true
 			break
 		}
 	}
-	p := &cssParser{s: src}
-	p.parseInto(root, false)
+	src := &cssSource{file: file, css: css}
+	root.src = src
+	p := &cssParser{t: cssTokenizer{src: src, css: css, badParen: -1}, current: root}
+	p.parse()
 	return root
 }
 
-type cssParser struct {
-	s string
-	i int
+// cssSource is the stylesheet a node was parsed from (postcss's Input).
+type cssSource struct {
+	file string // absolute path, "" when unknown
+	css  string
 }
 
-func (p *cssParser) skipSpace() {
-	for p.i < len(p.s) && isSpace(p.s[p.i]) {
-		p.i++
+// at is the "file:line:column" of an offset, as postcss's messages print it.
+func (s *cssSource) at(pos int) string {
+	file := s.file
+	if file == "" {
+		file = "<css input>"
 	}
+	before := s.css[:pos]
+	line := strings.LastIndexByte(before, '\n') + 1
+	column := len(utf16Units([]rune(before[line:]))) + 1
+	return fmt.Sprintf("%s:%d:%d", file, strings.Count(before, "\n")+1, column)
+}
+
+// where is the node's "file:line:column".
+func (n *Node) where() string {
+	if n.src == nil {
+		return "<css input>"
+	}
+	return n.src.at(n.pos)
 }
 
 func isSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
 }
 
-// scan reads until one of stops at depth 0 (outside strings, parens, brackets
-// and comments) and returns the raw text.
-func (p *cssParser) scan(stops string) string {
-	start := p.i
-	depth := 0
-	for p.i < len(p.s) {
-		c := p.s[p.i]
-		switch {
-		case c == '\\':
-			p.i += 2
-			continue
-		case c == '"' || c == '\'':
-			q := c
-			p.i++
-			for p.i < len(p.s) && p.s[p.i] != q {
-				if p.s[p.i] == '\\' {
-					p.i++
+// ---- lib/tokenize.js ----
+
+// cssToken is a token. Its kind is 's' (space), 'w' (word), '"' (string),
+// '/' (comment), '@' (at-word), 'b' (brackets: a "(...)" without quotes,
+// parentheses, slashes or line breaks in it) or a control character itself.
+type cssToken struct {
+	kind byte
+	text string
+	pos  int
+}
+
+func (t cssToken) blank() bool { return t.kind == 's' || t.kind == '/' }
+
+type cssTokenizer struct {
+	src      *cssSource
+	css      string
+	pos      int
+	returned []cssToken
+	urls     []bool // for each word since the last "(" took one: is it url
+	badParen int    // no "(" before this offset starts brackets
+}
+
+const (
+	atWordEnd = "\t\n\f\r \"#'()/;[\\]{}"
+	wordEnd   = "\t\n\f\r !\"#'():;@[\\]{}"
+)
+
+func (t *cssTokenizer) eof() bool { return len(t.returned) == 0 && t.pos >= len(t.css) }
+
+func (t *cssTokenizer) back(tok cssToken) { t.returned = append(t.returned, tok) }
+
+func (t *cssTokenizer) unclosed(what string) {
+	fail("%s: Unclosed %s", t.src.at(t.pos), what)
+}
+
+// closing returns the offset after the next c that is not escaped.
+func (t *cssTokenizer) closing(c byte, what string) int {
+	for next := t.pos; ; {
+		i := strings.IndexByte(t.css[next+1:], c)
+		if i < 0 {
+			t.unclosed(what)
+		}
+		next += 1 + i
+		escaped := false
+		for e := next; t.css[e-1] == '\\'; e-- {
+			escaped = !escaped
+		}
+		if !escaped {
+			return next + 1
+		}
+	}
+}
+
+func (t *cssTokenizer) next() cssToken {
+	if n := len(t.returned); n > 0 {
+		tok := t.returned[n-1]
+		t.returned = t.returned[:n-1]
+		return tok
+	}
+	css, pos := t.css, t.pos
+	kind, end := css[pos], pos+1
+	switch kind {
+	case ' ', '\n', '\t', '\r', '\f':
+		kind = 's'
+		for end < len(css) && isSpace(css[end]) {
+			end++
+		}
+	case '[', ']', '{', '}', ':', ';', ')':
+	case '(':
+		url := false
+		if n := len(t.urls); n > 0 {
+			url, t.urls = t.urls[n-1], t.urls[:n-1]
+		}
+		if url && (end == len(css) || !strings.ContainsRune("'\" \n\t\f\r", rune(css[end]))) {
+			kind, end = 'b', t.closing(')', "bracket")
+		} else if pos > t.badParen {
+			i := strings.IndexByte(css[end:], ')')
+			switch {
+			case i < 0:
+				t.badParen = len(css)
+			case strings.ContainsAny(css[end:end+i], "\r\n\"'(/\\"):
+				t.badParen = end + i
+			default:
+				kind, end = 'b', end+i+1
+			}
+		}
+	case '"', '\'':
+		kind, end = '"', t.closing(kind, "string")
+	case '@':
+		for end < len(css) && strings.IndexByte(atWordEnd, css[end]) < 0 {
+			end++
+		}
+	case '\\':
+		kind = 'w'
+		escape := true
+		for end < len(css) && css[end] == '\\' {
+			end++
+			escape = !escape
+		}
+		if escape && end < len(css) && css[end] != '/' && !isSpace(css[end]) {
+			_, size := utf8.DecodeRuneInString(css[end:])
+			end += size
+			if isHexByte(css[end-1]) {
+				for end < len(css) && isHexByte(css[end]) {
+					end++
 				}
-				p.i++
+				if end < len(css) && css[end] == ' ' {
+					end++
+				}
 			}
-		case c == '/' && p.i+1 < len(p.s) && p.s[p.i+1] == '*':
-			end := strings.Index(p.s[p.i+2:], "*/")
-			if end < 0 {
-				p.i = len(p.s)
-				return p.s[start:]
-			}
-			p.i += end + 4
-			continue
-		case c == '(' || c == '[':
-			depth++
-		case c == ')' || c == ']':
-			depth--
-		case depth <= 0 && strings.IndexByte(stops, c) >= 0:
-			return p.s[start:p.i]
 		}
-		p.i++
+	default:
+		if strings.HasPrefix(css[pos:], "/*") {
+			i := strings.Index(css[pos+2:], "*/")
+			if i < 0 {
+				t.unclosed("comment")
+			}
+			end = pos + i + 4
+			break
+		}
+		kind = 'w'
+		for end < len(css) && strings.IndexByte(wordEnd, css[end]) < 0 && !strings.HasPrefix(css[end:], "/*") {
+			end++
+		}
+		t.urls = append(t.urls, css[pos:end] == "url")
 	}
-	return p.s[start:]
+	t.pos = end
+	return cssToken{kind, css[pos:end], pos}
 }
 
-// parseInto parses children into parent, recording postcss's raws: the
-// whitespace (and free semicolons) before each node, the text before "}"
-// (after), raws.semicolon, and a rule's ownSemicolon.
-func (p *cssParser) parseInto(parent *Node, inner bool) {
-	semi := false
-	spaces := ""
-	add := func(n *Node) {
-		n.Before, n.BeforeSet = spaces, true
-		spaces = ""
-		parent.Append(n)
+// ---- lib/parser.js ----
+
+type cssParser struct {
+	t         cssTokenizer
+	current   *Node
+	spaces    string
+	semicolon bool
+	tokens    []cssToken // reused by other
+}
+
+func (p *cssParser) fail(pos int, format string, a ...any) {
+	fail("%s: %s", p.t.src.at(pos), fmt.Sprintf(format, a...))
+}
+
+func (p *cssParser) unknownWord(tok cssToken) { p.fail(tok.pos, "Unknown word %s", tok.text) }
+
+func (p *cssParser) parse() {
+	for !p.t.eof() {
+		switch tok := p.t.next(); tok.kind {
+		case 's':
+			p.spaces += tok.text
+		case ';':
+			p.freeSemicolon(tok)
+		case '}':
+			p.end(tok)
+		case '/':
+			p.init(&Node{Type: CommentNode, Text: tok.text[2 : len(tok.text)-2]}, tok)
+		case '@':
+			p.atRule(tok)
+		case '{':
+			n := &Node{Type: RuleNode, OpenSet: true}
+			p.init(n, tok)
+			p.current = n
+		default:
+			p.other(tok)
+		}
 	}
-	end := func() {
-		if len(parent.Nodes) > 0 {
-			parent.Semi, parent.SemiSet = semi, true
-		}
-		parent.After, parent.AfterSet = parent.After+spaces, true
+	if p.current.Parent != nil {
+		p.fail(p.current.pos, "Unclosed block")
 	}
-	for {
-		ws := p.i
-		p.skipSpace()
-		spaces += p.s[ws:p.i]
-		if p.i >= len(p.s) {
-			end()
-			return
+	p.close()
+}
+
+// init adds the node that starts with tok.
+func (p *cssParser) init(n *Node, tok cssToken) {
+	n.src, n.pos = p.t.src, tok.pos
+	n.Before, n.BeforeSet = p.spaces, true
+	p.spaces = ""
+	n.Parent = p.current
+	p.current.Nodes = append(p.current.Nodes, n)
+	if n.Type != CommentNode {
+		p.semicolon = false
+	}
+}
+
+// close sets the raws at the end of the current block.
+func (p *cssParser) close() {
+	if len(p.current.Nodes) > 0 {
+		p.current.Semi, p.current.SemiSet = p.semicolon, true
+	}
+	p.semicolon = false
+	p.current.After, p.current.AfterSet = p.current.After+p.spaces, true
+	p.spaces = ""
+}
+
+func (p *cssParser) end(tok cssToken) {
+	p.close()
+	if p.current.Parent == nil {
+		p.fail(tok.pos, "Unexpected }")
+	}
+	p.current = p.current.Parent
+}
+
+func (p *cssParser) freeSemicolon(tok cssToken) {
+	p.spaces += tok.text
+	if prev := p.current.last(); prev != nil && prev.Type == RuleNode && prev.OwnSemicolon == "" {
+		prev.OwnSemicolon = p.spaces
+		p.spaces = ""
+	}
+}
+
+// closingBracket is the token that closes an opening one.
+var closingBracket = map[byte]byte{'(': ')', '[': ']', '{': '}'}
+
+func (p *cssParser) atRule(tok cssToken) {
+	n := &Node{Type: AtRuleNode, Name: tok.text[1:], OpenSet: true, AfterNameSet: true}
+	if n.Name == "" {
+		p.fail(tok.pos, "At-rule without name")
+	}
+	p.init(n, tok)
+	var params []cssToken
+	var brackets []byte
+	last := false
+loop:
+	for !p.t.eof() {
+		tok = p.t.next()
+		k := tok.kind
+		if k == '(' || k == '[' || (k == '{' && len(brackets) > 0) {
+			brackets = append(brackets, closingBracket[k])
+		} else if b := len(brackets); b > 0 && k == brackets[b-1] {
+			brackets = brackets[:b-1]
 		}
-		c := p.s[p.i]
-		if c == '}' {
-			p.i++
-			if inner {
-				end()
-				return
-			}
-			spaces += "}"
-			continue
-		}
-		if c == ';' {
-			// postcss freeSemicolon
-			p.i++
-			spaces += ";"
-			if prev := parent.last(); prev != nil && prev.Type == RuleNode && prev.OwnSemicolon == "" {
-				prev.OwnSemicolon = spaces
-				spaces = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(p.s[p.i:], "/*") {
-			end := strings.Index(p.s[p.i+2:], "*/")
-			var text string
-			if end < 0 {
-				text = p.s[p.i+2:]
-				p.i = len(p.s)
-			} else {
-				text = p.s[p.i+2 : p.i+2+end]
-				p.i += end + 4
-			}
-			add(&Node{Type: CommentNode, Text: text})
-			continue
-		}
-		if c == '@' {
-			p.i++
-			ns := p.i
-			for p.i < len(p.s) && !strings.ContainsRune("\t\n\f\r \"#'()/;[\\]{}", rune(p.s[p.i])) {
-				p.i++
-			}
-			name := p.s[ns:p.i]
-			raw := p.scan(";{}")
-			params := strings.TrimSpace(raw)
-			n := &Node{Type: AtRuleNode, Name: name, Params: params, OpenSet: true}
-			// postcss: between = spacesAndCommentsFromEnd(params), so with no
-			// params all of the whitespace is the between raw.
-			n.Open = raw[len(strings.TrimRight(raw, " \t\n\r\f")):]
-			if lead := raw[:len(raw)-len(strings.TrimLeft(raw, " \t\n\r\f"))]; params != "" && lead != " " {
-				n.AfterName = lead
-				n.AfterNameSet = true
-			}
-			add(n)
-			semi = false
-			if p.i < len(p.s) && p.s[p.i] == '{' {
-				p.i++
+		if len(brackets) == 0 {
+			switch k {
+			case ';':
+				p.semicolon = true
+				break loop
+			case '{':
 				n.HasBody = true
-				p.parseInto(n, true)
-			} else if p.i < len(p.s) && p.s[p.i] == ';' {
-				p.i++
-				semi = true
-			}
-			continue
-		}
-		head := p.scan(";{}")
-		if p.i < len(p.s) && p.s[p.i] == '{' {
-			p.i++
-			r := &Node{Type: RuleNode, Selector: strings.TrimSpace(head), OpenSet: true,
-				Open: head[len(strings.TrimRight(head, " \t\n\r\f")):]}
-			add(r)
-			semi = false
-			p.parseInto(r, true)
-			continue
-		}
-		hasSemi := false
-		if p.i < len(p.s) && p.s[p.i] == ';' {
-			p.i++
-			hasSemi = true
-		}
-		if d := parseDecl(head); d != nil {
-			add(d)
-			semi = hasSemi
-			if !hasSemi {
-				// postcss gives the spaces before "}" to the block's after raw
-				spaces = head[len(strings.TrimRight(head, " \t\n\r\f")):]
+				break loop
+			case '}':
+				p.end(tok)
+				break loop
 			}
 		}
+		params = append(params, tok)
+		last = p.t.eof()
+	}
+	params, n.Open = cutBlankEnd(params)
+	if len(params) > 0 {
+		start := 0
+		for params[start].blank() {
+			start++
+		}
+		n.AfterName = tokensText(params[:start])
+		n.Params = p.raw(n, params[start:], false)
+		if last {
+			p.spaces, n.Open = n.Open, ""
+		}
+	}
+	if n.HasBody {
+		p.current = n
 	}
 }
 
-// parseDecl parses "prop : value !important".
-func parseDecl(raw string) *Node {
-	raw = strings.TrimSpace(raw)
-	k := strings.IndexByte(raw, ':')
-	if k <= 0 {
-		return nil
-	}
-	prop := strings.TrimRight(raw[:k], " \t\n\r\f")
-	rest := raw[k+1:]
-	val := strings.TrimLeft(rest, " \t\n\r\f")
-	between := raw[len(prop) : len(raw)-len(val)]
-	d := &Node{Type: DeclNode, Prop: prop}
-	d.Between = between
-	val = strings.TrimRight(val, " \t\n\r\f")
-	if i := strings.LastIndexByte(val, '!'); i >= 0 && strings.EqualFold(strings.TrimSpace(val[i+1:]), "important") {
-		d.Important = true
-		v := strings.TrimRight(val[:i], " \t\n\r\f")
-		if r := val[len(v):]; r != " !important" {
-			d.ImportantRaw, d.ImportantRawSet = r, true
+func (p *cssParser) other(tok cssToken) {
+	custom := strings.HasPrefix(tok.text, "--")
+	end, colon := false, false
+	var bracket cssToken
+	var brackets []byte
+	tokens := p.tokens[:0]
+	defer func() { p.tokens = tokens }()
+loop:
+	for {
+		tokens = append(tokens, tok)
+		k := tok.kind
+		if k == '(' || k == '[' || (k == '{' && custom && colon) {
+			if len(brackets) == 0 {
+				bracket = tok
+			}
+			brackets = append(brackets, closingBracket[k])
+		} else if b := len(brackets); b > 0 {
+			if k == brackets[b-1] {
+				brackets = brackets[:b-1]
+			}
+		} else {
+			switch k {
+			case ';':
+				if colon {
+					p.decl(tokens, custom)
+					return
+				}
+				break loop
+			case '{':
+				p.rule(tokens)
+				return
+			case '}':
+				p.t.back(tok)
+				tokens = tokens[:len(tokens)-1]
+				end = true
+				break loop
+			case ':':
+				colon = true
+			}
 		}
-		val = v
+		if p.t.eof() {
+			break
+		}
+		tok = p.t.next()
 	}
-	d.Value = val
-	return d
+	end = end || p.t.eof()
+	if len(brackets) > 0 {
+		p.fail(bracket.pos, "Unclosed bracket")
+	}
+	if !end || !colon {
+		p.unknownWord(tokens[0])
+	}
+	if !custom {
+		for tokens[len(tokens)-1].blank() {
+			p.t.back(tokens[len(tokens)-1])
+			tokens = tokens[:len(tokens)-1]
+		}
+	}
+	p.decl(tokens, custom)
+}
+
+func (p *cssParser) rule(tokens []cssToken) {
+	n := &Node{Type: RuleNode, OpenSet: true}
+	p.init(n, tokens[0])
+	tokens, n.Open = cutBlankEnd(tokens[:len(tokens)-1])
+	n.Selector = p.raw(n, tokens, false)
+	p.current = n
+}
+
+func (p *cssParser) decl(tokens []cssToken, custom bool) {
+	n := &Node{Type: DeclNode}
+	p.init(n, tokens[0])
+	if last := len(tokens) - 1; tokens[last].kind == ';' {
+		p.semicolon = true
+		tokens = tokens[:last]
+	}
+
+	start := 0
+	for ; tokens[start].kind != 'w'; start++ {
+		if start == len(tokens)-1 {
+			p.unknownWord(tokens[start])
+		}
+	}
+	n.Before += tokensText(tokens[:start])
+	n.pos = tokens[start].pos
+	tokens = tokens[start:]
+
+	i := 0
+	for i < len(tokens) && tokens[i].kind != ':' && !tokens[i].blank() {
+		i++
+	}
+	n.Prop = tokensText(tokens[:i])
+	between := i
+	for i < len(tokens) {
+		tok := tokens[i]
+		i++
+		if tok.kind == ':' {
+			break
+		}
+		if tok.kind == 'w' && strings.ContainsFunc(tok.text, func(r rune) bool { return r < 0x80 && isJSWord(uint16(r)) }) {
+			p.unknownWord(tok)
+		}
+	}
+	n.Between, n.BetweenSet = tokensText(tokens[between:i]), true
+	if n.Prop[0] == '_' || n.Prop[0] == '*' {
+		n.Before += n.Prop[:1]
+		n.Prop = n.Prop[1:]
+	}
+
+	value := tokens[i:] // with the spaces before it
+	i = 0
+	for i < len(value) && value[i].blank() {
+		i++
+	}
+	spaces := i
+	tokens = value[spaces:]
+	for i := len(tokens) - 1; i >= 0; i-- {
+		tok := tokens[i]
+		if strings.EqualFold(tok.text, "!important") {
+			raw := tokensText(tokens[i:])
+			for tokens = tokens[:i]; len(tokens) > 0 && tokens[len(tokens)-1].kind == 's'; tokens = tokens[:len(tokens)-1] {
+				raw = tokens[len(tokens)-1].text + raw
+			}
+			n.Important = true
+			if raw != " !important" {
+				n.ImportantRaw, n.ImportantRawSet = raw, true
+			}
+			break
+		}
+		if strings.EqualFold(tok.text, "important") {
+			rest, raw := tokens, ""
+			for j := i; j > 0; j-- {
+				if strings.HasPrefix(jsTrim(raw), "!") && rest[j].kind != 's' {
+					break
+				}
+				raw = rest[len(rest)-1].text + raw
+				rest = rest[:len(rest)-1]
+			}
+			if strings.HasPrefix(jsTrim(raw), "!") {
+				n.Important = true
+				n.ImportantRaw, n.ImportantRawSet = raw, true
+				tokens = rest
+			}
+		}
+		if !tok.blank() {
+			break
+		}
+	}
+
+	value = value[:spaces+len(tokens)]
+	for _, tok := range tokens {
+		if !tok.blank() {
+			n.Between += tokensText(value[:spaces])
+			value = tokens
+			break
+		}
+	}
+	n.Value = p.raw(n, value, custom)
+	if !custom && strings.Contains(n.Value, ":") {
+		p.checkMissedSemicolon(tokens)
+	}
+}
+
+func (p *cssParser) checkMissedSemicolon(tokens []cssToken) {
+	depth, colon := 0, -1
+	var prev *cssToken
+	for i := range tokens {
+		tok := &tokens[i]
+		switch tok.kind {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth == 0 && tok.kind == ':' {
+			if prev == nil {
+				p.fail(tok.pos, "Double colon")
+			}
+			if prev.kind == 'w' && prev.text == "progid" {
+				continue
+			}
+			colon = i
+			break
+		}
+		prev = tok
+	}
+	if colon < 0 {
+		return
+	}
+	var tok cssToken
+	for j, found := colon-1, 0; j >= 0 && found < 2; j-- {
+		tok = tokens[j]
+		if tok.kind != 's' {
+			found++
+		}
+	}
+	if tok.kind == 'w' {
+		tok.pos += len(tok.text)
+	}
+	p.fail(tok.pos, "Missed semicolon")
+}
+
+// raw returns the text of a selector, params or value without its comments,
+// and keeps the source text in the node when that is different.
+func (p *cssParser) raw(n *Node, tokens []cssToken, custom bool) string {
+	clean := true
+	var value []byte
+	for i, tok := range tokens {
+		last := i == len(tokens)-1
+		if tok.kind == 's' && last && !custom {
+			clean = false
+			continue
+		}
+		if tok.kind == '/' && (i == 0 || tokens[i-1].kind == 's' || last || tokens[i+1].kind == 's' ||
+			(len(value) > 0 && value[len(value)-1] == ',')) {
+			clean = false
+			continue
+		}
+		value = append(value, tok.text...)
+	}
+	if !clean {
+		n.RawText, n.RawOf = tokensText(tokens), string(value)
+	}
+	return string(value)
+}
+
+// tokensText is the source text of consecutive tokens.
+func tokensText(tokens []cssToken) string {
+	var b strings.Builder
+	for _, tok := range tokens {
+		b.WriteString(tok.text)
+	}
+	return b.String()
+}
+
+// cutBlankEnd takes the spaces and comments off the end of tokens.
+func cutBlankEnd(tokens []cssToken) ([]cssToken, string) {
+	i := len(tokens)
+	for i > 0 && tokens[i-1].blank() {
+		i--
+	}
+	return tokens[:i], tokensText(tokens[i:])
 }

@@ -11,7 +11,10 @@ import (
 // formatNodes pass (formatNodes below) is applied by Build before this in
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
 func Format(root *Node) string {
-	s := &stringifier{root: root, cache: map[string]any{}}
+	if root.cache == nil {
+		root.cache = map[string]any{}
+	}
+	s := &stringifier{root: root, cache: root.cache}
 	if root.HasBOM {
 		s.b.WriteString("\ufeff")
 	}
@@ -87,7 +90,7 @@ func ownRaw(n *Node, own string) (any, bool) {
 		return n.After, n.AfterSet
 	case "between":
 		if n.Type == DeclNode {
-			return n.Between, n.Between != ""
+			return n.Between, n.BetweenSet
 		}
 		return n.Open, n.OpenSet
 	case "semicolon":
@@ -293,7 +296,7 @@ func (s *stringifier) rawBeforeRule() any {
 func (s *stringifier) rawColon() any {
 	var value any
 	s.root.Walk(func(i *Node) bool {
-		if i.Type == DeclNode && i.Between != "" {
+		if i.Type == DeclNode && i.BetweenSet {
 			value = strings.Map(func(r rune) rune {
 				if r == ':' || (r < 0x10000 && isJSSpace(uint16(r))) {
 					return r
@@ -367,7 +370,10 @@ func (s *stringifier) body(n *Node) {
 
 func (s *stringifier) atruleStart(n *Node) string {
 	name := "@" + n.Name
-	params := n.Params
+	params := ""
+	if n.Params != "" {
+		params = n.source(n.Params)
+	}
 	var afterName string
 	if !n.AfterNameSet {
 		if params != "" {
@@ -406,7 +412,7 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 		}
 		s.b.WriteString(escapeHTMLInCSS("/*" + text + "*/"))
 	case DeclNode:
-		str := n.Prop + s.rawStr(n, "between", "colon") + n.Value
+		str := n.Prop + s.rawStr(n, "between", "colon") + n.source(n.Value)
 		if n.Important {
 			if n.ImportantRawSet && n.ImportantRaw != "" {
 				str += n.ImportantRaw
@@ -419,7 +425,7 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 		}
 		s.b.WriteString(escapeHTMLInCSS(str))
 	case RuleNode:
-		s.block(n, n.Selector)
+		s.block(n, n.source(n.Selector))
 		if n.OwnSemicolon != "" {
 			s.b.WriteString(escapeHTMLInCSS(n.OwnSemicolon))
 		}

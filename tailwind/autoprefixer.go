@@ -1617,7 +1617,7 @@ func (v *apValue) add(decl *Node, prefix string) {
 	}
 	value, ok := getValue(decl, prefix)
 	if !ok || value == "" {
-		value = decl.Value
+		value = decl.source(decl.Value)
 	}
 	for {
 		before := value

@@ -149,7 +149,7 @@ func (p *selParser) readWord() string {
 			p.i = consumeEscape(p.s, p.i)
 			continue
 		}
-		if isSelWordEnd(c) {
+		if isSelWordEnd(c) || strings.HasPrefix(p.s[p.i:], "/*") {
 			break
 		}
 		p.i++
