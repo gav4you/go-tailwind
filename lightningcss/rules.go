@@ -471,7 +471,11 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 		delims |= DelimSemicolon
 	}
 	sel, err := ParseUntilBefore(p, delims, func(p *Parser) (SelectorList, error) {
-		return parseSelectorList(p, 0, nested)
+		parse := selectorParser(parseSelector)
+		if nested {
+			parse = parseRelativeSelector
+		}
+		return parseSelectorList(p, new(uint16), false, parse)
 	})
 	tok, err2 := p.Next()
 	if err2 != nil || tok.Type != TCurlyBracketBlock {
