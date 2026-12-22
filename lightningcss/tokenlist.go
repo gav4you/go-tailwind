@@ -17,6 +17,7 @@ const (
 	tovColor
 	tovUnresolvedRGB
 	tovUnresolvedHSL
+	tovUnresolvedLightDark
 	tovURL
 	tovVar
 	tovEnv
@@ -37,7 +38,8 @@ type TokenOrValue struct {
 	Unit    string  // canonical unit
 	C       [3]float32
 	Name    string     // url, var name, function name, env name, dashed ident
-	Args    *TokenList // function arguments, unresolved colour alpha, var/env fallback
+	Args    *TokenList // function arguments, unresolved colour alpha, var/env fallback, light side
+	Dark    *TokenList // dark side of an unresolved light-dark()
 	HasArgs bool       // var/env has a fallback
 	Indices []int32    // env indices
 }
@@ -192,54 +194,61 @@ func trimWS(t TokenList) TokenList {
 	return t
 }
 
+// isColorFunction reports whether f, in lower case, names a colour function.
 func isColorFunction(f string) bool {
-	switch f {
-	case "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix", "light-dark", "alpha":
-		return true
-	}
-	return false
+	_, ok := colorFunctions[f]
+	return ok
 }
 
+// parseUnresolvedColor is UnresolvedColor::parse: an rgb() or hsl() whose
+// alpha is not known before the page runs (a var(), say), or a light-dark()
+// with such a side.
 func parseUnresolvedColor(p *Parser, f string) (TokenOrValue, error) {
 	switch f {
 	case "rgb":
-		return ParseNestedBlock(p, func(p *Parser) (TokenOrValue, error) {
-			r, g, b, legacy, err := parseRGBComponents(p)
-			if err != nil {
-				return TokenOrValue{}, err
-			}
-			if legacy {
-				return TokenOrValue{}, errInvalidValue
-			}
-			if err := p.ExpectDelim('/'); err != nil {
-				return TokenOrValue{}, err
-			}
-			alpha, err := ParseTokenList(p)
-			if err != nil {
-				return TokenOrValue{}, err
-			}
-			return TokenOrValue{Kind: tovUnresolvedRGB, C: [3]float32{r, g, b}, Args: &alpha}, nil
-		})
+		return parseUnresolvedAlpha(p, spaceRGB, tovUnresolvedRGB, (*componentParser).rgbComponents)
 	case "hsl":
+		return parseUnresolvedAlpha(p, spaceHSL, tovUnresolvedHSL, func(cp *componentParser, p *Parser) ([3]float32, bool, error) {
+			return cp.hueComponents(p, false)
+		})
+	case "light-dark":
 		return ParseNestedBlock(p, func(p *Parser) (TokenOrValue, error) {
-			h, s, l, legacy, err := parseHSLComponents(p, false)
+			light, err := ParseUntilBefore(p, DelimComma, ParseTokenList)
 			if err != nil {
 				return TokenOrValue{}, err
 			}
-			if legacy {
-				return TokenOrValue{}, errInvalidValue
-			}
-			if err := p.ExpectDelim('/'); err != nil {
+			if err := p.ExpectComma(); err != nil {
 				return TokenOrValue{}, err
 			}
-			alpha, err := ParseTokenList(p)
-			if err != nil {
-				return TokenOrValue{}, err
-			}
-			return TokenOrValue{Kind: tovUnresolvedHSL, C: [3]float32{h, s, l}, Args: &alpha}, nil
+			dark, err := ParseTokenList(p)
+			return TokenOrValue{Kind: tovUnresolvedLightDark, Args: &light, Dark: &dark}, err
 		})
 	}
 	return TokenOrValue{}, errInvalidValue
+}
+
+// parseUnresolvedAlpha reads the arguments of rgb() or hsl(): the components,
+// which must be known, and the alpha as tokens.
+func parseUnresolvedAlpha(p *Parser, space colorSpace, kind tovKind, components func(*componentParser, *Parser) ([3]float32, bool, error)) (TokenOrValue, error) {
+	lightDark := func(light, dark TokenOrValue) TokenOrValue {
+		return TokenOrValue{Kind: tovUnresolvedLightDark, Args: &TokenList{light}, Dark: &TokenList{dark}}
+	}
+	return ParseNestedBlock(p, func(p *Parser) (TokenOrValue, error) {
+		return parseRelativeColor(p, &componentParser{}, space, lightDark, func(p *Parser, cp *componentParser) (TokenOrValue, error) {
+			c, legacy, err := components(cp, p)
+			if err != nil {
+				return TokenOrValue{}, err
+			}
+			if legacy {
+				return TokenOrValue{}, errInvalidValue
+			}
+			if err := p.ExpectDelim('/'); err != nil {
+				return TokenOrValue{}, err
+			}
+			alpha, err := ParseTokenList(p)
+			return TokenOrValue{Kind: kind, C: c, Args: &alpha}, err
+		})
+	})
 }
 
 func parseVariable(p *Parser, depth int) (TokenOrValue, error) {
@@ -282,6 +291,88 @@ func parseEnv(p *Parser, depth int) (TokenOrValue, error) {
 		v.Args, v.HasArgs = &fb, true
 	}
 	return v, nil
+}
+
+// ---- colour fallbacks ----
+
+// necessaryFallbacks is get_necessary_fallbacks: the syntaxes the targets
+// need the colours of the list in. Unlike CssColor's it includes the newest,
+// because a custom property cannot be declared twice: see fallbacks.
+func (t TokenList) necessaryFallbacks(targets Targets) colorFallback {
+	var f colorFallback
+	for i := range t {
+		switch v := &t[i]; v.Kind {
+		case tovColor:
+			f |= v.Color.possibleFallbacks(targets)
+		case tovFunction, tovVar, tovEnv:
+			if v.Args != nil {
+				f |= v.Args.necessaryFallbacks(targets)
+			}
+		}
+	}
+	return f
+}
+
+// fallback is get_fallback: the list with its colours in an older syntax.
+func (t TokenList) fallback(kind colorFallback) TokenList {
+	r := make(TokenList, len(t))
+	for i, v := range t {
+		switch v.Kind {
+		case tovColor:
+			v.Color = v.Color.fallback(kind)
+		case tovFunction, tovVar, tovEnv:
+			if v.Args != nil {
+				args := v.Args.fallback(kind)
+				v.Args = &args
+			}
+		}
+		r[i] = v
+	}
+	return r
+}
+
+// conditionalTokens is a value for the browsers that support condition.
+type conditionalTokens struct {
+	Condition *SupportsCondition
+	Tokens    TokenList
+}
+
+// fallbacks is get_fallbacks: the list in the oldest syntax the targets
+// need, and the newer ones, which go in @supports rules. A browser that
+// does not know a colour in a custom property or beside a var() cannot tell
+// before it substitutes the value, too late to use an earlier declaration.
+func (t TokenList) fallbacks(targets Targets) (lowest TokenList, newer []conditionalTokens) {
+	f := t.necessaryFallbacks(targets)
+	if f == 0 {
+		return t, nil
+	}
+	low := f.lowest()
+	for _, kind := range [...]colorFallback{fallbackP3, fallbackLAB} {
+		if f&^low&kind != 0 {
+			newer = append(newer, conditionalTokens{kind.supportsCondition(), t.fallback(kind)})
+		}
+	}
+	return t.fallback(low), newer
+}
+
+// features is get_features: the compile features the colours of the list use.
+func (t TokenList) features() Features {
+	var f Features
+	for i := range t {
+		switch v := &t[i]; v.Kind {
+		case tovColor:
+			f |= v.Color.features()
+		case tovUnresolvedRGB, tovUnresolvedHSL:
+			f |= FeatSpaceSeparatedColorNotation
+		case tovUnresolvedLightDark:
+			f |= FeatSpaceSeparatedColorNotation | FeatLightDark | v.Args.features() | v.Dark.features()
+		case tovFunction, tovVar, tovEnv:
+			if v.Args != nil {
+				f |= v.Args.features()
+			}
+		}
+	}
+	return f
 }
 
 // WriteTokenList is TokenList::to_css.
@@ -334,6 +425,24 @@ func (p *Printer) WriteTokenList(t TokenList, isCustom bool) {
 			p.WritePercentage(v.C[2] / 100)
 			p.Delim('/', true)
 			p.WriteTokenList(*v.Args, isCustom)
+			p.WriteByte(')')
+		case tovUnresolvedLightDark:
+			if p.Targets.ShouldCompile("LightDark", FeatLightDark) {
+				p.WriteString("var(--lightningcss-light")
+				p.Delim(',', false)
+				p.WriteTokenList(*v.Args, isCustom)
+				p.WriteByte(')')
+				p.Whitespace()
+				p.WriteString("var(--lightningcss-dark")
+				p.Delim(',', false)
+				p.WriteTokenList(*v.Dark, isCustom)
+				p.WriteByte(')')
+				continue
+			}
+			p.WriteString("light-dark(")
+			p.WriteTokenList(*v.Args, isCustom)
+			p.Delim(',', false)
+			p.WriteTokenList(*v.Dark, isCustom)
 			p.WriteByte(')')
 		case tovURL:
 			p.WriteURL(v.Name)

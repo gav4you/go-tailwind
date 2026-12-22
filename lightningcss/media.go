@@ -632,6 +632,37 @@ func (c *SupportsCondition) setPrefixesForTargets(t Targets) {
 	}
 }
 
+// supportedFeatures is SupportsCondition::get_supported_features: the
+// features of the colours in the declarations that the condition tests.
+func (c *SupportsCondition) supportedFeatures() Features {
+	f, _ := c.testedFeatures()
+	return f
+}
+
+// testedFeatures also reports whether a browser that meets the condition has
+// the features: a "not" or an "or" does not tell.
+func (c *SupportsCondition) testedFeatures() (Features, bool) {
+	switch c.Kind {
+	case scNot, scOr:
+		return 0, false
+	case scAnd:
+		var all Features
+		for _, ch := range c.Children {
+			f, ok := ch.testedFeatures()
+			if !ok {
+				return 0, false
+			}
+			all |= f
+		}
+		return all, true
+	case scDecl:
+		if t, err := ParseTokenList(NewParser(c.Raw)); err == nil {
+			return t.features(), true
+		}
+	}
+	return 0, true
+}
+
 func (c *SupportsCondition) needsParens(parent *SupportsCondition) bool {
 	switch c.Kind {
 	case scNot:

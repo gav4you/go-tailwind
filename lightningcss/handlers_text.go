@@ -3,9 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Go port of the text-decoration and text-emphasis parts of lightningcss
-// 1.0.0-alpha.72's src/properties/text.rs (TextDecorationHandler). Not
-// ported: colour fallbacks (only colours the Go port parses reach the
-// handler, and none needs one for the targets).
+// 1.0.0-alpha.72's src/properties/text.rs (TextDecorationHandler).
 
 package lightningcss
 
@@ -147,6 +145,15 @@ func (d textDecorationVal) ToCSS(p *Printer) {
 	}
 }
 
+func (d textDecorationVal) necessaryFallbacks(t Targets) colorFallback {
+	return d.Color.necessaryFallbacks(t)
+}
+
+func (d textDecorationVal) fallback(kind colorFallback) Value {
+	d.Color = d.Color.fallback(kind)
+	return d
+}
+
 func parseTextDecoration(p *Parser) (textDecorationVal, error) {
 	d := textDecorationVal{Thickness: kwVal("auto"), Style: "solid", Color: CssColor{Kind: colorCurrent}}
 	var hasLine, hasThick, hasStyle, hasColor bool
@@ -230,7 +237,7 @@ func (h *textHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 			}
 			np.ID.Prefix = ctx.targets.Prefixes(vp, feature)
 		}
-		*dest = append(*dest, np)
+		*dest = append(*dest, ctx.addUnparsedFallbacks(np))
 		return true
 	}
 	if pr.Value == nil {
@@ -296,6 +303,14 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	h.line, h.style, h.color, h.thickness = tdSlot{}, tdSlot{}, tdSlot{}, nil
 	emStyle, emColor, emPos := h.emStyle, h.emColor, h.emPos
 	h.emStyle, h.emColor, h.emPos = tdSlot{}, tdSlot{}, tdSlot{}
+	push := func(name string, v Value, prefix VendorPrefix) {
+		pr := newPrefixedProp(name, v, prefix)
+		// Browsers with the prefixed property know no newer colours.
+		if prefix.Contains(PrefixNone) {
+			pr.Value = appendFallbacks(dest, pr.ID, v, ctx.targets)
+		}
+		*dest = append(*dest, pr)
+	}
 	if line.set && thickness != nil && style.set && color.set {
 		// Upstream uses the union here (line_vp | style_vp | color_vp).
 		inter := line.vp | style.vp | color.vp
@@ -310,7 +325,7 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 			if prefix.Contains(PrefixNone) && (d.Style != "solid" || d.Color.Kind != colorCurrent) {
 				prefix = ctx.targets.Prefixes(PrefixNone, "TextDecoration")
 			}
-			*dest = append(*dest, newPrefixedProp("text-decoration", d, prefix))
+			push("text-decoration", d, prefix)
 			line.vp &^= inter
 			style.vp &^= inter
 			color.vp &^= inter
@@ -325,7 +340,7 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	}{{"text-decoration-line", "TextDecorationLine", line}, {"text-decoration-style", "TextDecorationStyle", style},
 		{"text-decoration-color", "TextDecorationColor", color}} {
 		if x.s.set && x.s.vp != 0 {
-			*dest = append(*dest, newPrefixedProp(x.n, x.s.v, ctx.targets.Prefixes(x.s.vp, x.f)))
+			push(x.n, x.s.v, ctx.targets.Prefixes(x.s.vp, x.f))
 		}
 	}
 	if thickness != nil {
@@ -338,17 +353,16 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	}
 	if emStyle.set && emColor.set {
 		if inter := emStyle.vp | emColor.vp; inter != 0 {
-			*dest = append(*dest, newPrefixedProp("text-emphasis", textEmphasisVal{emStyle.v, emColor.v},
-				ctx.targets.Prefixes(inter, "TextEmphasis")))
+			push("text-emphasis", textEmphasisVal{emStyle.v, emColor.v}, ctx.targets.Prefixes(inter, "TextEmphasis"))
 			emStyle.vp &^= inter
 			emColor.vp &^= inter
 		}
 	}
 	if emStyle.set && emStyle.vp != 0 {
-		*dest = append(*dest, newPrefixedProp("text-emphasis-style", emStyle.v, ctx.targets.Prefixes(emStyle.vp, "TextEmphasisStyle")))
+		push("text-emphasis-style", emStyle.v, ctx.targets.Prefixes(emStyle.vp, "TextEmphasisStyle"))
 	}
 	if emColor.set && emColor.vp != 0 {
-		*dest = append(*dest, newPrefixedProp("text-emphasis-color", emColor.v, ctx.targets.Prefixes(emColor.vp, "TextEmphasisColor")))
+		push("text-emphasis-color", emColor.v, ctx.targets.Prefixes(emColor.vp, "TextEmphasisColor"))
 	}
 	if emPos.set && emPos.vp != 0 {
 		prefix := ctx.targets.Prefixes(emPos.vp, "TextEmphasisPosition")
@@ -356,7 +370,7 @@ func (h *textHandler) finalize(dest *[]Property, ctx *handlerContext) {
 		if emPos.v.(textEmphasisPos).Horizontal != "right" {
 			prefix = PrefixNone
 		}
-		*dest = append(*dest, newPrefixedProp("text-emphasis-position", emPos.v, prefix))
+		push("text-emphasis-position", emPos.v, prefix)
 	}
 }
 
@@ -425,6 +439,15 @@ func (v textEmphasisVal) ToCSS(p *Printer) {
 		p.WriteByte(' ')
 		v.Color.ToCSS(p)
 	}
+}
+
+func (v textEmphasisVal) necessaryFallbacks(t Targets) colorFallback {
+	return necessaryFallbacks(v.Color, t)
+}
+
+func (v textEmphasisVal) fallback(kind colorFallback) Value {
+	v.Color = withFallback(v.Color, kind)
+	return v
 }
 
 func parseTextEmphasis(p *Parser) (textEmphasisVal, error) {

@@ -338,9 +338,19 @@ type Printer struct {
 	vendorPrefix VendorPrefix
 	inCalc       bool
 	// key: printing for an equality check (PartialEq), where a zero length
-	// keeps its unit (Px(0) and Rem(0) are not equal upstream).
+	// keeps its unit (Px(0) and Rem(0) are not equal upstream) and a colour
+	// is written exactly.
 	key bool
+	// unequal: what was printed holds a NaN, so it is not equal to anything,
+	// itself included.
+	unequal bool
 }
+
+// keyPrinter prints values for an equality check; see equalKey.
+func keyPrinter() *Printer { return &Printer{Minify: true, key: true} }
+
+// equalKey compares what two key printers printed.
+func (p *Printer) equalKey(o *Printer) bool { return !p.unequal && p.String() == o.String() }
 
 func (p *Printer) Whitespace() {
 	if !p.Minify {
