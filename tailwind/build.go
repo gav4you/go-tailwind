@@ -106,7 +106,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 			all = append(all, cd)
 		}
 	}
-	for _, s := range c.cfg.Safelist {
+	for _, s := range c.configCandidates() {
 		if !set[s] {
 			set[s] = true
 			all = append(all, s)

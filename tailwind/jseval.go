@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -894,10 +895,11 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 			m.unsupported(c.at, "require passed on as a value")
 			return nil
 		}}, true
+	// Paths have forward slashes on Windows too: configs make globs of them.
 	case "__filename":
-		return m.path, true
+		return filepath.ToSlash(m.path), true
 	case "__dirname":
-		return resolvePath(m.path, ".."), true
+		return filepath.ToSlash(filepath.Dir(m.path)), true
 	case "process":
 		return m.run.nodeProcess(), true
 	case "console":
@@ -995,7 +997,7 @@ func (r *jsRun) nodeProcess() *jsHost {
 				if err != nil {
 					c.m.fail(c.at, "%v", err)
 				}
-				return wd
+				return filepath.ToSlash(wd)
 			}},
 		)}
 	}

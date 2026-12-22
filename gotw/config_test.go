@@ -64,6 +64,7 @@ func TestConfigSources(t *testing.T) {
 		{"a file in Dir", map[string]string{"tailwind.config.js": js}, Options{}, []string{"p-1", "p-js"}, nil},
 		{"the first of two files", map[string]string{"tailwind.config.ts": ts, "tailwind.config.js": js}, Options{}, []string{"p-1", "p-js"}, nil},
 		{"TypeScript", map[string]string{"tailwind.config.ts": ts}, Options{}, []string{"p-1", "p-ts"}, nil},
+		{"JSON", map[string]string{"tailwind.config.json": `{ "content": ["./index.html"], "safelist": ["p-2", { "pattern": "^p-[34]$" }] }`}, Options{}, []string{"p-1", "p-2", "p-3", "p-4"}, nil},
 		{"no file", nil, Options{Content: []string{"*.html"}}, []string{"p-1"}, nil},
 		{"no file and no content", nil, Options{}, nil, []string{noContent}},
 		{"a value", map[string]string{"tailwind.config.js": js}, Options{Config: goConfig}, []string{"p-1", "p-go"}, nil},

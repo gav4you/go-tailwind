@@ -168,6 +168,7 @@ func TestConfigErrors(t *testing.T) {
 	} {
 		src := strings.Replace(c.src, "§", "", 1)
 		read := func(p string) ([]byte, error) {
+			p = unixPaths(p)
 			if s, ok := pkg[p]; ok {
 				return []byte(s), nil
 			}
@@ -182,8 +183,15 @@ func TestConfigErrors(t *testing.T) {
 		}
 		before, _, _ := strings.Cut(c.src, "§")
 		want := fmt.Sprintf("/p/tailwind.config.ts:%d:%d: %s", strings.Count(before, "\n")+1, len(before)-strings.LastIndexByte(before, '\n'), c.want)
-		if err == nil || !strings.HasPrefix(err.Error(), want) {
+		if err == nil || !strings.HasPrefix(unixPaths(err.Error()), want) {
 			t.Errorf("%s\ngot  %v\nwant %s", c.src, err, want)
 		}
 	}
+}
+
+// unixPaths writes the paths in s without the drive and the backslashes that
+// they have on Windows.
+func unixPaths(s string) string {
+	wd, _ := os.Getwd()
+	return strings.ReplaceAll(filepath.ToSlash(s), filepath.VolumeName(wd)+"/", "/")
 }

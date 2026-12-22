@@ -141,8 +141,9 @@ func (e *Extractor) AddContent(content string, set map[string]bool) {
 }
 
 // AddFile is AddContent for a file with the given extension ("html"), with
-// the config's Transform and Extract functions for it. Without them svelte's
-// `class:` directive is all that is changed.
+// the config's Transform and Extract functions for it. Tailwind's built-in
+// transformers change only Svelte's, where a class can be written
+// class:p-4={big}.
 func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
 	if f := byExtension(e.cfg.Transform, ext); f != nil {
 		content = f(content)

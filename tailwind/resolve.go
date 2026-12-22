@@ -836,6 +836,9 @@ func (r *configResolver) addSafelist(c *Config, list []any) {
 			continue
 		case nil, bool:
 			continue
+		case SafelistPattern:
+			c.SafelistPatterns = append(c.SafelistPatterns, x)
+			continue
 		case *RegExp:
 			r.warn("Regular expressions in `safelist` work differently in Tailwind CSS v3.0: %s is ignored, write { pattern: %s } instead.", x, x)
 			continue

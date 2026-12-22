@@ -305,7 +305,7 @@ func formatVariantSelector(formats []fmtEntry, candidate string, prefix string) 
 	for _, f := range formats {
 		ast := parseSelector(f.format)
 		if f.respectPrefix && prefix != "" {
-			ast = parseSelector(prefixSelector(prefix, f.format))
+			ast = parseSelector(prefixSelector(prefix, f.format, false))
 		}
 		handleMergePseudo(formatAst, ast)
 		for _, s := range ast.sels {

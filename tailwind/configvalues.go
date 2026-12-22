@@ -1,7 +1,13 @@
 package tailwind
 
-// Config values that JSON has no form for: text given as content, safelist
-// patterns (regular expressions) and colours written as functions.
+// Config values that are not plain data: text given as content, safelist
+// patterns (regular expressions) and colours written as functions, with the
+// form reference/export-config.cjs gives the last two in JSON.
+
+import (
+	"fmt"
+	"strings"
+)
 
 // RawContent is a content entry given as text instead of a file:
 // { raw: '<div class="p-4">', extension: 'html' }.
@@ -44,4 +50,116 @@ func (f ColorFunc) call(o ColorOptions) any {
 		fail("%s", err)
 	}
 	return v
+}
+
+// colorFunctionKey marks a colour function in an exported theme.
+const colorFunctionKey = "$colorFunction"
+
+// decodeExport puts the values JSON has no form for back into a parsed
+// export: the ColorFunc leaves of the theme and the SafelistPattern entries of
+// the safelist.
+func decodeExport(o *Obj) error {
+	if theme, ok := o.Get("theme"); ok {
+		if _, err := decodeColorFuncs(theme, "theme"); err != nil {
+			return err
+		}
+	}
+	safelist, _ := o.Get("safelist")
+	list, _ := safelist.([]any)
+	for i, v := range list {
+		e, ok := v.(*Obj)
+		if !ok {
+			continue
+		}
+		pattern, ok := e.M["pattern"].(string)
+		if !ok {
+			// JSON.stringify writes a regular expression as {}.
+			return fmt.Errorf("config: safelist entry %d has no pattern; export the config again with a current reference/export-config.cjs", i+1)
+		}
+		p := SafelistPattern{Pattern: pattern}
+		p.Flags, _ = e.M["flags"].(string)
+		variants, _ := e.M["variants"].([]any)
+		for _, x := range variants {
+			p.Variants = append(p.Variants, jsString(x))
+		}
+		list[i] = p
+	}
+	return nil
+}
+
+// decodeColorFuncs returns v, the part of the theme at path, with its colour
+// functions decoded.
+func decodeColorFuncs(v any, path string) (any, error) {
+	var err error
+	switch x := v.(type) {
+	case *Obj:
+		if f, ok := x.Get(colorFunctionKey); ok {
+			results, ok := f.(*Obj)
+			if !ok {
+				return nil, fmt.Errorf("config: %s: %s is not an object", path, colorFunctionKey)
+			}
+			return exportedColorFunc(results, path), nil
+		}
+		for _, k := range x.Keys {
+			if x.M[k], err = decodeColorFuncs(x.M[k], path+"."+k); err != nil {
+				return nil, err
+			}
+		}
+	case []any:
+		for i := range x {
+			if x[i], err = decodeColorFuncs(x[i], fmt.Sprintf("%s[%d]", path, i)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return v, nil
+}
+
+// exportedColorFunc is the colour function that returned these results when
+// it was exported. A function can't be written in JSON, so the export has
+// what it returned for each kind of call Tailwind makes, as text with
+// ${opacityValue} and ${opacityVariable} where those were:
+//
+//	plain     no opacity
+//	variable  for an opacity utility, with opacityVariable
+//	number    an opacity that is a number, such as "0.5"
+//	values    the same for a function that computes with the number: what it
+//	          returned for each opacity in the theme
+//	text      any other opacity, such as "50%" or "var(--x)"
+//	zero      the number 0, for the end of a gradient
+//	opacity   all of these except plain, when one text does for them
+//
+// A call the export has nothing for is an error.
+func exportedColorFunc(results *Obj, path string) ColorFunc {
+	return func(o ColorOptions) (any, error) {
+		kind, value := "text", jsString(o.OpacityValue)
+		_, isNumber := jsToNumber(value)
+		switch {
+		case o.OpacityVariable != "":
+			kind = "variable"
+		case o.OpacityValue == nil:
+			kind = "plain"
+		case o.OpacityValue == float64(0):
+			kind = "zero"
+		case isNumber:
+			kind = "number"
+		}
+		v, ok := results.Get(kind)
+		if values, isObj := results.M["values"].(*Obj); !ok && isObj && kind == "number" {
+			v, ok = values.Get(value)
+		}
+		if !ok && kind != "plain" {
+			v, ok = results.Get("opacity")
+		}
+		if !ok {
+			if kind == "plain" {
+				return nil, fmt.Errorf("%s is a function, and the exported config doesn't say what it returns without an opacity", path)
+			}
+			return nil, fmt.Errorf("%s is a function, and the exported config doesn't say what it returns for the opacity %s", path, value)
+		}
+		if s, ok := v.(string); ok {
+			return strings.NewReplacer("${opacityValue}", value, "${opacityVariable}", o.OpacityVariable).Replace(s), nil
+		}
+		return v, nil
+	}
 }

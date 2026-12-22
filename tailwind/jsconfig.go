@@ -75,10 +75,7 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 		if err != nil {
 			return nil, err
 		}
-		dir := filepath.ToSlash(filepath.Dir(abs))
-		if filepath.Separator == '/' {
-			dir = globEscaper.Replace(dir)
-		}
+		dir := globEscaper.Replace(filepath.ToSlash(filepath.Dir(abs)))
 		for i, p := range cfg.Content {
 			p, not := strings.CutPrefix(p, "!")
 			if !filepath.IsAbs(p) {
@@ -93,7 +90,14 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 	return cfg, nil
 }
 
-var globEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`, "]", `\]`, "{", `\{`, "}", `\}`)
+// globEscaper makes a glob of a path that matches it. On Windows a backslash
+// is a slash there, so it can't escape anything.
+var globEscaper = func() *strings.Replacer {
+	if filepath.Separator == '\\' {
+		return strings.NewReplacer("[", "[[]", "{", "?", "}", "?")
+	}
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`, "]", `\]`, "{", `\{`, "}", `\}`)
+}()
 
 // ReadConfigFile reads a config file without resolving it: the value for
 // ResolveConfig. readFile is as for LoadConfigFile.
@@ -124,6 +128,9 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		o, ok := v.(*Obj)
 		if !ok {
 			return nil, fmt.Errorf("%s: the config is not an object", name)
+		}
+		if err := decodeExport(o); err != nil {
+			return nil, atFile(name, err)
 		}
 		if _, ok := o.M["plugins"].(float64); ok {
 			// An export of a resolved config has the number of plugins, and
@@ -669,9 +676,12 @@ var pathModule = func() *jsHost {
 		}
 		p := filepath.ToSlash(wd)
 		for _, a := range args(c) {
-			if filepath.IsAbs(filepath.FromSlash(a)) {
+			switch {
+			case filepath.IsAbs(a):
 				p = a
-			} else {
+			case strings.HasPrefix(a, "/"): // on Windows: on the same drive
+				p = filepath.VolumeName(p) + a
+			default:
 				p = path.Join(p, a)
 			}
 		}

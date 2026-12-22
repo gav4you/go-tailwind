@@ -41,7 +41,7 @@ export default {
   everything: everything.two,
   path: [join('a', '..', 'b', 'c.js'), sep, nodePath.join('./x', '/y/'), allPath.dirname('a/b/c'), allPath.default.posix.join('', ''), nodePath.join(), nodePath.join('/', '..'), nodePath.join('a', '../'),
     nodePath.dirname('c'), nodePath.dirname(''), nodePath.dirname('/'), nodePath.dirname('/a'), nodePath.dirname('/a/b/'), nodePath.dirname('./a/../b'), nodePath.dirname('a/b//')],
-  here: [nodePath.dirname(__filename) === __dirname, __filename.length - __dirname.length, nodePath.join(__dirname, 'a') === __dirname + '/a', nodePath.resolve('/a/b', '../c', './d')],
+  here: [nodePath.dirname(__filename) === __dirname, __filename.length - __dirname.length, nodePath.join(__dirname, 'a') === __dirname + '/a', nodePath.resolve('/a/b', '../c', './d') === nodePath.resolve('/a/c/d'), nodePath.resolve('a/b', '..') === nodePath.join(process.cwd(), 'a')],
   environment: [env.env.GO_TAILWIND_TEST, process.env.GO_TAILWIND_TEST === env.env.GO_TAILWIND_TEST, `${process.env.GO_TAILWIND_UNSET}`, env.cwd() === process.cwd()],
   plugin: [typeof twPlugin.withOptions, typeof twPlugin.default, typeof require('tailwindcss/plugin').withOptions, typeof require],
 }

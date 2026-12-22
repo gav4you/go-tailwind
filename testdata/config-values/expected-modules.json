@@ -18,7 +18,7 @@
  "same": [true,2,true,true,true,true],
  "everything": "two",
  "path": ["b/c.js","/","x/y/","a/b",".",".","/","./",".",".","/","/","/a","./a/..","a"],
- "here": [true,11,true,"/a/c/d"],
+ "here": [true,11,true,true,true],
  "environment": ["set",true,"undefined",true],
  "plugin": ["function","function","function","function"],
  "uno": 1,

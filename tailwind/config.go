@@ -65,6 +65,9 @@ func LoadResolvedConfig(data []byte) (cfg *Config, err error) {
 	if !ok {
 		return nil, fmt.Errorf("config: not an object")
 	}
+	if err := decodeExport(o); err != nil {
+		return nil, err
+	}
 	r := &configResolver{}
 	cfg = r.newConfig(o)
 	if cfg.Theme == nil {
