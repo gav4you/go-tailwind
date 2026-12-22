@@ -331,6 +331,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			m.node.TW.ClassCandidate = classCandidate
 			m.node.TW.PreserveSource = m.options.PreserveSource
 		}
+		c.applyPrefix(matches)
 		if important {
 			matches = applyImportant(matches, classCandidate)
 		}
@@ -363,6 +364,28 @@ func containsStr(list []string, s string) bool {
 
 func inKeyframes(r *Node) bool {
 	return r.Parent != nil && r.Parent.Type == AtRuleNode && r.Parent.Name == "keyframes"
+}
+
+// applyPrefix puts the config's prefix on the classes of the rules: plugins
+// write them without it. The minus of "-tw-mt-1" stays in front, like in the
+// candidate ("tw--mt-1" is the same utility with the minus after the prefix).
+func (c *Context) applyPrefix(matches []*match) {
+	if c.cfg.Prefix == "" {
+		return
+	}
+	for _, m := range matches {
+		if !m.options.RespectPrefix {
+			continue
+		}
+		negative := strings.HasPrefix(m.node.TW.ClassCandidate, "-")
+		container := &Node{Type: RootNode}
+		container.Append(m.node.Clone())
+		container.WalkRules(func(r *Node) {
+			r.Selector = prefixSelector(c.cfg.Prefix, r.Selector, negative)
+		})
+		m.node = container.Nodes[0]
+		m.node.Parent = nil
+	}
 }
 
 func applyImportant(matches []*match, classCandidate string) []*match {
@@ -464,7 +487,7 @@ func (c *Context) generateRules(candidates []string) {
 					})
 					rule = container.Nodes[0]
 					rule.Parent = nil
-				} else if s, ok := c.cfg.Important.(string); ok && s != "" {
+				} else if s, ok := c.cfg.Important.(string); ok {
 					container := &Node{Type: RootNode}
 					container.Append(rule.Clone())
 					container.WalkRules(func(r *Node) {
@@ -487,10 +510,6 @@ func (c *Context) generateRules(candidates []string) {
 		}
 		c.candidateRuleCache[cand] = rules
 	}
-}
-
-func applyImportantSelector(selector, important string) string {
-	return important + " " + selector
 }
 
 // sortCandidates sorts like JS string comparison (UTF-16 code units).

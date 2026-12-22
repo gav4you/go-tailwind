@@ -184,17 +184,20 @@ func (a *PluginAPI) Prefix(sel string) string {
 	if a.ctx.cfg.Prefix == "" {
 		return sel
 	}
-	return prefixSelector(a.ctx.cfg.Prefix, sel)
+	return prefixSelector(a.ctx.cfg.Prefix, sel, false)
 }
 
-func prefixSelector(prefix, sel string) string {
+// prefixSelector puts the prefix on every class of a selector
+// (util/prefixSelector.js). With prependNegative a class that starts with a
+// minus keeps it in front: ".-mt-1" becomes ".-tw-mt-1", not ".tw--mt-1".
+func prefixSelector(prefix, sel string, prependNegative bool) string {
 	if prefix == "" {
 		return sel
 	}
 	r := parseSelector(sel)
 	r.walk(func(n *selNode, _ *selSel) bool {
 		if n.kind == selClass {
-			if strings.HasPrefix(n.value, "-") {
+			if prependNegative && strings.HasPrefix(n.value, "-") {
 				n.setClassValue("-" + prefix + n.value[1:])
 			} else {
 				n.setClassValue(prefix + n.value)
