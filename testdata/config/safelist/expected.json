@@ -1,0 +1,440 @@
+{
+ "sections": [
+  "colors",
+  "accentColor",
+  "animation",
+  "aria",
+  "aspectRatio",
+  "backdropBlur",
+  "backdropBrightness",
+  "backdropContrast",
+  "backdropGrayscale",
+  "backdropHueRotate",
+  "backdropInvert",
+  "backdropOpacity",
+  "backdropSaturate",
+  "backdropSepia",
+  "backgroundColor",
+  "backgroundImage",
+  "backgroundOpacity",
+  "backgroundPosition",
+  "backgroundSize",
+  "blur",
+  "borderColor",
+  "borderOpacity",
+  "borderRadius",
+  "borderSpacing",
+  "borderWidth",
+  "boxShadow",
+  "boxShadowColor",
+  "brightness",
+  "caretColor",
+  "columns",
+  "container",
+  "content",
+  "contrast",
+  "cursor",
+  "divideColor",
+  "divideOpacity",
+  "divideWidth",
+  "dropShadow",
+  "fill",
+  "flex",
+  "flexBasis",
+  "flexGrow",
+  "flexShrink",
+  "fontFamily",
+  "fontSize",
+  "fontWeight",
+  "gap",
+  "gradientColorStops",
+  "gradientColorStopPositions",
+  "grayscale",
+  "gridAutoColumns",
+  "gridAutoRows",
+  "gridColumn",
+  "gridColumnEnd",
+  "gridColumnStart",
+  "gridRow",
+  "gridRowEnd",
+  "gridRowStart",
+  "gridTemplateColumns",
+  "gridTemplateRows",
+  "height",
+  "hueRotate",
+  "inset",
+  "invert",
+  "keyframes",
+  "letterSpacing",
+  "lineHeight",
+  "listStyleType",
+  "listStyleImage",
+  "margin",
+  "lineClamp",
+  "maxHeight",
+  "maxWidth",
+  "minHeight",
+  "minWidth",
+  "objectPosition",
+  "opacity",
+  "order",
+  "outlineColor",
+  "outlineOffset",
+  "outlineWidth",
+  "padding",
+  "placeholderColor",
+  "placeholderOpacity",
+  "ringColor",
+  "ringOffsetColor",
+  "ringOffsetWidth",
+  "ringOpacity",
+  "ringWidth",
+  "rotate",
+  "saturate",
+  "scale",
+  "screens",
+  "scrollMargin",
+  "scrollPadding",
+  "sepia",
+  "skew",
+  "space",
+  "spacing",
+  "stroke",
+  "strokeWidth",
+  "supports",
+  "data",
+  "textColor",
+  "textDecorationColor",
+  "textDecorationThickness",
+  "textIndent",
+  "textOpacity",
+  "textUnderlineOffset",
+  "transformOrigin",
+  "transitionDelay",
+  "transitionDuration",
+  "transitionProperty",
+  "transitionTimingFunction",
+  "translate",
+  "size",
+  "width",
+  "willChange",
+  "zIndex"
+ ],
+ "theme": {
+  "colors": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "accentColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   },
+   "auto": "auto"
+  },
+  "backgroundColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "borderColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   },
+   "DEFAULT": "currentColor"
+  },
+  "boxShadowColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "caretColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "divideColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   },
+   "DEFAULT": "currentColor"
+  },
+  "fill": {
+   "none": "none",
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "gradientColorStops": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "outlineColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "placeholderColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "ringColor": {
+   "DEFAULT": "#3b82f6",
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "ringOffsetColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "stroke": {
+   "none": "none",
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "textColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  },
+  "textDecorationColor": {
+   "red": {
+    "100": "#fee",
+    "200": "#fcc"
+   },
+   "green": {
+    "100": "#efe",
+    "950": "#010"
+   },
+   "blue": {
+    "950": "#001"
+   },
+   "sky": {
+    "950": "#012"
+   }
+  }
+ },
+ "config": {
+  "content": {
+   "relative": false,
+   "files": [
+    {
+     "raw": "<b class=\"p-1 md:p-2\">"
+    },
+    {
+     "raw": "md:p-3",
+     "extension": "txt"
+    },
+    "./index.html"
+   ],
+   "extract": {},
+   "transform": {}
+  },
+  "safelist": [
+   "text-3xl lg:text-4xl",
+   "bg-[url(/img.png)]",
+   "",
+   {
+    "pattern": "/bg-(red|green)-(100|200)/",
+    "variants": [
+     "lg",
+     "hover",
+     "dark:focus"
+    ]
+   },
+   {
+    "pattern": "/^-?m[xy]?-(1|px)$/i"
+   },
+   {
+    "pattern": "/^!p-9$/"
+   },
+   {
+    "pattern": "/^text-(?!red|blue).+-950\\/25$/g"
+   },
+   {
+    "pattern": "/^from-red-/"
+   },
+   {
+    "pattern": "/^(sr-only|btn)$/",
+    "variants": [
+     "md"
+    ]
+   }
+  ],
+  "blocklist": [
+   "p-2",
+   "md:p-3",
+   "bg-red-100"
+  ]
+ }
+}

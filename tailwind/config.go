@@ -7,24 +7,40 @@ import (
 	"strings"
 )
 
-// Config is a resolved Tailwind configuration (theme fully resolved, as
-// tailwindcss/resolveConfig returns it, minus functions).
+// Config is a resolved Tailwind configuration (what
+// tailwindcss/resolveConfig returns). LoadConfigFile reads one from a
+// project's config file, ResolveConfig makes one from a config written in Go.
 type Config struct {
 	Theme      *Obj
 	Prefix     string
 	Important  any // false, true or a selector string
 	Separator  string
 	DarkMode   any // "media", "class", "selector", []any{"class", ".dark"} ...
-	Content    []string
 	Future     map[string]bool
 	FutureAll  bool
 	Experiment map[string]bool
 	ExpAll     bool
+	// Content holds the content globs, relative to Dir when ContentRelative
+	// is set and to the working directory otherwise.
+	Content         []string
+	ContentRelative bool
+	RawContent      []RawContent
+	// Extract and Transform replace the extractor of, and rewrite, content by
+	// file extension ("DEFAULT" for the rest).
+	Extract   map[string]func(content string) []string
+	Transform map[string]func(content string) string
 	// CorePlugins is the list of enabled core plugins (nil = all).
-	CorePlugins []string
-	Plugins     []Plugin
-	Safelist    []string
-	Blocklist   []string
+	CorePlugins      []string
+	Plugins          []Plugin
+	Safelist         []string
+	SafelistPatterns []SafelistPattern
+	Blocklist        []string
+	// Dir is the directory of the config file ("" when there is none).
+	Dir string
+	// Warnings are what Tailwind would print about the config.
+	Warnings []string
+
+	resolved *Obj // the resolved config as an object, for config() in plugins
 }
 
 // Plugin is a Tailwind plugin written in Go.
@@ -41,7 +57,8 @@ func LoadResolvedConfigFile(path string) (*Config, error) {
 }
 
 // LoadResolvedConfig parses a JSON export of a resolved config.
-func LoadResolvedConfig(data []byte) (*Config, error) {
+func LoadResolvedConfig(data []byte) (cfg *Config, err error) {
+	defer catchBuildError(&err)
 	v, err := ParseJSON(data)
 	if err != nil {
 		return nil, err
@@ -50,81 +67,13 @@ func LoadResolvedConfig(data []byte) (*Config, error) {
 	if !ok {
 		return nil, fmt.Errorf("config: not an object")
 	}
-	c := &Config{Separator: ":", Important: false, DarkMode: "media"}
-	if t, ok := o.Get("theme"); ok {
-		c.Theme, _ = t.(*Obj)
-	}
-	if c.Theme == nil {
+	r := &configResolver{}
+	cfg = r.newConfig(o)
+	if cfg.Theme == nil {
 		return nil, fmt.Errorf("config: no theme")
 	}
-	if p, ok := o.Get("prefix"); ok {
-		c.Prefix, _ = p.(string)
-	}
-	if s, ok := o.Get("separator"); ok {
-		if str, ok := s.(string); ok && str != "" {
-			c.Separator = str
-		}
-	}
-	if i, ok := o.Get("important"); ok && i != nil {
-		c.Important = i
-	}
-	if d, ok := o.Get("darkMode"); ok && d != nil {
-		c.DarkMode = d
-	}
-	if ct, ok := o.Get("content"); ok {
-		c.Content = contentFiles(ct)
-	}
-	if f, ok := o.Get("future"); ok {
-		c.Future, c.FutureAll = flags(f)
-	}
-	if e, ok := o.Get("experimental"); ok {
-		c.Experiment, c.ExpAll = flags(e)
-	}
-	if cp, ok := o.Get("corePlugins"); ok {
-		if arr, ok := cp.([]any); ok {
-			for _, x := range arr {
-				if s, ok := x.(string); ok {
-					c.CorePlugins = append(c.CorePlugins, s)
-				}
-			}
-		}
-	}
-	if sl, ok := o.Get("safelist"); ok {
-		if arr, ok := sl.([]any); ok {
-			for _, x := range arr {
-				if s, ok := x.(string); ok {
-					c.Safelist = append(c.Safelist, s)
-				}
-			}
-		}
-	}
-	if bl, ok := o.Get("blocklist"); ok {
-		if arr, ok := bl.([]any); ok {
-			for _, x := range arr {
-				if s, ok := x.(string); ok {
-					c.Blocklist = append(c.Blocklist, s)
-				}
-			}
-		}
-	}
-	return c, nil
-}
-
-func contentFiles(v any) []string {
-	var out []string
-	switch x := v.(type) {
-	case []any:
-		for _, e := range x {
-			if s, ok := e.(string); ok {
-				out = append(out, s)
-			}
-		}
-	case *Obj:
-		if f, ok := x.Get("files"); ok {
-			return contentFiles(f)
-		}
-	}
-	return out
+	cfg.Warnings = r.warnings
+	return cfg, nil
 }
 
 func flags(v any) (map[string]bool, bool) {
