@@ -57,11 +57,10 @@ Write those values out in the config, or build it with `gotwjs`.
 
 `gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same flags, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports.
 
-    git clone https://github.com/gav4you/go-tailwind && cd go-tailwind/gotwjs && go install ./cmd/gotwjs
+    go get github.com/gav4you/go-tailwind@main github.com/gav4you/go-tailwind/gotwjs@main
+    go run github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs -i input.css -o static/app.css
 
-    gotwjs -i input.css -o static/app.css
-
-From Go, with `go get github.com/gav4you/go-tailwind@main github.com/gav4you/go-tailwind/gotwjs@main`:
+From Go, it is one option:
 
     res, err := gotw.Build(gotw.Options{
         ReadConfig: gotwjs.ReadConfig,
