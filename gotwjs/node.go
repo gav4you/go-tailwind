@@ -305,7 +305,7 @@ func (e *engine) fsModule() goja.Value {
 		"lstatSync": stat("lstat", os.Lstat),
 		"readdirSync": func(c goja.FunctionCall) goja.Value {
 			if o, ok := c.Argument(1).(*goja.Object); ok {
-				if v := o.Get("recursive"); v != nil && v.ToBoolean() {
+				if isTrue(o.Get("recursive")) {
 					e.throw("Node's fs.readdirSync with recursive is not available in go-tailwind's JavaScript engine")
 				}
 			}
@@ -316,7 +316,7 @@ func (e *engine) fsModule() goja.Value {
 			types := false
 			if o, ok := c.Argument(1).(*goja.Object); ok {
 				v := o.Get("withFileTypes")
-				types = v != nil && v.ToBoolean()
+				types = isTrue(v)
 			}
 			items := make([]any, len(entries))
 			for i, d := range entries {

@@ -34,6 +34,7 @@ import (
 	"strings"
 
 	"github.com/dop251/goja"
+	"golang.org/x/text/collate"
 
 	"github.com/gav4you/go-tailwind/internal/jsmodule"
 	"github.com/gav4you/go-tailwind/internal/jsread"
@@ -97,21 +98,24 @@ type engine struct {
 	builtins map[string]*builtin
 	// goValue is the property of a JavaScript object that has the Go value
 	// it stands for.
-	goValue *goja.Symbol
-	nodes   nodePrototypes
-	console func(text string)
+	goValue   *goja.Symbol
+	nodes     nodePrototypes
+	collators map[string]*collate.Collator
+	console   func(text string)
 }
 
 func newEngine(readFile func(string) ([]byte, error)) *engine {
 	e := &engine{
-		vm:       goja.New(),
-		readFile: readFile,
-		modules:  map[string]*module{},
-		builtins: map[string]*builtin{},
-		goValue:  goja.NewSymbol("Go value"),
-		console:  func(text string) { fmt.Fprintln(os.Stderr, text) },
+		vm:        goja.New(),
+		readFile:  readFile,
+		modules:   map[string]*module{},
+		builtins:  map[string]*builtin{},
+		goValue:   goja.NewSymbol("Go value"),
+		collators: map[string]*collate.Collator{},
+		console:   func(text string) { fmt.Fprintln(os.Stderr, text) },
 	}
 	e.vm.SetMaxCallStackSize(10_000)
+	e.setLanguage()
 	e.setGlobals()
 	return e
 }
@@ -199,8 +203,10 @@ func (e *engine) throw(format string, a ...any) {
 	panic(e.newError(fmt.Sprintf(format, a...)))
 }
 
-func (e *engine) newError(msg string) *goja.Object {
-	o, err := e.vm.New(e.vm.Get("Error"), e.vm.ToValue(msg))
+func (e *engine) newError(msg string) *goja.Object { return e.newErrorOf("Error", msg) }
+
+func (e *engine) newErrorOf(class, msg string) *goja.Object {
+	o, err := e.vm.New(e.vm.Get(class), e.vm.ToValue(msg))
 	if err != nil {
 		panic(err)
 	}

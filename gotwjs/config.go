@@ -162,7 +162,7 @@ func (e *engine) plugin(v goja.Value) any {
 		return string(g) // for the warning about a plugin that is part of Tailwind now
 	}
 	if f, ok := goja.AssertFunction(o); ok {
-		if v := o.Get("__isOptionsFunction"); v != nil && v.ToBoolean() {
+		if isTrue(o.Get("__isOptionsFunction")) {
 			if o, ok = e.call(f).(*goja.Object); !ok {
 				return nil
 			}

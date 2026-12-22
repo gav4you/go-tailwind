@@ -341,7 +341,7 @@ func (e *engine) newNode(typ string, o *goja.Object) *tailwind.Node {
 		n.Type, n.Prop, n.Value = tailwind.DeclNode, text("prop"), text("value")
 		if o != nil {
 			v := o.Get("important")
-			n.Important = v != nil && v.ToBoolean()
+			n.Important = isTrue(v)
 		}
 		return n
 	case "comment":

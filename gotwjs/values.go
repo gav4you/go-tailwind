@@ -13,6 +13,9 @@ import (
 
 func isNullish(v goja.Value) bool { return v == nil || goja.IsUndefined(v) || goja.IsNull(v) }
 
+// isTrue reports whether v counts as true in a condition.
+func isTrue(v goja.Value) bool { return v != nil && v.ToBoolean() }
+
 func isFunction(v goja.Value) bool { _, ok := goja.AssertFunction(v); return ok }
 
 // flag is a bool for the attributes of a property.

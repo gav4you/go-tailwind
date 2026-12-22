@@ -143,6 +143,10 @@ const (
 // esModule is what jiti takes for the syntax of an ES module.
 var esModule = regexp.MustCompile(`(?m)([\s;]|^)(import[\s\w*,{}]*from|import\s*["'*{]|export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)|import\.meta\b)`)
 
+// power finds the operator **, which goja works out with Go's math.Pow. esbuild
+// makes Math.pow of it, which is ours (see setGlobals).
+var power = regexp.MustCompile(`[^/*]\*\*[^/*]`)
+
 // compile returns the function that runs a file.
 func (e *engine) compile(m *module, id, src string) goja.Value {
 	src = strings.TrimPrefix(src, "\ufeff")
@@ -151,7 +155,7 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 	}
 	ext := filepath.Ext(m.file)
 	m.compiled = ext != ".cjs" && (ext != ".js" || esModule.MatchString(src) || e.packageType(m.file) == "module")
-	if !m.compiled {
+	if !m.compiled && !power.MatchString(src) {
 		m.shift = len(wrapper)
 		program, err := goja.Parse(id, wrapper+src+"\n})", parser.WithDisableSourceMaps)
 		if err == nil {
@@ -175,12 +179,12 @@ func (e *engine) runAST(program *ast.Program) (goja.Value, error) {
 }
 
 func (e *engine) compileES(m *module, id, src string) goja.Value {
-	banner := wrapper
+	banner, loader := wrapper, api.LoaderJS
 	if m.compiled {
-		banner = wrapperES
+		banner, loader = wrapperES, api.LoaderTS
 	}
 	r := api.Transform(src, api.TransformOptions{
-		Loader:         api.LoaderTS,
+		Loader:         loader,
 		Format:         api.FormatCommonJS,
 		Target:         api.ES2022,
 		Sourcemap:      api.SourceMapInline,
@@ -189,7 +193,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		Banner:         banner,
 		Footer:         "})",
 		Define:         map[string]string{"import.meta": "__importMeta"},
-		Supported:      map[string]bool{"dynamic-import": false},
+		Supported:      map[string]bool{"dynamic-import": false, "exponent-operator": false},
 		TsconfigRaw:    `{}`,
 		LogLevel:       api.LogLevelSilent,
 	})
