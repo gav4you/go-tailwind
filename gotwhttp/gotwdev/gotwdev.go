@@ -1,0 +1,101 @@
+// Package gotwdev serves a Tailwind stylesheet while you work on it. It
+// builds the stylesheet from its sources when the app starts, and again
+// whenever one of them changes, and keeps open pages up to date:
+//
+//   - new styles replace the old ones without loading the page again;
+//   - pages load again when a template changes or the app restarts;
+//   - an error in the styles or in a template shows in the page until it is
+//     fixed, and the page keeps its last good styles.
+//
+// An app in development uses it in place of gotwhttp.New, and everything
+// else stays the same:
+//
+//	styles := gotwdev.New(ctx, "/styles/", gotw.Options{
+//		ConfigPath: "tailwind.json",
+//		Input:      "input.css",
+//		Pipeline:   gotw.Next,
+//	})
+//	mux.Handle("/styles/", styles)
+//
+// Give go generate the same options, so that production gets the styles seen
+// in development.
+//
+// An app that chooses between the two as it starts, by a flag or an
+// environment variable, has the CSS engine in its production binary, about
+// 5 MB. Choose with a build tag to leave it out.
+package gotwdev
+
+import (
+	"context"
+	"log/slog"
+	"path/filepath"
+
+	"github.com/gav4you/go-tailwind/gotw"
+	"github.com/gav4you/go-tailwind/gotwhttp"
+)
+
+// New builds and serves the stylesheet that o describes, and follows its
+// sources until ctx is done. The prefix is the one gotwhttp.New takes, and
+// paths in o are relative to the folder the app runs in. A build that fails
+// is logged with log/slog, besides showing in the page.
+func New(ctx context.Context, prefix string, o gotw.Options) *gotwhttp.Styles {
+	return gotwhttp.Live(ctx, prefix, &source{o, gotw.NewBuilder(o)})
+}
+
+// source makes a gotw.Builder a gotwhttp.Source.
+type source struct {
+	o gotw.Options
+	b *gotw.Builder
+}
+
+func (s *source) Build() (css string, err error) {
+	res, err := s.b.Build()
+	return res.CSS, err
+}
+
+func (s *source) Watch(ctx context.Context, changed func(pages bool)) {
+	failed := false
+	err := s.b.Watch(ctx, func(e gotw.Event) {
+		if e.Err != nil {
+			slog.Error("gotwdev: the stylesheet did not build", "err", e.Err)
+		} else if len(e.Files) == 0 && s.o.Candidates == nil {
+			dir, _ := filepath.Abs(s.o.Dir)
+			slog.Warn("gotwdev: no files match the content globs, so there are no utility classes", "dir", dir)
+		}
+		styles, pages := s.concerns(e)
+		if styles || pages || failed {
+			changed(pages)
+		}
+		failed = e.Err != nil
+	})
+	if err != nil {
+		slog.Error("gotwdev: the stylesheet cannot be built with these options", "err", err)
+		changed(false)
+	}
+}
+
+// concerns says what open pages need after a build: the styles (or why there
+// are no new ones), or to load again.
+func (s *source) concerns(e gotw.Event) (styles, pages bool) {
+	styles = e.Err != nil || len(e.Changed) == 0 // the first build lists no files
+	config, _ := filepath.Abs(s.o.ConfigPath)
+	for _, file := range e.Changed {
+		switch filepath.Ext(file) {
+		case ".go", ".templ":
+			// Compiled into the app, so pages change when it restarts. Until
+			// then they are better off with the styles they have: the new ones
+			// may lack a class that they still use.
+		case ".css":
+			styles = true
+		case ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte":
+			styles = true // the front end's own dev server sees to the pages
+		default:
+			if file == filepath.ToSlash(config) {
+				styles = true
+			} else {
+				pages = true
+			}
+		}
+	}
+	return styles, pages
+}
