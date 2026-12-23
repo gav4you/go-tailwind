@@ -130,6 +130,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-i` | The input CSS. Default: the three `@tailwind` directives. |
 | `-o` | The output file. Its folder must exist. Default: standard output. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
+| `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
 | `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
@@ -142,6 +143,12 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
 It builds once and exits, unless you add `-watch`.
+
+## Your own CSS
+
+The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
+
+It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the `tailwindcss` command does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
 
 ## Go package
 
@@ -180,7 +187,7 @@ It uses the config in the current folder; `ConfigPath` names another file, and `
 
 ## Watch mode
 
-With `-watch`, `gotw` keeps running. Each time you save a content file, the config, a file that it imports or the input CSS, it updates the stylesheet:
+With `-watch`, `gotw` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
 
     gotw -i input.css -o static/app.css -watch
 
@@ -255,13 +262,11 @@ Good to know:
 
 These stop with an error:
 
-- `@layer base`, `@layer components` and `@layer utilities` blocks in the input CSS. Write those rules without the `@layer` wrapper; variants such as `md:btn` then don't work on your own classes.
-- `@import` in the input CSS, in the `cli` pipeline. Paste the imported CSS in instead.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 
-This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output. So is `@import "tailwindcss/base"` in `postcss` and `next`; use `@tailwind base`.
+This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
 

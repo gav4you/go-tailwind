@@ -87,11 +87,11 @@ func extractClasses(node *Node) ([]string, [][]string) {
 	has := map[string]map[string]bool{}
 	visit := func(r *Node) {
 		ast := parseSelector(r.Selector)
-		ast.walk(func(n *selNode, parent *selSel) bool {
+		ast.walk(func(n *selNode) bool {
 			if n.kind != selClass {
 				return true
 			}
-			key := parent.String()
+			key := n.parent.String()
 			if _, ok := groups[key]; !ok {
 				order = append(order, key)
 				groups[key] = nil
@@ -141,11 +141,14 @@ func hasLayer(n *Node) bool {
 }
 
 // nestedClone copies the rule with copies of just its ancestors (no siblings).
+// In Tailwind the at-rules inside another one get no parent there, so postcss
+// works out the spacing inside them without the rest of the sheet.
 func nestedClone(rule *Node) *Node {
 	node := rule.Clone()
 	for p := rule.Parent; p != nil && p.Type != RootNode; p = p.Parent {
 		c := shallowCloneNode(p)
 		c.Append(node)
+		node.orphan = node.Type == AtRuleNode
 		node = c
 	}
 	return node
@@ -181,7 +184,24 @@ func (c *Context) expandApply(root *Node) {
 		})
 		return local
 	}
-	c.processApply(root, localCache)
+	c.processApply(root, localCache, map[*Node]*applyStep{})
+}
+
+// applyStep is one @apply on the way to a rule that expandApply inserted.
+type applyStep struct {
+	node *Node // the applied rule
+	up   *applyStep
+}
+
+// times is how often node was applied on the way to the rule.
+func (s *applyStep) times(node *Node) int {
+	n := 0
+	for ; s != nil; s = s.up {
+		if s.node == node {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *Context) applyCacheFor(cand string) ([]applyEntry, bool) {
@@ -212,7 +232,9 @@ func (c *Context) applyCacheFor(cand string) ([]applyEntry, bool) {
 	return entries, true
 }
 
-func (c *Context) processApply(root *Node, localCache func() map[string][]applyEntry) {
+// processApply expands the @apply rules of root, and then those of the rules it
+// inserted. steps has the way to each of these.
+func (c *Context) processApply(root *Node, localCache func() map[string][]applyEntry, steps map[*Node]*applyStep) {
 	var applies []*Node
 	root.WalkAtRules(func(n *Node) {
 		if n.Name == "apply" {
@@ -247,17 +269,17 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				for _, cd := range cands {
 					withScreen = append(withScreen, parent.Params+":"+cd)
 				}
-				fail("@apply is not supported within nested at-rules like @screen. We suggest you write this as @apply %s instead.", strings.Join(withScreen, " "))
+				apply.fail("@apply is not supported within nested at-rules like @screen. We suggest you write this as @apply %s instead.", strings.Join(withScreen, " "))
 			}
-			fail("@apply is not supported within nested at-rules like @%s. You can fix this by un-nesting @%s.", parent.Name, parent.Name)
+			apply.fail("@apply is not supported within nested at-rules like @%s. You can fix this by un-nesting @%s.", parent.Name, parent.Name)
 		}
 		for _, cd := range cands {
 			if cd == c.cfg.Prefix+"group" || cd == c.cfg.Prefix+"peer" {
-				fail("@apply should not be used with the '%s' utility", cd)
+				apply.fail("@apply should not be used with the '%s' utility", cd)
 			}
 			rules, ok := lookup(cd)
 			if !ok {
-				fail("The `%s` class does not exist. If `%s` is a custom class, make sure it is defined within a `@layer` directive.", cd, cd)
+				apply.fail("The `%s` class does not exist. If `%s` is a custom class, make sure it is defined within a `@layer` directive.", cd, cd)
 			}
 			for _, r := range rules {
 				if r.node.Type == AtRuleNode {
@@ -266,7 +288,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				nested := false
 				r.node.WalkRules(func(*Node) { nested = true })
 				if nested {
-					fail("The `%s` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.", cd)
+					apply.fail("The `%s` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.", cd)
 				}
 			}
 			perParent[parent] = append(perParent[parent], applyCand{cd, important, rules})
@@ -275,6 +297,10 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 	sep := c.cfg.Separator
 	importantSel, _ := c.cfg.Important.(string)
 	for _, parent := range parentOrder {
+		var way *applyStep
+		for p := parent; p != nil && way == nil; p = p.Parent {
+			way = steps[p]
+		}
 		var siblings []*sortedRule
 		for _, ac := range perParent[parent] {
 			potential := append([]string{ac.cand}, extractBaseCandidates([]string{ac.cand}, sep)...)
@@ -293,8 +319,14 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				nodeClasses = append(nodeClasses, extractBaseCandidates(nodeClasses, sep)...)
 				for _, pc := range parentClasses {
 					if containsStr(nodeClasses, pc) {
-						fail("You cannot `@apply` the `%s` utility here because it creates a circular dependency.", ac.cand)
+						entry.node.fail(circularApply, ac.cand)
 					}
+				}
+				// Tailwind misses some circles, as their classes leave the
+				// selector on the way, and never ends on them. A second time
+				// around shows each class of the circle to the check above.
+				if way.times(entry.node) > 1 {
+					entry.node.fail(circularApply, ac.cand)
 				}
 				box := &Node{Type: RootNode}
 				box.Append(entry.node.Clone())
@@ -335,6 +367,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				// Like JS, the node stays in its temporary root until parent.after()
 				// moves it, so Root#normalize gives it the parent's before raw.
 				n := box.Nodes[0]
+				steps[n] = &applyStep{node: entry.node, up: way}
 				siblings = append(siblings, &sortedRule{sort: entry.sort, node: n})
 			}
 		}
@@ -358,8 +391,10 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 			p.Remove()
 		}
 	}
-	c.processApply(root, localCache)
+	c.processApply(root, localCache, steps)
 }
+
+const circularApply = "You cannot `@apply` the `%s` utility here because it creates a circular dependency."
 
 // replaceApplySelector puts the parent selector in place of the candidate
 // class in the utility's selectors (expandApplyAtRules replaceSelector).
@@ -382,7 +417,7 @@ func replaceApplySelector(selector, utilitySelectors, candidate string) string {
 						for _, x := range sel.nodes {
 							clones = append(clones, x.clone())
 						}
-						s.replace(n, clones)
+						n.replaceWith(clones...)
 						hasReplaced = true
 						if s == us {
 							replaced = append(replaced, us)
@@ -469,6 +504,6 @@ func (c *Context) substituteScreens(root *Node) {
 				return
 			}
 		}
-		fail("No `%s` screen found.", name)
+		n.fail("No `%s` screen found.", name)
 	})
 }
