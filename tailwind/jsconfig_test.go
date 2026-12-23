@@ -189,6 +189,28 @@ func TestConfigErrors(t *testing.T) {
 	}
 }
 
+// TestConfigJSONErrors reads JSON with a mistake at the place marked with §.
+func TestConfigJSONErrors(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{"{ \"prefix\": §}", "invalid character '}' looking for beginning of value"},
+		{"{\n  \"prefix\": \"a\",\n§}\n", "invalid character '}' looking for beginning of object key string"},
+		{"{\n  §// colours\n}", "invalid character '/' looking for beginning of object key string"},
+		{"{ \"content\": [\"a\" §\"b\"] }", "invalid character '\"' after array element"},
+		{"{ \"prefix\": \"a§\n\" }", "invalid character '\\n' in string"},
+		{"{ \"prefix\": \"a\" }\n§}", "invalid character '}' after top-level value"},
+		{"{ \"prefix\": \"a§\"", "unexpected end of JSON input"},
+		{"§", "unexpected end of JSON input"},
+	} {
+		before, after, _ := strings.Cut(c.src, "§")
+		read := func(string) ([]byte, error) { return []byte(before + after), nil }
+		_, err := LoadConfigFile("tailwind.config.json", read)
+		want := fmt.Sprintf("tailwind.config.json:%d:%d: %s", strings.Count(before, "\n")+1, len(before)-strings.LastIndexByte(before, '\n'), c.want)
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s\ngot  %v\nwant %s", c.src, err, want)
+		}
+	}
+}
+
 // unixPaths writes the paths in s without the drive and the backslashes that
 // they have on Windows.
 func unixPaths(s string) string {
