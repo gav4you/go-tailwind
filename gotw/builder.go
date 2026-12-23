@@ -136,33 +136,24 @@ func (b *Builder) look(everywhere bool) listing {
 			}
 		}
 	}
-	l.deps = b.lookDeps()
+	for _, d := range []deps{b.config, b.input} {
+		for path := range d {
+			l.deps = append(l.deps, stat(path))
+		}
+	}
+	slices.SortFunc(l.deps, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
 	l.took = time.Since(start)
 	return l
 }
 
-func (b *Builder) lookDeps() []entry {
-	var out []entry
-	for _, d := range []deps{b.config, b.input} {
-		for path := range d {
-			out = append(out, stat(path))
-		}
-	}
-	slices.SortFunc(out, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
-	return out
-}
-
-// update reads the files that changed and, if any did, builds again. It
-// returns the listing with what the config and the input CSS name now.
-func (b *Builder) update(l listing) listing {
+// update reads the files that changed and, if any did, builds again.
+func (b *Builder) update(l listing) {
 	b.rev++
 	b.loadErr = b.load(&l)
-	l.deps = b.lookDeps()
 	if b.loadErr == nil && b.stale {
 		b.stale = false
 		b.buildErr = guard(func() error { return b.build(l.content) })
 	}
-	return l
 }
 
 // load brings the config, the input CSS and the candidates up to date.
