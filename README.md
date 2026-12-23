@@ -263,7 +263,7 @@ These stop with an error:
 
 This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output. So is `@import "tailwindcss/base"` in `postcss` and `next`; use `@tailwind base`.
 
-`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `light-dark()`, the lab/lch/oklch/`color()`/`color-mix()` colour spaces and math functions other than `calc()`/`min()`/`max()`/`clamp()` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
+`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
 
 ## Licence
 

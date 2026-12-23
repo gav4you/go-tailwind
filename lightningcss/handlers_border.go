@@ -3,10 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Go port of lightningcss 1.0.0-alpha.72's src/properties/border.rs,
-// border_radius.rs and outline.rs. The border-image sub-handler is not
-// ported (Postiz's sheet has no border-image); those properties are pushed
-// in place. Colour fallbacks are only needed for colours the targets lack,
-// which Postiz does not use.
+// border_radius.rs and outline.rs. The border-image sub-handler is in
+// handlers_border_image.go.
 
 package lightningcss
 
@@ -52,6 +50,15 @@ func (b genericBorder) ToCSS(p *Printer) {
 
 func (b genericBorder) compatible(t Targets) bool {
 	return valueCompatible(b.W, t) && valueCompatible(b.C, t)
+}
+
+func (b genericBorder) necessaryFallbacks(t Targets) colorFallback {
+	return necessaryFallbacks(b.C, t)
+}
+
+func (b genericBorder) fallback(kind colorFallback) Value {
+	b.C = withFallback(b.C, kind)
+	return b
 }
 
 func parseBorderSideWidth(p *Parser) (Value, error) {
@@ -151,12 +158,36 @@ func shortEq(a, b *borderShort) bool { return eqOpt(a.W, b.W) && eqOpt(a.S, b.S)
 var borderPhysical = [4]string{"top", "bottom", "left", "right"}
 var borderLogical = [4]string{"block-start", "block-end", "inline-start", "inline-end"}
 
+// borderBits gives each border property its longhands, one bit each
+// (BorderProperty). The shorthands for all four sides hold only the physical
+// ones, as upstream.
+var borderBits = func() map[string]uint32 {
+	bits := map[string]uint32{}
+	for i, key := range []string{"color", "width", "style"} {
+		add := func(side int, names ...string) {
+			for _, n := range names {
+				bits[n] |= 1 << (8*i + side)
+				bits[n+"-"+key] |= 1 << (8*i + side)
+			}
+		}
+		for j, side := range borderPhysical {
+			add(j, "border", "border-"+side)
+		}
+		for j, side := range borderLogical {
+			axis, _, _ := strings.Cut(side, "-")
+			add(len(borderPhysical)+j, "border-"+axis, "border-"+side)
+		}
+	}
+	return bits
+}()
+
 type borderHandler struct {
-	sides  map[string]*borderShort
-	cat    category
-	image  borderImageHandler
-	radius borderRadiusHandler
-	hasAny bool
+	sides   map[string]*borderShort
+	cat     category
+	image   borderImageHandler
+	radius  borderRadiusHandler
+	flushed uint32 // borderBits of the longhands declared so far
+	hasAny  bool
 }
 
 func (h *borderHandler) side(n string) *borderShort {
@@ -186,7 +217,8 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
-		*dest = append(*dest, *pr)
+		h.flushed |= borderBits[name]
+		*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		return true
 	}
 	if pr.Value == nil {
@@ -280,6 +312,7 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 
 func (h *borderHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	h.flush(dest, ctx)
+	h.flushed = 0
 	h.image.finalize(dest, ctx)
 	h.radius.finalize(dest, ctx)
 }
@@ -294,7 +327,14 @@ func (h *borderHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if !logicalSupported {
 		panic("lightningcss: logical border lowering is not ported")
 	}
-	prop := func(name string, v Value) { *dest = append(*dest, newProp(name, v)) }
+	prop := func(name string, v Value) {
+		pr := newProp(name, v)
+		if bits := borderBits[name]; h.flushed&bits != bits {
+			pr.Value = appendFallbacks(dest, pr.ID, v, ctx.targets)
+			h.flushed |= bits
+		}
+		*dest = append(*dest, pr)
+	}
 	h.flushCategory(borderPhysical, false, prop, logicalSupported, logicalShorthandSupported)
 	h.flushCategory(borderLogical, true, prop, logicalSupported, logicalShorthandSupported)
 	for _, s := range append(borderPhysical[:], borderLogical[:]...) {
@@ -716,15 +756,19 @@ func (h *borderRadiusHandler) flush(dest *[]Property, ctx *handlerContext) {
 // ---- outline (shorthand_handler!) ----
 
 type outlineHandler struct {
-	vals   map[string]Value
-	hasAny bool
+	vals    map[string]Value
+	flushed uint8 // outlineBits of the longhands declared so far
+	hasAny  bool
 }
 
 var outlineLonghands = []string{"outline-width", "outline-style", "outline-color"}
 
+// outlineBits gives each outline property its longhands, one bit each.
+var outlineBits = map[string]uint8{"outline-width": 1, "outline-style": 2, "outline-color": 4, "outline": 7}
+
 func (h *outlineHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
 	name := pr.propName()
-	if name != "outline" && name != "outline-width" && name != "outline-style" && name != "outline-color" {
+	if outlineBits[name] == 0 {
 		return false
 	}
 	if h.vals == nil {
@@ -732,7 +776,8 @@ func (h *outlineHandler) handle(pr *Property, dest *[]Property, ctx *handlerCont
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
-		*dest = append(*dest, *pr)
+		h.flushed |= outlineBits[name]
+		*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		return true
 	}
 	if pr.Value == nil {
@@ -760,25 +805,36 @@ func (h *outlineHandler) handle(pr *Property, dest *[]Property, ctx *handlerCont
 	return true
 }
 
-func (h *outlineHandler) finalize(dest *[]Property, ctx *handlerContext) { h.flush(dest, ctx) }
+func (h *outlineHandler) finalize(dest *[]Property, ctx *handlerContext) {
+	h.flush(dest, ctx)
+	h.flushed = 0
+}
 
 func (h *outlineHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if !h.hasAny {
 		return
 	}
 	h.hasAny = false
+	push := func(name string, v Value) {
+		pr := newProp(name, v)
+		if h.flushed&outlineBits[name] == 0 {
+			pr.Value = appendFallbacks(dest, pr.ID, v, ctx.targets)
+		}
+		h.flushed |= outlineBits[name]
+		*dest = append(*dest, pr)
+	}
 	vals := h.vals
 	h.vals = map[string]Value{}
 	w, okW := vals["outline-width"]
 	s, okS := vals["outline-style"]
 	c, okC := vals["outline-color"]
 	if okW && okS && okC {
-		*dest = append(*dest, newProp("outline", genericBorder{W: w, S: s, C: c, defaultStyle: "none"}))
+		push("outline", genericBorder{W: w, S: s, C: c, defaultStyle: "none"})
 		return
 	}
 	for _, n := range outlineLonghands {
 		if v, ok := vals[n]; ok {
-			*dest = append(*dest, newProp(n, v))
+			push(n, v)
 		}
 	}
 }

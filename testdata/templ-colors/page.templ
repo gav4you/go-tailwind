@@ -1,0 +1,14 @@
+package page
+
+// Modern colours where a project writes them: in arbitrary values here, and
+// in the hand-written CSS of input.css.
+
+templ Page(title string, active bool) {
+	<main class="card border border-[oklch(0.85_0.02_250)] bg-[var(--surface)] shadow-[0_1px_2px_oklch(0_0_0/0.2),0_0_0_1px_color(display-p3_0.2_0.5_1)]">
+		<h1 class="text-[oklch(0.45_0.2_264)] underline decoration-[lab(60%_40_20)] dark:text-[lch(80%_40_264)]">{ title }</h1>
+		<p class="bg-[linear-gradient(90deg,oklch(0.7_0.2_20),oklch(0.7_0.2_260))] bg-clip-text text-transparent [--glow:oklch(0.8_0.1_90)]"></p>
+		<button class="btn outline-[light-dark(#334155,oklch(0.9_0.02_250))] ring-[color(display-p3_0.2_0.5_1)] hover:bg-[color-mix(in_oklab,#2563eb,black_20%)] focus:ring-2"></button>
+		<svg class={ "fill-[oklch(from_#2563eb_l_c_calc(h_+_30deg))] stroke-[hwb(194_20%_30%)]", templ.KV("bg-gradient-to-r from-[oklch(0.7_0.1_200)] to-[lch(60%_50_300)]", active) }></svg>
+		<hr class="w-[round(up,100%,4px)] rotate-[atan2(1,1)] border-[rgb(from_#2563eb_r_g_b/50%)]"/>
+	</main>
+}

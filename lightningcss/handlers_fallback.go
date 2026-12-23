@@ -9,7 +9,10 @@
 
 package lightningcss
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // ---- angles and numbers ----
 
@@ -22,39 +25,16 @@ func (a angleVal) ToCSS(p *Printer) { p.WriteAngle(a.V, a.Unit) }
 func (a angleVal) isZero() bool     { return a.V == 0 }
 
 // toDeg is Angle::to_degrees.
-func (a angleVal) toDeg() float32 {
-	switch a.Unit {
-	case "grad":
-		return a.V * 180 / 200
-	case "turn":
-		return a.V * 360
-	case "rad":
-		return a.V * 180 / 3.14159265358979323846
-	}
-	return a.V
-}
+func (a angleVal) toDeg() float32 { return toDegrees(Num{V: a.V, Unit: a.Unit}) }
 
 func parseAngle(p *Parser, unitlessZero bool) (angleVal, error) {
-	if _, err := TryParse(p, func(p *Parser) (*Calc, error) { return parseCalc(p, vtLength) }); err == nil {
-		// calc() of angles is not ported (Postiz has none).
-		return angleVal{}, errInvalidValue
-	}
-	tok, err := p.Next()
-	if err != nil {
-		return angleVal{}, err
-	}
-	switch tok.Type {
-	case TDimension:
-		switch u := strings.ToLower(tok.Unit); u {
-		case "deg", "grad", "turn", "rad":
-			return angleVal{V: tok.Num, Unit: u}, nil
-		}
-	case TNumber:
-		if tok.Num == 0 && unitlessZero {
+	n, err := TryParse(p, func(p *Parser) (Num, error) { return parseNum(p, vtAngle) })
+	if err != nil && unitlessZero {
+		if v, err := p.ExpectNumber(); err == nil && v == 0 {
 			return angleVal{V: 0, Unit: "deg"}, nil
 		}
 	}
-	return angleVal{}, errUnexpected(tok)
+	return angleVal{V: n.V, Unit: n.Unit}, err
 }
 
 // nopVal is NumberOrPercentage.
@@ -78,8 +58,8 @@ func parseNOP(p *Parser) (nopVal, error) {
 		}
 		return nopVal{V: n.V}, nil
 	}
-	v, err := p.ExpectPercentage()
-	return nopVal{V: v, Pct: true}, err
+	n, err := parseNum(p, vtPercentage)
+	return nopVal{V: n.V, Pct: true}, err
 }
 
 // numberVal is CSSNumber.
@@ -116,13 +96,7 @@ type dropShadow struct {
 
 var zeroPx = Num{Kind: nDim, V: 0, Unit: "px"}
 
-func numEqual(a, b Num) bool {
-	pa, pb := &Printer{Minify: true}, &Printer{Minify: true}
-	pa.inCalc, pb.inCalc = true, true // compare 0px and 0em as different
-	pa.WriteNum(a)
-	pb.WriteNum(b)
-	return pa.String() == pb.String()
-}
+func numEqual(a, b Num) bool { return valuesEqual(numVal{a}, numVal{b}) }
 
 func (p *Printer) writeDropShadow(d dropShadow) {
 	p.WriteNum(d.X)
@@ -231,6 +205,23 @@ type filterList struct {
 	Filters []filterFn
 }
 
+func (v filterList) necessaryFallbacks(t Targets) colorFallback {
+	var f colorFallback
+	for _, fn := range v.Filters {
+		f |= fn.Drop.Color.necessaryFallbacks(t)
+	}
+	return f
+}
+
+func (v filterList) fallback(kind colorFallback) Value {
+	v.Filters = slices.Clone(v.Filters)
+	for i := range v.Filters {
+		drop := &v.Filters[i].Drop
+		drop.Color = drop.Color.fallback(kind)
+	}
+	return v
+}
+
 func (v filterList) ToCSS(p *Printer) {
 	if v.None {
 		p.WriteString("none")
@@ -288,8 +279,21 @@ func parseFilterList(p *Parser) (filterList, error) {
 type svgPaint struct {
 	Kind     string // url, color, context-fill, context-stroke, none
 	URL      string
-	Fallback *Value // nil, kwVal("none") or colorVal
+	Fallback Value // nil, kwVal("none") or colorVal
 	Color    CssColor
+}
+
+func (v svgPaint) compatible(t Targets) bool {
+	return v.Color.compatible(t) && valueCompatible(v.Fallback, t)
+}
+
+func (v svgPaint) necessaryFallbacks(t Targets) colorFallback {
+	return v.Color.necessaryFallbacks(t) | necessaryFallbacks(v.Fallback, t)
+}
+
+func (v svgPaint) fallback(kind colorFallback) Value {
+	v.Color, v.Fallback = v.Color.fallback(kind), withFallback(v.Fallback, kind)
+	return v
 }
 
 func (v svgPaint) ToCSS(p *Printer) {
@@ -298,7 +302,7 @@ func (v svgPaint) ToCSS(p *Printer) {
 		p.WriteURL(v.URL)
 		if v.Fallback != nil {
 			p.WriteByte(' ')
-			(*v.Fallback).ToCSS(p)
+			v.Fallback.ToCSS(p)
 		}
 	case "color":
 		p.WriteColor(v.Color)
@@ -317,7 +321,7 @@ func parseSVGPaint(p *Parser) (svgPaint, error) {
 			c, err := ParseColor(p)
 			return colorVal{c}, err
 		}); err == nil {
-			v.Fallback = &fb
+			v.Fallback = fb
 		}
 		return v, nil
 	}
@@ -343,6 +347,34 @@ type textShadow struct {
 }
 
 type textShadowList []textShadow
+
+func (l textShadowList) compatible(t Targets) bool {
+	for _, s := range l {
+		if !s.Color.compatible(t) || !numCompatible(s.X, t) || !numCompatible(s.Y, t) || !numCompatible(s.Blur, t) || !numCompatible(s.Spread, t) {
+			return false
+		}
+	}
+	return true
+}
+
+func (l textShadowList) necessaryFallbacks(t Targets) colorFallback {
+	var f colorFallback
+	for _, s := range l {
+		f |= s.Color.necessaryFallbacks(t)
+	}
+	return f
+}
+
+// fallback converts the 8-bit colours of the list too, as upstream does.
+// Upstream panics on a colour that has no components, such as currentcolor;
+// here it stays as it is.
+func (l textShadowList) fallback(kind colorFallback) Value {
+	l = slices.Clone(l)
+	for i := range l {
+		l[i].Color, _ = l[i].Color.convert(kind)
+	}
+	return l
+}
 
 func (l textShadowList) ToCSS(p *Printer) {
 	for i, s := range l {
@@ -394,14 +426,23 @@ func (h *fallbackHandler) handle(pr *Property, dest *[]Property, ctx *handlerCon
 	if h.index == nil {
 		h.index = map[string]int{}
 	}
+	feature, prefixed := fallbackFeature[name]
 	if pr.Value != nil {
 		np := *pr
-		if f, ok := fallbackFeature[name]; ok {
-			np.ID.Prefix = ctx.targets.Prefixes(np.ID.Prefix, f)
+		if prefixed {
+			np.ID.Prefix = ctx.targets.Prefixes(np.ID.Prefix, feature)
 		}
-		// get_fallbacks: only needed for colours the targets lack (lab(),
-		// color(), ...), which Postiz does not use.
 		i, seen := h.index[name]
+		if !seen {
+			var older []Value
+			older, np.Value = valueFallbacks(np.Value, ctx.targets)
+			for _, v := range older {
+				*dest = append(*dest, Property{ID: np.ID, Value: v})
+			}
+			if prefixed && len(older) > 0 && np.ID.Prefix.Contains(PrefixNone) {
+				np.ID.Prefix = PrefixNone
+			}
+		}
 		if !seen || !valueCompatible(np.Value, ctx.targets) {
 			h.index[name] = len(*dest)
 			*dest = append(*dest, np)
@@ -412,9 +453,10 @@ func (h *fallbackHandler) handle(pr *Property, dest *[]Property, ctx *handlerCon
 	}
 	if pr.Unparsed {
 		np := *pr
-		if f, ok := fallbackFeature[name]; ok && np.ID.Prefix.Contains(PrefixNone) {
-			np.ID.Prefix = ctx.targets.Prefixes(np.ID.Prefix.OrNone(), f)
+		if prefixed && np.ID.Prefix.Contains(PrefixNone) {
+			np.ID.Prefix = ctx.targets.Prefixes(np.ID.Prefix.OrNone(), feature)
 		}
+		np = ctx.addUnparsedFallbacks(np)
 		if i, seen := h.index[name]; seen {
 			(*dest)[i] = np
 		} else {
