@@ -1,0 +1,220 @@
+package gotw
+
+import (
+	"hash/maphash"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+// entry is a file as the file system lists it. Its size is -1 if there is
+// none.
+type entry struct {
+	path      string
+	size, mod int64
+}
+
+func stat(path string) entry {
+	st, err := os.Stat(path)
+	if err != nil || st.IsDir() {
+		return entry{path: path, size: -1}
+	}
+	return entry{path: path, size: st.Size(), mod: st.ModTime().UnixNano()}
+}
+
+// source is a file as it was last read.
+type source struct {
+	entry
+	sum     uint64
+	read    bool  // it could be read
+	settled bool  // a later save must show in its time or size
+	err     error // why its text could not be used
+	rev     int   // the last update that found it
+}
+
+var seed = maphash.MakeSeed()
+
+// refresh reads the file again if it may have changed since the last time,
+// and reports whether its content did.
+func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
+	if s.read && s.settled && s.entry == e {
+		return nil, false, nil
+	}
+	now := time.Now()
+	data, err = os.ReadFile(e.path)
+	if err != nil {
+		changed, s.read = s.read, false
+		return nil, changed, err
+	}
+	sum := maphash.Bytes(seed, data)
+	changed = !s.read || sum != s.sum
+	s.entry, s.sum, s.read, s.settled = e, sum, true, settled(e.mod, now)
+	return data, changed, nil
+}
+
+// settled reports whether a file last written at mod and read at now gets a
+// different time when it is written again. File systems keep times in steps,
+// and two saves within one step can look the same. Whole seconds hint at
+// steps of one or two seconds (FAT, HFS+). Others are well under 0.1 s.
+func settled(mod int64, now time.Time) bool {
+	step := 100 * time.Millisecond
+	if mod%int64(time.Second) == 0 {
+		step = 2 * time.Second
+	}
+	return now.Sub(time.Unix(0, mod)).Abs() > step
+}
+
+// deps are the files that something was read from, by path.
+type deps map[string]*source
+
+// read is os.ReadFile, and remembers the file, also if it cannot be read.
+func (d deps) read(path string) ([]byte, error) {
+	s := &source{}
+	d[path] = s
+	data, _, err := s.refresh(stat(path))
+	return data, err
+}
+
+// changed calls note for each file that is no longer as it was read, and
+// reports whether there is one.
+func (d deps) changed(note func(path string)) bool {
+	any := false
+	for path, s := range d {
+		if _, changed, _ := s.refresh(stat(path)); changed {
+			note(path)
+			any = true
+		}
+	}
+	return any
+}
+
+// found is what a search for the content files gave.
+//
+// The globs often take in folders that hold no content, such as node_modules,
+// and it takes long to go through those. So in between two searches Watch
+// looks at the files found and at the folders near them, and searches again
+// when there is something new in one.
+type found struct {
+	files   []string           // some may be gone
+	folders map[string]*folder // with content, above those, and in all of these; nil if they were not listed
+	took    time.Duration
+}
+
+// folder is a folder as it was last listed. It is not changed afterwards.
+type folder struct {
+	mod   int64           // its time, or -1 to list it again
+	names map[string]bool // what is or was in it: true for a folder
+}
+
+// search finds the content files.
+func search(dir string, globs []string) (*found, error) {
+	start := time.Now()
+	f := &found{}
+	err := guard(func() (err error) {
+		f.files, err = tailwind.GlobFiles(dir, globs)
+		return err
+	})
+	f.took = time.Since(start)
+	return f, err
+}
+
+// again searches again for Watch, and lists the folders near the files. It
+// keeps files that are gone and names of others: many editors take a file
+// away before they save it, or put another one next to it each time, and
+// these are not news when they come back.
+func (f *found) again(dir string, globs []string) (*found, error) {
+	now := &found{files: f.files, folders: map[string]*folder{}}
+	maps.Copy(now.folders, f.folders)
+	now.hasNews()
+	for {
+		s, err := search(dir, globs)
+		if err != nil {
+			return nil, err
+		}
+		now.files = slices.Concat(now.files, s.files)
+		slices.Sort(now.files)
+		now.files = slices.Compact(now.files)
+		now.took = s.took
+		// A file added after the search is news only if its folder was listed
+		// before the search.
+		if !now.addFolders(dir) {
+			return now, nil
+		}
+	}
+}
+
+// hasNews lists the folders again and reports whether there is anything in
+// them that was not there before.
+func (f *found) hasNews() bool {
+	news := false
+	for path, last := range f.folders {
+		now, isNew := last.list(path)
+		f.folders[path] = now
+		news = news || isNew
+	}
+	return news
+}
+
+// addFolders lists the folders near the files that are not listed yet, and
+// reports whether there are any.
+func (f *found) addFolders(dir string) bool {
+	near := map[string]bool{}
+	mark := func(path string) {
+		for !near[path] {
+			near[path] = true
+			if strings.HasPrefix(path, dir+string(filepath.Separator)) {
+				path = filepath.Dir(path)
+			}
+		}
+	}
+	mark(dir)
+	for _, file := range f.files {
+		mark(filepath.Dir(filepath.FromSlash(file)))
+	}
+	before := len(f.folders)
+	add := func(path string) *folder {
+		if f.folders[path] == nil {
+			f.folders[path], _ = (&folder{mod: -1}).list(path)
+		}
+		return f.folders[path]
+	}
+	for path := range near {
+		for name, isFolder := range add(path).names {
+			if isFolder && !strings.HasPrefix(name, ".") {
+				add(filepath.Join(path, name))
+			}
+		}
+	}
+	return len(f.folders) > before
+}
+
+// list returns the folder as it is now, and whether there is anything in it
+// that was not there before.
+func (d *folder) list(path string) (now *folder, isNew bool) {
+	start := time.Now()
+	mod := int64(0)
+	if st, err := os.Stat(path); err == nil {
+		mod = st.ModTime().UnixNano()
+	}
+	if mod == d.mod {
+		return d, false
+	}
+	now = &folder{mod, map[string]bool{}}
+	maps.Copy(now.names, d.names)
+	entries, _ := os.ReadDir(path)
+	for _, e := range entries {
+		if _, ok := now.names[e.Name()]; !ok {
+			now.names[e.Name()] = e.IsDir()
+			isNew = true
+		}
+	}
+	if !settled(mod, start) {
+		now.mod = -1
+	}
+	return now, isNew
+}

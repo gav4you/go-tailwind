@@ -1,10 +1,13 @@
 package tailwind
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -36,6 +39,86 @@ func TestExtractorCases(t *testing.T) {
 		if !reflect.DeepEqual(got, c.Out) && !(len(got) == 0 && len(c.Out) == 0) {
 			t.Errorf("line %q\n got  %q\n want %q", c.Line, got, c.Out)
 		}
+	}
+}
+
+// TestExtractorRandom compares ExtractLine with Tailwind's defaultExtractor
+// on random lines (reference/dump-extractor.cjs), by a hash of the output.
+func TestExtractorRandom(t *testing.T) {
+	b, err := os.ReadFile("../testdata/extractor-random.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Lines   []string
+		Configs []struct {
+			Separator, Prefix string
+			Out               []string
+		}
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases.Configs {
+		e := NewExtractor(&Config{Separator: c.Separator, Prefix: c.Prefix})
+		wrong := 0
+		for i, line := range cases.Lines {
+			got := e.ExtractLine(line)
+			if hash := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(got, "\n"))))[:12]; hash != c.Out[i] {
+				if wrong++; wrong <= 3 {
+					t.Errorf("separator %q, prefix %q, line %d %q: output differs from Tailwind's extractor\n got %d %q", c.Separator, c.Prefix, i, line, len(got), got)
+				}
+			}
+		}
+		if wrong > 0 {
+			t.Errorf("separator %q, prefix %q: %d of %d lines differ", c.Separator, c.Prefix, wrong, len(cases.Lines))
+		}
+	}
+}
+
+// TestExtractorSeparators: Tailwind throws for these separators, because they
+// make an invalid regular expression. Here they work like any other.
+func TestExtractorSeparators(t *testing.T) {
+	for _, sep := range []string{"+", "*", "(", ")", "[", `\`, "{2}", "(?:"} {
+		class := "hover" + sep + "p-2"
+		if got := NewExtractor(&Config{Separator: sep}).ExtractLine(class); !slices.Contains(got, class) {
+			t.Errorf("separator %q: found %q, not %q", sep, got, class)
+		}
+	}
+}
+
+// TestJSRegexRandom compares the engine the extractor runs on with Node, on
+// random regular expressions (reference/dump-extractor.cjs).
+func TestJSRegexRandom(t *testing.T) {
+	b, err := os.ReadFile("../testdata/jsregex-random.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Source string
+		Inputs []string
+		Out    [][]string
+	}
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	wrong := 0
+	for _, c := range cases {
+		re, err := compileJSRegex(c.Source)
+		if err != nil {
+			t.Errorf("/%s/: %v", c.Source, err)
+			continue
+		}
+		for i, input := range c.Inputs {
+			if got := re.MatchAll(input); !slices.Equal(got, c.Out[i]) {
+				if wrong++; wrong <= 10 {
+					t.Errorf("/%s/g on %q: got %q, want %q", c.Source, input, got, c.Out[i])
+				}
+			}
+		}
+	}
+	if wrong > 0 {
+		t.Errorf("%d of %d inputs differ", wrong, 4*len(cases))
 	}
 }
 
