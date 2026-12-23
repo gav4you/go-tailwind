@@ -103,7 +103,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 | Way | For | Against |
 |---|---|---|
 | JSON or a Go value only | no parser | every existing project has to rewrite its config first, and JSON has no functions. Both are supported next to the reader. |
-| A JavaScript engine in Go (goja and esbuild, tried in "Part 2") | reads every config, plugins included | the core would get an engine and dependencies, which this project rules out. It fits an optional module of its own, for configs that run code. |
+| A JavaScript engine in Go (goja and esbuild, tried in "Part 2") | reads every config, plugins included | the core would get an engine and dependencies, which this project rules out. It is an optional module of its own: see "Configs that run code". |
 | **A reader for plain configs** | the project's file works unchanged, no dependency | configs that run code are refused |
 
 **How it works**
@@ -119,7 +119,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 **Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself and all of forms are ported by hand. Both are MIT, texts in `licenses/`.
 
 **Checks that stay** (no Node needed to run them):
-- `testdata/config/`: 27 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography.
+- `testdata/config/`: 28 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography.
 - `internal/jsmath/testdata/pow.txt`: what `**` gives in Node (`node reference/make-pow-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not.
 - `testdata/config-values/`: some 350 values of expressions, imports and exports, as Tailwind's loader gives them (`TestConfigValues`).
 - `TestConfigErrors`: the message and the place for some 65 mistakes and unsupported things.
@@ -129,6 +129,36 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 - 165,000 random expressions with Node's values: one came out wrong (`parseFloat('Infinity')`) and is fixed; the 49,000 tried after that are all equal. About one in six more was refused, most for turning a list or an object into a number.
 - The Tailwind configs in 2,400 public npm packages that turn up in searches for Tailwind: 168 files, 94 with everything they import. 85 of those are read, and the resolved theme and settings equal real Tailwind's in all 84 that could be compared. The other 9 run code and are refused.
 - The whole suite as a Windows program under Wine.
+
+## Configs that run code
+The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` takes the place of the reader above through `gotw.Options.ReadConfig`; resolving the config and building the CSS stay the core's. It is a module of its own because it has dependencies and needs Go 1.26 (for goja), and the core has neither.
+
+**How it works**
+- goja runs the files; esbuild compiles TypeScript and ES modules to CommonJS (`modules.go`). Which files are compiled, where an import is found (`internal/jsmodule`, shared with the reader), what a default export becomes and in which order a module has its exports follow Tailwind's loader.
+- Values and functions become the core's (`values.go`, `config.go`). A function runs in the engine whenever the build calls it. The plugin API is `(*tailwind.PluginAPI).JS`, the same code that plugins in a plain config use.
+- `postcss.go` gives plugins the core's CSS nodes with PostCSS's methods. Where the project has the package `postcss`, a variant function gets nodes of that package instead, which are read back afterwards (`installed.go`): plugins put nodes that they made with it into the same tree.
+- `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
+
+**What differs from Node**
+- `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2`, `log10` and `cbrt` differ in the last digit for some numbers. `**` and `Math.pow` do not (`internal/jsmath`).
+- `toString(radix)` of fractions and of integers above 2^53, and `Date.toLocaleDateString()`. `toLocaleString()` of numbers and `localeCompare()` are there for what configs do with them, and an error beyond that.
+- No `Intl`, `URLSearchParams`, `WeakRef`, `FinalizationRegistry`, `Atomics` or `SharedArrayBuffer`.
+- Timers never fire. Tailwind doesn't wait for them either, nor for a promise.
+- Error messages are goja's: `Cannot read property 'a' of undefined`.
+- A tree of CSS nodes that is printed, changed and printed again can get other spaces than PostCSS, which remembers the first ones.
+
+**Checks that stay** (no Node needed to run them):
+- `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 28 of the core once more (`TestConfigFiles`).
+- `gotwjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
+- `TestErrors`: the message and the place for 31 mistakes, in compiled files too.
+
+**Checked once, not kept:**
+- 43 plugins from npm, each with every class that it has and with variants on them: 16.1 MB of CSS, byte-identical.
+- The configs of 143 public npm packages, with the plugins they use: 12.5 MB of CSS, byte-identical. The plain reader reads 105 of them and refuses the 38 that run code.
+- 95,000 results of JavaScript's own functions, which gave the list above.
+- 7,500 random series of edits to CSS trees against PostCSS 8.5.26: one differs, in spaces (the last item above).
+- 48 packages that configs import (colours, merging, finding files, tokens): the same results.
+- The tests as a Windows program under Wine.
 
 ## Config settings
 `prefix`, `important: '<selector>'`, `safelist` patterns, colours written as functions and `content: [{ raw }]` match Tailwind 3.4.17. The five were ignored or half done before, without an error.

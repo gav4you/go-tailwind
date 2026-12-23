@@ -41,6 +41,16 @@ type Config struct {
 	resolved        *Obj // the resolved config as an object, for config() in plugins
 }
 
+// Object returns the config as an object, as resolveConfig() returns it in
+// JavaScript: keys that Tailwind does not know included, plugins left out.
+func (c *Config) Object() *Obj {
+	o := c.resolved
+	if o == nil {
+		o = NewObj("theme", c.Theme, "prefix", c.Prefix, "important", c.Important, "separator", c.Separator, "darkMode", c.DarkMode)
+	}
+	return o
+}
+
 // Plugin is a Tailwind plugin written in Go.
 type Plugin func(api *PluginAPI)
 

@@ -77,6 +77,10 @@ type Options struct {
 	// Config is the config as a Go value, instead of a file: what
 	// tailwind.ResolveConfig takes.
 	Config *tailwind.Obj
+	// ReadConfig reads the config file instead of tailwind.ReadConfigFile.
+	// gotwjs.ReadConfig, in the module github.com/gav4you/go-tailwind/gotwjs,
+	// runs it in a JavaScript engine.
+	ReadConfig func(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error)
 	// Plugins are Go plugins to enable besides the config's own, by name
 	// (tailwind.PluginNames).
 	Plugins []string
@@ -142,7 +146,14 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	var cfg *tailwind.Config
 	var err error
 	if o.Config == nil && path != "" {
-		cfg, err = tailwind.LoadConfigFile(path, readFile, plugins...)
+		read := o.ReadConfig
+		if read == nil {
+			read = tailwind.ReadConfigFile
+		}
+		var user *tailwind.Obj
+		if user, err = read(path, readFile); err == nil {
+			cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
+		}
 	} else {
 		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
 	}
