@@ -137,28 +137,63 @@ func TestErrorInGoFile(t *testing.T) {
 	}
 }
 
+func TestWarnings(t *testing.T) {
+	log := make(lines, 10)
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(log, nil)))
+
+	see := (&source{}).follow(func(bool) {})
+	for i, tt := range []struct {
+		res  gotw.Result
+		want []string
+	}{
+		{gotw.Result{Candidates: 1, Warnings: []string{"old option"}}, []string{"old option"}},
+		{gotw.Result{Candidates: 1, Warnings: []string{"old option", "old plugin"}}, []string{"old plugin"}},
+		{gotw.Result{Candidates: 1}, nil},
+		{gotw.Result{Candidates: 1, Warnings: []string{"old option"}}, []string{"old option"}},
+		{gotw.Result{}, []string{"no files match"}},
+	} {
+		see(gotw.Event{Result: tt.res})
+		if len(log) != len(tt.want) {
+			t.Fatalf("build %d logged %d lines, want %q", i+1, len(log), tt.want)
+		}
+		for _, want := range tt.want {
+			if line := <-log; !strings.Contains(line, want) {
+				t.Errorf("build %d logged %s, want %q", i+1, line, want)
+			}
+		}
+	}
+}
+
 func TestConcerns(t *testing.T) {
-	s := &source{o: gotw.Options{ConfigPath: "tailwind.json"}}
-	abs, _ := filepath.Abs("tailwind.json")
-	config := filepath.ToSlash(abs)
+	path := func(name string) string {
+		abs, _ := filepath.Abs(name)
+		return filepath.ToSlash(abs)
+	}
+	named := gotw.Options{ConfigPath: "tailwind.json"}
 	for _, tt := range []struct {
+		o             gotw.Options
 		changed       []string
 		err           error
 		styles, pages bool
 	}{
-		{nil, nil, true, false},
-		{[]string{"/app/input.css"}, nil, true, false},
-		{[]string{config}, nil, true, false},
-		{[]string{"/app/index.html"}, nil, false, true},
-		{[]string{"/app/index.gohtml"}, nil, false, true},
-		{[]string{"/app/other.json"}, nil, false, true},
-		{[]string{"/app/index.html", "/app/input.css"}, nil, true, true},
-		{[]string{"/app/page.templ", "/app/page_templ.go"}, nil, false, false},
-		{[]string{"/app/page.templ", "/app/page_templ.go"}, errors.New("unsupported value"), true, false},
-		{[]string{"/app/input.css", "/app/main.go"}, nil, true, false},
-		{[]string{"/web/src/App.tsx"}, nil, true, false},
+		{named, nil, nil, true, false},
+		{named, []string{"/app/input.css"}, nil, true, false},
+		{named, []string{path("tailwind.json")}, nil, true, false},
+		{gotw.Options{}, []string{path("tailwind.config.json")}, nil, true, false},
+		{gotw.Options{Dir: "web"}, []string{path("web/tailwind.config.json")}, nil, true, false},
+		{gotw.Options{}, []string{"/app/tailwind.config.js"}, nil, true, false},
+		{gotw.Options{}, []string{"/app/tailwind.config.mts", "/app/theme.cjs"}, nil, true, false},
+		{named, []string{"/app/index.html"}, nil, false, true},
+		{named, []string{"/app/index.gohtml"}, nil, false, true},
+		{named, []string{"/app/other.json"}, nil, false, true},
+		{named, []string{"/app/index.html", "/app/input.css"}, nil, true, true},
+		{named, []string{"/app/page.templ", "/app/page_templ.go"}, nil, false, false},
+		{named, []string{"/app/page.templ", "/app/page_templ.go"}, errors.New("unsupported value"), true, false},
+		{named, []string{"/app/input.css", "/app/main.go"}, nil, true, false},
+		{named, []string{"/web/src/App.tsx"}, nil, true, false},
 	} {
-		styles, pages := s.concerns(gotw.Event{Changed: tt.changed, Err: tt.err})
+		styles, pages := (&source{o: tt.o}).concerns(gotw.Event{Changed: tt.changed, Err: tt.err})
 		if styles != tt.styles || pages != tt.pages {
 			t.Errorf("concerns(%s, %v) = %v, %v, want %v, %v", tt.changed, tt.err, styles, pages, tt.styles, tt.pages)
 		}

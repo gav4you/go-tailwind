@@ -74,7 +74,7 @@ func (s *source) follow(changed func(pages bool)) func(gotw.Event) {
 		warnings = e.Warnings
 		if e.Err != nil {
 			slog.Error("gotwdev: the stylesheet did not build", "err", e.Err)
-		} else if len(e.Files) == 0 && s.o.Candidates == nil {
+		} else if e.Candidates == 0 && s.o.Candidates == nil {
 			dir, _ := filepath.Abs(s.o.Dir)
 			slog.Warn("gotwdev: no files match the content globs, so there are no utility classes", "dir", dir)
 		}
@@ -90,7 +90,11 @@ func (s *source) follow(changed func(pages bool)) func(gotw.Event) {
 // are no new ones), or to load again.
 func (s *source) concerns(e gotw.Event) (styles, pages bool) {
 	styles = e.Err != nil || len(e.Changed) == 0 // the first build lists no files
-	config, _ := filepath.Abs(s.o.ConfigPath)
+	config := s.o.ConfigPath
+	if config == "" {
+		config = filepath.Join(s.o.Dir, "tailwind.config.json")
+	}
+	config, _ = filepath.Abs(config)
 	for _, file := range e.Changed {
 		switch filepath.Ext(file) {
 		case ".go", ".templ":
@@ -99,8 +103,10 @@ func (s *source) concerns(e gotw.Event) (styles, pages bool) {
 			// may lack a class that they still use.
 		case ".css":
 			styles = true
-		case ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte":
-			styles = true // the front end's own dev server sees to the pages
+		case ".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx", ".vue", ".svelte":
+			// The config, or a front end with a dev server of its own that
+			// sees to the pages.
+			styles = true
 		default:
 			if file == filepath.ToSlash(config) {
 				styles = true

@@ -233,7 +233,9 @@ styles := gotwdev.New(ctx, "/styles/", gotw.Options{
 })
 ```
 
-It builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
+Both use your [config](#config) if there is one in the folder they run in. If it lists the templates in `content`, leave out `-content` and `Content`.
+
+`gotwdev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
 
 - new styles show without loading the page again;
 - the page loads again when a template changes or the app restarts;
