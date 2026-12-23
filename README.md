@@ -45,6 +45,7 @@ For Tailwind's default theme, skip this step and use [`testdata/default-resolved
 | `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
 | `-plugins` | Go ports of plugins to turn on, separated by commas: `tailwind-scrollbar` (default options only), `tailwindcss-rtl`, `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
+| `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 
 | Pipeline | Output |
 |---|---|
@@ -52,7 +53,7 @@ For Tailwind's default theme, skip this step and use [`testdata/default-resolved
 | `postcss` | Plain Tailwind output, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
-It builds once and exits, or keeps running with `-watch`, see [Watch mode](#watch-mode).
+It builds once and exits, unless you add `-watch`.
 
 ## Go package
 
@@ -92,7 +93,7 @@ Run it with `go generate` by adding this line to a Go file in the project's root
 
 ## Watch mode
 
-Add `-watch` (or `-w`) and `gotw` keeps running. Each time you save a content file, the config or the input CSS, it updates the stylesheet:
+With `-watch`, `gotw` keeps running. Each time you save a content file, the config or the input CSS, it updates the stylesheet:
 
     gotw -c tailwind.json -content "./**/*.templ,./**/*.go" -i input.css -o static/app.css -watch
 
@@ -102,13 +103,15 @@ Add `-watch` (or `-w`) and `gotw` keeps running. Each time you save a content fi
 
 From Go, `gotw.Watch` calls a function after each build:
 
-    err := gotw.Watch(ctx, options, func(e gotw.Event) {
-        if e.Err != nil {
-            log.Print(e.Err)
-            return
-        }
-        // e.CSS is the stylesheet, e.Changed lists the files that were saved
-    })
+```go
+err := gotw.Watch(ctx, options, func(e gotw.Event) {
+	if e.Err != nil {
+		log.Print(e.Err)
+		return
+	}
+	// e.CSS is the stylesheet, e.Changed lists the files that were saved
+})
+```
 
 To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
 
