@@ -1,0 +1,15 @@
+@tailwind components;
+@tailwind utilities;
+.a {
+  width: theme('spacing.4');
+  height: calc(100% - theme("spacing[2.75]") - theme(spacing.a/b));
+  color: theme('colors.brand.DEFAULT / 40%');
+  background: theme(colors.brand.soft / 0.2) theme('colors.nope', red);
+  border-color: theme('colors.fn', blue);
+  margin: theme('margin.nope', theme('margin.4'), 1px);
+  @apply p-[theme(spacing.4)] w-[theme(spacing.none)];
+}
+@media (min-width: theme('screens.md')) and screen(lg) {
+  .b { padding: theme(spacing.4) }
+}
+@media screen('xl') { .c { top: 0 } }

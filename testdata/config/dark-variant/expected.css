@@ -1,0 +1,43 @@
+@media (prefers-color-scheme: dark) {
+  .dark\:p-4:not(.light *) {
+    padding: 1rem
+  }
+
+  .group:hover .group-hover\:dark\:p-4:not(.light *) {
+    padding: 1rem
+  }
+}
+
+@media (min-width: 768px) {
+  @media (prefers-color-scheme: dark) {
+    .md\:dark\:p-4:not(.light *) {
+      padding: 1rem
+    }
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  @media (min-width: 768px) {
+    .dark\:md\:hover\:p-4:hover:not(.light *) {
+      padding: 1rem
+    }
+  }
+}
+
+.dark\:p-4:is(.dark *) {
+  padding: 1rem
+}
+
+.group:hover .group-hover\:dark\:p-4:is(.dark *) {
+  padding: 1rem
+}
+
+@media (min-width: 768px) {
+  .md\:dark\:p-4:is(.dark *) {
+    padding: 1rem
+  }
+
+  .dark\:md\:hover\:p-4:hover:is(.dark *) {
+    padding: 1rem
+  }
+}

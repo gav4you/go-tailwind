@@ -80,12 +80,15 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 			err = fmt.Errorf("gotw: %v", r)
 		}
 	}()
-	cfg, err := o.loadConfig()
-	if err != nil {
+	if err := o.check(); err != nil {
 		return res, err
 	}
 	if o.Dir == "" {
 		o.Dir = "."
+	}
+	cfg, err := o.loadConfig(os.ReadFile)
+	if err != nil {
+		return res, err
 	}
 	files := co.Files
 	if len(files) == 0 {

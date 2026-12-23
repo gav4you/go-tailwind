@@ -1,0 +1,87 @@
+.container {
+  width: 100%
+}
+
+@media (min-width: 640px) {
+  .container {
+    max-width: 640px
+  }
+}
+
+@media (min-width: 768px) {
+  .container {
+    max-width: 768px
+  }
+}
+
+@media (min-width: 1024px) {
+  .container {
+    max-width: 1024px
+  }
+}
+
+@media (min-width: 1280px) {
+  .container {
+    max-width: 1280px
+  }
+}
+
+@media (min-width: 1536px) {
+  .container {
+    max-width: 1536px
+  }
+}
+
+.c {
+  color: red
+}
+
+.d {
+  color: red !important
+}
+
+.\!m-1 {
+  margin: 0.25rem !important
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg)
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite !important
+}
+
+.space-x-2 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-x-reverse: 0 !important;
+  margin-right: calc(0.5rem * var(--tw-space-x-reverse)) !important;
+  margin-left: calc(0.5rem * calc(1 - var(--tw-space-x-reverse))) !important
+}
+
+.p-4 {
+  padding: 1rem !important
+}
+
+.a {
+  color: red !important
+}
+
+.b {
+  color: red
+}
+
+.\[color\:red\] {
+  color: red !important
+}
+
+.hover\:first\:p-4:first-child:hover {
+  padding: 1rem !important
+}
+
+@media (min-width: 768px) {
+  .md\:p-4 {
+    padding: 1rem !important
+  }
+}

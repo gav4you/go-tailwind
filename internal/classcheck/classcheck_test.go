@@ -268,6 +268,10 @@ func TestPrefix(t *testing.T) {
 		tw-p-13 tw-p-12 tw-p-14 tw-p-[3.25rem]
 		tw-card
 		!flex !tw-flex
+		hover_tw-flx hover_tw-flex
+		hovr_tw-flex hover_tw-flex
+		hover_flex hover_tw-flex
+		hover_-tw-mt-13 hover_-tw-mt-12 hover_-tw-mt-14 hover_-tw-mt-[3.25rem]
 	`)
 	// Without the prefix, a class is another stylesheet's.
 	judgeAll(t, c, false, `
