@@ -1,11 +1,11 @@
 # Credits
 
-go-tailwind is a Go port. The code in `tailwind/` translates the following JavaScript projects (MIT unless noted). Their licence texts are in `licenses/`.
+go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` (exported data), `colornames.go` |
-| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `unesc` |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
+| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `selectorerrors.go`, `unesc` |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
 | [postcss-js](https://github.com/postcss/postcss-js) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (object styles to CSS) |
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (nesting) |
@@ -22,6 +22,10 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [glob-parent](https://github.com/gulpjs/glob-parent) (**ISC**) | 6.0.2 | Elan Shanker, Blaine Bublitz, Eric Schoffstall and other contributors | `startsGlob` in `globseg.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
+| [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
+| [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
+| [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
+| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
 
 ## lightningcss/ (MPL-2.0)
 

@@ -1,0 +1,37 @@
+.m-1 {
+  margin: 0.25rem
+}
+
+.w-\[10px\] {
+  width: 10px
+}
+
+.p-1 {
+  padding: 0.25rem
+}
+
+.hover_m-1:hover {
+  margin: 0.25rem
+}
+
+.hover_focus_p-4:focus:hover {
+  padding: 1rem
+}
+
+.group:hover .group-hover_p-4 {
+  padding: 1rem
+}
+
+@media (min-width: 768px) {
+  .md_w-\[calc\(1px\+2px\)\] {
+    width: calc(1px + 2px)
+  }
+
+  .md_p-4 {
+    padding: 1rem
+  }
+}
+
+.\[\&\>\*\]_p-4>* {
+  padding: 1rem
+}

@@ -9,3 +9,6 @@ reference/candidates/
 # built by examples
 examples/*/web/dist/
 examples/*/web/package-lock.json
+
+# the packages that config files in this test import
+!testdata/config-values/node_modules/

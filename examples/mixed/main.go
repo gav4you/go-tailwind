@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -c web/tailwind.json -frontend web -o static/app.css
+//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -frontend web -o static/app.css
 
 type order struct {
 	Item     string `json:"item"`

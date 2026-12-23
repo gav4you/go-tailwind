@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 //go:embed autoprefixer_data.json
@@ -49,12 +50,7 @@ type apDataT struct {
 	fqSupported map[string]bool
 }
 
-var apData *apDataT
-
-func loadAPData() *apDataT {
-	if apData != nil {
-		return apData
-	}
+var loadAPData = sync.OnceValue(func() *apDataT {
 	v, err := ParseJSON(autoprefixerJSON)
 	if err != nil {
 		panic(err)
@@ -112,9 +108,8 @@ func loadAPData() *apDataT {
 	for _, s := range strs(fq) {
 		d.fqSupported[s] = true
 	}
-	apData = d
 	return d
-}
+})
 
 func uniqStrings(a []string) []string {
 	seen := map[string]bool{}
@@ -188,14 +183,14 @@ func jsRe(src string) *regexp.Regexp {
 	return regexp.MustCompile(b.String())
 }
 
-var apReCache = map[string]*regexp.Regexp{}
+var apReCache sync.Map // of *regexp.Regexp by source
 
 func apRe(src string) *regexp.Regexp {
-	if r, ok := apReCache[src]; ok {
-		return r
+	if r, ok := apReCache.Load(src); ok {
+		return r.(*regexp.Regexp)
 	}
 	r := jsRe(src)
-	apReCache[src] = r
+	apReCache.Store(src, r)
 	return r
 }
 
@@ -2865,7 +2860,10 @@ func (pr *apProcessor) remove(root *Node) {
 // raws were set by formatNodes.
 func Autoprefix(root *Node) {
 	d := loadAPData()
-	p := newAPPrefixes(d, d.selected)
+	autoprefixWith(newAPPrefixes(d, d.selected), root)
+}
+
+func autoprefixWith(p *apPrefixes, root *Node) {
 	pr := &apProcessor{p: p}
 	pr.remove(root)
 	pr.add(root)

@@ -16,14 +16,14 @@ Then open http://localhost:8080.
 
 ## Change it
 
-After changing a class name on either side, build the stylesheet again:
+After changing the theme, or a class name on either side, build the stylesheet again:
 
     go generate
 
 This runs the line at the top of [main.go](main.go):
 
-    gotw -c web/tailwind.json -frontend web -o static/app.css
+    gotw -frontend web -o static/app.css
 
-`npm run dev` in `web` rebuilds the script on every save.
+To work on the app, keep two commands running: `npm run dev` in `web`, which rebuilds the script on every save, and in this folder the same for the stylesheet:
 
-`web/tailwind.json` is the export of `web/tailwind.config.js` that `gotw` reads. [Export it](../../README.md#export-the-config) again after changing the theme.
+    go run github.com/gav4you/go-tailwind/cmd/gotw -frontend web -o static/app.css -watch

@@ -14,7 +14,7 @@ import (
 	"unicode/utf16"
 )
 
-// globSeg matches one name of a path.
+// globSeg matches one name of a path. Only one goroutine can use it.
 type globSeg struct {
 	any   bool              // "**": any number of folders
 	lit   string            // the name itself, when test is nil
@@ -130,14 +130,15 @@ func compileSeg(seg string, dot, last bool) globSeg {
 			return strings.HasSuffix(name, tail) && (dot || name[0] != '.')
 		}}
 	}
-	re, err := compileJSRegex(segRegex(seg, dot, last))
+	re, err := compileJSRegex("^(?:" + segRegex(seg, dot, last) + ")$")
 	if err != nil {
 		// picomatch's toRegex matches nothing with an invalid expression
 		return globSeg{test: func(string) bool { return false }}
 	}
+	test := re.tester()
 	// A "*" at the start takes at least one character, unless "*" or "(" follows.
-	empty := (seg[0] != '*' || seg[1] == '*' || seg[1] == '(') && re.matchesAll("")
-	return globSeg{test: re.matchesAll, empty: empty}
+	empty := (seg[0] != '*' || seg[1] == '*' || seg[1] == '(') && test("")
+	return globSeg{test: test, empty: empty}
 }
 
 // canBeNothing reports whether segments can match nothing where a path ends.
@@ -336,13 +337,4 @@ func quoteRegex(r rune) string {
 		return fmt.Sprintf(`\u%04x\u%04x`, hi, lo)
 	}
 	return regexp.QuoteMeta(string(r))
-}
-
-// matchesAll reports whether the expression matches all of s.
-func (r *jsRegex) matchesAll(s string) bool {
-	st := &reState{in: utf16Encode(s), caps: make([]int, 2*(r.groups+1))}
-	for i := range st.caps {
-		st.caps[i] = -1
-	}
-	return r.m(st, 0, func(end int) bool { return end == len(st.in) })
 }

@@ -15,17 +15,18 @@ const (
 )
 
 // addFrontends returns the globs that scan a Go project together with the
-// front ends in o.Frontend: the given ones and what Options.Frontend says.
+// front ends in o.Frontend: the given ones, which are Options.Content or those
+// of the config file, and what Options.Frontend says.
 //
 // A folder that is left out is still scanned for a glob that starts in it,
 // such as ./node_modules/flowbite/**/*.js.
-func (o Options) addFrontends(globs []string) []string {
+func (o Options) addFrontends(globs []string, config string) []string {
 	if len(o.Frontend) == 0 {
 		return globs
 	}
 	own := "" // the front end that the globs describe
 	if o.Content == nil && len(globs) > 0 {
-		own = o.configFrontend()
+		own = o.frontendOf(config)
 	}
 	var out []string
 	for _, g := range globs {
@@ -35,8 +36,8 @@ func (o Options) addFrontends(globs []string) []string {
 	for _, f := range o.Frontend {
 		f = slashPath(f)
 		if f != own {
-			// Scripts in public and static are ready to serve, often large
-			// and minified, and slow to scan.
+			// Scripts in public and static are ready to serve: libraries and
+			// builds, with much in them that looks like a class.
 			out = append(out, f+"/"+frontendContent, "!"+f+"/{public,static}/**/*.{js,mjs,cjs}")
 		}
 		out = append(out, "!"+f+"/**/node_modules", "!"+f+"/{dist,build,out,coverage}")
@@ -64,9 +65,12 @@ func (o Options) frontendPath(f string) string {
 	return filepath.Join(o.Dir, f)
 }
 
-// configFrontend returns the front end that the config file belongs to, or "".
-func (o Options) configFrontend() string {
-	config, err := filepath.Abs(o.ConfigPath)
+// frontendOf returns the front end that the config file is in, or "".
+func (o Options) frontendOf(config string) string {
+	if config == "" {
+		return ""
+	}
+	config, err := filepath.Abs(config)
 	if err != nil {
 		return ""
 	}

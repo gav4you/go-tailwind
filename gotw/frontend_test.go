@@ -39,7 +39,7 @@ func TestMixedContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := Options{ConfigPath: config, Dir: dir, Frontend: []string{"web"}, Input: in, NoAutoprefixer: true}
-	if got := o.addFrontends(nil); !slices.Equal(got, want.Content) {
+	if got := o.addFrontends(nil, config); !slices.Equal(got, want.Content) {
 		t.Fatalf("globs %q\n want %q", got, want.Content)
 	}
 	for _, p := range []struct {
@@ -100,6 +100,7 @@ func TestFrontendGlobs(t *testing.T) {
 		all      string // the front ends with all files scanned
 	}{
 		{Options{ConfigPath: "tailwind.json"}, "./src/**/*.tsx", "./src/**/*.tsx", ""},
+		{Options{Frontend: web}, "./src/**/*.tsx", "./src/**/*.tsx", "web"}, // a config as a Go value
 		{Options{ConfigPath: "tailwind.json", Frontend: web}, "./src/**/*.tsx", "./src/**/*.tsx", "web"},
 		{Options{ConfigPath: "website/tailwind.json", Frontend: web}, "./src/**/*.tsx", "./src/**/*.tsx", "web"},
 		{Options{ConfigPath: "web/tailwind.json", Frontend: web}, "./src/**/*.tsx", "web/src/**/*.tsx", ""},
@@ -113,7 +114,7 @@ func TestFrontendGlobs(t *testing.T) {
 		{Options{ConfigPath: "site/tailwind.json", Dir: "api", Frontend: []string{"../site"}}, "./src/**/*.tsx", "../site/src/**/*.tsx", ""},
 		{Options{ConfigPath: "site/tailwind.json", Frontend: []string{abs}}, "./src/**/*.tsx", abs + "/src/**/*.tsx", ""},
 	} {
-		globs := c.o.addFrontends([]string{c.in})
+		globs := c.o.addFrontends([]string{c.in}, c.o.ConfigPath)
 		var all []string
 		for _, g := range globs {
 			if f, ok := strings.CutSuffix(g, "/"+frontendContent); ok {
@@ -124,4 +125,45 @@ func TestFrontendGlobs(t *testing.T) {
 			t.Errorf("%s with config %s, front ends %q: got %s and all of %q, want %s and all of %q", c.in, c.o.ConfigPath, c.o.Frontend, globs[0], all, c.want, c.all)
 		}
 	}
+}
+
+// TestFrontendConfig: without ConfigPath, the config is the one in Dir, or else
+// the one in a front end's folder.
+func TestFrontendConfig(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("in.css", "@tailwind utilities;")
+	write("main.go", `package main; const button = "bg-brand mt-1"`)
+	write("web/tailwind.config.js", `export default {
+		content: ['./src/**/*.jsx'],
+		theme: { extend: { colors: { brand: '#14968a' } } },
+	}`)
+	write("web/src/App.jsx", `<p className="mt-2 text-brand">`)
+	write("web/tools/dev.jsx", `<p className="mt-3">`)
+	b := NewBuilder(Options{Dir: dir, Frontend: []string{"web"}, Input: filepath.Join(dir, "in.css"), Pipeline: Next})
+	check := func(want string) {
+		t.Helper()
+		if res, err := b.Build(); err != nil || res.CSS != want {
+			t.Errorf("got %q, %v\nwant %q", res.CSS, err, want)
+		}
+	}
+	check(".mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.bg-brand{--tw-bg-opacity:1;background-color:rgb(20 150 138/var(--tw-bg-opacity,1))}.text-brand{--tw-text-opacity:1;color:rgb(20 150 138/var(--tw-text-opacity,1))}")
+
+	write("web/src/Menu.jsx", `<p className="mt-4">`)
+	write("web/src/App.jsx", `<p className="mt-2">`)
+	check(".mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-4{margin-top:1rem}.bg-brand{--tw-bg-opacity:1;background-color:rgb(20 150 138/var(--tw-bg-opacity,1))}")
+
+	// A config in Dir comes first. It says nothing about web, so all of web counts.
+	write("tailwind.config.js", `module.exports = { content: ['./docs/*.html'] }`)
+	write("docs/index.html", `<p class="mt-5">`)
+	check(".mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.mt-5{margin-top:1.25rem}")
 }
