@@ -1,0 +1,46 @@
+A preset of a package is written out, one of the project stays where it is.
+-- tailwind.config.mjs --
+import shop from '@shop/preset'
+import own from './preset.mjs'
+
+export default {
+  content: [{ raw: 'bg-shop p-own stack bg-dark m-7' }],
+  presets: [shop, own],
+}
+-- preset.mjs --
+export default { theme: { extend: { spacing: { own: '3px' } } } }
+-- node_modules/@shop/preset/package.json --
+{ "name": "@shop/preset", "version": "2.1.0", "license": "MIT", "main": "index.js" }
+-- node_modules/@shop/preset/index.js --
+const dark = require('@shop/preset/dark')
+module.exports = {
+  presets: [dark],
+  theme: { extend: { colors: { shop: '#0a0' }, margin: (utils) => ({ 7: utils.theme('spacing.8') }) } },
+  plugins: [({ addUtilities }) => [1].forEach(() => addUtilities({ '.stack > * + *': { marginTop: '1rem' } }))],
+}
+-- node_modules/@shop/preset/dark.js --
+module.exports = () => ({ theme: { extend: { colors: { dark: '#111' } } } })
+-- new --
+import own from './preset.mjs'
+
+export default {
+  content: [{ raw: 'bg-shop p-own stack bg-dark m-7' }],
+  presets: [
+    // @shop/preset 2.1.0 (MIT)
+    {
+      presets: [{ theme: { extend: { colors: { dark: '#111' } } } }],
+      theme: {
+        extend: {
+          colors: { shop: '#0a0' },
+          margin: (utils) => ({ 7: utils.theme('spacing.8') }),
+        },
+      },
+      plugins: [
+        ({ addUtilities }) => {
+          addUtilities({ '.stack > * + *': { marginTop: '1rem' } })
+        },
+      ],
+    },
+    own,
+  ],
+}

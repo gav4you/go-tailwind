@@ -794,6 +794,9 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 // or an object of functions by file extension.
 func (c *Config) addContentFuncs(name string, v any) {
 	add := func(ext string, f any) {
+		if isNullish(f) {
+			return
+		}
 		switch f := f.(type) {
 		case func(string) []string:
 			if name == "extract" {
@@ -814,15 +817,13 @@ func (c *Config) addContentFuncs(name string, v any) {
 		}
 		fail("config: content.%s is not a function go-tailwind can call", name)
 	}
-	switch x := v.(type) {
-	case nil:
-	case *Obj:
-		for ext, f := range x.All() {
+	if o, ok := v.(*Obj); ok {
+		for ext, f := range o.All() {
 			add(ext, f)
 		}
-	default:
-		add("DEFAULT", x)
+		return
 	}
+	add("DEFAULT", v)
 }
 
 func (r *configResolver) addSafelist(c *Config, list []any) {

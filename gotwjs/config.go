@@ -195,6 +195,16 @@ func (e *engine) plugin(v goja.Value) any {
 // pluginAPI is the object a plugin is called with.
 func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 	o := e.toJS(api.JS()).(*goja.Object)
+	if e.watch != nil {
+		for _, name := range o.Keys() {
+			f, _ := goja.AssertFunction(o.Get(name))
+			set(o, name, e.function(name, func(c goja.FunctionCall) goja.Value {
+				v := e.call(f, c.Arguments...)
+				e.watch(name, c.Arguments, v)
+				return v
+			}))
+		}
+	}
 	e.lazy(o, "postcss", e.apiPostCSS)
 	e.setGoValue(o, api)
 	return o
@@ -256,7 +266,8 @@ func (e *engine) pluginModule() goja.Value {
 			e.throw("plugin.withOptions() needs a function that returns the plugin")
 		}
 		makeConfig, _ := goja.AssertFunction(config)
-		f := e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
+		var f *goja.Object
+		f = e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
 			options := c.Argument(0)
 			o := e.vm.NewObject()
 			set(o, "__options", options)
@@ -266,6 +277,7 @@ func (e *engine) pluginModule() goja.Value {
 			} else {
 				set(o, "config", e.vm.NewObject())
 			}
+			e.made[o] = f
 			return o
 		})
 		set(f, "__isOptionsFunction", true)
@@ -291,7 +303,8 @@ func (e *engine) goPlugin(name string) goja.Value {
 		e.setGoValue(o, lineClamp)
 		return o
 	}
-	f := e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
+	var f *goja.Object
+	f = e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
 		var options *tailwind.Obj
 		if v := c.Argument(0); !isNullish(v) {
 			var ok bool
@@ -319,6 +332,7 @@ func (e *engine) goPlugin(name string) goja.Value {
 			set(o, "config", e.vm.NewObject())
 		}
 		e.setGoValue(o, d)
+		e.made[o] = f
 		return o
 	})
 	set(f, "__isOptionsFunction", true)

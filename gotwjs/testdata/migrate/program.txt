@@ -1,0 +1,23 @@
+A file with a loop is written anew, because a loop can't stay. It keeps what it
+says about itself at the top.
+-- tailwind.config.js --
+/*
+ * Spacing on a grid of 4 pixels.
+ */
+
+/** @type {import('tailwindcss').Config} */
+const config = { content: [{ raw: 'p-a1 p-a2' }], theme: { spacing: {} } };
+for (let i = 1; i < 3; i++) {
+  config.theme.spacing[`a${i}`] = `${i * 4}px`;
+}
+module.exports = config;
+-- new --
+/*
+ * Spacing on a grid of 4 pixels.
+ */
+
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [{ raw: 'p-a1 p-a2' }],
+  theme: { spacing: { a1: '4px', a2: '8px' } },
+};
