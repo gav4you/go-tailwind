@@ -577,9 +577,10 @@ func (t *tokenizer) consumeNumeric() Token {
 	if hasSign {
 		t.pos++
 	}
+	// The conversions around the products are explained in values.go.
 	integral := 0.0
 	for !t.eof() && isDigit(t.input[t.pos]) {
-		integral = integral*10 + float64(t.input[t.pos]-'0')
+		integral = float64(integral*10) + float64(t.input[t.pos]-'0')
 		t.pos++
 	}
 	isInteger := true
@@ -589,7 +590,7 @@ func (t *tokenizer) consumeNumeric() Token {
 		t.pos++
 		factor := 0.1
 		for !t.eof() && isDigit(t.input[t.pos]) {
-			fractional += float64(t.input[t.pos]-'0') * factor
+			fractional += float64(float64(t.input[t.pos]-'0') * factor)
 			factor *= 0.1
 			t.pos++
 		}
@@ -609,7 +610,7 @@ func (t *tokenizer) consumeNumeric() Token {
 		}
 		exp := 0.0
 		for !t.eof() && isDigit(t.input[t.pos]) {
-			exp = exp*10 + float64(t.input[t.pos]-'0')
+			exp = float64(exp*10) + float64(t.input[t.pos]-'0')
 			t.pos++
 		}
 		value *= powf64(10, esign*exp)
