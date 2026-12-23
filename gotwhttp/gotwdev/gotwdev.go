@@ -11,9 +11,8 @@
 // else stays the same:
 //
 //	styles := gotwdev.New(ctx, "/styles/", gotw.Options{
-//		ConfigPath: "tailwind.json",
-//		Input:      "input.css",
-//		Pipeline:   gotw.Next,
+//		Input:    "input.css",
+//		Pipeline: gotw.Next,
 //	})
 //	mux.Handle("/styles/", styles)
 //
@@ -29,6 +28,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"github.com/gav4you/go-tailwind/gotw"
 	"github.com/gav4you/go-tailwind/gotwhttp"
@@ -36,8 +36,8 @@ import (
 
 // New builds and serves the stylesheet that o describes, and follows its
 // sources until ctx is done. The prefix is the one gotwhttp.New takes, and
-// paths in o are relative to the folder the app runs in. A build that fails
-// is logged with log/slog, besides showing in the page.
+// paths in o are relative to the folder the app runs in. Warnings are logged
+// with log/slog, and so is a build that fails, besides showing in the page.
 func New(ctx context.Context, prefix string, o gotw.Options) *gotwhttp.Styles {
 	return gotwhttp.Live(ctx, prefix, &source{o, gotw.NewBuilder(o)})
 }
@@ -64,7 +64,14 @@ func (s *source) Watch(ctx context.Context, changed func(pages bool)) {
 // calls changed for those that open pages have to hear of.
 func (s *source) follow(changed func(pages bool)) func(gotw.Event) {
 	failed := false
+	var warnings []string
 	return func(e gotw.Event) {
+		for _, w := range e.Warnings {
+			if !slices.Contains(warnings, w) {
+				slog.Warn("gotwdev: " + w)
+			}
+		}
+		warnings = e.Warnings
 		if e.Err != nil {
 			slog.Error("gotwdev: the stylesheet did not build", "err", e.Err)
 		} else if len(e.Files) == 0 && s.o.Candidates == nil {

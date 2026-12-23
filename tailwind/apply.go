@@ -318,7 +318,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 						}
 						rule.Selector = replaceApplySelector(parentSelector, rule.Selector, ac.cand)
 						if importantSel != "" && parentSelector != parent.Selector {
-							rule.Selector = applyImportantSelectorStr(rule.Selector, importantSel)
+							rule.Selector = applyImportantSelector(rule.Selector, importantSel)
 						}
 						imp := entry.important || ac.important
 						rule.WalkDecls(func(d *Node) { d.Important = imp })
@@ -436,8 +436,8 @@ func containsSel(list []*selSel, s *selSel) bool {
 	return false
 }
 
-// applyImportantSelectorStr is util/applyImportantSelector.js.
-func applyImportantSelectorStr(selector, important string) string {
+// applyImportantSelector is util/applyImportantSelector.js.
+func applyImportantSelector(selector, important string) string {
 	ast := parseSelector(selector)
 	for _, s := range ast.sels {
 		wrap := false

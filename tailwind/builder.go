@@ -13,33 +13,41 @@ import (
 //
 // A Builder is not safe for concurrent use.
 type Builder struct {
-	base *Context // as its plugins left it: each build runs on a fork
+	cfg  *Config
 	css  string
+	opts Options
+	base *Context // as the config's plugins left it: each build runs on a fork
 
 	last  *Context        // the Context that generated the last good build's rules
 	rules map[string]bool // the candidates seen since then: whether they generate rules
 	used  []string        // those the last build generated rules for
 	out   string
+	said  []string // what the last good build warned about
 }
 
 // kept is what the builds of a Builder share.
 type kept struct {
-	ctx      *Context // the last to generate rules
+	config   *[]string // what configCandidates found
+	ctx      *Context  // the last to generate rules
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }
 
 // NewBuilder returns a Builder for a config and an input stylesheet.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
-	base := NewContext(cfg)
-	base.opts = opts
-	base.kept = &kept{}
-	return &Builder{base: base, css: inputCSS}
+	return &Builder{cfg: cfg, css: inputCSS, opts: opts}
 }
 
 // Build returns the stylesheet for the candidates. If the same ones generate
-// rules as in the last build, it returns that build's string.
-func (b *Builder) Build(candidates []string) (string, error) {
+// rules as in the last build, it returns that build's string, and warns about
+// the same.
+func (b *Builder) Build(candidates []string) (css string, err error) {
+	defer catchBuildError(&err)
+	if b.base == nil {
+		base := NewContext(b.cfg) // a plugin of the config can fail here
+		base.opts, base.kept = b.opts, &kept{}
+		b.base = base
+	}
 	if len(b.rules) > 2*len(candidates)+10000 {
 		b.last = nil // most of what is kept is out of use: start over
 	}
@@ -50,18 +58,29 @@ func (b *Builder) Build(candidates []string) (string, error) {
 	} else {
 		candidates = b.generating(candidates)
 		if slices.Equal(candidates, b.used) {
+			for _, message := range b.said {
+				b.opts.Warn(message)
+			}
 			return b.out, nil
 		}
 	}
 	k.ctx = nil
-	out, err := b.base.fork().Build(b.css, candidates)
+	c := b.base.fork()
+	var said []string
+	if warn := b.opts.Warn; warn != nil {
+		c.opts.Warn = func(message string) {
+			said = append(said, message)
+			warn(message)
+		}
+	}
+	out, err := c.Build(b.css, candidates)
 	if err != nil {
 		return "", err
 	}
 	// Without a @tailwind directive no Context generated rules. Then there is
 	// none to ask about new candidates, and the next build is another first.
 	if b.last = k.ctx; b.last != nil {
-		b.used, b.out = b.generating(candidates), out
+		b.used, b.out, b.said = b.generating(candidates), out, said
 	}
 	return out, nil
 }

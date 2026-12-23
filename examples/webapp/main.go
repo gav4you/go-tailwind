@@ -23,14 +23,13 @@ import (
 	"github.com/gav4you/go-tailwind/gotwhttp/gotwdev"
 )
 
-//go:generate go run ../../cmd/gotw -c ../../testdata/default-resolved-config.json -content templates/*.html -i input.css -pipeline next -o app.css
+//go:generate go run ../../cmd/gotw -content templates/*.html -i input.css -pipeline next -o app.css
 
 // styleOptions are what go generate builds app.css with.
 var styleOptions = gotw.Options{
-	ConfigPath: "../../testdata/default-resolved-config.json",
-	Content:    []string{"templates/*.html"},
-	Input:      "input.css",
-	Pipeline:   gotw.Next,
+	Content:  []string{"templates/*.html"},
+	Input:    "input.css",
+	Pipeline: gotw.Next,
 }
 
 //go:embed app.css

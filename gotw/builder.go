@@ -34,10 +34,11 @@ type Builder struct {
 	found   *found
 	files   map[string]*source // the content files
 	content *tailwind.Content  // their candidates
-	syntax  [2]string          // the separator and prefix content was read with
+	syntax  syntax             // what content was read with
 
 	stale    bool              // something changed since the last build
 	engine   *tailwind.Builder // for cfg and css, nil when either changed
+	warnings []string          // of the engine's last build
 	built    string            // what the engine built for res
 	res      Result            // the last good build
 	loadErr  error             // why the files could not be read
@@ -46,6 +47,12 @@ type Builder struct {
 	rev      int            // counts the updates
 	changed  map[string]int // the update that found a file changed last
 	watchers int            // how many Watch calls are running
+}
+
+// syntax is what decides how the candidates in a line are found.
+type syntax struct {
+	separator, prefix string
+	functions         bool // the config's own, which can't be compared
 }
 
 // NewBuilder returns a Builder for o. It reads no file before the first Build
@@ -174,8 +181,9 @@ func (b *Builder) load(l *listing) error {
 			if err != nil {
 				return err
 			}
-			if syntax := [2]string{cfg.Separator, cfg.Prefix}; b.content == nil || syntax != b.syntax {
-				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syntax
+			syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
+			if b.content == nil || syn != b.syntax || syn.functions {
+				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
 			}
 			b.cfg = cfg
 			return nil
@@ -220,10 +228,7 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 		}
 		if err == nil {
 			if changed {
-				s.err = guard(func() error {
-					b.content.Set(e.path, string(text))
-					return nil
-				})
+				s.err = guard(func() error { return b.content.Set(e.path, string(text)) })
 			}
 			err = s.err
 		}
@@ -244,11 +249,17 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 func (b *Builder) build(content []entry) error {
 	first := b.engine == nil
 	if first {
-		b.engine = tailwind.NewBuilder(b.cfg, b.css, b.o.engineOptions())
+		opts := b.o.engineOptions()
+		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
+		b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
 	}
+	b.warnings = slices.Clone(b.cfg.Warnings)
 	cands := b.o.Candidates
 	var files []string
 	if cands == nil {
+		if len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
+			b.warnings = append(b.warnings, noContent)
+		}
 		cands = b.content.Candidates()
 		for _, e := range content {
 			if b.files[e.path] != nil {
@@ -264,9 +275,11 @@ func (b *Builder) build(content []entry) error {
 	if first || built != b.built {
 		css = b.o.finish(built)
 	}
-	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands)}
+	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Warnings: b.warnings}
 	return nil
 }
+
+const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
 
 // note records that a file changed.
 func (b *Builder) note(path string) {

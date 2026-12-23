@@ -88,6 +88,10 @@ func TestWatch(t *testing.T) {
 	want("gotw: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive.", ".p-2{padding:.5rem}")
 	save("input.css", "@tailwind utilities;")
 	want("gotw: input.css: app.css is up to date (TIME)", ".p-2{padding:.5rem}")
+	save("tailwind.json", "{")
+	want("gotw: tailwind.json:1:1: unexpected end of JSON input", ".p-2{padding:.5rem}")
+	save("tailwind.json", `{ "important": true }`)
+	want("gotw: tailwind.json: wrote app.css in TIME", ".p-2{padding:.5rem!important}")
 
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)

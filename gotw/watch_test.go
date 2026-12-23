@@ -151,7 +151,7 @@ func TestWatch(t *testing.T) {
 	p.write("input.css", "@tailwind utilities;\n")
 	want("input.css", "", "p-4 p-5")
 	p.write("tailwind.json", "{")
-	want("tailwind.json", "tailwind.json: ", "p-4 p-5")
+	want("tailwind.json", "tailwind.json:1:1: ", "p-4 p-5")
 	p.write("tailwind.json", configJSON(t, map[string]any{"prefix": "x-"}))
 	want("tailwind.json", "", "")
 	p.write("tailwind.json", configJSON(t, nil))
@@ -308,7 +308,6 @@ func TestWatchWaits(t *testing.T) {
 func TestWatchOptions(t *testing.T) {
 	p := newProject(t, nil)
 	for want, change := range map[string]func(*Options){
-		"ConfigPath":  func(o *Options) { o.ConfigPath = "" },
 		"no-such-one": func(o *Options) { o.Plugins = []string{"no-such-one"} },
 		"webpack":     func(o *Options) { o.Pipeline = "webpack" },
 	} {

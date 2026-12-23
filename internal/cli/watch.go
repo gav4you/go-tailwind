@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -6,16 +6,24 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/gav4you/go-tailwind/gotw"
 )
 
 // watch builds the stylesheet into output, and again after each save, until
-// ctx is done. It prints a line about every build. After an error it goes on.
+// ctx is done. It prints a line about every build, and the warnings that the
+// one before did not have. After an error it goes on.
 func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) error {
+	var warnings []string
 	return gotw.Watch(ctx, o, func(e gotw.Event) {
+		for _, w := range e.Warnings {
+			if !slices.Contains(warnings, w) {
+				fmt.Fprintln(log, warning(w))
+			}
+		}
+		warnings = e.Warnings
 		about := fmt.Sprintf("%d files, %d candidates", len(e.Files), e.Candidates)
 		if e.Changed != nil {
 			about = nameFiles(e.Changed)
@@ -26,13 +34,14 @@ func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) er
 		}
 		switch took := max(e.Took.Round(time.Millisecond), time.Millisecond); {
 		case err != nil:
-			about = strings.TrimPrefix(err.Error(), "gotw: ")
+			fmt.Fprintln(log, message(err))
+			return
 		case wrote:
 			about += fmt.Sprintf(": wrote %s in %v", output, took)
 		default:
 			about += fmt.Sprintf(": %s is up to date (%v)", output, took)
 		}
-		fmt.Fprintln(log, "gotw:", about)
+		fmt.Fprintf(log, "%s: %s\n", command, about)
 	})
 }
 
