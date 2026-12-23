@@ -178,7 +178,7 @@ const write = async (part, make) => {
     const out = [];
     for (const c of cases) {
       const input = c.css ?? css, item = { name: c.name, config: exported(c.config), css: input };
-      try { item.want = await run(c.config, input); } catch (e) { item.error = e.reason || e.message; }
+      try { item.want = await run(c.config, input); } catch (e) { item.error = e.message.replace('tailwindcss: ', ''); }
       out.push(item);
     }
     return lines(out);

@@ -28,7 +28,7 @@ The tests compare the output with the real tools' output, byte for byte:
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23 and Bulma 1.0.4 through the minifier, against npm lightningcss 1.33.0;
 - 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
-- 147 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
+- 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
 
 ### Before you use it
 

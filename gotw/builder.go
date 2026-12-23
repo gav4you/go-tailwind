@@ -164,11 +164,11 @@ func (b *Builder) lookDeps() []entry {
 func (b *Builder) update(l listing) listing {
 	b.rev++
 	b.loadErr = b.load(&l)
-	l.deps = b.lookDeps()
 	if b.loadErr == nil && b.stale {
 		b.stale = false
 		b.buildErr = guard(func() error { return b.build(l.content) })
 	}
+	l.deps = b.lookDeps() // with the files that the build found imported
 	return l
 }
 

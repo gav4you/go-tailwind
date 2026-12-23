@@ -343,6 +343,26 @@
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { color: red; .b { color: blue } }\n}\n.x { @apply a }\n"
  },
  {
+  "name": "theme-unknown-in-layers",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer base {\n  h1 { color: theme('colors.nope') }\n  h2 { top: 0 }\n}\n@layer components {\n  .a { top: 0; color: theme('colors.red.5000') }\n  .b, .a { left: 0 }\n  @media screen(md) { .a { right: theme(spacing.4) } }\n}\n",
+  "content": "a hover:a b md:b"
+ },
+ {
+  "name": "theme-unknown-applied",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .a { top: theme(spacing.4x) }\n}\n.x {\n  @apply a;\n}\n",
+  "content": ""
+ },
+ {
+  "name": "theme-unknown",
+  "css": "@tailwind utilities;\n\n.x {\n  left: 0;\n  color: theme('colors.nope', );\n  color: theme(colours.red);\n}\n",
+  "content": ""
+ },
+ {
+  "name": "screen-unknown",
+  "css": "@layer utilities {\n  @media screen(tablet) { .a { top: 0 } }\n}\n@tailwind utilities;\n@media screen(phone) {\n  .x { top: 0 }\n}\n",
+  "content": ""
+ },
+ {
   "name": "random-0",
   "config": {
    "darkMode": "class",

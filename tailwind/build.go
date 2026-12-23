@@ -52,6 +52,17 @@ func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) 
 	return ctx.Build(inputCSS, candidates)
 }
 
+func (c *Context) warn(msg string) {
+	if c.opts.Warn != nil {
+		c.opts.Warn(msg)
+	}
+}
+
+// warnAt is warn for something about a node of the input CSS.
+func (c *Context) warnAt(n *Node, format string, a ...any) {
+	c.warn(n.where() + ": " + fmt.Sprintf(format, a...))
+}
+
 // Build runs the pipeline on this context (processTailwindFeatures order).
 // Up to withPlugins only the config and the options are used of it.
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
@@ -94,13 +105,6 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		c.autoprefix(root)
 	}
 	return Format(root), nil
-}
-
-// warn reports something about the node n of the input CSS.
-func (c *Context) warn(n *Node, format string, a ...any) {
-	if c.opts.Warn != nil {
-		c.opts.Warn(n.where() + ": " + fmt.Sprintf(format, a...))
-	}
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers
@@ -274,7 +278,7 @@ func (c *Context) resolveFunctions(n *Node, input string) string {
 		if fn == "theme" {
 			b.WriteString(c.themeFn(n, args))
 		} else {
-			b.WriteString(c.screenFn(args[0]))
+			b.WriteString(c.screenFn(n, args[0]))
 		}
 		i = j + 1
 	}
@@ -331,14 +335,14 @@ func (c *Context) themeFn(n *Node, args []string) string {
 	return jsString(value)
 }
 
-func (c *Context) screenFn(name string) string {
+func (c *Context) screenFn(n *Node, name string) string {
 	name = quoteTrimRe.ReplaceAllString(name, "")
 	for _, s := range normalizeScreens(c.cfg.Theme.M["screens"]) {
 		if s.name == name {
 			return buildMediaQuery([]*screen{s})
 		}
 	}
-	fail("The '%s' screen does not exist in your theme.", name)
+	n.fail("The '%s' screen does not exist in your theme.", name)
 	return ""
 }
 

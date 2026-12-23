@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 )
@@ -27,17 +28,38 @@ type Builder struct {
 
 // kept is what the builds of a Builder share.
 type kept struct {
-	base     *Context  // as its plugins left it: each build runs on a fork
+	base     *Context  // as the plugins and the sheet's @layer rules left it: each build runs on a fork
 	config   *[]string // what configCandidates found
 	ctx      *Context  // the last to generate rules
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }
 
-// NewBuilder returns a Builder for a config and an input stylesheet. It is of
-// no more use once a file that the stylesheet imports has changed.
+// NewBuilder returns a Builder for a config and an input stylesheet. It reads
+// each file that the stylesheet imports only once: when one changes, make a new
+// Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
+	opts.ReadFile = readOnce(opts.ReadFile)
 	return &Builder{cfg: cfg, css: inputCSS, opts: opts, kept: &kept{}}
+}
+
+func readOnce(read func(string) ([]byte, error)) func(string) ([]byte, error) {
+	if read == nil {
+		read = os.ReadFile
+	}
+	type file struct {
+		data []byte
+		err  error
+	}
+	files := map[string]file{}
+	return func(path string) ([]byte, error) {
+		f, ok := files[path]
+		if !ok {
+			f.data, f.err = read(path)
+			files[path] = f
+		}
+		return f.data, f.err
+	}
 }
 
 // Build returns the stylesheet for the candidates. If the same ones generate
