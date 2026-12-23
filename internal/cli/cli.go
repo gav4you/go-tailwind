@@ -4,11 +4,16 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
 	"strings"
+	"syscall"
 
 	"github.com/gav4you/go-tailwind/gotw"
 	"github.com/gav4you/go-tailwind/tailwind"
@@ -27,7 +32,13 @@ func Main(name string, o gotw.Options) {
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
+	watching := flag.Bool("watch", false, "keep running, and build again each time a file is saved (needs -o)")
+	flag.BoolVar(watching, "w", false, "short for -watch")
 	flag.Parse()
+	if *watching && (*output == "" || *candPath != "") {
+		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
+		os.Exit(2)
+	}
 	o.ConfigPath, o.Dir, o.Input = *cfgPath, *cwd, *input
 	o.Pipeline, o.NoAutoprefixer = gotw.Pipeline(*pipeline), *noPrefix
 	if *plugins != "" {
@@ -49,10 +60,16 @@ func Main(name string, o gotw.Options) {
 		}
 		f.Close()
 	}
+	if *watching {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		check(watch(ctx, o, *output, os.Stderr))
+		return
+	}
 	res, err := gotw.Build(o)
 	check(err)
 	for _, w := range res.Warnings {
-		fmt.Fprintf(os.Stderr, "%s: warning: %s\n", command, w)
+		fmt.Fprintln(os.Stderr, warning(w))
 	}
 	if o.Candidates == nil {
 		fmt.Fprintf(os.Stderr, "%s: %d files, %d candidates\n", command, len(res.Files), res.Candidates)
@@ -97,10 +114,23 @@ func check(err error) {
 }
 
 func message(err error) string {
-	s := fmt.Sprintf("%s: %v", command, err)
+	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "gotw: "))
 	var needsEngine *tailwind.UnsupportedError
 	if errors.As(err, &needsEngine) {
 		s += "\nThe command gotwjs has one, in Go too: https://github.com/gav4you/go-tailwind#configs-that-run-code"
 	}
 	return s
+}
+
+func warning(text string) string { return command + ": warning: " + shortPaths(text) }
+
+// shortPaths makes the paths in a message relative that are in the working
+// directory.
+func shortPaths(text string) string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return text
+	}
+	dir := strings.TrimSuffix(wd, string(filepath.Separator)) + string(filepath.Separator)
+	return regexp.MustCompile(`(^|[^\w./\\-])`+regexp.QuoteMeta(dir)+`([^\s:])`).ReplaceAllString(text, "$1$2")
 }

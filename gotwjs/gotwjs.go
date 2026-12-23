@@ -73,7 +73,7 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 		case *jsread.Error:
 			err = r
 		case *tailwind.BuildError:
-			err = fmt.Errorf("%s: %w", name, r)
+			err = fmt.Errorf("%s: %w", jsmodule.RelPath(name), r)
 		default:
 			panic(r)
 		}

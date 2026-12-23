@@ -2,6 +2,7 @@ package gotwjs
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -223,6 +224,42 @@ func TestErrors(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, c.want)
 			}
 		})
+	}
+}
+
+// TestBuilder edits what a config that runs code is made of. Each time, it
+// expects a Builder to give what a new build gives.
+func TestBuilder(t *testing.T) {
+	const plugin = "node_modules/shades/index.js"
+	inProject(t, map[string]string{
+		"a.html":             "shade shade-dark",
+		"tailwind.config.js": "module.exports = {\n  content: ['*.html'],\n  theme: { shades: Object.fromEntries(Object.entries(require('./shades'))) },\n  plugins: [require('shades')],\n}",
+		"shades.js":          "module.exports = { DEFAULT: 'red' }",
+		plugin:               "module.exports = ({ matchUtilities, theme }) => matchUtilities({ shade: (fill) => ({ fill }) }, { values: theme('shades') })",
+	})
+	o := gotw.Options{ReadConfig: ReadConfig}
+	b := gotw.NewBuilder(o)
+	for _, edit := range []struct{ file, text, want string }{
+		{want: "fill: red"},
+		{"shades.js", "module.exports = { dark: 'maroon' }", "fill: maroon"},
+		{"shades.js", "module.exports = { dark: ", "shades.js:1:26: "},
+		{"shades.js", "module.exports = { dark: 'brown' }", "fill: brown"},
+		{plugin, "module.exports = () => { throw new Error('no shades') }", "node_modules/shades/index.js:1:32: no shades"},
+		{plugin, "module.exports = ({ addUtilities }) => addUtilities({ '.shade': { stroke: 'red' } })", "stroke: red"},
+	} {
+		if edit.file != "" {
+			if err := os.WriteFile(edit.file, []byte(edit.text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, gotErr := b.Build()
+		want, wantErr := gotw.Build(o)
+		switch {
+		case fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || gotErr == nil && got.CSS != want.CSS:
+			t.Errorf("%s: got %v\n%s\nwant %v\n%s", edit.want, gotErr, got.CSS, wantErr, want.CSS)
+		case gotErr != nil && !strings.HasPrefix(filepath.ToSlash(gotErr.Error()), edit.want), gotErr == nil && !strings.Contains(got.CSS, edit.want):
+			t.Errorf("got %v\n%s\nwant %s", gotErr, got.CSS, edit.want)
+		}
 	}
 }
 

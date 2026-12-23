@@ -76,7 +76,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		if c.opts.PostCSS {
 			fail("go-tailwind: autoprefixer is only supported in the CLI pipeline")
 		}
-		Autoprefix(root)
+		c.autoprefix(root)
 	}
 	return Format(root), nil
 }
