@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 )
@@ -16,7 +17,7 @@ type Builder struct {
 	cfg  *Config
 	css  string
 	opts Options
-	base *Context // as the config's plugins left it: each build runs on a fork
+	kept *kept
 
 	last  *Context        // the Context that generated the last good build's rules
 	rules map[string]bool // the candidates seen since then: whether they generate rules
@@ -27,31 +28,49 @@ type Builder struct {
 
 // kept is what the builds of a Builder share.
 type kept struct {
+	base     *Context  // as the plugins and the sheet's @layer rules left it: each build runs on a fork
 	config   *[]string // what configCandidates found
 	ctx      *Context  // the last to generate rules
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }
 
-// NewBuilder returns a Builder for a config and an input stylesheet.
+// NewBuilder returns a Builder for a config and an input stylesheet. It reads
+// each file that the stylesheet imports only once: when one changes, make a new
+// Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
-	return &Builder{cfg: cfg, css: inputCSS, opts: opts}
+	opts.ReadFile = readOnce(opts.ReadFile)
+	return &Builder{cfg: cfg, css: inputCSS, opts: opts, kept: &kept{}}
+}
+
+func readOnce(read func(string) ([]byte, error)) func(string) ([]byte, error) {
+	if read == nil {
+		read = os.ReadFile
+	}
+	type file struct {
+		data []byte
+		err  error
+	}
+	files := map[string]file{}
+	return func(path string) ([]byte, error) {
+		f, ok := files[path]
+		if !ok {
+			f.data, f.err = read(path)
+			files[path] = f
+		}
+		return f.data, f.err
+	}
 }
 
 // Build returns the stylesheet for the candidates. If the same ones generate
 // rules as in the last build, it returns that build's string, and warns about
 // the same.
 func (b *Builder) Build(candidates []string) (css string, err error) {
-	defer catchBuildError(&err)
-	if b.base == nil {
-		base := NewContext(b.cfg) // a plugin of the config can fail here
-		base.opts, base.kept = b.opts, &kept{}
-		b.base = base
-	}
+	defer catchBuildError(&err) // from a plugin that generating asks
 	if len(b.rules) > 2*len(candidates)+10000 {
 		b.last = nil // most of what is kept is out of use: start over
 	}
-	k := b.base.kept
+	k := b.kept
 	if b.last == nil {
 		k.matches = map[string][]*match{}
 		b.rules = map[string]bool{}
@@ -65,7 +84,7 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 		}
 	}
 	k.ctx = nil
-	c := b.base.fork()
+	c := &Context{cfg: b.cfg, opts: b.opts, kept: k}
 	var said []string
 	if warn := b.opts.Warn; warn != nil {
 		c.opts.Warn = func(message string) {
@@ -101,6 +120,24 @@ func (b *Builder) generating(candidates []string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// withPlugins returns the Context that builds a sheet: it has the config's
+// plugins and then these, which stand for the sheet's @layer rules. They
+// belong to the sheet, not to the next Build of c.
+func (c *Context) withPlugins(layers []Plugin) *Context {
+	n := c
+	switch k := c.kept; {
+	case k != nil: // a Builder's sheet is always the same
+		if k.base == nil {
+			k.base = newContext(c.cfg, layers)
+		}
+		n = k.base.fork()
+	case c.offs == nil || len(layers) > 0: // not one of NewContext, or not enough
+		n = newContext(c.cfg, layers)
+	}
+	n.opts, n.kept = c.opts, c.kept
+	return n
 }
 
 // fork returns a copy of the Context for one build, so that what the build

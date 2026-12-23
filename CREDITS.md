@@ -14,8 +14,9 @@ go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the
 | [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
-| [postcss](https://github.com/postcss/postcss) | 8.5.26 (Stringifier, parser raws, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`apListComma`, `apListSpace`) |
-| [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 (bundled) | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `postcssImport` in `build.go` |
+| [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
+| [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `import.go` |
+| [resolve](https://github.com/browserify/resolve) | 1.22.14 | James Halliday | `cssResolver` in `import.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
 | [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
@@ -65,6 +66,6 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
-The autoprefixer fixtures (`testdata/autoprefixer/`) and @apply fixtures (`testdata/apply/`) are self-written inputs run through the real Tailwind 3.4.17 CLI.
+The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`) and parser fixtures (`testdata/parser/`) are self-written or random inputs run through the real Tailwind 3.4.17, postcss-import 15.1.0 and postcss 8.5.26.
 
 Part of the test data in `testdata/` is made from the Postiz (AGPL-3.0) frontend at tag v2.26.4, see [THIRD-PARTY.md](THIRD-PARTY.md). No Postiz code is copied into the Go code: Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.

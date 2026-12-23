@@ -287,8 +287,7 @@ func (r *cssRaws) text(key string) (s *string, set *bool) {
 		return &r.n.AfterName, &r.n.AfterNameSet
 	case "between":
 		if r.n.Type == tailwind.DeclNode {
-			isSet := r.n.Between != ""
-			return &r.n.Between, &isSet
+			return &r.n.Between, &r.n.BetweenSet
 		}
 		return &r.n.Open, &r.n.OpenSet
 	case "important":

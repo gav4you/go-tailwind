@@ -5,6 +5,7 @@ package tailwind
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -218,9 +219,8 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		respectPrefix = false
 	}
 	var result []*match
-	// A variant function that returns a list adds to tuples. What it adds for
-	// one rule stays for the next ones, so max-md:animate-spin repeats the
-	// keyframes in Tailwind, and here.
+	// All matches share this list, as in JS: what a variant function that
+	// returns a list (max-*) adds for one match is applied again for the next.
 	tuples := append([]*variantTuple{}, tuplesOrig...)
 	for _, m := range matches {
 		if m.layer == "user" {
@@ -257,7 +257,7 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 					}
 					modified := r.Selector
 					rb := parseSelector(before)
-					rb.walk(func(n *selNode, _ *selSel) bool {
+					rb.walk(func(n *selNode) bool {
 						if n.kind == selClass {
 							n.setClassValue(variant + c.cfg.Separator + n.value)
 						}
@@ -303,216 +303,140 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 // formatVariantSelector builds the variant selector for candidate from the
 // collected format strings (innermost first).
 func formatVariantSelector(formats []fmtEntry, candidate string, prefix string) *selRoot {
-	formatAst := &selRoot{sels: []*selSel{{nodes: []*selNode{{kind: selClass, value: escapeClassName(candidate)}}}}}
+	start := &selSel{}
+	start.push(&selNode{kind: selClass, value: escapeClassName(candidate)})
+	formatAst := &selRoot{sels: []*selSel{start}}
 	for _, f := range formats {
 		ast := parseSelector(f.format)
 		if f.respectPrefix && prefix != "" {
 			ast = parseSelector(prefixSelector(prefix, f.format, false))
 		}
 		handleMergePseudo(formatAst, ast)
-		for _, s := range ast.sels {
-			replaceNesting(s, formatAst.sels[0].nodes)
-		}
+		ast.walk(func(n *selNode) bool {
+			if n.kind == selNesting {
+				n.replaceWith(formatAst.sels[0].nodes...)
+			}
+			return true
+		})
 		formatAst = ast
 	}
 	return formatAst
 }
 
-func replaceNesting(s *selSel, with []*selNode) {
-	for _, n := range append([]*selNode{}, s.nodes...) {
-		if n.kind == selNesting {
-			s.replace(n, with)
-			continue
-		}
-		for _, a := range n.args {
-			replaceNesting(a, with)
-		}
-	}
-}
-
 func handleMergePseudo(selector, format *selRoot) {
 	type mergeRef struct {
 		pseudo *selNode
-		parent *selSel
 		value  string
 	}
 	var merges []mergeRef
-	selector.walk(func(n *selNode, parent *selSel) bool {
-		if n.kind == selPseudo && n.value == ":merge" && len(n.args) > 0 {
-			merges = append(merges, mergeRef{n, parent, n.args[0].String()})
-		}
-		return true
+	walkMerges(selector, func(n *selNode) {
+		merges = append(merges, mergeRef{n, n.args[0].String()})
 	})
-	format.walk(func(n *selNode, parent *selSel) bool {
-		if n.kind != selPseudo || n.value != ":merge" || len(n.args) == 0 {
-			return true
-		}
+	walkMerges(format, func(n *selNode) {
 		value := n.args[0].String()
-		var existing *mergeRef
-		for i := range merges {
-			if merges[i].value == value {
-				existing = &merges[i]
-				break
-			}
+		i := slices.IndexFunc(merges, func(m mergeRef) bool { return m.value == value })
+		if i < 0 {
+			return
 		}
-		if existing == nil {
-			return true
-		}
-		idx := parent.index(n)
+		// what follows :merge() up to the next combinator goes to the merged selector
+		group := &selSel{}
 		var attachments []*selNode
-		j := idx + 1
-		for j < len(parent.nodes) && parent.nodes[j].kind != selCombinator {
-			attachments = append(attachments, parent.nodes[j])
-			j++
+		next := n.next()
+		for ; next != nil && next.kind != selCombinator; next = next.next() {
+			attachments = append(attachments, next)
+			group.push(next.clone())
 		}
-		var comb *selNode
-		if j < len(parent.nodes) {
-			comb = parent.nodes[j]
-		}
-		ei := existing.parent.index(existing.pseudo)
-		var clones []*selNode
+		existing := merges[i].pseudo
+		existing.parent.insertAfter(existing, &selNode{kind: selGroup, args: []*selSel{group}})
+		n.remove()
 		for _, a := range attachments {
-			clones = append(clones, a.clone())
+			a.remove()
 		}
-		existing.parent.insertAt(ei+1, clones...)
-		parent.remove(n)
-		for _, a := range attachments {
-			parent.remove(a)
+		if next != nil {
+			next.remove()
 		}
-		if comb != nil {
-			parent.remove(comb)
+	})
+}
+
+// walkMerges visits the :merge() pseudo-classes.
+func walkMerges(r *selRoot, fn func(n *selNode)) {
+	r.walk(func(n *selNode) bool {
+		if n.kind == selPseudo && n.value == ":merge" && len(n.args) > 0 {
+			fn(n)
 		}
 		return true
 	})
 }
 
-// finalizeSelector applies the variant selector to a rule selector. keep is
-// false when nothing of the rule belongs to the candidate, valid is false where
-// Tailwind gives the candidate up.
-func finalizeSelector(current string, formatAst *selRoot, candidate, separator string) (sel string, keep, valid bool) {
+// compound returns the nodes around n up to the combinators.
+func compound(n *selNode) []*selNode {
+	for p := n.prev(); p != nil && p.kind != selCombinator; p = n.prev() {
+		n = p
+	}
+	var nodes []*selNode
+	for ; n != nil && n.kind != selCombinator; n = n.next() {
+		nodes = append(nodes, n)
+	}
+	return nodes
+}
+
+// finalizeSelector applies the variant selector to a rule selector. ok=false
+// means that the rule has nothing to do with the candidate. As in Tailwind,
+// formatAst's own nodes go where the class stands alone, so when that is the
+// case in two places of one selector, unwrapping :merge() throws.
+func finalizeSelector(current string, formatAst *selRoot, candidate, separator string) (string, bool) {
 	parts := splitAtTopLevelOnly(candidate, separator)
 	base := parts[len(parts)-1]
 	if !validSelector(current) {
-		return "", false, false
+		panic(selectorError{})
 	}
 	selector := parseSelector(current)
-	selector.walk(func(n *selNode, _ *selSel) bool {
+	selector.walk(func(n *selNode) bool {
 		if n.kind == selClass && n.raw != "" && strings.Contains(n.value, base) {
 			n.raw = escapeClassName(unesc(n.raw))
 		}
 		return true
 	})
-	var kept []*selSel
-	for _, s := range selector.sels {
-		if selHasClass(s, base) {
-			kept = append(kept, s)
-		}
-	}
-	selector.sels = kept
+	selector.sels = slices.DeleteFunc(selector.sels, func(s *selSel) bool { return !selHasClass(s, base) })
 	if len(selector.sels) == 0 {
-		return "", false, true
-	}
-	if formatAst == nil {
-		return selector.String(), true, true
+		return "", false
 	}
 	formatNodes := formatAst.sels[0].nodes
-	places := 0 // where formatNodes themselves were put, and not copies
-	var visit func(s *selSel)
-	visit = func(s *selSel) {
-		for _, n := range append([]*selNode{}, s.nodes...) {
-			for _, a := range n.args {
-				visit(a)
-			}
-			if n.kind != selClass || n.value != base {
-				continue
-			}
-			if len(s.nodes) == 1 {
-				s.replace(n, formatNodes)
-				places++
-				continue
-			}
-			i := s.index(n)
-			start := i
-			for start > 0 && s.nodes[start-1].kind != selCombinator {
-				start--
-			}
-			end := i
-			for end+1 < len(s.nodes) && s.nodes[end+1].kind != selCombinator {
-				end++
-			}
-			var clones []*selNode
-			for _, f := range formatNodes {
-				clones = append(clones, f.clone())
-			}
-			// simple selector = clones + compound without n; sort stops at the
-			// first combinator inside the clones
-			compound := append([]*selNode{}, s.nodes[start:end+1]...)
-			var rest []*selNode
-			for _, x := range compound {
-				if x != n {
-					rest = append(rest, x)
-				}
-			}
-			seq := append(append([]*selNode{}, clones...), rest...)
-			cut := len(seq)
-			for k, x := range seq {
-				if x.kind == selCombinator {
-					cut = k
-					break
-				}
-			}
-			sorted := append(resortSelector(seq[:cut]), seq[cut:]...)
-			newNodes := append(append(append([]*selNode{}, s.nodes[:start]...), sorted...), s.nodes[end+1:]...)
-			s.nodes = newNodes
+	selector.walk(func(n *selNode) bool {
+		if n.kind != selClass || n.value != base {
+			return true
 		}
-	}
-	for _, s := range selector.sels {
-		visit(s)
-	}
-	if places > 1 && hasMerge(formatNodes) {
-		// In Tailwind the places share one :merge(), and taking it out of the
-		// last one breaks the walk through the others. So there is no
-		// peer-checked:x for a rule like ".a > :where(.x), .b > :where(.x)".
-		return "", false, false
-	}
-	// unwrap :merge, but once: [&+&] has the same one twice, and in Tailwind the
-	// second then stays
-	unwrapped := map[*selNode]bool{}
-	var unwrap func(s *selSel)
-	unwrap = func(s *selSel) {
-		for _, n := range append([]*selNode{}, s.nodes...) {
-			for _, a := range n.args {
-				unwrap(a)
-			}
-			if n.kind == selPseudo && n.value == ":merge" && !unwrapped[n] {
-				unwrapped[n] = true
-				var inner []*selNode
-				for _, a := range n.args {
-					inner = append(inner, a.nodes...)
-				}
-				s.replace(n, inner)
-			}
+		parent := n.parent
+		if len(parent.nodes) == 1 {
+			n.replaceWith(formatNodes...)
+			return true
 		}
-	}
+		nodes := compound(n)
+		start, end := &selNode{kind: selComment}, &selNode{kind: selComment}
+		parent.insertBefore(nodes[0], start)
+		parent.insertAfter(nodes[len(nodes)-1], end)
+		for _, f := range formatNodes {
+			parent.insertBefore(nodes[0], f.clone())
+		}
+		n.remove()
+		// sort the compound, which now ends at a combinator of the variant
+		copy(parent.nodes[parent.index(start):], resortSelector(compound(start)))
+		start.remove()
+		end.remove()
+		return true
+	})
+	walkMerges(selector, func(n *selNode) {
+		n.replaceWith(&selNode{kind: selList, args: n.args})
+	})
 	for _, s := range selector.sels {
-		unwrap(s)
 		movePseudos(s)
 	}
-	return selector.String(), true, true
-}
-
-func hasMerge(nodes []*selNode) bool {
-	found := false
-	walkSel(&selSel{nodes: nodes}, func(n *selNode, _ *selSel) bool {
-		found = found || n.kind == selPseudo && n.value == ":merge"
-		return !found
-	})
-	return found
+	return selector.String(), true
 }
 
 func selHasClass(s *selSel, base string) bool {
 	found := false
-	walkSel(s, func(n *selNode, _ *selSel) bool {
+	s.walk(func(n *selNode) bool {
 		if n.kind == selClass && n.value == base {
 			found = true
 			return false
@@ -670,7 +594,7 @@ func movablePseudos(sel *selSel) ([]movable, *selNode) {
 func movePseudos(sel *selSel) {
 	ps, _ := movablePseudos(sel)
 	for _, p := range ps {
-		p.sel.remove(p.pseudo)
+		p.sel.removeChild(p.pseudo)
 	}
 	for _, p := range ps {
 		sel.nodes = append(sel.nodes, p.pseudo)

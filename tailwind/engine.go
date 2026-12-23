@@ -88,7 +88,11 @@ type PluginAPI struct {
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context {
+func NewContext(cfg *Config) *Context { return newContext(cfg, nil) }
+
+// newContext is NewContext with the input sheet's @layer rules as the last
+// plugins (createContext with a root).
+func newContext(cfg *Config, layerPlugins []Plugin) *Context {
 	ctx := &Context{
 		cfg:                cfg,
 		candidateRuleMap:   map[string][]*pluginEntry{},
@@ -135,6 +139,9 @@ func NewContext(cfg *Config) *Context {
 	}
 	for _, name := range after {
 		variantPlugins[name](api)
+	}
+	for _, p := range layerPlugins {
+		p(api)
 	}
 
 	ctx.offs.recordVariants(ctx.variantList, func(v string) int { return len(ctx.variantFns[v]) })
@@ -226,7 +233,7 @@ func prefixSelector(prefix, sel string, prependNegative bool) string {
 		return sel
 	}
 	r := parseSelector(sel)
-	r.walk(func(n *selNode, _ *selSel) bool {
+	r.walk(func(n *selNode) bool {
 		if n.kind == selClass {
 			if prependNegative && strings.HasPrefix(n.value, "-") {
 				n.setClassValue("-" + prefix + n.value[1:])

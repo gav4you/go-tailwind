@@ -122,7 +122,9 @@ func TestWatch(t *testing.T) {
 		"a.templ":   `<p class="p-1">`,
 		"empty/x":   "",
 	})
-	events := p.watch(NewBuilder(p.options()))
+	o := p.options()
+	o.InlineImports = true
+	events := p.watch(NewBuilder(o))
 	want := func(changed, errText, classes string) {
 		t.Helper()
 		p.check(next(t, events), changed, errText, classes)
@@ -157,6 +159,18 @@ func TestWatch(t *testing.T) {
 	p.write("tailwind.json", configJSON(t, nil))
 	want("tailwind.json", "", "p-4 p-5")
 
+	// Files that the input CSS imports.
+	p.write("input.css", "@tailwind utilities;\n@import './css/x';\n")
+	want("input.css", "", "p-4 p-5")
+	p.write("input.css", "@import './css/x';\n@tailwind utilities;\n")
+	want("input.css", "Failed to find './css/x'", "p-4 p-5")
+	p.write("css/x.css", "@import './y.css';\n.x { color: red }\n")
+	want("css/x.css", "Failed to find './y.css'", "p-4 p-5")
+	p.write("css/y.css", ".p-1 { color: blue }\n")
+	want("css/y.css", "", "p-1 p-4 p-5")
+	p.write("css/y.css", ".p-2 { color: blue }\n")
+	want("css/y.css", "", "p-2 p-4 p-5")
+
 	// A save that changes nothing is no event.
 	p.write("a.templ", `<p class="p-5">`)
 	quiet(t, events)
@@ -168,7 +182,9 @@ func TestWatchWaits(t *testing.T) {
 	p := newProject(t, map[string]string{
 		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "text",
 	})
-	b := NewBuilder(p.options())
+	o := p.options()
+	o.InlineImports = true
+	b := NewBuilder(o)
 	w := watcher{b: b}
 	look := func() Event {
 		t.Helper()
@@ -292,6 +308,17 @@ func TestWatchWaits(t *testing.T) {
 		}
 	}
 
+	// A new import is watched from the same event on.
+	p.write("theme.css", ".p-1 {}\n.p-5 { color: red }\n")
+	p.write("input.css", "@import './theme.css';\n@tailwind utilities;\n")
+	none(1)
+	p.check(look(), "input.css", "", "p-1 p-5 p-9")
+	calm()
+	p.write("theme.css", ".p-5 { color: red }\n")
+	none(1)
+	p.check(look(), "theme.css", "", "p-5 p-9")
+	calm()
+
 	// Two new files so soon after each other that the folder keeps its time.
 	at := time.Now().Add(90 * time.Millisecond)
 	for _, file := range []string{"d.templ", "e.templ"} {
@@ -300,7 +327,7 @@ func TestWatchWaits(t *testing.T) {
 			t.Fatal(err)
 		}
 		none(1)
-		p.check(look(), file, "", "p-1 p-9")
+		p.check(look(), file, "", "p-1 p-5 p-9")
 	}
 }
 

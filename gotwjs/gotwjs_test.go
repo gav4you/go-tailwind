@@ -212,6 +212,7 @@ func TestErrors(t *testing.T) {
 		{"a theme in itself", map[string]string{config: "const colors = {}\ncolors.a = colors\nmodule.exports = { theme: { colors } }"}, "tailwind.config.js: the theme contains itself"},
 		{"a symbol", map[string]string{config: "module.exports = { theme: { colors: { a: Symbol('a') } } }"}, "tailwind.config.js: a config can't have a value of the type symbol"},
 		{"waiting", map[string]string{"tailwind.config.mjs": "const a = await import('./b.mjs')\nexport default a"}, "tailwind.config.mjs:1:11: await outside of a function can't be used, as in Tailwind's own loader"},
+		{"CSS syntax", map[string]string{config: "const postcss = require('postcss')\nmodule.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => {\n    addUtilities(postcss.parse('.a { color: red').nodes)\n  }],\n}"}, "tailwind.config.js:5:31: <css input>:1:1: Unclosed block"},
 		{"a plugin in Go", map[string]string{config: "module.exports = { plugins: [require('@tailwindcss/forms')('class')] }"}, "tailwind.config.js:1:59: the options of @tailwindcss/forms are not an object"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

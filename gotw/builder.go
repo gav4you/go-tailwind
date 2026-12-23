@@ -28,7 +28,7 @@ type Builder struct {
 	config  deps // the files cfg comes from
 	cfg     *tailwind.Config
 	cfgErr  error
-	input   deps // the files css comes from
+	input   deps // the files css comes from, with those it imports
 	css     string
 	cssErr  error
 	found   *found
@@ -164,11 +164,11 @@ func (b *Builder) lookDeps() []entry {
 func (b *Builder) update(l listing) listing {
 	b.rev++
 	b.loadErr = b.load(&l)
-	l.deps = b.lookDeps()
 	if b.loadErr == nil && b.stale {
 		b.stale = false
 		b.buildErr = guard(func() error { return b.build(l.content) })
 	}
+	l.deps = b.lookDeps() // with the files that the build found imported
 	return l
 }
 
@@ -250,6 +250,7 @@ func (b *Builder) build(content []entry) error {
 	first := b.engine == nil
 	if first {
 		opts := b.o.engineOptions()
+		opts.ReadFile = b.input.read
 		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
 		b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
 	}

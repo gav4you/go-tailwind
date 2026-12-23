@@ -93,11 +93,17 @@ type Options struct {
 	Dir string
 	// Input is the input CSS file. Empty means
 	// "@tailwind base; @tailwind components; @tailwind utilities;".
+	// Its @imports are relative to its directory.
 	Input string
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
 	// Pipeline defaults to CLI.
 	Pipeline Pipeline
+	// InlineImports puts the CSS files that Input imports in the output, as
+	// postcss-import before tailwindcss in a PostCSS config does. The CLI
+	// pipeline always does; PostCSS and Next otherwise leave such an @import
+	// for a bundler, with a warning.
+	InlineImports bool
 	// NoAutoprefixer skips autoprefixer in the CLI pipeline.
 	NoAutoprefixer bool
 }
@@ -107,7 +113,10 @@ type Result struct {
 	CSS        string
 	Files      []string // content files scanned (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
-	Warnings   []string // what Tailwind prints about the config and the build
+	// Warnings are what Tailwind prints about the config and the build, and
+	// problems in the input CSS that did not stop it, as
+	// "file:line:column: message".
+	Warnings []string
 }
 
 // runLightningCSS is the Next pipeline's minifier (a variable for tests).
@@ -186,7 +195,7 @@ func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error
 
 // engineOptions are Tailwind's options for the pipeline.
 func (o Options) engineOptions() tailwind.Options {
-	var opts tailwind.Options
+	opts := tailwind.Options{From: o.Input, InlineImports: o.InlineImports}
 	switch o.Pipeline {
 	case "", CLI:
 		opts.Autoprefixer = !o.NoAutoprefixer
@@ -206,11 +215,14 @@ func (o Options) finish(css string) string {
 
 // Write builds the stylesheet and writes it to path, leaving the file
 // untouched when its content is already the same (so go:generate does not
-// change timestamps needlessly).
+// change timestamps needlessly). It prints the warnings to standard error.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
 		return err
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
 	}
 	if b, err := os.ReadFile(path); err == nil && string(b) == res.CSS {
 		return nil
