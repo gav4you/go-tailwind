@@ -3,9 +3,10 @@ package gotw
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/gav4you/go-tailwind/tailwind"
 )
 
 // The files of each side that can hold class names.
@@ -35,17 +36,18 @@ func (o Options) addFrontends(globs []string, config string) []string {
 	out = append(out, goContent, "!./**/node_modules")
 	for _, f := range o.Frontend {
 		f = slashPath(f)
+		dir := tailwind.EscapeGlob(f)
 		if f != own {
 			// Scripts in public and static are ready to serve: libraries and
 			// builds, with much in them that looks like a class.
-			out = append(out, f+"/"+frontendContent, "!"+f+"/{public,static}/**/*.{js,mjs,cjs}")
+			out = append(out, dir+"/"+frontendContent, "!"+dir+"/{public,static}/**/*.{js,mjs,cjs}")
 		}
-		out = append(out, "!"+f+"/**/node_modules", "!"+f+"/{dist,build,out,coverage}")
+		out = append(out, "!"+dir+"/**/node_modules", "!"+dir+"/{dist,build,out,coverage}")
 	}
 	return out
 }
 
-func slashPath(p string) string { return path.Clean(filepath.ToSlash(p)) }
+func slashPath(p string) string { return filepath.ToSlash(filepath.Clean(p)) }
 
 // checkFrontends returns an error for a front end that isn't there, because
 // the stylesheet would lack its classes.
@@ -95,5 +97,5 @@ func rebase(glob, dir string) string {
 	if dir == "" || filepath.IsAbs(filepath.FromSlash(glob)) {
 		return not + glob
 	}
-	return not + path.Join(dir, glob)
+	return not + filepath.ToSlash(filepath.Join(tailwind.EscapeGlob(dir), glob))
 }

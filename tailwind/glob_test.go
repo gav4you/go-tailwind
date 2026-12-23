@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -132,6 +133,56 @@ func TestGlobInfo(t *testing.T) {
 	if f.Size != 5 || !f.ModTime.Equal(when) {
 		t.Errorf("size %d, time %v; want 5, %v", f.Size, f.ModTime, when)
 	}
+}
+
+// TestEscapeGlob finds a file in a folder whose name is full of characters that
+// mean something in globs, by names that EscapeGlob makes and by one with
+// brackets, which is how it escapes on Windows.
+func TestEscapeGlob(t *testing.T) {
+	name, brackets := "!a (b) [c] {d,e} +(f) [g", "./!a [(]b[)] [[]c[]] [{]d,e[}] +[(]f[)] [[]g"
+	if runtime.GOOS != "windows" {
+		name, brackets = name+` (h|i)*?\`, brackets+` [(]h[|]i[)][*][?]\\`
+	}
+	tree := globTree{Files: []string{name + "/a.html", name + "/dist/b.html", "c.html"}}
+	root := tree.make(t)
+	share := root
+	if runtime.GOOS == "windows" { // the same folder as a network share
+		if s := `\\localhost\` + strings.Replace(root, ":", "$", 1); exists(s) {
+			share = s
+		} else {
+			t.Log("not tested with a network share:", s)
+		}
+	}
+	for _, c := range []struct {
+		globs []string
+		want  string
+	}{
+		{[]string{EscapeGlob(name) + "/*.html"}, "a.html"},
+		{[]string{EscapeGlob(filepath.Join(root, name)) + "/*.html"}, "a.html"},
+		{[]string{EscapeGlob(filepath.Join(share, name)) + "/*.html"}, "a.html"},
+		{[]string{EscapeGlob(filepath.Join(name, "a.html"))}, "a.html"},
+		{[]string{brackets + "/*.html"}, "a.html"},
+		{[]string{"./**/*.html", "!" + EscapeGlob(name) + "/dist"}, "a.html c.html"},
+		{[]string{"./**/*.html", "!" + EscapeGlob(name) + "/**"}, "c.html"},
+		{[]string{"./**/*.html", "!" + brackets + "/**"}, "c.html"},
+	} {
+		files, err := GlobFiles(root, c.globs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, path.Base(f))
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%q: got %q, want %s", c.globs, files, c.want)
+		}
+	}
+}
+
+func exists(name string) bool {
+	_, err := os.Stat(name)
+	return err == nil
 }
 
 func TestGlobFilesErrors(t *testing.T) {

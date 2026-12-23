@@ -13,7 +13,7 @@ package tailwind
 // listed once even when links give it several paths, and a link that leads
 // back to a folder above it is not followed round and round. One from
 // Tailwind: except on Windows, a backslash escapes the next character
-// (Tailwind turns it into a slash).
+// (Tailwind turns it into a slash). EscapeGlob writes what works everywhere.
 
 import (
 	"errors"
@@ -81,6 +81,35 @@ func splitBraceAlts(s string) []string {
 		}
 	}
 	return append(out, s[last:])
+}
+
+// EscapeGlob returns the content glob that matches just the file or folder with
+// this path, also when its name has characters that mean something in globs.
+func EscapeGlob(path string) string {
+	escaped := `\$0`
+	if filepath.Separator == '\\' {
+		escaped = "[$0]" // a backslash is a slash there
+	}
+	path = globCharRe.ReplaceAllString(filepath.ToSlash(path), escaped)
+	if strings.HasPrefix(path, "!") {
+		path = "./" + path
+	}
+	return path
+}
+
+var (
+	globCharRe    = regexp.MustCompile(`[()\[\]{}*?|\\]`)
+	globBracketRe = regexp.MustCompile(`(?s)\\.|\[.[^\]]*\]`)
+)
+
+// literalBrackets writes [(] as \(, which is the same.
+func literalBrackets(p string) string {
+	return globBracketRe.ReplaceAllStringFunc(p, func(s string) string {
+		if len(s) == 3 && strings.Contains("()[]{}*?|", s[1:2]) {
+			return `\` + s[1:2]
+		}
+		return s
+	})
 }
 
 // glob is a pattern as the segments of an absolute path. The states of a glob
@@ -157,7 +186,7 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 	var want, linked, skip, prune []*glob
 	reals := map[string]string{}
 	for _, raw := range patterns {
-		for _, p := range expandBraces(strings.TrimRight(filepath.ToSlash(raw), "/")) {
+		for _, p := range expandBraces(literalBrackets(strings.TrimRight(filepath.ToSlash(raw), "/"))) {
 			if strings.HasSuffix(p, "/") {
 				continue // src/{,lib}: src/ is a folder, not a file
 			}
@@ -169,7 +198,9 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 			if negated {
 				p = p[1:]
 			}
-			base, rest := splitGlob(p)
+			drive := filepath.VolumeName(p)
+			base, rest := splitGlob(p[len(drive):])
+			base = drive + base
 			if !filepath.IsAbs(base) {
 				base = filepath.Join(dir, base)
 			}

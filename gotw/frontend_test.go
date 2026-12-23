@@ -94,6 +94,7 @@ func TestFrontendGlobs(t *testing.T) {
 	}
 	abs = filepath.ToSlash(abs)
 	web := []string{"web"}
+	odd := tailwind.EscapeGlob("web [1]")
 	for _, c := range []struct {
 		o        Options
 		in, want string
@@ -113,6 +114,8 @@ func TestFrontendGlobs(t *testing.T) {
 		{Options{ConfigPath: "site/web/tailwind.json", Dir: "site", Frontend: web}, "./src/**/*.tsx", "web/src/**/*.tsx", ""},
 		{Options{ConfigPath: "site/tailwind.json", Dir: "api", Frontend: []string{"../site"}}, "./src/**/*.tsx", "../site/src/**/*.tsx", ""},
 		{Options{ConfigPath: "site/tailwind.json", Frontend: []string{abs}}, "./src/**/*.tsx", abs + "/src/**/*.tsx", ""},
+		{Options{ConfigPath: "web [1]/tailwind.json", Frontend: []string{"web [1]"}}, "./src/**/*.tsx", odd + "/src/**/*.tsx", ""},
+		{Options{ConfigPath: "tailwind.json", Frontend: []string{"web [1]"}}, "./src/**/*.tsx", "./src/**/*.tsx", odd},
 	} {
 		globs := c.o.addFrontends([]string{c.in}, c.o.ConfigPath)
 		var all []string
