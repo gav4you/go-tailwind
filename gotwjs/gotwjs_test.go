@@ -191,7 +191,7 @@ func TestErrors(t *testing.T) {
 		{"the first line of an ES module", map[string]string{config: "export default { a: b }"}, "tailwind.config.js:1:21: ReferenceError: b is not defined"},
 		{"syntax", map[string]string{config: "module.exports = {\n  a: 1\n  b: 2\n}"}, "tailwind.config.js:3:3: Expected \"}\" but found \"b\""},
 		{"TypeScript syntax", map[string]string{"tailwind.config.ts": "export default {\n  a: 1\n  b: 2\n}"}, "tailwind.config.ts:3:3: Expected \"}\" but found \"b\""},
-		{"JSON", map[string]string{config: "module.exports = require('./tokens.json')", "tokens.json": "{ \"a\": 1, }"}, "tailwind.config.js:1:25: tokens.json:1:9: invalid character ',' looking for beginning of value"},
+		{"JSON", map[string]string{config: "module.exports = require('./tokens.json')", "tokens.json": "{ \"a\": }"}, "tailwind.config.js:1:25: tokens.json:1:8: invalid character '}' looking for beginning of value"},
 		{"a function", map[string]string{config: "module.exports = () => ({})"}, "tailwind.config.js: the file exports no config (module.exports = {...} or export default {...})"},
 		{"a missing file", map[string]string{config: "\nconst a = require('./tokens')"}, "tailwind.config.js:2:18: Cannot find module './tokens'"},
 		{"a missing package", map[string]string{config: "import animate from 'tailwindcss-animate'\nexport default { plugins: [animate] }"}, "tailwind.config.js:1:21: Cannot find module 'tailwindcss-animate': it is not installed, and not one that gotwjs has itself"},

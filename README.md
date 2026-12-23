@@ -9,29 +9,21 @@ Goal: take a Tailwind config and the class names used in templates, and write th
 
 Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 
-## Use
+## Install
 
-No Node is needed, neither to set a project up nor to build it.
+You need Go 1.24 or later.
 
-Command, in a directory with a `tailwind.config.js` or `.ts`:
+    go install github.com/gav4you/go-tailwind/cmd/gotw@latest
 
-    go run github.com/gav4you/go-tailwind/cmd/gotw -i input.css -pipeline next -o static/app.css
+To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
 
-From Go (for example a generator run by `go:generate`):
-
-    err := gotw.Write(gotw.Options{
-        Content:    gotw.TemplContent,     // ./**/*.templ and ./**/*.go, instead of the config's content
-        Input:      "input.css",
-        Pipeline:   gotw.Next,             // or gotw.CLI, gotw.PostCSS
-    }, "static/app.css")
-
-`next` runs the Go port of the lightningcss minify Next 16 applies. It is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `light-dark()`, the lab/lch/oklch/`color()`/`color-mix()` colour spaces and math functions other than `calc()`/`min()`/`max()`/`clamp()` (full list in NOTES.md, decision 10c). A path that is not ported returns an error, not CSS. `postcss` is plain Tailwind output.
+    go get -tool github.com/gav4you/go-tailwind/cmd/gotw@latest
 
 ## Config
 
-The config can be any of these:
+No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
-- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current directory; `-c` names another one.
+- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c` names another one.
 - **JSON:** the same keys in `tailwind.config.json`, with plugins by name.
 
       {
@@ -122,3 +114,84 @@ These are part of go-tailwind and don't have to be installed. They are used when
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
 
 Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins need `gotwjs`. From Go, a plugin is a `tailwind.Plugin`.
+
+## Command
+
+In a folder with a `tailwind.config.js` or `.ts`:
+
+    gotw -i input.css -pipeline next -o static/app.css
+
+| Flag | Meaning |
+|---|---|
+| `-c` | The [config](#config). Default: the one in the `-cwd` folder. |
+| `-content` | Globs of the files to scan, separated by commas. Default: the config's `content`. |
+| `-cwd` | The folder with the config, where those globs start. Default: the current folder. |
+| `-i` | The input CSS. Default: the three `@tailwind` directives. |
+| `-o` | The output file. Its folder must exist. Default: standard output. |
+| `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
+| `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
+| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
+| `-candidates` | A file with one class name per line, used instead of scanning. |
+
+| Pipeline | Output |
+|---|---|
+| `cli` | What the `tailwindcss` command writes, autoprefixer included. |
+| `postcss` | Plain Tailwind output, for a bundler to finish. |
+| `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
+
+It builds once and exits; there is no watch mode.
+
+## Go package
+
+    go get github.com/gav4you/go-tailwind@latest
+
+Package `gotw` does the same from Go. For example, `internal/gencss/main.go`:
+
+```go
+package main
+
+import (
+	"log"
+
+	"github.com/gav4you/go-tailwind/gotw"
+)
+
+func main() {
+	err := gotw.Write(gotw.Options{
+		Content:  gotw.TemplContent, // ./**/*.templ and ./**/*.go, instead of the config's content
+		Input:    "input.css",
+		Pipeline: gotw.Next, // or gotw.CLI, gotw.PostCSS
+	}, "static/app.css")
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Run it with `go generate` by adding this line to a Go file in the project's root folder:
+
+```go
+//go:generate go run ./internal/gencss
+```
+
+It uses the config in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
+
+## Known limits
+
+These stop with an error:
+
+- `@layer base`, `@layer components` and `@layer utilities` blocks in the input CSS. Write those rules without the `@layer` wrapper; variants such as `md:btn` then don't work on your own classes.
+- `@import` in the input CSS, in the `cli` pipeline. Paste the imported CSS in instead.
+- Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
+- `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
+- With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
+
+This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output. So is `@import "tailwindcss/base"` in `postcss` and `next`; use `@tailwind base`.
+
+`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `light-dark()`, the lab/lch/oklch/`color()`/`color-mix()` colour spaces and math functions other than `calc()`/`min()`/`max()`/`clamp()` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
+
+## Licence
+
+Copyright 2026 gav4you. go-tailwind is under the [Apache License 2.0](LICENSE), except the minifier in `lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](lightningcss/LICENSE) and stays under it.
+
+[CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.
