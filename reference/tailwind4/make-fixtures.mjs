@@ -1,0 +1,74 @@
+// Writes the fixtures that hold what npm tailwindcss gives, so that the Go
+// tests need no Node:
+//   classes.json.gz       lists of class names, with the default stylesheet
+//   stylesheets.json.gz   examples and unusual stylesheets
+//   theme-paths.json.gz   every path that `theme(…)` can have
+// upstream.json.gz comes from harvest-tests.mjs, and has to be there first.
+//
+// Run: cd reference/tailwind4 && npm ci && node make-fixtures.mjs
+import { createHash } from 'node:crypto'
+import { suggestedVariants, suggestions, utilities, variants } from './classes.mjs'
+import { EXAMPLES } from './examples.mjs'
+import { load, random, writeFixture } from './lib.mjs'
+import { runAll } from './oracle.mjs'
+import { compiledStylesheets } from './stylesheets.mjs'
+import { THEMES, lookUp, themePaths } from './theme-paths.mjs'
+
+const build = async (classes) => (await load()).build(classes)
+
+function sample(list, count, seed) {
+  const next = random(seed)
+  const pool = [...list]
+  for (let i = 0; i < count; i++) {
+    const j = i + Math.floor(next() * (pool.length - i))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return pool.slice(0, count)
+}
+
+async function classes() {
+  const suggested = await suggestions()
+  const lists = [
+    { name: 'utilities', classes: suggested.map((s) => s.name) },
+    { name: 'variants', classes: await suggestedVariants() },
+    { name: 'unusual utilities', classes: sample(await utilities(250000, 1), 40000, 1) },
+    { name: 'unusual variants', classes: sample(await variants(40000, 2), 12000, 2) },
+  ]
+  for (const list of lists) list.css = await build(list.classes)
+
+  // With every modifier there are 336,085 classes, and 147 MB of CSS: these are
+  // built in parts, and only the hashes are kept.
+  const modifiers = []
+  const of = suggested.map((s) => {
+    let i = modifiers.findIndex((m) => m.join() === s.modifiers.join())
+    if (i === -1) i = modifiers.push(s.modifiers) - 1
+    return i
+  })
+  const size = 1000
+  const sha256 = []
+  for (let i = 0; i < suggested.length; i += size) {
+    const part = suggested.slice(i, i + size).flatMap((s) => [s.name, ...s.modifiers.map((m) => `${s.name}/${m}`)])
+    sha256.push(createHash('sha256').update(await build(part)).digest('hex'))
+  }
+  return { lists, modifiers: { lists: modifiers, of, size, sha256 } }
+}
+
+async function stylesheets() {
+  const examples = await runAll(EXAMPLES)
+  if (examples.length !== EXAMPLES.length) throw new Error('Tailwind has no answer to one of the examples')
+  const unusual = await compiledStylesheets(6000, 1)
+  const good = unusual.filter((c) => c.error === undefined).slice(0, 1700)
+  const mistakes = unusual.filter((c) => c.error !== undefined).slice(0, 600)
+  return { cases: [...examples, ...good, ...mistakes] }
+}
+
+async function paths() {
+  const paths = themePaths()
+  const results = []
+  for (const theme of THEMES) results.push({ theme, css: (await load(lookUp(theme, paths))).build([]) })
+  return { paths, results }
+}
+
+writeFixture('classes', await classes())
+writeFixture('stylesheets', await stylesheets())
+writeFixture('theme-paths', await paths())
