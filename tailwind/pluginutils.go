@@ -120,13 +120,15 @@ func asColor(modifier string, opts *UtilOptions, cfg *Config) (any, bool) {
 		}
 		normalized = parseColorFormat(normalized)
 		if isArbitraryValue(alpha) {
-			return withAlphaValue(normalized, normalize(alpha[1:len(alpha)-1], ""))
+			v := withAlphaValue(normalized, normalize(alpha[1:len(alpha)-1], ""), nil)
+			return v, v != nil
 		}
 		op, ok := lookupPath(cfg.Theme, []string{"opacity", alpha})
 		if !ok || op == nil {
 			return nil, false
 		}
-		return withAlphaValue(normalized, jsString(op))
+		v := withAlphaValue(normalized, op, nil)
+		return v, v != nil
 	}
 	return asValue(modifier, opts, isColor)
 }

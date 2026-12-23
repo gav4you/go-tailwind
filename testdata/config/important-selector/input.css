@@ -1,0 +1,4 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+.z { @apply p-4 dark:p-2 hover:underline; }

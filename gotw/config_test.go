@@ -1,0 +1,231 @@
+package gotw
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+// TestConfigFiles builds the projects in testdata/config from their own
+// tailwind.config.js or .ts, and expects what the Tailwind CLI writes for them
+// (reference/make-config-fixtures.cjs).
+func TestConfigFiles(t *testing.T) {
+	dirs, _ := filepath.Glob("../testdata/config/*/expected.css")
+	if len(dirs) == 0 {
+		t.Fatal("no fixtures")
+	}
+	for _, f := range dirs {
+		dir := filepath.Dir(f)
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			want, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o := Options{Dir: dir, Input: filepath.Join(dir, "input.css")}
+			if _, err := os.Stat(o.Input); err != nil {
+				o.Input = "../testdata/config/input.css"
+			}
+			if more, _ := filepath.Glob(dir + "/config/tailwind.config.*"); len(more) > 0 {
+				o.ConfigPath = more[0]
+			}
+			res, err := Build(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.CSS != string(want) {
+				r := cssdiff.Compare(string(want), res.CSS)
+				t.Errorf("differs from Tailwind's CSS: %s\n%s", r.Summary(), r.Report(5))
+			}
+		})
+	}
+}
+
+// TestConfigSources gives Build its config in the other ways it takes one.
+func TestConfigSources(t *testing.T) {
+	const js = `module.exports = { content: ['./index.html'], theme: { extend: { spacing: { js: '1px' } } } }`
+	const ts = `export default { content: ['./index.html'], theme: { extend: { spacing: { ts: '2px' } } } }`
+	const html = `<p class="p-js p-ts p-go p-cwd p-1 prose"></p>`
+	const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
+	goConfig := tailwind.NewObj("content", []any{"./index.html"},
+		"theme", tailwind.NewObj("extend", tailwind.NewObj("spacing", tailwind.NewObj("go", "3px"))))
+	for _, c := range []struct {
+		name     string
+		files    map[string]string
+		options  Options
+		want     []string // classes with a rule
+		warnings []string
+	}{
+		{"a file in Dir", map[string]string{"tailwind.config.js": js}, Options{}, []string{"p-1", "p-js"}, nil},
+		{"the first of two files", map[string]string{"tailwind.config.ts": ts, "tailwind.config.js": js}, Options{}, []string{"p-1", "p-js"}, nil},
+		{"TypeScript", map[string]string{"tailwind.config.ts": ts}, Options{}, []string{"p-1", "p-ts"}, nil},
+		{"JSON", map[string]string{"tailwind.config.json": `{ "content": ["./index.html"], "safelist": ["p-2", { "pattern": "^p-[34]$" }] }`}, Options{}, []string{"p-1", "p-2", "p-3", "p-4"}, nil},
+		{"no file", nil, Options{Content: []string{"*.html"}}, []string{"p-1"}, nil},
+		{"no file and no content", nil, Options{}, nil, []string{noContent}},
+		{"a value", map[string]string{"tailwind.config.js": js}, Options{Config: goConfig}, []string{"p-1", "p-go"}, nil},
+		{"plugins", map[string]string{"tailwind.config.js": js}, Options{Plugins: []string{"@tailwindcss/typography"}}, []string{"p-1", "p-js", "prose"}, nil},
+		{"candidates", nil, Options{Candidates: []string{"p-2", "p-js"}}, []string{"p-2"}, nil},
+		{"a plugin without a function", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: [{ config: {} }, {}], theme", 1)}, Options{}, []string{"p-1", "p-js"},
+			[]string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, s := range c.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(html), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c.options.Dir = dir
+			c.options.Pipeline = PostCSS
+			res, err := Build(c.options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, m := range regexp.MustCompile(`(?m)^\.([\w-]+) \{`).FindAllStringSubmatch(res.CSS, -1) {
+				if !slices.Contains(got, m[1]) {
+					got = append(got, m[1])
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("classes %q, want %q", got, c.want)
+			}
+			if !slices.Equal(res.Warnings, c.warnings) {
+				t.Errorf("warnings %q, want %q", res.Warnings, c.warnings)
+			}
+		})
+	}
+}
+
+// TestPluginError: an error from a plugin in the config names its place, and
+// says whether a JavaScript engine would help.
+func TestPluginError(t *testing.T) {
+	config := func(plugin string) Options {
+		file := filepath.Join(t.TempDir(), "tailwind.config.js")
+		if err := os.WriteFile(file, []byte("module.exports = {\n  content: [{ raw: 'a-1' }],\n  plugins: ["+plugin+"],\n}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Options{ConfigPath: file}
+	}
+	for plugin, want := range map[string]string{
+		"({ addVariant }) => addVariant('a', ':b')":                                                 "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
+		"({ addUtilities }) => addUtilities([1].map((x) => x))":                                     "tailwind.config.js:3:51: .map can't be read without a JavaScript engine",
+		"({ matchUtilities }) => matchUtilities({ a: (v) => v.split('') }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .split can't be read without a JavaScript engine",
+	} {
+		_, err := Build(config(plugin))
+		if err == nil || !strings.HasPrefix(filepath.Base(err.Error()), want) {
+			t.Errorf("%s\ngot  %v\nwant %s", plugin, err, want)
+		}
+		var needsEngine *tailwind.UnsupportedError
+		if errors.As(err, &needsEngine) != strings.Contains(want, "engine") {
+			t.Errorf("%s: the error is a %T", plugin, err)
+		}
+	}
+}
+
+// TestConfigJSON builds a project from the same config as JSON.
+func TestConfigJSON(t *testing.T) {
+	const config = `{
+		"content": ["./index.html"],
+		"theme": {
+			"typography": {
+				"DEFAULT": { "css": { "color": "red", "a": { "color": "blue", "&:hover": { "color": "green" } }, "ul > li::marker": { "color": "red" } } },
+				"wide": { "css": { "maxWidth": "90ch" } }
+			}
+		},
+		"corePlugins": { "preflight": false },
+		"plugins": [["@tailwindcss/typography", { "className": "wysiwyg", "target": "legacy" }], ["@tailwindcss/forms", { "strategy": "base" }]]
+	}`
+	dir := "../testdata/config/typography-legacy"
+	want, err := os.ReadFile(dir + "/expected.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "tailwind.json")
+	if err := os.WriteFile(file, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Build(Options{ConfigPath: file, Dir: dir, Input: dir + "/input.css"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.CSS != string(want) {
+		t.Errorf("differs from the CSS of the JavaScript config\n%s", cssdiff.Compare(string(want), res.CSS).Report(5))
+	}
+}
+
+// TestConfigRelative builds from another directory with a config whose globs
+// are relative to its own, which has the characters of globs in its name.
+func TestConfigRelative(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "app (new) [1] {a,b}")
+	for name, s := range map[string]string{
+		"tailwind.config.js": `module.exports = { content: { relative: true, files: ['./src/**/*.html', '!./src/old/*'] } }`,
+		"src/index.html":     `<p class="p-1">`,
+		"src/old/index.html": `<p class="p-2">`,
+	} {
+		name = filepath.Join(app, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Build(Options{Dir: root, ConfigPath: filepath.Join(app, "tailwind.config.js"), Pipeline: PostCSS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.CSS, ".p-1 {") || strings.Contains(res.CSS, ".p-2 {") {
+		t.Errorf("want the class of src/index.html alone, got\n%s", res.CSS)
+	}
+}
+
+// TestContentFuncs finds class names with the content.transform and
+// content.extract functions of a config written in Go.
+func TestContentFuncs(t *testing.T) {
+	dir := t.TempDir()
+	for name, s := range map[string]string{
+		"a.md":   "`p-1` p-2",         // extract takes what is in backticks
+		"b.html": "p-3 {{ p-4 }} p-5", // transform removes {{ }}
+		"c.txt":  "p-6",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code := regexp.MustCompile("`([^`]*)`")
+	config := tailwind.NewObj("content", tailwind.NewObj(
+		"files", []any{"./*"},
+		"extract", tailwind.NewObj("md", func(line string) (classes []string) {
+			for _, m := range code.FindAllStringSubmatch(line, -1) {
+				classes = append(classes, m[1])
+			}
+			return classes
+		}),
+		"transform", tailwind.NewObj("html", func(content string) string {
+			return regexp.MustCompile(`{{.*?}}`).ReplaceAllString(content, "")
+		}),
+	))
+	res, err := Build(Options{Dir: dir, Config: config, Pipeline: PostCSS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range regexp.MustCompile(`(?m)^\.(p-\d) \{`).FindAllStringSubmatch(res.CSS, -1) {
+		got = append(got, m[1])
+	}
+	if want := []string{"p-1", "p-3", "p-5", "p-6"}; !slices.Equal(got, want) {
+		t.Errorf("classes %q, want %q", got, want)
+	}
+}
