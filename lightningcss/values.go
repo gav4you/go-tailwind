@@ -15,6 +15,12 @@ import (
 
 // ---- numbers ----
 
+// On ARM and some other processors, Go may compute x*y + z with one rounding
+// instead of two, even across statements. Rust never does, and the output can
+// differ (90.0% for 90%). So a product that ends up in a sum gets an explicit
+// conversion, which the Go spec says prevents this: float32(x*y) + z. Doubling
+// is a sum too: x*y*2 compiles to x*y + x*y.
+
 func round32(v float32) float32 { return float32(math.Round(float64(v))) }
 
 func fract32(v float32) float32 { return v - float32(math.Trunc(float64(v))) }
@@ -36,7 +42,7 @@ func (p *Printer) WritePercentage(v float32) {
 		p.WriteByte('%')
 		return
 	}
-	x := v * 100
+	x := float32(v * 100)
 	t := Token{Type: TPercentage, Num: v, HasSign: v < 0}
 	if fract32(x) == 0 {
 		t.HasInt, t.IntValue = true, f32ToI32(x)
