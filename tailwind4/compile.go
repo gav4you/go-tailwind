@@ -1,0 +1,184 @@
+package tailwind4
+
+import (
+	"cmp"
+	"slices"
+)
+
+// Port of compile.ts: from class names to sorted rules.
+
+// compiledRule is a rule and what it is sorted by.
+type compiledRule struct {
+	node       *node
+	variants   []int // the order of its variants, the last one first
+	properties []int // the order of its properties, the first one first
+	count      int   // the number of its declarations
+	class      string
+}
+
+// compileCandidates makes the rules for class names, in the order they belong
+// in a stylesheet. It calls onInvalid for the ones that make none.
+func (ds *designSystem) compileCandidates(classes []string, respectImportant bool, onInvalid func(string)) []*node {
+	var valid []string
+	seen := map[string]bool{}
+	for _, class := range classes {
+		if ds.invalid[class] || len(ds.parse(class)) == 0 {
+			onInvalid(class)
+		} else if !seen[class] {
+			seen[class] = true
+			valid = append(valid, class)
+		}
+	}
+
+	// The order of variants depends on all of them, so everything is parsed first
+	order := ds.variantOrder()
+
+	var rules []compiledRule
+	for _, class := range valid {
+		found := false
+		for _, c := range ds.parse(class) {
+			compiled := ds.compile(c, respectImportant)
+			if len(compiled) == 0 {
+				continue
+			}
+			found = true
+
+			variants := make([]int, len(c.variants))
+			for i, v := range c.variants {
+				variants[i] = order[v]
+			}
+			slices.SortFunc(variants, func(a, z int) int { return cmp.Compare(z, a) })
+			variants = slices.Compact(variants)
+			for _, r := range compiled {
+				r.variants = variants
+				r.class = class
+				rules = append(rules, r)
+			}
+		}
+		if !found {
+			onInvalid(class)
+		}
+	}
+
+	slices.SortStableFunc(rules, compareRules)
+	nodes := make([]*node, len(rules))
+	for i, r := range rules {
+		nodes[i] = r.node
+	}
+	return nodes
+}
+
+func compareRules(a, z compiledRule) int {
+	if order := slices.Compare(a.variants, z.variants); order != 0 {
+		return order
+	}
+
+	// The first property that is not the same decides. No property comes last.
+	i := 0
+	for i < len(a.properties) && i < len(z.properties) && a.properties[i] == z.properties[i] {
+		i++
+	}
+	switch aEnds, zEnds := i == len(a.properties), i == len(z.properties); {
+	case aEnds && !zEnds:
+		return 1
+	case zEnds && !aEnds:
+		return -1
+	case !aEnds:
+		return cmp.Compare(a.properties[i], z.properties[i])
+	}
+	if a.count != z.count {
+		return z.count - a.count // the most declarations first
+	}
+	return compare(a.class, z.class)
+}
+
+// compile makes the rules of one reading of a class name. The same rules are
+// returned every time.
+func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledRule {
+	key := compiledKey{c, respectImportant}
+	rules, ok := ds.compiled[key]
+	if !ok {
+		rules = ds.compileCandidate(c, respectImportant)
+		ds.compiled[key] = rules
+	}
+	return rules
+}
+
+func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
+	selector := "." + escape(c.raw)
+	for _, nodes := range ds.utilities.compile(c) {
+		properties, count := propertySort(nodes)
+		if c.important || ds.important && respectImportant {
+			applyImportant(nodes)
+		}
+		n := styleRule(selector, nodes...)
+		for _, v := range c.variants {
+			if !ds.variants.applyVariant(n, v, 0) {
+				return nil
+			}
+		}
+		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
+	}
+
+	// The class name can call functions with arguments that are not valid, such
+	// as `text-[theme(--nope)]`. It is not a mistake in the stylesheet then.
+	var err error
+	func() {
+		defer catch(&err)
+		nodes := make([]*node, len(rules))
+		for i, r := range rules {
+			nodes[i] = r.node
+		}
+		ds.substituteFunctions(&nodes)
+		ds.substituteVariants(&nodes)
+	}()
+	if err != nil {
+		return nil
+	}
+	return rules
+}
+
+// applyImportant makes every declaration `!important`, except those that go to
+// the top level of the stylesheet, such as `@property`.
+func applyImportant(nodes []*node) {
+	for _, n := range nodes {
+		switch n.kind {
+		case declarationNode:
+			n.important = true
+		case ruleNode, atRuleNode:
+			applyImportant(n.nodes)
+		}
+	}
+}
+
+// propertySort returns the order of the properties that are set, and how many
+// declarations there are. `--tw-sort` names the property to use instead of
+// those that come after it.
+func propertySort(nodes []*node) (order []int, count int) {
+	queue := slices.Clone(nodes)
+	sorted := false
+	for len(queue) > 0 {
+		n := queue[0]
+		queue = queue[1:]
+		switch n.kind {
+		case declarationNode:
+			count++
+			if sorted {
+				continue
+			}
+			property := n.property
+			if property == "--tw-sort" {
+				if _, sorted = propertyOrder[n.value]; sorted {
+					property = n.value
+				}
+			}
+			if i, ok := propertyOrder[property]; ok {
+				order = append(order, i)
+			}
+		case ruleNode, atRuleNode:
+			queue = append(queue, n.nodes...)
+		}
+	}
+	slices.Sort(order)
+	return slices.Compact(order), count
+}
