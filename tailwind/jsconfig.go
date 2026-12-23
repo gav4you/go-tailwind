@@ -69,7 +69,7 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 	}
 	cfg, err := ResolveConfig(user, plugins...)
 	if err != nil {
-		return nil, atFile(name, err)
+		return nil, atFile(relPath(name), err)
 	}
 	if cfg.contentRelative {
 		abs, err := filepath.Abs(name)
@@ -116,6 +116,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 	if err != nil {
 		return nil, err
 	}
+	name = relPath(name)
 	r := &jsRun{readFile: readFile, modules: map[string]*jsModule{}}
 	src, err := readFile(abs)
 	if err != nil {

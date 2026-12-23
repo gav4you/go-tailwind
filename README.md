@@ -76,6 +76,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
+| `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 
 | Pipeline | Output |
 |---|---|
@@ -83,7 +84,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `postcss` | Plain Tailwind output, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
-It builds once and exits; there is no watch mode.
+It builds once and exits, unless you add `-watch`.
 
 ## Go package
 
@@ -119,6 +120,30 @@ Run it with `go generate` by adding this line to a Go file in the project's root
 ```
 
 It uses the config in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
+
+## Watch mode
+
+With `-watch`, `gotw` keeps running. Each time you save a content file, the config, a file that it imports or the input CSS, it updates the stylesheet:
+
+    gotw -i input.css -o static/app.css -watch
+
+- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
+- The file is written only when the CSS changed. Stop with Ctrl-C.
+
+From Go, `gotw.Watch` calls a function after each build:
+
+```go
+err := gotw.Watch(ctx, options, func(e gotw.Event) {
+	if e.Err != nil {
+		log.Print(e.Err)
+		return
+	}
+	// e.CSS is the stylesheet, e.Changed lists the files that were saved
+})
+```
+
+To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
 
 ## Known limits
 
