@@ -22,7 +22,7 @@ The tests compare the output with the real tools' output, byte for byte:
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23 and Bulma 1.0.4 through the minifier, against npm lightningcss 1.33.0;
-- 146 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
+- 147 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
 
 ### Before you use it
 

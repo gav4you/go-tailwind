@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -563,6 +564,9 @@ func realPath(path string) string {
 
 // file reads the file at path, if there is one.
 func (r cssResolver) file(path string) (string, bool) {
+	if runtime.GOOS == "windows" && strings.ContainsAny(path[len(filepath.VolumeName(path)):], `<>:"|?*`) {
+		return "", false // Windows refuses the name instead of finding no file
+	}
 	b, err := r.read(path)
 	if err == nil {
 		return string(b), true

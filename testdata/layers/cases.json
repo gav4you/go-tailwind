@@ -162,6 +162,14 @@
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u1 { top: 1px }\n  .u2 > .x, .u2::before { top: 2px }\n}\n.x { @apply u1 btn }\n"
  },
  {
+  "name": "important-selector-utilities",
+  "config": {
+   "important": "#app"
+  },
+  "content": "group group-hover:p-1 group-focus/x:p-1 group-data-[a=b]:p-1 peer-checked:p-2 *:p-3 space-x-2 divide-y hover:divide-y before:flex hover:before:flex placeholder:p-1 dark:p-4 rtl:p-1 md:hover:p-5 !p-6 [&>a]:p-1 [.x_&]:p-1 container",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+ },
+ {
   "name": "separator",
   "config": {
    "corePlugins": {
