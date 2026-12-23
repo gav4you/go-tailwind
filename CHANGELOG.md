@@ -14,6 +14,7 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - Go ports of the plugins `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0.
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config once, so that `gotw` can read it.
+- Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
 - `twdiff`, a command that compares two stylesheets rule by rule.
 - Package `tailwind4`, a first step towards Tailwind CSS 4: it makes the CSS for a version 4.3.5 stylesheet and a list of class names. `gotw` doesn't use it yet.
 
