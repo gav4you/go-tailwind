@@ -78,7 +78,7 @@ type Context struct {
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
-	classList          []string
+	classList          []classEntry
 	kept               *kept // nil unless a Builder made the Context
 }
 
@@ -168,7 +168,7 @@ func (a *PluginAPI) Theme(path string) any {
 	if !ok {
 		return nil
 	}
-	return transformThemeValue(parts[0], v)
+	return transformThemeValue(parts[0], v, ColorOptions{})
 }
 
 // ThemeObj returns theme(path) as an object (nil if not an object).
@@ -185,17 +185,20 @@ func (a *PluginAPI) Prefix(sel string) string {
 	if a.ctx.cfg.Prefix == "" {
 		return sel
 	}
-	return prefixSelector(a.ctx.cfg.Prefix, sel)
+	return prefixSelector(a.ctx.cfg.Prefix, sel, false)
 }
 
-func prefixSelector(prefix, sel string) string {
+// prefixSelector puts the prefix on every class of a selector
+// (util/prefixSelector.js). With prependNegative a class that starts with a
+// minus keeps it in front: ".-mt-1" becomes ".-tw-mt-1", not ".tw--mt-1".
+func prefixSelector(prefix, sel string, prependNegative bool) string {
 	if prefix == "" {
 		return sel
 	}
 	r := parseSelector(sel)
 	r.walk(func(n *selNode, _ *selSel) bool {
 		if n.kind == selClass {
-			if strings.HasPrefix(n.value, "-") {
+			if prependNegative && strings.HasPrefix(n.value, "-") {
 				n.setClassValue("-" + prefix + n.value[1:])
 			} else {
 				n.setClassValue(prefix + n.value)
@@ -288,7 +291,7 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	}
 	for _, p := range withIdentifiers(toNodes([]any{styles})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("components"), layer: "components", options: opts, static: p[1].(*Node)})
 	}
 }
@@ -300,7 +303,7 @@ func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	}
 	for _, p := range withIdentifiers(toNodes([]any{styles})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("utilities"), layer: "utilities", options: opts, static: p[1].(*Node)})
 	}
 }
@@ -351,7 +354,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		identifier := u.Name
 		rule := u.Fn
 		id := a.ctx.prefixIdentifier(identifier, opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
 		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
 			value, coercedType, utilModifier, ok := coerceValue(opts.Types, modifier, opts, cfg)

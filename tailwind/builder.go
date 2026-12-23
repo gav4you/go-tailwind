@@ -24,7 +24,8 @@ type Builder struct {
 
 // kept is what the builds of a Builder share.
 type kept struct {
-	ctx      *Context // the last to generate rules
+	config   *[]string // what configCandidates found
+	ctx      *Context  // the last to generate rules
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }

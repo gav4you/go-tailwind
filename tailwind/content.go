@@ -41,7 +41,7 @@ func NewContent(cfg *Config) *Content {
 func (c *Content) Set(file, text string) {
 	var lines []*contentLine
 	own := map[string]bool{}
-	for _, s := range strings.Split(transformContent(file, text), "\n") {
+	for _, s := range strings.Split(transformContent(fileExt(file), text), "\n") {
 		s = jsTrim(s)
 		if own[s] {
 			continue

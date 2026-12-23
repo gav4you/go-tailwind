@@ -22,10 +22,11 @@ The tests compare the output with the real tools' output, byte for byte:
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23 and Bulma 1.0.4 through the minifier, against npm lightningcss 1.33.0;
+- 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
 - 46 small cases for `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
 
 ### Before you use it
 
 - Export your `tailwind.config.js` to JSON once with Node. Builds don't need Node.
 - `@layer` blocks in the input CSS stop with an error, and so does `@import` in the `cli` pipeline.
-- `prefix`, JavaScript plugins and `safelist` patterns don't work yet and give no error. The [known limits](README.md#known-limits) have the full list.
+- JavaScript plugins don't work yet and give no error. The [known limits](README.md#known-limits) have the full list.

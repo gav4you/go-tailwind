@@ -6,6 +6,7 @@ package tailwind
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -146,6 +147,25 @@ func (e *Extractor) ExtractLine(line string) []string {
 	return results
 }
 
+// AddFile is AddContent for the content of a file with the given extension
+// ("html").
+func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
+	e.AddContent(transformContent(ext, content), set)
+}
+
+// transformContent changes the content of a file with the given extension
+// before classes are looked for. Tailwind's built-in transformers do that only
+// for Svelte, where a class can be written class:p-4={big}.
+func transformContent(ext, content string) string {
+	if ext == "svelte" {
+		return svelteClassRe.ReplaceAllString(content, " ")
+	}
+	return content
+}
+
+// fileExt is the extension of a file, without the dot.
+func fileExt(file string) string { return strings.TrimPrefix(filepath.Ext(file), ".") }
+
 // AddContent extracts candidates from file content into set
 // (getClassCandidates: per line, trimmed, each distinct line once).
 func (e *Extractor) AddContent(content string, set map[string]bool) {
@@ -243,8 +263,8 @@ func allowedClassChar(ch string) bool {
 var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
-// collect from them (built-in transformers: svelte's `class:` directive).
-// Content keeps such a set up to date while files are edited.
+// collect from them. Content keeps such a set up to date while files are
+// edited.
 func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
 	e := NewExtractor(cfg)
 	set := map[string]bool{}
@@ -253,15 +273,7 @@ func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		e.AddContent(transformContent(f, string(b)), set)
+		e.AddFile(fileExt(f), string(b), set)
 	}
 	return set, nil
-}
-
-// transformContent applies Tailwind's built-in content transformers.
-func transformContent(file, content string) string {
-	if strings.HasSuffix(file, ".svelte") {
-		content = svelteClassRe.ReplaceAllStringFunc(content, func(string) string { return " " })
-	}
-	return content
 }

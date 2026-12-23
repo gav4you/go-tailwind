@@ -28,7 +28,8 @@ type Options struct {
 }
 
 // BuildWith is Build with CLI options.
-func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (string, error) {
+func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (out string, err error) {
+	defer catchBuildError(&err)
 	ctx := NewContext(cfg)
 	ctx.opts = opts
 	return ctx.Build(inputCSS, candidates)
@@ -36,15 +37,7 @@ func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) 
 
 // Build runs the pipeline on this context (processTailwindFeatures order).
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			be, ok := r.(*BuildError)
-			if !ok {
-				panic(r)
-			}
-			out, err = "", be
-		}
-	}()
+	defer catchBuildError(&err)
 	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
 	root := ParseCSS(inputCSS)
 	root.WalkAtRules(func(n *Node) {
@@ -104,7 +97,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 			all = append(all, cd)
 		}
 	}
-	for _, s := range c.cfg.Safelist {
+	for _, s := range c.configCandidates() {
 		if !set[s] {
 			set[s] = true
 			all = append(all, s)
@@ -257,7 +250,7 @@ func (c *Context) themeFn(args []string) string {
 	for _, d := range args[1:] {
 		defaults = append(defaults, d)
 	}
-	try := func(p string) (any, bool) {
+	try := func(p string, alpha any) (any, bool) {
 		parts := toPath(p)
 		v, ok := lookupPath(c.cfg.Theme, parts)
 		if !ok || v == nil {
@@ -267,17 +260,17 @@ func (c *Context) themeFn(args []string) string {
 			v = defaults
 		}
 		switch v.(type) {
-		case string, float64, []any:
+		case string, float64, []any, ColorFunc:
 		default:
 			return nil, false
 		}
-		return transformThemeValue(parts[0], v), true
+		return transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
 	}
-	value, ok := try(path)
-	alpha := ""
+	value, ok := try(path, nil)
+	var alpha any
 	if !ok {
 		if m := themeAlphaRe.FindStringSubmatch(path); m != nil && !dotInsideLaterBracket(m[1], len(m[1])-1) {
-			if v, ok2 := try(m[1]); ok2 {
+			if v, ok2 := try(m[1], m[2]); ok2 {
 				value, ok, alpha = v, true, m[2]
 			}
 		}
@@ -286,15 +279,12 @@ func (c *Context) themeFn(args []string) string {
 		return "theme(" + strings.Join(args, ", ") + ")"
 	}
 	mc := parseColorFormat(value)
-	_, isFn := mc.(colorFn)
-	if alpha != "" || isFn {
-		if alpha == "" {
-			alpha = "1"
+	_, isFn := mc.(ColorFunc)
+	if alpha != nil || isFn {
+		if alpha == nil {
+			alpha = float64(1)
 		}
-		if s, ok := withAlphaValue(mc, alpha); ok {
-			return s
-		}
-		return jsString(mc)
+		value = withAlphaValue(mc, alpha, mc)
 	}
 	return jsString(value)
 }

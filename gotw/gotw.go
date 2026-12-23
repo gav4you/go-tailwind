@@ -3,9 +3,8 @@
 //
 // There is no JavaScript engine, so a tailwind.config.js cannot be loaded.
 // The config is its resolved form exported once to JSON
-// (reference/export-config.cjs in this repository: resolveConfig of the
-// config, functions dropped), and plugins are the Go ports named in
-// Plugins (tailwind.PluginNames lists them).
+// (reference/export-config.cjs in this repository), and plugins are the Go
+// ports named in Plugins (tailwind.PluginNames lists them).
 //
 // From go:generate, either run the command:
 //
@@ -139,6 +138,9 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	}
 	if o.Content != nil {
 		cfg.Content = o.Content
+	}
+	if o.Content != nil || o.Candidates != nil {
+		cfg.RawContent = nil // text in the config's content is content too
 	}
 	return cfg, nil
 }

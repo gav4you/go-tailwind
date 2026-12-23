@@ -17,6 +17,17 @@ func (e *BuildError) Error() string { return e.Msg }
 
 func fail(format string, a ...any) { panic(&BuildError{fmt.Sprintf(format, a...)}) }
 
+// catchBuildError, when deferred, returns the error of a fail in err.
+func catchBuildError(err *error) {
+	if r := recover(); r != nil {
+		be, ok := r.(*BuildError)
+		if !ok {
+			panic(r)
+		}
+		*err = be
+	}
+}
+
 // partitionApplyRules splits rules that mix @apply with other nodes so each
 // @apply sits alone in a copy of its rule.
 func partitionApplyRules(root *Node) {
@@ -318,7 +329,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 						}
 						rule.Selector = replaceApplySelector(parentSelector, rule.Selector, ac.cand)
 						if importantSel != "" && parentSelector != parent.Selector {
-							rule.Selector = applyImportantSelectorStr(rule.Selector, importantSel)
+							rule.Selector = applyImportantSelector(rule.Selector, importantSel)
 						}
 						imp := entry.important || ac.important
 						rule.WalkDecls(func(d *Node) { d.Important = imp })
@@ -436,8 +447,8 @@ func containsSel(list []*selSel, s *selSel) bool {
 	return false
 }
 
-// applyImportantSelectorStr is util/applyImportantSelector.js.
-func applyImportantSelectorStr(selector, important string) string {
+// applyImportantSelector is util/applyImportantSelector.js.
+func applyImportantSelector(selector, important string) string {
 	ast := parseSelector(selector)
 	for _, s := range ast.sels {
 		wrap := false

@@ -121,15 +121,12 @@ These stop with an error:
 
 - `@layer base`, `@layer components` and `@layer utilities` blocks in the input CSS. Write those rules without the `@layer` wrapper; variants such as `md:btn` then don't work on your own classes.
 - `@import` in the input CSS, in the `cli` pipeline. Paste the imported CSS in instead.
+- `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
+- An arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity: the export only has its results for the opacities of the theme.
 
 These give no error, but the CSS is incomplete or wrong:
 
-- `prefix`: rules come out without the prefix, so your classes match nothing.
-- `important` set to a selector such as `'#app'`: rules that depend on another element (`group-*`, `peer-*`, `*:`, `space-*`, `divide-*`) lack Tailwind's `:is()` wrapper, so they don't apply when that element is `#app` itself or outside it. `important: true` works.
 - JavaScript plugins, including `@tailwindcss/typography` and `@tailwindcss/forms`: ignored. Only the Go ports listed under `-plugins` work.
-- `safelist` patterns: ignored. List the class names as strings.
-- Colours written as functions: dropped. Strings like `'rgb(var(--brand) / <alpha-value>)'` work.
-- `content` entries with `raw` text: ignored.
 - `@config` in the input CSS: left in the output. So is `@import "tailwindcss/base"` in `postcss` and `next`; use `@tailwind base`.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `light-dark()`, the lab/lch/oklch/`color()`/`color-mix()` colour spaces and math functions other than `calc()`/`min()`/`max()`/`clamp()` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
