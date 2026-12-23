@@ -51,14 +51,14 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
 	if *content != "" {
-		o.Content = splitGlobs(*content)
+		o.Content = SplitGlobs(*content)
 	}
 	co := gotw.CheckOptions{Files: fs.Args(), Strict: *strict}
 	if *css != "" {
-		co.CSS = splitGlobs(*css)
+		co.CSS = SplitGlobs(*css)
 	}
 	if *ignore != "" {
-		co.Ignore = splitGlobs(*ignore)
+		co.Ignore = SplitGlobs(*ignore)
 	}
 	res, err := gotw.Check(o, co)
 	if err != nil {

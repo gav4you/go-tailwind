@@ -161,6 +161,44 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - 48 packages that configs import (colours, merging, finding files, tokens): the same results.
 - The tests as a Windows program under Wine.
 
+## Moving a config away from the engine
+`gotwjs migrate` turns a config that runs code into one that `gotw` reads. `gotwjs.Migrate` is the same from Go.
+
+**Decision: change the config file as little as possible.** What was considered:
+
+| Way | For | Against |
+|---|---|---|
+| Write the whole config anew as data | simple | names, comments, order and imports are gone |
+| Translate the file to Go | nothing of JavaScript is left | a front end that is still built with Node can't use it, and plugins from npm are left to do by hand |
+| **Replace what `gotw` can't read by its value** | the file stays recognizable, Node can use it, and plugins are covered | what was computed is a fixed value now |
+
+**How it works**
+- The file runs in the engine with a call around each expression that runs just once, which keeps its value as it is at that moment (`migrate.go`).
+- Each statement is tried with the plain reader, first as a whole and then its parts, as if `node_modules` were empty. What the reader makes of it is compared with what the engine had (`compare.go`): values by themselves, functions of the theme by their results, colours with the opacities that Tailwind asks for, plugins by the CSS of the classes that they add. Only the smallest parts that are not the same get replaced.
+- Values are written as data (`write.go`), plugins as the calls that they make to the plugin API (`writeplugin.go`). A function in such a call can't be copied when it uses what is around it. It is called with marks, with a colour and with the values of the theme, and where these come out shows what it does (`derive.go`). There are up to eight ways to write it, from ``(value) => ({ width: `calc(${value} * 2)` })`` to a table of all results. The one with the fewest classes that get other CSS is taken, and a note names those classes.
+- Where a statement can't be read at all, such as a loop that fills an object, the whole config is written anew as data, below the comment that the file starts with.
+- The new text has the layout of Prettier with the quotes, indentation and semicolons of the file (`layout.go`). Imports, variables and functions that nothing uses any more are removed.
+
+**What it can't write**, always with a note:
+- `content.extract` and `content.transform` as functions. They are left out.
+- Variants that change what a rule sets instead of its selector, and plugins that keep one rule inside another.
+- Functions that treat a value in brackets in a way of their own, such as turning a hex colour into `rgb()`. The values of the theme are right, from the table.
+- Sorting that is neither by number nor by text.
+
+Comments inside replaced code are lost, without a note.
+
+**Checks that stay** (no Node needed to run them):
+- `TestMigrate`: the 36 sample projects. The core's 28 have to stay as they are. The new configs of the 8 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; three of them differ, in 4, 19 and 18 rules, for the reasons above. Migrating a new config again has to change nothing.
+- `TestMigrateCases`: 11 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrateErrors`, and the command itself in `gotwjs/cmd/gotwjs`.
+
+**Checked once, not kept:**
+- The 143 public configs of the section above: all give the same CSS afterwards, byte for byte. 87 stay as they are; besides the 38 that run code, 18 change because they have plugins or presets from npm.
+- The 43 plugins with every class that they have: 41 give the same CSS. The other two: `tailwindcss-children` 2.1.0 writes rules for `children:first:flex` when the HTML has `children-first:flex`, so that these never apply, and the new config leaves them out. `nativewind` 4.2.7 turns a hex colour in brackets into `rgb()`.
+- The new configs in Tailwind 3.4.17 on Node: the same CSS as from the old ones, except for these two plugins.
+- The 16 TypeScript configs with `tsc --strict`: no new errors. (A plugin that uses Tailwind's colour functions gets a `require` for them, which needs `@types/node`.)
+- The tests as a Windows program under Wine.
+
 ## Config settings
 `prefix`, `important: '<selector>'`, `safelist` patterns, colours written as functions and `content: [{ raw }]` match Tailwind 3.4.17. The five were ignored or half done before, without an error.
 - **`prefix`:** `applyPrefix` (`generate.go`) puts it on the classes of every plugin's rules, as in generateRules.js, with the minus of `-tw-mt-1` in front.

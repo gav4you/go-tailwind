@@ -43,7 +43,7 @@ A config that runs more of a program than that (loops, `.map()`, `Object.entries
 
     gotw: tailwind.config.js:12:28: .map can't be read without a JavaScript engine
 
-Write those values out in the config, or build it with `gotwjs`.
+Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values out](#moving-a-project-from-node).
 
 ### Configs that run code
 
@@ -64,6 +64,42 @@ It is a module of its own, so that go-tailwind itself has no dependencies.
 - **Packages** come from `node_modules`, however they got there; npm is not needed to build. `tailwindcss` and the plugins below don't have to be installed.
 - **What a config can use of Node:** files, paths, URLs, the environment, `Buffer`, `events`, `assert` and hashes. Other parts of Node, such as starting programs or the network, are an error when they are used.
 - **Checked against real Tailwind:** the CSS is the same, byte for byte, for every class of 43 popular plugins and for the configs of 143 public npm packages. How, and what differs from Node, is in [NOTES.md](NOTES.md#configs-that-run-code).
+
+### Moving a project from Node
+
+A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config once, so that `gotw` can read it:
+
+    go run github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs migrate -i input.css -o tailwind.config.js
+
+It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a computed value by the value, a plugin from npm by the styles and variants that it adds.
+
+```diff
+   theme: {
+     extend: {
+       // each step is twice the one before
+-      spacing: Object.fromEntries(steps.map((name, i) => [name, `${2 ** i}rem`])),
++      spacing: { card: '1rem', panel: '2rem', page: '4rem' },
+     },
+   },
+-  plugins: [require('tailwind-scrollbar-hide')],
++  plugins: [
++    // tailwind-scrollbar-hide 1.3.1 (MIT)
++    ({ addUtilities }) => {
++      addUtilities({
++        '.scrollbar-hide': {
++          '-ms-overflow-style': 'none',
++          'scrollbar-width': 'none',
++          '&::-webkit-scrollbar': { display: 'none' },
++        },
+```
+
+Then it builds the project with the old and the new config and says whether the CSS is the same. If it isn't, it lists the rules that differ, and the exit status is 1.
+
+- **`-o`** is the file to write: the config itself, or another name in its directory, because paths in a config are relative to it. Without `-o`, the new config is printed.
+- **Node can use the new config too,** for example while a front end is still built there.
+- **What was replaced stays as it is.** It no longer follows the environment, the date or files that the old code read. When one of those changes, migrate the old config again.
+- **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
+- **Checked:** the configs of the 143 packages above give the same CSS after it, and so do 41 of the 43 plugins with every class that they have. The other two differ for a few rare classes, which the notes name.
 
 ### Plugins
 
@@ -233,7 +269,7 @@ These stop with an error:
 
 - `@layer base`, `@layer components` and `@layer utilities` blocks in the input CSS. Write those rules without the `@layer` wrapper; variants such as `md:btn` then don't work on your own classes.
 - `@import` in the input CSS, in the `cli` pipeline. Paste the imported CSS in instead.
-- Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them.
+- Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 

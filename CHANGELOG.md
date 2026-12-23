@@ -14,6 +14,7 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - `gotw check`, and `gotw.Check` for your tests: they find misspelled and unknown classes in your templates and code, and [suggest the right one](README.md#check-class-names).
 - Go ports of the plugins `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0.
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
+- `gotwjs migrate`, which rewrites such a config once, so that `gotw` can read it.
 - `twdiff`, a command that compares two stylesheets rule by rule.
 
 It is under the Apache License 2.0, except the minifier in `lightningcss/`, which stays under the Mozilla Public License 2.0.
@@ -33,6 +34,6 @@ The tests compare the output with the real tools' output, byte for byte:
 
 ### Before you use it
 
-- `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it. The [README](README.md#config) says what works.
+- `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
 - `@layer` blocks in the input CSS stop with an error, and so does `@import` in the `cli` pipeline.
 - The [known limits](README.md#known-limits) have the full list.

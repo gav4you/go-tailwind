@@ -48,7 +48,7 @@ func Main(name string, o gotw.Options) {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
 	if *content != "" {
-		o.Content = splitGlobs(*content)
+		o.Content = SplitGlobs(*content)
 	}
 	if *candPath != "" {
 		f, err := os.Open(*candPath)
@@ -84,9 +84,9 @@ func Main(name string, o gotw.Options) {
 	check(os.WriteFile(*output, []byte(res.CSS), 0o644))
 }
 
-// splitGlobs splits a comma-separated glob list at commas outside braces,
+// SplitGlobs splits a comma-separated glob list at commas outside braces,
 // so "./**/*.{templ,go},./x/*.html" is two globs.
-func splitGlobs(s string) []string {
+func SplitGlobs(s string) []string {
 	var out []string
 	depth, start := 0, 0
 	for i, c := range s {
