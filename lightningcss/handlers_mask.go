@@ -4,9 +4,7 @@
 //
 // Go port of lightningcss 1.0.0-alpha.72's src/properties/masking.rs: mask
 // and its longhands, mask-border, the -webkit- mask additions, and
-// MaskHandler. Not ported: image fallbacks (prefixed or colour-lowered
-// gradients), as in border-image, so the flushed-property set only steers
-// the prefix choice.
+// MaskHandler.
 
 package lightningcss
 
@@ -61,6 +59,13 @@ func (m maskVal) ToCSS(p *Printer) {
 }
 
 func (m maskVal) compatible(t Targets) bool { return m.Image.compatible(t) }
+
+func (m maskVal) layerImage() imageV { return m.Image }
+
+func (m maskVal) withImage(im imageV) Value {
+	m.Image = im
+	return m
+}
 
 func parseMaskClip(p *Parser) (string, error) {
 	if g, err := TryParse(p, func(p *Parser) (string, error) { return parseEnum(p, "GeometryBox") }); err == nil {
@@ -182,6 +187,13 @@ func (m maskBorderVal) ToCSS(p *Printer) {
 
 func (m maskBorderVal) compatible(t Targets) bool { return m.B.compatible(t) }
 
+func (m maskBorderVal) layerImage() imageV { return m.B.Source }
+
+func (m maskBorderVal) withImage(im imageV) Value {
+	m.B.Source = im
+	return m
+}
+
 func parseMaskBorder(p *Parser) (maskBorderVal, error) {
 	mode := ""
 	b, err := parseBorderImageWith(p, func(p *Parser) bool {
@@ -300,7 +312,7 @@ func (h *maskHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 				np.ID.Prefix = ctx.targets.Prefixes(orNone(np.ID.Prefix), "Mask")
 			}
 			h.flushed |= maskPropBits[name]
-			*dest = append(*dest, np)
+			*dest = append(*dest, ctx.addUnparsedFallbacks(np))
 		case isMaskBorderProp(name):
 			h.flush(dest, ctx)
 			prefix := ctx.targets.Prefixes(orNone(pr.ID.Prefix), "MaskBorder")
@@ -308,11 +320,11 @@ func (h *maskHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 				if wk := webkitMaskProperty[name]; wk != "" {
 					c := pr.withName(wk)
 					c.ID.Prefix = PrefixWebKit
-					*dest = append(*dest, c)
+					*dest = append(*dest, ctx.addUnparsedFallbacks(c))
 				}
 			}
 			h.flushed |= maskPropBits[name]
-			*dest = append(*dest, *pr)
+			*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		default:
 			return false
 		}
@@ -448,13 +460,18 @@ func (h *maskHandler) flush(dest *[]Property, ctx *handlerContext) {
 	h.flushMaskBorder(dest, ctx)
 }
 
-// imagesPrefix is the fold over the images' vendor prefixes, minus None.
-func imagesPrefix(images ...imageV) VendorPrefix {
+// maskImagePrefix is the vendor prefixes out of prefix for a mask property
+// whose images are those of layers. A prefixed gradient works only under the
+// same prefix of the property, if there is one.
+func maskImagePrefix(prefix VendorPrefix, layers ...Value) VendorPrefix {
 	var p VendorPrefix
-	for _, im := range images {
-		p |= im.vendorPrefix()
+	for _, l := range layers {
+		p |= l.(imageLayer).layerImage().vendorPrefix()
 	}
-	return p &^ PrefixNone
+	if p = p &^ PrefixNone & prefix; p != 0 {
+		return p
+	}
+	return prefix
 }
 
 var webkitMaskCompositeOf = map[string]string{"add": "source-over", "subtract": "source-out", "intersect": "source-in", "exclude": "xor"}
@@ -485,18 +502,20 @@ func (h *maskHandler) flushMask(dest *[]Property, ctx *handlerContext) {
 		}
 		if inter != 0 && same {
 			masks := make(listVal, n)
-			imgs := make([]imageV, n)
 			for i := range il {
-				imgs[i] = il[i].(imageV)
-				masks[i] = maskVal{Image: imgs[i], Position: lists[0][i].(positionV), Size: lists[1][i].(bgSize),
+				masks[i] = maskVal{Image: il[i].(imageV), Position: lists[0][i].(positionV), Size: lists[1][i].(bgSize),
 					Repeat: lists[2][i].(bgRepeat), Clip: valueKey(lists[3][i]), Origin: valueKey(lists[4][i]),
 					Composite: valueKey(lists[5][i]), Mode: valueKey(lists[6][i])}
 			}
 			prefix := ctx.targets.Prefixes(inter, "Mask")
 			if h.flushed&mpMask == 0 {
-				if p := imagesPrefix(imgs...) & prefix; p != 0 {
-					prefix = p
+				older, newest := valueFallbacks(masks, ctx.targets)
+				for _, f := range older {
+					l := f.(listVal)
+					h.flushMaskShorthand(l, maskImagePrefix(prefix, l...), dest)
 				}
+				masks = newest.(listVal)
+				prefix = maskImagePrefix(prefix, masks...)
 			}
 			h.flushMaskShorthand(masks, prefix, dest)
 			h.flushed |= mpMask
@@ -510,18 +529,17 @@ func (h *maskHandler) flushMask(dest *[]Property, ctx *handlerContext) {
 		}
 	}
 	if images.set && images.vp != 0 {
-		prefix := images.vp
+		l, prefix := images.v.(listVal), images.vp
 		if h.flushed&mpImage == 0 {
 			prefix = ctx.targets.Prefixes(prefix, "MaskImage")
-			var imgs []imageV
-			for _, v := range images.v.(listVal) {
-				imgs = append(imgs, v.(imageV))
+			older, newest := valueFallbacks(l, ctx.targets)
+			for _, f := range older {
+				*dest = append(*dest, newPrefixedProp("mask-image", f, maskImagePrefix(prefix, f.(listVal)...)))
 			}
-			if p := imagesPrefix(imgs...) & prefix; p != 0 {
-				prefix = p
-			}
+			l = newest.(listVal)
+			prefix = maskImagePrefix(prefix, l...)
 		}
-		*dest = append(*dest, newPrefixedProp("mask-image", images.v, prefix))
+		*dest = append(*dest, newPrefixedProp("mask-image", l, prefix))
 		h.flushed |= mpImage
 	}
 	for _, x := range []struct {
@@ -599,20 +617,32 @@ func (h *maskHandler) flushMaskBorder(dest *[]Property, ctx *handlerContext) {
 	if source.set && slice.set && width.set && outset.set && repeat.set {
 		inter := source.vp & slice.vp & width.vp & outset.vp & repeat.vp
 		if inter != 0 && (!inter.Contains(PrefixNone) || mode != nil) {
-			b := borderImageVal{source.v.(imageV), slice.v.(borderImageSlice), width.v.(rectVal), outset.v.(rectVal), repeat.v.(borderImageRepeat)}
-			md := "alpha"
+			m := maskBorderVal{
+				B:    borderImageVal{source.v.(imageV), slice.v.(borderImageSlice), width.v.(rectVal), outset.v.(rectVal), repeat.v.(borderImageRepeat)},
+				Mode: "alpha",
+			}
 			if mode != nil {
-				md = valueKey(mode)
+				m.Mode = valueKey(mode)
 			}
 			prefix := ctx.targets.Prefixes(inter, "MaskBorder")
-			if p := imagesPrefix(b.Source) & prefix; p != 0 {
-				prefix = p
+			push := func(m maskBorderVal, vp VendorPrefix) {
+				if vp.Contains(PrefixWebKit) {
+					*dest = append(*dest, newPrefixedProp("mask-box-image", m.B, PrefixWebKit))
+				}
+				if vp.Contains(PrefixNone) {
+					*dest = append(*dest, newProp("mask-border", m))
+				}
 			}
-			if prefix.Contains(PrefixWebKit) {
-				*dest = append(*dest, newPrefixedProp("mask-box-image", b, PrefixWebKit))
+			if h.flushed&mpBorder == 0 {
+				older, newest := valueFallbacks(m, ctx.targets)
+				for _, f := range older {
+					push(f.(maskBorderVal), maskImagePrefix(prefix, f))
+				}
+				m = newest.(maskBorderVal)
 			}
+			prefix = maskImagePrefix(prefix, m)
+			push(m, prefix)
 			if prefix.Contains(PrefixNone) {
-				*dest = append(*dest, newProp("mask-border", maskBorderVal{b, md}))
 				h.flushed |= mpBorder
 				mode = nil
 			}
@@ -637,16 +667,20 @@ func (h *maskHandler) flushMaskBorder(dest *[]Property, ctx *handlerContext) {
 			continue
 		}
 		prefix := ctx.targets.Prefixes(x.s.vp, x.feature)
-		if prefix.Contains(PrefixWebKit) {
-			*dest = append(*dest, newPrefixedProp(x.webkit, x.s.v, PrefixWebKit))
+		values := []Value{x.s.v}
+		if h.flushed&x.bit == 0 {
+			older, newest := valueFallbacks(x.s.v, ctx.targets)
+			values = append(older, newest)
 		}
-		if prefix.Contains(PrefixNone) {
-			*dest = append(*dest, newProp(x.name, x.s.v))
-			if x.name == "mask-border-source" {
-				h.flushed |= x.bit
+		for _, v := range values {
+			if prefix.Contains(PrefixWebKit) {
+				*dest = append(*dest, newPrefixedProp(x.webkit, v, PrefixWebKit))
+			}
+			if prefix.Contains(PrefixNone) {
+				*dest = append(*dest, newProp(x.name, v))
 			}
 		}
-		if x.name != "mask-border-source" {
+		if prefix.Contains(PrefixNone) || x.name != "mask-border-source" {
 			h.flushed |= x.bit
 		}
 	}

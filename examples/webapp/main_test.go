@@ -1,0 +1,39 @@
+package main
+
+import (
+	"net/http/httptest"
+	"regexp"
+	"testing"
+
+	"github.com/gav4you/go-tailwind/gotw"
+	"github.com/gav4you/go-tailwind/gotwhttp"
+)
+
+func TestStylesheetIsCurrent(t *testing.T) {
+	res, err := gotw.Build(styleOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.CSS != appCSS {
+		t.Error("app.css is out of date: run go generate")
+	}
+}
+
+func TestPage(t *testing.T) {
+	h := handler(gotwhttp.New("/styles/", appCSS), templates)
+	get := func(path string) string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 {
+			t.Errorf("GET %s = %d %s", path, w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	link := regexp.MustCompile(`<link rel="stylesheet" href="(.*?)">`).FindStringSubmatch(get("/"))
+	if link == nil {
+		t.Fatal("the page has no stylesheet")
+	}
+	if get(link[1]) != appCSS {
+		t.Errorf("GET %s is not app.css", link[1])
+	}
+}
