@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Guest book</title>
+    {{.Styles.Tags}}
+  </head>
+  <body class="min-h-screen bg-slate-100 text-slate-900">
+    <main class="mx-auto max-w-xl space-y-6 px-4 py-12">
+      <h1 class="text-3xl font-bold tracking-tight">Guest book</h1>
+      <ul class="space-y-3">
+        {{range .Guests}}
+        <li class="card">
+          <p class="font-medium">{{.Name}}</p>
+          <p class="mt-1 text-sm text-slate-600">{{.Note}}</p>
+        </li>
+        {{end}}
+      </ul>
+    </main>
+  </body>
+</html>

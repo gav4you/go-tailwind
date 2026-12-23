@@ -1,0 +1,165 @@
+package tailwind4
+
+import (
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// The tests in this file and in classes_test.go compare this package with npm
+// tailwindcss. What that gives is recorded in testdata/tailwind4 by the scripts
+// in reference/tailwind4, so the tests need no Node.
+
+// recorded is a stylesheet with what npm tailwindcss gives for it.
+type recorded struct {
+	Test      string // what it is for
+	CSS       string
+	Base      string
+	Polyfills *int
+	Sheets    []struct{ ID, From, Base, Content string } // that it imports
+	JS        bool                                       // uses a JavaScript plugin or config
+	Error     string
+	Features  int
+	Root      json.RawMessage
+	Sources   []Source
+	Builds    []struct {
+		Candidates []string
+		CSS, Error string
+	}
+}
+
+func readRecorded(t testing.TB, path string, data any) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw json.RawMessage
+	if err := json.NewDecoder(z).Decode(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var made struct{ Version string }
+	if err := json.Unmarshal(raw, &made); err != nil {
+		t.Fatal(err)
+	}
+	if made.Version != Version {
+		t.Fatalf("%s is of Tailwind %s, not %s", path, made.Version, Version)
+	}
+	if err := json.Unmarshal(raw, data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *recorded) load(id, base string) (Stylesheet, error) {
+	for _, s := range r.Sheets {
+		if s.ID == id && s.From == base {
+			return Stylesheet{Content: s.Content, Base: s.Base}, nil
+		}
+	}
+	if css, ok := builtIn(id); ok {
+		return Stylesheet{Content: css}, nil
+	}
+	return Stylesheet{}, fmt.Errorf("no stylesheet %s", id)
+}
+
+func (r *recorded) compile() (c *Compiler, err error) {
+	defer catch(&err)
+	p := atPropertyPolyfill | colorMixPolyfill
+	if r.Polyfills != nil {
+		p = polyfills(*r.Polyfills)
+	}
+	return compile(r.CSS, r.Base, r.load, p), nil
+}
+
+func (r *recorded) check(t *testing.T) {
+	t.Helper()
+	c, err := r.compile()
+	if err != nil || r.Error != "" {
+		// Tailwind says that it was not told how to load a module
+		if err != nil && strings.HasPrefix(r.Error, "No `loadModule` function") && strings.HasSuffix(err.Error(), "it loads JavaScript.") {
+			return
+		}
+		if err == nil || err.Error() != r.Error {
+			t.Fatalf("%s\n\nerror: %v\nwant:  %s", r.CSS, err, r.Error)
+		}
+		return
+	}
+	if int(c.features) != r.Features {
+		t.Errorf("%s\n\nfeatures: %b\nwant:     %b", r.CSS, c.features, r.Features)
+	}
+	if sources := c.Sources(); len(sources)+len(r.Sources) > 0 && !reflect.DeepEqual(sources, r.Sources) {
+		t.Errorf("%s\n\nsources: %v\nwant:    %v", r.CSS, sources, r.Sources)
+	}
+	root := "null"
+	if at := c.Root(); at != nil && at.None {
+		root = `"none"`
+	} else if at != nil {
+		root = fmt.Sprintf(`{"base":%q,"pattern":%q}`, at.Base, at.Pattern)
+	}
+	if want := string(r.Root); root != want && want != "" {
+		t.Errorf("%s\n\nroot: %s\nwant: %s", r.CSS, root, want)
+	}
+	for _, b := range r.Builds {
+		css, err := c.Build(b.Candidates)
+		if err != nil || b.Error != "" {
+			if err == nil || err.Error() != b.Error {
+				t.Fatalf("%s\n\n%q\n\nerror: %v\nwant:  %s", r.CSS, b.Candidates, err, b.Error)
+			}
+			continue
+		}
+		if css != b.CSS {
+			t.Fatalf("%s\n\n%q\n\n%s", r.CSS, b.Candidates, difference(css, b.CSS))
+		}
+	}
+}
+
+// difference shows the lines around the first one that is not the same.
+func difference(got, want string) string {
+	g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
+	i := 0
+	for i < len(g) && i < len(w) && g[i] == w[i] {
+		i++
+	}
+	show := func(lines []string) string {
+		return strings.Join(lines[max(i-3, 0):min(i+4, len(lines))], "\n")
+	}
+	return fmt.Sprintf("line %d\ngot:\n%s\n\nwant:\n%s", i+1, show(g), show(w))
+}
+
+// TestUpstream compiles the stylesheets in Tailwind's own unit tests.
+func TestUpstream(t *testing.T) {
+	var data struct{ Files map[string][]recorded }
+	readRecorded(t, "../testdata/tailwind4/upstream.json.gz", &data)
+	for name, cases := range data.Files {
+		t.Run(name, func(t *testing.T) {
+			for i, r := range cases {
+				if r.JS {
+					continue
+				}
+				t.Run(fmt.Sprintf("%d %s", i, r.Test), r.check)
+			}
+		})
+	}
+}
+
+// TestStylesheets compiles examples, mistakes and unusual stylesheets.
+func TestStylesheets(t *testing.T) {
+	path := os.Getenv("TAILWIND4_STYLESHEETS") // see reference/tailwind4/stylesheets.mjs
+	if path == "" {
+		path = "../testdata/tailwind4/stylesheets.json.gz"
+	}
+	var data struct{ Cases []recorded }
+	readRecorded(t, path, &data)
+	for i, r := range data.Cases {
+		t.Run(fmt.Sprintf("%d %s", i, r.Test), r.check)
+	}
+}
