@@ -12,7 +12,7 @@ A Go release can't be taken back. Once someone has fetched a version, the [Go mo
 
 1. **Decide on the name.** Tailwind Labs' [brand page](https://tailwindcss.com/brand) asks other products not to lead with the Tailwind name, and suggests "X for Tailwind CSS" instead. The name is part of the import path, so changing it after a release breaks every import.
 
-2. **Decide whether the working notes belong in a release:** `HANDOFF.md`, `MANAGER.md`, `PM-DECISIONS.md` and `NOTES.md`.
+2. **Decide whether the working notes belong in a release:** `PM-DECISIONS.md` and `NOTES.md`.
 
 ## Licences
 
