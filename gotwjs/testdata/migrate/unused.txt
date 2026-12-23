@@ -1,0 +1,50 @@
+What nothing uses any more is taken out, with the comment right before it. What
+nothing used before stays, and so does what a file exports.
+-- tailwind.config.mjs --
+// The config.
+import fs, { existsSync } from 'node:fs'
+import colors from 'tailwindcss/colors'
+import theme from 'tailwindcss/defaultTheme'
+import unused from 'tailwindcss/plugin'
+
+// Reads a file.
+function read(name) {
+  return existsSync(name) ? fs.readFileSync(name, 'utf8') : ''
+}
+
+export const name = 'a config'
+const sizes = { a: '1px' }
+const more = Object.entries(sizes).map(([k, v]) => v)
+
+export default {
+  content: [{ raw: 'p-a text-b' }],
+  theme: { extend: { spacing: { a: more[0] + read('no such file') }, colors: { b: colors.red[500] }, fontFamily: { theme: [...theme.fontFamily.sans, 'x'].reverse() } } },
+}
+-- new --
+// The config.
+import colors from 'tailwindcss/colors'
+import unused from 'tailwindcss/plugin'
+
+export const name = 'a config'
+
+export default {
+  content: [{ raw: 'p-a text-b' }],
+  theme: {
+    extend: {
+      spacing: { a: '1px' },
+      colors: { b: colors.red[500] },
+      fontFamily: {
+        theme: [
+          'x',
+          '"Noto Color Emoji"',
+          '"Segoe UI Symbol"',
+          '"Segoe UI Emoji"',
+          '"Apple Color Emoji"',
+          'sans-serif',
+          'system-ui',
+          'ui-sans-serif',
+        ],
+      },
+    },
+  },
+}

@@ -1,6 +1,7 @@
 package tailwind
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -67,6 +68,12 @@ type Node struct {
 	// raws.params, raws.value). It is printed while the text is still RawOf.
 	RawText, RawOf string
 
+	// Object is for a package that gives plugins in another language access to
+	// nodes: what stands for this node there. A clone doesn't have it.
+	Object any
+	// loops are the positions of the loops over Nodes that are running (Each).
+	loops []*int
+
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
 	src    *cssSource
 	pos    int            // offset of a parsed node in src
@@ -75,6 +82,10 @@ type Node struct {
 	Parent *Node
 
 	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
+	// While a variant changes its container, a rule has the selector that it
+	// had before (raws.originalSelector), and the root a mark that rules do.
+	originalSelector string
+	neededBackup     bool
 }
 
 // source is text as the source has it, comments included (rawValue).
@@ -126,6 +137,7 @@ func (n *Node) Append(children ...*Node) {
 func (n *Node) Prepend(children ...*Node) {
 	nodes := n.normalize(children, n.first(), true)
 	n.Nodes = append(append([]*Node{}, nodes...), n.Nodes...)
+	n.moveLoops(-1, len(nodes))
 	if n.Type == AtRuleNode {
 		n.HasBody = true
 	}
@@ -209,7 +221,33 @@ func (n *Node) removeChildRaw(c *Node, ignore bool) {
 		n.Nodes[1].Before, n.Nodes[1].BeforeSet = c.Before, c.BeforeSet
 	}
 	n.Nodes = append(n.Nodes[:i], n.Nodes[i+1:]...)
+	n.moveLoops(i, -1)
 	c.Parent = nil
+}
+
+// moveLoops moves the loops over n's children that are at position i or after
+// it, because children were added or removed there.
+func (n *Node) moveLoops(i, by int) {
+	for _, at := range n.loops {
+		if *at >= i {
+			*at += by
+		}
+	}
+}
+
+// Each calls f for the children, with their positions, until it returns false
+// (Container#each). Meanwhile f may add, remove and move children: the loop goes
+// on with the one after the child it is at.
+func (n *Node) Each(f func(c *Node, i int) bool) bool {
+	at := new(int)
+	n.loops = append(n.loops, at)
+	defer func() { n.loops = slices.DeleteFunc(n.loops, func(p *int) bool { return p == at }) }()
+	for ; *at < len(n.Nodes); *at++ {
+		if !f(n.Nodes[*at], *at) {
+			return false
+		}
+	}
+	return true
 }
 
 // Remove detaches the node from its parent.
@@ -239,6 +277,7 @@ func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
 	i := n.Index(ref)
 	rest := append([]*Node{}, n.Nodes[i+1:]...)
 	n.Nodes = append(append(n.Nodes[:i+1], nodes...), rest...)
+	n.moveLoops(i+1, len(nodes))
 }
 
 // InsertBefore inserts nodes before the child ref (Container#insertBefore).
@@ -252,13 +291,14 @@ func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
 	i = n.Index(ref)
 	rest := append([]*Node{}, n.Nodes[i:]...)
 	n.Nodes = append(append(n.Nodes[:i], nodes...), rest...)
+	n.moveLoops(i, len(nodes))
 }
 
 // Clone deep-copies the node (without parent).
 func (n *Node) Clone() *Node {
 	c := new(Node)
 	*c = *n
-	c.Parent = nil
+	c.Parent, c.Object, c.loops = nil, nil, nil
 	if n.TW != nil {
 		m := *n.TW
 		c.TW = &m
@@ -273,6 +313,30 @@ func (n *Node) Clone() *Node {
 		c.Nodes = append(c.Nodes, cc)
 	}
 	return c
+}
+
+// ClearRaws takes away what the node has in raws in PostCSS: the space around
+// it, and what the build remembers about it.
+func (n *Node) ClearRaws() {
+	n.Before, n.BeforeSet, n.After, n.AfterSet = "", false, "", false
+	n.Between, n.BetweenSet, n.RawText, n.RawOf = "", false, "", ""
+	n.AfterName, n.AfterNameSet, n.Open, n.OpenSet = "", false, "", false
+	n.Semi, n.SemiSet, n.OwnSemicolon = false, false, ""
+	n.ImportantRaw, n.ImportantRawSet = "", false
+	if n.Type == CommentNode {
+		n.Text, n.NoRaws = strings.TrimSpace(n.Text), true
+	}
+	n.CopyMarks(&Node{})
+}
+
+// CopyMarks gives n what the build remembers about another node in its raws.
+func (n *Node) CopyMarks(from *Node) {
+	n.TW = nil
+	if from.TW != nil {
+		m := *from.TW
+		n.TW = &m
+	}
+	n.originalSelector, n.neededBackup = from.originalSelector, from.neededBackup
 }
 
 // Walk visits all descendants depth first. Returning false stops the walk.
@@ -325,7 +389,8 @@ func (n *Node) Selectors() []string {
 	return listComma(n.Selector)
 }
 
-// SetSelectors joins selectors the way postcss does (", ").
+// SetSelectors sets the selector to a list the way postcss does (", ", or what
+// the selector had between its first two).
 func (n *Node) SetSelectors(sels []string) {
-	n.Selector = strings.Join(sels, ", ")
+	n.Selector = joinSelectors(n.Selector, sels)
 }

@@ -1,0 +1,9 @@
+{
+ "sections": ["colors","spacing","padding","margin"],
+ "theme": {
+  "colors": {"ink":"#111"},
+  "spacing": {"1":"4px"},
+  "padding": {"1":"4px"},
+  "margin": {"1":"5px"}
+ }
+}

@@ -1,0 +1,6 @@
+@tailwind components;
+@tailwind utilities;
+
+.content {
+  @apply prose prose-brand hover:prose-a:underline;
+}

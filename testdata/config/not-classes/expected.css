@@ -1,0 +1,103 @@
+.flex {
+  display: flex
+}
+
+.group .group-\[\&\]\:flex {
+  display: flex
+}
+
+.a.group:b .group-\[\.a\&\:b\]\:flex {
+  display: flex
+}
+
+.peer:is(:focus,:hover) ~ .peer-\[\:is\(\:focus\2c \:hover\)\]\:flex {
+  display: flex
+}
+
+.has-\[\:checked\]\:flex:has(:checked) {
+  display: flex
+}
+
+.has-\[\>img\]\:flex:has(>img) {
+  display: flex
+}
+
+.aria-\[\]\:flex[aria-] {
+  display: flex
+}
+
+.aria-\[label\=a\2c b\]\:flex[aria-label="a,b"] {
+  display: flex
+}
+
+.data-\[a\=1\!\]\:flex[data-a="1!"] {
+  display: flex
+}
+
+.data-\[a\=b\$c\]\:flex[data-a="b$c"] {
+  display: flex
+}
+
+.data-\[a\=b\=c\]\:flex[data-a="b=c"] {
+  display: flex
+}
+
+.data-\[a\=b_c_d\]\:flex[data-a="b c d"] {
+  display: flex
+}
+
+.data-\[a\=b_i\]\:flex[data-a="b" i] {
+  display: flex
+}
+
+.data-\[a\|b\=c\]\:flex[data-a|b="c"] {
+  display: flex
+}
+
+.data-\[size\=\'a\/b\'\]\:flex[data-size='a/b'] {
+  display: flex
+}
+
+.data-\[size\=a\/b\]\:flex[data-size="a/b"] {
+  display: flex
+}
+
+.\[\&\'a\'\]\:flex'a' {
+  display: flex
+}
+
+.\[\&\+\&\]\:underline+.\[\&\+\&\]\:underline {
+  text-decoration-line: underline
+}
+
+.group:hover .\[\&\+\&\]\:group-hover\:underline+:merge(.group):hover .\[\&\+\&\]\:group-hover\:underline {
+  text-decoration-line: underline
+}
+
+.peer:focus ~ .\[\&\+\&\]\:peer-focus\:hover\:underline:hover+:merge(.peer):focus ~ .\[\&\+\&\]\:peer-focus\:hover\:underline:hover {
+  text-decoration-line: underline
+}
+
+.\[\&\/deep\/a\]\:flex/deep/a {
+  display: flex
+}
+
+.\[\&\:not\(\)\]\:flex:not() {
+  display: flex
+}
+
+.\[\&\>\]\:flex> {
+  display: flex
+}
+
+.\[\&\\\:a\]\:flex\:a {
+  display: flex
+}
+
+.group:hover .group-hover\:\[\&\]\:flex {
+  display: flex
+}
+
+.\[\&\~\~b\]\:flex~~b {
+  display: flex
+}

@@ -134,7 +134,7 @@ func createUtilityPlugin(themeKey string, groups [][]cupItem, o cupOpts) Plugin 
 					for _, p := range item.props {
 						switch x := p.(type) {
 						case string:
-							out.Set(x, transformThemeValue(themeKey, value))
+							out.Set(x, transformThemeValue(themeKey, value, ColorOptions{}))
 						case fixed:
 							if x.v == nil {
 								out.Set(x.k, emptyObj())
@@ -519,7 +519,7 @@ func dynamicPlugins() map[string]Plugin {
 		api.AddDefaults("box-shadow", NewObj("--tw-ring-offset-shadow", "0 0 #0000", "--tw-ring-shadow", "0 0 #0000", "--tw-shadow", "0 0 #0000", "--tw-shadow-colored", "0 0 #0000"))
 		def := "var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)"
 		api.MatchUtilities([]NamedUtility{{"shadow", func(value any, _ any) []*Obj {
-			s := jsString(transformThemeValue("boxShadow", value))
+			s := jsString(transformThemeValue("boxShadow", value, ColorOptions{}))
 			ast := parseBoxShadowValue(s)
 			for _, sh := range ast {
 				if sh.valid {
@@ -839,10 +839,7 @@ func parseAnimationValue(input string) []animation {
 func gradientPlugin(api *PluginAPI) {
 	api.AddDefaults("gradient-color-stops", NewObj("--tw-gradient-from-position", " ", "--tw-gradient-via-position", " ", "--tw-gradient-to-position", " "))
 	transparentTo := func(v any) string {
-		if s, ok := withAlphaValue(v, "0"); ok {
-			return s
-		}
-		return "rgb(255 255 255 / 0)"
+		return jsString(withAlphaValue(v, float64(0), "rgb(255 255 255 / 0)"))
 	}
 	opts := MatchOptions{Values: flattenColorPalette(api.Theme("gradientColorStops")), Types: t("color", "any")}
 	posOpts := MatchOptions{Values: api.ThemeObj("gradientColorStopPositions"), Types: t("length", "percentage")}
@@ -877,19 +874,13 @@ func ringWidthPlugin(api *PluginAPI) {
 	if api.ctx.cfg.flagEnabled("respectDefaultRingColorOpacity") {
 		ringColorDefault = api.Theme("ringColor.DEFAULT")
 	} else {
-		op := "0.5"
+		var op any = "0.5"
 		if v := api.Theme("ringOpacity.DEFAULT"); v != nil {
-			op = jsString(v)
+			op = v
 		}
-		fallback := "rgb(147 197 253 / " + op + ")"
-		rc := api.ThemeObj("ringColor")
-		d, _ := rc.Get("DEFAULT")
-		if d == nil || jsString(d) == "" {
-			ringColorDefault = fallback
-		} else if s, ok := withAlphaValue(parseColorFormat(d), op); ok {
-			ringColorDefault = s
-		} else {
-			ringColorDefault = fallback
+		ringColorDefault = "rgb(147 197 253 / " + jsString(op) + ")"
+		if d, _ := api.ThemeObj("ringColor").Get("DEFAULT"); d != nil && d != "" {
+			ringColorDefault = withAlphaValue(d, op, ringColorDefault)
 		}
 	}
 	orDefault := func(path, def string) any {

@@ -1,30 +1,38 @@
 // Package gotw builds a Tailwind CSS 3.4.17 stylesheet in pure Go, for use
 // from Go code and go:generate.
 //
-// There is no JavaScript engine, so a tailwind.config.js cannot be loaded.
-// The config is its resolved form exported once to JSON
-// (reference/export-config.cjs in this repository: resolveConfig of the
-// config, functions dropped), and plugins are the Go ports named in
-// Plugins (tailwind.PluginNames lists them).
+// The config is the project's own tailwind.config.js or .ts, or the same
+// thing as JSON or as a Go value. No Node is needed: the file is read in Go
+// (tailwind.LoadConfigFile). There is no JavaScript engine, so a config that
+// needs one is an error that says where. Plugins are written in the config, or
+// are Go ports of those on npm (tailwind.PluginNames lists them).
 //
 // From go:generate, either run the command:
 //
-//	//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -c tailwind.json -content "./**/*.templ,./**/*.go" -pipeline next -o static/app.css
+//	//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
 //
 // or call Write from a small generator program:
 //
 //	err := gotw.Write(gotw.Options{
-//		ConfigPath: "tailwind.json",
-//		Content:    gotw.TemplContent,
-//		Input:      "styles/input.css",
-//		Pipeline:   gotw.Next,
+//		Input:    "styles/input.css",
+//		Pipeline: gotw.Next,
 //	}, "static/app.css")
+//
+// While you work on a project, Watch builds again each time a file is saved,
+// and a Builder builds when it is asked to. Both redo only what changed:
+//
+//	err := gotw.Watch(ctx, options, func(e gotw.Event) {
+//		if e.Err != nil {
+//			log.Print(e.Err) // and e.CSS is still the last good stylesheet
+//		}
+//		...
+//	})
 package gotw
 
 import (
 	"fmt"
 	"os"
-	"sort"
+	"path/filepath"
 	"strings"
 
 	"github.com/gav4you/go-tailwind/lightningcss"
@@ -62,9 +70,19 @@ var TemplContent = []string{"./**/*.templ", "./**/*.go"}
 
 // Options says what to build.
 type Options struct {
-	// ConfigPath is the resolved Tailwind config as JSON. Required.
+	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
+	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
+	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none.
 	ConfigPath string
-	// Plugins are Go plugins to enable, by name (tailwind.PluginNames).
+	// Config is the config as a Go value, instead of a file: what
+	// tailwind.ResolveConfig takes.
+	Config *tailwind.Obj
+	// ReadConfig reads the config file instead of tailwind.ReadConfigFile.
+	// gotwjs.ReadConfig, in the module github.com/gav4you/go-tailwind/gotwjs,
+	// runs it in a JavaScript engine.
+	ReadConfig func(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error)
+	// Plugins are Go plugins to enable besides the config's own, by name
+	// (tailwind.PluginNames).
 	Plugins []string
 	// Content replaces the config's content globs when not nil.
 	Content []string
@@ -93,7 +111,8 @@ type Result struct {
 	CSS        string
 	Files      []string // content files scanned (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
-	// Warnings are problems in the input CSS that did not stop the build, as
+	// Warnings are what Tailwind prints about the config and the build, and
+	// problems in the input CSS that did not stop it, as
 	// "file:line:column: message".
 	Warnings []string
 }
@@ -102,81 +121,94 @@ type Result struct {
 var runLightningCSS = lightningcss.Run
 
 // Build builds the stylesheet. Unsupported input that the Go ports would
-// otherwise panic on comes back as an error.
-func Build(o Options) (res Result, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("gotw: %v", r)
-		}
-	}()
-	if o.ConfigPath == "" {
-		return res, fmt.Errorf("gotw: ConfigPath is required")
-	}
-	cfg, err := tailwind.LoadResolvedConfigFile(o.ConfigPath)
-	if err != nil {
-		return res, err
-	}
+// otherwise panic on comes back as an error. To build again as files change,
+// use Watch or a Builder.
+func Build(o Options) (Result, error) { return NewBuilder(o).Build() }
+
+// check reports an option no edit to a file can put right.
+func (o Options) check() error {
 	for _, name := range o.Plugins {
-		p, ok := tailwind.LookupPlugin(strings.TrimSpace(name))
-		if !ok {
-			return res, fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
+		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
+			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
 		}
-		cfg.Plugins = append(cfg.Plugins, p)
+	}
+	switch o.Pipeline {
+	case "", CLI, PostCSS, Next:
+		return nil
+	}
+	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
+}
+
+// loadConfig reads the config and applies the options that change it.
+func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
+	path := o.ConfigPath
+	for i := 0; path == "" && o.Config == nil && i < len(tailwind.ConfigFiles); i++ {
+		p := filepath.Join(o.Dir, tailwind.ConfigFiles[i])
+		if _, err := readFile(p); err == nil {
+			path = p
+		}
+	}
+	var plugins []any
+	for _, name := range o.Plugins {
+		plugins = append(plugins, strings.TrimSpace(name))
+	}
+	var cfg *tailwind.Config
+	var err error
+	if o.Config == nil && path != "" {
+		read := o.ReadConfig
+		if read == nil {
+			read = tailwind.ReadConfigFile
+		}
+		var user *tailwind.Obj
+		if user, err = read(path, readFile); err == nil {
+			cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
+		}
+	} else {
+		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if o.Content != nil {
-		cfg.Content = o.Content
+		cfg.Content, cfg.RawContent = o.Content, nil
 	}
+	if o.Candidates != nil {
+		cfg.RawContent = nil
+	}
+	return cfg, nil
+}
+
+// loadInput reads the input CSS.
+func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error) {
 	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
 	if o.Input != "" {
-		b, err := os.ReadFile(o.Input)
+		b, err := readFile(o.Input)
 		if err != nil {
-			return res, err
+			return "", err
 		}
 		css = string(b)
 	}
-	cands := o.Candidates
-	if cands == nil {
-		dir := o.Dir
-		if dir == "" {
-			dir = "."
-		}
-		files, err := tailwind.GlobFiles(dir, cfg.Content)
-		if err != nil {
-			return res, err
-		}
-		set, err := tailwind.ExtractFiles(cfg, files)
-		if err != nil {
-			return res, err
-		}
-		for c := range set {
-			cands = append(cands, c)
-		}
-		sort.Strings(cands)
-		res.Files = files
-	}
-	res.Candidates = len(cands)
-	opts := tailwind.Options{
-		From:          o.Input,
-		InlineImports: o.InlineImports,
-		Warn:          func(m string) { res.Warnings = append(res.Warnings, m) },
-	}
+	return css, nil
+}
+
+// engineOptions are Tailwind's options for the pipeline.
+func (o Options) engineOptions() tailwind.Options {
+	opts := tailwind.Options{From: o.Input, InlineImports: o.InlineImports}
 	switch o.Pipeline {
 	case "", CLI:
 		opts.Autoprefixer = !o.NoAutoprefixer
 	case PostCSS, Next:
 		opts.PostCSS = true
-	default:
-		return res, fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
 	}
-	out, err := tailwind.BuildWith(cfg, css, cands, opts)
-	if err != nil {
-		return res, err
-	}
+	return opts
+}
+
+// finish is what the pipeline does to Tailwind's output.
+func (o Options) finish(css string) string {
 	if o.Pipeline == Next {
-		out = runLightningCSS(out, lightningcss.NextTargets)
+		css = runLightningCSS(css, lightningcss.NextTargets)
 	}
-	res.CSS = out
-	return res, nil
+	return css
 }
 
 // Write builds the stylesheet and writes it to path, leaving the file

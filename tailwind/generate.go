@@ -331,6 +331,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			m.node.TW.ClassCandidate = classCandidate
 			m.node.TW.PreserveSource = m.options.PreserveSource
 		}
+		c.applyPrefix(matches)
 		if important {
 			matches = applyImportant(matches, classCandidate)
 		}
@@ -363,6 +364,28 @@ func containsStr(list []string, s string) bool {
 
 func inKeyframes(r *Node) bool {
 	return r.Parent != nil && r.Parent.Type == AtRuleNode && r.Parent.Name == "keyframes"
+}
+
+// applyPrefix puts the config's prefix on the classes of the rules: plugins
+// write them without it. The minus of "-tw-mt-1" stays in front, like in the
+// candidate ("tw--mt-1" is the same utility with the minus after the prefix).
+func (c *Context) applyPrefix(matches []*match) {
+	if c.cfg.Prefix == "" {
+		return
+	}
+	for _, m := range matches {
+		if !m.options.RespectPrefix {
+			continue
+		}
+		negative := strings.HasPrefix(m.node.TW.ClassCandidate, "-")
+		container := &Node{Type: RootNode}
+		container.Append(m.node.Clone())
+		container.WalkRules(func(r *Node) {
+			r.Selector = prefixSelector(c.cfg.Prefix, r.Selector, negative)
+		})
+		m.node = container.Nodes[0]
+		m.node.Parent = nil
+	}
 }
 
 func applyImportant(matches []*match, classCandidate string) []*match {
@@ -412,6 +435,11 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 	container := &Node{Type: RootNode}
 	container.Append(m.node.Clone())
 	threw := throwsSelectorError(func() {
+		for _, f := range m.formats {
+			if !validSelector(f.format) {
+				panic(selectorError{})
+			}
+		}
 		formatAst := formatVariantSelector(m.formats, candidate, c.cfg.Prefix)
 		container.WalkRules(func(r *Node) {
 			if inKeyframes(r) {
@@ -436,6 +464,9 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 
 // generateRules generates the rules of the candidates (in the given order).
 func (c *Context) generateRules(candidates []string) {
+	if c.kept != nil {
+		c.kept.ctx = c
+	}
 	for _, cand := range candidates {
 		if c.notClassCache[cand] {
 			continue
@@ -443,7 +474,7 @@ func (c *Context) generateRules(candidates []string) {
 		if _, ok := c.candidateRuleCache[cand]; ok {
 			continue
 		}
-		matches := c.resolveMatches(cand)
+		matches := c.matchesOf(cand)
 		if len(matches) == 0 {
 			c.notClassCache[cand] = true
 			continue
@@ -469,7 +500,7 @@ func (c *Context) generateRules(candidates []string) {
 					})
 					rule = container.Nodes[0]
 					rule.Parent = nil
-				} else if s, ok := c.cfg.Important.(string); ok && s != "" {
+				} else if s, ok := c.cfg.Important.(string); ok {
 					container := &Node{Type: RootNode}
 					container.Append(rule.Clone())
 					container.WalkRules(func(r *Node) {

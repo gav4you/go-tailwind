@@ -1,0 +1,13 @@
+.only {
+  top: 0
+}
+
+.hover\:only:hover {
+  top: 0
+}
+
+@media (min-width: 768px) {
+  .md\:only {
+    top: 0
+  }
+}

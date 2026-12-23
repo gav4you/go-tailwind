@@ -40,29 +40,22 @@ type Options struct {
 	// caller can watch them all. fs.ErrNotExist means that there is no such
 	// file; any other error stops the build.
 	ReadFile func(path string) ([]byte, error)
-	// Warn, when set, receives problems in the CSS that do not stop the build,
-	// as "file:line:column: message".
+	// Warn, when set, receives what Tailwind would warn about while it builds,
+	// and problems in the CSS that do not stop the build, as
+	// "file:line:column: message".
 	Warn func(message string)
 }
 
 // BuildWith is Build with CLI options.
-func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (string, error) {
-	ctx := NewContext(cfg)
-	ctx.opts = opts
+func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (out string, err error) {
+	ctx := &Context{cfg: cfg, opts: opts}
 	return ctx.Build(inputCSS, candidates)
 }
 
 // Build runs the pipeline on this context (processTailwindFeatures order).
+// Up to withPlugins only the config and the options are used of it.
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			be, ok := r.(*BuildError)
-			if !ok {
-				panic(r)
-			}
-			out, err = "", be
-		}
-	}()
+	defer catchBuildError(&err)
 	from := c.opts.From
 	if from != "" {
 		from = absPath(from)
@@ -82,12 +75,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		// nodes without their own, which are those postcss-import made.
 		Format(root)
 	}
-	if layers := collectLayerPlugins(root); len(layers) > 0 {
-		// The layers belong to this sheet, not to the next Build.
-		opts := c.opts
-		c = newContext(c.cfg, layers)
-		c.opts = opts
-	}
+	c = c.withPlugins(collectLayerPlugins(root))
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
 	c.expandApply(root)
@@ -103,7 +91,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		if c.opts.PostCSS {
 			fail("go-tailwind: autoprefixer is only supported in the CLI pipeline")
 		}
-		Autoprefix(root)
+		c.autoprefix(root)
 	}
 	return Format(root), nil
 }
@@ -140,7 +128,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 			all = append(all, cd)
 		}
 	}
-	for _, s := range c.cfg.Safelist {
+	for _, s := range c.configCandidates() {
 		if !set[s] {
 			set[s] = true
 			all = append(all, s)
@@ -226,9 +214,9 @@ func (c *Context) evaluateFunctions(root *Node) {
 	root.Walk(func(n *Node) bool {
 		switch n.Type {
 		case DeclNode:
-			n.Value = c.resolveFunctions(n.Value)
+			n.Value = c.resolveFunctions(n, n.Value)
 		case AtRuleNode:
-			n.Params = c.resolveFunctions(n.Params)
+			n.Params = c.resolveFunctions(n, n.Params)
 		}
 		return true
 	})
@@ -236,7 +224,7 @@ func (c *Context) evaluateFunctions(root *Node) {
 
 var quoteTrimRe = regexp.MustCompile(`^['"]+|['"]+$`)
 
-func (c *Context) resolveFunctions(input string) string {
+func (c *Context) resolveFunctions(n *Node, input string) string {
 	if !strings.Contains(input, "theme(") && !strings.Contains(input, "screen(") {
 		return input
 	}
@@ -278,13 +266,13 @@ func (c *Context) resolveFunctions(input string) string {
 			}
 			j++
 		}
-		inner := c.resolveFunctions(input[start:j])
+		inner := c.resolveFunctions(n, input[start:j])
 		var args []string
 		for _, a := range splitAtTopLevelOnly(inner, ",") {
 			args = append(args, strings.TrimSpace(a))
 		}
 		if fn == "theme" {
-			b.WriteString(c.themeFn(args))
+			b.WriteString(c.themeFn(n, args))
 		} else {
 			b.WriteString(c.screenFn(args[0]))
 		}
@@ -299,13 +287,13 @@ func isIdentChar(ch byte) bool {
 
 var themeAlphaRe = regexp.MustCompile(`^(\S+)(?:\s*/\s*([^/\s]+))$`)
 
-func (c *Context) themeFn(args []string) string {
+func (c *Context) themeFn(n *Node, args []string) string {
 	path := quoteTrimRe.ReplaceAllString(args[0], "")
 	var defaults []any
 	for _, d := range args[1:] {
 		defaults = append(defaults, d)
 	}
-	try := func(p string) (any, bool) {
+	try := func(p string, alpha any) (any, bool) {
 		parts := toPath(p)
 		v, ok := lookupPath(c.cfg.Theme, parts)
 		if !ok || v == nil {
@@ -314,35 +302,31 @@ func (c *Context) themeFn(args []string) string {
 			}
 			v = defaults
 		}
-		switch v.(type) {
-		case string, float64, []any:
-		default:
+		if !isThemeValue(v) {
 			return nil, false
 		}
-		return transformThemeValue(parts[0], v), true
+		return transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
 	}
-	value, ok := try(path)
-	alpha := ""
+	value, ok := try(path, nil)
+	var alpha any
 	if !ok {
 		if m := themeAlphaRe.FindStringSubmatch(path); m != nil && !dotInsideLaterBracket(m[1], len(m[1])-1) {
-			if v, ok2 := try(m[1]); ok2 {
+			if v, ok2 := try(m[1], m[2]); ok2 {
 				value, ok, alpha = v, true, m[2]
 			}
 		}
 	}
 	if !ok {
-		return "theme(" + strings.Join(args, ", ") + ")"
+		c.badThemePath(n, path)
+		return ""
 	}
 	mc := parseColorFormat(value)
-	_, isFn := mc.(colorFn)
-	if alpha != "" || isFn {
-		if alpha == "" {
-			alpha = "1"
+	_, isFn := mc.(ColorFunc)
+	if alpha != nil || isFn {
+		if alpha == nil {
+			alpha = float64(1)
 		}
-		if s, ok := withAlphaValue(mc, alpha); ok {
-			return s
-		}
-		return jsString(mc)
+		value = withAlphaValue(mc, alpha, mc)
 	}
 	return jsString(value)
 }
@@ -354,7 +338,8 @@ func (c *Context) screenFn(name string) string {
 			return buildMediaQuery([]*screen{s})
 		}
 	}
-	return "screen(" + name + ")"
+	fail("The '%s' screen does not exist in your theme.", name)
+	return ""
 }
 
 // ---- @defaults ----

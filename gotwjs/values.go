@@ -1,0 +1,354 @@
+package gotwjs
+
+// Values between JavaScript and the core, which has objects as *tailwind.Obj,
+// lists as []any, numbers as float64, and functions of its own types.
+
+import (
+	"reflect"
+	"strings"
+
+	"github.com/dop251/goja"
+
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+func isNullish(v goja.Value) bool { return v == nil || goja.IsUndefined(v) || goja.IsNull(v) }
+
+// isTrue reports whether v counts as true in a condition.
+func isTrue(v goja.Value) bool { return v != nil && v.ToBoolean() }
+
+func isFunction(v goja.Value) bool { _, ok := goja.AssertFunction(v); return ok }
+
+// typeOf is typeof v, for a value that is not an object.
+func (e *engine) typeOf(v goja.Value) string {
+	if _, ok := v.(*goja.Symbol); ok {
+		return "symbol"
+	}
+	return strings.ToLower(v.ToObject(e.vm).ClassName())
+}
+
+// flag is a bool for the attributes of a property.
+func flag(b bool) goja.Flag {
+	if b {
+		return goja.FLAG_TRUE
+	}
+	return goja.FLAG_FALSE
+}
+
+// set sets a property that is known to be writable.
+func set(o *goja.Object, key string, v any) {
+	if err := o.Set(key, v); err != nil {
+		panic(err)
+	}
+}
+
+// hide defines a property that listing the object does not show.
+func (e *engine) hide(o *goja.Object, key string, v any) {
+	_ = o.DefineDataProperty(key, e.vm.ToValue(v), goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_FALSE)
+}
+
+// goBox keeps a Go value in a JavaScript object without conversion.
+type goBox struct{ v any }
+
+// setGoValue makes o stand for the Go value v.
+func (e *engine) setGoValue(o *goja.Object, v any) {
+	_ = o.DefineDataPropertySymbol(e.goValue, e.vm.ToValue(&goBox{v}), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_FALSE)
+}
+
+// goValueOf returns the Go value that v stands for, or nil.
+func (e *engine) goValueOf(v goja.Value) any {
+	o, ok := v.(*goja.Object)
+	if !ok {
+		return nil
+	}
+	if box, ok := o.GetSymbol(e.goValue).(*goja.Object); ok {
+		if b, ok := box.Export().(*goBox); ok {
+			return b.v
+		}
+	}
+	return nil
+}
+
+// function makes a function that JavaScript can call. An error that f raises is
+// an exception there.
+func (e *engine) function(name string, f func(c goja.FunctionCall) goja.Value) *goja.Object {
+	o := e.vm.ToValue(func(c goja.FunctionCall) goja.Value {
+		defer e.rethrow()
+		return f(c)
+	}).(*goja.Object)
+	_ = o.DefineDataProperty("name", e.vm.ToValue(name), goja.FLAG_FALSE, goja.FLAG_TRUE, goja.FLAG_FALSE)
+	return o
+}
+
+// ---- to Go ----
+
+// circular is raised for a value that contains itself.
+type circular struct{}
+
+func (circular) Error() string { return "a value contains itself" }
+
+// converter makes Go values of JavaScript's.
+type converter struct {
+	e *engine
+	// api is for the arguments and results of the plugin API: functions
+	// become JSFunc and null itself is Null. In a config functions become
+	// ConfigFunc, and null is nil.
+	api    bool
+	around []*goja.Object // the objects around the value, to find circles
+}
+
+// toGo converts a value of a config.
+func (e *engine) toGo(v goja.Value) any { return (&converter{e: e}).convert(v) }
+
+// argument converts a value for the plugin API.
+func (e *engine) argument(v goja.Value) any {
+	if v != nil && goja.IsNull(v) {
+		return tailwind.Null{}
+	}
+	return (&converter{e: e, api: true}).convert(v)
+}
+
+func (c *converter) convert(v goja.Value) any {
+	if isNullish(v) {
+		return nil
+	}
+	o, ok := v.(*goja.Object)
+	if !ok {
+		switch {
+		case goja.IsString(v):
+			return v.String()
+		case goja.IsNumber(v):
+			return v.ToFloat()
+		case v.ExportType() == reflect.TypeFor[bool]():
+			return v.ToBoolean()
+		}
+		c.e.throw("a config can't have a value of the type %s", c.e.typeOf(v))
+	}
+	switch x := c.e.goValueOf(o).(type) {
+	case tailwind.ConfigFunc, tailwind.ColorFunc, tailwind.JSFunc:
+		if _, isAPI := x.(tailwind.JSFunc); isAPI == c.api {
+			return x
+		}
+	}
+	if n := c.e.cssNode(o); n != nil {
+		return n
+	}
+	if isFunction(o) {
+		if c.api {
+			return c.e.jsFunc(o)
+		}
+		return c.e.configFunc(o)
+	}
+	for _, a := range c.around {
+		if a == o {
+			panic(circular{})
+		}
+	}
+	c.around = append(c.around, o)
+	defer func() { c.around = c.around[:len(c.around)-1] }()
+	switch o.ClassName() {
+	case "Array":
+		list := make([]any, o.Get("length").ToInteger())
+		for i := range list {
+			list[i] = c.convert(o.GetIdx(int64(i)))
+		}
+		return list
+	case "RegExp":
+		return &tailwind.RegExp{Source: o.Get("source").String(), Flags: o.Get("flags").String()}
+	case "String":
+		return o.String()
+	case "Number":
+		return o.ToFloat()
+	case "Boolean":
+		return o.ToBoolean()
+	}
+	out := tailwind.NewObj()
+	for _, k := range o.Keys() {
+		out.Set(k, c.convert(o.Get(k)))
+	}
+	return out
+}
+
+// configFunc is a function in a config: a section of the theme, a colour or a
+// preset.
+func (e *engine) configFunc(o *goja.Object) tailwind.ConfigFunc {
+	f, _ := goja.AssertFunction(o)
+	return func(a *tailwind.FuncArgs) (out any) {
+		e.run(func() { out = e.toGo(e.call(f, e.sectionArgs(a)...)) })
+		return out
+	}
+}
+
+// jsFunc is a function given to the plugin API.
+func (e *engine) jsFunc(o *goja.Object) tailwind.JSFunc {
+	f, _ := goja.AssertFunction(o)
+	return func(args ...any) (out any) {
+		e.run(func() {
+			js := make([]goja.Value, len(args))
+			for i, a := range args {
+				js[i] = e.toJS(a)
+			}
+			open := len(e.containers)
+			v := e.call(f, js...)
+			e.closeContainers(open)
+			if o, ok := v.(*goja.Object); !ok || !e.isForeign(o) { // a variant may return its container
+				out = e.argument(v)
+			}
+		})
+		return out
+	}
+}
+
+func (e *engine) call(f goja.Callable, args ...goja.Value) goja.Value {
+	v, err := f(goja.Undefined(), args...)
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// ---- to JavaScript ----
+
+func (e *engine) toJS(v any) goja.Value {
+	switch x := v.(type) {
+	case nil:
+		return goja.Undefined()
+	case goja.Value:
+		return x
+	case tailwind.Null:
+		return goja.Null()
+	case string, bool, float64, int:
+		return e.vm.ToValue(x)
+	case []any:
+		items := make([]any, len(x))
+		for i, v := range x {
+			items[i] = e.toJS(v)
+		}
+		return e.vm.NewArray(items...)
+	case []string:
+		items := make([]any, len(x))
+		for i, v := range x {
+			items[i] = v
+		}
+		return e.vm.NewArray(items...)
+	case *tailwind.Obj:
+		if x == nil {
+			return goja.Undefined()
+		}
+		o := e.vm.NewObject()
+		for k, v := range x.All() {
+			if f, ok := v.(tailwind.JSLazy); ok {
+				e.lazy(o, k, func() goja.Value { return e.toJS(f()) })
+				continue
+			}
+			_ = o.DefineDataProperty(k, e.toJS(v), goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_TRUE)
+		}
+		return o
+	case *tailwind.Node:
+		return e.container(x)
+	case *tailwind.VariantCtx:
+		return e.variantAPI(x)
+	case tailwind.JSFunc:
+		return e.goFunction(x, func(args []goja.Value) any {
+			list := make([]any, len(args))
+			for i, a := range args {
+				list[i] = e.argument(a)
+			}
+			return x(list...)
+		})
+	case tailwind.ConfigFunc:
+		return e.goFunction(x, func(args []goja.Value) any { return x(e.funcArgs(args)) })
+	case tailwind.ColorFunc:
+		return e.goFunction(x, func(args []goja.Value) any {
+			v, err := x(e.funcArgs(args).ColorOptions)
+			if err != nil {
+				panic(err)
+			}
+			return v
+		})
+	case *tailwind.RegExp:
+		o, err := e.vm.New(e.vm.Get("RegExp"), e.vm.ToValue(x.Source), e.vm.ToValue(x.Flags))
+		if err != nil {
+			panic(err)
+		}
+		return o
+	case tailwind.SafelistPattern:
+		o := tailwind.NewObj("pattern", &tailwind.RegExp{Source: x.Pattern, Flags: x.Flags})
+		if x.Variants != nil {
+			o.Set("variants", x.Variants)
+		}
+		return e.toJS(o)
+	}
+	return goja.Undefined() // a plugin in Go
+}
+
+// goFunction is the function v of the core for JavaScript.
+func (e *engine) goFunction(v any, call func(args []goja.Value) any) goja.Value {
+	o := e.function("", func(c goja.FunctionCall) goja.Value { return e.toJS(call(c.Arguments)) })
+	e.setGoValue(o, v)
+	return o
+}
+
+// ---- arguments of functions in a config ----
+
+// sectionArgs is what Tailwind calls a function in a config with: a section
+// of the theme gets theme() and helpers, a colour its opacity.
+func (e *engine) sectionArgs(a *tailwind.FuncArgs) []goja.Value {
+	if a.Theme == nil {
+		o := e.vm.NewObject()
+		if a.OpacityVariable != "" {
+			set(o, "opacityVariable", a.OpacityVariable)
+		}
+		if a.OpacityValue != nil {
+			set(o, "opacityValue", e.toJS(a.OpacityValue))
+		}
+		return []goja.Value{o}
+	}
+	theme := e.function("resolvePath", func(c goja.FunctionCall) goja.Value {
+		return e.toJS(a.Theme(c.Argument(0).String(), e.toGo(c.Argument(1))))
+	})
+	utils := e.vm.NewObject()
+	colors := e.builtin(nil, "tailwindcss/colors").exports
+	negative := e.function("negative", func(c goja.FunctionCall) goja.Value {
+		return e.toJS(tailwind.Negative(e.toGo(c.Argument(0))))
+	})
+	breakpoints := e.function("breakpoints", func(c goja.FunctionCall) goja.Value {
+		return e.toJS(tailwind.Breakpoints(e.toGo(c.Argument(0))))
+	})
+	for _, o := range []*goja.Object{utils, theme} {
+		set(o, "colors", colors)
+		set(o, "negative", negative)
+		set(o, "breakpoints", breakpoints)
+	}
+	set(theme, "theme", theme)
+	return []goja.Value{theme, utils}
+}
+
+// funcArgs is the reverse: the arguments with which JavaScript calls a function
+// that is one of the default theme's, or a colour.
+func (e *engine) funcArgs(args []goja.Value) *tailwind.FuncArgs {
+	a := &tailwind.FuncArgs{}
+	if len(args) == 0 {
+		return a
+	}
+	o, ok := args[0].(*goja.Object)
+	if !ok {
+		return a
+	}
+	if v := o.Get("opacityValue"); !isNullish(v) {
+		a.OpacityValue = e.toGo(v)
+	}
+	if v := o.Get("opacityVariable"); !isNullish(v) {
+		a.OpacityVariable = v.String()
+	}
+	theme, ok := goja.AssertFunction(o.Get("theme"))
+	if !ok {
+		theme, ok = goja.AssertFunction(o)
+	}
+	if ok {
+		a.Theme = func(path string, def any) any {
+			return e.toGo(e.call(theme, e.vm.ToValue(path), e.toJS(def)))
+		}
+	}
+	return a
+}

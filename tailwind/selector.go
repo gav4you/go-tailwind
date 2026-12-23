@@ -515,8 +515,9 @@ func getClassesIgnoringNot(selector string) []string {
 	return out
 }
 
-// classNameFromSelector returns the last class of the first selector.
-func classNameFromSelector(selector string) string {
+// ClassOf returns the last class at the top level of the first selector, which
+// JavaScript's modifySelectors() gives as className.
+func ClassOf(selector string) string {
 	r := parseSelector(selector)
 	if len(r.sels) == 0 {
 		return ""
@@ -543,10 +544,13 @@ func consumeEscape(s string, i int) int {
 		for k < len(s) && k-j < 6 && isHexByte(s[k]) {
 			k++
 		}
-		if k < len(s) && s[k] == ' ' {
+		if k-j < 6 && k < len(s) && s[k] == ' ' {
 			k++
 		}
 		return k
+	}
+	if strings.IndexByte("\t\n\r\f", s[j]) >= 0 {
+		return j
 	}
 	return j + 1
 }

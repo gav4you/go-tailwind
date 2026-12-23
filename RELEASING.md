@@ -27,3 +27,10 @@ A Go release can't be taken back. Once someone has fetched a version, the [Go mo
 3. Tag that commit: `git tag -a v0.1.0 -m v0.1.0`, then `git push origin v0.1.0`.
 4. On GitHub, create a release from the tag, with the v0.1.0 section of `CHANGELOG.md` as its text.
 5. Check it from another folder: `go install github.com/gav4you/go-tailwind/cmd/gotw@v0.1.0`.
+6. Release the add-on, which is a Go module of its own and needs the version just tagged. `go install` refuses a module that has a `replace`, so take that out first. In `gotwjs/`:
+
+       go mod edit -dropreplace=github.com/gav4you/go-tailwind -require=github.com/gav4you/go-tailwind@v0.1.0
+       go mod tidy
+
+7. Merge that to `main`, and tag it `gotwjs/v0.1.0` in the same way. Check it: `go install github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs@v0.1.0`.
+8. In the README, install the add-on with that command. For further work, `go mod edit -replace=github.com/gav4you/go-tailwind=../` in `gotwjs/` makes it use the code next to it again.
