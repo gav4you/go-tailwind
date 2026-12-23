@@ -19,6 +19,12 @@ import (
 
 // ---- numbers ----
 
+// On ARM and some other processors, Go may compute x*y + z with one rounding
+// instead of two, even across statements. Rust never does, and the output can
+// differ (90.0% for 90%). So a product that ends up in a sum gets an explicit
+// conversion, which the Go spec says prevents this: float32(x*y) + z. Doubling
+// is a sum too: x*y*2 compiles to x*y + x*y.
+
 func round32(v float32) float32 { return float32(math.Round(float64(v))) }
 
 func fract32(v float32) float32 { return v - float32(math.Trunc(float64(v))) }
@@ -35,7 +41,7 @@ func clamp32(v, lo, hi float32) float32 {
 
 // WritePercentage is Percentage::to_css (v is the unit value: 0.5 = 50%).
 func (p *Printer) WritePercentage(v float32) {
-	x := v * 100
+	x := float32(v * 100)
 	t := Token{Type: TPercentage, Num: v, HasSign: v < 0}
 	if fract32(x) == 0 {
 		t.HasInt, t.IntValue = true, f32ToI32(x)
@@ -388,7 +394,7 @@ func parseHSLFunction(p *Parser) (CssColor, error) {
 }
 
 func hslToRGBA(h, s, l, a float32) CssColor {
-	hue := (h - 360*float32(math.Floor(float64(h/360)))) / 360
+	hue := (h - float32(360*float32(math.Floor(float64(h/360))))) / 360
 	r, g, b := hslToRGB(hue, s/100, l/100)
 	return rgbaFromFloats(r, g, b, a)
 }
@@ -404,11 +410,11 @@ func hslToRGB(hue, saturation, lightness float32) (float32, float32, float32) {
 		}
 		switch {
 		case h3*2 < 1:
-			return m1 + (m2-m1)*h3*2
+			return m1 + float32((m2-m1)*h3)*2
 		case h3*2 < 3:
 			return m2
 		case h3 < 2:
-			return m1 + (m2-m1)*(2-h3)*2
+			return m1 + float32((m2-m1)*(2-h3))*2
 		}
 		return m1
 	}
@@ -416,10 +422,10 @@ func hslToRGB(hue, saturation, lightness float32) (float32, float32, float32) {
 	if lightness <= 0.5 {
 		m2 = lightness * (saturation + 1)
 	} else {
-		m2 = lightness + saturation - lightness*saturation
+		m2 = lightness + saturation - float32(lightness*saturation)
 	}
 	m1 := lightness*2 - m2
-	h3 := hue * 3
+	h3 := float32(hue * 3)
 	return hueToRGB(m1, m2, h3+1), hueToRGB(m1, m2, h3), hueToRGB(m1, m2, h3-1)
 }
 
