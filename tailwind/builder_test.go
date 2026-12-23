@@ -229,9 +229,9 @@ func TestContent(t *testing.T) {
 func TestContentKeeps(t *testing.T) {
 	c := NewContent(&Config{})
 	c.Set("a", "p-1\nm-1")
-	line := c.lines["p-1"]
+	line := c.lines[lineKey{".", "p-1"}]
 	c.Set("a", "p-1\nm-2")
-	if c.lines["p-1"] != line {
+	if line == nil || c.lines[lineKey{".", "p-1"}] != line {
 		t.Error("the line p-1 was read again")
 	}
 	if got := c.Candidates(); !slices.Contains(got, "m-2") || slices.Contains(got, "m-1") {

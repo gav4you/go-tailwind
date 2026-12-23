@@ -17,17 +17,6 @@ func (e *BuildError) Error() string { return e.Msg }
 
 func fail(format string, a ...any) { panic(&BuildError{fmt.Sprintf(format, a...)}) }
 
-// catchBuildError, when deferred, returns the error of a fail in err.
-func catchBuildError(err *error) {
-	if r := recover(); r != nil {
-		be, ok := r.(*BuildError)
-		if !ok {
-			panic(r)
-		}
-		*err = be
-	}
-}
-
 // partitionApplyRules splits rules that mix @apply with other nodes so each
 // @apply sits alone in a copy of its rule.
 func partitionApplyRules(root *Node) {

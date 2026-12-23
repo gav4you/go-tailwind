@@ -428,6 +428,11 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 	if !m.varied {
 		return m
 	}
+	for _, f := range m.formats {
+		if !validSelector(f.format) {
+			return nil
+		}
+	}
 	formatAst := formatVariantSelector(m.formats, candidate, c.cfg.Prefix)
 	container := &Node{Type: RootNode}
 	container.Append(m.node.Clone())
@@ -436,12 +441,15 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 		if !valid || inKeyframes(r) {
 			return
 		}
-		sel, ok := finalizeSelector(r.Selector, formatAst, candidate, c.cfg.Separator)
-		if !ok {
+		sel, keep, ok := finalizeSelector(r.Selector, formatAst, candidate, c.cfg.Separator)
+		switch {
+		case !ok:
+			valid = false
+		case keep:
+			r.Selector = sel
+		default:
 			r.Remove()
-			return
 		}
-		r.Selector = sel
 	})
 	if !valid || len(container.Nodes) == 0 {
 		return nil

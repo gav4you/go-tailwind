@@ -1,22 +1,21 @@
 // Package gotw builds a Tailwind CSS 3.4.17 stylesheet in pure Go, for use
 // from Go code and go:generate.
 //
-// There is no JavaScript engine, so a tailwind.config.js cannot be loaded.
-// The config is its resolved form exported once to JSON
-// (reference/export-config.cjs in this repository), and plugins are the Go
-// ports named in Plugins (tailwind.PluginNames lists them).
+// The config is the project's own tailwind.config.js or .ts, or the same
+// thing as JSON or as a Go value. No Node is needed: the file is read in Go
+// (tailwind.LoadConfigFile). There is no JavaScript engine, so a config that
+// needs one is an error that says where. Plugins are written in the config, or
+// are Go ports of those on npm (tailwind.PluginNames lists them).
 //
 // From go:generate, either run the command:
 //
-//	//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -c tailwind.json -content "./**/*.templ,./**/*.go" -pipeline next -o static/app.css
+//	//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
 //
 // or call Write from a small generator program:
 //
 //	err := gotw.Write(gotw.Options{
-//		ConfigPath: "tailwind.json",
-//		Content:    gotw.TemplContent,
-//		Input:      "styles/input.css",
-//		Pipeline:   gotw.Next,
+//		Input:    "styles/input.css",
+//		Pipeline: gotw.Next,
 //	}, "static/app.css")
 //
 // While you work on a project, Watch builds again each time a file is saved,
@@ -33,6 +32,7 @@ package gotw
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gav4you/go-tailwind/lightningcss"
@@ -70,9 +70,15 @@ var TemplContent = []string{"./**/*.templ", "./**/*.go"}
 
 // Options says what to build.
 type Options struct {
-	// ConfigPath is the resolved Tailwind config as JSON. Required.
+	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
+	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
+	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none.
 	ConfigPath string
-	// Plugins are Go plugins to enable, by name (tailwind.PluginNames).
+	// Config is the config as a Go value, instead of a file: what
+	// tailwind.ResolveConfig takes.
+	Config *tailwind.Obj
+	// Plugins are Go plugins to enable besides the config's own, by name
+	// (tailwind.PluginNames).
 	Plugins []string
 	// Content replaces the config's content globs when not nil.
 	Content []string
@@ -95,6 +101,7 @@ type Result struct {
 	CSS        string
 	Files      []string // content files scanned (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
+	Warnings   []string // what Tailwind prints about the config and the build
 }
 
 // runLightningCSS is the Next pipeline's minifier (a variable for tests).
@@ -107,9 +114,6 @@ func Build(o Options) (Result, error) { return NewBuilder(o).Build() }
 
 // check reports an option no edit to a file can put right.
 func (o Options) check() error {
-	if o.ConfigPath == "" {
-		return fmt.Errorf("gotw: ConfigPath is required")
-	}
 	for _, name := range o.Plugins {
 		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
@@ -124,23 +128,32 @@ func (o Options) check() error {
 
 // loadConfig reads the config and applies the options that change it.
 func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	b, err := readFile(o.ConfigPath)
+	path := o.ConfigPath
+	for i := 0; path == "" && o.Config == nil && i < len(tailwind.ConfigFiles); i++ {
+		p := filepath.Join(o.Dir, tailwind.ConfigFiles[i])
+		if _, err := readFile(p); err == nil {
+			path = p
+		}
+	}
+	var plugins []any
+	for _, name := range o.Plugins {
+		plugins = append(plugins, strings.TrimSpace(name))
+	}
+	var cfg *tailwind.Config
+	var err error
+	if o.Config == nil && path != "" {
+		cfg, err = tailwind.LoadConfigFile(path, readFile, plugins...)
+	} else {
+		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
+	}
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := tailwind.LoadResolvedConfig(b)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", o.ConfigPath, err)
-	}
-	for _, name := range o.Plugins {
-		p, _ := tailwind.LookupPlugin(strings.TrimSpace(name))
-		cfg.Plugins = append(cfg.Plugins, p)
-	}
 	if o.Content != nil {
-		cfg.Content = o.Content
+		cfg.Content, cfg.RawContent = o.Content, nil
 	}
-	if o.Content != nil || o.Candidates != nil {
-		cfg.RawContent = nil // text in the config's content is content too
+	if o.Candidates != nil {
+		cfg.RawContent = nil
 	}
 	return cfg, nil
 }

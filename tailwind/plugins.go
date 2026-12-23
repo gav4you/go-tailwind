@@ -1,6 +1,8 @@
 package tailwind
 
-// Go ports of third-party Tailwind plugins used by the first target config.
+// Go ports of Tailwind plugins: @tailwindcss/forms (forms.go),
+// @tailwindcss/typography (typography.go), and here those of the first target
+// config.
 //
 //   - tailwind-scrollbar 3.1.0 (MIT, Graham Still): default options
 //     (preferredStrategy "standard", nocompatible false).
@@ -9,30 +11,32 @@ package tailwind
 //     adds the `child` and `child-hover` variants.
 
 import (
-	"sort"
+	"fmt"
 	"strings"
 )
 
-var namedPlugins = map[string]Plugin{
-	"tailwind-scrollbar": ScrollbarPlugin,
-	"tailwindcss-rtl":    RTLPlugin,
-	"postiz-child":       ChildVariantsPlugin,
+// namedPlugins makes each Go plugin from the options of its JavaScript
+// original.
+var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
+	"@tailwindcss/forms":      formsPlugin,
+	"@tailwindcss/typography": typographyPlugin,
+	"tailwind-scrollbar":      handlerOnly(ScrollbarPlugin),
+	"tailwindcss-rtl":         handlerOnly(RTLPlugin),
+	"postiz-child":            handlerOnly(ChildVariantsPlugin),
+	lineClampPlugin:           handlerOnly(nil),
 }
 
-// PluginNames lists the Go plugins that can be enabled by name.
-func PluginNames() []string {
-	var out []string
-	for k := range namedPlugins {
-		out = append(out, k)
+// lineClampPlugin is part of Tailwind since 3.3, which drops it from the
+// plugins with a warning.
+const lineClampPlugin = "@tailwindcss/line-clamp"
+
+func handlerOnly(p Plugin) func(*Obj) (*PluginDef, error) {
+	return func(options *Obj) (*PluginDef, error) {
+		if options.Len() > 0 {
+			return nil, fmt.Errorf("the options of this plugin are not supported in Go: %s", strings.Join(options.Keys, ", "))
+		}
+		return &PluginDef{Handler: p}, nil
 	}
-	sort.Strings(out)
-	return out
-}
-
-// LookupPlugin returns a Go plugin by name.
-func LookupPlugin(name string) (Plugin, bool) {
-	p, ok := namedPlugins[name]
-	return p, ok
 }
 
 // ---- tailwind-scrollbar ----

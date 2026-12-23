@@ -48,31 +48,44 @@ func TestBuilderEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(string(variants), "\n")
+	own := []string{"text-brand md:bg-brand", "p-[theme(spacing.nope)]"} // for the configs, and one that is wrong
 	inputs := []string{
 		"@tailwind base;\n@tailwind components;\n@tailwind utilities;\n",
 		"@tailwind utilities;\n.card { @apply p-2 hover:underline [color:red]; }\n",
 		"@tailwind utilities;\n.card { @apply nope; }\n",
 		".plain { color: theme('colors.red.500') }\n",
+		"@tailwind utilities;\n.btn { @apply p-3 hover:underline; color: theme('colors.brand', red) }\n",
 	}
-	configs := []string{
-		configJSON(t, map[string]any{"content": []string{"./**/*.templ", "!./skip/**"}}),
-		configJSON(t, map[string]any{"content": []string{"./**/*.{templ,go}"}, "darkMode": "class"}),
-		configJSON(t, map[string]any{"content": []string{"./views/*.templ"}, "separator": "_"}),
-		"{",
+	// Without a ConfigPath the config is the first of these files there is.
+	configs := []struct{ name, text string }{
+		{"tailwind.config.json", configJSON(t, map[string]any{"content": []string{"./**/*.templ", "!./skip/**"}})},
+		{"tailwind.config.json", configJSON(t, map[string]any{"content": []string{"./**/*.{templ,go}"}, "darkMode": "class"})},
+		{"tailwind.config.json", configJSON(t, map[string]any{"content": []string{"./views/*.templ"}, "separator": "_"})},
+		{"tailwind.config.json", "{"},
+		{"tailwind.config.js", "module.exports = { content: ['./**/*.templ'], safelist: ['p-7'], theme: { extend: { colors: { brand: require('./brand') } } } }"},
+		{"tailwind.config.js", "module.exports = { theme: { extend: { colors: { brand: require('./brand') } } } }"},
 	}
-	for _, pipeline := range []Pipeline{CLI, PostCSS, Next} {
+	for seed, pipeline := range []Pipeline{CLI, PostCSS, Next} {
 		t.Run(string(pipeline), func(t *testing.T) {
 			t.Parallel()
-			rnd := rand.New(rand.NewSource(1))
+			rnd := rand.New(rand.NewSource(int64(seed)))
 			pick := func(from []string) string { return from[rnd.Intn(len(from))] }
-			p := newProject(t, map[string]string{"input.css": inputs[0], "tailwind.json": configs[0]})
+			line := func() string {
+				if rnd.Intn(3) == 0 {
+					return pick(own)
+				}
+				return pick(lines)
+			}
+			p := newProject(t, map[string]string{
+				"input.css": inputs[0], configs[0].name: configs[0].text, "brand.js": "module.exports = '#123456'",
+			})
 			files := map[string][]string{}
 			save := func(name string) { p.write(name, strings.Join(files[name], "\n")) }
 			create := func() string {
 				name := fmt.Sprintf("%s%c.%s", pick([]string{"", "views/", "views/deep/", "skip/"}), 'a'+rune(rnd.Intn(5)), pick([]string{"templ", "templ", "go"}))
 				files[name] = nil
 				for range rnd.Intn(8) {
-					files[name] = append(files[name], pick(lines))
+					files[name] = append(files[name], line())
 				}
 				save(name)
 				return name
@@ -98,14 +111,14 @@ func TestBuilderEdits(t *testing.T) {
 				{"create", create},
 				{"add a line", func() string {
 					name := existing()
-					files[name] = append(files[name], pick(lines))
+					files[name] = append(files[name], line())
 					save(name)
 					return name
 				}},
 				{"replace a line", func() string {
 					name := existing()
 					if l := files[name]; len(l) > 0 {
-						l[rnd.Intn(len(l))] = pick(lines)
+						l[rnd.Intn(len(l))] = line()
 					}
 					save(name)
 					return name
@@ -147,15 +160,27 @@ func TestBuilderEdits(t *testing.T) {
 				}},
 				{"touch", func() string { name := existing(); save(name); return name }},
 				{"input", func() string { p.write("input.css", pick(inputs)); return "input.css" }},
-				{"config", func() string { p.write("tailwind.json", pick(configs)); return "tailwind.json" }},
+				{"config", func() string {
+					if rnd.Intn(4) == 0 {
+						os.Remove(p.path("tailwind.config.js"))
+						return "remove tailwind.config.js"
+					}
+					c := configs[rnd.Intn(len(configs))]
+					p.write(c.name, c.text)
+					return c.name
+				}},
+				{"required file", func() string {
+					p.write("brand.js", pick([]string{"module.exports = 'red'", "module.exports = '#abcdef'", "module.exports = '#fedcba'", "module.exports = nope()"}))
+					return "brand.js"
+				}},
 			}
 
 			o := p.options()
-			o.Pipeline, o.Content = pipeline, nil
+			o.Pipeline, o.Content, o.ConfigPath = pipeline, nil, ""
 			b := NewBuilder(o)
 			var last Result
 			did := "the start"
-			for i := range 80 {
+			for i := range 200 {
 				got, gotErr := b.Build()
 				want, wantErr := Build(o)
 				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
@@ -164,8 +189,9 @@ func TestBuilderEdits(t *testing.T) {
 				if wantErr != nil {
 					want = last // the last one that built
 				}
-				if got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || got.Candidates != want.Candidates {
-					t.Fatalf("after edit %d (%s): %d candidates in %v, want %d in %v; CSS\n%s\nwant\n%s", i, did, got.Candidates, got.Files, want.Candidates, want.Files, got.CSS, want.CSS)
+				if got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || got.Candidates != want.Candidates || !slices.Equal(got.Warnings, want.Warnings) {
+					t.Fatalf("after edit %d (%s): %d candidates in %v, want %d in %v; warnings %q, want %q; CSS\n%s\nwant\n%s",
+						i, did, got.Candidates, got.Files, want.Candidates, want.Files, got.Warnings, want.Warnings, got.CSS, want.CSS)
 				}
 				last = got
 				e := edits[rnd.Intn(len(edits))]

@@ -91,6 +91,7 @@ func reEscapeIfSpecial(s string) string {
 
 // Extractor finds class candidates in content, like Tailwind's default extractor.
 type Extractor struct {
+	cfg      *Config
 	patterns []*jsRegex
 	seen     map[string]bool
 	cache    map[string][]string
@@ -105,7 +106,7 @@ func NewExtractor(cfg *Config) *Extractor {
 	if _, err := compileJSRegex("a?" + sep); err != nil {
 		sep = reEscape(sep) // Tailwind throws, for "(" for example
 	}
-	return &Extractor{patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
+	return &Extractor{cfg: cfg, patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
 }
 
 // ExtractLine returns the candidates of one (already trimmed) line, in the
@@ -147,35 +148,56 @@ func (e *Extractor) ExtractLine(line string) []string {
 	return results
 }
 
-// AddFile is AddContent for the content of a file with the given extension
-// ("html").
-func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
-	e.AddContent(transformContent(ext, content), set)
+// AddContent extracts candidates from file content into set
+// (getClassCandidates: per line, trimmed, each distinct line once).
+func (e *Extractor) AddContent(content string, set map[string]bool) {
+	e.addContent(content, e.ExtractLine, set)
 }
 
-// transformContent changes the content of a file with the given extension
-// before classes are looked for. Tailwind's built-in transformers do that only
-// for Svelte, where a class can be written class:p-4={big}.
-func transformContent(ext, content string) string {
+// AddFile is AddContent for a file with the given extension ("html"), with
+// the config's Transform and Extract functions for it. Tailwind's built-in
+// transformers change only Svelte's, where a class can be written
+// class:p-4={big}.
+func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
+	extract, _ := e.extractor(ext)
+	e.addContent(e.transform(ext, content), extract, set)
+}
+
+// transform returns content as the transformer for its extension leaves it.
+func (e *Extractor) transform(ext, content string) string {
+	for _, key := range []string{ext, "DEFAULT"} {
+		if f := e.cfg.Transform[key]; f != nil {
+			return f(content)
+		}
+	}
 	if ext == "svelte" {
-		return svelteClassRe.ReplaceAllString(content, " ")
+		content = svelteClassRe.ReplaceAllString(content, " ")
 	}
 	return content
 }
 
-// fileExt is the extension of a file, without the dot.
-func fileExt(file string) string { return strings.TrimPrefix(filepath.Ext(file), ".") }
+// extractor returns the function that finds the candidates in the lines of
+// files with the extension, and its key in the config: "." for ExtractLine,
+// which no extension is.
+func (e *Extractor) extractor(ext string) (extract func(line string) []string, key string) {
+	for _, key := range []string{ext, "DEFAULT"} {
+		if f := e.cfg.Extract[key]; f != nil {
+			return f, key
+		}
+	}
+	return e.ExtractLine, "."
+}
 
-// AddContent extracts candidates from file content into set
-// (getClassCandidates: per line, trimmed, each distinct line once).
-func (e *Extractor) AddContent(content string, set map[string]bool) {
+func extension(file string) string { return strings.TrimPrefix(filepath.Ext(file), ".") }
+
+func (e *Extractor) addContent(content string, extract func(string) []string, set map[string]bool) {
 	for _, line := range strings.Split(content, "\n") {
 		line = jsTrim(line)
 		if e.seen[line] {
 			continue
 		}
 		e.seen[line] = true
-		for _, m := range e.ExtractLine(line) {
+		for _, m := range extract(line) {
 			if m != "!*" {
 				set[m] = true
 			}
@@ -265,15 +287,16 @@ var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
 // ExtractFiles reads files and returns the candidate set Tailwind would
 // collect from them. Content keeps such a set up to date while files are
 // edited.
-func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
+func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) {
+	defer catchBuildError(&err) // from the config's content.extract and transform
 	e := NewExtractor(cfg)
-	set := map[string]bool{}
+	set = map[string]bool{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}
-		e.AddFile(fileExt(f), string(b), set)
+		e.AddFile(extension(f), string(b), set)
 	}
 	return set, nil
 }

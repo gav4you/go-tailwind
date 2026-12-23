@@ -9,7 +9,8 @@ import (
 
 // Config is a resolved Tailwind configuration (theme fully resolved, as
 // tailwindcss/resolveConfig returns it). Colours written as functions are
-// ColorFunc leaves of Theme.
+// ColorFunc leaves of Theme. LoadConfigFile reads one from a project's config
+// file, ResolveConfig makes one from a config written in Go.
 type Config struct {
 	Theme      *Obj
 	Prefix     string
@@ -28,6 +29,16 @@ type Config struct {
 	Safelist         []string
 	SafelistPatterns []SafelistPattern
 	Blocklist        []string
+
+	// Extract and Transform replace how class names are found in content, and
+	// change content before that, by file extension ("DEFAULT": all others).
+	Extract   map[string]func(content string) []string
+	Transform map[string]func(content string) string
+	// Warnings are what Tailwind prints about the config.
+	Warnings []string
+
+	contentRelative bool // content.relative: LoadConfigFile makes the globs absolute
+	resolved        *Obj // the resolved config as an object, for config() in plugins
 }
 
 // Plugin is a Tailwind plugin written in Go.
@@ -44,7 +55,8 @@ func LoadResolvedConfigFile(path string) (*Config, error) {
 }
 
 // LoadResolvedConfig parses a JSON export of a resolved config.
-func LoadResolvedConfig(data []byte) (*Config, error) {
+func LoadResolvedConfig(data []byte) (cfg *Config, err error) {
+	defer catchBuildError(&err)
 	v, err := ParseJSON(data)
 	if err != nil {
 		return nil, err
@@ -56,106 +68,13 @@ func LoadResolvedConfig(data []byte) (*Config, error) {
 	if err := decodeExport(o); err != nil {
 		return nil, err
 	}
-	c := &Config{Separator: ":", Important: false, DarkMode: "media"}
-	if t, ok := o.Get("theme"); ok {
-		c.Theme, _ = t.(*Obj)
-	}
-	if c.Theme == nil {
+	r := &configResolver{}
+	cfg = r.newConfig(o)
+	if cfg.Theme == nil {
 		return nil, fmt.Errorf("config: no theme")
 	}
-	if p, ok := o.Get("prefix"); ok {
-		c.Prefix, _ = p.(string)
-	}
-	if s, ok := o.Get("separator"); ok {
-		if str, ok := s.(string); ok && str != "" {
-			c.Separator = str
-		}
-	}
-	if i, ok := o.Get("important"); ok && i != nil {
-		c.Important = i
-	}
-	if d, ok := o.Get("darkMode"); ok && d != nil {
-		c.DarkMode = d
-	}
-	if ct, ok := o.Get("content"); ok {
-		c.Content = contentFiles(ct)
-		c.RawContent = rawContent(ct)
-	}
-	if f, ok := o.Get("future"); ok {
-		c.Future, c.FutureAll = flags(f)
-	}
-	if e, ok := o.Get("experimental"); ok {
-		c.Experiment, c.ExpAll = flags(e)
-	}
-	if cp, ok := o.Get("corePlugins"); ok {
-		if arr, ok := cp.([]any); ok {
-			for _, x := range arr {
-				if s, ok := x.(string); ok {
-					c.CorePlugins = append(c.CorePlugins, s)
-				}
-			}
-		}
-	}
-	if sl, ok := o.Get("safelist"); ok {
-		if arr, ok := sl.([]any); ok {
-			for _, x := range arr {
-				switch e := x.(type) {
-				case string:
-					c.Safelist = append(c.Safelist, e)
-				case SafelistPattern:
-					c.SafelistPatterns = append(c.SafelistPatterns, e)
-				}
-			}
-		}
-	}
-	if bl, ok := o.Get("blocklist"); ok {
-		if arr, ok := bl.([]any); ok {
-			for _, x := range arr {
-				if s, ok := x.(string); ok {
-					c.Blocklist = append(c.Blocklist, s)
-				}
-			}
-		}
-	}
-	return c, nil
-}
-
-func contentFiles(v any) []string {
-	var out []string
-	switch x := v.(type) {
-	case []any:
-		for _, e := range x {
-			if s, ok := e.(string); ok {
-				out = append(out, s)
-			}
-		}
-	case *Obj:
-		if f, ok := x.Get("files"); ok {
-			return contentFiles(f)
-		}
-	}
-	return out
-}
-
-// rawContent returns the content entries given as text ({raw, extension}).
-func rawContent(v any) []RawContent {
-	var out []RawContent
-	switch x := v.(type) {
-	case []any:
-		for _, e := range x {
-			o, _ := e.(*Obj)
-			raw, _ := o.Get("raw")
-			if s, ok := raw.(string); ok {
-				extension, _ := o.M["extension"].(string)
-				out = append(out, RawContent{Raw: s, Extension: extension})
-			}
-		}
-	case *Obj:
-		if f, ok := x.Get("files"); ok {
-			return rawContent(f)
-		}
-	}
-	return out
+	cfg.Warnings = r.warnings
+	return cfg, nil
 }
 
 func flags(v any) (map[string]bool, bool) {

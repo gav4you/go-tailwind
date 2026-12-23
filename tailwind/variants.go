@@ -221,13 +221,16 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		respectPrefix = false
 	}
 	var result []*match
+	// A variant function that returns a list adds to tuples. What it adds for
+	// one rule stays for the next ones, so max-md:animate-spin repeats the
+	// keyframes in Tailwind, and here.
+	tuples := append([]*variantTuple{}, tuplesOrig...)
 	for _, m := range matches {
 		if m.layer == "user" {
 			continue
 		}
 		container := &Node{Type: RootNode}
 		container.Append(m.node.Clone())
-		tuples := append([]*variantTuple{}, tuplesOrig...)
 		for ti := 0; ti < len(tuples); ti++ {
 			t := tuples[ti]
 			src := container
@@ -384,10 +387,15 @@ func handleMergePseudo(selector, format *selRoot) {
 	})
 }
 
-// finalizeSelector applies the variant selector to a rule selector. ok=false means null.
-func finalizeSelector(current string, formatAst *selRoot, candidate, separator string) (string, bool) {
+// finalizeSelector applies the variant selector to a rule selector. keep is
+// false when nothing of the rule belongs to the candidate, valid is false where
+// Tailwind gives the candidate up.
+func finalizeSelector(current string, formatAst *selRoot, candidate, separator string) (sel string, keep, valid bool) {
 	parts := splitAtTopLevelOnly(candidate, separator)
 	base := parts[len(parts)-1]
+	if !validSelector(current) {
+		return "", false, false
+	}
 	selector := parseSelector(current)
 	selector.walk(func(n *selNode, _ *selSel) bool {
 		if n.kind == selClass && n.raw != "" && strings.Contains(n.value, base) {
@@ -403,12 +411,13 @@ func finalizeSelector(current string, formatAst *selRoot, candidate, separator s
 	}
 	selector.sels = kept
 	if len(selector.sels) == 0 {
-		return "", false
+		return "", false, true
 	}
 	if formatAst == nil {
-		return selector.String(), true
+		return selector.String(), true, true
 	}
 	formatNodes := formatAst.sels[0].nodes
+	places := 0 // where formatNodes themselves were put, and not copies
 	var visit func(s *selSel)
 	visit = func(s *selSel) {
 		for _, n := range append([]*selNode{}, s.nodes...) {
@@ -420,6 +429,7 @@ func finalizeSelector(current string, formatAst *selRoot, candidate, separator s
 			}
 			if len(s.nodes) == 1 {
 				s.replace(n, formatNodes)
+				places++
 				continue
 			}
 			i := s.index(n)
@@ -460,14 +470,23 @@ func finalizeSelector(current string, formatAst *selRoot, candidate, separator s
 	for _, s := range selector.sels {
 		visit(s)
 	}
-	// unwrap :merge
+	if places > 1 && hasMerge(formatNodes) {
+		// In Tailwind the places share one :merge(), and taking it out of the
+		// last one breaks the walk through the others. So there is no
+		// peer-checked:x for a rule like ".a > :where(.x), .b > :where(.x)".
+		return "", false, false
+	}
+	// unwrap :merge, but once: [&+&] has the same one twice, and in Tailwind the
+	// second then stays
+	unwrapped := map[*selNode]bool{}
 	var unwrap func(s *selSel)
 	unwrap = func(s *selSel) {
 		for _, n := range append([]*selNode{}, s.nodes...) {
 			for _, a := range n.args {
 				unwrap(a)
 			}
-			if n.kind == selPseudo && n.value == ":merge" {
+			if n.kind == selPseudo && n.value == ":merge" && !unwrapped[n] {
+				unwrapped[n] = true
 				var inner []*selNode
 				for _, a := range n.args {
 					inner = append(inner, a.nodes...)
@@ -480,7 +499,16 @@ func finalizeSelector(current string, formatAst *selRoot, candidate, separator s
 		unwrap(s)
 		movePseudos(s)
 	}
-	return selector.String(), true
+	return selector.String(), true, true
+}
+
+func hasMerge(nodes []*selNode) bool {
+	found := false
+	walkSel(&selSel{nodes: nodes}, func(n *selNode, _ *selSel) bool {
+		found = found || n.kind == selPseudo && n.value == ":merge"
+		return !found
+	})
+	return found
 }
 
 func selHasClass(s *selSel, base string) bool {

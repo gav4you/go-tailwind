@@ -1,0 +1,306 @@
+package jsread
+
+import (
+	"math/big"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+type tokenKind int
+
+const (
+	tokEOF tokenKind = iota
+	tokName
+	tokNumber
+	tokString
+	tokPunct
+)
+
+type token struct {
+	kind       tokenKind
+	text       string // the name, the punctuator or the string's value
+	num        float64
+	start, end int
+	newline    bool // a line break comes before it
+	escaped    bool // a string with escapes (never a directive)
+}
+
+// is reports whether the token is this punctuator or keyword.
+func (t token) is(text string) bool {
+	return (t.kind == tokPunct || t.kind == tokName) && t.text == text
+}
+
+type lexer struct {
+	file string
+	src  string
+	pos  int
+	tok  token
+}
+
+func (l *lexer) fail(offset int, msg string) {
+	line, col := position(l.src, offset)
+	panic(&Error{l.file, line, col, msg})
+}
+
+// punctuators, longest first.
+var punctuators = []string{
+	">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
+	"=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**",
+	"{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~", "?", ":", "=", ".", "@", "#", "`",
+}
+
+func isNameStart(r rune) bool { return r == '$' || r == '_' || unicode.IsLetter(r) }
+
+func isNamePart(r rune) bool {
+	return isNameStart(r) || unicode.IsDigit(r) || unicode.In(r, unicode.Mn, unicode.Mc, unicode.Pc) || r == 0x200c || r == 0x200d
+}
+
+func isLineBreak(r rune) bool { return r == '\n' || r == '\r' || r == 0x2028 || r == 0x2029 }
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// skipSpace moves over white space and comments and reports line breaks.
+func (l *lexer) skipSpace() (newline bool) {
+	for l.pos < len(l.src) {
+		r, n := utf8.DecodeRuneInString(l.src[l.pos:])
+		rest := l.src[l.pos:]
+		switch {
+		case isLineBreak(r):
+			newline = true
+			l.pos += n
+		case r == 0xfeff || unicode.IsSpace(r):
+			l.pos += n
+		case strings.HasPrefix(rest, "//"), l.pos == 0 && strings.HasPrefix(rest, "#!"):
+			for l.pos < len(l.src) {
+				r, n := utf8.DecodeRuneInString(l.src[l.pos:])
+				if isLineBreak(r) {
+					break
+				}
+				l.pos += n
+			}
+		case strings.HasPrefix(rest, "/*"):
+			end := strings.Index(rest[2:], "*/")
+			if end < 0 {
+				l.fail(l.pos, "this comment is not closed")
+			}
+			if strings.ContainsFunc(rest[:end+2], isLineBreak) {
+				newline = true
+			}
+			l.pos += end + 4
+		default:
+			return newline
+		}
+	}
+	return newline
+}
+
+// next reads the next token into l.tok.
+func (l *lexer) next() {
+	nl := l.skipSpace()
+	l.tok = token{start: l.pos, newline: nl}
+	defer func() { l.tok.end = l.pos }()
+	if l.pos >= len(l.src) {
+		return
+	}
+	c := l.src[l.pos]
+	r, n := utf8.DecodeRuneInString(l.src[l.pos:])
+	switch {
+	case c == '"' || c == '\'':
+		l.tok.kind = tokString
+		l.tok.text = l.readString(c)
+	case isDigit(c) || c == '.' && l.pos+1 < len(l.src) && isDigit(l.src[l.pos+1]):
+		l.tok.kind = tokNumber
+		l.tok.num = l.readNumber()
+	case isNameStart(r):
+		start := l.pos
+		for l.pos += n; l.pos < len(l.src); l.pos += n {
+			if r, n = utf8.DecodeRuneInString(l.src[l.pos:]); !isNamePart(r) {
+				break
+			}
+		}
+		l.tok.kind, l.tok.text = tokName, l.src[start:l.pos]
+	default:
+		for _, p := range punctuators {
+			if !strings.HasPrefix(l.src[l.pos:], p) {
+				continue
+			}
+			if p == "?." && l.pos+2 < len(l.src) && isDigit(l.src[l.pos+2]) {
+				continue // a ? .5 : b
+			}
+			l.tok.kind, l.tok.text = tokPunct, p
+			l.pos += len(p)
+			return
+		}
+		l.fail(l.pos, "unexpected character "+strconv.QuoteRune(r))
+	}
+}
+
+func (l *lexer) readNumber() float64 {
+	start := l.pos
+	word := func() { // letters, digits and _
+		for l.pos < len(l.src) && (isDigit(l.src[l.pos]) || l.src[l.pos] == '_' || l.src[l.pos] >= 'a' && l.src[l.pos] <= 'z' || l.src[l.pos] >= 'A' && l.src[l.pos] <= 'Z') {
+			l.pos++
+		}
+	}
+	bad := func() { l.fail(start, "invalid number "+l.src[start:l.pos]) }
+	if base := map[string]int{"0x": 16, "0o": 8, "0b": 2}[strings.ToLower(l.src[start:min(start+2, len(l.src))])]; base != 0 {
+		word()
+		n, ok := new(big.Int).SetString(strings.ReplaceAll(l.src[start+2:l.pos], "_", ""), base)
+		if !ok {
+			bad()
+		}
+		f, _ := new(big.Float).SetInt(n).Float64()
+		return f
+	}
+	digits := func() {
+		for l.pos < len(l.src) && (isDigit(l.src[l.pos]) || l.src[l.pos] == '_') {
+			l.pos++
+		}
+	}
+	digits()
+	if l.pos < len(l.src) && l.src[l.pos] == '.' {
+		l.pos++
+		digits()
+	}
+	if l.pos < len(l.src) && (l.src[l.pos] == 'e' || l.src[l.pos] == 'E') {
+		l.pos++
+		if l.pos < len(l.src) && (l.src[l.pos] == '+' || l.src[l.pos] == '-') {
+			l.pos++
+		}
+		digits()
+	}
+	end := l.pos
+	if word(); l.pos > end {
+		bad() // 10n, 3px
+	}
+	text := l.src[start:end]
+	if len(text) > 1 && text[0] == '0' && isDigit(text[1]) {
+		bad() // 010 means 8 in old JavaScript and is an error in modules
+	}
+	f, err := strconv.ParseFloat(strings.ReplaceAll(text, "_", ""), 64)
+	if err != nil && f == 0 {
+		bad()
+	}
+	return f
+}
+
+func (l *lexer) readString(quote byte) string {
+	start := l.pos
+	var b strings.Builder
+	for l.pos++; ; {
+		if l.pos >= len(l.src) || l.src[l.pos] == '\n' || l.src[l.pos] == '\r' {
+			l.fail(start, "this string is not closed")
+		}
+		switch c := l.src[l.pos]; c {
+		case quote:
+			l.pos++
+			return b.String()
+		case '\\':
+			l.tok.escaped = true
+			l.readEscape(&b)
+		default:
+			b.WriteByte(c)
+			l.pos++
+		}
+	}
+}
+
+// readEscape reads the escape sequence at l.pos.
+func (l *lexer) readEscape(b *strings.Builder) {
+	start := l.pos
+	l.pos++
+	if l.pos >= len(l.src) {
+		l.fail(start, "incomplete escape")
+	}
+	r, n := utf8.DecodeRuneInString(l.src[l.pos:])
+	l.pos += n
+	hex := func(digits int) rune {
+		if l.pos+digits > len(l.src) {
+			l.fail(start, "incomplete escape")
+		}
+		v, err := strconv.ParseUint(l.src[l.pos:l.pos+digits], 16, 32)
+		if err != nil {
+			l.fail(start, "invalid escape")
+		}
+		l.pos += digits
+		return rune(v)
+	}
+	switch r {
+	case 'n':
+		b.WriteByte('\n')
+	case 't':
+		b.WriteByte('\t')
+	case 'r':
+		b.WriteByte('\r')
+	case 'b':
+		b.WriteByte('\b')
+	case 'v':
+		b.WriteByte('\v')
+	case 'f':
+		b.WriteByte('\f')
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+		if r != '0' || l.pos < len(l.src) && isDigit(l.src[l.pos]) {
+			l.fail(start, "octal escapes are not allowed")
+		}
+		b.WriteByte(0)
+	case 'x':
+		b.WriteRune(hex(2))
+	case 'u':
+		if l.pos < len(l.src) && l.src[l.pos] == '{' {
+			end := strings.IndexByte(l.src[l.pos:], '}')
+			if end < 2 {
+				l.fail(start, "invalid escape")
+			}
+			l.pos++
+			b.WriteRune(hex(end - 1))
+			l.pos++
+			return
+		}
+		u := hex(4)
+		if utf16.IsSurrogate(u) && strings.HasPrefix(l.src[l.pos:], `\u`) {
+			l.pos += 2
+			u = utf16.DecodeRune(u, hex(4))
+		}
+		b.WriteRune(u)
+	case '\r':
+		if l.pos < len(l.src) && l.src[l.pos] == '\n' {
+			l.pos++
+		}
+	case '\n', 0x2028, 0x2029: // a line continuation
+	default:
+		b.WriteRune(r)
+	}
+}
+
+// readRegexp reads the regular expression that starts at the current token,
+// a "/" or "/=", and moves on.
+func (l *lexer) readRegexp() *Regexp {
+	start := l.tok.start
+	class := false
+	i := start + 1
+	for ; ; i++ {
+		if i >= len(l.src) || l.src[i] == '\n' || l.src[i] == '\r' {
+			l.fail(start, "this regular expression is not closed")
+		}
+		if l.src[i] == '\\' {
+			i++
+		} else if l.src[i] == '[' {
+			class = true
+		} else if l.src[i] == ']' {
+			class = false
+		} else if l.src[i] == '/' && !class {
+			break
+		}
+	}
+	re := &Regexp{At: At(start), Source: l.src[start+1 : i]}
+	l.pos = i + 1
+	for l.pos < len(l.src) && l.src[l.pos] >= 'a' && l.src[l.pos] <= 'z' {
+		l.pos++
+	}
+	re.Flags = l.src[i+1 : l.pos]
+	l.next()
+	return re
+}

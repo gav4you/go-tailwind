@@ -161,12 +161,19 @@ func isLegacyDarkMode(d any) bool {
 
 // ---- theme / config access ----
 
-// Theme returns theme(path) with the section's value transform applied; nil if missing.
-func (a *PluginAPI) Theme(path string) any {
+// Theme returns theme(path) with the section's value transform applied. A
+// missing value is def when given, else nil.
+func (a *PluginAPI) Theme(path string, def ...any) any {
 	parts := toPath(path)
-	v, ok := lookupPath(a.ctx.cfg.Theme, parts)
-	if !ok {
+	if len(parts) == 0 {
 		return nil
+	}
+	v, _ := lookupPath(a.ctx.cfg.Theme, parts)
+	if v == nil {
+		if len(def) == 0 {
+			return nil
+		}
+		v = def[0]
 	}
 	return transformThemeValue(parts[0], v, ColorOptions{})
 }
@@ -179,6 +186,24 @@ func (a *PluginAPI) ThemeObj(path string) *Obj {
 
 // Config returns the config.
 func (a *PluginAPI) Config() *Config { return a.ctx.cfg }
+
+// ConfigValue returns config(path), or def when it does not exist: a value of
+// the resolved config, keys Tailwind does not know included. The empty path
+// is the whole config.
+func (a *PluginAPI) ConfigValue(path string, def any) any {
+	c := a.ctx.cfg
+	o := c.resolved
+	if o == nil {
+		o = NewObj("theme", c.Theme, "prefix", c.Prefix, "important", c.Important, "separator", c.Separator, "darkMode", c.DarkMode)
+	}
+	if path == "" {
+		return o
+	}
+	if v, _ := lookupPath(o, strings.Split(path, ".")); v != nil {
+		return v
+	}
+	return def
+}
 
 // Prefix applies the configured prefix to a selector.
 func (a *PluginAPI) Prefix(sel string) string {
