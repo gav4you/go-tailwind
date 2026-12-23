@@ -7,13 +7,23 @@ import (
 
 type parser struct {
 	lexer
-	noReturnType int  // > 0: arrow functions have no return type
-	ambient      bool // in a `declare`, which gives no values
+	noReturnType int     // > 0: arrow functions have no return type
+	ambient      bool    // in a `declare`, which gives no values
+	layout       *Layout // nil: nobody asked for it
 }
 
 // Parse parses a file. name is used in errors, and its extension does not
 // matter: types are read over in JavaScript files too.
-func Parse(name, src string) (f *File, err error) {
+func Parse(name, src string) (*File, error) { return parse(name, src, nil) }
+
+// ParseLayout is Parse, and also says where everything is.
+func ParseLayout(name, src string) (*File, *Layout, error) {
+	l := &Layout{Exprs: map[Node]Range{}, Names: map[int]string{}}
+	f, err := parse(name, src, l)
+	return f, l, err
+}
+
+func parse(name, src string, layout *Layout) (f *File, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(*Error)
@@ -23,11 +33,19 @@ func Parse(name, src string) (f *File, err error) {
 			f, err = nil, e
 		}
 	}()
-	p := &parser{lexer: lexer{file: name, src: src}}
+	p := &parser{lexer: lexer{file: name, src: src}, layout: layout}
+	if layout != nil {
+		p.names = layout.Names
+	}
 	p.next()
 	f = &File{Name: name, src: src}
 	for p.tok.kind != tokEOF {
-		f.Body = append(f.Body, p.statement()...)
+		start := p.tok.start
+		stmts := p.statement()
+		f.Body = append(f.Body, stmts...)
+		if layout != nil {
+			layout.Stmts = append(layout.Stmts, StmtRange{start, p.last, stmts})
+		}
 	}
 	return f, nil
 }
@@ -699,12 +717,17 @@ func (p *parser) expression() Node {
 	return x
 }
 
-func (p *parser) assignment() Node {
+// assignment parses one expression.
+func (p *parser) assignment() (x Node) {
+	if p.layout != nil {
+		start := p.tok.start
+		defer func() { p.layout.Exprs[x] = Range{Start: start, End: p.last} }()
+	}
 	if f := p.arrow(); f != nil {
 		return f
 	}
 	at := p.at()
-	x := p.conditional()
+	x = p.conditional()
 	if p.tok.kind == tokPunct && strings.HasSuffix(p.tok.text, "=") && !slices.Contains([]string{"==", "===", "!=", "!==", "<=", ">="}, p.tok.text) {
 		switch x.(type) {
 		case *Ident, *Member:
@@ -1026,6 +1049,12 @@ func (p *parser) object() Node {
 		} else {
 			o.Props = append(o.Props, p.property(at))
 		}
+		if p.layout != nil {
+			x := o.Props[len(o.Props)-1].Value
+			r := p.layout.Exprs[x]
+			r.Prop = int(at)
+			p.layout.Exprs[x] = r
+		}
 		p.comma("}")
 	}
 	return o
@@ -1044,7 +1073,9 @@ func (p *parser) property(at At) Prop {
 	}
 	shorthand := p.tok.kind == tokName
 	var prop Prop
+	start := p.tok.start
 	prop.Name, prop.Computed = p.propertyName()
+	key := p.src[start:p.last]
 	switch {
 	case p.tok.is("(") || p.tok.is("<"):
 		f := &Func{At: at}
@@ -1063,6 +1094,11 @@ func (p *parser) property(at At) Prop {
 		prop.Value = &Ident{at, prop.Name}
 	default:
 		p.unexpected()
+	}
+	if p.layout != nil {
+		if _, ok := p.layout.Exprs[prop.Value]; !ok {
+			p.layout.Exprs[prop.Value] = Range{Start: int(at), End: p.last, Key: key}
+		}
 	}
 	return prop
 }

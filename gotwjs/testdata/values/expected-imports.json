@@ -1,0 +1,14 @@
+{
+ "named": [["xl","md","sm","z","helper","Size","inner","later","a","lg","one","c","rest","default"],"function","named","h",{"z":3,"y":4}],
+ "more": [["z","helper","Size","inner","later","a"],{"z":1,"helper":"h","Size":{"0":"Small","1":"Large","Small":0,"Large":1},"inner":{"z":1,"a":2,"default":{"z":1,"a":2}},"a":"more"}],
+ "object": [["own","b","zed","abc","default"],{"own":2,"b":3,"zed":1,"abc":4},1,{"own":2,"b":3,"zed":1,"abc":4,"default":{"own":2,"b":3,"zed":1,"abc":4}}],
+ "plain": [["z","a","default"],{"z":1,"a":2},2,1],
+ "function": [["z","a","default"],"function",1],
+ "url": {"before":1,"dir":"values","name":"url.mjs"},
+ "data": [["z","b","a","default"],{"z":1,"b":2,"a":3},2],
+ "circle": ["undefined","string"],
+ "colors": [["inherit","current","transparent","black","white"],["blueGray","default"]],
+ "fs": "function",
+ "required": ["function",["xl","md","sm","z","helper","Size","inner","later","a","lg","one","c","rest"]],
+ "dynamic": "function"
+}

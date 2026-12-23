@@ -38,6 +38,9 @@ type lexer struct {
 	src  string
 	pos  int
 	tok  token
+	last int // where the text before tok ends, without the space between
+
+	names map[int]string // for Layout.Names; nil: nobody asked for it
 }
 
 func (l *lexer) fail(offset int, msg string) {
@@ -97,8 +100,19 @@ func (l *lexer) skipSpace() (newline bool) {
 	return newline
 }
 
+// isProperty reports whether the name that ends at l.pos, after the token
+// before, is that of a property: a.name or { name: a }.
+func (l *lexer) isProperty(before token) bool {
+	if before.is("{") || before.is(",") {
+		return strings.HasPrefix(strings.TrimLeft(l.src[l.pos:], " \t\r\n"), ":")
+	}
+	return before.is(".") || before.is("?.")
+}
+
 // next reads the next token into l.tok.
 func (l *lexer) next() {
+	l.last = l.pos
+	before := l.tok
 	nl := l.skipSpace()
 	l.tok = token{start: l.pos, newline: nl}
 	defer func() { l.tok.end = l.pos }()
@@ -122,6 +136,9 @@ func (l *lexer) next() {
 			}
 		}
 		l.tok.kind, l.tok.text = tokName, l.src[start:l.pos]
+		if l.names != nil && !l.isProperty(before) {
+			l.names[start] = l.tok.text
+		}
 	default:
 		for _, p := range punctuators {
 			if !strings.HasPrefix(l.src[l.pos:], p) {

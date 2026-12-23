@@ -164,18 +164,24 @@ func isLegacyDarkMode(d any) bool {
 // Theme returns theme(path) with the section's value transform applied. A
 // missing value is def when given, else nil.
 func (a *PluginAPI) Theme(path string, def ...any) any {
-	parts := toPath(path)
-	if len(parts) == 0 {
+	var d any
+	if len(def) > 0 {
+		d = def[0]
+	}
+	return a.theme(toPath(path), d)
+}
+
+func (a *PluginAPI) theme(path []string, def any) any {
+	if len(path) == 0 {
 		return nil
 	}
-	v, _ := lookupPath(a.ctx.cfg.Theme, parts)
+	v, _ := lookupPath(a.ctx.cfg.Theme, path)
 	if v == nil {
-		if len(def) == 0 {
+		if v = def; v == nil {
 			return nil
 		}
-		v = def[0]
 	}
-	return transformThemeValue(parts[0], v, ColorOptions{})
+	return transformThemeValue(path[0], v, ColorOptions{})
 }
 
 // ThemeObj returns theme(path) as an object (nil if not an object).
@@ -191,15 +197,14 @@ func (a *PluginAPI) Config() *Config { return a.ctx.cfg }
 // the resolved config, keys Tailwind does not know included. The empty path
 // is the whole config.
 func (a *PluginAPI) ConfigValue(path string, def any) any {
-	c := a.ctx.cfg
-	o := c.resolved
-	if o == nil {
-		o = NewObj("theme", c.Theme, "prefix", c.Prefix, "important", c.Important, "separator", c.Separator, "darkMode", c.DarkMode)
-	}
 	if path == "" {
-		return o
+		return a.configValue(nil, def)
 	}
-	if v, _ := lookupPath(o, strings.Split(path, ".")); v != nil {
+	return a.configValue(strings.Split(path, "."), def)
+}
+
+func (a *PluginAPI) configValue(path []string, def any) any {
+	if v, _ := lookupPath(a.ctx.cfg.Object(), path); v != nil {
 		return v
 	}
 	return def

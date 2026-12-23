@@ -4,13 +4,13 @@ package tailwind
 // @tailwindcss/typography (typography.go), and here those of the first target
 // config.
 //
-//   - tailwind-scrollbar 3.1.0 (MIT, Graham Still): default options
-//     (preferredStrategy "standard", nocompatible false).
+//   - tailwind-scrollbar 3.1.0 (MIT, Graham Still).
 //   - tailwindcss-rtl 0.9.0 (MIT, 20lives).
 //   - postiz-child: the inline plugin in Postiz's tailwind.config.cjs, which
 //     adds the `child` and `child-hover` variants.
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -20,7 +20,7 @@ import (
 var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"@tailwindcss/forms":      formsPlugin,
 	"@tailwindcss/typography": typographyPlugin,
-	"tailwind-scrollbar":      handlerOnly(ScrollbarPlugin),
+	"tailwind-scrollbar":      scrollbarPlugin,
 	"tailwindcss-rtl":         handlerOnly(RTLPlugin),
 	"postiz-child":            handlerOnly(ChildVariantsPlugin),
 	lineClampPlugin:           handlerOnly(nil),
@@ -52,22 +52,51 @@ func scrollbarBaseUtilities(o *Obj) {
 	}
 }
 
-// ScrollbarPlugin ports tailwind-scrollbar 3.1.0 with default options.
-func ScrollbarPlugin(api *PluginAPI) {
-	api.AddBase(NewObj("*", NewObj("scrollbar-color", "initial", "scrollbar-width", "initial")))
+// ScrollbarPlugin is tailwind-scrollbar with its default options.
+func ScrollbarPlugin(api *PluginAPI) { scrollbar(api, false, false) }
 
-	sb := emptyObj()
-	scrollbarBaseUtilities(sb)
-	sb.Set("scrollbar-width", "auto")
-	sb.Set("scrollbar-color", "var(--scrollbar-thumb, initial) var(--scrollbar-track, initial)")
-	sb.Set("&::-webkit-scrollbar", NewObj("display", "block", "width", "var(--scrollbar-width, 16px)", "height", "var(--scrollbar-height, 16px)"))
-	thin := emptyObj()
-	scrollbarBaseUtilities(thin)
-	thin.Set("scrollbar-width", "thin")
-	thin.Set("scrollbar-color", "var(--scrollbar-thumb, initial) var(--scrollbar-track, initial)")
-	thin.Set("&::-webkit-scrollbar", NewObj("display", "block", "width", "8px", "height", "8px"))
-	none := NewObj("scrollbar-width", "none", "&::-webkit-scrollbar", NewObj("display", "none"))
-	api.AddUtilities(NewObj(".scrollbar", sb, ".scrollbar-thin", thin, ".scrollbar-none", none), nil)
+func scrollbarPlugin(options *Obj) (*PluginDef, error) {
+	strategy, _ := options.Get("preferredStrategy")
+	if strategy != nil && strategy != "standard" && strategy != "pseudoelements" {
+		return nil, errors.New("preferredStrategy should be 'standard' or 'pseudoelements'")
+	}
+	nocompatible, _ := options.Get("nocompatible")
+	return &PluginDef{Handler: func(api *PluginAPI) {
+		scrollbar(api, strategy == "pseudoelements", truthy(nocompatible))
+	}}, nil
+}
+
+// scrollbar ports tailwind-scrollbar 3.1.0. With pseudoElements, only browsers
+// without ::-webkit-scrollbar get the standard properties. webkitOnly adds the
+// utilities that work nowhere else (the option nocompatible).
+func scrollbar(api *PluginAPI, pseudoElements, webkitOnly bool) {
+	standard := func(o *Obj, props ...any) {
+		if pseudoElements {
+			o.Set("@supports (-moz-appearance:none)", NewObj(props...))
+			return
+		}
+		for i := 0; i < len(props); i += 2 {
+			o.Set(props[i].(string), props[i+1])
+		}
+	}
+	reset := emptyObj()
+	standard(reset, "scrollbar-color", "initial", "scrollbar-width", "initial")
+	api.AddBase(NewObj("*", reset))
+
+	size := func(name, width, height string) *Obj {
+		o := emptyObj()
+		scrollbarBaseUtilities(o)
+		standard(o, "scrollbar-width", name, "scrollbar-color", "var(--scrollbar-thumb, initial) var(--scrollbar-track, initial)")
+		o.Set("&::-webkit-scrollbar", NewObj("display", "block", "width", width, "height", height))
+		return o
+	}
+	none := emptyObj()
+	standard(none, "scrollbar-width", "none")
+	none.Set("&::-webkit-scrollbar", NewObj("display", "none"))
+	api.AddUtilities(NewObj(
+		".scrollbar", size("auto", "var(--scrollbar-width, 16px)", "var(--scrollbar-height, 16px)"),
+		".scrollbar-thin", size("thin", "8px", "8px"),
+		".scrollbar-none", none), nil)
 
 	themeColors := flattenColorPalette(api.Theme("colors"))
 	colors := emptyObj()
@@ -110,6 +139,20 @@ func ScrollbarPlugin(api *PluginAPI) {
 			return "&:" + variant, nil, false
 		})
 	}
+
+	if !webkitOnly {
+		return
+	}
+	property := func(class, name, section string) {
+		api.MatchUtilities([]NamedUtility{{class, func(v any, _ any) []*Obj {
+			return []*Obj{NewObj(name, v)}
+		}}}, MatchOptions{Values: api.ThemeObj(section)})
+	}
+	for _, c := range scrollbarComponents {
+		property("scrollbar-"+c+"-rounded", "--scrollbar-"+c+"-radius", "borderRadius")
+	}
+	property("scrollbar-w", "--scrollbar-width", "width")
+	property("scrollbar-h", "--scrollbar-height", "height")
 }
 
 // ---- tailwindcss-rtl ----

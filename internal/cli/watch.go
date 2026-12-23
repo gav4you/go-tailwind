@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -41,7 +41,7 @@ func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) er
 		default:
 			about += fmt.Sprintf(": %s is up to date (%v)", output, took)
 		}
-		fmt.Fprintln(log, "gotw:", about)
+		fmt.Fprintf(log, "%s: %s\n", command, about)
 	})
 }
 

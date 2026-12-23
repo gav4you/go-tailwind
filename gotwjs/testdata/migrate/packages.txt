@@ -1,0 +1,80 @@
+A plugin of a package is written as what it adds, with where that is from. In an
+ES module it uses an import, and in TypeScript every plugin does, for the types
+that this gives. Functions in the theme have none, so they get one.
+-- tailwind.config.ts --
+import type { Config } from 'tailwindcss'
+import forms from '@tailwindcss/forms'
+import cards, { sizes } from 'tw-cards'
+import glow = require('tw-glow')
+
+const config: Config = {
+  content: [{ raw: 'card card-lg glow w-card glow-blue-500' }],
+  darkMode: 'class',
+  theme: { extend: { width: { card: sizes.lg } } },
+  plugins: [
+    forms({ strategy: 'class' }),
+    // the shop's cards
+    cards({ prefix: 'card' }),
+    glow, // and a glow
+  ],
+} satisfies Config
+
+export default config
+-- node_modules/tw-cards/package.json --
+{ "name": "tw-cards", "version": "1.2.3", "license": "MIT", "main": "index.js" }
+-- node_modules/tw-cards/index.js --
+const plugin = require('tailwindcss/plugin')
+const sizes = { lg: '20rem' }
+module.exports = plugin.withOptions(
+  ({ prefix }) => ({ addComponents, theme }) => {
+    addComponents({ [`.${prefix}`]: { borderRadius: theme('cards.radius') } })
+    for (const [name, width] of Object.entries(sizes)) addComponents({ [`.${prefix}-${name}`]: { width } })
+  },
+  () => ({ theme: { cards: ({ theme }) => ({ radius: theme('borderRadius.md') }) } }),
+)
+module.exports.sizes = sizes
+-- node_modules/tw-glow/package.json --
+{ "name": "tw-glow", "license": { "type": "ISC" }, "main": "index.js" }
+-- node_modules/tw-glow/index.js --
+const { default: flatten } = require('tailwindcss/lib/util/flattenColorPalette')
+module.exports = ({ matchUtilities, theme }) =>
+  matchUtilities({ glow: (c) => ({ boxShadow: ['0', '0', '9px', c].join(' ') }) }, { values: { ...flatten(theme('colors')), DEFAULT: 'red' }, type: 'color' })
+-- new --
+import type { Config } from 'tailwindcss'
+import forms from '@tailwindcss/forms'
+import plugin from 'tailwindcss/plugin'
+
+const config: Config = {
+  content: [{ raw: 'card card-lg glow w-card glow-blue-500' }],
+  darkMode: 'class',
+  theme: { extend: { width: { card: '20rem' } } },
+  plugins: [
+    forms({ strategy: 'class' }),
+    // the shop's cards
+    // tw-cards 1.2.3 (MIT)
+    plugin(
+      ({ addComponents }) => {
+        addComponents({ '.card': { borderRadius: '0.375rem' } })
+        addComponents({ '.card-lg': { width: '20rem' } })
+      },
+      {
+        theme: {
+          cards: ({ theme }: any) => ({ radius: theme('borderRadius.md') }),
+        },
+      },
+    ),
+    // tw-glow
+    plugin(({ matchUtilities, theme }) => {
+      const flattenColorPalette = require('tailwindcss/lib/util/flattenColorPalette').default
+      matchUtilities(
+        { glow: (value) => ({ boxShadow: `0 0 9px ${value}` }) },
+        {
+          values: { ...flattenColorPalette(theme('colors')), DEFAULT: 'red' },
+          type: 'color',
+        },
+      )
+    }), // and a glow
+  ],
+} satisfies Config
+
+export default config
