@@ -1,0 +1,249 @@
+// Package jsread parses the JavaScript and TypeScript that config files are
+// written in. It does not run anything: it returns a syntax tree. TypeScript
+// types are read over and left out. Syntax a config has no use for (loops,
+// classes, ...) is parsed far enough to go on after it and kept as an
+// Unsupported node, so whoever walks the tree can say what and where it is.
+package jsread
+
+import "fmt"
+
+// Error is a syntax error.
+type Error struct {
+	File      string
+	Line, Col int
+	Msg       string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("%s:%d:%d: %s", e.File, e.Line, e.Col, e.Msg) }
+
+// Node is an expression.
+type Node interface{ Offset() int }
+
+// At is a byte offset in the source.
+type At int
+
+// Offset returns the offset where the node starts.
+func (a At) Offset() int { return int(a) }
+
+// Null is the value of the literal null.
+type Null struct{}
+
+type (
+	// Ident is a name.
+	Ident struct {
+		At
+		Name string
+	}
+	// Literal is a string, float64, bool or Null.
+	Literal struct {
+		At
+		Value any
+	}
+	// Regexp is a regular expression literal.
+	Regexp struct {
+		At
+		Source, Flags string
+	}
+	// Template is `a${x}b`: Exprs sit between Strings.
+	Template struct {
+		At
+		Strings []string
+		Exprs   []Node
+	}
+	// Array is a list; elements can be *Spread, or nil for a hole.
+	Array struct {
+		At
+		Elems []Node
+	}
+	// Object is an object literal.
+	Object struct {
+		At
+		Props []Prop
+	}
+	// Spread is ...X in an array, an object or arguments.
+	Spread struct {
+		At
+		X Node
+	}
+	// Unary is a prefix operator: ! - + ~ typeof void delete.
+	Unary struct {
+		At
+		Op string
+		X  Node
+	}
+	// Binary is an infix operator, && || ?? and the comma included.
+	Binary struct {
+		At
+		Op   string
+		L, R Node
+	}
+	// Cond is Test ? Then : Else.
+	Cond struct {
+		At
+		Test, Then, Else Node
+	}
+	// Member is X.Name, or X[Index] when Index is set.
+	Member struct {
+		At
+		X        Node
+		Name     string
+		Index    Node
+		Optional bool // ?.
+	}
+	// Call is Fn(Args).
+	Call struct {
+		At
+		Fn       Node
+		Args     []Node
+		Optional bool // ?.()
+	}
+	// Assign is Target Op Value, Op being "=", "+=", ...
+	Assign struct {
+		At
+		Op            string
+		Target, Value Node
+	}
+	// Func is a function, a method or an arrow function. Name is what a
+	// function calls itself (methods have none). Result is set instead of Body
+	// for an arrow function without a block.
+	Func struct {
+		At
+		Name   string
+		Params []*Pattern
+		Rest   *Pattern
+		Body   []Stmt
+		Result Node
+	}
+	// Unsupported is syntax that is only read over.
+	Unsupported struct {
+		At
+		What string
+	}
+)
+
+// Prop is a property of an object literal: Name or Computed is the key. With
+// Spread set there is neither.
+type Prop struct {
+	Name     string
+	Computed Node
+	Value    Node
+	Spread   bool
+}
+
+// Pattern is what a value is bound to: a name, { a, b: c = 1, ...rest } or
+// [a, , b].
+type Pattern struct {
+	At
+	Name    string
+	Props   []PatternProp // object pattern
+	Elems   []*Pattern    // array pattern, nil for a hole
+	Rest    *Pattern
+	Kind    PatternKind
+	Default Node // the value for undefined
+}
+
+// PatternKind says which form a Pattern has.
+type PatternKind int
+
+// The forms of a Pattern.
+const (
+	NamePattern PatternKind = iota
+	ObjectPattern
+	ArrayPattern
+)
+
+// PatternProp is one property of an object pattern.
+type PatternProp struct {
+	Name     string
+	Computed Node
+	Target   *Pattern
+}
+
+// Stmt is a statement.
+type Stmt interface{ Offset() int }
+
+type (
+	// VarDecl is one variable of a const, let or var statement (Kind).
+	VarDecl struct {
+		At
+		Kind   string
+		Target *Pattern
+		Init   Node
+		Export bool
+	}
+	// FuncDecl is a function declaration.
+	FuncDecl struct {
+		At
+		Func   *Func
+		Export bool
+	}
+	// ExprStmt is an expression on its own.
+	ExprStmt struct {
+		At
+		X Node
+	}
+	// If is an if statement.
+	If struct {
+		At
+		Test       Node
+		Then, Else []Stmt
+	}
+	// Block is { ... }.
+	Block struct {
+		At
+		Body []Stmt
+	}
+	// Return is a return statement; X can be nil.
+	Return struct {
+		At
+		X Node
+	}
+	// Import is an import declaration, or `import x = require("from")`.
+	Import struct {
+		At
+		From      string
+		Default   string
+		Namespace string
+		Names     []ImportName
+	}
+	// ExportDefault is `export default X` or `export = X`.
+	ExportDefault struct {
+		At
+		X Node
+	}
+	// ExportNames is `export { a as b }`, from another module when From is
+	// set. A single name "*" exports everything.
+	ExportNames struct {
+		At
+		From  string
+		Names []ImportName
+	}
+)
+
+// ImportName is `Name as Local`.
+type ImportName struct{ Name, Local string }
+
+// File is a parsed file.
+type File struct {
+	Name string
+	Body []Stmt
+	src  string
+}
+
+// Position returns the line and column (from 1) of an offset.
+func (f *File) Position(offset int) (line, col int) { return position(f.src, offset) }
+
+func position(src string, offset int) (line, col int) {
+	line, col = 1, 1
+	if offset > len(src) {
+		offset = len(src)
+	}
+	for _, c := range src[:offset] {
+		if c == '\n' {
+			line, col = line+1, 1
+		} else {
+			col++
+		}
+	}
+	return line, col
+}

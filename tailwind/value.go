@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"iter"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -109,6 +111,18 @@ func (o *Obj) insertKey(k string) {
 	o.Keys[pos] = k
 }
 
+// All iterates over the keys and values in order. The object must not gain
+// or lose keys meanwhile.
+func (o *Obj) All() iter.Seq2[string, any] {
+	return func(yield func(string, any) bool) {
+		for _, k := range o.keys() {
+			if !yield(k, o.M[k]) {
+				return
+			}
+		}
+	}
+}
+
 // Clone makes a shallow copy.
 func (o *Obj) Clone() *Obj {
 	c := &Obj{Keys: append([]string(nil), o.Keys...), M: make(map[string]any, len(o.M))}
@@ -116,6 +130,75 @@ func (o *Obj) Clone() *Obj {
 		c.M[k] = v
 	}
 	return c
+}
+
+// MarshalJSON writes the object with its keys in order, like JSON.stringify:
+// values with no JSON form (functions) are left out.
+func (o *Obj) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	if err := writeJSON(&b, o); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+func writeJSON(b *bytes.Buffer, v any) error {
+	switch x := v.(type) {
+	case *Obj:
+		b.WriteByte('{')
+		n := 0
+		for k, e := range x.All() {
+			if !hasJSON(e) {
+				continue
+			}
+			if n > 0 {
+				b.WriteByte(',')
+			}
+			n++
+			if err := writeJSON(b, k); err != nil {
+				return err
+			}
+			b.WriteByte(':')
+			if err := writeJSON(b, e); err != nil {
+				return err
+			}
+		}
+		b.WriteByte('}')
+		return nil
+	case []any:
+		b.WriteByte('[')
+		for i, e := range x {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if !hasJSON(e) {
+				e = nil
+			}
+			if err := writeJSON(b, e); err != nil {
+				return err
+			}
+		}
+		b.WriteByte(']')
+		return nil
+	case float64:
+		b.WriteString(jsNumber(x))
+		return nil
+	}
+	enc := json.NewEncoder(b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	b.Truncate(b.Len() - 1) // Encode's newline
+	return nil
+}
+
+func hasJSON(v any) bool {
+	switch v.(type) {
+	case nil, string, bool, float64, []any, *Obj:
+		return true
+	}
+	return false
 }
 
 // ParseJSON decodes JSON keeping object key order.
@@ -208,14 +291,27 @@ func jsString(v any) string {
 		return strings.Join(parts, ",")
 	case *Obj:
 		return "[object Object]"
+	case ColorFunc: // JavaScript would write the function's source code
+		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
 	}
 	return fmt.Sprint(v)
 }
 
-// jsNumber formats a float like JavaScript's Number#toString for ordinary values.
+// jsNumber formats a float like JavaScript's Number#toString.
 func jsNumber(f float64) string {
-	if f == float64(int64(f)) && f < 1e21 && f > -1e21 {
-		return strconv.FormatInt(int64(f), 10)
+	switch abs := math.Abs(f); {
+	case math.IsNaN(f):
+		return "NaN"
+	case math.IsInf(f, 1):
+		return "Infinity"
+	case math.IsInf(f, -1):
+		return "-Infinity"
+	case f == 0: // -0 too
+		return "0"
+	case abs >= 1e21 || abs < 1e-6:
+		// "1e-07" in Go is "1e-7" in JavaScript
+		mantissa, exp, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, 64), "e")
+		return mantissa + "e" + exp[:1] + strings.TrimLeft(exp[1:], "0")
 	}
 	return strconv.FormatFloat(f, 'f', -1, 64)
 }

@@ -6,3 +6,6 @@ reference/out/
 reference/postiz-src/
 reference/node_modules/
 reference/candidates/
+
+# the packages that config files in this test import
+!testdata/config-values/node_modules/

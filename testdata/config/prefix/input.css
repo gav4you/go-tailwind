@@ -1,0 +1,5 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+.a { @apply tw-p-4 hover:tw-underline -tw-mt-2; }
+.b { @apply tw-btn; }

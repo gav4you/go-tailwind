@@ -19,32 +19,64 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 
     go get -tool github.com/gav4you/go-tailwind/cmd/gotw@latest
 
-## Export the config
+## Config
 
-There is no JavaScript engine, so `gotw` can't load `tailwind.config.js`. It reads a JSON export of the resolved config. Copy [`reference/export-config.cjs`](reference/export-config.cjs) into your project and run it with Node:
+No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
-    npm install --no-save tailwindcss@3.4.17
-    node export-config.cjs tailwind.config.js tailwind.json
+- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c` names another one.
+- **JSON:** the same keys in `tailwind.config.json`, with plugins by name.
 
-Commit `tailwind.json`, and export again when the config changes. Builds don't need Node.
+      {
+        "content": ["./views/**/*.templ"],
+        "theme": { "extend": { "colors": { "brand": "#0f766e" } } },
+        "plugins": ["@tailwindcss/forms", ["@tailwindcss/typography", { "className": "wysiwyg" }]]
+      }
 
-For Tailwind's default theme, skip this step and use [`testdata/default-resolved-config.json`](testdata/default-resolved-config.json) as `tailwind.json`. It names no files to scan, so pass `-content`.
+- **A Go value:** `Options.Config`, with Go functions where a config file has functions ([example](tailwind/example_test.go)).
+- **Nothing:** Tailwind's default theme. Give the files to scan with `-content "./**/*.templ,./**/*.go"`.
+
+### What it reads in a JavaScript or TypeScript config
+
+The file is read in Go. There is no JavaScript engine; the reader knows what configs are normally written with: values, variables, spreads, template strings, conditions, short functions (theme sections, colours, plugins written in the config), TypeScript types, presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`.
+
+A config that runs more of a program than that (loops, `.map()`, `Object.entries()`, classes, libraries) stops with an error that says where, never with wrong CSS:
+
+    gotw: tailwind.config.js:12:28: .map can't be read without a JavaScript engine
+
+Write those values out in the config. Or, where Node is at hand, export the config with [`reference/export-config.cjs`](reference/export-config.cjs) and give `-c` the JSON file it writes; plugins are not in that file, so name them with `-plugins`.
+
+### Plugins
+
+These are part of go-tailwind and don't have to be installed. They are used when the config has them, or with `-plugins`:
+
+| Plugin | Same as version |
+|---|---|
+| `@tailwindcss/forms` | 0.5.11 |
+| `@tailwindcss/typography` | 0.5.20 |
+| `tailwind-scrollbar` (default options only) | 3.1.0 |
+| `tailwindcss-rtl` | 0.9.0 |
+| `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
+
+Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins stop with an error. From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 
-    gotw -c tailwind.json -content "./**/*.templ,./**/*.go" -i input.css -pipeline next -o static/app.css
+In a folder with a `tailwind.config.js` or `.ts`:
+
+    gotw -i input.css -pipeline next -o static/app.css
 
 | Flag | Meaning |
 |---|---|
-| `-c` | The exported config. Required. |
+| `-c` | The [config](#config). Default: the one in the `-cwd` folder. |
 | `-content` | Globs of the files to scan, separated by commas. Default: the config's `content`. |
-| `-cwd` | The folder those globs start from. Default: the current folder. |
+| `-cwd` | The folder with the config, where those globs start. Default: the current folder. |
 | `-i` | The input CSS. Default: the three `@tailwind` directives. |
 | `-o` | The output file. Its folder must exist. Default: standard output. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
-| `-plugins` | Go ports of plugins to turn on, separated by commas: `tailwind-scrollbar` (default options only), `tailwindcss-rtl`, `postiz-child` (Postiz's `child` and `child-hover` variants). |
+| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
+| `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 
 | Pipeline | Output |
 |---|---|
@@ -52,7 +84,7 @@ For Tailwind's default theme, skip this step and use [`testdata/default-resolved
 | `postcss` | Plain Tailwind output, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
-It builds once and exits; there is no watch mode.
+It builds once and exits, unless you add `-watch`.
 
 ## Go package
 
@@ -71,10 +103,9 @@ import (
 
 func main() {
 	err := gotw.Write(gotw.Options{
-		ConfigPath: "tailwind.json",
-		Content:    gotw.TemplContent, // ./**/*.templ and ./**/*.go
-		Input:      "input.css",
-		Pipeline:   gotw.Next, // or gotw.CLI, gotw.PostCSS
+		Content:  gotw.TemplContent, // ./**/*.templ and ./**/*.go, instead of the config's content
+		Input:    "input.css",
+		Pipeline: gotw.Next, // or gotw.CLI, gotw.PostCSS
 	}, "static/app.css")
 	if err != nil {
 		log.Fatal(err)
@@ -88,7 +119,31 @@ Run it with `go generate` by adding this line to a Go file in the project's root
 //go:generate go run ./internal/gencss
 ```
 
-`gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
+It uses the config in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
+
+## Watch mode
+
+With `-watch`, `gotw` keeps running. Each time you save a content file, the config, a file that it imports or the input CSS, it updates the stylesheet:
+
+    gotw -i input.css -o static/app.css -watch
+
+- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
+- The file is written only when the CSS changed. Stop with Ctrl-C.
+
+From Go, `gotw.Watch` calls a function after each build:
+
+```go
+err := gotw.Watch(ctx, options, func(e gotw.Event) {
+	if e.Err != nil {
+		log.Print(e.Err)
+		return
+	}
+	// e.CSS is the stylesheet, e.Changed lists the files that were saved
+})
+```
+
+To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
 
 ## Known limits
 
@@ -96,16 +151,11 @@ These stop with an error:
 
 - `@layer base`, `@layer components` and `@layer utilities` blocks in the input CSS. Write those rules without the `@layer` wrapper; variants such as `md:btn` then don't work on your own classes.
 - `@import` in the input CSS, in the `cli` pipeline. Paste the imported CSS in instead.
+- Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins).
+- `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
+- With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 
-These give no error, but the CSS is incomplete or wrong:
-
-- `prefix`: rules come out without the prefix, so your classes match nothing.
-- `important` set to a selector such as `'#app'`: rules that depend on another element (`group-*`, `peer-*`, `*:`, `space-*`, `divide-*`) lack Tailwind's `:is()` wrapper, so they don't apply when that element is `#app` itself or outside it. `important: true` works.
-- JavaScript plugins, including `@tailwindcss/typography` and `@tailwindcss/forms`: ignored. Only the Go ports listed under `-plugins` work.
-- `safelist` patterns: ignored. List the class names as strings.
-- Colours written as functions: dropped. Strings like `'rgb(var(--brand) / <alpha-value>)'` work.
-- `content` entries with `raw` text: ignored.
-- `@config` in the input CSS: left in the output. So is `@import "tailwindcss/base"` in `postcss` and `next`; use `@tailwind base`.
+This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output. So is `@import "tailwindcss/base"` in `postcss` and `next`; use `@tailwind base`.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
 
