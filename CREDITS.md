@@ -40,6 +40,15 @@ The module `gotwjs/` uses these Go modules. None of their code is in this reposi
 
 Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle) and [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`). What `gotwjs migrate` makes of both is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
 
+## tailwind4/ (MIT)
+
+The package `tailwind4/` is a Go port of the compiler of Tailwind CSS 4. The licence texts are in `licenses/`.
+
+| Project | Version | Copyright | Ported into |
+|---|---|---|---|
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | the whole package; `css/` (verbatim), `fixed_utilities.css` and `default_theme.go` (exported data) |
+| [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
+
 ## lightningcss/ (MPL-2.0)
 
 The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go-tailwind is under the Apache License 2.0. Licence texts are in `licenses/`.
