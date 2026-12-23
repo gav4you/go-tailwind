@@ -26,4 +26,4 @@ This runs the line at the top of [main.go](main.go):
 
 `npm run dev` in `web` rebuilds the script on every save.
 
-`web/tailwind.json` is the export of `web/tailwind.config.js` that `gotw` reads. Export it again after changing the theme, see the [main README](../../README.md).
+`web/tailwind.json` is the export of `web/tailwind.config.js` that `gotw` reads. [Export it](../../README.md#export-the-config) again after changing the theme.

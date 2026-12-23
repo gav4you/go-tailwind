@@ -10,15 +10,14 @@
 //      css:        postcss([tailwindcss]) output for "@tailwind utilities;"
 //      cliCss:     the Tailwind CLI's output for the same, --no-autoprefixer
 //      nextCss:    css through npm lightningcss 1.33.0 with Turbopack's options
-// 2. examples/mixed/ is an app that can be run. Writes web/tailwind.json (the
-//    export of web/tailwind.config.js that gotw reads) and static/app.css (the
+// 2. examples/mixed/ is an app that can be run. Writes web/tailwind.json (with
+//    export-config.cjs, from web/tailwind.config.js) and static/app.css (the
 //    stylesheet, by the Tailwind CLI).
 // Run: cd reference && node make-mixed-fixtures.cjs
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
 const postcss = require('postcss');
 const tailwind = require('tailwindcss');
-const resolveConfig = require('tailwindcss/resolveConfig');
 const shared = require('tailwindcss/lib/lib/sharedState');
 const fg = require('fast-glob');
 const { transform, browserslistToTargets, Features } = require('lightningcss');
@@ -74,9 +73,8 @@ async function files() {
 function example() {
   const dir = path.join(__dirname, '..', 'examples', 'mixed'), file = path.join(dir, 'web', 'tailwind.config.js');
   const config = require('tailwindcss/loadConfig')(file);
-  const resolved = resolveConfig(config);
-  const keys = ['darkMode', 'prefix', 'important', 'separator', 'content', 'theme', 'corePlugins', 'safelist', 'blocklist', 'future', 'experimental'];
-  fs.writeFileSync(path.join(dir, 'web', 'tailwind.json'), JSON.stringify(Object.fromEntries(keys.map((k) => [k, resolved[k]])), (k, v) => (typeof v === 'function' ? undefined : v)) + '\n');
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'export-config.cjs'), file, path.join(dir, 'web', 'tailwind.json')], { stdio: 'inherit' });
+  if (r.status !== 0) throw new Error('export-config failed');
   const content = frontend(config.content);
   const css = cli(dir, 'module.exports = ' + JSON.stringify({ ...config, content }), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n', []);
   fs.writeFileSync(path.join(dir, 'static', 'app.css'), css);

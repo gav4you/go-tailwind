@@ -40,6 +40,6 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
-The autoprefixer fixtures (`testdata/autoprefixer/`) and @apply fixtures (`testdata/apply/`) are self-written inputs run through the real Tailwind 3.4.17 CLI.
+The autoprefixer fixtures (`testdata/autoprefixer/`), the @apply fixtures (`testdata/apply/`), the content fixtures (`testdata/glob.json`, `testdata/mixed/`) and the app in `examples/mixed/` are self-written inputs run through the real Tailwind 3.4.17.
 
 Part of the test data in `testdata/` is made from the Postiz (AGPL-3.0) frontend at tag v2.26.4, see [THIRD-PARTY.md](THIRD-PARTY.md). No Postiz code is copied into the Go code: Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.
