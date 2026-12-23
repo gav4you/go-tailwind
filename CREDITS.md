@@ -23,6 +23,22 @@ go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
 | [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
 
+## gotwjs/
+
+The module `gotwjs/` uses these Go modules. None of their code is in this repository, but it is in a program that is built with `gotwjs`, which then has to carry their licences.
+
+| Module | Licence | Copyright | For |
+|---|---|---|---|
+| [goja](https://github.com/dop251/goja) | MIT | Dmitry Panov; Robert Krimen (its parser) | running JavaScript |
+| [esbuild](https://github.com/evanw/esbuild) | MIT | Evan Wallace | compiling TypeScript and ES modules |
+| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause | The Go Authors | sorting text (`localeCompare`), Unicode |
+| [sourcemap](https://github.com/go-sourcemap/sourcemap) | BSD-2-Clause | The github.com/go-sourcemap/sourcemap Contributors | lines and columns in errors |
+| [regexp2](https://github.com/dlclark/regexp2) | MIT | Doug Clark | regular expressions, for goja |
+| [pprof](https://github.com/google/pprof) | Apache-2.0 | Google Inc. | used by goja |
+| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | BSD-3-Clause | The Go Authors | used by esbuild |
+
+Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle) and [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`). What `gotwjs migrate` makes of both is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+
 ## lightningcss/ (MPL-2.0)
 
 The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go-tailwind is under the Apache License 2.0. Licence texts are in `licenses/`.

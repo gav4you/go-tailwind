@@ -11,7 +11,9 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - Three pipelines: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
 - Watch mode: `gotw -watch`, or `gotw.Watch` from Go, updates the stylesheet each time a file is saved. It redoes only what changed, and gives the same result as a new build, byte for byte.
-- Go ports of the plugins `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `tailwind-scrollbar` 3.1.0 (default options only) and `tailwindcss-rtl` 0.9.0.
+- Go ports of the plugins `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0.
+- `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
+- `gotwjs migrate`, which rewrites such a config once, so that `gotw` can read it.
 - `twdiff`, a command that compares two stylesheets rule by rule.
 
 It is under the Apache License 2.0, except the minifier in `lightningcss/`, which stays under the Mozilla Public License 2.0.
@@ -23,12 +25,12 @@ The tests compare the output with the real tools' output, byte for byte:
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4 and 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, through the minifier, against npm lightningcss 1.33.0;
-- 27 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command;
+- 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
 - 46 small cases for `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
 
 ### Before you use it
 
-- A config that runs code, such as `.map()`, stops with an error that says where, and so does a plugin that does. The [README](README.md#config) says what works.
+- `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
 - `@layer` blocks in the input CSS stop with an error, and so does `@import` in the `cli` pipeline.
 - The [known limits](README.md#known-limits) have the full list.

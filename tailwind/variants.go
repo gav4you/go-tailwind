@@ -28,22 +28,19 @@ type variantArgs struct {
 }
 
 type variantAPI struct {
-	ctx          *Context
-	clone        *Node
-	neededBackup bool
-	original     map[*Node]string
-	formats      *[]fmtEntry
-	respectPref  bool
-	args         *variantArgs
+	ctx         *Context
+	clone       *Node
+	formats     *[]fmtEntry
+	respectPref bool
+	args        *variantArgs
 }
 
 func (a *variantAPI) prepareBackup() {
-	if a.neededBackup {
+	if a.clone.neededBackup {
 		return
 	}
-	a.neededBackup = true
-	a.original = map[*Node]string{}
-	a.clone.WalkRules(func(r *Node) { a.original[r] = r.Selector })
+	a.clone.neededBackup = true
+	a.clone.WalkRules(func(r *Node) { r.originalSelector = r.Selector })
 }
 
 func (a *variantAPI) format(f string) {
@@ -250,10 +247,12 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 			if ret.null {
 				continue
 			}
-			if api.neededBackup {
+			if clone.neededBackup {
+				clone.neededBackup = false
 				clone.WalkRules(func(r *Node) {
-					before, ok := api.original[r]
-					if !ok || before == r.Selector {
+					before := r.originalSelector
+					r.originalSelector = ""
+					if before == "" || before == r.Selector {
 						return
 					}
 					modified := r.Selector

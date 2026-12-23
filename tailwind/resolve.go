@@ -590,6 +590,9 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 	case []any:
 		for i, v := range list {
 			if d := r.pluginDef(v, i); d != nil {
+				if d.Handler == nil && d.Config == nil {
+					r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
+				}
 				defs = append(defs, d)
 			}
 		}
@@ -635,10 +638,6 @@ func (r *configResolver) pluginDef(v any, i int) *PluginDef {
 			d.Handler = f
 		case func(*PluginAPI):
 			d.Handler = f
-		default:
-			if d.Config == nil {
-				fail("config: plugins[%d] has neither a handler nor a config", i)
-			}
 		}
 		return d
 	}
@@ -795,6 +794,9 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 // or an object of functions by file extension.
 func (c *Config) addContentFuncs(name string, v any) {
 	add := func(ext string, f any) {
+		if isNullish(f) {
+			return
+		}
 		switch f := f.(type) {
 		case func(string) []string:
 			if name == "extract" {
@@ -815,15 +817,13 @@ func (c *Config) addContentFuncs(name string, v any) {
 		}
 		fail("config: content.%s is not a function go-tailwind can call", name)
 	}
-	switch x := v.(type) {
-	case nil:
-	case *Obj:
-		for ext, f := range x.All() {
+	if o, ok := v.(*Obj); ok {
+		for ext, f := range o.All() {
 			add(ext, f)
 		}
-	default:
-		add("DEFAULT", x)
+		return
 	}
+	add("DEFAULT", v)
 }
 
 func (r *configResolver) addSafelist(c *Config, list []any) {

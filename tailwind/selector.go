@@ -429,8 +429,9 @@ func getClassesIgnoringNot(selector string) []string {
 	return out
 }
 
-// classNameFromSelector returns the last class of the first selector.
-func classNameFromSelector(selector string) string {
+// ClassOf returns the last class at the top level of the first selector, which
+// JavaScript's modifySelectors() gives as className.
+func ClassOf(selector string) string {
 	r := parseSelector(selector)
 	if len(r.sels) == 0 {
 		return ""

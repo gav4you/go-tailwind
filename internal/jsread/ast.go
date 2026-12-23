@@ -142,6 +142,24 @@ type Pattern struct {
 	Default Node // the value for undefined
 }
 
+// Names returns the names that p binds. p can be nil.
+func (p *Pattern) Names() []string {
+	if p == nil {
+		return nil
+	}
+	if p.Kind == NamePattern {
+		return []string{p.Name}
+	}
+	var out []string
+	for _, prop := range p.Props {
+		out = append(out, prop.Target.Names()...)
+	}
+	for _, e := range p.Elems {
+		out = append(out, e.Names()...)
+	}
+	return append(out, p.Rest.Names()...)
+}
+
 // PatternKind says which form a Pattern has.
 type PatternKind int
 
@@ -228,6 +246,38 @@ type File struct {
 	Name string
 	Body []Stmt
 	src  string
+}
+
+// Layout is where the parts of a file are in its text, for a program that
+// changes it.
+type Layout struct {
+	// Stmts are the statements of the file, types included.
+	Stmts []StmtRange
+	// Exprs has the expressions that a comma or a bracket ends: the values of
+	// variables and properties, the items of lists, arguments, what a file
+	// exports.
+	Exprs map[Node]Range
+	// Names has the names in the file by where they are, except those of
+	// properties: variables where they are declared and used, keywords and types.
+	Names map[int]string
+}
+
+// Range is the part of a file from byte Start to End.
+type Range struct {
+	Start, End int
+	// Prop is where the property starts that has the expression as its value: at
+	// its name, or at the dots of { ...a }.
+	Prop int
+	// Key is the name before the value of a property when Start is that of the
+	// name, because no colon comes between them: { a } and { a() {} }.
+	Key string
+}
+
+// StmtRange is a statement with its semicolon. Stmts has a VarDecl for each
+// variable of `const a = 1, b = 2`, and is empty for a type.
+type StmtRange struct {
+	Start, End int
+	Stmts      []Stmt
 }
 
 // Position returns the line and column (from 1) of an offset.
