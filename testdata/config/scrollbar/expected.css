@@ -1,0 +1,169 @@
+.scrollbar::-webkit-scrollbar-track {
+  background-color: var(--scrollbar-track);
+  border-radius: var(--scrollbar-track-radius)
+}
+
+.scrollbar::-webkit-scrollbar-track:hover {
+  background-color: var(--scrollbar-track-hover, var(--scrollbar-track))
+}
+
+.scrollbar::-webkit-scrollbar-track:active {
+  background-color: var(--scrollbar-track-active, var(--scrollbar-track-hover, var(--scrollbar-track)))
+}
+
+.scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: var(--scrollbar-thumb-radius)
+}
+
+.scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover, var(--scrollbar-thumb))
+}
+
+.scrollbar::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active, var(--scrollbar-thumb-hover, var(--scrollbar-thumb)))
+}
+
+.scrollbar::-webkit-scrollbar-corner {
+  background-color: var(--scrollbar-corner);
+  border-radius: var(--scrollbar-corner-radius)
+}
+
+.scrollbar::-webkit-scrollbar-corner:hover {
+  background-color: var(--scrollbar-corner-hover, var(--scrollbar-corner))
+}
+
+.scrollbar::-webkit-scrollbar-corner:active {
+  background-color: var(--scrollbar-corner-active, var(--scrollbar-corner-hover, var(--scrollbar-corner)))
+}
+
+@supports (-moz-appearance:none) {
+  .scrollbar {
+    scrollbar-width: auto;
+    scrollbar-color: var(--scrollbar-thumb, initial) var(--scrollbar-track, initial)
+  }
+}
+
+.scrollbar::-webkit-scrollbar {
+  display: block;
+  width: var(--scrollbar-width, 16px);
+  height: var(--scrollbar-height, 16px)
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background-color: var(--scrollbar-track);
+  border-radius: var(--scrollbar-track-radius)
+}
+
+.scrollbar-thin::-webkit-scrollbar-track:hover {
+  background-color: var(--scrollbar-track-hover, var(--scrollbar-track))
+}
+
+.scrollbar-thin::-webkit-scrollbar-track:active {
+  background-color: var(--scrollbar-track-active, var(--scrollbar-track-hover, var(--scrollbar-track)))
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: var(--scrollbar-thumb-radius)
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover, var(--scrollbar-thumb))
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active, var(--scrollbar-thumb-hover, var(--scrollbar-thumb)))
+}
+
+.scrollbar-thin::-webkit-scrollbar-corner {
+  background-color: var(--scrollbar-corner);
+  border-radius: var(--scrollbar-corner-radius)
+}
+
+.scrollbar-thin::-webkit-scrollbar-corner:hover {
+  background-color: var(--scrollbar-corner-hover, var(--scrollbar-corner))
+}
+
+.scrollbar-thin::-webkit-scrollbar-corner:active {
+  background-color: var(--scrollbar-corner-active, var(--scrollbar-corner-hover, var(--scrollbar-corner)))
+}
+
+@supports (-moz-appearance:none) {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb, initial) var(--scrollbar-track, initial)
+  }
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+  height: 8px
+}
+
+@supports (-moz-appearance:none) {
+  .scrollbar-none {
+    scrollbar-width: none
+  }
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none
+}
+
+.scrollbar-track-red-500 {
+  --scrollbar-track: #ef4444 !important
+}
+
+.scrollbar-thumb-\[\#123456\] {
+  --scrollbar-thumb: #123456 !important
+}
+
+.scrollbar-track-rounded-full {
+  --scrollbar-track-radius: 9999px
+}
+
+.scrollbar-thumb-rounded {
+  --scrollbar-thumb-radius: 0.25rem
+}
+
+.scrollbar-corner-rounded-\[3px\] {
+  --scrollbar-corner-radius: 3px
+}
+
+.scrollbar-w-2 {
+  --scrollbar-width: 0.5rem
+}
+
+.scrollbar-h-\[5px\] {
+  --scrollbar-height: 5px
+}
+
+.hover\:underline:hover {
+  text-decoration-line: underline
+}
+
+.hover\:scrollbar-thumb-sky-500\/50 {
+  --scrollbar-thumb-hover: rgb(14 165 233 / 0.5) !important
+}
+
+.focus\:scrollbar-thumb-rounded-lg {
+  --scrollbar-thumb-radius-focus: 0.5rem
+}
+
+.active\:scrollbar-corner-transparent {
+  --scrollbar-corner-active: transparent !important
+}
+
+@media (min-width: 640px) {
+  .sm\:hover\:scrollbar-track-current {
+    --scrollbar-track-hover: currentColor !important
+  }
+}
+
+@media (min-width: 768px) {
+  .md\:scrollbar-w-1\/2 {
+    --scrollbar-width: 50%
+  }
+}

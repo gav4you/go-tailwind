@@ -1,11 +1,11 @@
 # Credits
 
-go-tailwind is a Go port. The code in `tailwind/` translates the following JavaScript projects (MIT unless noted). Their licence texts are in `licenses/`.
+go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` (exported data), `colornames.go` |
-| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `unesc` |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
+| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `selectorerrors.go`, `unesc` |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
 | [postcss-js](https://github.com/postcss/postcss-js) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (object styles to CSS) |
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (nesting) |
@@ -18,6 +18,35 @@ go-tailwind is a Go port. The code in `tailwind/` translates the following JavaS
 | [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 (bundled) | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `postcssImport` in `build.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
+| [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
+| [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
+| [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
+| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
+
+## gotwjs/
+
+The module `gotwjs/` uses these Go modules. None of their code is in this repository, but it is in a program that is built with `gotwjs`, which then has to carry their licences.
+
+| Module | Licence | Copyright | For |
+|---|---|---|---|
+| [goja](https://github.com/dop251/goja) | MIT | Dmitry Panov; Robert Krimen (its parser) | running JavaScript |
+| [esbuild](https://github.com/evanw/esbuild) | MIT | Evan Wallace | compiling TypeScript and ES modules |
+| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause | The Go Authors | sorting text (`localeCompare`), Unicode |
+| [sourcemap](https://github.com/go-sourcemap/sourcemap) | BSD-2-Clause | The github.com/go-sourcemap/sourcemap Contributors | lines and columns in errors |
+| [regexp2](https://github.com/dlclark/regexp2) | MIT | Doug Clark | regular expressions, for goja |
+| [pprof](https://github.com/google/pprof) | Apache-2.0 | Google Inc. | used by goja |
+| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | BSD-3-Clause | The Go Authors | used by esbuild |
+
+Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle) and [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`). What `gotwjs migrate` makes of both is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+
+## tailwind4/ (MIT)
+
+The package `tailwind4/` is a Go port of the compiler of Tailwind CSS 4. The licence texts are in `licenses/`.
+
+| Project | Version | Copyright | Ported into |
+|---|---|---|---|
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | the whole package; `css/` (verbatim), `fixed_utilities.css` and `default_theme.go` (exported data) |
+| [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 
 ## lightningcss/ (MPL-2.0)
 
@@ -25,14 +54,14 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 | Crate | Version | Copyright | Ported into |
 |---|---|---|---|
-| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
+| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `color.go`, `colorspace.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
 | [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
-| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing |
+| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
 | [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay | number layout in `serialize.go` |
 
-`testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
+`testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `testdata/lightningcss/colors.json` holds cases written for this port, some with colour values from those tests, and the same oracle's output. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs`, `reference/make-color-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 

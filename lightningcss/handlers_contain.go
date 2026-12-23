@@ -170,6 +170,12 @@ func (v caretVal) ToCSS(p *Printer) {
 
 func (v caretVal) compatible(t Targets) bool { return valueCompatible(v.Color, t) }
 
+func (v caretVal) necessaryFallbacks(t Targets) colorFallback { return necessaryFallbacks(v.Color, t) }
+
+func (v caretVal) fallback(kind colorFallback) Value {
+	return caretVal{Color: withFallback(v.Color, kind), Shape: v.Shape}
+}
+
 func parseColorOrAuto(p *Parser) (Value, error) {
 	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("auto") }) == nil {
 		return kwVal("auto"), nil

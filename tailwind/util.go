@@ -765,50 +765,54 @@ func formatColor(c *parsedColor) string {
 	return s + ")"
 }
 
-// colorFn is a color with an <alpha-value> placeholder (a function in JS).
-type colorFn func(opacityValue string) string
-
-// parseColorFormat turns "...<alpha-value>..." strings into a colorFn.
+// parseColorFormat turns "...<alpha-value>..." strings into a colour function.
 func parseColorFormat(v any) any {
 	if s, ok := v.(string); ok && strings.Contains(s, "<alpha-value>") {
-		return colorFn(func(op string) string { return strings.ReplaceAll(s, "<alpha-value>", op) })
+		return ColorFunc(func(o ColorOptions) (any, error) {
+			alpha := "1"
+			if o.OpacityValue != nil {
+				alpha = jsString(o.OpacityValue)
+			}
+			return strings.ReplaceAll(s, "<alpha-value>", alpha), nil
+		})
 	}
 	return v
 }
 
-// toColorValue calls a color function with no options (opacity 1).
+// toColorValue calls a color function with no options.
 func toColorValue(v any) any {
-	if f, ok := v.(colorFn); ok {
-		return f("1")
+	if f, ok := v.(ColorFunc); ok {
+		return f.call(ColorOptions{})
 	}
 	return v
 }
 
-// withAlphaValue returns color with alpha applied; ok=false means undefined.
-func withAlphaValue(color any, alpha string) (string, bool) {
-	if f, ok := color.(colorFn); ok {
-		return f(alpha), true
+// withAlphaValue returns color with alpha applied, or def when it isn't a
+// colour it can parse. nil is undefined.
+func withAlphaValue(color, alpha, def any) any {
+	if f, ok := color.(ColorFunc); ok {
+		return f.call(ColorOptions{OpacityValue: alpha})
 	}
 	s, ok := color.(string)
 	if !ok {
-		return "", false
+		return def
 	}
 	p := parseColor(s, true)
 	if p == nil {
-		return "", false
+		return def
 	}
-	p.alpha = alpha
+	p.alpha = jsString(alpha)
 	p.hasAlpha = true
-	return formatColor(p), true
+	return formatColor(p)
 }
 
 // withAlphaVariable builds the declarations for a color utility.
 func withAlphaVariable(color any, properties []string, variable string) *Obj {
 	o := &Obj{}
-	if f, ok := color.(colorFn); ok {
+	if f, ok := color.(ColorFunc); ok {
 		o.Set(variable, "1")
 		for _, p := range properties {
-			o.Set(p, f("var("+variable+", 1)"))
+			o.Set(p, f.call(ColorOptions{OpacityVariable: variable, OpacityValue: "var(" + variable + ", 1)"}))
 		}
 		return o
 	}
@@ -864,6 +868,9 @@ var negNumRe = regexp.MustCompile(`^[+-]?(\d+|\d*\.\d+)(e[+-]?\d+)?(%|\w+)?$`)
 
 // negateValue returns the negated value, ok=false for undefined.
 func negateValue(v any) (string, bool) {
+	if _, ok := v.(ColorFunc); ok {
+		return "", false
+	}
 	s := jsString(v)
 	if s == "0" {
 		return "0", true
@@ -923,9 +930,18 @@ func isSyntacticallyValidPropertyValue(value string) bool {
 }
 
 // transformThemeValue mirrors util/transformThemeValue for the given section.
-func transformThemeValue(section string, v any) any {
-	if f, ok := v.(colorFn); ok {
-		v = f("1")
+// opts goes to a colour function; the sections with a rule of their own pass
+// it nothing.
+func transformThemeValue(section string, v any, opts ColorOptions) any {
+	if f, ok := v.(ColorFunc); ok {
+		switch section {
+		case "fontSize", "outline", "fontFamily",
+			"boxShadow", "transitionProperty", "transitionDuration", "transitionDelay",
+			"transitionTimingFunction", "backgroundImage", "backgroundSize", "backgroundColor", "cursor", "animation",
+			"gridTemplateColumns", "gridTemplateRows", "objectPosition":
+			opts = ColorOptions{}
+		}
+		v = f.call(opts)
 	}
 	switch section {
 	case "fontSize", "outline":
