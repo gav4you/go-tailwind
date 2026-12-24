@@ -525,10 +525,11 @@ func (e *engine) builtin(from *module, name string) *builtin {
 // that is not installed. Tailwind's own modules are always the built-in ones,
 // because those are of the version that go4wind is.
 func (e *engine) replaceable(name string) bool {
-	if e.ownPlugins && strings.HasPrefix(name, "@tailwindcss/") {
+	daisyui := name == "daisyui" || strings.HasPrefix(name, "daisyui/")
+	if e.ownPlugins && (daisyui || strings.HasPrefix(name, "@tailwindcss/")) {
 		return false
 	}
-	return name == "postcss" || name == "mini-svg-data-uri" || slices.Contains(tailwind.PluginNames(), name) ||
+	return name == "postcss" || name == "mini-svg-data-uri" || daisyui || slices.Contains(tailwind.PluginNames(), name) ||
 		jsmodule.IsPostCSSPlugin(name) && !strings.HasPrefix(name, "tailwindcss")
 }
 

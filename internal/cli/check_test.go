@@ -48,7 +48,7 @@ func TestRunCheck(t *testing.T) {
 		{"no content", base, 2, "", "gotw: no files to check: neither the config nor the options have content globs"},
 		{"no files", append(base, "-content", "./*.none"), 2, "", `gotw: no files to check: ["./*.none"] matches none in `},
 		{"no such file", append(base, filepath.Join(dir, "none.templ")), 2, "", "none.templ"},
-		{"no such plugin", append(base, "-plugins", "daisyui"), 2, "", "daisyui"},
+		{"no such plugin", append(base, "-plugins", "flowbite"), 2, "", "flowbite"},
 		{"no such flag", append(base, "-nothing"), 2, "", "Usage: gotw check"},
 		{"help", []string{"-h"}, 0, "", "Usage: gotw check"},
 	} {
