@@ -244,6 +244,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-silent` | Print only errors. |
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
+| `-vite-plugin` | Write the plugin for [Vite](#in-a-node-build) with Tailwind 4, and exit. |
 | `-version`, `-help` | Print the versions of `gotw` and of Tailwind, or all options. |
 
 Two dashes work as well: `--minify`.
@@ -592,9 +593,26 @@ If the front end's build should make the stylesheet instead, it can get it [from
 
 ## In a Node build
 
-A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `gotw`. A Go back end and a Node front end then share one config and one engine.
+A front end that is built with Vite, Next.js, webpack or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `gotw`. A Go back end and a Node front end then share one config and one engine.
 
-`gotw` writes the PostCSS plugin for it, one small file without dependencies, for Tailwind 3 and 4. Put it in the front end's folder:
+`gotw` writes the plugin for it, one small file without dependencies, which goes in the front end's folder.
+
+**With Vite and Tailwind 4,** also in SvelteKit, Astro, Nuxt and others that are built on Vite:
+
+    gotw -vite-plugin -o web/gotw.js
+
+In `web/vite.config.js`, or where else your framework has the plugins for Vite, it takes the place of `@tailwindcss/vite`. If that file is TypeScript, call the plugin `gotw.ts` and import `./gotw`.
+
+```diff
+-import tailwindcss from '@tailwindcss/vite'
++import tailwindcss from './gotw.js'
+
+ export default {
+   plugins: [tailwindcss()],
+ }
+```
+
+**With all other tools, and with Tailwind 3,** it is a plugin for PostCSS:
 
     gotw -postcss-plugin -o web/gotw.cjs
 
@@ -607,14 +625,14 @@ In `web/postcss.config.cjs` it takes the place of `tailwindcss` or `@tailwindcss
       },
     }
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19 and from `@tailwindcss/postcss` 4.3.5, and the dev server still updates the page when you save a file with classes in it.
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from `@tailwindcss/vite` and `@tailwindcss/postcss` 4.3.5, and the dev server still updates the page when you save a file with classes in it.
 
 - **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`.
-- **The options of `@tailwindcss/postcss`** are the same here: `optimize`, `base` and `transformAssetUrls`. So with Tailwind 4 the CSS is minified in production, unless you set `{ optimize: false }`.
-- **The version of Tailwind** is that of the [stylesheet](#tailwind-3-or-4). Many stylesheets of components don't tell it. For those it goes by the front end's `package.json`, and then by the Tailwind in `node_modules`. `{ command: ['gotw', '-tailwind', '4'] }` sets it.
-- **What you can uninstall:** `tailwindcss` and `@tailwindcss/postcss`, except with Vite, which looks for `@import "tailwindcss"` in `node_modules` itself, so `tailwindcss` has to stay there.
-- **The version of `gotw` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
+- **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, and with PostCSS also `base` and `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
+- **The version of Tailwind** in a PostCSS build is that of the [stylesheet](#tailwind-3-or-4). Many stylesheets of components don't tell it. For those it goes by the front end's `package.json`, and then by the Tailwind in `node_modules`. `{ command: ['gotw', '-tailwind', '4'] }` sets it.
+- **What you can uninstall:** `tailwindcss`, `@tailwindcss/vite` and `@tailwindcss/postcss`. In two cases Vite looks for `@import "tailwindcss"` in `node_modules` before the plugin runs, so `tailwindcss` has to stay: with the PostCSS plugin in Vite, and when the import is in the `<style>` of an Astro component.
+- **The version of `gotw` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command as an option: `{ command: ['go', 'tool', 'gotw'] }`.
 - **A [config or plugin that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest` and `{ command: ['go', 'tool', 'gotwjs'] }`.
 - **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
 - **A file from `gotw` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
@@ -796,7 +814,7 @@ go4wind has version numbers of its own, which follow [semantic versioning](https
 
 These stay the same in every release of version 1, apart from additions:
 
-- the commands `gotw` and `gotwjs` with their options, and the file that `gotw -postcss-plugin` writes: one from an older release works with a newer `gotw`;
+- the commands `gotw` and `gotwjs` with their options, and the plugins that `gotw` writes for a [Node build](#in-a-node-build): a file from an older release works with a newer `gotw`;
 - the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev`, `gotwmerge` and `gotwjs`;
 - what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
 

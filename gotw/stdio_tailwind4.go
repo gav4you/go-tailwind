@@ -4,101 +4,189 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file is the part of Stdio for Tailwind 4. It does what npm
-// @tailwindcss/postcss 4.3.5 does. That one takes and returns the tree that
-// PostCSS makes of a stylesheet, so that each rule keeps the place that it comes
-// from.
+// @tailwindcss/postcss 4.3.5 and @tailwindcss/vite 4.3.5 do. The first one takes
+// and returns the tree that PostCSS makes of a stylesheet, so that each rule keeps
+// the place that it comes from. The second one has the text.
 
-// parsedSheet is a stylesheet as PostCSS has parsed it.
-type parsedSheet struct {
-	text       []byte // the tree as JSON
-	tree       *tailwind4.Tree
-	from       string // its file, or ""
+// nodeSheet is a stylesheet in a Node build.
+type nodeSheet struct {
+	given []byte          // the text, or the tree as JSON
+	tree  *tailwind4.Tree // nil for Vite
+	from  string          // what the build calls it: its file, for Vite with a query, or ""
+	file  string          // or ""
+
 	rebaseURLs bool
+
+	// findFile asks Vite for a file that the stylesheet names. It returns "" when
+	// that finds none. It is nil for PostCSS.
+	findFile func(kind, name, base string) (string, error)
 }
 
-func (p *parsedSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
-	return tailwind4.CompileTree(p.tree, o)
+func (s *nodeSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
+	if s.tree == nil {
+		return tailwind4.Compile(string(s.given), o)
+	}
+	return tailwind4.CompileTree(s.tree, o)
 }
 
 // options returns the options for a build in a folder.
-func (p *parsedSheet) options(dir string) tailwind4.Options {
-	o := tailwind4.Options{Base: dir, From: p.from, RebaseURLs: p.rebaseURLs}
-	if p.from != "" {
-		o.Base = filepath.Dir(p.from)
-		o.NoPropertyFallback = strings.HasSuffix(p.from, ".module.css")
+func (s *nodeSheet) options(dir string) tailwind4.Options {
+	o := tailwind4.Options{Base: dir, From: s.from, RebaseURLs: s.rebaseURLs}
+	if s.file != "" {
+		o.Base = filepath.Dir(s.file)
+		o.NoPropertyFallback = s.tree != nil && strings.HasSuffix(s.file, ".module.css")
 	}
 	return o
 }
 
-// treeBuilder builds one stylesheet.
-type treeBuilder struct {
-	treeKey
+// sheetBuilder builds one stylesheet.
+type sheetBuilder struct {
+	sheetKey
 	*Builder
 }
 
-type treeKey struct {
+type sheetKey struct {
 	dir, from                    string
 	optimize, minify, rebaseURLs bool
+	vite                         viteRequest
 }
 
-// maxTrees is how many stylesheets a Stdio remembers, the same number as in npm's
-// plugin.
-const maxTrees = 50
+// maxSheets is how many stylesheets a Stdio remembers, the same number as in npm
+// @tailwindcss/postcss.
+const maxSheets = 50
 
 func (s *stdio) builderFor(req stdioRequest) *Builder {
-	key := treeKey{req.Dir, req.From, req.Optimize, req.Minify, req.RebaseURLs}
-	i := slices.IndexFunc(s.trees, func(b treeBuilder) bool { return b.treeKey == key })
-	var b treeBuilder
+	key := sheetKey{dir: req.Dir, from: req.From, optimize: req.Optimize, minify: req.Minify, rebaseURLs: req.RebaseURLs}
+	if req.Vite != nil {
+		key.vite = *req.Vite
+	}
+	i := slices.IndexFunc(s.sheets, func(b sheetBuilder) bool { return b.sheetKey == key })
+	var b sheetBuilder
 	if i >= 0 {
-		b = s.trees[i]
-		s.trees = slices.Delete(s.trees, i, i+1)
+		b = s.sheets[i]
+		s.sheets = slices.Delete(s.sheets, i, i+1)
 	} else {
 		o := s.o
 		o.Version, o.Dir = 4, req.Dir
 		o.Optimize, o.Minify = o.Optimize || req.Optimize, o.Minify || req.Minify
-		b = treeBuilder{key, NewBuilder(o)}
-		b.parsed = &parsedSheet{from: req.From, rebaseURLs: req.RebaseURLs}
+		o.SourceMap = key.vite.SourceMap && !o.Optimize && !o.Minify // Vite has none in a build anyway
+		b = sheetBuilder{key, NewBuilder(o)}
+		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs}
+		if req.Vite != nil {
+			b.sheet.file, b.sheet.rebaseURLs = filepath.FromSlash(req.Vite.File), true
+		}
 		b.shared, b.modules = s.modules, map[moduleFile]*loadedModule{}
 	}
-	if len(s.trees) == maxTrees {
-		s.trees = slices.Delete(s.trees, 0, 1)
+	if len(s.sheets) == maxSheets {
+		s.sheets = slices.Delete(s.sheets, 0, 1)
 	}
-	s.trees = append(s.trees, b)
+	s.sheets = append(s.sheets, b)
 	return b.Builder
 }
 
+// buildTree is for a stylesheet that PostCSS has parsed.
 func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
 	b := s.builderFor(req)
-	p := b.parsed
-	if !bytes.Equal(p.text, req.Tree) {
+	if !bytes.Equal(b.sheet.given, req.Tree) {
 		tree := &tailwind4.Tree{}
 		if err := json.Unmarshal(req.Tree, tree); err != nil {
 			return err
 		}
-		tree.Rebase(p.rebaseURLs && (b.o.Optimize || b.o.Minify))
-		p.text, p.tree = req.Tree, tree
-		b.input, b.find, b.found = nil, nil, nil // to compile it
+		tree.Rebase(b.sheet.rebaseURLs && (b.o.Optimize || b.o.Minify))
+		b.give(req.Tree, tree)
 	}
-	if !p.tree.HasTailwind() {
+	tree := b.sheet.tree
+	if !tree.HasTailwind() {
 		a.Unchanged = true
 		return nil
 	}
 
-	res, err := b.Build()
-	engine, _ := b.engine.(*tailwind4Engine)
-	if err == nil && engine.isEmpty {
+	engine, err := s.buildSheet(b, a)
+	files := len(tree.Files)
+	var wrong *tailwind4.Error
+	switch {
+	case a.Unchanged:
+	case errors.As(err, &wrong):
+		a.Error = &stdioError{Reason: wrong.Message, Offset: -1}
+		if at := wrong.Place; at != nil {
+			i := slices.Index(tree.Files, at.File)
+			if i < 0 {
+				i = files
+				a.Tree = &tailwind4.Tree{Files: []*tailwind4.File{at.File}}
+			}
+			a.Error.Place = []int{i, at.Start, at.End}
+		}
+	case err == nil && engine.tree != nil:
+		a.CSS = ""
+		a.Tree = &tailwind4.Tree{Files: engine.tree.Files[files:], Nodes: engine.tree.Nodes}
+	}
+	return err
+}
+
+// buildText is for a stylesheet that Vite has read.
+func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
+	if !tailwind4.MayHaveTailwind(req.CSS) {
 		a.Unchanged = true
 		return nil
 	}
-	a.Files, a.Globs = b.watchedTree()
+	b := s.builderFor(req)
+	if css := []byte(req.CSS); !bytes.Equal(b.sheet.given, css) {
+		b.give(css, nil)
+	}
+	b.sheet.findFile = func(kind, name, base string) (string, error) {
+		return s.ask(stdioQuestion{req.ID, fileQuestion{kind, name, base}})
+	}
+	_, err := s.buildSheet(b, a)
+	a.Files = slices.DeleteFunc(a.Files, crashesVite.MatchString)
+	if wrong := (*tailwind4.Error)(nil); errors.As(err, &wrong) {
+		a.Error = &stdioError{Reason: wrong.Message, Offset: -1}
+		if at := wrong.Place; at != nil {
+			a.Error.File = at.File.Path
+			a.Error.Line, a.Error.Column = at.Position()
+		}
+	}
+	return err
+}
+
+// crashesVite matches a file that npm @tailwindcss/vite does not watch, because Vite
+// can't: https://github.com/tailwindlabs/tailwindcss/issues/16877
+var crashesVite = lazyregexp.New(`[#?].*\.svg$`)
+
+// give takes a new version of the stylesheet.
+func (b *Builder) give(given []byte, tree *tailwind4.Tree) {
+	b.sheet.given, b.sheet.tree = given, tree
+	b.input, b.find, b.found = nil, nil, nil // to compile it
+}
+
+// buildSheet builds the stylesheet of b.
+func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error) {
+	res, err := b.Build()
+	engine, _ := b.engine.(*tailwind4Engine)
+	isTree := b.sheet.tree != nil
+	a.Unchanged = err == nil && (engine.last.IsEmpty() || !isTree && engine.last.IsPlain())
+	if a.Unchanged && isTree {
+		return engine, nil
+	}
+	a.Files, a.Globs = b.watchedFiles()
+	if a.Unchanged {
+		return engine, nil
+	}
+	if err == nil && !isTree && engine.last.HasUtilities() {
+		if err = isFolder(engine.last.Root()); err != nil {
+			return engine, err
+		}
+	}
 	for _, w := range res.Warnings {
 		if b.libs.last != nil && slices.Contains(b.libs.last.warnings, w) {
 			// It is about the project, not about this stylesheet
@@ -109,31 +197,32 @@ func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
 		}
 		a.Warnings = append(a.Warnings, w)
 	}
-	files := len(p.tree.Files)
-	var wrong *tailwind4.Error
-	switch {
-	case errors.As(err, &wrong):
-		a.Error = &stdioError{Reason: wrong.Message, Offset: -1}
-		if at := wrong.Place; at != nil {
-			i := slices.Index(p.tree.Files, at.File)
-			if i < 0 {
-				i = files
-				a.Tree = &tailwind4.Tree{Files: []*tailwind4.File{at.File}}
-			}
-			a.Error.Place = []int{i, at.Start, at.End}
-		}
-	case err != nil:
-	case engine.tree != nil:
-		a.Tree = &tailwind4.Tree{Files: engine.tree.Files[files:], Nodes: engine.tree.Nodes}
-	default:
-		a.CSS = res.CSS
+	if err == nil {
+		a.CSS, a.Map = res.CSS, res.SourceMap
 	}
-	return err
+	return engine, err
 }
 
-// watchedTree returns what a dev server has to watch for the stylesheet, besides
+// isFolder is a check that only npm @tailwindcss/vite has: `source(…)` can have no
+// pattern there.
+func isFolder(root *tailwind4.Root) error {
+	if root == nil || root.None {
+		return nil
+	}
+	path := root.Pattern
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root.Base, path)
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		message := fmt.Sprintf("The path given to `source(…)` must be a directory but got `source(%s)` instead.", filepath.ToSlash(path))
+		return &tailwind4.Error{Message: message, Place: root.Place}
+	}
+	return nil
+}
+
+// watchedFiles returns what a dev server has to watch for the stylesheet, besides
 // that itself.
-func (b *Builder) watchedTree() (files []string, globs []stdioGlob) {
+func (b *Builder) watchedFiles() (files []string, globs []stdioGlob) {
 	files, globs = append([]string{}, b.loaded...), []stdioGlob{}
 	if b.libs.last != nil {
 		files = append(files, b.libs.watched()...)
@@ -146,12 +235,21 @@ func (b *Builder) watchedTree() (files []string, globs []stdioGlob) {
 		for _, g := range b.scan.Globs() {
 			// Next.js would build without an end if this folder counted, when its output
 			// is in one with a name of its own
-			if g.Pattern != "*" || g.Folder != dir {
+			if g.Pattern != "*" || g.Folder != dir || b.sheet.tree == nil {
 				globs = append(globs, stdioGlob{g.Folder, g.Pattern})
 			}
 		}
 	}
-	from := realPath(b.parsed.from)
-	files = slices.DeleteFunc(files, func(file string) bool { return file == from || file == b.parsed.from })
+	itself := realPath(b.sheet.file)
+	files = slices.DeleteFunc(files, func(file string) bool { return file == itself || file == b.sheet.file })
+	if b.isForVite() {
+		for i, file := range files {
+			files[i] = filepath.ToSlash(file)
+		}
+	}
 	return sorted(files), globs
 }
+
+// isForVite reports whether Vite gets the names of files. It has slashes in them on
+// Windows too, and so do source maps.
+func (b *Builder) isForVite() bool { return b.sheet != nil && b.sheet.tree == nil }
