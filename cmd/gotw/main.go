@@ -23,8 +23,9 @@
 // writes the input CSS or the config for a project's first build, with the
 // settings that its pages have for Tailwind's script for the browser.
 //
-// gotw -h, gotw check -h and gotw init -h list the options, and the README says
-// more about them. The library form is package gotw.
+// gotw -h, gotw check -h and gotw init -h list the options, and
+// https://github.com/gav4you/go4wind#documentation says more about them. The
+// library form is package gotw.
 package main
 
 import (

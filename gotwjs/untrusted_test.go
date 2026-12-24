@@ -9,7 +9,7 @@ import (
 
 // TestNoWayOut runs a config that calls every function that the engine has of
 // Node's files and processes, and some that would start a program or use the
-// network. As the README says, a config can only read with them.
+// network. As docs/limits.md says, a config can only read with them.
 func TestNoWayOut(t *testing.T) {
 	inProject(t, map[string]string{"old.txt": "old", "tailwind.config.js": `
 const worked = []

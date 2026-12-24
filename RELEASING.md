@@ -8,7 +8,7 @@ Nothing is tagged or published yet. The first release is v1.0.0. [CHANGELOG.md](
 
 1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name. Then give it a description and topics, on its front page next to "About", because GitHub's search only looks at these and the name: "Tailwind CSS 3 and 4 in pure Go, without Node", and `tailwindcss`, `go`, `golang`, `css`, `templ` and `hugo`.
 2. **Look at the public API once more,** because version 1 promises to keep it. [tools/api/v1.txt](tools/api/v1.txt) lists it, and `go doc -all ./gotw` prints that of a package with its documentation.
-3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, then only fixes, the last changes to the public API, the programs for more systems, the licences in [NOTICE](NOTICE), and what the README promises about [projects you don't trust](README.md#projects-you-dont-trust). Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
+3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, then only fixes, the last changes to the public API, the programs for more systems, the licences in [NOTICE](NOTICE), and what the documentation promises about [projects you don't trust](docs/limits.md#projects-you-dont-trust). Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
 
 ## Each release
 

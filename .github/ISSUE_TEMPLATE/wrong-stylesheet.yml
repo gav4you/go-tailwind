@@ -18,7 +18,7 @@ body:
     id: diff
     attributes:
       label: What gotw -diff says
-      description: If Tailwind's own command can build your project too, [compare the two](https://github.com/gav4you/go4wind#compare-the-two-on-your-project). Otherwise leave this empty.
+      description: If Tailwind's own command can build your project too, [compare the two](https://github.com/gav4you/go4wind/blob/main/docs/moving.md#compare-the-two-on-your-project). Otherwise leave this empty.
       render: text
   - type: textarea
     id: classes
