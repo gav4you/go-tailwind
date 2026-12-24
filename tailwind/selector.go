@@ -21,6 +21,7 @@ const (
 	selNesting
 	selUniversal
 	selComment
+	selString
 	selGroup // a selector inside a selector
 	selList  // an array put in as if it were one node, as Tailwind does with :merge()
 )
@@ -369,12 +370,23 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			p.i++
 			addNode(&selNode{kind: selUniversal, value: namespace + "*"})
 		case c == '/' && strings.HasPrefix(p.s[p.i:], "/*"):
-			end := strings.Index(p.s[p.i+2:], "*/")
-			if end < 0 {
-				end = len(p.s) - p.i - 2
+			end := len(p.s)
+			if n := strings.Index(p.s[p.i+2:], "*/"); n >= 0 {
+				end = p.i + n + 4
 			}
-			addNode(&selNode{kind: selComment, value: p.s[p.i : p.i+2+end+2]})
-			p.i += end + 4
+			addNode(&selNode{kind: selComment, value: p.s[p.i:end]})
+			p.i = end
+		case c == '"' || c == '\'':
+			end := p.i + 1
+			for end < len(p.s) && p.s[end] != c {
+				if p.s[end] == '\\' {
+					end++
+				}
+				end++
+			}
+			end = min(end+1, len(p.s))
+			addNode(&selNode{kind: selString, value: p.s[p.i:end]})
+			p.i = end
 		default:
 			w := p.readWord()
 			if w == "" {
@@ -499,13 +511,15 @@ func (s *selSel) push(n *selNode) {
 	s.nodes = append(s.nodes, n)
 }
 
-func (s *selSel) insertBefore(old, n *selNode) {
-	n.parent = s
+func (s *selSel) insertBefore(old *selNode, nodes ...*selNode) {
 	at := s.index(old)
-	s.nodes = slices.Insert(s.nodes, at, n)
+	for _, n := range nodes {
+		n.parent = s
+	}
+	s.nodes = slices.Insert(s.nodes, at, nodes...)
 	for _, i := range s.walks {
 		if *i <= at {
-			*i++
+			*i += len(nodes)
 		}
 	}
 }
@@ -545,9 +559,7 @@ func (n *selNode) replaceWith(nodes ...*selNode) {
 	if n.parent == nil {
 		return
 	}
-	for _, x := range nodes {
-		n.parent.insertBefore(n, x)
-	}
+	n.parent.insertBefore(n, nodes...)
 	n.remove()
 }
 

@@ -247,7 +247,8 @@ func pseudoClassVariants(api *PluginAPI) {
 			if start != -1 && end == -1 {
 				end = len(result)
 			}
-			return result[:start] + a + result[start+1:end] + b + result[end:], nil, false
+			// The space can be before the last &, as in group-[&_&]
+			return result[:start] + a + result[start+1:max(start+1, end)] + b + result[end:], nil, false
 		}, &VariantOptions{Values: values, noPrefix: true})
 	}
 }
