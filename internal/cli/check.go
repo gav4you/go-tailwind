@@ -88,6 +88,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, p)
 		}
 	}
+	for _, r := range res.Remarks {
+		fmt.Fprintf(stderr, "%s: %s\n", command, r)
+	}
 	fmt.Fprintf(stderr, "%s: %s in %s\n", command, count(len(res.Problems), "problem"), count(len(res.Files), "file"))
 	if len(res.Problems) > 0 {
 		return 1

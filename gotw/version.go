@@ -65,11 +65,14 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 			return 0, "", false, err
 		}
 		s, missing := files.findSign(string(css), o.Input, filepath.Dir(o.Input))
-		if s.kind == noSign {
-			// Tailwind 4 makes no use of a stylesheet that has nothing of it
-			return 3, "nothing in " + o.Input + " is only for Tailwind 4", missing, nil
+		if version := s.kind.version(); version != 0 {
+			return version, s.String(), false, nil
 		}
-		return s.kind.version(), s.String(), false, nil
+		if s.kind == stops3 && !o.isForTailwind3() {
+			return 4, s.String(), missing, nil // Tailwind 3 could only stop
+		}
+		// Tailwind 4 makes no use of a stylesheet that has nothing of it
+		return 3, "nothing in " + o.Input + " is only for Tailwind 4", missing, nil
 
 	case o.isForTailwind3():
 		return 3, "there are options that are only for Tailwind 3", false, nil
@@ -179,6 +182,13 @@ type signKind int
 
 const (
 	noSign signKind = iota
+	// A layer that Tailwind 3 takes for its own, and stops at because there is no
+	// @tailwind rule for it. To Tailwind 4 it is like any other layer.
+	stops3
+	// The utilities, which both versions load, or a file in url(…). With the
+	// utilities, such a layer is more likely a mistake in a stylesheet for
+	// Tailwind 3. The file can have the rule, and only Tailwind 3 reads it.
+	either
 	// What only Tailwind 4 has. Tailwind 3 leaves it as it is, and there are
 	// stylesheets for Tailwind 3 with one.
 	uses4
@@ -201,6 +211,9 @@ var signs = map[string]signKind{
 	"@utility":        uses4,
 	"@variant":        uses4,
 
+	"@tailwind utilities":             either,
+	`@import "tailwindcss/utilities"`: either,
+
 	"@tailwind base":                   loads3,
 	"@tailwind components":             loads3,
 	"@tailwind preflight":              loads3,
@@ -218,14 +231,16 @@ var signs = map[string]signKind{
 	`@import "tailwindcss/theme"`:     loads4,
 }
 
+// version returns the version that a sign stands for, or 0 if other things in the
+// project can tell more.
 func (k signKind) version() int {
 	switch k {
-	case noSign:
-		return 0
 	case loads3:
 		return 3
+	case uses4, loads4:
+		return 4
 	}
-	return 4
+	return 0
 }
 
 // findSign returns the sign that counts in a stylesheet and in those that it
@@ -238,7 +253,7 @@ func (d deps) findSign(css, file, base string) (best sign, missing bool) {
 		if best.kind >= loads3 {
 			break
 		}
-		if strings.HasPrefix(name+"/", "tailwindcss/") || strings.Contains(name, ":") {
+		if strings.HasPrefix(name+"/", "tailwindcss/") || isOnWeb(name) {
 			continue
 		}
 		sheet, err := tailwind4.LoadFile(name, base)
@@ -273,23 +288,39 @@ func findSign(css string) (best sign, imports []string) {
 		s := sign{text: css[at:end], at: at}
 		switch s.text {
 		case "@import", "@tailwind":
-			name := nextToken(css, end)
+			name, after := nextToken(css, end)
 			if id := strings.Trim(name, `"'`); id != name {
 				imports = append(imports, id)
 				name = `"` + strings.TrimSuffix(id, ".css") + `"`
 			}
 			s.text += " " + name
 			s.kind = signs[s.text]
+			if address, ok := strings.CutPrefix(name, "url("); ok {
+				if address == "" { // it is in quotes
+					address, _ = nextToken(css, after)
+				}
+				if !isOnWeb(strings.TrimLeft(address, "\"' \t\r\n\f")) {
+					s.kind = either
+				}
+			}
 			inside = s
 		case "source(", "prefix(":
 			if inside.text != "" {
 				s = sign{kind: uses4, text: inside.text + " " + s.text, at: inside.at}
 			}
+		case "@layer":
+			if name := layerOf3(css, end, "{;}"); name != "" {
+				s = sign{kind: stops3, text: "@layer " + name + " without @tailwind " + name, at: at}
+			}
 		case "layer(", "layer", "important":
-			// Both versions have this stylesheet, but Tailwind 3 leaves such an import
-			// as it is. Tailwind's upgrade tool writes one with layer(…).
 			if inside.text == `@import "tailwindcss/utilities"` {
+				// Both versions have this stylesheet, but Tailwind 3 leaves such an import
+				// as it is. Tailwind's upgrade tool writes one with layer(…).
 				s = sign{kind: uses4, text: inside.text + " " + s.text, at: inside.at}
+			} else if file, ok := strings.CutPrefix(inside.text, `@import "`); ok && !isOnWeb(file) && s.text == "layer(" {
+				if name := layerOf3(css, end, ")"); name != "" {
+					s = sign{kind: stops3, text: "layer(" + name + ") without @tailwind " + name, at: at}
+				}
 			}
 		case ";", "{", "}":
 			inside = sign{}
@@ -303,17 +334,37 @@ func findSign(css string) (best sign, imports []string) {
 	return best, imports
 }
 
+// layerOf3 returns the name of the layer at css[i:] if Tailwind 3 takes it for its
+// own. One of the characters in next has to follow: Tailwind 3 leaves lists of
+// layers alone, and layers in a layer.
+func layerOf3(css string, i int, next string) string {
+	name, end := nextToken(css, i)
+	if token, _ := nextToken(css, end); strings.Contains(next, token) {
+		switch name {
+		case "base", "components", "utilities":
+			return name
+		}
+	}
+	return ""
+}
+
+// isOnWeb reports whether an import has an address, not the name of a file. Both
+// versions leave it as it is.
+func isOnWeb(name string) bool {
+	return strings.Contains(name, ":") || strings.HasPrefix(name, "//")
+}
+
 // nextToken returns the first token in css[i:] that is not white space or a
-// comment, or "".
-func nextToken(css string, i int) string {
+// comment, or "", and where it ends.
+func nextToken(css string, i int) (token string, end int) {
 	for i < len(css) {
 		end := tokenEnd(css, i)
 		if token := css[i:end]; strings.TrimSpace(token) != "" && !strings.HasPrefix(token, "/*") {
-			return token
+			return token, end
 		}
 		i = end
 	}
-	return ""
+	return "", i
 }
 
 // tokenEnd returns where the token at css[i:] ends. That is a comment, a string,

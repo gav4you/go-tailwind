@@ -34,6 +34,16 @@ export const CANDIDATES = [
 const config = (main, files) => ({ css: `@tailwind utilities; @config "./${main}";`, files })
 const plugin = (main, files) => ({ css: `@tailwind utilities; @plugin "./${main}";`, files })
 
+// The start of a file that a bundler made in CommonJS, as daisyui.js is
+const BUNDLED = `
+var __defProp = Object.defineProperty
+var __toCommonJS = (all) => {
+  var to = __defProp({}, '__esModule', { value: true })
+  for (var name in all) __defProp(to, name, { get: all[name], enumerable: true })
+  return to
+}
+`
+
 export const EXAMPLES = [
   // Each kind of module from an ES module
   config('main.mjs', {
@@ -198,6 +208,28 @@ export default {
     'one.cjs': `exports.alpha = '1px'\nexports.zeta = require('./two.cjs').zeta\nexports.alpha = '2px'\n`,
     'two.cjs': `const one = require('./one.cjs')\nconst early = one.alpha\nexports.zeta = () => 'calc(' + early + ' + ' + one.alpha + ')'\n`,
   }),
+
+  // Plugins and configs that were compiled to CommonJS
+  plugin('main.js', {
+    'main.js': `${BUNDLED}module.exports = __toCommonJS({ default: () => main, sizes: () => sizes })
+var sizes = { alpha: '1px' }
+var main = ({ matchUtilities }) => matchUtilities({ p: (padding) => ({ padding }) }, { values: sizes })
+`,
+  }),
+  plugin('main.mjs', {
+    'main.mjs': `import main from './bundled.cjs'\nexport default main\n`,
+    'bundled.cjs': `${BUNDLED}module.exports = __toCommonJS({ default: () => ({ addUtilities }) => addUtilities({ '.p-a': { padding: '1px' } }) })\n`,
+  }),
+  config('main.js', { 'main.js': `${BUNDLED}module.exports = __toCommonJS({ default: () => ({ theme: { spacing: { alpha: '1px' } } }), zeta: () => '2px' })\n` }),
+  // These are a plugin and a config without their default export, too
+  plugin('main.cjs', {
+    'main.cjs': `
+module.exports = ({ addUtilities }) => addUtilities({ '.p-a': { padding: '1px' } })
+module.exports.default = ({ addUtilities }) => addUtilities({ '.p-a': { padding: '2px' } })
+module.exports.__esModule = true
+`,
+  }),
+  config('main.cjs', { 'main.cjs': `exports.__esModule = true\nexports.theme = { spacing: { alpha: '1px' } }\nexports.default = { theme: { spacing: { alpha: '2px' } } }\n` }),
 
   // The modules of Tailwind
   config('main.mjs', {
@@ -379,6 +411,17 @@ export function randomProjects(count, seed) {
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
   return Array.from({ length: count }, project)
+}
+
+// npm's Tailwind takes all exports of a CommonJS module. Its standalone program
+// takes the default export where a file was compiled to CommonJS, because its
+// runtime, Bun, does. So does this, where npm's would find no plugin or no setting
+// of a config. Tailwind asks this function first for the module.
+const SETTINGS = ['blocklist', 'content', 'darkMode', 'important', 'plugins', 'prefix', 'presets', 'theme']
+globalThis.__tw_load = async (file) => {
+  const exports = (await import(file).catch(() => {}))?.default
+  const isUsable = typeof exports === 'function' || [...SETTINGS, 'handler'].some((key) => exports?.[key])
+  if (exports?.__esModule && exports.default && !isUsable) return exports
 }
 
 // What it says where it was handed one of the objects described above
