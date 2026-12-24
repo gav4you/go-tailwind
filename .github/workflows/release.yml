@@ -1,12 +1,23 @@
 # When a version is tagged, builds gotw and gotwjs for each system, tries them
 # there, and puts them into a draft of the release. Nobody else sees them before
 # someone publishes that draft. RELEASING.md has the other steps.
+#
+# Each week it does the same without a draft, so that nothing is broken when the
+# day of a release comes. A pull request that changes these files only builds.
 name: release
 
 on:
   push:
     tags: ["v*"]
     branches: [claude/project-thread-pan8oi] # TRIAL
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - "**/LICENSE"
+      - gotwjs/go.mod
+      - tools/programs/**
+  schedule:
+    - cron: "19 5 * * 3"
   workflow_dispatch:
     inputs:
       tag:
@@ -58,6 +69,7 @@ jobs:
 
   try:
     name: Try on ${{ matrix.os }}
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
