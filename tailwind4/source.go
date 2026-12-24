@@ -1,0 +1,122 @@
+package tailwind4
+
+import (
+	"slices"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+// Where the nodes of a tree come from. Port of source-maps/source.ts.
+
+// File is a stylesheet: the one that is built, or one that it imports.
+type File struct {
+	Path string
+	Text string
+
+	// imported is where another stylesheet imports it. Only those of Tailwind
+	// itself have it: a mistake cannot be in them, but in their import.
+	imported *Place
+}
+
+// Place is a part of a file. Like JavaScript it counts UTF-16 code units, not
+// bytes.
+type Place struct {
+	File       *File
+	Start, End int
+}
+
+// Position returns the line and the column where the place starts. Both count
+// from 1.
+func (p *Place) Position() (line, column int) {
+	line, column = newText(p.File.Text).find(p.Start)
+	return line + 1, column + 1
+}
+
+// ofUser returns the place, or where Tailwind's own stylesheet with it is
+// imported.
+func (p *Place) ofUser() *Place {
+	for p != nil && p.File.imported != nil {
+		p = p.File.imported
+	}
+	return p
+}
+
+// word returns the place of a word, or the place itself when the word is not in
+// it.
+func (p *Place) word(word string) *Place {
+	if p == nil || word == "" {
+		return p
+	}
+	text := string(utf16.Decode(newText(p.File.Text).code[p.Start:p.End]))
+	for start := 0; ; {
+		i := strings.Index(text[start:], word)
+		if i < 0 {
+			return p
+		}
+		start += i
+		end := start + len(word)
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if (start == 0 || isJSSpace(before)) && (end == len(text) || isJSSpace(after) || after == ';') {
+			at := p.Start + utf16Len(text[:start])
+			return &Place{p.File, at, at + utf16Len(word)}
+		}
+		start = end
+	}
+}
+
+// text is a text as JavaScript has it.
+type text struct {
+	code  []uint16
+	lines []int // where each line starts
+}
+
+func newText(s string) *text {
+	t := &text{utf16.Encode([]rune(s)), []int{0}}
+	for i, c := range t.code {
+		if c == '\n' {
+			t.lines = append(t.lines, i+1)
+		}
+	}
+	return t
+}
+
+// find returns the line and the column of an offset. Both count from 0.
+func (t *text) find(offset int) (line, column int) {
+	line, found := slices.BinarySearch(t.lines, offset)
+	if !found {
+		line--
+	}
+	return line, offset - t.lines[line]
+}
+
+// utf16Len is the length that a string has in JavaScript.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
+
+// setSource says for nodes and all in them where they come from.
+func setSource(nodes []*node, src *Place) {
+	for _, n := range nodes {
+		n.src = src
+		setSource(n.nodes, src)
+	}
+}
+
+// addSource does it only for those that do not know it.
+func addSource(nodes []*node, src *Place) {
+	if src == nil {
+		return
+	}
+	for _, n := range nodes {
+		if n.src == nil {
+			n.src = src
+		}
+		addSource(n.nodes, src)
+	}
+}

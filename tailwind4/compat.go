@@ -55,6 +55,8 @@ type moduleRule struct {
 	base      string
 	reference bool
 	options   *tailwind.Obj // nil when there are none
+	src       *Place
+	module    Module
 }
 
 // loadModules replaces the `@plugin` and `@config` rules by what they add.
@@ -64,6 +66,7 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 		if n.kind != atRuleNode {
 			return nodeAction{}
 		}
+		defer locate(n.src)
 		switch n.name {
 		case "@plugin":
 			if cssParent(at) != nil {
@@ -74,7 +77,9 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 				throw("`@plugin` must have a path.")
 			}
 			context := cssContext(at)
-			plugins = append(plugins, moduleRule{PluginModule, path, context.base, context.reference, pluginOptions(n)})
+			plugins = append(plugins, moduleRule{
+				kind: PluginModule, id: path, base: context.base, reference: context.reference, options: pluginOptions(n), src: n.src,
+			})
 			return nodeAction{kind: walkReplace}
 
 		case "@config":
@@ -85,7 +90,9 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 				throw("`@config` cannot be nested.")
 			}
 			path, context := slice(n.params, 1, len(n.params)-1), cssContext(at)
-			configs = append(configs, moduleRule{ConfigModule, path, context.base, context.reference, nil})
+			configs = append(configs, moduleRule{
+				kind: ConfigModule, id: path, base: context.base, reference: context.reference, src: n.src,
+			})
 			return nodeAction{kind: walkReplace}
 		}
 		return nodeAction{}
@@ -95,54 +102,63 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 	}
 	s.features |= usesPlugins
 
-	loaded := map[*moduleRule]Module{}
 	for _, rules := range [][]moduleRule{configs, plugins} {
 		for i := range rules {
-			rule := &rules[i]
-			if load == nil {
-				throw("No `LoadModule` option to load `@%s \"%s\"` with", rule.kind, rule.id)
-			}
-			module, err := load(ModuleRequest{Kind: rule.kind, ID: rule.id, Base: rule.base})
-			if err != nil {
-				panic(thrown{err})
-			}
-			loaded[rule] = module
-			for _, warning := range module.Warnings {
+			rules[i].load(load)
+			for _, warning := range rules[i].module.Warnings {
 				if !slices.Contains(s.warnings, warning) {
 					s.warnings = append(s.warnings, warning)
 				}
 			}
 		}
 	}
-
 	var files []configFile
-	for i := range plugins {
-		rule := &plugins[i]
-		module := loaded[rule]
-		plugin := module.Plugin
-		switch {
-		case module.PluginWithOptions != nil:
-			var err error
-			if plugin, err = module.PluginWithOptions(rule.options); err != nil {
-				panic(thrown{err})
-			}
-		case plugin == nil:
-			throw("The module \"%s\" is not a plugin", rule.id)
-		case rule.options != nil:
-			throw("The plugin \"%s\" does not accept options", rule.id)
-		}
-		config := tailwind.NewObj("plugins", []any{plugin})
-		files = append(files, configFile{config, module.Base, rule.reference})
-	}
-	for i := range configs {
-		rule := &configs[i]
-		module := loaded[rule]
-		if module.Config == nil {
-			throw("The module \"%s\" is not a config", rule.id)
-		}
-		files = append(files, configFile{module.Config, module.Base, rule.reference})
+	for _, rule := range slices.Concat(plugins, configs) {
+		files = append(files, rule.configFile())
 	}
 	s.applyConfigs(files)
+}
+
+func (r *moduleRule) load(load func(ModuleRequest) (Module, error)) {
+	defer locate(r.src)
+	if load == nil {
+		throw("No `LoadModule` option to load `@%s \"%s\"` with", r.kind, r.id)
+	}
+	module, err := load(ModuleRequest{Kind: r.kind, ID: r.id, Base: r.base})
+	if err != nil {
+		panic(thrown{err})
+	}
+	r.module = module
+}
+
+// configFile returns the config that the rule adds. For a plugin that is one with
+// only the plugin.
+func (r *moduleRule) configFile() configFile {
+	defer locate(r.src)
+	config := r.module.Config
+	if r.kind == PluginModule {
+		config = tailwind.NewObj("plugins", []any{r.plugin()})
+	} else if config == nil {
+		throw("The module \"%s\" is not a config", r.id)
+	}
+	return configFile{config, r.module.Base, r.reference, r.src}
+}
+
+func (r *moduleRule) plugin() *tailwind.PluginDef {
+	if r.module.PluginWithOptions != nil {
+		plugin, err := r.module.PluginWithOptions(r.options)
+		if err != nil {
+			panic(thrown{err})
+		}
+		return plugin
+	}
+	if r.module.Plugin == nil {
+		throw("The module \"%s\" is not a plugin", r.id)
+	}
+	if r.options != nil {
+		throw("The plugin \"%s\" does not accept options", r.id)
+	}
+	return r.module.Plugin
 }
 
 // pluginOptions reads the options in the body of a `@plugin`.
@@ -192,8 +208,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 
 	for _, p := range config.plugins {
 		if p.Handler != nil {
-			api := pluginAPI{ds, &s.ast, config, &s.features, p.reference}
-			p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
+			s.runPlugin(p, config)
 		}
 	}
 	warn := func(text string) { s.warnings = append(s.warnings, text) }
@@ -253,6 +268,12 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 		pattern, negated := strings.CutPrefix(file.pattern, "!")
 		s.sources = append(s.sources, Source{Base: file.base, Pattern: pattern, Negated: negated})
 	}
+}
+
+func (s *stylesheet) runPlugin(p configPlugin, config *resolvedConfig) {
+	defer locate(p.src)
+	api := pluginAPI{s.ds, &s.ast, config, &s.features, p.reference, p.src}
+	p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
 }
 
 // useConfigs makes theme() read configs, besides the theme of Tailwind 3 and

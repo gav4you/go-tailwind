@@ -310,6 +310,66 @@
 			}
 		},
 		{
+			"line": "-i in.css -o out.css --map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--map -i in.css",
+			"failed": false,
+			"stdout": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n",
+			"files": {}
+		},
+		{
+			"line": "-i in.css -o out.css --map=out.css.map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o css/out.css --map maps/out.css.map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"css/out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css --map maps/out.css.map",
+			"failed": false,
+			"stdout": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n",
+			"files": {}
+		},
+		{
+			"line": "--cwd web -i in.css -o css/out.css --map out.css.map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"css/out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --map --minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --map -",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
 			"line": "-i in.css -o in.css",
 			"failed": false,
 			"stdout": "",

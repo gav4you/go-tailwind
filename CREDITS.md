@@ -83,7 +83,7 @@ The package `internal/lightningcss/` is a Go port of the parts of the Rust crate
 | [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
-| [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay | number layout in `serialize.go` |
+| [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay; for what it ports from [RapidJSON](https://github.com/Tencent/rapidjson) (MIT): THL A29 Limited, a Tencent company, and Milo Yip | the digits of numbers in `grisu.go`, and their layout in `serialize.go` |
 
 `testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `testdata/lightningcss/colors.json` holds cases written for this port, some with colour values from those tests, and the same oracle's output. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs`, `reference/make-color-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 

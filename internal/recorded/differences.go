@@ -188,7 +188,7 @@ func unescape(s string) string {
 				b.WriteByte(s[i])
 				continue
 			}
-			code, _ := strconv.ParseUint(s[i:n], 16, 32)
+			code, _ := strconv.ParseInt(s[i:n], 16, 32)
 			b.WriteRune(rune(code))
 			i = n - 1
 			if n < len(s) && s[n] == ' ' {

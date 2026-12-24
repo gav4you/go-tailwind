@@ -36,23 +36,23 @@ var variantRenames = renames(`
 // nearVariants returns the variants that v can have been meant as.
 func (c *Checker) nearVariants(v string) []string {
 	for _, r := range variantRenames {
-		if r.from == v && c.hasVariant(r.to) {
+		if r.from == v && c.IsVariant(r.to) {
 			return []string{r.to}
 		}
 	}
 	if inner, ok := strings.CutPrefix(v, "["); ok {
-		if fixed := withElement(inner); !strings.Contains(v, "&") && c.hasVariant(fixed) {
+		if fixed := withElement(inner); !strings.Contains(v, "&") && c.IsVariant(fixed) {
 			return []string{fixed}
 		}
 		return nil
 	}
-	if fixed := strings.ToLower(strings.ReplaceAll(v, "_", "-")); fixed != v && c.hasVariant(fixed) {
+	if fixed := strings.ToLower(strings.ReplaceAll(v, "_", "-")); fixed != v && c.IsVariant(fixed) {
 		return []string{fixed}
 	}
 	if kind, n := parseValue(v); kind == size { // 3xl
 		best, least := "", math.Inf(1)
 		for _, name := range c.variants {
-			if kind, m := parseValue(name); kind == size && math.Abs(m-n) < least && c.hasVariant(name) {
+			if kind, m := parseValue(name); kind == size && math.Abs(m-n) < least && c.IsVariant(name) {
 				best, least = name, math.Abs(m-n)
 			}
 		}
@@ -74,7 +74,7 @@ func (c *Checker) nearVariants(v string) []string {
 	var out []string
 	compareTo := func(typed, name, rest string) {
 		d := Distance(typed, name, limit)
-		if d > limit || !c.hasVariant(name+rest) {
+		if d > limit || !c.IsVariant(name+rest) {
 			return
 		}
 		if d < limit {
@@ -108,7 +108,7 @@ func (c *Checker) nearVariants(v string) []string {
 			continue
 		}
 		name, value := v[:i], v[i+1:]
-		if c.hasVariant(name) && c.hasVariant(value) { // dark-hover
+		if c.IsVariant(name) && c.IsVariant(value) { // dark-hover
 			return []string{name + c.separator + value}
 		}
 		if strings.HasPrefix(value, "[") {
@@ -133,7 +133,7 @@ func (c *Checker) nearVariants(v string) []string {
 		default:
 			continue
 		}
-		if s := name + "-[" + value + "]"; c.hasVariant(s) {
+		if s := name + "-[" + value + "]"; c.IsVariant(s) {
 			return []string{s}
 		}
 	}
@@ -147,7 +147,7 @@ func (c *Checker) openVariants() []string {
 		c.open = []string{}
 		for _, name := range c.variants {
 			for ; name != ""; name = name[:max(0, strings.LastIndexByte(name, '-'))] {
-				if !slices.Contains(c.open, name) && c.hasVariant(name+"-word") {
+				if !slices.Contains(c.open, name) && c.IsVariant(name+"-word") {
 					c.open = append(c.open, name)
 				}
 			}

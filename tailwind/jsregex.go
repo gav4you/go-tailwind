@@ -618,7 +618,7 @@ func (p *reParser) parseEscapePred(inClass bool) (unitPred, error) {
 			n = 4
 		}
 		if p.i+n <= len(p.src) {
-			if v, err := strconv.ParseUint(string(p.src[p.i:p.i+n]), 16, 32); err == nil {
+			if v, err := strconv.ParseUint(string(p.src[p.i:p.i+n]), 16, 16); err == nil {
 				p.i += n
 				return unitIs(uint16(v)), nil
 			}

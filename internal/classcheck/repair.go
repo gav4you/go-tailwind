@@ -43,11 +43,11 @@ func (c *Checker) repair(class string) Finding {
 
 	// variants go before the class, with a colon
 	variants, name := c.cut(class)
-	if n := len(variants); n > 0 && c.hasVariant(name) {
+	if n := len(variants); n > 0 && c.IsVariant(name) {
 		try(c.join(append([]string{name}, variants[:n-1]...), variants[n-1]))
 	}
 	for i, r := range name {
-		if r != '-' && r != '/' && r != '_' && r != '=' || i == 0 || !c.hasVariant(name[:i]) {
+		if r != '-' && r != '/' && r != '_' && r != '=' || i == 0 || !c.IsVariant(name[:i]) {
 			continue
 		}
 		rest := name[i+1:]

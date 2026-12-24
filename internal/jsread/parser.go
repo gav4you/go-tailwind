@@ -12,6 +12,73 @@ type parser struct {
 	layout       *Layout   // nil: nobody asked for it
 	vars         *[]string // Vars of the function or file
 	generator    bool      // in a generator function, where yield is an operator
+
+	depth  int              // of what is around the current token
+	height int              // of the tree that was read last, in this place of its parent
+	failed map[attempt]bool // what try gave up
+}
+
+// attempt is something that try may find at a place.
+type attempt struct {
+	what         string
+	start        int
+	noReturnType bool
+}
+
+// How deep a file can go. The parser needs stack for all that is in something else,
+// as those who walk the tree do for each node, and Go ends the process when a stack
+// gets larger than 1 GB. Node's own limit is about 3,000 brackets or blocks in each
+// other. Here it is 5,000, since each of them counts as four.
+const (
+	maxDepth = 20_000
+	maxChain = 100_000 // as in a + b + c, which is as deep as it is long
+)
+
+// nesting is how deep the parser was at the beginning of something.
+type nesting struct{ depth, height int }
+
+// enter goes n levels deeper. All that can be inside of itself begins with
+// `defer p.leave(p.enter(1))`.
+func (p *parser) enter(n int) nesting {
+	around := nesting{p.depth, p.height}
+	if p.depth += n; p.depth > maxDepth {
+		p.tooDeep()
+	}
+	p.height = 0
+	return around
+}
+
+func (p *parser) leave(around nesting) {
+	p.depth = around.depth
+	p.height = max(around.height, p.height+1)
+}
+
+// link counts a node around the one before, in loops such as those for a + b + c
+// and a.b.c.
+func (p *parser) link() {
+	if p.height++; p.height > maxChain {
+		p.tooDeep()
+	}
+}
+
+const tooDeep = "this is nested too deeply"
+
+func (p *parser) tooDeep() {
+	panic(&failure{offset: p.tok.start, msg: tooDeep, final: true})
+}
+
+// TooDeep returns the error that Parse has for a file whose brackets, blocks or
+// chains are too deep, and nil for all others, even if Parse can't read them. It is
+// for those who give the file to a parser without a limit.
+func TooDeep(name, src string) error {
+	if len(src) < maxDepth/4 {
+		return nil // there are not as many brackets in it
+	}
+	_, err := Parse(name, src)
+	if e, ok := err.(*Error); ok && e.Msg == tooDeep {
+		return e
+	}
+	return nil
 }
 
 // Parse parses a file. name is used in errors, and its extension does not
@@ -28,14 +95,15 @@ func ParseLayout(name, src string) (*File, *Layout, error) {
 func parse(name, src string, layout *Layout) (f *File, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			e, ok := r.(*Error)
+			e, ok := r.(*failure)
 			if !ok {
 				panic(r)
 			}
-			f, err = nil, e
+			line, col := position(src, e.offset)
+			f, err = nil, &Error{name, line, col, e.msg}
 		}
 	}()
-	p := &parser{lexer: lexer{file: name, src: src}, layout: layout}
+	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}}
 	if layout != nil {
 		p.names = layout.Names
 	}
@@ -102,15 +170,22 @@ func (p *parser) comma(closer string) {
 	}
 }
 
-// try runs fn and goes back to where it was when fn finds a syntax error.
-func (p *parser) try(fn func()) (ok bool) {
-	saved := p.lexer
+// try runs fn, which reads what, and goes back to where it was when fn finds a
+// syntax error. It doesn't run fn at the same place again: the time would double
+// with each level of brackets that is read in two ways.
+func (p *parser) try(what string, fn func()) (ok bool) {
+	at := attempt{what, p.tok.start, p.noReturnType > 0}
+	if p.failed[at] {
+		return false
+	}
+	saved := *p
 	defer func() {
 		if r := recover(); r != nil {
-			if _, isErr := r.(*Error); !isErr {
+			if f, isFailure := r.(*failure); !isFailure || f.final {
 				panic(r)
 			}
-			p.lexer, ok = saved, false
+			*p, ok = saved, false
+			p.failed[at] = true
 		}
 	}()
 	fn()
@@ -150,8 +225,12 @@ func (p *parser) skipBalanced() {
 		if p.tok.kind == tokPunct {
 			if c, ok := closer[p.tok.text]; ok {
 				want = append(want, c)
+				if p.depth += 4; p.depth > maxDepth {
+					p.tooDeep()
+				}
 			} else if p.tok.text == want[len(want)-1] {
 				want = want[:len(want)-1]
+				p.depth -= 4
 			}
 		}
 		p.next()
@@ -199,6 +278,7 @@ func one(s Stmt) []Stmt { return []Stmt{s} }
 // statement parses one statement; a const statement gives one VarDecl per
 // variable, a type declaration nothing.
 func (p *parser) statement() []Stmt {
+	defer p.leave(p.enter(4))
 	at := p.at()
 	if p.tok.kind == tokPunct {
 		switch p.tok.text {
@@ -364,15 +444,15 @@ func (p *parser) forStatement() []Stmt {
 	p.next()
 	await := p.eat("await")
 	p.expect("(")
-	declares := p.tok.is("const") || p.tok.is("let") || p.tok.is("var")
-	if declares {
-		start := p.lexer
-		f := &ForOf{At: at, Kind: p.tok.text}
+	l := &Loop{At: at}
+	if p.tok.is("const") || p.tok.is("let") || p.tok.is("var") {
+		kind := p.tok.text
 		p.next()
-		f.Target = p.pattern()
+		first := p.at()
+		target := p.pattern()
 		if p.tok.is("of") || p.tok.is("in") {
-			f.Keys = p.tok.is("in")
-			p.hoist(f.Kind, f.Target)
+			f := &ForOf{At: at, Kind: kind, Target: target, Keys: p.tok.is("in")}
+			p.hoist(kind, target)
 			p.next()
 			f.X = p.expression()
 			p.expect(")")
@@ -382,11 +462,7 @@ func (p *parser) forStatement() []Stmt {
 			}
 			return one(f)
 		}
-		p.lexer = start
-	}
-	l := &Loop{At: at}
-	if declares {
-		l.Init = p.declarations()
+		l.Init = p.declarations(kind, first, target)
 	} else if !p.tok.is(";") {
 		x := p.expression()
 		if in, ok := x.(*Binary); p.eat("of") || ok && in.Op == "in" && p.tok.is(")") {
@@ -454,18 +530,19 @@ func (p *parser) expressionStatement() []Stmt {
 
 // variables parses `const a = 1, { b } = c;`.
 func (p *parser) variables() []Stmt {
-	out := p.declarations()
+	kind := p.tok.text
+	p.next()
+	at := p.at()
+	out := p.declarations(kind, at, p.pattern())
 	p.semicolon()
 	return out
 }
 
-// declarations is variables without the semicolon.
-func (p *parser) declarations() []Stmt {
-	kind := p.tok.text
-	p.next()
-	var out []Stmt
+// declarations parses the rest of `const a = 1, { b } = c`, after the first name
+// or pattern.
+func (p *parser) declarations(kind string, at At, target *Pattern) (out []Stmt) {
 	for {
-		d := &VarDecl{At: p.at(), Kind: kind, Target: p.pattern()}
+		d := &VarDecl{At: at, Kind: kind, Target: target}
 		p.eat("!")
 		p.typeAnnotation()
 		if p.eat("=") {
@@ -478,6 +555,7 @@ func (p *parser) declarations() []Stmt {
 		if !p.eat(",") {
 			return out
 		}
+		at, target = p.at(), p.pattern()
 	}
 }
 
@@ -729,6 +807,7 @@ func (p *parser) parameters(f *Func) {
 }
 
 func (p *parser) pattern() *Pattern {
+	defer p.leave(p.enter(1))
 	pt := &Pattern{At: p.at()}
 	switch {
 	case p.eat("{"):
@@ -824,6 +903,7 @@ func (p *parser) expression() Node {
 	for p.tok.is(",") {
 		at := p.at()
 		p.next()
+		p.link()
 		x = &Binary{at, ",", x, p.assignment()}
 	}
 	return x
@@ -831,6 +911,7 @@ func (p *parser) expression() Node {
 
 // assignment parses one expression.
 func (p *parser) assignment() (x Node) {
+	defer p.leave(p.enter(1))
 	if p.layout != nil {
 		start := p.tok.start
 		defer func() { p.layout.Exprs[x] = Range{Start: start, End: p.last} }()
@@ -894,7 +975,7 @@ func (p *parser) arrow() Node {
 	default:
 		return nil
 	}
-	if !p.try(head) {
+	if !p.try("an arrow function", head) {
 		return nil
 	}
 	if p.tok.is("{") {
@@ -921,7 +1002,7 @@ func (p *parser) conditional() Node {
 	}
 	// In `a ? (b) : c => d` the ":" does not start the type of an arrow
 	// function (b), which shows only when no other ":" follows.
-	if !p.try(then) {
+	if !p.try("the middle of ? :", then) {
 		p.noReturnType++
 		then()
 		p.noReturnType--
@@ -938,6 +1019,7 @@ var precedence = map[string]int{
 }
 
 func (p *parser) binary(min int) Node {
+	defer p.leave(p.enter(1))
 	x := p.unary()
 	for {
 		if p.tok.kind != tokPunct && p.tok.kind != tokName {
@@ -957,6 +1039,7 @@ func (p *parser) binary(min int) Node {
 			continue
 		}
 		p.next()
+		p.link()
 		next := prec + 1
 		if op == "**" {
 			next = prec
@@ -966,6 +1049,7 @@ func (p *parser) binary(min int) Node {
 }
 
 func (p *parser) unary() Node {
+	defer p.leave(p.enter(1))
 	at := p.at()
 	if p.tok.kind == tokPunct || p.tok.kind == tokName {
 		switch op := p.tok.text; op {
@@ -1026,7 +1110,7 @@ func (p *parser) postfix(x Node) Node {
 		case p.tok.is("!") && !p.tok.newline: // x!: TypeScript's non-null
 			p.next()
 		case p.tok.is("<"): // f<T>(...)
-			if !p.try(func() {
+			if !p.try("type arguments", func() {
 				p.skipTypeBrackets()
 				if !p.tok.is("(") {
 					p.unexpected()
@@ -1037,6 +1121,7 @@ func (p *parser) postfix(x Node) Node {
 		default:
 			return x
 		}
+		p.link()
 	}
 }
 
@@ -1075,6 +1160,7 @@ func (p *parser) element() Node {
 }
 
 func (p *parser) primary() Node {
+	defer p.leave(p.enter(1))
 	at := p.at()
 	switch p.tok.kind {
 	case tokString:
@@ -1107,6 +1193,7 @@ func (p *parser) primary() Node {
 			}
 			n := &New{At: at, Fn: p.primary()}
 			for p.tok.is(".") || p.tok.is("[") {
+				p.link()
 				n.Fn = p.member(n.Fn)
 			}
 			if p.tok.is("<") {
@@ -1384,6 +1471,7 @@ func (p *parser) skipTypeBrackets() {
 
 // skipType moves over a type.
 func (p *parser) skipType() {
+	defer p.leave(p.enter(1))
 	p.eat("asserts")
 	p.eat("|")
 	p.eat("&")
@@ -1439,6 +1527,7 @@ func (p *parser) skipTypeList() {
 }
 
 func (p *parser) skipTypeOperand() {
+	defer p.leave(p.enter(1))
 	switch {
 	case p.tok.kind == tokString || p.tok.kind == tokNumber:
 		p.next()

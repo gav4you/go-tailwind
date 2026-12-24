@@ -252,13 +252,15 @@ func (f *finder) attribute(bound bool, p int, quote string, start int) {
 	value := strings.TrimSpace(f.src[start:end])
 	object := strings.HasPrefix(value, "{") && !strings.HasPrefix(value, "{{") && !strings.HasPrefix(value, "{%")
 	list := strings.HasPrefix(value, "['") || strings.HasPrefix(value, `["`)
-	if bound || object || list {
-		f.script(start, end, Attr)
-		f.mark(p, start)
-		return
+	if !bound && !object && !list {
+		if ps := f.glued(start, end, false, cut); !f.hasQuoted(ps) {
+			f.add(Attr, f.words(ps, Attr), f.built(ps))
+			f.mark(p, end)
+			return
+		}
 	}
-	f.split(start, end, Attr, false, cut)
-	f.mark(p, end)
+	f.script(start, end, Attr)
+	f.mark(p, start)
 }
 
 // script reads JavaScript that is written in a string.
@@ -375,10 +377,10 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			named := (last == "{" || last == ",") && after == ":" && f.stringAfter(next, ':') > 0
 			compared := isComparison(last) || last == "case" || isComparison(after)
 			if !named && !compared && holdsClasses(frames) && !f.done[p] {
-				if f.code {
+				ps := f.glued(start, end, last == "+" && !spaced, after == "+" && f.gluedAfter(next))
+				if f.code || f.hasQuoted(ps) {
 					f.script(start, end, kind)
 				} else {
-					ps := f.glued(start, end, last == "+" && !spaced, after == "+" && f.gluedAfter(next))
 					f.add(kind, f.words(ps, kind), f.chain(p, last == "+"))
 				}
 				f.mark(p, next)

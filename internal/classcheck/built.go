@@ -40,7 +40,7 @@ func (c *Checker) Fits(name string) (class string, ok bool) {
 	}
 	name, ok = strings.CutPrefix(name, c.lead)
 	variants, name := c.cut(name)
-	if !ok || slices.ContainsFunc(variants, func(v string) bool { return !c.hasVariant(v) }) {
+	if !ok || slices.ContainsFunc(variants, func(v string) bool { return !c.IsVariant(v) }) {
 		return "", false
 	}
 	before, name, after := c.cutImportant(name)
@@ -52,6 +52,7 @@ func (c *Checker) Fits(name string) (class string, ok bool) {
 		}
 		return "", false
 	}
+	c.prepare()
 	re, class := Pattern(name), ""
 	for _, listed := range c.classes {
 		if !re.MatchString(listed) {

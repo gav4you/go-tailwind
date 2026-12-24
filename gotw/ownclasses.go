@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -46,8 +47,8 @@ func (own *ownClasses) add(s classfind.Styles) {
 // addVariants adds the classes that variants look for: dark for dark:flex, or
 // another one that the config has for it, and lead for prose-lead:flex of the
 // typography plugin.
-func (own *ownClasses) addVariants(c *checker, build func(classes []string) (string, error)) error {
-	css, err := build(c.WithVariants())
+func (own *ownClasses) addVariants(c *checker) error {
+	css, err := c.build(c.WithVariants())
 	own.add(classfind.Styled("", css))
 	return err
 }
@@ -79,15 +80,16 @@ func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) 
 	for _, file := range co.Files {
 		own.source(file)
 	}
-	if err := o.walk(own.source); err != nil {
+	if err := o.walk(func(file string, _ bool) { own.source(file) }); err != nil {
 		return nil, err
 	}
 	return own, nil
 }
 
 // walk calls visit for the files of a project: those in Dir and in the folders
-// of its front ends, but not in hidden folders and those of others.
-func (o Options) walk(visit func(file string)) error {
+// of its front ends, but not in hidden folders and those of others. copied is
+// set for the stylesheets of others that are in a folder such as static/vendor.
+func (o Options) walk(visit func(file string, copied bool)) error {
 	folders := []string{o.Dir}
 	for _, f := range o.Frontend {
 		folders = append(folders, o.frontendPath(f))
@@ -108,10 +110,13 @@ func (o Options) walk(visit func(file string)) error {
 				return err
 			case err != nil: // a folder that is not ours to read, such as a database's
 				return nil
-			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isOthers(d.Name()) || slices.Contains(folders, file)):
+			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isInstalled(file) || slices.Contains(folders, file)):
 				return filepath.SkipDir
 			case d.Type().IsRegular():
-				visit(file)
+				copied := strings.Contains(filepath.ToSlash(strings.TrimPrefix(file, folder)), "/vendor/")
+				if !copied || isStylesheet(file) {
+					visit(file, copied)
+				}
 			}
 			return nil
 		})
@@ -122,6 +127,22 @@ func (o Options) walk(visit func(file string)) error {
 	return nil
 }
 
+// isInstalled reports whether a folder is one that Node, Go or PHP puts the
+// packages in that a project uses.
+func isInstalled(folder string) bool {
+	switch filepath.Base(folder) {
+	case "node_modules":
+		return true
+	case "vendor":
+		for _, name := range []string{"modules.txt", "autoload.php"} {
+			if _, err := os.Stat(filepath.Join(folder, name)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // source adds the classes that a file of the project has rules for or looks
 // up. It passes over one that cannot be read.
 func (own *ownClasses) source(file string) {
@@ -129,7 +150,7 @@ func (own *ownClasses) source(file string) {
 	if !style && !isCode(file) {
 		return
 	}
-	b, err := os.ReadFile(file)
+	b, err := jsmodule.FromDisk(file)
 	if err != nil {
 		return
 	}
@@ -144,7 +165,8 @@ func (own *ownClasses) source(file string) {
 // isCode reports whether a file is a template or a program.
 func isCode(file string) bool {
 	switch filepath.Ext(file) {
-	case ".templ", ".go", ".html", ".htm", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro":
+	case ".templ", ".go", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro", ".mdx",
+		".html", ".htm", ".xsl", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".qtpl", ".jet", ".hbs", ".handlebars", ".mustache", ".django", ".njk", ".twig", ".liquid":
 		return true
 	}
 	return false
@@ -156,7 +178,7 @@ func (own *ownClasses) stylesheet(file string, seen map[string]bool) error {
 		return nil
 	}
 	seen[file] = true
-	b, err := os.ReadFile(file)
+	b, err := jsmodule.FromDisk(file)
 	if err != nil {
 		return err
 	}

@@ -17,11 +17,8 @@ Works:
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
 - `@plugin` and `@config`: everything that Tailwind lets plugins and configs do, and finding their files. See [Plugins and configs](#plugins-and-configs) for what can be in them.
 - building with the command, from a stylesheet to a file, minified or not, and again when a file changes
+- source maps (`Compiler.SourceMap`), and messages that say in which file, line and column a mistake is. Both need `Options.From`
 - the lists of class names and variants that editors suggest, and whether a class name has CSS (`classes.go`); `gotw check` uses them
-
-Not there yet:
-
-- source maps
 
 ## Plugins and configs
 
@@ -75,6 +72,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
+| `TestSourceMaps` | the source maps of 3,965 of the stylesheets above, for every build of them, and the place of each mistake in the syntax |
 | `TestThemePaths` | 14,807 paths into the theme of Tailwind 3, with five themes |
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
@@ -127,6 +125,8 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 
 ## Where it is not the same
 
+- A message about a mistake starts with its place, such as `app.css:3:10:`. In Tailwind only those about the syntax do.
+- A source map names Tailwind's own stylesheets `tailwindcss/theme.css` and the like. In Tailwind that is their path in `node_modules`.
 - An error in JavaScript has the words of Go and the place in the file: `config.js:3:9: cannot read "0" of theme() (undefined)`, where Tailwind has "Cannot read properties of undefined (reading '0')".
 - The plugins in Go are used even if another version of the package is installed. `gotwjs` uses the package.
 - With a config that has `screens` or `containers`, `Variants` lists `max-tablet`, `@card` and the like. Tailwind suggests those of the theme as it was before the config, though the ones of the config work as well.
@@ -177,7 +177,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
 | `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
-| `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here |
+| `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here. `scanner/memo.go`, which keeps long lines fast, has no counterpart |
 | `scanner/preprocess.go` | `crates/oxide/src/extractor/pre_processors` |
 | `scanner/scanner.go`, `scanner/walk.go` | `crates/oxide/src/scanner/mod.rs`, and what it uses of the crates `ignore` and `walkdir` |
 | `scanner/sources.go`, `scanner/defaults.go` | `sources.rs`, `auto_source_detection.rs` and `fixtures` in `crates/oxide/src/scanner` |

@@ -118,7 +118,7 @@ var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
 	if r.depth == 0 {
-		r.steps = 0 // the limit is for one call: Watch calls them for hours
+		r.steps, r.level = 0, 0 // the limits are for one call: Watch calls them for hours
 	}
 	switch f := f.(type) {
 	case *jsFunc:
@@ -211,6 +211,11 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 // config converts a config object, whose plugins, presets and content hold
 // other things than values.
 func (r *jsRun) config(o *Obj) *Obj {
+	if r.configs > 100 {
+		fail("config: a preset or a plugin includes itself")
+	}
+	r.configs++
+	defer func() { r.configs-- }()
 	out := NewObj()
 	for k, v := range o.All() {
 		switch k {

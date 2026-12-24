@@ -289,6 +289,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: §010 }", "invalid number 010"},
 		{"module.exports = { x: §10n }", "invalid number 10n"},
 		{"module.exports = { x: '§\\u00' }", "invalid escape"},
+		{"module.exports = { x: '§\\u{110000}' }", "invalid escape"},
 	} {
 		src := strings.Replace(c.src, "§", "", 1)
 		read := func(p string) ([]byte, error) {

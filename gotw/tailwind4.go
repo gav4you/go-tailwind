@@ -60,13 +60,13 @@ func (b *Builder) compile() error {
 	if err := b.o.checkTailwind4(); err != nil {
 		return err
 	}
-	css, base := `@import "tailwindcss";`, b.o.Dir
+	css, base, from := `@import "tailwindcss";`, b.o.Dir, "stdin.css"
 	if b.o.Input != "" {
 		content, err := b.input.read(b.o.Input)
 		if err != nil {
 			return err
 		}
-		css, base = string(content), filepath.Dir(b.o.Input)
+		css, base, from = string(content), filepath.Dir(b.o.Input), b.o.Input
 	}
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
@@ -113,9 +113,10 @@ func (b *Builder) compile() error {
 	}
 	engine := &tailwind4Engine{
 		compile: func() (*tailwind4.Compiler, error) {
-			return tailwind4.Compile(css, tailwind4.Options{Base: base, LoadStylesheet: loadStylesheet, LoadModule: loadModule})
+			return tailwind4.Compile(css, tailwind4.Options{Base: base, From: from, LoadStylesheet: loadStylesheet, LoadModule: loadModule})
 		},
-		warn: func(message string) { b.warnings = append(b.warnings, message) },
+		warn:    func(message string) { b.warnings = append(b.warnings, message) },
+		withMap: b.o.SourceMap && !b.o.Minify && !b.o.Optimize,
 	}
 	c, err := engine.compile()
 	if err != nil {
@@ -188,7 +189,7 @@ func checkRoot(root *tailwind4.Root) error {
 		folder = filepath.Join(root.Base, folder)
 	}
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		return &tailwind4.Error{Message: fmt.Sprintf("The `source(%s)` does not exist or is not a directory.", root.Pattern)}
+		return &tailwind4.Error{Message: fmt.Sprintf("The `source(%s)` does not exist or is not a directory.", root.Pattern), Place: root.Place}
 	}
 	return nil
 }
@@ -196,9 +197,11 @@ func checkRoot(root *tailwind4.Root) error {
 // tailwind4Engine is the engine for a stylesheet. A Compiler keeps the class
 // names of earlier builds, so each build needs a new one.
 type tailwind4Engine struct {
-	compile  func() (*tailwind4.Compiler, error)
-	compiled *tailwind4.Compiler // for the next build, or nil
-	warn     func(message string)
+	compile   func() (*tailwind4.Compiler, error)
+	compiled  *tailwind4.Compiler // for the next build, or nil
+	warn      func(message string)
+	withMap   bool
+	sourceMap string // of the last build
 }
 
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
@@ -212,7 +215,11 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	for _, message := range c.Warnings() {
 		e.warn(message)
 	}
-	return c.Build(names)
+	css, err = c.Build(names)
+	if err == nil && e.withMap {
+		e.sourceMap = c.SourceMap().String()
+	}
+	return css, err
 }
 
 // foundNames has the class names in the content files.

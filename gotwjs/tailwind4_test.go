@@ -115,7 +115,7 @@ func TestBuilder4(t *testing.T) {
 		{"sizes.ts", "export const sizes = { two: '3px' }", "padding: 3px"},
 		{plugin, "module.exports = () => { throw new Error('no shades') }", "node_modules/shades/index.js:1:32: no shades"},
 		{plugin, "module.exports = ({ addUtilities }) => addUtilities({ '.shade-dark': { stroke: 'red' } })", "stroke: red"},
-		{"app.css", "@plugin 'shades'; @config './other.js'; @tailwind utilities;", "Can't resolve './other.js' in "},
+		{"app.css", "@plugin 'shades'; @config './other.js'; @tailwind utilities;", "app.css:1:19: Can't resolve './other.js' in "},
 		{"other.js", "export default { theme: { spacing: { one: '4px' } } }", "padding: 4px"},
 	} {
 		if edit.file != "" {

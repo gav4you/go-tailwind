@@ -25,9 +25,13 @@ var hoistableAtRules = map[string]bool{
 type openRule struct {
 	selector string
 	dead     bool // it can never match anything
+	src      *Place
 }
 
-type openAtRule struct{ name, params string }
+type openAtRule struct {
+	name, params string
+	src          *Place
+}
 
 type flattener struct {
 	result []*node
@@ -123,13 +127,15 @@ func (f *flattener) enter(n *node, _ *visit[*node]) nodeAction {
 	case ruleNode:
 		f.nodes = nil
 		if len(f.rules) == 0 {
-			f.rules = append(f.rules, openRule{selector: f.outermost(n.selector)})
+			f.rules = append(f.rules, openRule{selector: f.outermost(n.selector), src: n.src})
 		} else {
 			if n.selector == "&" {
 				f.entered[n] = true // the same as its children
 				return nodeAction{}
 			}
-			f.rules = append(f.rules, f.nested(n.selector))
+			r := f.nested(n.selector)
+			r.src = n.src
+			f.rules = append(f.rules, r)
 			if f.dead() {
 				return nodeAction{} // but `:is(&, .other)` in it can match
 			}
@@ -171,7 +177,7 @@ func (f *flattener) enter(n *node, _ *visit[*node]) nodeAction {
 				return done()
 			}
 		}
-		f.atRules = append(f.atRules, openAtRule{n.name, params})
+		f.atRules = append(f.atRules, openAtRule{n.name, params, n.src})
 
 	case declarationNode, commentNode:
 		if !f.dead() {
@@ -406,15 +412,16 @@ func (f *flattener) emit(n *node) {
 
 	var root *node
 	if len(f.rules) > 0 {
-		selector := f.rules[len(f.rules)-1].selector
+		r := f.rules[len(f.rules)-1]
 		// And into the rule, when it is the same
-		if l := last(*target); len(atRules) == 0 && l.kind == ruleNode && l.selector == selector {
+		if l := last(*target); len(atRules) == 0 && l.kind == ruleNode && l.selector == r.selector {
 			l.nodes = append(l.nodes, n)
 			f.nodes = &l.nodes
 			f.duplicates[f.nodes] = true
 			return
 		}
-		root = styleRule(selector, n)
+		root = styleRule(r.selector, n)
+		root.src = r.src
 		f.nodes = &root.nodes
 	}
 	for _, a := range slices.Backward(atRules) {
@@ -424,6 +431,7 @@ func (f *flattener) emit(n *node) {
 		} else {
 			root = atRule(a.name, a.params, root)
 		}
+		root.src = a.src
 	}
 	if root != nil {
 		*target = append(*target, root)

@@ -252,9 +252,8 @@ func TestTailwind4HalfSaves(t *testing.T) {
 // TestUnreadable: with all files as content, one that cannot be read is skipped.
 // Watch waits for it first, because the program that saves it may have locked it.
 func TestUnreadable(t *testing.T) {
-	const unreadable = "/proc/self/mem"
-	if _, err := os.Stat(unreadable); err != nil {
-		t.Skip(err)
+	if !hasUnreadable() {
+		t.Skip("everything can be read here")
 	}
 	defer func() { stat = statFile }()
 	stat = func(path string) entry {

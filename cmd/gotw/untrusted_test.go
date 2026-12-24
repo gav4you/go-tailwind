@@ -159,22 +159,27 @@ func TestStartsOnlyGoList(t *testing.T) {
 	}
 }
 
-// TestLinkedOutput: a link in place of the stylesheet doesn't get gotw to
-// overwrite something else of the person who builds the project.
+// TestLinkedOutput: a link in place of the stylesheet or its source map doesn't
+// get gotw to overwrite something else of the person who builds the project.
 func TestLinkedOutput(t *testing.T) {
-	dir := t.TempDir()
-	home, output := filepath.Join(dir, "home", ".bashrc"), filepath.Join(dir, "project", "app.css")
-	save(t, home, "mine")
-	save(t, filepath.Join(dir, "project", "in.css"), "@tailwind utilities;\n/*!\nharm\n*/")
-	if err := os.Symlink(home, output); err != nil {
-		t.Skip("no links here: ", err)
-	}
-	out, err := command(context.Background(), filepath.Dir(output), "-i", "in.css", "-o", "app.css").CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "app.css is a link to ") {
-		t.Errorf("err %v, it printed\n%s", err, out)
-	}
-	if text, err := os.ReadFile(home); err != nil || string(text) != "mine" {
-		t.Errorf(".bashrc has %q, err %v", text, err)
+	for link, args := range map[string][]string{
+		"app.css":     {"-o", "app.css"},
+		"app.css.map": {"-o", "app.css", "-map=app.css.map"},
+	} {
+		dir := t.TempDir()
+		home, output := filepath.Join(dir, "home", ".bashrc"), filepath.Join(dir, "project", link)
+		save(t, home, "mine")
+		save(t, filepath.Join(dir, "project", "in.css"), "@import \"tailwindcss\";\n/*!\nharm\n*/")
+		if err := os.Symlink(home, output); err != nil {
+			t.Skip("no links here: ", err)
+		}
+		out, err := command(context.Background(), filepath.Dir(output), append(args, "-i", "in.css")...).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), link+" is a link to ") {
+			t.Errorf("%s: err %v, it printed\n%s", link, err, out)
+		}
+		if text, err := os.ReadFile(home); err != nil || string(text) != "mine" {
+			t.Errorf("%s: .bashrc has %q, err %v", link, text, err)
+		}
 	}
 }
 
