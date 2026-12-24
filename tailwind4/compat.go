@@ -3,6 +3,7 @@ package tailwind4
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/tailwind"
@@ -42,6 +43,9 @@ type Module struct {
 	// Plugin or PluginWithOptions is the plugin, for a PluginModule.
 	Plugin            *tailwind.PluginDef
 	PluginWithOptions tailwind.PluginWithOptions
+
+	// Warnings are for Compiler.Warnings.
+	Warnings []string
 }
 
 // moduleRule is a `@plugin` or `@config` in a stylesheet.
@@ -103,6 +107,11 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 				panic(thrown{err})
 			}
 			loaded[rule] = module
+			for _, warning := range module.Warnings {
+				if !slices.Contains(s.warnings, warning) {
+					s.warnings = append(s.warnings, warning)
+				}
+			}
 		}
 	}
 

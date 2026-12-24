@@ -67,7 +67,8 @@ A stylesheet for Tailwind 4 has its config in it:
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
+- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
+- The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version.
 - `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error: [`gotwjs`](#configs-that-run-code) does not run them for Tailwind 4 yet.
 - Minified output and [`gotw check`](#check-class-names) are not there yet.
 
@@ -163,7 +164,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 |---|---|
 | `@tailwindcss/forms` | 0.5.11 |
 | `@tailwindcss/typography` | 0.5.20 |
-| `daisyui` | 4.12.24, the one for Tailwind 3 |
+| `daisyui` | 4.12.24, the one for Tailwind 3 ([Tailwind 4](#tailwind-4) has 5.8.3) |
 | `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-rtl` | 0.9.0 |
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
