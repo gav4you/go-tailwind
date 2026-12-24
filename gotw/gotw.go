@@ -231,7 +231,7 @@ type Result struct {
 	// Warnings are what Tailwind prints about the config and the build, and
 	// problems in the input CSS that did not stop it, as
 	// "file:line:column: message", and imported packages that could not be
-	// scanned.
+	// scanned. If the stylesheet asks for classes and has none, one says why.
 	Warnings []string
 }
 

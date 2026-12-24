@@ -5,6 +5,7 @@ package tailwind
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
@@ -60,6 +61,10 @@ type Options struct {
 	// Tree, when set, gets the finished stylesheet before it is printed.
 	Tree func(root *Node)
 }
+
+// NoUtilities is what Options.Warn receives when a stylesheet with `@tailwind
+// utilities` gets no utilities, in Tailwind's own words.
+const NoUtilities = "No utility classes were detected in your source files. If this is unexpected, double-check the `content` option in your Tailwind CSS configuration."
 
 // BuildWith is Build with CLI options.
 func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (out string, err error) {
@@ -225,6 +230,10 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 		n.Remove()
 	} else if len(variantNodes) > 0 {
 		root.Append(cloneAll(variantNodes, "variants", &Node{})...)
+	}
+	if layerNodes["utilities"] != nil && len(byLayer["utilities"]) == 0 &&
+		!slices.ContainsFunc(variantNodes, func(v *Node) bool { return v.tw != nil && v.tw.ParentLayer == "utilities" }) {
+		c.warn(NoUtilities)
 	}
 	root.WalkAtRules(func(n *Node) {
 		if n.Name == "layer" {

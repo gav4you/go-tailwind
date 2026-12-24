@@ -144,7 +144,7 @@ func (b *Builder) compile() error {
 	if b.sheet != nil && !c.HasUtilities() {
 		return nil // there is no use for class names
 	}
-	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
+	sources := b.sources(c)
 	if b.o.Input != "" && b.o.InputCSS == "" && b.o.scansInput() {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
@@ -347,6 +347,17 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.tree = c.Tree()
 	}
 	return css, nil
+}
+
+// sources returns where to look for the class names of a stylesheet for Tailwind 4.
+func (b *Builder) sources(c *tailwind4.Compiler) []tailwind4.Source {
+	return append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
+}
+
+// compiled returns the stylesheet for Tailwind 4 as it was compiled last.
+func (b *Builder) compiled() *tailwind4.Compiler {
+	e := b.engine.(*tailwind4Engine)
+	return cmp.Or(e.compiled, e.last)
 }
 
 // foundNames has the class names in the content files.

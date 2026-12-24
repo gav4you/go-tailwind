@@ -601,6 +601,20 @@ Still open: a project can read any text file of the person who builds it, with `
 - **Tried on 262 public Go projects,** most of which load Tailwind with the script (24 December 2026). 205 are set up for version 3 and 18 for version 4 because of a page, and 22 for version 3 because of a config, a stylesheet or a copy of the script. The other 17 have nothing of Tailwind in the files that a build looks at. The config of one project does not load, because it has a plugin that is not installed. The other 226 with version 3, and the 18 with version 4, were built with `gotw` as it says and with Tailwind's own command 3.4.19 and 4.3.5: every stylesheet is the same. 29 configs got the settings of a page. 20 projects had a config already, and in 12 of these the `content` was still empty, as `tailwindcss init` writes it. That is why there is a warning, with patterns that fit.
 - **Tests:** `TestInit` in `internal/setup` sets up small projects, and compares the files and what it says. `TestRunInit` and `TestInitBelow` in `internal/cli` build some with the command that it prints.
 
+## A stylesheet without classes
+- **What it is:** a build gives a warning when its stylesheet asks for classes and gets none, and says why (README, "When no classes are found"). Until then it printed `0 files, 0 candidates` and ended well. `gotw/noclasses.go` finds the reason, also for `gotw check`, which is an error then.
+- **When there is one.** With Tailwind 3 it comes where Tailwind itself warns: there is a `@tailwind utilities`, and neither a utility nor a variant of one was made. `tailwind.NoUtilities` has Tailwind's words, and `TestNoUtilities` compares 21 cases with 3.4.19 (`reference/make-settings-fixtures.cjs unused`). Tailwind 4 has no such warning. There it is a stylesheet that has a place for utilities and not one rule for a class.
+- **When not:**
+  - The pages use a class that is in the stylesheet all the same (`usesOwn`): one of the project's own, or a component of a plugin's, such as daisyUI's `btn`. Tailwind 3 warns then too.
+  - The stylesheet has `source(none)` and no `@source`. Three public ones have, and their classes are all in `@apply`.
+  - `gotw init` sets up a project that has no pages with classes yet.
+- **The reasons for Tailwind 3,** in this order:
+  - The patterns fit another folder. `folderFor` tries the one with the config, the one with the input CSS and that of the build, and those above them, up to the one with the `go.mod` or `.git`. It takes the one from which most patterns find files.
+  - A pattern has a slip, such as a space in the braces.
+  - There are pages, and no pattern is for them. The warning names one.
+- **The reasons for Tailwind 4,** which looks in all of the folder where it runs: an `@source` that matches no file; pages that git ignores, with the `@source` that adds them; and pages in the project's top folder.
+- **In a Node build** the plugin for PostCSS with Tailwind 3 has Tailwind's words, because it stands in for that. As there, they come once, until the config changes.
+- **Tried on 941 public stylesheets:** 37 get the warning. For 21 it names the folder to run in, and a build there finds the classes each time. Two have a slip, and eight have pages that no pattern is for. To find the reason takes up to 0.1 seconds, and only when there are no classes.
 
 ## Watch mode
 - **What it is:** `gotw -watch`, `gotw.Watch` (calls a function after each build) and `gotw.Builder` (builds when asked, by any goroutine; one Builder can do both at once). `gotw.Build` is the first build of a new Builder, so there is only one way to build.
@@ -876,6 +890,7 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
   - Bootstrap, Bulma and the like (`frameworks`) from a CDN. `gotw` does not know their classes. So in such a project a name is only reported if it has a variant or a value in brackets, which theirs have not, or if it is a clear slip (`Finding.Slip`), such as `text-cente`.
   - A copied stylesheet, in a folder such as `static/vendor`. Its rules count, but its `@import "tailwindcss"` does not.
 - **Same answer everywhere.** What is reported in a file depends on that file, the config and the project's own classes, not on which other files are checked. So an editor that checks one file agrees with a test that checks all.
+- **A stylesheet that doesn't build** has no classes at all, so that is an error (`Builder.tryInput` for version 3). It is none when a bundler could build it: one for Sass or Less, or one with an import that only a bundler finds, such as `~bootstrap/scss/grid`.
 - **With Tailwind 4** the rules are the same, and `internal/classcheck/tailwind4.go` has what differs:
   - Every whole number and quarter is a value there, so `mb-22` is right and only `p-4.1` is not.
   - Some of version 3 makes no CSS any more: `bg-opacity-50` and its like, and `blur-0`. The suggestion for an opacity has the colour next to it: `bg-black/50`.

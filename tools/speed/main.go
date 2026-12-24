@@ -6,6 +6,10 @@
 // Other programs on the machine only ever make a run slower, so it compares the
 // fastest run of each. The exit status is 1 when something became slower than
 // -limit allows, in a second look as well. .github/workflows/speed.yml runs it.
+//
+// The same code can take 15% longer in another place of a program, and a change
+// anywhere moves what comes after it. So each round has the functions in another
+// order.
 package main
 
 import (
@@ -81,12 +85,15 @@ func run(commit string, rounds int, limit float64, out string) (slower bool, err
 	var table strings.Builder
 	fmt.Fprintf(&table, "| Benchmark | %.12s | Now | Change |\n| --- | ---: | ---: | ---: |\n", commit)
 	for _, p := range packages {
-		programs, err := build(p.name, old, temp)
+		programs, err := build(p.name, old, temp, rounds)
 		var results []*result
 		for i := 0; i < len(p.runs) && err == nil; i++ {
 			var more []*result
-			more, err = compare(p.name, programs, p.runs[i], rounds, limit)
+			more, err = compare(p.name, programs, p.runs[i], limit)
 			results = append(results, more...)
+		}
+		for _, program := range slices.Concat(programs[0], programs[1]) { // they are large
+			os.Remove(program)
 		}
 		if before := (oldError{}); errors.As(err, &before) {
 			fmt.Printf("%s is not compared: %v\n", p.name, before)
@@ -142,16 +149,19 @@ func show(time float64) string {
 type oldError struct{ error }
 
 // build builds the benchmarks of a package at the other commit, whose files are
-// in old, and now.
-func build(pkg, old, temp string) (programs [2]string, err error) {
+// in old, and now: a program for each round.
+func build(pkg, old, temp string, rounds int) (programs [2][]string, err error) {
 	for i, dir := range []string{old, ""} {
-		programs[i] = filepath.Join(temp, fmt.Sprintf("%s-%d.test", strings.ReplaceAll(pkg, "/", "-"), i))
-		err := command(dir, "go", "test", "-c", "-o", programs[i], "./"+pkg)
-		if err != nil && i == 0 {
-			return programs, oldError{err}
-		}
-		if err != nil {
-			return programs, err
+		for round := range rounds {
+			program := filepath.Join(temp, fmt.Sprintf("%s-%d-%d.test", strings.ReplaceAll(pkg, "/", "-"), i, round))
+			err := command(dir, "go", "test", "-c", "-ldflags", fmt.Sprintf("-randlayout=%d", round+1), "-o", program, "./"+pkg)
+			if err != nil && i == 0 {
+				return programs, oldError{err}
+			}
+			if err != nil {
+				return programs, err
+			}
+			programs[i] = append(programs[i], program)
 		}
 	}
 	return programs, nil
@@ -168,15 +178,15 @@ func (r *result) percent() float64 { return (r.times[1]/r.times[0] - 1) * 100 }
 
 // compare runs benchmarks in both programs, and those once more that seem to be
 // slower.
-func compare(pkg string, programs [2]string, s selection, rounds int, limit float64) ([]*result, error) {
+func compare(pkg string, programs [2][]string, s selection, limit float64) ([]*result, error) {
 	times := map[string]*result{}
-	if err := measure(pkg, programs, s, rounds, times); err != nil {
+	if err := measure(pkg, programs, s, times); err != nil {
 		return nil, err
 	}
 	var results []*result
 	for name, r := range times {
 		if r.percent() > limit && !math.IsInf(r.times[1], 1) {
-			if err := measure(pkg, programs, selection{exactly(name), s.time}, rounds, times); err != nil {
+			if err := measure(pkg, programs, selection{exactly(name), s.time}, times); err != nil {
 				return nil, err
 			}
 		}
@@ -199,11 +209,11 @@ var line = regexp.MustCompile(`(?m)^(Benchmark\S+?)(?:-\d+)?\s+\d+\s+([\d.]+) ns
 
 // measure runs benchmarks in both programs, which take turns at being the first,
 // and keeps the shortest times.
-func measure(pkg string, programs [2]string, s selection, rounds int, times map[string]*result) error {
-	for round := range rounds {
+func measure(pkg string, programs [2][]string, s selection, times map[string]*result) error {
+	for round := range programs[0] {
 		for turn := range programs {
 			i := (round + turn) % 2
-			cmd := exec.Command(programs[i], "-test.run", "^$", "-test.bench", s.pattern, "-test.benchtime", s.time)
+			cmd := exec.Command(programs[i][round], "-test.run", "^$", "-test.bench", s.pattern, "-test.benchtime", s.time)
 			cmd.Dir = pkg // both read the test data of now
 			output, err := cmd.CombinedOutput()
 			if err != nil {

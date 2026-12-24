@@ -149,15 +149,14 @@ func TestWarnings(t *testing.T) {
 		res  gotw.Result
 		want []string
 	}{
-		{gotw.Result{Candidates: 1, Warnings: []string{"old option"}}, []string{"old option"}},
-		{gotw.Result{Candidates: 1, Warnings: []string{"old option", "old plugin"}}, []string{"old plugin"}},
-		{gotw.Result{Candidates: 1}, nil},
-		{gotw.Result{Candidates: 1, Warnings: []string{"old option"}}, []string{"old option"}},
-		{gotw.Result{}, []string{"no files match"}},
-		{gotw.Result{Candidates: 1, Version: 4, VersionReason: "a.css has @theme"}, []string{`"gotwdev: Tailwind 4" because="a.css has @theme"`}},
-		{gotw.Result{Candidates: 1, Version: 4, VersionReason: "a.css has @utility"}, nil},
-		{gotw.Result{Candidates: 1, Version: 3, VersionReason: "a.css has @tailwind base"}, []string{"Tailwind 3"}},
-		{gotw.Result{Candidates: 1, Version: 4}, nil}, // named in the options
+		{gotw.Result{Warnings: []string{"old option"}}, []string{"old option"}},
+		{gotw.Result{Warnings: []string{"old option", "old plugin"}}, []string{"old plugin"}},
+		{gotw.Result{}, nil},
+		{gotw.Result{Warnings: []string{"old option"}}, []string{"old option"}},
+		{gotw.Result{Version: 4, VersionReason: "a.css has @theme"}, []string{`"gotwdev: Tailwind 4" because="a.css has @theme"`}},
+		{gotw.Result{Version: 4, VersionReason: "a.css has @utility"}, nil},
+		{gotw.Result{Version: 3, VersionReason: "a.css has @tailwind base"}, []string{"Tailwind 3"}},
+		{gotw.Result{Version: 4}, nil}, // named in the options
 	} {
 		see(gotw.Event{Result: tt.res})
 		if len(log) != len(tt.want) {

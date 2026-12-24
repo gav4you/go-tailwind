@@ -242,4 +242,8 @@ func TestStdioViteOptions(t *testing.T) {
 	if got := ask(loads, stdioRequest{CSS: "@plugin 'any';" + css}); got.Error != nil {
 		t.Errorf("with LoadModule: %+v", got.Error)
 	}
+	p.write("a.html", "")
+	if got := ask(Options{}, stdioRequest{CSS: css}); got.Error != nil || len(got.Warnings) > 0 {
+		t.Errorf("without classes, where Tailwind says nothing: %s", asJSON(got))
+	}
 }

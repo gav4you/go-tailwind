@@ -7,6 +7,7 @@ import (
 	"html"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,8 +16,9 @@ import (
 
 // Tests for config settings that change every rule or bring classes of their
 // own: prefix, important as a selector, safelist patterns, colours written as
-// functions and raw content. reference/make-settings-fixtures.cjs wrote
-// testdata/settings with real Tailwind 3.
+// functions and raw content. And for the warning when no class gets into the
+// stylesheet. reference/make-settings-fixtures.cjs wrote testdata/settings with
+// real Tailwind 3.
 
 // settingsConfig loads a fixture's config, an export without the theme
 // sections of the default one.
@@ -89,6 +91,30 @@ func TestSettings(t *testing.T) {
 				t.Errorf("%s\n%s", r.Summary(), r.Report(10))
 			}
 		})
+	}
+}
+
+// TestNoUtilities: a stylesheet that asks for classes and gets none brings a
+// warning in every build, where Tailwind gives it.
+func TestNoUtilities(t *testing.T) {
+	var cases []struct {
+		CSS    string
+		Config json.RawMessage
+		Warns  bool
+	}
+	readSettings(t, "unused.json", &cases)
+	for i, c := range cases {
+		var warnings []string
+		b := NewBuilder(settingsConfig(t, c.Config), c.CSS, Options{Warn: func(w string) { warnings = append(warnings, w) }})
+		want := []string{}
+		for range 2 {
+			if c.Warns {
+				want = append(want, NoUtilities)
+			}
+			if _, err := b.Build(nil); err != nil || !slices.Equal(warnings, want) {
+				t.Errorf("case %d: %v, warnings %q, want %q, for %s and %s", i, err, warnings, want, c.CSS, c.Config)
+			}
+		}
 	}
 }
 
