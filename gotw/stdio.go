@@ -36,7 +36,7 @@ var (
 )
 
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
-// what PostCSSPlugin and VitePlugin start and talk to, over standard input and
+// what [PostCSSPlugin] and [VitePlugin] start and talk to, over standard input and
 // output: requests and answers are lines of JSON. The requests say which
 // stylesheet and config to use; the rest is as in o. The stylesheets are what
 // tailwindcss 3, @tailwindcss/postcss or @tailwindcss/vite makes in such a build,

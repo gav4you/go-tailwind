@@ -16,7 +16,7 @@ import (
 // This file compares a finished stylesheet with what a build makes, for projects
 // that keep it in their repository. There nothing else says that it is too old.
 
-// DiffResult is what Diff found.
+// DiffResult is what [Diff] found.
 type DiffResult struct {
 	Problems []Problem // none if the file is up to date
 	Result             // of the build

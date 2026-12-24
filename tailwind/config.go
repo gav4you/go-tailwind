@@ -11,8 +11,8 @@ import (
 
 // Config is a resolved Tailwind configuration (theme fully resolved, as
 // tailwindcss/resolveConfig returns it). Colours written as functions are
-// ColorFunc leaves of Theme. LoadConfigFile reads one from a project's config
-// file, ResolveConfig makes one from a config written in Go.
+// [ColorFunc] leaves of Theme. [LoadConfigFile] reads one from a project's config
+// file, [ResolveConfig] makes one from a config written in Go.
 type Config struct {
 	Theme      *Obj
 	Prefix     string

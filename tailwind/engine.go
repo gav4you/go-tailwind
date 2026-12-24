@@ -66,7 +66,7 @@ type VariantOptions struct {
 	matchVariant bool
 }
 
-// VariantValue is what VariantOptions.Sort compares: in supports-[grid]/name,
+// VariantValue is what [VariantOptions.Sort] compares: in supports-[grid]/name,
 // the value "grid" with the modifier "name".
 type VariantValue struct {
 	Value    any
@@ -405,7 +405,7 @@ func (c *Context) prefixIdentifier(id string, respect bool) string {
 	return c.cfg.Prefix + id
 }
 
-// AddBase registers base styles (*Obj, []*Obj or *Node values).
+// AddBase registers base styles ([*Obj], []*Obj or [*Node] values).
 func (a *PluginAPI) AddBase(styles ...any) {
 	if a.functions != nil {
 		for _, s := range styles {

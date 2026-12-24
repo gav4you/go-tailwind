@@ -105,7 +105,7 @@ type syntax struct {
 	functions         bool // the config's own, which can't be compared
 }
 
-// NewBuilder returns a Builder for o. It reads no file before the first Build
+// NewBuilder returns a [Builder] for o. It reads no file before the first Build
 // or Watch.
 func NewBuilder(o Options) *Builder {
 	if o.Dir == "" {
@@ -124,7 +124,7 @@ func NewBuilder(o Options) *Builder {
 
 // Build brings the stylesheet up to date with the files on disk and returns
 // it. If none of them changed, that is the result of the last build. With an
-// error, the Result is the last one that built, or has only the version of
+// error, the [Result] is the last one that built, or has only the version of
 // Tailwind CSS when none has yet.
 func (b *Builder) Build() (Result, error) {
 	if err := b.o.check(); err != nil {

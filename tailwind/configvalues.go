@@ -24,7 +24,7 @@ type SafelistPattern struct {
 	Variants []string
 }
 
-// ColorFunc is a colour written as a function, a leaf of Config.Theme:
+// ColorFunc is a colour written as a function, a leaf of [Config.Theme]:
 //
 //	brand: ({ opacityValue }) => `rgb(var(--brand) / ${opacityValue})`
 //

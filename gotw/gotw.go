@@ -1,20 +1,20 @@
 // Package gotw builds a Tailwind CSS 3.4.19 or 4.3.5 stylesheet in pure Go, for
 // use from Go code and go:generate.
 //
-// It works out from the project which of the two to use, see Options.Version.
+// It works out from the project which of the two to use, see [Options.Version].
 //
 // For Tailwind 4 the config is in the input CSS, and it finds the files to scan
 // by itself.
 //
 // For Tailwind 3 the config is the project's own tailwind.config.js or .ts, or
 // the same thing as JSON or as a Go value. No Node is needed: the file is read
-// in Go (tailwind.LoadConfigFile). There is no JavaScript engine, so a config
+// in Go ([tailwind.LoadConfigFile]). There is no JavaScript engine, so a config
 // that needs one is an error that says where. Plugins are written in the
-// config, are Go ports of those on npm (tailwind.PluginNames lists them), or are
+// config, are Go ports of those on npm ([tailwind.PluginNames] lists them), or are
 // installed packages that are as easy to read as a config.
 //
 // The input CSS for Tailwind 4 can name such files too, with @config and
-// @plugin. tailwind4.PluginNames lists the Go ports that it knows.
+// @plugin. [tailwind4.PluginNames] lists the Go ports that it knows.
 //
 // From go:generate, either run the command. This puts it into your go.mod:
 //
@@ -24,15 +24,15 @@
 //
 //	//go:generate go tool gotw -i styles/input.css -minify -o static/app.css
 //
-// Or call Write from a small generator program:
+// Or call [Write] from a small generator program:
 //
 //	err := gotw.Write(gotw.Options{
 //		Input:  "styles/input.css",
 //		Minify: true,
 //	}, "static/app.css")
 //
-// While you work on a project, Watch builds again each time a file is saved,
-// and a Builder builds when it is asked to. Both redo only what changed:
+// While you work on a project, [Watch] builds again each time a file is saved,
+// and a [Builder] builds when it is asked to. Both redo only what changed:
 //
 //	err := gotw.Watch(ctx, options, func(e gotw.Event) {
 //		if e.Err != nil {
@@ -44,15 +44,15 @@
 //		}
 //	})
 //
-// A running app can make a stylesheet for Tailwind 4 with BuildText, from texts
+// A running app can make a stylesheet for Tailwind 4 with [BuildText], from texts
 // in place of files: when it starts, from the templates in its binary, or from
 // pages in a database.
 //
 // A Node build, such as Vite's, can get its stylesheets from here as well:
-// PostCSSPlugin or VitePlugin takes the place of Tailwind's own plugin in it, and
-// asks Stdio for them.
+// [PostCSSPlugin] or [VitePlugin] takes the place of Tailwind's own plugin in it, and
+// asks [Stdio] for them.
 //
-// Check finds misspelled and unknown classes, for example as one of your tests.
+// [Check] finds misspelled and unknown classes, for example as one of your tests.
 package gotw
 
 import (
@@ -99,8 +99,8 @@ const (
 // TemplContent are content globs for a templ project: templ sources and Go
 // files (which include templ's generated *_templ.go). Tailwind's default
 // extractor reads them as plain text, like any other file. Packages of templ
-// components that the app imports need no glob: see Options.NoLibraries. For a
-// project that also has a Node front end, set Options.Frontend instead.
+// components that the app imports need no glob: see [Options.NoLibraries]. For a
+// project that also has a Node front end, set [Options.Frontend] instead.
 var TemplContent = []string{"./**/*.templ", "./**/*.go", "!./**/node_modules"}
 
 // Options says what to build.
@@ -266,7 +266,7 @@ var runLightningCSS = lightningcss.Run
 
 // Build builds the stylesheet. Unsupported input that the Go ports would
 // otherwise panic on comes back as an error. To build again as files change,
-// use Watch or a Builder.
+// use [Watch] or a [Builder].
 func Build(o Options) (Result, error) {
 	b := NewBuilder(o)
 	b.once = true
@@ -453,7 +453,7 @@ func (o Options) engineOptions() tailwind.Options {
 // change timestamps needlessly). Like Tailwind's commands, it creates the
 // file's folder if there is none. If path is a symbolic link, it has to lead to
 // a file with the same extension, so that a project can't get another file
-// overwritten. A source map is in the file too, see Result.WithSourceMap. Write
+// overwritten. A source map is in the file too, see [Result.WithSourceMap]. Write
 // prints the warnings to standard error, and a line if the file was from another
 // version of Tailwind CSS, because then more of it can change than one expects.
 func Write(o Options, path string) error {

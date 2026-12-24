@@ -19,7 +19,7 @@ import (
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
-// CheckOptions says what Check goes by, besides the build's own Options.
+// CheckOptions says what [Check] goes by, besides the build's own [Options].
 type CheckOptions struct {
 	// Files are checked instead of those that a build finds. Unlike content
 	// globs, their names are relative to the working directory.
@@ -38,7 +38,7 @@ type CheckOptions struct {
 	Strict bool
 }
 
-// Problem is something that Check or Diff found, at a place in a file.
+// Problem is something that [Check] or [Diff] found, at a place in a file.
 type Problem struct {
 	File   string `json:"file"`
 	Line   int    `json:"line"`
@@ -55,7 +55,7 @@ func (p Problem) String() string {
 	return fmt.Sprintf("%s:%d:%d: %s", p.File, p.Line, p.Column, p.Message)
 }
 
-// CheckResult is what Check found.
+// CheckResult is what [Check] found.
 type CheckResult struct {
 	Problems []Problem // in the order of Files, from the top of each
 	Files    []string  // the files checked, and then the pages that no content glob matches

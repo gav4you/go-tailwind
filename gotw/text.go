@@ -16,7 +16,7 @@ import (
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
-// TextOptions says what BuildText builds.
+// TextOptions says what [BuildText] builds.
 type TextOptions struct {
 	// CSS is the input CSS. Empty means `@import "tailwindcss";`.
 	CSS string
@@ -42,12 +42,12 @@ type TextOptions struct {
 //
 //	res, err := gotw.BuildText(gotw.TextOptions{CSS: css, Content: pages, Minify: true})
 //
-// The CSS is the same that Build makes from files. Unlike Build, also with
-// Options.InputCSS, it reads no file but the imports in FS, starts no program and
+// The CSS is the same that [Build] makes from files. Unlike Build, also with
+// [Options.InputCSS], it reads no file but the imports in FS, starts no program and
 // runs no JavaScript, so that the texts can be from people whom you don't trust with
 // that. In CSS, @import can name files of FS, Tailwind's own stylesheets, such as
 // "tailwindcss/theme", and addresses on the web, which are left to the browser, and
-// @plugin the plugins that are written in Go, which tailwind4.PluginNames lists. Any
+// @plugin the plugins that are written in Go, which [tailwind4.PluginNames] lists. Any
 // other name is an error, and so is @config. A folder in source(…) or @source gives a
 // warning.
 //

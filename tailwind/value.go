@@ -21,7 +21,7 @@ import (
 // which JavaScript would iterate them (integer-like keys first, ascending, then
 // the rest in insertion order). Values are string, float64, bool, nil, []any or *Obj.
 //
-// NewObj and Set also take the other numbers, lists and maps of Go, and keep them
+// [NewObj] and Set also take the other numbers, lists and maps of Go, and keep them
 // as these: a []string is a []any then, and a map[string]string an *Obj with its
 // keys sorted. Where their order counts, as that of the declarations in a rule
 // does, use NewObj instead of a map.
