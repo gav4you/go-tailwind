@@ -59,7 +59,10 @@ func (n *selNode) clone() *selNode {
 func (s *selSel) clone() *selSel {
 	c := &selSel{}
 	for _, n := range s.nodes {
-		c.push(n.clone())
+		copied := n.clone()
+		if c.push(copied); n.parent == nil {
+			copied.parent = nil // it was taken out in another place, and can't be here
+		}
 	}
 	return c
 }
@@ -405,7 +408,11 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				}
 				p.i++
 			}
-			addNode(&selNode{kind: selAttr, value: p.s[start:p.i]})
+			value := p.s[start:p.i]
+			if value == "[]" {
+				value = "[undefined]" // as the original prints an attribute without a name
+			}
+			addNode(&selNode{kind: selAttr, value: value})
 		case c == ':':
 			start := p.i
 			for p.i < len(p.s) && p.s[p.i] == ':' {

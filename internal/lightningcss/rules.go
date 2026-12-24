@@ -10,7 +10,10 @@
 
 package lightningcss
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Rule is a CSS rule.
 type Rule interface{ isRule() }
@@ -500,12 +503,13 @@ type minifyContext struct {
 	// as upstream does (stylesheet.rs). Handler state that finalize leaves
 	// behind (the logical/physical category, the prefix handler's indices)
 	// carries over from one rule to the next there too.
-	normal, important *declarationHandler
-	extra             extraDecls
-	customMedia       map[string]*CustomMediaRule // nil if they are not compiled
-	conditions        int                         // that they stood for so far, see maxConditions
-	repeats           int                         // what was minified more than once so far, see maxRepeats
-	noShortcuts       bool                        // for a test: minify all of it again, as upstream does
+	normal, important  *declarationHandler
+	extra              extraDecls
+	customMedia        map[string]*CustomMediaRule // nil if they are not compiled
+	conditions         int                         // that they stood for so far, see maxConditions
+	repeats            int                         // what was minified more than once so far, see maxRepeats
+	copies, mostCopies int                         // what was copied so far, and how much can be, see maxCopies
+	noShortcuts        bool                        // for a test: minify all of it again, as upstream does
 	// err is the first error, of the rule at errPos.
 	err    *Error
 	errPos int
@@ -546,8 +550,8 @@ func (ctx *minifyContext) additionalRules(r *StyleRule) []Rule {
 func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
 	var rules []Rule
 	for _, e := range ctx.extra.supports {
-		style := &StyleRule{Selectors: r.Selectors, Decls: e.Decls, VendorPrefix: PrefixNone}
-		rules = append(rules, &SupportsRule{Condition: e.Condition, Rules: []Rule{style.clone()}})
+		style := &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)), Decls: e.Decls.clone(), VendorPrefix: PrefixNone}
+		rules = append(rules, &SupportsRule{Condition: e.Condition, Rules: []Rule{style}})
 	}
 	return rules
 }
@@ -556,6 +560,7 @@ func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
 func (s *Stylesheet) Minify(t Targets) error { return s.minify(&minifyContext{targets: t}) }
 
 func (s *Stylesheet) minify(ctx *minifyContext) error {
+	ctx.mostCopies = maxCopies(len(s.source))
 	if s.flags&flagCustomMedia != 0 && ctx.targets.ShouldCompile("CustomMediaQueries", FeatCustomMediaQueries) {
 		ctx.customMedia = customMediaRules(s.Rules)
 	}
@@ -806,8 +811,10 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 			var incompatibleRules []*StyleRule
 			var incompatibleSupports, incompatibleLogical [][]Rule
 			for _, s := range incompatible {
-				c := r.clone()
-				c.Selectors = SelectorList{s}
+				if ctx.copies += 1 + r.Decls.Len() + weights(r.Rules); ctx.copies > ctx.mostCopies {
+					panic(tooMuch{tooManyCopies, r.pos})
+				}
+				c := r.cloneFor(SelectorList{s})
 				c.updatePrefix(ctx)
 				incompatibleRules = append(incompatibleRules, c)
 				incompatibleSupports = append(incompatibleSupports, ctx.supportsRules(c))
@@ -818,7 +825,7 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 			// they go between its declarations and its nested rules.
 			var nestedRule *StyleRule
 			if len(r.Rules) > 0 && len(r.Selectors) > 0 && (len(logical) > 0 || len(supports) > 0 || len(incompatibleRules) > 0) {
-				nestedRule = &StyleRule{Selectors: r.Selectors, Rules: r.Rules, VendorPrefix: r.VendorPrefix}
+				nestedRule = &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)), Rules: r.Rules, VendorPrefix: r.VendorPrefix}
 				r.Rules = nil
 			}
 			if !merged && !r.isEmpty() {
@@ -854,12 +861,41 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 	return rules
 }
 
-func (r *StyleRule) clone() *StyleRule {
-	c := *r
-	c.Selectors = SelectorList(cloneList(r.Selectors))
-	c.Decls = DeclarationBlock{Important: append([]Property(nil), r.Decls.Important...), Normal: append([]Property(nil), r.Decls.Normal...)}
-	c.Rules = append([]Rule(nil), r.Rules...)
-	return &c
+// cloneFor returns a copy of the rule with these selectors.
+func (r *StyleRule) cloneFor(selectors SelectorList) *StyleRule {
+	return &StyleRule{Selectors: selectors, Decls: r.Decls.clone(), Rules: cloneRules(r.Rules), VendorPrefix: r.VendorPrefix, pos: r.pos}
+}
+
+// cloneRules returns copies of the rules in a style rule. They can be minified again
+// without a change to the others. Minifying leaves the kinds that are not here as
+// they are.
+func cloneRules(rules []Rule) []Rule {
+	rules = slices.Clone(rules)
+	for i, rule := range rules {
+		switch r := rule.(type) {
+		case *StyleRule:
+			rules[i] = r.cloneFor(cloneList(r.Selectors))
+		case *NestRule:
+			rules[i] = &NestRule{r.Style.cloneFor(cloneList(r.Style.Selectors))}
+		case *NestedDeclarationsRule:
+			rules[i] = &NestedDeclarationsRule{r.Decls.clone()}
+		case *MediaRule:
+			rules[i] = &MediaRule{Query: slices.Clone(r.Query), Rules: cloneRules(r.Rules), pos: r.pos}
+		case *SupportsRule:
+			rules[i] = &SupportsRule{Condition: r.Condition, Rules: cloneRules(r.Rules)}
+		case *ContainerRule:
+			rules[i] = &ContainerRule{Name: r.Name, Condition: r.Condition, Rules: cloneRules(r.Rules)}
+		case *LayerBlockRule:
+			rules[i] = &LayerBlockRule{Name: r.Name, Rules: cloneRules(r.Rules)}
+		case *StartingStyleRule:
+			rules[i] = &StartingStyleRule{cloneRules(r.Rules)}
+		case *ScopeRule:
+			rules[i] = &ScopeRule{Start: r.Start, End: r.End, Rules: cloneRules(r.Rules)}
+		case *MozDocumentRule:
+			rules[i] = &MozDocumentRule{cloneRules(r.Rules)}
+		}
+	}
+	return rules
 }
 
 func (r *StyleRule) isEmpty() bool {

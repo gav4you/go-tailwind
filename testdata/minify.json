@@ -562,6 +562,21 @@
    "minified": "[*|b],[a=\"-\"],[a=\"--b\"],[a=\"a\\ b\"],[a=ab],[a=b i],[a=b s],[a=b],[a|b=c],[a~=b I],[data-\\:a=b],[data-a],[|b]{color:red}"
   },
   {
+   "css": "[12|b=\"c\"], [12|b=\"c d\"], [12|b='c' i], [12|b], 12|b, [é|b=\"c\"] { color: red } .c:is([12|b=\"c\"], [12|b=c]) { left: 0 }",
+   "browsers": "defaults",
+   "minified": "[12|b=\"c d\"],[\\31 2|b=c i],[\\31 2|b=c],[\\31 2|b],[\\E9|b=c],\\31 2|b{color:red}.c:is([\\31 2|b=c],[\\31 2|b=c]){left:0}"
+  },
+  {
+   "css": ".x[a-b] { left: 0 } @media print { b { left: 0 } } .x[a/**/-b], .x[a-b], .c:is([a/**/-b], [a-b], [a-b=\"c\"/**/], [a-b=c], [/**/a-b], [a-b/**/=c i/**/]) { left: 0 } .x[a/**/-b] { left: 0 }",
+   "browsers": "defaults",
+   "minified": "@media print{b{left:0}}.c:is([a-b],[a-b],[a-b=c],[a-b=c],[a-b],[a-b=c i]),.x[a-b]{left:0}.x[a-b]{left:0}"
+  },
+  {
+   "css": ".x[a-b] { left: 0 } @media print { b { left: 0 } } .x[a/**/-b], .x[a-b], .c:is([a/**/-b], [a-b], [a-b=\"c\"/**/], [a-b=c], [/**/a-b], [a-b/**/=c i/**/]) { left: 0 } .x[a/**/-b] { left: 0 }",
+   "browsers": "chrome 120",
+   "minified": "@media print{b{left:0}}.c:is([a-b],[a-b],[a-b=c],[a-b=c],[a-b],[a-b=c i]),.x[a-b]{left:0}"
+  },
+  {
    "css": "a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }",
    "browsers": "defaults",
    "minified": "a:first-child,a:first-of-type,a:last-child,a:last-of-type,a:nth-child(-n+3),a:nth-child(2n),a:nth-child(2n+1 of b),a:nth-child(ODD),a:nth-child(n+3),a:nth-child(odd){color:red}"
@@ -825,6 +840,11 @@
    "css": "@import url(\"a.css\"); @import url( 'b.css' ) screen; @namespace url(\"http://www.w3.org/1999/xhtml\"); @namespace svg \"http://www.w3.org/2000/svg\";",
    "browsers": "defaults",
    "minified": "@import url(\"a.css\");@import url( \"b.css\" ) screen;@namespace \"http://www.w3.org/1999/xhtml\";@namespace svg \"http://www.w3.org/2000/svg\";"
+  },
+  {
+   "css": "a { background: url(http://x.com/^/a^?^#^) url(//x.com/a//^/) url(//x.com/%5E) url(^) url(a^b.png) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(http://x.com/%5E/a%5E?^#^) url(//x.com/a/%5E) url(//x.com/%5E) url(^) url(a^b.png)}"
   },
   {
    "css": "@font-face { src: url(\"a.woff2\") format(\"woff2\"), url('a.eot?#iefix') format('embedded-opentype'), local(\"A B\") } a { cursor: url(a.cur) 1 2, auto; filter: url(\"#x\") }",

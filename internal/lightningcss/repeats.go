@@ -202,23 +202,47 @@ func (ctx *minifyContext) setCategories(c categories) {
 
 // maxRepeats is how many rules, selectors and declarations are minified again
 // because others have been added. After that, rules that could be put together
-// stay as they are. The most that a real stylesheet took was 3,389.
+// stay as they are. The most that a real stylesheet took was 20,294.
 const maxRepeats = 200_000
 
 func (ctx *minifyContext) mayRepeat() bool { return ctx.repeats < maxRepeats }
 
-// weight is what a rule counts as when it is minified again.
+// weight is what a rule counts as, with all that is in it, when it is minified
+// again or copied.
 func weight(r Rule) int {
 	n := 1
 	switch r := r.(type) {
 	case *StyleRule:
-		n += len(r.Selectors) + r.Decls.Len()
+		n += len(r.Selectors) + r.Decls.Len() + weights(r.Rules)
 	case *NestedDeclarationsRule:
 		n += r.Decls.Len()
 	case *KeyframesRule:
 		for i := range r.Keyframes {
 			n += 1 + r.Keyframes[i].Decls.Len()
 		}
+	case *NestRule:
+		n += weight(r.Style)
+	case *MediaRule:
+		n += weights(r.Rules)
+	case *SupportsRule:
+		n += weights(r.Rules)
+	case *ContainerRule:
+		n += weights(r.Rules)
+	case *LayerBlockRule:
+		n += weights(r.Rules)
+	case *StartingStyleRule:
+		n += weights(r.Rules)
+	case *ScopeRule:
+		n += weights(r.Rules)
+	case *MozDocumentRule:
+		n += weights(r.Rules)
+	}
+	return n
+}
+
+func weights(rules []Rule) (n int) {
+	for _, r := range rules {
+		n += weight(r)
 	}
 	return n
 }

@@ -105,8 +105,10 @@ func TestMinifyOtherwise(t *testing.T) {
 		{"a { columns: 1 2 3 }", "a{columns:1 2 3}"},
 		// It makes a selector of a comment, so that browsers skip the rule.
 		{".a, /*! b */ .c { d: e }", ".a,.c{d:e}"},
-		// It writes \,|b, [a=undefined(b)] and NaN.
+		// It writes \,|b, [ab], [a=undefined(b)] and NaN.
 		{"a, |b { c: d }", "a,|b{c:d}"},
+		{"|a,|b,c:is(|d,[e|f]) { g: h }", "c:is(|d,[e|f]),|a,|b{g:h}"},
+		{"[a/**/|b] { c: d }", "[a|b]{c:d}"},
 		{"[a=](b) { c: d }", "[a=](b){c:d}"},
 		{"@media (aspect-ratio: 0/0) { a { b: c } }", "@media (aspect-ratio:0/0){a{b:c}}"},
 		{`a { b: url("data:image/svg+xml,<svg><path transform='rotate(c)' d='M0 0h1'/></svg>") }`, `a{b:url('data:image/svg+xml;charset=utf-8,<svg><path d="M0 0h1"/></svg>')}`},

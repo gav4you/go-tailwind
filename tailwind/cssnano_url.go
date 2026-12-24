@@ -266,7 +266,7 @@ func (u *webURL) setPath(s string) {
 			if u.scheme == "file" && len(u.path) == 0 && isDriveLetter(segment) {
 				segment = segment[:1] + ":"
 			}
-			u.path = append(u.path, jsuri.Escape(segment, " \"#<>?`{}"))
+			u.path = append(u.path, jsuri.Escape(segment, " \"#<>?^`{}"))
 		}
 	}
 }

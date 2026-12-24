@@ -131,23 +131,30 @@ func (m *image) convertTransform() {
 			if !ok {
 				continue
 			}
-			if value = shortTransform(value); value == "" {
+			short, err := shortTransform(value)
+			if err != nil {
+				m.err = err
+			} else if short == "" {
 				n.del(name)
 			} else {
-				n.set(name, value)
+				n.set(name, short)
 			}
 		}
 	})
 }
 
-func shortTransform(s string) string {
+func shortTransform(s string) (short string, err error) {
 	transforms := parseTransforms(s)
 	r := roundingFor(transforms)
 	if len(transforms) > 1 {
 		transforms = []transform{{"matrix", multiplyAll(transforms)}}
 	}
 	if len(transforms) == 1 && transforms[0].name == "matrix" {
-		short := r.decompose(transforms[0].data)
+		m := transforms[0].data
+		if len(m) < 4 && isSet(at(m, 1)) && !isSet(at(m, 2)) {
+			return "", errSVGO // It takes the missing number for one of a scale.
+		}
+		short := r.decompose(m)
 		if len(r.print(short)) <= len(r.print(transforms)) {
 			transforms = short
 		}
@@ -162,7 +169,7 @@ func shortTransform(s string) string {
 			useful = append(useful, t)
 		}
 	}
-	return r.print(useful)
+	return r.print(useful), nil
 }
 
 // decompose looks for simple transforms that do the same as a matrix.
