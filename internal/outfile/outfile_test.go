@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,7 +41,9 @@ func TestWrite(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			for name, content := range tt.files {
+			// A folder comes before the link to it, or it is a link to a file on Windows.
+			for _, name := range slices.Sorted(maps.Keys(tt.files)) {
+				content := tt.files[name]
 				file := filepath.Join(dir, filepath.FromSlash(name))
 				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 					t.Fatal(err)
