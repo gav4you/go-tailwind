@@ -10,10 +10,10 @@
 import fs from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { stylesheets } from './css.mjs'
-import { minify, mistaken, paragraphs, record } from './peers.mjs'
-import { random } from './random.mjs'
+import { minify, mistaken, record } from './peers.mjs'
+import { paragraphs, random } from './random.mjs'
 
-const EXAMPLES = paragraphs('cssnano.txt')
+const EXAMPLES = paragraphs(new URL('cssnano.txt', import.meta.url))
 
 // What cssnano does depends on what the browsers of a project support
 const BROWSERS = ['defaults', 'chrome 120', 'safari 9', 'edge 15', 'ie 11', 'ie 8', 'op_mini all']

@@ -80,7 +80,7 @@ func (s *stdio) builderFor(req stdioRequest) *Builder {
 		o := s.o
 		o.Version, o.Dir = 4, req.Dir
 		o.Optimize, o.Minify = o.Optimize || req.Optimize, o.Minify || req.Minify
-		o.SourceMap = key.vite.SourceMap && !o.Optimize && !o.Minify // Vite has none in a build anyway
+		o.SourceMap = key.vite.SourceMap && !o.isOptimized() // Vite has none in a build anyway
 		b = sheetBuilder{key, NewBuilder(o)}
 		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs}
 		if req.Vite != nil {
@@ -103,7 +103,7 @@ func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
 		if err := json.Unmarshal(req.Tree, tree); err != nil {
 			return err
 		}
-		tree.Rebase(b.sheet.rebaseURLs && (b.o.Optimize || b.o.Minify))
+		tree.Rebase(b.sheet.rebaseURLs && b.o.isOptimized())
 		b.give(req.Tree, tree)
 	}
 	tree := b.sheet.tree

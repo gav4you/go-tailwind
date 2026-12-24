@@ -1,11 +1,17 @@
 // What the scripts in this folder share: a seeded generator, and a way to run
 // real tools on many cases at once.
 import { fork } from 'node:child_process'
+import fs from 'node:fs'
 import { availableParallelism } from 'node:os'
 
 /** Splits a text into words, and into lines. */
 export const words = (s) => s.trim().split(/\s+/)
 export const lines = (s) => s.trim().split('\n').map((l) => l.trim())
+
+/** The paragraphs of a file, given by its URL, without the titles. */
+export function paragraphs(file) {
+  return fs.readFileSync(file, 'utf8').split(/\n{2,}/).filter((s) => !/^# /.test(s)).map((s) => s.trimEnd())
+}
 
 /**
  * A small generator (mulberry32) and the choices that are made with it. Each
@@ -39,25 +45,24 @@ export function random(seed, index = 0) {
 const LIMIT = 5000 // milliseconds for one case
 
 /**
- * Runs the calling script again in several processes, which answer to the
- * numbers 0 to count - 1 (see answer). Returns the answers in order, without
- * those that are null and those that a process gave no answer to: some input
- * makes the real tools run forever, or crashes them.
+ * Runs a script in several processes, which answer to the questions (see answer).
+ * Returns the answers in order. One is undefined if the process gave none: some
+ * input makes the real tools run forever, or crashes them.
  */
-export async function runAll(script, args, count) {
-  const results = new Array(count)
+async function ask(script, args, questions, limit) {
+  const results = new Array(questions.length)
   let next = 0
   const work = () =>
     new Promise((resolve) => {
-      if (next >= count) return resolve()
+      if (next >= questions.length) return resolve()
       const child = fork(script, ['answer', ...args], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced' })
       let at, timer
       const give = () => {
         clearTimeout(timer)
-        if (next >= count) return child.disconnect()
+        if (next >= questions.length) return child.disconnect()
         at = next++
-        timer = setTimeout(() => child.kill('SIGKILL'), LIMIT)
-        child.send(at)
+        timer = setTimeout(() => child.kill('SIGKILL'), limit)
+        child.send(questions[at])
       }
       child.on('message', (result) => {
         results[at] = result
@@ -70,10 +75,42 @@ export async function runAll(script, args, count) {
       give()
     })
   await Promise.all(Array.from({ length: availableParallelism() }, work))
+  return results
+}
+
+/**
+ * Runs the calling script again in several processes, which answer to the numbers
+ * 0 to count - 1. Returns the answers in order, without those that are null or
+ * missing.
+ */
+export async function runAll(script, args, count) {
+  const results = await ask(script, args, Array.from({ length: count }, (_, i) => i), LIMIT)
   return results.filter((result) => result != null)
 }
 
-/** The other side of runAll: answers each number with what make returns. */
+/**
+ * Runs a script in several processes, which answer to the questions, until two of
+ * them have given the same answer to each. It is for npm lightningcss, which makes
+ * mistakes in one of 128 processes, see hunt.mjs.
+ */
+export async function runSurely(script, questions) {
+  const results = new Array(questions.length)
+  const answers = questions.map(() => new Set())
+  let open = questions.map((_, i) => i)
+  while (open.length) {
+    const again = await ask(script, [], open.map((i) => questions[i]), 12 * LIMIT)
+    open = open.filter((i, k) => {
+      const text = JSON.stringify(again[k])
+      const same = answers[i].has(text)
+      if (same) results[i] = again[k]
+      answers[i].add(text)
+      return !same
+    })
+  }
+  return results
+}
+
+/** The other side of them: answers each question with what make returns. */
 export function answer(make) {
-  process.on('message', async (i) => process.send((await make(i)) ?? null))
+  process.on('message', async (question) => process.send((await make(question)) ?? null))
 }

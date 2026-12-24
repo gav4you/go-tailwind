@@ -347,7 +347,8 @@ func TestDiffFile(t *testing.T) {
 func TestDiffOptimized(t *testing.T) {
 	const is, not = "out.css:1:1: this is %s, and a build with these options is not\n", "out.css:1:1: this is not %s, and a build with these options is\n"
 	plain := Options{}
-	optimized, minified := Options{Optimize: true}, Options{Minify: true}
+	optimized, minified, older := Options{Optimize: true}, Options{Minify: true}, Options{Browsers: []string{"chrome 99"}}
+	const color = " @theme static { --color-a: oklch(60% .2 250) }"
 	for _, tt := range []struct {
 		name, files  string
 		made, checks Options
@@ -361,6 +362,9 @@ func TestDiffOptimized(t *testing.T) {
 		{"minified in any case", plain4, minified, Options{Minify: true, Optimize: true}, "", ""},
 		{"a class too", plain4, plain, optimized, "\n-- views/more.templ --\n<p class=\"p-5\">", "views/more.templ:1:11: \"p-5\" is not in out.css\n"},
 		{"Tailwind 3", plain3, plain, optimized, "", ""},
+		{"older browsers", plain4 + color, optimized, older, "", fmt.Sprintf(not, "for older browsers")},
+		{"older browsers, minified", plain4 + color, minified, Options{Minify: true, Browsers: older.Browsers}, "", fmt.Sprintf(not, "for older browsers")},
+		{"older browsers, and the file is not optimized", plain4 + color, plain, older, "", fmt.Sprintf(not, "optimized")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

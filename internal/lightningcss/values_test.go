@@ -144,6 +144,19 @@ func TestValues(t *testing.T) {
 	}
 }
 
+// TestAreasWithoutRow: a browser leaves out areas that have no row, and only them. So
+// nothing may be written together with them. Upstream crashes.
+func TestAreasWithoutRow(t *testing.T) {
+	for _, css := range []string{
+		".a{grid-template-rows:auto 1fr;grid-template-columns:1fr;grid-template-areas:}",
+		".a{grid-template-rows:auto 1fr;grid-template-columns:1fr;grid-template-areas:;grid-auto-rows:auto;grid-auto-columns:auto;grid-auto-flow:row}",
+	} {
+		if got, err := Optimize(css, true, Browsers{}); got != css || err != nil {
+			t.Errorf("got  %s %v\nwant %s", got, err, css)
+		}
+	}
+}
+
 // TestNames: when two names are the same. The expected output is npm
 // lightningcss 1.33.0's.
 func TestNames(t *testing.T) {

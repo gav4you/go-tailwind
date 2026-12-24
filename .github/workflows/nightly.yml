@@ -31,8 +31,8 @@ jobs:
           # Floating-point results can differ on ARM. They do with the C library of
           # ubuntu-24.04, see "Modern colours" in NOTES.md
           - { name: tailwind3-arm64, what: "projects,minified,images", os: ubuntu-26.04-arm }
-          - { name: tailwind4-x64, what: "classes,stylesheets,optimize", os: ubuntu-latest }
-          - { name: tailwind4-arm64, what: "classes,stylesheets,optimize", os: ubuntu-26.04-arm }
+          - { name: tailwind4-x64, what: "classes,stylesheets,optimize,css", os: ubuntu-latest }
+          - { name: tailwind4-arm64, what: "classes,stylesheets,optimize,css", os: ubuntu-26.04-arm }
           - { name: scanner, what: "texts,trees,patterns", os: ubuntu-latest }
           - { name: loading, what: "loading,reading,programs", os: ubuntu-latest }
           - { name: crashes, what: "build,config,minify,check,judge,has,merge,compile,extract,pattern", os: ubuntu-latest }

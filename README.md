@@ -103,6 +103,20 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting, for a stylesheet that is [in git](#publish-the-stylesheet-or-not). Both match the same options of Tailwind's own command.
 
+### Older browsers
+
+Tailwind 4 is made for Chrome 111, Safari 16.4 and Firefox 128. Chrome 109, the last one for Windows 7 and 8, doesn't know the colours of its theme: text is black, and buttons have no background. If your pages have to work in such browsers, name the oldest ones:
+
+    gotw -i input.css -o static/app.css -minify -browsers "chrome 99, safari 15.4"
+
+The stylesheet then also has colours that these know, and the vendor prefixes that they need. New browsers show the same as before. Of 4,000 elements from public Go projects, 13.5% looked wrong in Chrome 109, and 0.8% with this option. The compressed file gets about 5% larger.
+
+The names are `android`, `chrome`, `edge`, `firefox`, `ie`, `ios_saf` (Safari on iPhones and iPads), `opera`, `safari` and `samsung`. Some things can't be mended:
+
+- **Before Chrome 99, Safari 15.4 and Firefox 97** nothing of Tailwind 4 works, because it needs cascade layers. Stay with Tailwind 3 for such browsers, which `gotw` builds [as well](#tailwind-3-or-4). There the option adds vendor prefixes.
+- **Before Chrome 104** `translate-x-1/2`, `scale-95` and `rotate-45` do nothing, and before 108 neither does `min-h-dvh`.
+- **Before Chrome 111** `bg-gradient-to-r`, the name from Tailwind 3, gives no background. `bg-linear-to-r` does. And where a colour in a variable is mixed with another, as in many components of daisyUI 5, the result is often too dark.
+
 ## Config
 
 This is for Tailwind 3. Version 4 has its config [in the stylesheet](#tailwind-4), and can read these files too, with `@config`.
@@ -213,7 +227,7 @@ Then it builds the project with the old and the new config and says whether the 
 
 **daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
 
-**The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: all 10 stylesheets in public Go projects that Tailwind 4.3.5 had written come out of `gotw` the same, byte for byte.
+**The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: of the 17 stylesheets in public Go projects that Tailwind 3.4.19 and 4.3.5 had written, 16 come out of `gotw` the same, byte for byte. The other one was out of date, and Tailwind's own command changes it in the same way.
 
 #### What else Node did
 
@@ -274,7 +288,8 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-diff` | Write nothing, but say how the output file differs from what the command would write, see [Publish the stylesheet or not?](#publish-the-stylesheet-or-not) Needs `-o`. |
 | `-m`, `-minify` | Make the output small, for production. |
 | `-optimize` | Only rewrite new CSS for the browsers that [Tailwind 4](#tailwind-4) supports. |
-| `-map` | With Tailwind 4, add a source map: the developer tools of a browser then show which line of which file a style comes from. `-map=static/app.css.map` puts it in a file of its own. Not together with `-minify` or `-optimize` yet. |
+| `-browsers` | [Older browsers](#older-browsers) in which the stylesheet has to work as well, each with its oldest version, separated by commas: `-browsers "chrome 99, safari 15.4"`. Not with `-pipeline next`. |
+| `-map` | With Tailwind 4, add a source map: the developer tools of a browser then show which line of which file a style comes from. `-map=static/app.css.map` puts it in a file of its own. Not together with `-minify`, `-optimize` or `-browsers` yet. |
 | `-c`, `-config` | The [config](#config) for Tailwind 3. Default: the one in the current folder, or else in a `-frontend` folder. |
 | `-content` | Globs of the files to scan with Tailwind 3, separated by commas. Default: the config's `content`, or all files if there is no config. |
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |
@@ -301,7 +316,7 @@ Two dashes work as well: `--minify`.
 
 With Tailwind 4, `postcss` changes the addresses in the stylesheets that yours imports, so that they start from yours: `url(logo.svg)` in `parts/logo.css` becomes `url(./parts/logo.svg)`.
 
-With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `-minify` is for the same browsers. `next` always minifies for those in the table.
+With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `-browsers` adds others. `-minify` is for the same browsers. `next` always minifies for those in the table.
 
 ### When no classes are found
 

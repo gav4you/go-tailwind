@@ -10,35 +10,28 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
 // TestOptimize compares Optimize with npm @tailwindcss/node, minified and not
 // (reference/tailwind4/make-optimize-fixtures.mjs, and optimize.mjs there for
-// random stylesheets).
+// random stylesheets), and with npm lightningcss for CSS such as people write by
+// hand, also for older browsers and as Next runs it (any-css.mjs).
 func TestOptimize(t *testing.T) {
-	path := os.Getenv("TAILWIND4_OPTIMIZE")
-	if path == "" {
-		path = "../../testdata/tailwind4/optimize.json.gz"
+	files := []string{"tailwind4/optimize", "lightningcss/examples", "random/lightningcss"}
+	for i, name := range files {
+		files[i] = "../../testdata/" + name + ".json.gz"
 	}
-	var recorded struct {
-		Cases []struct {
-			CSS              string
-			Classes          string // instead of CSS: a list in classes.json.gz, with hashes as results
-			Minified, Pretty string
-			Error            string
-			Line, Column     int
-		}
+	if file := os.Getenv("TAILWIND4_OPTIMIZE"); file != "" {
+		files = []string{file}
 	}
 	var classes struct {
 		Lists []struct{ Name, CSS string }
 	}
-	for path, v := range map[string]any{path: &recorded, "../../testdata/tailwind4/classes.json.gz": &classes} {
-		if err := json.Unmarshal(readData(t, path), v); err != nil {
-			t.Fatal(err)
-		}
-	}
+	readJSON(t, "../../testdata/tailwind4/classes.json.gz", &classes)
 	lists := map[string]string{}
 	for _, l := range classes.Lists {
 		lists[l.Name] = l.CSS
@@ -48,48 +41,87 @@ func TestOptimize(t *testing.T) {
 		return hex.EncodeToString(sum[:])
 	}
 
-	if len(recorded.Cases) == 0 {
-		t.Fatal("no stylesheets")
-	}
-	for i, c := range recorded.Cases {
-		t.Run(strconv.Itoa(i), func(t *testing.T) {
-			t.Parallel()
-			css, name := c.CSS, c.CSS
-			if c.Classes != "" {
-				css, name = lists[c.Classes], c.Classes
-				if css == "" {
-					t.Fatalf("no list of classes %q", c.Classes)
+	for _, file := range files {
+		var recorded struct {
+			Cases []struct {
+				CSS              string
+				Classes          string // instead of CSS: a list in classes.json.gz, with hashes as results
+				Minified, Pretty string
+				Error            string
+				Line, Column     int
+				Next             *string // what Next makes of it
+				Older            []struct {
+					Browsers []string
+					Minified string
 				}
 			}
-			for _, minify := range []bool{true, false} {
-				want := c.Pretty
-				if minify {
-					want = c.Minified
+		}
+		readJSON(t, file, &recorded)
+		if len(recorded.Cases) == 0 {
+			t.Fatalf("no stylesheets in %s", file)
+		}
+		for i, c := range recorded.Cases {
+			t.Run(strings.TrimSuffix(filepath.Base(file), ".json.gz")+"/"+strconv.Itoa(i), func(t *testing.T) {
+				t.Parallel()
+				css, name := c.CSS, c.CSS
+				if c.Classes != "" {
+					css, name = lists[c.Classes], c.Classes
+					if css == "" {
+						t.Fatalf("no list of classes %q", c.Classes)
+					}
 				}
-				got, err := Optimize(css, minify)
+				check := func(how, want string, got string, err error) {
+					t.Helper()
+					if err != nil {
+						t.Errorf("%s: %.300s\n got the error %v", how, name, err)
+						return
+					}
+					if c.Classes != "" {
+						got = hash(got)
+					}
+					if got != want {
+						at := 0
+						for at < min(len(got), len(want)) && got[at] == want[at] {
+							at++
+						}
+						at = max(0, at-100)
+						t.Errorf("%s: %.300s\n got:  %.400s\n want: %.400s", how, name, got[at:], want[at:])
+					}
+				}
+				if c.Next != nil {
+					got, err := Run(css, NextTargets)
+					check("Next", *c.Next, got, err)
+				}
 				if c.Error != "" {
 					want := (&Error{Message: c.Error, Line: c.Line, Column: c.Column}).Error()
-					if e := (*Error)(nil); !errors.As(err, &e) || e.Error() != want {
-						t.Errorf("%.300s\n got:  %v\n want: %v", name, err, want)
+					for _, minify := range []bool{true, false} {
+						_, err := Optimize(css, minify, Browsers{})
+						if e := (*Error)(nil); !errors.As(err, &e) || e.Error() != want {
+							t.Errorf("%.300s\n got:  %v\n want: %v", name, err, want)
+						}
 					}
-					continue
+					return
 				}
-				if err != nil {
-					t.Errorf("%.300s\n got the error %v", name, err)
-					continue
-				}
-				if c.Classes != "" {
-					got = hash(got)
-				}
-				if got != want {
-					at := 0
-					for at < min(len(got), len(want)) && got[at] == want[at] {
-						at++
+				got, err := Optimize(css, true, Browsers{})
+				check("minified", c.Minified, got, err)
+				got, err = Optimize(css, false, Browsers{})
+				check("pretty", c.Pretty, got, err)
+				for _, o := range c.Older {
+					older, err := ParseBrowsers(o.Browsers)
+					if err != nil {
+						t.Fatal(err)
 					}
-					at = max(0, at-100)
-					t.Errorf("%.300s\n got:  %.400s\n want: %.400s", name, got[at:], want[at:])
+					got, err := Optimize(css, true, older)
+					check(strings.Join(o.Browsers, ", "), o.Minified, got, err)
 				}
-			}
-		})
+			})
+		}
+	}
+}
+
+func readJSON(t *testing.T, file string, v any) {
+	t.Helper()
+	if err := json.Unmarshal(readData(t, file), v); err != nil {
+		t.Fatal(err)
 	}
 }
