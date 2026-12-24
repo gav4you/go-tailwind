@@ -101,7 +101,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
 - `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
-- For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting. Both match the same options of Tailwind's own command.
+- For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting, for a stylesheet that is [in git](#publish-the-stylesheet-or-not). Both match the same options of Tailwind's own command.
 
 ## Config
 
@@ -526,21 +526,21 @@ A finished stylesheet, such as `static/app.css`, can be in your repository, or b
 
 **Publish it if people get your project with `go install`, or import it.** Go runs no other command then, so the file has to be there. But nothing says that it is out of date: of 381 public Go projects that publish theirs, 28 do so without classes that their pages use. So check it in CI. Take the command that builds it, and add `-diff`:
 
-    $ gotw -i input.css -o static/app.css -diff
+    $ gotw -i input.css -o static/app.css -optimize -diff
     views/device.templ:95:58: "text-xl" is not in static/app.css
     static/app.css:1:1: "mt-3" and "text-lg" are not needed any more
     gotw: static/app.css is out of date; without -diff, this command writes it again
 
 It writes nothing. The exit status is 1 when the file is not what the command would write, and 2 when it could not build.
 
-- Leave out `-minify`, so that git can merge the changes of two people. A minified stylesheet is one long line. It only saves 1 or 2 KB once the server compresses the file, as [`gotwhttp`](#serve-it-from-a-go-web-app) does.
+- With Tailwind 4, take `-optimize` in place of `-minify`. A minified stylesheet is one long line, so git can't merge the changes of two people. It usually saves less than 2 KB once the server compresses the file, as [`gotwhttp`](#serve-it-from-a-go-web-app) does. But don't leave out both: some styles then don't work in the older browsers that Tailwind supports. In Chrome before 120, for example, text with a gradient (`bg-clip-text`) is a coloured box. With Tailwind 3 you need neither.
 - If CI finds a difference and your computer doesn't, CI has another version of `gotw`, or not all files: new ones that are not in git yet, or those that `templ generate` makes. `go tool gotw` takes the version [from `go.mod`](#install).
 
 It can also be one of your tests:
 
 ```go
 func TestStylesheet(t *testing.T) {
-	res, err := gotw.Diff(gotw.Options{Input: "input.css"}, "static/app.css")
+	res, err := gotw.Diff(gotw.Options{Input: "input.css", Optimize: true}, "static/app.css")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -948,17 +948,17 @@ An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it change
 
 `go tool gotw` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
 
-    go tool gotw -i input.css -o static/app.css
+    go tool gotw -i input.css -o static/app.css -optimize
     go tool gotw check -i input.css
 
 The second command names classes that have no CSS, such as misspelled ones. `gotw` is in `go.mod`, so there is nothing to install, and it needs no Node.
 
 - Write class names in full. `"text-" + color` gives no CSS.
 - Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, run the first command again.
-- `go tool gotw -i input.css -o static/app.css -diff` writes nothing, and says whether the file is out of date.
+- `go tool gotw -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
 ```
 
-It is for a project that has `gotw` [in `go.mod`](#install). The names of the files are those that [`gotw init`](#start-a-project) uses, so change them if yours are others. If the stylesheet is [not in git](#publish-the-stylesheet-or-not), leave out the last two lines.
+It is for a project that has `gotw` [in `go.mod`](#install). The names of the files are those that [`gotw init`](#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](#publish-the-stylesheet-or-not), leave out the last two lines.
 
 Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `gotw check` [says so](#check-class-names).
 
