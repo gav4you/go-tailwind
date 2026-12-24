@@ -178,7 +178,8 @@ type Options struct {
 	//
 	// A build with it still reads files: those that the stylesheet imports, its
 	// config and plugins, and the ones with the class names. For stylesheets from
-	// people whom you don't trust with that, use BuildText, which reads none.
+	// people whom you don't trust with that, use BuildText, which never looks at the
+	// disk.
 	InputCSS string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
 	// files are among those to scan, the packages they import that have
