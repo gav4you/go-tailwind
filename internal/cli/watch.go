@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/outfile"
 )
 
 // watch builds the stylesheet, and again after each save, until ctx is done. It
@@ -43,7 +44,7 @@ func watch(ctx context.Context, o gotw.Options, to target, news, stderr io.Write
 			css, err = to.addSourceMap(e.Result)
 		}
 		if err == nil {
-			wrote, err = write(to.stylesheet, css)
+			wrote, err = outfile.Write(to.stylesheet, css)
 		}
 		if err == nil && !wrote && e.Changed != nil && len(changed) == 0 {
 			return // it only saw what it wrote itself

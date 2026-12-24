@@ -89,7 +89,7 @@ module.exports = {
     stack({ name: 'pile', gap: '3px' }),
     require('./plugins/local'),
     { handler: ({ addUtilities }) => addUtilities({ '.from-object': { color: 'green' } }), config: { theme: { extend: { spacing: { obj: '1px' } } } } },
-    process.env.GO4WIND_UNSET ? require('./does-not-exist') : false,
+    process.env.NODE_ENV === 'unset' ? require('./does-not-exist') : false,
     // Tailwind passes over these.
     require('tailwindcss'), 'prettier-plugin-tailwindcss', '@tailwindcss/forms', ['@tailwindcss/typography', { className: 'text' }], [], {}, 1,
   ].concat(false),
