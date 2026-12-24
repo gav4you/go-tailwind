@@ -116,3 +116,30 @@ func TestInitOptions(t *testing.T) {
 		})
 	}
 }
+
+// TestInitTool: a project that has the command as a tool in go.mod need not have
+// it installed.
+func TestInitTool(t *testing.T) {
+	const tool = "github.com/gav4you/go4wind/cmd/gotw"
+	for _, tt := range []struct{ name, mod, want string }{
+		{"one tool", "module a\r\n\r\ntool " + tool + "\r\n", "go tool gotw"},
+		{"several", "module a\n\ntool (\n\tgithub.com/a-h/templ/cmd/templ\n\t" + tool + " // for the CSS\n)\n", "go tool gotw"},
+		{"another tool", "module a\n\ntool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs\n\nrequire github.com/gav4you/go4wind v1.1.0\n", "gotw"},
+		{"a comment", "module a\n\n// tool " + tool + "\n", "gotw"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(tt.mod), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Join(dir, "web"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(filepath.Join(dir, "web"))
+			status, stdout, stderr := initWith()
+			if want := "\n    " + tt.want + " -i input.css -o static/app.css\n"; status != 0 || !strings.Contains(stdout, want) {
+				t.Errorf("status %d, %s%s\nwant %q", status, stdout, stderr, want)
+			}
+		})
+	}
+}

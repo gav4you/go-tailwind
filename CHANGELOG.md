@@ -18,6 +18,8 @@
 - Without a config, `gotw -tailwind 3` scans all files that git doesn't ignore, as it does for Tailwind 4. Until now it wrote a stylesheet without classes, as Tailwind 3 does.
 - With Tailwind 4, a long line with many brackets, such as the coordinates of a map, no longer takes the square of its length: 1 MB took minutes, as with Tailwind, and takes 0.2 s.
 - Components made with [gomponents](https://www.gomponents.com) are found when an app imports them from another Go module, [as those made with templ are](README.md#component-libraries).
+- The README has a [Dockerfile and a GitHub workflow](README.md#in-a-dockerfile-or-a-github-workflow) to copy, neither with a step for Node.
+- The packages `gotwhttp`, `gotwdev`, `gotwmerge` and `gotwjs` have examples in their documentation.
 
 ### Fixed
 
@@ -26,7 +28,6 @@
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
-- In a project that keeps its `vendor` folder in git, the class names in go4wind's own source there got into the stylesheet: 69 KB in place of 5 for a page with two classes. The same happened with Go's module cache in the project, as in some CI jobs. Now `gotw` leaves out both.
 - In minified stylesheets, the last digit of a calculated colour, such as one from `oklch()`, could be another than Tailwind's. Now it is the one that Tailwind gives on a current Linux, on every system.
 - With Tailwind 3, a mistyped selector in a `@layer` or a plugin, such as `.card:hover:`, went into the stylesheet without a word. Now it is the error that Tailwind gives, and the message says where.
 - With Tailwind 3, rules with several variants such as `@lg:max-md:` could be in another order than Tailwind's.
