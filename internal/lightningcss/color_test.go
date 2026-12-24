@@ -15,7 +15,7 @@ import (
 // print what the reference prints.
 func TestColors(t *testing.T) {
 	var gaps map[string][][2]string
-	if err := json.Unmarshal(readData(t, "../testdata/lightningcss/colors.json"), &gaps); err != nil {
+	if err := json.Unmarshal(readData(t, "../../testdata/lightningcss/colors.json"), &gaps); err != nil {
 		t.Fatal(err)
 	}
 	if len(gaps) == 0 {

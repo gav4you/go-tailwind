@@ -30,8 +30,11 @@ func postizConfig(t *testing.T) *Config {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"tailwind-scrollbar", "tailwindcss-rtl", "postiz-child"} {
-		p, _ := LookupPlugin(n)
-		cfg.Plugins = append(cfg.Plugins, p)
+		p, err := NewPlugin(n, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Plugins = append(cfg.Plugins, p.Handler)
 	}
 	return cfg
 }

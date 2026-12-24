@@ -55,11 +55,11 @@ func asValue(modifier string, opts *UtilOptions, validate func(string) bool) (an
 	if validate == nil {
 		validate = alwaysValid
 	}
-	if v, ok := lookupValue(opts.Values, modifier); ok {
+	if v, ok := lookupValue(opts.values, modifier); ok {
 		return v, true
 	}
-	if opts.SupportsNegativeValues && strings.HasPrefix(modifier, "-") {
-		return asNegativeValue(modifier[1:], opts.Values, validate)
+	if opts.supportsNegativeValues && strings.HasPrefix(modifier, "-") {
+		return asNegativeValue(modifier[1:], opts.values, validate)
 	}
 	return resolveArbitraryValue(modifier, validate)
 }
@@ -105,13 +105,13 @@ func splitUtilityModifier(modifier string) (string, string, bool) {
 }
 
 func asColor(modifier string, opts *UtilOptions, cfg *Config) (any, bool) {
-	if v, ok := lookupValue(opts.Values, modifier); ok {
+	if v, ok := lookupValue(opts.values, modifier); ok {
 		return parseColorFormat(v), true
 	}
 	color, alpha, hasAlpha := splitUtilityModifier(modifier)
 	if hasAlpha {
 		var normalized any
-		if v, ok := lookupValue(opts.Values, color); ok {
+		if v, ok := lookupValue(opts.values, color); ok {
 			normalized = v
 		} else if isArbitraryValue(color) {
 			normalized = color[1 : len(color)-1]
@@ -134,7 +134,7 @@ func asColor(modifier string, opts *UtilOptions, cfg *Config) (any, bool) {
 }
 
 func asLookupValue(modifier string, opts *UtilOptions) (any, bool) {
-	return lookupValue(opts.Values, modifier)
+	return lookupValue(opts.values, modifier)
 }
 
 var typeValidators = map[string]func(string) bool{
@@ -176,7 +176,7 @@ var explicitTypeRe = regexp.MustCompile(`^[\w-_]+$`)
 
 // coerceValue returns (value, type, utilityModifier, ok).
 func coerceValue(types []TypeSpec, modifier string, opts *UtilOptions, cfg *Config) (any, string, any, bool) {
-	if opts.Values != nil && opts.Values.Has(modifier) {
+	if opts.values != nil && opts.values.Has(modifier) {
 		for _, t := range types {
 			if r, ok := typeMap(t.Type, modifier, opts, cfg); ok && r != nil {
 				return r, t.Type, nil, true
@@ -214,10 +214,10 @@ func getMatchingTypes(types []TypeSpec, rawModifier string, opts *UtilOptions, c
 	modifiersEnabled := cfg.flagEnabled("generalizedModifiers")
 	modifier, utilMod, hasUtilMod := splitUtilityModifier(rawModifier)
 	canUse := false
-	if modifiersEnabled && opts.Modifiers != nil {
-		if s, ok := opts.Modifiers.(string); ok && s == "any" {
+	if modifiersEnabled && opts.modifiers != nil {
+		if s, ok := opts.modifiers.(string); ok && s == "any" {
 			canUse = true
-		} else if o, ok := opts.Modifiers.(*Obj); ok {
+		} else if o, ok := opts.modifiers.(*Obj); ok {
 			if (hasUtilMod && isArbitraryValue(utilMod)) || (hasUtilMod && o.Has(utilMod)) {
 				canUse = true
 			}
@@ -237,7 +237,7 @@ func getMatchingTypes(types []TypeSpec, rawModifier string, opts *UtilOptions, c
 	var utilModifier any
 	if hasUtilMod {
 		utilModifier = utilMod
-		if o, ok := opts.Modifiers.(*Obj); ok {
+		if o, ok := opts.modifiers.(*Obj); ok {
 			if cv, ok := o.Get(utilMod); ok && cv != nil {
 				utilModifier = cv
 			} else if isArbitraryValue(utilMod) {

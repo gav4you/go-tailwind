@@ -1,5 +1,5 @@
 // PM decision 9a: test data for the Go port of lightningcss (package
-// lightningcss/). The oracle is npm lightningcss 1.33.0 (= crate
+// internal/lightningcss/). The oracle is npm lightningcss 1.33.0 (= crate
 // 1.0.0-alpha.72, what Next 16.4.6's Turbopack runs) with Turbopack's exact
 // options, the same as reference/make-shipped.cjs:
 //   errorRecovery, minify, targets = chrome 111, edge 111, firefox 111,

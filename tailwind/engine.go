@@ -15,15 +15,19 @@ type TypeSpec struct {
 	PreferOnConflict bool
 }
 
-// UtilOptions are the options of addUtilities / matchUtilities.
+// UtilOptions are the options of AddUtilities and AddComponents.
 type UtilOptions struct {
-	RespectPrefix          bool
-	RespectImportant       bool
-	PreserveSource         bool
-	Types                  []TypeSpec
-	Values                 *Obj
-	SupportsNegativeValues bool
-	Modifiers              any // nil, "any" or *Obj
+	// RespectPrefix puts the config's prefix before the class names.
+	RespectPrefix bool
+	// RespectImportant applies the config's important setting to the styles.
+	RespectImportant bool
+
+	preserveSource bool // the space of the input stylesheet stays
+	// Those of MatchUtilities and MatchComponents, see MatchOptions
+	types                  []TypeSpec
+	values                 *Obj
+	supportsNegativeValues bool
+	modifiers              any
 }
 
 type pluginEntry struct {
@@ -43,14 +47,26 @@ type NamedUtility struct {
 	Fn   UtilityFn
 }
 
-// VariantOptions are addVariant / matchVariant options.
+// VariantOptions are the options of MatchVariant.
 type VariantOptions struct {
-	ID            any
-	Sort          func(a, b sortArg) int
-	Value         any
-	Values        *Obj
-	RespectPrefix *bool
-	matchVariant  bool
+	// Values are the names that values have: with "wide": "1200px", a class can
+	// be written with wide in place of [1200px].
+	Values *Obj
+	// Sort says which of two values comes first in the stylesheet: a negative
+	// number for a, a positive one for b.
+	Sort func(a, b VariantValue) int
+
+	// Variants with the same id are sorted together, by their value.
+	id, value    any
+	noPrefix     bool // the config's prefix is not put before the classes in the selector
+	matchVariant bool
+}
+
+// VariantValue is what VariantOptions.Sort compares: in supports-[grid]/name,
+// the value "grid" with the modifier "name".
+type VariantValue struct {
+	Value    any
+	Modifier any // nil if there is none
 }
 
 type variantTuple struct {
@@ -321,7 +337,8 @@ func (a *PluginAPI) AddDefaults(group string, decls *Obj) {
 	}
 }
 
-// AddComponents registers component styles.
+// AddComponents registers component styles. Without opts the config's prefix is
+// put before their classes, and its important setting does not apply to them.
 func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true}
@@ -333,7 +350,8 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	}
 }
 
-// AddUtilities registers static utilities.
+// AddUtilities registers static utilities. Without opts the config's prefix is
+// put before their classes, and its important setting applies to them.
 func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true, RespectImportant: true}
@@ -345,14 +363,22 @@ func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	}
 }
 
-// MatchOptions configure MatchUtilities.
+// MatchOptions are the options of MatchUtilities and MatchComponents.
 type MatchOptions struct {
-	Types                  []TypeSpec // default any
-	Values                 *Obj
+	// Types are the kinds of values that can stand in brackets, any if empty.
+	Types []TypeSpec
+	// Values are the names that values have: "lg": "24px".
+	Values *Obj
+	// SupportsNegativeValues allows a minus before a class with a named value.
 	SupportsNegativeValues bool
-	Modifiers              any
-	NoRespectPrefix        bool
-	NoRespectImportant     bool
+	// Modifiers are the names of what can follow after a slash, as an *Obj,
+	// "any" for what the function itself accepts, or nil for none.
+	Modifiers any
+	// NoRespectPrefix leaves the config's prefix out of the class names.
+	NoRespectPrefix bool
+	// NoRespectImportant keeps the config's important setting off utilities.
+	// It never applies to components.
+	NoRespectImportant bool
 }
 
 func typesOf(names ...string) []TypeSpec {
@@ -381,10 +407,10 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 	opts := &UtilOptions{
 		RespectPrefix:          !mo.NoRespectPrefix,
 		RespectImportant:       respectImportant,
-		Types:                  types,
-		Values:                 mo.Values,
-		SupportsNegativeValues: mo.SupportsNegativeValues,
-		Modifiers:              mo.Modifiers,
+		types:                  types,
+		values:                 mo.Values,
+		supportsNegativeValues: mo.SupportsNegativeValues,
+		modifiers:              mo.Modifiers,
 	}
 	offset := a.ctx.offs.create(layer)
 	for _, u := range utils {
@@ -394,12 +420,12 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
 		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
-			value, coercedType, utilModifier, ok := coerceValue(opts.Types, modifier, opts, cfg)
+			value, coercedType, utilModifier, ok := coerceValue(opts.types, modifier, opts, cfg)
 			if !ok || value == nil {
 				return nil
 			}
 			found := false
-			for _, t := range opts.Types {
+			for _, t := range opts.types {
 				if t.Type == coercedType {
 					found = true
 				}
@@ -440,19 +466,16 @@ type VariantFunc func(v *VariantCtx) (format string, list []string, skip bool)
 
 // AddVariantFunc registers a variant computed by functions (one per entry,
 // like addVariant(name, [fn1, fn2])).
-func (a *PluginAPI) AddVariantFunc(name string, opts *VariantOptions, fns ...VariantFunc) {
-	if opts == nil {
-		opts = &VariantOptions{}
-	}
+func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
 	var vf []variantFn
 	for _, f := range fns {
 		vf = append(vf, wrapUserVariant(f))
 	}
-	a.addVariantFns(name, vf, opts)
+	a.addVariantFns(name, vf, &VariantOptions{})
 }
 
-// AddVariantOpts registers format-string variants with options.
-func (a *PluginAPI) AddVariantOpts(name string, opts *VariantOptions, formats ...string) {
+// addVariantOpts is AddVariant for variants that are sorted together.
+func (a *PluginAPI) addVariantOpts(name string, opts *VariantOptions, formats ...string) {
 	var fns []variantFn
 	for _, f := range formats {
 		fns = append(fns, parseVariant(f))
@@ -495,7 +518,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 	if opts == nil {
 		opts = &VariantOptions{}
 	}
-	id := opts.ID
+	id := opts.id
 	if id == nil {
 		a.ctx.variantID++
 		id = a.ctx.variantID
@@ -512,8 +535,8 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 			vname = name + key
 		}
 		o := *opts
-		o.Value = value
-		o.ID = id
+		o.value = value
+		o.id = id
 		o.matchVariant = true
 		a.addVariantFns(vname, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
 			return fn(value, v.api.args.modifier, v)
@@ -521,7 +544,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 	}
 	_, hasDefault := values.Get("DEFAULT")
 	o := *opts
-	o.ID = id
+	o.id = id
 	o.matchVariant = true
 	a.addVariantFns(name, []variantFn{wrapUserVariant(func(v *VariantCtx) (string, []string, bool) {
 		args := v.api.args

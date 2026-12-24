@@ -76,7 +76,7 @@ var oracleFiles = map[string]string{
 
 func TestOracle(t *testing.T) {
 	for _, name := range []string{"decls", "rules", "heldout", "upstream", "twfull-decls"} {
-		pairs := loadPairs(t, "../testdata/lightningcss/"+oracleFiles[name])
+		pairs := loadPairs(t, "../../testdata/lightningcss/"+oracleFiles[name])
 		pass, shown, panics := 0, 0, 0
 		for _, p := range pairs {
 			in, want := p[0], p[1]
@@ -113,7 +113,7 @@ func TestDumpFailures(t *testing.T) {
 		if only != "" && only != name {
 			continue
 		}
-		for _, p := range loadPairs(t, "../testdata/lightningcss/"+oracleFiles[name]) {
+		for _, p := range loadPairs(t, "../../testdata/lightningcss/"+oracleFiles[name]) {
 			in := p[0]
 			if name == "decls" || name == "twfull-decls" {
 				in = "a{" + in + "}"
@@ -131,9 +131,9 @@ var sheetRatchet = map[string]int{"shipped": 0, "next": 0, "twfull": 0}
 
 func TestSheets(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
-		{"shipped", "../testdata/ref/postiz-pipeline.min.css", "../testdata/ref/shipped/0hyfa9l_9i0cn.css"},
-		{"next", "../testdata/ref/postiz-pipeline.css", "../testdata/ref/postiz-pipeline.next.css"},
-		{"twfull", "../testdata/lightningcss/twfull.css.gz", "../testdata/lightningcss/twfull.next.css.gz"},
+		{"shipped", "../../testdata/ref/postiz-pipeline.min.css", "../../testdata/ref/shipped/0hyfa9l_9i0cn.css"},
+		{"next", "../../testdata/ref/postiz-pipeline.css", "../../testdata/ref/postiz-pipeline.next.css"},
+		{"twfull", "../../testdata/lightningcss/twfull.css.gz", "../../testdata/lightningcss/twfull.next.css.gz"},
 	} {
 		in, want := readData(t, c.in), readData(t, c.want)
 		got := safeRun(string(in))
