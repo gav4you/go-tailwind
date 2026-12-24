@@ -189,6 +189,7 @@ type jsRun struct {
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	steps    int                  // expressions worked out since something runs
 	process  *jsHost              // see nodeProcess
+	env      *jsHost              // process.env
 	extras   map[any]*Obj         // see interopDefault
 	reader   *JSReader            // nil for a config for Tailwind 3
 	required map[string]bool      // see findFile
