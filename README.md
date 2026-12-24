@@ -2,16 +2,20 @@
 
 Tailwind 3 and 4, written in Go, for Go developers.
 
-It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#configs-that-run-code) has an engine for configs that need one.)
+`gotw` reads your templates and your Tailwind config, and writes the stylesheet that Tailwind's own command writes, byte for byte. You don't need Node. It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#configs-that-run-code) has an engine for configs that need one.)
 
-Goal: take a Tailwind config and the class names used in templates, and write the same stylesheet real Tailwind writes.
+    go install github.com/gav4you/go4wind/cmd/gotw@latest
+    gotw -i input.css -o static/app.css -watch
 
-- First target: Tailwind 3, now at 3.4.19, using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
-- Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
-- Tailwind 4: `gotw` also builds from a stylesheet for [Tailwind CSS 4](#tailwind-4), and writes the same file as the npm command of version 4.3.5, byte for byte. It works out [which version](#tailwind-3-or-4) a project uses. The package `tailwind4` is a port of the compiler, and `tailwind4/scanner` of what finds the class names in the files of a project. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
-- New releases: a workflow compares both engines with the newest Tailwind every day, and files what differs as an issue. See [tools/releases](tools/releases/README.md).
+- **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
+- **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
+- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits.
+- **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
+- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or get its own [from `gotw`](#in-a-node-build).
 
-Status: byte-identical to Tailwind 3.4.19 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind 3.4.17, which writes the same for it, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
+The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
+
+go4wind is a project of its own. It is not made or endorsed by Tailwind Labs.
 
 ## Install
 
@@ -99,7 +103,7 @@ Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values
 
 `gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same flags, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports.
 
-    go get github.com/gav4you/go4wind@main github.com/gav4you/go4wind/gotwjs@main
+    go get github.com/gav4you/go4wind@latest github.com/gav4you/go4wind/gotwjs@latest
     go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs -i input.css -o static/app.css
 
 From Go, it is one option:
@@ -109,7 +113,7 @@ From Go, it is one option:
         Input:      "input.css",
     })
 
-It is a module of its own, so that go4wind itself has no dependencies.
+It is a module of its own, so that go4wind itself has no dependencies. It needs Go 1.26 or later, which an older `go` command gets by itself.
 
 - **Packages** come from `node_modules`, however they got there; npm is not needed to build. `tailwindcss` and the plugins below don't have to be installed.
 - **What a config can use of Node:** files, paths, URLs, the environment, `Buffer`, `events`, `assert` and hashes. Other parts of Node, such as starting programs or the network, are an error when they are used.
@@ -370,7 +374,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`. These paths start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
 - **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
 - **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
-- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@main` and `{ command: ['go', 'tool', 'gotwjs'] }`.
+- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest` and `{ command: ['go', 'tool', 'gotwjs'] }`.
 - **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
 
 It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
@@ -453,8 +457,26 @@ These give no error, but the CSS is not what Tailwind 3 writes. `internal/record
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
+## Versions
+
+go4wind has version numbers of its own, which follow [semantic versioning](https://semver.org). The [changelog](CHANGELOG.md) says which release of Tailwind each one matches.
+
+These stay the same in every release of version 1, apart from additions:
+
+- the commands `gotw` and `gotwjs` with their flags, and the file that `gotw -postcss-plugin` writes: one from an older release works with a newer `gotw`;
+- the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev` and `gotwjs`;
+- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+
+These can change in any release:
+
+- the CSS, because it follows Tailwind;
+- the rest of these two packages, and `tailwind4/scanner`, which `gotw` is built on;
+- what the commands print to standard error.
+
+The add-on `gotwjs` always needs the same version of go4wind. Update both at once, with the `go get` line [above](#configs-that-run-code).
+
 ## Licence
 
-Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), except the minifier in `lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](lightningcss/LICENSE) and stays under it.
+Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), except the minifier in `internal/lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](internal/lightningcss/LICENSE) and stays under it.
 
 [CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.

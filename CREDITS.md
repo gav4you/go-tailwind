@@ -67,9 +67,9 @@ Its `@tailwindcss/forms` and `@tailwindcss/typography` are those in `tailwind/`,
 
 Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 
-## lightningcss/ (MPL-2.0)
+## internal/lightningcss/ (MPL-2.0)
 
-The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go4wind is under the Apache License 2.0. Licence texts are in `licenses/`.
+The package `internal/lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go4wind is under the Apache License 2.0. Licence texts are in `licenses/`.
 
 | Crate | Version | Copyright | Ported into |
 |---|---|---|---|

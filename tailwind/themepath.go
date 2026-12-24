@@ -10,12 +10,12 @@ import "strings"
 // one in @layer base. Elsewhere in the input CSS it is an error.
 func (c *Context) badThemePath(n *Node, path string) {
 	p := n.Parent
-	if p == nil || p.TW == nil || p.TW.Candidate == "" {
+	if p == nil || p.tw == nil || p.tw.Candidate == "" {
 		n.fail("%s", c.themePathError(path))
 	}
 	p.Remove()
-	what := "utility `" + p.TW.Candidate + "`"
-	if p.TW.Candidate == notOnDemand { // Tailwind leaves the name out
+	what := "utility `" + p.tw.Candidate + "`"
+	if p.tw.Candidate == notOnDemand { // Tailwind leaves the name out
 		what = "rule `" + p.Selector + "`"
 		if p.Type == AtRuleNode {
 			what = "rule `@" + p.Name + "`"

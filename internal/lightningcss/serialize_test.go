@@ -22,7 +22,7 @@ func TestFormatF32(t *testing.T) {
 }
 
 func TestTokenizeSheet(t *testing.T) {
-	b, err := os.ReadFile("../testdata/ref/postiz-pipeline.min.css")
+	b, err := os.ReadFile("../../testdata/ref/postiz-pipeline.min.css")
 	if err != nil {
 		t.Fatal(err)
 	}

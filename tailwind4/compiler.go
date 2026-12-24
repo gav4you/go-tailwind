@@ -11,6 +11,13 @@
 // Plugins and configs for `@plugin` and `@config` can be written in Go
 // (RegisterPlugin), or in JavaScript that is plain enough to read without an
 // engine (LoadModule). There are no source maps yet.
+//
+// # Compatibility
+//
+// Releases of version 1 keep what plugins and configs need: RegisterPlugin,
+// PluginNames, LoadModule, ModuleRequest, ModuleKind with its constants, and
+// Module. The rest is for package gotw and the module gotwjs, and any release
+// can change it.
 package tailwind4
 
 import (

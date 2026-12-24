@@ -94,7 +94,7 @@ var classRatchet = map[string]int{"decls": 0, "rules": 0, "heldout": 0, "upstrea
 // (classes.json.gz, from reference/make-parse-classes.cjs).
 func TestParseClasses(t *testing.T) {
 	var all map[string]map[string]string
-	if err := json.Unmarshal(readData(t, "../testdata/lightningcss/classes.json.gz"), &all); err != nil {
+	if err := json.Unmarshal(readData(t, "../../testdata/lightningcss/classes.json.gz"), &all); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"decls", "rules", "heldout", "upstream", "twfull-decls"} {

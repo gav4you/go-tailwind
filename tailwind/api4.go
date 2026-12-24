@@ -104,9 +104,9 @@ func (a *PluginAPI) callMatchVariant(name string, fn func(value any, modifier an
 		options.Set("values", opts.Values)
 	}
 	if opts.Sort != nil {
-		side := func(v any) sortArg {
+		side := func(v any) VariantValue {
 			o, _ := v.(*Obj)
-			return sortArg{withoutNull(o.lookup("value")), withoutNull(o.lookup("modifier"))}
+			return VariantValue{withoutNull(o.lookup("value")), withoutNull(o.lookup("modifier"))}
 		}
 		options.Set("sort", JSFunc(func(args ...any) any { return float64(opts.Sort(side(args[0]), side(args[1]))) }))
 	}

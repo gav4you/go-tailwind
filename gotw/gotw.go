@@ -46,9 +46,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/lightningcss"
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -206,7 +207,7 @@ func (o Options) check() error {
 		return err
 	}
 	for _, name := range o.Plugins {
-		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
+		if !slices.Contains(tailwind.PluginNames(), strings.TrimSpace(name)) {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
 		}
 	}

@@ -37,8 +37,8 @@ var realRulesRatchet = map[string]int{
 
 func TestRealSheets(t *testing.T) {
 	for _, name := range realSheets {
-		in := readData(t, "../testdata/sheets/"+name+".css.gz")
-		want := readData(t, "../testdata/sheets/"+name+".next.css.gz")
+		in := readData(t, "../../testdata/sheets/"+name+".css.gz")
+		want := readData(t, "../../testdata/sheets/"+name+".next.css.gz")
 		got := safeRun(string(in))
 		r := cssdiff.Compare(string(want), got)
 		n := r.Total()
@@ -55,11 +55,11 @@ func TestRealSheets(t *testing.T) {
 
 func loadRealRules(t *testing.T) map[string][][2]string {
 	var rules map[string][][2]string
-	if err := json.Unmarshal(readData(t, "../testdata/sheets/rules.json.gz"), &rules); err != nil {
+	if err := json.Unmarshal(readData(t, "../../testdata/sheets/rules.json.gz"), &rules); err != nil {
 		t.Fatal(err)
 	}
 	var tw [][2]string
-	if err := json.Unmarshal(readData(t, "../testdata/sheets/twtests.json.gz"), &tw); err != nil {
+	if err := json.Unmarshal(readData(t, "../../testdata/sheets/twtests.json.gz"), &tw); err != nil {
 		t.Fatal(err)
 	}
 	rules["twtests"] = tw

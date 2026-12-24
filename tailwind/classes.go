@@ -36,13 +36,13 @@ func (c *Context) ClassList() []string {
 				continue
 			}
 			var negative []string
-			for _, key := range e.options.Values.keys() {
-				v := e.options.Values.M[key]
+			for _, key := range e.options.values.keys() {
+				v := e.options.values.M[key]
 				if v == nil {
 					continue
 				}
 				add(formatClass(id, key))
-				if e.options.SupportsNegativeValues {
+				if e.options.supportsNegativeValues {
 					if _, ok := negateValue(v); ok {
 						negative = append(negative, formatClass(id, "-"+key))
 					}
@@ -64,7 +64,7 @@ func (c *Context) ClassValue(class string) string {
 			if e.fn == nil {
 				continue
 			}
-			if v, ok := e.options.Values.Get(strings.TrimPrefix(mp.modifier, "-")); ok {
+			if v, ok := e.options.values.Get(strings.TrimPrefix(mp.modifier, "-")); ok {
 				if s, ok := v.(string); ok {
 					return s
 				}
@@ -92,7 +92,7 @@ func (c *Context) Variants() []VariantInfo {
 		}
 		seen[name] = true
 		o := c.variantOptions[name]
-		out = append(out, VariantInfo{Name: name, Arbitrary: o.matchVariant && o.Value == nil && !o.Values.Has("DEFAULT")})
+		out = append(out, VariantInfo{Name: name, Arbitrary: o.matchVariant && o.value == nil && !o.Values.Has("DEFAULT")})
 	}
 	return out
 }
