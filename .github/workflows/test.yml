@@ -35,6 +35,12 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: false # the core has no dependencies, and the add-on only a few
+      # On a Mac the folder for temporary files is behind a link. A test that doesn't
+      # expect that would fail there, and only after a merge.
+      - run: |
+          mkdir "$RUNNER_TEMP/files" && ln -s files "$RUNNER_TEMP/link"
+          echo "TMPDIR=$RUNNER_TEMP/link" >> "$GITHUB_ENV"
+        if: matrix.os == 'ubuntu-24.04-arm'
       - run: go vet ./...
       # Without -count=1 Go looks up every file that the tests used once more, to
       # remember the result. That takes some minutes on Windows.
