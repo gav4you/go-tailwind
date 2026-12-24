@@ -191,6 +191,40 @@ func TestRepositories(t *testing.T) {
 	}
 }
 
+// TestFilesUsing: the function that is given reads the ignore files, each of
+// them once. It hears of those that could be in the folders above too.
+func TestFilesUsing(t *testing.T) {
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	for _, name := range []string{
+		".git/info/exclude", ".gitignore", "app/a.html", "app/b.html", "app/b/c.html", "app/b/d.html", "app/b/.gitignore",
+	} {
+		write(t, folder, name, "")
+	}
+	rules := map[string]string{".git/info/exclude": "a.html", ".ignore": "b.html", "app/b/.gitignore": "c.html"}
+	var read []string
+	app := filepath.Join(folder, "app")
+	files, err := scanner.FilesUsing([]tailwind4.Source{
+		{Base: app, Pattern: "**/*"}, {Base: folder, Pattern: "./app/b"},
+	}, func(name string) ([]byte, error) {
+		if rest, ok := strings.CutPrefix(filepath.ToSlash(name), filepath.ToSlash(folder)+"/"); ok {
+			read = append(read, rest)
+			return []byte(rules[rest]), nil
+		}
+		return nil, os.ErrNotExist
+	})
+	must(t, err)
+	if want := []string{filepath.Join(app, "b", "d.html")}; !slices.Equal(files, want) {
+		t.Errorf("found the wrong files\n%s", difference(files, want))
+	}
+	slices.Sort(read)
+	if want := []string{
+		".git/info/exclude", ".gitignore", ".ignore", "app/.git/info/exclude", "app/.gitignore", "app/.ignore", "app/b/.gitignore",
+	}; !slices.Equal(read, want) {
+		t.Errorf("read %q, want %q", read, want)
+	}
+}
+
 func TestLinks(t *testing.T) {
 	link := func(target, name string) {
 		t.Helper()

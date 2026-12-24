@@ -1,7 +1,6 @@
 package scanner
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"unicode"
@@ -31,10 +30,30 @@ type rule struct {
 // rules are the lines of an ignore file. The last one that matches decides.
 type rules []rule
 
+// A readFile is os.ReadFile, or takes the place of it.
+type readFile = func(name string) ([]byte, error)
+
+// once returns a function that reads each file only the first time.
+func once(read readFile) readFile {
+	type file struct {
+		text []byte
+		err  error
+	}
+	files := map[string]file{}
+	return func(name string) ([]byte, error) {
+		f, ok := files[name]
+		if !ok {
+			f.text, f.err = read(name)
+			files[name] = f
+		}
+		return f.text, f.err
+	}
+}
+
 // readRules reads an ignore file. One that cannot be read has no rules, and
 // lines that are not valid are skipped.
-func readRules(file string) rules {
-	content, err := os.ReadFile(file)
+func readRules(file string, read readFile) rules {
+	content, err := read(file)
 	if err != nil {
 		return nil
 	}

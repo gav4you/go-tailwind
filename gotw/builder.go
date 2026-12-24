@@ -37,7 +37,7 @@ type Builder struct {
 	input   deps   // the files css comes from, with those it imports
 	css     string // only for Tailwind 3
 	cssErr  error
-	find    func() ([]string, error) // finds the content files, nil without a config
+	find    finder // nil without a config
 	found   *found
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
@@ -123,6 +123,7 @@ type listing struct {
 	found   []entry // the content files that the search found
 	content []entry // these and the files of the libraries
 	sources []entry // the files that decide which libraries there are
+	unsure  bool    // some of the content may be ignored now
 	err     error
 	took    time.Duration // without the search
 }
@@ -154,7 +155,7 @@ func (b *Builder) look(everywhere bool) listing {
 		switch {
 		case f == nil || everywhere:
 			f, l.err = search(b.find)
-		case f.folders == nil || f.hasNews():
+		case f.folders == nil || f.isOld():
 			f, l.err = f.again(b.o.Dir, b.find)
 		}
 		if f != b.found {
@@ -170,7 +171,11 @@ func (b *Builder) look(everywhere bool) listing {
 			b.libs.list(&l)
 		}
 	}
-	for _, d := range []deps{b.versionOf, b.config, b.input, b.libs.deps} {
+	lists := []deps{b.versionOf, b.config, b.input, b.libs.deps}
+	if b.found != nil {
+		lists, l.unsure = append(lists, b.found.ignore), b.found.isUnsure()
+	}
+	for _, d := range lists {
 		for path := range d {
 			l.deps = append(l.deps, stat(path))
 		}
@@ -250,7 +255,10 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
 		}
 		b.cfg = cfg
-		b.find = func() ([]string, error) { return tailwind.GlobFiles(b.o.Dir, cfg.Content) }
+		b.find = func() ([]string, deps, error) {
+			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
+			return files, nil, err
+		}
 		return nil
 	})
 	return true, b.cfgErr
