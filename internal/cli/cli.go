@@ -23,11 +23,12 @@ import (
 // that no flag sets.
 func Main(name string, o gotw.Options) {
 	command = name
+	version := flag.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: 4 when the input CSS is written for it and there is no -c, otherwise 3)")
 	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd)")
-	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities)")
+	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities, or @import \"tailwindcss\" for Tailwind 4)")
 	output := flag.String("o", "", "output file (default stdout)")
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
-	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd)")
+	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd), and that Tailwind 4 scans")
 	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
@@ -40,7 +41,7 @@ func Main(name string, o gotw.Options) {
 		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
 		os.Exit(2)
 	}
-	o.ConfigPath, o.Dir, o.Input = *cfgPath, *cwd, *input
+	o.Version, o.ConfigPath, o.Dir, o.Input = *version, *cfgPath, *cwd, *input
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")

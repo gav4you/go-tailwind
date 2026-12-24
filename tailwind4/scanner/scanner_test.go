@@ -203,16 +203,15 @@ func TestPatterns(t *testing.T) {
 			continue // it separates folders on Windows
 		}
 		write(t, folder, ".gitignore", c.Ignore)
-		s, err := scanner.New(c.Sources)
+		files, err := scanner.Files(c.Sources)
 		if err != nil || c.Error {
 			if err == nil || !c.Error {
 				t.Errorf("%d: %+v\nerror: %v, want one: %t", i, c, err, c.Error)
 			}
 			continue
 		}
-		s.Scan()
 		var got, want []string
-		for _, file := range s.Files() {
+		for _, file := range files {
 			file, err := filepath.Rel(folder, file)
 			must(t, err)
 			got = append(got, filepath.ToSlash(file))

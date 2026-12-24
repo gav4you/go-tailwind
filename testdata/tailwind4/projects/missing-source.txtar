@@ -1,0 +1,9 @@
+A folder to scan that is not there.
+
+input: css/app.css
+-- css/app.css --
+@import "tailwindcss" source("../srv/**/*.html");
+-- src/index.html --
+p-1
+-- error --
+The `source(../srv/**/*.html)` does not exist or is not a directory.

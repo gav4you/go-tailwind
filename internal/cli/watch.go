@@ -25,12 +25,17 @@ func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) er
 		}
 		warnings = e.Warnings
 		about := fmt.Sprintf("%d files, %d candidates", len(e.Files), e.Candidates)
-		if e.Changed != nil {
-			about = nameFiles(e.Changed)
+		// Tailwind 4 may scan the output file too
+		changed := slices.DeleteFunc(e.Changed, func(file string) bool { return isSameFile(file, output) })
+		if len(changed) > 0 {
+			about = nameFiles(changed)
 		}
 		wrote, err := false, e.Err
 		if err == nil {
 			wrote, err = write(output, e.CSS)
+		}
+		if err == nil && !wrote && e.Changed != nil && len(changed) == 0 {
+			return // it only saw what it wrote itself
 		}
 		switch took := max(e.Took.Round(time.Millisecond), time.Millisecond); {
 		case err != nil:
@@ -52,6 +57,12 @@ func write(path, css string) (bool, error) {
 		return false, nil
 	}
 	return true, os.WriteFile(path, []byte(css), 0o644)
+}
+
+func isSameFile(a, b string) bool {
+	infoA, errA := os.Stat(filepath.FromSlash(a))
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 // nameFiles names the first of the files, relative to the working directory,
