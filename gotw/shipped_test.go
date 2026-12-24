@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 func lines(t *testing.T, path string) []string {
@@ -32,9 +33,17 @@ func lines(t *testing.T, path string) []string {
 // (reference/dump-candidates.cjs), so the read-only Postiz clone is not needed.
 func TestShippedSheet(t *testing.T) {
 	cands := append(lines(t, "../testdata/candidates-hit.txt"), lines(t, "../testdata/candidates-miss.txt")...)
+	config, err := tailwind.ReadConfigFile("../testdata/postiz-resolved-config.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.Set("plugins", []any{"tailwind-scrollbar", "tailwindcss-rtl", tailwind.Plugin(func(api *tailwind.PluginAPI) {
+		// This one is written in Postiz's config itself.
+		api.AddVariant("child", "& > *")
+		api.AddVariant("child-hover", "& > *:hover")
+	})})
 	res, err := Build(Options{
-		ConfigPath: "../testdata/postiz-resolved-config.json",
-		Plugins:    []string{"tailwind-scrollbar", "tailwindcss-rtl", "postiz-child"},
+		Config:     config,
 		Input:      "../testdata/ref/global.min.css",
 		Candidates: cands,
 		Pipeline:   Next,

@@ -537,10 +537,7 @@ var relativeIDRe = lazyregexp.New(`^(?:\.\.?(?:/|$)|/|([A-Za-z]:)?[/\\])`)
 func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 	base = jsmodule.RealPath(base)
 	if relativeIDRe.MatchString(id) {
-		path := filepath.FromSlash(id)
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(base, path)
-		}
+		path := jsmodule.From(base, id)
 		if !strings.HasSuffix(id, "/") {
 			if file, css, ok = r.asFile(path); ok {
 				return file, css, true
@@ -619,10 +616,7 @@ func (r cssResolver) asDirectory(path string, depth int) (file, css string, ok b
 	if main == "." || main == "./" {
 		main = "index"
 	}
-	target := filepath.FromSlash(main)
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(path, target)
-	}
+	target := jsmodule.From(path, main)
 	if file, css, ok = r.asFile(target); !ok {
 		file, css, ok = r.asDirectory(target, depth+1)
 	}

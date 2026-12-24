@@ -35,17 +35,17 @@ func configFixtures(t *testing.T, f func(t *testing.T, dir, file string)) {
 // TestConfigFiles reads config files as projects write them and expects what
 // Tailwind's own loader and resolveConfig make of them.
 func TestConfigFiles(t *testing.T) {
-	defaults := jsonFile(t, "../testdata/default-resolved-config.json").M["theme"].(*Obj)
+	defaults := jsonFile(t, "../testdata/default-resolved-config.json").values["theme"].(*Obj)
 	configFixtures(t, func(t *testing.T, dir, file string) {
 		cfg, err := LoadConfigFile(file, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := jsonFile(t, filepath.Join(dir, "expected.json"))
-		if got, want := toJSON(t, cfg.Theme.Keys), toJSON(t, want.M["sections"]); got != want {
+		if got, want := toJSON(t, cfg.Theme.names), toJSON(t, want.values["sections"]); got != want {
 			t.Errorf("theme sections\ngot  %s\nwant %s", got, want)
 		}
-		differs := want.M["theme"].(*Obj)
+		differs := want.values["theme"].(*Obj)
 		for k, v := range cfg.Theme.All() {
 			w, ok := differs.Get(k)
 			if !ok {
@@ -67,7 +67,7 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -251,6 +251,19 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: JSON§.stringify({}, ['a']) }", "JSON.stringify() with a list or a function to choose values" + engine},
 		{"module.exports = { x: JSON§.parse('1', (k, v) => v) }", "JSON.parse() with a function" + engine},
 		{"module.exports = { x: Math§.random() }", "Math.random()" + engine},
+		{"const id = 'a' + Math§.random().toString(36).slice(2) + Date.now()\nmodule.exports = { x: () => 1, [id]: 1 }", "Math.random()" + engine},
+		{"let now = `at ${Date§.now()}`\nnow += 1", "Date.now()" + engine},
+		{"let now = -Date§.now()\nnow++", "Date.now()" + engine},
+		{"var now = Date§.now(), kind = typeof now", "Date.now()" + engine},
+		{"const now = Date§.now()\ntry { [now] } catch {}", "Date.now()" + engine},
+		{"for (let i = 0, now = Date§.now(); i < 2; i++) { if (i) now }", "Date.now()" + engine},
+		{"(function (a) { var a = Date.now(); §arguments })(1)", "arguments after a parameter was changed" + engine},
+		{"const now = Date.now()\n§now = 1", "now is a constant"},
+		{"let n = 0\nconst id = Date§.now() + n++", "Date.now()" + engine},
+		{"const id = Date§.now().toString(1)", "Date.now()" + engine},
+		{"const id = Date§.now().slice(1)", "Date.now()" + engine},
+		{"const log = require('debug')('a')\nmodule.exports = { x: log§.enabled }", "debug.enabled" + engine},
+		{"module.exports = { x: require('debug')§.humanize(1000) }", "debug.humanize()" + engine},
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
 		{"module.exports = { '__proto__': §{ x: 1 } }", "the prototype of an object (__proto__)" + engine},
 		{"const c = {}\nc§.__proto__ = { x: 1 }", "the prototype of an object (__proto__)" + engine},
@@ -286,6 +299,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: import.meta§.main }", "import.meta.main" + engine},
 		{"module.exports = { x: §new URL('https://x.y/z') }", "new URL() of something other than a file next to this one" + engine},
 		{"module.exports = { x: new Error('a')§.stack }", "the error.stack" + engine},
+		{"Error.prepareStackTrace = (_, calls) => calls\nfor (const call of new Error()§.stack) {}", "all of the calls in a stack" + engine},
+		{"const §[a] = require('lodash')([1])", "all of lodash()" + engine},
 		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
 		{"const f = () => { try { §f() } catch { f() } }\nf()", "a function that keeps calling itself" + engine},

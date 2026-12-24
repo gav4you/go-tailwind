@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -18,16 +20,21 @@ import (
 // Obj is an ordered object, like a JavaScript object: keys keep the order in
 // which JavaScript would iterate them (integer-like keys first, ascending, then
 // the rest in insertion order). Values are string, float64, bool, nil, []any or *Obj.
+//
+// NewObj and Set also take the other numbers, lists and maps of Go, and keep them
+// as these: a []string is a []any then, and a map[string]string an *Obj with its
+// keys sorted. Where their order counts, as that of the declarations in a rule
+// does, use NewObj instead of a map.
 type Obj struct {
-	Keys []string
-	M    map[string]any
-	own  bool     // a config file made it, and can change it
-	js   *jsShape // what else a config file gave it, or nil
+	names  []string // the keys, in that order
+	values map[string]any
+	own    bool     // a config file made it, and can change it
+	js     *jsShape // what else a config file gave it, or nil
 }
 
 // NewObj makes an object from alternating key, value pairs.
 func NewObj(kv ...any) *Obj {
-	o := &Obj{M: map[string]any{}}
+	o := &Obj{values: map[string]any{}}
 	for i := 0; i+1 < len(kv); i += 2 {
 		o.Set(kv[i].(string), kv[i+1])
 	}
@@ -39,7 +46,7 @@ func (o *Obj) Len() int {
 	if o == nil {
 		return 0
 	}
-	return len(o.Keys)
+	return len(o.names)
 }
 
 // Get returns the value at key.
@@ -47,7 +54,7 @@ func (o *Obj) Get(k string) (any, bool) {
 	if o == nil {
 		return nil, false
 	}
-	v, ok := o.M[k]
+	v, ok := o.values[k]
 	return v, ok
 }
 
@@ -58,17 +65,20 @@ func (o *Obj) Has(k string) bool {
 }
 
 // Set sets key to v, inserting it in JavaScript property order if new.
-func (o *Obj) Set(k string, v any) {
-	if o.M == nil {
-		o.M = map[string]any{}
+func (o *Obj) Set(k string, v any) { o.set(k, goValue(v)) }
+
+// set is Set for what is one of the values of an Obj already.
+func (o *Obj) set(k string, v any) {
+	if o.values == nil {
+		o.values = map[string]any{}
 	}
-	if _, ok := o.M[k]; !ok {
+	if _, ok := o.values[k]; !ok {
 		o.insertKey(k)
 		if o.js != nil {
 			o.js.names.Set(k, nil)
 		}
 	}
-	o.M[k] = v
+	o.values[k] = v
 }
 
 // Delete removes a key.
@@ -79,14 +89,96 @@ func (o *Obj) Delete(k string) {
 }
 
 func (o *Obj) remove(k string) bool {
-	if _, ok := o.M[k]; !ok {
+	if _, ok := o.values[k]; !ok {
 		return false
 	}
-	delete(o.M, k)
-	if i := slices.Index(o.Keys, k); i >= 0 {
-		o.Keys = slices.Delete(o.Keys, i, i+1)
+	delete(o.values, k)
+	if i := slices.Index(o.names, k); i >= 0 {
+		o.names = slices.Delete(o.names, i, i+1)
 	}
 	return true
+}
+
+// ownPath is what the import paths of this module start with. Its own types, such as
+// jsread.PluginName, are not for goValue to change.
+var ownPath = strings.TrimSuffix(reflect.TypeFor[Obj]().PkgPath(), "tailwind")
+
+// goValue returns v as one of the values of an Obj, if it is another type of Go
+// that stands for one. The rest stays as it is, such as a plugin.
+func goValue(v any) any {
+	switch v.(type) {
+	case nil, string, float64, bool, *Obj: // most of them, and quicker
+		return v
+	}
+	budget := 10_000
+	v, _ = convert(v, &budget)
+	return v
+}
+
+// convert is goValue, and reports whether there is a new value. It looks at as many
+// elements of []any as budget says, because a config file can have a list that is in
+// itself, or in others so often that this would not end. Those need nothing here.
+func convert(v any, budget *int) (any, bool) {
+	switch x := v.(type) {
+	case nil, string, float64, bool, *Obj, fmt.Stringer:
+		return v, false
+	case []any:
+		changed := false
+		for i, e := range x {
+			if *budget--; *budget < 0 {
+				break
+			}
+			if n, ok := convert(e, budget); ok {
+				if !changed {
+					x, changed = slices.Clone(x), true
+				}
+				x[i] = n
+			}
+		}
+		return x, changed
+	case []byte:
+		return string(x), true
+	case func(*FuncArgs) any:
+		return ConfigFunc(x), true
+	case func(ColorOptions) (any, error):
+		return ColorFunc(x), true
+	}
+	r := reflect.ValueOf(v)
+	if strings.HasPrefix(r.Type().PkgPath(), ownPath) {
+		return v, false
+	}
+	switch {
+	case r.CanInt():
+		return float64(r.Int()), true
+	case r.CanUint():
+		return float64(r.Uint()), true
+	case r.Kind() == reflect.Float32: // 1.1 is 1.1 then, and not 1.100000023841858
+		f, _ := strconv.ParseFloat(strconv.FormatFloat(r.Float(), 'g', -1, 32), 64)
+		return f, true
+	case r.CanFloat():
+		return r.Float(), true
+	case r.Kind() == reflect.String:
+		return r.String(), true
+	case r.Kind() == reflect.Bool:
+		return r.Bool(), true
+	case r.Kind() == reflect.Slice || r.Kind() == reflect.Array:
+		list := make([]any, r.Len())
+		for i := range list {
+			list[i], _ = convert(r.Index(i).Interface(), budget)
+		}
+		return list, true
+	case r.Kind() == reflect.Map:
+		values := map[string]any{}
+		for e := r.MapRange(); e.Next(); {
+			values[fmt.Sprint(e.Key())] = e.Value().Interface()
+		}
+		o := NewObj()
+		for _, k := range slices.Sorted(maps.Keys(values)) {
+			o.Set(k, values[k])
+		}
+		return o, true
+	}
+	return v, false
 }
 
 // isArrayIndex reports whether k is a canonical array index ("0", "12", not "01").
@@ -107,15 +199,15 @@ func isArrayIndex(k string) (uint64, bool) {
 func (o *Obj) insertKey(k string) {
 	n, ok := isArrayIndex(k)
 	if !ok {
-		o.Keys = append(o.Keys, k)
+		o.names = append(o.names, k)
 		return
 	}
 	// integer keys go before all string keys, ascending
-	pos := sort.Search(len(o.Keys), func(i int) bool {
-		m, ok := isArrayIndex(o.Keys[i])
+	pos := sort.Search(len(o.names), func(i int) bool {
+		m, ok := isArrayIndex(o.names[i])
 		return !ok || m > n
 	})
-	o.Keys = slices.Insert(o.Keys, pos, k)
+	o.names = slices.Insert(o.names, pos, k)
 }
 
 // All iterates over the keys and values in order. The object must not gain
@@ -123,7 +215,7 @@ func (o *Obj) insertKey(k string) {
 func (o *Obj) All() iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		for _, k := range o.keys() {
-			if !yield(k, o.M[k]) {
+			if !yield(k, o.values[k]) {
 				return
 			}
 		}
@@ -132,9 +224,9 @@ func (o *Obj) All() iter.Seq2[string, any] {
 
 // Clone makes a shallow copy.
 func (o *Obj) Clone() *Obj {
-	c := &Obj{Keys: append([]string(nil), o.Keys...), M: make(map[string]any, len(o.M))}
-	for k, v := range o.M {
-		c.M[k] = v
+	c := &Obj{names: append([]string(nil), o.names...), values: make(map[string]any, len(o.values))}
+	for k, v := range o.values {
+		c.values[k] = v
 	}
 	return c
 }
@@ -234,7 +326,7 @@ func decodeValue(dec *json.Decoder, depth int) (any, error) {
 	case json.Delim:
 		switch x {
 		case '{':
-			o := &Obj{M: map[string]any{}}
+			o := &Obj{values: map[string]any{}}
 			for dec.More() {
 				kt, err := dec.Token()
 				if err != nil {

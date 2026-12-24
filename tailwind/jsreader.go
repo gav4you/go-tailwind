@@ -287,7 +287,7 @@ func (m *jsModule) importedInNode(name string, at jsread.Node, file *jsModule) *
 func (m *jsModule) importedBuiltin(name string, at jsread.Node, v any) *jsImported {
 	i, names := &jsImported{value: v}, NewObj("default", v)
 	switch isJSON := strings.HasSuffix(name, ".json"); {
-	case m.run.nodeOnly && isJSON:
+	case m.run.nodeOnly && (isJSON || strings.HasPrefix(name, "lodash/") && !strings.HasSuffix(name, ".js")):
 		m.notInNode(at, name)
 	case m.run.nodeOnly:
 		i.names = names // the others are for the loader
@@ -332,7 +332,7 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 		// With a default export jiti also finds what that has, and moduleExports is a name
 		// only in newer versions of Node
 		if file.done && !names.Has("default") && !file.passesOnModule() {
-			all.names = append(slices.Clone(names.Keys), "default", "__esModule")
+			all.names = append(slices.Clone(names.names), "default", "__esModule")
 		}
 		return &jsImported{value: all, file: file, names: names, all: all}
 	}
@@ -382,7 +382,7 @@ func (m *jsModule) passOnAll(body []jsread.Stmt) {
 		case from.file == nil:
 			m.unsupported(d, "passing on "+d.From)
 		}
-		names := slices.Clone(from.names.Keys)
+		names := slices.Clone(from.names.names)
 		if !from.file.esm && from.file.file != nil || from.file.passesOnModule() {
 			names = append(names, moduleExports)
 		}

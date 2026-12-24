@@ -38,6 +38,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	css := f.String("css", "", "comma-separated `globs` of more stylesheets with classes the project uses (those in the project's folders are found without it, except in node_modules)")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	ignore := f.String("ignore", "", "comma-separated `classes` not to report; * stands for any text, e.g. \"js-*\"")
+	forbid := f.String("forbid", "", "comma-separated `classes` to report although they exist, e.g. \"text-[*\" for sizes of text that are not in the theme; -ignore makes exceptions")
 	strict := f.Bool("strict", "report every class that is in no stylesheet, also those that do not look like Tailwind's")
 	asJSON := f.Bool("json", "print the problems as a JSON array")
 	files, err := f.Parse(args)
@@ -71,6 +72,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	if *ignore != "" {
 		co.Ignore = SplitGlobs(*ignore)
+	}
+	if *forbid != "" {
+		co.Forbid = SplitGlobs(*forbid)
 	}
 	res, err := gotw.Check(o, co)
 	if res.Version != 0 {

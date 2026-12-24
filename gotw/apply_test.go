@@ -15,7 +15,7 @@ import (
 // that class needs.
 func TestApplyReasons(t *testing.T) {
 	const (
-		theme3  = "module.exports = { theme: { extend: { colors: { accent: { 500: 'red' } } } } }"
+		theme3  = "module.exports = { theme: { fontSize: { body: '1rem' }, extend: { colors: { accent: { 500: 'red' } } } } }"
 		utility = "In Tailwind 4 `@apply` only takes utilities: write "
 	)
 	files := map[string]string{
@@ -56,6 +56,11 @@ func TestApplyReasons(t *testing.T) {
 		{4, "text-black-50", "", "The theme has no color `black-50`: add `--color-black-50` to `@theme`. Did you mean `text-black`?"},
 		{4, "animate-in", "", "It is in a plugin: add `@plugin \"tailwindcss-animate\";`"},
 		{3, "animate-in", "", "It is in a plugin: add `require(\"tailwindcss-animate\")` to `plugins`"},
+		{4, "text-lg", "@theme { --text-*: initial }", "Only Tailwind's default theme has it"},
+		{3, "text-lg", "", "Only Tailwind's default theme has it"},
+		{4, "input-bordered", "@plugin 'daisyui';", "It is not in daisyUI 5, where `input` has a border without it"},
+		{4, "tabs-boxed", "@plugin 'daisyui';", "It is not in daisyUI 5. Did you mean `tabs-box`?"},
+		{4, "online", "@plugin 'daisyui'; @utility tab { @apply avatar online }", "It is not in daisyUI 5. Did you mean `avatar-online`?"},
 		{4, "group", "", "It has no CSS of its own, so it has to be in the page: `class=\"group\"`"},
 		{4, "peer/name", "", "It has no CSS of its own, so it has to be in the page: `class=\"peer/name\"`"},
 
@@ -113,8 +118,8 @@ func withoutReason(err error) string {
 func TestMissingPlugins(t *testing.T) {
 	names := ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
 	p := newProject(t, map[string]string{
-		"own.js":             "const x = require('lodash')\nmodule.exports = x",
-		"local.js":           "module.exports = require('./lodash')",
+		"own.js":             "const x = require('chroma-js')\nmodule.exports = x",
+		"local.js":           "module.exports = require('./chroma-js')",
 		"tailwind.config.js": "module.exports = {\n  plugins: [require('daisy-ui')] }",
 	})
 	for css, want := range map[string]string{
@@ -123,8 +128,8 @@ func TestMissingPlugins(t *testing.T) {
 		"@config './none.js';":             "css/app.css:2:1: Can't resolve './none.js' in 'css'",
 		"@config 'none';":                  "css/app.css:2:1: Can't resolve 'none' in 'css'",
 		"@import 'none';":                  "css/app.css:2:1: Can't resolve 'none' in 'css'",
-		"@plugin '../own.js';":             "own.js:1:11: cannot find \"lodash\": it is not installed" + names,
-		"@plugin '../local.js';":           "local.js:1:18: cannot find \"./lodash\"",
+		"@plugin '../own.js';":             "own.js:1:11: cannot find \"chroma-js\": it is not installed" + names,
+		"@plugin '../local.js';":           "local.js:1:18: cannot find \"./chroma-js\"",
 		"@config '../tailwind.config.js';": "tailwind.config.js:2:13: cannot find \"daisy-ui\": it is not installed" + names,
 	} {
 		p.write("css/app.css", "@import 'tailwindcss';\n"+css)
@@ -147,7 +152,7 @@ func TestMissingPlugins(t *testing.T) {
 
 // TestNodeBuildErrors: a Node build gets Tailwind's own words.
 func TestNodeBuildErrors(t *testing.T) {
-	p := newProject(t, map[string]string{"own.js": "module.exports = require('lodash')", "tailwind.config.js": "module.exports = {}"})
+	p := newProject(t, map[string]string{"own.js": "module.exports = require('chroma-js')", "tailwind.config.js": "module.exports = {}"})
 	b := startStdio(t, Options{})
 	check := func(req stdioRequest, want string) {
 		t.Helper()
@@ -161,7 +166,7 @@ func TestNodeBuildErrors(t *testing.T) {
 		".a { @apply bg-brand; }": "Cannot apply unknown utility class `bg-brand`",
 		".a { @apply btn; }":      "Cannot apply unknown utility class `btn`",
 		"@plugin 'daisy-ui';":     "Can't resolve 'daisy-ui' in '" + p.dir + "'",
-		"@plugin './own.js';":     p.path("own.js") + ":1:18: cannot find \"lodash\": it is not installed",
+		"@plugin './own.js';":     p.path("own.js") + ":1:18: cannot find \"chroma-js\": it is not installed",
 	} {
 		css = "@import 'tailwindcss';\n.btn { top: 0 }\n" + css
 		check(stdioRequest{Tree: treeOf(t, css, p.path("app.css"))}, want)

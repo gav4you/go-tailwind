@@ -72,7 +72,7 @@ func isSymbol(name string) bool { return strings.HasPrefix(name, symbolStart) }
 func (o *Obj) shape() *jsShape {
 	if o.js == nil {
 		o.js = &jsShape{hidden: NewObj(), names: NewObj(), attrs: map[string]jsAttrs{}}
-		for _, k := range o.Keys {
+		for _, k := range o.names {
 			o.js.names.Set(k, nil)
 		}
 	}
@@ -102,7 +102,7 @@ func (o *Obj) attrs(name string) jsAttrs {
 // put makes or changes a property.
 func (o *Obj) put(name string, v any, attrs jsAttrs) {
 	if attrs == 0 && (o.js == nil || !o.js.hidden.Has(name)) && !isSymbol(name) {
-		o.Set(name, v)
+		o.set(name, v)
 		if o.js != nil {
 			delete(o.js.attrs, name)
 		}
@@ -112,17 +112,17 @@ func (o *Obj) put(name string, v any, attrs jsAttrs) {
 	s.attrs[name] = attrs
 	switch {
 	case isSymbol(name):
-		s.hidden.Set(name, v)
+		s.hidden.set(name, v)
 	case attrs&hidden != 0:
 		o.remove(name)
-		s.hidden.Set(name, v)
-		s.names.Set(name, nil)
+		s.hidden.set(name, v)
+		s.names.set(name, nil)
 	case s.hidden.Has(name):
 		s.hidden.Delete(name)
-		o.M[name] = v
-		o.Keys = slices.DeleteFunc(slices.Clone(s.names.Keys), s.hidden.Has)
+		o.values[name] = v
+		o.names = slices.DeleteFunc(slices.Clone(s.names.names), s.hidden.Has)
 	default:
-		o.Set(name, v)
+		o.set(name, v)
 	}
 }
 
@@ -162,7 +162,7 @@ func (r *jsRun) get(o *Obj, name string) any {
 func (r *jsRun) all(o *Obj) iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		for _, k := range slices.Clone(o.keys()) {
-			if !yield(k, r.read(o, o.M[k])) {
+			if !yield(k, r.read(o, o.values[k])) {
 				return
 			}
 		}
@@ -264,9 +264,9 @@ func (m *jsModule) firstNames(at jsread.Stmt, v any) (names []string) {
 	switch x := v.(type) {
 	case *Obj:
 		if x.js == nil {
-			return slices.Clone(x.Keys)
+			return slices.Clone(x.names)
 		}
-		return slices.Clone(x.js.names.Keys)
+		return slices.Clone(x.js.names.names)
 	case *jsList, []any, string:
 		kvs := m.listed(at, x)
 		if items, ok := listOf(x); ok {
@@ -385,7 +385,7 @@ func (m *jsModule) symbols(at jsread.Stmt, v any) []string {
 	if o == nil || o.js == nil {
 		return nil
 	}
-	return slices.DeleteFunc(slices.Clone(o.js.hidden.Keys), func(k string) bool { return !isSymbol(k) })
+	return slices.DeleteFunc(slices.Clone(o.js.hidden.names), func(k string) bool { return !isSymbol(k) })
 }
 
 // symbolProperty is the property of v with a symbol as its name, if v itself has none.
@@ -818,7 +818,7 @@ func (m *jsModule) arguments(s *jsScope, at jsread.Node) any {
 	}
 	for i, p := range f.fn.Params {
 		// Without strict mode, the parameters and arguments[i] are the same.
-		if v := own.vars.get(p.Name); v != nil && i < len(f.args) && !sameValue(v.value, f.args[i]) {
+		if v := own.vars.get(p.Name); v != nil && i < len(f.args) && (v.get != nil || !sameValue(v.value, f.args[i])) {
 			m.unsupported(at, "arguments after a parameter was changed")
 		}
 	}

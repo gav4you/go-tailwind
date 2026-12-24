@@ -397,8 +397,9 @@ func (e *engine) postcssPlugin(name string) goja.Value {
 // svgModule is mini-svg-data-uri: a function with another as a property.
 func (e *engine) svgModule() goja.Value {
 	v, _ := tailwind.JSModule("mini-svg-data-uri")
-	o := v.(*tailwind.Obj)
-	f := e.toJS(o.M["default"]).(*goja.Object)
-	set(f, "toSrcset", e.toJS(o.M["toSrcset"]))
+	function, _ := v.(*tailwind.Obj).Get("default")
+	toSrcset, _ := v.(*tailwind.Obj).Get("toSrcset")
+	f := e.toJS(function).(*goja.Object)
+	set(f, "toSrcset", e.toJS(toSrcset))
 	return f
 }

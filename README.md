@@ -151,9 +151,10 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - what makes values out of others: loops, regular expressions, `Map`, `Set` and `JSON`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
+- what plugins use of [lodash](https://lodash.com) 4, such as `merge`, `mapValues` and `kebabCase`. These functions are in `gotw`, so lodash doesn't have to be installed;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, objects of your own classes, dates, and large libraries such as lodash:
+Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, objects of your own classes, dates, and libraries that are made of these, such as [color](https://github.com/Qix-/color):
 
     gotw: tailwind.config.js:7:19: new Date() can't be read without a JavaScript engine
 
@@ -233,7 +234,7 @@ Then it builds the project with the old and the new config and says whether the 
 }
 ```
 
-**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
+**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. If your pages are written for version 4, [`gotw check`](#check-class-names) finds the class names that version 5 dropped. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
 
 **The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: of the 17 stylesheets in public Go projects that Tailwind 3.4.19 and 4.3.5 had written, 16 come out of `gotw` the same, byte for byte. The other one was out of date, and Tailwind's own command changes it in the same way.
 
@@ -280,7 +281,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 63 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 
@@ -304,7 +305,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
-| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
+| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` for Tailwind 3 too, see [Your own CSS](#your-own-css). |
@@ -864,6 +865,12 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
 
+The same goes for class names that daisyUI 5 dropped:
+
+    views/form.templ:4:16: "form-control" is not in daisyUI 5, which has "fieldset" in its place
+    views/form.templ:5:23: "input-bordered" is not in daisyUI 5, where "input" has a border without it
+    views/form.templ:9:19: "card-compact" is not in daisyUI 5; did you mean "card-sm"?
+
 Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
 
     views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
@@ -913,6 +920,7 @@ The classes that plugins and the config add are known too. When a config for Tai
 |---|---|---|
 | `-css` | `CSS` | Globs of more stylesheets with classes you use, such as one in `node_modules`. |
 | `-ignore` | `Ignore` | Classes not to report. `*` stands for any text: `-ignore "js-*,grid-cols-*"`. |
+| `-forbid` | `Forbid` | Classes to report although they exist: `-forbid "text-[*"`. It is for [rules of your own](#rules-of-your-own). |
 | `-strict` | `Strict` | Report every class that has no rule, `card-title` too. |
 | `-json` | | Print the problems as JSON. |
 
@@ -943,6 +951,33 @@ The checker leaves out what it can't be sure of:
 - tests, examples, emails and files that nothing in the app uses;
 - all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
 - pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
+
+### Rules of your own
+
+**Only the colors of your theme.** Take Tailwind's own colors out of it. Then `bg-red-500` has no CSS any more, and `gotw check` says where it is used:
+
+```css
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-brand: #0a7;
+}
+```
+
+    views/home.templ:4:15: unknown class "bg-red-500": the theme has no color "red-500"
+
+With Tailwind 3, name your colors in `theme.colors` of the config and not in `theme.extend.colors`. If you use `transparent` and `current`, name them too.
+
+This also works for sizes of text, corners, shadows and fonts. In `@theme` they are `--text-*`, `--radius-*`, `--shadow-*` and `--font-*`, and in a config `fontSize`, `borderRadius`, `boxShadow` and `fontFamily`.
+
+**No free values,** such as `text-[11px]` and `bg-[#0a7]`. `-forbid` names classes to report although they exist, and `-ignore` makes exceptions:
+
+    $ gotw check -i input.css -forbid "*-[*" -ignore "grid-cols-[*"
+    views/home.templ:4:15: "text-[11px]" is forbidden by "*-[*"
+
+`*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "dark:*"` is for all classes with that variant.
 
 ### In an editor
 
@@ -1057,13 +1092,16 @@ These stay the same in every release of version 1, apart from additions:
 
 - the commands `gotw` and `gotwjs` with their options, and the plugins that `gotw` writes for a [Node build](#in-a-node-build): a file from an older release works with a newer `gotw`;
 - the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev`, `gotwmerge` and `gotwjs`;
-- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation says what that is: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+
+[This list](tools/api/v1.txt) has every name and option that is released, and a test fails when one of them is gone or has changed.
 
 These can change in any release:
 
 - the CSS, because it follows Tailwind;
 - the rest of these two packages, and `tailwind4/scanner`, which `gotw` is built on;
-- what the commands print to standard error.
+- what the commands print to standard error;
+- the oldest version of Go that works.
 
 The add-on `gotwjs` always needs the same version of go4wind. Update both at once, with the `go get` line [above](#configs-that-run-code).
 

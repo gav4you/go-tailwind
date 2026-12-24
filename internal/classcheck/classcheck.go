@@ -217,6 +217,8 @@ type Finding struct {
 	// "muted"`. Plugin is the plugin that has the class, or its variant, and that
 	// is not loaded. Both are "" when they are not the reason.
 	Lacks, Plugin string
+	// Default is set for an unknown class that Tailwind has without a config.
+	Default bool
 	// Suggestions are classes that exist and are close, the closest first.
 	Suggestions []string
 }
@@ -226,11 +228,17 @@ const (
 	maxLength      = 500 // of a class that is worth a look: the time it takes grows with its square
 )
 
+// Row stands for the element that a class is written in: a row of a table.
+const Row = "<tr>"
+
 // Judge says what is wrong with a class that does not exist. others are the
-// classes that it is written with.
+// classes that it is written with, and Row.
 func (c *Checker) Judge(class string, others ...string) Finding {
 	c.prepare()
 	if f, ok := c.opacity(class, others); ok {
+		return f
+	}
+	if f, ok := c.daisyUI(class, others); ok {
 		return f
 	}
 	f, ok := c.judged[class]
@@ -277,6 +285,15 @@ func (c *Checker) withoutLead(class string) Finding {
 		f.Likely = f.Likely || dashed // tw-card can be the project's own
 	}
 	return f
+}
+
+// Parts returns the variants of a class, and its name in the ways that a pattern can
+// have it: as it is written, and without the !, Tailwind's prefix and the minus.
+func (c *Checker) Parts(class string) (variants, names []string) {
+	variants, name := c.cut(class)
+	_, bare, _ := c.cutImportant(name)
+	sign, unprefixed, _ := c.unprefix(bare)
+	return variants, []string{name, bare, sign + unprefixed, unprefixed}
 }
 
 // cutImportant takes the ! from a class. It is in front of it, or with Tailwind

@@ -227,12 +227,12 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 		})
 	}
 
-	for i, key := range m.sections.Keys {
-		m.order[key] = i
+	for key := range m.sections.All() {
+		m.order[key] = len(m.order)
 	}
-	for i, key := range m.sections.Keys {
-		m.turn = i
-		if section, _ := m.sections.Get(key); isEager(section) {
+	for key, section := range m.sections.All() {
+		m.turn = m.order[key]
+		if isEager(section) {
 			m.sections.Set(key, m.resolve(section))
 		}
 	}
@@ -286,7 +286,8 @@ func (m *mergedTheme) resolve(section any) any {
 	case tailwind.JSFunc:
 		section = f(&tailwind.FuncArgs{Theme: m.fn.get})
 	case tailwind.ConfigFunc:
-		section = f(&tailwind.FuncArgs{Theme: m.fn.get})
+		// written in Go, so that it can give a map, which an Obj has as another one
+		section, _ = tailwind.NewObj("", f(&tailwind.FuncArgs{Theme: m.fn.get})).Get("")
 	case sectionFunc:
 		section = f.make(m.fn.get)
 	}
@@ -295,7 +296,7 @@ func (m *mergedTheme) resolve(section any) any {
 
 // object returns the theme with all of its sections.
 func (m *mergedTheme) object() *tailwind.Obj {
-	for _, key := range m.sections.Keys {
+	for key := range m.sections.All() {
 		m.section(key)
 	}
 	return m.sections

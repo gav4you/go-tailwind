@@ -38,6 +38,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -82,10 +83,11 @@ func run(args []string) error {
 		program := flags.String("program", "", "the `command` to run, if it is not the tool's name")
 		parallel := flags.Int("j", 3, "how many builds at once")
 		only := flags.String("only", "", "build only the jobs whose name matches this regular `expression`")
+		unlike := flags.String("unlike", "", "build only the stylesheets that this `tool` has built in another way, to look twice")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
-		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only)
+		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only, *unlike)
 	case "diff":
 		ref := flags.String("ref", "tailwind", "the build to compare with")
 		got := flags.String("got", "gotw", "the build to check")
@@ -96,6 +98,7 @@ func run(args []string) error {
 		}
 		return diffAll(flags.Arg(0), *ref, *got, *show, *only)
 	case "report":
+		tools := flags.String("tools", "gotw gotwjs", "the `programs` to compare with Tailwind")
 		known := flags.String("known", "", "the `file` with the differences that nobody needs to hear about")
 		folder := flags.String("o", "", "the `folder` for the results")
 		least := flags.Int("least", 1, "how many stylesheets Tailwind has to have built, or else something is wrong with the bench")
@@ -105,7 +108,7 @@ func run(args []string) error {
 		if flags.NArg() == 0 || *known == "" || *folder == "" {
 			return errors.New("name the list of known differences, the folder for the results, and the folders with the projects")
 		}
-		return report(flags.Args(), *known, *folder, *least)
+		return report(flags.Args(), strings.Fields(*tools), *known, *folder, *least)
 	case "speed":
 		only := flags.String("only", "", "time only the jobs whose name matches this regular `expression`")
 		if err := flags.Parse(args); err != nil {

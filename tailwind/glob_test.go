@@ -170,6 +170,18 @@ func TestFoldersToSkip(t *testing.T) {
 	}
 }
 
+// TestGlobFromRoot: a glob that begins with a slash starts in the root of the file system,
+// on Windows in that of the drive, and not in the folder of the project.
+func TestGlobFromRoot(t *testing.T) {
+	root := (&globTree{Files: []string{"pages/a.html"}}).make(t)
+	withoutDrive := filepath.ToSlash(root[len(filepath.VolumeName(root)):])
+	for glob, want := range map[string]int{"pages/*.html": 1, "/pages/*.html": 0, withoutDrive + "/pages/*.html": 1} {
+		if files, err := GlobFiles(root, []string{glob}); err != nil || len(files) != want {
+			t.Errorf("%s: got %q, %v, want %d files", glob, files, err, want)
+		}
+	}
+}
+
 // TestEscapeGlob finds a file in a folder whose name is full of characters that
 // mean something in globs, by names that EscapeGlob makes and by one with
 // brackets, which is how it escapes on Windows.

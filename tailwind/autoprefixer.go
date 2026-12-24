@@ -93,8 +93,8 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 		a := &apAgent{name: t[0].(string), prefix: t[1].(string)}
 		if ex, ok := t[2].(*Obj); ok {
 			a.exceptions = map[string]string{}
-			for _, k := range ex.Keys {
-				a.exceptions[k] = ex.M[k].(string)
+			for _, k := range ex.names {
+				a.exceptions[k] = ex.values[k].(string)
 			}
 		}
 		for _, e := range t[3].([]any) {
@@ -110,8 +110,8 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 	sort.SliceStable(d.allPrefixes, func(i, j int) bool { return len(d.allPrefixes[i]) > len(d.allPrefixes[j]) })
 	pf, _ := o.Get("prefixes")
 	po := pf.(*Obj)
-	for _, name := range po.Keys {
-		fo := po.M[name].(*Obj)
+	for _, name := range po.names {
+		fo := po.values[name].(*Obj)
 		f := &apFeature{}
 		b, _ := fo.Get("browsers")
 		f.browsers = strs(b)

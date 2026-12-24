@@ -21,6 +21,10 @@
   "devDependencies": {
     "@uppy/core": "4.5.3",
     "@uppy/dashboard": "4.4.3",
+    "debug": "4.4.3",
+    "lodash": "4.18.1",
+    "lodash.kebabcase": "4.1.1",
+    "lodash.merge": "4.6.2",
     "sass": "1.97.3",
     "tailwind-merge": "3.7.3",
     "tailwind-merge-2": "npm:tailwind-merge@2.6.2"

@@ -574,10 +574,18 @@ func (e *engine) moduleModule() goja.Value {
 		if strings.HasPrefix(p, "file:") {
 			p = e.filePath(p)
 		}
-		if !filepath.IsAbs(p) {
+		if !jsmodule.IsAbs(p) {
 			e.throw("createRequire() needs an absolute path or a file: URL, not %q", p)
 		}
-		return e.requireFunc(&module{file: filepath.FromSlash(p), name: jsmodule.RelPath(p), loader: node})
+		file, err := jsmodule.Resolve(p)
+		if err != nil {
+			e.throw("%v", err)
+		}
+		if strings.HasSuffix(filepath.ToSlash(p), "/") {
+			file += "/noop.js" // the name that Node takes for a file in the folder
+		}
+		file = filepath.Clean(file)
+		return e.requireFunc(&module{file: file, name: jsmodule.RelPath(file), loader: node})
 	}))
 	set(o, "builtinModules", e.toJS([]string{"fs", "module", "os", "path", "process", "url", "util"}))
 	return o

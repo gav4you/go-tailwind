@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -256,11 +257,7 @@ func isNegated(p string) bool { return strings.HasPrefix(p, "!") && !strings.Has
 func globStart(dir, p string) (base string, rest []string) {
 	drive := filepath.VolumeName(p)
 	base, rest = splitGlob(p[len(drive):])
-	base = drive + base
-	if !filepath.IsAbs(base) {
-		base = filepath.Join(dir, base)
-	}
-	return filepath.Clean(base), rest
+	return jsmodule.From(dir, drive+base), rest
 }
 
 var braceRangeRe = lazyregexp.New(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)

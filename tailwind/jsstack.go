@@ -41,7 +41,7 @@ func (m *jsModule) callSites(calls []*jsModule) *jsHost {
 		if calls[i].isES {
 			file = jsmodule.FileURL(calls[i].path)
 		}
-		known.Set(strconv.Itoa(len(known.Keys)), &jsHost{name: "a call site", props: NewObj(
+		known.Set(strconv.Itoa(len(known.names)), &jsHost{name: "a call site", props: NewObj(
 			"getFileName", &jsNative{name: "getFileName", partly: true, call: func(*jsCall) any { return file }},
 		)})
 	}
@@ -51,7 +51,7 @@ func (m *jsModule) callSites(calls []*jsModule) *jsHost {
 		}
 		return func(c *jsCall) any {
 			n, ok := c.arg(0).(float64)
-			if !ok || len(c.args) > 1 || n < 0 || n > float64(len(known.Keys)) {
+			if !ok || len(c.args) > 1 || n < 0 || n > float64(len(known.names)) {
 				c.m.unsupported(c.at, "this part of a stack")
 			}
 			return m.callSites(calls[:len(calls)-int(n)])

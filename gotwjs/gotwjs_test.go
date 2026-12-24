@@ -23,7 +23,7 @@ import (
 // need no engine, and expects what the Tailwind CLI writes for them and what
 // Tailwind makes of their themes (reference/make-config-fixtures.cjs).
 func TestConfigFiles(t *testing.T) {
-	defaults := readJSON(t, "../testdata/default-resolved-config.json").M["theme"].(*tailwind.Obj)
+	defaults := get(readJSON(t, "../testdata/default-resolved-config.json"), "theme").(*tailwind.Obj)
 	for _, root := range []string{"testdata/config", "../testdata/config"} {
 		files, _ := filepath.Glob(root + "/*/expected.css")
 		if len(files) == 0 {
@@ -140,8 +140,12 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same(t, "sections", toJSON(t, cfg.Theme.Keys), toJSON(t, want.M["sections"]))
-	differs := want.M["theme"].(*tailwind.Obj)
+	var sections []string
+	for k := range cfg.Theme.All() {
+		sections = append(sections, k)
+	}
+	same(t, "sections", toJSON(t, sections), toJSON(t, get(want, "sections")))
+	differs := get(want, "theme").(*tailwind.Obj)
 	for k, v := range cfg.Theme.All() {
 		w, ok := differs.Get(k)
 		if !ok {
@@ -232,6 +236,11 @@ func readJSON(t *testing.T, file string) *tailwind.Obj {
 		t.Fatal(err)
 	}
 	return o
+}
+
+func get(o *tailwind.Obj, key string) any {
+	v, _ := o.Get(key)
+	return v
 }
 
 func toJSON(t *testing.T, v any) string {

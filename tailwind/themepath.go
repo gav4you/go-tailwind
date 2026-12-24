@@ -61,7 +61,7 @@ func (c *Context) themePathError(path string) string {
 			}
 			return msg
 		}
-		return msg + " '" + pathString(parent) + "' has the following keys: " + quotedList(o.Keys)
+		return msg + " '" + pathString(parent) + "' has the following keys: " + quotedList(o.names)
 	}
 	if len(parts) == 1 {
 		if s := closestName(parts[0], theme.keys()); s != "" {
@@ -69,7 +69,7 @@ func (c *Context) themePathError(path string) string {
 		}
 		return msg
 	}
-	return msg + " Your theme has the following top-level keys: " + quotedList(theme.Keys)
+	return msg + " Your theme has the following top-level keys: " + quotedList(theme.names)
 }
 
 func isThemeValue(v any) bool {

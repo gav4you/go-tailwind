@@ -67,6 +67,7 @@ type (
 		names   []string // all that it has, or nil if that is not known
 		library bool     // it is JavaScript's own: libraryNames has the names of all
 		text    *string  // what String() makes of it, or nil if that is not known
+		chain   *jsChain // for what lodash gives: _(value)
 	}
 	// jsCall is one call of a jsNative.
 	jsCall struct {
@@ -96,7 +97,7 @@ type (
 		value    any
 		constant bool
 		// get makes the value of an import when it is first used: imports of
-		// types have no value and are never used.
+		// types have no value and are never used. See also declareRandom.
 		get func() any
 	}
 )
@@ -158,7 +159,7 @@ func (v *jsVars) set(name string, to *jsVar) {
 	if n := len(v.list); v.index != nil {
 		v.index[name] = n - 1
 	} else if n > 8 {
-		v.index = make(map[string]int, 2*n)
+		v.index = make(map[string]int, n)
 		for i, x := range v.list {
 			v.index[x.name] = i
 		}
@@ -251,10 +252,14 @@ func (r *jsRun) execAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any
 		switch d := st.(type) {
 		case *jsread.VarDecl:
 			var v any
-			if d.Init != nil {
+			if d.Init == nil {
+				if d.Kind == "var" {
+					continue // it exists, see declareVars
+				}
+			} else if m.declareRandom(s, d) {
+				continue
+			} else {
 				v = m.eval(s, d.Init)
-			} else if d.Kind == "var" {
-				continue // it exists, see declareVars
 			}
 			m.bind(s, d.Target, v, d.Kind)
 		case *jsread.ExprStmt:
@@ -304,7 +309,7 @@ func (r *jsRun) loop(m *jsModule, s *jsScope, d *jsread.Loop) (any, jsEnd) {
 		// Each run has variables of its own, which functions made in it keep.
 		own := &jsScope{parent: s.parent, fn: s.fn}
 		for _, v := range s.vars.list {
-			own.vars.set(v.name, &jsVar{value: v.value, constant: v.constant})
+			own.vars.set(v.name, &jsVar{value: v.value, constant: v.constant, get: v.get})
 		}
 		s = own
 		if !first && d.Step != nil {
@@ -706,10 +711,7 @@ func (m *jsModule) evalNode(s *jsScope, n jsread.Node) any {
 
 func (m *jsModule) lookup(s *jsScope, id *jsread.Ident) any {
 	if v := s.find(id.Name); v != nil {
-		if v.get != nil {
-			v.value, v.get = v.get(), nil
-		}
-		return v.value
+		return v.read()
 	}
 	if f, _ := s.frame(); id.Name == "arguments" && f.fn != nil {
 		return m.arguments(s, id)
@@ -719,6 +721,13 @@ func (m *jsModule) lookup(s *jsScope, id *jsread.Ident) any {
 	}
 	m.fail(id, "%s is not defined", id.Name)
 	return nil
+}
+
+func (v *jsVar) read() any {
+	if v.get != nil {
+		v.value, v.get = v.get(), nil
+	}
+	return v.value
 }
 
 func (s *jsScope) find(name string) *jsVar {
@@ -803,6 +812,8 @@ func (m *jsModule) values(at jsread.Stmt, v any) (next func() (any, bool)) {
 		if _, ok := x.prop(iteratorName); ok {
 			m.unsupported(at, "an object with Symbol.iterator")
 		}
+	case *jsHost:
+		m.unsupported(at, "all of "+x.name)
 	}
 	m.fail(at, "%s is not a list", describeNode(at))
 	return nil
@@ -940,7 +951,7 @@ func (m *jsModule) copyEach(at jsread.Node, from any, set func(name string, v an
 	if o == nil || o.js == nil {
 		return
 	}
-	for _, k := range slices.Clone(o.js.hidden.Keys) {
+	for _, k := range slices.Clone(o.js.hidden.names) {
 		if v, ok := o.prop(k); ok && isSymbol(k) && o.attrs(k)&hidden == 0 {
 			set(k, m.run.read(from, v))
 		}
@@ -1580,11 +1591,11 @@ func (m *jsModule) reference(s *jsScope, target jsread.Node) (get func() any, se
 			}
 			return func() any { return m.eval(s, t) }, func(v any) { m.setGlobal(t, t.Name, v) }
 		}
-		return func() any { return v.value }, func(n any) {
+		return v.read, func(n any) {
 			if v.constant {
 				m.fail(t, "%s is a constant", t.Name)
 			}
-			v.value = n
+			v.value, v.get = n, nil
 		}
 	case *jsread.Member:
 		obj, name := m.target(s, t)
@@ -1751,6 +1762,9 @@ func (m *jsModule) str(at jsread.Node, v any) string {
 			if _, ok := x.prop(k); ok {
 				m.unsupported(at, "an object with a text of its own")
 			}
+		}
+		if x.js != nil && x.js.proto == (jsread.Null{}) {
+			m.fail(at, "an object without a prototype has no text")
 		}
 	case *PluginDef, *jsNamedPlugin:
 		return "[object Object]"

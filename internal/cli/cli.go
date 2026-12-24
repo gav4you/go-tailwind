@@ -22,6 +22,7 @@ import (
 	"syscall"
 
 	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -339,10 +340,10 @@ func Misused(stderr io.Writer, name string, err error) int {
 
 // PathIn returns a path that starts in the folder dir.
 func PathIn(dir, path string) string {
-	if path == "" || dir == "." || filepath.IsAbs(path) {
+	if path == "" || dir == "." {
 		return path
 	}
-	return filepath.Join(dir, path)
+	return jsmodule.From(dir, path)
 }
 
 func isAlways(word string) bool { return word == "always" }

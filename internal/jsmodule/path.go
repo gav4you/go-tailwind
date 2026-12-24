@@ -78,6 +78,19 @@ func withRoot(p string) string {
 // IsAbs is path.isAbsolute.
 func IsAbs(p string) bool { return filepath.IsAbs(p) || strings.HasPrefix(filepath.ToSlash(p), "/") }
 
+// From is path.resolve(dir, p) for a full path dir, with the slashes of the system. On
+// Windows, Node takes /p for a path on the drive of dir, and filepath.Join for one in dir.
+func From(dir, p string) string {
+	p = filepath.FromSlash(p)
+	switch {
+	case filepath.IsAbs(p):
+		return filepath.Clean(p)
+	case IsAbs(p):
+		return filepath.Clean(filepath.VolumeName(dir) + p)
+	}
+	return filepath.Join(dir, p)
+}
+
 // Dirname is path.dirname.
 func Dirname(p string) string {
 	p = filepath.ToSlash(p)

@@ -7,8 +7,6 @@ package tailwind
 //   - tailwind-scrollbar 3.1.0 (MIT, Graham Still).
 //   - tailwindcss-rtl 0.9.0 (MIT, 20lives).
 //   - @tailwindcss/line-clamp 0.4.4 (MIT, Tailwind Labs).
-//   - postiz-child: the inline plugin in Postiz's tailwind.config.cjs, which
-//     adds the `child` and `child-hover` variants.
 
 import (
 	"errors"
@@ -28,7 +26,6 @@ var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"tailwind-scrollbar":             scrollbarPlugin,
 	"tailwindcss-animate":            animatePlugin,
 	"tailwindcss-rtl":                handlerOnly(rtlPlugin),
-	"postiz-child":                   handlerOnly(postizChildPlugin),
 }
 
 // pluginVersions are the versions on npm of the Go plugins.
@@ -48,7 +45,7 @@ var pluginVersions = map[string]string{
 func handlerOnly(p Plugin) func(*Obj) (*PluginDef, error) {
 	return func(options *Obj) (*PluginDef, error) {
 		if options.Len() > 0 {
-			return nil, fmt.Errorf("the options of this plugin are not supported in Go: %s", strings.Join(options.Keys, ", "))
+			return nil, fmt.Errorf("the options of this plugin are not supported in Go: %s", strings.Join(options.names, ", "))
 		}
 		return &PluginDef{Handler: p}, nil
 	}
@@ -147,8 +144,8 @@ func scrollbar(api *PluginAPI, pseudoElements, webkitOnly bool) {
 
 	themeColors := flattenColorPalette(api.Theme("colors"))
 	colors := emptyObj()
-	for _, k := range themeColors.Keys {
-		colors.Set(k, toColorValue(themeColors.M[k]))
+	for _, k := range themeColors.names {
+		colors.Set(k, toColorValue(themeColors.values[k]))
 	}
 	for _, c := range scrollbarComponents {
 		c := c
@@ -220,7 +217,7 @@ func rtlEach(api *PluginAPI, themeKey string, gen func(mod string, v any) *Obj) 
 	var out []*Obj
 	th := api.ThemeObj(themeKey)
 	for _, k := range th.keys() {
-		out = append(out, gen(k, th.M[k]))
+		out = append(out, gen(k, th.values[k]))
 	}
 	return out
 }
@@ -306,10 +303,4 @@ func rtlPlugin(api *PluginAPI) {
 			"borderInlineStartWidth", "calc("+s+" * calc(1 - var(--tw-divide-s-reverse)))"))
 	})
 	add(append(divide, NewObj(".divide-s-reverse"+nh, NewObj("--tw-divide-s-reverse", "1"))))
-}
-
-// postizChildPlugin is the inline plugin of Postiz's tailwind.config.cjs.
-func postizChildPlugin(api *PluginAPI) {
-	api.AddVariant("child", "& > *")
-	api.AddVariant("child-hover", "& > *:hover")
 }

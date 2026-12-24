@@ -41,7 +41,15 @@ func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 	f := c.suggest(sign, bare, likely)
 	if f.Plugin = c.plugin(sign + bare); f.Plugin != "" {
 		f.Suggestions = nil
-	} else if len(f.Suggestions) == 0 && sign == "" {
+		return f
+	}
+	if f.Default = c.withPlugin("")(sign + bare); f.Default {
+		f.Likely = f.Likely || strings.Contains(bare, "-") // shadow can be a name of one's own
+		// text-black is no slip for font-black
+		root, _, _ := strings.Cut(bare, "-")
+		f.Suggestions = slices.DeleteFunc(f.Suggestions, func(class string) bool { return !strings.HasPrefix(class, c.full(sign, root)) })
+	}
+	if len(f.Suggestions) == 0 && sign == "" {
 		base, modifier := cutModifier(bare)
 		f.Lacks = c.lacking(base)
 		if s := c.withoutShade(c.full("", base)); s != "" && modifier == "" {

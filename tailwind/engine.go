@@ -230,7 +230,7 @@ func (a *PluginAPI) theme(path []string, def any) any {
 // text ends in front of it.
 func (a *PluginAPI) colorsOf(section string) any {
 	if section == "backgroundColor" {
-		list, _ := a.ctx.cfg.Theme.M[section].([]any)
+		list, _ := a.ctx.cfg.Theme.values[section].([]any)
 		if i := slices.IndexFunc(list, hasFunction); i >= 0 {
 			return transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
 		}
@@ -382,6 +382,13 @@ func toNodes(styles []any) []*Node {
 			out = append(out, parseObjectStyles(x...)...)
 		case []*Node:
 			out = append(out, x...)
+		default:
+			switch x := goValue(s).(type) {
+			case *Obj:
+				out = append(out, parseObjectStyles(x)...)
+			case []any:
+				out = append(out, toNodes(x)...)
+			}
 		}
 	}
 	return out
@@ -508,7 +515,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		types:                  types,
 		values:                 mo.Values,
 		supportsNegativeValues: mo.SupportsNegativeValues,
-		modifiers:              mo.Modifiers,
+		modifiers:              goValue(mo.Modifiers),
 	}
 	text, notValues := a.ctx.notValues[mo.Values]
 	offset := a.ctx.offs.create(layer)
@@ -668,7 +675,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		if key == "DEFAULT" {
 			continue
 		}
-		value := values.M[key]
+		value := values.values[key]
 		vname := name + "-" + key
 		if isSpecial {
 			vname = name + key
@@ -702,5 +709,5 @@ func (o *Obj) keys() []string {
 	if o == nil {
 		return nil
 	}
-	return o.Keys
+	return o.names
 }

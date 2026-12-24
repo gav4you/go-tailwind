@@ -12,23 +12,43 @@
 # Tailwind and gotwjs run the configs and plugins of the projects, and those are
 # programs of people nobody here knows. So all builds have no network, no
 # variables of this shell, and a user that can write to a few folders only.
+#
+# On Windows or a Mac, copy what the script left in /tmp/bench/*/out on Linux:
+#
+#	research/bench/run.sh /tmp/bench /tmp/results /tmp/copy
+#
+# It then compares with that, and only builds with gotw, which runs nothing from
+# a project.
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
+# Programs for Windows need a drive in a path, which only its bash can say
+absolute() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
+
+root=$(absolute "$(dirname "$0")/../..")
 mkdir -p "$1/bin" "$2"
-bench=$(cd "$1" && pwd)
-results=$(cd "$2" && pwd)
+bench=$(absolute "$1")
+results=$(absolute "$2")
+copy=
+tools="gotw gotwjs"
+if [ $# = 3 ]; then
+	copy=$(absolute "$3")
+	tools=gotw
+fi
 sudo=
 if [ "$(id -u)" != 0 ]; then sudo=sudo; fi
 
-go -C "$root/research" build -o "$bench/bin/compare" ./compare
-go -C "$root" build -o "$bench/bin/gotw" ./cmd/gotw
-go -C "$root/gotwjs" build -o "$bench/bin/gotwjs" ./cmd/gotwjs
+go -C "$root/research" build -o "$bench/bin/" ./compare
+go -C "$root" build -o "$bench/bin/" ./cmd/gotw
+go -C "$root/gotwjs" build -o "$bench/bin/" ./cmd/gotwjs
 
-build() { # FOLDER TOOL PROGRAM
-	$sudo unshare --net setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
-		env --ignore-environment PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" HOME="$1/tmp" TMPDIR="$1/tmp" \
-		"$bench/bin/compare" build -j "$(nproc)" -tool "$2" -program "$3" "$1"
+build() { # FOLDER TOOL PROGRAM [OPTION...]
+	if [ "$copy" ]; then
+		"$bench/bin/compare" build -j "$(nproc || sysctl -n hw.ncpu)" -tool "$2" -program "$3" "${@:4}" "$1"
+	else
+		$sudo unshare --net setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+			env --ignore-environment PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" HOME="$1/tmp" TMPDIR="$1/tmp" \
+			"$bench/bin/compare" build -j "$(nproc)" -tool "$2" -program "$3" "${@:4}" "$1"
+	fi
 }
 
 for version in 3 4; do
@@ -40,7 +60,7 @@ for version in 3 4; do
 		cli=node_modules/@tailwindcss/cli/dist/index.mjs
 	fi
 
-	mkdir -p "$folder"
+	mkdir -p "$folder/out" "$folder/tmp"
 	cp "$root/research/bench/v$version/"package*.json "$folder"
 	npm --prefix "$folder" ci --ignore-scripts --no-audit --no-fund
 	# Tailwind, daisyUI and the like in the versions that the engines are made for
@@ -49,27 +69,35 @@ for version in 3 4; do
 		Object.keys(a).filter((name) => b[name]).map((name) => name + "@" + b[name]).join(" ")' "$folder" "$reference")
 	# shellcheck disable=SC2086 # each word is a package
 	npm --prefix "$folder" install --no-save --ignore-scripts --no-audit --no-fund $same
-
-	mkdir -p "$folder/out" "$folder/tmp"
 	if [ $version = 4 ]; then
 		# Projects take one stylesheet from each of these, and npm would install
 		# 220 packages for them
 		for package in shadcn@4.24.1 shadcn-svelte@1.8.2; do
-			archive=$(cd "$folder/tmp" && npm pack --silent $package)
-			mkdir "$folder/node_modules/${package%@*}"
-			tar -xzf "$folder/tmp/$archive" -C "$folder/node_modules/${package%@*}" --strip-components=1
+			(
+				mkdir "$folder/node_modules/${package%@*}"
+				cd "$folder/node_modules/${package%@*}"
+				tar -xzf "$(npm pack --silent $package)" --strip-components=1
+			)
 		done
 	fi
-
 	"$bench/bin/compare" fetch -tailwind $version "$root/research/bench/projects.csv" "$folder"
-	$sudo chown 65534:65534 "$folder/out" "$folder/tmp"
-	build "$folder" tailwind "node $folder/$cli"
-	build "$folder" tailwind.min "node $folder/$cli --minify"
+
+	if [ "$copy" ]; then
+		cp -R "$copy/$version/out/." "$folder/out"
+	else
+		$sudo chown 65534:65534 "$folder/out" "$folder/tmp"
+		build "$folder" tailwind "node $folder/$cli"
+		build "$folder" tailwind.min "node $folder/$cli --minify"
+	fi
 	# Tailwind doesn't look for classes in the Go modules that a project imports
-	for program in gotw gotwjs; do
-		build "$folder" $program "$bench/bin/$program -no-libraries"
-		build "$folder" $program.min "$bench/bin/$program -no-libraries -minify"
+	for program in $tools; do
+		build "$folder" "$program" "$bench/bin/$program -no-libraries"
+		build "$folder" "$program.min" "$bench/bin/$program -no-libraries -minify"
 	done
+	if [ ! "$copy" ]; then
+		# In one of 128 processes, Tailwind's minifier loses a rule. So look twice
+		build "$folder" tailwind.min "node $folder/$cli --minify" -unlike gotwjs.min
+	fi
 done
 
-"$bench/bin/compare" report -known "$root/research/bench/known.txt" -least 900 -o "$results" "$bench/3" "$bench/4" | tee "$results/summary.md"
+"$bench/bin/compare" report -tools "$tools" -known "$root/research/bench/known.txt" -least 900 -o "$results" "$bench/3" "$bench/4" | tee "$results/summary.md"

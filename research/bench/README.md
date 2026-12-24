@@ -6,6 +6,8 @@
 
 GitHub does so [every night](../../.github/workflows/nightly.yml), and for any branch on which you start that workflow. The page of each run has the numbers. What differs and is not in [`known.txt`](known.txt) goes into an issue, together with what random input finds.
 
+The same run then builds them with `gotw` on Windows, and compares with what Tailwind wrote on Linux.
+
 To see where one stylesheet differs, or to build it again after a change:
 
     cd research
