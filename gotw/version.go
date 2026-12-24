@@ -1,0 +1,293 @@
+package gotw
+
+import (
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/gav4you/go4wind/tailwind4"
+)
+
+// This file finds out which version of Tailwind CSS a project is written for.
+// NOTES.md, "Tailwind 3 or 4", has the reasons for the rules.
+
+// loadVersion chooses the version of Tailwind CSS to build with.
+func (b *Builder) loadVersion() error {
+	last, changed := b.versionOf, []string{}
+	note := func(path string) { changed = append(changed, path) }
+	if last != nil && !last.changed(note) && !b.missing {
+		return b.versionErr
+	}
+	b.versionOf = deps{}
+	version, reason, missing, err := b.o.version(b.versionOf)
+	b.versionErr = err
+	if err == nil {
+		b.res.Version, b.res.VersionReason = version, reason
+		if version == b.version {
+			if version == 3 {
+				b.missing = missing
+			}
+			return nil
+		}
+	}
+	if len(changed) == 0 && last != nil {
+		// An import that was missing is there now
+		for path := range b.versionOf {
+			if last[path] == nil {
+				note(path)
+			}
+		}
+	}
+	for _, path := range changed {
+		b.note(path)
+	}
+	if err == nil {
+		// Nothing of the other version is of use
+		b.version, b.missing, b.stale = version, missing, true
+		b.config, b.cfg, b.input, b.engine, b.unused = nil, nil, nil, nil, ""
+		b.find, b.found, b.files, b.content = nil, nil, nil, nil
+	}
+	return err
+}
+
+// version returns the version of Tailwind CSS that the options ask for, or the
+// one that the project is written for, with what tells that. It reads the
+// project with files. missing says that a stylesheet which could change the
+// answer is not there.
+func (o Options) version(files deps) (version int, reason string, missing bool, err error) {
+	switch {
+	case o.Version != 0:
+		return o.Version, "", false, nil
+
+	case o.Input != "":
+		css, err := files.read(o.Input)
+		if err != nil {
+			return 0, "", false, err
+		}
+		s, missing := files.findSign(string(css), o.Input, filepath.Dir(o.Input))
+		if s.kind == noSign {
+			// Tailwind 4 makes no use of a stylesheet that has nothing of it
+			return 3, "nothing in " + o.Input + " is only for Tailwind 4", missing, nil
+		}
+		return s.kind.version(), s.String(), false, nil
+
+	case o.checkTailwind4() != nil:
+		return 3, "there are options that are only for Tailwind 3", false, nil
+	}
+	if config := o.findConfig(files.read); config != "" {
+		return 3, "there is " + config, false, nil
+	}
+	for _, dir := range o.configDirs() {
+		name := filepath.Join(dir, "package.json")
+		if text, err := files.read(name); err == nil && packageWith3.Match(text) {
+			return 3, name + " asks for Tailwind 3", false, nil
+		}
+	}
+	// It finds the files to scan by itself, and Tailwind 3 would find none
+	return 4, "there is no input CSS and no tailwind.config file", false, nil
+}
+
+// packageWith3 matches a package.json with Tailwind 3 or older.
+var packageWith3 = regexp.MustCompile(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
+
+// sign is what tells the version of Tailwind CSS that a stylesheet is written
+// for.
+type sign struct {
+	kind signKind
+	text string // as in signs, or with an option
+	at   int    // where in the stylesheet it is
+	file string // the stylesheet
+}
+
+func (s sign) String() string {
+	text := s.text
+	if strings.HasSuffix(text, "(") {
+		text += ")"
+	}
+	return s.file + " has " + text
+}
+
+// signKind says how much a sign counts: in a stylesheet the highest one does.
+type signKind int
+
+const (
+	noSign signKind = iota
+	// What only Tailwind 4 has. Tailwind 3 leaves it as it is, and there are
+	// stylesheets for Tailwind 3 with one.
+	uses4
+	// The base styles and the theme of Tailwind 3. Tailwind 4 knows neither by
+	// these names, so it would make a stylesheet without them.
+	loads3
+	// The base styles and the theme of Tailwind 4. Tailwind 3 cannot find them.
+	loads4
+)
+
+var signs = map[string]signKind{
+	"--alpha(":        uses4,
+	"--spacing(":      uses4,
+	"--theme(":        uses4,
+	"@custom-variant": uses4,
+	"@plugin":         uses4,
+	"@reference":      uses4,
+	"@source":         uses4,
+	"@theme":          uses4,
+	"@utility":        uses4,
+	"@variant":        uses4,
+
+	"@tailwind base":                   loads3,
+	"@tailwind components":             loads3,
+	"@tailwind preflight":              loads3,
+	"@tailwind screens":                loads3,
+	"@tailwind variants":               loads3,
+	`@import "tailwindcss/base"`:       loads3,
+	`@import "tailwindcss/components"`: loads3,
+	`@import "tailwindcss/screens"`:    loads3,
+	`@import "tailwindcss/tailwind"`:   loads3,
+	`@import "tailwindcss/variants"`:   loads3,
+
+	`@import "tailwindcss"`:           loads4,
+	`@import "tailwindcss/index"`:     loads4,
+	`@import "tailwindcss/preflight"`: loads4,
+	`@import "tailwindcss/theme"`:     loads4,
+}
+
+func (k signKind) version() int {
+	switch k {
+	case noSign:
+		return 0
+	case loads3:
+		return 3
+	}
+	return 4
+}
+
+// findSign returns the sign that counts in a stylesheet and in those that it
+// imports. missing says that one of those is not there. It skips stylesheets
+// that d has already.
+func (d deps) findSign(css, file, base string) (best sign, missing bool) {
+	best, imports := findSign(css)
+	best.file = file
+	for _, name := range imports {
+		if best.kind >= loads3 {
+			break
+		}
+		if strings.HasPrefix(name+"/", "tailwindcss/") || strings.Contains(name, ":") {
+			continue
+		}
+		sheet, err := tailwind4.LoadFile(name, base)
+		if err != nil {
+			missing = true
+			continue
+		}
+		if d[sheet.Path] != nil {
+			continue
+		}
+		css, err := d.read(sheet.Path)
+		if err != nil {
+			missing = true
+			continue
+		}
+		s, more := d.findSign(string(css), sheet.Path, sheet.Base)
+		if s.kind > best.kind {
+			best = s
+		}
+		missing = missing || more
+	}
+	return best, missing
+}
+
+// findSign returns the sign that counts in a stylesheet, and the names of the
+// stylesheets that it imports. The stylesheet can have mistakes, as while one
+// is being edited.
+func findSign(css string) (best sign, imports []string) {
+	var inside sign // the @import or @tailwind that a token is in
+	for at, end := 0, 0; at < len(css); at = end {
+		end = tokenEnd(css, at)
+		s := sign{text: css[at:end], at: at}
+		switch s.text {
+		case "@import", "@tailwind":
+			name := nextToken(css, end)
+			if id := strings.Trim(name, `"'`); id != name {
+				imports = append(imports, id)
+				name = `"` + strings.TrimSuffix(id, ".css") + `"`
+			}
+			s.text += " " + name
+			s.kind = signs[s.text]
+			inside = s
+		case "source(", "prefix(":
+			if inside.text != "" {
+				s = sign{kind: uses4, text: inside.text + " " + s.text, at: inside.at}
+			}
+		case ";", "{", "}":
+			inside = sign{}
+		default:
+			s.kind = signs[s.text]
+		}
+		if s.kind > best.kind {
+			best = s
+		}
+	}
+	return best, imports
+}
+
+// nextToken returns the first token in css[i:] that is not white space or a
+// comment, or "".
+func nextToken(css string, i int) string {
+	for i < len(css) {
+		end := tokenEnd(css, i)
+		if token := css[i:end]; strings.TrimSpace(token) != "" && !strings.HasPrefix(token, "/*") {
+			return token
+		}
+		i = end
+	}
+	return ""
+}
+
+// tokenEnd returns where the token at css[i:] ends. That is a comment, a string,
+// an escaped character, an address in url(…), a name with the "@" before it and
+// the "(" after it, or any other character.
+func tokenEnd(css string, i int) int {
+	rest := css[i:]
+	first := rest[0]
+	switch {
+	case strings.HasPrefix(rest, "/*"):
+		if n := strings.Index(rest[2:], "*/"); n >= 0 {
+			return i + n + 4
+		}
+		return len(css)
+	case first == '"' || first == '\'':
+		for n := 1; n < len(rest); n++ {
+			switch rest[n] {
+			case first:
+				return i + n + 1
+			case '\n': // the string has no end
+				return i + n
+			case '\\':
+				n++
+			}
+		}
+		return len(css)
+	case first == '\\':
+		return min(i+2, len(css))
+	}
+	n := 1
+	for n < len(rest) && (first == '@' || isNameByte(first)) && isNameByte(rest[n]) {
+		n++
+	}
+	if n < len(rest) && rest[n] == '(' && isNameByte(first) {
+		n++
+	}
+	if rest[:n] == "url(" {
+		address := strings.TrimLeft(rest[n:], " \t\r\n\f")
+		if address != "" && address[0] != '"' && address[0] != '\'' {
+			if end := strings.IndexByte(address, ')'); end >= 0 {
+				return len(css) - len(address) + end + 1
+			}
+		}
+	}
+	return i + n
+}
+
+func isNameByte(c byte) bool {
+	return c == '-' || c == '_' || c >= 0x80 || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}

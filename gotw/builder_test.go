@@ -99,6 +99,7 @@ func TestBuilderEdits(t *testing.T) {
 		{"postcss", PostCSS, inputs, parts},
 		{"next", Next, inputs, parts},
 		{"tailwind 4", CLI, inputs4, parts4},
+		{"no input CSS", CLI, inputs4, parts4},
 	} {
 		t.Run(run.name, func(t *testing.T) {
 			t.Parallel()
@@ -113,8 +114,14 @@ func TestBuilderEdits(t *testing.T) {
 			}
 			p := newProject(t, map[string]string{
 				"input.css": inputs[4], "part.css": parts[2], "more.css": ".more { top: 0 }\n",
-				configs[0].name: configs[0].text, "brand.js": "module.exports = '#123456'",
+				configs[0].name: configs[0].text, "brand.js": "module.exports = '#123456'", "views/brand.js": "module.exports = '#654321'",
 			})
+			o := p.options()
+			o.Pipeline, o.Content, o.ConfigPath, o.InlineImports = run.pipeline, nil, "", rnd.Intn(2) == 0
+			dirs := []string{""} // where the config can be
+			if run.name == "no input CSS" {
+				o.Input, o.Frontend, dirs = "", []string{"views"}, []string{"", "views/"}
+			}
 			files := map[string][]string{}
 			save := func(name string) { p.write(name, strings.Join(files[name], "\n")) }
 			create := func() string {
@@ -206,13 +213,27 @@ func TestBuilderEdits(t *testing.T) {
 					return name
 				}},
 				{"config", func() string {
+					if o.Input == "" && rnd.Intn(2) == 0 { // so that it is for Tailwind 4 now
+						for _, dir := range dirs {
+							for _, name := range []string{"tailwind.config.js", "tailwind.config.json", "package.json"} {
+								os.Remove(p.path(dir + name))
+							}
+						}
+						return "remove all"
+					}
+					dir := pick(dirs)
 					if rnd.Intn(4) == 0 {
-						os.Remove(p.path("tailwind.config.js"))
-						return "remove tailwind.config.js"
+						os.Remove(p.path(dir + "tailwind.config.js"))
+						return "remove " + dir + "tailwind.config.js"
 					}
 					c := configs[rnd.Intn(len(configs))]
-					p.write(c.name, c.text)
-					return c.name
+					p.write(dir+c.name, c.text)
+					return dir + c.name
+				}},
+				{"package.json", func() string {
+					name := pick(dirs) + "package.json"
+					p.write(name, pick([]string{"", `{"dependencies": {"tailwindcss": "^3.4"}}`}))
+					return name
 				}},
 				{".gitignore", func() string {
 					p.write(".gitignore", pick([]string{"", "skip/\n", "*.go\n", "/views/*\n!/views/deep\n"}))
@@ -224,11 +245,10 @@ func TestBuilderEdits(t *testing.T) {
 				}},
 			}
 
-			o := p.options()
-			o.Pipeline, o.Content, o.ConfigPath, o.InlineImports = run.pipeline, nil, "", rnd.Intn(2) == 0
 			b := NewBuilder(o)
 			var last Result
 			var lastErr error
+			versions := map[int]int{}
 			did := "the start"
 			for i := range 200 {
 				rev := b.rev
@@ -237,6 +257,10 @@ func TestBuilderEdits(t *testing.T) {
 				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
 					t.Fatalf("after edit %d (%s): error %v, want %v", i, did, gotErr, wantErr)
 				}
+				if got.Version != want.Version || got.VersionReason != want.VersionReason {
+					t.Fatalf("after edit %d (%s): Tailwind %d (%s), want %d (%s)", i, did, got.Version, got.VersionReason, want.Version, want.VersionReason)
+				}
+				versions[got.Version]++
 				if wantErr != nil {
 					want = last // the last one that built
 				}
@@ -250,6 +274,9 @@ func TestBuilderEdits(t *testing.T) {
 				last, lastErr = got, gotErr
 				e := edits[rnd.Intn(len(edits))]
 				did = e.name + " " + e.edit()
+			}
+			if run.name != "cli" && run.pipeline == CLI && (versions[3] < 10 || versions[4] < 10) {
+				t.Errorf("builds for each version: %v", versions)
 			}
 		})
 	}
