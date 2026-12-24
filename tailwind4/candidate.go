@@ -93,6 +93,9 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 
 	base := rawVariants[len(rawVariants)-1]
 	rawVariants = rawVariants[:len(rawVariants)-1]
+	if len(rawVariants) > maxStackedVariants {
+		return nil
+	}
 
 	var variants []*variant
 	for _, raw := range slices.Backward(rawVariants) {
@@ -201,7 +204,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 	default:
 		roots = findRoots(base, func(name string) bool {
 			return ds.utilities.has(name, functionalUtility)
-		})
+		}, ds.utilities.longest)
 	}
 
 	for _, root := range roots {
@@ -296,6 +299,10 @@ func (ds *designSystem) parseVariant(raw string) *variant {
 	v, ok := ds.parsedVariants.get(raw)
 	if !ok {
 		v = ds.readVariant(raw)
+		if ds.tooDeep && ds.compounds > 0 {
+			return nil // it can still be valid outside the one that is read
+		}
+		ds.tooDeep = false
 		ds.parsedVariants.set(raw, v)
 	}
 	return v
@@ -330,7 +337,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 		rawModifier = parts[1]
 	}
 
-	for _, root := range findRoots(parts[0], ds.variants.has) {
+	for _, root := range findRoots(parts[0], ds.variants.has, ds.variants.longest) {
 		value := root.value
 		switch kind := ds.variants.get(root.name).kind; kind {
 		case staticVariant:
@@ -386,8 +393,14 @@ func (ds *designSystem) readVariant(raw string) *variant {
 				value += "/" + rawModifier
 				hasModifier = false
 			}
+			if ds.compounds == maxCompoundDepth {
+				ds.tooDeep = true
+				return nil
+			}
+			ds.compounds++
 			inner := ds.parseVariant(value)
-			if inner == nil || !ds.variants.compoundsWith(root.name, inner) {
+			ds.compounds--
+			if inner == nil || inner.depth() == maxCompoundDepth || !ds.variants.compoundsWith(root.name, inner) {
 				return nil
 			}
 			v := &variant{kind: kind, root: root.name, variant: inner}
@@ -409,7 +422,9 @@ type root struct {
 	hasValue bool
 }
 
-func findRoots(input string, exists func(string) bool) []root {
+// findRoots lists the ways to split a name into one that exists and a value.
+// longest is the length of the longest that exists.
+func findRoots(input string, exists func(string) bool, longest int) []root {
 	var roots []root
 	if exists(input) {
 		roots = append(roots, root{name: input})
@@ -418,7 +433,7 @@ func findRoots(input string, exists func(string) bool) []root {
 	// `bg-red-500` -> No match
 	// `bg-red`     -> No match
 	// `bg`         -> Match
-	for i := strings.LastIndexByte(input, '-'); i > 0; i = strings.LastIndexByte(input[:i], '-') {
+	for i := strings.LastIndexByte(slice(input, 0, longest+1), '-'); i > 0; i = strings.LastIndexByte(input[:i], '-') {
 		name, value := input[:i], input[i+1:]
 		if !exists(name) {
 			continue

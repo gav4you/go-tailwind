@@ -22,6 +22,18 @@ func TestSelectorChangeCounts(t *testing.T) {
 	}
 }
 
+func TestCommentStart(t *testing.T) {
+	for src, want := range map[string]int{
+		".a { b: url(/c/*.png); }\n.d { e: url('/f/*'); }\n.g { h: i; }": 3,
+		".a { b: c; }\n.d { e: f; } /* no end":                           2,
+		".a { b: url(":                                                   0,
+	} {
+		if bl := Flatten(src); len(bl) != want {
+			t.Errorf("%s\ngot %d blocks, want %d: %+v", src, len(bl), want, bl)
+		}
+	}
+}
+
 func TestIdentical(t *testing.T) {
 	s := ".a {\n  color: red;\n}\n"
 	if r := Compare(s, s); r.Total() != 0 || !r.ByteEqual {

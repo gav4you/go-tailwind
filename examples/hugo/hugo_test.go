@@ -74,12 +74,18 @@ func TestPublish(t *testing.T) {
 	needHugo(t)
 	bothVersions(t, func(t *testing.T, s *site) {
 		s.fail("hugo", "assets/css/site.css is missing: run gotw first")
-		s.run(build)
-		s.run("hugo")
-		css := s.read("assets/css/site.css")
-		for _, page := range []string{"index.html", "posts/moss/index.html"} {
-			if link, got := s.stylesheet(page); got != css {
-				t.Errorf("%s links to %s, which is not what gotw wrote", page, link)
+		builds := []string{build}
+		if s.tailwind == 4 {
+			builds = append(builds, build+" -minify")
+		}
+		for _, build := range builds {
+			s.run(build)
+			s.run("hugo")
+			css := s.read("assets/css/site.css")
+			for _, page := range []string{"index.html", "posts/moss/index.html"} {
+				if link, got := s.stylesheet(page); got != css {
+					t.Errorf("%s: %s links to %s, which is not what gotw wrote", build, page, link)
+				}
 			}
 		}
 		// A class that is gone from the site, but not from the old pages
