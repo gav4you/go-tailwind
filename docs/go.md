@@ -177,6 +177,8 @@ ENTRYPOINT ["/app"]
 
 `go tool gotw -version` compiles `gotw` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](moving.md#what-else-node-did), can be compiled there too.
 
+The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves.
+
 A workflow, such as `.github/workflows/test.yml`:
 
 ```yaml
