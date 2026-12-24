@@ -27,9 +27,9 @@ type image struct {
 	err error // what a step can't do
 }
 
-// The steps are svgo's preset-default, in its order.
+// The steps are svgo's preset-default, in its order. The first, removeDoctype, is
+// not here, as parse only takes the entities out of a doctype.
 var steps = []func(m *image){
-	(*image).removeDoctype,
 	(*image).removeXMLProcInst,
 	(*image).removeComments,
 	(*image).removeMetadata,

@@ -2,7 +2,6 @@ package svgo
 
 import (
 	"cmp"
-	"errors"
 	"math"
 	"slices"
 
@@ -11,8 +10,6 @@ import (
 
 // svgo's mergePaths, with its test whether two paths overlap: the hulls around
 // their points must not (Gilbert, Johnson and Keerthi's algorithm).
-
-var errEmptyPath = errors.New("a path without commands")
 
 // mergePaths joins paths that follow each other and have the same attributes.
 func (m *image) mergePaths() {
@@ -23,9 +20,6 @@ func (m *image) mergePaths() {
 		joined := false
 		flush := func() {
 			if joined {
-				if len(prev.path) == 0 {
-					m.err = errEmptyPath
-				}
 				prev.set("d", printPath(withoutMoves(prev.path), -1))
 			}
 			joined = false
@@ -184,30 +178,20 @@ func (s *shape) support(direction point) point {
 }
 
 // nextSimplex looks for (0, 0) in a line or triangle. It returns nil if it is in
-// there.
+// there, and otherwise the side that it is beyond. The last point is always
+// farther than (0, 0), as seen from the others.
 func nextSimplex(simplex []point, direction point) ([]point, point) {
 	if len(simplex) == 2 {
 		a, b := simplex[1], simplex[0]
-		ab := minus(b, a)
-		if dot(negative(a), ab) > 0 {
-			return simplex, normal(ab, a)
-		}
-		return simplex[1:], negative(a)
+		return simplex, normal(minus(b, a), a)
 	}
 	a, b, c := simplex[2], simplex[1], simplex[0]
-	ab, ac, ao := minus(b, a), minus(c, a), negative(a)
-	acb, abc := normal(ab, ac), normal(ac, ab)
-	if dot(acb, ao) > 0 {
-		if dot(ab, ao) > 0 {
-			return []point{b, a}, acb
-		}
-		return []point{a}, ao
+	ab, ac := minus(b, a), minus(c, a)
+	if away := normal(ab, ac); dot(away, negative(a)) > 0 {
+		return []point{b, a}, away
 	}
-	if dot(abc, ao) > 0 {
-		if dot(ac, ao) > 0 {
-			return []point{c, a}, abc
-		}
-		return []point{a}, ao
+	if away := normal(ac, ab); dot(away, negative(a)) > 0 {
+		return []point{c, a}, away
 	}
 	return nil, direction
 }

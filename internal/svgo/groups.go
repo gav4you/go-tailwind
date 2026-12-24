@@ -20,11 +20,7 @@ func (m *image) removeHiddenElems() {
 	}
 	m.walk(func(n *node) bool {
 		if data().ElemsGroups["nonRendering"][n.name] {
-			if n.has("id") {
-				apart = append(apart, n)
-			} else {
-				n.remove()
-			}
+			apart = append(apart, n)
 			return false
 		}
 		if opacity, _ := n.style("opacity"); opacity == "0" {
@@ -140,9 +136,6 @@ func (m *image) convertShapeToPath() {
 			}
 			used = []string{"x1", "y1", "x2", "y2"}
 		case "polyline", "polygon":
-			if !n.has("points") {
-				return
-			}
 			numbers := findNumbers(n.attr("points"))
 			if len(numbers) < 4 {
 				n.remove()

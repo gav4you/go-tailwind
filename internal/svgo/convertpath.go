@@ -417,8 +417,6 @@ func (s *simplifier) isSmooth(name byte, args []float64, base, control point) bo
 	near := func(x, y float64) bool { return math.Abs(x) < tolerance && math.Abs(y) < tolerance }
 	prev := s.prev.args
 	switch {
-	case s.prev.name == 0:
-		return false
 	case name == 'c' && s.prev.name == 'c':
 		return near(args[0]+(prev[2]-prev[4]), args[1]+(prev[3]-prev[5]))
 	case name == 'c' && s.prev.name == 's':

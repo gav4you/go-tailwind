@@ -46,16 +46,18 @@ const (
 // checkStyles stands in for svgo's plugins for the element style, which only
 // takes out the empty ones.
 func (m *image) checkStyles() {
-	m.each(func(n *node) {
-		if n.name != "style" {
-			return
+	if m.any(func(n *node) bool {
+		return n.name == "style" && slices.ContainsFunc(n.children, func(c *node) bool {
+			return (c.kind == text || c.kind == cdata) && trim(c.value) != ""
+		})
+	}) {
+		m.err = errStyle
+	}
+	m.walk(func(n *node) bool {
+		if n.name == "style" {
+			n.remove()
 		}
-		for _, c := range n.children {
-			if (c.kind == text || c.kind == cdata) && trim(c.value) != "" {
-				m.err = errStyle
-			}
-		}
-		n.remove()
+		return n.name != "foreignObject"
 	})
 }
 

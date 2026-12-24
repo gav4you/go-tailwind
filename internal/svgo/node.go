@@ -13,7 +13,6 @@ const (
 	text
 	cdata
 	comment
-	doctype
 	instruction
 )
 
@@ -145,8 +144,6 @@ func (n *node) print(b *strings.Builder) {
 		b.WriteString("<![CDATA[" + n.value + "]]>")
 	case comment:
 		b.WriteString("<!--" + n.value + "-->")
-	case doctype:
-		b.WriteString("<!DOCTYPE" + n.value + ">")
 	case instruction:
 		b.WriteString("<?" + n.name + " " + n.value + "?>")
 	}

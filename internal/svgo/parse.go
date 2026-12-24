@@ -419,10 +419,8 @@ func (p *parser) docType() error {
 				return err
 			}
 		case !inSubset:
-			s := src[:len(src)-len(p.src)-1]
-			p.open.add(&node{kind: doctype, value: s})
 			// svgo looks for them in the whole file.
-			if i := strings.IndexByte(s, '['); i >= 0 {
+			if i := strings.IndexByte(src[:len(src)-len(p.src)], '['); i >= 0 {
 				for _, m := range entityDeclaration.FindAllStringSubmatch(src[i:], -1) {
 					p.entities[m[1]] = m[2] + m[3]
 				}

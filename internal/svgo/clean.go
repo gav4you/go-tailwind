@@ -13,10 +13,6 @@ import (
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-func (m *image) removeDoctype() {
-	m.drop(func(n *node) bool { return n.kind == doctype })
-}
-
 func (m *image) removeXMLProcInst() {
 	m.drop(func(n *node) bool { return n.kind == instruction && n.name == "xml" })
 }
@@ -446,14 +442,9 @@ func (m *image) sortDefsChildren() {
 		}
 		count := map[string]int{}
 		for _, c := range n.children {
-			if c.kind == element {
-				count[c.name]++
-			}
+			count[c.name]++
 		}
 		slices.SortStableFunc(n.children, func(a, b *node) int {
-			if a.kind != element || b.kind != element {
-				return 0
-			}
 			return cmp.Or(count[b.name]-count[a.name], len(b.name)-len(a.name), strings.Compare(b.name, a.name))
 		})
 	})

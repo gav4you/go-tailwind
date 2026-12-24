@@ -7,10 +7,10 @@
 //   node cssnano.mjs <count> <seed> /tmp/cssnano.json.gz
 //   CSSNANO_CASES=/tmp/cssnano.json.gz go test -run TestRandomMinify ../../tailwind
 import fs from 'node:fs'
-import Module, { createRequire } from 'node:module'
-import path from 'node:path'
+import { createRequire } from 'node:module'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { stylesheets } from './css.mjs'
+import { peers } from './peers.mjs'
 import { answer, random, runAll } from './random.mjs'
 
 const require = createRequire(new URL('../package.json', import.meta.url))
@@ -25,15 +25,12 @@ const EXAMPLES = fs.readFileSync(new URL('cssnano.txt', import.meta.url), 'utf8'
  * last time, so some lose them. Not here.
  */
 function load() {
-  const file = require.resolve('tailwindcss/peers/index.js')
-  const text = fs.readFileSync(file, 'utf8')
   const wrong = `var escapeChars = /([\\s\\(\\)"'])/g;`
-  if (text.split(wrong).length !== 2) throw new Error('cssnano has changed')
-  const module = new Module(file)
-  module.filename = file
-  module.paths = Module._nodeModulePaths(path.dirname(file))
-  module._compile(text.replace(wrong, () => `${wrong} escapeChars.test = (s) => /[\\s\\(\\)"']/.test(s);`), file)
-  return module.exports.lazyCssnano()({ preset: ['default', { cssDeclarationSorter: false }] })
+  const { lazyCssnano } = peers((code) => {
+    if (code.split(wrong).length !== 2) throw new Error('cssnano has changed')
+    return code.replace(wrong, () => `${wrong} escapeChars.test = (s) => /[\\s\\(\\)"']/.test(s);`)
+  })
+  return lazyCssnano()({ preset: ['default', { cssDeclarationSorter: false }] })
 }
 
 // What cssnano does depends on what the browsers of a project support
