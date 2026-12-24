@@ -67,7 +67,8 @@ func readProject(t *testing.T, path string) (folder string, options gotw.Options
 	must(t, err)
 	text := strings.ReplaceAll(string(content), "\r\n", "\n")
 	starts := regexp.MustCompile(`(?m)^-- (.+) --\n`).FindAllStringSubmatchIndex(text, -1)
-	folder = t.TempDir()
+	folder, err = filepath.EvalSymlinks(t.TempDir()) // messages have it like this
+	must(t, err)
 	want = map[string]string{}
 	for i, at := range starts {
 		end := len(text)

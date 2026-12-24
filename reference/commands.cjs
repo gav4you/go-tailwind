@@ -86,10 +86,15 @@ exports.record = (version, command, modules) => {
       fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true })
       fs.writeFileSync(path.join(folder, name), text)
     }
-    // A source map has the paths of the files, and can be in Base64
-    const readable = (text) => text
-      .replace(/(;base64,)([\w+/=]+)/g, (_, start, map) => start + Buffer.from(map, 'base64'))
-      .replaceAll(folder + '/', '/ROOT/').replaceAll(modules + '/', '')
+    // A source map has the paths of the files, and can be in Base64. In one of a
+    // minified stylesheet they do not start with a slash
+    const readable = (text) => {
+      text = text.replace(/(;base64,)([\w+/=]+)/g, (_, start, map) => start + Buffer.from(map, 'base64'))
+      for (const [name, short] of [[folder, '/ROOT/'], [modules, '']]) {
+        text = text.replaceAll(name + '/', short).replaceAll(name.slice(1) + '/', short.slice(1))
+      }
+      return text
+    }
     const env = { ...process.env, NODE_PATH: modules }
     const { status, stdout } = spawnSync(process.execPath, [command, ...line.split(' ')], { cwd: folder, env, encoding: 'utf8' })
     const written = {}
