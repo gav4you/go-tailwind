@@ -357,7 +357,8 @@ func toAbsolute(path []command) []command {
 }
 
 // arcToCurves gives the points of curves that are about the same as an arc. The
-// points of each are measured from its start.
+// points of each are measured from its start. SVGO has it from Snap.svg
+// (Apache-2.0, Adobe Systems Incorporated).
 func arcToCurves(from point, args []float64) []point {
 	pi := math.Pi
 	turn := pi / 180 * orZero(args[2])

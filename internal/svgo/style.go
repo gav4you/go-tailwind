@@ -11,9 +11,9 @@ import (
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-// The attribute style, as csso 5 shortens it for svgo. What it does in a
-// stylesheet is not here, and neither are some values that images rarely have:
-// see errStyle.
+// The attribute style, as csso 5 (MIT, Sergey Kryzhanovsky and Roman Dvornov)
+// shortens it for svgo. What it does in a stylesheet is not here, and neither are
+// some values that images rarely have: see errStyle.
 
 // declaration is one of a style, such as "fill:red".
 type declaration struct {

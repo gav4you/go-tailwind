@@ -12,8 +12,9 @@ import (
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-// parser reads XML as svgo's parser, sax, does: what is not well-formed is an
-// error, but the source may end anywhere outside of the root element.
+// parser reads XML as svgo's parser, sax (ISC, Isaac Z. Schlueter), does: what is
+// not well-formed is an error, but the source may end anywhere outside of the root
+// element.
 type parser struct {
 	src             string // what is left of it
 	open            *node  // the element that src is in, or the document

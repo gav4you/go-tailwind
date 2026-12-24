@@ -1,6 +1,6 @@
-// Package svgo makes SVG images smaller. It is a port of SVGO 3 with the plugins
-// that it has on by default, as cssnano runs it on the images in a stylesheet,
-// and gives the same bytes.
+// Package svgo makes SVG images smaller. It is a port of SVGO 3 (MIT, Kir
+// Belevich) with the plugins that it has on by default, as cssnano runs it on the
+// images in a stylesheet, and gives the same bytes.
 package svgo
 
 import (
