@@ -1,6 +1,6 @@
 # Credits
 
-go4wind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
+go4wind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`. [NOTICE](NOTICE) has the projects and the texts in one file, for whoever passes on a program with this code in it; `go run ./tools/notice` makes it.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
@@ -11,22 +11,25 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (nesting) |
 | [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in that tailwindcss, `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go`, `autoprefixer_gradient.go` |
 | [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `browserslist.go`; `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
-| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
+| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria; this is a selection of it) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go`; `vpUnit` and `vpWalk` in `cssnano_values.go` |
 | [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
-| [cssnano](https://github.com/cssnano/cssnano), with the plugins of its default preset and stylehacks | bundled (^6.1.2) | Ben Briggs; Bogdan Chadkin (`postcss-minify-font-values`, `postcss-minify-params`, `postcss-normalize-charset`); Justineo (`postcss-discard-overridden`) | `cssnano*.go`; `cssnano_data.json` (exported by `reference/export-cssnano.cjs`) |
+| [cssnano](https://github.com/cssnano/cssnano), with stylehacks and the plugins of its default preset that are not listed by themselves | bundled (^6.1.2) | Ben Briggs | `cssnano*.go`; `cssnano_data.json` (exported by `reference/export-cssnano.cjs`) |
+| [postcss-minify-font-values](https://github.com/cssnano/cssnano/tree/master/packages/postcss-minify-font-values) | bundled with cssnano | Bogdan Chadkin | `cssnano_values.go` |
+| [postcss-minify-params](https://github.com/cssnano/cssnano/tree/master/packages/postcss-minify-params) and postcss-normalize-charset | bundled with cssnano | Bogdan Chadkin | `cssnano.go` |
+| [postcss-discard-overridden](https://github.com/cssnano/cssnano/tree/master/packages/postcss-discard-overridden) | bundled with cssnano | Justineo | `cssnano.go` |
 | [postcss-calc](https://github.com/postcss/postcss-calc) | bundled (^9.0.1) | Andy Jansson, Maxime Thirouin | `cssnano_calc.go` |
 | [normalize-url](https://github.com/sindresorhus/normalize-url) | as adapted in cssnano | Sindre Sorhus | `cssnano_url.go` |
 | [is-color-stop](https://github.com/pigcan/is-color-stop) | as adapted in cssnano | pigcan | `isColorStop` in `cssnano_values.go` |
 | [colord](https://github.com/omgovich/colord) | bundled (^2.9.3) | Vlad Shilov | `cssnano_color.go`; `cssnano_data.json` (the names of colours) |
 | [caniuse-api](https://github.com/Nyalab/caniuse-api) | bundled (^3.0.0) | Sébastien Balayn | `browsersSupport` in `cssnano.go`; `cssnano_data.json` (which browsers know a feature, from caniuse-lite) |
 | [SVGO](https://github.com/svg/svgo) | bundled (^3.2.0) | Kir Belevich | `internal/svgo/`; `internal/svgo/data.json` (exported by `reference/export-cssnano.cjs`) |
-| [Snap.svg](https://github.com/adobe-webplatform/Snap.svg) (**Apache-2.0**, the text is in `LICENSE`) | as adapted in SVGO | Adobe Systems Incorporated | `arcToCurves` in `internal/svgo/merge.go` |
+| [Snap.svg](https://github.com/adobe-webplatform/Snap.svg) (**Apache-2.0**) | as adapted in SVGO | Adobe Systems Incorporated | `arcToCurves` in `internal/svgo/merge.go` |
 | [sax](https://github.com/svg/sax) (**ISC**) | bundled (^0.2.0) | Isaac Z. Schlueter and Contributors | `internal/svgo/parse.go` |
 | [CSSO](https://github.com/css/csso) | bundled (^5.0.5) | Sergey Kryzhanovsky, Roman Dvornov | `internal/svgo/style.go` |
-| [CSSTree](https://github.com/csstree/csstree) | bundled (^2.2.1) | Roman Dvornov | how CSSO reads and prints a style, in `internal/svgo/style.go` |
-| [MDN data](https://github.com/mdn/data) (**CC0-1.0**, so without a text) | as adapted in cssnano | Mozilla Contributors | `cssnano_data.json` (the initial values) |
+| [CSSTree](https://github.com/csstree/csstree) (`css-tree.txt`) | bundled (^2.2.1) | Roman Dvornov | how CSSO reads and prints a style, in `internal/svgo/style.go` |
+| [MDN data](https://github.com/mdn/data) (**CC0-1.0**, which asks for no notice) | as adapted in cssnano | Mozilla Contributors | `cssnano_data.json` (the initial values) |
 | [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `import.go` |
 | [resolve](https://github.com/browserify/resolve) | 1.22.14 | James Halliday | `cssResolver` in `import.go` |
 | [fast-glob](https://github.com/mrmlnc/fast-glob) | 3.3.3 | Denis Malinochkin | `glob.go` (which folders to read, "!" patterns) |
@@ -46,10 +49,10 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
-| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | the angle functions of 5.3, as V8 has them | Sun Microsystems, Inc. | `internal/jsmath/angles.go` |
+| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence) | the angle functions of 5.3, as V8 has them | Sun Microsystems, Inc. | `internal/jsmath/angles.go` |
 | [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines) (MIT OR Apache-2.0 WITH LLVM-exception; used under MIT), which glibc has | 25.01 (`pow.c`) | Arm Limited | `internal/jsmath/pow.go`, `powtables.go` |
-| [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm, in the file) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
-| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `timsort.go` |
+| [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
+| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**, `python.txt`) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `timsort.go` |
 
 ## gotwjs/
 
@@ -102,7 +105,7 @@ The package `internal/lightningcss/` is a Go port of the parts of the Rust crate
 |---|---|---|---|
 | [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `color.go`, `colorspace.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
 | [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
-| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
+| [cssparser-color](https://github.com/servo/rust-cssparser) (`cssparser.txt`) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
 | [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay; for what it ports from [RapidJSON](https://github.com/Tencent/rapidjson) (MIT): THL A29 Limited, a Tencent company, and Milo Yip | the digits of numbers in `grisu.go`, and their layout in `serialize.go` |
