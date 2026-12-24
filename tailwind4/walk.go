@@ -47,18 +47,20 @@ type walkFrame[T any] struct {
 	offset  int  // the next node
 	entered bool // whether the walk is in that node
 	parent  T    // nil at the top level
+	new     *newNodes[T]
+}
 
-	// Once nodes were replaced: the new list up to here, and the nodes that the walk
-	// visits before it goes on with the old list, the first one last
-	replaced bool
-	done     []T
-	added    []T
+// newNodes is the start of the list that takes the place of another one, once nodes
+// in it were replaced.
+type newNodes[T any] struct {
+	done  []T
+	added []T // the walk visits these before it goes on with the old list, the first one last
 }
 
 // next is the node to visit, and false at the end of the list.
 func (f *walkFrame[T]) next() (n T, ok bool) {
-	if len(f.added) > 0 {
-		return f.added[len(f.added)-1], true
+	if f.new != nil && len(f.new.added) > 0 {
+		return f.new.added[len(f.new.added)-1], true
 	}
 	if f.offset < len(*f.nodes) {
 		return (*f.nodes)[f.offset], true
@@ -68,24 +70,35 @@ func (f *walkFrame[T]) next() (n T, ok bool) {
 
 // leave goes on to the node after this one.
 func (f *walkFrame[T]) leave() {
-	if !f.replaced {
+	if f.new == nil {
 		f.offset++
 		return
 	}
 	n, _ := f.next()
-	f.remove()
-	f.done = append(f.done, n)
+	f.replace(n)
 }
 
-// remove takes the node out of the list. The old list stays as it is, because nodes
-// can share it.
-func (f *walkFrame[T]) remove() {
-	if !f.replaced {
-		f.replaced = true
-		f.done = append(make([]T, 0, len(*f.nodes)), (*f.nodes)[:f.offset]...)
+// replace puts other nodes in the place of this one, which the walk does not visit.
+// The old list stays as it is, because nodes can share it.
+func (f *walkFrame[T]) replace(nodes ...T) {
+	f.remove()
+	f.new.done = append(f.new.done, nodes...)
+}
+
+// insert puts other nodes in the place of this one, which are the next ones to visit.
+func (f *walkFrame[T]) insert(nodes ...T) {
+	f.remove()
+	for _, n := range slices.Backward(nodes) {
+		f.new.added = append(f.new.added, n)
 	}
-	if len(f.added) > 0 {
-		f.added = f.added[:len(f.added)-1]
+}
+
+func (f *walkFrame[T]) remove() {
+	if f.new == nil {
+		f.new = &newNodes[T]{done: append(make([]T, 0, len(*f.nodes)), (*f.nodes)[:f.offset]...)}
+	}
+	if len(f.new.added) > 0 {
+		f.new.added = f.new.added[:len(f.new.added)-1]
 	} else {
 		f.offset++
 	}
@@ -93,19 +106,19 @@ func (f *walkFrame[T]) remove() {
 
 // after lists the nodes after this one.
 func (f *walkFrame[T]) after() []T {
-	if len(f.added) == 0 {
+	if f.new == nil || len(f.new.added) == 0 {
 		return (*f.nodes)[f.offset+1:]
 	}
-	nodes := slices.Clone(f.added[:len(f.added)-1])
+	nodes := slices.Clone(f.new.added[:len(f.new.added)-1])
 	slices.Reverse(nodes)
 	return append(nodes, (*f.nodes)[f.offset:]...)
 }
 
 // finish puts the new nodes in the list.
 func (f *walkFrame[T]) finish() {
-	if f.replaced {
-		slices.Reverse(f.added)
-		*f.nodes = slices.Concat(f.done, f.added, (*f.nodes)[f.offset:])
+	if f.new != nil {
+		slices.Reverse(f.new.added)
+		*f.nodes = slices.Concat(f.new.done, f.new.added, (*f.nodes)[f.offset:])
 	}
 }
 
@@ -133,7 +146,7 @@ func (v *visit[T]) path() []T {
 // nodes are replaced only changes when the walk is through with it, so that many of
 // them don't take the square of their number.
 func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T]) {
-	at := &visit[T]{stack: make([]walkFrame[T], 1, 8)}
+	at := &visit[T]{stack: make([]walkFrame[T], 1, 4)}
 	at.stack[0] = walkFrame[T]{nodes: ast}
 
 	stop := func() {
@@ -155,8 +168,8 @@ func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T])
 
 		at.parent = frame.parent
 		at.index = frame.offset
-		if frame.replaced {
-			at.index = len(frame.done)
+		if frame.new != nil {
+			at.index = len(frame.new.done)
 		}
 
 		var result walkAction[T]
@@ -180,17 +193,13 @@ func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T])
 				stop()
 				return
 			case walkReplace, walkReplaceStop:
-				frame.remove()
-				for _, n := range slices.Backward(result.nodes) {
-					frame.added = append(frame.added, n)
-				}
+				frame.insert(result.nodes...)
 				if result.kind == walkReplaceStop {
 					stop()
 					return
 				}
 			case walkReplaceSkip:
-				frame.remove()
-				frame.done = append(frame.done, result.nodes...)
+				frame.replace(result.nodes...)
 			}
 			continue
 		}
@@ -206,8 +215,7 @@ func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T])
 			stop()
 			return
 		case walkReplace, walkReplaceSkip, walkReplaceStop:
-			frame.remove()
-			frame.done = append(frame.done, result.nodes...)
+			frame.replace(result.nodes...)
 			if result.kind == walkReplaceStop {
 				stop()
 				return
