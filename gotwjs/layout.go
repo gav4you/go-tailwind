@@ -68,9 +68,19 @@ type style struct {
 	semi   string // after a statement
 }
 
+var stringRe = regexp.MustCompile(`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"`)
+
 func styleOf(src string) style {
 	s := style{quote: '\'', indent: "  "}
-	if strings.Count(src, `"`) > strings.Count(src, `'`) {
+	double := 0
+	for _, text := range stringRe.FindAllString(src, -1) {
+		if text[0] == '"' {
+			double++
+		} else {
+			double--
+		}
+	}
+	if double > 0 {
 		s.quote = '"'
 	}
 	if m := indented.FindStringSubmatch(src); m != nil {

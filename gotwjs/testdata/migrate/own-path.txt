@@ -15,7 +15,7 @@ const tokens = JSON.parse(readFileSync(path.join(__dirname, 'tokens.json'), 'utf
 export default {
   content: [path.join(__dirname, 'pages/*.html'), __filename, { raw: 'p-side' }],
   theme: { extend: { spacing: tokens } },
-  plugins: ['a-name', [], { default: [1].map(String) }],
+  plugins: ['a-name', [], { default: JSON.parse('["1"]') }],
 }
 -- tokens.json --
 { "side": "3px" }

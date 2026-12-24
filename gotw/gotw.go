@@ -235,43 +235,11 @@ func (o Options) check() error {
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
 }
 
-// configFile returns the path of the config, or "" when there is none or Config
-// has it. at is the one that the input CSS names, or "".
-func (o Options) configFile(at string, readFile func(string) ([]byte, error)) string {
-	switch {
-	case at != "":
-		return at
-	case o.Config != nil:
-		return ""
-	case o.ConfigPath != "":
-		return o.ConfigPath
-	}
-	return o.findConfig(readFile)
-}
-
-// loadConfig reads the config at path, or takes the one in Config, and applies
-// the options that change it.
-func (o Options) loadConfig(path string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	var plugins []any
-	for _, name := range o.Plugins {
-		plugins = append(plugins, strings.TrimSpace(name))
-	}
-	var cfg *tailwind.Config
-	var err error
-	if path != "" {
-		read := o.ReadConfig
-		if read == nil {
-			read = tailwind.ReadConfigFile
-		}
-		var user *tailwind.Obj
-		if user, err = read(path, readFile); err == nil {
-			cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
-		}
-	} else {
-		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
-	}
+// loadConfig is readConfig with the options that change the config.
+func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
+	cfg, path, err = o.readConfig(at, readFile)
 	if err != nil {
-		return nil, err
+		return nil, path, err
 	}
 	if o.Content != nil {
 		cfg.Content, cfg.RawContent = o.Content, nil
@@ -280,7 +248,35 @@ func (o Options) loadConfig(path string, readFile func(string) ([]byte, error)) 
 	if o.Candidates != nil {
 		cfg.RawContent = nil
 	}
-	return cfg, nil
+	return cfg, path, nil
+}
+
+// readConfig reads the config, with its own content globs. at is the file that
+// the input CSS names, or "". path is "" when the config is in no file.
+func (o Options) readConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
+	if path = at; path == "" && o.Config == nil {
+		if path = o.ConfigPath; path == "" {
+			path = o.findConfig(readFile)
+		}
+	}
+	var plugins []any
+	for _, name := range o.Plugins {
+		plugins = append(plugins, strings.TrimSpace(name))
+	}
+	if path == "" {
+		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
+		return cfg, "", err
+	}
+	read := o.ReadConfig
+	if read == nil {
+		read = tailwind.ReadConfigFile
+	}
+	user, err := read(path, readFile)
+	if err != nil {
+		return nil, path, err
+	}
+	cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
+	return cfg, path, err
 }
 
 // findConfig returns the config file in Dir or, if it has none, in the folder

@@ -36,14 +36,19 @@ func readData(t testing.TB, path string) []byte {
 	return b
 }
 
-// safeRun is Run with a panic turned into an output that never matches.
+// safeRun is Run with a panic or an error turned into an output that never
+// matches.
 func safeRun(in string) (out string) {
 	defer func() {
 		if r := recover(); r != nil {
 			out = fmt.Sprintf("PANIC: %v", r)
 		}
 	}()
-	return Run(in, NextTargets)
+	out, err := Run(in, NextTargets)
+	if err != nil {
+		return fmt.Sprintf("ERROR: %v", err)
+	}
+	return out
 }
 
 func loadPairs(t testing.TB, path string) [][2]string {

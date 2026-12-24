@@ -64,7 +64,7 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 			defer catchBuildError(&err)
 			var args []any
 			if options != nil {
-				args = []any{r.fromGo(options)}
+				args = []any{ownCopy(r.fromGo(options))}
 			}
 			return p.make(p.m, p.at, args).(*PluginDef), nil
 		}), nil
@@ -110,8 +110,8 @@ func (reader *JSReader) theme(r *jsRun, a *FuncArgs) any {
 		return a.Theme(path.str(0), path.at(1))
 	})
 	theme.props = NewObj("theme", theme)
-	if colors, ok := reader.Module("tailwindcss/colors"); ok {
-		theme.props.Set("colors", r.fromGo(colors))
+	if colors, ok := r.tailwindModule("tailwindcss/colors"); ok {
+		theme.props.Set("colors", colors)
 	}
 	return theme
 }
@@ -155,7 +155,7 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 // imported is what an import of a file gives.
 func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImported {
 	names := NewObj()
-	single := func(o *Obj) any { return &jsExports{jsHost{name, o}, m, at} }
+	single := func(o *Obj) any { return &jsExports{jsHost{name: name, props: o}, m, at} }
 	commonJS := file.module.M["exports"]
 	if file.esm {
 		if o, ok := commonJS.(*Obj); !ok || o.Len() > 0 {
@@ -208,15 +208,4 @@ type jsExports struct {
 // whole stops because all of it is used.
 func (e *jsExports) whole() {
 	e.m.unsupported(e.at, fmt.Sprintf("everything that %q exports, together,", e.name))
-}
-
-// entries is forIn for what is copied from a value.
-func (m *jsModule) entries(at jsread.Stmt, v any) []keyVal {
-	switch x := v.(type) {
-	case *jsExports:
-		x.whole()
-	case *jsHost:
-		m.unsupported(at, "all of "+x.name)
-	}
-	return forIn(v)
 }

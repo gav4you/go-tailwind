@@ -1,7 +1,7 @@
 // Package jsread parses the JavaScript and TypeScript that config files are
 // written in. It does not run anything: it returns a syntax tree. TypeScript
-// types are read over and left out. Syntax a config has no use for (loops,
-// classes, ...) is parsed far enough to go on after it and kept as an
+// types are read over and left out. Syntax a config has no use for (classes,
+// generators, ...) is parsed far enough to go on after it and kept as an
 // Unsupported node, so whoever walks the tree can say what and where it is.
 package jsread
 
@@ -107,6 +107,19 @@ type (
 		Op            string
 		Target, Value Node
 	}
+	// Update is ++X or --X, or with Postfix set X++ or X--.
+	Update struct {
+		At
+		Op      string
+		X       Node // an *Ident or a *Member
+		Postfix bool
+	}
+	// New is new Fn(Args).
+	New struct {
+		At
+		Fn   Node
+		Args []Node
+	}
 	// Func is a function, a method or an arrow function. Name is what a
 	// function calls itself (methods have none). Result is set instead of Body
 	// for an arrow function without a block.
@@ -117,6 +130,7 @@ type (
 		Rest   *Pattern
 		Body   []Stmt
 		Result Node
+		Vars   []string // what the var statements in Body declare
 	}
 	// Unsupported is syntax that is only read over.
 	Unsupported struct {
@@ -210,6 +224,48 @@ type (
 		Test       Node
 		Then, Else []Stmt
 	}
+	// Loop is for (Init; Test; Step), while (Test) or, with Do set, do ... while
+	// (Test). Test and Step can be nil.
+	Loop struct {
+		At
+		Init       []Stmt
+		Test, Step Node
+		Body       []Stmt
+		Do         bool
+	}
+	// ForOf is for (Kind Target of X), or with Keys set for (Kind Target in X).
+	ForOf struct {
+		At
+		Kind   string // const, let or var
+		Target *Pattern
+		X      Node
+		Keys   bool
+		Body   []Stmt
+	}
+	// Switch is a switch statement.
+	Switch struct {
+		At
+		X     Node
+		Cases []Case
+	}
+	// Break ends the loop or switch around it.
+	Break struct{ At }
+	// Continue goes on with the next run of the loop around it.
+	Continue struct{ At }
+	// Throw is a throw statement.
+	Throw struct {
+		At
+		X Node
+	}
+	// Try is a try statement. Catch and Finally are nil when they are missing,
+	// and so is Param when catch does not name the error.
+	Try struct {
+		At
+		Body    []Stmt
+		Param   *Pattern
+		Catch   []Stmt
+		Finally []Stmt
+	}
 	// Block is { ... }.
 	Block struct {
 		At
@@ -242,6 +298,12 @@ type (
 	}
 )
 
+// Case is one case of a switch statement. Test is nil for default.
+type Case struct {
+	Test Node
+	Body []Stmt
+}
+
 // ImportName is `Name as Local`.
 type ImportName struct{ Name, Local string }
 
@@ -249,6 +311,7 @@ type ImportName struct{ Name, Local string }
 type File struct {
 	Name string
 	Body []Stmt
+	Vars []string // what its var statements declare, also those in loops and blocks
 	src  string
 }
 

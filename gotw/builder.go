@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -265,8 +264,7 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 	}
 	b.config, b.cfg, b.engine, b.find, b.found, b.all, b.stale = deps{}, nil, nil, nil, nil, false, true
 	b.cfgErr = guard(func() error {
-		path := b.o.configFile(b.at, b.config.read)
-		cfg, err := b.o.loadConfig(path, b.config.read)
+		cfg, path, err := b.o.loadConfig(b.at, b.config.read)
 		if err != nil {
 			return err
 		}
@@ -470,22 +468,25 @@ func (b *Builder) withoutEffect() (warnings []string) {
 
 // finish is what the options do to Tailwind's output.
 func (b *Builder) finish(css string) (string, error) {
+	small, err := css, error(nil)
 	switch {
 	case b.o.Pipeline == Next:
-		return runLightningCSS(css, lightningcss.NextTargets), nil
+		small, err = runLightningCSS(css, lightningcss.NextTargets)
 	case b.version == 3 && b.o.Minify:
-		return runLightningCSS(css, lightningcss.Targets{}), nil
+		small, err = runLightningCSS(css, lightningcss.Targets{})
 	case b.version == 4 && (b.o.Minify || b.o.Optimize):
-		small, err := lightningcss.Optimize(css, b.o.Minify)
-		var wrong *lightningcss.Error
-		if errors.As(err, &wrong) {
-			// Nobody sees these lines, so the place is what is on it
-			line := regexp.MustCompile("\r\n|[\r\n\f]").Split(css, -1)[wrong.Line-1]
-			return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, strings.TrimSpace(line))
-		}
-		return small, err
+		small, err = lightningcss.Optimize(css, b.o.Minify)
 	}
-	return css, nil
+	var wrong *lightningcss.Error
+	if errors.As(err, &wrong) {
+		// Nobody sees these lines, so the place is what is on it
+		text := wrong.Text
+		if len(text) > 200 {
+			text = strings.ToValidUTF8(text[:200], "") + "…"
+		}
+		return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, text)
+	}
+	return small, err
 }
 
 // note records that a file changed.

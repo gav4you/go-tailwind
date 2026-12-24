@@ -242,6 +242,10 @@ b.templ:1:11: unknown class "grd"; did you mean "grid"?
 	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no files to check") {
 		t.Errorf("globs that match nothing: %v", err)
 	}
+	o.Content = []string{"./*.{html, templ}"}
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.HasSuffix(err.Error(), `; write "./*.{html,templ}" in place of "./*.{html, templ}"`) {
+		t.Errorf("a space in the braces: %v", err)
+	}
 }
 
 // TestCheckFrontend checks a Go project together with its front ends, one of
