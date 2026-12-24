@@ -44,6 +44,7 @@ type engine struct {
 // A script is a file in the npm folder of an engine.
 type script struct {
 	file string
+	args []string
 	// source is set when it needs a checkout of Tailwind's source: its argument.
 	source bool
 	// compares is set when it also builds with the engine, and fails when that is
@@ -82,6 +83,8 @@ var engines = []engine{
 			{{file: "make-color-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
+			// The same random projects as before
+			{{file: "fuzz/tailwind3.mjs", args: []string{"../testdata/random/tailwind3.json.gz", "../testdata/random/tailwind3.json.gz"}}},
 		},
 		names:  []string{"reference/package.json", "tailwind/*.go"},
 		ported: []string{"src", "stubs"},

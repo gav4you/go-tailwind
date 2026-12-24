@@ -18,7 +18,7 @@ import (
 )
 
 // readData reads a testdata file, gunzipping a .gz one.
-func readData(t *testing.T, path string) []byte {
+func readData(t testing.TB, path string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -46,7 +46,7 @@ func safeRun(in string) (out string) {
 	return Run(in, NextTargets)
 }
 
-func loadPairs(t *testing.T, path string) [][2]string {
+func loadPairs(t testing.TB, path string) [][2]string {
 	b := readData(t, path)
 	var list [][2]string
 	if json.Unmarshal(b, &list) == nil {
