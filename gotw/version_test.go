@@ -37,6 +37,19 @@ func TestVersion(t *testing.T) {
 		{css(loads3 + "@custom-variant dark (&:where(.dark, .dark *));"), Options{}, "3, app.css has @tailwind base"},
 		{css(loads4 + loads3), Options{}, `4, app.css has @import "tailwindcss"`},
 
+		// Tailwind 3 stops at a layer of its own when there is no rule for it.
+		{css("@layer theme, base; @layer components { a {} }"), Options{}, "4, app.css has @layer components without @tailwind components"},
+		{files{"app.css": `@import "./a.css" layer(base);`, "a.css": "a {}"}, Options{}, "4, app.css has layer(base) without @tailwind base"},
+		{files{"app.css": `@import "./a.css";`, "a.css": "@layer utilities;"}, Options{}, "4, a.css has @layer utilities without @tailwind utilities"},
+		{css(`@import url("https://a.b/c.css"); @layer base {}`), Options{}, "4, app.css has @layer base without @tailwind base"},
+		{css(`@import "./b.css"; @layer base {}`), Options{}, "4, app.css has @layer base without @tailwind base, missing"},
+		// The rule can be in an import, and with the utilities it was forgotten.
+		{files{"app.css": `@import "./a.css"; @layer base {}`, "a.css": loads3}, Options{}, "3, a.css has @tailwind base"},
+		{files{"app.css": `@import url("a.css"); @layer base {}`, "a.css": loads3}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": `@import "./a.css"; @layer base {}`, "a.css": "@tailwind utilities;"}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css("@import 'tailwindcss/utilities'; @layer base {}"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css("@layer base {}"), Options{Content: TemplContent}, "3, nothing in app.css is only for Tailwind 4"},
+
 		// The stylesheet counts, not what else is there.
 		{files{"app.css": loads4, "tailwind.config.js": "", "package.json": `{"tailwindcss": "3"}`}, Options{}, `4, app.css has @import "tailwindcss"`},
 		{files{"app.css": loads3, "package.json": `{"tailwindcss": "4"}`}, Options{}, "3, app.css has @tailwind base"},
@@ -88,6 +101,14 @@ func TestVersion(t *testing.T) {
 		if got != test.want {
 			t.Errorf("%v with %+v:\n%s, want\n%s", test.files, test.options, got, test.want)
 		}
+		if strings.Contains(got, "without") && !missing { // so only Tailwind 4 can build it
+			for v := 3; v <= 4; v++ {
+				test.options.Version = v
+				if _, err := Build(test.options); (err != nil) != (v == 3) {
+					t.Errorf("%v with Tailwind %d: %v", test.files, v, err)
+				}
+			}
+		}
 	}
 	if _, _, _, err := (Options{Input: "missing.css"}).version(deps{}); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("without a file: %v", err)
@@ -120,6 +141,21 @@ func TestFindSign(t *testing.T) {
 		`@import url("tailwindcss");`:                   "",
 		`@import url(tailwindcss);`:                     "",
 
+		"@layer base {}":                         "@layer base without @tailwind base",
+		"@layer/**/components;":                  "@layer components without @tailwind components",
+		"@media print { @layer utilities }":      "@layer utilities without @tailwind utilities",
+		"@layer\nbase":                           "@layer base without @tailwind base",
+		"@layer base, components;":               "",
+		"@layer base.a {}":                       "",
+		"@layer Base {} @layer {} @layer":        "",
+		"@import 'a' layer( base ) print;":       "layer(base) without @tailwind base",
+		"@import 'a' layer(base.a);":             "",
+		"@import '//a.b/c.css' layer(base);":     "",
+		"@import 'a'; .a { b: layer(base) }":     "",
+		"@layer base {} @tailwind utilities;":    "",
+		"@layer base {} @import url( 'a' );":     "",
+		"@layer base {} @import url( //a.b/c );": "@layer base without @tailwind base",
+
 		"@variants hover { a {} }":                      "",
 		"@variant hover { a {} }":                       "@variant",
 		"@media (width >= --theme(--breakpoint-md)) {":  "--theme(",
@@ -128,7 +164,7 @@ func TestFindSign(t *testing.T) {
 		"a { --spacing: 1px; margin: var(--spacing) }":  "",
 		"a { margin: x--spacing(4) }":                   "",
 		"a { b: theme(colors.red.500) }":                "",
-		"@config './a.js'; @apply flex; @layer base {}": "",
+		"@config './a.js'; @apply flex; @layer page {}": "",
 		"@themes {} @theme-a {} @mytheme {} @THEME {}":  "",
 		"@theme{":                    "@theme",
 		"\ufeff@theme {":             "@theme",
@@ -158,6 +194,9 @@ func TestFindSign(t *testing.T) {
 		"@import 'tailwindcs';\n@custom-variant a (&:b);": "@custom-variant",
 	} {
 		got, _ := findSign(css)
+		if got.kind == either {
+			got.text = ""
+		}
 		if got.text != want {
 			t.Errorf("%q: %q, want %q", css, got.text, want)
 		}
