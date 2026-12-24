@@ -11,6 +11,7 @@ Pages that Go renders and a front end in React, Vue, Svelte, Astro or plain Java
 From Go, set `Frontend: []string{"web"}` in `gotw.Options`. Link that stylesheet from both sides, and the front end needs no Tailwind of its own:
 
 - **Its config** can stay in its folder. `gotw` looks there if the current folder has none. With Tailwind 4, the config is in the front end's CSS.
+- **Its class names** get checked too: [`gotw check -frontend web`](check.md) finds misspelled and unknown ones in React, Vue, Svelte and Astro components.
 - **Its CSS** with `@apply` or `theme()` can be the input, `-i web/src/index.css`, or be [imported there](config.md#your-own-css). Only such CSS inside a Vue, Svelte or Astro component still needs Tailwind in the front end's build, which can be [`gotw` too](#in-a-node-build).
 
 With Tailwind 4, all files on both sides that git doesn't ignore get scanned. With Tailwind 3, these do:

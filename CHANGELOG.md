@@ -50,7 +50,7 @@ With the add-on, this updates both:
 #### Check class names
 
 - `gotw check` also says why a class that exists [is not in the stylesheet](docs/check.md#classes-that-tailwind-does-not-see): it is put together at run time, as in `"bg-" + color`, or it is in a page that no content pattern matches.
-- `gotw check` says [what the stylesheet lacks](docs/check.md) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded.
+- `gotw check` says [what the stylesheet lacks](docs/check.md) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded, and next to other classes of Tailwind's any name that lacks a color or a font, such as `border-input` or `font-inter`.
 - `gotw check` reports [class names that daisyUI 5 dropped](docs/check.md), such as `form-control` and `input-bordered`, and says what to write in their place. More than half of the public Go projects with daisyUI 5 still have some. So if `gotw check` is one of your tests, it can start to fail.
 - `gotw check -forbid "text-[*"` reports classes that exist and that you don't want, for [rules of your own](docs/check.md#rules-of-your-own). That page also says how to allow only the colors of your theme.
 - With Tailwind 4, `gotw check` also names a file that is no page and makes a large part of the stylesheet, such as daisyUI's plugin or its instructions for AI assistants, and gives [the line that leaves it out](docs/check.md).

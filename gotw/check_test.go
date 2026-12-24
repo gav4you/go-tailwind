@@ -136,6 +136,11 @@ func TestCheckNear(t *testing.T) {
 		{`<p class="flex' p-4 gap-2"></p>`, "flex'"},
 		{`<p class="flex', 'id p-4 gap-2"></p>`, ""},
 		{`<p class="flex, p-4 gap-2"></p>`, "flex,"},
+		{`<p class="text-heading border-input/50 font-inter p-4 gap-2"></p>`, "text-heading border-input/50 font-inter"},
+		{`<p class="text-heading"></p>` + more, "text-heading"},
+		{`<p class="text-heading border-input font-inter"></p>`, ""},
+		{`<p class="from-left to-top via-email accent-line p-4 gap-2"></p>` + more, ""},
+		{`<p x-data='{"text-one": "text-sm", "text-two": "text-lg", "text-three": "mt-2"}'></p>` + more, ""},
 	} {
 		o := writeProject(t, "\n-- a.html --\n"+tt.html)
 		o.Content = []string{"./*.html"}

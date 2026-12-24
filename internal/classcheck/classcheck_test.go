@@ -110,6 +110,16 @@ func TestMistakes(t *testing.T) {
 		flex-column flex-col
 		display-none hidden
 		justify-content-between justify-between
+		overflow-none overflow-hidden
+		underline-none no-underline
+		leading-tighter leading-tight
+		list-reset list-none
+		origin-top-center origin-top
+		border-box box-border
+		content-box box-content
+		grid-span-2 col-span-2
+		w-max-content w-max
+		md:h-min-content md:h-min
 		flex-center items-center justify-center
 		focus:shadow-outline focus:ring
 		shadow-xs shadow-sm

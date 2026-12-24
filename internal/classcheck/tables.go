@@ -105,6 +105,8 @@ var startRenames = renames(`
 	border-left border-l
 	border-left- border-l-
 	border- rounded-
+	border-box box-border
+	content-box box-content
 	rounded-top rounded-t
 	rounded-top- rounded-t-
 	rounded-right rounded-r
@@ -146,6 +148,15 @@ var startRenames = renames(`
 	object-position- object-
 	z-index- z-
 	list-style- list-
+	list-reset list-none
+	overflow-none overflow-hidden
+	overflow-wrap-anywhere wrap-anywhere
+	underline-none no-underline
+	leading-tighter leading-tight
+	font-md font-medium
+	cursor-base cursor-default
+	origin-top-center origin-top
+	origin-bottom-center origin-bottom
 	user-select- select-
 	outline-hidden outline-none
 	grid-template-columns- grid-cols-
@@ -156,6 +167,7 @@ var startRenames = renames(`
 	grid-row- grid-rows-
 	cols- grid-cols-
 	column-span- col-span-
+	grid-span- col-span-
 	cols-span- col-span-
 	colspan- col-span-
 	rowspan- row-span-
@@ -211,6 +223,9 @@ var partRenames = renames(`
 	no-wrap nowrap
 	100 full
 	100% full
+	min-content min
+	max-content max
+	fit-content fit
 	50% 1/2
 	100vh screen
 	100vw screen

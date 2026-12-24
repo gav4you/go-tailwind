@@ -492,9 +492,11 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				continue
 			} else if f = c.Judge(w.Text, l.with(src, w)...); !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is
-				// close to another of them is a slip as well. And prose is that of
+				// close to another of them is a slip as well, and text-heading
+				// needs a color that the theme lacks. And prose is that of
 				// Tailwind's plugin.
-				near := (len(f.Suggestions) > 0 || f.Default) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
+				lacks := f.Lacks != "" && l.Kind != classfind.Loose && !ownStartRe.MatchString(w.Text)
+				near := (len(f.Suggestions) > 0 || f.Default || lacks) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
 				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
 				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
 					continue
@@ -612,6 +614,9 @@ var (
 	directiveRe = lazyregexp.New(`^@[\w.]*(?:\(|$)`)
 	selectorRe  = lazyregexp.New(`^[.#]|^\[[^:]*\]$`)
 	proseRe     = lazyregexp.New(`^\pL+[,.;!?]$`)
+	// ownStartRe matches classes that take a color and that often are one's own:
+	// from-left, to-top.
+	ownStartRe = lazyregexp.New(`^(?:from|via|to|accent)-`)
 	// regexpRe matches the pieces of a regular expression that looks for classes:
 	// class="(btn-[^"]+)", class="text-[a-z]+".
 	regexpRe = lazyregexp.New(`^\(|\[\^|\][+*?]$`)
