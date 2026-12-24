@@ -80,6 +80,9 @@ func TestVersion(t *testing.T) {
 		{files{"web/package.json": `{"tailwindcss": "3"}`}, Options{Frontend: []string{"web"}}, "3, web/package.json asks for Tailwind 3"},
 		{nil, Options{Content: TemplContent}, "3, there are options that are only for Tailwind 3"},
 		{nil, Options{Config: tailwind.NewObj()}, "3, there are options that are only for Tailwind 3"},
+		{nil, Options{Pipeline: Next}, "3, there is no input CSS, and the pipeline is next"},
+		{css(loads4), Options{Pipeline: Next}, `4, app.css has @import "tailwindcss"`},
+		{css("@layer base {}"), Options{Pipeline: PostCSS}, "4, app.css has @layer base without @tailwind base"},
 
 		{css(loads4), Options{Version: 3}, "3, "},
 		{css(loads3), Options{Version: 4}, "4, "},

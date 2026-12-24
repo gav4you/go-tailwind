@@ -477,7 +477,7 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	if b.version == 3 && b.o.SourceMap {
 		warnings = append(warnings, "there is no source map, because only Tailwind 4 has them")
 	}
-	if b.version == 4 && b.o.SourceMap && (b.o.Minify || b.o.Optimize) {
+	if b.version == 4 && b.o.SourceMap && b.o.isOptimized() {
 		warnings = append(warnings, "there is no source map, because minifying and optimizing cannot keep one yet")
 	}
 	return warnings
@@ -486,13 +486,15 @@ func (b *Builder) withoutEffect() (warnings []string) {
 // finish is what the options do to Tailwind's output.
 func (b *Builder) finish(css string) (string, error) {
 	small, err := css, error(nil)
+	if b.version == 4 && b.o.isOptimized() {
+		small, err = lightningcss.Optimize(css, b.o.Minify || b.o.Pipeline == Next)
+	}
 	switch {
+	case err != nil:
 	case b.o.Pipeline == Next:
-		small, err = runLightningCSS(css, lightningcss.NextTargets)
+		small, err = runLightningCSS(small, lightningcss.NextTargets)
 	case b.version == 3 && b.o.Minify:
 		small, err = runLightningCSS(css, lightningcss.Targets{})
-	case b.version == 4 && (b.o.Minify || b.o.Optimize):
-		small, err = lightningcss.Optimize(css, b.o.Minify)
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {

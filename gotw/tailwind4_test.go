@@ -128,6 +128,33 @@ func TestTailwind4Projects(t *testing.T) {
 	}
 }
 
+// TestTailwind4Pipelines: what npm @tailwindcss/postcss makes of these projects, and
+// Next.js of that (reference/tailwind4/make-postcss-fixtures.mjs).
+func TestTailwind4Pipelines(t *testing.T) {
+	var recorded struct {
+		Pipelines []struct{ Project, PostCSS, Next string }
+	}
+	gotw.ReadRecorded(t, "pipelines", &recorded)
+	if len(recorded.Pipelines) == 0 {
+		t.Fatal("no projects")
+	}
+	for _, want := range recorded.Pipelines {
+		t.Run(strings.TrimSuffix(want.Project, ".txtar"), func(t *testing.T) {
+			_, options, _ := readProject(t, "../testdata/tailwind4/projects/"+want.Project)
+			options.Minify, options.Optimize = false, false
+			for pipeline, css := range map[gotw.Pipeline]string{gotw.PostCSS: want.PostCSS, gotw.Next: want.Next} {
+				options.Pipeline = pipeline
+				res, err := gotw.Build(options)
+				must(t, err)
+				// PostCSS keeps the empty lines at the end of the input CSS
+				if strings.TrimSpace(res.CSS) != strings.TrimSpace(css) {
+					t.Errorf("wrong CSS for %s:\n%s\nwant\n%s", pipeline, res.CSS, css)
+				}
+			}
+		})
+	}
+}
+
 // The comparison of whole maps with npm's is in package tailwind4.
 func TestSourceMap(t *testing.T) {
 	folder, err := filepath.EvalSymlinks(t.TempDir())
@@ -213,8 +240,6 @@ func TestTailwind4Options(t *testing.T) {
 	}{
 		{"Config", "", gotw.Options{Version: 4, Config: tailwind.NewObj()}},
 		{"Plugins", "", gotw.Options{Input: input, Plugins: []string{"@tailwindcss/typography"}}},
-		{"pipeline next", "", gotw.Options{Input: input, Pipeline: gotw.Next}},
-		{"pipeline postcss", "", gotw.Options{Version: 4, Pipeline: gotw.PostCSS}},
 		{"", config + " is not used", gotw.Options{Input: input, ConfigPath: config}},
 		{"", "nowhere.js is not used", gotw.Options{Input: withConfig, ConfigPath: "nowhere.js"}},
 		{"", "", gotw.Options{Input: withConfig, ConfigPath: config}},
@@ -223,6 +248,8 @@ func TestTailwind4Options(t *testing.T) {
 		{"", "only Tailwind 4 has it", gotw.Options{Input: input3, ConfigPath: config, Optimize: true}},
 		{"", "only Tailwind 4 has them", gotw.Options{Input: input3, ConfigPath: config, SourceMap: true}},
 		{"", "minifying and optimizing cannot keep one", gotw.Options{Input: input, SourceMap: true, Minify: true}},
+		{"", "minifying and optimizing cannot keep one", gotw.Options{Input: input, SourceMap: true, Pipeline: gotw.Next}},
+		{"", "", gotw.Options{Input: input, SourceMap: true, Pipeline: gotw.PostCSS}},
 		{"", "", gotw.Options{Input: input, SourceMap: true}},
 	} {
 		res, err := gotw.Build(test.options)

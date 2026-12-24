@@ -87,6 +87,9 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 			return 3, name + " asks for Tailwind 3", false, nil
 		}
 	}
+	if o.isForBundler() { // which version 1.0 had only for Tailwind 3
+		return 3, "there is no input CSS, and the pipeline is " + string(o.Pipeline), false, nil
+	}
 	// New projects use it
 	return 4, "there is no input CSS and no tailwind.config file", false, nil
 }

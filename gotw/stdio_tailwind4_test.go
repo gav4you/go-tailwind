@@ -38,7 +38,7 @@ func TestStdioTailwind4(t *testing.T) {
 			}
 		}
 	}
-	readRecorded(t, "postcss", &recorded)
+	ReadRecorded(t, "postcss", &recorded)
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
@@ -132,8 +132,8 @@ func TestStdioTailwind4(t *testing.T) {
 	}
 }
 
-// readRecorded reads what a script in reference/tailwind4 has written.
-func readRecorded(t *testing.T, name string, to any) {
+// ReadRecorded reads what a script in reference/tailwind4 has written.
+func ReadRecorded(t *testing.T, name string, to any) {
 	t.Helper()
 	f, err := os.Open("../testdata/tailwind4/" + name + ".json.gz")
 	if err != nil {

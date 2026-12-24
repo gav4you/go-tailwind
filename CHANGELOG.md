@@ -6,6 +6,7 @@
 
 - Tailwind 4 in [Node builds](README.md#in-a-node-build) with PostCSS, such as Next.js and webpack. The plugin that `gotw -postcss-plugin` writes now also takes the place of `@tailwindcss/postcss`: the same CSS, source maps and options. Write the file again to get it. One from version 1.0 still works for Tailwind 3.
 - Tailwind 4 in [Vite](README.md#in-a-node-build), and in what is built on it, such as SvelteKit, Astro and Nuxt. `gotw -vite-plugin` writes a plugin that takes the place of `@tailwindcss/vite`, with the same CSS, source maps and options, so the front end needs no npm package of Tailwind. A build with 300 stylesheets of components takes 1.7 s in place of 5.5.
+- The pipelines `postcss` and `next` for Tailwind 4 as well: `gotw -pipeline next` writes the CSS of a Next.js production build, without Node.
 - Source maps with Tailwind 4: `gotw -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `gotwdev` can add them too.
 - Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
 - Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind. `gotwhttp` has it for the stylesheet that it serves.

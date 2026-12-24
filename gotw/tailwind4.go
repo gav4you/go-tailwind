@@ -21,11 +21,8 @@ import (
 
 // checkTailwind4 reports an option that is only for Tailwind 3.
 func (o Options) checkTailwind4() error {
-	switch {
-	case o.Config != nil || o.Plugins != nil:
+	if o.Config != nil || o.Plugins != nil {
 		return errors.New("gotw: a stylesheet for Tailwind 4 has its config in it, or names it with @config and @plugin, so Config and Plugins are only for Tailwind 3")
-	case o.Pipeline != "" && o.Pipeline != CLI:
-		return fmt.Errorf("gotw: there is no pipeline %s for Tailwind 4 yet, only %s", o.Pipeline, CLI)
 	}
 	return nil
 }
@@ -111,8 +108,8 @@ func (b *Builder) compile() error {
 	engine := &tailwind4Engine{
 		compile:  func() (*tailwind4.Compiler, error) { return compile(options) },
 		warn:     func(message string) { b.warnings = append(b.warnings, message) },
-		withMap:  b.o.SourceMap && !b.o.Minify && !b.o.Optimize,
-		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.Minify && !b.o.Optimize,
+		withMap:  b.o.SourceMap && !b.o.isOptimized(),
+		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.isOptimized(),
 	}
 	c, err := engine.compile()
 	if err != nil {
@@ -139,8 +136,9 @@ func (b *Builder) compile() error {
 		return nil // there is no use for class names
 	}
 	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
-	// The stylesheet uses variables of the theme
-	if b.o.Input != "" {
+	// The stylesheet uses variables of the theme. Tailwind's command looks for them
+	// there, but not its plugins.
+	if b.o.Input != "" && !b.o.isForBundler() {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
 	b.find = b.findIn(sources)
@@ -281,6 +279,9 @@ func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Comp
 		}
 		css = string(content)
 		options.Base, options.From = filepath.Dir(b.o.Input), b.o.Input
+		if b.o.isForBundler() {
+			options.RebaseURLs, options.NoPropertyFallback = true, strings.HasSuffix(b.o.Input, ".module.css")
+		}
 	}
 	return func(o tailwind4.Options) (*tailwind4.Compiler, error) { return tailwind4.Compile(css, o) }, options, nil
 }

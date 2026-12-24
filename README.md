@@ -73,7 +73,7 @@ The input CSS tells it, or a stylesheet that it imports. The first of these that
 | `@layer base`, `@layer components` or `@layer utilities`, but nothing that loads Tailwind: Tailwind 3 stops there | 4 |
 | None of these | 3 |
 
-Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`. Otherwise it is 4.
+Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`, or the pipeline `postcss` or `next`. Otherwise it is 4.
 
 - To choose the version yourself, use `-tailwind 3` or `-tailwind 4` (`Version` in Go).
 - [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions, and choose in the same way. When you move a project to Tailwind 4 while `gotw -watch` runs, it changes over when you save the stylesheet.
@@ -239,8 +239,8 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
-| `-pipeline` | For Tailwind 3: `cli` (default), `postcss` or `next`, see below. |
-| `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
+| `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
+| `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` for Tailwind 3 too, see [Your own CSS](#your-own-css). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-silent` | Print only errors. |
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
@@ -252,10 +252,12 @@ Two dashes work as well: `--minify`.
 | Pipeline | Output |
 |---|---|
 | `cli` | What the `tailwindcss` command writes, autoprefixer included. |
-| `postcss` | Plain Tailwind output, for a bundler to finish. |
+| `postcss` | What Tailwind's PostCSS plugin makes, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
-`cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
+With Tailwind 4, `postcss` changes the addresses in the stylesheets that yours imports, so that they start from yours: `url(logo.svg)` in `parts/logo.css` becomes `url(./parts/logo.svg)`.
+
+With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
 
 ### In place of Tailwind's command
 
@@ -311,7 +313,7 @@ The script sees all classes that the page has in the end. A build only sees the 
 
 The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
 
-It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the `tailwindcss` command does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
+It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
 
 ## Component libraries
 
@@ -797,7 +799,6 @@ It can't protect you from everything:
 
 These stop with an error:
 
-- With Tailwind 4: the pipelines `postcss` and `next`.
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
