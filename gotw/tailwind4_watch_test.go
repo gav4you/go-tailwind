@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestWatchTailwind4: with Tailwind 4, Watch follows the input CSS, the
@@ -61,9 +62,8 @@ func TestWatchTailwind4(t *testing.T) {
 }
 
 // looks returns a function that checks the event that comes after some looks
-// without one. Watch never searches everywhere meanwhile.
-func (p *project) looks(o Options) (want func(without int, changed, classes string)) {
-	w := watcher{b: NewBuilder(o)}
+// without one. There is no regular search meanwhile.
+func (p *project) looks(w *watcher) (want func(without int, changed, classes string)) {
 	return func(without int, changed, classes string) {
 		p.t.Helper()
 		for range without {
@@ -95,7 +95,7 @@ func TestWatchIgnoreFiles(t *testing.T) {
 			if strings.HasSuffix(file, "/.ignore") {
 				self = file + " "
 			}
-			want := p.looks(Options{Dir: p.path("app"), Input: p.path("app/app.css")})
+			want := p.looks(&watcher{b: NewBuilder(Options{Dir: p.path("app"), Input: p.path("app/app.css")})})
 			want(0, "", "p-1 p-2 p-3")
 			for range 2 { // the second time the file is not new
 				// Watch searches twice before it takes a file away that is still there.
@@ -108,6 +108,32 @@ func TestWatchIgnoreFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWatchIgnoredFile: Watch does not search because of a file that is ignored,
+// however often it comes back, but it does once the file is not ignored.
+func TestWatchIgnoredFile(t *testing.T) {
+	p := newProject(t, map[string]string{"a.html": "p-1", "b.html": "p-2", ".gitignore": "b.html\n"})
+	w := &watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir})}
+	want := p.looks(w)
+	want(0, "", "p-1")
+	for i := range 3 {
+		p.remove("b.html")
+		w.look()
+		w.next = time.Time{}
+		w.search()
+		searched := w.b.found
+		p.write("b.html", "p-2")
+		if _, report, _ := w.look(); report || w.b.found != searched {
+			t.Errorf("time %d: event %v, searched %v", i, report, w.b.found != searched)
+		}
+	}
+	p.remove("b.html")
+	p.write(".gitignore", "c.html\n")
+	p.write("a.html", "p-3")
+	want(1, "a.html", "p-3")
+	p.write("b.html", "p-2")
+	want(1, "b.html", "p-2 p-3")
 }
 
 // The stylesheet that part.css imports is what makes it one for Tailwind 4.
@@ -146,7 +172,7 @@ func TestTailwind4Unreadable(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := p.looks(Options{Version: 4, Dir: p.dir})
+	want := p.looks(&watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir})})
 	want(0, "", "p-1 p-2")
 	lock("b.html")
 	want(maxPauses, "b.html", "p-1")

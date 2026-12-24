@@ -123,7 +123,6 @@ type listing struct {
 	found   []entry // the content files that the search found
 	content []entry // these and the files of the libraries
 	sources []entry // the files that decide which libraries there are
-	unsure  bool    // some of the content may be ignored now
 	err     error
 	took    time.Duration // without the search
 }
@@ -173,7 +172,7 @@ func (b *Builder) look(everywhere bool) listing {
 	}
 	lists := []deps{b.versionOf, b.config, b.input, b.libs.deps}
 	if b.found != nil {
-		lists, l.unsure = append(lists, b.found.ignore), b.found.isUnsure()
+		lists = append(lists, b.found.ignore)
 	}
 	for _, d := range lists {
 		for path := range d {

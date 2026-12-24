@@ -110,15 +110,13 @@ func (d deps) isOld() bool {
 	return false
 }
 
-// texts returns the checksums of the files that could be read.
-func (d deps) texts() map[string]uint64 {
-	texts := map[string]uint64{}
+// sums returns the checksums of the files, 0 for one that could not be read.
+func (d deps) sums() map[string]uint64 {
+	sums := map[string]uint64{}
 	for path, s := range d {
-		if s.read {
-			texts[path] = s.sum
-		}
+		sums[path] = s.sum
 	}
-	return texts
+	return sums
 }
 
 // found is what a search for the content files gave.
@@ -130,7 +128,7 @@ func (d deps) texts() map[string]uint64 {
 type found struct {
 	files   []string           // some may be gone
 	missed  map[string]bool    // those that the last search did not find, and whether they were there
-	ignore  deps               // the ignore files, such as .gitignore, as the search read them; some may be gone
+	ignore  deps               // the ignore files, such as .gitignore, as the search read them
 	folders map[string]*folder // with content, above those, and in all of these; nil if they were not listed
 	took    time.Duration
 }
@@ -161,26 +159,21 @@ func search(find finder) (*found, error) {
 // away before they save it, or put another one next to it each time, and
 // these are not news when they come back. A file that is there although two
 // searches did not find it is not content any more: it is in .gitignore now.
-// The ignore files that are gone are kept too.
 func (f *found) again(dir string, find finder) (*found, error) {
 	now := &found{folders: map[string]*folder{}}
 	maps.Copy(now.folders, f.folders)
 	now.hasNews()
-	rules := f.ignore.texts()
+	rules := f.ignore.sums()
 	for {
 		s, err := search(find)
 		if err != nil {
 			return nil, err
 		}
 		now.files, now.missed, now.ignore = s.files, map[string]bool{}, s.ignore
-		for file := range f.ignore {
-			if now.ignore[file] == nil {
-				now.ignore.read(file)
-			}
-		}
-		if texts := now.ignore.texts(); !maps.Equal(texts, rules) {
-			// Names of files that were ignored are news when they come back.
-			rules, now.folders = texts, map[string]*folder{}
+		if sums := s.ignore.sums(); !maps.Equal(sums, rules) {
+			// A file that comes back can be content now, although it was not
+			// when its name was new.
+			rules, now.folders = sums, map[string]*folder{}
 		}
 		for _, file := range f.files {
 			if _, isFound := slices.BinarySearch(s.files, file); isFound {
@@ -203,17 +196,15 @@ func (f *found) again(dir string, find finder) (*found, error) {
 	}
 }
 
-// isOld reports whether another search could find other files.
-func (f *found) isOld() bool { return f.hasNews() || f.ignore.isOld() || f.isUnsure() }
-
-// isUnsure reports whether a file is there that the last search did not find.
-func (f *found) isUnsure() bool {
-	for file, wasThere := range f.missed {
-		if wasThere || stat(file).size >= 0 {
-			return true
-		}
+// isOld reports whether another search could find other files: something is
+// new in a folder, an ignore file is not as it was, or a file is there that the
+// last search did not find.
+func (f *found) isOld() bool {
+	old := f.hasNews() || f.ignore.isOld()
+	for file := range f.missed {
+		old = old || stat(file).size >= 0
 	}
-	return false
+	return old
 }
 
 // hasNews lists the folders again and reports whether there is anything in

@@ -126,10 +126,11 @@ func (w *watcher) search() {
 		b.mu.Unlock()
 		return
 	}
-	f := &found{files: last.files, missed: last.missed, ignore: last.ignore, folders: maps.Clone(last.folders)}
+	before := *last
+	before.folders = maps.Clone(last.folders) // a Build changes them
 	b.mu.Unlock()
 
-	f, err := f.again(b.o.Dir, find)
+	f, err := before.again(b.o.Dir, find)
 	w.next = start.Add(rest(time.Since(start), time.Second, time.Minute))
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -180,9 +181,9 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 }
 
 // moved reports whether the files are not as they were at the last look, or
-// one was just emptied, or another search is needed.
+// one was just emptied.
 func (w *watcher) moved(l listing) bool {
-	moved := !l.equal(w.last) || l.unsure
+	moved := !l.equal(w.last)
 	for file := range l.empty() {
 		moved = moved || !w.empty[file]
 	}
