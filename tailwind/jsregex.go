@@ -18,6 +18,7 @@ package tailwind
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,12 +29,14 @@ import (
 )
 
 type jsRegex struct {
-	m     *guarded
-	size  reSize
-	src   string
-	flags reFlags
-	start bool      // it can only match at the start: `^` or the y flag
-	free  sync.Pool // states that matchAllUnits can use again
+	m       *guarded
+	size    reSize
+	src     string
+	flags   reFlags
+	start   bool      // it can only match at the start: `^` or the y flag
+	names   []string  // of the groups by number, nil when none has one
+	inexact bool      // a group is in a lookbehind, which JavaScript goes through from its end
+	free    sync.Pool // states that matchAllUnits can use again
 }
 
 // reFlags are the flags that change what a pattern matches. d and g don't:
@@ -75,7 +78,16 @@ type reState struct {
 	loops  []reLoop
 	needs  []needed
 	runs   []unitRun
-	behind int // where the lookbehind has to end that is being matched
+	rounds int             // of the groups that repeat, in the match so far
+	behind int             // where the lookbehind has to end that is being matched
+	count  func(units int) // is told how much is tried, unless it is nil
+}
+
+// tries counts work that can repeat without end, as in /(a+)+b/.
+func (s *reState) tries(units int) {
+	if s.count != nil {
+		s.count(units)
+	}
 }
 
 // reLoop is where a quantifier is in its loop.
@@ -166,7 +178,14 @@ func compileJSRegexFlags(src, flags string) (*jsRegex, error) {
 	}
 	c := &reCompiler{size: reSize{groups: p.groups + 1}}
 	m := c.guard(n, anything, func(s *reState, i int) bool { s.end = i; return true })
-	return &jsRegex{m: m, size: c.size, src: src, flags: f, start: f.sticky || startsAtBOL(n)}, nil
+	re := &jsRegex{m: m, size: c.size, src: src, flags: f, start: f.sticky || startsAtBOL(n), inexact: p.behind}
+	if len(p.names) > 0 {
+		re.names = make([]string, p.groups+1)
+		for name, group := range p.names {
+			re.names[group] = name
+		}
+	}
+	return re, nil
 }
 
 // startsAtBOL reports whether every way through n begins with a `^` that
@@ -902,6 +921,7 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 			alts[i] = c.guard(kid, next, k)
 		}
 		return func(s *reState, i int) bool {
+			s.tries(len(alts))
 			for _, alt := range alts {
 				if alt.match(s, i) {
 					return true
@@ -1002,6 +1022,7 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 func (c *reCompiler) lookBehind(n *reNode) reMatcher {
 	m := c.guard(n, anything, func(s *reState, i int) bool { return i == s.behind })
 	return func(s *reState, i int) bool {
+		s.tries(i)
 		outer := s.behind
 		s.behind = i
 		start := i
@@ -1029,6 +1050,7 @@ func (c *reCompiler) repeatUnit(n *reNode, next ahead, k reMatcher) reMatcher {
 		for end < stop && u.has(s.in[end]) {
 			end++
 		}
+		s.tries(end - i)
 		if long != nil && end-i == longRun {
 			return long(s, i)
 		}
@@ -1086,6 +1108,7 @@ func (c *reCompiler) repeatLong(n *reNode, next ahead, k reMatcher) reMatcher {
 					break
 				}
 			}
+			s.tries(end - i)
 			run.start, run.end = i, end
 		}
 		end := run.end
@@ -1113,9 +1136,9 @@ func (c *reCompiler) repeatLong(n *reNode, next ahead, k reMatcher) reMatcher {
 	}
 }
 
-// maxRounds is how often a group can repeat, more than it has to, without a
-// limit of its own. Each time takes about 1 KB of the stack, and Go ends the
-// process when that has 1 GB. No class name needs as many.
+// maxRounds is how often the groups of a regex can repeat in one match. Each
+// time takes about 1 KB of the stack, and Go ends the process when that has
+// 1 GB. No class name needs as many.
 const maxRounds = 10_000
 
 func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
@@ -1125,15 +1148,16 @@ func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 	c.size.loops++
 	groups := groupsIn(kid)
 	var once *guarded
-	most := max
-	if max < 0 {
-		most = min + maxRounds
-	}
 	more := func(s *reState, i int) bool {
 		loop := s.loops[slot]
-		if loop.count >= most {
+		if max >= 0 && loop.count >= max {
 			return false
 		}
+		if s.rounds == maxRounds {
+			s.tries(math.MaxInt32) // JavaScript goes on
+			return false
+		}
+		s.tries(1)
 		s.loops[slot] = reLoop{loop.count + 1, i}
 		// JS clears the captures of the quantified atom at each iteration
 		var buf [16]int
@@ -1142,7 +1166,10 @@ func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 			saved = append(saved, s.caps[2*g], s.caps[2*g+1])
 			s.caps[2*g], s.caps[2*g+1] = -1, -1
 		}
-		if once.match(s, i) {
+		s.rounds++
+		matches := once.match(s, i)
+		s.rounds--
+		if matches {
 			return true
 		}
 		for x, g := range groups {

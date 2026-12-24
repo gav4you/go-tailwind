@@ -47,12 +47,12 @@ func (r *jsRun) pluginDef(m *jsModule, at jsread.Node, handler, config any) *Plu
 	case *jsFunc:
 		d.Handler = func(api *PluginAPI) { r.invoke(h, r.pluginAPI(api)) }
 	default:
-		m.fail(at, "the plugin is not a function")
+		m.reject(at, "the plugin is not a function")
 	}
 	if !isNullish(config) {
 		o, ok := config.(*Obj)
 		if !ok {
-			m.fail(at, "the plugin's config is not an object")
+			m.reject(at, "the plugin's config is not an object")
 		}
 		d.Config = r.config(o)
 	}
@@ -72,13 +72,13 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
 		if !ok {
-			m.fail(at, "the options of %s are not an object", p.name)
+			m.reject(at, "the options of %s are not an object", p.name)
 		}
 		options = o
 	}
 	d, err := p.make(options)
 	if err != nil {
-		m.fail(at, "%s: %v", p.name, err)
+		m.reject(at, "%s: %v", p.name, err)
 	}
 	return d
 }
@@ -118,7 +118,7 @@ var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
 	if r.depth == 0 {
-		r.steps = 0 // the limit is for one call: Watch calls them for hours
+		r.steps, r.level = 0, 0 // the limits are for one call: Watch calls them for hours
 	}
 	switch f := f.(type) {
 	case *jsFunc:
@@ -169,9 +169,10 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 			return x
 		}
 		return nil
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
+	case *jsList, []any:
+		items, _ := listOf(x)
+		out := make([]any, len(items))
+		for i, e := range items {
 			out[i] = r.convert(e, api, depth+1)
 		}
 		return out
@@ -183,6 +184,8 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		return out
 	case *jsExports:
 		x.whole()
+	case *jsMap, *jsIter:
+		fail("config: a Set, Map or iterator is where Tailwind needs a list or an object")
 	case *jsHost:
 		if x == r.env {
 			fail("config: all of process.env can't be a value, only process.env.NODE_ENV")
@@ -217,7 +220,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 	for k, v := range o.All() {
 		switch k {
 		case "plugins":
-			list, ok := v.([]any)
+			list, ok := listOf(v)
 			if !ok {
 				break
 			}
@@ -228,7 +231,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 			out.Set(k, plugins)
 			continue
 		case "presets":
-			list, ok := v.([]any)
+			list, ok := listOf(v)
 			if !ok {
 				break
 			}
@@ -287,7 +290,7 @@ func noFunctions(name string, v any) {
 	switch v := v.(type) {
 	case *jsFunc:
 		v.m.unsupported(v.fn, name)
-	case *Obj, []any:
+	case *Obj, *jsList, []any:
 		for _, kv := range forIn(v) {
 			noFunctions(name, kv.v)
 		}
@@ -302,27 +305,22 @@ var configKeys = map[string]bool{
 	"safelist": true, "separator": true, "theme": true, "variants": true,
 }
 
-// containsItself reports whether v holds one of the objects around it.
+// containsItself reports whether v holds one of the objects around it, or is so
+// deep that it might as well.
 func containsItself(v any, around map[any]bool) bool {
 	key := identity(v)
 	if key == nil {
 		return false
 	}
-	if around[key] {
+	if around[key] || len(around) > maxConfigDepth {
 		return true
 	}
 	around[key] = true
 	defer delete(around, key)
-	switch x := v.(type) {
-	case []any:
-		for _, e := range x {
-			if containsItself(e, around) {
-				return true
-			}
-		}
-	case *Obj:
-		for _, e := range x.All() {
-			if containsItself(e, around) {
+	switch v.(type) {
+	case *Obj, *jsList, []any:
+		for _, kv := range forIn(v) {
+			if containsItself(kv.v, around) {
 				return true
 			}
 		}
@@ -384,8 +382,9 @@ func (r *jsRun) funcArgs(a *FuncArgs) []any {
 	if a.Theme == nil {
 		return []any{a.colorArgs()}
 	}
+	colors, _ := r.tailwindModule("tailwindcss/colors")
 	utils := NewObj(
-		"colors", loadDefaults().colors,
+		"colors", colors,
 		"negative", &jsNative{name: "negative", call: func(c *jsCall) any { return Negative(c.value(0)) }},
 		"breakpoints", &jsNative{name: "breakpoints", call: func(c *jsCall) any { return Breakpoints(c.value(0)) }},
 	)
@@ -399,7 +398,7 @@ func (r *jsRun) funcArgs(a *FuncArgs) []any {
 func (c *jsCall) path() string {
 	p, ok := c.arg(0).(string)
 	if !ok {
-		c.m.fail(c.at, "%s() needs a path", c.name)
+		c.m.reject(c.at, "%s() needs a path", c.name)
 	}
 	return p
 }
@@ -423,7 +422,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 			switch e := recover().(type) {
 			case nil:
 			case *BuildError:
-				c.m.fail(c.at, "%s", e.Msg)
+				c.m.reject(c.at, "%s", e.Msg)
 			default:
 				panic(e)
 			}

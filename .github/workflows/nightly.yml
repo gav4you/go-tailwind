@@ -33,7 +33,7 @@ jobs:
           - { name: tailwind4-x64, what: "classes,stylesheets", os: ubuntu-latest }
           - { name: tailwind4-arm64, what: "classes,stylesheets", os: ubuntu-24.04-arm }
           - { name: scanner, what: "texts,trees,patterns", os: ubuntu-latest }
-          - { name: loading, what: "loading,reading", os: ubuntu-latest }
+          - { name: loading, what: "loading,reading,programs", os: ubuntu-latest }
           - { name: crashes, what: "build,config,minify,check,judge,has,merge,compile,extract,pattern", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

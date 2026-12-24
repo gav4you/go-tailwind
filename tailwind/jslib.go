@@ -1,0 +1,999 @@
+package tailwind
+
+// JavaScript's library as far as configs use it on plain values (see
+// jseval.go): lists, objects, Set and Map with their methods here, and texts,
+// regular expressions, numbers and Math in jstext.go. Everything gives what
+// Node gives. Where that is not certain, it is an UnsupportedError.
+
+import (
+	"cmp"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsread"
+)
+
+type (
+	// jsList is a list that a config file made. A list of Tailwind's own is a
+	// []any: a config can read it, but not change it, because others have it too.
+	jsList struct {
+		items  []any
+		frozen bool // by Object.freeze()
+		// holes says that items were left out, as in [, 1] or Array(3). They read
+		// as undefined, but some methods pass over them.
+		holes bool
+		// props are properties besides the items: a match has index and groups.
+		props *Obj
+	}
+	// jsIter gives one value after the other, once: list.entries().
+	jsIter struct{ next func() (v any, ok bool) }
+
+	// jsMap is a Map, or a Set, whose values are the keys. Both keep the order in
+	// which keys were added. A key that was deleted leaves a gap in entries.
+	jsMap struct {
+		set     bool
+		entries []*jsEntry
+		at      map[any]int // where a key is in entries
+	}
+	jsEntry struct {
+		key, value any
+		deleted    bool
+	}
+
+	// jsMethods finds a function by its name, nil for one that is not here.
+	jsMethods func(name string) func(c *jsCall) any
+)
+
+const (
+	maxJSLength = 1 << 22 // of a list or a text
+	itemSize    = 16      // bytes that a list has for each item
+	entrySize   = 128     // about what an object, a Set or a Map has
+)
+
+// grow is called for each text or list that gets longer or is made: n is its
+// length, for which so many bytes were copied. A loop reaches any length, so
+// there is a limit, and what is copied counts as steps too.
+func (m *jsModule) grow(at jsread.Stmt, n, bytes int) {
+	if n > maxJSLength {
+		m.unsupported(at, "a text or list of that length")
+	}
+	m.run.steps += bytes / 64
+	m.run.count(m, at)
+}
+
+// listOf returns the items of a list.
+func listOf(v any) (items []any, ok bool) {
+	switch l := v.(type) {
+	case *jsList:
+		return l.items, true
+	case []any:
+		return l, true
+	}
+	return nil, false
+}
+
+// ---- what a function is called with ----
+
+// integer is an argument as JavaScript takes it for a position or a length, or
+// def without one.
+func (c *jsCall) integer(i int, def float64) float64 {
+	v := c.arg(i)
+	if v == nil {
+		return def
+	}
+	f := c.m.num(c.at, v)
+	if f != f {
+		return 0
+	}
+	return math.Trunc(f)
+}
+
+// position is an argument that is a position in n items, from the end if it is
+// negative.
+func (c *jsCall) position(i, n int, def float64) int {
+	p := c.integer(i, def)
+	if p < 0 {
+		p = max(0, p+float64(n))
+	}
+	return int(min(p, float64(n)))
+}
+
+func (c *jsCall) str(i int) string { return c.m.str(c.at, c.arg(i)) }
+
+// needsFunction stops unless the first argument is a function, which call calls.
+func (c *jsCall) needsFunction() {
+	if !isFunction(c.arg(0)) {
+		c.m.fail(c.at, "%s() needs a function", c.name)
+	}
+}
+
+func (c *jsCall) call(args ...any) any { return c.m.call(c.at, c.arg(0), args) }
+
+// ---- lists ----
+
+// items are those of the list that a method belongs to, as it is now.
+func (c *jsCall) items() []any {
+	l, _ := listOf(c.this)
+	return l
+}
+
+// dense is items for a method that would pass over what was left out.
+func (c *jsCall) dense() []any {
+	if l, ok := c.this.(*jsList); ok && l.holes {
+		c.m.unsupported(c.at, "."+c.name+" of a list with items left out")
+	}
+	return c.items()
+}
+
+// own is the list for a method that changes it.
+func (c *jsCall) own() *jsList {
+	l, ok := c.this.(*jsList)
+	if !ok {
+		c.m.unsupported(c.at, "."+c.name+" on a list that the config did not make")
+	}
+	c.m.changes(c.at, l, "")
+	return l
+}
+
+// visit calls the function that a method got with each item, its index and the
+// list, from the end for findLast and reduceRight. f gets what that returns, and
+// stops with false.
+func (c *jsCall) visit(f func(i int, item, result any) bool) {
+	c.needsFunction()
+	n := len(c.dense())
+	for k := range n {
+		i := k
+		if strings.HasPrefix(c.name, "findLast") {
+			i = n - 1 - k
+		}
+		var item any
+		if l := c.items(); i < len(l) {
+			item = l[i]
+		} else if !strings.HasPrefix(c.name, "find") {
+			continue // the function took it away; find() sees undefined
+		}
+		if !f(i, item, c.call(item, float64(i), c.this)) {
+			return
+		}
+	}
+}
+
+func listMethod(name string) func(c *jsCall) any {
+	switch name {
+	case "at":
+		return func(c *jsCall) any {
+			l, i := c.items(), c.integer(0, 0)
+			if i < 0 {
+				i += float64(len(l))
+			}
+			if i < 0 || i >= float64(len(l)) {
+				return nil
+			}
+			return l[int(i)]
+		}
+	case "concat":
+		return func(c *jsCall) any {
+			out := &jsList{}
+			for _, v := range append([]any{c.this}, c.args...) {
+				if items, ok := listOf(v); ok {
+					l, own := v.(*jsList)
+					out.items, out.holes = append(out.items, items...), out.holes || own && l.holes
+				} else {
+					out.items = append(out.items, v)
+				}
+			}
+			return out
+		}
+	case "entries", "keys", "values":
+		return func(c *jsCall) any {
+			i := -1
+			return &jsIter{func() (any, bool) {
+				if i++; i >= len(c.items()) {
+					i = math.MaxInt32
+					return nil, false
+				}
+				switch name {
+				case "entries":
+					return &jsList{items: []any{float64(i), c.items()[i]}}, true
+				case "keys":
+					return float64(i), true
+				}
+				return c.items()[i], true
+			}}
+		}
+	case "every", "some":
+		return func(c *jsCall) any {
+			every := name == "every"
+			result := every
+			c.visit(func(_ int, _, r any) bool {
+				if truthy(r) != every {
+					result = !every
+				}
+				return result == every
+			})
+			return result
+		}
+	case "fill":
+		return func(c *jsCall) any {
+			l := c.own()
+			n := len(l.items)
+			from, to := c.position(1, n, 0), c.position(2, n, float64(n))
+			for i := from; i < to; i++ {
+				l.items[i] = c.arg(0)
+			}
+			l.holes = l.holes && (from > 0 || to < n)
+			return l
+		}
+	case "filter":
+		return func(c *jsCall) any {
+			out := &jsList{}
+			c.visit(func(_ int, item, r any) bool {
+				if truthy(r) {
+					out.items = append(out.items, item)
+				}
+				return true
+			})
+			return out
+		}
+	case "find", "findLast", "findIndex", "findLastIndex":
+		return func(c *jsCall) any {
+			var found any
+			index := -1.0
+			c.visit(func(i int, item, r any) bool {
+				if truthy(r) {
+					found, index = item, float64(i)
+				}
+				return index < 0
+			})
+			if strings.HasSuffix(name, "Index") {
+				return index
+			}
+			return found
+		}
+	case "flat":
+		return func(c *jsCall) any {
+			c.dense()
+			return &jsList{items: c.flatten(nil, c.this, c.integer(0, 1), 0)}
+		}
+	case "flatMap":
+		return func(c *jsCall) any {
+			out := []any{}
+			c.visit(func(_ int, _, r any) bool {
+				out = c.flatten(out, &jsList{items: []any{r}}, 1, 0)
+				return true
+			})
+			return &jsList{items: out}
+		}
+	case "forEach":
+		return func(c *jsCall) any {
+			c.visit(func(int, any, any) bool { return true })
+			return nil
+		}
+	case "includes":
+		return func(c *jsCall) any {
+			l := c.items()
+			return slices.ContainsFunc(l[c.position(1, len(l), 0):], func(v any) bool { return sameKey(v, c.arg(0)) })
+		}
+	case "indexOf":
+		return func(c *jsCall) any {
+			l := c.dense()
+			for i := c.position(1, len(l), 0); i < len(l); i++ {
+				if sameValue(l[i], c.arg(0)) {
+					return float64(i)
+				}
+			}
+			return -1.0
+		}
+	case "join":
+		return func(c *jsCall) any {
+			sep := ","
+			if c.arg(0) != nil {
+				sep = c.str(0)
+			}
+			return c.m.join(c.at, c.items(), sep)
+		}
+	case "lastIndexOf":
+		return func(c *jsCall) any {
+			l := c.dense()
+			from := float64(len(l) - 1)
+			if len(c.args) > 1 {
+				if from = c.integer(1, 0); from < 0 {
+					from += float64(len(l))
+				}
+			}
+			for i := int(min(from, float64(len(l)-1))); i >= 0; i-- {
+				if sameValue(l[i], c.arg(0)) {
+					return float64(i)
+				}
+			}
+			return -1.0
+		}
+	case "map":
+		return func(c *jsCall) any {
+			out := &jsList{items: make([]any, len(c.items()))}
+			visited := 0
+			c.visit(func(i int, _, r any) bool {
+				out.items[i] = r
+				visited++
+				return true
+			})
+			out.holes = visited < len(out.items)
+			return out
+		}
+	case "pop", "shift":
+		return func(c *jsCall) any {
+			l := c.own()
+			n := len(l.items)
+			if n == 0 {
+				return nil
+			}
+			i := 0
+			if name == "pop" {
+				i = n - 1
+			}
+			v := l.items[i]
+			l.items = slices.Delete(l.items, i, i+1)
+			c.m.grow(c.at, n, n-1-i)
+			return v
+		}
+	case "push", "unshift":
+		return func(c *jsCall) any {
+			l := c.own()
+			at := 0
+			if name == "push" {
+				at = len(l.items)
+			}
+			moved := len(l.items) - at
+			l.items = slices.Insert(l.items, at, c.args...)
+			c.m.grow(c.at, len(l.items), itemSize*len(c.args)+moved)
+			return float64(len(l.items))
+		}
+	case "reduce", "reduceRight":
+		return func(c *jsCall) any {
+			c.needsFunction()
+			n := len(c.dense())
+			index := func(k int) int {
+				if name == "reduceRight" {
+					return n - 1 - k
+				}
+				return k
+			}
+			k, result := 0, c.arg(1)
+			if len(c.args) < 2 {
+				if n == 0 {
+					c.m.fail(c.at, "%s() of an empty list needs a value to start with", name)
+				}
+				k, result = 1, c.items()[index(0)]
+			}
+			for ; k < n; k++ {
+				if i := index(k); i < len(c.items()) {
+					result = c.call(result, c.items()[i], float64(i), c.this)
+				}
+			}
+			return result
+		}
+	case "reverse", "toReversed":
+		return func(c *jsCall) any {
+			l := &jsList{items: slices.Clone(c.dense())}
+			if name == "reverse" {
+				l = c.own()
+			}
+			slices.Reverse(l.items)
+			return l
+		}
+	case "slice":
+		return func(c *jsCall) any {
+			l := c.items()
+			from, to := c.position(0, len(l), 0), c.position(1, len(l), float64(len(l)))
+			own, ok := c.this.(*jsList)
+			return &jsList{items: slices.Clone(l[min(from, to):to]), holes: ok && own.holes}
+		}
+	case "sort", "toSorted":
+		return func(c *jsCall) any {
+			sorted := c.sorted()
+			if name == "toSorted" {
+				return &jsList{items: sorted}
+			}
+			l := c.own()
+			l.items = sorted
+			return l
+		}
+	case "splice", "toSpliced":
+		return func(c *jsCall) any {
+			var l *jsList
+			if name == "splice" {
+				l = c.own()
+			} else {
+				l = &jsList{items: slices.Clone(c.items())}
+			}
+			n := len(l.items)
+			from, count := c.position(0, n, 0), 0.0
+			switch len(c.args) {
+			case 0:
+			case 1:
+				count = float64(n - from)
+			default:
+				count = min(max(0, c.integer(1, 0)), float64(n-from))
+			}
+			to := from + int(count)
+			removed := &jsList{items: slices.Clone(l.items[from:to]), holes: l.holes}
+			var more []any
+			if len(c.args) > 2 {
+				more = c.args[2:]
+			}
+			l.items = slices.Replace(l.items, from, to, more...)
+			c.m.grow(c.at, len(l.items), itemSize*len(more)+n-from)
+			if name == "splice" {
+				return removed
+			}
+			return l
+		}
+	case "toString":
+		return func(c *jsCall) any { return c.m.str(c.at, c.this) }
+	case "with":
+		return func(c *jsCall) any {
+			l, i := slices.Clone(c.items()), c.integer(0, 0)
+			if i < 0 {
+				i += float64(len(l))
+			}
+			if i < 0 || i >= float64(len(l)) {
+				c.m.fail(c.at, "with() needs the index of an item")
+			}
+			l[int(i)] = c.arg(1)
+			return &jsList{items: l}
+		}
+	}
+	return nil
+}
+
+// join writes the items of a list with a text between them.
+func (m *jsModule) join(at jsread.Stmt, items []any, sep string) string {
+	if m.run.depth++; m.run.depth > maxCallDepth {
+		m.unsupported(at, "the text of a list that contains itself")
+	}
+	defer func() { m.run.depth-- }()
+	parts, n := make([]string, len(items)), 0
+	for i, v := range items {
+		if !isNullish(v) {
+			parts[i] = m.str(at, v)
+		}
+		n += len(parts[i]) + len(sep)
+	}
+	m.grow(at, n, n)
+	return strings.Join(parts, sep)
+}
+
+// flatten appends the items of a list to out, and for the lists in it theirs,
+// so many levels down.
+func (c *jsCall) flatten(out []any, list any, levels float64, depth int) []any {
+	if l, ok := list.(*jsList); ok && l.holes || depth > maxConfigDepth {
+		c.m.unsupported(c.at, "."+c.name+" of such a list")
+	}
+	items, _ := listOf(list)
+	for _, v := range items {
+		if _, ok := listOf(v); ok && levels > 0 {
+			out = c.flatten(out, v, levels-1, depth+1)
+		} else {
+			out = append(out, v)
+		}
+	}
+	c.m.grow(c.at, len(out), itemSize*len(items))
+	return out
+}
+
+// sorted returns the items of a list in order. Without a function that is the
+// order of their texts. undefined is always last.
+func (c *jsCall) sorted() []any {
+	var values []any
+	all := c.dense()
+	for _, v := range all {
+		if v != nil {
+			values = append(values, v)
+		}
+	}
+	missing := make([]any, len(all)-len(values))
+	if c.arg(0) == nil {
+		texts := make([]keyVal, len(values))
+		for i, v := range values {
+			texts[i] = keyVal{c.m.str(c.at, v), v}
+		}
+		slices.SortStableFunc(texts, func(a, b keyVal) int { return compareText(a.k, b.k) })
+		for i, kv := range texts {
+			values[i] = kv.v
+		}
+		return append(values, missing...)
+	}
+	c.needsFunction()
+	compare := func(a, b any) float64 { return c.m.num(c.at, c.call(a, b)) }
+	if len(values) < 64 {
+		insertionSort(values, func(a, b any) bool { return compare(a, b) < 0 })
+		return append(values, missing...)
+	}
+	// Every way of sorting ends the same if the function is a real order. What
+	// Node makes of a long list with another one is not worth the code.
+	slices.SortStableFunc(values, func(a, b any) int { return cmp.Compare(compare(a, b), 0) })
+	for i := 1; i < len(values); i++ {
+		if order := compare(values[i-1], values[i]); !(order <= 0) || compare(values[i], values[i-1]) != -order {
+			c.m.unsupported(c.at, "sorting so many items with a function that is no order")
+		}
+	}
+	return append(values, missing...)
+}
+
+// insertionSort sorts a list as Node does if it has less than 64 items. So what
+// comes out is the same also with a function that is no order, such as
+// (a, b) => a > b.
+func insertionSort(list []any, before func(a, b any) bool) {
+	if len(list) < 2 {
+		return
+	}
+	// The items that are in order at the start stay, or are all in reverse order.
+	n, reversed := 2, before(list[1], list[0])
+	for n < len(list) && before(list[n], list[n-1]) == reversed {
+		n++
+	}
+	if reversed {
+		slices.Reverse(list[:n])
+	}
+	for ; n < len(list); n++ {
+		item, low, high := list[n], 0, n
+		for low < high {
+			if middle := (low + high) / 2; before(item, list[middle]) {
+				high = middle
+			} else {
+				low = middle + 1
+			}
+		}
+		copy(list[low+1:], list[low:n])
+		list[low] = item
+	}
+}
+
+// compareText is the order that < has for texts.
+func compareText(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case utf16Less(a, b):
+		return -1
+	}
+	return 1
+}
+
+// arrayMethod finds what Array has.
+func arrayMethod(name string) func(c *jsCall) any {
+	switch name {
+	case "from":
+		return func(c *jsCall) any {
+			out := &jsList{}
+			switch x := c.arg(0).(type) {
+			case nil, jsread.Null:
+				c.m.fail(c.at, "Array.from() needs a list")
+			case float64, bool:
+			case *Obj:
+				if n, ok := x.Get("length"); ok {
+					n := max(0, (&jsCall{m: c.m, at: c.at, args: []any{n}}).integer(0, 0))
+					c.m.newItems(c.at, n)
+					out.items = make([]any, int(n))
+					for i := range out.items {
+						out.items[i] = x.lookup(strconv.Itoa(i))
+					}
+				}
+			default:
+				out.items = slices.Clone(c.m.iterate(c.at, x))
+			}
+			if f := c.arg(1); f != nil {
+				if !isFunction(f) {
+					c.m.fail(c.at, "Array.from() needs a function as its second argument")
+				}
+				for i, v := range out.items {
+					out.items[i] = c.m.call(c.at, f, []any{v, float64(i)})
+				}
+			}
+			return out
+		}
+	case "isArray":
+		return func(c *jsCall) any { _, ok := listOf(c.arg(0)); return ok }
+	case "of":
+		return func(c *jsCall) any { return &jsList{items: slices.Clone(c.args)} }
+	}
+	return nil
+}
+
+// newArray is Array(3) or Array(1, 2).
+func newArray(c *jsCall) any {
+	n, ok := c.arg(0).(float64)
+	if len(c.args) != 1 || !ok {
+		return &jsList{items: slices.Clone(c.args)}
+	}
+	if n < 0 || n != math.Trunc(n) || n > math.MaxUint32 {
+		c.m.fail(c.at, "Array() needs a length")
+	}
+	c.m.newItems(c.at, n)
+	return &jsList{items: make([]any, int(n)), holes: n > 0}
+}
+
+// newItems is grow for a new list of n items.
+func (m *jsModule) newItems(at jsread.Stmt, n float64) {
+	length := int(min(n, maxJSLength+1))
+	m.grow(at, length, itemSize*length)
+}
+
+// ---- objects ----
+
+// properties lists what a value has: what { ...v } copies.
+func (m *jsModule) properties(at jsread.Stmt, v any) []keyVal {
+	switch x := v.(type) {
+	case *Obj:
+		m.grow(at, x.Len(), entrySize*x.Len())
+		return forIn(x)
+	case string:
+		units := m.units(at, x)
+		m.grow(at, len(units), entrySize*len(units))
+		for i := range units {
+			m.text(at, units[i:i+1])
+		}
+		return forIn(x)
+	case *jsList, []any:
+		if l, ok := x.(*jsList); ok && (l.holes || l.props != nil) {
+			m.unsupported(at, "listing what such a list has")
+		}
+		items, _ := listOf(x)
+		m.grow(at, len(items), entrySize*len(items))
+		return forIn(x)
+	case nil, jsread.Null, float64, bool, *jsFunc, ConfigFunc, ColorFunc, *RegExp, *jsMap, *jsIter:
+		return nil
+	case *jsNative:
+		if x.props.Len() == 0 && !x.partly {
+			return nil
+		}
+	case *jsExports:
+		x.whole()
+	case *jsHost:
+		m.unsupported(at, "all of "+x.name)
+	}
+	m.unsupported(at, "listing what "+describeNode(at)+" has")
+	return nil
+}
+
+// changes stops before a property of v is changed, unless the config made v and
+// did not freeze it.
+func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
+	switch x := v.(type) {
+	case *Obj:
+		if d := loadDefaults(); x == m.run.colors && d.colors.Has(name) && !d.colorAliases.Has(name) {
+			m.unsupported(at, "changing a color that Tailwind's own theme uses")
+		}
+		if x.own {
+			return
+		}
+	case *jsList:
+		if !x.frozen {
+			return
+		}
+	}
+	m.unsupported(at, "changing this object (it is Tailwind's own, or frozen)")
+}
+
+// ownObj makes an object that a config can change.
+func ownObj(kv ...any) *Obj {
+	o := NewObj(kv...)
+	o.own = true
+	return o
+}
+
+// ownCopy is a copy of v that a config can change.
+func ownCopy(v any) any {
+	switch x := v.(type) {
+	case []any:
+		l := &jsList{items: make([]any, len(x))}
+		for i, e := range x {
+			l.items[i] = ownCopy(e)
+		}
+		return l
+	case *Obj:
+		o := x.Clone()
+		o.own = true
+		for k, e := range o.M {
+			o.M[k] = ownCopy(e)
+		}
+		return o
+	}
+	return v
+}
+
+func objectMethod(name string) func(c *jsCall) any {
+	switch name {
+	case "assign":
+		return func(c *jsCall) any {
+			target, ok := c.arg(0).(*Obj)
+			if !ok {
+				c.m.unsupported(c.at, "this Object.assign()")
+			}
+			for _, src := range c.args[1:] {
+				for _, kv := range c.m.properties(c.at, src) {
+					c.m.changes(c.at, target, kv.k)
+					target.Set(kv.k, kv.v)
+				}
+			}
+			return target
+		}
+	case "entries", "keys", "values":
+		return func(c *jsCall) any {
+			if isNullish(c.arg(0)) {
+				c.m.fail(c.at, "Object.%s() needs an object, not %s", name, jsToString(c.arg(0)))
+			}
+			kvs := c.m.properties(c.at, c.arg(0))
+			out := &jsList{items: make([]any, len(kvs))}
+			for i, kv := range kvs {
+				switch name {
+				case "entries":
+					out.items[i] = &jsList{items: []any{kv.k, kv.v}}
+				case "keys":
+					out.items[i] = kv.k
+				default:
+					out.items[i] = kv.v
+				}
+			}
+			return out
+		}
+	case "freeze":
+		return func(c *jsCall) any {
+			switch v := c.arg(0).(type) {
+			case *Obj:
+				v.own = false
+			case *jsList:
+				v.frozen = true
+			case []any, *jsFunc:
+				c.m.unsupported(c.at, "this Object.freeze()")
+			}
+			return c.arg(0)
+		}
+	case "fromEntries":
+		return func(c *jsCall) any {
+			out := ownObj()
+			for _, e := range c.m.iterate(c.at, c.arg(0)) {
+				if !isObject(e) {
+					c.m.fail(c.at, "Object.fromEntries() needs pairs of a key and a value")
+				}
+				out.Set(c.m.propertyKey(c.at, c.m.property(e, "0", c.at)), c.m.property(e, "1", c.at))
+				c.m.grow(c.at, out.Len(), entrySize)
+			}
+			return out
+		}
+	case "hasOwn":
+		return func(c *jsCall) any {
+			if isNullish(c.arg(0)) {
+				c.m.fail(c.at, "Object.hasOwn() needs an object, not %s", jsToString(c.arg(0)))
+			}
+			return c.m.has(c.at, c.arg(0), c.str(1))
+		}
+	}
+	return nil
+}
+
+// has reports whether a value has a property of its own.
+func (m *jsModule) has(at jsread.Stmt, v any, name string) bool {
+	switch x := v.(type) {
+	case *Obj:
+		return x.Has(name)
+	case *jsList, []any, string:
+		if name == "length" {
+			return true
+		}
+	}
+	return slices.ContainsFunc(m.properties(at, v), func(kv keyVal) bool { return kv.k == name })
+}
+
+// anyMethod finds what every value has.
+func anyMethod(name string) func(c *jsCall) any {
+	switch name {
+	case "hasOwnProperty":
+		return func(c *jsCall) any { return c.m.has(c.at, c.this, c.str(0)) }
+	case "toString":
+		return func(c *jsCall) any { return c.m.str(c.at, c.this) }
+	}
+	return nil
+}
+
+// ---- Set and Map ----
+
+// newMap is new Set(list) or new Map(pairs).
+func newMap(c *jsCall) any {
+	s := &jsMap{set: c.name == "Set", at: map[any]int{}}
+	if isNullish(c.arg(0)) {
+		return s
+	}
+	for _, v := range c.m.iterate(c.at, c.arg(0)) {
+		if s.set {
+			s.put(c, v, v)
+			continue
+		}
+		if !isObject(v) {
+			c.m.fail(c.at, "new Map() needs pairs of a key and a value")
+		}
+		s.put(c, c.m.property(v, "0", c.at), c.m.property(v, "1", c.at))
+	}
+	return s
+}
+
+// key is what a Go map can have as the key for v.
+func (s *jsMap) key(c *jsCall, v any) any {
+	switch x := v.(type) {
+	case float64:
+		if x != x {
+			return "NaN" // a text has its own type
+		}
+	case string:
+		return jsread.PluginName(x)
+	case []any:
+		if len(x) == 0 {
+			c.m.unsupported(c.at, "a list that the config did not make in a Set or Map")
+		}
+		return &x[0]
+	case ConfigFunc, ColorFunc:
+		c.m.unsupported(c.at, "a function that the config did not make in a Set or Map")
+	}
+	return v
+}
+
+func (s *jsMap) get(c *jsCall, key any) *jsEntry {
+	if i, ok := s.at[s.key(c, key)]; ok {
+		return s.entries[i]
+	}
+	return nil
+}
+
+func (s *jsMap) put(c *jsCall, key, value any) {
+	if e := s.get(c, key); e != nil {
+		if !s.set {
+			e.value = value
+		}
+		return
+	}
+	if key == 0.0 {
+		key = 0.0 // not -0
+	}
+	if s.set {
+		value = key
+	}
+	s.at[s.key(c, key)] = len(s.entries)
+	s.entries = append(s.entries, &jsEntry{key: key, value: value})
+	c.m.grow(c.at, len(s.entries), entrySize)
+}
+
+// iter goes over the entries, also those that are added meanwhile.
+func (s *jsMap) iter(what string) *jsIter {
+	i := -1
+	return &jsIter{func() (any, bool) {
+		for i++; i < len(s.entries); i++ {
+			switch e := s.entries[i]; {
+			case e.deleted:
+			case what == "entries":
+				return &jsList{items: []any{e.key, e.value}}, true
+			case what == "keys":
+				return e.key, true
+			default:
+				return e.value, true
+			}
+		}
+		i = math.MaxInt32
+		return nil, false
+	}}
+}
+
+func (s *jsMap) method(name string) func(c *jsCall) any {
+	switch name {
+	case "add":
+		if s.set {
+			return func(c *jsCall) any { s.put(c, c.arg(0), c.arg(0)); return s }
+		}
+	case "clear":
+		return func(c *jsCall) any {
+			for _, e := range s.entries {
+				e.deleted = true
+			}
+			clear(s.at)
+			return nil
+		}
+	case "delete":
+		return func(c *jsCall) any {
+			e := s.get(c, c.arg(0))
+			if e == nil {
+				return false
+			}
+			e.deleted = true
+			delete(s.at, s.key(c, e.key))
+			return true
+		}
+	case "entries", "keys", "values":
+		return func(c *jsCall) any { return s.iter(name) }
+	case "forEach":
+		return func(c *jsCall) any {
+			c.needsFunction()
+			for next := s.iter("entries").next; ; {
+				e, ok := next()
+				if !ok {
+					return nil
+				}
+				kv := e.(*jsList).items
+				c.call(kv[1], kv[0], s)
+			}
+		}
+	case "get":
+		if !s.set {
+			return func(c *jsCall) any {
+				if e := s.get(c, c.arg(0)); e != nil {
+					return e.value
+				}
+				return nil
+			}
+		}
+	case "has":
+		return func(c *jsCall) any { return s.get(c, c.arg(0)) != nil }
+	case "set":
+		if !s.set {
+			return func(c *jsCall) any { s.put(c, c.arg(0), c.arg(1)); return s }
+		}
+	}
+	return nil
+}
+
+// ---- the global names ----
+
+// libraryGlobal finds a function or object of JavaScript's library.
+func libraryGlobal(name string) any {
+	of := func(call func(c *jsCall) any, methods jsMethods) any {
+		return &jsNative{name: name, call: call, methods: methods, partly: true}
+	}
+	switch name {
+	case "Array":
+		return of(newArray, arrayMethod)
+	case "Boolean":
+		return of(func(c *jsCall) any { return truthy(c.arg(0)) }, nil)
+	case "Math":
+		return mathObject
+	case "Number":
+		return of(func(c *jsCall) any {
+			if len(c.args) == 0 {
+				return 0.0
+			}
+			return c.m.num(c.at, c.args[0])
+		}, numberFunction)
+	case "Object":
+		return of(func(c *jsCall) any { c.m.unsupported(c.at, "Object()"); return nil }, objectMethod)
+	case "String":
+		return of(func(c *jsCall) any {
+			if len(c.args) == 0 {
+				return ""
+			}
+			return c.str(0)
+		}, nil)
+	case "encodeURIComponent":
+		return of(func(c *jsCall) any { return encodeURIComponent(c.str(0)) }, nil)
+	case "isFinite":
+		return of(func(c *jsCall) any { x := c.m.num(c.at, c.arg(0)); return x-x == 0 }, nil)
+	case "isNaN":
+		return of(func(c *jsCall) any { x := c.m.num(c.at, c.arg(0)); return x != x }, nil)
+	case "parseFloat":
+		return of((*jsCall).parseFloat, nil)
+	case "parseInt":
+		return of((*jsCall).parseInt, nil)
+	}
+	return nil
+}
+
+// jsClass finds what new makes something of.
+func jsClass(name string) func(c *jsCall) any {
+	switch name {
+	case "Array":
+		return newArray
+	case "Map", "Set":
+		return newMap
+	case "RegExp":
+		return newRegExp
+	}
+	return nil
+}

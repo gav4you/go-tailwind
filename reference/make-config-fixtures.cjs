@@ -9,8 +9,8 @@
 //                  sections that differ from the default theme
 //   expected.css   the Tailwind CLI's output, run in the directory
 // It also writes expected-NAME.json, the value of each property that a file
-// exports, for values.ts and modules.ts in testdata/config-values and for
-// those named below in gotwjs/testdata/values.
+// exports, for values.ts, library.js and modules.ts in testdata/config-values
+// and for those named below in gotwjs/testdata/values.
 // Run: cd reference && node make-config-fixtures.cjs [name ...]
 const fs = require('fs'), path = require('path')
 const { spawnSync } = require('child_process')
@@ -43,7 +43,11 @@ for (const dir of projects) {
   console.log(name, 'theme', differs.length, 'css', fs.statSync('expected.css').size, notes.length ? '\n  ' + notes.join('\n  ') : '')
 }
 process.env.GO4WIND_TEST = process.env.NODE_ENV = 'set'
-for (const file of ['testdata/config-values/values.ts', 'testdata/config-values/modules.ts', ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'gotwjs/testdata/values/' + f)]) {
+for (const file of [
+  'testdata/config-values/values.ts', 'testdata/config-values/modules.ts',
+  ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'gotwjs/testdata/values/' + f),
+  'testdata/config-values/library.js', // it changes Tailwind's own colors, which the others read
+]) {
   const name = path.parse(file).name
   if (only.length && !only.includes(name)) continue
   process.chdir(path.join(top, path.dirname(file)))
