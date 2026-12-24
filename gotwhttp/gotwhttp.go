@@ -73,6 +73,10 @@ type Styles struct {
 // is mounted at, as browsers see it: "/styles/", or "/app/styles/" behind a
 // proxy that strips "/app", or "https://cdn.example.com/styles/".
 //
+// The pattern "GET /styles/" goes with most other routes of an app. If one of
+// them starts with two wildcards, such as "GET /{user}/{repo}", Go's router
+// needs "GET /styles/{file}" to know which one comes first.
+//
 // The stylesheet's address contains a hash of its content, so browsers keep
 // it for good and still get the new one after a deploy. The handler also serves
 // it under any other name that ends in .css. Then browsers ask with each page
