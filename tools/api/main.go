@@ -261,6 +261,8 @@ func readPackage(dir string) (*pkg, error) {
 					}
 					if s.Type != nil {
 						line += " " + types.ExprString(s.Type)
+					} else if v.Decl.Tok == token.VAR {
+						err = fmt.Errorf("%s: the variable %s has to be declared with its type, which this program can't tell from the value", dir, id.Name)
 					}
 					if v.Decl.Tok == token.CONST && value != nil {
 						line += " = " + types.ExprString(value)
@@ -319,6 +321,9 @@ func readPackage(dir string) (*pkg, error) {
 				}
 			}
 		}
+	}
+	if err != nil {
+		return nil, err
 	}
 	for name := range p.names {
 		if !partly || slices.Contains(exportedRe.FindAllString(section, -1), name) {
