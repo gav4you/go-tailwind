@@ -80,12 +80,6 @@ export async function minify(css, browsers, ...plugins) {
   }
 }
 
-/** The paragraphs of a file next to the scripts, without the titles. */
-export function paragraphs(file) {
-  const text = fs.readFileSync(new URL(file, import.meta.url), 'utf8')
-  return text.split(/\n{2,}/).filter((s) => !/^# /.test(s)).map((s) => s.trimEnd())
-}
-
 /**
  * Does what the arguments of the script say. examples returns the cases with the
  * examples, random makes random case number i for a seed, and again records one

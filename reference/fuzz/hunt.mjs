@@ -29,6 +29,7 @@ const HUNTS = {
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   optimize: { title: 'Tailwind 4: minified', script: '../tailwind4/optimize.mjs', count: 3000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
+  css: { title: 'Minifier: any CSS, for old browsers too', script: '../tailwind4/any-css.mjs', count: 30000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },

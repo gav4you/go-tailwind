@@ -102,7 +102,7 @@ func TestLongStylesheets(t *testing.T) {
 			}
 			b.WriteString(c.end)
 			start := time.Now()
-			if _, err := Optimize(b.String(), true); err != nil {
+			if _, err := Optimize(b.String(), true, Browsers{}); err != nil {
 				t.Error(err)
 			}
 			if d := time.Since(start); d > 10*time.Second {

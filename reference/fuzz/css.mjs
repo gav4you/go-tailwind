@@ -74,6 +74,22 @@ const print = (part) => (part.parts ? part.open + part.parts.map(print).join('')
 /** Returns a node and all that are in it. */
 const nodes = (node) => (node.parts ? [node, ...node.parts.flatMap(nodes), ...nodes(node.close)] : [])
 
+/** Returns each declaration, selector and at-rule of a stylesheet as a stylesheet of its own. */
+export function alone(css) {
+  const list = new Set()
+  for (const { kind, parts } of nodes(read(css))) {
+    for (const part of parts) {
+      if (part.kind?.[0] === '@') list.add(print(part))
+      else if (part.kind === 'selector' && !kind.includes('keyframes')) {
+        const commas = part.parts.flatMap((p, i) => (p === ',' ? [i] : []))
+        const selectors = [...commas, part.parts.length].map((end, i) => part.parts.slice(i && commas[i - 1] + 1, end).map(print).join(''))
+        for (const selector of selectors) list.add(`${selector.trim()}{color:red}`)
+      } else if (part.kind && kind === 'selector{') list.add(`.a{${print({ ...part, close: '' })}}`)
+    }
+  }
+  return [...list]
+}
+
 /** Returns the first word of a property's name. */
 const family = ({ kind }) => (kind === '--' ? kind : kind.split('-', 1)[0])
 

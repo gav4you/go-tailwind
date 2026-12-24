@@ -1,0 +1,319 @@
+# Examples of CSS that is not in lightningcss's own tests, for any-css.mjs. Each
+# paragraph is a stylesheet of its own.
+
+# Selectors
+
+::view-transition-group(a), ::view-transition-old(*.a.b), ::view-transition-new(*), ::view-transition-image-pair(a.b), ::view-transition { color: red }
+
+:active-view-transition { color: red } :active-view-transition-type(a, b) { color: blue } html:active-view-transition-type(a) .b { color: green }
+
+::highlight(a) { color: red } ::target-text { color: red } ::search-text, ::search-text:current { color: red } ::spelling-error, ::grammar-error { color: red }
+
+::picker(select) { color: red } ::picker-icon { color: red } ::checkmark { color: red } select::picker(select):popover-open { color: red }
+
+::details-content { color: red } ::part(a b):hover { color: red } ::slotted(a)::before { color: red } ::slotted(.a:hover), ::slotted(*) { color: red } ::cue(b) { color: red } ::cue-region(#a) { color: red } ::cue, ::cue-region { color: red }
+
+:host { color: red } :host(.a) { color: red } :host(.a, .b) { color: red } :host-context(.a) .b { color: red } :host::before { color: red }
+
+a:first-child, a:last-child, a:only-child, a:first-of-type, a:last-of-type, a:only-of-type, a:empty, a:root { color: red }
+
+a:nth-child(1), a:nth-child(n), a:nth-child(n+1), a:nth-child(-n), a:nth-child(+n), a:nth-child(-n+1), a:nth-child(-n - 1), a:nth-child( + 3 ), a:nth-child(+3n - 2) { color: red }
+
+a:nth-child(even), a:nth-child(ODD), a:nth-child(2n), a:nth-child(2n+0), a:nth-child(2N + 1), a:nth-child(0n+1), a:nth-child(0n), a:nth-child(-0n+3), a:nth-child(10n-1), a:nth-child(n-2) { color: red }
+
+a:nth-last-child(2n+1 of .b, .c), a:nth-child(1 of a), a:nth-of-type(2n), a:nth-last-of-type(3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1) { color: red }
+
+a:nth-child(-n- 1), a:nth-child(3n -1), a:nth-child(n +2), a:nth-child(-2n+ 1) { color: red }
+
+[a] { top: 0 } [a=b] { top: 1px } [a="b c"] { top: 2px } [a~=b] { top: 3px } [a|=b] { top: 4px } [a^=b] { top: 5px } [a$='b'] { top: 6px } [a*="b"] { top: 7px }
+
+[a=b i] { top: 0 } [a=b s] { top: 1px } [a="b"I] { top: 2px } [type=b] { top: 3px } [TYPE="b"] { top: 4px } [ a = "b" i ] { top: 5px } [a=""] { top: 6px } [a="1b"] { top: 7px }
+
+@namespace svg url(http://www.w3.org/2000/svg); svg|a { top: 0 } *|a { top: 1px } |a { top: 2px } svg|* { top: 3px } *|* { top: 4px } [svg|a] { top: 5px } [*|a=b] { top: 6px } [|a] { top: 7px }
+
+@namespace "http://www.w3.org/1999/xhtml"; a { top: 0 } *|a { top: 1px } a:not(b) { top: 2px } :not(*|b) { top: 3px } * { top: 4px }
+
+::-webkit-scrollbar { width: 1px } ::-webkit-scrollbar-button:horizontal { color: red } ::-webkit-scrollbar-thumb:vertical:hover { color: red } ::-webkit-scrollbar-track:decrement, ::-webkit-scrollbar-track-piece:increment { color: red } ::-webkit-scrollbar-corner:window-inactive, ::-webkit-resizer:corner-present { color: red }
+
+::-webkit-scrollbar-button:start:no-button, ::-webkit-scrollbar-button:end:single-button, ::-webkit-scrollbar-button:double-button { color: red }
+
+a:any-link { color: red } a:link, a:visited, a:local-link, a:target, a:target-within { color: red } a:-webkit-any-link { color: red } a:-moz-any-link { color: red }
+
+a:focus-visible, a:focus-within, a:active, a:current, a:past, a:future, a:playing, a:paused, a:seeking, a:buffering, a:stalled, a:muted, a:volume-locked { color: red }
+
+input:enabled, input:disabled, input:read-only, input:read-write, input:placeholder-shown, input:default, input:checked, input:indeterminate, input:blank, input:valid, input:invalid, input:in-range, input:out-of-range, input:required, input:optional, input:user-valid, input:user-invalid, input:autofill { color: red }
+
+input:-moz-read-only, input:-moz-read-write { color: red } input:-moz-placeholder-shown { color: red } input:-ms-placeholder-shown { color: red } input:-webkit-autofill { color: red } a:-webkit-full-screen { color: red } a:-moz-full-screen { color: red } a:-ms-fullscreen { color: red } a:fullscreen { color: red }
+
+a:popover-open, a:modal, a:open, a:closed, a:picture-in-picture, a:defined, a:state(b), a:has-slotted { color: red }
+
+a:is(b) { color: red } a:is(.b, .c) { color: red } a:where(.b) { color: red } a:where() { color: red } a:is() { color: red } a:-webkit-any(b, c) { color: red } a:-moz-any(b, c) { color: red } a:any(b) { color: red } a:matches(b) { color: red }
+
+a:not(.b) { color: red } a:not(.b, .c) { color: red } a:not(:hover, .b .c) { color: red } a:not(:not(.b)) { color: red } a:has(> b, + c, ~ d, e) { color: red } a:has(:is(b, c)) { color: red } a:has(b >) { color: red }
+
+a:dir(ltr) { color: red } a:dir(rtl) b { color: red } a:lang(en) { color: red } a:lang(en, "fr") { color: red } a:lang("*-Latn") { color: red } a:not(:lang(en, de)) { color: red }
+
+::placeholder { color: red } ::-moz-placeholder { color: red } ::-webkit-input-placeholder { color: red } ::-ms-input-placeholder { color: red } :-ms-input-placeholder { color: red } ::file-selector-button { color: red } ::-webkit-file-upload-button { color: red } ::-ms-browse { color: red } ::backdrop { color: red } ::-webkit-backdrop { color: red } ::marker, ::selection, ::-moz-selection { color: red }
+
+a::before::marker { color: red } a::first-line, a::first-letter { color: red } a:before, a:after, a:first-line, a:first-letter { color: red } a::BEFORE { color: red } a::unknown { color: red } a::unknown(b c) { color: red } a:unknown { color: red } a:unknown(b, c) { color: red }
+
+a > b, a + b, a ~ b, a || b, a >>> b, a /deep/ b { color: red } a>b+c~d e { color: red } .a::v-deep .b { color: red }
+
+.\31 23, .a\:b, .a\/b, .-a, .--a, #\#a, .\@a, .é, .a\0 b, .\-, .-\31 { color: red } A.B#C { color: red } .a.a { color: red }
+
+.a { & { color: red } && { color: red } & & { color: red } .b& { color: red } a& { color: red } &.b { color: red } & > .b { color: red } > .b { color: red } + .b { color: red } :is(&, .b) { color: red } :not(&) { color: red } }
+
+.a, .b { .c & { color: red } &:hover { color: red } @nest .d & { color: red } @media print { color: red; &.e { color: red } } }
+
+.a { color: red; .b { color: blue } color: green; @media print { color: black } top: 0 }
+
+svg|a { color: red } a:hover:not(.b):nth-child(2)::before { color: red } *.a { color: red } *:hover { color: red } *::before { color: red } a:hover * { color: red }
+
+# Sizes and lengths
+
+a { width: min-content; width: max-content; width: fit-content; width: fit-content(10px); width: stretch; width: contain; width: -webkit-fill-available; width: -moz-available; width: -webkit-min-content; width: -moz-min-content; width: -webkit-max-content; width: -moz-max-content; width: -webkit-fit-content; width: -moz-fit-content }
+
+a { min-width: auto; min-height: min-content; max-width: none; max-height: -webkit-fit-content; height: intrinsic; height: 100dvh; height: calc-size(auto, size); block-size: 1px; inline-size: 2px; min-inline-size: 0; max-block-size: none }
+
+a { width: 1Q; width: 40q; width: 1pc; width: 12pt; width: 1in; width: 2.54cm; width: 25.4mm; width: 96PX; width: 1rlh; width: 1cap; width: 1ic; width: 1cqmin; width: 1cqmax; width: 1svw; width: 1lvh; width: 1vi; width: 1vb; width: 1rcap; width: 1rex; width: 1rch; width: 1ric }
+
+a { width: calc(1px + 1pt); width: calc(1in - 1cm); width: calc(1em + 2em); width: calc(1px + 1em); width: calc((1px + 2em) * 2); width: calc(1px * (2 + 1)); width: calc(10px / 4); width: calc(1px - -1px); width: calc(1% + 1px - 1%); width: calc(0px + 1em) }
+
+a { width: calc(infinity * 1px); width: calc(-infinity * 1px); width: calc(NaN * 1px); width: calc(pi * 1px); width: calc(e * 1px); opacity: calc(1 / 0); z-index: calc(2.5); line-height: calc(1 + 1); flex-grow: calc(1 / 3) }
+
+a { width: min(1px, 2px); width: max(1px, 1em, 2px); width: clamp(1px, 2px, 3px); width: clamp(1px, 1em, 3px); width: clamp(1em, 2px, 3px); width: clamp(none, 1em, 2px); width: min(1px); width: max(1em, 2em); width: min(1px, 1em, 3px) }
+
+a { width: round(1.5px, 1px); width: round(up, 1.2px, 1px); width: round(down, 1.8px, 1px); width: round(to-zero, -1.8px, 1px); width: round(nearest, 1em, 1px); width: mod(5px, 3px); width: rem(-5px, 3px); width: mod(1em, 3px); width: rem(5, 3) }
+
+a { rotate: sin(30deg); width: calc(sin(30deg) * 1px); width: calc(cos(60deg) * 1px); width: calc(tan(45deg) * 1px); rotate: asin(1); rotate: acos(0); rotate: atan(1); rotate: atan2(1px, 1px); rotate: atan2(1em, 1px); rotate: calc(asin(.5) + 1rad) }
+
+a { width: calc(pow(2, 3) * 1px); width: calc(sqrt(16) * 1px); width: hypot(3px, 4px); width: hypot(1em, 4px); width: calc(log(8, 2) * 1px); width: calc(log(1) * 1px); width: calc(exp(0) * 1px); width: abs(-1px); width: calc(sign(-1px) * 1px); width: abs(1em) }
+
+a { width: -webkit-calc(1px + 1em); width: calc( 1px + var(--a) ); width: calc(var(--a)); width: calc(env(a) + 1px); width: calc(1px + (var(--a) * 2)); width: min(var(--a), 1px) }
+
+a { transition-duration: calc(1s + 100ms); transition-delay: 500ms; transition-delay: -.5s; transition-duration: 0s, 1000ms, 10ms; animation-duration: auto; animation-duration: calc(1s * 2); animation-delay: 1.5S }
+
+a { rotate: 90deg; rotate: 100grad; rotate: .25turn; rotate: 1.5707963rad; rotate: 0; rotate: 0deg; rotate: 360deg; rotate: x 10deg; rotate: 10deg y; rotate: 1 0 0 45deg; rotate: 0 0 1 45deg; rotate: 1 2 3 45deg; rotate: none; rotate: calc(1turn + 90deg) }
+
+# Colours
+
+a { color: RED; color: transparent; color: currentColor; color: rgb(0 0 0 / 0); color: rgba(1, 2, 3, .5); color: rgb(255 0 0 / 50%); color: rgb(50% 0% 0%); color: rgb(none 0 0); color: rgb(300 -1 0); color: rgb(1.5 2.5 3.5); color: #f00f; color: #ff000080; color: #abcd; color: #aabbcc }
+
+a { color: hsl(120 100% 50%); color: hsla(120, 100%, 50%, .5); color: hsl(.5turn 50% 50%); color: hsl(none 50% 50%); color: hsl(120deg 50 50); color: hwb(120 0% 0%); color: hwb(120 50% 80% / .5); color: hwb(none 0 0) }
+
+a { color: lab(50% 20 30); color: lab(50 20% 30% / .5); color: lch(50% 20 30); color: lch(50 20% .5turn); color: oklab(.5 .1 .1); color: oklab(50% 50% -50%); color: oklch(.5 .1 30); color: oklch(50% none none); color: oklch(1 0 0); color: lab(none 0 0) }
+
+a { color: color(srgb 1 0 0); color: color(srgb-linear .5 .5 .5); color: color(display-p3 1 0 0); color: color(a98-rgb 1 0 0); color: color(prophoto-rgb 1 0 0); color: color(rec2020 1 0 0); color: color(xyz .5 .5 .5); color: color(xyz-d50 .5 .5 .5); color: color(xyz-d65 .5 .5 .5 / .5); color: color(srgb 50% none 2) }
+
+a { color: color-mix(in srgb, red, blue); color: color-mix(in oklab, red 20%, blue); color: color-mix(in hsl longer hue, red, blue 30%); color: color-mix(in lch increasing hue, red, blue); color: color-mix(in oklch decreasing hue, red 50%, blue 20%); color: color-mix(in hwb shorter hue, red, white); color: color-mix(in xyz, red, transparent); color: color-mix(in lab, currentColor, red); color: color-mix(in srgb-linear, red 0%, blue) }
+
+a { color: rgb(from red r g b); color: rgb(from red r 0 calc(b + 10) / .5); color: hsl(from red calc(h + 180) s l); color: oklch(from red l c h / alpha); color: lab(from var(--a) l a b); color: color(from red srgb r g b); color: hwb(from red h w b); color: rgb(from currentColor r g b); color: oklab(from red l a b / 50%); color: lch(from red l c h) }
+
+a { color: light-dark(red, blue); background: light-dark(lab(50% 20 30), #000); border-color: light-dark(red, blue) green; color: rgb(from light-dark(red, blue) r g b); color-scheme: light; color-scheme: dark only; color-scheme: only light dark; color-scheme: normal }
+
+a { color: AccentColor; background: Canvas; color: CanvasText; color: ButtonBorder; color: ActiveBorder; color: LinkText; color: -webkit-link; color: InfoBackground; accent-color: AccentColorText; caret-color: Highlight }
+
+a { color: rgb(var(--a) 1 2); color: rgb(1 2 3 / var(--a)); color: rgba(1, 2, 3, var(--a)); color: hsl(120 50% 50% / var(--a)); color: hsla(120, 50%, 50%, var(--a)); color: light-dark(var(--a), red); --b: rgb(1 2 3 / var(--a)); --c: hsl(1 2% 3% / var(--a)); --d: light-dark(var(--a), red) }
+
+# Text and fonts
+
+a { font: 12px a; font: italic bold 12px/1.5 "A B", serif; font: small-caps 1em a; font: oblique 10deg 1em a; font: condensed 1em a; font: 700 1em/normal a, b; font: caption; font: status-bar; font: normal normal 400 normal 1em a; font: oblique 14deg 1em a }
+
+a { font-style: normal; font-weight: bold; font-stretch: 75%; font-variant-caps: small-caps; font-size: 1em; line-height: 2; font-family: a, "b c", sans-serif, system-ui } a { font-size: 2em; line-height: normal }
+
+a { font-family: "A1", '1A', "serif", "inherit", Times New Roman, ui-monospace, -apple-system, emoji, math, fangsong, "", "a  b", "a\"b" }
+
+a { font-palette: a; font-palette: --a; font-variant: small-caps; font-variation-settings: "wght" 400, "a" 1; font-feature-settings: "liga" on, "kern" 0, "a" 1; font-stretch: ultra-condensed; font-width: 50%; font-size: smaller; font-size: xxx-large; font-size-adjust: .5; font-synthesis: none; font-optical-sizing: auto }
+
+a { text-decoration: underline; text-decoration: underline dotted red 2px; text-decoration: none; text-decoration: line-through overline; text-decoration: underline from-font; text-decoration: blink; text-decoration: spelling-error; text-decoration-line: underline overline; text-decoration-style: wavy; text-decoration-color: red; text-decoration-thickness: 10% }
+
+a { text-decoration-line: underline; text-decoration-style: solid; text-decoration-color: currentColor; text-decoration-thickness: auto; -webkit-text-decoration: underline; -webkit-text-decoration-skip: ink; text-decoration-skip-ink: none; text-underline-position: under left; text-underline-offset: 1px }
+
+a { text-emphasis: filled dot red; text-emphasis: open; text-emphasis: "a" blue; text-emphasis: none; text-emphasis-position: over; text-emphasis-position: left under; text-emphasis-style: sesame open; text-emphasis-color: red; -webkit-text-emphasis: circle }
+
+a { text-indent: 1em; text-indent: 1em hanging; text-indent: each-line 10% hanging; text-transform: uppercase; text-transform: capitalize full-width; text-transform: full-size-kana none; text-align: justify-all; text-align-last: start; text-justify: inter-word; text-wrap: balance; text-shadow: 1px 1px red, 0 0 1px; text-shadow: none; text-size-adjust: 100%; text-size-adjust: none; text-overflow: ellipsis }
+
+a { white-space: pre-wrap; white-space: break-spaces; tab-size: 4; tab-size: 1em; word-break: break-word; line-break: anywhere; hyphens: auto; overflow-wrap: anywhere; word-wrap: normal; word-spacing: 1px; letter-spacing: normal; letter-spacing: -.1em; vertical-align: 10%; vertical-align: text-top; direction: rtl; unicode-bidi: isolate-override }
+
+a { box-decoration-break: clone; user-select: all; -webkit-user-select: none; writing-mode: vertical-rl; quotes: "a" "b" 'c' "d"; content: "a" attr(b) counter(c) / "d"; content: open-quote; content: "\201C"; content: "\a b"; content: "\0"; content: url(a.png) }
+
+# Backgrounds, images and borders
+
+a { background: url(a.png) no-repeat center / cover fixed padding-box content-box red; background: none; background: red; background: url("a b.png") 0 0; background: url(a.png) repeat-x, linear-gradient(red, blue) top left / 10px auto; background: border-box; background: text red }
+
+a { background-position: left 10px top 20%; background-position: right 10px bottom; background-position: bottom right; background-position: center left 10px; background-position: 10px; background-position: top; background-position: center 10px; background-position: left top 10px; background-position: calc(100% - 1px) 0; background-position: right 0 bottom 0 }
+
+a { background-position-x: right 10px; background-position-y: bottom 5px; background-position-x: left, center; background-repeat: repeat no-repeat, space round; background-repeat: no-repeat repeat; background-size: contain, 10px, auto 10px, 10px auto; background-attachment: fixed, local; background-origin: content-box; background-clip: text; -webkit-background-clip: text; background-clip: border-area; background-blend-mode: multiply }
+
+a { background-image: linear-gradient(red, blue); background-image: linear-gradient(to right, red 10%, 20%, blue); background-image: linear-gradient(to bottom, red, blue); background-image: linear-gradient(180deg, red 0%, blue 100%); background-image: linear-gradient(.5turn, red 10% 20%, blue); background-image: linear-gradient(to top left, red, blue); background-image: linear-gradient(in oklch longer hue, red, blue) }
+
+a { background-image: radial-gradient(red, blue); background-image: radial-gradient(circle at center, red, blue); background-image: radial-gradient(ellipse farthest-corner at 10px 20px, red, blue); background-image: radial-gradient(10px at top left, red, blue); background-image: radial-gradient(10px 20px, red, blue); background-image: radial-gradient(closest-side circle, red, blue); background-image: repeating-radial-gradient(red, blue 10px) }
+
+a { background-image: conic-gradient(red, blue); background-image: conic-gradient(from 90deg at 10% 20%, red 0deg 90deg, blue .5turn); background-image: repeating-conic-gradient(red 0 25%, blue 0 50%); background-image: repeating-linear-gradient(45deg, red 0 10px, blue 0 20px); background-image: conic-gradient(from 0deg, red, blue) }
+
+a { background-image: -webkit-linear-gradient(top, red, blue); background-image: -moz-linear-gradient(45deg, red, blue); background-image: -webkit-gradient(linear, left top, left bottom, from(red), to(blue)); background-image: -webkit-gradient(radial, 10 10, 5, 20 20, 10, color-stop(.5, red), color-stop(50%, blue)); background-image: -webkit-radial-gradient(center, circle, red, blue); background-image: -o-linear-gradient(top left, red, blue) }
+
+a { background-image: image-set("a.png" 1x, "b.png" 2x); background-image: image-set(url(a.png) 1x type("image/png"), url(b.png) 192dpi); background-image: -webkit-image-set(url(a.png) 1x); background-image: cross-fade(url(a.png), url(b.png), 50%); background-image: image-set(linear-gradient(red, blue) 1x, "b.png" 2dppx) }
+
+a { background: url(); background: url( a.png ); background: url('a.png'); background: url(a\ b.png); background: url("a(b).png"); background: url(data:image/png;base64,AA==); background: src("a.png"); background: url(a.png?b#c); background: URL(a.png) }
+
+a { border: 1px solid red; border: none; border: 0; border: red; border: thick dotted; border: solid; border: 1px; border-top: 2px dashed; border-inline: 1px solid; border-block-start: red; border-width: 1px 2px; border-style: solid none; border-color: red blue green; border-inline-width: 1px 2px; border-block-color: red }
+
+a { border: 1px solid red; border-left: 2px solid red; border-right-width: 3px } b { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; border-left: 1px solid red } c { border-width: 1px; border-style: solid; border-color: red } d { border-top-width: 1px; border-top-style: solid; border-top-color: red }
+
+a { border: 1px solid red; border-inline-start: 2px solid red } b { border-block: 1px solid red; border-inline: 1px solid red } c { border-block: 1px solid red; border-inline: 2px solid blue } d { border-inline-start: 1px solid red; border-inline-end: 1px solid blue } e { border-block-start: 1px solid red; border-block-end: 1px dotted red; border-inline: 1px solid red }
+
+a { border-inline-start-color: red; border-inline-end-color: red; border-block-start-style: solid; border-block-end-style: dotted; border-inline-width: 1px; border-inline-style: solid; border-inline-color: red } b { border-block-width: 1px; border-block-style: solid; border-block-color: red; border-inline-width: 1px; border-inline-style: solid; border-inline-color: red }
+
+a { border-radius: 1px; border-radius: 1px 2px; border-radius: 1px 2px 3px 4px / 5px; border-radius: 10% / 50%; border-top-left-radius: 1px; border-top-left-radius: 1px 2px; border-start-start-radius: 1px; -webkit-border-radius: 1px; -moz-border-radius: 2px; border-radius: 1px 1px 1px 1px / 2px 2px } b { border-top-left-radius: 1px; border-top-right-radius: 1px; border-bottom-left-radius: 1px; border-bottom-right-radius: 1px }
+
+a { border-image: url(a.png) 10 / 1px / 2px round; border-image: url(a.png) 30 fill; border-image: linear-gradient(red, blue) 1; border-image: none; border-image-source: url(a.png); border-image-slice: 10% fill; border-image-width: auto 1px; border-image-outset: 1; border-image-repeat: stretch round; -webkit-border-image: url(a.png) 10 }
+
+a { outline: 1px solid red; outline: auto; outline: none; outline-width: thin; outline-style: auto; outline-color: invert; outline-offset: -1px; box-shadow: 1px 2px red; box-shadow: inset 0 0 1px 2px red, 0 0; box-shadow: none; box-shadow: 0 0 0 0 transparent; -webkit-box-shadow: 0 0 1px red; box-shadow: red 1px 2px 3px inset }
+
+a { mask: url(a.svg); mask: none; mask: url(a.svg) center / contain no-repeat alpha; mask: linear-gradient(red, blue) add, url(a.svg) subtract; mask-image: url(a.svg); mask-mode: luminance; mask-repeat: no-repeat; mask-position: center; mask-clip: no-clip; mask-origin: border-box; mask-size: cover; mask-composite: exclude; mask-type: alpha }
+
+a { -webkit-mask: url(a.svg); -webkit-mask-composite: source-over; -webkit-mask-composite: xor; mask-border: url(a.png) 10 / 1px luminance; mask-border-source: url(a.png); mask-border-mode: alpha; mask-border-slice: 1; mask-border-width: 1px; mask-border-outset: 1; mask-border-repeat: round; -webkit-mask-box-image: url(a.png) 10; -webkit-mask-source-type: alpha }
+
+a { clip-path: none; clip-path: url(#a); clip-path: circle(); clip-path: circle(10px at center); clip-path: circle(closest-side at 10% 20%); clip-path: ellipse(10px 20px at top); clip-path: ellipse(closest-side farthest-side); clip-path: inset(1px 2px round 3px); clip-path: inset(0); clip-path: polygon(0 0, 100% 0, 50% 100%); clip-path: polygon(evenodd, 0 0, 1px 1px); clip-path: border-box; clip-path: circle(1px) content-box; clip-path: path("M0 0"); clip-path: rect(0 1px 2px 0); clip-path: xywh(0 0 1px 1px) }
+
+a { filter: none; filter: blur(4px); filter: blur(); filter: brightness(50%) contrast(1) grayscale(.5); filter: hue-rotate(90deg) invert(); filter: opacity(0) saturate(200%) sepia(1); filter: drop-shadow(1px 1px red); filter: drop-shadow(1px 1px 2px); filter: url(a.svg#b); backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); filter: hue-rotate(0) }
+
+# Layout
+
+a { display: block; display: inline-block; display: inline flow-root; display: block flex; display: inline-flex; display: flow-root list-item; display: list-item; display: inline list-item; display: table; display: inline table; display: run-in; display: ruby; display: ruby-text; display: contents; display: none; display: grid; display: inline grid; display: math; display: table-cell }
+
+a { display: -webkit-box; display: -moz-box; display: -ms-flexbox; display: -webkit-flex; display: flex } b { display: -webkit-inline-box; display: inline-flex } c { display: -moz-inline-box; display: -ms-inline-flexbox } d { display: -webkit-flex } e { display: flex; display: -webkit-box }
+
+a { flex: 1; flex: 1 1 0%; flex: 0 1 auto; flex: none; flex: auto; flex: 2 2; flex: 1 1 10px; flex: 1 10px; flex: 0 0 0px; flex-grow: 2; flex-shrink: 0; flex-basis: auto; flex-basis: content; flex-basis: 0px; flex-flow: row wrap; flex-flow: column; flex-direction: row-reverse; flex-wrap: wrap-reverse; order: -1 } b { flex-grow: 1; flex-shrink: 1; flex-basis: 0% } c { flex-direction: row; flex-wrap: wrap }
+
+a { -webkit-box-orient: vertical; -webkit-box-direction: reverse; -webkit-box-flex: 1; -webkit-box-align: center; -webkit-box-pack: justify; -webkit-box-ordinal-group: 2; -webkit-box-lines: multiple; -webkit-box-flex-group: 1; -ms-flex-pack: center; -ms-flex-align: end; -ms-flex-order: 1; -ms-flex-positive: 1; -ms-flex-negative: 0; -ms-flex-preferred-size: auto; -ms-flex-line-pack: justify; -ms-flex-item-align: center }
+
+a { align-items: center; align-items: first baseline; align-items: last baseline; align-items: safe center; align-items: normal; align-content: space-between; align-content: unsafe end; align-self: auto; align-self: stretch; justify-content: left; justify-content: space-evenly; justify-content: safe right; justify-items: legacy; justify-items: legacy left; justify-items: center legacy; justify-self: self-start; justify-self: baseline }
+
+a { place-content: center; place-content: center start; place-items: baseline; place-items: center stretch; place-self: auto center; place-content: last baseline; gap: 1px; gap: 1px 2px; gap: normal; row-gap: 1px; column-gap: normal; grid-gap: 1px } b { align-content: center; justify-content: center } c { align-items: center; justify-items: start } d { row-gap: 1px; column-gap: 1px } e { align-self: center; justify-self: center }
+
+a { grid-template-columns: 1fr 2fr; grid-template-columns: repeat(2, 1fr); grid-template-columns: repeat(auto-fill, minmax(10px, 1fr)); grid-template-columns: [a] 1px [b c] auto [d]; grid-template-columns: none; grid-template-columns: subgrid [a] [b]; grid-template-columns: minmax(0, 1fr) fit-content(10%); grid-template-columns: masonry; grid-template-rows: max-content }
+
+a { grid-template-areas: "a b" "c ."; grid-template-areas: none; grid-template-areas: "a  ...  b"; grid-auto-flow: row dense; grid-auto-flow: dense; grid-auto-flow: column; grid-auto-rows: 1px minmax(1px, auto); grid-auto-columns: min-content }
+
+a { grid-template: none; grid-template: 1px / 2px; grid-template: "a b" 1px "c d" / 1fr 2fr; grid: auto-flow / 1fr; grid: auto-flow dense 1px / 1fr; grid: 1fr / auto-flow; grid: 1px / auto-flow dense 2px; grid: "a" "b" / 1fr; grid: none } b { grid-template-rows: 1px; grid-template-columns: 2px; grid-template-areas: none; grid-auto-flow: row; grid-auto-rows: auto; grid-auto-columns: auto }
+
+a { grid-area: a; grid-area: 1 / 2 / 3 / 4; grid-area: 1 / 2; grid-area: a / b / a / b; grid-row: 1; grid-row: 1 / span 2; grid-row: span a 2 / auto; grid-column: 1 / -1; grid-column: span 2 / span 2; grid-column-start: a 2; grid-row-end: span a; grid-column: a } b { grid-row-start: 1; grid-row-end: 2; grid-column-start: 1; grid-column-end: 2 }
+
+a { inset: 0; inset: 1px 2px; inset-block: 1px; inset-inline: 1px 2px; top: auto; left: 10%; inset-inline-start: 1px } b { top: 0; right: 0; bottom: 0; left: 0 } c { inset-block-start: 1px; inset-block-end: 1px; inset-inline: 2px } d { top: 1px; inset-block-start: 2px; bottom: 3px }
+
+a { margin: 0; margin: 1px auto; margin: 1px 2px 1px 2px; margin-inline: auto; margin-block: 1px 2px; margin-inline-start: 1px; padding: 0 1px 2px; padding-block-end: 1px; scroll-margin: 1px; scroll-margin-block: 1px; scroll-padding: auto 1px; scroll-padding-inline-start: 1px } b { margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px } c { margin-inline-start: 1px; margin-inline-end: 1px; margin-left: 2px }
+
+a { position: static; position: sticky; position: -webkit-sticky; float: inline-start; clear: both; overflow: hidden; overflow: hidden scroll; overflow-x: clip; overflow-y: auto; z-index: auto; z-index: -1; visibility: collapse; box-sizing: border-box; -webkit-box-sizing: content-box; aspect-ratio: 16 / 9; aspect-ratio: auto 1; aspect-ratio: 1 / 1; aspect-ratio: auto } b { overflow-x: hidden; overflow-y: hidden }
+
+a { columns: 2 auto; columns: 10px; column-count: 2; column-rule: 1px solid red; column-span: all; break-inside: avoid; page-break-before: always; orphans: 2; object-fit: cover; object-position: left 10px; object-position: center; resize: both; will-change: transform, opacity; isolation: isolate; contain: layout size; content-visibility: auto; contain-intrinsic-size: auto 1px }
+
+a { container: a / inline-size; container: a; container-name: a b; container-name: none; container-type: size; container-type: scroll-state; container: none / normal } b { container-type: inline-size; container-name: a } c { container-name: a; container-type: normal }
+
+a { cursor: pointer; cursor: url(a.png), auto; cursor: url(a.png) 1 2, grab; cursor: -webkit-grab; caret: red block; caret-shape: bar; caret-color: auto; accent-color: auto; accent-color: red; appearance: none; -webkit-appearance: button; -moz-appearance: textfield; appearance: base-select; pointer-events: none; touch-action: pan-x }
+
+a { list-style: none; list-style: square inside url(a.png); list-style: "a"; list-style: a outside; list-style-type: disc; list-style-type: symbols(cyclic "a" "b"); list-style-type: symbols("a" url(b.png)); list-style-image: none; list-style-position: inside; counter-reset: a 1 b; counter-increment: a -1; counter-set: none; marker-side: match-parent }
+
+a { fill: red; fill: none; fill: url(#a) red; fill: context-fill; fill-rule: evenodd; fill-opacity: 50%; stroke: currentColor; stroke-width: 1; stroke-dasharray: 1 2, 3; stroke-dasharray: none; stroke-dashoffset: 1px; stroke-linecap: round; stroke-linejoin: miter-clip; stroke-miterlimit: 4; stroke-opacity: .5; marker: none; marker-start: url(#a); paint-order: stroke; color-interpolation: linearRGB; shape-rendering: crispEdges; text-rendering: optimizeLegibility; image-rendering: -webkit-optimize-contrast; clip-rule: nonzero }
+
+a { opacity: 50%; opacity: 1.5; opacity: .50; opacity: 1e-3; all: unset; all: initial; color: inherit; color: revert-layer; width: revert; unicode-bidi: plaintext; print-color-adjust: exact; -webkit-print-color-adjust: economy; color-adjust: exact; forced-color-adjust: none; zoom: 1; *zoom: 1; _height: 1px; -webkit-tap-highlight-color: transparent; -webkit-line-clamp: 2; line-clamp: 3; unknown: a b; -x-y: z }
+
+# Transforms, transitions and animations
+
+a { transform: none; transform: translate(1px); transform: translate(1px, 0); transform: translateX(1px) translateY(2px); transform: translate3d(1px, 2px, 0); transform: translate3d(0, 0, 1px); transform: translateZ(0); transform: scale(2); transform: scale(1, 2); transform: scaleX(50%); transform: scale3d(1, 1, 2); transform: scale3d(2, 2, 1); transform: scaleZ(1) }
+
+a { transform: rotate(90deg); transform: rotate(0); transform: rotateX(1turn); transform: rotateZ(10deg); transform: rotate3d(0, 0, 1, 10deg); transform: rotate3d(1, 0, 0, 10deg); transform: rotate3d(1, 1, 1, 10deg); transform: skew(1deg); transform: skew(1deg, 2deg); transform: skewX(1deg); transform: skewY(1deg); transform: skew(0, 1deg); transform: perspective(1px); transform: perspective(none) }
+
+a { transform: matrix(1, 0, 0, 1, 10, 20); transform: matrix(2, 0, 0, 2, 0, 0); transform: matrix(1, 2, 3, 4, 5, 6); transform: matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1); transform: matrix3d(2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); transform: matrix3d(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); transform: matrix(1, 0, 0, 1, 0, 0) }
+
+a { translate: 1px; translate: 1px 0; translate: 1px 2px 3px; translate: none; translate: 0 0 1px; scale: 1; scale: 1 2; scale: 2 2; scale: 50% 1 2; scale: none; transform-origin: center; transform-origin: top left 1px; transform-origin: 0 0; transform-origin: 50% 50%; transform-box: fill-box; transform-style: preserve-3d; perspective: none; perspective: 1px; perspective-origin: top; backface-visibility: hidden } b { translate: 1px 2px; rotate: 10deg; scale: 2; transform: rotate(1deg) }
+
+a { transition: none; transition: all; transition: opacity 1s; transition: color .5s ease-in 100ms, top 1s; transition: opacity 1s cubic-bezier(.25, .1, .25, 1); transition: opacity 1s cubic-bezier(.42, 0, 1, 1); transition: opacity 1s cubic-bezier(1, 2, 0, -1); transition: display 1s allow-discrete; transition: --a 1s; transition: 1s steps(1, start); transition: 1s steps(4, jump-none); transition: 1s step-end; transition: 1s steps(2); transition: 1s linear(0, .5 20% 30%, 1) }
+
+a { transition-property: opacity, transform; transition-duration: 1s; transition-timing-function: ease, linear; transition-delay: 0s } b { transition-property: transform; transition-duration: 1s, 2s; transition-timing-function: cubic-bezier(0, 0, 1, 1); transition-delay: 1s; transition-behavior: allow-discrete } c { -webkit-transition: -webkit-transform 1s; transition: transform 1s } d { transition: mask 1s, user-select 1s, clip-path 1s, backdrop-filter 1s }
+
+a { animation: a 1s; animation: 1s ease-in-out 2s infinite alternate both paused a; animation: none; animation: "a b" 1s; animation: a 1s 2, b 2s; animation: 1s linear a view(); animation: a scroll(root inline) 1s; animation: a 1s 1.5 reverse; animation: ease 1s ease; animation: a 0s; animation: infinite 1s infinite }
+
+a { animation-name: a, "b c", none; animation-name: "none"; animation-duration: 1s; animation-iteration-count: infinite, 2.5; animation-direction: normal, reverse; animation-play-state: paused; animation-delay: -1s; animation-fill-mode: forwards; animation-timing-function: ease; animation-composition: add; animation-timeline: auto, --a, scroll(), scroll(nearest block), view(x 1px auto), view(inline 1px 1px); animation-range: entry 10% cover; animation-range: normal; animation-range-start: 10%; animation-range-end: exit 100% }
+
+a { animation-name: a; animation-duration: 1s; animation-timing-function: ease; animation-iteration-count: 1; animation-direction: normal; animation-play-state: running; animation-delay: 0s; animation-fill-mode: none } b { animation-name: a, b; animation-duration: 1s; animation-timing-function: linear; animation-iteration-count: infinite; animation-direction: normal; animation-play-state: running; animation-delay: 0s; animation-fill-mode: both; animation-timeline: --a } c { animation-range-start: entry; animation-range-end: exit } d { -webkit-animation: a 1s; animation: a 1s }
+
+a { view-transition-name: a; view-transition-name: none; view-transition-name: match-element; view-transition-class: a b; view-transition-class: none; view-transition-group: contain; view-transition-group: a; scroll-timeline: --a block; view-timeline-name: --a; offset-path: path("M0 0"); offset: none; scroll-snap-type: x mandatory; scroll-behavior: smooth; overscroll-behavior: contain; interpolate-size: allow-keywords; scrollbar-width: none; scrollbar-color: red blue; scrollbar-gutter: stable }
+
+@keyframes a { from { color: red } 50% { color: blue; animation-timing-function: ease } 100% { color: green } } @keyframes a { 0%, to { top: 0 } } @keyframes "b c" { FROM { top: 0 } } @keyframes "none" { to { top: 0 } } @keyframes c { entry 0% { top: 0 } exit 100% { top: 1px } } @-webkit-keyframes d { 0% { top: 0 } } @-moz-keyframes d { 0% { top: 0 } } @-o-keyframes d { 0% { top: 0 } } @-ms-keyframes d { 0% { top: 0 } } @keyframes e {}
+
+# Rules
+
+@media screen { a { top: 0 } } @media not screen { a { top: 0 } } @media only screen and (color) { a { top: 0 } } @media all { a { top: 0 } } @media all and (color) { a { top: 0 } } @media not all { a { top: 0 } } @media { a { top: 0 } } @media screen, print { a { top: 0 } } @media (color), (hover) { a { top: 0 } }
+
+@media (min-width: 1px) { a { top: 0 } } @media (max-width: 1px) and (min-height: 2em) { a { top: 1px } } @media (width: 1px) { a { top: 2px } } @media (width > 1px) { a { top: 3px } } @media (1px < width <= 2px) { a { top: 4px } } @media (2px >= width > 1px) { a { top: 5px } } @media (1px <= width) { a { top: 6px } } @media (min-width: calc(1px + 1em)) { a { top: 7px } }
+
+@media (hover) or (pointer: fine) { a { top: 0 } } @media (not (hover)) { a { top: 1px } } @media not (hover) { a { top: 2px } } @media ((hover) and (color)) or (width > 1px) { a { top: 3px } } @media screen and (not (hover)) { a { top: 4px } } @media (hover: hover) and (pointer: fine) and (any-pointer: coarse) { a { top: 5px } }
+
+@media (prefers-color-scheme: dark) { a { top: 0 } } @media (prefers-reduced-motion) { a { top: 1px } } @media (forced-colors: active) { a { top: 2px } } @media (orientation: portrait) { a { top: 3px } } @media (aspect-ratio: 16/9) { a { top: 4px } } @media (min-aspect-ratio: 1) { a { top: 5px } } @media (display-mode: standalone) { a { top: 6px } } @media (scripting: none) { a { top: 7px } }
+
+@media (min-resolution: 2dppx) { a { top: 0 } } @media (resolution >= 192dpi) { a { top: 1px } } @media (max-resolution: 1x) { a { top: 2px } } @media (-webkit-min-device-pixel-ratio: 1.5) { a { top: 3px } } @media (min--moz-device-pixel-ratio: 1.5) { a { top: 4px } } @media (-webkit-device-pixel-ratio: 2) { a { top: 5px } } @media (-o-min-device-pixel-ratio: 3/2) { a { top: 6px } } @media (color-gamut: p3) and (dynamic-range: high) { a { top: 7px } }
+
+@media (min-color: 8) { a { top: 0 } } @media (color >= 8) { a { top: 1px } } @media (monochrome) { a { top: 2px } } @media (grid: 0) { a { top: 3px } } @media (unknown: a) { a { top: 4px } } @media (unknown) { a { top: 5px } } @media (min-unknown: 1px) { a { top: 6px } } @media unknown { a { top: 7px } } @media (width: env(a)) { a { top: 8px } } @media (--a: b) { a { top: 9px } }
+
+@supports (display: grid) { a { top: 0 } } @supports not (display: grid) { a { top: 1px } } @supports (display: grid) and (not (display: inline-grid)) { a { top: 2px } } @supports selector(a > b) { a { top: 3px } } @supports font-tech(color-COLRv1) { a { top: 4px } } @supports font-format(woff2) { a { top: 5px } } @supports (display: grid) or (display: flex) or (display: block) { a { top: 6px } } @supports (--a: b) { a { top: 7px } } @supports ((display: grid)) { a { top: 8px } } @supports unknown(a) { a { top: 9px } } @supports (backdrop-filter: none) { a { top: 10px } }
+
+@container (width > 1px) { a { top: 0 } } @container a (min-width: 1px) { a { top: 1px } } @container a { a { top: 2px } } @container style(--a: b) { a { top: 3px } } @container style(--a) { a { top: 4px } } @container a not (width > 1px) { a { top: 5px } } @container (width > 1px) and (height > 1px) { a { top: 6px } } @container scroll-state(stuck: top) { a { top: 7px } } @container (inline-size > 1px) or style(color: red) { a { top: 8px } } @container style((--a: b) and (not (--c: d))) { a { top: 9px } } @container (orientation: landscape) { a { top: 10px } } @container scroll-state((snapped: x) or (scrollable: bottom)) { a { top: 11px } }
+
+@layer a; @layer b, c.d; @layer a { a { top: 0 } } @layer { a { top: 1px } } @layer a.b { a { top: 2px } } @layer a { @layer b { a { top: 3px } } } @layer c {} @layer a { a { top: 4px } }
+
+@import "a.css"; @import url(b.css) layer; @import url("c.css") layer(d) supports(display: grid) screen and (color); @import "e.css" supports(not (display: grid)); @import "f.css" print; @import 'g.css' layer(h.i) (width > 1px); a { top: 0 }
+
+@charset "utf-8"; a { top: 0 } @import "a.css"; @namespace a "b"; @charset "utf-8"; b { top: 0 }
+
+@font-face { font-family: "A B"; src: url(a.woff2) format("woff2") tech(variations), url("b.woff") format(woff), local("C D"), local(E F), url(g.ttf) format(truetype) tech(color-COLRv1, palettes); font-weight: 100 900; font-stretch: 75% 125%; font-style: oblique 0deg 10deg; font-display: swap; unicode-range: U+0-7F, U+4??, u+25; size-adjust: 90%; ascent-override: normal; font-feature-settings: "a" }
+
+@font-face { font-family: A; src: url(a.eot?#iefix) format("embedded-opentype"), url(a.svg#b) format("svg"), url(a.otf) format("opentype"), url(a.ttc) format("collection"), url(a) format("other"); font-weight: bold; font-style: italic; font-stretch: condensed } @font-face { font-family: B; unicode-range: U+26, U+0025-00FF, U+4????; src: local(B) }
+
+@font-palette-values --a { font-family: A; base-palette: 1; override-colors: 0 red, 1 lab(50% 20 30) } @font-palette-values --b { font-family: "B C", D; base-palette: dark; override-colors: 1 rgb(0 0 0 / .5) } @font-palette-values --a { base-palette: light } @font-feature-values A B { @styleset { a: 1 2; } @swash { b: 1 } } @font-feature-values "A" { font-display: swap; @character-variant { a: 1 } }
+
+@page { margin: 1cm; size: A4 landscape } @page :first { margin: 0 } @page a:left, :right { size: 1in 2in } @page a { @top-left { content: "a" } @bottom-right-corner { content: counter(page) } margin: 1px } @page :blank {} @page { @top-center {} }
+
+@property --a { syntax: "<length>"; inherits: false; initial-value: 0px } @property --b { syntax: "*"; inherits: true } @property --c { syntax: "<color> | none"; inherits: false; initial-value: red } @property --d { syntax: "<length>+"; inherits: true; initial-value: 1px 2px } @property --e { syntax: "a | b"; inherits: false; initial-value: a }
+
+@property --a { syntax: "<number>"; inherits: true; initial-value: 1.50 } @property --b { syntax: "<percentage>#"; inherits: false; initial-value: 1%, 2% } @property --c { syntax: "<angle>"; inherits: false; initial-value: 1turn } @property --d { syntax: "<time>"; inherits: false; initial-value: 100ms } @property --e { syntax: "<integer>"; inherits: false; initial-value: 5 } @property --f { syntax: "<image>"; inherits: false; initial-value: url(a.png) }
+
+@property --a { syntax: "<url>"; inherits: false; initial-value: url(a) } @property --b { syntax: "<resolution>"; inherits: false; initial-value: 1dppx } @property --c { syntax: "<transform-function>"; inherits: false; initial-value: scale(1) } @property --d { syntax: "<transform-list>"; inherits: false; initial-value: scale(1) rotate(1deg) } @property --e { syntax: "<custom-ident>"; inherits: false; initial-value: a } @property --f { syntax: "<length-percentage>"; inherits: false; initial-value: calc(1px + 1%) } @property --g { syntax: "<string>"; inherits: false; initial-value: "a" }
+
+@property --a { syntax: "<length>"; inherits: false } @property --b { inherits: false; initial-value: 1px } @property --c { syntax: "<unknown>"; inherits: false; initial-value: 1px } @property --d { syntax: "<length>"; inherits: false; initial-value: red } @property --e { syntax: "<length>"; inherits: maybe; initial-value: 1px } @property f { syntax: "*"; inherits: false } a { top: 0 }
+
+@counter-style a { system: cyclic; symbols: "a" "b"; suffix: " " } @counter-style b { system: extends decimal; prefix: "("; negative: "-" } @viewport { width: device-width } @-ms-viewport { width: device-width } @-moz-document url-prefix() { a { top: 0 } } @-moz-document url(a) { a { top: 0 } } @position-try --a { top: 0; inset-area: top } @view-transition { navigation: auto; types: a b }
+
+@scope (.a) to (.b) { :scope { top: 0 } .c { top: 1px } } @scope (.a) { a { top: 0 } } @scope { a { top: 0 } } @scope to (.b) { a { top: 0 } } @scope (.a, .b) to (> .c) { & { top: 0 } } @starting-style { a { top: 0 } } a { @starting-style { top: 0 } @scope (.b) { top: 1px } } @starting-style {}
+
+@custom-selector :--a .b, .c; :--a { top: 0 } @custom-media --a print; @unknown a { b: c } @unknown "a"; @unknown { a { top: 0 } b { top: 1px } } @apply a; a { @apply b; @unknown c { d: e } } @tailwind base; @theme { --a: 1px } @utility a { top: 0 }
+
+@function --a(--b) { result: 1px } @when media(print) { a { top: 0 } } @else { a { top: 1px } } @container (width > 1px) { a { top: 0 } } @container (width > 1px) { b { top: 0 } } @supports (a: b) { a { top: 0 } } @supports (a: b) { b { top: 0 } } @media print { a { top: 0 } } @media print { b { top: 0 } }
+
+# Custom properties and unusual text
+
+a { --a: ; --b:; --c: a; --d: { a: b }; --e: [a, b] (c) {d}; --f: "a" 'b'; --g: 1.50px; --h: #FF0000; --i: RED; --j: url( a ); --k: calc( 1px + 2px ); --l:  a  b ; --m: a!important; --n: 1e3; --o: +1; --p: a/**/b; --q: \61; --r: -->; --s: U+26; --t: @a; --u: #a; --v: a:b;; --w: 0.0; --x: var( --a , ); --y: var(--a,b) }
+
+a { top: var(--a); top: var(--a, 1px); top: var(--a,); top: calc(var(--a) * -1); top: env(safe-area-inset-top); top: env(a 1, 2px); top: var(--a) var(--b); color: var(--a, rgb(255 0 0)); color: var(--a, var(--b, #ff0000)); background: var(--a) url(a.png); font: var(--a); border: 1px solid var(--a); --b: var(--a, lab(50% 20 30)); --c: env(a); top: attr(a px, 1px); width: if(style(--a: b): 1px; else: 2px) }
+
+a { color: red; color: var(--a); color: blue } b { top: 0 !important; top: 1px } c { top: 0; top: 0 } d { color: red; COLOR: BLUE } e { margin: 0; margin-top: 1px !important; margin-left: 1px } f { color: lab(50% 20 30); color: red } g { color: red; color: lab(50% 20 30) } h { background: red; background: lab(50% 20 30) !important }
+
+a { color: red;; ; top: 0 } a { color: red; top } a { : red } a { color red; top: 0 } a { color: red blue; top: 0 } a { width: -1px; padding: -1px; opacity: a } a { } a { ; } b { color: } c { color: red !ie; top: 0!important } d { top: 0 ! important }
+
+a { width: 1.0px; width: 0.50px; width: +.5px; width: -0px; width: 1e1px; width: 1E-1px; width: 100000000px; width: .0000001px; width: 1.23456789px; width: 0.1px; width: 00.10px; width: -0.0em; width: 1e40px; width: 1e-50px; width: 3.14159265e0px; line-height: 1.; line-height: 1.0; z-index: +1; z-index: 1.0 }
+
+<!-- a { top: 0 } --> b { top: 0 } /* a */ c { /* b */ top: 0 /* c */ } /*! d */ /*! e */ f { top: 0 } /*! g */
+
+a { content: "a\
+b"; content: 'a"b'; content: "a'b"; content: "a\"b'c"; content: "\41"; content: "\1f600"; content: "\d800"; content: "é😀"; content: "a\\b"; content: "\9"; content: "</style>" } a[b="\""] { top: 0 } .\1f600 { top: 0 } #a\20 b { top: 0 }
+
+a { content: "unclosed
+} b { top: 0 } c { top: 1px }
+
+a { background: url(a b.png); top: 0 } b { background: url(a"b); top: 0 } c { background: url(a\
+b); top: 0 } d { background: url( "a" ); top: 0 } e { background: url(a
+
+a { top: 0; b { top: 1px } } } c { top: 0 } d { top: (0; } } e { top: 0 ]; } f { top: 0
+
+a { color: red } @media print { a { color: red } @unknown } b { @media print { top: 0 } } @media print { @media screen { a { top: 0 } } } @media print { @supports (a: b) { @layer c { a { top: 0 } } } }

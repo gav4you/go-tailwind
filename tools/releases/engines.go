@@ -113,6 +113,8 @@ var engines = []engine{
 		record: [][]script{
 			// Each reads what the ones before it write
 			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}},
+			// The same random stylesheets as before
+			{{file: "any-css.mjs", args: []string{"../../testdata/lightningcss/examples.json.gz", "../../testdata/random/lightningcss.json.gz"}}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
 			{{file: "make-cli-fixtures.mjs"}},
 			{{file: "make-command-fixtures.mjs"}},
