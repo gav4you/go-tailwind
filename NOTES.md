@@ -11,7 +11,7 @@
 - **Hardening (decision 10): done.** 10a every alpha.72 property typed, no guess; 10b enums.json generated with provenance; 10c real-world sheets (Bootstrap, Pico, Open Props, Bulma, all MIT), Tailwind's four fixtures and its 571 test literals byte-identical through the Go minifier; 10d Tailwind's whole variant list as templ content byte-identical through `-pipeline next`. See "Hardening (decision 10)".
 - **Modern colours: done.** `oklch()` and the other colour functions, relative colours, `color-mix()` and `light-dark()` come out of `-pipeline next` as npm lightningcss 1.33.0 writes them, with its fallbacks for older browsers, and so do the math functions beyond min/max/clamp. See "Modern colours".
 - **The rest of lightningcss: done.** What `-pipeline next` still printed as written, such as `@property`, `@scope`, `(400px < width < 800px)`, `image-set()` and `::part()`, is rewritten as npm lightningcss 1.33.0 does it. See "The rest of the minifier".
-- **Tailwind 4's own minify step: done**, as `lightningcss.Optimize`. `gotw` does not use it yet. See "Tailwind 4's own minify step".
+- **Tailwind 4's own minify step: done**, as `lightningcss.Optimize`, for `gotw -minify` and `gotw -optimize`. See "Tailwind 4's own minify step".
 - **Class checker: done.** `gotw check` and `gotw.Check` report misspelled and unknown classes with file, line, column and the likely right one, for Tailwind 3 and 4. In published projects they find 97% of 16,058 typing errors put in one at a time, with no false alarm found. See "Class checker".
 - `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's) and writes the full sheet in ~2.7 s.
 
@@ -28,7 +28,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The add-on builds three of the other five;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
-- 12 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
+- 14 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
 - 230 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, against npm @tailwindcss/node 4.3.5;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;
