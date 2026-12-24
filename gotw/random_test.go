@@ -79,6 +79,9 @@ func (p *randomProject) check(t *testing.T) {
 		if errors.As(err, &unsupported) {
 			t.Skip(err)
 		}
+		if err != nil && strings.Contains(err.Error(), "a function where Tailwind needs a plain value") && (c.want == nil || strings.Contains(*c.want, "=>")) {
+			t.Skip(err) // Tailwind writes the JavaScript into the CSS
+		}
 		switch {
 		case err != nil && p.Error == "":
 			t.Fatalf("%s: %v\n%s", c.pipeline, err, p)
