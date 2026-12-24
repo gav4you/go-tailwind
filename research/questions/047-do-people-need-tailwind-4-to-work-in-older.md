@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Some do, and it hits them hard. Before Chrome 111 Tailwind 4 loses every color of its theme, and at least five Go projects mended that by hand. Our minifier can write the missing fallbacks already, and only an option to ask for them is missing. Before Chrome 99 nothing is left, and Tailwind 3 is the answer.
+outcome: Some do, and it hits them hard. Before Chrome 111 Tailwind 4 loses every color of its theme, and at least five Go projects mended that by hand. Our minifier can write the missing fallbacks already, and only an option to ask for them is missing. Before Chrome 99 nothing is left, and Tailwind 3 is the answer. Built in PR 114.
 reopen: Tailwind writes these fallbacks itself, or Chrome 109 falls below 0.1% of page views.
 ---
 

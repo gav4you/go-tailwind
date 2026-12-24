@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: They accept it. pkg.go.dev shows every package, and most apps that use go4wind have nothing but Apache-2.0 in them. Only the notices of the projects that go4wind is ported from don't come along when an app has the builder inside. A file called NOTICE mends that, and is best there before 1.0.0.
+outcome: They accept it. pkg.go.dev shows every package, and most apps that use go4wind have nothing but Apache-2.0 in them. Only the notices of the projects that go4wind is ported from don't come along when an app has the builder inside. A file called NOTICE mends that, and is best there before 1.0.0. Built in PR 112.
 reopen: A scanner of a company, such as Black Duck or FOSSA, reports something else.
 ---
 
