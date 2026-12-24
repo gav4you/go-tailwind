@@ -24,6 +24,7 @@ type StyleRule struct {
 	Decls        DeclarationBlock
 	Rules        []Rule
 	VendorPrefix VendorPrefix
+	pos          int // where the rule starts
 }
 
 // MediaRule is @media.
@@ -268,6 +269,7 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 
 func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 	p.SkipWhitespace()
+	start := p.Position()
 	// cssparser's parse_qualified_rule: a prelude that looks like a custom
 	// property is the remnant of a bad declaration (nested) or a block.
 	if looksLikeCustomProperty(p) {
@@ -297,7 +299,11 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 		ParseNestedBlock(p, func(*Parser) (struct{}, error) { return struct{}{}, nil })
 		return nil, err
 	}
-	return ParseNestedBlock(p, func(p *Parser) (Rule, error) { return parseStyleRuleBlock(p, sel), nil })
+	return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
+		r := parseStyleRuleBlock(p, sel)
+		r.pos = start
+		return r, nil
+	})
 }
 
 func parseStyleRuleBlock(p *Parser, selectors SelectorList) *StyleRule {
@@ -496,6 +502,7 @@ type minifyContext struct {
 	normal, important *declarationHandler
 	extra             extraDecls
 	customMedia       map[string]*CustomMediaRule // nil if they are not compiled
+	conditions        int                         // that they stood for so far, see maxConditions
 	// err is the first error, of the rule at errPos.
 	err    *Error
 	errPos int
@@ -550,8 +557,7 @@ func (s *Stylesheet) Minify(t Targets) error {
 	}
 	s.Rules = minifyRules(s.Rules, ctx, false)
 	if ctx.err != nil {
-		ctx.err.Line, ctx.err.Column = location(s.source, ctx.errPos)
-		return ctx.err
+		return errorAt(s.source, ctx.errPos, ctx.err.Message)
 	}
 	return nil
 }
@@ -872,7 +878,7 @@ func (r *MediaRule) minify(ctx *minifyContext, parentIsUnused bool) {
 	if ctx.customMedia == nil || ctx.err != nil {
 		return
 	}
-	if err := r.Query.applyCustomMedia(ctx.customMedia); err != nil {
+	if err := r.Query.applyCustomMedia(ctx, r.pos); err != nil {
 		ctx.err, ctx.errPos = err, r.pos
 	}
 }
@@ -1066,7 +1072,7 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
-	p := &Printer{Minify: minify, Targets: t}
+	p := &Printer{Minify: minify, Targets: t, limit: maxOutput(len(s.source))}
 	p.Grow(len(s.source))
 	for _, c := range s.LicenseComments {
 		p.WriteString("/*" + c + "*/\n")
@@ -1363,6 +1369,9 @@ func (p *Printer) writeStyleRuleBase(r *StyleRule) {
 	if hasHoisted {
 		newline()
 		saved := p.ctx
+		if saved == nil {
+			p.pos = r.pos
+		}
 		p.ctx = &styleContext{selectors: r.Selectors, parent: saved}
 		var hoisted []Rule
 		for _, x := range r.Rules {

@@ -177,6 +177,15 @@ func (c *QueryCondition) clone() *QueryCondition {
 	return &d
 }
 
+// size is how many conditions c is made of.
+func (c *QueryCondition) size() int {
+	n := 1
+	for _, child := range c.Children {
+		n += child.size()
+	}
+	return n
+}
+
 func (c *QueryCondition) equal(o *QueryCondition) bool {
 	if c == nil || o == nil {
 		return c == o

@@ -259,11 +259,16 @@ func (c calcParser) as(t vt) calcParser {
 }
 
 func (c calcParser) function(p *Parser) (*Calc, error) {
-	f, err := p.ExpectFunction()
+	name, err := p.ExpectFunction()
 	if err != nil {
 		return nil, err
 	}
-	read, ok := mathFunctions[toLower(f)]
+	return c.arguments(p, name)
+}
+
+// arguments reads what is between the brackets of a math function.
+func (c calcParser) arguments(p *Parser, name string) (*Calc, error) {
+	read, ok := mathFunctions[toLower(name)]
 	if !ok {
 		return nil, errInvalidValue
 	}
@@ -610,6 +615,9 @@ func (c calcParser) sum(p *Parser) (*Calc, error) {
 			return nil, err
 		}
 		if op.Type == TDelim && (op.Delim == '+' || op.Delim == '-') {
+			if p.t.terms++; p.t.terms > maxTerms {
+				panic(tooMuch{tooLong, p.t.pos})
+			}
 			next, err := c.product(p)
 			if err != nil {
 				return nil, err
@@ -670,8 +678,14 @@ func (c calcParser) product(p *Parser) (*Calc, error) {
 }
 
 func (c calcParser) value(p *Parser) (*Calc, error) {
-	// Upstream does not pass the keywords on to a nested function.
-	if v, err := TryParse(p, calcParser{t: c.t}.function); err == nil {
+	if name, err := TryParse(p, (*Parser).ExpectFunction); err == nil {
+		// Upstream does not pass the keywords on to a nested function.
+		v, err := calcParser{t: c.t}.arguments(p, name)
+		if err != nil {
+			// Upstream then tries the other values, which are no functions. That
+			// reads this one again, and each one in it twice as often.
+			return nil, errInvalidValue
+		}
 		if v.Kind == cFunction {
 			return v.A, nil
 		}

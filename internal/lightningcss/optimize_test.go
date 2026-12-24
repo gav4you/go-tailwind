@@ -62,9 +62,9 @@ func TestOptimize(t *testing.T) {
 				}
 				got, err := Optimize(css, minify)
 				if c.Error != "" {
-					want := Error{c.Error, c.Line, c.Column}
-					if e := (*Error)(nil); !errors.As(err, &e) || *e != want {
-						t.Errorf("%.300s\n got:  %v\n want: %v", name, err, &want)
+					want := (&Error{Message: c.Error, Line: c.Line, Column: c.Column}).Error()
+					if e := (*Error)(nil); !errors.As(err, &e) || e.Error() != want {
+						t.Errorf("%.300s\n got:  %v\n want: %v", name, err, want)
 					}
 					continue
 				}
