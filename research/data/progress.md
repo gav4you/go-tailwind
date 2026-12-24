@@ -15,6 +15,7 @@ The same public Go projects, built again after each larger change on `main`. "Th
 | 4e081e5 | daisyUI 5 in Go | 414 | 4 | 2 | | | |
 | 87a80ef | plugins and configs in gotwjs | 414 | 4 | 2 | **420** | 0 | 0 |
 | 6cfa746 | animate, container queries and Flowbite in Go, faster builds | 414 | 4 | 2 | **420** | 0 | 0 |
+| 4bed0a4 | minified output, limits, the options of Tailwind's command | 414 | 4 | 2 | **420** | 0 | 0 |
 
 The four that differ bring their own copy of an older daisyUI, 5.5.18 or 5.5.19. `gotw` uses its port of 5.8.3 for them and says so. `gotwjs` runs their copy. The two that `gotw` doesn't build have plugins that are programs. 13 more stylesheets are built by `gotw`, and 7 by `gotwjs`, that npm's Tailwind doesn't build here, because it misses packages of the project.
 
@@ -31,6 +32,7 @@ With the minify step (`internal/lightningcss.Optimize`), npm's own output for al
 | 4e081e5 | daisyUI 5 in Go | 361 | 1 | 12 | | | |
 | 87a80ef | plugins and configs in gotwjs, and a stylesheet taken for version 3 | 362 | 0 | 12 | **374** | 0 | 0 |
 | 6cfa746 | animate, container queries, aspect ratio and Flowbite in Go | 368 | 0 | 6 | **374** | 0 | 0 |
+| 4bed0a4 | | 368 | 0 | 6 | **374** | 0 | 0 |
 
 ## Version 3: 550 stylesheets that npm's 3.4.17 or 3.4.19 builds
 
@@ -44,19 +46,20 @@ With the minify step (`internal/lightningcss.Optimize`), npm's own output for al
 | 4e081e5 | prefixes for the project's own browsers | 508 | 2 | 40 | 547 | 3 | 0 |
 | 87a80ef | | 508 | 2 | 40 | 547 | 3 | 0 |
 | 6cfa746 | the plugins above, the old plugin line-clamp, lists in a theme | 529 | 2 | 19 | **548** | 2 | 0 |
+| 4bed0a4 | limits for class names | 529 | 2 | 19 | **548** | 2 | 0 |
 
-The 19 that `gotw` doesn't build have a config or a plugin that is a program. The two that differ are one project with three stars in its pattern, `domain/***/**/*.templ`. With that, npm's Tailwind finds no file when there is a dot anywhere in the project's path, as there is on this bench, and all files otherwise. `gotw` always finds them, and that is better than the same.
+The 19 that `gotw` doesn't build have a config or a plugin that is a program. The two that differ are one project with three stars in its pattern, `domain/***/**/*.templ`. With that, npm's Tailwind finds no file when there is a dot anywhere in the project's path, as there is on this bench, and all files otherwise. `gotw` always finds them, and that is better than the same. In a folder without a dot in its path, both write the same bytes. So `gotwjs` writes what Tailwind writes for all 1,344 stylesheets of the three tables.
 
 ## Well-known Go projects
 
-The 24 stylesheets of 23 projects in the [first results](projects-2026-12-24.md), among them Gitea, Tailscale, Coder, Ollama, Memos and Woodpecker, with main at 6cfa746:
+The 24 stylesheets of 23 projects in the [first results](projects-2026-12-24.md), among them Gitea, Tailscale, Coder, Ollama, Memos and Woodpecker, with main at 4bed0a4:
 
 | | Stylesheets | `gotwjs`: the same | `gotw`: the same |
 |---|---:|---:|---:|
 | Version 3 | 7 | 7 | 4 |
-| Version 4 | 17 | 16 | 15 |
+| Version 4 | 17 | 17 | 15 |
 
-None differs. autobrr doesn't build with either: one of its packages brings a Tailwind 3 of its own, and `gotwjs` gives it the colours of version 4. It has been reported with a small case. [shadcn-templ](https://github.com/axadrn/shadcn-templ), the largest component library for templ, was added later: both of its stylesheets and the one of its predecessor templUI 1.13.4 are the same, with `gotw` alone.
+None differs. autobrr was the last to build with `gotwjs`: one of its packages brings a Tailwind 3 of its own, and got the colours of version 4 until 4bed0a4. [shadcn-templ](https://github.com/axadrn/shadcn-templ), the largest component library for templ, was added later: both of its stylesheets and the one of its predecessor templUI 1.13.4 are the same, with `gotw` alone.
 
 [Popular projects outside Go](popular-2026-12-24.md) have a page of their own.
 
