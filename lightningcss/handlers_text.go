@@ -7,8 +7,6 @@
 
 package lightningcss
 
-import "strings"
-
 const (
 	tdUnderline = 1 << iota
 	tdOverline
@@ -56,7 +54,7 @@ func parseTextDecorationLine(p *Parser) (textDecorationLine, error) {
 			if err != nil {
 				return 0, err
 			}
-			switch strings.ToLower(id) {
+			switch toLower(id) {
 			case "none":
 				if v == 0 {
 					return 0, nil

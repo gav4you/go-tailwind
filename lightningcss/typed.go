@@ -68,14 +68,45 @@ func parseEnum(p *Parser, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	l := strings.ToLower(id)
+	l := toLower(id)
 	if set[l] {
 		return l, nil
 	}
 	return "", errInvalidValue
 }
 
-func isEnum(name, kw string) bool { return enumTable[name][strings.ToLower(kw)] }
+// enumParser is parseEnum as a parser of the enum.
+func enumParser(name string) func(*Parser) (string, error) {
+	return func(p *Parser) (string, error) { return parseEnum(p, name) }
+}
+
+// parseEitherOrder reads two optional values, in either order. A value that is
+// not there is nil.
+func parseEitherOrder[A, B any](p *Parser, parseA func(*Parser) (A, error), parseB func(*Parser) (B, error)) (a *A, b *B) {
+	readA := func() {
+		if v, err := TryParse(p, parseA); err == nil {
+			a = &v
+		}
+	}
+	readA()
+	if v, err := TryParse(p, parseB); err == nil {
+		b = &v
+		if a == nil {
+			readA()
+		}
+	}
+	return a, b
+}
+
+// valueOr is *v, or def without a value.
+func valueOr[T any](v *T, def T) T {
+	if v == nil {
+		return def
+	}
+	return *v
+}
+
+func isEnum(name, kw string) bool { return enumTable[name][toLower(kw)] }
 
 // compatValue is a Value with IsCompatible.
 type compatValue interface {
@@ -101,17 +132,6 @@ func valueKey(v Value) string {
 	return p.String()
 }
 
-// valuesEqual compares two values of the same type; nil is no value.
-func valuesEqual(a, b Value) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	pa, pb := keyPrinter(), keyPrinter()
-	a.ToCSS(pa)
-	b.ToCSS(pb)
-	return pa.equalKey(pb)
-}
-
 // ---- simple value types ----
 
 type kwVal string
@@ -122,6 +142,11 @@ func (k kwVal) ToCSS(p *Printer) { p.WriteString(string(k)) }
 type identVal string
 
 func (k identVal) ToCSS(p *Printer) { p.WriteIdent(string(k)) }
+
+// stringVal is a CSSString.
+type stringVal string
+
+func (s stringVal) ToCSS(p *Printer) { serializeString(&p.Builder, string(s)) }
 
 type numVal struct{ N Num }
 
@@ -344,7 +369,7 @@ func parseSize(p *Parser, max bool) (sizeVal, error) {
 		if err != nil {
 			return sizeVal{}, err
 		}
-		switch strings.ToLower(id) {
+		switch toLower(id) {
 		case "auto":
 			if max {
 				return sizeVal{}, errInvalidValue
