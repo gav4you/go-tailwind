@@ -147,7 +147,7 @@ func (l *live) serve(w http.ResponseWriter, r *http.Request, name string) bool {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeContent(w, r, "", time.Time{}, strings.NewReader(liveJS))
-	case sheetName.MatchString(name):
+	case isSheet(name):
 		css, err := l.src.Build()
 		if css == "" && err != nil {
 			w.Header().Set("Cache-Control", "no-store")
