@@ -11,8 +11,8 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { optimize } from '@tailwindcss/node'
 import { readFixture, writeFixture } from './lib.mjs'
+import { optimized, stylesheetsIn } from './optimize.mjs'
 
 const EXAMPLES = [
   // Nesting is compiled, and rules that come together are merged
@@ -74,20 +74,12 @@ const EXAMPLES = [
   '@keyframes a { from { top: 0 } 50%, 60% { top: 1px } to { top: 2px } } @property --a { syntax: "<length>"; inherits: false; initial-value: 0px }',
   '@unknown a b { c d; e { f: g } } @unknown x; .a { @unknown y { z } color: red }',
   '.a { color: red !important; transition: opacity 1s, color .5s ease-in; font: bold 1rem/1.5 "A b", serif }',
+
+  // Random input found these, see optimize.mjs
+  '.a { container-type: color(display-p3 1 0 .5) }',
+  '.a { width: calc(infinity * (0.5 - 0px)) }',
+  '.a { color: color-mix(in srgb, oklch(0.3 128 128), rebeccapurple) }',
 ]
-
-const MODES = { minified: { minify: true }, pretty: { minify: false } }
-
-function run(css) {
-  const result = { css }
-  try {
-    for (const [mode, options] of Object.entries(MODES)) result[mode] = optimize(css, options).code
-  } catch (e) {
-    if (!e.loc) throw e
-    return { css, error: e.message, line: e.loc.line, column: e.loc.column }
-  }
-  return result
-}
 
 /** All results, from a process of its own. */
 function results() {
@@ -105,12 +97,12 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex')
 if (process.argv[2] === '--child') {
   console.warn = () => {}
   const compiled = [...Object.values(readFixture('upstream').files).flat(), ...readFixture('stylesheets').cases]
-  const css = new Set([...EXAMPLES, ...compiled.flatMap((c) => (c.builds ?? []).map((b) => b.css)).filter((s) => s !== undefined)])
+  const css = new Set([...EXAMPLES, ...stylesheetsIn(compiled)])
   const own = JSON.parse(fs.readFileSync(new URL('../../testdata/lightningcss/upstream.json', import.meta.url)))
   for (const [input] of own) css.add(input)
-  const cases = [...css].map(run)
+  const cases = [...css].map(optimized)
   for (const { name, css } of readFixture('classes').lists) {
-    const { minified, pretty } = run(css)
+    const { minified, pretty } = optimized(css)
     cases.push({ classes: name, minified: sha256(minified), pretty: sha256(pretty) })
   }
   process.stdout.write(JSON.stringify(cases))

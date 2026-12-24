@@ -108,6 +108,7 @@ func (e engine) compare(ctx context.Context, root, version, scratch string, log 
 		}
 		if f != nil {
 			c.Files = append(c.Files, *f)
+			fmt.Fprintf(log, "%s is not the same: %q, but the repository has %q\n", f.Name, f.New, f.Old)
 		}
 	}
 

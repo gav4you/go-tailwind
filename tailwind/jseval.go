@@ -334,6 +334,8 @@ func (m *jsModule) throw(s *jsScope, d *jsread.Throw) {
 // try runs a try statement. What needs an engine stops the config anyway.
 func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsEnd) {
 	level := r.level
+	r.tries++
+	defer func() { r.tries-- }()
 	run := func(s *jsScope, body []jsread.Stmt) (thrown *posError) {
 		defer func() {
 			if e := recover(); e != nil {
@@ -406,7 +408,7 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		}
 		return from
 	}
-	if d.Default == "" && d.Namespace == "" && d.Names == nil {
+	if !hasNames(d) {
 		load() // import "x" is there to run x
 	} else if m.run.nodeOnly {
 		load = m.loadAtOnce(d, load)
@@ -424,6 +426,8 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		declare(n.Local, func() any { return load().member(m, n.Name, d) })
 	}
 }
+
+func hasNames(d *jsread.Import) bool { return d.Default != "" || d.Namespace != "" || d.Names != nil }
 
 // loadAtOnce does what load does, and looks for the names: Node stops here if a file
 // or a name is missing. If a file can't be read without an engine, that only matters
@@ -603,7 +607,7 @@ func (m *jsModule) evalNode(s *jsScope, n jsread.Node) any {
 		return m.evalNew(s, x)
 	case *jsread.Member, *jsread.Call:
 		v, _, _ := m.evalChain(s, n)
-		return v
+		return m.inBoth(n, v, false)
 	case *jsread.Unsupported:
 		m.unsupported(x, x.What)
 	}
@@ -875,6 +879,7 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 	switch x := n.(type) {
 	case *jsread.Member:
 		obj, _, short := m.evalChain(s, x.X)
+		obj = m.inBoth(x, obj, !x.Optional)
 		if short || x.Optional && isNullish(obj) {
 			return nil, nil, true
 		}
@@ -885,9 +890,15 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 		if isNullish(obj) {
 			m.fail(x, "cannot read %q of %s (%s)", name, describeNode(x.X), jsToString(obj))
 		}
+		if e, ok := obj.(*jsExports); ok {
+			if v, def, ok := e.onlyInJiti(m, name, x); ok {
+				return v, def, false
+			}
+		}
 		return m.property(obj, name, x), obj, false
 	case *jsread.Call:
 		fn, this, short := m.evalChain(s, x.Fn)
+		fn = m.inBoth(x, fn, !x.Optional)
 		if short || x.Optional && isNullish(fn) {
 			return nil, nil, true
 		}

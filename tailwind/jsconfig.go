@@ -197,6 +197,7 @@ type jsRun struct {
 	reader   *JSReader       // nil for a config for Tailwind 3
 	nodeOnly bool            // Node runs all files, see JSReader.load
 	loaded   bool            // all files that it needs at once have run
+	tries    int             // the try statements that run
 	required map[string]bool // see findFile
 
 	globals   map[string]any  // see global
@@ -208,15 +209,16 @@ type jsRun struct {
 
 // jsModule is one file.
 type jsModule struct {
-	run     *jsRun
-	file    *jsread.File
-	path    string // absolute
-	module  *Obj   // CommonJS's `module`
-	exports *Obj   // what module.exports is unless the file replaces it
-	esm     bool   // it has export statements
-	names   int    // how many properties of exports are from those
-	json    any
-	scope   *jsScope
+	run      *jsRun
+	file     *jsread.File
+	path     string               // absolute
+	module   *Obj                 // CommonJS's `module`
+	exports  *Obj                 // what module.exports is unless the file replaces it
+	esm      bool                 // it has export statements
+	names    int                  // how many properties of exports are from those
+	passedOn map[string]*jsModule // see passOnAll
+	json     any
+	scope    *jsScope
 
 	byNode     bool // Node runs it, see start
 	isES       bool // and as an ES module, see howInNode
@@ -403,15 +405,18 @@ func importedFile(s jsread.Stmt) string {
 func (m *jsModule) declareExports(body []jsread.Stmt) {
 	rank := func(d *jsread.ExportNames) int {
 		switch {
-		case len(d.Names) != 1 || d.Names[0].Name != "*":
-			return 0
-		case d.Names[0].Local != "*":
+		case isExportAll(d):
+			return 2
+		case len(d.Names) == 1 && d.Names[0].Name == "*":
 			return 1
 		}
-		return 2
+		return 0
 	}
 	imported := map[string]bool{}
 	for i, s := range body {
+		if d, ok := s.(*jsread.Import); ok && (m.run.nodeOnly || !hasNames(d)) {
+			m.declareImport(m.scope, d) // the files run in the order of the statements
+		}
 		if from := importedFile(s); from != "" && !imported[from] {
 			imported[from] = true
 			var found []*jsread.ExportNames
@@ -446,6 +451,14 @@ func (m *jsModule) declareExports(body []jsread.Stmt) {
 			m.exports.Set("default", nil)
 		}
 	}
+	if m.run.reader != nil {
+		m.passOnAll(body)
+	}
+}
+
+// isExportAll reports whether d is `export * from`, without a name.
+func isExportAll(d *jsread.ExportNames) bool {
+	return len(d.Names) == 1 && d.Names[0] == jsread.ImportName{Name: "*", Local: "*"}
 }
 
 // export makes a variable of the file an export.
@@ -472,11 +485,10 @@ func (m *jsModule) passOn(d *jsread.ExportNames) {
 		case n.Local != "*":
 			m.exports.Set(n.Local, from.namespace(m, d))
 			continue
+		case r.reader != nil:
+			continue // see passOnAll
 		}
 		all, ok := from.namespace(m, d).(*Obj)
-		if from.names != nil {
-			all, ok = from.names, true
-		}
 		if !ok {
 			m.unsupported(d, "passing on "+d.From)
 		}
@@ -550,7 +562,8 @@ type jsImported struct {
 	esm   *Obj // the values of its export statements, for a file that has them
 
 	// For a JSReader there are these instead: the exports by name, and what
-	// `import *` gives. See imported.
+	// `import *` gives. See imported. A module that is built in has no file.
+	file  *jsModule
 	names *Obj
 	all   any
 }
@@ -571,13 +584,12 @@ func (i *jsImported) find(m *jsModule, name string, at jsread.Stmt) {
 
 // namespace is the value of x in `import * as x`.
 func (i *jsImported) namespace(m *jsModule, at jsread.Stmt) any {
-	if i.names != nil {
-		if i.all == nil {
-			m.notInNode(at, "*")
-		}
+	switch {
+	case i.all != nil:
 		return i.all
-	}
-	if m.run.isES(i.value) {
+	case i.names != nil:
+		m.notInNode(at, "*")
+	case m.run.isES(i.value):
 		return i.value
 	}
 	out := NewObj()
@@ -613,14 +625,13 @@ func (i *jsImported) namespace(m *jsModule, at jsread.Stmt) any {
 
 // member returns one export; at is where it is imported.
 func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
-	if name == "module.exports" {
-		return i.value
-	}
-	if i.names != nil {
-		if !i.names.Has(name) {
-			m.unsupported(at, fmt.Sprintf("an import of %q from a file that does not export it", name))
-		}
+	switch {
+	case i.names.Has(name):
 		return m.run.get(i.names, name)
+	case name == moduleExports && !i.file.passesOnModule():
+		return i.value // import x = require()
+	case i.names != nil:
+		m.unsupported(at, fmt.Sprintf("an import of %q from a file that does not export it", name))
 	}
 	if name == "default" && !m.run.isES(i.value) {
 		return i.value
@@ -638,14 +649,10 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
 		}
-		i := &jsImported{value: v}
-		if m.run.nodeOnly && !isRequire(at) && !jsmodule.IsNode(name) {
-			i.names = NewObj("default", v) // the other names are for the loader
-			if strings.HasSuffix(name, ".json") {
-				m.notInNode(at, name)
-			}
+		if m.run.reader == nil || isRequire(at) || jsmodule.IsNode(name) {
+			return &jsImported{value: v}
 		}
-		return i
+		return m.importedBuiltin(name, at, v)
 	}
 	if jsmodule.IsNode(name) {
 		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")

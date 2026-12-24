@@ -24,7 +24,7 @@ const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 // The spacing of a project is what it imported, so the classes tell what is in
 // that. The objects that stand for a module or a JSON file are copied, because
 // Tailwind crashes at some of them.
-const KEYS = [...NAMES, 'default', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+const KEYS = [...NAMES, 'default', 'module.exports', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
 const MODULES = ['m0', 'm1', 'm2']
 export const CANDIDATES = [
   ...KEYS, ...MODULES.flatMap((m) => [m, ...KEYS.flatMap((key) => [`${m}-${key}`, ...KEYS.map((inner) => `${m}-${key}-${inner}`)])]),
@@ -209,6 +209,43 @@ export default {
     'deep/one.js': `export const alpha = '2px'\n`,
     'own.js': `export const alpha = '3px'\n`,
   }),
+  // What a file passes on from others. All of a CommonJS module has a name too, and
+  // is what require() then gives. A name that two others have is left out, but not if
+  // both mean the same.
+  ...[
+    `import * as m0 from './pass.mjs'\nimport * as m1 from './common.cjs'\nimport { 'module.exports' as m2 } from './common.cjs'\nexport default { theme: { spacing: { m0: { ...m0 }, m1: { ...m1 }, m2 } } }\n`,
+    `import * as m0 from './pass.mjs'\nexport default { theme: { spacing: { m0: { ...m0 } } } }\n`,
+    `import { alpha } from './pass.mjs'\nexport default { theme: { spacing: { alpha } } }\n`,
+    `const m0 = require('./pass.mjs')\nmodule.exports = { theme: { spacing: { m0: { ...m0 } } } }\n`,
+  ].flatMap((main) => [
+    `export * from './common.cjs'\nexport const Beta = '1px'\n`,
+    `export * from './again.mjs'\nexport * from './common.cjs'\n`,
+    `export * from './common.cjs'\nexport * from './es.mjs'\nexport const mid = '2px'\n`,
+    `export * from './common.cjs'\nexport * from './other.cjs'\n`,
+    `export * from './es.mjs'\nexport * from './same.mjs'\n`,
+    `export * from './same.mjs'\nexport { alpha } from './es.mjs'\nexport * from './named.mjs'\n`,
+    `export { default, zeta as 'module.exports' } from './common.cjs'\nexport * from './common.cjs'\n`,
+  ].map((pass) => config(main.startsWith('import') ? 'main.mjs' : 'main.cjs', {
+    [main.startsWith('import') ? 'main.mjs' : 'main.cjs']: main,
+    'pass.mjs': pass,
+    'again.mjs': `export * from './common.cjs'\nexport const Beta = '3px'\n`,
+    'common.cjs': `exports.alpha = '4px'\nexports.zeta = { mid: '5px' }\n`,
+    'other.cjs': `exports.alpha = '4px'\nexports.mid = '6px'\n`,
+    'es.mjs': `export const alpha = '4px'\nexport const mid = '7px'\nexport const _x = '8px'\n`,
+    'same.mjs': `export const alpha = '4px'\nexport const mid = '9px'\nexport const Beta = '10px'\n`,
+    'named.mjs': `import { Beta } from './same.mjs'\nexport { Beta }\nexport { mid } from './es.mjs'\n`,
+  }))),
+  // Files run in the order of the statements, also when a statement only passes on
+  ...['main.mjs', 'main.js'].flatMap((main) => [
+    `import './change.mjs'\nexport { default } from './config.mjs'\n`,
+    `export { default } from './config.mjs'\nimport './change.mjs'\n`,
+    `export * from './change.mjs'\nexport { default } from './config.mjs'\n`,
+  ].map((text) => config(main, {
+    [main]: text,
+    'change.mjs': `import shared from './shared.cjs'\nshared.a = '2px'\nexport const alpha = '3px'\n`,
+    'config.mjs': `import shared from './shared.cjs'\nexport default { theme: { spacing: { ...shared } } }\n`,
+    'shared.cjs': `module.exports = { a: '1px' }\n`,
+  }))),
   // Files that import each other
   config('main.mjs', {
     'main.mjs': `import { alpha as a, both as b } from './one.mjs'\nexport default { theme: { spacing: { a, b: b() } } }\n`,
@@ -268,6 +305,25 @@ const flat = flattenColorPalette.default ?? flattenColorPalette
 export default {
   theme: { spacing: { a: defaultTheme.spacing[4], b: Object.keys(flat({ x: { y: colors.red[500] } }))[0] + 'px', c: typeof plugin.withOptions } },
   plugins: [plugin(({ addUtilities }) => addUtilities({ '.p-d': { color: colors.red[500] } }))],
+}
+`,
+  }),
+  // They are ES modules with one export. What is missing, only jiti finds, which runs
+  // the file if Node fails at that. But then it is too late in a function of the theme.
+  ...['main.mjs', 'main.js'].flatMap((main) => [
+    `{ a: Object.keys(colors).length + 'px' }`, `{ a: typeof colors.red }`, `{ a: colors.red[500] }`, `{ a: colors.default.red[500] }`,
+    `{ a: colors.red?.[500] ?? '1px' }`, `(() => { try { return { a: colors.red[500] } } catch { return { a: '1px' } } })()`,
+    `() => ({ a: colors.red[500] })`,
+  ].map((spacing) => config(main, {
+    [main]: `import * as colors from 'tailwindcss/colors'\nexport default { theme: { spacing: ${spacing} } }\n`,
+  }))),
+  config('main.js', {
+    'main.js': `
+import * as defaultTheme from 'tailwindcss/defaultTheme'
+import * as plugin from 'tailwindcss/plugin'
+export default {
+  theme: { spacing: { a: defaultTheme.spacing[4], b: defaultTheme.fontFamily.sans.length + 'px' } },
+  plugins: [plugin.withOptions(() => ({ addUtilities }) => addUtilities({ '.p-c': { color: 'red' } }))()],
 }
 `,
   }),
@@ -481,7 +537,10 @@ export function randomProjects(count, seed) {
       const users = Object.values(files).filter((text) => text.includes(`'${name}'`))
       return users.length > 1 && files[`node_modules/${name}/package.json`].includes('module-sync')
     })
-    if (twice.length > 0) return project()
+    const texts = Object.values(files).join()
+    const ids = (pattern) => [...texts.matchAll(pattern)].map((m) => m[1].replace(/\.\w+$/, '').replace(/\/index$/, ''))
+    const required = ids(/require\('(\.[^']*)'\)/g)
+    if (twice.length > 0 || ids(/from '(\.[^']*)'/g).some((id) => required.includes(id))) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
   return Array.from({ length: count }, project)
@@ -520,11 +579,17 @@ async function build(project, folder) {
 
 export async function record(projects) {
   process.removeAllListeners('warning') // Node has some about files like these
+  // Node loses the mistake in a CommonJS file that is imported once more: the import
+  // seems to work, and then the mistake ends the program
+  let hasCrashed = false
+  process.on('unhandledRejection', () => (hasCrashed = true))
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-loading-'))
   const recorded = []
   for (const [i, project] of projects.entries()) {
+    hasCrashed = false
     const result = await build(project, path.join(root, String(i)))
-    if (!CRASHES.includes(result.error)) recorded.push(result)
+    await new Promise(setImmediate)
+    if (!hasCrashed && !CRASHES.includes(result.error)) recorded.push(result)
   }
   fs.rmSync(root, { recursive: true })
   return { candidates: CANDIDATES, projects: recorded }
