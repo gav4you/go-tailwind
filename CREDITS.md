@@ -56,6 +56,7 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 |---|---|---|---|
 | [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [@tailwindcss/aspect-ratio](https://github.com/tailwindlabs/tailwindcss-aspect-ratio) | 0.4.2 | Tailwind Labs | `aspectRatio` in `plugins.go` |
+| [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 | [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |
 | [ignore](https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore) (MIT OR Unlicense; used under MIT) | as adapted in tailwindcss 4.3.5 | Andrew Gallant | `scanner/rules.go`, `scanner/walk.go` |

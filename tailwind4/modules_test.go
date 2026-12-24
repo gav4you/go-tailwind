@@ -23,7 +23,7 @@ func TestLoadModule(t *testing.T) {
 			"theme": { "colors": { "gray": { "300": "#ccc", "700": "#777" } } },
 			"plugins": ["@tailwindcss/aspect-ratio", ["@tailwindcss/typography", { "className": "text" }]]
 		}`,
-		"unnamed.json": `{ "plugins": ["daisyui"] }`,
+		"unnamed.json": `{ "plugins": ["preline"] }`,
 		// It uses the one that is written in Go
 		"node_modules/@tailwindcss/aspect-ratio/index.js": "throw new Error('not this one')",
 		"requires.cjs": "module.exports = { plugins: [require('@tailwindcss/aspect-ratio')] }",
@@ -43,14 +43,14 @@ func TestLoadModule(t *testing.T) {
 		`@config "./named.json";`:                    ".text-a\\:flex :is(:where(a)",
 		`@config "./requires.cjs";`:                  "--tw-aspect-w: 1;",
 		`@plugin "@tailwindcss/aspect-ratio";`:       "--tw-aspect-w: 1;",
-		`@config "./unnamed.json";`:                  `error: There is no plugin "daisyui" in Go, only @tailwindcss/aspect-ratio, `,
+		`@config "./unnamed.json";`:                  `error: There is no plugin "preline" in Go, only @tailwindcss/aspect-ratio, `,
 		`@config "./async.mjs";`:                     "error: async.mjs:1:15: ",
 		`@config "./number.js";`:                     "error: number.js: the file exports no config",
 		`@plugin "./number.js";`:                     "error: number.js: the file exports no plugin",
 		`@plugin "./named.json";`:                    "error: named.json: the file exports no plugin",
 		`@config "./empty.js"; @tailwind utilities;`: ".flex {",
 		`@config "./no.js";`:                         "error: Can't resolve './no.js' in '",
-		`@plugin "daisyui";`:                         "error: Can't resolve 'daisyui' in '",
+		`@plugin "preline";`:                         "error: Can't resolve 'preline' in '",
 	} {
 		var got string
 		c, err := Compile(css+" @tailwind utilities;", Options{Base: folder, LoadModule: LoadModule})
