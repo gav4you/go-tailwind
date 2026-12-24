@@ -13,6 +13,7 @@
 - `gotw` reads configs and plugins that make their values with loops and functions, such as `.map()`, `Object.fromEntries()` and `.replace()`, still without a JavaScript engine. [This is what it reads](README.md#what-it-reads-in-a-javascript-or-typescript-config). So `gotwjs migrate` keeps such code as it is.
 - Without a config, `gotw -tailwind 3` scans all files that git doesn't ignore, as it does for Tailwind 4. Until now it wrote a stylesheet without classes, as Tailwind 3 does. So a project that loads Tailwind with a script in the browser gets a stylesheet with [one command](README.md#in-place-of-the-browser-script).
 - With Tailwind 4, a long line with many brackets, such as the coordinates of a map, no longer takes the square of its length: 1 MB took minutes, as with Tailwind, and takes 0.2 s.
+- Components made with [gomponents](https://www.gomponents.com) are found when an app imports them from another Go module, [as those made with templ are](README.md#component-libraries).
 
 ### Fixed
 

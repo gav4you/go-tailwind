@@ -1,7 +1,7 @@
 package gotw
 
-// Component libraries: the classes of templ components the app imports from
-// another Go package.
+// Component libraries: the classes of the components, made with templ or
+// gomponents, that the app imports from another Go package.
 //
 // Such a package is outside the app's content globs, and where it lies depends
 // on its version and on the machine: the module cache, vendor, a go.work
@@ -25,9 +25,10 @@ import (
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-// templModule is the templ runtime. Every package of templ components imports
-// it; it has no components itself.
-const templModule = "github.com/a-h/templ"
+// runtimes are the modules that components are made with: templ, and gomponents
+// under its new and its old path. Every package of components imports one of
+// them. They have no components themselves.
+var runtimes = []string{"github.com/a-h/templ", "maragu.dev/gomponents", "github.com/maragudk/gomponents"}
 
 // libraries is what the component packages that an app imports add to its
 // content, and what that depends on.
@@ -76,7 +77,7 @@ type goPackage struct {
 }
 
 func (p *goPackage) hasComponents() bool {
-	return p.templates || slices.Contains(p.Imports, templModule)
+	return p.templates || slices.ContainsFunc(p.Imports, func(path string) bool { return slices.Contains(runtimes, path) })
 }
 
 // notApp matches the path, relative to Dir, of a module that content globs can
@@ -254,7 +255,7 @@ func (l *libraries) addFor(dir, root string, files []string, readFile func(strin
 }
 
 // importedPackages asks the go command for the packages below app and all they
-// import, by import path, without the standard library and templ. home is the
+// import, by import path, without the standard library and runtimes. home is the
 // path of app's module. files are the app's content files.
 //
 // The go command does not read templates, and does not see a package at all
@@ -304,17 +305,20 @@ func importedPackages(app string, files []string) (home string, pkgs map[string]
 			}
 		}
 	}
-	maps.DeleteFunc(pkgs, func(path string, p *goPackage) bool { return p.Standard || isTempl(path) })
+	maps.DeleteFunc(pkgs, func(path string, p *goPackage) bool { return p.Standard || ofRuntime(path) })
 	return home, pkgs, err
 }
 
-func isTempl(path string) bool { return strings.HasPrefix(path+"/", templModule+"/") }
+// ofRuntime reports whether an import path is that of a package in one of runtimes.
+func ofRuntime(path string) bool {
+	return slices.ContainsFunc(runtimes, func(module string) bool { return strings.HasPrefix(path+"/", module+"/") })
+}
 
 // isRemote reports whether an import path is one of another module than the
-// standard library and templ, going by its first element, a domain name.
+// standard library and runtimes, going by its first element, a domain name.
 func isRemote(path string) bool {
 	host, _, _ := strings.Cut(path, "/")
-	return strings.Contains(host, ".") && !isTempl(path)
+	return strings.Contains(host, ".") && !ofRuntime(path)
 }
 
 // locate fills in the packages that the go command does not find because they
