@@ -4,7 +4,8 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.19 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.19 | Tailwind Labs, Inc. | the whole engine; `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
+| [Preflight](https://github.com/tailwindlabs/tailwindcss/tree/v3.4.19/src/css), the base styles in tailwindcss | as shipped with it | Nicolas Gallagher, Jonathan Neal, Sindre Sorhus, Adam Wathan, Jonathan Reinink | `preflight.css` (verbatim); the one in `tailwind4/css/` is a later version of it |
 | [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with that tailwindcss | Ben Briggs | `selector.go`, `selectorerrors.go`, `spparser.go`, `unesc` |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
 | [postcss-js](https://github.com/postcss/postcss-js) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (object styles to CSS) |
