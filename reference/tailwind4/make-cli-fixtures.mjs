@@ -1,6 +1,8 @@
 // Records what npm @tailwindcss/cli does, so that the Go tests need no Node:
 //   projects/*.txtar   the stylesheets that it makes of these projects
 //   imports.json.gz    the files that `@import` and `@plugin` find in many projects
+// and in examples/hugo/testdata:
+//   tailwind4.css      the stylesheet that it makes of the site in that example
 //
 // A project is a text with files: a line `-- src/app.css --` comes before each.
 // The text above them can have two lines with options for the command, such as
@@ -59,6 +61,12 @@ for (const name of fs.readdirSync(projects)) {
   fs.writeFileSync(file, build(fs.readFileSync(file, 'utf8')))
   console.log(name)
 }
+
+const hugo = path.join(here, '../../examples/hugo'), site = path.join(hugo, 'site')
+const args = [command, '--input', path.join(site, 'assets/css/main.css'), '--output', path.join(hugo, 'testdata/tailwind4.css'), '--cwd', site]
+const { status, stderr } = spawnSync(process.execPath, args, { env: { ...process.env, NODE_PATH: modules }, encoding: 'utf8' })
+if (status !== 0) throw new Error(stderr)
+console.log('examples/hugo')
 
 const found = []
 const all = [...imports.EXAMPLES, ...imports.randomProjects(300, 1), ...imports.withPlugins([...imports.EXAMPLES, ...imports.randomProjects(100, 2)], 1)]

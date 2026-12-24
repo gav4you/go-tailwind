@@ -1,0 +1,10 @@
+{{ define "main" }}
+  <ul class="space-y-3">
+    {{ range site.RegularPages }}
+      <li>
+        <a class="font-medium hover:text-leaf" href="{{ .RelPermalink }}">{{ .Title }}</a>
+        <time class="text-sm text-slate-500">{{ .Date.Format "2 January 2006" }}</time>
+      </li>
+    {{ end }}
+  </ul>
+{{ end }}

@@ -16,12 +16,18 @@ import (
 // LoadModule for all of them.
 //
 // The plugins in PluginNames are written in Go. It takes those when a stylesheet
-// or a config names them, even if they are installed.
+// or a config names them, even if they are installed. It also takes them for the
+// files with daisyUI that projects without Node download.
 func LoadModule(r ModuleRequest) (Module, error) {
 	if plugin := goPlugin(r.ID); plugin != nil && r.Kind == PluginModule {
 		return Module{Base: r.Base, PluginWithOptions: plugin}, nil
 	}
 	path, err := FindModule(r.ID, r.Base)
+	if r.Kind == PluginModule {
+		if module, ok := daisyUIFile(r, path); ok {
+			return module, nil
+		}
+	}
 	if err != nil {
 		return Module{}, err
 	}

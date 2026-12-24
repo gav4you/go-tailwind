@@ -81,6 +81,7 @@ type tokenizer struct {
 	input string
 	pos   int
 	flags parserFlags
+	lists TokenList // see parseTokenList
 	// arbitrary substitution function tracking (var()/env())
 	lookingFor []string
 	seenSubst  bool

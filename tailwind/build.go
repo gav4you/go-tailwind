@@ -19,7 +19,8 @@ func Build(cfg *Config, inputCSS string, candidates []string) (string, error) {
 // Options choose the pipeline around Tailwind.
 type Options struct {
 	// Autoprefixer runs the autoprefixer pass after formatting, like the
-	// Tailwind CLI does unless --no-autoprefixer is given.
+	// Tailwind CLI does unless --no-autoprefixer is given. The prefixes are for
+	// the browsers of the project's browserslist config, see From.
 	Autoprefixer bool
 	// PostCSS runs Tailwind as a PostCSS plugin (postcss([tailwindcss])),
 	// as a bundler such as Next.js does with a postcss.config, instead of
@@ -32,13 +33,16 @@ type Options struct {
 	// other local @imports. The Tailwind CLI always inlines.
 	InlineImports bool
 	// From is the path of the input stylesheet. Its @imports are relative to
-	// its directory, or to the working directory when From is empty.
+	// its directory, or to the working directory when From is empty. From there
+	// up, Autoprefixer looks for a browserslist config: a .browserslistrc or
+	// browserslist file, or that key in a package.json. From can also be the
+	// directory itself, for a stylesheet that isn't in a file.
 	From string
 	// ReadFile, when set, is called instead of os.ReadFile for the files that
-	// @imports name. It gets the absolute path of each place an @import could
-	// mean, package.json files included, in order until it reads one, so a
-	// caller can watch them all. fs.ErrNotExist means that there is no such
-	// file; any other error stops the build.
+	// @imports name and for browserslist configs. It gets the absolute path of
+	// each place an @import could mean, package.json files included, in order
+	// until it reads one, so a caller can watch them all. fs.ErrNotExist means
+	// that there is no such file; any other error stops the build.
 	ReadFile func(path string) ([]byte, error)
 	// Warn, when set, receives what Tailwind would warn about while it builds,
 	// and problems in the CSS that do not stop the build, as

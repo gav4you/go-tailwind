@@ -3,8 +3,10 @@ package tailwind
 // Port of tailwindcss src/lib/generateRules.js.
 
 import (
+	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -65,35 +67,42 @@ func candidatePermutations(candidate string) []permutation {
 var arbitraryPropRe = regexp.MustCompile(`^\[([a-zA-Z0-9-_]+):(\S+)\]$`)
 var validPropNameRe = regexp.MustCompile(`^[a-z_-]`)
 
+var uriSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*$`)
+
+// looksLikeURI reports whether new URL(decl) is a URL with a host, such as
+// that of [https://example.com], which isn't a declaration (looksLikeUri).
 func looksLikeURI(decl string) bool {
-	if !strings.Contains(decl, "://") {
+	scheme, rest, found := strings.Cut(decl, "://")
+	if !found || !uriSchemeRe.MatchString(scheme) {
 		return false
 	}
-	i := strings.Index(decl, ":")
-	scheme := decl[:i]
-	if scheme == "" {
-		return false
+	ends, forbidden := "/?#", " <>[\\]^|"
+	switch strings.ToLower(scheme) {
+	case "http", "https", "ws", "wss", "ftp":
+		rest = strings.TrimLeft(rest, `/\`)
+		fallthrough
+	case "file":
+		ends, forbidden = ends+`\`, forbidden+"%"
 	}
-	for k, c := range scheme {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || (k > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'))) {
+	if i := strings.IndexAny(rest, ends); i >= 0 {
+		rest = rest[:i]
+	}
+	host, port := rest[strings.LastIndex(rest, "@")+1:], ""
+	if ip, after, ok := strings.Cut(host, "]"); ok && strings.HasPrefix(ip, "[") {
+		addr, err := netip.ParseAddr(ip[1:])
+		if err != nil || !addr.Is6() {
+			return false
+		}
+		host, port = "v6", after
+	} else if i := strings.IndexByte(host, ':'); i >= 0 {
+		host, port = host[:i], host[i:]
+	}
+	if port != "" && port != ":" {
+		if _, err := strconv.ParseUint(port[1:], 10, 16); err != nil || port[0] != ':' {
 			return false
 		}
 	}
-	rest := decl[i+1:]
-	if !strings.HasPrefix(rest, "//") {
-		return false
-	}
-	host := rest[2:]
-	if j := strings.IndexAny(host, "/?#"); j >= 0 {
-		host = host[:j]
-	}
-	if at := strings.LastIndex(host, "@"); at >= 0 {
-		host = host[at+1:]
-	}
-	if strings.ContainsAny(host, " <>^|%\\[]\"") && !strings.HasPrefix(host, "[") {
-		return false
-	}
-	return host != ""
+	return host != "" && !strings.ContainsAny(host, forbidden)
 }
 
 // isParsableCssValue reports whether postcss reads the declaration.

@@ -91,9 +91,8 @@ func (p *randomProject) check(t *testing.T) {
 				t.Fatalf("%s: %s\nwant %s\n%s", c.pipeline, got, want, p)
 			}
 		default:
-			want := strings.ReplaceAll(*c.want, "\r\n", "\n") // gotw reads Windows line ends as \n
-			if res.CSS != want && !(c.pipeline == Next && sameButLastDigits(res.CSS, want)) {
-				r := cssdiff.Compare(want, res.CSS)
+			if res.CSS != *c.want && !(c.pipeline == Next && sameButLastDigits(res.CSS, *c.want)) {
+				r := cssdiff.Compare(*c.want, res.CSS)
 				t.Fatalf("%s: %s\n%s\n%s", c.pipeline, r.Summary(), r.Report(3), p)
 			}
 		}

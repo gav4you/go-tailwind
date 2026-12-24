@@ -1184,19 +1184,6 @@ func listEqual(a, b SelectorList) bool {
 	return true
 }
 
-// key is a string that is equal for equal selector lists (for hashing).
-func (l SelectorList) key() string {
-	var b strings.Builder
-	p := &Printer{}
-	for _, s := range l {
-		p.Reset()
-		serializeSelector(p, s, nil, false)
-		b.WriteString(p.String())
-		b.WriteByte(0)
-	}
-	return b.String()
-}
-
 func isEquivalentPseudo(a, b *component) bool {
 	if a.kind == b.kind && (a.kind == cPseudoClass || a.kind == cPseudoElement) && !a.custom && !b.custom && a.name == b.name {
 		switch a.name {
