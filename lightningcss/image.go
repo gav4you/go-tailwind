@@ -10,7 +10,6 @@ package lightningcss
 
 import (
 	"slices"
-	"strings"
 )
 
 // ---- image-set() ----
@@ -33,7 +32,7 @@ func parseImageSet(p *Parser) (*imageSet, error) {
 		return nil, err
 	}
 	s := &imageSet{VP: PrefixNone}
-	switch strings.ToLower(name) {
+	switch toLower(name) {
 	case "image-set":
 	case "-webkit-image-set":
 		s.VP = PrefixWebKit
@@ -163,7 +162,7 @@ func parseWebkitStop(p *Parser) (webkitStop, error) {
 		return webkitStop{}, err
 	}
 	return ParseNestedBlock(p, func(p *Parser) (s webkitStop, err error) {
-		switch strings.ToLower(name) {
+		switch toLower(name) {
 		case "from":
 		case "to":
 			s.Pos = 1

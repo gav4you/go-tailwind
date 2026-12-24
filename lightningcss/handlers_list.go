@@ -7,8 +7,6 @@
 
 package lightningcss
 
-import "strings"
-
 // predefinedCounterStyles: keyword -> variant name (counter_styles!, data/enums.json).
 var predefinedCounterStyles = func() map[string]string {
 	m := map[string]string{}
@@ -107,7 +105,7 @@ func parseListStyleType(p *Parser) (listStyleTypeVal, error) {
 	if err != nil {
 		return listStyleTypeVal{}, err
 	}
-	l := strings.ToLower(id)
+	l := toLower(id)
 	if _, ok := predefinedCounterStyles[l]; ok {
 		return listStyleTypeVal{Kind: "predefined", S: l}, nil
 	}

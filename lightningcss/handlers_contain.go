@@ -35,7 +35,7 @@ func parseContainerName(p *Parser) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "none", "and", "not", "or":
 		return "", errInvalidValue
 	}

@@ -89,7 +89,7 @@ func parseFontFaceSrc(p *Parser) (fontFaceSrc, error) {
 				if err != nil {
 					return "", err
 				}
-				if l := strings.ToLower(v); fontFormats[l] {
+				if l := toLower(v); fontFormats[l] {
 					return l, nil
 				}
 				return v, nil
@@ -106,7 +106,7 @@ func parseFontFaceSrc(p *Parser) (fontFaceSrc, error) {
 					if err != nil {
 						return "", err
 					}
-					if l := strings.ToLower(v); fontTechs[l] {
+					if l := toLower(v); fontTechs[l] {
 						return l, nil
 					}
 					return "", errInvalidValue
@@ -361,13 +361,13 @@ func parseFontFaceValue(name string, p *Parser) (descriptor, error) {
 	typed := func(f func(*Parser) (Value, error)) (descriptor, bool) {
 		v, err := f(p)
 		if err == nil && p.IsExhausted() {
-			return descriptor{Name: strings.ToLower(name), Value: v}, true
+			return descriptor{Name: toLower(name), Value: v}, true
 		}
 		return descriptor{}, false
 	}
 	var prop descriptor
 	ok := false
-	switch strings.ToLower(name) {
+	switch toLower(name) {
 	case "src":
 		if l, err := TryParse(p, func(p *Parser) ([]fontFaceSrc, error) { return ParseCommaSeparated(p, parseFontFaceSrc) }); err == nil {
 			prop, ok = descriptor{Name: "src", Value: fontFaceSrcList(l)}, true

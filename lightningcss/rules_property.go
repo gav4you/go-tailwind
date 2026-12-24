@@ -80,7 +80,7 @@ func parseSyntaxString(s string) (syntaxString, error) {
 		var c syntaxComponent
 		if strings.HasPrefix(s, "<") {
 			name, rest, ok := strings.Cut(s[1:], ">")
-			c.Type, s = strings.ToLower(name), rest
+			c.Type, s = toLower(name), rest
 			if _, known := syntaxTypes[c.Type]; !ok || !known {
 				return nil, errInvalidValue
 			}
@@ -214,7 +214,7 @@ func parsePropertyRule(p *Parser, name string) (Rule, error) {
 	hasSyntax, hasInherits := false, false
 	var initial *string
 	err := parseRuleBody(p, func(name string, p *Parser) error {
-		switch strings.ToLower(name) {
+		switch toLower(name) {
 		case "syntax":
 			s, err := p.ExpectString()
 			if err != nil {

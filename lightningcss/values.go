@@ -80,7 +80,7 @@ const (
 )
 
 func classifyDimension(unit string) (dimKind, string) {
-	u := strings.ToLower(unit)
+	u := toLower(unit)
 	switch {
 	case lengthUnits[u]:
 		return dimLength, u

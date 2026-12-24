@@ -384,7 +384,7 @@ func parseQualifiedName(p *Parser, inAttr bool) (ns, name string, found bool, er
 }
 
 func isCSS2PseudoElement(name string) bool {
-	switch strings.ToLower(name) {
+	switch toLower(name) {
 	case "before", "after", "first-line", "first-letter":
 		return true
 	}
@@ -518,7 +518,7 @@ func parseAttribute(p *Parser) (component, error) {
 		if ftok.Type != TIdent {
 			return component{}, errSelector
 		}
-		switch strings.ToLower(ftok.Value) {
+		switch toLower(ftok.Value) {
 		case "i":
 			cs = caseAsciiInsensitive
 		case "s":
@@ -526,7 +526,7 @@ func parseAttribute(p *Parser) (component, error) {
 		default:
 			return component{}, errSelector
 		}
-	} else if ns == "" && htmlCaseInsensitiveAttrs[strings.ToLower(name)] {
+	} else if ns == "" && htmlCaseInsensitiveAttrs[toLower(name)] {
 		cs = caseInsensitiveIfHTML
 	}
 	return component{kind: cAttr, ns: ns, name: name, op: op, value: val, cs: cs}, nil
@@ -620,7 +620,7 @@ func parseSimplePseudoClass(name string, state uint16) (component, error) {
 	if state&(stAfterSlotted|stAfterNonStatefulPseudoElement) != 0 {
 		return component{}, errSelector
 	}
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	if state&stAfterPseudo == 0 {
 		switch lower {
 		case "first-child":
@@ -674,7 +674,7 @@ func parseSimplePseudoClass(name string, state uint16) (component, error) {
 }
 
 func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (component, error) {
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	// list parses the selectors in the parentheses. An & among them makes
 	// the whole selector a nested one.
 	list := func(kind compKind, flags uint16, recovery bool, parse selectorParser) (component, error) {
@@ -758,7 +758,7 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 		if err != nil {
 			return component{}, err
 		}
-		d = strings.ToLower(d)
+		d = toLower(d)
 		if d != "ltr" && d != "rtl" {
 			return component{}, errSelector
 		}
@@ -801,7 +801,7 @@ func parseNth(p *Parser) (int32, int32, error) {
 		return a, 0, nil
 	}
 	nDashDigits := func(s string) (int32, bool) {
-		if len(s) >= 3 && strings.EqualFold(s[:2], "n-") {
+		if len(s) >= 3 && equalFold(s[:2], "n-") {
 			for _, c := range s[2:] {
 				if c < '0' || c > '9' {
 					return 0, false
@@ -820,7 +820,7 @@ func parseNth(p *Parser) (int32, int32, error) {
 		return 0, tok.IntValue, nil
 	case tok.Type == TDimension && tok.HasInt:
 		a := tok.IntValue
-		switch strings.ToLower(tok.Unit) {
+		switch toLower(tok.Unit) {
 		case "n":
 			return parseB(a)
 		case "n-":
@@ -831,7 +831,7 @@ func parseNth(p *Parser) (int32, int32, error) {
 		}
 		return 0, 0, errUnexpected(tok)
 	case tok.Type == TIdent:
-		switch strings.ToLower(tok.Value) {
+		switch toLower(tok.Value) {
 		case "even":
 			return 2, 0, nil
 		case "odd":
@@ -859,7 +859,7 @@ func parseNth(p *Parser) (int32, int32, error) {
 			return 0, 0, err
 		}
 		if t.Type == TIdent {
-			switch strings.ToLower(t.Value) {
+			switch toLower(t.Value) {
 			case "n":
 				return parseB(1)
 			case "n-":
@@ -895,7 +895,7 @@ func init() {
 }
 
 func parsePseudoElement(name string) component {
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	if pp, ok := pseudoElementPrefixed[lower]; ok {
 		return component{kind: cPseudoElement, name: pp.key, prefix: pp.prefix}
 	}
@@ -906,7 +906,7 @@ func parsePseudoElement(name string) component {
 }
 
 func parseFunctionalPseudoElement(p *Parser, name string, state *uint16) (component, error) {
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	c := component{kind: cPseudoElement, name: lower, fn: true}
 	var err error
 	switch lower {

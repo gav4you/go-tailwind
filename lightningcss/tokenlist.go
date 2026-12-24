@@ -55,22 +55,23 @@ func (t TokenList) startsWithWhitespace() bool {
 func (v *TokenOrValue) isWhitespace() bool { return v.Kind == tovToken && v.Tok.Type == TWhiteSpace }
 
 // ParseTokenList is TokenList::parse.
-func ParseTokenList(p *Parser) (TokenList, error) {
-	var tokens TokenList
-	if err := parseTokenListInto(p, &tokens, 0); err != nil {
+func ParseTokenList(p *Parser) (TokenList, error) { return parseTokenList(p, 0) }
+
+func parseTokenList(p *Parser, depth int) (TokenList, error) {
+	var t TokenList
+	err := parseTokenListInto(p, &t, depth)
+	if err != nil {
 		return nil, err
 	}
-	if len(tokens) >= 2 {
-		s := tokens
-		if s[0].isWhitespace() {
-			s = s[1:]
+	if len(t) >= 2 {
+		if t[0].isWhitespace() {
+			t = t[1:]
 		}
-		if s[len(s)-1].isWhitespace() {
-			s = s[:len(s)-1]
+		if t[len(t)-1].isWhitespace() {
+			t = t[:len(t)-1]
 		}
-		return s, nil
 	}
-	return tokens, nil
+	return t, nil
 }
 
 func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
@@ -86,7 +87,7 @@ func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
 		switch tok.Type {
 		case TFunction:
 			f := tok.Value
-			lf := strings.ToLower(f)
+			lf := toLower(f)
 			if isColorFunction(lf) {
 				after := p.State()
 				p.Reset(state)
@@ -121,11 +122,7 @@ func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
 				}
 				*tokens = append(*tokens, v)
 			default:
-				args, err := ParseNestedBlock(p, func(p *Parser) (TokenList, error) {
-					var t TokenList
-					err := parseTokenListInto(p, &t, depth+1)
-					return trimWS(t), err
-				})
+				args, err := ParseNestedBlock(p, func(p *Parser) (TokenList, error) { return parseTokenList(p, depth+1) })
 				if err != nil {
 					return err
 				}
@@ -180,19 +177,6 @@ func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
 			*tokens = append(*tokens, TokenOrValue{Kind: tovToken, Tok: tok})
 		}
 	}
-}
-
-// trimWS mirrors TokenList::parse's trimming for nested function arguments.
-func trimWS(t TokenList) TokenList {
-	if len(t) >= 2 {
-		if t[0].isWhitespace() {
-			t = t[1:]
-		}
-		if t[len(t)-1].isWhitespace() {
-			t = t[:len(t)-1]
-		}
-	}
-	return t
 }
 
 // isColorFunction reports whether f, in lower case, names a colour function.
@@ -262,7 +246,7 @@ func parseVariable(p *Parser, depth int) (TokenOrValue, error) {
 	}
 	v := TokenOrValue{Kind: tovVar, Name: name}
 	if p.Try(func(p *Parser) error { return p.ExpectComma() }) == nil {
-		fb, err := ParseTokenList(p)
+		fb, err := parseTokenList(p, depth)
 		if err != nil {
 			return TokenOrValue{}, err
 		}
@@ -271,10 +255,14 @@ func parseVariable(p *Parser, depth int) (TokenOrValue, error) {
 	return v, nil
 }
 
+// parseEnv is EnvironmentVariable::parse_nested.
 func parseEnv(p *Parser, depth int) (TokenOrValue, error) {
-	name, err := p.ExpectIdent()
+	name, err := parseCustomIdentStr(p)
 	if err != nil {
 		return TokenOrValue{}, err
+	}
+	if isEnum("UAEnvironmentVariable", name) {
+		name = toLower(name)
 	}
 	v := TokenOrValue{Kind: tovEnv, Name: name}
 	for {
@@ -285,7 +273,7 @@ func parseEnv(p *Parser, depth int) (TokenOrValue, error) {
 		v.Indices = append(v.Indices, i)
 	}
 	if p.Try(func(p *Parser) error { return p.ExpectComma() }) == nil {
-		fb, err := ParseTokenList(p)
+		fb, err := parseTokenList(p, depth+1)
 		if err != nil {
 			return TokenOrValue{}, err
 		}

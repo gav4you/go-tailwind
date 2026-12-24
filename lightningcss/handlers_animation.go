@@ -24,7 +24,7 @@ func (n animName) ToCSS(p *Printer) {
 	case "ident":
 		p.WriteIdent(n.S)
 	default:
-		switch strings.ToLower(n.S) {
+		switch toLower(n.S) {
 		case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
 			serializeString(&p.Builder, n.S)
 		default:
@@ -42,7 +42,7 @@ func parseAnimName(p *Parser) (animName, error) {
 		if err != nil {
 			return "", err
 		}
-		switch strings.ToLower(id) {
+		switch toLower(id) {
 		case "initial", "inherit", "unset", "default", "revert", "revert-layer":
 			return "", errInvalidValue
 		}
@@ -70,7 +70,7 @@ func parseTimeline(p *Parser) (Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := strings.ToLower(tok.Value)
+	name := toLower(tok.Value)
 	switch {
 	case tok.Type == TIdent && (name == "auto" || name == "none"):
 		return kwVal(name), nil
@@ -177,15 +177,15 @@ func (a animationVal) ToCSS(p *Printer) {
 			a.Count.ToCSS(p)
 			p.WriteByte(' ')
 		}
-		if a.Direction != "normal" || isEnum("AnimationDirection", name) {
+		if a.Direction != "normal" || isEnum("AnimationDirection", keywordIn(name)) {
 			p.WriteString(a.Direction)
 			p.WriteByte(' ')
 		}
-		if a.FillMode != "none" || (!strings.EqualFold(name, "none") && isEnum("AnimationFillMode", name)) {
+		if a.FillMode != "none" || (!equalFold(name, "none") && isEnum("AnimationFillMode", keywordIn(name))) {
 			p.WriteString(a.FillMode)
 			p.WriteByte(' ')
 		}
-		if a.PlayState != "running" || isEnum("AnimationPlayState", name) {
+		if a.PlayState != "running" || isEnum("AnimationPlayState", keywordIn(name)) {
 			p.WriteString(a.PlayState)
 			p.WriteByte(' ')
 		}

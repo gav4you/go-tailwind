@@ -89,7 +89,7 @@ const (
 // parseTopLevelAtRule parses an at-rule that is not in another rule.
 func parseTopLevelAtRule(p *Parser, name string, top *topState) (Rule, error) {
 	return parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
-		lower := strings.ToLower(name)
+		lower := toLower(name)
 		pre, err := parseTopLevelPrelude(p, lower, *top)
 		if pre.statement == nil && err == nil {
 			pre, err = parseNestedPrelude(p, name, false)
@@ -188,7 +188,7 @@ func parseNestedPrelude(p *Parser, name string, inStyle bool) (atRulePrelude, er
 			return &DescriptorsRule{Name: name, Ident: ident, Decls: decls}
 		})
 	}
-	switch lower := strings.ToLower(name); lower {
+	switch lower := toLower(name); lower {
 	case "media":
 		q, err := parseMediaList(p)
 		return group(func(rules []Rule) Rule { return &MediaRule{Query: q, Rules: rules} }), err
@@ -324,7 +324,7 @@ func parseKeyframesPrelude(p *Parser, rule string) (*KeyframesRule, error) {
 	r.Name = tok.Value
 	switch tok.Type {
 	case TIdent:
-		switch strings.ToLower(tok.Value) {
+		switch toLower(tok.Value) {
 		case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
 			return nil, errInvalidValue
 		}
@@ -406,7 +406,7 @@ func parseNestSelector(p *Parser, state *uint16) (Selector, error) {
 // parseViewTransitionValue is ViewTransitionDeclarationParser's parse_value.
 func parseViewTransitionValue(name string, p *Parser) (descriptor, error) {
 	st := p.State()
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	var v Value
 	var err error
 	switch lower {

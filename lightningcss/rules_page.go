@@ -8,8 +8,6 @@
 
 package lightningcss
 
-import "strings"
-
 // PageRule is @page.
 type PageRule struct {
 	Selectors []pageSelector
@@ -54,7 +52,7 @@ func parsePageSelector(p *Parser) (pageSelector, error) {
 		if err != nil {
 			return s, err
 		}
-		l := strings.ToLower(id)
+		l := toLower(id)
 		if !pagePseudos[l] {
 			return s, errInvalidValue
 		}
@@ -81,7 +79,7 @@ func parsePageBody(p *Parser, r *PageRule) {
 	parseRuleBody(p, func(name string, p *Parser) error {
 		return parseDeclaration(name, p, &r.Decls)
 	}, func(name string, p *Parser) (atRulePrelude, error) {
-		box := strings.ToLower(name)
+		box := keywordIn(name)
 		if !pageMarginBoxes[box] {
 			return atRulePrelude{}, errInvalidValue
 		}

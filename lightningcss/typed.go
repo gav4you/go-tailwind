@@ -68,7 +68,7 @@ func parseEnum(p *Parser, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	l := strings.ToLower(id)
+	l := toLower(id)
 	if set[l] {
 		return l, nil
 	}
@@ -106,7 +106,7 @@ func valueOr[T any](v *T, def T) T {
 	return *v
 }
 
-func isEnum(name, kw string) bool { return enumTable[name][strings.ToLower(kw)] }
+func isEnum(name, kw string) bool { return enumTable[name][toLower(kw)] }
 
 // compatValue is a Value with IsCompatible.
 type compatValue interface {
@@ -369,7 +369,7 @@ func parseSize(p *Parser, max bool) (sizeVal, error) {
 		if err != nil {
 			return sizeVal{}, err
 		}
-		switch strings.ToLower(id) {
+		switch toLower(id) {
 		case "auto":
 			if max {
 				return sizeVal{}, errInvalidValue

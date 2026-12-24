@@ -197,7 +197,7 @@ func ParseStylesheet(css string) *Stylesheet {
 		}
 		if b == '@' {
 			if tok, err := p.NextIncludingWhitespaceAndComments(); err == nil && tok.Type == TAtKeyword {
-				if first && strings.EqualFold(tok.Value, "charset") {
+				if first && equalFold(tok.Value, "charset") {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
 				} else if r, err := parseTopLevelAtRule(p, tok.Value, &top); err == nil && r != nil {
 					s.Rules = append(s.Rules, r)
@@ -1307,7 +1307,7 @@ func (p *Printer) writeStyleRuleBase(r *StyleRule) {
 func (p *Printer) writeKeyframesName(r *KeyframesRule) {
 	if r.NameIsString {
 		// KeyframesName::Custom: printed as an identifier when it is one.
-		switch strings.ToLower(r.Name) {
+		switch toLower(r.Name) {
 		case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
 			serializeString(&p.Builder, r.Name)
 			return

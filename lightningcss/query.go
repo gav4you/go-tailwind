@@ -98,7 +98,7 @@ func parseOperator(p *Parser) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "and", "or":
 		return l, nil
 	}
@@ -117,7 +117,7 @@ func parseConditionInParens(p *Parser, kind queryKind) (*QueryCondition, error) 
 	case tok.Type == TFunction && kind == containerQuery:
 		c := &QueryCondition{}
 		inner := styleQuery
-		switch strings.ToLower(tok.Value) {
+		switch toLower(tok.Value) {
 		case "style":
 			c.Kind = condStyle
 		case "scroll-state":
@@ -397,7 +397,7 @@ func parseFeatureName(p *Parser, kind queryKind) (featureName, comparison, error
 	if err != nil {
 		return featureName{}, "", err
 	}
-	name, vendor, op := strings.ToLower(id), "", comparison("")
+	name, vendor, op := toLower(id), "", comparison("")
 	if rest, ok := strings.CutPrefix(name, "-webkit-"); ok {
 		name, vendor = rest, "-webkit-"
 	}
@@ -406,8 +406,9 @@ func parseFeatureName(p *Parser, kind queryKind) (featureName, comparison, error
 	} else if rest, ok := strings.CutPrefix(name, "max-"); ok {
 		name, op = rest, opLessEqual
 	}
-	if typ, ok := queryFeatures[kind][vendor+name]; ok {
-		return featureName{vendor + name, typ}, op, nil
+	name = keywordIn(vendor + name)
+	if typ, ok := queryFeatures[kind][name]; ok {
+		return featureName{name, typ}, op, nil
 	}
 	return featureName{name: id}, "", nil
 }

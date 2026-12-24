@@ -8,8 +8,6 @@
 
 package lightningcss
 
-import "strings"
-
 // parseBasicShape is BasicShape::parse.
 func parseBasicShape(p *Parser) (Value, error) {
 	name, err := p.ExpectFunction()
@@ -17,7 +15,7 @@ func parseBasicShape(p *Parser) (Value, error) {
 		return nil, err
 	}
 	return ParseNestedBlock(p, func(p *Parser) (Value, error) {
-		switch strings.ToLower(name) {
+		switch toLower(name) {
 		case "inset":
 			return parseInsetShape(p)
 		case "circle":

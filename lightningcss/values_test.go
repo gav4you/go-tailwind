@@ -143,3 +143,65 @@ func TestValues(t *testing.T) {
 		})
 	}
 }
+
+// TestNames: when two names are the same. The expected output is npm
+// lightningcss 1.33.0's.
+func TestNames(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		// Some names are read as CSS once more, so an escaped space at the end of one
+		// does not count.
+		{"system colour",
+			`a{color:canvas\ }`,
+			"a{color:canvas}"},
+		{"named colour",
+			`a{color:red\ }`,
+			`a{color:red\ }`},
+		{"generic font family",
+			`a{font-family:"serif ","/**/serif",serif}`,
+			`a{font-family:"serif ","/**/serif",serif}`},
+		{"keyword as an animation name",
+			`a{animation:"alternate " 1s,paused\  2s}`,
+			`a{animation:1s normal alternate\ ,2s running paused\ }`},
+		{"page margin box",
+			`@page{@top-left\ {margin:0}}`,
+			"@page{@top-left{margin:0}}"},
+		{"font feature",
+			`@font-feature-values x{@styleset\ {a:1}}`,
+			"@font-feature-values x{@styleset{a:1}}"},
+		{"media feature",
+			`@media (min-\ width:1px) and (wid\\74h:1px){a{top:0}}`,
+			"@media (min-width:1px) and (width:1px){a{top:0}}"},
+		{"container feature",
+			`@container (\/\*\*\/width>1px){a{top:0}}`,
+			"@container not (max-width:1px){a{top:0}}"},
+		// Only ASCII letters have another case: the Kelvin sign is not a k.
+		{"Kelvin sign in a keyword",
+			`a{color:blac\212a ;display:bloc\212a }`,
+			"a{color:blacK;display:blocK}"},
+		{"Kelvin sign in a pseudo-class",
+			`a:lin\212a {top:0}`,
+			"a:linK{top:0}"},
+		{"Kelvin sign in an at-rule",
+			`@\212a eyframes x{to{top:0}}`,
+			"@Keyframes x{to{top:0}}"},
+		{"dotted capital I in a property",
+			`a{d\130splay:none;color:red}`,
+			"a{dİsplay:none;color:red}"},
+		// The names of env() that browsers know are keywords.
+		{"env() of the browser",
+			"a{padding:env(SAFE-area-inset-TOP) env(Foo)}",
+			"a{padding:env(safe-area-inset-top) env(Foo)}"},
+		{"env() in a query",
+			"@media (min-width:env(SAFE-area-inset-TOP)){a{top:0}}",
+			"@media (min-width:env(safe-area-inset-top)){a{top:0}}"},
+		{"env() of a reserved name",
+			"a{padding:env(inherit);top:0}",
+			"a{top:0}"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := safeRun(c.in); got != c.want {
+				t.Errorf("\n in:   %s\n want: %s\n got:  %s", c.in, c.want, got)
+			}
+		})
+	}
+}

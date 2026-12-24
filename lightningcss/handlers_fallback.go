@@ -11,7 +11,6 @@ package lightningcss
 
 import (
 	"slices"
-	"strings"
 )
 
 // ---- angles and numbers ----
@@ -168,7 +167,7 @@ func parseFilter(p *Parser) (filterFn, error) {
 	if err != nil {
 		return filterFn{}, err
 	}
-	name := strings.ToLower(f)
+	name := toLower(f)
 	return ParseNestedBlock(p, func(p *Parser) (filterFn, error) {
 		switch name {
 		case "blur":
@@ -332,7 +331,7 @@ func parseSVGPaint(p *Parser) (svgPaint, error) {
 	if err != nil {
 		return svgPaint{}, err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "context-fill", "context-stroke", "none":
 		return svgPaint{Kind: l}, nil
 	}
@@ -719,7 +718,7 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		if l := strings.ToLower(id); known[l] {
+		if l := toLower(id); known[l] {
 			return appearanceVal(l), nil
 		}
 		return appearanceVal(id), nil

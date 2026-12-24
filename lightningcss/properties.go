@@ -67,7 +67,7 @@ type PropertyID struct {
 
 // propertyIDFromName is PropertyId::from(name).
 func propertyIDFromName(name string) PropertyID {
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	prefix, rest := PrefixNone, lower
 	switch {
 	case strings.HasPrefix(lower, "-webkit-"):
@@ -143,12 +143,12 @@ func parseProperty(id PropertyID, p *Parser) (Property, error) {
 		if err != nil {
 			return Property{}, err
 		}
-		switch strings.ToLower(kw) {
+		switch toLower(kw) {
 		case "initial", "inherit", "unset", "revert", "revert-layer":
 		default:
 			return Property{}, errInvalidValue
 		}
-		return Property{ID: id, Tokens: TokenList{{Kind: tovToken, Tok: Token{Type: TIdent, Value: strings.ToLower(kw)}}}}, nil
+		return Property{ID: id, Tokens: TokenList{{Kind: tovToken, Tok: Token{Type: TIdent, Value: toLower(kw)}}}}, nil
 	}
 	t, err := ParseUntilBefore(p, DelimBang|DelimSemicolon, ParseTokenList)
 	if err != nil {

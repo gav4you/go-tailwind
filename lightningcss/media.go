@@ -9,7 +9,6 @@ package lightningcss
 
 import (
 	"slices"
-	"strings"
 )
 
 // MediaList is a comma-separated media query list.
@@ -47,7 +46,7 @@ func parseMediaQuery(p *Parser) (MediaQuery, error) {
 		var q MediaQuery
 		_ = p.Try(func(p *Parser) (err error) { q.Qualifier, err = expectOneOf(p, "only", "not"); return err })
 		id, err := p.ExpectIdent()
-		switch l := strings.ToLower(id); l {
+		switch l := toLower(id); l {
 		case "all", "print", "screen":
 			id = l
 		}

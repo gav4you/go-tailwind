@@ -11,8 +11,6 @@
 
 package lightningcss
 
-import "strings"
-
 // textTransformVal is TextTransform: a case keyword and the full-width /
 // full-size-kana flags.
 type textTransformVal struct {
@@ -60,7 +58,7 @@ func parseTextTransform(p *Parser) (textTransformVal, error) {
 			if err != nil {
 				return "", err
 			}
-			switch l := strings.ToLower(id); l {
+			switch l := toLower(id); l {
 			case "full-width", "full-size-kana":
 				return l, nil
 			}
@@ -223,7 +221,7 @@ func init() {
 			if err != nil {
 				return "", err
 			}
-			if l := strings.ToLower(id); l == "auto" || l == "none" {
+			if l := toLower(id); l == "auto" || l == "none" {
 				return l, nil
 			}
 			return "", errInvalidValue

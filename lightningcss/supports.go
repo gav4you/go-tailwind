@@ -9,7 +9,6 @@ package lightningcss
 
 import (
 	"slices"
-	"strings"
 )
 
 type scKind uint8
@@ -98,7 +97,7 @@ func parseSupportsInParens(p *Parser) (*SupportsCondition, error) {
 		return nil, err
 	}
 	switch {
-	case tok.Type == TFunction && strings.EqualFold(tok.Value, "selector"):
+	case tok.Type == TFunction && equalFold(tok.Value, "selector"):
 		if c, err := TryParse(p, func(p *Parser) (*SupportsCondition, error) {
 			return ParseNestedBlock(p, func(p *Parser) (*SupportsCondition, error) {
 				start := p.Position()

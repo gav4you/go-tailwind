@@ -12,7 +12,6 @@ package lightningcss
 
 import (
 	"math"
-	"strings"
 )
 
 type vt uint8
@@ -163,7 +162,7 @@ func parseLengthValue(p *Parser) (Num, error) {
 	}
 	switch tok.Type {
 	case TDimension:
-		u := strings.ToLower(tok.Unit)
+		u := toLower(tok.Unit)
 		if lengthUnits[u] {
 			return Num{Kind: nDim, V: tok.Num, Unit: u}, nil
 		}
@@ -266,7 +265,7 @@ func (c calcParser) function(p *Parser) (*Calc, error) {
 	if err != nil {
 		return nil, err
 	}
-	read, ok := mathFunctions[strings.ToLower(f)]
+	read, ok := mathFunctions[toLower(f)]
 	if !ok {
 		return nil, errInvalidValue
 	}
@@ -687,7 +686,7 @@ func (c calcParser) value(p *Parser) (*Calc, error) {
 		return &Calc{Kind: cNumber, N: n}, nil
 	}
 	if id, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectIdent() }); err == nil {
-		switch strings.ToLower(id) {
+		switch toLower(id) {
 		case "e":
 			return &Calc{Kind: cNumber, N: math.E}, nil
 		case "pi":

@@ -9,7 +9,6 @@ package lightningcss
 
 import (
 	"slices"
-	"strings"
 )
 
 // FontFeatureValuesRule is @font-feature-values.
@@ -66,7 +65,7 @@ func (r *FontFeatureValuesRule) merge(o *FontFeatureValuesRule) {
 func parseFontFeatureValues(p *Parser, families []fontFamily) *FontFeatureValuesRule {
 	r := &FontFeatureValuesRule{Families: families}
 	parseRuleBody(p, nil, func(name string, p *Parser) (atRulePrelude, error) {
-		typ := strings.ToLower(name)
+		typ := keywordIn(name)
 		switch typ {
 		case "stylistic", "historical-forms", "styleset", "character-variant", "swash", "ornaments", "annotation":
 		default:

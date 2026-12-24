@@ -451,7 +451,7 @@ func parseGradient(p *Parser) (gradientV, error) {
 	if err != nil {
 		return gradientV{}, err
 	}
-	name := strings.ToLower(f)
+	name := toLower(f)
 	vp := PrefixNone
 	for _, pre := range []struct {
 		s  string
@@ -884,7 +884,7 @@ func parseBgSize(p *Parser) (bgSize, error) {
 	if err != nil {
 		return bgSize{}, err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "cover", "contain":
 		return bgSize{Kw: l}, nil
 	}
@@ -914,7 +914,7 @@ func parseBgRepeat(p *Parser) (bgRepeat, error) {
 	if err != nil {
 		return bgRepeat{}, err
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "repeat-x":
 		return bgRepeat{"repeat", "no-repeat"}, nil
 	case "repeat-y":
