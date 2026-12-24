@@ -72,7 +72,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version.
 - `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
-- Minified output and [`gotw check`](#check-class-names) are not there yet.
+- Minified output is not there yet.
 
 ## Config
 
@@ -401,12 +401,18 @@ It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](
 `gotw check` finds misspelled and unknown classes in your templates and code, and suggests the right one:
 
     $ gotw check -i input.css
+    gotw: Tailwind 3, because input.css has @tailwind base
     views/home.templ:4:15: unknown class "flx"; did you mean "flex"?
     views/home.templ:4:25: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
     views/home.templ:5:15: unknown variant "hovr" in "hovr:underline"; did you mean "hover:underline"?
     gotw: 3 problems in 2 files
 
-It checks the files that the config's `content` names, or those named after the flags. `-c`, `-content`, `-cwd`, `-frontend`, `-i` and `-plugins` work as they do for a [build](#command). The exit status is 1 when there are problems and 2 when it could not check.
+With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any more:
+
+    views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
+    views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
+
+It checks the files that a [build](#command) scans, or those named after the flags. With Tailwind 4 that is without documents and data, such as Markdown and JSON. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 
@@ -424,9 +430,11 @@ func TestClasses(t *testing.T) {
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
-**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `mb-22`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
-The classes of the config's plugins are known too. When the config needs [`gotwjs`](#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
+In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.
+
+The classes that plugins and the config add are known too. When a config for Tailwind 3 needs [`gotwjs`](#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
 
 | Flag | In Go | Meaning |
 |---|---|---|
@@ -462,7 +470,7 @@ The classes of the config's plugins are known too. When the config needs [`gotwj
 
 These stop with an error:
 
-- With Tailwind 4: the pipelines `postcss` and `next`, `gotw check`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

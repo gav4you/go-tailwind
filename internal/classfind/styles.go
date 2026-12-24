@@ -76,8 +76,11 @@ func (r *styleReader) rules(src string) {
 				}
 			}
 		case ';':
-			if m := importRe.FindStringSubmatch(strings.TrimSpace(src[start:i])); m != nil {
+			statement := strings.TrimSpace(src[start:i])
+			if m := importRe.FindStringSubmatch(statement); m != nil {
 				r.Imports = append(r.Imports, m[1])
+			} else if strings.HasPrefix(statement, "@custom-variant") { // dark (&:where(.dark, .dark *))
+				r.selector(statement)
 			}
 			start = i + 1
 		case '{':
@@ -87,6 +90,9 @@ func (r *styleReader) rules(src string) {
 			}
 			selector := strings.TrimSpace(src[start:i])
 			if strings.HasPrefix(selector, "@") {
+				if strings.HasPrefix(selector, "@scope") {
+					r.selector(selector)
+				}
 				selector = parent
 			} else {
 				selector = nested(selector, parent)
