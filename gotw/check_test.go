@@ -400,6 +400,43 @@ web/src/old.html:1:11: unknown class "grd"; did you mean "grid"?
 	}
 }
 
+// TestCheckFindsVersion checks projects without naming their stylesheet.
+func TestCheckFindsVersion(t *testing.T) {
+	const (
+		page   = "\n-- a.html --\n<p class=\"mb-22\"></p>" // a mistake only with Tailwind 3
+		config = "\n-- tailwind.config.js --\nmodule.exports = { content: ['./*.html'] }"
+		css3   = "\n-- css/old.scss --\n@tailwind base; @tailwind utilities;"
+		css4   = "\n-- css/new.css --\n@import \"tailwindcss\";"
+		more4  = "\n-- docs/a.css --\n@import \"tailwindcss\";\n-- docs/b.css --\n@import \"tailwindcss\";\n-- docs/c.css --\n@import \"tailwindcss\";"
+	)
+	for _, tt := range []struct {
+		files, reason string
+		version       int
+		problems      int // -1 for an error
+	}{
+		{page, "there is no input CSS and no tailwind.config file", 4, 0},
+		{page + css4, `css/new.css has @import "tailwindcss"`, 4, 0},
+		{page + config, "there is tailwind.config.js", 3, 1},
+		{page + config + css3, "there is tailwind.config.js", 3, 1},
+		{page + config + css4, `css/new.css has @import "tailwindcss"`, 4, 0},
+		{page + config + css3 + css4, "there is tailwind.config.js", 3, 1},
+		{page + css3 + css4, `css/new.css has @import "tailwindcss"`, 4, 0},
+		{page + css3, "css/old.scss has @tailwind base", 3, -1}, // no content globs
+		{page + css4 + more4, "", 0, -1},
+	} {
+		o := writeProject(t, tt.files)
+		res, err := Check(Options{Dir: o.Dir}, CheckOptions{})
+		problems := len(res.Problems)
+		if err != nil {
+			problems = -1
+		}
+		reason := filepath.ToSlash(strings.ReplaceAll(res.VersionReason, o.Dir+string(filepath.Separator), ""))
+		if res.Version != tt.version || reason != tt.reason || problems != tt.problems {
+			t.Errorf("%s\nTailwind %d, because %s; %d problems, error %v", tt.files, res.Version, reason, problems, err)
+		}
+	}
+}
+
 // TestCheckTailwind4Defaults checks projects that have no stylesheet, and one
 // with a prefix and a front end.
 func TestCheckTailwind4Defaults(t *testing.T) {

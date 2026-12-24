@@ -97,7 +97,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	if o.Input == "" && o.Version != 3 && o.checkTailwind4() == nil {
-		// With Tailwind 4 it says which colours and sizes there are
+		// It has the last word on the version, and the theme of Tailwind 4
 		if o.Input, err = b.o.findInput(b.version); err != nil {
 			return res, err
 		}
@@ -131,41 +131,39 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	return res, nil
 }
 
-// findInput returns the stylesheet in the project that loads Tailwind 4, for
+// findInput returns the stylesheet in the project that loads Tailwind, for
 // options that name no input CSS and that version was chosen for. It is "" when
-// there is none, or when the project has a config and a stylesheet for
-// Tailwind 3.
+// there is none, or when the project has all that Tailwind 3 needs in its
+// config.
 func (o Options) findInput(version int) (string, error) {
-	var inputs []string
-	for3 := false
+	inputs := map[signKind][]string{}
 	err := o.walk(func(file string) {
 		if !isStylesheet(file) {
 			return
 		}
-		css, err := os.ReadFile(file)
-		if err != nil {
-			return
-		}
-		switch s, _ := findSign(string(css)); s.kind {
-		case loads3:
-			for3 = true
-		case loads4:
-			inputs = append(inputs, file)
+		if css, err := os.ReadFile(file); err == nil {
+			s, _ := findSign(string(css))
+			inputs[s.kind] = append(inputs[s.kind], file)
 		}
 	})
+	for3, for4 := inputs[loads3], inputs[loads4]
 	switch {
 	case err != nil:
 		return "", err
-	case len(inputs) == 0 || version == 3 && for3:
+	case len(for3) > 0 && version == 3:
 		return "", nil
-	case len(inputs) > 1:
+	case len(for4) == 1:
+		return for4[0], nil
+	case len(for4) > 1:
 		others := ""
-		if n := len(inputs) - 3; n > 0 {
-			inputs, others = inputs[:3], fmt.Sprintf(" and %d more", n)
+		if n := len(for4) - 3; n > 0 {
+			for4, others = for4[:3], fmt.Sprintf(" and %d more", n)
 		}
-		return "", fmt.Errorf("gotw: the input CSS is not named, and it can be any of %s%s", strings.Join(inputs, ", "), others)
+		return "", fmt.Errorf("gotw: the input CSS is not named, and it can be any of %s%s", strings.Join(for4, ", "), others)
+	case len(for3) > 0:
+		return for3[0], nil
 	}
-	return inputs[0], nil
+	return "", nil
 }
 
 // checker3 returns the files to check for Tailwind 3, and what to check them
