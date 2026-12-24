@@ -257,8 +257,9 @@ func TestReadmeDeploy(t *testing.T) {
 	}
 }
 
-// TestReadmeAssistants runs the commands in the README's text for AI assistants.
-// Tailwind 4 also looks for class names in the text, and has to find none.
+// TestReadmeAssistants runs the commands in the README's text for AI assistants,
+// and the README's test of a finished stylesheet, which has to have the same
+// options. Tailwind 4 also looks for class names in the text, and has to find none.
 func TestReadmeAssistants(t *testing.T) {
 	text := inReadme(t, "md", "go tool gotw")
 	commands := regexp.MustCompile("go tool gotw (check )?-[^`\n]+").FindAllString(text, -1)
@@ -274,12 +275,22 @@ func TestReadmeAssistants(t *testing.T) {
 		"go.mod":               goMod(t),
 		"input.css":            `@import "tailwindcss";`,
 		"templates/index.html": `<body class="p-4 md:flex">`,
+		"stylesheet_test.go": `package app
+
+import (
+	"testing"
+
+	"github.com/gav4you/go4wind/gotw"
+)
+
+` + inReadme(t, "go", "func TestStylesheet("),
 	}) {
 		save(t, filepath.Join(dir, path), text)
 	}
 	for _, command := range commands {
 		run(command)
 	}
+	run("go test .")
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
 	run(commands[2]) // fails if the stylesheet would be another one now
 }
