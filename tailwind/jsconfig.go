@@ -185,6 +185,7 @@ func parseJSONFile(name string, src []byte) (any, error) {
 type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
+	level    int                  // of the code that runs, see enter
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	steps    int                  // expressions worked out since something runs
 	configs  int                  // presets and configs of plugins around the one that config converts

@@ -118,7 +118,7 @@ var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
 	if r.depth == 0 {
-		r.steps = 0 // the limit is for one call: Watch calls them for hours
+		r.steps, r.level = 0, 0 // the limits are for one call: Watch calls them for hours
 	}
 	switch f := f.(type) {
 	case *jsFunc:

@@ -147,6 +147,16 @@ const (
 
 // exec runs statements. result is what a return statement returns.
 func (r *jsRun) exec(m *jsModule, s *jsScope, body []jsread.Stmt) (result any, end jsEnd) {
+	if len(body) == 0 {
+		return nil, atEnd
+	}
+	r.enter(m, body[0])
+	result, end = r.execAll(m, s, body)
+	r.level--
+	return result, end
+}
+
+func (r *jsRun) execAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any, end jsEnd) {
 	for _, st := range body { // functions exist before their declaration
 		if d, ok := st.(*jsread.FuncDecl); ok {
 			s.vars[d.Func.Name] = &jsVar{value: &jsFunc{m, d.Func, s}}
@@ -309,6 +319,7 @@ func (m *jsModule) throw(s *jsScope, d *jsread.Throw) {
 
 // try runs a try statement. What needs an engine stops the config anyway.
 func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsEnd) {
+	level := r.level
 	run := func(s *jsScope, body []jsread.Stmt) (thrown *posError) {
 		defer func() {
 			if e := recover(); e != nil {
@@ -316,6 +327,7 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 				if thrown, ok = e.(*posError); !ok || thrown.final {
 					panic(e)
 				}
+				r.level = level
 			}
 		}()
 		result, end = r.exec(m, newScope(s), body)
@@ -355,6 +367,14 @@ func (r *jsRun) count(m *jsModule, at jsread.Stmt) {
 	}
 }
 
+// enter goes one level deeper into the code that runs. The caller counts down level
+// after it. An error does not, so try does that for it.
+func (r *jsRun) enter(m *jsModule, at jsread.Stmt) {
+	if r.level++; r.level > maxLevels {
+		m.unsupported(at, "code that is nested so deeply")
+	}
+}
+
 func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 	var from *jsImported
 	load := func() *jsImported {
@@ -391,6 +411,12 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 
 // bind gives the names of a pattern their values.
 func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
+	m.run.enter(m, p)
+	m.bindPattern(s, p, v, kind)
+	m.run.level--
+}
+
+func (m *jsModule) bindPattern(s *jsScope, p *jsread.Pattern, v any, kind string) {
 	if v == nil && p.Default != nil {
 		v = m.eval(s, p.Default)
 	}
@@ -437,12 +463,22 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 
 // ---- expressions ----
 
-const maxCallDepth = 200
+const (
+	maxCallDepth = 200
+	maxLevels    = 100_000 // of code in code, in all calls together. Go ends the process when a stack gets too large.
+)
 
 var maxSteps = 20_000_000 // for a file, or for a call of one of its functions
 
 func (m *jsModule) eval(s *jsScope, n jsread.Node) any {
 	m.run.count(m, n)
+	m.run.enter(m, n)
+	v := m.evalNode(s, n)
+	m.run.level--
+	return v
+}
+
+func (m *jsModule) evalNode(s *jsScope, n jsread.Node) any {
 	switch x := n.(type) {
 	case *jsread.Literal:
 		return x.Value
@@ -639,6 +675,13 @@ func (m *jsModule) propertyKey(at jsread.Node, v any) string { return m.str(at, 
 
 // evalChain evaluates a.b[c](d); short reports that an optional ?. ended it.
 func (m *jsModule) evalChain(s *jsScope, n jsread.Node) (v any, short bool) {
+	m.run.enter(m, n)
+	v, short = m.evalLink(s, n)
+	m.run.level--
+	return v, short
+}
+
+func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v any, short bool) {
 	switch x := n.(type) {
 	case *jsread.Member:
 		obj, short := m.evalChain(s, x.X)
@@ -1263,23 +1306,37 @@ func (m *jsModule) num(at jsread.Node, v any) float64 {
 
 // describeNode names an expression in an error: theme.colors.blue.
 func describeNode(n jsread.Stmt) string {
-	switch x := n.(type) {
-	case *jsread.Ident:
-		return x.Name
-	case *jsread.Member:
-		if x.Index != nil {
-			if l, ok := x.Index.(*jsread.Literal); ok {
-				if s, ok := l.Value.(string); ok {
-					return describeNode(x.X) + "[" + strconv.Quote(s) + "]"
+	var parts []string // the last comes first
+	for len(parts) < 20 {
+		switch x := n.(type) {
+		case *jsread.Ident:
+			return x.Name + reversed(parts)
+		case *jsread.Member:
+			n = x.X
+			name := "." + x.Name
+			if x.Index != nil {
+				name = "[...]"
+				if l, ok := x.Index.(*jsread.Literal); ok {
+					if s, ok := l.Value.(string); ok {
+						name = "[" + strconv.Quote(s) + "]"
+					}
 				}
 			}
-			return describeNode(x.X) + "[...]"
+			parts = append(parts, name)
+			continue
+		case *jsread.Call:
+			n = x.Fn
+			parts = append(parts, "()")
+			continue
 		}
-		return describeNode(x.X) + "." + x.Name
-	case *jsread.Call:
-		return describeNode(x.Fn) + "()"
+		break
 	}
-	return "this value"
+	return "this value" + reversed(parts)
+}
+
+func reversed(parts []string) string {
+	slices.Reverse(parts)
+	return strings.Join(parts, "")
 }
 
 // ---- globals ----

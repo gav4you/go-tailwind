@@ -444,15 +444,15 @@ func (p *parser) forStatement() []Stmt {
 	p.next()
 	await := p.eat("await")
 	p.expect("(")
-	declares := p.tok.is("const") || p.tok.is("let") || p.tok.is("var")
-	if declares {
-		start := p.lexer
-		f := &ForOf{At: at, Kind: p.tok.text}
+	l := &Loop{At: at}
+	if p.tok.is("const") || p.tok.is("let") || p.tok.is("var") {
+		kind := p.tok.text
 		p.next()
-		f.Target = p.pattern()
+		first := p.at()
+		target := p.pattern()
 		if p.tok.is("of") || p.tok.is("in") {
-			f.Keys = p.tok.is("in")
-			p.hoist(f.Kind, f.Target)
+			f := &ForOf{At: at, Kind: kind, Target: target, Keys: p.tok.is("in")}
+			p.hoist(kind, target)
 			p.next()
 			f.X = p.expression()
 			p.expect(")")
@@ -462,11 +462,7 @@ func (p *parser) forStatement() []Stmt {
 			}
 			return one(f)
 		}
-		p.lexer = start
-	}
-	l := &Loop{At: at}
-	if declares {
-		l.Init = p.declarations()
+		l.Init = p.declarations(kind, first, target)
 	} else if !p.tok.is(";") {
 		x := p.expression()
 		if in, ok := x.(*Binary); p.eat("of") || ok && in.Op == "in" && p.tok.is(")") {
@@ -534,18 +530,19 @@ func (p *parser) expressionStatement() []Stmt {
 
 // variables parses `const a = 1, { b } = c;`.
 func (p *parser) variables() []Stmt {
-	out := p.declarations()
+	kind := p.tok.text
+	p.next()
+	at := p.at()
+	out := p.declarations(kind, at, p.pattern())
 	p.semicolon()
 	return out
 }
 
-// declarations is variables without the semicolon.
-func (p *parser) declarations() []Stmt {
-	kind := p.tok.text
-	p.next()
-	var out []Stmt
+// declarations parses the rest of `const a = 1, { b } = c`, after the first name
+// or pattern.
+func (p *parser) declarations(kind string, at At, target *Pattern) (out []Stmt) {
 	for {
-		d := &VarDecl{At: p.at(), Kind: kind, Target: p.pattern()}
+		d := &VarDecl{At: at, Kind: kind, Target: target}
 		p.eat("!")
 		p.typeAnnotation()
 		if p.eat("=") {
@@ -558,6 +555,7 @@ func (p *parser) declarations() []Stmt {
 		if !p.eat(",") {
 			return out
 		}
+		at, target = p.at(), p.pattern()
 	}
 }
 
@@ -1195,6 +1193,7 @@ func (p *parser) primary() Node {
 			}
 			n := &New{At: at, Fn: p.primary()}
 			for p.tok.is(".") || p.tok.is("[") {
+				p.link()
 				n.Fn = p.member(n.Fn)
 			}
 			if p.tok.is("<") {
