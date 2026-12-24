@@ -38,7 +38,7 @@ Tailwind's command writes the stylesheet into another file, and `gotw` compares 
 - **If the project has Tailwind 3.4.19 installed, and `autoprefixer` or `cssnano` too,** Tailwind's command takes these in place of its own. Newer ones leave out prefixes such as `-webkit-backdrop-filter`, or put more rules together. `npm uninstall --no-save autoprefixer cssnano` takes them out until the next `npm install`.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](go.md#component-libraries).
 
-The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 939 are the same, byte for byte. 7 have a plugin that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
+The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte. 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
 
 ## If your Tailwind was older
 
