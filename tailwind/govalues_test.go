@@ -71,6 +71,16 @@ func TestGoValues(t *testing.T) {
 			extend("zIndex", ConfigFunc(func(a *FuncArgs) any { return obj("x", a.Theme("opacity.50", nil)) })),
 			"z-x", "z-index: 0.5",
 		},
+		"breakpoints": {
+			extend("width", Breakpoints(map[string]string{"x": "640px"})),
+			extend("width", obj("screen-x", "640px")),
+			"w-screen-x", "width: 640px",
+		},
+		"negative values": {
+			extend("zIndex", Negative(map[string]int{"x": 7})),
+			extend("zIndex", obj("-x", "-7")),
+			"-z-x", "z-index: -7",
+		},
 		"color as a function": {
 			extend("colors", map[string]any{"brand": func(o ColorOptions) (any, error) { return "rgb(1 2 3 / " + o.OpacityValue.(string) + ")", nil }}),
 			extend("colors", obj("brand", ColorFunc(func(o ColorOptions) (any, error) { return "rgb(1 2 3 / " + o.OpacityValue.(string) + ")", nil }))),
