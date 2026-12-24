@@ -782,8 +782,8 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 			}
 		}
 	}
-	c.Future, c.FutureAll = flags(o.values["future"])
-	c.Experiment, c.ExpAll = flags(o.values["experimental"])
+	c.future, c.allFuture = flags(o.values["future"])
+	c.experimental, c.allExperimental = flags(o.values["experimental"])
 	if on := experimentalFlags(o.values["experimental"]); len(on) > 0 {
 		r.warn("You have enabled experimental features: %s. Experimental features in Tailwind CSS are not covered by semver, may introduce breaking changes, and can change at any time.", strings.Join(on, ", "))
 	}
