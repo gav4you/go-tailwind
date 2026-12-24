@@ -9,9 +9,7 @@
 
 package lightningcss
 
-import (
-	"slices"
-)
+import "slices"
 
 // ---- angles and numbers ----
 

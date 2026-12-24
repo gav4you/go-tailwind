@@ -7,9 +7,7 @@
 
 package lightningcss
 
-import (
-	"slices"
-)
+import "slices"
 
 // FontFeatureValuesRule is @font-feature-values.
 type FontFeatureValuesRule struct {

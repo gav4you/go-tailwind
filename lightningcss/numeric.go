@@ -10,9 +10,7 @@
 
 package lightningcss
 
-import (
-	"math"
-)
+import "math"
 
 type vt uint8
 

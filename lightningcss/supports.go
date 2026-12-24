@@ -7,9 +7,7 @@
 
 package lightningcss
 
-import (
-	"slices"
-)
+import "slices"
 
 type scKind uint8
 

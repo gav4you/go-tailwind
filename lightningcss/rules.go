@@ -3,16 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Go port of lightningcss 1.0.0-alpha.72's stylesheet parser (src/parser.rs
-// with cssparser's rules_and_declarations.rs), its rules (src/rules/: mod.rs
+// with cssparser's rules_and_declarations.rs) and its rules (src/rules/: mod.rs
 // minify and printing, style.rs, media.rs, supports.rs, keyframes.rs,
-// starting_style.rs) and media queries (src/media_query.rs), for the rules
-// Tailwind writes.
+// starting_style.rs). The other at-rules are in atrules.go and rules_*.go, and
+// media queries in media.go.
 
 package lightningcss
 
-import (
-	"strings"
-)
+import "strings"
 
 // Rule is a CSS rule.
 type Rule interface{ isRule() }

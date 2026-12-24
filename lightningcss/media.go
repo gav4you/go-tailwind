@@ -7,9 +7,7 @@
 
 package lightningcss
 
-import (
-	"slices"
-)
+import "slices"
 
 // MediaList is a comma-separated media query list.
 type MediaList []MediaQuery

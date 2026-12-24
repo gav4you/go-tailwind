@@ -85,59 +85,37 @@ type declarationHandler struct {
 	unicodeBidi *Property
 }
 
-// newHandlers builds the member handlers in DeclarationHandler's order:
-// background, border, outline, flex, grid, align, size, margin, padding,
-// scroll_margin, scroll_padding, font, text, list, transition, animation,
-// display, position, inset, overflow, transform, box_shadow, mask,
-// container, color_scheme, fallback, prefix. Handlers not ported yet are
-// left out; their properties pass through in place.
+// newHandlers builds the member handlers, in DeclarationHandler's order.
 func newHandlers() []propertyHandler {
-	var hs []propertyHandler
-	add := func(h propertyHandler) {
-		if h != nil {
-			hs = append(hs, h)
-		}
+	return []propertyHandler{
+		&backgroundHandler{},
+		&borderHandler{},
+		&outlineHandler{},
+		&flexHandler{},
+		&gridHandler{},
+		&alignHandler{},
+		newSizeHandler(),
+		newSideHandler("margin-", catPhysical, "LogicalMargin", "LogicalMarginShorthand"),
+		newSideHandler("padding-", catPhysical, "LogicalPadding", "LogicalPaddingShorthand"),
+		newSideHandler("scroll-margin-", catPhysical, "", ""),
+		newSideHandler("scroll-padding-", catPhysical, "", ""),
+		&fontHandler{},
+		&textHandler{},
+		&listHandler{},
+		&transitionHandler{},
+		&animationHandler{},
+		&displayHandler{},
+		&positionHandler{},
+		newSideHandler("inset-", catLogical, "LogicalInset", "LogicalInset"),
+		&overflowHandler{},
+		&transformHandler{},
+		&boxShadowHandler{},
+		&maskHandler{},
+		&containerHandler{},
+		colorSchemeHandler{},
+		&fallbackHandler{},
+		&prefixHandler{},
 	}
-	for _, f := range handlerOrder {
-		if f != nil {
-			add(f())
-		}
-	}
-	return hs
-}
-
-var handlerOrder = []func() propertyHandler{
-	func() propertyHandler { return &backgroundHandler{} },
-	func() propertyHandler { return &borderHandler{} },
-	func() propertyHandler { return &outlineHandler{} },
-	func() propertyHandler { return &flexHandler{} },
-	func() propertyHandler { return &gridHandler{} },
-	func() propertyHandler { return &alignHandler{} },
-	func() propertyHandler { return newSizeHandler() },
-	func() propertyHandler {
-		return newSideHandler("margin-", catPhysical, "LogicalMargin", "LogicalMarginShorthand")
-	},
-	func() propertyHandler {
-		return newSideHandler("padding-", catPhysical, "LogicalPadding", "LogicalPaddingShorthand")
-	},
-	func() propertyHandler { return newSideHandler("scroll-margin-", catPhysical, "", "") },
-	func() propertyHandler { return newSideHandler("scroll-padding-", catPhysical, "", "") },
-	func() propertyHandler { return &fontHandler{} },
-	func() propertyHandler { return &textHandler{} },
-	func() propertyHandler { return &listHandler{} },
-	func() propertyHandler { return &transitionHandler{} },
-	func() propertyHandler { return &animationHandler{} },
-	func() propertyHandler { return &displayHandler{} },
-	func() propertyHandler { return &positionHandler{} },
-	func() propertyHandler { return newSideHandler("inset-", catLogical, "LogicalInset", "LogicalInset") },
-	func() propertyHandler { return &overflowHandler{} },
-	func() propertyHandler { return &transformHandler{} },
-	func() propertyHandler { return &boxShadowHandler{} },
-	func() propertyHandler { return &maskHandler{} },
-	func() propertyHandler { return &containerHandler{} },
-	func() propertyHandler { return colorSchemeHandler{} },
-	func() propertyHandler { return &fallbackHandler{} },
-	func() propertyHandler { return &prefixHandler{} },
 }
 
 func newDeclarationHandler() *declarationHandler {

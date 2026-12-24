@@ -8,9 +8,7 @@
 
 package lightningcss
 
-import (
-	"slices"
-)
+import "slices"
 
 // ---- image-set() ----
 

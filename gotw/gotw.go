@@ -55,16 +55,10 @@ const (
 	// Next is PostCSS followed by the lightningcss minify of Next 16's
 	// Turbopack build (targets chrome/edge/firefox 111, safari 16.4): the
 	// CSS a Next production build ships. Checked byte for byte against npm
-	// lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set,
-	// Tailwind's whole variant list as templ content, Bootstrap, Pico, Open
-	// Props and Bulma, and 734 cases of modern colours (oklch(),
-	// color-mix(), light-dark() and the like, with the fallbacks lightningcss
-	// adds for older browsers). Hand-written CSS or arbitrary values outside
-	// that can print unminified where upstream would rewrite them; known
-	// gaps include @property, @scope, image-set(), the shapes circle(),
-	// ellipse() and inset(), and media queries such as
-	// (400px < width < 800px) (the full list is in NOTES.md, decision 10c). A
-	// path that is not ported returns an error, not CSS.
+	// lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and
+	// all its variants, Bootstrap, Pico, Open Props, Bulma, lightningcss's own
+	// test inputs and random rules. Only the last digit of a calculated
+	// colour can differ. A failure in the minifier is an error, not CSS.
 	Next Pipeline = "next"
 )
 
