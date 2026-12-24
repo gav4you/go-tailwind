@@ -1,6 +1,6 @@
 # Credits
 
-go4wind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
+go4wind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`. [NOTICE](NOTICE) has the projects and the texts in one file, for whoever passes on a program with this code in it; `go run ./tools/notice` makes it.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
@@ -11,7 +11,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (nesting) |
 | [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in that tailwindcss, `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go`, `autoprefixer_gradient.go` |
 | [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `browserslist.go`; `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
-| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
+| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria; this is a selection of it) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
 | [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
@@ -34,8 +34,8 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
-| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
-| [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm, in the file) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
+| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
+| [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
 
 ## gotwjs/
 
@@ -87,7 +87,7 @@ The package `internal/lightningcss/` is a Go port of the parts of the Rust crate
 |---|---|---|---|
 | [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `color.go`, `colorspace.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
 | [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
-| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
+| [cssparser-color](https://github.com/servo/rust-cssparser) (`cssparser.txt`) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
 | [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay; for what it ports from [RapidJSON](https://github.com/Tencent/rapidjson) (MIT): THL A29 Limited, a Tencent company, and Milo Yip | the digits of numbers in `grisu.go`, and their layout in `serialize.go` |
