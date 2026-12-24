@@ -233,6 +233,36 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// TestFoldersToSkip: this module in a vendor folder and what the go command keeps
+// can be in the folder of a project, and are found only when a source names them.
+func TestFoldersToSkip(t *testing.T) {
+	folder := t.TempDir()
+	t.Setenv("GOMODCACHE", filepath.Join(folder, "go", "pkg", "mod"))
+	t.Setenv("GOCACHE", filepath.Join(folder, "go-build"))
+	for name, text := range map[string]string{
+		"page.html":                                              "page",
+		"vendor/example.com/ui/button.go":                        "button",
+		"vendor/github.com/gav4you/go4wind/gotw/gotw.go":         "own-1",
+		"app/vendor/github.com/gav4you/go4wind/gotwjs/gotwjs.go": "own-2",
+		"go/pkg/mod/example.com/ui@v1.0.0/card.go":               "card",
+		"go-build/00/00-d":                                       "compiled",
+	} {
+		write(t, folder, name, text)
+	}
+	for rules, want := range map[string]string{
+		`@source ".";`:         "button page",
+		`@source "./**/*.go";`: "button",
+		`@source "./vendor";`:  "button",
+		`@source "./vendor/github.com/gav4you/go4wind";`:             "own-1",
+		`@source "./app/vendor/github.com/gav4you/go4wind/**/*.go";`: "own-2",
+		`@source "./go/pkg/mod/example.com/ui@v1.0.0";`:              "card",
+		`@source "./go-build/*/*-d";`:                                "compiled",
+	} {
+		t.Log(rules)
+		expect(t, open(t, folder, rules), want)
+	}
+}
+
 func TestLinks(t *testing.T) {
 	link := func(target, name string) {
 		t.Helper()

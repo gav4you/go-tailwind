@@ -73,7 +73,7 @@ Classes are found in every file of the site: in layouts and shortcodes, and also
     hugo
 
 - **Where only Hugo runs,** such as a host without Go, keep `site.css` in git: take its line out of `.gitignore`, and add `@source not "./site.css";` to `main.css`.
-- **To make the stylesheet smaller,** add `-minify` to the `gotw` command, with Tailwind 4. Don't add Hugo's `minify` to the partial for that: Hugo 0.173 shortens the `rotate: 0deg` of the class `rotate-0` to `rotate: 0`. That is not valid CSS, so browsers ignore it.
+- **To make the stylesheet smaller,** add `-minify` to the `gotw` command. With Tailwind 4, don't add Hugo's `minify` to the partial for that: Hugo 0.173 shortens the `rotate: 0deg` of the class `rotate-0` to `rotate: 0`. That is not valid CSS, so browsers ignore it.
 
 ## Tailwind 3
 

@@ -92,6 +92,7 @@ type Context struct {
 	variantID        int
 
 	notClassCache      map[string]bool
+	ambiguous          map[string]bool // classes that could be from several plugins, which have no rules
 	classCache         map[string]bool
 	classMatches       map[string][]*match
 	opts               Options
@@ -128,6 +129,7 @@ func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
 		variantMap:         map[string][]*variantTuple{},
 		variantOptions:     map[string]*VariantOptions{},
 		notClassCache:      map[string]bool{},
+		ambiguous:          map[string]bool{},
 		classCache:         map[string]bool{},
 		classMatches:       map[string][]*match{},
 		candidateRuleCache: map[string][]*sortedRule{},

@@ -24,7 +24,7 @@ cp "$(go env GOROOT)/LICENSE" "$licences/go.txt"
 go -C gotwjs list -deps -f '{{with .Module}}{{if not (or .Main .Replace)}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/gotwjs | sort -u |
 	while read -r module dir; do
 		mkdir -p "$licences/modules/$module"
-		(cd "$dir" && find . -path ./npm -prune -o -iname '*LICENSE*' -type f -print0 | xargs -0 cp --parents --no-preserve=mode -t "$licences/modules/$module")
+		(cd "$dir" && find . -path ./npm -prune -o \( -iname '*LICENSE*' -o -name ATTRIB \) -type f -print0 | xargs -0 cp --parents --no-preserve=mode -t "$licences/modules/$module")
 	done
 
 build() { # GOOS GOARCH name
