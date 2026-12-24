@@ -94,17 +94,21 @@ No Node is needed, neither to set a project up nor to build it. The config can b
 
 ### What it reads in a JavaScript or TypeScript config
 
-The file is read in Go. There is no JavaScript engine; the reader knows what configs are normally written with: values, variables, spreads, template strings, conditions, short functions (theme sections, colours, plugins written in the config), TypeScript types, presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`.
+The file is read in Go. There is no JavaScript engine; the reader knows the part of JavaScript that configs are normally written with:
 
-A config that runs more of a program than that (loops, `.map()`, `Object.entries()`, classes, libraries) stops with an error that says where, never with wrong CSS:
+- values, variables, spreads, template strings, conditions, TypeScript types, and functions, for theme sections, colours and plugins written in the config;
+- what makes values out of others: loops, regular expressions, `Map` and `Set`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
+- presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`.
 
-    gotw: tailwind.config.js:12:28: .map can't be read without a JavaScript engine
+Anything else stops with an error that says where, never with wrong CSS. That is code that reads files or uses other parts of Node, `JSON.parse()`, classes, dates, and most plugins and libraries from npm:
+
+    gotw: tailwind.config.js:1:26: Node's fs module can't be read without a JavaScript engine
 
 Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values out](#moving-a-project-from-node).
 
 ### Configs that run code
 
-`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same options, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
+`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same options, still needs no Node, and runs the whole config: classes, the parts of Node below, and the JavaScript plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
 
     go get github.com/gav4you/go4wind@latest github.com/gav4you/go4wind/gotwjs@latest
     go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs -i input.css -o static/app.css
@@ -130,13 +134,13 @@ A project that was built with Node keeps its config: `gotw` reads it as it is, o
 
     go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs migrate -i input.css -o tailwind.config.js
 
-It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a computed value by the value, a plugin from npm by the styles and variants that it adds.
+It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a value from another file by the value, a plugin from npm by the styles and variants that it adds.
 
 ```diff
    theme: {
      extend: {
-       // each step is twice the one before
--      spacing: Object.fromEntries(steps.map((name, i) => [name, `${2 ** i}rem`])),
+       // from the design tokens
+-      spacing: JSON.parse(readFileSync('tokens.json', 'utf8')).spacing,
 +      spacing: { card: '1rem', panel: '2rem', page: '4rem' },
      },
    },

@@ -16,7 +16,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 
 - The `gotw` command, for Tailwind 3 and 4. It works out [which one](README.md#tailwind-3-or-4) a project uses, and says why. It takes the options of Tailwind's own commands, so a project [only changes the name](README.md#in-place-of-tailwinds-command) in its Makefile or scripts.
 - Package `gotw`, to build the stylesheet from Go or `go:generate`.
-- For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
+- For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go, also one that makes its values with loops or functions such as `.map()`. The config can also be JSON or a Go value.
 - For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself.
 - `-minify` for production. With Tailwind 4 it gives the same file as that option of Tailwind's own command, and so does `-optimize`.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
@@ -44,7 +44,7 @@ The tests compare its CSS with what the real tools write, byte for byte:
 - the stylesheets in Tailwind's own tests;
 - small projects with all kinds of configs, imports and plugins, every class of daisyUI 4 and 5, and the themes in Hugo's list that are made with Tailwind;
 - the minifier, with Bootstrap, Pico, Open Props, Bulma and the tests of lightningcss;
-- new random projects, stylesheets and class names every night.
+- new random projects, stylesheets, class names and programs for a config every night.
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 
@@ -52,6 +52,6 @@ The tests compare its CSS with what the real tools write, byte for byte:
 
 ### Before you use it
 
-- `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
+- `gotw` stops with an error at a config that reads files, uses other parts of Node or has classes, and at most JavaScript plugins, and says where. The add-on `gotwjs` builds with these, or rewrites them for `gotw`. The [README](README.md#what-it-reads-in-a-javascript-or-typescript-config) says what works.
 - With Tailwind 4, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
 - The [known limits](README.md#known-limits) have the full list.

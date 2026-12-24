@@ -2,12 +2,12 @@ package tailwind
 
 // Reading a project's config file. tailwind.config.js, .cjs, .mjs, .ts, .cts
 // and .mts are read in Go, without a JavaScript engine: internal/jsread
-// parses them, jseval.go works out the values. That covers what a config
-// normally holds: data, variables, spreads, template strings, operators,
-// imports of other files, and short functions such as theme sections, colours
-// and inline plugins. Anything else (loops, classes, JavaScript's library,
-// plugins that exist only in JavaScript) is an UnsupportedError that says
-// where it is, never a guess.
+// parses them, jseval.go works out the values, and jslib.go and jstext.go have
+// the functions of lists, objects, texts and numbers. That covers what a config
+// normally holds: data, variables, operators, functions, loops and imports of
+// other files. Anything else (classes, async functions, most of Node, and what
+// can't be done exactly as Node does it) is an UnsupportedError that says where
+// it is, never a guess.
 
 import (
 	"encoding/json"
