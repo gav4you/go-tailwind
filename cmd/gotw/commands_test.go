@@ -14,7 +14,8 @@ import (
 
 // TestCommands gives gotw the options of Tailwind's own commands, and requires
 // what these do with them: the same stylesheet in the same place, or an error.
-// reference/make-command-fixtures.cjs recorded it.
+// The scripts make-command-fixtures in reference and reference/tailwind4 recorded
+// it.
 func TestCommands(t *testing.T) {
 	// Where gotw does something else on purpose
 	differs := map[string]string{
@@ -25,65 +26,74 @@ func TestCommands(t *testing.T) {
 		"4 build in.css -o out.css":          "the same",
 		"4 build -o out.css in.css --minify": "the same",
 	}
-	var recorded struct {
-		Projects map[string]map[string]string
-		Commands []struct {
-			Tailwind     int
-			Line, Stdout string
-			Failed       bool
-			Files        map[string]string
+	for _, version := range []int{3, 4} {
+		text, err := os.ReadFile(fmt.Sprintf("../../testdata/commands/tailwind%d.json", version))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var recorded struct {
+			Project  map[string]string
+			Commands []commandLine
+		}
+		if err := json.Unmarshal(text, &recorded); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range recorded.Commands {
+			name := fmt.Sprint(version, " ", c.Line)
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				why, ok := differs[name]
+				if got, same := c.run(t, version, recorded.Project); same == ok {
+					t.Errorf("%s\ngot  %s\nwant %v %q %q", why, got, c.Failed, c.Stdout, c.Files)
+				}
+			})
 		}
 	}
-	text, err := os.ReadFile("../../testdata/commands.json")
+}
+
+// commandLine is one that Tailwind's command was run with, and what came out.
+type commandLine struct {
+	Line, Stdout string
+	Failed       bool
+	Files        map[string]string
+}
+
+// run runs gotw in a project, and says whether that gives the same.
+func (c commandLine) run(t *testing.T, version int, project map[string]string) (got string, same bool) {
+	dir := t.TempDir()
+	for name, text := range project {
+		save(t, filepath.Join(dir, name), text)
+	}
+	var stdout, stderr strings.Builder
+	cmd := command(context.Background(), dir, strings.Fields(c.Line)...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	failed := cmd.Run() != nil
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		text, err := os.ReadFile(path)
+		rel, _ := filepath.Rel(dir, path)
+		if rel = filepath.ToSlash(rel); project[rel] != string(text) {
+			files[rel] = string(text)
+		}
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(text, &recorded); err != nil {
-		t.Fatal(err)
+	got = fmt.Sprintf("%v %q %q\n%s", failed, &stdout, files, &stderr)
+	if version == 3 && strings.Contains(c.Line, "-m") {
+		// Another program minifies here, which needs fewer bytes
+		for name, text := range files {
+			if len(text) <= len(c.Files[name]) && !strings.Contains(text, "\n") {
+				files[name] = c.Files[name]
+			}
+		}
 	}
-	for _, c := range recorded.Commands {
-		name := fmt.Sprint(c.Tailwind, " ", c.Line)
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			before := recorded.Projects[fmt.Sprint(c.Tailwind)]
-			for name, text := range before {
-				save(t, filepath.Join(dir, name), text)
-			}
-			var stdout, stderr strings.Builder
-			cmd := command(context.Background(), dir, strings.Fields(c.Line)...)
-			cmd.Stdout, cmd.Stderr = &stdout, &stderr
-			failed := cmd.Run() != nil
-			files := map[string]string{}
-			err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-				if err != nil || d.IsDir() {
-					return err
-				}
-				text, err := os.ReadFile(path)
-				rel, _ := filepath.Rel(dir, path)
-				if rel = filepath.ToSlash(rel); before[rel] != string(text) {
-					files[rel] = string(text)
-				}
-				return err
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.Tailwind == 3 && strings.Contains(c.Line, "-m") {
-				// Another program minifies here, which needs fewer bytes
-				for name, text := range files {
-					if len(text) <= len(c.Files[name]) && !strings.Contains(text, "\n") {
-						files[name] = c.Files[name]
-					}
-				}
-			}
-			// Version 4 adds a line end for the terminal
-			same := failed == c.Failed && strings.TrimRight(stdout.String(), "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
-			if why, ok := differs[name]; same == ok {
-				t.Errorf("%s\ngot  %v %q %q\nwant %v %q %q\n%s", why, failed, &stdout, files, c.Failed, c.Stdout, c.Files, &stderr)
-			}
-		})
-	}
+	// Version 4 adds a line end for the terminal
+	return got, failed == c.Failed && strings.TrimRight(stdout.String(), "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
 }
 
 func save(t *testing.T, path, text string) {

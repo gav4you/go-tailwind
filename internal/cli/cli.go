@@ -24,8 +24,8 @@ import (
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// Main runs the program name with the arguments of this process. o has the
-// options that no flag sets, and more the commands that only this program has.
+// Main runs the program name with the arguments of this process. o has what no
+// argument sets, and more are the commands that only this program has.
 func Main(name string, o gotw.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
@@ -55,7 +55,7 @@ Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
 `
 
 // runBuild runs the command without a name, or with the name build, and returns
-// its exit status. o has the options that no flag sets.
+// its exit status. o has what no argument sets.
 func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	input := f.String("i, input", "", "input CSS `file` (default: only Tailwind's own styles)")
@@ -240,7 +240,9 @@ func isNumber(word string) bool {
 
 func isAnything(word string) bool { return true }
 
-func isStylesheet(word string) bool { return strings.HasSuffix(word, "css") }
+// isStylesheet says whether a word is the name of a .css file, or .pcss and the
+// like.
+func isStylesheet(word string) bool { return strings.HasSuffix(filepath.Ext(word), "css") }
 
 func isTerminal(w io.Writer) bool {
 	file, ok := w.(*os.File)

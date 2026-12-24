@@ -1,6 +1,6 @@
 // Command gotwjs is gotw with a JavaScript engine (goja, written in Go) for
 // configs and plugins that are programs, of Tailwind 3 and 4. It takes the same
-// flags and needs no Node:
+// options and needs no Node:
 //
 //	gotwjs -i styles/input.css -o static/app.css
 //

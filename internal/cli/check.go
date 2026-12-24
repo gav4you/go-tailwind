@@ -22,8 +22,8 @@ It exits with status 1 when there are any and 2 when it could not check.
 
 `
 
-// runCheck runs the command's check and returns its exit status. o has the
-// options that no flag sets.
+// runCheck runs the command's check and returns its exit status. o has what no
+// argument sets.
 func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known (default for Tailwind 4: the stylesheet in the project that has @import \"tailwindcss\")")
