@@ -6,6 +6,7 @@ command gotw check, -config string
 command gotw check, -content string
 command gotw check, -css string
 command gotw check, -cwd string
+command gotw check, -forbid string
 command gotw check, -frontend string
 command gotw check, -i string
 command gotw check, -ignore string
@@ -14,11 +15,21 @@ command gotw check, -json bool
 command gotw check, -plugins string
 command gotw check, -strict bool
 command gotw check, -tailwind int
+command gotw init, -c string
+command gotw init, -config string
+command gotw init, -cwd string
+command gotw init, -i string
+command gotw init, -input string
+command gotw init, -p bool
+command gotw init, -postcss bool
+command gotw init, -tailwind int
+command gotw, -browsers string
 command gotw, -c string
 command gotw, -candidates string
 command gotw, -config string
 command gotw, -content string
 command gotw, -cwd string
+command gotw, -diff bool
 command gotw, -frontend string
 command gotw, -i string
 command gotw, -inline-imports bool
@@ -42,6 +53,7 @@ command gotw, -silent bool
 command gotw, -stdio bool
 command gotw, -tailwind int
 command gotw, -version bool
+command gotw, -vite-plugin bool
 command gotw, -w optional
 command gotw, -watch optional
 command gotwjs migrate, -c string
@@ -56,7 +68,9 @@ package gotw, const CLI Pipeline = "cli"
 package gotw, const Next Pipeline = "next"
 package gotw, const PostCSS Pipeline = "postcss"
 package gotw, func Build(Options) (Result, error)
+package gotw, func BuildText(TextOptions) (Result, error)
 package gotw, func Check(Options, CheckOptions) (CheckResult, error)
+package gotw, func Diff(Options, string) (DiffResult, error)
 package gotw, func NewBuilder(Options) *Builder
 package gotw, func Stdio(Options, io.Reader, io.Writer) error
 package gotw, func Watch(context.Context, Options, func(Event)) error
@@ -64,24 +78,31 @@ package gotw, func Write(Options, string) error
 package gotw, method (*Builder) Build() (Result, error)
 package gotw, method (*Builder) Watch(context.Context, func(Event)) error
 package gotw, method (Problem) String() string
+package gotw, method (Result) WithSourceMap() string
 package gotw, type Builder struct
 package gotw, type CheckOptions struct
 package gotw, type CheckOptions struct, CSS []string
 package gotw, type CheckOptions struct, Files []string
+package gotw, type CheckOptions struct, Forbid []string
 package gotw, type CheckOptions struct, Ignore []string
 package gotw, type CheckOptions struct, Strict bool
 package gotw, type CheckResult struct
 package gotw, type CheckResult struct, Classes int
 package gotw, type CheckResult struct, Files []string
 package gotw, type CheckResult struct, Problems []Problem
+package gotw, type CheckResult struct, Remarks []string
 package gotw, type CheckResult struct, Version int
 package gotw, type CheckResult struct, VersionReason string
+package gotw, type DiffResult struct
+package gotw, type DiffResult struct, Problems []Problem
+package gotw, type DiffResult struct, embedded Result
 package gotw, type Event struct
 package gotw, type Event struct, Changed []string
 package gotw, type Event struct, Err error
 package gotw, type Event struct, Took time.Duration
 package gotw, type Event struct, embedded Result
 package gotw, type Options struct
+package gotw, type Options struct, Browsers []string
 package gotw, type Options struct, Candidates []string
 package gotw, type Options struct, Config *tailwind.Obj
 package gotw, type Options struct, ConfigPath string
@@ -90,6 +111,7 @@ package gotw, type Options struct, Dir string
 package gotw, type Options struct, Frontend []string
 package gotw, type Options struct, InlineImports bool
 package gotw, type Options struct, Input string
+package gotw, type Options struct, InputCSS string
 package gotw, type Options struct, LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
 package gotw, type Options struct, Minify bool
 package gotw, type Options struct, NoAutoprefixer bool
@@ -98,6 +120,7 @@ package gotw, type Options struct, Optimize bool
 package gotw, type Options struct, Pipeline Pipeline
 package gotw, type Options struct, Plugins []string
 package gotw, type Options struct, ReadConfig func(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package gotw, type Options struct, SourceMap bool
 package gotw, type Options struct, Version int
 package gotw, type Pipeline string
 package gotw, type Problem struct
@@ -112,15 +135,26 @@ package gotw, type Result struct, CSS string
 package gotw, type Result struct, Candidates int
 package gotw, type Result struct, Files []string
 package gotw, type Result struct, Libraries []string
+package gotw, type Result struct, SourceMap string
 package gotw, type Result struct, Version int
 package gotw, type Result struct, VersionReason string
 package gotw, type Result struct, Warnings []string
+package gotw, type TextOptions struct
+package gotw, type TextOptions struct, Browsers []string
+package gotw, type TextOptions struct, CSS string
+package gotw, type TextOptions struct, Content []string
+package gotw, type TextOptions struct, FS fs.FS
+package gotw, type TextOptions struct, Minify bool
+package gotw, type TextOptions struct, Optimize bool
 package gotw, var PostCSSPlugin string
 package gotw, var TemplContent []string
+package gotw, var VitePlugin string
 package gotwdev, func New(context.Context, string, gotw.Options) *gotwhttp.Styles
 package gotwhttp, func Live(context.Context, string, Source) *Styles
 package gotwhttp, func New(string, string) *Styles
+package gotwhttp, method (*Styles) Explain(...string) []gotwmerge.Replaced
 package gotwhttp, method (*Styles) Href() string
+package gotwhttp, method (*Styles) Merge(...string) string
 package gotwhttp, method (*Styles) Render(context.Context, io.Writer) error
 package gotwhttp, method (*Styles) ServeHTTP(http.ResponseWriter, *http.Request)
 package gotwhttp, method (*Styles) Tags() template.HTML
@@ -134,6 +168,13 @@ package gotwjs, type Migration struct
 package gotwjs, type Migration struct, Changed bool
 package gotwjs, type Migration struct, Config string
 package gotwjs, type Migration struct, Notes []string
+package gotwmerge, func New(string) *Merger
+package gotwmerge, method (*Merger) Explain(...string) []Replaced
+package gotwmerge, method (*Merger) Merge(...string) string
+package gotwmerge, type Merger struct
+package gotwmerge, type Replaced struct
+package gotwmerge, type Replaced struct, By []string
+package gotwmerge, type Replaced struct, Class string
 package tailwind, func Breakpoints(any) *Obj
 package tailwind, func Colors() *Obj
 package tailwind, func DefaultConfig() *Obj
