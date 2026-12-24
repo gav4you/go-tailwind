@@ -83,10 +83,7 @@ func (c *Context) browserslistConfig() map[string][]string {
 // readBrowserslist reads the config in a package.json or in a file of its own.
 // It is nil if there is none.
 func (c *Context) readBrowserslist(path string) map[string][]string {
-	read := c.opts.ReadFile
-	if read == nil {
-		read = osfile.Read
-	}
+	read := osfile.Reader(c.opts.ReadFile)
 	isPackage := filepath.Base(path) == "package.json"
 	b, err := read(path)
 	if err != nil {

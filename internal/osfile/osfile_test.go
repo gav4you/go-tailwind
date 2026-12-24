@@ -8,20 +8,22 @@ import (
 	"testing"
 )
 
-func TestRead(t *testing.T) {
+func TestReader(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.txt")
 	if err := os.WriteFile(file, []byte("a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := Read(file); string(b) != "a\n" || err != nil {
-		t.Errorf("a file: %q, %v", b, err)
-	}
-	if b, err := Read(filepath.Join(dir, "b.txt")); b != nil || !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("no file: %q, %v", b, err)
-	}
-	var pathErr *fs.PathError
-	if b, err := Read(dir); len(b) > 0 || !errors.As(err, &pathErr) {
-		t.Errorf("a folder: %q, %v", b, err)
+	for name, read := range map[string]func(string) ([]byte, error){"Read": Reader(nil), "os.ReadFile": Reader(os.ReadFile)} {
+		if b, err := read(file); string(b) != "a\n" || err != nil {
+			t.Errorf("%s, a file: %q, %v", name, b, err)
+		}
+		if b, err := read(filepath.Join(dir, "b.txt")); b != nil || !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s, no file: %q, %v", name, b, err)
+		}
+		var pathErr *fs.PathError
+		if b, err := read(dir); len(b) > 0 || !errors.As(err, &pathErr) {
+			t.Errorf("%s, a folder: %q, %v", name, b, err)
+		}
 	}
 }

@@ -933,9 +933,7 @@ func (g *migration) withConfig(text string, p place) func(string) ([]byte, error
 // withoutPackages reads files where file has the text config and node_modules
 // is empty.
 func withoutPackages(file, config string, readFile func(string) ([]byte, error)) func(string) ([]byte, error) {
-	if readFile == nil {
-		readFile = osfile.Read
-	}
+	readFile = osfile.Reader(readFile)
 	return func(name string) ([]byte, error) {
 		if name == file {
 			return []byte(config), nil

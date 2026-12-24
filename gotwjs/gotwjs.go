@@ -59,9 +59,7 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 	if strings.EqualFold(filepath.Ext(name), ".json") {
 		return tailwind.ReadConfigFile(name, readFile)
 	}
-	if readFile == nil {
-		readFile = osfile.Read
-	}
+	readFile = osfile.Reader(readFile)
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err

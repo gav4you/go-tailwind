@@ -58,10 +58,7 @@ func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 
 // readingOnce returns the options with a ReadFile that reads a file only once.
 func (o Options) readingOnce() Options {
-	read := o.ReadFile
-	if read == nil {
-		read = osfile.Read
-	}
+	read := osfile.Reader(o.ReadFile)
 	type file struct {
 		data []byte
 		err  error

@@ -78,10 +78,7 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 
 // load runs a file. v is what it exports.
 func (reader *JSReader) load(name string) (r *jsRun, v any, err error) {
-	readFile := reader.ReadFile
-	if readFile == nil {
-		readFile = osfile.Read
-	}
+	readFile := osfile.Reader(reader.ReadFile)
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, nil, err

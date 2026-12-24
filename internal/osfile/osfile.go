@@ -19,3 +19,21 @@ func Read(path string) ([]byte, error) {
 	}
 	return b, err
 }
+
+// Reader returns what to read files with when a user can set a function that
+// takes the place of os.ReadFile: Read if that is nil. Otherwise it is read,
+// which often calls os.ReadFile, so on NetBSD folders are kept from it.
+func Reader(read func(path string) ([]byte, error)) func(path string) ([]byte, error) {
+	if read == nil {
+		return Read
+	}
+	if runtime.GOOS != "netbsd" {
+		return read
+	}
+	return func(path string) ([]byte, error) {
+		if st, err := os.Stat(path); err == nil && st.IsDir() {
+			return Read(path)
+		}
+		return read(path)
+	}
+}

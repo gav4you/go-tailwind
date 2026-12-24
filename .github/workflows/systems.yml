@@ -86,8 +86,9 @@ jobs:
       - name: Test
         shell: cpa.sh {0} --sync-files runner-to-vm
         run: |
-          tar -xzf go.tar.gz -C "$HOME" || exit
-          export PATH="$HOME/go/bin:$PATH"
+          mkdir "$HOME/sdk" && tar -xzf go.tar.gz -C "$HOME/sdk" || exit
+          export PATH="$HOME/sdk/go/bin:$PATH"
+          export GOMEMLIMIT=1GiB # OpenBSD gives a program no more than 1.5 GB
           failed=0
           go test -timeout 60m $(go list ./... | grep -v /tools/) || failed=1
           go -C gotwjs test -timeout 60m ./... || failed=1

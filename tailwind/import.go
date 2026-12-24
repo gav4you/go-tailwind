@@ -57,9 +57,7 @@ func (c *Context) inlineImports(root *Node) {
 		files:  map[importScope]bool{},
 		hashes: map[importScope]bool{},
 	}
-	if im.find.read == nil {
-		im.find.read = osfile.Read
-	}
+	im.find.read = osfile.Reader(im.find.read)
 	bundle := im.parseStyles(root, nil, nil)
 	applyImportRaws(bundle)
 	applyImportMedia(bundle)

@@ -100,9 +100,7 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *Obj, err error) {
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
-	if readFile == nil {
-		readFile = osfile.Read
-	}
+	readFile = osfile.Reader(readFile)
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err

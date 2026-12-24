@@ -276,10 +276,7 @@ func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 		module.Warnings = []string{fmt.Sprintf("There is no %s. go4wind uses its own port of daisyUI %s instead.", r.ID, daisyUIVersion)}
 		return module, true
 	}
-	read := r.ReadFile
-	if read == nil {
-		read = osfile.Read
-	}
+	read := osfile.Reader(r.ReadFile)
 	text, err := read(path)
 	if err != nil || !strings.HasPrefix(string(text), "/** 🌼") || !strings.Contains(string(text), part) {
 		return Module{}, false

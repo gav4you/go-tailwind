@@ -24,10 +24,7 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	if err != nil || strings.EqualFold(filepath.Ext(path), ".json") {
 		return tailwind4.LoadModule(r)
 	}
-	readFile := r.ReadFile
-	if readFile == nil {
-		readFile = osfile.Read
-	}
+	readFile := osfile.Reader(r.ReadFile)
 	src, err := readFile(path)
 	if err != nil {
 		return tailwind4.Module{}, err
