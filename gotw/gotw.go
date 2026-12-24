@@ -412,7 +412,8 @@ func (o Options) engineOptions() tailwind.Options {
 // file's folder if there is none. If path is a symbolic link, it has to lead to
 // a file with the same extension, so that a project can't get another file
 // overwritten. A source map is in the file too, see Result.WithSourceMap. Write
-// prints the warnings to standard error.
+// prints the warnings to standard error, and a line if the file was from another
+// version of Tailwind CSS, because then more of it can change than one expects.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
@@ -421,6 +422,9 @@ func Write(o Options, path string) error {
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
 	}
-	_, err = outfile.Write(path, res.WithSourceMap())
+	_, update, err := outfile.WriteStylesheet(path, res.WithSourceMap())
+	if update != "" {
+		fmt.Fprintln(os.Stderr, "gotw:", update)
+	}
 	return err
 }

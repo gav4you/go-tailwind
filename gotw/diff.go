@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/outfile"
 )
 
 // This file compares a finished stylesheet with what a build makes, for projects
@@ -83,7 +84,7 @@ func Diff(o Options, file string) (res DiffResult, err error) {
 		slices.Sort(spare)
 		add(1, 1, are(spare)+" not needed any more")
 	}
-	if made, wants := versionIn(old), versionIn(css); made != wants && made != "" && wants != "" {
+	if made, wants := outfile.TailwindVersion(old), outfile.TailwindVersion(css); made != wants && made != "" && wants != "" {
 		add(1, 1, "this was made with Tailwind CSS "+made+", and a build uses "+wants)
 	}
 	if minified := isMinified(css); minified && !isMinified(old) {
@@ -120,17 +121,6 @@ func normalized(css string) string {
 }
 
 var sourceMapRe = lazyregexp.New(`/\*# sourceMappingURL=\S+ \*/$`)
-
-// versionIn returns the version of Tailwind CSS that a stylesheet is from, or "" if
-// it does not say.
-func versionIn(css string) string {
-	if m := versionRe.FindStringSubmatch(css); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
-var versionRe = lazyregexp.New(`! tailwindcss v(\d\S*) \|`)
 
 // isMinified goes by the length of the lines.
 func isMinified(css string) bool { return len(css) > 200*(strings.Count(css, "\n")+1) }

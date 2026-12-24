@@ -261,7 +261,14 @@ func build(o gotw.Options, to target, stdout, news io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return save(to.stylesheet, css, stdout)
+	if to.stylesheet == "" {
+		return save("", css, stdout)
+	}
+	_, update, err := outfile.WriteStylesheet(to.stylesheet, css)
+	if update != "" {
+		fmt.Fprintf(news, "%s: %s\n", command, update)
+	}
+	return err
 }
 
 // report prints what a stylesheet was made of and the warnings. err is that of
