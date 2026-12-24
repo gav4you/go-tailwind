@@ -15,6 +15,9 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 ### Fixed
 
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, and `arguments` as a text. Now they get Node's, or `gotw` says that it can't read them.
+- `-minify` and `-optimize` could take hours for a stylesheet of a few hundred bytes, with lists of selectors nested in each other 20 or 30 times. Now it is [an error](docs/limits.md#known-limits).
+- With `-browsers`, the form of a color that older browsers know could be missing in nested rules.
+- With Tailwind 3, `-minify` wrote a few rare things in another way than Tailwind's command: selectors with a namespace or with a comment in an attribute, addresses with a `^` in them, and SVG images with a path or a `transform` that isn't valid. Random tests found them. No public project that we tried has one.
 
 ## v1.1.0 (not released yet)
 
