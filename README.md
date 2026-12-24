@@ -413,11 +413,31 @@ To build when you ask for it instead, such as for each page load in development,
 
 ## Serve it from a Go web app
 
-Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy. This gets the package, and the command `gotw` for `go generate`:
+`http.FileServer` sends an embedded stylesheet uncompressed, and with nothing that lets a browser keep it, so every page loads all of it again. Package `gotwhttp` compresses it, and browsers load it once. This gets the package, and the command `gotw`:
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
 
-In the app:
+**If your app serves a folder with its files already,** the stylesheet gets a line of its own, and the pages stay as they are:
+
+```go
+//go:embed static/app.css
+var css string
+
+mux.Handle("/static/", http.FileServerFS(files)) // as before
+mux.Handle("GET /static/app.css", gotwhttp.New("/static/", css))
+```
+
+With each page, a browser then only asks whether the stylesheet has changed. The file can also have another name than `app.css`. With chi the line is the same, and with other routers:
+
+| Router | The line |
+|---|---|
+| echo | `e.GET("/static/app.css", echo.WrapHandler(gotwhttp.New("/static/", css)))` |
+| fiber 2 | `app.Get("/static/app.css", adaptor.HTTPHandler(gotwhttp.New("/static/", css)))`, above the line for the folder |
+| fiber 3 | `app.Get("/static/app.css", gotwhttp.New("/static/", css))`, above the line for the folder |
+| gorilla/mux | `r.Handle("/static/app.css", gotwhttp.New("/static/", css))`, above the line for the folder |
+| gin | `r.GET("/app.css", gin.WrapH(gotwhttp.New("/", css)))`, and `/app.css` in your pages. gin takes no address inside a folder that it serves |
+
+**In a new app,** `gotwhttp` can choose the address too. Then browsers don't even ask:
 
 ```go
 import _ "embed"
