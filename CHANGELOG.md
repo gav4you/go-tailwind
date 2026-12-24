@@ -2,7 +2,11 @@
 
 ## v1.2.0 (not released yet)
 
-Nothing yet. Version 1.1.0 is settled and only gets corrections, so what is new goes here.
+Version 1.1.0 is settled and only gets corrections, so what is new goes here.
+
+### New
+
+- Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `gotw` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
 
 ## v1.1.0 (not released yet)
 
