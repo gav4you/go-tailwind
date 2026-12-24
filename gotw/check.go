@@ -13,6 +13,7 @@ import (
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // CheckOptions says what Check goes by, besides the build's own Options.
@@ -130,7 +131,9 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		res.Classes += classes
 		res.Files = append(res.Files, file)
 	}
-	return res, nil
+	pages, err := c.missing.pages(c, co.Files)
+	res.Problems = append(res.Problems, pages...)
+	return res, err
 }
 
 // findInput returns the stylesheet in the project that loads Tailwind, for
@@ -177,15 +180,20 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	if _, err := b.loadConfig(); err != nil {
 		return nil, nil, err
 	}
+	scanned, _, err := b.find()
 	if files = co.Files; len(files) == 0 {
 		if len(b.cfg.Content) == 0 {
 			return nil, nil, fmt.Errorf("gotw: no files to check: neither the config nor the options have content globs")
 		}
-		if files, err = b.ownFiles(); err != nil {
+		if err != nil {
 			return nil, nil, err
 		}
-		if len(files) == 0 {
-			return nil, nil, fmt.Errorf("gotw: no files to check: %q matches none in %s", b.cfg.Content, b.o.Dir)
+		if files = b.ownFiles(scanned); len(files) == 0 {
+			instead := ""
+			if fixes := b.o.fixes(b.cfg.Content); len(fixes) > 0 {
+				instead = fixes[0].String()
+			}
+			return nil, nil, fmt.Errorf("gotw: no files to check: %q matches none in %s%s", b.cfg.Content, b.o.Dir, instead)
 		}
 	}
 	var sheets []string
@@ -197,7 +205,8 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
-	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator}
+	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, b.newMissing(3, own, scanned, b.input, b.config)}
+	c.missing.content = b.cfg.Content
 	return c, files, own.addVariants(c, func(classes []string) (string, error) {
 		return tailwind.Build(b.cfg, "@tailwind utilities;", classes)
 	})
@@ -210,11 +219,12 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	compiled := b.engine.(*tailwind4Engine).compiled
+	scanned, _, err := b.find()
 	if files = co.Files; len(files) == 0 {
-		if files, err = b.ownFiles(); err != nil {
+		if err != nil {
 			return nil, nil, err
 		}
-		if files = slices.DeleteFunc(files, isDocument); len(files) == 0 {
+		if files = slices.DeleteFunc(b.ownFiles(scanned), isDocument); len(files) == 0 {
 			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
 		}
 	}
@@ -233,20 +243,17 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
-	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":"}
+	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":", b.newMissing(4, own, scanned, b.input)}
+	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
 	return c, files, own.addVariants(c, compiled.Build)
 }
 
-// ownFiles returns the content files that are the project's own.
-func (b *Builder) ownFiles() ([]string, error) {
-	files, _, err := b.find()
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(files, func(file string) bool {
+// ownFiles returns those of the content files that are the project's own.
+func (b *Builder) ownFiles(scanned []string) []string {
+	return slices.DeleteFunc(slices.Clone(scanned), func(file string) bool {
 		rel, err := filepath.Rel(b.o.Dir, filepath.FromSlash(file))
 		return err == nil && slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), isOthers)
-	}), nil
+	})
 }
 
 // isOthers reports whether a folder has other projects' code in it.
@@ -267,7 +274,8 @@ var generatedRe = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.\r?
 // skipped reports whether a file is not one that classes are written in. The
 // Go files that templ generates repeat the classes of the .templ files.
 func skipped(file string, b []byte) bool {
-	return isStylesheet(file) || strings.HasSuffix(file, ".min.js") || bytes.IndexByte(b, 0) >= 0 || filepath.Ext(file) == ".go" && generatedRe.Match(b)
+	return isStylesheet(file) || strings.HasSuffix(file, ".min.js") || bytes.IndexByte(b, 0) >= 0 ||
+		filepath.Ext(file) == ".go" && bytes.Contains(b, []byte("// Code generated ")) && generatedRe.Match(b)
 }
 
 func isStylesheet(file string) bool {
@@ -284,6 +292,7 @@ type checker struct {
 	*classcheck.Checker
 	strict    bool
 	separator string
+	missing   *missing
 }
 
 // list is a list of classes and how many of them there are.
@@ -342,6 +351,11 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	}
 	var all []found
 	for _, l := range lists {
+		for _, b := range l.Built {
+			if p, ok := c.missing.name(c, file, src, b); ok {
+				all = append(all, found{b.Pos, p})
+			}
+		}
 		for i := 0; i < len(l.Words); i++ {
 			w := l.Words[i]
 			if c.Exists(w.Text) {

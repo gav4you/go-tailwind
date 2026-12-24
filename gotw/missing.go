@@ -1,0 +1,648 @@
+package gotw
+
+import (
+	"bytes"
+	"fmt"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/classcheck"
+	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
+)
+
+// This file finds classes that exist and that the stylesheet still lacks,
+// because Tailwind does not see them: their names are put together at run time,
+// or no content pattern matches the page that they are in.
+
+// missing knows what a build of the project makes.
+type missing struct {
+	o       Options
+	version int // of Tailwind
+	own     *ownClasses
+	inputs  map[string]bool // the input CSS and the config, with all that they load
+	scanned []string        // the files that a build finds
+	found   map[string]bool // their names, as realSlashPath has them
+	folders []string        // those of the project, in the same way
+	content []string        // the patterns that find the files, for Tailwind 3
+	sources []tailwind4.Source
+
+	words   map[string]bool // in the files that are scanned
+	built   bool            // the next three are there
+	engine  engine
+	css     map[string]bool // the classes in the stylesheet
+	tried   map[string]bool // what added found out
+	project *classfind.Project
+}
+
+// newMissing returns what there is to know before a build. loaded are the files
+// that the stylesheet and its config come from.
+func (b *Builder) newMissing(version int, own *ownClasses, scanned []string, loaded ...deps) *missing {
+	m := &missing{o: b.o, version: version, own: own, scanned: scanned, inputs: map[string]bool{}, found: map[string]bool{}}
+	for _, files := range loaded {
+		for file := range files {
+			m.inputs[realSlashPath(file)] = true
+		}
+	}
+	for _, file := range scanned {
+		m.found[realSlashPath(file)] = true
+	}
+	m.folders = []string{realSlashPath(b.o.Dir)}
+	for _, f := range b.o.Frontend {
+		m.folders = append(m.folders, realSlashPath(b.o.frontendPath(f)))
+	}
+	return m
+}
+
+// written returns the words in the files that are scanned, as far as they can be
+// classes. A class that is one of them needs no build to know that it is in the
+// stylesheet, and a build takes long.
+func (m *missing) written() map[string]bool {
+	if m.words != nil {
+		return m.words
+	}
+	m.words = map[string]bool{}
+	for _, file := range m.scanned {
+		text, _ := os.ReadFile(file)
+		for _, w := range strings.FieldsFunc(string(text), func(r rune) bool { return r <= ' ' || strings.ContainsRune("\"'`", r) }) {
+			if len(w) <= maxClass && !strings.ContainsAny(w, "{}$<>") && (!strings.Contains(w, "%") || strings.Contains(w, "[")) { // not bg-${color} or bg-%s
+				m.words[w] = true
+			}
+		}
+	}
+	return m.words
+}
+
+const maxClass = 1 << 8
+
+// build makes the stylesheet, to know the classes in it. ok is false when that
+// fails.
+func (m *missing) build() (ok bool) {
+	if !m.built {
+		m.built, m.tried = true, map[string]bool{}
+		b := NewBuilder(m.o)
+		if _, err := b.Build(); err == nil {
+			m.engine, m.css = b.engine, styled(b.built)
+		}
+	}
+	return m.css != nil
+}
+
+func styled(css string) map[string]bool {
+	out := map[string]bool{}
+	for _, class := range classfind.Styled("", css).Classes {
+		out[class] = true
+	}
+	return out
+}
+
+// lacks reports whether the stylesheet has no CSS for a class that Tailwind has,
+// and the project has none of its own.
+func (m *missing) lacks(c *checker, class string) bool {
+	return c.Has(class) && !m.own.has(class) && !m.written()[class] && m.build() && !m.css[class]
+}
+
+// added returns those of the classes that the stylesheet has CSS for once a page
+// has them. It has none for a class that it leaves out on purpose, as with
+// @source not inline("ring"), and for no class when it only has the theme.
+func (m *missing) added(classes ...string) []string {
+	if len(classes) == 0 || !m.build() {
+		return nil
+	}
+	var fresh, out []string
+	for _, class := range classes {
+		if _, ok := m.tried[class]; !ok {
+			fresh = append(fresh, class)
+		}
+	}
+	if len(fresh) > 0 {
+		css, _ := m.engine.Build(fresh)
+		made := styled(css)
+		for _, class := range fresh {
+			m.tried[class] = made[class]
+		}
+	}
+	for _, class := range classes {
+		if m.tried[class] {
+			out = append(out, class)
+		}
+	}
+	return out
+}
+
+// ---- names put together at run time ----
+
+// name returns the problem with a name that is put together at run time: the
+// classes that it can be and that are not in the stylesheet.
+func (m *missing) name(c *checker, file, src string, b classfind.Built) (p Problem, ok bool) {
+	if m.o.Candidates != nil || m.isTest(realSlashPath(file)) {
+		return p, false
+	}
+	var classes []string
+	pattern := ""
+	for _, n := range b.Names {
+		found := false
+		for _, name := range m.filledIn(file, n) {
+			for _, class := range strings.Fields(name) {
+				if !c.CanBeName(class) && m.lacks(c, class) {
+					found = true
+					if !slices.Contains(classes, class) {
+						classes = append(classes, class)
+					}
+				}
+			}
+		}
+		if !found && strings.Contains(n.Text, classfind.Unknown) {
+			if class, ok := c.Fits(n.Text); ok && m.hasNone(n.Text) && len(m.added(class)) > 0 {
+				pattern = strings.ReplaceAll(n.Text, classfind.Unknown, "*")
+			}
+		}
+	}
+	classes = m.added(classes...)
+	switch {
+	case len(classes) > 0:
+		p.Class = classes[0]
+	case pattern != "":
+		p.Class = pattern
+	default:
+		return p, false
+	}
+	longer := func(class string) bool { return class != p.Class && strings.HasPrefix(class, p.Class) }
+	switch {
+	case len(classes) == 0:
+		p.Message = `"` + pattern + `" is put together at run time, so Tailwind does not see it; write out each class in full`
+	case strings.HasPrefix(src[b.Pos:], p.Class) && !slices.ContainsFunc(classes, longer): // flex${on ? " p-4" : ""}, for Tailwind 4
+		p.Message = `"` + p.Class + `" touches what is filled in after it, so Tailwind does not see it; put a space between them`
+	case len(classes) == 1:
+		p.Message = `"` + p.Class + `" is put together at run time, so Tailwind does not see it; write it out in full`
+	default:
+		p.Message = and(classes) + " are put together at run time, so Tailwind does not see them; write them out in full"
+	}
+	return p, true
+}
+
+// and lists classes, in quotes.
+func and(classes []string) string {
+	const most = 4
+	last := `"` + classes[len(classes)-1] + `"`
+	if n := len(classes) - most; n > 1 {
+		classes, last = classes[:most+1], fmt.Sprint(n, " more")
+	}
+	return `"` + strings.Join(classes[:len(classes)-1], `", "`) + `" and ` + last
+}
+
+// hasNone reports whether no class of the stylesheet or the project's own can be
+// what a name with values in it stands for.
+func (m *missing) hasNone(name string) bool {
+	if m.own.has(strings.ReplaceAll(name, classfind.Unknown, "*")) { // with CheckOptions.Ignore
+		return false
+	}
+	re := classcheck.Pattern(name)
+	hasOne := func(classes map[string]bool) bool {
+		for class := range classes {
+			if re.MatchString(class) {
+				return true
+			}
+		}
+		return false
+	}
+	return !hasOne(m.own.names) && !hasOne(m.written()) && m.build() && !hasOne(m.css)
+}
+
+// filledIn returns a name with what the code says that its values are.
+func (m *missing) filledIn(file string, n classfind.Name) []string {
+	if len(n.Values) == 0 {
+		return []string{n.Text}
+	}
+	project := m.code()
+	file = realSlashPath(file)
+	out := []string{n.Text}
+	for i, v := range n.Values {
+		values, all := project.Values(file, v)
+		if len(n.Values) > 1 && (!all || len(values) != 1) {
+			return nil // which goes with which?
+		}
+		if i == 0 {
+			out = nil
+			for _, value := range values {
+				out = append(out, strings.Replace(n.Text, classfind.Unknown, value, 1))
+			}
+		} else {
+			out[0] = strings.Replace(out[0], classfind.Unknown, values[0], 1)
+		}
+	}
+	return out
+}
+
+// code returns the code that values can come from: the files that are scanned,
+// and the others of the project that are in use.
+func (m *missing) code() *classfind.Project {
+	if m.project != nil {
+		return m.project
+	}
+	m.project = &classfind.Project{}
+	seen := map[string]bool{}
+	add := func(name string) {
+		if seen[name] || m.isTest(name) {
+			return
+		}
+		seen[name] = true
+		if text, err := os.ReadFile(filepath.FromSlash(name)); err == nil && len(text) < maxSource && !skipped(name, text) {
+			m.project.Add(name, string(text))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(m.found)) {
+		add(name)
+	}
+	m.walk(func(name string) {
+		if isCode(name) {
+			add(name)
+		}
+	})
+	return m.project
+}
+
+// walk calls visit with the names of the files that can be a part of the app, as
+// realSlashPath has them.
+func (m *missing) walk(visit func(name string)) error {
+	return m.o.walk(func(file string) { // in the real folders, and without links
+		if name := filepath.ToSlash(file); !m.isSpare(name) {
+			visit(name)
+		}
+	})
+}
+
+const maxSource = 1 << 19 // a larger one is data, or a bundle
+
+// realSlashPath returns the one name that a file has however it is found.
+func realSlashPath(file string) string {
+	if abs, err := filepath.Abs(filepath.FromSlash(file)); err == nil {
+		file = abs
+	}
+	if real, err := filepath.EvalSymlinks(file); err == nil {
+		file = real
+	}
+	return filepath.ToSlash(file)
+}
+
+var (
+	testRe  = regexp.MustCompile(`_test\.go$|\.(?:test|spec|stories)\.\w+$|(?:^|/)testdata/`)
+	spareRe = regexp.MustCompile(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
+)
+
+// isTest reports whether a file is a part of the tests.
+func (m *missing) isTest(name string) bool {
+	if rel, ok := m.rel(name); ok {
+		name = rel
+	}
+	return testRe.MatchString(name)
+}
+
+// isSpare reports whether a file is not a part of the app but of the tests, or
+// in a folder for other things, such as examples, going by its name.
+func (m *missing) isSpare(name string) bool {
+	rel, ok := m.rel(name)
+	return !ok || testRe.MatchString(rel) || spareRe.MatchString(rel)
+}
+
+// rel returns the path of a file or folder in the project.
+func (m *missing) rel(name string) (rel string, ok bool) {
+	for _, folder := range m.folders {
+		if rel, ok = strings.CutPrefix(name, strings.TrimSuffix(folder, "/")+"/"); ok {
+			break
+		}
+	}
+	return rel, ok
+}
+
+// ---- pages that no pattern matches ----
+
+// pages returns a problem for each page that a build does not find although it
+// has classes of Tailwind's that are not in the stylesheet, at the first of
+// them. It only looks in files when they are given.
+func (m *missing) pages(c *checker, files []string) ([]Problem, error) {
+	switch {
+	case m.o.Candidates != nil: // the patterns have no say
+	case len(m.scanned) == 0: // or are all wrong, which a build tells
+	case m.o.Input != "" && m.isSpare(realSlashPath(m.o.Input)): // it is an example's
+	default:
+		return m.unmatched(c, files)
+	}
+	return nil, nil
+}
+
+func (m *missing) unmatched(c *checker, files []string) ([]Problem, error) {
+	var pages []page
+	look := func(name string) {
+		if isCode(name) && !m.found[name] && !mailRe.MatchString(name) {
+			if p, ok := c.page(name); ok {
+				pages = append(pages, p)
+			}
+		}
+	}
+	for _, file := range files {
+		if name := realSlashPath(file); !m.isSpare(name) {
+			look(name)
+		}
+	}
+	if len(files) == 0 {
+		if err := m.walk(look); err != nil {
+			return nil, err
+		}
+	}
+	// The quickest way to rule them all out comes first
+	for _, rule := range []func([]page) ([]page, error){m.notIgnored, m.used, m.lacking(c)} {
+		var err error
+		if pages, err = rule(pages); err != nil || len(pages) == 0 {
+			return nil, err
+		}
+	}
+	return m.problems(pages), nil
+}
+
+var (
+	mailRe = regexp.MustCompile(`(?i)(?:^|/)(?:[\w-]*[_-])?(?:e?mails?|newsletters?)(?:[_.-][^/]*)?$`)
+	cdnRe  = regexp.MustCompile(`cdn\.tailwindcss\.com|@tailwindcss/browser|<(?:link|script)[^>]*https?://[^>]*tailwind`)
+)
+
+var ignoredRe = regexp.MustCompile(`(?m)^//go:build ignore\b`)
+
+const maxLine = 3000 // a longer one is in code that a bundler wrote
+
+func hasLongLine(text []byte) bool {
+	for line := range bytes.Lines(text) {
+		if len(line) > maxLine {
+			return true
+		}
+	}
+	return false
+}
+
+// page is a file that no pattern matches, with classes of Tailwind's.
+type page struct {
+	name, src string
+	classes   []classfind.Word
+	lacks     []string       // those that are not in the stylesheet
+	first     classfind.Word // of these
+}
+
+// page reads a file, and reports whether it has classes of Tailwind's, going by
+// those that can be nothing else, and hardly any other words where classes are.
+func (c *checker) page(name string) (p page, ok bool) {
+	text, err := os.ReadFile(filepath.FromSlash(name))
+	if err != nil || len(text) > maxSource || !bytes.Contains(text, []byte("lass")) || skipped(name, text) || ignoredRe.Match(text) || hasLongLine(text) {
+		return p, false
+	}
+	p = page{name: name, src: string(text)}
+	words, exist := 0, 0
+	utilities := map[string]bool{}
+	for _, l := range c.lists(name, p.src) {
+		if l.Kind != classfind.Attr && l.Kind != classfind.Code {
+			continue
+		}
+		words += len(l.Words)
+		exist += l.exist
+		for _, w := range l.Words {
+			if c.isUtility(w.Text) {
+				utilities[w.Text] = true
+			}
+		}
+		p.classes = append(p.classes, l.Words...)
+	}
+	return p, len(utilities) >= 3 && exist*5 >= words*4
+}
+
+// isUtility reports whether a class can be nothing but one of Tailwind's.
+func (c *checker) isUtility(class string) bool {
+	return strings.ContainsAny(class, "-:/[") && !c.CanBeName(class) && c.Has(class)
+}
+
+// notIgnored returns the pages that neither git nor a pattern leaves out.
+func (m *missing) notIgnored(pages []page) ([]page, error) {
+	tracked, err := m.tracked()
+	if err != nil {
+		return nil, err
+	}
+	leftOut, err := m.leftOut()
+	return slices.DeleteFunc(pages, func(p page) bool { return !tracked[p.name] || leftOut[p.name] }), err
+}
+
+// used returns the pages that the app uses, if they can only have their classes
+// from the stylesheet.
+func (m *missing) used(pages []page) ([]page, error) {
+	pages = slices.DeleteFunc(pages, func(p page) bool { return isGo(p.name) && !m.isImported(p) })
+	if slices.ContainsFunc(pages, func(p page) bool { return !isGo(p.name) }) {
+		names := m.code().Named(func(file string) bool { return m.found[file] || isGo(file) })
+		pages = slices.DeleteFunc(pages, func(p page) bool {
+			name := path.Base(p.name)
+			return !isGo(p.name) && !names[name] && !names[strings.TrimSuffix(name, path.Ext(name))]
+		})
+	}
+	if len(pages) > 0 && m.hasOther() {
+		return nil, nil
+	}
+	return pages, nil
+}
+
+// isImported reports whether the package that a templ or Go file is in is a part
+// of the app: it is the program, it has a file that is scanned, or another file
+// imports it.
+func (m *missing) isImported(p page) bool {
+	folder := path.Dir(p.name)
+	if mainRe.MatchString(p.src) {
+		return true
+	}
+	for name := range m.found {
+		if path.Dir(name) == folder {
+			return true
+		}
+	}
+	rel, ok := m.rel(folder)
+	parts := strings.Split(rel, "/")
+	return ok && m.code().Imports(strings.Join(parts[max(0, len(parts)-2):], "/"))
+}
+
+func isGo(file string) bool { return path.Ext(file) == ".go" || path.Ext(file) == ".templ" }
+
+var mainRe = regexp.MustCompile(`(?m)^package main\b`)
+
+// lacking returns the pages with classes that the stylesheet lacks.
+func (m *missing) lacking(c *checker) func(pages []page) ([]page, error) {
+	return func(pages []page) (out []page, err error) {
+		for _, p := range pages {
+			for _, w := range p.classes {
+				if !slices.Contains(p.lacks, w.Text) && m.lacks(c, w.Text) {
+					p.lacks = append(p.lacks, w.Text)
+				}
+			}
+			p.lacks = m.added(p.lacks...)
+			i := slices.IndexFunc(p.classes, func(w classfind.Word) bool { return slices.Contains(p.lacks, w.Text) && c.isUtility(w.Text) })
+			if i >= 0 {
+				p.first = p.classes[i]
+				out = append(out, p)
+			}
+		}
+		return out, nil
+	}
+}
+
+// problems returns the problem with each of the pages.
+func (m *missing) problems(pages []page) (out []Problem) {
+	fixes := m.fixes()
+	for _, p := range pages {
+		what := `no pattern in "content" matches this file`
+		if m.version == 4 {
+			what = "no @source has this file"
+		}
+		lacks := `"` + p.first.Text + `" is`
+		if n := len(p.lacks); n > 1 {
+			lacks = fmt.Sprintf(`"%s" and %d more of its classes are`, p.first.Text, n-1)
+		}
+		message := what + ", so " + lacks + " not in the CSS"
+		if i := slices.IndexFunc(fixes, func(f fix) bool { return f.files[p.name] }); i >= 0 {
+			message += fixes[i].String()
+		}
+		line, column := position(p.src, p.first.Pos)
+		out = append(out, Problem{File: display(p.name), Line: line, Column: column, Class: p.first.Text, Message: message})
+	}
+	return out
+}
+
+// tracked returns the files of the project that git does not ignore.
+func (m *missing) tracked() (map[string]bool, error) {
+	sources := []tailwind4.Source{{Base: m.o.Dir, Pattern: "**/*"}}
+	for _, f := range m.o.Frontend {
+		sources = append(sources, tailwind4.Source{Base: m.o.frontendPath(f), Pattern: "**/*"})
+	}
+	return names(scanner.Files(sources))
+}
+
+func names(files []string, err error) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, file := range files {
+		out[realSlashPath(file)] = true
+	}
+	return out, err
+}
+
+// leftOut returns the files that a pattern says not to scan.
+func (m *missing) leftOut() (map[string]bool, error) {
+	var globs []string
+	for _, g := range m.content {
+		if g, ok := strings.CutPrefix(g, "!"); ok && !strings.HasPrefix(g, "(") {
+			globs = append(globs, g, g+"/**/*")
+		}
+	}
+	var sources []tailwind4.Source
+	for _, s := range m.sources {
+		if s.Negated {
+			s.Negated = false
+			sources = append(sources, s)
+		}
+	}
+	if m.version == 4 {
+		return names(scanner.Files(sources))
+	}
+	return names(tailwind.GlobFiles(m.o.Dir, globs))
+}
+
+// fix is a pattern that is not written as it was meant.
+type fix struct {
+	from, to string
+	files    map[string]bool // that it matches then
+}
+
+func (f fix) String() string { return fmt.Sprintf(`; write "%s" in place of "%s"`, f.to, f.from) }
+
+func (m *missing) fixes() (out []fix) {
+	for _, s := range m.sources {
+		out = append(out, fixes([]string{s.Pattern}, func(pattern string) ([]string, error) {
+			return scanner.Files([]tailwind4.Source{{Base: s.Base, Pattern: pattern}})
+		})...)
+	}
+	return append(out, m.o.fixes(m.content)...)
+}
+
+// fixes is for the patterns of Tailwind 3.
+func (o Options) fixes(content []string) []fix {
+	return fixes(content, func(pattern string) ([]string, error) { return tailwind.GlobFiles(o.Dir, []string{pattern}) })
+}
+
+var bracesRe = regexp.MustCompile(`\{[^{}]*\}`)
+
+// fixes returns the patterns with a space in their braces, which stands for
+// itself, or with one name in them, as in *.{templ}, which do too, if they match
+// files without.
+func fixes(patterns []string, find func(pattern string) ([]string, error)) (out []fix) {
+	for _, pattern := range patterns {
+		fixed := bracesRe.ReplaceAllStringFunc(pattern, func(braces string) string {
+			names := strings.Split(braces[1:len(braces)-1], ",")
+			for i := range names {
+				names[i] = strings.TrimSpace(names[i])
+			}
+			if len(names) == 1 && !strings.Contains(braces, "..") {
+				return names[0]
+			}
+			return "{" + strings.Join(names, ",") + "}"
+		})
+		if fixed == pattern {
+			continue
+		}
+		if files, err := names(find(fixed)); err == nil && len(files) > 0 {
+			out = append(out, fix{pattern, fixed, files})
+		}
+	}
+	return out
+}
+
+var configRe = regexp.MustCompile(`^tailwind[\w.-]*\.(?:js|cjs|mjs|ts|cts|mts|json)$`)
+
+// hasOther reports whether the project has more than one stylesheet of
+// Tailwind's, a config for one, or a page that loads Tailwind itself: the page
+// can have its classes from there.
+func (m *missing) hasOther() bool {
+	other := false
+	sheets := 0
+	if m.o.Input == "" && m.version == 3 {
+		sheets-- // it can be that nobody named the one that there is
+	}
+	m.walk(func(name string) {
+		if other || m.inputs[name] {
+			return
+		}
+		if configRe.MatchString(path.Base(name)) {
+			other = m.version == 3 // with Tailwind 4 it is often one that is left over
+			return
+		}
+		if !isStylesheet(name) && !isCode(name) {
+			return
+		}
+		text, err := os.ReadFile(filepath.FromSlash(name))
+		if err != nil || !bytes.Contains(text, []byte("tailwind")) {
+			return
+		}
+		if isStylesheet(name) {
+			if s, _ := findSign(string(text)); s.kind == loads3 || s.kind == loads4 {
+				sheets++
+			}
+			other = sheets > 0
+		} else {
+			other = cdnRe.Match(text)
+		}
+	})
+	return other
+}
+
+// position returns the line and the column of an offset, from 1.
+func position(src string, pos int) (line, column int) {
+	start := strings.LastIndexByte(src[:pos], '\n') + 1
+	return strings.Count(src[:pos], "\n") + 1, utf8.RuneCountInString(src[start:pos]) + 1
+}

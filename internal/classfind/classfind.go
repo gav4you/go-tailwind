@@ -44,6 +44,18 @@ type Word struct {
 type List struct {
 	Kind  Kind
 	Words []Word
+	// Built are the names in it that are put together at run time.
+	Built []Built
+}
+
+func (l List) pos() int {
+	switch {
+	case len(l.Words) == 0:
+		return l.Built[0].Pos
+	case len(l.Built) == 0:
+		return l.Words[0].Pos
+	}
+	return min(l.Words[0].Pos, l.Built[0].Pos)
 }
 
 // Find returns the lists of classes in src, in order. name is the file's
@@ -56,7 +68,9 @@ func Find(name, src string) []List {
 		src:    src,
 		goLike: ext == ".go" || ext == ".templ",
 		svelte: ext == ".svelte",
+		binary: strings.Contains(src, Unknown),
 		done:   make([]bool, len(src)),
+		joined: map[int]bool{},
 		lists:  &[]List{},
 		left:   &left,
 	}
@@ -64,16 +78,18 @@ func Find(name, src string) []List {
 	f.calls()
 	f.quoted()
 	lists := *f.lists
-	sort.SliceStable(lists, func(i, j int) bool { return lists[i].Words[0].Pos < lists[j].Words[0].Pos })
+	sort.SliceStable(lists, func(i, j int) bool { return lists[i].pos() < lists[j].pos() })
 	return lists
 }
 
 type finder struct {
 	src    string
-	goLike bool   // backquotes are raw strings, without ${...}
-	svelte bool   // class:name={...} names a class
-	code   bool   // strings hold JavaScript: ":class": "{ 'hidden': !open }"
-	done   []bool // bytes of the strings already read
+	goLike bool         // backquotes are raw strings, without ${...}
+	svelte bool         // class:name={...} names a class
+	code   bool         // strings hold JavaScript: ":class": "{ 'hidden': !open }"
+	binary bool         // it is not a text: Unknown is in it
+	done   []bool       // bytes of the strings already read
+	joined map[int]bool // strings that are joined to one before them, by their offsets
 	lists  *[]List
 	left   *int // steps left, far more than any real file takes
 }
@@ -83,9 +99,9 @@ const (
 	maxFilledIn   = 1 << 12 // and a value filled in, such as {{ .Color }}
 )
 
-func (f *finder) add(kind Kind, words []Word) {
-	if len(words) > 0 {
-		*f.lists = append(*f.lists, List{kind, words})
+func (f *finder) add(kind Kind, words []Word, built []Built) {
+	if len(words)+len(built) > 0 {
+		*f.lists = append(*f.lists, List{kind, words, built})
 	}
 }
 
@@ -162,7 +178,7 @@ func (f *finder) named() {
 		touching := p == m[5]
 		if f.svelte && op == ":" && touching {
 			if d := directiveRe.FindString(f.src[p:]); d != "" {
-				f.add(Attr, []Word{{d, p}})
+				f.add(Attr, []Word{{d, p}}, nil)
 			}
 			continue
 		}
@@ -361,11 +377,12 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 				if f.code {
 					f.script(start, end, kind)
 				} else {
-					f.split(start, end, kind, last == "+" && !spaced, after == "+" && f.gluedAfter(next))
+					ps := f.glued(start, end, last == "+" && !spaced, after == "+" && f.gluedAfter(next))
+					f.add(kind, f.words(ps, kind), f.chain(p, last == "+"))
 				}
 				f.mark(p, next)
 			}
-			spaced = endsInSpace(src[start:end])
+			spaced = endsInSpace(f.src[start:end])
 			p, operand, last = next, true, "string"
 			continue
 		}
@@ -395,7 +412,7 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			frames, operand = append(frames, fr), false
 		case "[":
 			index := operand && last != "map" && !isSpace(src[p-1]) // colors["red"]
-			tested := searchRe.MatchString(src[max(f.closing(p), 0):])
+			tested := searchRe.MatchString(f.src[max(f.closing(p), 0):])
 			frames, operand = append(frames, frame{inherit: !index && !tested}), false
 		case "{":
 			if operand && len(frames) == 0 && isSpace(src[p-1]) {
@@ -519,15 +536,22 @@ func (f *finder) literal(p int) (end, next int) {
 	return -1, -1
 }
 
-// closing returns the offset after the bracket that closes the { or [ at p,
+// closing returns the offset after the bracket that closes the {, [ or ( at p,
 // or -1.
-func (f *finder) closing(p int) int {
+func (f *finder) closing(p int) int { return f.closingWithin(p, maxFilledIn) }
+
+// closingWithin is closing for brackets that are at most size bytes long.
+func (f *finder) closingWithin(p, size int) int {
+	end := f.src[p] + 2 // } and ]
+	if f.src[p] == '(' {
+		end = ')'
+	}
 	depth, i := 0, p
-	for ; i < len(f.src) && i < p+maxFilledIn && *f.left > 0; i++ {
+	for ; i < len(f.src) && i < p+size && *f.left > 0; i++ {
 		switch f.src[i] {
 		case f.src[p]:
 			depth++
-		case f.src[p] + 2: // } and ]
+		case end:
 			if depth--; depth == 0 {
 				return i + 1
 			}
@@ -570,14 +594,14 @@ func (f *finder) quoted() {
 			if !strings.Contains(text, "-") || f.read(m[0], m[1]) {
 				continue
 			}
-			before, after := f.gluedBefore(m[0]), f.operator(m[1]) == "+" && f.gluedAfter(m[1])
+			ps := f.glued(start, end, f.gluedBefore(m[0]), f.operator(m[1]) == "+" && f.gluedAfter(m[1]))
 			if len(strings.Fields(text)) > 1 {
-				f.split(start, end, Text, before, after)
+				f.add(Text, f.words(ps, Text), nil)
 				continue
 			}
 			one := *f
 			one.lists = &[]List{}
-			one.split(start, end, Loose, before, after)
+			single = append(single, one.words(ps, Loose)...)
 			for _, list := range *one.lists {
 				single = append(single, list.Words...)
 			}
@@ -590,7 +614,7 @@ func (f *finder) quoted() {
 			continue
 		}
 		if words := single[first : i+1]; len(words) > 2 {
-			f.add(Loose, words)
+			f.add(Loose, words, nil)
 		}
 		first = i + 1
 	}
