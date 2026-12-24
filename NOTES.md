@@ -551,13 +551,13 @@ Still open: a project can read any text file of the person who builds it, with `
 ## How long a build takes
 Whole runs of `gotw` on published Go projects, with their modules in the module cache, median of 3 to 9 runs on 4 shared cores (2026-12-24). The output is the same byte for byte, here and for 1,022 stylesheets of other projects.
 
-| Project | Before | Now |
-|---|---|---|
-| Tailwind 4, 2 small templ projects | 75, 102 ms | 11, 15 ms |
-| Tailwind 4, 1,100 and 2,700 files | 0.55, 1.08 s | 0.12, 0.29 s |
-| Tailwind 3, 2 large projects with a config | 1.40, 1.63 s | 0.17, 0.20 s |
-| Tailwind 3, 4.8 MB of CSS | 4.9 s | 1.2 s |
-| Tailwind 3, with minified scripts of up to 3.3 MB in `content` | 18.7 s | 1.8 s |
+| Project | Before | v1.0.0 | v1.1.0 |
+|---|---|---|---|
+| Tailwind 4, 2 small templ projects | 75, 102 ms | 19, 22 ms | 11, 15 ms |
+| Tailwind 4, 1,100 and 2,700 files | 0.55, 1.08 s | 0.18, 0.40 s | 0.12, 0.29 s |
+| Tailwind 3, 2 large projects with a config | 1.40, 1.63 s | 0.66, 0.77 s | 0.17, 0.20 s |
+| Tailwind 3, 4.8 MB of CSS | 4.9 s | 1.3 s | 1.2 s |
+| Tailwind 3, with minified scripts of up to 3.3 MB in `content` | 18.7 s | 8.1 s | 1.8 s |
 
 - **Files are read and scanned on all cores** (`gotw/parallel.go`), while the component libraries are looked for. The result does not depend on which file is first: the names of all files go into one set (`internal/nameset`), and errors are reported in the order of the files. If the config has functions for `content`, the files are read one after another, because the functions share what they work with.
 - **The go command is not asked in most projects**, see "Component libraries". It took more than half of the time in small ones.
