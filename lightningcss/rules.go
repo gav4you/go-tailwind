@@ -35,21 +35,8 @@ type MediaRule struct {
 // an optional condition, kept as tokens when it does not parse.
 type ContainerRule struct {
 	Name      string
-	Condition *MediaCondition
+	Condition *QueryCondition
 	Rules     []Rule
-}
-
-func containerEqual(a, b *ContainerRule) bool {
-	if a.Name != b.Name || (a.Condition == nil) != (b.Condition == nil) {
-		return false
-	}
-	if a.Condition == nil {
-		return true
-	}
-	pa, pb := keyPrinter(), keyPrinter()
-	pa.writeQueryCondition(a.Condition, false)
-	pb.writeQueryCondition(b.Condition, false)
-	return pa.equalKey(pb)
 }
 
 // LayerStatementRule is @layer a, b; (rules/layer.rs). A name is its
@@ -679,7 +666,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			continue
 		case *MediaRule:
 			if len(rules) > 0 {
-				if last, ok := rules[len(rules)-1].(*MediaRule); ok && mediaListEqual(last.Query, r.Query) {
+				if last, ok := rules[len(rules)-1].(*MediaRule); ok && last.Query.equal(r.Query) {
 					last.Rules = append(last.Rules, r.Rules...)
 					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
 					continue
@@ -703,7 +690,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			}
 		case *ContainerRule:
 			if len(rules) > 0 {
-				if last, ok := rules[len(rules)-1].(*ContainerRule); ok && containerEqual(last, r) {
+				if last, ok := rules[len(rules)-1].(*ContainerRule); ok && last.Name == r.Name && last.Condition.equal(r.Condition) {
 					last.Rules = append(last.Rules, r.Rules...)
 					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
 					continue
@@ -1179,7 +1166,10 @@ func (p *Printer) writeRule(r Rule) {
 			}
 		}
 		if r.Condition != nil {
-			p.writeQueryCondition(r.Condition, false)
+			outer := p.Targets
+			p.Targets.Exclude |= FeatMediaQueries // compiled only if the targets include them
+			p.writeCondition(r.Condition, containerQuery)
+			p.Targets = outer
 		}
 		p.writeRuleBlock(r.Rules)
 	case *KeyframesRule:

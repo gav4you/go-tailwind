@@ -356,8 +356,8 @@ func parseMozDocumentPrelude(p *Parser) error {
 
 func parseContainerPrelude(p *Parser) (*ContainerRule, error) {
 	name, _ := TryParse(p, parseContainerName)
-	c, err := TryParse(p, func(p *Parser) (*MediaCondition, error) {
-		return parseQueryConditionRecover(p, true, containerFeatures)
+	c, err := TryParse(p, func(p *Parser) (*QueryCondition, error) {
+		return parseConditionRecover(p, containerQuery, true)
 	})
 	if err != nil {
 		if name == "" || !p.IsExhausted() {

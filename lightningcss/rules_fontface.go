@@ -466,31 +466,8 @@ func parseImport(p *Parser) (*ImportRule, error) {
 		}
 		r.Supports = c
 	}
-	if !p.IsExhausted() {
-		m, err := parseMediaList(p)
-		if err != nil {
-			return nil, err
-		}
-		r.Media = m
-	}
-	return r, nil
-}
-
-// parseSupportsDeclaration is SupportsCondition::parse_declaration.
-func parseSupportsDeclaration(p *Parser) (*SupportsCondition, error) {
-	name, err := p.ExpectIdent()
-	if err != nil {
-		return nil, err
-	}
-	if err := p.ExpectColon(); err != nil {
-		return nil, err
-	}
-	p.SkipWhitespace()
-	start := p.Position()
-	if err := p.ExpectNoErrorToken(); err != nil {
-		return nil, err
-	}
-	return &SupportsCondition{Kind: scDecl, ID: propertyIDFromName(name), Raw: p.SliceFrom(start)}, nil
+	r.Media, err = parseMediaList(p)
+	return r, err
 }
 
 func (p *Printer) writeImport(r *ImportRule) {

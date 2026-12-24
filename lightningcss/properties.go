@@ -230,12 +230,7 @@ func parseDeclaration(name string, p *Parser, d *DeclarationBlock) error {
 	if err != nil {
 		return err
 	}
-	important := p.Try(func(p *Parser) error {
-		if err := p.ExpectDelim('!'); err != nil {
-			return err
-		}
-		return p.ExpectIdentMatching("important")
-	}) == nil
+	important := p.Try(parseImportant) == nil
 	if err := p.ExpectExhausted(); err != nil {
 		return err
 	}
@@ -245,6 +240,14 @@ func parseDeclaration(name string, p *Parser, d *DeclarationBlock) error {
 		d.Normal = append(d.Normal, prop)
 	}
 	return nil
+}
+
+// parseImportant reads !important.
+func parseImportant(p *Parser) error {
+	if err := p.ExpectDelim('!'); err != nil {
+		return err
+	}
+	return p.ExpectIdentMatching("important")
 }
 
 // writeDeclarations is DeclarationBlock::to_css_declarations.
