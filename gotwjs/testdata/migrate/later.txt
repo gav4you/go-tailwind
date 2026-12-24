@@ -1,10 +1,10 @@
 What later statements change is written as it is before them.
 -- tailwind.config.js --
-const spacing = JSON.parse('{ "1": "1px", "2": "2px" }')
+const spacing = structuredClone({ 1: '1px', 2: '2px' })
 spacing.big = '9px'
 spacing[1] = '0'
 
-const config = { content: JSON.parse('[{ "raw": "p-1 p-2 p-big font-title" }]'), theme: { extend: { spacing } } }
+const config = { content: structuredClone([{ raw: 'p-1 p-2 p-big font-title' }]), theme: { extend: { spacing } } }
 config.theme.extend.fontFamily = { title: ['Inter'].concat('serif') }
 
 module.exports = config

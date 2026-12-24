@@ -10,15 +10,15 @@ import { fileURLToPath } from 'node:url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(new URL(import.meta.url)))
 
-const tokens = JSON.parse(readFileSync(path.join(__dirname, 'tokens.json'), 'utf8'))
+const tokens = Object.fromEntries(readFileSync(path.join(__dirname, 'tokens.yaml'), 'utf8').trim().split('\n').map((line) => line.split(': ')))
 
 export default {
   content: [path.join(__dirname, 'pages/*.html'), __filename, { raw: 'p-side' }],
   theme: { extend: { spacing: tokens } },
-  plugins: ['a-name', [], { default: JSON.parse('["1"]') }],
+  plugins: ['a-name', [], { default: structuredClone(['1']) }],
 }
--- tokens.json --
-{ "side": "3px" }
+-- tokens.yaml --
+side: 3px
 -- new --
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

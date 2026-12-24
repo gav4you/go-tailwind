@@ -33,8 +33,8 @@ func TestConfigFiles(t *testing.T) {
 			dir := filepath.Dir(f)
 			t.Run(filepath.Base(dir), func(t *testing.T) {
 				o := project(t, dir)
-				checkCSS(t, o, f)
-				checkTheme(t, o.ConfigPath, readJSON(t, dir+"/expected.json"), defaults)
+				checkCSS(t, o, "expected.css")
+				checkTheme(t, o.ConfigPath, readJSON(t, "expected.json"), defaults)
 			})
 		}
 	}
@@ -95,17 +95,19 @@ func TestNodeBuild(t *testing.T) {
 	}
 }
 
-// project is how the project in dir is built.
+// project changes to a folder with a config, because Tailwind ran in it, and returns the
+// options for its build.
 func project(t *testing.T, dir string) gotw.Options {
 	t.Helper()
-	files, _ := filepath.Glob(dir + "/tailwind.config.*")
-	more, _ := filepath.Glob(dir + "/config/tailwind.config.*")
+	t.Chdir(dir)
+	files, _ := filepath.Glob("tailwind.config.*")
+	more, _ := filepath.Glob("config/tailwind.config.*")
 	if files = append(files, more...); len(files) != 1 {
 		t.Fatalf("%s has %d config files", dir, len(files))
 	}
-	o := gotw.Options{ReadConfig: ReadConfig, Dir: dir, ConfigPath: files[0], Input: dir + "/input.css"}
+	o := gotw.Options{ReadConfig: ReadConfig, ConfigPath: files[0], Input: "input.css"}
 	if _, err := os.Stat(o.Input); err != nil {
-		o.Input = filepath.Dir(dir) + "/input.css"
+		o.Input = "../input.css"
 	}
 	return o
 }
@@ -155,7 +157,7 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 func TestValues(t *testing.T) {
 	t.Setenv("GO4WIND_TEST", "set")
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/modules.ts"} {
+	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/files.js", "../testdata/config-values/modules.ts"} {
 		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		t.Run(name, func(t *testing.T) {
 			abs, err := filepath.Abs(file)
@@ -190,7 +192,7 @@ func TestValues(t *testing.T) {
 				if err := json.Unmarshal([]byte(quoted), &key); err != nil {
 					t.Fatal(err)
 				}
-				same(t, key, got[key], want)
+				same(t, key, withoutDrive(got[key]), want)
 				delete(got, key)
 			}
 			for k, v := range got {
@@ -198,6 +200,15 @@ func TestValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withoutDrive takes the drive out of s that Windows adds to /a and file:///a.
+func withoutDrive(s string) string {
+	wd, _ := os.Getwd()
+	if drive := filepath.VolumeName(wd); drive != "" {
+		s = strings.NewReplacer("/"+drive+"/", "/", drive+"/", "/").Replace(s)
+	}
+	return s
 }
 
 // same expects got to be want, and shows where they begin to differ.

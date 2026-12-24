@@ -1366,7 +1366,17 @@ func appendUTF16(out []uint16, s string) []uint16 {
 	return out
 }
 
-func utf16Decode(u []uint16) string { return string(utf16.Decode(u)) }
+func utf16Decode(u []uint16) string {
+	var ascii strings.Builder
+	ascii.Grow(len(u))
+	for _, c := range u {
+		if c >= utf8.RuneSelf {
+			return string(utf16.Decode(u))
+		}
+		ascii.WriteByte(byte(c))
+	}
+	return ascii.String()
+}
 
 func decodeRuneAt(s string, i int) (rune, int) {
 	r, size := utf8.DecodeRuneInString(s[i:])

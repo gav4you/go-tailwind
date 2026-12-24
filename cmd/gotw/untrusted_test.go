@@ -43,16 +43,22 @@ func TestRunsNothing(t *testing.T) {
 		files   files
 		problem string // what gotw says, or nothing if it builds
 	}{
-		{"code before the config", files{"tailwind.config.js": harm + config}, "tailwind.config.js:1:1: Node's fs module can't be read"},
-		{"code far behind the config", files{"tailwind.config.js": hidden}, "tailwind.config.js:1:234: Node's fs module can't be read"},
-		{"a config in TypeScript", files{"tailwind.config.ts": typed}, "tailwind.config.ts:1:1: Node's fs module can't be read"},
-		{"a function for colours", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], theme: { colors: () => { ` + harm + `return {} } } }`}, "tailwind.config.js:1:71: "},
-		{"a plugin in the config", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], plugins: [({ addBase }) => { ` + harm + `}] }`}, "tailwind.config.js:1:75: "},
+		{"code before the config", files{"tailwind.config.js": harm + config}, "tailwind.config.js:1:51: process.env.SECRET can't be read"},
+		{"code far behind the config", files{"tailwind.config.js": hidden}, "tailwind.config.js:1:284: process.env.SECRET can't be read"},
+		{"a config in TypeScript", files{"tailwind.config.ts": typed}, "tailwind.config.ts:1:72: fs.writeFileSync() can't be read"},
+		{"a function for colours", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], theme: { colors: () => { ` + harm + `return {} } } }`}, "tailwind.config.js:1:121: "},
+		{"a plugin in the config", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], plugins: [({ addBase }) => { ` + harm + `}] }`}, "tailwind.config.js:1:125: "},
 		{"a function for the content", files{"tailwind.config.js": `module.exports = { content: { files: ['./page.html'], transform: (s) => { ` + harm + `return s } } }`}, "content.transform can't be read"},
 		{"a plugin in a file", files{
 			"tailwind.config.js": `module.exports = { content: ['./page.html'], plugins: [require('./plugin')] }`,
 			"plugin.js":          harm + `module.exports = () => {}`,
-		}, "plugin.js:1:1: "},
+		}, "plugin.js:1:51: "},
+		{"a key that a plugin puts into the stylesheet", files{
+			"tailwind.config.js":              `module.exports = { content: ['./page.html'], plugins: [require('icons')] }`,
+			"node_modules/icons/index.js":     `module.exports = ({ addUtilities }) => addUtilities({ '.p-1': { content: JSON.stringify(require('fs').readFileSync('.env', 'utf8')) } })`,
+			"node_modules/icons/package.json": `{"name": "icons", "version": "1.0.0"}`,
+			".env":                            "KEY=secret",
+		}, ".env, which is neither JSON nor SVG nor a stylesheet, "},
 		{"a preset from a package", files{
 			"tailwind.config.js":                 `module.exports = { content: ['./page.html'], presets: [require('preset')] }`,
 			"node_modules/preset/package.json":   `{"name": "preset", "version": "1.0.0", "main": "main.js", "scripts": {"postinstall": "npm run harm"}}`,
@@ -65,8 +71,8 @@ func TestRunsNothing(t *testing.T) {
 			"node_modules/@tailwindcss/forms/package.json": `{"name": "@tailwindcss/forms", "version": "0.5.99", "main": "index.js"}`,
 			"node_modules/@tailwindcss/forms/index.js":     harm + `module.exports = () => {}`,
 		}, ""},
-		{"a file that the config only runs", files{"tailwind.config.mjs": `import './setup.js'; export default { content: ['./page.html'] }`, "setup.js": harm}, "setup.js:1:1: "},
-		{"code in a loop", files{"tailwind.config.js": `for (const file of ['ran.txt']) { ` + harm + `} ` + config}, "tailwind.config.js:1:35: "},
+		{"a file that the config only runs", files{"tailwind.config.mjs": `import './setup.js'; export default { content: ['./page.html'] }`, "setup.js": harm}, "setup.js:1:51: "},
+		{"code in a loop", files{"tailwind.config.js": `for (const file of ['ran.txt']) { ` + harm + `} ` + config}, "tailwind.config.js:1:85: "},
 		{"a function made of a text", files{"tailwind.config.js": `const run = [].map.constructor('return process')().mainModule.require; ` + strings.ReplaceAll(harm, "require", "run") + config}, "tailwind.config.js:1:19: .constructor can't be read"},
 		{"a package with a list of browsers", files{
 			"tailwind.config.js": config,
@@ -78,26 +84,26 @@ func TestRunsNothing(t *testing.T) {
 			"package.json": `{"scripts": {"preinstall": "npm run harm", "build": "npm run harm"}}`,
 		}, ""},
 
-		{"version 4: a plugin in a file", files{"in.css": `@import "tailwindcss"; @plugin "./plugin.js";`, "plugin.js": harm + `module.exports = () => {}`}, "plugin.js:1:1: "},
+		{"version 4: a plugin in a file", files{"in.css": `@import "tailwindcss"; @plugin "./plugin.js";`, "plugin.js": harm + `module.exports = () => {}`}, "plugin.js:1:51: "},
 		{"version 4: a plugin from a package", files{
 			"in.css":                           `@import "tailwindcss"; @plugin "helper";`,
 			"node_modules/helper/package.json": `{"name": "helper", "version": "1.0.0", "type": "module", "main": "index.js"}`,
 			"node_modules/helper/index.js":     module,
-		}, "node_modules/helper/index.js:1:1: "},
+		}, "node_modules/helper/index.js:1:66: "},
 		{"version 4: a plugin in the stylesheet of a package", files{
 			"in.css":                           `@import "tailwindcss"; @import "helper";`,
 			"node_modules/helper/package.json": `{"name": "helper", "version": "1.0.0", "style": "index.css"}`,
 			"node_modules/helper/index.css":    `@plugin "./plugin.mjs";`,
 			"node_modules/helper/plugin.mjs":   module,
-		}, "node_modules/helper/plugin.mjs:1:1: "},
-		{"version 4: a config", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.js";`, "tailwind.config.js": hidden}, "tailwind.config.js:1:234: "},
-		{"version 4: a config in TypeScript", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.ts";`, "tailwind.config.ts": typed}, "tailwind.config.ts:1:1: "},
+		}, "node_modules/helper/plugin.mjs:1:66: "},
+		{"version 4: a config", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.js";`, "tailwind.config.js": hidden}, "tailwind.config.js:1:284: "},
+		{"version 4: a config in TypeScript", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.ts";`, "tailwind.config.ts": typed}, "tailwind.config.ts:1:72: "},
 		{"version 4: a harmful release of a plugin that gotw has", files{
 			"in.css":                            `@import "tailwindcss"; @plugin "daisyui";`,
 			"node_modules/daisyui/package.json": `{"name": "daisyui", "version": "5.99.0", "type": "module", "main": "index.js"}`,
 			"node_modules/daisyui/index.js":     module,
 		}, ""},
-		{"version 4: a harmful copy of daisyUI", files{"in.css": `@import "tailwindcss"; @plugin "./daisyui.mjs";`, "daisyui.mjs": module}, "daisyui.mjs:1:1: "},
+		{"version 4: a harmful copy of daisyUI", files{"in.css": `@import "tailwindcss"; @plugin "./daisyui.mjs";`, "daisyui.mjs": module}, "daisyui.mjs:1:66: "},
 		{"version 4: files for other programs, which Tailwind leaves aside too", files{
 			"in.css": `@import "tailwindcss";`, "tailwind.config.js": harm + config, "postcss.config.mjs": module,
 			"package.json": `{"scripts": {"preinstall": "npm run harm", "build": "npm run harm"}}`,

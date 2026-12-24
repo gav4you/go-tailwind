@@ -1,6 +1,6 @@
-// testdata/config/postcss-nodes/tailwind.config.js:9: the plugin gives other CSS for parsed, supports-hover:space-x-1 > :not([hidden]) ~ :not([hidden]), supports-hover:space-x-1 and 6 more
-// testdata/config/postcss-nodes/tailwind.config.js:53: the plugin gives other CSS for sheet, @media print > h1
-// testdata/config/postcss-nodes/tailwind.config.js:54: the plugin gives other CSS for !unused, hover:unused
+// tailwind.config.js:9: the plugin gives other CSS for parsed, supports-hover:space-x-1 > :not([hidden]) ~ :not([hidden]), supports-hover:space-x-1 and 6 more
+// tailwind.config.js:53: the plugin gives other CSS for sheet, @media print > h1
+// tailwind.config.js:54: the plugin gives other CSS for !unused, hover:unused
 // Plugins that work with PostCSS's nodes instead of objects.
 
 module.exports = {

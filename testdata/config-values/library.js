@@ -66,6 +66,17 @@ module.exports = {
     const f = () => { try { return 'try' } finally { log('after') } }, g = () => { try { throw 1 } catch { return 'a' } finally { return 'b' } }
     return [f(), g()]
   }),
+  async: run((log) => { // what they do before their first await, they do at once
+    const early = async (x) => { log('in ' + x); try { if (x) throw x } catch { return log('caught') } finally { log('finally') } log('end') }
+    const o = { async method(x = 1) { log(x); return this.async }, async: 2, async async() { log('async') }, async 'a b'() { log('a b') } }
+    async function declared({ a } = { a: 'a' }, ...rest) { log(a + rest.length + arguments.length); const inner = () => log('inner'); inner() }
+    const never = async () => { log('no await'); if (!log) await null; for (const x of []) await x }, plain = () => 1, async = 5
+    const promises = [early(0), early(1), o.method(), o.async(), o['a b'](), declared(), declared({ a: 'b' }, 1), never(), (async x => log(x))('one'), (async function () { log('expression') })()]
+    log('after')
+    const text = Object.prototype.toString
+    return [promises.map((x) => typeof x), promises.every(Boolean), Array.isArray(promises[0]), promises[0] === promises[1], typeof early,
+      Object.getOwnPropertyNames(declared), text.call(early), text.call(declared), text.call(plain), early instanceof Function, async]
+  }),
   updates: run((log) => { let i = 1; const o = { n: 5, l: [1] }; log(i++ + ++i); log(o.n--); log(--o.n); o.l[0]++; o['l'][1] = i--; i <<= 3; i |= 1; i ^= 2; return [i, o, ~i, i & 9, i >> 1, -9 >>> 28] }),
   hoisted: run((log) => { log(typeof v); if (true) { var v = 1 } var v; log(v); return inner(); function inner() { return v + 1 } }),
 

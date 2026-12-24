@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"fmt"
 	"iter"
 	"strconv"
 	"strings"
@@ -69,7 +70,11 @@ func jsString(v any) string {
 	if n, ok := number(v); ok {
 		return numberString(n)
 	}
-	throw("a plugin has a function where Tailwind needs a plain value")
+	what := "a function"
+	if s, ok := v.(fmt.Stringer); ok { // an object of Node, from a config that JSReader has read
+		what = s.String()
+	}
+	throw("a plugin has %s where Tailwind needs a plain value", what)
 	return ""
 }
 

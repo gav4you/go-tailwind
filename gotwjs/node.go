@@ -8,6 +8,7 @@ package gotwjs
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -17,6 +18,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/dop251/goja"
@@ -317,7 +319,9 @@ func (e *engine) fsModule() goja.Value {
 			v = o.Get("href")
 		}
 		if isNullish(v) {
-			panic(e.vm.NewTypeError("The \"path\" argument must be of type string or an instance of Buffer or URL. Received %s", v))
+			err := e.vm.NewTypeError("The \"path\" argument must be of type string or an instance of Buffer or URL. Received %s", v)
+			set(err, "code", "ERR_INVALID_ARG_TYPE")
+			panic(err)
 		}
 		s := v.String()
 		if strings.HasPrefix(s, "file:") {
@@ -336,8 +340,15 @@ func (e *engine) fsModule() goja.Value {
 	}
 	fsError := func(err error, call, file string) {
 		code, text := "EIO", err.Error()
-		if os.IsNotExist(err) {
+		switch {
+		case err != syscall.ENOTDIR && errors.Is(err, os.ErrNotExist): // on Windows, that is one of these too
 			code, text = "ENOENT", "no such file or directory"
+		case errors.Is(err, syscall.ENOTDIR):
+			code, text = "ENOTDIR", "not a directory"
+		case errors.Is(err, syscall.EISDIR):
+			code, text = "EISDIR", "illegal operation on a directory"
+		case errors.Is(err, os.ErrPermission):
+			code, text = "EACCES", "permission denied"
 		}
 		x := e.newError(fmt.Sprintf("%s: %s, %s '%s'", code, text, call, file))
 		set(x, "code", code)
@@ -394,6 +405,9 @@ func (e *engine) fsModule() goja.Value {
 			for dirs := []string{root}; len(dirs) > 0; dirs = dirs[1:] {
 				dir := dirs[0]
 				entries, err := os.ReadDir(dir)
+				if i, e := os.Stat(dir); err != nil && e == nil && !i.IsDir() {
+					err = syscall.ENOTDIR // Windows has several errors for this
+				}
 				if err != nil {
 					fsError(err, "scandir", dir)
 				}
@@ -483,11 +497,11 @@ func (e *engine) urlModule() goja.Value {
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
 		"fileURLToPath": func(c goja.FunctionCall) goja.Value { return e.vm.ToValue(e.filePath(c.Argument(0).String())) },
 		"pathToFileURL": func(c goja.FunctionCall) goja.Value {
-			p, err := jsmodule.Resolve(e.text(c, 0))
+			href, err := jsmodule.PathToFileURL(e.text(c, 0))
 			if err != nil {
 				e.throw("%v", err)
 			}
-			return e.newURL(jsmodule.FileURL(p))
+			return e.newURL(href)
 		},
 	})
 	e.lacks(o, "url", "parse format resolve domainToASCII domainToUnicode urlToHttpOptions")
@@ -696,11 +710,11 @@ func (e *engine) process() *goja.Object {
 	nothing := func(c goja.FunctionCall) goja.Value { return goja.Undefined() }
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
 		"cwd": func(goja.FunctionCall) goja.Value {
-			wd, err := os.Getwd()
+			wd, err := jsmodule.Cwd()
 			if err != nil {
 				e.throw("%v", err)
 			}
-			return e.vm.ToValue(filepath.ToSlash(wd))
+			return e.vm.ToValue(wd)
 		},
 		"on": nothing, "once": nothing, "off": nothing, "removeListener": nothing,
 		"hrtime": func(c goja.FunctionCall) goja.Value {

@@ -71,7 +71,7 @@ function start([file, ...args], onEnd) {
       const id = ++lastId
       waiting.set(id, { resolve, reject, find })
       child.ref()
-      send({ id, ...request })
+      send({ id, cwd: process.cwd(), ...request })
     })
 }
 

@@ -320,14 +320,14 @@ func (c *jsCall) split() any {
 }
 
 func (c *jsCall) replace(all bool) any {
-	in := c.m.units(c.at, c.this.(string))
+	var in []uint16
 	var found [][]int
 	var names []string
 	re, isRE := c.arg(0).(*RegExp)
 	var with any = c.arg(1)
 	if isRE {
 		s := c.m.search(c.at, re, c.this.(string))
-		names = s.names
+		in, names = s.in, s.names
 		switch {
 		case s.global:
 			delete(c.m.run.lastIndex, re)
@@ -340,6 +340,7 @@ func (c *jsCall) replace(all bool) any {
 			}
 		}
 	} else {
+		in = c.m.units(c.at, c.this.(string))
 		sub := utf16Encode(c.str(0))
 		for i := indexUnits(in, sub, 0); i >= 0; i = indexUnits(in, sub, i+max(1, len(sub))) {
 			found = append(found, []int{i, i + len(sub)})
@@ -351,7 +352,10 @@ func (c *jsCall) replace(all bool) any {
 	if !isFunction(with) {
 		with = utf16Encode(c.m.str(c.at, with))
 	}
-	var out []uint16
+	if len(found) == 0 {
+		return c.this
+	}
+	out := make([]uint16, 0, len(in)+len(in)/4)
 	end := 0
 	for _, m := range found {
 		before := len(out)
@@ -451,9 +455,16 @@ type jsSearch struct {
 }
 
 func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
-	re, err := compileJSRegexFlags(r.Source, r.Flags)
+	re := m.run.regexps[*r]
+	if re == nil { // a literal in a function is another one each time
+		if m.run.regexps == nil {
+			m.run.regexps = map[RegExp]*jsRegex{}
+		}
+		re, _ = compileJSRegexFlags(r.Source, r.Flags)
+		m.run.regexps[*r] = re
+	}
 	in := m.units(at, text)
-	if err != nil || re.inexact || strings.ContainsAny(r.Flags, "dy") ||
+	if re == nil || re.inexact || strings.ContainsAny(r.Flags, "dy") ||
 		re.flags.unicode && slices.ContainsFunc(in, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}

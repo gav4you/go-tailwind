@@ -21,7 +21,8 @@ type PluginWithOptions func(options *Obj) (*PluginDef, error)
 // Values are as for JSFunc. A function in the theme of a config gets a *FuncArgs
 // with Theme as its only argument.
 type JSReader struct {
-	// ReadFile reads a file by its absolute path. nil means os.ReadFile.
+	// ReadFile reads a file by its absolute path, as for LoadConfigFile. nil means
+	// os.ReadFile.
 	ReadFile func(string) ([]byte, error)
 
 	// Module returns what a module exports that is built in, such as
@@ -228,14 +229,23 @@ func isRequire(at jsread.Node) bool {
 // findFile finds the file that an import statement or a require() means.
 func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 	r := m.run
-	files, dir := jsmodule.ReadFile(r.readFile), filepath.Dir(m.path)
+	file, src := m.findIn(filepath.Dir(m.path), name, at, isRequire(at))
+	if r.reader != nil && !r.nodeOnly && (isRequire(at) || r.required[m.path]) && r.modules[file] == nil {
+		r.required[file] = true
+	}
+	return file, src
+}
+
+// findIn finds the file for a name in one of the folder dir. isCall is for require(),
+// not for an import statement. at is only for errors.
+func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (string, []byte) {
+	r, files := m.run, jsmodule.ReadFile(m.run.readFile)
 	if r.reader == nil && m.byNode {
 		return files.Require(dir, name)
 	}
 	if r.reader == nil {
 		return files.Find(dir, name)
 	}
-	isCall := isRequire(at)
 	byNode := files.Import
 	if isCall {
 		byNode = files.Require
@@ -249,16 +259,12 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 	}
 	// jiti takes the import statements of a file for require(), if that was how it
 	// came to the file.
-	isCall = isCall || r.required[m.path]
-	other, b := files.Find4(dir, name, !isCall)
+	other, b := files.Find4(dir, name, !isCall && !r.required[m.path])
 	switch {
 	case src == nil:
 		file, src = other, b
 	case b != nil && other != file:
 		m.unsupported(at, fmt.Sprintf("the package %q, which has several files for this,", name))
-	}
-	if isCall && r.modules[file] == nil {
-		r.required[file] = true
 	}
 	return file, src
 }

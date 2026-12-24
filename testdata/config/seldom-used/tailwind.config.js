@@ -1,6 +1,6 @@
 // Settings that few projects have: a function in darkMode, a list of screens
-// for the container, default values for only the elements that need them, and
-// variants that come before others.
+// for the container, default values for only the elements that need them,
+// variants that come before others, and a plugin that is an async function.
 const plugin = require('tailwindcss/plugin')
 
 module.exports = {
@@ -25,5 +25,8 @@ module.exports = {
         before: 'inverted',
       })
     }),
+    plugin.withOptions(({ name }) => async ({ addComponents, theme }) => {
+      addComponents({ [`.${name}`]: { color: theme('colors.sky.500'), '&:hover': { color: 'black' } } })
+    })({ name: 'notice' }),
   ],
 }

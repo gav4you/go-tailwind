@@ -18,6 +18,8 @@
 - Builds take less time, for the same output. A small project takes 11 to 15 ms instead of about 20, a large one with Tailwind 3 takes 0.2 s instead of 0.7, and one that scans minified scripts of up to 3.3 MB takes 2 s instead of 8, in half the memory. [The notes](NOTES.md#how-long-a-build-takes) have the details.
 - `gotw` reads configs and plugins that make their values with loops and functions, such as `.map()`, `Object.fromEntries()` and `.replace()`, still without a JavaScript engine. [This is what it reads](README.md#what-it-reads-in-a-javascript-or-typescript-config). So `gotwjs migrate` keeps such code as it is.
 - Many plugins from npm no longer need `gotwjs`: `gotw` reads what TypeScript, Babel, SWC, esbuild, Rollup, webpack and other compilers write, and most plugins are published like that. This is so for both versions of Tailwind.
+- Plugins for icons work without Node or `gotwjs`: `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with their icon sets, the plugin for Heroicons that Phoenix comes with, and your own that read a folder of SVG files. In watch mode, a new icon in the folder can be used at once. So do configs that read design tokens from files: `gotw` knows `JSON`, `require.resolve()`, `import.meta`, and what Node's `fs`, `path` and `url` have for reading files. A config gets [the text of JSON, SVG and stylesheets](README.md#projects-you-dont-trust) only.
+- `gotwjs` has what V8 gives to packages that ask which file calls them (`Error.prepareStackTrace`), and `paths` for `require.resolve()`.
 - With Tailwind 3, `-minify` gives the same file as that option of Tailwind's own command, byte for byte, and with the SVG images in it made smaller too. Version 1.0 only takes out white space and comments there, so the file is now often 5% to 20% smaller. [The notes](NOTES.md#the-minifier-for-tailwind-3) say how it is checked.
 - When a stylesheet asks for classes and gets none, `gotw` [says why](README.md#when-no-classes-are-found). Mostly it runs in another folder than the one where the patterns for the pages start. Then it names that folder, and what to type there. Until now it wrote a stylesheet without classes and said nothing.
 - `gotw init` [writes the files](README.md#start-a-project) that a project needs for its first build. If its pages load Tailwind with the [script for the browser](README.md#in-place-of-the-browser-script), the files get the settings and styles that the pages have for that. If the project has its setup in a folder such as `web`, it prints the command for that one.
@@ -47,6 +49,10 @@
 - With Tailwind 3, one class name in a page could hold up a build for many seconds, if its variant has a dozen rules inside each other. Now it takes a moment.
 - With Tailwind 4 and mistakes in several imported stylesheets, the error is about the same one as in Tailwind.
 - With Tailwind 4, a config or plugin that imports a file which passes on what others export, as `export * from "./colors.cjs"` does, got other values than in Node. So did `import * as colors from "tailwindcss/colors"`.
+- `null` in a JSON file that a config imports was read as `undefined`.
+- `process.cwd()` and `path.resolve()` in a config give the folder where a Node build runs, also when its `command` starts `gotw` in another one, such as `go -C ../backend tool gotw`. And the path has no symbolic links in it, as in Node.
+- A plugin that is an `async` function was refused. Now `gotw` runs it like any other, unless it gets to an `await`.
+- A config that computes a lot was refused after 20 million steps. Now it can take five times as many, and one that never ends needs less memory.
 - `require('x')` of a package that has its plugin as `exports.default` gave that plugin. In Node it gives all exports, and Tailwind adds nothing for those until the config says `require('x').default`. Now `gotw` does the same, with a warning.
 
 ## v1.0.0 (not released yet)
