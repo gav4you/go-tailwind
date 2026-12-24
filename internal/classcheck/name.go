@@ -361,6 +361,9 @@ func resembles(name, class string, likely bool) bool {
 	if len(a) != len(b) {
 		return len(b[0]) > 1 && Distance(strings.Join(a, ""), strings.Join(b, ""), 1) <= 1
 	}
+	if isTypo(name, class) {
+		return true
+	}
 	for i := range a {
 		if a[i] == b[i] {
 			continue
@@ -370,6 +373,24 @@ func resembles(name, class string, likely bool) bool {
 			most = 2
 		}
 		if Distance(a[i], b[i], most) > most || !likely && len(a) < 3 && (ordinary[a[i]] || inflected(a[i], b[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+// isTypo reports whether a name with a dash is class, mistyped: a letter is
+// missing or too many, two are swapped, or it is the key next to the right one.
+// Then it is a slip even with a word in it, as in font-old. With another letter
+// in place it can be a name of its own, as order-list is no order-last. So can
+// one with a short first word: bi-repeat is no bg-repeat.
+func isTypo(name, class string) bool {
+	a, b := strings.Split(name, "-"), strings.Split(class, "-")
+	if len(a) < 2 || a[0] != b[0] && len(b[0]) < 4 && len(b) < 3 || Distance(name, class, 1) >= 1 {
+		return false
+	}
+	for i := range a {
+		if inflected(a[i], b[i]) {
 			return false
 		}
 	}
@@ -387,11 +408,20 @@ func inflected(a, b string) bool {
 // anything else.
 func isSlip(name, class string) bool {
 	a, b := strings.Split(name, "-"), strings.Split(class, "-")
-	if len(a) != len(b) {
+	switch {
+	case len(a) != len(b):
 		return strings.Join(a, "") == strings.Join(b, "") && !nouns[b[0]]
+	case len(a) == 1:
+		return len(class) > 3 && Distance(name, class, 1) < 1
+	case !isTypo(name, class):
+		return false
 	}
 	for i := range a {
-		if a[i] != b[i] && (len(a[i]) < 3 || i == 0 && len(b[i]) < 4) {
+		switch {
+		case a[i] == b[i]:
+		case len(a[i]) < 3 && len(b[i]) < 3 && a[i] != "": // text-l can be anything, space--4 can't
+			return false
+		case len(b) < 3 && ordinary[a[i]] && (i == 0 || nouns[b[0]] || len(b[0]) < 3): // form-error, list-one, h-main
 			return false
 		}
 	}

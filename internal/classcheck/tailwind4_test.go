@@ -34,7 +34,7 @@ func TestMistakes4(t *testing.T) {
 		outline-hiden outline-hidden
 		bg-linear-to-rr bg-linear-to-r
 		bg-linear-t bg-linear-to-t
-		perspective-distent perspective-distant
+		perspective-distnt perspective-distant
 		@containr @container
 
 		p-4.1 p-4 p-4.25
@@ -189,13 +189,18 @@ func TestVariants4(t *testing.T) {
 
 // TestOwnNames4 is TestOwnNames for Tailwind 4.
 func TestOwnNames4(t *testing.T) {
-	c := newChecker4(t, defaults4)
+	c := newChecker4(t, defaults4+"@theme { --color-error: red; --color-heading: red; } @utility tab { color: red; }")
 	judgeAll(t, c, false, `
+		tag tab
+		form-error from-error
+		text-pending text-heading
 		btn-primary
 		card-title
 		content
 		image
 		js-toggle
+		block-main block-min
+		min-vw-100 min-w-100
 		hs-snap-after
 		leading-icon
 		font-inter

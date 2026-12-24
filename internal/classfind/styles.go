@@ -24,9 +24,13 @@ var (
 type Styles struct {
 	// Classes are the classes in its selectors.
 	Classes []string
-	// Patterns are the ones it has only a part of. A * stands for any text:
-	// [class^="icon-"] is icon-*, and .col-#{$n} in SCSS is col-*.
+	// Patterns are the ones that SCSS or Less makes. A * stands for any text:
+	// .col-#{$n} is col-*.
 	Patterns []string
+	// Parts are the parts of names that it goes by: [class^="icon-"] is icon-*.
+	// A stylesheet that Tailwind built has none. They are of its variants, as
+	// *size-* of [&_svg:not([class*='size-'])]:size-4.
+	Parts []string
 	// Imports are the stylesheets it imports, as written.
 	Imports []string
 }
@@ -42,7 +46,7 @@ func Styled(name, src string) Styles {
 	default:
 		r.rules(src)
 	}
-	return r.Styles
+	return r.styles(src)
 }
 
 // InlineStyles returns what the <style> elements in src have rules for.
@@ -51,12 +55,19 @@ func InlineStyles(src string) Styles {
 	for _, m := range styleRe.FindAllStringSubmatch(src, -1) {
 		r.rules(m[1])
 	}
-	return r.Styles
+	return r.styles(src)
 }
 
 type styleReader struct {
 	Styles
 	seen map[string]bool
+}
+
+func (r *styleReader) styles(src string) Styles {
+	if strings.Contains(src, "! tailwindcss v") {
+		r.Parts = nil
+	}
+	return r.Styles
 }
 
 // rules reads the selectors of all rules in src. Those of nested rules can
@@ -163,11 +174,11 @@ func (r *styleReader) selector(s string) {
 		case class != "":
 			r.add(&r.Classes, Unescape(class))
 		case m[2] == "^":
-			r.add(&r.Patterns, value+"*")
+			r.add(&r.Parts, value+"*")
 		case m[2] == "$":
-			r.add(&r.Patterns, "*"+value)
+			r.add(&r.Parts, "*"+value)
 		case m[2] == "*":
-			r.add(&r.Patterns, "*"+value+"*")
+			r.add(&r.Parts, "*"+value+"*")
 		default:
 			for _, c := range strings.Fields(value) {
 				r.add(&r.Classes, c)
@@ -177,7 +188,7 @@ func (r *styleReader) selector(s string) {
 }
 
 func (r *styleReader) add(to *[]string, class string) {
-	if to == &r.Patterns && len(strings.Trim(class, "*-_")) < 2 {
+	if to != &r.Classes && len(strings.Trim(class, "*-_")) < 2 {
 		return // .#{$name}-#{$n} says nothing about which classes there are
 	}
 	if !r.seen[class] {
