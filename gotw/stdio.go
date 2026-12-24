@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -132,8 +133,8 @@ func (s *stdio) tailwind4At(req stdioRequest) int {
 	if s.o.Version != 0 || s.o.ConfigPath != "" || s.o.Config != nil || req.Config != "" {
 		return -1
 	}
-	if best, _ := findSign(req.CSS); best.kind.version() == 4 {
-		return best.at
+	if best, _ := filekind.FindSign(req.CSS); best.Kind.Version() == 4 {
+		return best.At
 	}
 	return -1
 }

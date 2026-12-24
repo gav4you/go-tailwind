@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -114,7 +115,7 @@ func (o Options) walk(visit func(file string, copied bool)) error {
 				return filepath.SkipDir
 			case d.Type().IsRegular():
 				copied := strings.Contains(filepath.ToSlash(strings.TrimPrefix(file, folder)), "/vendor/")
-				if !copied || isStylesheet(file) {
+				if !copied || filekind.IsStylesheet(file) {
 					visit(file, copied)
 				}
 			}
@@ -146,8 +147,8 @@ func isInstalled(folder string) bool {
 // source adds the classes that a file of the project has rules for or looks
 // up. It passes over one that cannot be read.
 func (own *ownClasses) source(file string) {
-	style := isStylesheet(file)
-	if !style && !isCode(file) {
+	style := filekind.IsStylesheet(file)
+	if !style && !filekind.IsCode(file) {
 		return
 	}
 	b, err := jsmodule.FromDisk(file)
@@ -160,16 +161,6 @@ func (own *ownClasses) source(file string) {
 	}
 	own.add(classfind.InlineStyles(string(b)))
 	own.add(classfind.Styles{Classes: classfind.Selected(string(b))})
-}
-
-// isCode reports whether a file is a template or a program.
-func isCode(file string) bool {
-	switch filepath.Ext(file) {
-	case ".templ", ".go", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro", ".mdx",
-		".html", ".htm", ".xsl", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".qtpl", ".jet", ".hbs", ".handlebars", ".mustache", ".django", ".njk", ".twig", ".liquid":
-		return true
-	}
-	return false
 }
 
 // stylesheet adds the classes of a stylesheet and of those it imports.
