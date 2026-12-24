@@ -215,6 +215,11 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		defer stop()
 		err = watch(ctx, o, to, news, stderr)
 	case *stdio:
+		if runtime.NumCPU() == 1 {
+			// Go would let the builds wait for up to 10 ms each time that nothing
+			// comes from standard input: reading from it takes one of these.
+			runtime.GOMAXPROCS(2)
+		}
 		err = gotw.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
 		err = save(to.stylesheet, gotw.PostCSSPlugin, stdout)

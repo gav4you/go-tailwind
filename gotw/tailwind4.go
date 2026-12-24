@@ -204,24 +204,7 @@ type moduleFile struct {
 // anew each time that this stylesheet is compiled again: some plugins list
 // folders, and it isn't known when these change.
 func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
-	if r.Kind != tailwind4.PluginModule || !slices.Contains(tailwind4.PluginNames(), r.ID) {
-		file, err := b.findFile("js", r.ID, r.Base)
-		if err != nil {
-			return &loadedModule{}, err
-		}
-		r.ID = cmp.Or(file, r.ID)
-	}
-	path, notFound := tailwind4.FindModule(r.ID, r.Base)
-	file, isFile := moduleFile{r.Kind, path}, notFound == nil
-	if m := b.shared[file]; m != nil && isFile && m != b.modules[file] && !m.files.isOld() {
-		for path, s := range m.files {
-			b.uses(path, *s)
-		}
-		b.modules[file] = m
-		return m, nil
-	}
-
-	m, err := &loadedModule{files: deps{}, user: b}, error(nil)
+	m := &loadedModule{files: deps{}, user: b}
 	r.ReadFile = func(name string) ([]byte, error) {
 		text, err := m.files.read(name)
 		m.user.uses(name, *m.files[name])
@@ -231,19 +214,37 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 	if load == nil {
 		load = tailwind4.LoadModule
 	}
-	m.Module, err = load(r)
-	switch {
-	case err == nil:
-		if isFile && b.shared != nil {
-			b.shared[file], b.modules[file] = m, m
+	var err error
+	if b.sheet == nil {
+		m.Module, err = load(r)
+		return m, withOurs(err, r)
+	}
+	if r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID) {
+		m.Module, err = load(r)
+		return m, err
+	}
+
+	id, err := b.findFile("js", r.ID, r.Base)
+	if err != nil {
+		return m, err
+	}
+	r.ID = cmp.Or(id, r.ID)
+	b.sheet.lockModules()
+	path, err := tailwind4.FindModule(r.ID, r.Base)
+	if err != nil {
+		m.Module, err = load(r)
+		return m, err
+	}
+	file, shared, own := moduleFile{r.Kind, path}, b.sheet.shared.loaded, b.sheet.modules
+	if m := shared[file]; m != nil && m != own[file] && !m.files.isOld() {
+		for path, s := range m.files {
+			b.uses(path, *s)
 		}
-	case b.sheet != nil: // Tailwind's own words
-	case notFound != nil && err.Error() == notFound.Error():
-		if r.Kind == tailwind4.PluginModule && !jsmodule.IsLocal(r.ID) {
-			err = &tailwind4.Error{Message: err.Error() + notInstalled + notOurs()}
-		}
-	case strings.HasSuffix(err.Error(), notInstalled):
-		err = fmt.Errorf("%w%s", err, notOurs())
+		own[file] = m
+		return m, nil
+	}
+	if m.Module, err = load(r); err == nil {
+		shared[file], own[file] = m, m
 	}
 	return m, err
 }
@@ -252,9 +253,21 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 // there.
 const notInstalled = ": it is not installed"
 
-// notOurs is what comes after it, as with Tailwind 3.
-func notOurs() string {
-	return ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
+// withOurs adds the plugins that go4wind has to the error for a package that isn't
+// there, as with Tailwind 3. In a Node build the errors are in Tailwind's own words.
+func withOurs(err error, r tailwind4.ModuleRequest) error {
+	if err == nil {
+		return nil
+	}
+	ours := ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
+	if _, notFound := tailwind4.FindModule(r.ID, r.Base); notFound != nil && err.Error() == notFound.Error() {
+		if r.Kind == tailwind4.PluginModule && !jsmodule.IsLocal(r.ID) {
+			return &tailwind4.Error{Message: err.Error() + notInstalled + ours}
+		}
+	} else if strings.HasSuffix(err.Error(), notInstalled) {
+		return fmt.Errorf("%w%s", err, ours)
+	}
+	return err
 }
 
 // findStylesheet finds a stylesheet that another one imports. The content is for
