@@ -45,9 +45,6 @@ var gaps3 = func() map[string]string {
 		"theme() cannot read quotes that end before the opacity": {
 			"evaluateTailwindFunctions: Theme functions with alpha with quotes value around color only",
 		},
-		"values that are only braces, as in w-[{}], are ignored": {
-			"arbitrary-values: arbitrary values",
-		},
 		"gotwjs: the postcss that a plugin gets has no rule()": {
 			"custom-plugins: plugins can create utilities with raw PostCSS nodes",
 			"custom-plugins: plugins can create utilities with mixed object styles and PostCSS nodes",

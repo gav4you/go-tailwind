@@ -272,6 +272,9 @@ func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error
 // engineOptions are Tailwind's options for the pipeline.
 func (o Options) engineOptions() tailwind.Options {
 	opts := tailwind.Options{From: o.Input, InlineImports: o.InlineImports}
+	if o.Input == "" {
+		opts.From = o.Dir
+	}
 	switch o.Pipeline {
 	case "", CLI:
 		opts.Autoprefixer = !o.NoAutoprefixer

@@ -34,7 +34,7 @@ type kept struct {
 	base     *Context  // as the plugins and the sheet's @layer rules left it: each build runs on a fork
 	config   *[]string // what configCandidates found
 	matches  map[string][]*match
-	prefixes *apPrefixes
+	prefixes map[string]*apPrefixes // by the browsers they are for
 }
 
 // NewBuilder returns a Builder for a config and an input stylesheet. It reads
@@ -220,15 +220,20 @@ func (c *Context) standsAlone(candidate string) bool {
 	return true
 }
 
-// autoprefix is Autoprefix, with the prefix tables of earlier builds reused.
+// autoprefix is Autoprefix for the project's browsers, with the prefix tables
+// of earlier builds reused.
 func (c *Context) autoprefix(root *Node) {
+	browsers := c.browsers()
 	if c.builder == nil {
-		Autoprefix(root)
+		autoprefixWith(newAPPrefixes(loadAPData(), browsers), root)
 		return
 	}
-	k := c.builder.kept
-	if k.prefixes == nil {
-		k.prefixes = newAPPrefixes(loadAPData(), loadAPData().selected)
+	k, key := c.builder.kept, strings.Join(browsers, ",")
+	if k.prefixes[key] == nil {
+		if k.prefixes == nil {
+			k.prefixes = map[string]*apPrefixes{}
+		}
+		k.prefixes[key] = newAPPrefixes(loadAPData(), browsers)
 	}
-	autoprefixWith(k.prefixes, root)
+	autoprefixWith(k.prefixes[key], root)
 }

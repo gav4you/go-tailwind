@@ -92,6 +92,8 @@ func parseVariantFormatString(input string) []string {
 			i++
 			if i < len(input) {
 				cur.WriteByte(input[i])
+			} else {
+				cur.WriteString("undefined") // what JavaScript adds; a bare \ would escape the {
 			}
 		case c == '{':
 			depth++

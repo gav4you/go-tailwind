@@ -3,8 +3,10 @@ package tailwind
 // Port of tailwindcss src/lib/generateRules.js.
 
 import (
+	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -65,76 +67,59 @@ func candidatePermutations(candidate string) []permutation {
 var arbitraryPropRe = regexp.MustCompile(`^\[([a-zA-Z0-9-_]+):(\S+)\]$`)
 var validPropNameRe = regexp.MustCompile(`^[a-z_-]`)
 
+var uriSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*$`)
+
+// looksLikeURI reports whether new URL(decl) is a URL with a host, such as
+// that of [https://example.com], which isn't a declaration (looksLikeUri).
 func looksLikeURI(decl string) bool {
-	if !strings.Contains(decl, "://") {
+	scheme, rest, found := strings.Cut(decl, "://")
+	if !found || !uriSchemeRe.MatchString(scheme) {
 		return false
 	}
-	i := strings.Index(decl, ":")
-	scheme := decl[:i]
-	if scheme == "" {
-		return false
+	ends, forbidden := "/?#", " <>[\\]^|"
+	switch strings.ToLower(scheme) {
+	case "http", "https", "ws", "wss", "ftp":
+		rest = strings.TrimLeft(rest, `/\`)
+		fallthrough
+	case "file":
+		ends, forbidden = ends+`\`, forbidden+"%"
 	}
-	for k, c := range scheme {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || (k > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'))) {
+	if i := strings.IndexAny(rest, ends); i >= 0 {
+		rest = rest[:i]
+	}
+	host, port := rest[strings.LastIndex(rest, "@")+1:], ""
+	if ip, after, ok := strings.Cut(host, "]"); ok && strings.HasPrefix(ip, "[") {
+		addr, err := netip.ParseAddr(ip[1:])
+		if err != nil || !addr.Is6() {
+			return false
+		}
+		host, port = "v6", after
+	} else if i := strings.IndexByte(host, ':'); i >= 0 {
+		host, port = host[:i], host[i:]
+	}
+	if port != "" && port != ":" {
+		if _, err := strconv.ParseUint(port[1:], 10, 16); err != nil || port[0] != ':' {
 			return false
 		}
 	}
-	rest := decl[i+1:]
-	if !strings.HasPrefix(rest, "//") {
-		return false
-	}
-	host := rest[2:]
-	if j := strings.IndexAny(host, "/?#"); j >= 0 {
-		host = host[:j]
-	}
-	if at := strings.LastIndex(host, "@"); at >= 0 {
-		host = host[at+1:]
-	}
-	if strings.ContainsAny(host, " <>^|%\\[]\"") && !strings.HasPrefix(host, "[") {
-		return false
-	}
-	return host != ""
+	return host != "" && !strings.ContainsAny(host, forbidden)
 }
 
-// isParsableCssValue approximates postcss.parse(`a{prop:value}`) not throwing.
-func isParsableCssValue(prop, value string) bool {
+// isParsableCssValue reports whether postcss can parse `a{prop:value}`.
+func isParsableCssValue(prop, value string) (ok bool) {
 	if looksLikeURI(prop + ":" + value) {
 		return false
 	}
-	depth := 0
-	var quote byte
-	for i := 0; i < len(value); i++ {
-		c := value[i]
-		if quote != 0 {
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			} else if c == '\n' {
-				return false
+	defer func() {
+		if r := recover(); r != nil {
+			if _, syntax := r.(*BuildError); !syntax {
+				panic(r)
 			}
-			continue
+			ok = false
 		}
-		switch c {
-		case '\\':
-			i++
-		case '"', '\'':
-			quote = c
-		case '(', '[':
-			depth++
-		case ')', ']':
-			depth--
-		case ';', '{', '}':
-			if depth <= 0 {
-				return false
-			}
-		case '/':
-			if i+1 < len(value) && value[i+1] == '*' && !strings.Contains(value[i+2:], "*/") {
-				return false
-			}
-		}
-	}
-	return quote == 0 && depth <= 0
+	}()
+	ParseCSS("a{" + prop + ":" + value + "}")
+	return true
 }
 
 func isParsableNode(n *Node) bool {

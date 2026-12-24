@@ -222,6 +222,18 @@ func TestBuilderEdits(t *testing.T) {
 					p.write("brand.js", pick([]string{"module.exports = 'red'", "module.exports = '#abcdef'", "module.exports = '#fedcba'", "module.exports = nope()"}))
 					return "brand.js"
 				}},
+				{"browserslist", func() string {
+					os.Remove(p.path(".browserslistrc"))
+					os.Remove(p.path("package.json"))
+					name := pick([]string{".browserslistrc", "package.json", "none"})
+					switch name {
+					case ".browserslistrc":
+						p.write(name, pick([]string{"chrome 120", "chrome 20\nie 10", "> 0.1%", "nope 1"}))
+					case "package.json":
+						p.write(name, `{ "browserslist": `+pick([]string{`"firefox 60"`, `["safari 8", "ios 8"]`, `"last 2 versions"`})+` }`)
+					}
+					return name
+				}},
 			}
 
 			o := p.options()
