@@ -8,25 +8,60 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Write writes a file unless it has this text already, so that what watches it
 // has nothing to do then. It creates the file's folder if there is none, as
 // Tailwind's commands do.
 func Write(path, text string) (wrote bool, err error) {
+	_, wrote, err = replace(path, text)
+	return wrote, err
+}
+
+// WriteStylesheet is Write for a finished stylesheet. If the one that was there is
+// from another version of Tailwind CSS, update says so: then the file can have
+// changes that nobody expects.
+func WriteStylesheet(path, css string) (wrote bool, update string, err error) {
+	old, wrote, err := replace(path, css)
+	if err != nil || !wrote {
+		return wrote, "", err
+	}
+	if before, now := TailwindVersion(old), TailwindVersion(css); before != "" && now != "" && before != now {
+		update = fmt.Sprintf("%s was from Tailwind %s, and now it is from %s. So lines that you didn't touch can be different", path, before, now)
+	}
+	return true, update, nil
+}
+
+// TailwindVersion returns the version of Tailwind CSS that a finished stylesheet is
+// from, or "" if it does not say.
+func TailwindVersion(css string) string {
+	if m := versionRe.FindStringSubmatch(css); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+var versionRe = lazyregexp.New(`! tailwindcss v(\d\S*) \|`)
+
+// replace is Write, and returns what the file had before.
+func replace(path, text string) (old string, wrote bool, err error) {
 	// To read a pipe, such as /dev/stdout can be, would never end
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-		if b, err := os.ReadFile(path); err == nil && string(b) == text {
-			return false, nil
+		if b, err := os.ReadFile(path); err == nil {
+			if old = string(b); old == text {
+				return old, false, nil
+			}
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return false, err
+		return old, false, err
 	}
 	if err := checkLink(path); err != nil {
-		return false, err
+		return old, false, err
 	}
-	return true, os.WriteFile(path, []byte(text), 0o644)
+	return old, true, os.WriteFile(path, []byte(text), 0o644)
 }
 
 // checkLink keeps a project from choosing another file to write to. With a

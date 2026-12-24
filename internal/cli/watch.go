@@ -39,12 +39,12 @@ func watch(ctx context.Context, o gotw.Options, to target, news, stderr io.Write
 			about = nameFiles(changed)
 		}
 		wrote, err := false, e.Err
-		css := ""
+		css, update := "", ""
 		if err == nil {
 			css, err = to.addSourceMap(e.Result)
 		}
 		if err == nil {
-			wrote, err = outfile.Write(to.stylesheet, css)
+			wrote, update, err = outfile.WriteStylesheet(to.stylesheet, css)
 		}
 		if err == nil && !wrote && e.Changed != nil && len(changed) == 0 {
 			return // it only saw what it wrote itself
@@ -59,6 +59,9 @@ func watch(ctx context.Context, o gotw.Options, to target, news, stderr io.Write
 			about += fmt.Sprintf(": %s is up to date (%v)", to.stylesheet, took)
 		}
 		fmt.Fprintf(news, "%s: %s\n", command, about)
+		if update != "" {
+			fmt.Fprintf(news, "%s: %s\n", command, update)
+		}
 	})
 }
 

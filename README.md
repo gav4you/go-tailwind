@@ -210,6 +210,8 @@ Then it builds the project with the old and the new config and says whether the 
 
 **daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
 
+**The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: all 10 stylesheets in public Go projects that Tailwind 4.3.5 had written come out of `gotw` the same, byte for byte.
+
 #### What else Node did
 
 Of 717 public Go projects with a `package.json`, 273 have Node for nothing but the stylesheet. About 200 more could do without it like this:
@@ -323,7 +325,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 
 `gotw` [was tried](NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
-- **The version of Tailwind** is 3.4.19 or 4.3.5. This is what changes [if yours was older](#if-your-tailwind-was-older).
+- **The version of Tailwind** is 3.4.19 or 4.3.5. If yours was older, the first diff in git can be large, and `gotw` says why. [This is what changes](#if-your-tailwind-was-older).
 - **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `gotw`.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off. So without a terminal, as in most Docker containers, it ends at once, with no stylesheet and no error.
@@ -512,7 +514,7 @@ Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
 - If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
-- `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
+- `gotwdev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `gotwdev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
@@ -628,7 +630,7 @@ func stylesheet() (string, error) {
 }
 ```
 
-Call it once, and serve the result with [`gotwhttp.New`](#serve-it-from-a-go-web-app). That takes 10 to 100 ms at each start, and makes the binary 7 to 10 MB larger. [`examples/embedded`](examples/embedded) is a small app that does it:
+Call it once, and serve the result with [`gotwhttp.New`](#serve-it-from-a-go-web-app). That takes 10 to 100 ms at each start, and makes the binary 8 to 11 MB larger. [`examples/embedded`](examples/embedded) is a small app that does it:
 
     go run github.com/gav4you/go4wind/examples/embedded@latest
 

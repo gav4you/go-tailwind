@@ -12,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 func TestSplitGlobs(t *testing.T) {
@@ -35,6 +36,33 @@ func TestMessage(t *testing.T) {
 	got := message(err)
 	if want := "gotw: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "gotwjs") {
 		t.Errorf("got %q, want %q and where to find gotwjs", got, want)
+	}
+}
+
+// TestOlderStylesheet replaces stylesheets that an older Tailwind made. The first
+// time a line says so, and then they are from this one.
+func TestOlderStylesheet(t *testing.T) {
+	command = "gotw"
+	t.Chdir(t.TempDir())
+	const old = "/*! tailwindcss v4.1.18 | MIT License | https://tailwindcss.com */\n.flex{display:flex}\n"
+	if err := os.WriteFile("classes.txt", []byte("flex"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, options := range []string{"-o app.css", "-o app.css -tailwind 3 -minify", "-o app.css -silent", ""} {
+		if err := os.WriteFile("app.css", []byte(old), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		want := "\ngotw: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\n"
+		if strings.Contains(options, "3") {
+			want = strings.Replace(want, tailwind4.Version, tailwind.Version, 1)
+		}
+		for i := range 2 {
+			var out, errs bytes.Buffer
+			status := runBuild(gotw.Options{}, append([]string{"-candidates", "classes.txt"}, strings.Fields(options)...), &out, &errs)
+			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.HasSuffix(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
+				t.Errorf("%q, build %d: status %d, stderr\n%s\nshould it say %q: %v", options, i+1, status, stderr, want, says)
+			}
+		}
 	}
 }
 
