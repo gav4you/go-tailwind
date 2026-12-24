@@ -584,6 +584,28 @@ index.html:4:88: unknown class "bg-brnd-500"; did you mean "bg-brand-500"?
 	}
 }
 
+// TestCheckAmbiguous has classes that are Tailwind's and those of a plugin. With a
+// value of its own, Tailwind 3 has no CSS for such a class, and Tailwind 4 has both.
+func TestCheckAmbiguous(t *testing.T) {
+	for input, expected := range map[string]string{`@tailwind utilities;`: `
+a.html:1:49: "duration-[1s]" has no CSS, because several utilities have this name; did you mean "[transition-duration:1s]" or "[animation-duration:1s]"?
+a.html:2:11: "md:!delay-[1s]" has no CSS, because several utilities have this name; did you mean "md:![transition-delay:1s]" or "md:![animation-delay:1s]"?
+a.html:2:26: "hovr:duration-[1s]" has no CSS, because several utilities have this name; did you mean "hover:[transition-duration:1s]" or "hover:[animation-duration:1s]"?
+`, `@import "tailwindcss"; @config "./tailwind.config.js";`: `
+a.html:2:26: unknown variant "hovr" in "hovr:duration-[1s]"; did you mean "hover:duration-[1s]"?
+`} {
+		o := writeProject(t, `
+-- a.html --
+<p class="animate-in fade-in-[0.3] duration-200 duration-[1s]"></p>
+<p class="md:!delay-[1s] hovr:duration-[1s]"></p>
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], plugins: [require("tailwindcss-animate")] }
+-- in.css --
+`+input)
+		want(t, problems(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "in.css")}, CheckOptions{}), expected)
+	}
+}
+
 // TestCheckParts has classes that daisyUI only looks for inside others.
 func TestCheckParts(t *testing.T) {
 	o := writeProject(t, `
