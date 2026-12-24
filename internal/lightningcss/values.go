@@ -11,6 +11,7 @@ package lightningcss
 import (
 	"math"
 	"strings"
+	"sync"
 )
 
 // ---- numbers ----
@@ -60,13 +61,13 @@ func (p *Printer) WritePercentage(v float32) {
 // ---- dimensions ----
 
 // lengthUnits are define_length_units!'s units (data/enums.json).
-var lengthUnits = func() map[string]bool {
+var lengthUnits = sync.OnceValue(func() map[string]bool {
 	m := map[string]bool{}
-	for u := range enumsFile.LengthUnits {
+	for u := range enumsFile().LengthUnits {
 		m[u] = true
 	}
 	return m
-}()
+})
 
 // dimKind classifies a dimension token the way TokenList::parse_into does.
 type dimKind uint8
@@ -82,7 +83,7 @@ const (
 func classifyDimension(unit string) (dimKind, string) {
 	u := toLower(unit)
 	switch {
-	case lengthUnits[u]:
+	case lengthUnits()[u]:
 		return dimLength, u
 	case u == "deg" || u == "grad" || u == "turn" || u == "rad":
 		return dimAngle, u

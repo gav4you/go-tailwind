@@ -11,9 +11,10 @@ package classfind
 
 import (
 	"path"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Kind is where a list of classes was found.
@@ -113,7 +114,7 @@ func (f *finder) mark(start, end int) {
 
 // ---- comments ----
 
-var htmlCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+var htmlCommentRe = lazyregexp.New(`(?s)<!--.*?-->`)
 
 // blankComments replaces comments with spaces: classes in them are not found,
 // and every offset stays the same. A // or /* only starts a comment where one
@@ -157,9 +158,9 @@ func blankComments(src string) string {
 
 // nameRe matches a name that ends in class, classes, className, classNames or
 // classList, and the operator that gives it a value.
-var nameRe = regexp.MustCompile(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?|CLASS(?:ES|_NAMES?)?)["'\]]*\??[ \t]*(:=|\+=|=>|=|:)\s*`)
+var nameRe = lazyregexp.New(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?|CLASS(?:ES|_NAMES?)?)["'\]]*\??[ \t]*(:=|\+=|=>|=|:)\s*`)
 
-var directiveRe = regexp.MustCompile(`^[^\s=>{"'/]+`)
+var directiveRe = lazyregexp.New(`^[^\s=>{"'/]+`)
 
 // named reads the values of attributes, fields and variables named for classes.
 func (f *finder) named() {
@@ -287,7 +288,7 @@ func (f *finder) calls() {
 	}
 }
 
-var classNameRe = regexp.MustCompile(`(?:^c|C)lass(?:es|Names?)?$`)
+var classNameRe = lazyregexp.New(`(?:^c|C)lass(?:es|Names?)?$`)
 
 // isClassFunc reports whether a function takes class names, going by its
 // name: the helpers in common use in Go and JavaScript, and any function
@@ -341,11 +342,11 @@ func holdsClasses(frames []frame) bool {
 }
 
 // variantNamesRe matches the parts of a cva or tv call that name variants.
-var variantNamesRe = regexp.MustCompile(`(?:defaultVariants|compoundVariants)["']?\s*:\s*$`)
+var variantNamesRe = lazyregexp.New(`(?:defaultVariants|compoundVariants)["']?\s*:\s*$`)
 
 // searchRe matches what follows a list that a value is looked up in:
 // ["primary", "danger"].includes(variant).
-var searchRe = regexp.MustCompile(`^\s*\.(?:includes|indexOf|some|every)\(`)
+var searchRe = lazyregexp.New(`^\s*\.(?:includes|indexOf|some|every)\(`)
 
 // expression reads the strings that stand for classes in the Go or JavaScript
 // expression at p. It passes over strings that are compared with something,
@@ -578,10 +579,10 @@ func (f *finder) skipSpace(p int) int {
 
 // ---- any other quoted text ----
 
-var quotedRe = []*regexp.Regexp{
-	regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"`),
-	regexp.MustCompile(`'(?:[^'\\\n]|\\.)*'`),
-	regexp.MustCompile("`[^`]*`"),
+var quotedRe = []*lazyregexp.Regexp{
+	lazyregexp.New(`"(?:[^"\\\n]|\\.)*"`),
+	lazyregexp.New(`'(?:[^'\\\n]|\\.)*'`),
+	lazyregexp.New("`[^`]*`"),
 }
 
 // quoted reads the strings that nothing above did.

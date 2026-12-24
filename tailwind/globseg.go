@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // globSeg matches one name of a path. Only one goroutine can use it.
@@ -112,7 +114,7 @@ func unescapeGlob(s string) string {
 }
 
 // dynamicSegRe is fast-glob's isDynamicPattern.
-var dynamicSegRe = regexp.MustCompile(`[*?\\]|^!|\[[^\[]*\]|(?:^|[^!*+?@])\([^(]*\|[^|]*\)|[!*+?@]\([^(]*\)|\{[^}]*(?:,|\.\.)[^}]*\}`)
+var dynamicSegRe = lazyregexp.New(`[*?\\]|^!|\[[^\[]*\]|(?:^|[^!*+?@])\([^(]*\|[^|]*\)|[!*+?@]\([^(]*\)|\{[^}]*(?:,|\.\.)[^}]*\}`)
 
 // globSpecials are the characters that a segment without wildcards lacks.
 const globSpecials = `\*?[](){}!+@|`

@@ -2,9 +2,10 @@ package tailwind4
 
 import (
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of intellisense.ts: the class names and variants that there are, for
@@ -88,7 +89,7 @@ func (c *Compiler) ClassList() []string {
 	return slices.Concat(groups...)
 }
 
-var suggestedFraction = regexp.MustCompile(`^\d+/\d+$`)
+var suggestedFraction = lazyregexp.New(`^\d+/\d+$`)
 
 // Variants returns the variants that Tailwind suggests in editors, such as
 // `hover`, `group-hover` and `@max-lg`. Those without a value to suggest are in

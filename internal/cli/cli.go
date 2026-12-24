@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -193,7 +194,12 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 // build builds the stylesheet once and saves it. It prints what it was made of
 // and the warnings to news.
 func build(o gotw.Options, output string, stdout, news io.Writer) error {
+	// The garbage collector runs each time the memory in use has doubled, which
+	// is often in a program that has just started. It counts these 32 MB too,
+	// although the system provides no memory for them, as nothing writes there.
+	head := make([]byte, 32<<20)
 	res, err := gotw.Build(o)
+	runtime.KeepAlive(head)
 	if res.Version != 0 {
 		fmt.Fprintln(news, chosen(res))
 	}

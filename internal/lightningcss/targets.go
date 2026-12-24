@@ -12,6 +12,7 @@ package lightningcss
 import (
 	_ "embed"
 	"encoding/json"
+	"sync"
 )
 
 // VendorPrefix is lightningcss's VendorPrefix bitflags.
@@ -171,35 +172,34 @@ type prefixRule struct {
 	Prefix  string  `json:"prefix"`
 }
 
-var (
-	compatTable   map[string]*compatEntry
-	prefixTable   map[string][]prefixRule
-	flex2009Rules []prefixRule
-	webkitGradRs  []prefixRule
-)
-
-func init() {
+var compatTable = sync.OnceValue(func() map[string]*compatEntry {
 	var c struct {
 		Features map[string]*compatEntry `json:"features"`
 	}
 	if err := json.Unmarshal(compatJSON, &c); err != nil {
 		panic(err)
 	}
-	compatTable = c.Features
-	var p struct {
-		Features   map[string][]prefixRule `json:"features"`
-		Flex2009   []prefixRule            `json:"is_flex_2009"`
-		WebkitGrad []prefixRule            `json:"is_webkit_gradient"`
-	}
-	if err := json.Unmarshal(prefixesJSON, &p); err != nil {
+	return c.Features
+})
+
+// prefixData is what is in data/prefixes.json.
+type prefixData struct {
+	Features   map[string][]prefixRule `json:"features"`
+	Flex2009   []prefixRule            `json:"is_flex_2009"`
+	WebkitGrad []prefixRule            `json:"is_webkit_gradient"`
+}
+
+var prefixTable = sync.OnceValue(func() *prefixData {
+	p := &prefixData{}
+	if err := json.Unmarshal(prefixesJSON, p); err != nil {
 		panic(err)
 	}
-	prefixTable, flex2009Rules, webkitGradRs = p.Features, p.Flex2009, p.WebkitGrad
-}
+	return p
+})
 
 // compatible is compat::Feature::is_compatible.
 func compatible(feature string, b Browsers) bool {
-	e := compatTable[feature]
+	e := compatTable()[feature]
 	if e == nil {
 		panic("lightningcss: unknown compat feature " + feature)
 	}
@@ -235,7 +235,7 @@ func (r prefixRule) matches(b Browsers) bool {
 
 // prefixesFor is prefixes::Feature::prefixes_for.
 func prefixesFor(feature string, b Browsers) VendorPrefix {
-	rules, ok := prefixTable[feature]
+	rules, ok := prefixTable().Features[feature]
 	if !ok {
 		panic("lightningcss: unknown prefix feature " + feature)
 	}
@@ -257,8 +257,8 @@ func anyRule(rules []prefixRule, b Browsers) bool {
 	return false
 }
 
-func isFlex2009(b Browsers) bool       { return anyRule(flex2009Rules, b) }
-func isWebkitGradient(b Browsers) bool { return anyRule(webkitGradRs, b) }
+func isFlex2009(b Browsers) bool       { return anyRule(prefixTable().Flex2009, b) }
+func isWebkitGradient(b Browsers) bool { return anyRule(prefixTable().WebkitGrad, b) }
 
 // IsCompatible is Targets::is_compatible.
 func (t Targets) IsCompatible(feature string) bool {

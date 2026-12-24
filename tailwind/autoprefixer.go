@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 //go:embed autoprefixer_data.json
@@ -171,9 +173,9 @@ func (d *apDataT) withPrefix(value string) bool {
 // jsWS is JavaScript's \s.
 const jsWS = `[\t\n\v\f\r \x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`
 
-// jsRe compiles a JS regexp source, mapping \s to JS's whitespace set both
-// outside and inside character classes.
-func jsRe(src string) *regexp.Regexp {
+// jsRe is the Go source of a JS regexp, with \s mapped to JS's whitespace set
+// both outside and inside character classes.
+func jsRe(src string) string {
 	inner := jsWS[1 : len(jsWS)-1]
 	var b strings.Builder
 	inClass := false
@@ -200,7 +202,7 @@ func jsRe(src string) *regexp.Regexp {
 		}
 		b.WriteByte(c)
 	}
-	return regexp.MustCompile(b.String())
+	return b.String()
 }
 
 var apReCache sync.Map // of *regexp.Regexp by source
@@ -209,7 +211,7 @@ func apRe(src string) *regexp.Regexp {
 	if r, ok := apReCache.Load(src); ok {
 		return r.(*regexp.Regexp)
 	}
-	r := jsRe(src)
+	r := regexp.MustCompile(jsRe(src))
 	apReCache.Store(src, r)
 	return r
 }
@@ -1662,8 +1664,6 @@ func (v *apValue) process(decl *Node) {
 	}
 }
 
-var oneSpaceRe = jsRe(`\s+`)
-
 // valueSave is Value.save.
 func valueSave(p *apPrefixes, decl *Node) {
 	if decl.ap == nil {
@@ -1687,9 +1687,10 @@ func valueSave(p *apPrefixes, decl *Node) {
 		if someChild(rule, func(c *Node) bool { return c.Type == DeclNode && c.Prop == prefixed }) {
 			continue
 		}
-		trimmed := replaceFirstRe(oneSpaceRe, value, " ")
+		space := apRe(`\s+`)
+		trimmed := replaceFirstRe(space, value, " ")
 		if someChild(rule, func(c *Node) bool {
-			return c.Type == DeclNode && c.Prop == decl.Prop && replaceFirstRe(oneSpaceRe, c.Value, " ") == trimmed
+			return c.Type == DeclNode && c.Prop == decl.Prop && replaceFirstRe(space, c.Value, " ") == trimmed
 		}) {
 			continue
 		}
@@ -1969,7 +1970,7 @@ func resolutionPrefixName(prefix, name string) string {
 	return prefix + name + "-device-pixel-ratio"
 }
 
-var commaSpaceRe = jsRe(`,\s*`)
+var commaSpaceRe = lazyregexp.New(jsRe(`,\s*`))
 
 func editList(value string, cb func(origin []string) []string) string {
 	changed := cb(listComma(value))
@@ -2517,9 +2518,9 @@ func (t *apTransition) remove(decl *Node) {
 // ---------------------------------------------------------------- processor
 
 var (
-	ignoreNextRe = jsRe(`(?i)(!\s*)?autoprefixer:\s*ignore\s+next`)
-	controlRe    = jsRe(`(?i)(!\s*)?autoprefixer:\s*(off|on)`)
-	gridRe       = jsRe(`(?i)(!\s*)?autoprefixer\s*grid:\s*(on|off|(no-)?autoplace)`)
+	ignoreNextRe = lazyregexp.New(jsRe(`(?i)(!\s*)?autoprefixer:\s*ignore\s+next`))
+	controlRe    = lazyregexp.New(jsRe(`(?i)(!\s*)?autoprefixer:\s*(off|on)`))
+	gridRe       = lazyregexp.New(jsRe(`(?i)(!\s*)?autoprefixer\s*grid:\s*(on|off|(no-)?autoplace)`))
 )
 
 type apProcessor struct{ p *apPrefixes }

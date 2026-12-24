@@ -2,9 +2,10 @@ package classfind
 
 import (
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 const (
@@ -13,10 +14,10 @@ const (
 )
 
 var (
-	styledRe = regexp.MustCompile(`\.(` + classPattern + `)|\[class([~^*|$]?)=["']?([^"'\]]+)["']?\s*[iIsS]?\]`)
-	holeRe   = regexp.MustCompile(`[#@]\{[^{}]*\}`)
-	importRe = regexp.MustCompile(`^@(?:import|use|forward)\s+(?:url\(\s*)?["']?([^"')\s]+)`)
-	styleRe  = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>`)
+	styledRe = lazyregexp.New(`\.(` + classPattern + `)|\[class([~^*|$]?)=["']?([^"'\]]+)["']?\s*[iIsS]?\]`)
+	holeRe   = lazyregexp.New(`[#@]\{[^{}]*\}`)
+	importRe = lazyregexp.New(`^@(?:import|use|forward)\s+(?:url\(\s*)?["']?([^"')\s]+)`)
+	styleRe  = lazyregexp.New(`(?is)<style\b[^>]*>(.*?)</style>`)
 )
 
 // Styles is what a stylesheet has rules for.
@@ -152,7 +153,7 @@ func blankStyleComments(src string) string {
 	return lineCommentRe.ReplaceAllString(b.String(), "$1")
 }
 
-var lineCommentRe = regexp.MustCompile(`(?m)(^|\s)//.*$`)
+var lineCommentRe = lazyregexp.New(`(?m)(^|\s)//.*$`)
 
 func (r *styleReader) selector(s string) {
 	for _, m := range styledRe.FindAllStringSubmatch(s, -1) {
@@ -185,7 +186,7 @@ func (r *styleReader) add(to *[]string, class string) {
 	}
 }
 
-var escapeRe = regexp.MustCompile(`\\(?:([0-9a-fA-F]{1,6})[ \t\n]?|(.))`)
+var escapeRe = lazyregexp.New(`\\(?:([0-9a-fA-F]{1,6})[ \t\n]?|(.))`)
 
 // Unescape returns a class as it is written in HTML, from how it is written
 // in a selector: sm\:p-1\.5 is sm:p-1.5.
@@ -203,7 +204,7 @@ func Unescape(class string) string {
 	})
 }
 
-var selectorRe = regexp.MustCompile(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
+var selectorRe = lazyregexp.New(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
 
 // Selected returns the classes that a script, a template or a test looks up:
 // the ones in strings that hold a selector, such as closest(".menu-item").

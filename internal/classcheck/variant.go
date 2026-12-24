@@ -2,9 +2,10 @@ package classcheck
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 var variantRenames = renames(`
@@ -155,7 +156,7 @@ func (c *Checker) openVariants() []string {
 	return c.open
 }
 
-var stateRe = regexp.MustCompile(`^(state|side|orientation|align)-`)
+var stateRe = lazyregexp.New(`^(state|side|orientation|align)-`)
 
 // withElement completes a selector in brackets that does not say where the
 // element itself is, as Tailwind 3 wants: [.dark] is [&.dark], [svg] is
