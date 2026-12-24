@@ -34,17 +34,14 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 	case "Infinity":
 		return math.Inf(1), true
 	case "require":
-		return &jsNative{name: "require", partly: true, call: func(c *jsCall) any {
-			m.unsupported(c.at, "require passed on as a value")
-			return nil
-		}}, true
+		return m.requireFunction(), true
 	// Paths have forward slashes on Windows too: configs make globs of them.
 	case "__filename":
 		return filepath.ToSlash(m.path), true
 	case "__dirname":
 		return filepath.ToSlash(filepath.Dir(m.path)), true
 	case "import.meta":
-		return &jsHost{name: "import.meta", props: NewObj("url", jsmodule.FileURL(m.path))}, true
+		return m.importMeta(), true
 	case "process":
 		return m.run.nodeProcess(), true
 	case "console":
@@ -86,6 +83,19 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 	return nil, false
 }
 
+// importMeta is import.meta: where the file is.
+func (m *jsModule) importMeta() *jsHost {
+	return &jsHost{name: "import.meta", props: NewObj(
+		"url", jsmodule.FileURL(m.path),
+		"filename", filepath.ToSlash(m.path),
+		"dirname", filepath.ToSlash(filepath.Dir(m.path)),
+		"resolve", &jsNative{name: "resolve", partly: true, call: func(c *jsCall) any {
+			name, at := m.required(c)
+			return jsmodule.FileURL(m.resolve(name, at, nil, false))
+		}},
+	)}
+}
+
 // setGlobal is global.x = v, which is also what x = v does if no x is declared.
 func (m *jsModule) setGlobal(at jsread.Stmt, name string, v any) {
 	if _, ok := m.run.made[name]; !ok {
@@ -116,6 +126,7 @@ var libraryNames = map[string]string{
 	"Array":    "from isArray of",
 	"BigInt":   "asIntN asUintN",
 	"Boolean":  "",
+	"Buffer":   "alloc allocUnsafe allocUnsafeSlow byteLength compare concat copyBytesFrom from isBuffer isEncoding of poolSize",
 	"Date":     "UTC now parse",
 	"Function": "",
 	"JSON":     "parse stringify",
@@ -165,6 +176,11 @@ var newerNames = map[string]string{
 func (m *jsModule) libraryProperty(of, name string, at jsread.Stmt) any {
 	names, known := libraryNames[of]
 	switch {
+	case of == "Error" && name == prepareStack:
+		if set := m.run.prepareStack; set != nil {
+			return *set
+		}
+		return notHere(of + "." + name)
 	case !known || name == "prototype" || slices.Contains(strings.Fields(newerNames[of]), name):
 		m.unsupported(at, of+"."+name)
 	case slices.Contains(strings.Fields(names), name):
@@ -238,6 +254,21 @@ func libraryGlobal(name string) any {
 		return of(newArray, arrayMethod, "prototype", arrayPrototype)
 	case "Boolean":
 		return of(func(c *jsCall) any { return truthy(c.arg(0)) }, nil)
+	case "Buffer":
+		return of(notHere(name).call, func(name string) func(c *jsCall) any {
+			if name != "from" {
+				return nil
+			}
+			return func(c *jsCall) any {
+				text, ok := c.arg(0).(string)
+				if encoding, _ := c.arg(1).(string); !ok || c.arg(1) != nil && encoding != "utf8" && encoding != "utf-8" {
+					c.m.unsupported(c.at, "Buffer.from() of this value")
+				}
+				return newBuffer(text)
+			}
+		})
+	case "JSON":
+		return &jsHost{name: name, library: true, methods: jsonMethod}
 	case "Math":
 		return mathObject
 	case "Number":
@@ -375,6 +406,8 @@ func jsClass(name string) func(c *jsCall) any {
 		return newMap
 	case "RegExp":
 		return newRegExp
+	case "URL":
+		return newURL
 	}
 	return nil
 }

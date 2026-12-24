@@ -25,7 +25,7 @@ Works:
 A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `gotw` uses. It has three ways:
 
 - **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
-- **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`): values, variables, short functions, and `import` or `require` of other files that are like that. For more it returns a `*tailwind.UnsupportedError`.
+- **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`). That is enough for most plugins from npm, also for those that a compiler has written and those that read icons from files. [Config without Node](../NOTES.md#config-without-node) has the details. For more it returns a `*tailwind.UnsupportedError`.
 - **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
 
 All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.

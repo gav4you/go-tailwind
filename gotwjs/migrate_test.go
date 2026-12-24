@@ -22,8 +22,13 @@ var update = goflag.Bool("update", false, "write the configs in testdata/migrate
 // The core's projects need no change.
 func TestMigrate(t *testing.T) {
 	// How many rules differ where a config does what needs an engine: functions
-	// for the content, and plugins that change nodes of PostCSS.
-	differ := map[string]int{"content-functions": 4, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
+	// for the content, and plugins that change nodes of PostCSS. Or a package has a class
+	// for each icon in any file.
+	differ := map[string]int{"content-functions": 4, "icons": 2, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
+	migrated, err := filepath.Abs("testdata/migrated")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, root := range []string{"testdata/config", "../testdata/config"} {
 		files, _ := filepath.Glob(root + "/*/expected.css")
 		for _, f := range files {
@@ -37,27 +42,23 @@ func TestMigrate(t *testing.T) {
 				}
 				o.ReadConfig = m.ReadConfig
 				if differ[name] == 0 {
-					checkCSS(t, o, f)
-				} else if r := compareCSS(t, o, f); r.Total() != differ[name] {
+					checkCSS(t, o, "expected.css")
+				} else if r := compareCSS(t, o, "expected.css"); r.Total() != differ[name] {
 					t.Errorf("not %d rules differ but: %s\n%s", differ[name], r.Summary(), r.Report(5))
 				}
 				if strings.HasPrefix(root, "..") {
-					if m.Changed || m.Notes != nil {
+					if m.Changed != (name == "icons") || m.Notes != nil {
 						t.Errorf("changed, with the notes %q:\n%s", m.Notes, m.Config)
 					}
 					return
 				}
-				checkGolden(t, "testdata/migrated/"+name+filepath.Ext(o.ConfigPath), m)
+				checkGolden(t, filepath.Join(migrated, name+filepath.Ext(o.ConfigPath)), m)
 
 				project := t.TempDir()
-				if err := os.CopyFS(project, os.DirFS(dir)); err != nil {
+				if err := os.CopyFS(project, os.DirFS(".")); err != nil {
 					t.Fatal(err)
 				}
-				rel, err := filepath.Rel(dir, o.ConfigPath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				checkMigrated(t, filepath.Join(project, rel), m)
+				checkMigrated(t, filepath.Join(project, o.ConfigPath), m)
 			})
 		}
 	}
@@ -165,7 +166,7 @@ func TestMigrateErrors(t *testing.T) {
 // TestMigrateLineEnds expects the line ends of the old file in the new one.
 func TestMigrateLineEnds(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "// a\r\nconst a = JSON.parse('[\"1\"]')\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    Reflect.get([({ addBase }) => addBase({ a: { top: 0 } })], 0),\r\n  ],\r\n}\r\n",
+		"tailwind.config.js": "// a\r\nconst a = structuredClone(['1'])\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    Reflect.get([({ addBase }) => addBase({ a: { top: 0 } })], 0),\r\n  ],\r\n}\r\n",
 	})
 	m, err := Migrate("tailwind.config.js")
 	if err != nil {

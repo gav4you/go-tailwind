@@ -29,11 +29,12 @@ func TestConfigFiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			o := Options{Dir: dir, Input: filepath.Join(dir, "input.css")}
+			t.Chdir(dir) // as Tailwind ran
+			o := Options{Input: "input.css"}
 			if _, err := os.Stat(o.Input); err != nil {
-				o.Input = "../testdata/config/input.css"
+				o.Input = "../input.css"
 			}
-			if more, _ := filepath.Glob(dir + "/config/tailwind.config.*"); len(more) > 0 {
+			if more, _ := filepath.Glob("config/tailwind.config.*"); len(more) > 0 {
 				o.ConfigPath = more[0]
 			}
 			res, err := Build(o)
@@ -348,6 +349,7 @@ func TestPluginError(t *testing.T) {
 	for plugin, want := range map[string]string{
 		"({ addVariant }) => addVariant('a', ':b')":                                                   "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
 		"({ addUtilities }) => addUtilities({ '.a': { color: () => 'red' } })":                        "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
+		"({ addUtilities }) => addUtilities({ '.a': { color: (async () => 'red')() } })":              "tailwind.config.js:3:35: the config or a plugin has a promise where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities(eval('({})'))":                                            "tailwind.config.js:3:48: eval() can't be read without a JavaScript engine",
 		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .normalize can't be read without a JavaScript engine",
 	} {

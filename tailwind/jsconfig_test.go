@@ -67,7 +67,7 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -231,8 +231,10 @@ func TestConfigErrors(t *testing.T) {
 	const engine = " can't be read without a JavaScript engine"
 	pkg := map[string]string{
 		"/p/node_modules/fancy/package.json": `{"main": "lib/index.js"}`,
-		"/p/node_modules/fancy/lib/index.js": "module.exports = {\n  a: JSON.stringify([1].map(x => x)),\n}",
+		"/p/node_modules/fancy/lib/index.js": "module.exports = {\n  a: [1].map(x => new Date(x)),\n}",
 		"/p/broken.js":                       "module.exports = {",
+		"/p/.env":                            "KEY=1",
+		"/p/icon.svg":                        "<svg/>",
 	}
 	for _, c := range []struct{ src, want string }{
 		// what needs an engine
@@ -246,7 +248,8 @@ func TestConfigErrors(t *testing.T) {
 		{"'use strict'; [§a] = [1]", "a is not defined"},
 		{"const o = Object§.create({})", "an object that inherits from another one" + engine},
 		{"module.exports = { x: §new Date() }", "new Date()" + engine},
-		{"module.exports = { x: JSON§.stringify({}) }", "JSON.stringify()" + engine},
+		{"module.exports = { x: JSON§.stringify({}, ['a']) }", "JSON.stringify() with a list or a function to choose values" + engine},
+		{"module.exports = { x: JSON§.parse('1', (k, v) => v) }", "JSON.parse() with a function" + engine},
 		{"module.exports = { x: Math§.random() }", "Math.random()" + engine},
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
 		{"module.exports = { '__proto__': §{ x: 1 } }", "the prototype of an object (__proto__)" + engine},
@@ -272,15 +275,30 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: {} §instanceof function () {} }", "the instanceof operator here" + engine},
 		{"module.exports = { x: String.raw§`a` }", "a tagged template" + engine},
 		{"module.exports = { x: `${(§() => 1)}` }", "the text of a function" + engine},
-		{"module.exports = { x: §require('fs').readFileSync('x') }", "Node's fs module" + engine},
+		{"module.exports = { x: require('fs')§.writeFileSync('x', '') }", "fs.writeFileSync()" + engine},
+		{"module.exports = { x: require('fs')§.readFileSync('/p/.env', 'utf8') }", "/p/.env, which is neither JSON nor SVG nor a stylesheet," + engine},
+		{"module.exports = { x: require('fs')§.readFileSync('/p/icon.svg', 'latin1') }", "this encoding of a text" + engine},
+		{"module.exports = { x: require('fs').promises§.readFile }", "fs.promises.readFile" + engine},
 		{"module.exports = { x: §require('node:fs/promises') }", "Node's fs/promises module" + engine},
-		{"module.exports = { x: require§.resolve('x') }", "require.resolve" + engine},
-		{"module.exports = { x: import.meta§.dirname }", "import.meta.dirname" + engine},
+		{"module.exports = { x: require§.resolve('@tailwindcss/forms') }", `the place of "@tailwindcss/forms", which is missing,` + engine},
+		{"module.exports = { x: import.meta§.resolve('./missing') }", `the place of "./missing", which is missing,` + engine},
+		{"module.exports = { x: import.meta§.resolve('fancy/missing') }", `the place of "fancy/missing", which is missing,` + engine},
+		{"module.exports = { x: import.meta§.main }", "import.meta.main" + engine},
+		{"module.exports = { x: §new URL('https://x.y/z') }", "new URL() of something other than a file next to this one" + engine},
+		{"module.exports = { x: new Error('a')§.stack }", "the error.stack" + engine},
 		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
 		{"const f = () => { try { §f() } catch { f() } }\nf()", "a function that keeps calling itself" + engine},
-		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
-		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (JSON.stringify() at /p/node_modules/fancy/lib/index.js:2)` + engine},
+		{"const f = async () => { if (1) §await 1 }\nf()", "await" + engine},
+		{"const f = async (x) => §await\n  x\nf()", "await" + engine},
+		{"const o = { async f() { const [a] = [§await -1] } }\no.f()", "await" + engine},
+		{"async function f() { §for await (const x of []) f() }\nf()", "for await" + engine},
+		{"const f = §async function* () { yield 1 }\nf()", "a generator function" + engine},
+		{"const o = { §async *f() { yield /a/ } }\no.f()", "a generator function" + engine},
+		{"const f = async () => 1\nf()§.then(() => {})", "a promise.then" + engine},
+		{"const f = async () => 1\nmodule.exports = { x: `${§f()}` }", "the text of f()" + engine},
+		{"const f = async () => 1\nmodule.exports = { x: Object§.getPrototypeOf(f) }", "the prototype of an async function" + engine},
+		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (new Date() at /p/node_modules/fancy/lib/index.js:2)` + engine},
 		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},
 		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
 		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
@@ -304,11 +322,17 @@ func TestConfigErrors(t *testing.T) {
 		{"try { §require('tailwindcss-rtl')({ a: true }) } catch {}", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
 		{"§import x from './missing'\ntry { x } catch {}", `cannot find "./missing"`},
 		{"§import './missing'", `cannot find "./missing"`},
+		{"const f = async () => { §throw new Error('not today') }\ntry { f() } catch {}", "not today"},
+		{"const f = async ({ a: §{ b } }) => b\ntry { f({}) } catch {}", "cannot take properties of undefined"},
 
 		// mistakes
 		{"§throw new Error('not today')", "not today"},
 		{"const check = (x) => { if (!x) { §throw 'x is ' + x } }\ncheck(0)", "x is 0"},
 		{"module.exports = { x: []§.map() }", "map() needs a function"},
+		{"module.exports = { x: JSON§.parse('{\\n  a: 1 }') }", "JSON.parse(): the text is not JSON (line 2, column 3)"},
+		{"module.exports = { x: require('fs')§.readFileSync('x') }", `fs.readFileSync(): there is no "x"`},
+		{"module.exports = { x: require§.resolve('x') }", `cannot find "x": it is not installed, and not one of the plugins that go4wind has (`},
+		{"module.exports = { x: import.meta§.resolve('left-pad') }", `cannot find "left-pad": it is not installed`},
 		{"module.exports = { x: []§.reduce((a, b) => a) }", "reduce() of an empty list needs a value to start with"},
 		{"const §[a] = 1", "this value is not a list"},
 		{"module.exports = { x: §colors.red }", "colors is not defined"},

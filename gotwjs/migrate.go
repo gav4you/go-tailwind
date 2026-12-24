@@ -40,7 +40,7 @@ type Migration struct {
 // engine. Nothing in it comes from node_modules any more: a plugin of a package
 // is written out as what it adds for this project.
 func Migrate(name string) (m *Migration, err error) {
-	g := &migration{name: name, files: map[string][]byte{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
+	g := &migration{name: name, files: map[string]fileRead{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ type migration struct {
 	places map[*goja.Object]place         // of the objects in the config
 	themes []themeValue                   // what theme() gave the plugin that is being written
 	about  string                         // the comment about the package that this is from
-	files  map[string][]byte              // that were read, nil: does not exist
+	files  map[string]fileRead
 
 	failure error // why something can't be written
 
@@ -188,20 +188,19 @@ func (g *migration) run() error {
 	})
 }
 
+type fileRead struct {
+	data []byte
+	err  error
+}
+
 // read reads a file once.
 func (g *migration) read(name string) ([]byte, error) {
-	b, ok := g.files[name]
+	f, ok := g.files[name]
 	if !ok {
-		var err error
-		if b, err = jsmodule.FromDisk(name); err != nil {
-			b = nil // a directory
-		}
-		g.files[name] = b
+		f.data, f.err = jsmodule.FromDisk(name)
+		g.files[name] = f
 	}
-	if b == nil {
-		return nil, fs.ErrNotExist
-	}
-	return b, nil
+	return f.data, f.err
 }
 
 // catch returns the error with which f stops.

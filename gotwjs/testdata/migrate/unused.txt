@@ -13,13 +13,15 @@ function read(name) {
 }
 
 export const name = 'a config'
-const sizes = { a: '1px' }
+const sizes = { a: '1' }
 const more = Object.entries(sizes).map(([k, v]) => v)
 
 export default {
   content: [{ raw: 'p-a text-b' }],
-  theme: { extend: { spacing: { a: more[0] + read('no such file') }, colors: { b: colors.red[500] }, fontFamily: { theme: structuredClone(theme.fontFamily.sans).concat('x') } } },
+  theme: { extend: { spacing: { a: more[0] + read('unit.txt').trim() }, colors: { b: colors.red[500] }, fontFamily: { theme: structuredClone(theme.fontFamily.sans).concat('x') } } },
 }
+-- unit.txt --
+px
 -- new --
 // The config.
 import colors from 'tailwindcss/colors'

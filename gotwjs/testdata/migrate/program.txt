@@ -8,7 +8,7 @@ const { readdirSync } = require('fs');
 
 /** @type {import('tailwindcss').Config} */
 const config = { content: [{ raw: 'bg-car bg-cat' }], theme: { extend: { backgroundImage: {} } } };
-for (const file of readdirSync(`${__dirname}/icons`)) {
+for (const file of readdirSync(`${__dirname}/icons`, { recursive: true })) {
   config.theme.extend.backgroundImage[file.slice(0, -4)] = `url(icons/${file})`;
 }
 module.exports = config;

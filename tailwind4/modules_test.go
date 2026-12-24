@@ -28,6 +28,7 @@ func TestLoadModule(t *testing.T) {
 		"node_modules/@tailwindcss/aspect-ratio/index.js": "throw new Error('not this one')",
 		"requires.cjs": "module.exports = { plugins: [require('@tailwindcss/aspect-ratio')] }",
 		"async.mjs":    "const { a } = await import('./a.js')\nexport default { theme: { a } }",
+		"promise.mjs":  "export default { theme: { extend: { spacing: async () => ({}) } } }",
 		"empty.js":     "",
 		"number.js":    "module.exports = 1",
 	} {
@@ -45,6 +46,7 @@ func TestLoadModule(t *testing.T) {
 		`@plugin "@tailwindcss/aspect-ratio";`:       "--tw-aspect-w: 1;",
 		`@config "./unnamed.json";`:                  `error: There is no plugin "preline" in Go, only @tailwindcss/aspect-ratio, `,
 		`@config "./async.mjs";`:                     "error: async.mjs:1:15: ",
+		`@config "./promise.mjs";`:                   "error: a plugin has a promise where Tailwind needs a plain value",
 		`@config "./number.js";`:                     "error: number.js: the file exports no config",
 		`@plugin "./number.js";`:                     "error: number.js: the file exports no plugin",
 		`@plugin "./named.json";`:                    "error: named.json: the file exports no plugin",

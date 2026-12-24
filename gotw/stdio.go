@@ -391,7 +391,7 @@ func (p *stdioProject) sheet(req stdioRequest) *stdioSheet {
 func (p *stdioProject) watched() []string {
 	var out []string
 	for path, s := range p.config {
-		if s.read && !strings.Contains(filepath.ToSlash(path), "/node_modules/") {
+		if s.isForServer(path) {
 			out = append(out, path)
 		}
 	}

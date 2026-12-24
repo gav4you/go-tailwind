@@ -6,19 +6,21 @@ package tailwind
 // the functions of lists, objects, texts and numbers. That covers what a config
 // normally holds: data, variables, operators, functions, loops and imports of
 // other files, and what compilers make of those for npm (jsobject.go). Anything
-// else (classes, async functions, most of Node, and what can't be done exactly as
-// Node does it) is an UnsupportedError that says where it is, never a guess.
+// else (classes, await, most of Node, and what can't be done exactly as Node does
+// it) is an UnsupportedError that says where it is, never a guess.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // ConfigFiles are the names a project's config file can have, in the order in
@@ -56,8 +58,9 @@ func (e *UnsupportedError) Error() string {
 // too. plugins are enabled besides the config's own, and are given like those.
 //
 // Every file is read with readFile, by absolute path: the config, what it
-// imports, and names tried for an import without an extension, which may not
-// exist. nil means os.ReadFile.
+// imports or reads, and names tried for an import without an extension, which
+// may not exist. For a folder the error is syscall.EISDIR, and the path ends in
+// a slash if a plugin wants the names in it. nil means os.ReadFile.
 func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins ...any) (*Config, error) {
 	user, err := ReadConfigFile(name, readFile)
 	if err != nil {
@@ -186,10 +189,14 @@ type jsRun struct {
 	modules  map[string]*jsModule // by absolute path
 	level    int                  // of the code that runs, see enter
 	depth    int                  // of function calls and imports, 0 when nothing runs
+	calls    []*jsModule          // where the functions that run are from, nil for one that a config did not make
 	steps    int                  // expressions worked out since something runs
+	checkAt  int                  // at how many steps check looks again
+	heap     uint64               // the memory in use at the first check
 	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
 	env      *jsHost              // process.env
+	fs       *jsHost              // see fsModule
 	extras   map[any]*Obj         // the properties of functions and other values, see props
 	parsed   map[string]*jsread.File
 	trying   int             // the calls of tryNode that run
@@ -205,6 +212,9 @@ type jsRun struct {
 	builtins  map[string]any  // see tailwindModule
 	colors    *Obj            // tailwindcss/colors, which functions in the theme get too
 	lastIndex map[*RegExp]int // where exec() and test() go on with the flag g
+	regexps   map[RegExp]*jsRegex
+
+	prepareStack *any // what the config put into Error.prepareStackTrace, see jsstack.go
 }
 
 // jsModule is one file.
@@ -219,6 +229,8 @@ type jsModule struct {
 	passedOn map[string]*jsModule // see passOnAll
 	json     any
 	scope    *jsScope
+
+	require *jsNative // see requireFunction
 
 	byNode     bool // Node runs it, see start
 	isES       bool // and as an ES module, see howInNode
@@ -338,11 +350,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode}
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
-		v, err := parseJSONFile(shown, src)
-		if err != nil {
-			panic(&posError{msg: err.Error()})
-		}
-		m.json, done = ownCopy(v), true
+		m.json, done = r.jsonFile(shown, src), true
 		return m
 	}
 	f := r.parse(abs, shown, src)
@@ -352,9 +360,10 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	}
 	m.isES = r.nodeOnly && f.Modules
 	m.strictFile = f.Strict || !byNode || m.isES
-	m.scope = &jsScope{call: &jsFrame{}, vars: map[string]*jsVar{}}
+	m.scope = &jsScope{call: &jsFrame{}}
 	if !m.isES {
-		m.scope.vars["exports"], m.scope.vars["module"] = &jsVar{value: exports}, &jsVar{value: m.module}
+		m.scope.vars.set("exports", &jsVar{value: exports})
+		m.scope.vars.set("module", &jsVar{value: m.module})
 	}
 	if byNode && !m.isES {
 		m.scope.call.this = exports
@@ -660,15 +669,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	local := jsmodule.IsLocal(name)
 	file, src := m.findFile(name, at)
 	if src == nil {
-		e := m.mistake(at, "cannot find %q", name)
-		if !local {
-			e.msg += ": it is not installed"
-			if m.run.reader == nil {
-				e.msg += ", and not one of the plugins that go4wind has (" + strings.Join(PluginNames(), ", ") + ")"
-			}
-		}
-		e.code = "MODULE_NOT_FOUND"
-		panic(e)
+		m.notFound(name, at)
 	}
 	loaded := func() *jsModule {
 		if !local {
@@ -707,6 +708,19 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	return i
 }
 
+// notFound stops because no file has this name.
+func (m *jsModule) notFound(name string, at jsread.Node) {
+	e := m.mistake(at, "cannot find %q", name)
+	if !jsmodule.IsLocal(name) {
+		e.msg += ": it is not installed"
+		if m.run.reader == nil {
+			e.msg += ", and not one of the plugins that go4wind has (" + strings.Join(PluginNames(), ", ") + ")"
+		}
+	}
+	e.code = "MODULE_NOT_FOUND"
+	panic(e)
+}
+
 // loadFor loads a file that the file m needs under this name.
 func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, src []byte) *jsModule {
 	shown := jsmodule.RelPath(file)
@@ -733,9 +747,9 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 	return r.load(file, shown, src, true)
 }
 
-// builtin returns the modules go4wind has itself: Tailwind's own, the
-// plugins ported to Go, mini-svg-data-uri, and of Node path and what ES modules
-// need to do without __dirname and require. It has plugins of PostCSS too, which
+// builtin returns the modules go4wind has itself: Tailwind's own, the plugins ported to
+// Go, mini-svg-data-uri, and of Node path, what fs has for reading files, and what ES
+// modules need to do without __dirname and require. It has plugins of PostCSS too, which
 // add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
 	version := "3"
@@ -767,6 +781,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 			}
 			return ownCopy(cfg.Object())
 		}}, true
+	case "fs":
+		return m.run.fsModule(), true
 	case "path", "path/posix":
 		return pathModule, true
 	case "url":
@@ -865,8 +881,8 @@ func (r *jsRun) module(name string, exports any) any {
 	return es
 }
 
-// pathModule is the part of Node's path module that configs use to build
-// content globs.
+// pathModule is the part of Node's path module that configs use to build content globs
+// and to find files.
 var pathModule = func() *jsHost {
 	fn := func(name string, f func(c *jsCall, args []string) any) *jsNative {
 		return &jsNative{name: name, call: func(c *jsCall) any {
@@ -881,22 +897,46 @@ var pathModule = func() *jsHost {
 			return f(c, args)
 		}}
 	}
+	// first is for a function that takes one path, and calls it with that.
+	first := func(name string, f func(p string) any) *jsNative {
+		return fn(name, func(c *jsCall, args []string) any {
+			if len(args) != 1 {
+				c.m.fail(c.at, "path.%s needs one string", name)
+			}
+			return f(args[0])
+		})
+	}
+	resolved := func(c *jsCall, p string, err error) any {
+		if err != nil {
+			c.m.fail(c.at, "%v", err)
+		}
+		return p
+	}
 	o := NewObj(
 		"sep", "/",
 		"join", fn("join", func(_ *jsCall, args []string) any { return jsmodule.Join(args...) }),
 		"resolve", fn("resolve", func(c *jsCall, args []string) any {
 			p, err := jsmodule.Resolve(args...)
-			if err != nil {
-				c.m.fail(c.at, "%v", err)
-			}
-			return p
+			return resolved(c, p, err)
 		}),
-		"dirname", fn("dirname", func(c *jsCall, args []string) any {
-			if len(args) != 1 {
-				c.m.fail(c.at, "path.dirname needs one string")
+		"relative", fn("relative", func(c *jsCall, args []string) any {
+			if len(args) != 2 {
+				c.m.fail(c.at, "path.relative needs two strings")
 			}
-			return jsmodule.Dirname(args[0])
+			p, err := jsmodule.Relative(args[0], args[1])
+			return resolved(c, p, err)
 		}),
+		"basename", fn("basename", func(c *jsCall, args []string) any {
+			if len(args) == 0 {
+				c.m.fail(c.at, "path.basename needs a string")
+			}
+			return jsmodule.Basename(args[0], strings.Join(args[1:min(len(args), 2)], ""))
+		}),
+		"dirname", first("dirname", func(p string) any { return jsmodule.Dirname(p) }),
+		"extname", first("extname", func(p string) any { return jsmodule.Extname(p) }),
+		"isAbsolute", first("isAbsolute", func(p string) any { return jsmodule.IsAbs(p) }),
+		"normalize", first("normalize", func(p string) any { return jsmodule.Normalize(p) }),
+		"parse", first("parse", parsePath),
 	)
 	host := &jsHost{name: "path", props: o, names: strings.Fields(`resolve normalize isAbsolute join relative toNamespacedPath
 		dirname basename extname format parse matchesGlob sep delimiter win32 posix _makeLong`)}
@@ -904,19 +944,83 @@ var pathModule = func() *jsHost {
 	return host
 }()
 
+// parsePath is path.parse().
+func parsePath(p string) any {
+	root, dir := "", jsmodule.Dirname(p)
+	if jsmodule.IsAbs(p) {
+		root = filepath.ToSlash(filepath.VolumeName(p)) + "/"
+	}
+	if dir == "." && !strings.Contains(strings.TrimRight(filepath.ToSlash(p), "/"), "/") {
+		dir = ""
+	}
+	base := jsmodule.Basename(p, "")
+	ext := jsmodule.Extname(base)
+	o := ownObj()
+	for _, kv := range [][2]string{{"root", root}, {"dir", dir}, {"base", base}, {"ext", ext}, {"name", strings.TrimSuffix(base, ext)}} {
+		o.Set(kv[0], kv[1])
+	}
+	return o
+}
+
 // urlModule is what ES modules use of Node's url module to get their own path.
 var urlModule = &jsHost{
 	name: "url",
 	names: strings.Fields(`Url parse resolve resolveObject format URL URLSearchParams domainToASCII domainToUnicode pathToFileURL
 		fileURLToPath fileURLToPathBuffer urlToHttpOptions`),
-	props: NewObj("fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
-		s, _ := c.arg(0).(string)
-		p, ok := jsmodule.FilePath(s)
-		if !ok {
-			c.m.fail(c.at, "fileURLToPath needs the URL of a file")
-		}
-		return p
-	}}),
+	props: NewObj(
+		"fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
+			s, _ := c.arg(0).(string)
+			if u, ok := c.arg(0).(*jsHost); ok && u.name == urlName {
+				s = *u.text
+			}
+			p, ok := jsmodule.FilePath(s)
+			if !ok {
+				c.m.fail(c.at, "fileURLToPath needs the URL of a file")
+			}
+			return p
+		}},
+		"pathToFileURL", &jsNative{name: "pathToFileURL", call: func(c *jsCall) any {
+			s, ok := c.arg(0).(string)
+			if !ok {
+				c.m.fail(c.at, "pathToFileURL needs a path")
+			}
+			href, err := jsmodule.PathToFileURL(s)
+			if err != nil {
+				c.m.reject(c.at, "%v", err)
+			}
+			return fileURL(href)
+		}},
+	),
+}
+
+// urlName is the name of the jsHost that is the URL of a file.
+const urlName = "the URL"
+
+func fileURL(href string) *jsHost {
+	return &jsHost{name: urlName, text: &href, props: NewObj("href", href, "pathname", strings.TrimPrefix(href, "file://"), "protocol", "file:"),
+		methods: func(name string) func(c *jsCall) any {
+			if name != "toString" && name != "toJSON" {
+				return nil
+			}
+			return func(c *jsCall) any { return href }
+		}}
+}
+
+// besideFile matches the paths for which new URL() is simple.
+var besideFile = lazyregexp.New(`^[\w.@+~-][\w ./@+~-]*$`)
+
+// newURL is new URL() for a file next to another one, or for a folder: new URL("./icons",
+// import.meta.url).
+func newURL(c *jsCall) any {
+	ref, base := c.str(0), ""
+	if c.arg(1) != nil {
+		base = c.str(1)
+	}
+	from, err := url.Parse(base)
+	if err != nil || from.Scheme != "file" || !besideFile.MatchString(ref) {
+		c.m.unsupported(c.at, "new URL() of something other than a file next to this one")
+	}
+	return fileURL(from.ResolveReference(&url.URL{Path: ref}).String())
 }
 
 // moduleModule is Node's module for ES modules that make a require() of their
@@ -930,12 +1034,70 @@ func (m *jsModule) moduleModule() *jsHost {
 		if from != filepath.ToSlash(m.path) {
 			m.unsupported(c.at, "createRequire for another file")
 		}
-		return &jsNative{name: "require", partly: true, call: func(c *jsCall) any {
-			name, ok := c.arg(0).(string)
-			if !ok {
-				c.m.fail(c.at, "require needs the name of a module")
-			}
-			return m.importModule(name, c.at).value
-		}}
+		return m.requireFunction()
 	}})}
+}
+
+// requireFunction is require() as a value, with what else it has.
+func (m *jsModule) requireFunction() *jsNative {
+	if m.require == nil {
+		m.require = &jsNative{name: "require", partly: true,
+			call: func(c *jsCall) any {
+				name, at := m.required(c)
+				return m.importModule(name, at).value
+			},
+			props: NewObj("resolve", &jsNative{name: "resolve", partly: true, call: func(c *jsCall) any {
+				name, at := m.required(c)
+				return m.resolve(name, at, c.arg(1), true)
+			}}),
+		}
+	}
+	return m.require
+}
+
+// required returns the name of the module that require() is called for, and the place.
+// Another file can call it too, and a place in that one says nothing here.
+func (m *jsModule) required(c *jsCall) (string, jsread.Node) {
+	at := c.at
+	if c.m != m || !isRequire(at) {
+		at = &jsread.Call{Fn: &jsread.Ident{Name: c.name}}
+	}
+	name, ok := c.arg(0).(string)
+	if !ok {
+		m.fail(at, "%s needs the name of a module", c.name)
+	}
+	return name, at
+}
+
+// resolve finds the file for the name of a module, as require.resolve() and
+// import.meta.resolve() do. options can say where to begin.
+func (m *jsModule) resolve(name string, at jsread.Node, options any, isCall bool) string {
+	if isCall && jsmodule.IsNode(name) {
+		return name
+	}
+	dirs := []string{filepath.Dir(m.path)}
+	if o, ok := options.(*Obj); ok {
+		if paths, isList := listOf(m.property(o, "paths", at)); isList {
+			dirs = nil
+			for _, p := range paths {
+				dir, err := jsmodule.Resolve(m.str(at, p))
+				if err != nil {
+					m.reject(at, "%v", err)
+				}
+				dirs = append(dirs, filepath.FromSlash(dir))
+			}
+		}
+	}
+	for _, dir := range dirs {
+		if file, src := m.findIn(dir, name, at, isCall); src != nil {
+			return filepath.ToSlash(file)
+		}
+	}
+	// Node has a URL for a missing file too, unless the whole package is missing.
+	files := jsmodule.ReadFile(m.run.readFile)
+	if _, ok := m.builtin(name); ok || !isCall && (jsmodule.IsLocal(name) || files.HasPackage(dirs[0], name)) {
+		m.unsupported(at, fmt.Sprintf("the place of %q, which is missing,", name))
+	}
+	m.notFound(name, at)
+	return ""
 }

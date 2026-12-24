@@ -321,7 +321,7 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		}
 	}
 	m.ownInJiti(at, v, name)
-	unknown := &jsGetter{m: m, at: jsread.At(at.Offset()), no: "." + name}
+	unknown := func() any { return &jsGetter{m: m, at: jsread.At(at.Offset()), no: "." + name} }
 	switch x := v.(type) {
 	case *Obj:
 		return nil, 0, false
@@ -367,15 +367,15 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 	}
 	switch name {
 	case "length", "name":
-		return unknown, hidden | readOnly, true
+		return unknown(), hidden | readOnly, true
 	case "arguments", "caller":
 		return jsread.Null{}, hidden | readOnly | permanent, true
 	case "prototype":
-		return unknown, hidden | permanent, true
+		return unknown(), hidden | permanent, true
 	case "__isOptionsFunction":
 		return true, 0, true
 	}
-	return unknown, 0, true
+	return unknown(), 0, true
 }
 
 // symbols are the symbols among the names of what v has.
@@ -405,7 +405,7 @@ func (m *jsModule) symbolProperty(v any, name string, at jsread.Stmt) any {
 	case *Obj, *jsList, []any, string, float64, bool, *PluginDef, *jsNamedPlugin, *jsPluginWithOptions:
 		return nil
 	case *jsFunc:
-		if x.fn.Plain || x.fn.Arrow {
+		if x.fn.Plain || x.fn.Arrow && !x.fn.Async {
 			return nil
 		}
 	}
@@ -621,8 +621,12 @@ func (m *jsModule) prototype(at jsread.Stmt, v any) any {
 		switch x {
 		case objectPrototype:
 			return jsread.Null{}
-		case functionPrototype, arrayPrototype, stringPrototype:
+		case functionPrototype, arrayPrototype, stringPrototype, m.run.fs, pathModule, urlModule:
 			return objectPrototype
+		}
+	case *jsFunc:
+		if x.fn.Async {
+			m.unsupported(at, "the prototype of an async function")
 		}
 	case nil, jsread.Null:
 		m.fail(at, "%s has no prototype", jsToString(v))
@@ -687,7 +691,10 @@ func objectPrototypeMethod(name string) func(c *jsCall) any {
 			case *PluginDef:
 				return "[object Object]"
 			case *jsFunc:
-				if x.fn.Plain || x.fn.Class {
+				switch {
+				case x.fn.Async:
+					return "[object AsyncFunction]"
+				case x.fn.Plain, x.fn.Class, x.fn.Arrow:
 					return "[object Function]"
 				}
 			}
@@ -814,7 +821,7 @@ func (m *jsModule) arguments(s *jsScope, at jsread.Node) any {
 	}
 	for i, p := range f.fn.Params {
 		// Without strict mode, the parameters and arguments[i] are the same.
-		if v := own.vars[p.Name]; v != nil && i < len(f.args) && !sameValue(v.value, f.args[i]) {
+		if v := own.vars.get(p.Name); v != nil && i < len(f.args) && !sameValue(v.value, f.args[i]) {
 			m.unsupported(at, "arguments after a parameter was changed")
 		}
 	}

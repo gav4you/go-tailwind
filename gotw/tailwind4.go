@@ -266,7 +266,7 @@ func (b *Builder) findFile(kind, name, base string) (path string, err error) {
 // uses adds a file that a plugin or a config has read.
 func (b *Builder) uses(name string, s source) {
 	b.input[name] = &s
-	if s.read && !strings.Contains(filepath.ToSlash(name), "/node_modules/") {
+	if s.isForServer(name) {
 		b.loaded = append(b.loaded, name)
 	}
 }

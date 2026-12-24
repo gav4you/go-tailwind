@@ -126,17 +126,18 @@ No Node is needed, neither to set a project up nor to build it. The config can b
 The file is read in Go. There is no JavaScript engine; the reader knows the part of JavaScript that configs are normally written with:
 
 - values, variables, spreads, template strings, conditions, TypeScript types, and functions, for theme sections, colours and plugins written in the config;
-- what makes values out of others: loops, regular expressions, `Map` and `Set`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
+- what makes values out of others: loops, regular expressions, `Map`, `Set` and `JSON`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
+- what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code that reads files or uses other parts of Node, `JSON.parse()`, objects of your own classes, dates, and large libraries such as lodash:
+Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, objects of your own classes, dates, and large libraries such as lodash:
 
-    gotw: tailwind.config.js:1:26: Node's fs module can't be read without a JavaScript engine
+    gotw: tailwind.config.js:7:19: new Date() can't be read without a JavaScript engine
 
 Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values out](#moving-a-project-from-node).
 
-Of the environment a config gets only `process.env.NODE_ENV`. Another name is an error, because it could be a password, and a stylesheet is there for everyone to read.
+A stylesheet is there for everyone to read, so a config doesn't get all that it asks for. Of the environment it is only `process.env.NODE_ENV`, because another name could be a password, and of files only the text of JSON, SVG and stylesheets.
 
 ### Configs that run code
 
@@ -166,14 +167,16 @@ A project that was built with Node keeps its config: `gotw` reads it as it is, o
 
     go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest migrate -i input.css -o tailwind.config.js
 
-It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a value from another file by the value, a plugin from npm by the styles and variants that it adds.
+It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a color that a package works out by the color, a plugin from npm by the styles and variants that it adds.
 
 ```diff
    theme: {
      extend: {
-       // from the design tokens
--      spacing: JSON.parse(readFileSync('tokens.json', 'utf8')).spacing,
-+      spacing: { card: '1rem', panel: '2rem', page: '4rem' },
+       colors: {
+         brand: '#2fae76',
+-        'brand-dark': Color('#2fae76').darken(0.25).hex(),
++        'brand-dark': '#238358',
+       },
      },
    },
 -  plugins: [require('tailwind-scrollbar-hide')],
@@ -239,7 +242,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 60 of the 109 for Tailwind 3 that we tried. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 63 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 
@@ -957,7 +960,7 @@ With Node, Tailwind runs the config and every package that it loads, and these c
 
 It can't protect you from everything:
 
-- **What is in the stylesheet.** A config or a stylesheet can name any text file that you can read, also outside of the project, and its text can end up in the stylesheet. On Linux that includes your environment, if a stylesheet for Tailwind 4 imports `/proc/self/environ`. So look at the result before you publish it.
+- **What is in the stylesheet.** A stylesheet can import any text file that you can read, also outside of the project, and its text can end up in the result. On Linux that includes your environment, if a stylesheet for Tailwind 4 imports `/proc/self/environ`. A config or a plugin can do the same with JSON, SVG and stylesheets, and with the names of files. So look at the result before you publish it.
 - **Time and memory.** A project can use up all that there is, as it can with Tailwind. Where that matters, run `gotw` with limits, such as in a container. For stylesheets that people send to your app, there is [a function with limits](#for-texts-of-people-you-dont-know).
 - **Programs that do run code.** [`gotwjs`](#configs-that-run-code) runs the config. Its engine can't write files, start programs or use the network, but the code can read all your files and the whole environment. A [Node build](#in-a-node-build) that gets its stylesheet from `gotw` still runs the project's code itself.
 

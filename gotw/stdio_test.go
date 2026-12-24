@@ -281,7 +281,7 @@ func TestStdioWarnings(t *testing.T) {
 // TestStdioOptions: a program can give a Node build what it wrote in Go, and a
 // config that needs a JavaScript engine is an error that says what has one.
 func TestStdioOptions(t *testing.T) {
-	p := newProject(t, map[string]string{"a.html": "p-1", "tailwind.config.js": "module.exports = { content: require('fs').readdirSync('.') }"})
+	p := newProject(t, map[string]string{"a.html": "p-1", "tailwind.config.js": "module.exports = { content: require('os').homedir() }"})
 	req := stdioRequest{CSS: "@tailwind utilities;\n.a { @apply prose-xl }", From: p.path("app.css"), Dir: p.dir}
 	for _, test := range []struct {
 		o   Options

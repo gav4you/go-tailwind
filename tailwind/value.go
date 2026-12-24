@@ -90,7 +90,7 @@ func (o *Obj) remove(k string) bool {
 
 // isArrayIndex reports whether k is a canonical array index ("0", "12", not "01").
 func isArrayIndex(k string) (uint64, bool) {
-	if k == "" || len(k) > 10 {
+	if k == "" || len(k) > 10 || k[0] < '0' || k[0] > '9' {
 		return 0, false
 	}
 	if len(k) > 1 && k[0] == '0' {
@@ -306,6 +306,8 @@ func jsString(v any) string {
 		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
 	case ConfigFunc, JSFunc:
 		fail("a plugin has a function where Tailwind needs a plain value")
+	case *jsHost:
+		fail("the config or a plugin has %s where Tailwind needs a plain value", x)
 	}
 	return fmt.Sprint(v)
 }

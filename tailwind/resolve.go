@@ -226,7 +226,9 @@ func forIn(v any) []keyVal {
 	var out []keyVal
 	switch x := v.(type) {
 	case *Obj:
-		for _, k := range x.keys() {
+		keys := x.keys()
+		out = make([]keyVal, 0, len(keys))
+		for _, k := range keys {
 			out = append(out, keyVal{k, x.M[k]})
 		}
 	case []any:

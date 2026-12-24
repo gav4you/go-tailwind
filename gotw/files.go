@@ -2,11 +2,13 @@ package gotw
 
 import (
 	"hash/maphash"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -28,10 +30,26 @@ var (
 
 func statFile(path string) entry {
 	st, err := os.Stat(path)
-	if err != nil || st.IsDir() {
+	if err != nil || st.IsDir() != endsInSlash(path) {
 		return entry{path: path, size: -1}
 	}
+	if st.IsDir() {
+		return entry{path: path, size: 1, mod: st.ModTime().UnixNano()} // not every system has a size for it
+	}
 	return entry{path: path, size: st.Size(), mod: st.ModTime().UnixNano()}
+}
+
+// endsInSlash reports whether a path means the names in a folder. The reader of configs
+// asks for a folder with a slash at the end when a plugin lists it.
+func endsInSlash(path string) bool { return path != "" && os.IsPathSeparator(path[len(path)-1]) }
+
+// readNames lists what is in a folder, as the content that it has for refresh.
+func readNames(folder string) (names []byte, err error) {
+	entries, err := os.ReadDir(folder)
+	for _, e := range entries {
+		names = append(append(names, e.Name()...), 0)
+	}
+	return names, err
 }
 
 // source is a file as it was last read.
@@ -56,8 +74,11 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	if s.same(e) {
 		return nil, false, nil
 	}
-	now := clock()
-	data, err = jsmodule.FromDisk(e.path)
+	now, read := clock(), jsmodule.FromDisk
+	if endsInSlash(e.path) {
+		read = readNames
+	}
+	data, err = read(e.path)
 	if err != nil {
 		changed, s.read, s.entry = s.read, false, e
 		return nil, changed, err
@@ -66,6 +87,11 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	changed = !s.read || sum != s.sum
 	s.entry, s.sum, s.read, s.settled = e, sum, true, settled(e.mod, now)
 	return data, changed, nil
+}
+
+// isForServer reports whether a dev server watches a file that a config or a plugin has read.
+func (s *source) isForServer(path string) bool {
+	return s.read && !endsInSlash(path) && !strings.Contains(filepath.ToSlash(path), "/node_modules/")
 }
 
 // settled reports whether a file last written at mod and read at now gets a
@@ -88,6 +114,9 @@ func (d deps) read(path string) ([]byte, error) {
 	s := &source{}
 	d[path] = s
 	data, _, err := s.refresh(stat(path))
+	if err == nil && endsInSlash(path) {
+		return nil, &fs.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
+	}
 	return data, err
 }
 
