@@ -34,6 +34,34 @@ func (e *BuildError) Place() (reason string, offset int) {
 
 func fail(format string, a ...any) { panic(&BuildError{Msg: fmt.Sprintf(format, a...)}) }
 
+// throws runs fn and reports whether it failed, as Tailwind does where it has a
+// catch that leaves a class out.
+func throws(fn func()) (threw bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, threw = r.(*BuildError); !threw {
+				panic(r)
+			}
+		}
+	}()
+	fn()
+	return false
+}
+
+// readSelector runs fn, which reads the selector of n. If that has a mistake and n
+// is in a stylesheet, the error says where, which Tailwind doesn't.
+func (n *Node) readSelector(fn func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			if e, ok := r.(*BuildError); ok && e.at == nil && (n.src != nil || n.from != nil) {
+				n.fail("%s", e.Msg)
+			}
+			panic(r)
+		}
+	}()
+	fn()
+}
+
 // partitionApplyRules splits rules that mix @apply with other nodes so each
 // @apply sits alone in a copy of its rule.
 func partitionApplyRules(root *Node) {
@@ -103,22 +131,23 @@ func extractClasses(node *Node) ([]string, [][]string) {
 	groups := map[string][]string{}
 	has := map[string]map[string]bool{}
 	visit := func(r *Node) {
-		ast := parseSelector(r.Selector)
-		ast.walk(func(n *selNode) bool {
-			if n.kind != selClass {
+		r.readSelector(func() {
+			parseSelector(r.Selector).walk(func(n *selNode) bool {
+				if n.kind != selClass {
+					return true
+				}
+				key := n.parent.String()
+				if _, ok := groups[key]; !ok {
+					order = append(order, key)
+					groups[key] = nil
+					has[key] = map[string]bool{}
+				}
+				if !has[key][n.value] {
+					has[key][n.value] = true
+					groups[key] = append(groups[key], n.value)
+				}
 				return true
-			}
-			key := n.parent.String()
-			if _, ok := groups[key]; !ok {
-				order = append(order, key)
-				groups[key] = nil
-				has[key] = map[string]bool{}
-			}
-			if !has[key][n.value] {
-				has[key][n.value] = true
-				groups[key] = append(groups[key], n.value)
-			}
-			return true
+			})
 		})
 	}
 	if node.Type == RuleNode {

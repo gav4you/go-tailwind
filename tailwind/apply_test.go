@@ -57,7 +57,8 @@ func runCLIFixtures(t *testing.T, dir string, postcss bool) {
 			got, err := BuildWith(cfg, c.CSS, candidatesIn(cfg, c.Content), opts)
 			want := expected[c.Name]
 			if want.Error != "" {
-				if err == nil || err.Error() != want.Error {
+				// Tailwind gives no place for a mistake in a selector
+				if err == nil || err.Error() != want.Error && !strings.HasSuffix(err.Error(), ": "+want.Error) {
 					t.Fatalf("want error %q, got %v", want.Error, err)
 				}
 				return

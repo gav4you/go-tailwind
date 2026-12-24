@@ -143,7 +143,15 @@ type selParser struct {
 	comma  bool   // see selRoot
 }
 
+// parseSelector reads a selector. It fails where postcss-selector-parser does.
 func parseSelector(s string) *selRoot {
+	if mistake := selectorMistake(s); mistake != "" {
+		fail("%s", mistake)
+	}
+	return parseValidSelector(s)
+}
+
+func parseValidSelector(s string) *selRoot {
 	p := &selParser{s: s}
 	r := &selRoot{sels: p.parseList(false)}
 	r.comma = p.comma
@@ -336,23 +344,25 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			for p.i < len(p.s) && p.s[p.i] == ':' {
 				p.i++
 			}
+			if p.i < len(p.s) && (p.s[p.i] == '.' || p.s[p.i] == '#') {
+				p.i++ // which begins no class here
+			}
 			p.readWord()
-			n := &selNode{kind: selPseudo, value: p.s[start:p.i]}
-			addNode(n)
-			if p.i < len(p.s) && p.s[p.i] == '(' {
+			addNode(&selNode{kind: selPseudo, value: p.s[start:p.i]})
+		case c == '(' && len(cur.nodes) > 0 && cur.nodes[len(cur.nodes)-1].kind == selPseudo:
+			n := cur.nodes[len(cur.nodes)-1]
+			p.i++
+			n.parens = true
+			n.args = append(n.args, p.parseList(true)...)
+			if p.i < len(p.s) && p.s[p.i] == ')' {
 				p.i++
-				n.parens = true
-				n.args = p.parseList(true)
-				if p.i < len(p.s) && p.s[p.i] == ')' {
-					p.i++
-				}
 			}
 		case c == '(':
 			// Only a pseudo-class can have these. They stay as they are, and
 			// belong to what is in front of them.
 			text := p.readParens()
 			if len(cur.nodes) == 0 {
-				addNode(&selNode{kind: selTag, value: text})
+				addNode(&selNode{kind: selString, value: text})
 				continue
 			}
 			last := cur.nodes[len(cur.nodes)-1]
@@ -470,36 +480,19 @@ func isHexByte(c byte) bool {
 // Tailwind changes selectors while it walks them, and which nodes the walk
 // still visits then depends on the position each keeps for it.
 
-// selectorError stands for the TypeError the original throws at a selector it
-// left in a state it can't handle. Tailwind then drops the candidate.
-type selectorError struct{}
-
-// throwsSelectorError runs fn and reports whether it threw one.
-func throwsSelectorError(fn func()) (threw bool) {
-	defer func() {
-		if r := recover(); r != nil {
-			switch r.(type) {
-			case selectorError, *BuildError:
-				threw = true
-			default:
-				panic(r)
-			}
-		}
-	}()
-	fn()
-	return false
-}
-
-// maxSelectorDepth is how deep the original walks into a selector before it throws.
-// A pseudo-class and the selector in it are a level each.
-const maxSelectorDepth = 256
+// maxSelectorDepth is how deep the original goes into a selector before it throws.
+// When it walks one, a pseudo-class and the selector in it are a level each.
+const (
+	maxSelectorDepth = 256
+	tooDeep          = "Cannot %s selector: nesting depth exceeds the maximum of %d."
+)
 
 // walk visits the nodes and those in their arguments. fn returns false to stop.
 func (s *selSel) walk(fn func(n *selNode) bool) bool { return s.walkAt(0, fn) }
 
 func (s *selSel) walkAt(depth int, fn func(n *selNode) bool) bool {
 	if depth > maxSelectorDepth && len(s.nodes) > 0 {
-		fail("Cannot walk selector: nesting depth exceeds the maximum of %d.", maxSelectorDepth)
+		fail(tooDeep, "walk", maxSelectorDepth)
 	}
 	i := 0
 	s.walks = append(s.walks, &i)
@@ -507,10 +500,13 @@ func (s *selSel) walkAt(depth int, fn func(n *selNode) bool) bool {
 	for ; i < len(s.nodes); i++ {
 		n := s.nodes[i]
 		if n.kind == selList && len(n.args) > 0 {
-			panic(selectorError{}) // an array has no walk method
+			fail("node.walk is not a function") // it is an array
 		}
 		if !fn(n) {
 			return false
+		}
+		if depth == maxSelectorDepth && len(n.args) > 0 {
+			fail(tooDeep, "walk", maxSelectorDepth)
 		}
 		for _, a := range n.args {
 			if !a.walkAt(depth+2, fn) {
@@ -571,7 +567,7 @@ func (s *selSel) insertAfter(old, n *selNode) {
 func (s *selSel) removeChild(n *selNode) {
 	at := s.index(n)
 	if at < 0 {
-		panic(selectorError{})
+		fail("Cannot set properties of undefined (setting 'parent')")
 	}
 	n.parent = nil
 	s.nodes = slices.Delete(s.nodes, at, at+1)
@@ -615,24 +611,19 @@ func (n *selNode) prev() *selNode {
 // getClasses returns the classes of a selector, ignoring those inside :not().
 func getClassesIgnoringNot(selector string) []string {
 	r := parseSelector(selector)
-	var out []string
-	var walk func(s *selSel)
-	walk = func(s *selSel) {
-		for _, n := range s.nodes {
-			if n.kind == selPseudo && n.value == ":not" {
-				continue
-			}
-			if n.kind == selClass {
-				out = append(out, n.value)
-			}
-			for _, a := range n.args {
-				walk(a)
-			}
+	r.walk(func(n *selNode) bool {
+		if n.kind == selPseudo && n.value == ":not" {
+			n.remove()
 		}
-	}
-	for _, s := range r.sels {
-		walk(s)
-	}
+		return true
+	})
+	var out []string
+	r.walk(func(n *selNode) bool {
+		if n.kind == selClass {
+			out = append(out, n.value)
+		}
+		return true
+	})
 	return out
 }
 

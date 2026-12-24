@@ -252,9 +252,10 @@ func FuzzJudge(f *testing.F) {
 		f.Add(name)
 	}
 	f.Add("")
-	checkers := map[string]*Checker{}
+	checkers, names := map[string]*Checker{}, 0
 	f.Fuzz(func(t *testing.T, name string) {
-		if len(checkers) == 0 {
+		// New ones now and then, because they remember every name
+		if names++; names%10000 == 1 {
 			checkers["default"] = newChecker(t, nil, "card", "x")
 			checkers["prefix"] = newChecker(t, func(cfg *tailwind.Config) { cfg.Prefix, cfg.Separator = "tw-", "_" }, "card", "x")
 			checkers["version 4"] = newChecker4(t, defaults4, "card", "x")

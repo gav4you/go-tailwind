@@ -101,6 +101,12 @@
  "err-nested": {
   "error": "<css input>:7:6: The `a` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.\nRewrite the selector without nesting or configure the `tailwindcss/nesting` plugin:\nhttps://tailwindcss.com/docs/using-with-preprocessors#nesting"
  },
+ "err-selector": {
+  "error": "Expected an opening parenthesis."
+ },
+ "err-selector-apply": {
+  "error": "Expected a pseudo-class or pseudo-element."
+ },
  "keyframes-uneven-steps": {
   "css": "\n  @keyframes x {\n    33.3% { top: 0 }\n  }\n"
  },

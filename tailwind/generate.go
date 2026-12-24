@@ -107,20 +107,8 @@ func looksLikeURI(decl string) bool {
 }
 
 // isParsableCssValue reports whether postcss reads the declaration.
-func isParsableCssValue(prop, value string) (ok bool) {
-	if looksLikeURI(prop + ":" + value) {
-		return false
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			if _, syntax := r.(*BuildError); !syntax {
-				panic(r)
-			}
-			ok = false
-		}
-	}()
-	ParseCSS("a{" + prop + ":" + value + "}")
-	return true
+func isParsableCssValue(prop, value string) bool {
+	return !looksLikeURI(prop+":"+value) && !throws(func() { ParseCSS("a{" + prop + ":" + value + "}") })
 }
 
 func isParsableNode(n *Node) bool {
@@ -446,12 +434,7 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 	}
 	container := &Node{Type: RootNode}
 	container.Append(m.node.Clone())
-	threw := throwsSelectorError(func() {
-		for _, f := range m.formats {
-			if !validSelector(f.format) {
-				panic(selectorError{})
-			}
-		}
+	threw := throws(func() {
 		formatAst := formatVariantSelector(m.formats, candidate, c.cfg.Prefix)
 		container.WalkRules(func(r *Node) {
 			if inKeyframes(r) {
