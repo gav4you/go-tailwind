@@ -7,8 +7,6 @@ package tailwind
 //   - tailwind-scrollbar 3.1.0 (MIT, Graham Still).
 //   - tailwindcss-rtl 0.9.0 (MIT, 20lives).
 //   - @tailwindcss/line-clamp 0.4.4 (MIT, Tailwind Labs).
-//   - postiz-child: the inline plugin in Postiz's tailwind.config.cjs, which
-//     adds the `child` and `child-hover` variants.
 
 import (
 	"errors"
@@ -28,7 +26,6 @@ var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"tailwind-scrollbar":             scrollbarPlugin,
 	"tailwindcss-animate":            animatePlugin,
 	"tailwindcss-rtl":                handlerOnly(rtlPlugin),
-	"postiz-child":                   handlerOnly(postizChildPlugin),
 }
 
 // pluginVersions are the versions on npm of the Go plugins.
@@ -306,10 +303,4 @@ func rtlPlugin(api *PluginAPI) {
 			"borderInlineStartWidth", "calc("+s+" * calc(1 - var(--tw-divide-s-reverse)))"))
 	})
 	add(append(divide, NewObj(".divide-s-reverse"+nh, NewObj("--tw-divide-s-reverse", "1"))))
-}
-
-// postizChildPlugin is the inline plugin of Postiz's tailwind.config.cjs.
-func postizChildPlugin(api *PluginAPI) {
-	api.AddVariant("child", "& > *")
-	api.AddVariant("child-hover", "& > *:hover")
 }

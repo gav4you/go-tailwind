@@ -304,7 +304,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
-| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
+| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` for Tailwind 3 too, see [Your own CSS](#your-own-css). |
