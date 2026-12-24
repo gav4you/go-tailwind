@@ -5,6 +5,7 @@ package gotwjs
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/dop251/goja"
@@ -82,10 +83,11 @@ func (e *engine) function(name string, f func(c goja.FunctionCall) goja.Value) *
 
 // ---- to Go ----
 
-// circular is raised for a value that contains itself.
+// circular marks the exception for a value that contains itself.
 type circular struct{}
 
-func (circular) Error() string { return "a value contains itself" }
+// maxDepth is how many objects and lists can be in each other in a value.
+const maxDepth = 1000
 
 // converter makes Go values of JavaScript's.
 type converter struct {
@@ -142,10 +144,13 @@ func (c *converter) convert(v goja.Value) any {
 		}
 		return c.e.configFunc(o)
 	}
-	for _, a := range c.around {
-		if a == o {
-			panic(circular{})
-		}
+	if slices.Contains(c.around, o) {
+		itself := c.e.newError("a value contains itself")
+		c.e.setGoValue(itself, circular{})
+		panic(itself)
+	}
+	if len(c.around) == maxDepth {
+		c.e.throw("a value has more than %d objects and lists in each other", maxDepth)
 	}
 	c.around = append(c.around, o)
 	defer func() { c.around = c.around[:len(c.around)-1] }()

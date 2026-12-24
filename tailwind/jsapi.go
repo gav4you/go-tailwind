@@ -211,6 +211,11 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 // config converts a config object, whose plugins, presets and content hold
 // other things than values.
 func (r *jsRun) config(o *Obj) *Obj {
+	if r.configs > 100 {
+		fail("config: a preset or a plugin includes itself")
+	}
+	r.configs++
+	defer func() { r.configs-- }()
 	out := NewObj()
 	for k, v := range o.All() {
 		switch k {
