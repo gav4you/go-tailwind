@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file is a port of crates/oxide/src/scanner/sources.rs: it turns the

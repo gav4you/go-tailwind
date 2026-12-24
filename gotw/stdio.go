@@ -10,11 +10,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // PostCSSPlugin is the source of the PostCSS plugin that lets a Node build use
-// go-tailwind in place of tailwindcss. It is a CommonJS module without
+// go4wind in place of tailwindcss. It is a CommonJS module without
 // dependencies, for a file such as gotw.cjs.
 //
 //go:embed postcss.cjs
@@ -116,13 +116,13 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 		}
 		var needsEngine *tailwind.UnsupportedError
 		if errors.As(err, &needsEngine) {
-			a.Error.Reason += "\nThe command gotwjs has one, in Go too. The option `command` of the PostCSS plugin runs it: https://github.com/gav4you/go-tailwind#in-a-node-build"
+			a.Error.Reason += "\nThe command gotwjs has one, in Go too. The option `command` of the PostCSS plugin runs it: https://github.com/gav4you/go4wind#in-a-node-build"
 		}
 	}
 	return a
 }
 
-const isTailwind4 = "This is for Tailwind CSS 4, which the PostCSS plugin can't build yet. The command gotw can: https://github.com/gav4you/go-tailwind#tailwind-4\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
+const isTailwind4 = "This is for Tailwind CSS 4, which the PostCSS plugin can't build yet. The command gotw can: https://github.com/gav4you/go4wind#tailwind-4\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
 
 // tailwind4At returns where a stylesheet has something that is only for
 // Tailwind 4, or -1. As for the command, one with a named config has nothing.

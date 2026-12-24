@@ -1,6 +1,6 @@
 # Credits
 
-go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
+go4wind is a Go port. The code in `tailwind/` and `internal/` translates the following projects (JavaScript, and MIT, unless noted). Their licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
@@ -62,7 +62,7 @@ Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates
 
 ## lightningcss/ (MPL-2.0)
 
-The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go-tailwind is under the Apache License 2.0. Licence texts are in `licenses/`.
+The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go4wind is under the Apache License 2.0. Licence texts are in `licenses/`.
 
 | Crate | Version | Copyright | Ported into |
 |---|---|---|---|

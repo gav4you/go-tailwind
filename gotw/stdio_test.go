@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // nodeBuild asks a Stdio for stylesheets, as the PostCSS plugin does.

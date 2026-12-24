@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 const checkUsage = `Usage: %s check [flags] [files]

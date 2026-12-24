@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // Sources returns where to look for the class names of a stylesheet: in all of

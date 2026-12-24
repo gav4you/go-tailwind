@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
-	"github.com/gav4you/go-tailwind/tailwind4/scanner"
+	"github.com/gav4you/go4wind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // This file builds a stylesheet for Tailwind 4 the way the Tailwind CLI 4.3.5

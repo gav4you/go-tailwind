@@ -1,5 +1,7 @@
 # PM decisions for go-tailwind (Postiz PM, Handoff 15, 2026-12-21)
 
+The project was called go-tailwind when these were written. It is go4wind now.
+
 Relayed by the MSI manager. These follow the byte-identical milestone (c015247, fd0dc08).
 
 1. **Autoprefixer: match the official reference.** Postiz ships prefixed CSS, and dropping the prefixes changes Safari (`-webkit-user-select`, for one). Reproduce autoprefixer's pass in pure Go from committed data, the same way as the static plugins: export the prefix rules once, from the autoprefixer, caniuse-lite and browserslist versions pinned in Postiz v2.26.4's `pnpm-lock.yaml`, with Postiz's browserslist targets. Write the export step down in NOTES. Target: 0 differences against the official reference. Keep the noprefix sheet as a second check.

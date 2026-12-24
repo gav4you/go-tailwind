@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/recorded"
+	"github.com/gav4you/go4wind/internal/recorded"
 )
 
 // maxReport is a little less than what GitHub takes as the text of an issue.
@@ -216,7 +216,7 @@ func (c *comparison) addTests(r *report) {
 			fmt.Fprintf(&b, "\nAnd %d more.\n", len(c.Tests)-i)
 			break
 		}
-		name := strings.TrimPrefix(f.Package, "github.com/gav4you/go-tailwind/")
+		name := strings.TrimPrefix(f.Package, "github.com/gav4you/go4wind/")
 		if f.Test != "" {
 			name += "." + f.Test
 		}

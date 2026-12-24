@@ -1,5 +1,5 @@
 {
-  "name": "go-tailwind-reference",
+  "name": "go4wind-reference",
   "private": true,
   "description": "Real Tailwind used as the byte-for-byte reference",
   "dependencies": {

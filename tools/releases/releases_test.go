@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gav4you/go-tailwind/internal/recorded"
+	"github.com/gav4you/go4wind/internal/recorded"
 )
 
 const root = "../.."
@@ -574,7 +574,7 @@ func TestReport(t *testing.T) {
 	long := recorded.Difference{Rule: ".a", Want: strings.Repeat("a: b; ", 200), Got: strings.Repeat("a: c; ", 200)}
 	for i := range 500 {
 		c.Source = append(c.Source, changedFile{Name: fmt.Sprintf("packages/tailwindcss/src/%d.ts", i), Added: i})
-		c.Tests = append(c.Tests, failure{Package: "github.com/gav4you/go-tailwind/tailwind4", Test: fmt.Sprint("Test", i), Failed: 2, Of: 3, Output: strings.Repeat("a long line\n", 100)})
+		c.Tests = append(c.Tests, failure{Package: "github.com/gav4you/go4wind/tailwind4", Test: fmt.Sprint("Test", i), Failed: 2, Of: 3, Output: strings.Repeat("a long line\n", 100)})
 	}
 	for range 5 {
 		s := suiteResult{Name: "Suite", Size: 12345}
