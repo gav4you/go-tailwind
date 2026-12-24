@@ -1,5 +1,6 @@
 // Compares gotw's PostCSS plugin, ../gotw/postcss.cjs, with tailwindcss 3.4.17.
 // Run: cd reference && node make-postcss-plugin-fixtures.cjs
+// (.github/workflows/postcss-plugin.yml does, on Linux and on Windows)
 //   reads  ../testdata/postcss-plugin/cases.json {files, cases}
 //          files: {path: text} of the project that all cases are in
 //          cases: [{name, css, noFile, config, imports}] (css is the text of
@@ -13,8 +14,7 @@
 // It then builds these cases, the projects in ../testdata/config and the
 // stylesheets of ../testdata/layers with both plugins, and prints where the CSS,
 // the source of a node or an error is not the same, or a file to watch is missing.
-// Only two errors should be there: layers/err-nested lacks Tailwind's hint about a
-// plugin, and layers/theme-unknown the list of the theme's sections. Needs Go.
+// That is a failure, but for the two errors in known. Needs Go.
 const fs = require('fs'), path = require('path'), os = require('os')
 const postcss = require('postcss'), atImport = require('postcss-import'), gotw = require('../gotw/postcss.cjs')
 
@@ -76,7 +76,12 @@ async function build(plugin, { css, from, imports }) {
   return out
 }
 
-let count = 0, differing = 0
+const known = [
+  'layers/err-nested', // lacks Tailwind's hint about a plugin
+  'layers/theme-unknown', // lacks the list of the theme's sections
+]
+let count = 0
+const differing = []
 async function compare(name, config, sheet) {
   const want = await build(tailwindcss(config), sheet), got = await build(gotw({ config, command }), sheet)
   const problems = []
@@ -91,7 +96,8 @@ async function compare(name, config, sheet) {
     for (const w of want[key] || []) if (!g.includes(JSON.stringify(w))) problems.push(`${key} has no ${JSON.stringify(w)}`)
   }
   count++
-  if (problems.length) differing++, console.log(`${name}\n  ${problems.join('\n  ')}`)
+  if (problems.length) differing.push(name)
+  if (problems.length && !known.includes(name)) console.log(`${name}\n  ${problems.join('\n  ')}`)
   return want
 }
 
@@ -101,9 +107,18 @@ function project(files) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
     fs.writeFileSync(path.join(dir, file), text)
   }
-  fs.symlinkSync(modules, path.join(dir, 'node_modules'))
+  fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction')
   process.chdir(dir)
   return dir
+}
+
+function remove(dir) {
+  process.chdir(top)
+  try {
+    fs.rmSync(dir, { recursive: true })
+  } catch (e) {
+    if (e.code !== 'EBUSY' && e.code !== 'EPERM') throw e // on Windows, the folder where gotw was started
+  }
 }
 
 ;(async () => {
@@ -116,9 +131,11 @@ function project(files) {
     if (want.reason) want.offset ??= -1
     expected[name] = JSON.parse(JSON.stringify(want).replaceAll(dir, 'DIR'))
   }
-  const text = JSON.stringify(expected, null, 1).replace(/\[[^[\]]*\]/g, (list) => list.replace(/\n */g, ' ')) // lists on one line
-  fs.writeFileSync(path.join(td, 'postcss-plugin', 'expected.json'), text + '\n')
-  fs.rmSync(dir, { recursive: true })
+  if (path.sep === '/') { // on Windows the paths are others
+    const text = JSON.stringify(expected, null, 1).replace(/\[[^[\]]*\]/g, (list) => list.replace(/\n */g, ' ')) // lists on one line
+    fs.writeFileSync(path.join(td, 'postcss-plugin', 'expected.json'), text + '\n')
+  }
+  remove(dir)
 
   for (const name of fs.readdirSync(path.join(td, 'config'))) {
     dir = path.join(td, 'config', name)
@@ -130,8 +147,8 @@ function project(files) {
   for (const { name, css, content = '', config } of json('layers', 'cases.json')) {
     dir = project({ 'tailwind.config.js': `module.exports = ${JSON.stringify({ content: [{ raw: content }], ...config })}` })
     await compare(`layers/${name}`, undefined, { css, from: path.join(dir, 'in.css') })
-    process.chdir(top)
-    fs.rmSync(dir, { recursive: true })
+    remove(dir)
   }
-  console.log(`${count} stylesheets, ${differing} not the same`)
+  console.log(`${count} stylesheets, ${differing.length} not the same: ${differing.join(', ')}`)
+  if (!differing.every((name) => known.includes(name))) process.exitCode = 1
 })().catch((e) => { console.error(e); process.exit(1) })

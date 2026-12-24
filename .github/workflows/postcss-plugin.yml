@@ -1,0 +1,33 @@
+name: PostCSS plugin
+
+# Builds 121 stylesheets in Node with tailwindcss and with gotw's PostCSS plugin.
+# The two must agree. The Go tests compare the plugin's side without Node.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Node, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: npm ci --omit=dev --ignore-scripts
+        working-directory: reference
+      - run: node make-postcss-plugin-fixtures.cjs
+        working-directory: reference
+      - run: git diff --exit-code # it wrote testdata/postcss-plugin/expected.json
