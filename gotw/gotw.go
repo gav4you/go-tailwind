@@ -147,8 +147,9 @@ type Options struct {
 	// With Tailwind 4 it scans all files in Dir and in these folders that git
 	// does not ignore, also when a source(…) in Input names fewer.
 	Frontend []string
-	// Dir is the directory content globs are relative to (Tailwind uses the
-	// process's working directory). Empty means ".".
+	// Dir is the folder of the project, where content globs and the folders in
+	// Frontend start (Tailwind uses the process's working directory). Empty means
+	// ".". Input and ConfigPath don't start there: they are paths as for os.Open.
 	Dir string
 	// Input is the input CSS file. Empty means
 	// "@tailwind base; @tailwind components; @tailwind utilities;", or
