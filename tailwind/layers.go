@@ -79,11 +79,11 @@ func collectLayerPlugins(root *Node) []Plugin {
 			add = func(api *PluginAPI, n *Node) { api.AddBase(n) }
 		case "components":
 			add = func(api *PluginAPI, n *Node) {
-				api.AddComponents(n, &UtilOptions{PreserveSource: true})
+				api.AddComponents(n, &UtilOptions{preserveSource: true})
 			}
 		case "utilities":
 			add = func(api *PluginAPI, n *Node) {
-				api.AddUtilities(n, &UtilOptions{RespectImportant: true, PreserveSource: true})
+				api.AddUtilities(n, &UtilOptions{RespectImportant: true, preserveSource: true})
 			}
 		default:
 			return

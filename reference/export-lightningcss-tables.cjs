@@ -13,7 +13,7 @@
 //   git clone --depth 1 --branch v1.33.0 https://github.com/parcel-bundler/lightningcss
 //   node reference/export-lightningcss-tables.cjs <that clone>
 //
-// Writes lightningcss/data/compat.json, prefixes.json, properties.json and
+// Writes internal/lightningcss/data/compat.json, prefixes.json, properties.json and
 // enums.json.
 // Versions are encoded as lightningcss does: major<<16 | minor<<8 | patch.
 // The tables are MPL-2.0, like the crate.
@@ -31,7 +31,7 @@ if (!src || !cssparserSrc) {
 }
 if (!/^version = "1\.0\.0-alpha\.72"$/m.test(fs.readFileSync(path.join(src, 'Cargo.toml'), 'utf8'))) throw new Error('lightningcss checkout is not crate 1.0.0-alpha.72');
 if (!/^version = "0\.37\.0"$/m.test(fs.readFileSync(path.join(cssparserSrc, 'Cargo.toml'), 'utf8'))) throw new Error('cssparser source is not 0.37.0');
-const out = path.join(__dirname, '..', 'lightningcss', 'data');
+const out = path.join(__dirname, '..', 'internal', 'lightningcss', 'data');
 fs.mkdirSync(out, { recursive: true });
 // write, or with --check compare with what is committed.
 let stale = 0;

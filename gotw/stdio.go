@@ -48,6 +48,8 @@ func Stdio(o Options, in io.Reader, out io.Writer) error {
 	}
 }
 
+// Projects keep the PostCSS plugin that an older gotw wrote. So a field can be
+// added to these, but none changed or taken away.
 type stdioRequest struct {
 	ID     int    `json:"id"`
 	CSS    string `json:"css"`

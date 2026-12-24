@@ -10,7 +10,7 @@ import "testing"
 //
 //	go test -run XXX -fuzz FuzzRun ./lightningcss
 func FuzzRun(f *testing.F) {
-	for _, p := range loadPairs(f, "../testdata/lightningcss/"+oracleFiles["upstream"]) {
+	for _, p := range loadPairs(f, "../../testdata/lightningcss/"+oracleFiles["upstream"]) {
 		f.Add(p[0])
 	}
 	f.Fuzz(func(t *testing.T, css string) { Run(css, NextTargets) })

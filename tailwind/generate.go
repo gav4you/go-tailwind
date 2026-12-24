@@ -231,7 +231,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			}
 			if len(perPlugin) > 0 {
 				var mt []string
-				for _, tm := range getMatchingTypes(pe.options.Types, mp.modifier, pe.options, c.cfg) {
+				for _, tm := range getMatchingTypes(pe.options.types, mp.modifier, pe.options, c.cfg) {
 					mt = append(mt, tm.typ)
 				}
 				if len(mt) > 0 {
@@ -246,7 +246,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 				for gi, g := range groups {
 					hasAny := false
 					for _, m := range g {
-						for _, t := range m.options.Types {
+						for _, t := range m.options.types {
 							if t.Type == "any" {
 								hasAny = true
 							}
@@ -268,7 +268,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 							if !isParsableNode(m.node) {
 								continue
 							}
-							for _, t := range m.options.Types {
+							for _, t := range m.options.types {
 								if t.PreferOnConflict && containsStr(mt, t.Type) {
 									return gi
 								}
@@ -301,11 +301,11 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			matches = append(matches, g...)
 		}
 		for _, m := range matches {
-			if m.node.TW == nil {
-				m.node.TW = &nodeMeta{}
+			if m.node.tw == nil {
+				m.node.tw = &nodeMeta{}
 			}
-			m.node.TW.ClassCandidate = classCandidate
-			m.node.TW.PreserveSource = m.options.PreserveSource
+			m.node.tw.ClassCandidate = classCandidate
+			m.node.tw.PreserveSource = m.options.preserveSource
 		}
 		c.applyPrefix(matches)
 		if important {
@@ -315,10 +315,10 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			matches = c.applyVariant(v, matches)
 		}
 		for _, m := range matches {
-			if m.node.TW == nil {
-				m.node.TW = &nodeMeta{}
+			if m.node.tw == nil {
+				m.node.tw = &nodeMeta{}
 			}
-			m.node.TW.Candidate = candidate
+			m.node.tw.Candidate = candidate
 			fm := c.applyFinalFormat(m, candidate)
 			if fm == nil {
 				continue
@@ -353,7 +353,7 @@ func (c *Context) applyPrefix(matches []*match) {
 		if !m.options.RespectPrefix {
 			continue
 		}
-		negative := strings.HasPrefix(m.node.TW.ClassCandidate, "-")
+		negative := strings.HasPrefix(m.node.tw.ClassCandidate, "-")
 		container := &Node{Type: RootNode}
 		container.Append(m.node.Clone())
 		container.WalkRules(func(r *Node) {

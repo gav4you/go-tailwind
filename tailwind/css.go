@@ -82,7 +82,7 @@ type Node struct {
 	orphan bool           // postcss has no parent for it: see nestedClone
 	Parent *Node
 
-	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
+	tw *nodeMeta // tailwind bookkeeping (raws.tailwind)
 	// While a variant changes its container, a rule has the selector that it
 	// had before (raws.originalSelector), and the root a mark that rules do.
 	originalSelector string
@@ -300,9 +300,9 @@ func (n *Node) Clone() *Node {
 	c := new(Node)
 	*c = *n
 	c.Parent, c.Object, c.loops = nil, nil, nil
-	if n.TW != nil {
-		m := *n.TW
-		c.TW = &m
+	if n.tw != nil {
+		m := *n.tw
+		c.tw = &m
 	}
 	if n.ap != nil {
 		c.ap = n.ap.clone()
@@ -332,10 +332,10 @@ func (n *Node) ClearRaws() {
 
 // CopyMarks gives n what the build remembers about another node in its raws.
 func (n *Node) CopyMarks(from *Node) {
-	n.TW = nil
-	if from.TW != nil {
-		m := *from.TW
-		n.TW = &m
+	n.tw = nil
+	if from.tw != nil {
+		m := *from.tw
+		n.tw = &m
 	}
 	n.originalSelector, n.neededBackup = from.originalSelector, from.neededBackup
 }
