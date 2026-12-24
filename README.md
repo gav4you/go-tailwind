@@ -16,7 +16,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Runs nothing from your project.** `gotw` only works out the values in a config. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `gotw`](#in-a-node-build). If Node only has small jobs in your project, Go tools [can do them](#what-else-node-did).
 
-The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
+The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing. In [some cases](#when-tailwinds-own-command-is-the-better-choice) Tailwind's own command is the better choice.
 
 go4wind is a project of its own. It is not made or endorsed by Tailwind Labs.
 
@@ -337,6 +337,15 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 - **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - **`tailwindcss init`** writes a config that has to be filled in. The one from [`gotw init`](#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
 
+### When Tailwind's own command is the better choice
+
+- **You want each release of Tailwind on the day it comes out.** `gotw` is a port of it, so new versions come here later.
+- **You want what many people have used for years.** `gotw` is new.
+- **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it.
+- **You keep thousands of files in watch mode.** With 6,600 files, a save shows up after half a second to a second, and after a tenth of a second with Tailwind's command. With a few hundred files you don't notice a difference.
+- **You need a source map of the minified stylesheet.** `gotw` only has one without `-minify`.
+- **Your config or a plugin has to start a program or use the network.** It can't with `gotw`, nor with the add-on [for configs that run code](#configs-that-run-code).
+
 ### In place of the browser script
 
 Many projects start with Tailwind's script, which makes the styles in the browser. Tailwind says that it is [not for production](https://tailwindcss.com/docs/installation/play-cdn): each page has to load it, 75 KB for version 4 and 123 KB for version 3, and shows later. `gotw` makes a stylesheet with the same styles from the files of the project:
@@ -424,7 +433,7 @@ With `-watch`, `gotw` keeps running. Each time you save a content file, the conf
 
     gotw -i input.css -o static/app.css -watch
 
-- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. With thousands of files it can take a second. The result is always the same, byte for byte, as that of a new build.
 - It follows [component libraries](#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
@@ -536,6 +545,7 @@ A finished stylesheet, such as `static/app.css`, can be in your repository, or b
 It writes nothing. The exit status is 1 when the file is not what the command would write, and 2 when it could not build.
 
 - With Tailwind 4, take `-optimize` in place of `-minify`. A minified stylesheet is one long line, so git can't merge the changes of two people. It usually saves less than 2 KB once the server compresses the file, as [`gotwhttp`](#serve-it-from-a-go-web-app) does. But don't leave out both: some styles then don't work in the older browsers that Tailwind supports. In Chrome before 120, for example, text with a gradient (`bg-clip-text`) is a coloured box. With Tailwind 3 you need neither.
+- If git can't merge the stylesheet, merge the other files first. Then run the command again, and add the file that it writes.
 - If CI finds a difference and your computer doesn't, CI has another version of `gotw`, or not all files: new ones that are not in git yet, or those that `templ generate` makes. `go tool gotw` takes the version [from `go.mod`](#install).
 
 It can also be one of your tests:
@@ -956,7 +966,7 @@ An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it change
 The second command names classes that have no CSS, such as misspelled ones. `gotw` is in `go.mod`, so there is nothing to install, and it needs no Node.
 
 - Write class names in full. `"text-" + color` gives no CSS.
-- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, run the first command again.
+- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
 - `go tool gotw -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
 ```
 
