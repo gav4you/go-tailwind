@@ -45,6 +45,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
 - the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 50 are the same, and [Hugo sites](#hugo-sites) says why the others are not;
 - 125 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
+- the same for Tailwind 4, on 4,684 stylesheets next to npm @tailwindcss/postcss 4.3.5, and through the plugin for Vite on 4,780 stylesheets and builds next to npm @tailwindcss/vite 4.3.5;
 - what is left of two classes when they are merged, for all pairs of 1,111 classes of Tailwind 3 and of 1,410 of Tailwind 4, against npm tailwind-merge 2.6.2 and 3.7.3: 3,217,209 of the 3,219,900 are the same, and `gotwmerge/pairs_test.go` says why the others are not;
 - 100 command lines, and the 1,647 of 798 public Go projects, through `gotw` and the commands of Tailwind 3.4.19 and 4.3.5, see [The options of the command](#the-options-of-the-command);
 - some 850 values that a config computes, and 2,000 random programs, through the reader of configs, against Node 22;
@@ -698,12 +699,12 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - **Oracle:** `testdata/tailwind3.css` is by the command of Tailwind 3.4.19 (`cd reference && node make-mixed-fixtures.cjs`), and `testdata/tailwind4.css` by npm `@tailwindcss/cli` 4.3.5 (`cd reference/tailwind4 && node make-cli-fixtures.mjs`).
 
 ## In a Node build
-`gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` 3 and of `@tailwindcss/postcss` 4 in a Node build. The CSS still comes from Go.
+`gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` 3 and of `@tailwindcss/postcss` 4 in a Node build. `gotw -vite-plugin` writes `gotw/vite.js`, which takes the place of `@tailwindcss/vite` 4. The CSS still comes from Go.
 
 **How it works**
-- The plugin starts `gotw -stdio` (`gotw/stdio.go`; from Go, `gotw.Stdio`) once in each Node process and asks it for every stylesheet: one line of JSON with the CSS, the file that it is from and the folder, and one line back. The program ends when Node does, because its input ends then.
-- **Which version** a stylesheet is for (`versionOfSheet`): its own signs come first, as everywhere, then the front end's `package.json`, then the `tailwindcss` in `node_modules`. If all of these say nothing, it is for 3 when there is a config for that, and for 4 without one or when Tailwind 3 would stop at its layers. The signs are not enough here. Many stylesheets of components have none, and one in which postcss-import has replaced the imports has lost it.
-- **Older copies of the plugin** work with a newer `gotw`: they get the same answers as before, and an error that says what to do for a stylesheet for Tailwind 4 (`TestStdioOldPlugin`). So fields can be added to what the two send each other, but none changed.
+- Both files end with `gotw/program.js`. It starts `gotw -stdio` (`gotw/stdio.go`; from Go, `gotw.Stdio`) once in each Node process and asks it for every stylesheet: one line of JSON with the CSS, the file that it is from and the folder, and one line back. The program ends when Node does, because its input ends then.
+- **Which version** a stylesheet of a PostCSS build is for (`versionOfSheet`): its own signs come first, as everywhere, then the front end's `package.json`, then the `tailwindcss` in `node_modules`. If all of these say nothing, it is for 3 when there is a config for that, and for 4 without one or when Tailwind 3 would stop at its layers. The signs are not enough here. Many stylesheets of components have none, and one in which postcss-import has replaced the imports has lost it.
+- **Older copies of a plugin** work with a newer `gotw`: they get the same answers as before, and an error that says what to do for a stylesheet for Tailwind 4 (`TestStdioOldPlugin`). So fields can be added to what the two send each other, but none changed.
 
 **With Tailwind 3**
 - The pipeline is `postcss`. What runs before and after stays with the other plugins, and an `@import` is left for the bundler without a warning.
@@ -711,13 +712,21 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - What to watch is reported as `tailwindcss` reports it: the config and the files that it imports, and the files and folders of the content (`ContentPaths`). The content is listed again for each stylesheet with a `@tailwind` rule, and only files that changed are read, as under Watch mode. The stylesheets of a config share what its plugins registered (`Builder.Sheet`).
 - `@config` in a stylesheet is read as Tailwind reads it (`AtConfig`), by the command `gotw` as well.
 
-**With Tailwind 4** (`gotw/stdio_tailwind4.go`)
+**With Tailwind 4 and PostCSS** (`gotw/stdio_tailwind4.go`)
 - The plugin asks twice. The first answer only says that the stylesheet is for Tailwind 4, or that there is nothing in it to do. The second request has the tree that PostCSS made of the stylesheet, with the place of each node in the file that it comes from (`tailwind4.Tree`), and so does its answer. npm's plugin goes from one tree to the other in the same way. Text would not do: with postcss-import the rules come from several files, and the paths in `@source`, `@plugin` and `url(…)` start from the one that they are in.
 - The addresses in `url(…)` and `image-set(…)` of imported stylesheets are rewritten to start from the main one (`tailwind4/urls.go`), where bundlers look for them. The Tailwind CLI does not do that, so `gotw -i` doesn't either.
 - If the CSS is optimized or minified, the answer is text, and all places are lost, as with npm's plugin.
 - The files to watch are the imported stylesheets, the project's own plugins and configs with what they import, the files with class names, and the folders where new ones count (`tailwind4/scanner/globs.go`).
 - A plugin that is loaded is shared by all stylesheets of the build (`Builder.loadModule`), because running one in `gotwjs` can take seconds. In Dify's front end the main stylesheet has a plugin that loads several sets of icons, and 19 other stylesheets use Tailwind too, most of them with an `@reference` to that one. The 19 take 1.8 s, and 35 s if each loads the plugin for itself. A stylesheet that is edited loads its plugins again, as they may have listed a folder.
 - The last 50 stylesheets stay in memory, as in npm's plugin.
+
+**With Vite** (`buildText` in the same file)
+- The plugin gets a stylesheet before Vite has done anything with it, as npm's does. So the text goes to `gotw` and back. `gotw` puts in what is imported, and Vite does the rest with the result, such as the addresses in it and the names of CSS modules. There is a source map if Vite wants one, which is only in the dev server (`css.devSourcemap`).
+- **Files that a stylesheet names** are first looked for in Vite's aliases, then with all that Vite knows, and then as Tailwind's command does. Only Vite can do the first two. So in the middle of a build `gotw` writes a line that asks for the file, and the plugin answers that (`stdio.ask`). It doesn't ask for Tailwind's own stylesheets, and not for the plugins that it has in Go.
+- **A stylesheet with nothing for Tailwind** goes back as it is (`tailwind4.MayHaveTailwind`, `Compiler.IsPlain`), and Vite puts in its imports.
+- **After an edit of Vite's config** everything that it imports is loaded again, the plugin too. The program goes on, because the list of the programs that run belongs to the whole process.
+- **Tailwind scans the plugin** as it does every script of the project, so there must be no class names in it. Two of the names that Vite has for hooks are such, `transform` and `filter`, and are in pieces there (`TestPluginWords`).
+- **TypeScript** checks nothing in the file, but works out types for what it exports. These have to fit every version of Vite and all values of the options. That is what the function `plugin` is for, and why the options are read in a line of their own.
 
 **How to name the plugin.** Tools find a local plugin by different rules. An absolute path as the key, `[process.cwd() + '/gotw.cjs']: {}`, works in all of those below. `'./gotw.cjs'` does not work in postcss-loader and Turbopack, and `require.resolve('./gotw.cjs')` does not in Turbopack. Next.js takes no plugins that are already loaded, so `require('./gotw.cjs')` in a list works only in the others.
 
@@ -739,15 +748,29 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - If a link leads to a folder with class names, the folder is watched by its real path too.
 - There are no warnings about CSS that optimizing leaves out.
 
+**What differs from @tailwindcss/vite 4.3.5**
+- A build gives the same CSS as a clean one, the component libraries are scanned, and Tailwind's own stylesheets are those in `gotw`: all as above. So an alias of Vite's for `tailwindcss` changes nothing.
+- A mistake has its place, also in an imported stylesheet. The dev server shows the lines around it on the page. A build shows lines only of the stylesheet that is built, so for another one the place is in the message.
+- A file that was missing is found as soon as it is there. npm's plugin remembers for 4 s that it was not.
+- A source map is for the text of the files. npm's is for that with the addresses rewritten.
+- If several files are missing, the message can be about another one of them, because npm's plugin looks for all of them at the same time.
+- Mistakes in a stylesheet with nothing for Tailwind are left to Vite.
+
 **Checks that stay**
-- `reference/make-postcss-plugin-fixtures.cjs`, for Tailwind 3, runs both plugins in Node on 125 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
-- `reference/tailwind4/make-postcss-fixtures.mjs` does the same for Tailwind 4, on 4,678 stylesheets: its own cases (`postcss-cases.mjs`, with those of Tailwind's tests for the plugin), the projects in `testdata/tailwind4/projects`, each with and without postcss-import before it, plain, optimized and minified, and all recorded stylesheets that need no other file. The same workflow runs it. npm's minifier is not the same on all systems: on Windows it gives some colors another last digit (`-.0672517` for `-.0672516`). `gotw` gives what npm gives on Linux, on every system. `TestStdioTailwind4` compares its own cases without Node, and `TestRebaseURLs` the addresses.
-- `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error. `TestStdioTailwind4Edits` does so for Tailwind 4, also with plugins, `.gitignore` and CSS modules that refer to another stylesheet, and compares the places and the files to watch too.
+- `reference/make-postcss-plugin-fixtures.cjs`, for Tailwind 3, runs both plugins in Node on 125 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch. `.github/workflows/node-builds.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `reference/tailwind4/make-postcss-fixtures.mjs` does the same for Tailwind 4, on 4,684 stylesheets: its own cases (`postcss-cases.mjs`, with those of Tailwind's tests for the plugin), the projects in `testdata/tailwind4/projects`, each with and without postcss-import before it, plain, optimized and minified, and all recorded stylesheets that need no other file. The same workflow runs it. npm's minifier is not the same on all systems: on Windows it gives some colors another last digit (`-.0672517` for `-.0672516`). `gotw` gives what npm gives on Linux, on every system. `TestStdioTailwind4` compares its own cases without Node, and `TestRebaseURLs` the addresses.
+- `reference/tailwind4/make-vite-fixtures.mjs` does it for Vite, on 4,780 stylesheets and builds: its own cases (`vite-cases.mjs`, with most of those for PostCSS) in the dev server and in a build, the same projects and recorded stylesheets, and nine sites that Vite builds and serves. The workflow runs it too, and `TestStdioVite` compares its own cases without Node.
+- `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error. `TestStdioTailwind4Edits` does so for Tailwind 4, also with plugins, `.gitignore` and CSS modules that refer to another stylesheet, for both plugins, and compares the places and the files to watch too.
 
 **Checked once, not kept**
 - Vite 8.4, Next.js 16.5.3 with Turbopack and with webpack, webpack 5.114 with postcss-loader and css-loader, and postcss-cli 12.0.0, each with a `.templ` file next to the front end: the same CSS files as with `tailwindcss` 3 and with `@tailwindcss/postcss` 4. In the dev servers an edited `.templ` file is on the page after 0.1 to 0.2 s, and an edited config or a mistake in the CSS arrives as well.
 - Two things that look like faults of the plugin are the same with Tailwind's own. Vite finds a new file only after an edit of another one. With Turbopack, a mistake in the main stylesheet is also reported for the CSS modules that refer to it, and stays there when it is mended, until the module is saved too.
 - PostCSS 8.0.0, 8.1.0, 8.2.0, 8.3.0, 8.4.0, 8.4.31 and 8.5.0, with 94 stylesheets for Tailwind 4: the same CSS, places and messages as `@tailwindcss/postcss` gives with them.
+- Vite 5.2.0, 5.4.21, 6.4.6 and 7.3.8 in place of 8.4.6 in `make-vite-fixtures.mjs`: no difference to npm's plugin either.
+- Tailwind's own 95 tests for its Vite plugin (`integrations/vite` in its repository), which build and serve apps with Vue, Svelte, SvelteKit, React Router, Preact, Astro, Nuxt, Qwik and SolidStart. With this plugin in place of npm's they pass with `gotw` and with `gotwjs`, after two changes: the plugin's name in a message, and that classes which are gone from the files are gone from the CSS. The stylesheets of all these builds are the same as with npm's plugin. With no Tailwind package installed, two of the tests fail: Astro looks itself for what the `<style>` of a component imports.
+- The file as `gotw.js`, `gotw.mjs` and `gotw.ts`, next to a config for Vite of each kind, with and without `"type": "module"`, and with each way in which Vite can load a config: 144 combinations with Vite 5.2 to 8. `gotw.ts` in strict projects, with TypeScript 5.9.3 and 7.1.2 and the types of each of these versions of Vite.
+- The page in Chromium while files are edited: a class, an imported stylesheet, a mistake and its repair arrive after 0.02 to 0.1 s. An edit of Vite's config, and stopping the program by force, do no harm.
+- 300 CSS modules that each refer to the main stylesheet, in a build with Vite 8: 1.7 s with `gotw`, 5.5 s with `@tailwindcss/vite`, and 0.5 s without Tailwind.
 - Time with Tailwind 3, for 1,500 `.tsx` files (18 MB) on 4 shared cores:
 
   | | gotw | tailwindcss |

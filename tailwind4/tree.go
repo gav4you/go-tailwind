@@ -50,10 +50,17 @@ func (t *Tree) HasTailwind() bool {
 
 var tailwindRules = []string{"import", "reference", "theme", "variant", "config", "plugin", "apply", "tailwind"}
 
-// MayHaveTailwind reports whether HasTailwind can be true for the tree of a
-// stylesheet, which takes less time than to make the tree.
+// MayHaveTailwind reports whether there can be something in a stylesheet that
+// Tailwind would replace, which takes less time than to parse it.
 func MayHaveTailwind(css string) bool {
-	return slices.ContainsFunc(tailwindRules, func(name string) bool { return strings.Contains(css, "@"+name) })
+	return slices.ContainsFunc(tailwindWords, func(word string) bool { return strings.Contains(css, word) })
+}
+
+// Those of tailwindRules, and what is of use only next to them, but can have a
+// mistake alone.
+var tailwindWords = []string{
+	"@import", "@reference", "@theme", "@variant", "@config", "@plugin", "@apply", "@tailwind",
+	"@utility", "@custom-variant", "@source", "@slot", "theme(", "--spacing(", "--alpha(",
 }
 
 // Rebase is for a tree that has rules of other stylesheets in it, because a
