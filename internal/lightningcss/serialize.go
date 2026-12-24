@@ -345,6 +345,8 @@ type Printer struct {
 	// vendorPrefix of the rule being printed (selectors), 0 if none
 	vendorPrefix VendorPrefix
 	inCalc       bool
+	limit        int // of the output's size, see maxOutput. 0 is none.
+	pos          int // of the rule at the top whose nested rules it writes
 }
 
 func (p *Printer) Whitespace() {
