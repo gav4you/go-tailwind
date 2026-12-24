@@ -30,8 +30,8 @@
 package main
 
 import (
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/internal/cli"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/cli"
 )
 
 func main() { cli.Main("gotw", gotw.Options{}) }

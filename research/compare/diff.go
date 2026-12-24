@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/cssdiff"
 )
 
 func readResults(root, tool string) (map[string]result, error) {

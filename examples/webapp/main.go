@@ -18,9 +18,9 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/gotwhttp"
-	"github.com/gav4you/go-tailwind/gotwhttp/gotwdev"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/gotwhttp"
+	"github.com/gav4you/go4wind/gotwhttp/gotwdev"
 )
 
 //go:generate go run ../../cmd/gotw -content templates/*.html -i input.css -pipeline next -o app.css

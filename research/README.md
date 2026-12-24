@@ -1,6 +1,6 @@
 # Research
 
-This branch is where go4wind (go-tailwind until it is renamed) decides what to build. It holds questions, their answers, measurements and small experiments. Nothing here ships: an idea that proves itself becomes a normal pull request to `main`, and one that doesn't keeps a note that says why.
+This branch is where go4wind decides what to build. It holds questions, their answers, measurements and small experiments. Nothing here ships: an idea that proves itself becomes a normal pull request to `main`, and one that doesn't keeps a note that says why.
 
 ## Answered
 

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gav4you/go-tailwind/research/modules"
+	"github.com/gav4you/go4wind/research/modules"
 )
 
 // A job is one stylesheet to build.

@@ -1,5 +1,5 @@
-// The PostCSS plugin of go-tailwind, which takes the place of tailwindcss.
-// https://github.com/gav4you/go-tailwind#in-a-node-build
+// The PostCSS plugin of go4wind, which takes the place of tailwindcss.
+// https://github.com/gav4you/go4wind#in-a-node-build
 //
 //   // postcss.config.cjs, next to this file
 //   module.exports = {
@@ -135,5 +135,5 @@ function start([file, ...args], onEnd) {
 }
 
 const notFound = (file) => `gotw: the program ${file} was not found. Install it with
-  go install github.com/gav4you/go-tailwind/cmd/gotw@latest
+  go install github.com/gav4you/go4wind/cmd/gotw@latest
 or say how to run it with the option \`command\`, such as ['go', 'tool', 'gotw'].`

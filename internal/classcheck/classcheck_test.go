@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 func newChecker(t *testing.T, change func(*tailwind.Config), known ...string) *Checker {

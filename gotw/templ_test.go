@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
-	"github.com/gav4you/go-tailwind/lightningcss"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/lightningcss"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // TestTemplContent checks the default extractor on templ and Go sources

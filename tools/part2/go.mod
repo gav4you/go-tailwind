@@ -1,4 +1,4 @@
-module github.com/gav4you/go-tailwind/tools/part2
+module github.com/gav4you/go4wind/tools/part2
 
 go 1.27.4
 

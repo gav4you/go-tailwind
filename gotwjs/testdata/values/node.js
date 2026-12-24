@@ -55,7 +55,7 @@ module.exports = {
   hash: ['md5', 'sha1', 'sha256', 'sha512'].map((name) => crypto.createHash(name).update('a').update(Buffer.from('é')).digest('hex')).concat(crypto.createHash('md5').update('YQ', 'base64').digest('base64'), crypto.createHash('md5').update('a').digest().toString('hex')),
   util: [util.format('%s of %d%% %j', 'a', 5, { b: [1] }, 'more'), typeof util.promisify(fs.readFile), typeof util.promisify((x, done) => done(null, x))(1).then, util.deprecate((x) => x + 1, 'old')(1), util.debuglog('x')('y') === undefined, typeof util.inspect.custom],
   os: [typeof os.homedir(), typeof os.tmpdir(), os.platform() === process.platform, os.arch() === process.arch, os.cpus().length > 0, typeof os.EOL],
-  process: [process.env.GO_TAILWIND_TEST, 'NO_SUCH_VARIABLE' in process.env, process.cwd() === __dirname, typeof process.version, process.argv.length > 1, process.hrtime(process.hrtime())[0], typeof process.nextTick(() => {}), typeof process.pid, process === require('process')],
+  process: [process.env.GO4WIND_TEST, 'NO_SUCH_VARIABLE' in process.env, process.cwd() === __dirname, typeof process.version, process.argv.length > 1, process.hrtime(process.hrtime())[0], typeof process.nextTick(() => {}), typeof process.pid, process === require('process')],
   globals: [globalThis === global, typeof performance.now(), require('perf_hooks').performance === performance, require('tty').isatty(99), typeof setTimeout(() => {}, 0), clearTimeout(undefined), typeof queueMicrotask, typeof setImmediate],
   onlyNamed: [typeof Upper, typeof fs.promises.readFile, typeof require('child_process').spawnSync, typeof require('http').createServer, typeof fs.watch],
 }

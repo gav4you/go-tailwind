@@ -1,6 +1,6 @@
 # Part 2 experiments (not part of the library)
 
-A separate Go module so the go-tailwind library stays standard-library only. Each tool was tried on 2026-12-21; results are in `NOTES.md` under "Part 2".
+A separate Go module so the go4wind library stays standard-library only. Each tool was tried on 2026-12-21; results are in `NOTES.md` under "Part 2".
 
 - `gojatw/`: bundles `tailwindcss` + `postcss` from `reference/node_modules` with esbuild's Go API and runs the bundle in goja (pure-Go JS engine), with small shims for the Node built-ins Tailwind touches (`fs` serves only preflight.css).
   `go run ./gojatw <reference dir> <input.css> <raw content | @file> <out.css>`; set `TWCFG` to a tailwind.config.cjs to bundle it too.

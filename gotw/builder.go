@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Builder builds one stylesheet again and again while its files are edited.

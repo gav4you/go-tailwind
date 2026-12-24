@@ -3,7 +3,7 @@ package tailwind_test
 import (
 	"fmt"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // A config can be written in Go. It has the keys and values of

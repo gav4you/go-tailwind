@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/research/modules"
+	"github.com/gav4you/go4wind/research/modules"
 )
 
 // The facts of a project are the parts of its files that tell how it is set up

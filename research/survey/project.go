@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gav4you/go-tailwind/research/modules"
+	"github.com/gav4you/go4wind/research/modules"
 )
 
 // A project is what the survey knows about one module.

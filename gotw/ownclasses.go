@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/classfind"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // ownClasses are the classes that a project has without Tailwind.

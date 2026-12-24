@@ -26,4 +26,4 @@ This runs the line at the top of [main.go](main.go):
 
 To work on the app, keep two commands running: `npm run dev` in `web`, which rebuilds the script on every save, and in this folder the same for the stylesheet:
 
-    go run github.com/gav4you/go-tailwind/cmd/gotw -frontend web -o static/app.css -watch
+    go run github.com/gav4you/go4wind/cmd/gotw -frontend web -o static/app.css -watch

@@ -12,7 +12,7 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // nodeType is a type of node as JavaScript has it: its name, and the names of
@@ -251,7 +251,7 @@ func (o *cssObject) Set(key string, v goja.Value) bool {
 		}
 		return true
 	}
-	e.throw("a CSS node's %q can't be set in go-tailwind's JavaScript engine", key)
+	e.throw("a CSS node's %q can't be set in go4wind's JavaScript engine", key)
 	return false
 }
 
@@ -260,7 +260,7 @@ func (o *cssObject) Delete(key string) bool {
 	case key == "important":
 		o.n.Important = false
 	case key != "source" && o.Has(key):
-		o.e.throw("a CSS node's %q can't be deleted in go-tailwind's JavaScript engine", key)
+		o.e.throw("a CSS node's %q can't be deleted in go4wind's JavaScript engine", key)
 	}
 	return true
 }
@@ -460,7 +460,7 @@ func (e *engine) cssNodes(v goja.Value) []*tailwind.Node {
 	}
 	if e.isForeign(o) {
 		// It would stay with the plugin as another node than the one here.
-		e.throw("a node of the package postcss can't be added to one of go-tailwind's: install postcss for the project")
+		e.throw("a node of the package postcss can't be added to one of go4wind's: install postcss for the project")
 	}
 	n := e.cssNode(o)
 	if n == nil {

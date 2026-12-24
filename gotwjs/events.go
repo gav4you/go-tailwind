@@ -205,7 +205,7 @@ func (e *engine) createHash(c goja.FunctionCall) goja.Value {
 	case "sha512":
 		h = sha512.New()
 	default:
-		e.throw("Node's hash %s is not available in go-tailwind's JavaScript engine", name)
+		e.throw("Node's hash %s is not available in go4wind's JavaScript engine", name)
 	}
 	o := e.vm.NewObject()
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
