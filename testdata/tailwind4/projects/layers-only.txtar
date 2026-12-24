@@ -1,0 +1,62 @@
+A second stylesheet, for pages that load the main one too. It has no import of
+Tailwind. Only its layers tell that it is for Tailwind 4: version 3 stops at them.
+
+input: styles/docs.css
+-- styles/app.css --
+@import "tailwindcss";
+-- styles/docs.css --
+@layer theme, base, components, utilities;
+@import "./prose.css" layer(components);
+@import "./search.css";
+
+:root {
+  --docs-width: calc(var(--spacing) * 200);
+}
+@layer base {
+  [id] {
+    scroll-margin-top: 4rem;
+  }
+}
+-- styles/prose.css --
+.prose {
+  max-width: var(--docs-width);
+  > * + * {
+    margin-top: 1em;
+  }
+}
+-- styles/search.css --
+@layer components {
+  .search {
+    position: sticky;
+    @media (width >= 40rem) {
+      display: none;
+    }
+  }
+}
+-- page.html --
+<article class="prose flex p-4"></article>
+-- want.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer theme, base, components, utilities;
+@layer components {
+  .prose {
+    max-width: var(--docs-width);
+    > * + * {
+      margin-top: 1em;
+    }
+  }
+  .search {
+    position: sticky;
+    @media (width >= 40rem) {
+      display: none;
+    }
+  }
+}
+:root {
+  --docs-width: calc(var(--spacing) * 200);
+}
+@layer base {
+  [id] {
+    scroll-margin-top: 4rem;
+  }
+}
