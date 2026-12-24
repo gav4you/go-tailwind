@@ -25,7 +25,7 @@ reopen: The option is there and nobody uses it, or Go gets a way to run a genera
 ## Reported
 
 - **Out of date, and nothing said so.** "A Tailwind class existed in a template but in no stylesheet, so the element rendered unstyled. `go build`, `go vet`, the admin-UI lint and the full test suite all passed over it" (S151). Another project found a table that lost its alignment (S152).
-- **Not published:** after a guard for the missing file, "a fresh clone cannot run `go build ./...` or `go test ./...`", and `go install` of a version fails too (S153). Another one served binaries whose stylesheet was a 404 (S154).
+- **Not published:** after a guard for the missing file, "a fresh clone cannot run `go build ./...` or `go test ./...`", and `go install` of a version fails too (S153). Another one served binaries whose stylesheet was a 404 (S154). A third has a script of 144 lines that writes the missing files into Go's module cache (S165).
 - **Published, and in the way:** "constant rebuild churn and large merge conflicts" (S155). One project had conflicts in almost every pull request and dropped Tailwind, for that among other reasons (S156).
 - **The check has a price.** One needs Node and `npm ci` for each `make check` (S157). With version 4 it fails because of files that git doesn't know yet, which Tailwind scans too (S151, S158).
 
