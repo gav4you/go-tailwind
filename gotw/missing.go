@@ -199,6 +199,9 @@ func (m *missing) name(c *checker, file, src string, b classfind.Built) (p Probl
 func and(classes []string) string {
 	const most = 4
 	last := `"` + classes[len(classes)-1] + `"`
+	if len(classes) == 1 {
+		return last
+	}
 	if n := len(classes) - most; n > 1 {
 		classes, last = classes[:most+1], fmt.Sprint(n, " more")
 	}

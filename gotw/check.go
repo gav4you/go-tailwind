@@ -33,12 +33,14 @@ type CheckOptions struct {
 	Strict bool
 }
 
-// Problem is a class that has no effect, or none on some pages.
+// Problem is something that Check or Diff found, at a place in a file.
 type Problem struct {
-	File        string   `json:"file"`
-	Line        int      `json:"line"`
-	Column      int      `json:"column"` // counted in characters, from 1
-	Class       string   `json:"class"`  // or "bg-*-500", when a part of it is only known at run time
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"` // counted in characters, from 1
+	// Class is the class that it is about, or "bg-*-500" when a part of it is only
+	// known at run time. It is empty when Diff found something else.
+	Class       string   `json:"class"`
 	Message     string   `json:"message"`
 	Suggestions []string `json:"suggestions,omitempty"` // classes that exist, the likeliest first
 }
