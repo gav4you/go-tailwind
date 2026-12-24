@@ -8,8 +8,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/gotwmerge"
 )
 
 var testCSS = strings.Repeat(".flex{display:flex}.p-4{padding:1rem}", 40)
@@ -202,6 +205,23 @@ func TestTags(t *testing.T) {
 	}
 }
 
+func TestMerge(t *testing.T) {
+	s := New("/styles/", ".p-2{padding:.5rem}.p-4{padding:1rem}.flex{display:flex}")
+	if got := s.Merge("flex p-2", "p-4 mark"); got != "flex p-4 mark" {
+		t.Errorf("Merge = %q", got)
+	}
+	want := []gotwmerge.Replaced{{Class: "p-2", By: []string{"p-4"}}}
+	if got := s.Explain("flex p-2", "p-4 mark"); !reflect.DeepEqual(got, want) {
+		t.Errorf("Explain = %v, want %v", got, want)
+	}
+
+	var b strings.Builder
+	page := template.Must(template.New("").Parse(`<a class="{{.Styles.Merge "flex p-2" .Class}}">`))
+	if err := page.Execute(&b, map[string]any{"Styles": s, "Class": "p-4"}); err != nil || b.String() != `<a class="flex p-4">` {
+		t.Errorf("html/template wrote %s, %v", b.String(), err)
+	}
+}
+
 func TestEmptyStylesheet(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -218,7 +238,8 @@ func TestImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range pkg.Imports {
-		if strings.Contains(path, ".") {
+		// Package gotwmerge has the same test, without an exception.
+		if strings.Contains(path, ".") && path != "github.com/gav4you/go4wind/gotwmerge" {
 			t.Errorf("imports %s, which is not in the standard library", path)
 		}
 	}
