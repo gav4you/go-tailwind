@@ -28,6 +28,9 @@ func (a At) Offset() int { return int(a) }
 // Null is the value of the literal null.
 type Null struct{}
 
+// BigInt is the value of a literal such as 10n: its digits.
+type BigInt string
+
 // PluginName is an entry of plugins in a JavaScript config that is text. Tailwind
 // passes over it. In a JSON config, a string there is the name of a Go plugin.
 type PluginName string
@@ -38,7 +41,9 @@ type (
 		At
 		Name string
 	}
-	// Literal is a string, float64, bool or Null.
+	// This is the word this.
+	This struct{ At }
+	// Literal is a string, float64, bool, BigInt or Null.
 	Literal struct {
 		At
 		Value any
@@ -101,7 +106,8 @@ type (
 		Args     []Node
 		Optional bool // ?.()
 	}
-	// Assign is Target Op Value, Op being "=", "+=", ...
+	// Assign is Target Op Value, Op being "=", "+=", ... Target is an Ident, a Member
+	// or, in [a, b] = c, a *Pattern.
 	Assign struct {
 		At
 		Op            string
@@ -131,6 +137,10 @@ type (
 		Body   []Stmt
 		Result Node
 		Vars   []string // what the var statements in Body declare
+		Arrow  bool
+		Plain  bool // made with the word function, and neither async nor a generator
+		Class  bool // a class, which Body says can't be used
+		Strict bool // Body begins with "use strict"
 	}
 	// Unsupported is syntax that is only read over.
 	Unsupported struct {
@@ -139,13 +149,22 @@ type (
 	}
 )
 
+// stops makes a function that ends when it is called.
+func (f *Func) stops(body []Stmt) { f.Body, f.Result, f.Plain = body, nil, false }
+
 // Prop is a property of an object literal: Name or Computed is the key. With
-// Spread set there is neither.
+// Spread set there is neither. With Getter or Setter set, Value is the function in
+// { get name() {} } or { set name(x) {} }. With Proto set, Value is the prototype: { __proto__: x }.
 type Prop struct {
 	Name     string
-	Computed Node
+	Computed Node // the name, in brackets or a number
+	Number   bool
 	Value    Node
+	Default  Node // in { a = 1 }, which can only be the left side of an assignment
 	Spread   bool
+	Getter   bool
+	Setter   bool
+	Proto    bool
 }
 
 // Pattern is what a value is bound to: a name, { a, b: c = 1, ...rest } or
@@ -153,6 +172,7 @@ type Prop struct {
 type Pattern struct {
 	At
 	Name    string
+	Member  *Member       // in an assignment, a property that gets the value
 	Props   []PatternProp // object pattern
 	Elems   []*Pattern    // array pattern, nil for a hole
 	Rest    *Pattern
@@ -165,8 +185,11 @@ func (p *Pattern) Names() []string {
 	if p == nil {
 		return nil
 	}
-	if p.Kind == NamePattern {
+	switch p.Kind {
+	case NamePattern:
 		return []string{p.Name}
+	case MemberPattern:
+		return nil
 	}
 	var out []string
 	for _, prop := range p.Props {
@@ -184,6 +207,7 @@ type PatternKind int
 // The forms of a Pattern.
 const (
 	NamePattern PatternKind = iota
+	MemberPattern
 	ObjectPattern
 	ArrayPattern
 )
@@ -236,7 +260,7 @@ type (
 	// ForOf is for (Kind Target of X), or with Keys set for (Kind Target in X).
 	ForOf struct {
 		At
-		Kind   string // const, let or var
+		Kind   string // const, let or var, or empty for a variable that is there
 		Target *Pattern
 		X      Node
 		Keys   bool
@@ -309,10 +333,13 @@ type ImportName struct{ Name, Local string }
 
 // File is a parsed file.
 type File struct {
-	Name string
-	Body []Stmt
-	Vars []string // what its var statements declare, also those in loops and blocks
-	src  string
+	Name    string
+	Body    []Stmt
+	Vars    []string // what its var statements declare, also those in loops and blocks
+	Types   bool     // it has syntax that only TypeScript has
+	Modules bool     // it has import or export statements, or import.meta
+	Strict  bool     // it begins with "use strict"
+	src     string
 }
 
 // Layout is where the parts of a file are in its text, for a program that

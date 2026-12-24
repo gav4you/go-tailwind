@@ -44,6 +44,18 @@ var __toCommonJS = (all) => {
 }
 `
 
+// How compilers write an import: TypeScript, SWC and Babel, and esbuild
+const DEFAULT = `(this && this.__importDefault || function (mod) { return (mod && mod.__esModule) ? mod : { default: mod } })`
+const STAR = `((mod, all = {}) => {
+  if (!mod || !mod.__esModule) Object.defineProperty(all, 'default', { value: mod, enumerable: true })
+  for (const key of Object.getOwnPropertyNames(mod)) {
+    if (!Object.prototype.hasOwnProperty.call(all, key)) {
+      Object.defineProperty(all, key, { get: () => mod[key], enumerable: Object.getOwnPropertyDescriptor(mod, key).enumerable })
+    }
+  }
+  return all
+})`
+
 export const EXAMPLES = [
   // Each kind of module from an ES module
   config('main.mjs', {
@@ -221,6 +233,20 @@ var main = ({ matchUtilities }) => matchUtilities({ p: (padding) => ({ padding }
     'bundled.cjs': `${BUNDLED}module.exports = __toCommonJS({ default: () => ({ addUtilities }) => addUtilities({ '.p-a': { padding: '1px' } }) })\n`,
   }),
   config('main.js', { 'main.js': `${BUNDLED}module.exports = __toCommonJS({ default: () => ({ theme: { spacing: { alpha: '1px' } } }), zeta: () => '2px' })\n` }),
+  // Functions that have themselves as their default export, for every kind of import
+  ...[`const main = require('fancy')`, `const main = require('fancy').default`, `const { default: main } = ${STAR}(require('fancy'))`, `const { default: main } = ${DEFAULT}(require('fancy'))`].map((line) =>
+    config('main.cjs', {
+      'main.cjs': `${line}\nmodule.exports = { plugins: [main, main({ sizes: { zeta: '2px' } })] }\n`,
+      'node_modules/fancy/index.js': `
+const fancy = (options) => {
+  if (options.addUtilities) return options.addUtilities({ '.p-a': { padding: '1px' } })
+  return ({ matchUtilities }) => matchUtilities({ p: (padding) => ({ padding }) }, { values: options.sizes })
+}
+module.exports = fancy
+module.exports.default = fancy
+`,
+    }),
+  ),
   // These are a plugin and a config without their default export, too
   plugin('main.cjs', {
     'main.cjs': `
@@ -295,6 +321,48 @@ export default plugin.withOptions<Options>(
 ]
 EXAMPLES.at(-1).css = '@tailwind utilities; @plugin "./main.ts" { names: a, b, c; size: 5px; }'
 
+// Everything that code does with the result of a require(), x, for every kind of file,
+// in Node and in jiti. They differ in much of this.
+const FILES = [
+  ['x.mjs', `export const alpha = '1px'\nexport default '2px'\n`],
+  ['x.mjs', `export const alpha = '1px'\nexport default { zeta: '2px' }\n`],
+  ['x.mjs', `export const alpha = '1px'\n`],
+  ...[
+    `exports.alpha = '1px'\nexports.default = '2px'\n`, `exports.alpha = '1px'\nexports.default = { zeta: '2px' }\n`,
+    `exports.alpha = '1px'\n`, `exports.alpha = '1px'\nexports.default = undefined\n`,
+  ].flatMap((text) => [['x.cjs', `Object.defineProperty(exports, '__esModule', { value: true })\n${text}`], ['x.cjs', text]]),
+  ['x.cjs', `module.exports = { alpha: '1px' }\nmodule.exports.default = module.exports\n`],
+  ['x.cjs', `module.exports = () => '1px'\n`],
+  ['x.cjs', `module.exports = () => '1px'\nmodule.exports.alpha = '2px'\nmodule.exports.default = module.exports\n`],
+  ['x.cjs', `module.exports = '1px'\n`],
+  ...[`'2px'`, `undefined`].map((value) => ['x.cjs', `${BUNDLED}module.exports = __toCommonJS({ alpha: () => a, default: () => b })\nconst a = '1px', b = ${value}\n`]),
+  ['x.json', `{ "alpha": "1px" }`],
+]
+const text = (expression) => `(() => {
+  try {
+    const value = ${expression}
+    return typeof value === 'object' && value ? value : typeof value === 'function' ? 'function' : String(value)
+  } catch { return 'throws' }
+})()`
+const USES = [
+  '{ ...x }', 'Object.assign({}, x)', '(({ alpha, ...rest }) => rest)(x)', text(`Object.entries(x).map(([key, value]) => key + typeof value).join('-')`),
+  text('x.alpha'), text('x.default'), text('x.zeta'), text('x.__esModule'), text('(x.default ?? x).zeta'), text('(x.default || x).alpha'),
+  ...[`${DEFAULT}(x)`, `${STAR}(x)`].flatMap((all) => [`{ ...${all} }`, text(`${all}.alpha`), text(`${all}.default`)]),
+  text(`Object.keys(x).join('-')`), text(`Object.getOwnPropertyNames(x).join('-')`), text(`['default' in x, '__esModule' in x, 'zeta' in x].join('-')`),
+  text(`[x.hasOwnProperty('default'), Object.hasOwn(x, '__esModule')].join('-')`), text(`typeof x + Object.prototype.toString.call(x)`),
+  text('Object.getPrototypeOf(x) === Object.prototype'), text('x === x.default'),
+]
+export const TABLE = FILES.flatMap(([name, body]) => {
+  // Node does not find this file without its extension, and then jiti runs all of it.
+  // Some versions of Node can't load an ES module like that, so jiti does it there too.
+  const inJiti = `require('./empty')\n`
+  return (name === 'x.mjs' ? [inJiti] : ['', inJiti]).flatMap((first) =>
+    USES.map((use) =>
+      config('main.cjs', { 'main.cjs': `${first}const x = require('./${name}')\nmodule.exports = { theme: { spacing: { a: '3px', m0: ${use} } } }\n`, [name]: body, 'empty.mjs': '' }),
+    ),
+  )
+})
+
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed) {
   const next = random(seed)
@@ -317,6 +385,8 @@ export function randomProjects(count, seed) {
           ]
         : [
             [`const ${value} = require('${id}')`, `{ ...${value} }`], [`const { ${name}: ${value} } = require('${id}')`, value], [`const ${value} = require('${id}').default`, value],
+            [`const ${value} = ${DEFAULT}(require('${id}'))`, `${value}.default`], [`const ${value} = ${STAR}(require('${id}'))`, pick([`${value}.${name}`, `{ ...${value} }`])],
+            [`const ${value} = require('${id}')`, `Object.keys(${value}).join('-') + 'px'`],
           ])
       lines.push(line)
       return result === value && id.endsWith('.json') ? `{ ...${value} }` : result
@@ -332,6 +402,10 @@ export function randomProjects(count, seed) {
     } else if (chance(0.5)) {
       for (const name of names) lines.push(`const ${name} = ${any()}`)
       lines.push(`module.exports = { ${names.join(', ')} }`)
+    } else if (chance(0.3)) {
+      const all = chance(0.5) ? [...names, 'default'] : names
+      for (const [i] of all.entries()) lines.push(`const x${i} = ${any()}`)
+      lines.push(`${BUNDLED}module.exports = __toCommonJS({ ${all.map((name, i) => `${name}: () => x${i}`).join(', ')} })`, `0 && (module.exports = { ${names.join(', ')} })`)
     } else {
       if (chance(0.5)) lines.push(`Object.defineProperty(exports, '__esModule', { value: true })`)
       for (const name of chance(0.5) ? [...names, 'default'] : names) lines.push(`exports.${name} = ${any()}`)
