@@ -4,7 +4,7 @@ This repository has an engine for version 3 of Tailwind CSS in `tailwind/`, and 
 
 ## What runs by itself
 
-The workflow [Tailwind releases](../../.github/workflows/tailwind-releases.yml) runs after each change of `main`, and four times a day:
+The workflow [Tailwind releases](../../.github/workflows/tailwind-releases.yml) runs after each change of `main`, four times a day, and with [`nightly`](../../.github/workflows/nightly.yml):
 
 1. `check` asks npm for the newest releases of version 3 and 4. When both engines match them, that is all.
 2. `compare` brings a copy of the repository to the new release, builds everything with the engine as it is, and writes a report.
