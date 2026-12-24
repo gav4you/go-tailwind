@@ -96,15 +96,21 @@ func run(commit string, rounds int, limit float64, out string) (slower bool, err
 			return false, err
 		}
 		for _, r := range results {
+			before, now := fmt.Sprintf("%.2f ms", r.times[0]/1e6), fmt.Sprintf("%.2f ms", r.times[1]/1e6)
 			change := fmt.Sprintf("%+.1f%%", r.percent())
-			if r.percent() > limit {
+			switch {
+			case math.IsInf(r.times[0], 1):
+				before, change = "", "new"
+			case math.IsInf(r.times[1], 1):
+				now, change = "", "gone"
+			case r.percent() > limit:
 				slower = true
 				change = "**" + change + "**"
 				if os.Getenv("GITHUB_ACTIONS") == "true" { // to be seen without opening the log
-					fmt.Printf("::error title=Slower::%s: %.2f ms before, %.2f ms now\n", r.name, r.times[0]/1e6, r.times[1]/1e6)
+					fmt.Printf("::error title=Slower::%s: %s before, %s now\n", r.name, before, now)
 				}
 			}
-			fmt.Fprintf(&table, "| %s | %.2f ms | %.2f ms | %s |\n", r.name, r.times[0]/1e6, r.times[1]/1e6, change)
+			fmt.Fprintf(&table, "| %s | %s | %s | %s |\n", r.name, before, now, change)
 		}
 	}
 
@@ -143,7 +149,7 @@ func build(pkg, old, temp string) (programs [2]string, err error) {
 }
 
 // result is the shortest time per operation of a benchmark, in nanoseconds: at
-// the other commit, and now.
+// the other commit, and now. It is infinite where the benchmark does not exist.
 type result struct {
 	name  string
 	times [2]float64
@@ -152,7 +158,7 @@ type result struct {
 func (r *result) percent() float64 { return (r.times[1]/r.times[0] - 1) * 100 }
 
 // compare runs benchmarks in both programs, and those once more that seem to be
-// slower. It returns those that both have.
+// slower.
 func compare(pkg string, programs [2]string, s selection, rounds int, limit float64) ([]*result, error) {
 	times := map[string]*result{}
 	if err := measure(pkg, programs, s, rounds, times); err != nil {
@@ -160,10 +166,7 @@ func compare(pkg string, programs [2]string, s selection, rounds int, limit floa
 	}
 	var results []*result
 	for name, r := range times {
-		if math.IsInf(r.times[0], 1) || math.IsInf(r.times[1], 1) {
-			continue
-		}
-		if r.percent() > limit {
+		if r.percent() > limit && !math.IsInf(r.times[1], 1) {
 			if err := measure(pkg, programs, selection{exactly(name), s.time}, rounds, times); err != nil {
 				return nil, err
 			}
