@@ -5,6 +5,7 @@ name: PostCSS plugin
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
