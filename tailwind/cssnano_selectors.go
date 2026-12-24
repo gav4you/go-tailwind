@@ -50,7 +50,6 @@ func minifiedSelector(selector string) string {
 		case spAttribute:
 			n.minifyAttribute()
 		case spCombinator:
-			n.rawBefore, n.rawAfter = spRaw{set: true}, spRaw{set: true}
 			if n.value = jsTrim(n.value); n.value == "" {
 				n.value = " "
 			}
@@ -87,21 +86,19 @@ func minifiedSelector(selector string) string {
 }
 
 func (n *spNode) minifyAttribute() {
-	a, none := n.attr, spRaw{set: true}
+	a := n.attr
 	if n.value != "" {
 		n.raw = jsTrim(strings.ReplaceAll(n.raw, "\\\n", ""))
 		if canUnquote(n.value) {
 			n.unquote()
 		}
 	}
-	n.rawBefore, n.rawAfter = none, none
 	for _, at := range []int{spName, spOperator, spValue} {
 		a.spaces[at].before, a.spaces[at].after = "", ""
-		a.rawSpaces[at].before, a.rawSpaces[at].after = none, none
 	}
 	if a.insensitive {
-		a.spaces[spValue].after, a.rawSpaces[spValue].after.text = " ", " "
-		a.rawSpaces[spFlag].before, a.rawSpaces[spFlag].after = none, none
+		a.spaces[spValue].after = " "
+		a.spaces[spFlag].before, a.spaces[spFlag].after = "", ""
 	}
 	n.setName(jsTrim(a.name))
 }

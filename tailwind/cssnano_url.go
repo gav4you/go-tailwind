@@ -27,7 +27,7 @@ func (m *cssnano) normalizeURLs(root *Node) {
 			for _, p := range nodes {
 				if p.typ == "function" && strings.ToLower(p.value) == "url" && len(p.nodes) > 0 {
 					first := p.nodes[0]
-					*p = vpNode{typ: "string", value: first.value, quote: `"`}
+					*p = vpNode{typ: "string", value: first.value, quote: `"`, unclosed: p.unclosed}
 					if first.typ == "string" {
 						p.quote = first.quote
 					}

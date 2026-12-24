@@ -589,8 +589,8 @@ func (m *cssnano) normalizeStrings(root *Node) {
 }
 
 func normalizeStringsIn(text string) string {
-	if !strings.ContainsAny(text, `"'`) {
-		return text
+	if !strings.ContainsAny(text, `"'`) && !strings.Contains(text, "/*/") {
+		return text // the parser changes nothing else
 	}
 	nodes := vpParse(text)
 	vpWalk(nodes, func(n *vpNode, _ int) bool {

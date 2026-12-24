@@ -494,26 +494,25 @@ func dedupe(root *Node) {
 	}
 	headOf := func(n *Node) head { return head{n.Type, n.Name, n.Selector + n.Params} }
 	alike := map[head][]*Node{}
-	nodes := slices.Clone(root.Nodes)
-	for _, n := range nodes {
+	for _, n := range root.Nodes {
 		if n.Type == RuleNode || n.Type == AtRuleNode {
 			alike[headOf(n)] = append(alike[headOf(n)], n)
 		}
 	}
-	for _, last := range slices.Backward(nodes) {
-		var before []*Node
-		if list := alike[headOf(last)]; len(list) > 0 {
-			before = list[:len(list)-1]
-			alike[headOf(last)] = before
-		}
-		if last.Parent != root { // a later one made it superfluous
+	// The position goes down by one each time, as it does in the original, also
+	// when nodes before it are gone. So some come up once more.
+	for i := len(root.Nodes) - 1; i >= 0; i-- {
+		if i >= len(root.Nodes) {
 			continue
 		}
+		last := root.Nodes[i]
 		dedupe(last)
 		if last.Type == DeclNode {
-			dedupeNode(last, root, root.Index(last)-1)
+			dedupeNode(last, root, i-1)
+			continue
 		}
-		for _, n := range slices.Backward(before) {
+		before := alike[headOf(last)]
+		for _, n := range slices.Backward(before[:max(0, slices.Index(before, last))]) {
 			switch {
 			case n.Parent != root:
 			case n.Type == RuleNode:
@@ -623,16 +622,9 @@ func (m *cssnano) uniqueSelectors(root *Node) {
 			return true
 		}
 		n.RawText, n.RawOf = "", ""
-		if strings.Contains(n.Selector, "/*") {
+		if strings.Contains(n.Selector, ")(") || strings.Contains(n.Selector, " )") {
+			// The original reads all of them, but changes no others.
 			if selector, ok := spParse(n.Selector); ok {
-				// The original puts these comments at the end of the list, as
-				// one more selector. No browser takes that rule.
-				selector.walk(func(c *spNode) bool {
-					if c.kind == spComment {
-						c.remove()
-					}
-					return true
-				})
 				n.Selector = selector.String()
 			}
 		}
