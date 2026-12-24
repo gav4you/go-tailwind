@@ -13,6 +13,9 @@
 //	go run ./compare conflicts DIR
 //	go run ./compare unseen DIR
 //	go run ./compare options -program gotw DIR...
+//	go run ./compare swap -tailwind "node DIR/node_modules/…/cli.js" DIR
+//	go run ./compare emails DIR...
+//	go run ./compare stale DIR
 //	go run ./compare sorted DIR
 //	go run ./compare sort lists.txt > sorted.txt
 //	go run ./compare lists DIR > lists.txt
@@ -43,7 +46,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, local, browser, build, diff, speed, size, stray, conflicts, unseen, options, sorted, sort, lists or merged")
+		return errors.New("say what to do: fetch, local, browser, build, diff, speed, size, stray, conflicts, unseen, options, swap, emails, stale, sorted, sort, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -138,6 +141,31 @@ func run(args []string) error {
 			return listCommands(flags.Arg(0))
 		}
 		return options(*program, flags.Args(), *show)
+	case "swap":
+		var tailwind []string
+		flags.Func("tailwind", "Tailwind's `command`, such as \"node …/cli.js\"; can be given again, for where the first one stops", func(s string) error {
+			tailwind = append(tailwind, s)
+			return nil
+		})
+		program := flags.String("program", "gotw", "the `command` that takes its place")
+		modules := flags.String("modules", "", "the `folder` with the npm packages (default: DIR/node_modules)")
+		only := flags.String("only", "", "take only the projects whose name matches this regular `expression`")
+		parallel := flags.Int("j", 1, "how many projects at the same time")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return swap(tailwind, *program, *modules, flags.Arg(0), *only, *parallel)
+	case "stale":
+		show := flags.Int("n", 20, "how many projects to print, those that lack the most first")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return stale(flags.Arg(0), *show)
+	case "emails":
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return emails(flags.Args())
 	case "sorted":
 		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
 		show := flags.Int("n", 0, "how many projects to print, those with the most sorted attributes first")
