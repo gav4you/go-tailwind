@@ -57,7 +57,7 @@ func main() {
 
 func handler(styles *gotwhttp.Styles, files fs.FS) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/styles/", styles)
+	mux.Handle("GET /styles/", styles)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		// Parsed for each request, so that development shows every edit.
 		page, err := template.ParseFS(files, "templates/index.html")

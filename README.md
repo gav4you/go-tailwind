@@ -341,7 +341,7 @@ var appCSS string
 func main() {
 	styles := gotwhttp.New("/styles/", appCSS)
 	mux := http.NewServeMux()
-	mux.Handle("/styles/", styles)
+	mux.Handle("GET /styles/", styles)
 	// ...
 }
 ```

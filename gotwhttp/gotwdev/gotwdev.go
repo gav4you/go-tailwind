@@ -14,7 +14,7 @@
 //		Input:  "input.css",
 //		Minify: true,
 //	})
-//	mux.Handle("/styles/", styles)
+//	mux.Handle("GET /styles/", styles)
 //
 // Give go generate the same options, so that production gets the styles seen
 // in development.

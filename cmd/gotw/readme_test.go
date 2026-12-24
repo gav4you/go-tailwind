@@ -33,6 +33,9 @@ func TestReadme(t *testing.T) {
 		t.Fatalf("the README has no Go code with %q", part)
 		return ""
 	}
+	// Go's router ends the app at the start when two routes don't go together.
+	// Many apps have this one.
+	app := strings.Replace(with("gotwhttp.New("), "// ...", `mux.HandleFunc("GET /", http.NotFound)`, 1)
 	project := files{
 		"go.mod": "module app\n\ngo 1.24\n\ntool github.com/gav4you/go4wind/cmd/gotw\n\nrequire github.com/gav4you/go4wind v0.0.0\n\n" +
 			"replace github.com/gav4you/go4wind => " + strconv.Quote(filepath.ToSlash(root)) + "\n",
@@ -47,7 +50,7 @@ import (
 	"github.com/gav4you/go4wind/gotwhttp"
 )
 
-` + with("gotwhttp.New("),
+` + app,
 		"classes_test.go": `package main
 
 import (
@@ -106,6 +109,7 @@ func main() {
 				return string(out)
 			}
 			run("generate")
+			run("run", ".")
 			run("test", ".")
 			css := run("run", "./dev")
 			if !strings.Contains(css, `.md\:flex{display:flex}`) || !strings.Contains(css, ".card{") {

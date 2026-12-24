@@ -14,7 +14,7 @@
 //	var appCSS string
 //
 //	styles := gotwhttp.New("/styles/", appCSS)
-//	mux.Handle("/styles/", styles)
+//	mux.Handle("GET /styles/", styles)
 //
 // In development, package gotwdev returns the same type, but builds the
 // stylesheet from its sources while the app runs and keeps open pages up to
