@@ -85,10 +85,11 @@ type stdio struct {
 // projectKey is what decides which config a stylesheet gets.
 type projectKey struct{ dir, config, at string }
 
-// stdioProject is a config with its content and the stylesheets built with it.
+// stdioProject is a config with its content, which a Builder without a
+// stylesheet of its own keeps up to date, and the stylesheets built with it.
 type stdioProject struct {
-	workspace
-	engine *tailwind.Builder
+	*Builder
+	base   *tailwind.Builder      // has what the stylesheets share
 	sheets map[string]*stdioSheet // those with a @tailwind rule, by file
 	said   map[string]bool        // the warnings about the config that an answer had
 }
@@ -121,13 +122,13 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 	if err != nil {
 		return err
 	}
-	fresh, err := p.loadConfig()
+	isNew, err := p.loadConfig()
 	a.Files = append(a.Files, p.watched()...)
 	if err != nil {
 		return err
 	}
-	if fresh {
-		p.engine = tailwind.NewBuilder(p.cfg, "", tailwind.Options{})
+	if isNew {
+		p.base = tailwind.NewBuilder(p.cfg, "", tailwind.Options{})
 		p.sheets, p.said = map[string]*stdioSheet{}, map[string]bool{}
 	}
 	about := p.cfg.Warnings
@@ -136,7 +137,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 	candidates := p.o.Candidates
 	generates := strings.Contains(req.CSS, "@tailwind") || strings.Contains(req.CSS, "tailwindcss/")
 	if generates && candidates == nil {
-		if !p.hasContent() {
+		if len(p.cfg.Content)+len(p.cfg.RawContent) == 0 {
 			about = append(slices.Clip(about), noContent)
 		}
 		for _, c := range tailwind.ContentPaths(p.o.Dir, p.cfg.Content) {
@@ -146,7 +147,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 				a.Globs = append(a.Globs, stdioGlob{c.Base, c.Glob})
 			}
 		}
-		l := p.lookForContent(true)
+		l := p.look(true)
 		if l.err != nil {
 			return l.err
 		}
@@ -196,7 +197,8 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 		if o.ConfigPath != "" && !filepath.IsAbs(o.ConfigPath) {
 			o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
 		}
-		p = &stdioProject{workspace: workspace{o: o, at: at, changed: map[string]int{}}}
+		p = &stdioProject{Builder: NewBuilder(o)}
+		p.at = at
 		s.projects[key] = p
 	}
 	return p, nil
@@ -204,7 +206,7 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 
 func (p *stdioProject) sheet(req stdioRequest) *stdioSheet {
 	s := &stdioSheet{css: req.CSS}
-	s.engine = p.engine.Sheet(req.CSS, tailwind.Options{
+	s.engine = p.base.Sheet(req.CSS, tailwind.Options{
 		PostCSS: true,
 		From:    req.From,
 		Bundled: true,
