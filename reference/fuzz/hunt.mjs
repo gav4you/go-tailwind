@@ -109,7 +109,8 @@ function compare(result, seed) {
 /** Has Go look for input that crashes a program, for some milliseconds. */
 function fuzz(result, time) {
   const { pkg, test } = HUNTS[result.name]
-  const { ok, output } = run('go', ['test', '-run', '^$', '-fuzz', `^${test}$`, '-fuzztime', `${Math.ceil(time / 1000)}s`,
+  const seconds = Math.max(1, Math.ceil(time / 1000)) // in a short run none can be left, and Go refuses 0s
+  const { ok, output } = run('go', ['test', '-run', '^$', '-fuzz', `^${test}$`, '-fuzztime', `${seconds}s`,
     '-fuzzminimizetime', '1000x', // or Go spends up to a minute on making each new input shorter
     './' + pkg], { memory: 1 / 3 })
   result.compared = Math.max(0, ...Array.from(output.matchAll(/execs: (\d+)/g), (m) => +m[1]))
