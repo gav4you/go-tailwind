@@ -570,7 +570,9 @@ These stay the same in every release of version 1, apart from additions:
 
 - the commands `gotw` and `gotwjs` with their options, and the file that `gotw -postcss-plugin` writes: one from an older release works with a newer `gotw`;
 - the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev` and `gotwjs`;
-- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation says what that is: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+
+[This list](tools/api/v1.txt) has every name and option, and a test fails when one of them is gone or has changed.
 
 These can change in any release:
 

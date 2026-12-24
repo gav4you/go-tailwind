@@ -1,0 +1,274 @@
+# What version 1 of go4wind keeps in every release. "go run ./tools/api" adds what
+# is new. Nothing here can be changed or taken out: that would be version 2.
+
+command gotw check, -c string
+command gotw check, -config string
+command gotw check, -content string
+command gotw check, -css string
+command gotw check, -cwd string
+command gotw check, -frontend string
+command gotw check, -i string
+command gotw check, -ignore string
+command gotw check, -input string
+command gotw check, -json bool
+command gotw check, -plugins string
+command gotw check, -strict bool
+command gotw check, -tailwind int
+command gotw, -c string
+command gotw, -candidates string
+command gotw, -config string
+command gotw, -content string
+command gotw, -cwd string
+command gotw, -frontend string
+command gotw, -i string
+command gotw, -inline-imports bool
+command gotw, -input string
+command gotw, -m bool
+command gotw, -map optional
+command gotw, -minify bool
+command gotw, -no-autoprefixer bool
+command gotw, -no-libraries bool
+command gotw, -o string
+command gotw, -optimize bool
+command gotw, -output string
+command gotw, -p optional
+command gotw, -pipeline string
+command gotw, -plugins string
+command gotw, -poll optional
+command gotw, -postcss optional
+command gotw, -postcss-plugin bool
+command gotw, -purge string
+command gotw, -silent bool
+command gotw, -stdio bool
+command gotw, -tailwind int
+command gotw, -version bool
+command gotw, -w optional
+command gotw, -watch optional
+command gotwjs migrate, -c string
+command gotwjs migrate, -config string
+command gotwjs migrate, -content string
+command gotwjs migrate, -cwd string
+command gotwjs migrate, -i string
+command gotwjs migrate, -input string
+command gotwjs migrate, -o string
+command gotwjs migrate, -output string
+package gotw, const CLI Pipeline = "cli"
+package gotw, const Next Pipeline = "next"
+package gotw, const PostCSS Pipeline = "postcss"
+package gotw, func Build(Options) (Result, error)
+package gotw, func Check(Options, CheckOptions) (CheckResult, error)
+package gotw, func NewBuilder(Options) *Builder
+package gotw, func Stdio(Options, io.Reader, io.Writer) error
+package gotw, func Watch(context.Context, Options, func(Event)) error
+package gotw, func Write(Options, string) error
+package gotw, method (*Builder) Build() (Result, error)
+package gotw, method (*Builder) Watch(context.Context, func(Event)) error
+package gotw, method (Problem) String() string
+package gotw, type Builder struct
+package gotw, type CheckOptions struct
+package gotw, type CheckOptions struct, CSS []string
+package gotw, type CheckOptions struct, Files []string
+package gotw, type CheckOptions struct, Ignore []string
+package gotw, type CheckOptions struct, Strict bool
+package gotw, type CheckResult struct
+package gotw, type CheckResult struct, Classes int
+package gotw, type CheckResult struct, Files []string
+package gotw, type CheckResult struct, Problems []Problem
+package gotw, type CheckResult struct, Version int
+package gotw, type CheckResult struct, VersionReason string
+package gotw, type Event struct
+package gotw, type Event struct, Changed []string
+package gotw, type Event struct, Err error
+package gotw, type Event struct, Took time.Duration
+package gotw, type Event struct, embedded Result
+package gotw, type Options struct
+package gotw, type Options struct, Candidates []string
+package gotw, type Options struct, Config *tailwind.Obj
+package gotw, type Options struct, ConfigPath string
+package gotw, type Options struct, Content []string
+package gotw, type Options struct, Dir string
+package gotw, type Options struct, Frontend []string
+package gotw, type Options struct, InlineImports bool
+package gotw, type Options struct, Input string
+package gotw, type Options struct, LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
+package gotw, type Options struct, Minify bool
+package gotw, type Options struct, NoAutoprefixer bool
+package gotw, type Options struct, NoLibraries bool
+package gotw, type Options struct, Optimize bool
+package gotw, type Options struct, Pipeline Pipeline
+package gotw, type Options struct, Plugins []string
+package gotw, type Options struct, ReadConfig func(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package gotw, type Options struct, Version int
+package gotw, type Pipeline string
+package gotw, type Problem struct
+package gotw, type Problem struct, Class string with json:"class"
+package gotw, type Problem struct, Column int with json:"column"
+package gotw, type Problem struct, File string with json:"file"
+package gotw, type Problem struct, Line int with json:"line"
+package gotw, type Problem struct, Message string with json:"message"
+package gotw, type Problem struct, Suggestions []string with json:"suggestions,omitempty"
+package gotw, type Result struct
+package gotw, type Result struct, CSS string
+package gotw, type Result struct, Candidates int
+package gotw, type Result struct, Files []string
+package gotw, type Result struct, Libraries []string
+package gotw, type Result struct, Version int
+package gotw, type Result struct, VersionReason string
+package gotw, type Result struct, Warnings []string
+package gotw, var PostCSSPlugin string
+package gotw, var TemplContent []string
+package gotwdev, func New(context.Context, string, gotw.Options) *gotwhttp.Styles
+package gotwhttp, func Live(context.Context, string, Source) *Styles
+package gotwhttp, func New(string, string) *Styles
+package gotwhttp, method (*Styles) Href() string
+package gotwhttp, method (*Styles) Render(context.Context, io.Writer) error
+package gotwhttp, method (*Styles) ServeHTTP(http.ResponseWriter, *http.Request)
+package gotwhttp, method (*Styles) Tags() template.HTML
+package gotwhttp, type Source interface{Build() (string, error); Watch(context.Context, func(bool))}
+package gotwhttp, type Styles struct
+package gotwjs, func LoadModule(tailwind4.ModuleRequest) (tailwind4.Module, error)
+package gotwjs, func Migrate(string) (*Migration, error)
+package gotwjs, func ReadConfig(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package gotwjs, method (*Migration) ReadConfig(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package gotwjs, type Migration struct
+package gotwjs, type Migration struct, Changed bool
+package gotwjs, type Migration struct, Config string
+package gotwjs, type Migration struct, Notes []string
+package tailwind, func Breakpoints(any) *Obj
+package tailwind, func Colors() *Obj
+package tailwind, func DefaultConfig() *Obj
+package tailwind, func DefaultTheme() *Obj
+package tailwind, func LoadConfigFile(string, func(string) ([]byte, error), ...any) (*Config, error)
+package tailwind, func Negative(any) *Obj
+package tailwind, func NewObj(...any) *Obj
+package tailwind, func NewPlugin(string, *Obj) (*PluginDef, error)
+package tailwind, func PluginNames() []string
+package tailwind, func ReadConfigFile(string, func(string) ([]byte, error)) (*Obj, error)
+package tailwind, func ResolveConfig(*Obj, ...any) (*Config, error)
+package tailwind, method (*Config) Object() *Obj
+package tailwind, method (*Obj) All() iter.Seq2[string, any]
+package tailwind, method (*Obj) Clone() *Obj
+package tailwind, method (*Obj) Delete(string)
+package tailwind, method (*Obj) Get(string) (any, bool)
+package tailwind, method (*Obj) Has(string) bool
+package tailwind, method (*Obj) Len() int
+package tailwind, method (*Obj) MarshalJSON() ([]byte, error)
+package tailwind, method (*Obj) Set(string, any)
+package tailwind, method (*PluginAPI) AddBase(...any)
+package tailwind, method (*PluginAPI) AddComponents(any, *UtilOptions)
+package tailwind, method (*PluginAPI) AddDefaults(string, *Obj)
+package tailwind, method (*PluginAPI) AddUtilities(any, *UtilOptions)
+package tailwind, method (*PluginAPI) AddVariant(string, ...string)
+package tailwind, method (*PluginAPI) AddVariantFunc(string, ...VariantFunc)
+package tailwind, method (*PluginAPI) Config() *Config
+package tailwind, method (*PluginAPI) ConfigValue(string, any) any
+package tailwind, method (*PluginAPI) MatchComponents([]NamedUtility, MatchOptions)
+package tailwind, method (*PluginAPI) MatchUtilities([]NamedUtility, MatchOptions)
+package tailwind, method (*PluginAPI) MatchVariant(string, func(any, any, *VariantCtx) (string, []string, bool), *VariantOptions)
+package tailwind, method (*PluginAPI) Prefix(string) string
+package tailwind, method (*PluginAPI) Theme(string, ...any) any
+package tailwind, method (*PluginAPI) ThemeObj(string) *Obj
+package tailwind, method (*RegExp) String() string
+package tailwind, method (*VariantCtx) Modifier() any
+package tailwind, method (*VariantCtx) Separator() string
+package tailwind, type ColorFunc func(ColorOptions) (any, error)
+package tailwind, type ColorOptions struct
+package tailwind, type ColorOptions struct, OpacityValue any
+package tailwind, type ColorOptions struct, OpacityVariable string
+package tailwind, type Config struct
+package tailwind, type Config struct, Blocklist []string
+package tailwind, type Config struct, Content []string
+package tailwind, type Config struct, CorePlugins []string
+package tailwind, type Config struct, DarkMode any
+package tailwind, type Config struct, Extract map[string]func(string) []string
+package tailwind, type Config struct, Important any
+package tailwind, type Config struct, Plugins []Plugin
+package tailwind, type Config struct, Prefix string
+package tailwind, type Config struct, RawContent []RawContent
+package tailwind, type Config struct, Safelist []string
+package tailwind, type Config struct, SafelistPatterns []SafelistPattern
+package tailwind, type Config struct, Separator string
+package tailwind, type Config struct, Theme *Obj
+package tailwind, type Config struct, Transform map[string]func(string) string
+package tailwind, type Config struct, Warnings []string
+package tailwind, type ConfigFunc func(*FuncArgs) any
+package tailwind, type FuncArgs struct
+package tailwind, type FuncArgs struct, Theme func(string, any) any
+package tailwind, type FuncArgs struct, embedded ColorOptions
+package tailwind, type JSFunc func(...any) any
+package tailwind, type MatchOptions struct
+package tailwind, type MatchOptions struct, Modifiers any
+package tailwind, type MatchOptions struct, NoRespectImportant bool
+package tailwind, type MatchOptions struct, NoRespectPrefix bool
+package tailwind, type MatchOptions struct, SupportsNegativeValues bool
+package tailwind, type MatchOptions struct, Types []TypeSpec
+package tailwind, type MatchOptions struct, Values *Obj
+package tailwind, type NamedUtility struct
+package tailwind, type NamedUtility struct, Fn UtilityFn
+package tailwind, type NamedUtility struct, Name string
+package tailwind, type Obj struct
+package tailwind, type Plugin func(*PluginAPI)
+package tailwind, type PluginAPI struct
+package tailwind, type PluginDef struct
+package tailwind, type PluginDef struct, Config *Obj
+package tailwind, type PluginDef struct, Handler Plugin
+package tailwind, type PluginWithOptions func(*Obj) (*PluginDef, error)
+package tailwind, type RawContent struct
+package tailwind, type RawContent struct, Extension string
+package tailwind, type RawContent struct, Raw string
+package tailwind, type RegExp struct
+package tailwind, type RegExp struct, Flags string
+package tailwind, type RegExp struct, Source string
+package tailwind, type SafelistPattern struct
+package tailwind, type SafelistPattern struct, Flags string
+package tailwind, type SafelistPattern struct, Pattern string
+package tailwind, type SafelistPattern struct, Variants []string
+package tailwind, type TypeSpec struct
+package tailwind, type TypeSpec struct, PreferOnConflict bool
+package tailwind, type TypeSpec struct, Type string
+package tailwind, type UtilOptions struct
+package tailwind, type UtilOptions struct, RespectImportant bool
+package tailwind, type UtilOptions struct, RespectPrefix bool
+package tailwind, type UtilityFn func(any, any) []*Obj
+package tailwind, type VariantCtx struct
+package tailwind, type VariantFunc func(*VariantCtx) (string, []string, bool)
+package tailwind, type VariantOptions struct
+package tailwind, type VariantOptions struct, Sort func(VariantValue, VariantValue) int
+package tailwind, type VariantOptions struct, Values *Obj
+package tailwind, type VariantValue struct
+package tailwind, type VariantValue struct, Modifier any
+package tailwind, type VariantValue struct, Value any
+package tailwind4, const ConfigModule ModuleKind = "config"
+package tailwind4, const PluginModule ModuleKind = "plugin"
+package tailwind4, func LoadModule(ModuleRequest) (Module, error)
+package tailwind4, func PluginNames() []string
+package tailwind4, func RegisterPlugin(string, tailwind.PluginWithOptions)
+package tailwind4, type Module struct
+package tailwind4, type Module struct, Base string
+package tailwind4, type Module struct, Config *tailwind.Obj
+package tailwind4, type Module struct, Plugin *tailwind.PluginDef
+package tailwind4, type Module struct, PluginWithOptions tailwind.PluginWithOptions
+package tailwind4, type Module struct, Warnings []string
+package tailwind4, type ModuleKind string
+package tailwind4, type ModuleRequest struct
+package tailwind4, type ModuleRequest struct, Base string
+package tailwind4, type ModuleRequest struct, ID string
+package tailwind4, type ModuleRequest struct, Kind ModuleKind
+package tailwind4, type ModuleRequest struct, ReadFile func(string) ([]byte, error)
+plugin @tailwindcss/aspect-ratio for Tailwind 3
+plugin @tailwindcss/aspect-ratio for Tailwind 4
+plugin @tailwindcss/container-queries for Tailwind 3
+plugin @tailwindcss/container-queries for Tailwind 4
+plugin @tailwindcss/forms for Tailwind 3
+plugin @tailwindcss/forms for Tailwind 4
+plugin @tailwindcss/line-clamp for Tailwind 3
+plugin @tailwindcss/typography for Tailwind 3
+plugin @tailwindcss/typography for Tailwind 4
+plugin daisyui for Tailwind 3
+plugin daisyui for Tailwind 4
+plugin daisyui/theme for Tailwind 4
+plugin flowbite/plugin for Tailwind 3
+plugin tailwind-scrollbar for Tailwind 3
+plugin tailwindcss-animate for Tailwind 3
+plugin tailwindcss-animate for Tailwind 4
+plugin tailwindcss-rtl for Tailwind 3
