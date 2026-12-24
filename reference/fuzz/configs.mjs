@@ -175,7 +175,9 @@ export function config(r) {
   // A section of the theme: the text of its value
   const section = (name, extend) => {
     if (r.chance(0.04) && (extend || !JOINED.includes(name))) {
-      const list = r.list(1, 4, COLOR_SECTIONS.includes(name) ? color : VALUE[name] ?? length)
+      // Tailwind joins the list of backgroundColor too, and a function in it would be there as its source
+      const value = name === 'backgroundColor' && !extend ? () => quote(r.pick(COLORS)) : COLOR_SECTIONS.includes(name) ? color : VALUE[name] ?? length
+      const list = r.list(1, 4, value)
       names.values.push([ROOTS[name], [...list.keys()]])
       return `[${list.join(', ')}]`
     }
