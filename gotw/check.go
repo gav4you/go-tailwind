@@ -388,8 +388,9 @@ type checker struct {
 // list is a list of classes and how many of them there are.
 type list struct {
 	classfind.List
-	exist     int
-	utilities int // those that can be nothing but Tailwind's: p-4, hover:flex
+	exist      int
+	utilities  int              // those that can be nothing but Tailwind's: p-4, hover:flex
+	properties []classfind.Word // [color:red] in code, where it can be a variant as well
 }
 
 var rowRe = lazyregexp.New(`<tr\s[^<>]*$`)
@@ -431,7 +432,11 @@ func (c *checker) lists(file, src string) []list {
 		l := list{List: found}
 		if l.Kind != classfind.Attr {
 			l.Words = slices.DeleteFunc(l.Words, func(w classfind.Word) bool {
-				return selectorRe.MatchString(w.Text) || strings.HasSuffix(w.Text, "]") && c.IsVariant(w.Text)
+				isVariant := strings.HasSuffix(w.Text, "]") && c.IsVariant(w.Text)
+				if isVariant && c.Has(w.Text) {
+					l.properties = append(l.properties, w)
+				}
+				return isVariant || selectorRe.MatchString(w.Text)
 			})
 		}
 		for _, w := range l.Words {
@@ -503,8 +508,8 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			}
 			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
 		}
-		for _, w := range l.Words {
-			if pattern, ok := c.forbidden(w.Text); ok {
+		for _, w := range slices.Concat(l.Words, l.properties) {
+			if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
 				all = append(all, found{w.Pos, Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
 			}
 		}
@@ -607,12 +612,15 @@ var (
 	directiveRe = lazyregexp.New(`^@[\w.]*(?:\(|$)`)
 	selectorRe  = lazyregexp.New(`^[.#]|^\[[^:]*\]$`)
 	proseRe     = lazyregexp.New(`^\pL+[,.;!?]$`)
+	// regexpRe matches the pieces of a regular expression that looks for classes:
+	// class="(btn-[^"]+)", class="text-[a-z]+".
+	regexpRe = lazyregexp.New(`^\(|\[\^|\][+*?]$`)
 )
 
 // couldBeClass reports whether a word is a class as it is written: not a sign
 // between classes, half a class, code of the template, or text with escapes.
 func couldBeClass(word string) bool {
-	if !letterRe.MatchString(word) || strings.HasSuffix(word, "-") || strings.Contains(word, `\`) || entityRe.MatchString(word) {
+	if !letterRe.MatchString(word) || regexpRe.MatchString(word) || strings.HasSuffix(word, "-") || strings.Contains(word, `\`) || entityRe.MatchString(word) {
 		return false
 	}
 	if word != "@container" && directiveRe.MatchString(word) { // @if(...), @Model.Class
