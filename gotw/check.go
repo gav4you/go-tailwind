@@ -99,7 +99,9 @@ type CheckResult struct {
 // A class that is in none of these is reported when it looks like one of
 // Tailwind's: it has a variant, a value in brackets, a number or a colour that
 // the config or the theme lacks, or it is a letter away from a class that
-// exists. A name like card-title or js-toggle is only reported with Strict.
+// exists. A name like card-title or js-toggle is only reported with Strict. The
+// message says so when the theme lacks the colour, or when the class is from a
+// plugin that is not loaded.
 //
 // It also says why a class that exists is not in the stylesheet of a build with
 // these options:
@@ -265,7 +267,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	build := func(classes []string) (string, error) {
 		return tailwind.Build(b.cfg, "@tailwind components; @tailwind utilities;", classes)
 	}
-	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, build, b.newMissing(3, own, scanned, b.input, b.config), nil}
+	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, build, b.cfgPath, b.newMissing(3, own, scanned, b.input, b.config), nil}
 	c.missing.content = b.cfg.Content
 	if b.o.Content != nil {
 		// They may be only for this check when the config has its own
@@ -313,7 +315,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
-	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":", compiled.Build, b.newMissing(4, own, scanned, b.input), nil}
+	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":", compiled.Build, b.o.Input, b.newMissing(4, own, scanned, b.input), nil}
 	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
 	return c, files, own.addVariants(c)
 }
@@ -347,6 +349,7 @@ type checker struct {
 	strict    bool
 	separator string
 	build     func(classes []string) (string, error) // their CSS
+	plugins   string                                 // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
 }
@@ -429,9 +432,11 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				continue
 			} else if f = c.Judge(w.Text, l.classes()...); !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is
-				// close to another of them is a slip as well.
+				// close to another of them is a slip as well. And prose is that of
+				// Tailwind's plugin.
 				near := len(f.Suggestions) > 0 && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
-				if !near && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0) {
+				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
+				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0) {
 					continue
 				}
 			}
@@ -441,7 +446,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
 				continue
 			}
-			all = append(all, found{w.Pos, Problem{Class: class, Message: message(class, f), Suggestions: f.Suggestions}})
+			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
 		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return a.pos - b.pos })
@@ -573,11 +578,20 @@ func couldBeClass(word string) bool {
 	return true
 }
 
-func message(class string, f classcheck.Finding) string {
-	m := `unknown class "` + class + `"`
+func (c *checker) message(class string, f classcheck.Finding) string {
+	why := ""
+	switch {
+	case f.Lacks != "":
+		why = ": the theme has no " + f.Lacks
+	case f.Plugin != "" && c.plugins != "":
+		why = ": it is in the plugin " + f.Plugin + ", which " + display(c.plugins) + " doesn't load"
+	case f.Plugin != "":
+		why = ": it is in the plugin " + f.Plugin + ", which is not loaded"
+	}
+	m := `unknown class "` + class + `"` + why
 	switch {
 	case f.Variant != "":
-		m = `unknown variant "` + f.Variant + `" in "` + class + `"`
+		m = `unknown variant "` + f.Variant + `" in "` + class + `"` + why
 	case strings.Contains(class, " "):
 		m = `"` + class + `" has a space in it`
 	case f.Reason != "":
