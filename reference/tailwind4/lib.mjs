@@ -23,8 +23,11 @@ export async function loadStylesheet(id) {
   return { path: id, base: '', content: fs.readFileSync(path.join(root, SHEETS[id]), 'utf8') }
 }
 
+/** Loads a plugin that is installed here. */
+export const loadModule = async (id, base) => ({ path: id, base, module: (await import(id)).default })
+
 export const DEFAULT = '@import "tailwindcss";'
-const options = { base: '', loadStylesheet }
+const options = { base: '', loadStylesheet, loadModule }
 export const load = (css = DEFAULT) => compile(css, options)
 export const loadDesignSystem = (css = DEFAULT) => __unstable__loadDesignSystem(css, options)
 
@@ -55,13 +58,13 @@ export function writeFixture(name, data) {
  * What npm tailwindcss gives for stylesheets with plugins: each of the cases has
  * a name, the stylesheet, and the class names.
  */
-export async function recordCases(cases, loadModule) {
+export async function recordCases(cases) {
   const recorded = []
   for (const [test, css, candidates] of cases) {
     const record = { test, css, base: '', builds: [{ candidates }] }
     recorded.push(record)
     try {
-      const compiled = await compile(css, { base: '', loadStylesheet, loadModule })
+      const compiled = await load(css)
       record.features = compiled.features
       record.root = compiled.root
       record.sources = compiled.sources

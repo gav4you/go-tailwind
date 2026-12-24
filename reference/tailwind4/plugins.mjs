@@ -2,11 +2,7 @@
 // tailwindcss-animate, which package tailwind4 has in Go: plugins.json.gz.
 //
 // Run: cd reference/tailwind4 && npm ci && node plugins.mjs
-import { createRequire } from 'node:module'
 import { recordCases, writeFixture } from './lib.mjs'
-
-const require = createRequire(import.meta.url)
-const loadModule = async (id, base) => ({ path: id, base, module: require(id) })
 
 const words = (text) => text.trim().split(/\s+/)
 
@@ -104,4 +100,4 @@ const cases = [
   ['twice', `@import "tailwindcss"; ${TYPOGRAPHY}; ${TYPOGRAPHY} { className: text; } @plugin "@tailwindcss/forms"; @plugin "@tailwindcss/forms";`, ['prose', 'text', 'text-lg', 'prose-lg', 'form-input']],
 ]
 
-writeFixture('plugins', { cases: await recordCases(cases, loadModule) })
+writeFixture('plugins', { cases: await recordCases(cases) })
