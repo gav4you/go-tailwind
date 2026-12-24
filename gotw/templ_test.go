@@ -186,3 +186,19 @@ func TestBuildRecoversPanics(t *testing.T) {
 		t.Fatalf("want the panic as an error, got %v", err)
 	}
 }
+
+// TestBuildUnclosedURL has classes that lack a bracket. They make no CSS, and
+// the others still do.
+func TestBuildUnclosedURL(t *testing.T) {
+	res, err := Build(Options{
+		ConfigPath: "../testdata/default-resolved-config.json",
+		Candidates: []string{"flex", "bg-[url(/a.png]", "bg-[url(/a.png)_url(]", "bg-red-500/[url(]"},
+		Pipeline:   PostCSS,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.CSS, ".flex {") || strings.Contains(res.CSS, "url(") {
+		t.Error(res.CSS[strings.LastIndex(res.CSS, "}\n.")+1:])
+	}
+}

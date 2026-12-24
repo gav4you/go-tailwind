@@ -1,0 +1,47 @@
+package classfind
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestStyled(t *testing.T) {
+	tests := []struct{ name, file, src, want string }{
+		{"css", "a.css", ".btn, a.link:hover > .icon:not(.off) { color: red } #id { top: .5rem }", "btn link icon off"},
+		{"escapes", "a.css", `.sm\:p-1\.5{} .\32xl\:w-1\/2{} .bg-\[\#fff\]{}`, "sm:p-1.5 2xl:w-1/2 bg-[#fff]"},
+		{"in at-rules", "a.css", "@layer components { .btn { @apply p-2; } }\n@media (min-width: 1.5rem) { .wide { width: 1.5em } }", "btn wide"},
+		{"comments and strings", "a.css", `/* .old {} */ .a::after { content: ".b { }" } .c{}`, "a c"},
+		{"attributes", "a.css", `[class^="icon-"], [class*=" col-"], [class~=lead], :not([class~="not-prose"] *) {}`, "lead not-prose icon-* *col-*"},
+		{"scss", "a.scss", "// .old {}\n.btn, .tag { &-primary { x: y } &__icon, &.on { .dot { x: y } } @media print { &--big { x: y } } }", "btn tag btn-primary tag-primary btn__icon on tag__icon dot btn--big tag--big"},
+		{"scss names filled in", "a.scss", ".col-#{$n} { x: y } .#{$name}-#{$n} { x: y } .m-#{$side}-auto { width: #{$w}; }", "col-* m-*-auto"},
+		{"less", "a.less", ".row-@{n} { .mixin(); .cell; }", "row-*"},
+		{"sass", "a.sass", ".menu\n  .item\n    color: red", "menu item"},
+		{"unfinished", "a.css", ".a { .b { .c", "a b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Styled(tt.file, tt.src)
+			if got := strings.Join(append(s.Classes, s.Patterns...), " "); got != tt.want {
+				t.Errorf("Styled(%s)\n got %s\nwant %s", tt.src, got, tt.want)
+			}
+		})
+	}
+	got := Styled("a.css", `@import "./a.css"; @import url(b.css) screen; @use 'c'; .x{}`).Imports
+	if strings.Join(got, " ") != "./a.css b.css c" {
+		t.Errorf("imports: %q", got)
+	}
+}
+
+func TestInlineStyles(t *testing.T) {
+	got := InlineStyles("<style>.a{}</style><p class=\"b\"><style type=\"text/css\">\n.c { .d {} }\n</style>").Classes
+	if strings.Join(got, " ") != "a c d" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestSelected(t *testing.T) {
+	got := Selected("el.closest('.menu-item'); $(\"ul > li.on.big, #a .x\"); fetch(url).then(f)\nfind(`.row`) hx-target=\".list\"")
+	if strings.Join(got, " ") != "menu-item on big x row list" {
+		t.Errorf("got %q", got)
+	}
+}

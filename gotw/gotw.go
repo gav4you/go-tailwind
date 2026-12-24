@@ -35,6 +35,8 @@
 //
 // A Node build, such as Vite's, can get its stylesheets from here as well:
 // PostCSSPlugin takes the place of tailwindcss in it, and asks Stdio for them.
+//
+// Check finds misspelled and unknown classes, for example as one of your tests.
 package gotw
 
 import (

@@ -7,6 +7,7 @@ Goal: take a Tailwind config and the class names used in templates, and write th
 - First target: Tailwind 3.4.17 (the version Postiz v2.26.4 ships), using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
 - Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
 - Tailwind 4: `gotw` also builds from a stylesheet for [Tailwind CSS 4](#tailwind-4), and writes the same file as the npm command of version 4.3.5, byte for byte. It works out [which version](#tailwind-3-or-4) a project uses. The package `tailwind4` is a port of the compiler, and `tailwind4/scanner` of what finds the class names in the files of a project. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
+- New releases: a workflow compares both engines with the newest Tailwind every day, and files what differs as an issue. See [tools/releases](tools/releases/README.md).
 
 Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 
@@ -60,7 +61,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- Plugins and configs in JavaScript (`@plugin`, `@config`) and minified output are not there yet.
+- Plugins and configs in JavaScript (`@plugin`, `@config`), minified output and [`gotw check`](#check-class-names) are not there yet.
 
 ## Config
 
@@ -367,15 +368,82 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 
 It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
 
+## Check class names
+
+`gotw check` finds misspelled and unknown classes in your templates and code, and suggests the right one:
+
+    $ gotw check -i input.css
+    views/home.templ:4:15: unknown class "flx"; did you mean "flex"?
+    views/home.templ:4:25: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
+    views/home.templ:5:15: unknown variant "hovr" in "hovr:underline"; did you mean "hover:underline"?
+    gotw: 3 problems in 2 files
+
+It checks the files that the config's `content` names, or those named after the flags. `-c`, `-content`, `-cwd`, `-frontend`, `-i` and `-plugins` work as they do for a [build](#command). The exit status is 1 when there are problems and 2 when it could not check.
+
+It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
+
+```go
+func TestClasses(t *testing.T) {
+	res, err := gotw.Check(gotw.Options{Input: "input.css"}, gotw.CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Problems {
+		t.Error(p)
+	}
+}
+```
+
+It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
+
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `mb-22`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+
+The classes of the config's plugins are known too. When the config needs [`gotwjs`](#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
+
+| Flag | In Go | Meaning |
+|---|---|---|
+| `-css` | `CSS` | Globs of more stylesheets with classes you use, such as one in `node_modules`. |
+| `-ignore` | `Ignore` | Classes not to report. `*` stands for any text: `-ignore "js-*,htmx-*"`. |
+| `-strict` | `Strict` | Report every class that has no rule, `card-title` too. |
+| `-json` | | Print the problems as JSON. |
+
+### In an editor
+
+**Visual Studio Code:** put this in `.vscode/tasks.json`. The task "Check class names" then lists the problems in the Problems panel.
+
+```json
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Check class names",
+			"type": "process",
+			"command": "gotw",
+			"args": ["check", "-i", "input.css"],
+			"problemMatcher": { "base": "$go", "owner": "gotw", "source": "gotw" }
+		}
+	]
+}
+```
+
+**Vim and Neovim:** with this setting, `:make` lists the problems, and `:cnext` goes to the next one.
+
+    :set makeprg=gotw\ check\ -i\ input.css
+
 ## Known limits
 
 These stop with an error:
 
-- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, `gotw check`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
+
+These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
+
+- `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
+- Values that are only braces, such as `w-[{}]`, give no CSS.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
 

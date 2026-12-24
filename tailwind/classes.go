@@ -1,0 +1,98 @@
+package tailwind
+
+// Questions about class names, for tools that check or complete them.
+// ClassList and Variants follow getClassList and getVariants of tailwindcss
+// src/lib/setupContextUtils.js (v3.4.17, MIT).
+
+import (
+	"maps"
+	"slices"
+	"strings"
+)
+
+// HasClass reports whether class, with its variants, generates CSS.
+func (c *Context) HasClass(class string) bool {
+	return !c.notClassCache[class] && len(c.resolveMatches(class)) > 0
+}
+
+// ClassList returns every class the config and its plugins name, once: no
+// variants, no arbitrary values, no opacity modifiers.
+func (c *Context) ClassList() []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(class string) {
+		if !seen[class] {
+			seen[class] = true
+			out = append(out, class)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.candidateRuleMap)) {
+		for _, e := range c.candidateRuleMap[id] {
+			if id == notOnDemand || e.layer != "utilities" && e.layer != "components" {
+				continue
+			}
+			if e.fn == nil {
+				add(id)
+				continue
+			}
+			var negative []string
+			for _, key := range e.options.Values.keys() {
+				v := e.options.Values.M[key]
+				if v == nil {
+					continue
+				}
+				add(formatClass(id, key))
+				if e.options.SupportsNegativeValues {
+					if _, ok := negateValue(v); ok {
+						negative = append(negative, formatClass(id, "-"+key))
+					}
+				}
+			}
+			for _, class := range negative {
+				add(class)
+			}
+		}
+	}
+	return out
+}
+
+// ClassValue returns the theme's value for a class, such as "1rem" for p-4 and
+// -m-4, or "" when the class has none that is a string.
+func (c *Context) ClassValue(class string) string {
+	for _, mp := range c.resolveMatchedPlugins(class) {
+		for _, e := range mp.plugins {
+			if e.fn == nil {
+				continue
+			}
+			if v, ok := e.options.Values.Get(strings.TrimPrefix(mp.modifier, "-")); ok {
+				if s, ok := v.(string); ok {
+					return s
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// VariantInfo is a variant a class can be written with.
+type VariantInfo struct {
+	Name string // "hover", "aria-checked", "data"
+	// Arbitrary means Name needs a value in brackets: "data" is written
+	// data-[state=open]:, never data:.
+	Arbitrary bool
+}
+
+// Variants returns the registered variants, in order.
+func (c *Context) Variants() []VariantInfo {
+	var out []VariantInfo
+	seen := map[string]bool{}
+	for _, name := range c.variantList {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		o := c.variantOptions[name]
+		out = append(out, VariantInfo{Name: name, Arbitrary: o.matchVariant && o.Value == nil && !o.Values.Has("DEFAULT")})
+	}
+	return out
+}
