@@ -101,6 +101,9 @@ func (c *Context) inlineImportsCLI(root *Node) {
 // warnImports reports the @import rules of local sheets that are still there:
 // Tailwind leaves them as they are and says nothing.
 func (c *Context) warnImports(root *Node) {
+	if c.opts.Bundled {
+		return
+	}
 	root.WalkAtRules(func(n *Node) {
 		if n.Name != "import" {
 			return

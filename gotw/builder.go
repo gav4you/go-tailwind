@@ -30,6 +30,7 @@ type Builder struct {
 	versionErr error
 	missing    bool // the input CSS names a stylesheet or folder that is not there
 
+	at      string           // the config that the input CSS names with @config
 	config  deps             // the files cfg comes from
 	cfg     *tailwind.Config // nil for Tailwind 4
 	cfgErr  error
@@ -191,7 +192,7 @@ func (b *Builder) update(l listing) {
 	}
 }
 
-// load brings the config, the input CSS and the candidates up to date.
+// load brings the input CSS, the config and the candidates up to date.
 func (b *Builder) load(l *listing) error {
 	if err := b.loadVersion(); err != nil {
 		return err
@@ -199,39 +200,58 @@ func (b *Builder) load(l *listing) error {
 	if b.version == 4 {
 		return b.loadTailwind4(l)
 	}
-	if b.config == nil || b.config.changed(b.note) {
-		b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
-		b.cfgErr = guard(func() error {
-			cfg, err := b.o.loadConfig(b.config.read)
-			if err != nil {
-				return err
-			}
-			syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
-			if b.content == nil || syn != b.syntax || syn.functions {
-				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
-			}
-			b.cfg = cfg
-			b.find = func() ([]string, error) { return tailwind.GlobFiles(b.o.Dir, cfg.Content) }
-			return nil
-		})
-		if b.cfgErr == nil {
-			*l = b.look(true)
-		}
+	if err := b.loadInput(); err != nil {
+		return err
 	}
-	if b.cfgErr != nil {
-		return b.cfgErr
+	isNew, err := b.loadConfig()
+	if err != nil {
+		return err
 	}
-	if b.input == nil || b.input.changed(b.note) {
-		b.input, b.engine, b.stale = deps{}, nil, true
-		b.css, b.cssErr = b.o.loadInput(b.input.read)
-	}
-	if b.cssErr != nil {
-		return b.cssErr
+	if isNew {
+		*l = b.look(true)
 	}
 	if l.err != nil {
 		return l.err
 	}
 	return b.loadContent(l)
+}
+
+func (b *Builder) loadInput() error {
+	if b.input != nil && !b.input.changed(b.note) {
+		return b.cssErr
+	}
+	b.input, b.engine, b.stale = deps{}, nil, true
+	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
+		return b.cssErr
+	}
+	at, err := tailwind.AtConfig(b.css, b.o.Input, b.input.read)
+	if err == nil && at != b.at {
+		b.at, b.config = at, nil
+	}
+	b.cssErr = err
+	return err
+}
+
+// loadConfig also says whether the config is a new one.
+func (b *Builder) loadConfig() (isNew bool, err error) {
+	if b.config != nil && !b.config.changed(b.note) {
+		return false, b.cfgErr
+	}
+	b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
+	b.cfgErr = guard(func() error {
+		cfg, err := b.o.loadConfig(b.at, b.config.read)
+		if err != nil {
+			return err
+		}
+		syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
+		if b.content == nil || syn != b.syntax || syn.functions {
+			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
+		}
+		b.cfg = cfg
+		b.find = func() ([]string, error) { return tailwind.GlobFiles(b.o.Dir, cfg.Content) }
+		return nil
+	})
+	return true, b.cfgErr
 }
 
 func (b *Builder) loadContent(l *listing) (failed error) {

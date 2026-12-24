@@ -212,3 +212,22 @@ func (t *libraryTracker) changed(sources []entry) []string {
 	}
 	return out
 }
+
+// watched returns what a program that watches files itself has to look at
+// besides the content: the files of the libraries that can change, and go.mod
+// and the files like it.
+func (t *libraryTracker) watched() []string {
+	var out []string
+	for path, s := range t.deps {
+		if s.read {
+			out = append(out, path)
+		}
+	}
+	for _, file := range t.last.files {
+		file = filepath.FromSlash(file)
+		if _, ok := slices.BinarySearch(t.last.folders, filepath.Dir(file)); ok {
+			out = append(out, file)
+		}
+	}
+	return sorted(out)
+}

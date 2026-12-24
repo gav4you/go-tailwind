@@ -19,6 +19,7 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
+- For a front end that is built with Node: a PostCSS plugin that takes the place of `tailwindcss` and gets the CSS from `gotw`, with the same config. `gotw -postcss-plugin` writes it.
 - `twdiff`, a command that compares two stylesheets rule by rule.
 
 It is under the Apache License 2.0, except the minifier in `lightningcss/`, which stays under the Mozilla Public License 2.0.
@@ -37,10 +38,11 @@ The tests compare the output with the real tools' output, byte for byte:
 - 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
 - 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
-- the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type.
+- the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
+- 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch.
 
 ### Before you use it
 
 - `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
-- With Tailwind 4, `@plugin` and `@config` stop with an error, and `cli` is the only pipeline.
+- With Tailwind 4, `@plugin` and `@config` stop with an error, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
 - The [known limits](README.md#known-limits) have the full list.
