@@ -74,11 +74,7 @@ func TestPublish(t *testing.T) {
 	needHugo(t)
 	bothVersions(t, func(t *testing.T, s *site) {
 		s.fail("hugo", "assets/css/site.css is missing: run gotw first")
-		builds := []string{build}
-		if s.tailwind == 4 {
-			builds = append(builds, build+" -minify")
-		}
-		for _, build := range builds {
+		for _, build := range []string{build, build + " -minify"} {
 			s.run(build)
 			s.run("hugo")
 			css := s.read("assets/css/site.css")

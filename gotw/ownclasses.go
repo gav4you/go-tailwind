@@ -107,6 +107,7 @@ func (o Options) walk(visit func(file string, copied bool)) error {
 			return err
 		}
 	}
+	skips := filekind.FoldersToSkip()
 	for i, folder := range folders {
 		if slices.Contains(folders[:i], folder) {
 			continue
@@ -117,7 +118,7 @@ func (o Options) walk(visit func(file string, copied bool)) error {
 				return err
 			case err != nil: // a folder that is not ours to read, such as a database's
 				return nil
-			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isInstalled(file) || slices.Contains(folders, file)):
+			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isInstalled(file) || skips(file) || slices.Contains(folders, file)):
 				return filepath.SkipDir
 			case d.Type().IsRegular():
 				copied := strings.Contains(filepath.ToSlash(strings.TrimPrefix(file, folder)), "/vendor/")
