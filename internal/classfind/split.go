@@ -16,7 +16,7 @@ const (
 	opening                  // the start of a condition or loop: {{ if .On }}
 	middle                   // {{ else }}
 	closing                  // {{ end }}
-	nothing                  // {{/* a comment */}}, {{ $on := .On }}
+	nothing                  // {{/* a comment */}}, {{ $on := .On }}, the ' + ' of a string in two parts
 )
 
 type piece struct {
@@ -32,14 +32,6 @@ type block struct {
 	middles     []int
 }
 
-// split adds the words of src[start:end] as a list of the given kind, leaving
-// out those with something written against them. gluedBefore and gluedAfter
-// say that the string itself is joined to something.
-func (f *finder) split(start, end int, kind Kind, gluedBefore, gluedAfter bool) {
-	ps := f.glued(start, end, gluedBefore, gluedAfter)
-	f.add(kind, f.words(ps, kind), f.built(ps))
-}
-
 // glued returns the pieces of src[start:end] with an unknown one in front when
 // the string is joined to something before it, and one behind when it is after.
 func (f *finder) glued(start, end int, before, after bool) []piece {
@@ -52,6 +44,25 @@ func (f *finder) glued(start, end int, before, after bool) []piece {
 		ps = append(ps, piece{kind: filled, start: end, end: end})
 	}
 	return ps
+}
+
+// hasQuoted reports whether there is a quoted text among the pieces. They are an
+// expression then: success ? 'bg-green-500' : 'bg-red-500'.
+func (f *finder) hasQuoted(ps []piece) bool {
+	quote := byte(0)
+	for _, p := range ps {
+		if p.kind != word {
+			continue
+		}
+		text := strings.TrimLeft(f.src[p.start:p.end], "([{!")
+		if quote == 0 && text != "" && (text[0] == '\'' || text[0] == '"') {
+			quote, text = text[0], text[1:]
+		}
+		if text = strings.TrimRight(text, ")]},:;"); quote != 0 && strings.HasSuffix(text, string(quote)) {
+			return true
+		}
+	}
+	return false
 }
 
 // words returns the pieces that are whole words. Expressions among them can add
@@ -183,6 +194,7 @@ func apart(ps []piece, i, dir, depth int) bool {
 }
 
 var (
+	joinRe   = lazyregexp.New("^\\\\?[\"'`]\\s*\\+\\s*\\\\?[\"'`]")
 	concatRe = lazyregexp.New("^\\\\?[\"'`]\\s*\\+[^;\n]*?\\+\\s*\\\\?[\"'`]")
 	verbRe   = lazyregexp.New(`^%(?:\[\d+\]|\.?\d+)?[sdvqxft]`)
 	actionRe = lazyregexp.New(`^[-~=\s#]*(/?\s*[\w$]*)`)
@@ -219,7 +231,10 @@ func (f *finder) filledIn(p int, braces bool) (pieceKind, int) {
 			return filled, p + len(m)
 		}
 	case '"', '\'', '`', '\\':
-		// '<p class="' + classes + '">'
+		// '<p class="flex ' + 'p-2">' and '<p class="' + classes + '">'
+		if m := joinRe.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
+			return nothing, p + len(m)
+		}
 		if m := concatRe.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
 			return filled, p + len(m)
 		}

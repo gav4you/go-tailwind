@@ -10,7 +10,7 @@
 
 ### Fixed
 
-- `gotw check` stopped with an error at a script that has an expression longer than 64 KB.
+- `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,500 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
 
@@ -59,7 +59,7 @@ The tests compare its CSS with what the real tools write, byte for byte:
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 
-`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found.
+`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found in these 39. Other projects can have some: on 835 public Go projects, over half of its reports were about classes that a project has from somewhere else, such as a second stylesheet, Tailwind's own script in a page, or a bundled script. `-css` names more stylesheets, and `-ignore` classes not to report.
 
 ### Before you use it
 
