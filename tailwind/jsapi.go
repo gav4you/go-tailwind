@@ -68,10 +68,6 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 }
 
 func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
-	name := p.name
-	if name == lineClampPlugin {
-		return name // ResolveConfig has a warning for it
-	}
 	var options *Obj
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
@@ -87,13 +83,18 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 	return d
 }
 
-// warnOfVersion makes a plugin in Go warn if the project has a version of it that
-// can differ: another major version, or for 0.x another minor one.
-func warnOfVersion(name, version string, plugin PluginWithOptions) PluginWithOptions {
+// warnOfVersion makes a plugin in Go warn if the project has a version of its
+// package, pkg, that can differ: another major version, or for 0.x another minor
+// one.
+func warnOfVersion(pkg, name, version string, plugin PluginWithOptions) PluginWithOptions {
 	own := pluginVersions[name]
 	have, want := versionRe.FindStringSubmatch(own), versionRe.FindStringSubmatch(version)
 	if have == nil || want == nil || have[1] == want[1] && (have[1] != "0" || have[2] == want[2] || want[2] == "") {
 		return plugin
+	}
+	hint := "The add-on gotwjs runs the plugin that is installed."
+	if name == flowbiteName {
+		hint = "It uses the plugin itself if that is installed."
 	}
 	return func(options *Obj) (*PluginDef, error) {
 		d, err := plugin(options)
@@ -102,7 +103,7 @@ func warnOfVersion(name, version string, plugin PluginWithOptions) PluginWithOpt
 		}
 		warnings := d.warnings
 		d.warnings = func(config *Obj) []string {
-			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. The add-on gotwjs runs the plugin that is installed.", name, version, own)}
+			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. %s", pkg, version, own, hint)}
 			if warnings != nil {
 				out = append(out, warnings(config)...)
 			}
@@ -315,9 +316,6 @@ func (r *jsRun) plugin(v any) any {
 	case *jsFunc:
 		return r.pluginDef(p.m, p.fn, p, nil)
 	case *jsNamedPlugin:
-		if p.name == lineClampPlugin {
-			return p.name
-		}
 		d, err := p.make(nil)
 		if err != nil {
 			fail("config: %v", err)

@@ -62,8 +62,9 @@ async function build(p) {
     p.cli = (await run(built.root.clone(), formatNodes, loadAutoprefixer())).css
   } catch (e) {
     // Not an answer but a crash, for example "Cannot read properties of
-    // undefined", or a class name such as `[&}]:flex` that stops the build
-    if (/^(Type|Range|Reference|Syntax)Error$/.test(e.constructor.name) || /unbalanced/.test(e.message)) return null
+    // undefined", a class name such as `[&}]:flex` that stops the build, or
+    // @apply rules that go round in a circle until the selector is too deep
+    if (/^(Type|Range|Reference|Syntax)Error$/.test(e.constructor.name) || /unbalanced|nesting depth/.test(e.message)) return null
     p.error = e.message.replace(/^tailwindcss: /, '')
   }
   return p

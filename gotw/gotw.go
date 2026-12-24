@@ -150,9 +150,10 @@ type Options struct {
 	Input string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
 	// files are among those to scan, the packages of templ components they
-	// import are scanned too, wherever the go command finds them: the module
-	// cache, vendor, a go.work workspace or a replace directive. This needs
-	// the go command. The theme applies to them as to the app.
+	// import are scanned too, wherever they are: in the module cache, vendor,
+	// a go.work workspace or the directory of a replace directive. The theme
+	// applies to them as to the app. For vendor and workspaces, and to download
+	// a library that is not in the module cache yet, this needs the go command.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string

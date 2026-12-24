@@ -1,12 +1,14 @@
 package tailwind
 
 import (
+	"fmt"
 	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"unsafe"
 )
@@ -320,8 +322,56 @@ func TestContent(t *testing.T) {
 	for name := range texts {
 		c.Remove(filepath.Join(dir, name))
 	}
-	if len(c.files)+len(c.lines)+len(c.cands) > 0 {
-		t.Errorf("%d files, %d lines and %d candidates left of no content", len(c.files), len(c.lines), len(c.cands))
+	lines := 0
+	for i := range c.lines {
+		lines += len(c.lines[i].held)
+	}
+	if len(c.files)+lines+len(c.Candidates()) > 0 {
+		t.Errorf("%d files, %d lines and %d candidates left of no content", len(c.files), lines, len(c.Candidates()))
+	}
+}
+
+// TestContentParallel: several goroutines can edit different files at once.
+func TestContentParallel(t *testing.T) {
+	pool := []string{"", "p-1", "m-1 p-1", "<p class='hover:p-2'>", "class=\"m-1\"", "a-1", "b-1", "c-1 a-1"}
+	c := NewContent(&Config{})
+	texts := make([]string, 40)
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rnd := rand.New(rand.NewSource(int64(g)))
+			for range 500 {
+				i := rnd.Intn(5)*8 + g
+				if rnd.Intn(4) == 0 {
+					texts[i] = ""
+					c.Remove(fmt.Sprint(i, ".html"))
+					continue
+				}
+				texts[i] = pool[rnd.Intn(len(pool))] + "\n" + pool[rnd.Intn(len(pool))]
+				if err := c.Set(fmt.Sprint(i, ".html"), texts[i]); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	once := NewContent(&Config{})
+	for i, text := range texts {
+		once.Set(fmt.Sprint(i, ".html"), text)
+	}
+	got, want := c.Candidates(), once.Candidates()
+	slices.Sort(got)
+	slices.Sort(want)
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	for i := range texts {
+		c.Remove(fmt.Sprint(i, ".html"))
+	}
+	if left := c.Candidates(); len(left) > 0 {
+		t.Errorf("%q left of no content", left)
 	}
 }
 
@@ -329,9 +379,10 @@ func TestContent(t *testing.T) {
 func TestContentKeeps(t *testing.T) {
 	c := NewContent(&Config{})
 	c.Set("a", "p-1\nm-1")
-	line := c.lines[lineKey{".", "p-1"}]
+	key := lineKey{".", "p-1"}
+	line := c.part(key).held[key]
 	c.Set("a", "p-1\nm-2")
-	if line == nil || c.lines[lineKey{".", "p-1"}] != line {
+	if line == nil || c.part(key).held[key] != line {
 		t.Error("the line p-1 was read again")
 	}
 	if got := c.Candidates(); !slices.Contains(got, "m-2") || slices.Contains(got, "m-1") {
