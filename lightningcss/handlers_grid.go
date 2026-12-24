@@ -776,8 +776,13 @@ func (a gridTemplateAreas) ToCSS(p *Printer) {
 		if i > 0 {
 			p.Newline()
 		}
+		first := i == 0
 		i = a.writeString(p, i)
+		if first {
+			p.IndentBy(len("grid-template-areas: ")) // the rows line up
+		}
 	}
+	p.DedentBy(len("grid-template-areas: ")) // also without a row, as upstream
 }
 
 // writeString writes the row starting at cell i and returns the next cell.
@@ -918,7 +923,11 @@ func isDefaultTrackSize(s *trackSize) bool {
 	return s != nil && s.Kind == "breadth" && s.Min.Kw == "auto"
 }
 
-func (t gridTemplate) ToCSS(p *Printer) {
+func (t gridTemplate) ToCSS(p *Printer) { t.write(p, len("grid-template: ")) }
+
+// write is GridTemplate::to_css_with_indent: indent is the width of the
+// property's name, so that the rows of areas line up.
+func (t gridTemplate) write(p *Printer, indent int) {
 	if t.Areas.None {
 		if t.Rows.None && t.Columns.None {
 			p.WriteString("none")
@@ -929,23 +938,38 @@ func (t gridTemplate) ToCSS(p *Printer) {
 		}
 		return
 	}
+	indented := false
+	newline := func() {
+		if !indented {
+			p.IndentBy(indent)
+			indented = true
+		}
+		p.Newline()
+	}
 	li, ii, i := 0, 0, 0
 	first := true
 	for i < len(t.Areas.Areas) {
 		if li < len(t.Rows.Names) {
 			names := t.Rows.Names[li]
 			li++
-			if len(names) > 0 {
+			if len(names) == 2 && !p.Minify {
+				// The name after the row above, and the name before this row.
+				p.Whitespace()
+				writeLineNames(p, names[:1])
+				newline()
+				writeLineNames(p, names[1:])
+				p.Whitespace()
+			} else if len(names) > 0 {
 				if !first {
-					p.Newline()
+					newline()
 				}
 				writeLineNames(p, names)
 				p.Whitespace()
 			} else if !first {
-				p.Newline()
+				newline()
 			}
 		} else if !first {
-			p.Newline()
+			newline()
 		}
 		i = t.Areas.writeString(p, i)
 		if ii < len(t.Rows.Items) {
@@ -968,6 +992,9 @@ func (t gridTemplate) ToCSS(p *Printer) {
 		p.Newline()
 		p.Delim('/', false)
 		t.Columns.ToCSS(p)
+	}
+	if indented {
+		p.DedentBy(indent)
 	}
 }
 
@@ -1061,7 +1088,7 @@ func (g gridVal) ToCSS(p *Printer) {
 		if !autoInitial {
 			panic("lightningcss: invalid grid shorthand: mixed implicit and explicit values")
 		}
-		gridTemplate{g.Rows, g.Columns, g.Areas}.ToCSS(p)
+		gridTemplate{g.Rows, g.Columns, g.Areas}.write(p, len("grid: "))
 	} else if g.AutoFlow.direction() == gafColumn {
 		g.Rows.ToCSS(p)
 		p.Delim('/', true)
