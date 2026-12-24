@@ -36,7 +36,7 @@ jobs:
           go-version: stable
           cache: false
       - name: Install the emulator
-        run: sudo apt-get update && sudo apt-get install --yes qemu-user-static
+        run: sudo apt-get update && sudo apt-get install --yes qemu-user-binfmt
       - name: Test
         env:
           CGO_ENABLED: 0
@@ -84,7 +84,7 @@ jobs:
           cpu_count: 4
           memory: 12G
       - name: Test
-        shell: cpa.sh --sync-files runner-to-vm {0}
+        shell: cpa.sh {0} --sync-files runner-to-vm
         run: |
           tar -xzf go.tar.gz -C "$HOME" || exit
           export PATH="$HOME/go/bin:$PATH"

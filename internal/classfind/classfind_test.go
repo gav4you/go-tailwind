@@ -110,14 +110,19 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// TestFindBroken has 60 KB of code in which nothing is ever closed. Without
-// limits on what is read, each takes a minute or more.
+// TestFindBroken has 60 KB of code in which nothing is ever closed. That takes
+// some 60 times as long as closed code, on any machine. Without limits on what
+// is read it takes over a minute, 3,000 times as long, or all memory.
 func TestFindBroken(t *testing.T) {
-	start := time.Now()
-	Find("a.tsx", strings.Repeat("{{tw`", 12_000))
-	Styled("a.scss", strings.Repeat("&-x{.a .b,", 6_000))
-	if d := time.Since(start); d > 20*time.Second {
-		t.Errorf("took %v", d)
+	took := func(template, rule string) time.Duration {
+		start := time.Now()
+		Find("a.tsx", strings.Repeat(template, 12_000))
+		Styled("a.scss", strings.Repeat(rule, 6_000))
+		return time.Since(start)
+	}
+	closed := took("{{tw`a`}}", "&-x{.a .b,}")
+	if broken := took("{{tw`", "&-x{.a .b,"); broken > 1000*closed {
+		t.Errorf("took %v, and only %v when it was closed", broken, closed)
 	}
 }
 
