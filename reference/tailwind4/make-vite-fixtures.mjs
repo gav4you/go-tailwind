@@ -101,7 +101,8 @@ async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ..
   }
   process.chdir(top)
   fs.rmSync(folder, { recursive: true })
-  return { name, files, ...(c.edits && { edits: c.edits }), talk: withoutFolders(talk, folder), want }
+  const lines = withoutFolders(talk, folder).map(({ id, ...line }) => line)
+  return { name, files, ...(c.edits && { edits: c.edits }), talk: lines, want }
 }
 
 /** Builds a site, or asks the dev server for its files, and returns these. */

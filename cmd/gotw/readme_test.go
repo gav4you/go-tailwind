@@ -60,6 +60,7 @@ func output(t *testing.T, dir string, env []string, name string, args ...string)
 // development all have to give the same stylesheet, also with a vendor folder.
 func TestReadme(t *testing.T) {
 	with := func(part string) string { return inReadme(t, "go", part) }
+	variable, lines, _ := strings.Cut(with(`gotwhttp.New("/static/"`), "\n\n")
 	project := files{
 		"go.mod":                  goMod(t),
 		"templates/index.html":    `<body class="p-4 md:flex"><p class="card">`,
@@ -73,7 +74,25 @@ import (
 	"github.com/gav4you/go4wind/gotwhttp"
 )
 
-` + with("gotwhttp.New("),
+` + with("styles := gotwhttp.New("),
+		"folder.go": `package main
+
+import (
+	"embed"
+	"net/http"
+
+	"github.com/gav4you/go4wind/gotwhttp"
+)
+
+//go:embed static
+var files embed.FS
+
+` + variable + `
+
+func folder(mux *http.ServeMux) {
+	` + lines + `
+}
+`,
 		"classes_test.go": `package main
 
 import (

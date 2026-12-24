@@ -73,12 +73,15 @@ import (
 type Pipeline string
 
 const (
-	// CLI is the Tailwind CLI: postcss-import, formatting, autoprefixer
-	// (unless NoAutoprefixer) for the browsers in the project's browserslist
-	// config.
+	// CLI is the Tailwind CLI. For Tailwind 3 that is postcss-import,
+	// formatting, and autoprefixer (unless NoAutoprefixer) for the browsers in
+	// the project's browserslist config.
 	CLI Pipeline = "cli"
-	// PostCSS is postcss([tailwindcss]) as a bundler's PostCSS config runs
-	// it (Next.js, Postiz): no formatting, no autoprefixer.
+	// PostCSS is Tailwind's PostCSS plugin, as a bundler's PostCSS config runs
+	// it. For Tailwind 3 (tailwindcss, as in Postiz) there is no formatting and
+	// no autoprefixer. For Tailwind 4 (@tailwindcss/postcss) the addresses in
+	// the stylesheets that Input imports start from Input, so that a bundler
+	// finds the files.
 	PostCSS Pipeline = "postcss"
 	// Next is PostCSS followed by the lightningcss minify of Next 16's
 	// Turbopack build (targets chrome/edge/firefox 111, safari 16.4): the
@@ -108,14 +111,14 @@ type Options struct {
 	//     without any of these for 3.
 	//   - Without an Input it is 3 if there is a config in Dir or in a folder
 	//     that Frontend names, or a package.json there that asks for
-	//     tailwindcss 3, or if there are options that are only for 3. Otherwise
-	//     it is 4.
+	//     tailwindcss 3, or if there are options that are only for 3, or a
+	//     Pipeline other than CLI. Otherwise it is 4.
 	//
 	// Tailwind 4 has its config in Input, which can name a config file with
 	// @config and plugins with @plugin. It scans all files in Dir that git does
 	// not ignore, unless Input says otherwise. Config and Plugins are errors with
-	// it, and so is a Pipeline other than CLI. ConfigPath and Content have no
-	// effect but a warning, as in Tailwind's own command.
+	// it. ConfigPath and Content have no effect but a warning, as in Tailwind's
+	// own command.
 	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
@@ -192,8 +195,8 @@ type Options struct {
 	Pipeline Pipeline
 	// InlineImports puts the CSS files that Input imports in the output, as
 	// postcss-import before tailwindcss in a PostCSS config does. The CLI
-	// pipeline always does; PostCSS and Next otherwise leave such an @import
-	// for a bundler, with a warning.
+	// pipeline always does, and so does Tailwind 4; PostCSS and Next for
+	// Tailwind 3 otherwise leave such an @import for a bundler, with a warning.
 	InlineImports bool
 	// NoAutoprefixer skips autoprefixer in the CLI pipeline.
 	NoAutoprefixer bool
@@ -203,7 +206,7 @@ type Options struct {
 	// like the option --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
 	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it, and not yet
-	// together with Minify or Optimize.
+	// together with Minify, Optimize or the pipeline Next.
 	SourceMap bool
 }
 
@@ -378,6 +381,12 @@ func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error
 	}
 	return "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n", nil
 }
+
+// isForBundler reports whether the pipeline is one of a Node build.
+func (o Options) isForBundler() bool { return o.Pipeline == PostCSS || o.Pipeline == Next }
+
+// isOptimized reports whether there is a second step after Tailwind 4 itself.
+func (o Options) isOptimized() bool { return o.Minify || o.Optimize || o.Pipeline == Next }
 
 // engineOptions are Tailwind's options for the pipeline.
 func (o Options) engineOptions() tailwind.Options {

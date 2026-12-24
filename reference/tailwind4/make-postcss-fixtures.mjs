@@ -3,16 +3,19 @@
 //   postcss.json.gz   for the cases in postcss-cases.mjs: what gotw's plugin asks
 //                     for, and what npm's makes of the same stylesheet
 //   urls.json.gz      what npm does to the addresses in imported stylesheets
+//   pipelines.json.gz what npm's makes of the projects in
+//                     ../../testdata/tailwind4/projects, and Next.js 16 of that in a
+//                     production build, for `gotw -pipeline`
 //
-// It builds these cases, the projects in ../../testdata/tailwind4/projects and the
-// stylesheets that harvest-tests.mjs and make-fixtures.mjs recorded with both
-// plugins, and prints where the CSS, the source of a node, a file to watch or an
-// error is not the same. That is a failure. Needs Go.
+// It builds these cases, the projects and the stylesheets that harvest-tests.mjs and
+// make-fixtures.mjs recorded with both plugins, and prints where the CSS, the source
+// of a node, a file to watch or an error is not the same. That is a failure. Needs Go.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-postcss-fixtures.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { Features, transform } from 'lightningcss'
 import atImport from 'postcss-import'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
@@ -69,6 +72,13 @@ async function run(plugin, folder, { css, from, imports }) {
   return out
 }
 
+/** Does what Turbopack, the bundler of Next.js 16, does to a stylesheet in a production build. */
+function next(css) {
+  const targets = { chrome: 111 << 16, edge: 111 << 16, firefox: 111 << 16, safari: (16 << 16) | (4 << 8) }
+  const include = Features.MediaRangeSyntax | Features.Nesting
+  return transform({ filename: 'app.css', code: Buffer.from(css), minify: true, errorRecovery: true, targets, include }).code.toString()
+}
+
 /** Builds a case with both plugins, and returns what the Go tests need of it. */
 async function compare(gotw, { name, files, css, dir = '.', imports, options = {}, at, ...rest }) {
   const from = 'from' in rest ? rest.from : 'src/app.css'
@@ -88,7 +98,7 @@ async function compare(gotw, { name, files, css, dir = '.', imports, options = {
   const { css: output, nodes, warnings, ...recorded } = want
   if (options.optimize && !want.unchanged) recorded.css = output
   else if (!want.unchanged && !want.error) recorded.nodes = nodes // which have the places too
-  return { name, files, requests: withoutFolders(talk, folder).map(({ id, ...request }) => request), want: recorded }
+  return { css: output, test: { name, files, requests: withoutFolders(talk, folder).map(({ id, ...request }) => request), want: recorded } }
 }
 
 const [program = buildProgram('-postcss-plugin', 'gotw.cjs'), part, parts] = process.argv.slice(2)
@@ -100,17 +110,21 @@ if (parts) {
   for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(gotw, { ...c, options: OPTIONS[i % 3] })
 } else {
   const gotw = (options) => plugin({ ...options, command: program })
+  const pipelines = []
   for (const c of projects()) {
+    const built = []
     for (const options of OPTIONS) {
       const name = `${c.name} ${JSON.stringify(options)}`
-      await compare(gotw, { ...c, name, options })
+      built.push((await compare(gotw, { ...c, name, options })).css)
       await compare(gotw, { ...c, name: `${name}, after postcss-import`, options, imports: true })
     }
+    if (built[0]) pipelines.push({ project: c.name, postcss: built[0], next: next(built[1]) })
   }
   const cases = []
-  for (const c of CASES) cases.push(await compare(gotw, c))
+  for (const c of CASES) cases.push((await compare(gotw, c)).test)
   if (path.sep === '/') { // on Windows the paths are others
     writeFixture('postcss', { cases })
+    writeFixture('pipelines', { pipelines })
     writeFixture('urls', { values: await urls.rewrite([...urls.EXAMPLES, ...urls.randomValues(3000, 1)]) })
   }
   ok = await runParts(import.meta.url, [program])

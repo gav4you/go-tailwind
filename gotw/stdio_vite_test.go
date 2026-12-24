@@ -37,7 +37,7 @@ func TestStdioVite(t *testing.T) {
 			}
 		}
 	}
-	readRecorded(t, "vite", &recorded)
+	ReadRecorded(t, "vite", &recorded)
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
