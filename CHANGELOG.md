@@ -66,6 +66,8 @@
 - A plugin that is an `async` function was refused. Now `gotw` runs it like any other, unless it gets to an `await`.
 - A config that computes a lot was refused after 20 million steps. Now it can take five times as many, and one that never ends needs less memory.
 - `require('x')` of a package that has its plugin as `exports.default` gave that plugin. In Node it gives all exports, and Tailwind adds nothing for those until the config says `require('x').default`. Now `gotw` does the same, with a warning.
+- When a config changes an object after it gave that to `plugin()`, the change was lost, and with it the classes that need it. Tailwind reads the object later, and now `gotw` does too.
+- `Node.SetSelectors`, for plugins written in Go, puts between the selectors what PostCSS puts there. Until now that was a comma and a space, also for a rule without a space before its brace.
 
 ## v1.0.0 (not released yet)
 

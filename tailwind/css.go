@@ -402,8 +402,13 @@ func (n *Node) Selectors() []string {
 	return listComma(n.Selector)
 }
 
-// SetSelectors sets the selector to a list the way postcss does (", ", or what
-// the selector had between its first two).
+// SetSelectors sets the selector to a list the way postcss does: with what the
+// selector had between its first two, or else a comma and what the rule has
+// between its selector and the brace.
 func (n *Node) SetSelectors(sels []string) {
-	n.Selector = joinSelectors(n.Selector, sels)
+	sep := commaSepRe.FindString(n.Selector)
+	if sep == "" { // also for a single one, because the root keeps the answer
+		sep = "," + new(stringifier).rawStr(n, "between", "beforeOpen")
+	}
+	n.Selector = strings.Join(sels, sep)
 }
