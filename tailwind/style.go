@@ -78,8 +78,8 @@ func jsDecl(parent *Node, name string, value any) {
 var atNameRe = regexp.MustCompile(`^@(\S+)(\s+([\s\S]*)\s*)?`)
 
 func jsParse(obj *Obj, parent *Node) {
-	for _, name := range obj.Keys {
-		value := obj.M[name]
+	for _, name := range obj.names {
+		value := obj.values[name]
 		if value == nil {
 			continue
 		}

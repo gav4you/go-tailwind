@@ -48,7 +48,7 @@ var pluginVersions = map[string]string{
 func handlerOnly(p Plugin) func(*Obj) (*PluginDef, error) {
 	return func(options *Obj) (*PluginDef, error) {
 		if options.Len() > 0 {
-			return nil, fmt.Errorf("the options of this plugin are not supported in Go: %s", strings.Join(options.Keys, ", "))
+			return nil, fmt.Errorf("the options of this plugin are not supported in Go: %s", strings.Join(options.names, ", "))
 		}
 		return &PluginDef{Handler: p}, nil
 	}
@@ -147,8 +147,8 @@ func scrollbar(api *PluginAPI, pseudoElements, webkitOnly bool) {
 
 	themeColors := flattenColorPalette(api.Theme("colors"))
 	colors := emptyObj()
-	for _, k := range themeColors.Keys {
-		colors.Set(k, toColorValue(themeColors.M[k]))
+	for _, k := range themeColors.names {
+		colors.Set(k, toColorValue(themeColors.values[k]))
 	}
 	for _, c := range scrollbarComponents {
 		c := c
@@ -220,7 +220,7 @@ func rtlEach(api *PluginAPI, themeKey string, gen func(mod string, v any) *Obj) 
 	var out []*Obj
 	th := api.ThemeObj(themeKey)
 	for _, k := range th.keys() {
-		out = append(out, gen(k, th.M[k]))
+		out = append(out, gen(k, th.values[k]))
 	}
 	return out
 }

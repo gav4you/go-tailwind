@@ -333,7 +333,7 @@ func (c *Context) themeFn(n *Node, args []string) string {
 
 func (c *Context) screenFn(n *Node, name string) string {
 	name = quoteTrimRe.ReplaceAllString(name, "")
-	for _, s := range normalizeScreens(c.cfg.Theme.M["screens"]) {
+	for _, s := range normalizeScreens(c.cfg.Theme.values["screens"]) {
 		if s.name == name {
 			return buildMediaQuery([]*screen{s})
 		}

@@ -37,7 +37,7 @@ func (c *Context) ClassList() []string {
 			}
 			var negative []string
 			for _, key := range e.options.values.keys() {
-				v := e.options.values.M[key]
+				v := e.options.values.values[key]
 				if v == nil {
 					continue
 				}

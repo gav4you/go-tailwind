@@ -934,7 +934,7 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 	case "module":
 		return m.module, true
 	case "exports":
-		return m.module.M["exports"], true
+		return m.module.values["exports"], true
 	case "require":
 		return &jsNative{name: "require", partly: true, call: func(c *jsCall) any {
 			m.unsupported(c.at, "require passed on as a value")

@@ -91,7 +91,7 @@ func (c *Context) classesOf(entry classEntry, withImportant bool) []string {
 	}
 	var classes []string
 	if entry.opts.values != nil {
-		for _, k := range entry.opts.values.Keys {
+		for _, k := range entry.opts.values.names {
 			classes = append(classes, formatClass(entry.name, k))
 		}
 	}
@@ -112,7 +112,7 @@ func (c *Context) classesOf(entry classEntry, withImportant bool) []string {
 		opacity, _ := lookupPath(c.cfg.Theme, []string{"opacity"})
 		if o, ok := opacity.(*Obj); ok {
 			for _, cl := range classes {
-				for _, k := range o.Keys {
+				for _, k := range o.names {
 					classes = append(classes, cl+"/"+k)
 				}
 			}

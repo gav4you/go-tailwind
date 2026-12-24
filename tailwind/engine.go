@@ -630,7 +630,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		if key == "DEFAULT" {
 			continue
 		}
-		value := values.M[key]
+		value := values.values[key]
 		vname := name + "-" + key
 		if isSpecial {
 			vname = name + key
@@ -664,5 +664,5 @@ func (o *Obj) keys() []string {
 	if o == nil {
 		return nil
 	}
-	return o.Keys
+	return o.names
 }

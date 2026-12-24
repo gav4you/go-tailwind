@@ -57,9 +57,9 @@ func init() {
 	if err != nil {
 		panic("static_plugins.json: " + err.Error())
 	}
-	static := v.(*Obj).M["static"].(*Obj)
-	for _, name := range static.Keys {
-		calls := static.M[name].([]any)
+	static := v.(*Obj).values["static"].(*Obj)
+	for _, name := range static.names {
+		calls := static.values[name].([]any)
 		corePlugins[name] = staticPlugin(calls)
 	}
 	for name, p := range dynamicPlugins() {
@@ -71,10 +71,10 @@ func staticPlugin(calls []any) Plugin {
 	return func(api *PluginAPI) {
 		for _, c := range calls {
 			call := c.(*Obj)
-			styles := call.M["styles"]
-			switch call.M["type"] {
+			styles := call.values["styles"]
+			switch call.values["type"] {
 			case "addDefaults":
-				api.AddDefaults(call.M["group"].(string), styles.(*Obj))
+				api.AddDefaults(call.values["group"].(string), styles.(*Obj))
 			case "addBase":
 				api.AddBase(styles)
 			case "addComponents":
@@ -116,7 +116,7 @@ type cupOpts struct {
 	filterDefault          bool
 }
 
-var emptyObj = func() *Obj { return &Obj{M: map[string]any{}} }
+var emptyObj = func() *Obj { return &Obj{values: map[string]any{}} }
 
 func defaultsRef(group string) fixed { return fixed{"@defaults " + group, nil} }
 
@@ -158,9 +158,9 @@ func createUtilityPlugin(themeKey string, groups [][]cupItem, o cupOpts) Plugin 
 
 func withoutKey(o *Obj, key string) *Obj {
 	c := emptyObj()
-	for _, k := range o.Keys {
+	for _, k := range o.names {
 		if k != key {
-			c.Set(k, o.M[k])
+			c.Set(k, o.values[k])
 		}
 	}
 	return c
@@ -720,8 +720,8 @@ func animationPlugin(api *PluginAPI) {
 	prefixName := func(name string) string { return escapeClassName(api.ctx.cfg.Prefix + name) }
 	keyframes := map[string]*Obj{}
 	if kf := api.ThemeObj("keyframes"); kf != nil {
-		for _, k := range kf.Keys {
-			keyframes[k] = NewObj("@keyframes "+prefixName(k), kf.M[k])
+		for _, k := range kf.names {
+			keyframes[k] = NewObj("@keyframes "+prefixName(k), kf.values[k])
 		}
 	}
 	api.MatchUtilities([]NamedUtility{{"animate", func(value any, _ any) []*Obj {

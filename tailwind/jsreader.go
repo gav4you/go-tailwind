@@ -155,13 +155,13 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImported {
 	names := NewObj()
 	single := func(o *Obj) any { return &jsExports{jsHost{name, o}, m, at} }
-	commonJS := file.module.M["exports"]
+	commonJS := file.module.values["exports"]
 	if file.esm {
 		if o, ok := commonJS.(*Obj); !ok || o.Len() > 0 {
 			m.unsupported(at, "a file with exports of two kinds")
 		}
 		for _, k := range slices.Sorted(slices.Values(file.exports.keys())) { // as Node has them
-			names.Set(k, file.exports.M[k])
+			names.Set(k, file.exports.values[k])
 		}
 		i := &jsImported{value: names, names: names, all: names}
 		if names.Has("default") {

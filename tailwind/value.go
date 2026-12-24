@@ -16,13 +16,13 @@ import (
 // which JavaScript would iterate them (integer-like keys first, ascending, then
 // the rest in insertion order). Values are string, float64, bool, nil, []any or *Obj.
 type Obj struct {
-	Keys []string
-	M    map[string]any
+	names  []string // the keys, in that order
+	values map[string]any
 }
 
 // NewObj makes an object from alternating key, value pairs.
 func NewObj(kv ...any) *Obj {
-	o := &Obj{M: map[string]any{}}
+	o := &Obj{values: map[string]any{}}
 	for i := 0; i+1 < len(kv); i += 2 {
 		o.Set(kv[i].(string), kv[i+1])
 	}
@@ -34,7 +34,7 @@ func (o *Obj) Len() int {
 	if o == nil {
 		return 0
 	}
-	return len(o.Keys)
+	return len(o.names)
 }
 
 // Get returns the value at key.
@@ -42,7 +42,7 @@ func (o *Obj) Get(k string) (any, bool) {
 	if o == nil {
 		return nil, false
 	}
-	v, ok := o.M[k]
+	v, ok := o.values[k]
 	return v, ok
 }
 
@@ -54,24 +54,24 @@ func (o *Obj) Has(k string) bool {
 
 // Set sets key to v, inserting it in JavaScript property order if new.
 func (o *Obj) Set(k string, v any) {
-	if o.M == nil {
-		o.M = map[string]any{}
+	if o.values == nil {
+		o.values = map[string]any{}
 	}
-	if _, ok := o.M[k]; !ok {
+	if _, ok := o.values[k]; !ok {
 		o.insertKey(k)
 	}
-	o.M[k] = v
+	o.values[k] = v
 }
 
 // Delete removes a key.
 func (o *Obj) Delete(k string) {
-	if _, ok := o.M[k]; !ok {
+	if _, ok := o.values[k]; !ok {
 		return
 	}
-	delete(o.M, k)
-	for i, x := range o.Keys {
+	delete(o.values, k)
+	for i, x := range o.names {
 		if x == k {
-			o.Keys = append(o.Keys[:i], o.Keys[i+1:]...)
+			o.names = append(o.names[:i], o.names[i+1:]...)
 			return
 		}
 	}
@@ -95,21 +95,21 @@ func isArrayIndex(k string) (uint64, bool) {
 func (o *Obj) insertKey(k string) {
 	n, ok := isArrayIndex(k)
 	if !ok {
-		o.Keys = append(o.Keys, k)
+		o.names = append(o.names, k)
 		return
 	}
 	// integer keys go before all string keys, ascending
 	pos := 0
-	for pos < len(o.Keys) {
-		m, ok2 := isArrayIndex(o.Keys[pos])
+	for pos < len(o.names) {
+		m, ok2 := isArrayIndex(o.names[pos])
 		if !ok2 || m > n {
 			break
 		}
 		pos++
 	}
-	o.Keys = append(o.Keys, "")
-	copy(o.Keys[pos+1:], o.Keys[pos:])
-	o.Keys[pos] = k
+	o.names = append(o.names, "")
+	copy(o.names[pos+1:], o.names[pos:])
+	o.names[pos] = k
 }
 
 // All iterates over the keys and values in order. The object must not gain
@@ -117,7 +117,7 @@ func (o *Obj) insertKey(k string) {
 func (o *Obj) All() iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		for _, k := range o.keys() {
-			if !yield(k, o.M[k]) {
+			if !yield(k, o.values[k]) {
 				return
 			}
 		}
@@ -126,9 +126,9 @@ func (o *Obj) All() iter.Seq2[string, any] {
 
 // Clone makes a shallow copy.
 func (o *Obj) Clone() *Obj {
-	c := &Obj{Keys: append([]string(nil), o.Keys...), M: make(map[string]any, len(o.M))}
-	for k, v := range o.M {
-		c.M[k] = v
+	c := &Obj{names: append([]string(nil), o.names...), values: make(map[string]any, len(o.values))}
+	for k, v := range o.values {
+		c.values[k] = v
 	}
 	return c
 }
@@ -228,7 +228,7 @@ func decodeValue(dec *json.Decoder, depth int) (any, error) {
 	case json.Delim:
 		switch x {
 		case '{':
-			o := &Obj{M: map[string]any{}}
+			o := &Obj{values: map[string]any{}}
 			for dec.More() {
 				kt, err := dec.Token()
 				if err != nil {

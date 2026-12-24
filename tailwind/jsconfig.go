@@ -124,7 +124,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		if err := decodeExport(o); err != nil {
 			return nil, atFile(name, err)
 		}
-		if _, ok := o.M["plugins"].(float64); ok {
+		if _, ok := o.values["plugins"].(float64); ok {
 			// An export of a resolved config has the number of plugins, and
 			// a theme that needs no defaults.
 			o.Set("plugins", []any{})
@@ -344,7 +344,7 @@ func (m *jsModule) value() any {
 	case m.esm:
 		return m.run.interopDefault(m.exports)
 	}
-	return m.run.interopDefault(m.module.M["exports"])
+	return m.run.interopDefault(m.module.values["exports"])
 }
 
 // interopDefault is what Tailwind's loader (jiti 1) makes of a module with a
@@ -564,7 +564,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 func (r *jsRun) module(exports any) any {
 	v := r.fromGo(exports)
 	if o, ok := exports.(*Obj); ok {
-		if f, ok := o.M["default"].(JSFunc); ok {
+		if f, ok := o.values["default"].(JSFunc); ok {
 			def := r.native("default", f)
 			def.props, _ = v.(*Obj)
 			return def

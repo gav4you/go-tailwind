@@ -151,7 +151,7 @@ func daisyuiThemeNames(option any) (all *Obj, names, unknown []string) {
 		names = nil
 		for _, item := range list {
 			if custom, ok := item.(*Obj); ok {
-				names = append(names, custom.Keys...)
+				names = append(names, custom.names...)
 			} else if name := jsString(item); all.Has(name) {
 				names = append(names, name)
 			} else {
