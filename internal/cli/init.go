@@ -18,7 +18,8 @@ const initUsage = `Usage: %s init [options]
 Writes the files that a project needs for its first build, unless they are there:
 an input CSS for Tailwind 4, or a tailwind.config.js for Tailwind 3. If pages load
 Tailwind with its script for the browser, these files get the settings and styles
-that the pages have for it.
+that the pages have for it. If a folder of the project has a tailwind.config.js, that
+is taken, and nothing is written.
 
 `
 
@@ -70,41 +71,41 @@ func runInit(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	// A build shows what is wrong with the files, above all with those that were
 	// there. It looks at the project itself, because it can take long to find the
 	// libraries that it imports.
-	o.Dir, o.Version, o.Input, o.ConfigPath, o.NoLibraries = *cwd, r.Version, r.Input, r.Config, true
+	o.Dir, o.Version, o.Input, o.ConfigPath, o.NoLibraries = r.Dir, r.Version, r.Input, r.Config, true
 	res, err := gotw.Build(o)
 	for _, w := range res.Warnings {
 		fmt.Fprintln(stderr, warning(w))
 	}
+	status, next := 0, "This builds the stylesheet"
 	if err != nil {
 		fmt.Fprintln(stderr, message(err))
-		return 1
+		status, next = 1, "When that is solved, this builds the stylesheet"
 	}
 
 	build := howToRun()
-	if *cwd != "." {
-		build += " -cwd " + *cwd
+	if r.Dir != "." {
+		build += " -cwd " + filepath.ToSlash(r.Dir)
 	}
-	if *config != "" && r.Version == 3 {
-		build += " -c " + *config
+	if r.Version == 3 && (*config != "" || filepath.Dir(r.Config) != filepath.Clean(r.Dir)) {
+		build += " -c " + inFolder(r.Dir, r.Config)
 	}
 	if r.Input != "" {
-		build += " -i " + inFolder(*cwd, r.Input)
+		build += " -i " + inFolder(r.Dir, r.Input)
 	}
-	output := inFolder(*cwd, r.Output)
-	folder, _, _ := strings.Cut(output, "/")
+	folder, _, _ := strings.Cut(r.Address, "/")
 	fmt.Fprintf(stdout, `
-This builds the stylesheet:
+%s:
 
     %s -o %s
 
 This loads it in a page, if the app serves the folder %s:
 
-    <link rel="stylesheet" href="/%[2]s">
-`, build, output, folder)
+    <link rel="stylesheet" href="/%s">
+`, next, build, inFolder(r.Dir, r.Output), folder, r.Address)
 	if len(r.Pages) > 0 {
 		fmt.Fprintf(stdout, "\nPut that in place of the script and its settings in\n\n    %s\n", strings.Join(r.Pages, "\n    "))
 	}
-	return 0
+	return status
 }
 
 // howToRun returns what to type for this command: its name, or that after "go tool"

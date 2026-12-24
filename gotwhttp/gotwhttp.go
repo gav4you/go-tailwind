@@ -21,7 +21,15 @@
 // date. It is a package of its own so that a production binary need not
 // contain the CSS engine: this one uses only the standard library.
 //
-// Either way a page links to the stylesheet with Tags, in html/template:
+// An app that has a folder with its files already can leave its pages as they
+// are, and put the handler at the address that its stylesheet has there. An
+// embedded file from http.FileServer is loaded in full for each page, and this
+// one once:
+//
+//	mux.Handle("/static/", http.FileServerFS(files))
+//	mux.Handle("GET /static/output.css", gotwhttp.New("/static/", css))
+//
+// Otherwise a page links to the stylesheet with Tags, in html/template:
 //
 //	<head>{{.Styles.Tags}}</head>
 //
@@ -44,7 +52,6 @@ import (
 	"io"
 	"net/http"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,7 +74,9 @@ type Styles struct {
 // proxy that strips "/app", or "https://cdn.example.com/styles/".
 //
 // The stylesheet's address contains a hash of its content, so browsers keep
-// it for good and still get the new one after a deploy.
+// it for good and still get the new one after a deploy. The handler also serves
+// it under any other name that ends in .css. Then browsers ask with each page
+// whether the one that they have is still right.
 //
 // New panics when css is empty: go generate has not run, and every page
 // would be unstyled.
@@ -129,7 +138,7 @@ func (s *Styles) Explain(classes ...string) []gotwmerge.Replaced {
 }
 
 // ServeHTTP serves the stylesheet. It looks only at the last part of the
-// path, so it works wherever it is mounted.
+// path, so it works wherever it is mounted, and under any name for a stylesheet.
 func (s *Styles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -139,7 +148,7 @@ func (s *Styles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := path.Base(r.URL.Path)
 	switch {
 	case s.live != nil && s.live.serve(w, r, name):
-	case sheetName.MatchString(name):
+	case isSheet(name):
 		s.fixed.serve(w, r, name)
 	default:
 		http.NotFound(w, r)
@@ -154,8 +163,9 @@ type sheet struct {
 	gzip []byte // nil when not compressed
 }
 
-// sheetName matches the file name of any version of the stylesheet.
-var sheetName = regexp.MustCompile(`^app(\.[0-9a-f]+)?\.css$`)
+// isSheet reports whether name can be the stylesheet's: that of any version, or
+// the one that the app's pages link to.
+func isSheet(name string) bool { return strings.HasSuffix(name, ".css") }
 
 func newSheet(css string) sheet {
 	sum := sha256.Sum256([]byte(css))
@@ -179,8 +189,8 @@ func (s *sheet) serve(w http.ResponseWriter, r *http.Request, name string) {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		// Another version's address, from a page made before or after this
-		// deploy. These styles are the closest there are, but nobody may keep
-		// them under that name.
+		// deploy, or one that stays the same. These styles are the closest there
+		// are, but nobody may keep them under that name.
 		h.Set("Cache-Control", "no-cache")
 	}
 	h.Set("Content-Type", "text/css; charset=utf-8")

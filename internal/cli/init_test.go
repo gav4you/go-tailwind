@@ -86,6 +86,56 @@ Put that in place of the script and its settings in
 	}
 }
 
+// TestInitBelow takes the setup that a project has in a folder, and builds it with
+// the command that this prints.
+func TestInitBelow(t *testing.T) {
+	const config = "module.exports = {content: ['./views/*.html'], theme: {colors: {brand: '#123456'}}}"
+	for _, tt := range []struct {
+		name            string
+		files           map[string]string
+		args            string
+		command, stderr string
+	}{
+		{"for its folder", map[string]string{"web/tailwind.config.js": config, "web/src/a.css": "@tailwind base; @tailwind utilities;", "web/views/a.html": "text-brand", "static/a.svg": ""}, "",
+			"gotw -cwd web -i src/a.css -o ../static/app.css", ""},
+		{"for all", map[string]string{"conf/tailwind.config.js": config, "conf/a.css": "@tailwind base; @tailwind utilities;", "views/a.html": "text-brand"}, "",
+			"gotw -c conf/tailwind.config.js -i conf/a.css -o static/app.css", ""},
+		{"in another project", map[string]string{"app/web/tailwind.config.js": config, "app/web/views/a.html": "text-brand"}, "-cwd app",
+			"gotw -cwd app/web -o static/app.css", ""},
+		{"with a plugin that is missing", map[string]string{"web/tailwind.config.js": strings.Replace(config, "content", "plugins: [require('ours')], content", 1), "web/views/a.html": "text-brand"}, "",
+			"gotw -cwd web -o static/app.css", "gotw: web/tailwind.config.js:1:29: cannot find \"ours\""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			for name, text := range tt.files {
+				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantStatus, next := 0, "This builds the stylesheet"
+			if tt.stderr != "" {
+				wantStatus, next = 1, "When that is solved, this builds the stylesheet"
+			}
+			status, stdout, stderr := initWith(strings.Fields(tt.args)...)
+			if want := "\n" + next + ":\n\n    " + tt.command + "\n"; status != wantStatus || !strings.Contains(stdout, want) || !strings.HasPrefix(filepath.ToSlash(stderr), tt.stderr) || tt.stderr == "" && stderr != "" {
+				t.Fatalf("status %d, %s%s\nwant %d, %s%s", status, stdout, stderr, wantStatus, want, tt.stderr)
+			}
+			if tt.stderr != "" {
+				return
+			}
+			args := strings.Fields(tt.command)[1:]
+			args[len(args)-1] = "-"
+			var out, errs bytes.Buffer
+			if status := runBuild(gotw.Options{}, args, &out, &errs); status != 0 || !strings.Contains(out.String(), ".text-brand {") {
+				t.Errorf("status %d, %s%s", status, &out, &errs)
+			}
+		})
+	}
+}
+
 func TestInitOptions(t *testing.T) {
 	const next = "\nThis builds the stylesheet:\n\n    "
 	for _, tt := range []struct {
