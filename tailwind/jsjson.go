@@ -14,6 +14,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/jsread"
 )
 
@@ -350,7 +351,7 @@ func (w *jsonWriter) value(v any) bool {
 		if math.IsNaN(x) || math.IsInf(x, 0) {
 			w.out.WriteString("null")
 		} else {
-			w.out.WriteString(jsNumber(x))
+			w.out.WriteString(jsmath.Format(x))
 		}
 		return true
 	case string:

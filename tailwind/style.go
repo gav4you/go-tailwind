@@ -6,6 +6,7 @@ package tailwind
 import (
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -51,16 +52,16 @@ func jsDecl(parent *Node, name string, value any) {
 	switch x := value.(type) {
 	case float64:
 		if x == 0 || unitless[name] {
-			v = jsNumber(x)
+			v = jsmath.Format(x)
 		} else {
-			v = jsNumber(x) + "px"
+			v = jsmath.Format(x) + "px"
 		}
 	case int:
 		f := float64(x)
 		if f == 0 || unitless[name] {
-			v = jsNumber(f)
+			v = jsmath.Format(f)
 		} else {
-			v = jsNumber(f) + "px"
+			v = jsmath.Format(f) + "px"
 		}
 	default:
 		v = jsString(value)

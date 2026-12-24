@@ -160,7 +160,7 @@ func dotParts(candidate string) []string {
 			parts = append(parts, segs[idx])
 			continue
 		}
-		if _, isNum := jsToNumber(segs[idx+1]); !isNum {
+		if !jsNumberValid(segs[idx+1]) {
 			parts = append(parts, segs[idx])
 		} else {
 			idx++

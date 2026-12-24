@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -44,7 +45,7 @@ func containerQueries(api *PluginAPI) {
 		return "@container " + text(name) + " (min-width: " + size + ")", nil, false
 	}, &VariantOptions{Values: api.ThemeObj("containers"), Sort: func(a, b VariantValue) int {
 		// By the number, whatever its unit is
-		if order := cmp.Compare(parseFloatJS(text(a.Value)), parseFloatJS(text(b.Value))); order != 0 {
+		if order := sortNumbers(jsmath.ParseFloat(text(a.Value)), jsmath.ParseFloat(text(b.Value))); order != 0 {
 			return order
 		}
 		// Queries without a name come last

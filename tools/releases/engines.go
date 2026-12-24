@@ -66,6 +66,7 @@ var engines = []engine{
 			{file: "export-static-plugins.cjs"},
 			{file: "export-default-config.cjs"},
 			{file: "export-autoprefixer.cjs"},
+			{file: "export-cssnano.cjs"},
 			{file: "export-typography.cjs"},
 		},
 		record: [][]script{
@@ -88,8 +89,10 @@ var engines = []engine{
 			{{file: "make-plugin-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
-			// The same random projects as before
+			// The same random projects, stylesheets and images as before
 			{{file: "fuzz/tailwind3.mjs", args: []string{"../testdata/random/tailwind3.json.gz", "../testdata/random/tailwind3.json.gz"}}},
+			{{file: "fuzz/cssnano.mjs", args: []string{"../testdata/minify.json", "../testdata/random/cssnano.json.gz"}}},
+			{{file: "fuzz/images.mjs", args: []string{"../testdata/images.json", "../testdata/random/images.json.gz"}}},
 		},
 		names:  []string{"reference/package.json", "tailwind/*.go"},
 		ported: []string{"src", "stubs"},

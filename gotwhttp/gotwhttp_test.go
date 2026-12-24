@@ -171,14 +171,16 @@ func TestRequests(t *testing.T) {
 }
 
 func TestMounts(t *testing.T) {
-	for _, tt := range []struct{ prefix, mount, strip string }{
-		{"/styles/", "/styles/", ""},
-		{"/styles", "/styles/", ""},
-		{"/app/styles/", "/app/", "/app"},
+	for _, tt := range []struct{ prefix, mount, strip, beside string }{
+		{"/styles/", "GET /styles/", "", "GET /"},
+		{"/styles/", "GET /styles/{file}", "", "GET /{user}/{repo}"},
+		{"/styles", "/styles/", "", "/"},
+		{"/app/styles/", "/app/", "/app", "/"},
 	} {
 		s := New(tt.prefix, testCSS)
 		mux := http.NewServeMux()
 		mux.Handle(tt.mount, http.StripPrefix(tt.strip, s))
+		mux.HandleFunc(tt.beside, http.NotFound) // panics if Go can't tell which one comes first
 		if res := get(mux, "GET", s.Href()); res.StatusCode != 200 {
 			t.Errorf("prefix %q mounted at %q: GET %s = %d", tt.prefix, tt.mount, s.Href(), res.StatusCode)
 		}
@@ -197,7 +199,7 @@ func TestOwnAddress(t *testing.T) {
 	}
 	app := func(css string) http.Handler {
 		mux := http.NewServeMux()
-		mux.Handle("/static/", http.FileServerFS(files))
+		mux.Handle("GET /static/", http.FileServerFS(files))
 		mux.Handle("GET /static/css/output.css", New("/static/css/", css))
 		return mux
 	}

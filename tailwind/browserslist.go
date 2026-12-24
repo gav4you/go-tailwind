@@ -17,7 +17,6 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,18 +24,34 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // ---------------------------------------------------------------- config
 
 // browsers returns the browsers to write prefixes for: those that the
-// project's browserslist config selects, or else browserslist's defaults.
-func (c *Context) browsers() []string {
+// project's browserslist config selects, or else browserslist's defaults. It
+// looks for the config from a stylesheet or a folder on.
+func (c *Context) browsers(from string) []string {
+	return c.browsersOr(func() map[string][]string { return c.browserslistConfig(from) })
+}
+
+// browsersOr returns the browsers that the environment names, or those of a
+// config.
+func (c *Context) browsersOr(findConfig func() map[string][]string) []string {
 	if queries := os.Getenv("BROWSERSLIST"); queries != "" {
 		return selectBrowsers([]string{queries})
 	}
-	config := c.browserslistConfig()
+	var config map[string][]string
+	if path := os.Getenv("BROWSERSLIST_CONFIG"); path != "" {
+		path = absPath(path)
+		if config = c.readBrowserslist(path); config == nil {
+			fail("browserslist: Can't read %s config", path)
+		}
+	} else {
+		config = findConfig()
+	}
 	env := cmp.Or(os.Getenv("BROWSERSLIST_ENV"), os.Getenv("NODE_ENV"), "production")
 	for _, section := range []string{env, "defaults"} {
 		if queries, ok := config[section]; ok {
@@ -47,18 +62,10 @@ func (c *Context) browsers() []string {
 }
 
 // browserslistConfig returns the queries of each section of the config that is
-// nearest to the input stylesheet, from its folder up. It is nil if there is
+// nearest to a stylesheet or a folder, from there up. It is nil if there is
 // none.
-func (c *Context) browserslistConfig() map[string][]string {
-	if path := os.Getenv("BROWSERSLIST_CONFIG"); path != "" {
-		path = absPath(path)
-		config := c.readBrowserslist(path)
-		if config == nil {
-			fail("browserslist: Can't read %s config", path)
-		}
-		return config
-	}
-	dir := absPath(c.opts.From)
+func (c *Context) browserslistConfig(from string) map[string][]string {
+	dir := absPath(from)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir = filepath.Dir(dir)
 	}
@@ -272,7 +279,7 @@ func (d *apDataT) query(query, original string) []string {
 		if err != nil {
 			return nil
 		}
-		return since(float64(now().UnixMilli())/1000 - years*365.259641*24*60*60)
+		return since(float64(now().UnixMilli())/1000 - float64(years*365.259641*24*60*60))
 	case is(`(?i)^since (\d+)(?:-(\d+))?(?:-(\d+))?$`):
 		part := func(i int) int {
 			n, _ := strconv.Atoi(cmp.Or(m[i], "1"))
@@ -280,28 +287,28 @@ func (d *apDataT) query(query, original string) []string {
 		}
 		return since(float64(time.Date(part(1), time.Month(part(2)), part(3), 0, 0, 0, 0, time.UTC).Unix()))
 	case is(`^([<>]=?)\s*(\d+|\d+\.\d+|\.\d+)%$`):
-		compare, share := comparison(m[1]), apFloat(m[2])
+		compare, share := comparison(m[1]), jsmath.ParseFloat(m[2])
 		return all(func(a *apAgent) []string {
 			return a.those(func(v apVersion) bool { return compare(v.usage, share) })
 		})
 	case is(`(?i)^cover\s+(\d+|\d+\.\d+|\.\d+)%$`):
-		return d.cover(apFloat(m[1]))
+		return d.cover(jsmath.ParseFloat(m[1]))
 	case is(`(?i)^(\w+)\s+([\d.]+)\s*-\s*([\d.]+)$`):
 		a := browser(m[1])
-		from, to := apFloat(cmp.Or(a.version(m[2]), m[2])), apFloat(cmp.Or(a.version(m[3]), m[3]))
+		from, to := jsmath.ParseFloat(cmp.Or(a.version(m[2]), m[2])), jsmath.ParseFloat(cmp.Or(a.version(m[3]), m[3]))
 		return a.those(func(v apVersion) bool {
-			n := apFloat(v.name)
+			n := jsmath.ParseFloat(v.name)
 			return v.released && n >= from && n <= to
 		})
 	case is(`^(\w+)\s*([<>]=?)\s*([\d.]+)$`):
 		a, compare := browser(m[1]), comparison(m[2])
-		version := apFloat(cmp.Or(a.exactVersion(m[3]), m[3]))
+		version := jsmath.ParseFloat(cmp.Or(a.exactVersion(m[3]), m[3]))
 		return a.those(func(v apVersion) bool {
 			n := v.name
 			if _, to, ok := strings.Cut(n, "-"); ok && m[2][0] == '>' {
 				n = to // 15.2-15.3 is also above 15.2
 			}
-			return v.released && compare(apFloat(n), version)
+			return v.released && compare(jsmath.ParseFloat(n), version)
 		})
 	case is(`(?i)^(?:firefox|ff|fx)\s+esr$`):
 		return d.firefoxESR
@@ -471,12 +478,4 @@ func comparison(sign string) func(a, b float64) bool {
 		return func(a, b float64) bool { return a < b }
 	}
 	return func(a, b float64) bool { return a <= b }
-}
-
-// apFloat is parseFloat, with NaN for what is not a number.
-func apFloat(s string) float64 {
-	if !jsParseFloatOK(s) {
-		return math.NaN()
-	}
-	return parseFloatJS(s)
 }

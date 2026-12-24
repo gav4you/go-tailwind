@@ -628,7 +628,7 @@ func numberMethod(name string) func(c *jsCall) any {
 			case base < 2 || base > 36:
 				c.m.fail(c.at, "toString() needs a base from 2 to 36")
 			case base == 10:
-				return jsNumber(x)
+				return jsmath.Format(x)
 			case x != math.Trunc(x) || math.Abs(x) > 1<<53:
 				c.m.unsupported(c.at, "."+name+" of such a number with a base")
 			}
@@ -642,7 +642,7 @@ func numberMethod(name string) func(c *jsCall) any {
 // rounded up, and only what is half in binary is one: 1.005 is a little less.
 func toFixed(x float64, digits int) string {
 	if x != x || math.Abs(x) >= 1e21 {
-		return jsNumber(x)
+		return jsmath.Format(x)
 	}
 	r := new(big.Rat).SetFloat64(math.Abs(x))
 	r.Mul(r, new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(digits)), nil)))
@@ -678,18 +678,7 @@ func numberFunction(name string) func(c *jsCall) any {
 	return nil
 }
 
-func (c *jsCall) parseFloat() any {
-	s := jsTrim(c.str(0))
-	for prefix, sign := range map[string]int{"Infinity": 1, "+Infinity": 1, "-Infinity": -1} {
-		if strings.HasPrefix(s, prefix) {
-			return math.Inf(sign)
-		}
-	}
-	if !jsParseFloatOK(s) {
-		return math.NaN()
-	}
-	return parseFloatJS(s)
-}
+func (c *jsCall) parseFloat() any { return jsmath.ParseFloat(c.str(0)) }
 
 func (c *jsCall) parseInt() any {
 	s, base := jsTrim(c.str(0)), toInt32(c.m.num(c.at, orZero(c.arg(1))))

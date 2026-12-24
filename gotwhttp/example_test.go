@@ -23,7 +23,7 @@ func Example() {
 		`<head>{{.Styles.Tags}}</head><body class="p-4">Hello</body>`))
 
 	mux := http.NewServeMux()
-	mux.Handle("/styles/", styles)
+	mux.Handle("GET /styles/", styles)
 	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
 		page.Execute(w, map[string]any{"Styles": styles})
 	})
@@ -50,7 +50,7 @@ func ExampleNew() {
 	css, _ := fs.ReadFile(files, "static/output.css")
 
 	mux := http.NewServeMux()
-	mux.Handle("/static/", http.FileServerFS(files))
+	mux.Handle("GET /static/", http.FileServerFS(files))
 	mux.Handle("GET /static/output.css", gotwhttp.New("/static/", string(css)))
 
 	// A browser gets the stylesheet with the first page. With the next one it

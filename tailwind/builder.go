@@ -230,7 +230,7 @@ func (c *Context) standsAlone(candidate string) bool {
 // autoprefix is Autoprefix for the project's browsers, with the prefix tables
 // of earlier builds reused.
 func (c *Context) autoprefix(root *Node) {
-	browsers := c.browsers()
+	browsers := c.browsers(c.opts.From)
 	if c.builder == nil {
 		autoprefixWith(newAPPrefixes(loadAPData(), browsers), root)
 		return

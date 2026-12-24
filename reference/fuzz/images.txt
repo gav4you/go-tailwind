@@ -1,0 +1,281 @@
+# Examples for the steps of svgo, see images.mjs. Each paragraph is an image of
+# its own.
+
+# The XML
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
+
+﻿<?xml version="1.0" encoding="utf-8"?> <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"> <svg version='1.1' ><path d = "M0 0h5"/ ></svg> <!-- end -->
+
+<!DOCTYPE svg [ <!ENTITY ns_svg "http://www.w3.org/2000/svg"> <!ENTITY c 'red'> <!ENTITY b "<circle r='1'/>"> <!ENTITY t "a>b"> ]><svg xmlns="&ns_svg;"><g fill="&c;">&b;<text>&t;</text></g></svg>
+
+<svg><text>a &lt;b&gt; &amp; &quot;c&quot; &apos;d&apos; &#65; &#x42; &eacute; &#60;tspan>e&#60;/tspan></text><text id="&quot;x&quot;" font-family="'A' &amp; &lt;B&gt;">f</text></svg>
+
+<svg><text> a <tspan> b </tspan> c </text><text><![CDATA[ <d> ]]></text><title> e </title><foo>  f  </foo></svg>
+
+<svg><?foo bar?><?xml-stylesheet href="a.css" standalone="no"?><!foo><path d="M0 0h5"/><!-- a --><!--! b --><!----></svg>
+
+<svg><path d="M0 0h5"/><path d="M0 0h5"></svg>
+
+<svg><path d="M0 0h5" a/></svg>
+
+<svg><a:path d="M0 0h5"/></svg>
+
+<svg>&nothing;</svg>
+
+text <svg/>
+
+<svg/><svg/>
+
+<svg/>text
+
+<svg
+
+<svg><g></svg>
+
+<svg><g>
+
+<svg a=b/>
+
+<svg a = />
+
+<svg a="b"c="d"/>
+
+<svg a="b
+
+<svg a="<"/>
+
+<svg a="&
+
+<svg a="&b c;"/>
+
+<svg 1="a"/>
+
+<svg><1/></svg>
+
+<svg></svg
+
+<svg></svg a>
+
+<svg><!-- a </svg>
+
+<svg><![CDATA[ a </svg>
+
+<svg>&#0;</svg>
+
+<svg>&#x110000;</svg>
+
+<svg><!DOCTYPE a></svg>
+
+<!DOCTYPE svg [ <!ENTITY a "b"
+
+<?xml version="1.0"
+
+# removeEditorsNSData, removeMetadata, removeTitle and removeDesc
+
+<svg xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:xlink="http://www.w3.org/1999/xlink" inkscape:version="1"><sodipodi:namedview id="a"/><g inkscape:label="b"><path sodipodi:nodetypes="cc" d="M0 0h5"/></g></svg>
+
+<svg><metadata><a>b</a></metadata><title>a</title><desc>Created with b</desc><desc/><desc>c</desc><path d="M0 0h5"/></svg>
+
+# cleanupAttrs
+
+<svg><path class="a
+b  c" d="
+M0 0
+h5
+v5
+" data-x="a
+b
+c d"/><text font-family=" A ,  B "> </text></svg>
+
+# minifyStyles and removeEmptyAttrs
+
+<svg><style/><style> </style><path d="M0 0h5v5z" style="fill:#FF0000;stroke: #000000 ; stroke-width : 02.50px; opacity:.0; fill-opacity:0.50"/></svg>
+
+<svg><path d="M0 0h5v5z" style="fill:red;fill:blue;fill:rgba(0,0,0,.5);stroke:RED!important;stroke:blue"/><path d="M0 0h5v5z" style="fill:rgb(255, 0, 0);stroke:rgb(10%,20%,30%);color:rgba(1,2,3,0);stop-color:hsl(120,50%,50%);flood-color:hsla(200,100%,50%,.25)"/></svg>
+
+<svg><path d="M0 0h5v5z" style="font:normal bold 12px/normal serif;outline:none;background:none, url(#a) repeat;margin:1px 2px 1px 2px"/><path d="M0 0h5v5z" style="font-weight:bold;border:none"/><path d="M0 0h5v5z" style="padding:0.0px"/><path d="M0 0h5v5z" style="font-weight:normal;border:1px none #ff0000"/></svg>
+
+<svg><path d="M0 0h5v5z" style="font-family:'Open Sans', serif;transform:translate(10px, -20.0px) rotate(045deg);stroke-dasharray:1, 2 3;-inkscape-stroke:none"/><path d="M0 0h5v5z" style="width:0%;x:0%;stroke-width:0%;clip:rect(0px 1px 2px 3px);clip:rect(0px, 1px, 2px, 3px);mask:url('#a')"/></svg>
+
+<svg><path d="M0 0h5v5z" style="font:normal"/><path d="M0 0h5v5z" style="margin:0%"/><path d="M0 0h5v5z" style="margin:1px, 2px"/><path d="M0 0h5v5z" style="border-width:1px 2px 3px 4px 5px"/><path d="M0 0h5v5z" style="stroke-width:+1e5;stroke-miterlimit:+05.0;stroke:rgb(1 2 3);fill:rgb(1,2)"/><path d="M0 0h5v5z" style="fill:hsl(120,0%,50%);stroke:hsl(-30,100%,25%);color:hsl(0,100%,75%)"/></svg>
+
+<svg><path d="M0 0h5v5z" style=""/><path d="M0 0h5v5z" style=";"/><path d="M0 0h5v5z" fill="" class="" requiredFeatures="" systemLanguage=""/><path d="M0 0h5v5z" style="fill:"/><path d="M0 0h5v5z" style="border-width:1px 1px 1px;width:1rem;width:10px"/></svg>
+
+# cleanupIds
+
+<svg xmlns:xlink="http://www.w3.org/1999/xlink"><defs><path id="path-1" d="M0 0h5"/><linearGradient id="grad 1"/><path id="ü" d="M0 0h6"/></defs><use xlink:href="#path-1"/><use href="#path-1" x="1"/><path id="unused" d="M0 0h7" fill="url(#grad%201)" stroke="url('#grad 1') red"/><use href="#%C3%BC"/><g id="path-1"/></svg>
+
+<svg><path id="b" d="M0 0h5"/><path id="a" d="M0 0h6"/><use href="#b"/><use href="#a"/><use href="#c"/><animate id="x" attributeName="fill" begin="b.end" dur="1s"/><animate begin="x.click+1s" attributeName="fill" dur="1s"/></svg>
+
+<svg><defs><path id="a" d="M0 0h5"/></defs></svg>
+
+<svg><script>a</script><path id="b" d="M0 0h5"/></svg>
+
+<svg onload="a()"><path id="b" d="M0 0h5" stroke-width="2"/></svg>
+
+<svg><a href="javascript:a()"><path id="b" d="M0 0h5"/></a><script/></svg>
+
+<svg><use href="#a"/><mask id="a" mask="url(#%zz)"/></svg>
+
+<svg><text id="i0" fill="url(#i1)">x</text><text id="i1" fill="url(#i2)">x</text><text id="i2" fill="url(#i3)">x</text><text id="i3" fill="url(#i4)">x</text><text id="i4" fill="url(#i5)">x</text><text id="i5" fill="url(#i6)">x</text><text id="i6" fill="url(#i7)">x</text><text id="i7" fill="url(#i8)">x</text><text id="i8" fill="url(#i9)">x</text><text id="i9" fill="url(#i10)">x</text><text id="i10" fill="url(#i11)">x</text><text id="i11" fill="url(#i12)">x</text><text id="i12" fill="url(#i13)">x</text><text id="i13" fill="url(#i14)">x</text><text id="i14" fill="url(#i15)">x</text><text id="i15" fill="url(#i16)">x</text><text id="i16" fill="url(#i17)">x</text><text id="i17" fill="url(#i18)">x</text><text id="i18" fill="url(#i19)">x</text><text id="i19" fill="url(#i20)">x</text><text id="i20" fill="url(#i21)">x</text><text id="i21" fill="url(#i22)">x</text><text id="i22" fill="url(#i23)">x</text><text id="i23" fill="url(#i24)">x</text><text id="i24" fill="url(#i25)">x</text><text id="i25" fill="url(#i26)">x</text><text id="i26" fill="url(#i27)">x</text><text id="i27" fill="url(#i28)">x</text><text id="i28" fill="url(#i29)">x</text><text id="i29" fill="url(#i30)">x</text><text id="i30" fill="url(#i31)">x</text><text id="i31" fill="url(#i32)">x</text><text id="i32" fill="url(#i33)">x</text><text id="i33" fill="url(#i34)">x</text><text id="i34" fill="url(#i35)">x</text><text id="i35" fill="url(#i36)">x</text><text id="i36" fill="url(#i37)">x</text><text id="i37" fill="url(#i38)">x</text><text id="i38" fill="url(#i39)">x</text><text id="i39" fill="url(#i40)">x</text><text id="i40" fill="url(#i41)">x</text><text id="i41" fill="url(#i42)">x</text><text id="i42" fill="url(#i43)">x</text><text id="i43" fill="url(#i44)">x</text><text id="i44" fill="url(#i45)">x</text><text id="i45" fill="url(#i46)">x</text><text id="i46" fill="url(#i47)">x</text><text id="i47" fill="url(#i48)">x</text><text id="i48" fill="url(#i49)">x</text><text id="i49" fill="url(#i50)">x</text><text id="i50" fill="url(#i51)">x</text><text id="i51" fill="url(#i52)">x</text><text id="i52" fill="url(#i53)">x</text><text id="i53" fill="url(#i0)">x</text></svg>
+
+# removeUselessDefs
+
+<svg><defs><path d="M0 0h5"/><g><path id="a" d="M0 0h6"/><path d="M0 0h7"/></g><!--! b -->text</defs><use href="#a"/><defs><g><rect/></g></defs><defs/></svg>
+
+<svg><clipPath><path d="M0 0h5"/></clipPath><linearGradient/><symbol><path d="M0 0h5"/></symbol><marker id="a"/><path d="M0 0h5v5" marker-mid="url(#a)"/></svg>
+
+<svg><clipPath><path id="a" d="M0 0h1v1z"/></clipPath><use href="#a"/></svg>
+
+# cleanupNumericValues
+
+<svg width="24.00049px" height="2.54cm" viewBox=" 0.0001,0 , 24.00001  24a" version="1.10"><rect x="+1.50" y="-0.5" width="72pt" height="1pc" rx="10mm" ry="1in"/><circle r="0.50em" cx="1e2" cy="33.33333%"/></svg>
+
+<svg width="1e5px" height="1e5pt"><rect x="1e5px" width="a" height="5"/><rect width="5" height="b"/><line x1="c"/></svg>
+
+# convertColors
+
+<svg><path d="M0 0h5v5z" fill="RED" stroke="#FF0000"/><path d="M0 0h5v5z" fill="rgb(255, 255 ,255)" stroke="rgb(10%, 20.5%, 300%)"/><path d="M0 0h5v5z" fill="#AABBCC" stroke="fuchsia" color="currentColor"/><path d="M0 0h5v5z" fill="#aabbcd" stroke="rgb(1,-2,.5)"/><path d="M0 0h5v5z" fill="lightgoldenrodyellow" stroke="#F0FFFF"/></svg>
+
+# removeUnknownsAndDefaults
+
+<svg x="0" y="0" foo="1" data-a="1" aria-hidden="true" xml:space="preserve" role="img" focusable="false"><foo/><a:b xmlns:a="c"/><path d="M0 0h5v5z" fill="#000" stroke="none" stroke-width="1" fill-rule="nonzero" bar="1"/><circle foo="1" r="1" cx="0"/><rect width="0.0" height="1"/></svg>
+
+<svg><g fill="red" opacity=".5"><path d="M0 0h5v5z" fill="red" opacity=".5" stroke-linecap="butt"/><g stroke-width="2"><path d="M0 0h5v5z" stroke="red" stroke-width="1"/><path id="a" d="M0 0h5v5z" fill="red"/></g></g><use href="#a"/><foreignObject><style a="1"/><div foo="1" fill="red"/></foreignObject></svg>
+
+<svg><path d="M0 0h5v5z"><circle r="1"/><title>a</title></path><text x="0"><path d="M0 0h5"/><tspan dx="1">a</tspan></text><foo><bar a="1"/></foo><linearGradient id="a" x1="0" x2="100%"><stop offset="0" stop-color="#000" stop-opacity="1"/><rect/></linearGradient><path fill="url(#a)" d="M0 0h5v5z"/></svg>
+
+# removeNonInheritableGroupAttrs
+
+<svg><g x="1" transform="scale(2)" clip-path="url(#a)" dominant-baseline="middle" overflow="hidden" stop-color="red" lighting-color="red" text-decoration="underline"><path d="M0 0h5v5z"/><path d="M0 0h6v5z"/></g><clipPath id="a"><path d="M0 0h1v1z"/></clipPath></svg>
+
+# removeUselessStrokeAndFill
+
+<svg><path d="M0 0h5v5z" stroke-width="2" stroke-linecap="round"/><path d="M0 0h5v5z" stroke="red" stroke-width="0" fill="none" fill-rule="evenodd"/><path d="M0 0h5v5z" stroke="red" stroke-opacity="0" fill-opacity="0"/><path d="M0 0h5v5z" stroke="red" stroke-width="2" fill="red" fill-opacity=".5"/></svg>
+
+<svg><g stroke="red"><path d="M0 0h5v5z" stroke="none" stroke-width="2"/><path d="M0 0h5v5z" stroke-width="0"/><path d="M0 0h5v5z" stroke="none" marker-end="url(#a)"/><text stroke-width="2" stroke="none">a</text></g><marker id="a"><path d="M0 0h1v1z"/></marker></svg>
+
+<svg><g id="a"><path d="M0 0h5v5z" stroke-width="2"/></g><use href="#a"/><path d="M0 0h5v5z" style="fill:none" fill-rule="evenodd"/></svg>
+
+# removeViewBox
+
+<svg width="24" height="24px" viewBox="0 0 24 24"><svg width="5" height="5" viewBox="0 0 5 5"><path d="M0 0h5v5z"/></svg><pattern id="a" width="5" height="5" viewBox="0 0 5 5"><path d="M0 0h5v5z"/></pattern><path d="M0 0h5v5z" fill="url(#a)"/></svg>
+
+<svg width="24" height="24" viewBox="0 0 24 25"><path d="M0 0h5v5z"/></svg>
+
+# cleanupEnableBackground
+
+<svg width="24" height="24" enable-background="new 0 0 24 24"><path d="M0 0h5v5z" style="enable-background:new;fill:red"/><mask id="a" width="5" height="5" enable-background="new 0 0 5 5"/></svg>
+
+<svg width="24" height="24" enable-background="new 0 0 24 24"><filter id="a"><feBlend/></filter><mask id="b" width="5" height="5" enable-background="new 0 0 5 5" style="enable-background:new 0 0 5 5;fill:red"><path d="M0 0h5v5z"/></mask><path d="M0 0h5v5z" filter="url(#a)" mask="url(#b)" enable-background="accumulate"/></svg>
+
+<svg width="24" height="24" style="enable-background:new 0 0 24 24;enable-background:new 0 0 5 5"><filter id="a"><feBlend/></filter><path d="M0 0h5v5z" style="enable-background:new 0 0 1 1;enable-background:new" filter="url(#a)"/><g style="enable-background:new"><path d="M0 0h1v1z"/></g></svg>
+
+# removeHiddenElems
+
+<svg><g display="none"><path d="M0 0h5"/></g><path d="M0 0h5" opacity="0"/><path d="M0 0h5" visibility="hidden"/><g visibility="hidden"><path d="M0 0h5v5z" visibility="visible"/><path d="M0 0h6v5z" visibility="visible"/></g><g style="display:none"/><circle r="0"/><circle r="0"><animate attributeName="r" to="1"/></circle></svg>
+
+<svg><ellipse rx="0" ry="1"/><ellipse rx="1" ry="0"/><rect width="0" height="5"/><rect width="5" height="0"/><image width="0" height="1"/><image width="1" height="0"/><polyline/><polygon/><path/><path d=""/><path d="M1 1"/><path d="M1 1" marker-start="url(#a)"/><path d="z"/><marker id="a" display="none"><path d="M0 0h1v1z"/></marker></svg>
+
+<svg><defs><path id="a" d="M0 0h5" opacity="0"/><circle id="b" r="0"/><path id="c" d="M0 0h5v5z"/></defs><use href="#a"/><use href="#b"/><use href="#c"/><pattern id="d" width="0" height="1"/><path d="M0 0h5v5z" fill="url(#d)"/><clipPath id="e"><path d="M0 0h1v1z"/></clipPath></svg>
+
+# removeEmptyText
+
+<svg xmlns:xlink="http://www.w3.org/1999/xlink"><text/><text><tspan/></text><tref/><tref xlink:href="#a"/><text id="a">b<tspan/></text></svg>
+
+# convertShapeToPath and convertEllipseToCircle
+
+<svg><rect x="1" y="2" width="10" height="5"/><rect width="10" height="5" rx="1"/><rect width="50%" height="5"/><rect width="10"/><line x1="1" y1="2" x2="3" y2="4" stroke="red"/><line x2="5" stroke="red"/><line x1="1%" stroke="red"/><polyline points="1,2 3,4 5 6"/><polygon points="1 2 3 4 5 6 7"/><polygon points="1 2"/></svg>
+
+<svg><ellipse rx="5" ry="5" cx="1"/><ellipse rx="auto" ry="5"/><ellipse rx="5" ry="auto"/><ellipse rx="5" ry="4"/><ellipse cx="1"/><ellipse rx="5"/></svg>
+
+# moveElemsAttrsToGroup and moveGroupAttrsToElems
+
+<svg><g><path d="M0 0h5v5z" fill="red" transform="scale(2)"/><path d="M0 0h6v5z" fill="red" transform="scale(2)"/></g><g transform="translate(1)"><circle r="1" fill="blue" transform="scale(2)"/><circle r="2" fill="blue" transform="scale(2)"/>text</g><g stroke="red"><circle r="1" stroke="blue"/><circle r="2" stroke="blue"/></g></svg>
+
+<svg><g transform="scale(2)"><path d="M0 0h5v5z" transform="scale(3)"/><path d="M0 0h6v5z"/></g><g transform="scale(2)" clip-path="url(#a)"><path d="M0 0h5v5z"/><path d="M0 0h6v5z"/></g><clipPath id="a"><path d="M0 0h1v1z"/></clipPath><g transform="scale(2)"><text>a</text><g/></g><g transform="scale(2)"><circle r="1"/><path d="M0 0h5v5z"/></g></svg>
+
+<svg><g mask="url(#a)"><circle r="1" transform="scale(2)"/><circle r="2" transform="scale(2)"/></g><mask id="a"><path d="M0 0h1v1z"/></mask><g transform="scale(2)"><path id="b" d="M0 0h5v5z"/></g><use href="#b"/><g transform="scale(2)"/></svg>
+
+# collapseGroups
+
+<svg><g><g fill="red"><path d="M0 0h5v5z" fill="blue"/></g></g><g fill="red"><path d="M0 0h6v5z"/></g><g transform="scale(2)" opacity=".5"><path d="M0 0h7v5z" transform="scale(3)" opacity=".5"/></g><g opacity=".5"><path d="M0 0h8v5z" opacity=".4"/></g><g stroke="red"><path d="M0 0h9v5z" stroke="inherit"/></g></svg>
+
+<svg><g class="a"><path class="b" d="M0 0h5v5z"/></g><g filter="url(#c)"><path d="M0 0h6v5z"/></g><filter id="c"><feBlend/></filter><g clip-path="url(#d)"><g><path d="M0 0h7v5z"/><path d="M0 0h7v6z"/></g></g><g clip-path="url(#d)" transform="scale(2)"><g fill="red"><circle r="1"/></g></g><clipPath id="d"><path d="M0 0h1v1z"/></clipPath></svg>
+
+<svg><g fill="red"><path d="M0 0h5v5z"><animate attributeName="fill" to="blue"/></path></g><g><animate attributeName="fill" to="blue"/><path d="M0 0h6v5z"/></g><switch><g><path d="M0 0h7v5z"/></g><g/></switch><g>text</g></svg>
+
+# removeEmptyContainers
+
+<svg><g><g/></g><a href="b"/><defs/><mask id="a"/><mask/><pattern id="b"/><pattern/><marker/><symbol/><switch/><g filter="url(#c)"/><filter id="c"><feBlend/></filter><path d="M0 0h5v5z" mask="url(#a)" fill="url(#b)"/><svg/></svg>
+
+# removeUnusedNS, sortAttrs and sortDefsChildren
+
+<!--! a --><svg xmlns:a="b"><defs><g id="a"/><!--! b --><path id="b" d="M0 0h1"/></defs><use href="#a"/><use href="#b"/></svg>
+
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:a="b" xmlns:c="d"><path stroke-width="2" stroke="red" class="x" fill="blue" d="M0 0h5v5z" id="x" fill-opacity=".5" xlink:title="a" a:b="c" data-b="1" data-a="2" transform-origin="1px"/><use xlink:href="#x" y="1" x="2" height="3" width="4"/></svg>
+
+<svg><defs><circle id="a" r="1"/><path id="b" d="M0 0h5v5z"/><path id="c" d="M0 0h6v5z"/><rect id="d" rx="1" width="1" height="1"/><!--! e --></defs><use href="#a"/><use href="#b"/><use href="#c"/><use href="#d"/></svg>
+
+# convertPathData
+
+<svg><path d="M 10,10 L 20,10 L 20,20 L 10,20 Z M10 10l5 5l5 5l-5 0z"/><path d="m1 1 2 2 3 3M4 4l0 0L5 5H5V5h0v0zm1 1z"/><path d="M1.12345 2.98765L3.00049 4.9995l.00001 5"/><path d="M0 0H5H8h2V5V8v2h-5h-2"/></svg>
+
+<svg><path d="M0 0C0 0 5 5 5 5C5 6 7 8 9 9C11 10 12 12 13 13S15 16 17 17s1 1 2 2"/><path d="M0 0Q5 5 10 0T20 0t5 5Q25 5 30 10q0 0 5 5"/><path d="M0 0C1 1 2 2 3 3C3.5 3.5 4 4 5 5"/><path d="M0 0c1 2 3 4 5 5s2 2 4 4S9 9 9 9"/></svg>
+
+<svg><path d="M0 0c2 2 4 2 6 0q3-3 6 0t6 0q3 3 6 0q3-3 6 0"/><path d="M0 0c1 2 4 3 6 0s4 3 6 0c2-3 5-3 6 0q0 0 5 5"/><path d="M0 0c1 2 3 4 5 5s2 2 4 4c2 2 5 2 6 0t1 1"/><path d="M10 0A10 10 0 0 0 20 10c5.523 0 10-4.477 10-10"/></svg>
+
+<svg><path d="M10 0A10 10 0 0 1 20 10A10 10 0 0 1 10 20a10 10 0 1 1 0-20z"/><path d="M0 0a5 5 0 0 0 0 0a0 5 0 0 1 5 5a5 5 45 1 0 5 5A5 10 90 01 10 10"/><path d="M0 0a.5.5 0 01.5.5a100 100 0 0 1 .01 .01"/></svg>
+
+<svg><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/><path d="M5 0c2.76 0 5 2.24 5 5s-2.24 5-5 5"/><path d="M0 10c0-5.523 4.477-10 10-10c5.523 0 10 4.477 10 10"/></svg>
+
+<svg><path d="M10 0c5.523 0 10 4.477 10 10s-4.477 10-10 10S0 15.523 0 10 4.477 0 10 0z"/><path d="M10 0c5.52285 0 10 4.47715 10 10"/><path d="M0 0h5c5.523 0 10 4.477 10 10v5"/><path d="M10 0c5.523 0 10 4.477 10 10 0 5.523-4.477 10-10 10l5 5"/><path d="M10 0c-5.523 0-10 4.477-10 10s4.477 10 10 10c1 0 5 5 6 6"/></svg>
+
+<svg><path d="M10 0a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10S0 15.523 0 10"/><path d="M10 0C15.523 0 20 4.477 20 10S15.523 20 10 20s-10-4.477-10-10S4.477 0 10 0S20 4.477 20 10z"/><path d="M0 0c0-2.761 2.239-5 5-5s5 2.239 5 5-2.239 5-5 5-5-2.239-5-5z" stroke="red"/><path d="M0 0c2.7614 0 5 2.2386 5 5q1 1 2 0t2 0"/></svg>
+
+<svg><path d="M20 10C20 15.5228 15.5228 20 10 20C4.4772 20 0 15.5228 0 10C-0 4.4772 4.4772 0 10 0C16.9409 -0 21.7709 6.8979 19.3969 13.4202C18.998 14.5164 18.4103 15.5343 17.6604 16.4279"/><path d="M20 10C20 14.8529 16.5157 19.0054 11.7365 19.8481C6.9573 20.6908 2.2629 17.9805 0.6031 13.4202C-1.0567 8.8599 0.7972 3.7662 5 1.3397C9.2028 -1.0867 14.541 -0.1454 17.6604 3.5721C20.7799 7.2897 20.7799 12.7103 17.6604 16.4279C14.541 20.1454 9.2028 21.0867 5 18.6603C3.9898 18.077 3.0894 17.3215 2.3396 16.4279"/></svg>
+
+<svg><path d="M0 0L5 5z" stroke="red" stroke-linecap="round"/><path d="M0 0L5 0L5 0" stroke="red" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 0L5 0L0 0" stroke="red" stroke-linecap="square"/><path d="M0 0h5h0" marker-mid="url(#a)"/><path d="M1 1z" stroke="red" stroke-linecap="round"/><marker id="a"><path d="M0 0h1v1z"/></marker></svg>
+
+<svg><path d="M5 5L10 5L10 10L5 10L5 5Z"/><path d="M5 5L10 5L10 10L5 10L5 5"/><path d="M5 5h5v5l-5-5z" stroke="red"/><path d="M5 5h5v5L5 5" stroke="red" stroke-linejoin="round"/><path d="M0 0h5zh6zL7 7z"/><path d="M0 0m5 5m1 1h5M9 9M8 8"/></svg>
+
+<svg><path d="M0 0 1e2 1E-3-.5.5.5-1.5"/><path d="M100000.5 200000.25L100001 200001"/><path d="M.0005 0L.0004 5"/><path d="M0 0 5 5 abc"/><path d="L5 5"/><path d="M0,,5"/><path d="M5"/><path d="M0 0L5"/><path d="M0 0a5 5 0 2 1 5 5"/></svg>
+
+# convertTransform
+
+<svg><path d="M0 0h5v5z" transform="translate(1.00001,2) scale(1) rotate(0)"/><path d="M0 0h5v5z" transform="scale(2,2)rotate(90 1 1)"/><path d="M0 0h5v5z" stroke="red" transform="scale(2)"/><path d="M0 0h5v5z" stroke="red" stroke-width="2" transform="matrix(2 0 0 2 1 1)"/><path d="M0 0h5v5z" stroke="red" transform="scale(2 3)"/></svg>
+
+<svg><circle r="5" transform="matrix(1 0 0 1 5 6)"/><circle r="6" transform="matrix(.7071 .7071 -.7071 .7071 0 0)"/><circle r="7" transform="matrix(2 0 0 3 0 0)"/><circle r="8" transform="matrix(1 0 .5 1 0 0)"/><circle r="9" transform="matrix(-1 0 0 1 10 0)"/><circle r="10" transform="matrix(0 1 -1 0 24 0)"/><circle r="11" transform="matrix(1 .5 0 1 0 0)"/></svg>
+
+<svg><circle r="1" transform="translate(5) rotate(45) translate(-5)"/><circle r="2" transform="translate(5 5)rotate(30)translate(-5 -5)"/><circle r="3" transform="rotate(30 5 5)"/><circle r="4" transform="skewX(30) skewY(20)"/><circle r="5" transform="scale(-1 1) rotate(180)"/><circle r="6" transform="scale(1.50 1.5) translate(0 0)"/><circle r="7" transform="translate(1,2),translate(3,4)"/></svg>
+
+<svg><circle r="1" transform=""/><circle r="2" transform="foo(1)"/><circle r="3" transform="scale()"/><circle r="4" transform="rotate(1 2)"/><circle r="5" transform="matrix(1 2 3)"/><circle r="6" transform="scale(0)"/><circle r="7" transform="rotate(360)"/><circle r="8" transform="matrix(.866 .5 -.5 .866 10 -10)"/><circle r="9" transform="matrix(2.1213 2.1213 -2.1213 2.1213 10 -10)"/></svg>
+
+<svg><linearGradient id="a" gradientTransform="translate(1) translate(2)"><stop offset="0"/></linearGradient><pattern id="b" patternTransform="scale(1)"><path d="M0 0h1v1z"/></pattern><path fill="url(#a)" stroke="url(#b)" d="M0 0h5v5z" transform="scale(2)"/><path id="c" d="M0 0h5v5z" transform="scale(2)"/><use href="#c"/><path style="stroke:red" d="M0 0h5v5z" transform="scale(2)"/></svg>
+
+<svg><path d="M1 2a5 6 30 0 1 7 8c1 2 3 4 5 6q1 2 3 4H5V6t1 2s3 4 5 6z" transform="matrix(1 2 3 4 5 6)"/><path d="M0 0a5 5 0 0 1 5 5" transform="scale(-1 1)"/><path d="M0 0a5 5 0 0 1 5 5" transform="scale(1 2) rotate(10)"/><path d="M0 0h5v5z" vector-effect="non-scaling-stroke" stroke="red" transform="scale(2)"/><path d="M0 0h5v5z" clip-path="url(#a)" transform="scale(2)"/></svg>
+
+<svg><g stroke-width="2" stroke="red"><path d="M0 0h5v5z" transform="scale(2)"/><path d="M0 0h6v5z" transform="scale(2)" stroke-dasharray="1 2" stroke-dashoffset="1"/></g><path d="M0 0h5v5z" stroke="red" stroke-width="2px" transform="scale(.5)"/><path d="M0 0h5v5z" stroke="none" transform="scale(.5)"/><path d="M0 0h5v5z" stroke="red" stroke-width="10%" transform="scale(.5)"/></svg>
+
+# mergePaths
+
+<svg><clipPath id="a"><path d="x"/><path d="x"/></clipPath><path clip-path="url(#a)" d="M0 0h1v1z"/></svg>
+
+<svg><clipPath id="a"><path d="5 5"/><polygon/></clipPath><path clip-path="url(#a)" d="M0 0h5v5z5"/></svg>
+
+<svg><path d="M0 0h5v5z"/><path d="M10 0h5v5z"/><path d="M12 1h5v5z"/><path d="M30 0h5v5z" fill="red"/><path d="M40 0h5v5z" fill="red"/><path d="M50 0h5v5z" id="a"/><path d="M60 0h5v5z" class="b"/><path d="M70 0h5v5z" class="b"/><use href="#a"/></svg>
+
+<svg><path d="M0 0a5 5 0 0 1 5 5z"/><path d="M6 6c1 2 3 4 5 5z"/><path d="M3 3q5 5 9 0z"/><path d="M20 0h5" stroke="red"/><path d="M30 0h5" stroke="red"/><path d="M20 0h5" stroke="red" marker-end="url(#a)"/><path d="M30 0h5" stroke="red" marker-end="url(#a)"/><marker id="a"><path d="M0 0h1v1z"/></marker></svg>
+
+<svg><path d="M0 0h5v5H0z" fill="red"/><path d="M10 0v5h5V0zM12 2h1v1z" fill="red"/><path d="M12 4l4 4 4-4z" fill="red"/><path d="M0 9h9v9z" fill="url(#a)"/><path d="M20 9h9v9z" fill="url(#a)"/><path d="M0 9h9v9z" fill="red"><title>a</title></path><linearGradient id="a"/></svg>
+
+# Icons
+
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line></svg>
+
+<svg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'><path stroke='#6b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/></svg>
+
+<svg viewBox="0 0 16 16" fill="white" xmlns="http://www.w3.org/2000/svg"><path d="M12.207 4.793a1 1 0 0 1 0 1.414l-5 5a1 1 0 0 1-1.414 0l-2-2a1 1 0 0 1 1.414-1.414L6.5 9.086l4.293-4.293a1 1 0 0 1 1.414 0z"/></svg>
+
+<svg aria-hidden="true" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>

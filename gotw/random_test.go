@@ -20,6 +20,7 @@ import (
 type randomProject struct {
 	Name, Config, CSS, Extension, Content string
 	PostCSS, CLI, Next                    *string // nil: not to be compared
+	Minified                              *string // the CLI's with Minify
 	Error                                 string
 }
 
@@ -69,32 +70,37 @@ func (p *randomProject) check(t *testing.T) {
 	input := filepath.Join(dir, "input.css")
 	for _, c := range []struct {
 		pipeline Pipeline
+		minify   bool
 		want     *string
-	}{{PostCSS, p.PostCSS}, {CLI, p.CLI}, {Next, p.Next}} {
+	}{{PostCSS, false, p.PostCSS}, {CLI, false, p.CLI}, {CLI, true, p.Minified}, {Next, false, p.Next}} {
 		if c.want == nil && p.Error == "" {
 			continue
 		}
-		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline})
+		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline, Minify: c.minify})
 		var unsupported *tailwind.UnsupportedError
 		if errors.As(err, &unsupported) {
 			t.Skip(err)
+		}
+		name := string(c.pipeline)
+		if c.minify {
+			name += " -minify"
 		}
 		if err != nil && strings.Contains(err.Error(), "a function where Tailwind needs a plain value") && (c.want == nil || strings.Contains(*c.want, "=>")) {
 			t.Skip(err) // Tailwind writes the JavaScript into the CSS
 		}
 		switch {
 		case err != nil && p.Error == "":
-			t.Fatalf("%s: %v\n%s", c.pipeline, err, p)
+			t.Fatalf("%s: %v\n%s", name, err, p)
 		case err == nil && p.Error != "":
-			t.Fatalf("%s: no error, want %s\n%s", c.pipeline, p.Error, p)
+			t.Fatalf("%s: no error, want %s\n%s", name, p.Error, p)
 		case err != nil:
 			if got, want := errorText(err.Error()), errorText(p.Error); got != want {
-				t.Fatalf("%s: %s\nwant %s\n%s", c.pipeline, got, want, p)
+				t.Fatalf("%s: %s\nwant %s\n%s", name, got, want, p)
 			}
 		default:
 			if res.CSS != *c.want {
 				r := cssdiff.Compare(*c.want, res.CSS)
-				t.Fatalf("%s: %s\n%s\n%s", c.pipeline, r.Summary(), r.Report(3), p)
+				t.Fatalf("%s: %s\n%s\n%s", name, r.Summary(), r.Report(3), p)
 			}
 		}
 	}

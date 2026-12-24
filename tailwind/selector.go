@@ -599,17 +599,17 @@ func (s *selSel) push(n *selNode) {
 	s.nodes = append(s.nodes, n)
 }
 
-// insertBefore adds nodes one by one, because each moves the walks.
+// insertBefore adds nodes before another one.
 func (s *selSel) insertBefore(old *selNode, nodes ...*selNode) {
+	at := s.index(old)
 	for _, n := range nodes {
 		n.parent = s
-		at := s.index(old)
-		s.nodes = slices.Insert(s.nodes, at, n)
-		for _, i := range s.walks {
-			if *i <= at {
-				*i++
-			}
-		}
+	}
+	s.nodes = slices.Insert(s.nodes, at, nodes...)
+	// postcss-selector-parser adds them one by one, and each moves the walks that
+	// are not after the old node: also those that it has caught up with
+	for _, i := range s.walks {
+		*i += max(len(nodes)-max(*i-at, 0), 0)
 	}
 }
 

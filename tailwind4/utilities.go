@@ -113,9 +113,18 @@ func (u *utilities) add(name string, kind utilityKind, new utility) {
 	u.longest = max(u.longest, len(name))
 }
 
-// static registers a utility without a value.
+// static registers a utility without a value. Its name is known also when it makes
+// nothing, as a `@utility` does that has only the second `@tailwind utilities`.
 func (u *utilities) static(name string, nodes func() []*node) {
-	u.add(name, staticUtility, utility{compile: func(*candidate) []*node { return nodes() }})
+	u.add(name, staticUtility, utility{compile: func(*candidate) []*node { return orEmpty(nodes()) }})
+}
+
+// orEmpty returns a list that is not nil, which means that a class name does not fit.
+func orEmpty(nodes []*node) []*node {
+	if nodes == nil {
+		return []*node{}
+	}
+	return nodes
 }
 
 type (
