@@ -18,6 +18,7 @@ const modules = path.join(__dirname, 'node_modules')
 process.env.NODE_PATH = modules // the projects have no node_modules of their own
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 require('module').Module._initPaths()
+if (parseInt(process.versions.node) < 24) throw new Error('needs Node 24 or newer: older ones calculate x ** y in another way')
 if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first')
 const { loadConfig } = require('tailwindcss/lib/lib/load-config')
 const resolveConfig = require('tailwindcss/resolveConfig')

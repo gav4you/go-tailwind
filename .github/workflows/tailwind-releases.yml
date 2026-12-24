@@ -79,9 +79,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # The recordings for Tailwind 3 are from Node 22, and newer ones calculate x ** y in
-          # another way. Those for 4 are from 24: older ones miss exports of CommonJS files.
-          node-version: ${{ startsWith(matrix.version, '3.') && 22 || 24 }}
+          node-version: 24 # older ones calculate x ** y in another way, and miss exports of CommonJS files
           package-manager-cache: false
       - run: go run ./tools/releases compare -o "$GITHUB_STEP_SUMMARY" -json "reports/$VERSION.json" "$VERSION"
         env:

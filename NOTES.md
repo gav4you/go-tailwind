@@ -49,7 +49,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the same for Tailwind 4, on 4,696 stylesheets next to npm @tailwindcss/postcss 4.3.5, and through the plugin for Vite on 4,786 stylesheets and builds next to npm @tailwindcss/vite 4.3.5;
 - what is left of two classes when they are merged, for all pairs of 1,111 classes of Tailwind 3 and of 1,410 of Tailwind 4, against npm tailwind-merge 2.6.2 and 3.7.3: 3,217,209 of the 3,219,900 are the same, and `gotwmerge/pairs_test.go` says why the others are not;
 - 112 command lines, and the 1,647 of 798 public Go projects, through `gotw` and the commands of Tailwind 3.4.19 and 4.3.5, see [The options of the command](#the-options-of-the-command);
-- some 850 values that a config computes, and 2,000 random programs, through the reader of configs, against Node 22;
+- some 850 values that a config computes, against Node 24, and 2,000 random programs, against Node 22, through the reader of configs;
 - new random projects, stylesheets, class names and programs [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
 ## Diff metric (fixed)
@@ -226,7 +226,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 - `testdata/config/`: 33 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography, two daisyUI, and one the smaller plugins.
 - `testdata/plugins.json`: every class of the smaller plugins, and cases with variants, values in brackets, other themes, a prefix and `@apply` (`node reference/make-plugin-fixtures.cjs`).
 - `testdata/daisyui-classes.json`: the 461 classes of daisyUI, and the hash of the CSS for all of them in five configs, one with seven variants (`node reference/make-daisyui-fixtures.cjs [folder for the CSS]`). `testdata/daisyui-colors.json`: 252 colours in every notation, some of them wrong, and what daisyUI makes of each.
-- `internal/jsmath/testdata/`: what `**` and `Math.cbrt` give in Node (`node reference/make-math-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
+- `internal/jsmath/testdata/`: what `**` and `Math.cbrt` give in Node 24 (`node reference/make-math-cases.cjs`). `math.Pow` differs from that in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
 - `testdata/config-values/`: some 850 values of expressions, statements, imports and exports, as Tailwind's loader gives them (`TestConfigValues`).
 - `testdata/random/programs.json.gz`: 2,000 random programs and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)).
 - `TestConfigErrors`: the message and the place for some 80 mistakes and unsupported things.
@@ -256,6 +256,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 
 **What differs from Node**
 - `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2` and `log10` differ in the last digit for some numbers. `**`, `Math.pow` and `Math.cbrt` do not (`internal/jsmath`).
+- Powers are those of Node 24 and newer on Linux, which takes them from the C library: `1.25 ** -4` is `0.4096`. Node 22 and older calculate them in another way, and one in ten has another last digit there (`0.40959999999999996`). With the C library of Alpine one in 1,000 differs, and nobody has compared macOS and Windows, which have their own.
 - `toString(radix)` of fractions and of integers above 2^53, and `Date.toLocaleDateString()`. `toLocaleString()` of numbers and `localeCompare()` are there for what configs do with them, and an error beyond that.
 - No `Intl`, `URLSearchParams`, `WeakRef`, `FinalizationRegistry`, `Atomics` or `SharedArrayBuffer`.
 - Timers never fire. Tailwind doesn't wait for them either, nor for a promise.
