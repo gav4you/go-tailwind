@@ -68,10 +68,6 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 }
 
 func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
-	name := p.name
-	if name == lineClampPlugin {
-		return name // ResolveConfig has a warning for it
-	}
 	var options *Obj
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
@@ -87,13 +83,18 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 	return d
 }
 
-// warnOfVersion makes a plugin in Go warn if the project has a version of it that
-// can differ: another major version, or for 0.x another minor one.
-func warnOfVersion(name, version string, plugin PluginWithOptions) PluginWithOptions {
+// warnOfVersion makes a plugin in Go warn if the project has a version of its
+// package, pkg, that can differ: another major version, or for 0.x another minor
+// one.
+func warnOfVersion(pkg, name, version string, plugin PluginWithOptions) PluginWithOptions {
 	own := pluginVersions[name]
 	have, want := versionRe.FindStringSubmatch(own), versionRe.FindStringSubmatch(version)
 	if have == nil || want == nil || have[1] == want[1] && (have[1] != "0" || have[2] == want[2] || want[2] == "") {
 		return plugin
+	}
+	hint := "The add-on gotwjs runs the plugin that is installed."
+	if name == flowbiteName {
+		hint = "It uses the plugin itself if that is installed."
 	}
 	return func(options *Obj) (*PluginDef, error) {
 		d, err := plugin(options)
@@ -102,7 +103,7 @@ func warnOfVersion(name, version string, plugin PluginWithOptions) PluginWithOpt
 		}
 		warnings := d.warnings
 		d.warnings = func(config *Obj) []string {
-			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. The add-on gotwjs runs the plugin that is installed.", name, version, own)}
+			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. %s", pkg, version, own, hint)}
 			if warnings != nil {
 				out = append(out, warnings(config)...)
 			}
@@ -243,20 +244,6 @@ func (r *jsRun) config(o *Obj) *Obj {
 			}
 			out.Set(k, presets)
 			continue
-		case "content", "purge":
-			if c, ok := v.(*Obj); ok && r.reader == nil {
-				for _, name := range []string{"extract", "transform"} {
-					fns := []any{c.lookup(name)}
-					for _, kv := range forIn(c.lookup(name)) {
-						fns = append(fns, kv.v)
-					}
-					for _, f := range fns {
-						if f, ok := f.(*jsFunc); ok {
-							f.m.unsupported(f.fn, k+"."+name)
-						}
-					}
-				}
-			}
 		}
 		if containsItself(v, map[any]bool{identity(o): true}) {
 			if configKeys[k] {
@@ -266,9 +253,36 @@ func (r *jsRun) config(o *Obj) *Obj {
 			// export default config`, where nothing reads it.
 			continue
 		}
+		switch k {
+		case "content", "purge":
+			if r.reader != nil {
+				break // Tailwind 4 has no use for them
+			}
+			c, _ := v.(*Obj)
+			options, _ := c.lookup("options").(*Obj)
+			noFunctions(k+".extract", c.lookup("extract"))
+			noFunctions(k+".transform", c.lookup("transform"))
+			noFunctions(k+".options.defaultExtractor", options.lookup("defaultExtractor"))
+			noFunctions(k+".options.extractors", options.lookup("extractors"))
+		case "darkMode": // a function in it is one for addVariant()
+			out.Set(k, r.toGo(v))
+			continue
+		}
 		out.Set(k, r.value(v))
 	}
 	return out
+}
+
+// noFunctions refuses functions in v, which work on the text of the content.
+func noFunctions(name string, v any) {
+	switch v := v.(type) {
+	case *jsFunc:
+		v.m.unsupported(v.fn, name)
+	case *Obj, []any:
+		for _, kv := range forIn(v) {
+			noFunctions(name, kv.v)
+		}
+	}
 }
 
 // configKeys are the properties of a config that Tailwind reads.
@@ -315,9 +329,6 @@ func (r *jsRun) plugin(v any) any {
 	case *jsFunc:
 		return r.pluginDef(p.m, p.fn, p, nil)
 	case *jsNamedPlugin:
-		if p.name == lineClampPlugin {
-			return p.name
-		}
 		d, err := p.make(nil)
 		if err != nil {
 			fail("config: %v", err)
@@ -408,9 +419,6 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
-		if name == "addVariant" && r.reader == nil && len(forIn(c.arg(2))) > 0 {
-			c.m.unsupported(c.at, "addVariant with options")
-		}
 		args := make([]any, len(c.args))
 		for i, a := range c.args {
 			args[i] = r.toGo(a)

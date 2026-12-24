@@ -2,12 +2,12 @@ package classcheck
 
 import "strings"
 
-// distance returns how far typed is from class, in slips of one letter. The
+// Distance returns how far typed is from class, in slips of one letter. The
 // commoner ones count for a little less than one: a letter left out, two
 // swapped, one typed twice, the key next to it. A dash left out or added
 // counts for half, a changed digit for two, since numbers are seldom typed
 // wrong. Over limit, the result is not exact.
-func distance(typed, class string, limit float64) float64 {
+func Distance(typed, class string, limit float64) float64 {
 	if d := float64(len(typed) - len(class)); d > limit*2 || -d > limit*2 {
 		return limit + 1
 	}

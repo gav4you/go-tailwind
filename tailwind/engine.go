@@ -3,6 +3,7 @@ package tailwind
 // Port of tailwindcss src/lib/setupContextUtils.js (plugin API and registration).
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -57,7 +58,10 @@ type VariantOptions struct {
 	Sort func(a, b VariantValue) int
 
 	// Variants with the same id are sorted together, by their value.
-	id, value    any
+	id, value any
+	// Variants that this one comes before in the stylesheet, if they are there
+	// already. By default a variant comes after all of them.
+	before       []string
 	noPrefix     bool // the config's prefix is not put before the classes in the selector
 	matchVariant bool
 }
@@ -91,11 +95,13 @@ type Context struct {
 	classCache         map[string]bool
 	classMatches       map[string][]*match
 	opts               Options
+	command            bool // see newContext
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
 	classList          []classEntry
-	builder            *Builder // what the Context builds for, if it is one
+	notValues          map[*Obj]string // see PluginAPI.values
+	builder            *Builder        // what the Context builds for, if it is one
 }
 
 // PluginAPI is what plugins receive.
@@ -107,13 +113,15 @@ type PluginAPI struct {
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context { return newContext(cfg, nil) }
+func NewContext(cfg *Config) *Context { return newContext(cfg, false, nil) }
 
 // newContext is NewContext with the input sheet's @layer rules as the last
-// plugins (createContext with a root).
-func newContext(cfg *Config, layerPlugins []Plugin) *Context {
+// plugins (createContext with a root). command is for a build like that of the
+// command tailwindcss.
+func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
 	ctx := &Context{
 		cfg:                cfg,
+		command:            command,
 		candidateRuleMap:   map[string][]*pluginEntry{},
 		offs:               newOffsets(),
 		variantFns:         map[string][]variantFn{},
@@ -123,6 +131,7 @@ func newContext(cfg *Config, layerPlugins []Plugin) *Context {
 		classCache:         map[string]bool{},
 		classMatches:       map[string][]*match{},
 		candidateRuleCache: map[string][]*sortedRule{},
+		notValues:          map[*Obj]string{},
 	}
 	for _, b := range cfg.Blocklist {
 		ctx.notClassCache[b] = true
@@ -213,10 +222,28 @@ func (a *PluginAPI) theme(path []string, def any) any {
 	return transformThemeValue(path[0], v, ColorOptions{})
 }
 
-// ThemeObj returns theme(path) as an object (nil if not an object).
+// ThemeObj returns theme(path) as the values of a utility or a variant.
 func (a *PluginAPI) ThemeObj(path string) *Obj {
-	o, _ := a.Theme(path).(*Obj)
-	return o
+	return a.values(a.Theme(path))
+}
+
+// values returns v the way JavaScript finds values in it: a list has them under
+// their indexes. Nothing is found in a text or a number either, but there
+// Tailwind stops at the first class that asks for one.
+func (a *PluginAPI) values(v any) *Obj {
+	switch v := v.(type) {
+	case *Obj:
+		return v
+	case []any:
+		return objOf(v)
+	case string, float64, bool:
+		if truthy(v) {
+			o := NewObj()
+			a.ctx.notValues[o] = jsString(v)
+			return o
+		}
+	}
+	return nil
 }
 
 // Config returns the config of Tailwind 3. With Tailwind 4 it is empty:
@@ -451,6 +478,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		supportsNegativeValues: mo.SupportsNegativeValues,
 		modifiers:              mo.Modifiers,
 	}
+	text, notValues := a.ctx.notValues[mo.Values]
 	offset := a.ctx.offs.create(layer)
 	for _, u := range utils {
 		identifier := u.Name
@@ -459,6 +487,9 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
 		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
+			if notValues {
+				fail("Cannot use 'in' operator to search for '%s' in %s\nThe values for `%s` in the config must be an object.", modifier, text, identifier)
+			}
 			value, coercedType, utilModifier, ok := coerceValue(opts.types, modifier, opts, cfg)
 			if !ok || value == nil {
 				return nil
@@ -510,6 +541,10 @@ type VariantFunc func(v *VariantCtx) (format string, list []string, skip bool)
 // AddVariantFunc registers a variant computed by functions (one per entry,
 // like addVariant(name, [fn1, fn2])).
 func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
+	a.addVariantFuncs(name, &VariantOptions{}, fns)
+}
+
+func (a *PluginAPI) addVariantFuncs(name string, opts *VariantOptions, fns []VariantFunc) {
 	if a.functions != nil {
 		fail("The variant %s is a function, which Tailwind 4 has no support for", name)
 	}
@@ -517,7 +552,7 @@ func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
 	for _, f := range fns {
 		vf = append(vf, wrapUserVariant(f))
 	}
-	a.addVariantFns(name, vf, &VariantOptions{})
+	a.addVariantFns(name, vf, opts)
 }
 
 // addVariantOpts is AddVariant for variants that are sorted together.
@@ -554,7 +589,17 @@ func wrapUserVariant(fn VariantFunc) variantFn {
 }
 
 func (a *PluginAPI) addVariantFns(name string, fns []variantFn, opts *VariantOptions) {
-	a.ctx.variantList = append(a.ctx.variantList, name)
+	c := a.ctx
+	at := len(c.variantList)
+	if len(opts.before) > 0 { // insertInto: one place from the end, if none of them is there
+		at = max(at-1, 0)
+	}
+	for _, other := range opts.before {
+		if i := slices.Index(c.variantList, other); i >= 0 {
+			at = min(at, i)
+		}
+	}
+	c.variantList = slices.Insert(c.variantList, at, name)
 	if _, ok := a.ctx.variantFns[name]; !ok {
 		a.ctx.variantFnOrder = append(a.ctx.variantFnOrder, name)
 	}

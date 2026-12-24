@@ -97,9 +97,10 @@ type Options struct {
 	//     it is 4.
 	//
 	// Tailwind 4 has its config in Input, which can name a config file with
-	// @config and plugins with @plugin. ConfigPath, Config, Plugins and Content
-	// are errors with it, and so is a Pipeline other than CLI. It scans all files
-	// in Dir that git does not ignore, unless Input says otherwise.
+	// @config and plugins with @plugin. It scans all files in Dir that git does
+	// not ignore, unless Input says otherwise. Config and Plugins are errors with
+	// it, and so is a Pipeline other than CLI. ConfigPath and Content have no
+	// effect but a warning, as in Tailwind's own command.
 	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
@@ -150,9 +151,10 @@ type Options struct {
 	Input string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
 	// files are among those to scan, the packages of templ components they
-	// import are scanned too, wherever the go command finds them: the module
-	// cache, vendor, a go.work workspace or a replace directive. This needs
-	// the go command. The theme applies to them as to the app.
+	// import are scanned too, wherever they are: in the module cache, vendor,
+	// a go.work workspace or the directory of a replace directive. The theme
+	// applies to them as to the app. For vendor and workspaces, and to download
+	// a library that is not in the module cache yet, this needs the go command.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
@@ -165,6 +167,11 @@ type Options struct {
 	InlineImports bool
 	// NoAutoprefixer skips autoprefixer in the CLI pipeline.
 	NoAutoprefixer bool
+	// Minify makes the stylesheet small, for production, like the option --minify
+	// of Tailwind's command. For Tailwind 4 that also compiles nesting and other
+	// new CSS for the browsers that it supports. Optimize only does the latter,
+	// like the option --optimize, and has no effect for Tailwind 3.
+	Minify, Optimize bool
 }
 
 // Result is a built stylesheet and what went into it.
@@ -312,14 +319,6 @@ func (o Options) engineOptions() tailwind.Options {
 		opts.PostCSS = true
 	}
 	return opts
-}
-
-// finish is what the pipeline does to Tailwind's output.
-func (o Options) finish(css string) string {
-	if o.Pipeline == Next {
-		css = runLightningCSS(css, lightningcss.NextTargets)
-	}
-	return css
 }
 
 // Write builds the stylesheet and writes it to path, leaving the file

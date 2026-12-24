@@ -1,0 +1,44 @@
+---
+id: 9
+question: Which changes from version 3 to 4 can be automated safely without Node?
+status: closed
+reach: 3
+impact: 4
+effort: 4
+from: first list
+opened: 2026-12-23
+closed: 2026-12-24
+because: answered
+decision: wait
+outcome: Nearly all of it could be, and better than Tailwind's own tool does it, which fails for 3 in 10 Go projects. But few need it. 63 public templ projects that still build with version 3 changed in 2026, and go4wind builds version 3 without Node, so nobody has to move. For now a page with the seven renames is enough.
+reopen: Three people ask for it here, or version 4 has all plugins in go4wind and nothing with a higher score is left.
+---
+
+## Measured
+
+From [`data/upgrade-2026-12-24.md`](../data/upgrade-2026-12-24.md) (S90), Tailwind's own upgrade tool on copies of 551 stylesheets of public Go projects:
+
+- **It goes through for 69%.** Most of the others have daisyUI 4 in their config, which it can't load.
+- **84% of the configs** that it could read moved into the stylesheet completely.
+- **Seven renames are needed** for a page to look the same, first `outline-none` and `shadow-sm`. Three quarters of its 9,628 changes in templates are only another spelling.
+- **It misses one.** `bg-opacity-50` and its relatives have no rules in version 4. 15% of the projects use them, and they are still there after the upgrade, without a word.
+
+From the survey (S10), templ projects by the year of their last change:
+
+| | Version 3 with a build | Version 3 in the browser | Version 4 |
+|---|---:|---:|---:|
+| 2025 | 103 | 37 | 98 |
+| 2026 | 63 | 50 | 311 |
+| … October to December | 32 | 13 | 176 |
+
+## Reported
+
+- The tool is only on npm. The advice to people who use the standalone program is to install npm, upgrade and delete npm again (S18).
+- Rails projects use the standalone program as many Go projects do. Their thread about the upgrade has 107 comments and replies: a temporary `package.json` with version 3 and all plugins, and classes that were not renamed (S87).
+- The loudest complaint about version 4 is about `@apply` in components of Vue, Svelte and Angular (S71). It doesn't touch Go templates.
+
+## Opinion
+
+- There is a real gap, and go4wind could fill it as nobody else can, because it has both versions: it could build a page's classes with each and show what looks different. That is worth more than renaming classes.
+- It is a tool that each project needs once, and there are fewer such projects every month. What go4wind lacks for version 4 today concerns five times as many.
+- `gotw check` for version 4 will find `bg-opacity-50` anyway, as a class that doesn't exist.

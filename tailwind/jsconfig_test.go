@@ -114,6 +114,9 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { §'__proto__': { x: 1 } }", "the prototype of an object (__proto__)" + engine},
 		{"const c = {}\nc§.__proto__ = { x: 1 }", "the prototype of an object (__proto__)" + engine},
 		{"module.exports = { x: [1, 2]§.map((x) => x) }", ".map" + engine},
+		{"const a = [1], b = a\na§.push(2)\nmodule.exports = { x: b }", ".push" + engine},
+		{"const a = [1]\na§.push(a)", ".push" + engine},
+		{"let a = [1]\na = [2]\na§.push(3)", ".push" + engine},
 		{"module.exports = { x: 'a b'§.split(' ') }", ".split" + engine},
 		{"module.exports = { x: (1.5)§.toFixed(0) }", ".toFixed" + engine},
 		{"module.exports = { x: Object§.entries({}) }", "Object.entries" + engine},
@@ -137,7 +140,9 @@ func TestConfigErrors(t *testing.T) {
 		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
 		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (.map at /p/node_modules/fancy/lib/index.js:2)` + engine},
 		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},
-		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', '&:b', { before: 'c' })] }", "addVariant with options" + engine},
+		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
+		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
+		{"module.exports = { content: { options: { extractors: [{ extractor: §(s) => [], extensions: ['pug'] }] } } }", "content.options.extractors" + engine},
 		{"module.exports = { plugins: [({ postcss }) => postcss§.rule()] }", "postcss.rule()" + engine},
 
 		// mistakes
@@ -151,6 +156,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { plugins: [§require('left-pad')] }", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`},
 		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
 		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ preferredStrategy: 'x' })] }", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},
+		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', '&:b', { before: 'c', sort: 1 })] }", "addVariant() with the option sort is not supported"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', ':b')] }", "Your custom variant `a` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."},
 		{"module.exports = { x: §'a }", "this string is not closed"},
 		{"module.exports = { x: §`a${1} }", "this template string is not closed"},

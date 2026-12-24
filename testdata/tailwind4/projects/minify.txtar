@@ -1,0 +1,36 @@
+Small output, for production.
+
+input: app.css
+flag: --minify
+-- app.css --
+@layer theme, utilities;
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+@import "./parts.css" layer(parts);
+@custom-media --wide (width >= 60rem);
+
+@theme {
+  --color-brand: oklch(62.3% 0.214 259.815);
+}
+.card {
+  color: var(--color-brand);
+  @apply rounded-lg shadow-md;
+  &:hover, &:focus-visible {
+    @media (--wide) { color: rgb(0 0 255 / 50%); }
+  }
+}
+/* This selector is not valid */
+..card { color: red; }
+-- parts.css --
+.part {
+  margin: 0px 0px 0px 0px;
+  .dark & { margin: 0; }
+  @variant not-hover { inset-inline-start: 1px; }
+}
+.part { padding: 0 }
+-- page.html --
+<main class="flex flex flex-col gap-2 md:max-lg:hidden hover:underline not-hover:p-1 supports-[display:grid]:grid">
+  <p class="bg-linear-to-r from-brand/50 to-black/10 -mt-px w-1/2 text-[13px]/[1.5] before:content-['a']">
+-- want.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties{@supports (((-webkit-hyphens:none)) and (not (margin-trim:block))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b)))){*,:before,:after,::backdrop{--tw-gradient-position:initial;--tw-gradient-from:#0000;--tw-gradient-via:#0000;--tw-gradient-to:#0000;--tw-gradient-stops:initial;--tw-gradient-via-stops:initial;--tw-gradient-from-position:0%;--tw-gradient-via-position:50%;--tw-gradient-to-position:100%;--tw-content:"";--tw-shadow:0 0 #0000;--tw-shadow-color:initial;--tw-shadow-alpha:100%;--tw-inset-shadow:0 0 #0000;--tw-inset-shadow-color:initial;--tw-inset-shadow-alpha:100%;--tw-ring-color:initial;--tw-ring-shadow:0 0 #0000;--tw-inset-ring-color:initial;--tw-inset-ring-shadow:0 0 #0000;--tw-ring-inset:initial;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-offset-shadow:0 0 #0000}}}@layer theme{:root,:host{--color-black:#000;--spacing:.25rem;--radius-lg:.5rem;--color-brand:oklch(62.3% .214 259.815)}}@layer utilities{.-mt-px{margin-top:-1px}.flex{display:flex}.w-1\/2{width:50%}.flex-col{flex-direction:column}.gap-2{gap:calc(var(--spacing) * 2)}.bg-linear-to-r{--tw-gradient-position:to right}@supports (background-image:linear-gradient(in lab, red, red)){.bg-linear-to-r{--tw-gradient-position:to right in oklab}}.bg-linear-to-r{background-image:linear-gradient(var(--tw-gradient-stops))}.from-brand\/50{--tw-gradient-from:#3080ff80}@supports (color:color-mix(in lab, red, red)){.from-brand\/50{--tw-gradient-from:color-mix(in oklab, var(--color-brand) 50%, transparent)}}.from-brand\/50{--tw-gradient-stops:var(--tw-gradient-via-stops,var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position))}.to-black\/10{--tw-gradient-to:#0000001a}@supports (color:color-mix(in lab, red, red)){.to-black\/10{--tw-gradient-to:color-mix(in oklab, var(--color-black) 10%, transparent)}}.to-black\/10{--tw-gradient-stops:var(--tw-gradient-via-stops,var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position))}.text-\[13px\]\/\[1\.5\]{font-size:13px;line-height:1.5}.not-hover\:p-1:not(:hover){padding:var(--spacing)}@media not all and (hover:hover){.not-hover\:p-1{padding:var(--spacing)}}.before\:content-\[\'a\'\]:before{--tw-content:"a";content:var(--tw-content)}@media (hover:hover){.hover\:underline:hover{text-decoration-line:underline}}@supports (display:grid){.supports-\[display\:grid\]\:grid{display:grid}}@media (min-width:48rem){@media not all and (min-width:64rem){.md\:max-lg\:hidden{display:none}}}}@layer parts{.part,.dark .part{margin:0}.part:not(:hover){inset-inline-start:1px}@media not all and (hover:hover){.part{inset-inline-start:1px}}.part{padding:0}}.card{color:var(--color-brand);border-radius:var(--radius-lg);--tw-shadow:0 4px 6px -1px var(--tw-shadow-color,#0000001a), 0 2px 4px -2px var(--tw-shadow-color,#0000001a);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}@media (min-width:60rem){.card:hover,.card:focus-visible{color:#0000ff80}}@property --tw-gradient-position{syntax:"*";inherits:false}@property --tw-gradient-from{syntax:"<color>";inherits:false;initial-value:#0000}@property --tw-gradient-via{syntax:"<color>";inherits:false;initial-value:#0000}@property --tw-gradient-to{syntax:"<color>";inherits:false;initial-value:#0000}@property --tw-gradient-stops{syntax:"*";inherits:false}@property --tw-gradient-via-stops{syntax:"*";inherits:false}@property --tw-gradient-from-position{syntax:"<length-percentage>";inherits:false;initial-value:0%}@property --tw-gradient-via-position{syntax:"<length-percentage>";inherits:false;initial-value:50%}@property --tw-gradient-to-position{syntax:"<length-percentage>";inherits:false;initial-value:100%}@property --tw-content{syntax:"*";inherits:false;initial-value:""}@property --tw-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-shadow-color{syntax:"*";inherits:false}@property --tw-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-inset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-inset-shadow-color{syntax:"*";inherits:false}@property --tw-inset-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-ring-color{syntax:"*";inherits:false}@property --tw-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-inset-ring-color{syntax:"*";inherits:false}@property --tw-inset-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-ring-inset{syntax:"*";inherits:false}@property --tw-ring-offset-width{syntax:"<length>";inherits:false;initial-value:0}@property --tw-ring-offset-color{syntax:"*";inherits:false;initial-value:#fff}@property --tw-ring-offset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}

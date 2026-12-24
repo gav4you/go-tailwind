@@ -253,7 +253,7 @@ func TestErrors(t *testing.T) {
 		{"JSON", map[string]string{config: "module.exports = require('./tokens.json')", "tokens.json": "{ \"a\": }"}, "tailwind.config.js:1:25: tokens.json:1:8: invalid character '}' looking for beginning of value"},
 		{"a function", map[string]string{config: "module.exports = () => ({})"}, "tailwind.config.js: the file exports no config (module.exports = {...} or export default {...})"},
 		{"a missing file", map[string]string{config: "\nconst a = require('./tokens')"}, "tailwind.config.js:2:18: Cannot find module './tokens'"},
-		{"a missing package", map[string]string{config: "import animate from 'tailwindcss-animate'\nexport default { plugins: [animate] }"}, "tailwind.config.js:1:21: Cannot find module 'tailwindcss-animate': it is not installed, and not one that gotwjs has itself"},
+		{"a missing package", map[string]string{config: "import animate from 'left-pad'\nexport default { plugins: [animate] }"}, "tailwind.config.js:1:21: Cannot find module 'left-pad': it is not installed, and not one that gotwjs has itself"},
 		{"in a package", map[string]string{config: "const color = require('color')\n\nmodule.exports = { theme: { colors: { a: color('nothing') } } }", "node_modules/color/index.js": "module.exports = (s) => {\n  throw new RangeError('no colour: ' + s)\n}"}, "node_modules/color/index.js:2:9: RangeError: no colour: nothing (called from tailwind.config.js:3:47)"},
 		{"a function of Node", map[string]string{config: "const { execSync } = require('child_process')\nmodule.exports = { a: execSync('ls') }"}, "tailwind.config.js:2:31: Node's child_process.execSync is not available in go4wind's JavaScript engine"},
 		{"in a plugin", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [\n    ({ theme }) => theme('a').b,\n  ],\n}"}, "tailwind.config.js:4:31: TypeError: Cannot read property 'b' of undefined"},
@@ -340,12 +340,13 @@ func inProject(t *testing.T, files map[string]string) {
 	t.Chdir(dir)
 }
 
-// TestLineClamp expects that the plugin @tailwindcss/line-clamp is dropped, with
-// a warning, where Tailwind itself finds it, and used where it does not.
+// TestLineClamp expects that the plugin @tailwindcss/line-clamp works like any
+// other, except in a build like that of Tailwind's PostCSS plugin. There it is
+// left out, with a warning, if Tailwind itself finds it too.
 func TestLineClamp(t *testing.T) {
 	const (
-		config = "import lineClamp from '@tailwindcss/line-clamp'\nexport default { content: [{ raw: 'line-clamp-9' }], corePlugins: { preflight: false }, plugins: [lineClamp] }"
-		plugin = "module.exports = ({ addUtilities }) => addUtilities({ '.line-clamp-9': { a: 'b' } })"
+		config = "import lineClamp from '@tailwindcss/line-clamp'\nexport default { content: [{ raw: 'line-clamp-none' }], corePlugins: { preflight: false }, plugins: [lineClamp] }"
+		plugin = "module.exports = ({ addUtilities }) => addUtilities({ '.line-clamp-none': { '-webkit-line-clamp': 'unset' } })"
 		found  = "node_modules/@tailwindcss/line-clamp/index.js"
 	)
 	for _, c := range []struct {
@@ -358,20 +359,23 @@ func TestLineClamp(t *testing.T) {
 		{"not installed", map[string]string{"tailwind.config.js": config}, true},
 		{"out of Tailwind's sight", map[string]string{"a/tailwind.config.js": config, "a/" + found: plugin, "node_modules/tailwindcss/package.json": "{}"}, false},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			inProject(t, c.files)
-			o := gotw.Options{ReadConfig: ReadConfig}
-			if !c.dropped {
-				o.ConfigPath = "a/tailwind.config.js"
-			}
-			res, err := gotw.Build(o)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if warned := len(res.Warnings) > 0; warned != c.dropped || strings.Contains(res.CSS, "a: b") == c.dropped {
-				t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
-			}
-		})
+		for _, pipeline := range []gotw.Pipeline{gotw.CLI, gotw.PostCSS} {
+			t.Run(c.name+", "+string(pipeline), func(t *testing.T) {
+				inProject(t, c.files)
+				o := gotw.Options{ReadConfig: ReadConfig, Pipeline: pipeline}
+				if !c.dropped {
+					o.ConfigPath = "a/tailwind.config.js"
+				}
+				res, err := gotw.Build(o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				works := !c.dropped || pipeline == gotw.CLI
+				if warned := len(res.Warnings) > 0; warned != c.dropped || strings.Contains(res.CSS, "-webkit-line-clamp: unset") != works {
+					t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
+				}
+			})
+		}
 	}
 }
 

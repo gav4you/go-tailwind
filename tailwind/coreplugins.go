@@ -6,9 +6,9 @@ package tailwind
 // rest are ported by hand below.
 
 import (
+	"cmp"
 	_ "embed"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -147,8 +147,9 @@ func createUtilityPlugin(themeKey string, groups [][]cupItem, o cupOpts) Plugin 
 				}})
 			}
 			values := api.ThemeObj(themeKey)
-			if o.filterDefault && values != nil {
-				values = withoutKey(values, "DEFAULT")
+			if o.filterDefault {
+				values = objOf(api.Theme(themeKey))
+				values.Delete("DEFAULT")
 			}
 			api.MatchUtilities(utils, MatchOptions{Types: o.types, Values: values, SupportsNegativeValues: o.supportsNegativeValues})
 		}
@@ -481,7 +482,7 @@ func dynamicPlugins() map[string]Plugin {
 				out.Set("line-height", options)
 			}
 			return []*Obj{out}
-		}}}, MatchOptions{Values: api.ThemeObj("fontSize"), Modifiers: api.ThemeObj("lineHeight"), Types: t("absolute-size", "relative-size", "length", "percentage")})
+		}}}, MatchOptions{Values: api.ThemeObj("fontSize"), Modifiers: modifiers(api.Theme("lineHeight")), Types: t("absolute-size", "relative-size", "length", "percentage")})
 	}
 	p["fontWeight"] = createUtilityPlugin("fontWeight", one("font", "fontWeight"), cupOpts{types: t("lookup", "number", "any")})
 	p["lineHeight"] = createUtilityPlugin("lineHeight", one("leading", "lineHeight"), cupOpts{})
@@ -637,74 +638,69 @@ var corePluginsStaticOnly = map[string]Plugin{
 }
 
 func containerPlugin(api *PluginAPI) {
-	scr := api.Theme("container.screens")
-	if scr == nil {
-		scr = api.Theme("screens")
-	}
-	screens := normalizeScreens(scr)
-	var minWidths []string
+	screens := normalizeScreens(api.Theme("container.screens", api.Theme("screens")))
+	var minWidths []any
 	for _, s := range screens {
 		for _, v := range s.values {
-			if v.hasMin {
+			if v.min != nil {
 				minWidths = append(minWidths, v.min)
 			}
 		}
 	}
-	type pad struct {
-		minWidth string
-		padding  any
-	}
-	var paddings []pad
-	if pv := api.Theme("container.padding"); pv != nil {
-		if po, ok := pv.(*Obj); ok {
-			if d, ok := po.Get("DEFAULT"); ok && d != nil && jsString(d) != "" {
-				paddings = append(paddings, pad{"0", d})
-			}
-			for _, mw := range minWidths {
-				for _, s := range screens {
-					for _, v := range s.values {
-						if v.hasMin && v.min == mw {
-							pp, _ := po.Get(s.name)
-							paddings = append(paddings, pad{mw, pp})
-						}
+	type padding struct{ minWidth, value any }
+	var paddings []padding
+	switch p := api.Theme("container.padding"); p.(type) {
+	case nil:
+	case *Obj, []any:
+		of := func(name string) any { v, _ := lookupPath(p, []string{name}); return v }
+		if d := of("DEFAULT"); truthy(d) {
+			paddings = append(paddings, padding{0.0, d})
+		}
+		for _, width := range minWidths {
+			for _, s := range screens {
+				for _, v := range s.values {
+					if v.min == width {
+						paddings = append(paddings, padding{width, of(s.name)})
 					}
 				}
 			}
-		} else {
-			paddings = append(paddings, pad{"0", pv})
 		}
+	default:
+		paddings = append(paddings, padding{0.0, p})
 	}
-	paddingFor := func(mw string, o *Obj) {
+	// add sets the padding from a width on.
+	add := func(o *Obj, minWidth any) {
 		for _, p := range paddings {
-			if p.minWidth == mw {
-				o.Set("paddingRight", p.padding)
-				o.Set("paddingLeft", p.padding)
+			if p.minWidth == minWidth {
+				o.Set("paddingRight", p.value)
+				o.Set("paddingLeft", p.value)
 				return
 			}
 		}
 	}
-	sorted := append([]string{}, minWidths...)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		a, aok := parseIntJS(sorted[i])
-		b, bok := parseIntJS(sorted[j])
-		return aok && bok && a < b
-	})
-	seen := map[string]bool{}
 	base := NewObj("width", "100%")
-	if c := api.Theme("container.center"); c != nil && c != false {
+	if truthy(api.Theme("container.center", false)) {
 		base.Set("marginRight", "auto")
 		base.Set("marginLeft", "auto")
 	}
-	paddingFor("0", base)
+	add(base, 0.0)
 	objs := []*Obj{NewObj(".container", base)}
-	for _, mw := range sorted {
-		if seen[mw] {
+	seen := map[any]bool{}
+	for _, width := range v8Sort(minWidths, func(a, b any) int {
+		x, okX := parseIntJS(jsString(a))
+		y, okY := parseIntJS(jsString(b))
+		if !okX || !okY {
+			return 0
+		}
+		return cmp.Compare(x, y)
+	}) {
+		if seen[width] {
 			continue
 		}
-		seen[mw] = true
-		inner := NewObj("max-width", mw)
-		paddingFor(mw, inner)
-		objs = append(objs, NewObj("@media (min-width: "+mw+")", NewObj(".container", inner)))
+		seen[width] = true
+		inner := NewObj("max-width", width)
+		add(inner, width)
+		objs = append(objs, NewObj("@media (min-width: "+jsString(width)+")", NewObj(".container", inner)))
 	}
 	api.AddComponents(objs, nil)
 }

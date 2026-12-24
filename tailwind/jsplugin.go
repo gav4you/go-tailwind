@@ -103,13 +103,8 @@ func (a *PluginAPI) matchJS(args jsArgs, layer string, respectImportant bool) {
 		SupportsNegativeValues: opts.flag("supportsNegativeValues", false),
 		NoRespectPrefix:        !opts.flag("respectPrefix", true),
 	}
-	mo.Values, _ = fromJS(opts.lookup("values")).(*Obj)
-	switch m := fromJS(opts.lookup("modifiers")).(type) {
-	case string:
-		mo.Modifiers = m
-	case *Obj:
-		mo.Modifiers = m
-	}
+	mo.Values = a.values(fromJS(opts.lookup("values")))
+	mo.Modifiers = modifiers(fromJS(opts.lookup("modifiers")))
 	a.matchLayer(layer, utils, mo, opts.flag("respectImportant", respectImportant))
 }
 
@@ -167,8 +162,9 @@ func (a *PluginAPI) addVariantJS(args jsArgs) {
 	if l, ok := defs[0].([]any); ok {
 		defs = l
 	}
-	if len(forIn(args.at(2))) > 0 {
-		fail("addVariant() with options is not supported")
+	opts := args.options(2)
+	if opts.lookup("sort") != nil {
+		fail("addVariant() with the option sort is not supported")
 	}
 	var fns []VariantFunc
 	for _, d := range defs {
@@ -184,7 +180,21 @@ func (a *PluginAPI) addVariantJS(args jsArgs) {
 			fail("the variant %q is neither a string nor a function", name)
 		}
 	}
-	a.AddVariantFunc(name, fns...)
+	a.addVariantFuncs(name, &VariantOptions{before: variantsBefore(opts)}, fns)
+}
+
+// variantsBefore reads the option before: the name of a variant, or a list.
+func variantsBefore(opts *Obj) (names []string) {
+	switch x := opts.lookup("before").(type) {
+	case nil:
+	case []any:
+		for _, name := range x {
+			names = append(names, jsString(name))
+		}
+	default:
+		names = []string{jsString(x)}
+	}
+	return names
 }
 
 func (a *PluginAPI) matchVariantJS(args jsArgs) {
@@ -194,8 +204,8 @@ func (a *PluginAPI) matchVariantJS(args jsArgs) {
 		fail("matchVariant() needs a function")
 	}
 	opts := args.options(2)
-	vo := &VariantOptions{}
-	vo.Values, _ = fromJS(opts.lookup("values")).(*Obj)
+	vo := &VariantOptions{before: variantsBefore(opts)}
+	vo.Values = objOf(opts.lookup("values"))
 	if sort, ok := opts.lookup("sort").(JSFunc); ok {
 		side := func(a VariantValue) *Obj { return NewObj("value", a.Value, "modifier", nullable(a.Modifier)) }
 		vo.Sort = func(a, b VariantValue) int {

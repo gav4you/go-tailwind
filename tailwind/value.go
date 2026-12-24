@@ -324,6 +324,16 @@ func isPlainObject(v any) bool {
 	return ok
 }
 
+// indexIn returns the index below n that key names in JavaScript, or -1: "1"
+// names one, "01" and "+1" don't.
+func indexIn(key string, n int) int {
+	i, err := strconv.Atoi(key)
+	if err != nil || i < 0 || i >= n || strconv.Itoa(i) != key {
+		return -1
+	}
+	return i
+}
+
 // lookupPath walks an object by path parts (like lodash get / dlv).
 func lookupPath(v any, parts []string) (any, bool) {
 	cur := v
@@ -336,14 +346,14 @@ func lookupPath(v any, parts []string) (any, bool) {
 			}
 			cur = nv
 		case []any:
-			i, err := strconv.Atoi(p)
-			if err != nil || i < 0 || i >= len(x) {
+			i := indexIn(p, len(x))
+			if i < 0 {
 				return nil, false
 			}
 			cur = x[i]
 		case string:
-			i, err := strconv.Atoi(p)
-			if err != nil || i < 0 || i >= len(x) {
+			i := indexIn(p, len(x))
+			if i < 0 {
 				return nil, false
 			}
 			cur = string(x[i])

@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestCommands gives gotw the options of Tailwind's own commands, and requires
+// what these do with them: the same stylesheet in the same place, or an error.
+// The scripts make-command-fixtures in reference and reference/tailwind4 recorded
+// it.
+func TestCommands(t *testing.T) {
+	// Where gotw does something else on purpose
+	differs := map[string]string{
+		"3 -i in.css -o -":                   "a dash is standard output, as for version 4",
+		"3 -i in.css -o in.css":              "an error, as for version 4: it would be the end of the input file",
+		"3 --cwd web -i in.css -o out.css":   "only version 4 has this option of its own",
+		"4 in.css -o out.css":                "the input file can come without -i, as for version 3",
+		"4 build in.css -o out.css":          "the same",
+		"4 build -o out.css in.css --minify": "the same",
+	}
+	for _, version := range []int{3, 4} {
+		text, err := os.ReadFile(fmt.Sprintf("../../testdata/commands/tailwind%d.json", version))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var recorded struct {
+			Project  map[string]string
+			Commands []commandLine
+		}
+		if err := json.Unmarshal(text, &recorded); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range recorded.Commands {
+			name := fmt.Sprint(version, " ", c.Line)
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				why, ok := differs[name]
+				if got, same := c.run(t, version, recorded.Project); same == ok {
+					t.Errorf("%s\ngot  %s\nwant %v %q %q", why, got, c.Failed, c.Stdout, c.Files)
+				}
+			})
+		}
+	}
+}
+
+// commandLine is one that Tailwind's command was run with, and what came out.
+type commandLine struct {
+	Line, Stdout string
+	Failed       bool
+	Files        map[string]string
+}
+
+// run runs gotw in a project, and says whether that gives the same.
+func (c commandLine) run(t *testing.T, version int, project map[string]string) (got string, same bool) {
+	dir := t.TempDir()
+	for name, text := range project {
+		save(t, filepath.Join(dir, name), text)
+	}
+	var stdout, stderr strings.Builder
+	cmd := command(context.Background(), dir, strings.Fields(c.Line)...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	failed := cmd.Run() != nil
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		text, err := os.ReadFile(path)
+		rel, _ := filepath.Rel(dir, path)
+		if rel = filepath.ToSlash(rel); project[rel] != string(text) {
+			files[rel] = string(text)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = fmt.Sprintf("%v %q %q\n%s", failed, &stdout, files, &stderr)
+	if version == 3 && strings.Contains(c.Line, "-m") {
+		// Another program minifies here, which needs fewer bytes
+		for name, text := range files {
+			if len(text) <= len(c.Files[name]) && !strings.Contains(text, "\n") {
+				files[name] = c.Files[name]
+			}
+		}
+	}
+	// Version 4 adds a line end for the terminal
+	return got, failed == c.Failed && strings.TrimRight(stdout.String(), "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
+}
+
+func save(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMessages checks what gotw says about the options.
+func TestMessages(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	save(t, filepath.Join(dir, "in.css"), "@tailwind components; .a { b: c }")
+	save(t, filepath.Join(dir, "v4.css"), "@import 'tailwindcss/utilities'; @theme {}")
+	save(t, filepath.Join(dir, "a.html"), "flex")
+	save(t, filepath.Join(dir, "tailwind.config.js"), "module.exports = { content: ['*.html'] }")
+	const built = "gotw: Tailwind 3, because in.css has @tailwind components\ngotw: 1 files, 1 candidates\n"
+	for _, test := range []struct {
+		line, want string
+		status     int
+	}{
+		{"--clean -i in.css -o out.css", "gotw: warning: ignoring --clean, because there is no such option\n" + built, 0},
+		{"build in.css -o out.css", "gotw: warning: taking in.css for the input CSS, but it is better with -i before it\n" + built, 0},
+		{"-i in.css out.css", "gotw: warning: ignoring out.css, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
+		{"-i in.css a b c d e", "gotw: warning: ignoring a, b, c and 2 more, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
+		{"-i in.css -o out.css --map", "gotw: warning: there is no source map, because gotw does not write them yet\n" + built, 0},
+		{"-i in.css -o out.css --map out.css.map -silent --clean", "", 0},
+		{"-i in.css -o out.css --optimize", "gotw: Tailwind 3, because in.css has @tailwind components\ngotw: warning: the option to optimize without minifying has no effect, because only Tailwind 4 has it\ngotw: 1 files, 1 candidates\n", 0},
+		{"-i v4.css -o out.css --postcss ./postcss.config.js -c tailwind.config.js -silent", "", 0},
+		{"-i in.css -o out.css --postcss", "gotw: the plugins of a PostCSS config are written in JavaScript, which gotw does not run. Without -postcss it inlines imports and adds vendor prefixes by itself\n", 2},
+		{"-i in.css -o ./in.css -silent", "gotw: the input CSS and the output are the same file, ./in.css\n", 2},
+		{"-i -", "gotw: the input CSS has to be a file, not standard input\n", 2},
+		{"-i in.css -watch", "gotw: -watch needs -o and cannot be used with -candidates\n", 2},
+		{"-i in.css --mimify", "gotw: there is no option --mimify; did you mean -minify?\nRun gotw -h for the options.\n", 2},
+		{"init", "gotw: there is no command init\nRun gotw -h for the options.\n", 2},
+		{"-candidates missing.txt", "gotw: open missing.txt: ", 1},
+	} {
+		cmd := command(context.Background(), dir, strings.Fields(test.line)...)
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		cmd.Run()
+		if status := cmd.ProcessState.ExitCode(); status != test.status || !strings.HasPrefix(stderr.String(), test.want) || strings.HasSuffix(test.want, "\n") && stderr.String() != test.want {
+			t.Errorf("%s: status %d\n%swant %d\n%s", test.line, status, &stderr, test.status, test.want)
+		}
+	}
+	for _, line := range []string{"-h", "help", "build -i in.css --help"} {
+		out, err := command(context.Background(), dir, strings.Fields(line)...).Output()
+		if err != nil || !strings.HasPrefix(string(out), "Usage: gotw [build] -i input.css -o output.css [options]\n") {
+			t.Errorf("%s: %v, %s", line, err, out)
+		}
+	}
+}

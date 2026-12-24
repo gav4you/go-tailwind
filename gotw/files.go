@@ -44,10 +44,13 @@ type source struct {
 
 var seed = maphash.MakeSeed()
 
+// same reports whether the file cannot have changed since the last time.
+func (s *source) same(e entry) bool { return s.read && s.settled && s.entry == e }
+
 // refresh reads the file again if it may have changed since the last time,
 // and reports whether its content did.
 func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
-	if s.read && s.settled && s.entry == e {
+	if s.same(e) {
 		return nil, false, nil
 	}
 	now := clock()
@@ -83,6 +86,24 @@ func (d deps) read(path string) ([]byte, error) {
 	d[path] = s
 	data, _, err := s.refresh(stat(path))
 	return data, err
+}
+
+// has reports whether a file is one of these, also when they have it by another
+// path: Tailwind 4 finds files by their real paths.
+func (d deps) has(path string) bool {
+	if d[path] != nil {
+		return true
+	}
+	file, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	for other := range d {
+		if info, err := os.Stat(other); err == nil && os.SameFile(info, file) {
+			return true
+		}
+	}
+	return false
 }
 
 // changed calls note for each file that is no longer as it was read, and

@@ -1,6 +1,9 @@
 // Random configs for Tailwind 3, as the source of a tailwind.config.js. They
 // use what gotw reads without a JavaScript engine: no loops and no methods.
+import { createRequire } from 'node:module'
 import { lines, words } from './random.mjs'
+
+const require = createRequire(import.meta.url)
 
 const LENGTHS = lines(`
   1px
@@ -83,7 +86,34 @@ const ROOTS = {
   backgroundColor: ['bg'], textColor: ['text'], borderColor: ['border'], ringColor: ['ring'], ringWidth: ['ring'], outlineWidth: ['outline'],
   textDecorationThickness: ['decoration'], hueRotate: ['hue-rotate'], divideWidth: ['divide-x'], placeholderColor: ['placeholder'], fill: ['fill'],
 }
+/** The plugins from npm that gotw has in Go: with what options, and the class names that take the values of a section that only the plugin has. */
+const PACKAGES = {
+  'tailwindcss-animate': { options: [''], sections: {
+    animationDelay: ['delay'], animationDuration: ['duration'], animationTimingFunction: ['ease'], animationFillMode: ['fill-mode'], animationDirection: ['direction'],
+    animationOpacity: words('fade-in fade-out'), animationTranslate: words('slide-in-from-top slide-in-from-right slide-out-to-bottom slide-out-to-left'),
+    animationScale: words('zoom-in zoom-out'), animationRotate: words('spin-in spin-out'), animationRepeat: ['repeat'],
+  } },
+  '@tailwindcss/container-queries': { options: [''], sections: { containers: ['@'] } },
+  '@tailwindcss/aspect-ratio': { options: [''], sections: { aspectRatio: words('aspect-w aspect-h aspect') } },
+  '@tailwindcss/forms': { options: ['', "({ strategy: 'class' })", "({ strategy: 'base' })"] },
+  '@tailwindcss/typography': { options: ['', "({ className: 'wysiwyg' })", "({ target: 'legacy' })"] },
+  'flowbite/plugin': { options: ['', '({ charts: true })', '({ datatables: true, wysiwyg: true, forms: false })', '({ tooltips: false })'] },
+  'tailwind-scrollbar': { options: ['', '({ nocompatible: true })', "({ preferredStrategy: 'pseudoelements' })"] },
+  'tailwindcss-rtl': { options: [''] },
+  daisyui: { options: [''] },
+}
+/** The class names and the variants that a plugin adds. */
+const added = {}
+function add(name) {
+  const { createContext } = require('tailwindcss/lib/lib/setupContextUtils')
+  const make = (plugins) => createContext(require('tailwindcss/resolveConfig')({ content: [], corePlugins: [], plugins, daisyui: { logs: false } }))
+  const variants = (context) => context.getVariants().flatMap(({ name, values, hasDash }) => (values.length ? values : ['DEFAULT']).map((value) => (value === 'DEFAULT' ? name : name + (hasDash ? '-' : '') + value)))
+  const context = make([require(name)]), before = variants(make([]))
+  return (added[name] ??= { classes: context.getClassList().filter((c) => typeof c === 'string'), variants: variants(context).filter((v) => !before.includes(v)) })
+}
 const COLOR_SECTIONS = words('colors backgroundColor textColor borderColor ringColor placeholderColor fill')
+/** Tailwind joins a list in place of one of these, and then crashes on the text. */
+const JOINED = words('fontSize fontFamily boxShadow transitionProperty backgroundImage backgroundSize cursor animation')
 
 /**
  * Returns a config and what it adds, for classNames:
@@ -91,8 +121,10 @@ const COLOR_SECTIONS = words('colors backgroundColor textColor borderColor ringC
  */
 export function config(r) {
   const names = { values: [], variants: [], classes: [], prefix: '', separator: ':' }
+  const packages = r.chance(0.3) ? [...new Set(r.list(1, 2, () => r.pick(Object.keys(PACKAGES))))] : []
   const length = () => quote(r.pick(LENGTHS))
-  const color = () => (r.chance(0.1) ? r.pick(COLOR_FUNCTIONS) : quote(r.pick(COLORS)))
+  // tailwindcss-rtl writes a function in the spacing as its source
+  const color = () => (r.chance(0.1) && !packages.includes('tailwindcss-rtl') ? r.pick(COLOR_FUNCTIONS) : quote(r.pick(COLORS)))
   const entries = (max, value) => {
     const used = new Set(r.list(1, max, () => r.pick(KEYS)))
     return [...used].map((name) => [name, value(name)])
@@ -100,7 +132,8 @@ export function config(r) {
 
   // Functions in an object as the DEFAULT colour would end up in the CSS as JavaScript
   const colors = () => entries(3, (name) =>
-    r.chance(0.3) && name !== 'DEFAULT' ? object(entries(3, () => (r.chance(0.1) ? object([['deep', color()]]) : color()))) : color())
+    r.chance(0.3) && name !== 'DEFAULT' ? object(entries(3, () => (r.chance(0.1) ? object([['deep', color()]]) : color())))
+      : r.chance(0.08) ? r.pick(['colors.zinc', 'colors.sky[500]', 'colors.white', '{ ...colors.rose, DEFAULT: colors.rose[500] }', 'defaultTheme.colors.black']) : color())
   const VALUE = {
     fontSize: () => r.choose([
       [2, length],
@@ -108,7 +141,7 @@ export function config(r) {
       [2, () => `[${length()}, ${object([['lineHeight', "'1.1'"], ['letterSpacing', "'-.01em'"], ['fontWeight', r.pick(["'500'", '700'])]].filter(() => r.chance(0.6)))}]`],
       [0.5, () => `[${length()}]`],
     ]),
-    fontFamily: () => r.pick(["['Inter', 'sans-serif']", "'Inter, sans-serif'", `['"Open Sans"', 'serif']`, "['Inter', { fontFeatureSettings: '\"cv11\"' }]", "['Inter, x', { fontVariationSettings: '\"opsz\" 32' }]", "['var(--font)']"]),
+    fontFamily: () => r.pick(["['Inter', 'sans-serif']", "'Inter, sans-serif'", `['"Open Sans"', 'serif']`, "['Inter', { fontFeatureSettings: '\"cv11\"' }]", "['Inter, x', { fontVariationSettings: '\"opsz\" 32' }]", "['var(--font)']", "['Inter', ...defaultTheme.fontFamily.sans]", "['Fira Code', ...defaultTheme.fontFamily.mono].join(', ')"]),
     fontWeight: () => r.pick(["'450'", '650', "'bolder'", "'var(--w)'"]),
     boxShadow: () => r.pick(["'0 1px 2px red'", "'0 1px 2px 0 rgb(0 0 0 / 0.05)'", "['0 1px 2px red', 'inset 0 0 1px var(--c)']", "'none'", "'0 0 #0000'", "'var(--s)'", "'0 0 0 1px rgba(0,0,0,.1), 0 2px 4px #000'"]),
     dropShadow: () => r.pick(["'0 1px 1px red'", "['0 1px 1px red', '0 2px 2px blue']", "'0 0 #0000'"]),
@@ -140,8 +173,13 @@ export function config(r) {
   }
 
   // A section of the theme: the text of its value
-  const section = (name) => {
-    let list = COLOR_SECTIONS.includes(name) ? colors() : entries(3, VALUE[name] ?? length)
+  const section = (name, extend) => {
+    if (r.chance(0.04) && (extend || !JOINED.includes(name))) {
+      const list = r.list(1, 4, COLOR_SECTIONS.includes(name) ? color : VALUE[name] ?? length)
+      names.values.push([ROOTS[name], [...list.keys()]])
+      return `[${list.join(', ')}]`
+    }
+    const list = COLOR_SECTIONS.includes(name) ? colors() : entries(3, VALUE[name] ?? length)
     const flat = list.flatMap(([k, v]) => (v?.startsWith?.('{ ') && COLOR_SECTIONS.includes(name)
       ? [...v.matchAll(/(?:^\{|,) (\w+|'[^']+'|"[^"]+"): /g)].map((m) => m[1].replace(/^['"]|['"]$/g, '')).map((k2) => (k2 === 'DEFAULT' ? k : `${k}-${k2}`))
       : [k]))
@@ -154,6 +192,7 @@ export function config(r) {
       [1, () => `({ theme }) => (${object([[`...theme('${other}')`], ...list])})`],
       [1, () => `(theme) => (${object([...list, ['more', `theme('${r.pick(['spacing.4', 'spacing[2.5]', 'colors.red.500', 'colors.red.500 / 50%', 'width.1/2', 'nothing'])}'${r.chance(0.4) ? ", '9px'" : ''})`]])})`],
       [0.5, () => `({ colors }) => (${object([['mine', 'colors.lime[300]'], ['all', 'colors.sky'], ...list])})`],
+      [0.7, () => object([[`...defaultTheme.${name}`], ...list])],
       [0.5, () => `(theme, { negative }) => (${object([...list, ["...negative(theme('spacing'))"]])})`],
       [0.5, () => `({ theme, breakpoints }) => (${object([...list, ["...breakpoints(theme('screens'))"]])})`],
     ])
@@ -162,20 +201,20 @@ export function config(r) {
   const screens = () => {
     const list = [...new Set(r.list(1, 3, () => r.pick(['tablet', 'desk', 'xs', 'sm', 'md', 'lg', '3xl', 'tall', 'a-b', '1200'])))]
     names.variants.push(...list, ...list.map((name) => 'max-' + name))
-    return object(list.map((name) => [name, r.choose([
+    return object((r.chance(0.15) ? [['...defaultTheme.screens']] : []).concat(list.map((name) => [name, r.choose([
       [6, () => quote(r.pick(['420px', '600px', '900px', '50em', '80rem', '1200.5px']))],
       [1, () => `{ min: '${r.pick(['500px', '700px'])}' }`],
       [1, () => `{ max: '${r.pick(['1023px', '639px'])}' }`],
       [1, () => "{ min: '640px', max: '767px' }"],
       [0.7, () => "{ raw: '(orientation: portrait)' }"],
       [0.7, () => "[{ min: '668px', max: '767px' }, { min: '868px' }]"],
-    ])]))
+    ])])))
   }
 
   const container = () => object([
     ['center', 'true'],
-    ['padding', r.pick(["'2rem'", "{ DEFAULT: '1rem', sm: '2rem', '2xl': '6rem' }"])],
-    ['screens', r.pick(["{ sm: '600px', lg: '984px' }", "['400px', '500px']"])],
+    ['padding', r.pick(["'2rem'", "{ DEFAULT: '1rem', sm: '2rem', '2xl': '6rem' }", "{ '400px': '2rem', lg: '3rem' }"])],
+    ['screens', r.pick(["{ sm: '600px', lg: '984px' }", "['400px', '500px']", "[{ name: 'lg', min: '30em' }, '400px', '20rem']"])],
   ].filter(() => r.chance(0.5)))
 
   // A style object for a plugin
@@ -222,18 +261,18 @@ export function config(r) {
     [2, () => {
       const name = r.pick(['hocus', 'optional', 'on', 'a-b'])
       names.variants.push(name)
-      return `({ addVariant }) => { addVariant('${name}', ${r.pick(["'&:optional'", "['&:hover', '&:focus']", "'@media (inverted-colors: inverted)'", "'@supports (display: grid) { &:hover }'", "'.on &'", "'& > *'", "'&::part(x)'", "() => '.fn &'", "':merge(.group):optional &'", "'@media print { @supports (a: b) { &:hover } }'", "'&'"])}) }`
+      return `({ addVariant }) => { addVariant('${name}', ${r.pick(["'&:optional'", "['&:hover', '&:focus']", "'@media (inverted-colors: inverted)'", "'@supports (display: grid) { &:hover }'", "'.on &'", "'& > *'", "'&::part(x)'", "() => '.fn &'", "':merge(.group):optional &'", "'@media print { @supports (a: b) { &:hover } }'", "'&'"])}${r.chance(0.2) ? `, { before: ${r.pick(["'hover'", "'first-letter'", "['focus', 'even']", "'nothing'", '[]'])} }` : ''}) }`
     }],
     [1, () => {
       const name = r.pick(['nth', 'tall'])
       names.variants.push(`${name}-1`, `${name}-odd`, `${name}-[7]`, name)
-      return `({ matchVariant }) => { matchVariant('${name}', (value${r.chance(0.3) ? ', { modifier }' : ''}) => ${r.pick(['`&:nth-child(${value})`', '`@media (min-height: ${value})`', '[`&:nth-child(${value})`, `&:nth-last-child(${value})`]'])}, { values: { 1: '1', odd: 'odd'${r.chance(0.3) ? ", DEFAULT: '2n'" : ''} }${r.chance(0.3) ? ', sort: (a, z) => parseInt(a.value) - parseInt(z.value)' : ''} }) }`
+      return `({ matchVariant }) => { matchVariant('${name}', (value${r.chance(0.3) ? ', { modifier }' : ''}) => ${r.pick(['`&:nth-child(${value})`', '`@media (min-height: ${value})`', '[`&:nth-child(${value})`, `&:nth-last-child(${value})`]'])}, { values: { 1: '1', odd: 'odd'${r.chance(0.3) ? ", DEFAULT: '2n'" : ''} }${r.chance(0.3) ? ', sort: (a, z) => (parseInt(a.value) || 0) - (parseInt(z.value) || 0)' : ''} }) }`
     }],
   ])
 
   const theme = () => {
     const sections = Object.keys(ROOTS)
-    const extend = [...new Set(r.list(0, 4, () => r.choose([[2, () => 'spacing'], [3, () => 'colors'], [8, () => r.pick(sections)]])))].map((name) => [name, section(name)])
+    const extend = [...new Set(r.list(0, 4, () => r.choose([[2, () => 'spacing'], [3, () => 'colors'], [8, () => r.pick(sections)]])))].map((name) => [name, section(name, true)])
     if (r.chance(0.25)) extend.push(['screens', screens()])
     if (r.chance(0.12)) {
       names.variants.push('supports-grid', 'data-open', 'aria-asc')
@@ -246,11 +285,31 @@ export function config(r) {
       names.classes.push('container')
       replace.push(['container', container()])
     }
+    for (const [name, value] of Object.entries(settingsOf)) {
+      if (![...replace, ...extend].some(([other]) => other === name)) (r.chance(0.3) ? replace : extend).push([name, value])
+    }
     return object([...replace, ...(extend.length ? [['extend', object(extend)]] : [])])
   }
 
+  // What the plugins from npm add
+  const settingsOf = {}
+  for (const name of packages) {
+    const { classes, variants } = add(name)
+    names.classes.push(...r.list(5, 25, () => r.pick(classes)))
+    if (variants.length) names.variants.push(...r.list(2, 6, () => r.pick(variants)))
+    for (const [section, roots] of Object.entries(PACKAGES[name].sections ?? {})) {
+      const list = r.chance(0.1)
+      const values = list ? r.list(1, 3, length).map((value, i) => [i, value]) : entries(3, length)
+      if (section === 'containers') names.variants.push('@[30rem]', '@[17px]/x', ...values.map(([k]) => '@' + k), ...values.map(([k]) => `@${k}/main`))
+      else names.values.push([roots, [...values.map(([k]) => k), '[3px]', '[var(--x)]', '[1.5]']])
+      if (r.chance(0.4)) settingsOf[section] = list ? `[${values.map(([, value]) => value).join(', ')}]` : object(values)
+    }
+    if (name === '@tailwindcss/typography' && r.chance(0.5)) settingsOf.typography = `{ ${r.pick(['DEFAULT', 'lg', 'foo'])}: { css: ${r.chance(0.3) ? `[${style()}, ${style()}]` : style()} } }`
+  }
+
   const settings = [["content", "['./index.html']"]]
-  if (r.chance(0.3)) settings.push(['darkMode', r.pick(["'class'", "'media'", "'selector'", "['class', '.night']", "['selector', '[data-mode=\"dark\"]']", "['variant', '&:not(.light *)']", "['variant', ['&:is(.dark *)', '@media (prefers-color-scheme: dark) { &:not(.light *) }']]", 'false'])])
+  if (r.chance(0.3)) settings.push(['darkMode', r.pick(["'class'", "'media'", "'selector'", "['class', '.night']", "['selector', '[data-mode=\"dark\"]']", "['variant', '&:not(.light *)']", "['variant', ['&:is(.dark *)', '@media (prefers-color-scheme: dark) { &:not(.light *) }']]", 'false',
+    "['class', ['.dark', '.night']]", "['variant', () => ['.dark &', '.night &']]", "['variant', ({ modifySelectors, separator }) => { modifySelectors(({ className }) => `.dark .dark\\\\${separator}${className}`) }]"])])
   if (r.chance(0.12)) settings.push(['important', r.pick(['true', "'#app'", "'.a > .b'", 'false'])])
   if (r.chance(0.12)) settings.push(['prefix', `'${(names.prefix = r.pick(['tw-', 'x', 'a_', 'tw-']))}'`])
   if (r.chance(0.05)) settings.push(['separator', `'${(names.separator = r.pick(['_', '__', '--', '/']))}'`])
@@ -258,9 +317,14 @@ export function config(r) {
   if (r.chance(0.07)) settings.push(['blocklist', "['flex', 'p-4', 'hover:underline']"])
   if (r.chance(0.07)) settings.push(['safelist', r.pick(["['underline', 'md:p-1']", "[{ pattern: /^bg-(red|blue)-(100|200)$/, variants: ['lg', 'hover'] }]", "['p-1 p-2', { pattern: /^-?m[tb]-(1|px)$/ }]"])])
   if (r.chance(0.1)) settings.push(['future', r.pick(["'all'", '{ hoverOnlyWhenSupported: true }', '{ respectDefaultRingColorOpacity: true }', '{ disableColorOpacityUtilitiesByDefault: true }', '{ relativeContentPathsByDefault: true }'])])
+  if (r.chance(0.1)) settings.push(['experimental', r.pick(["'all'", '{ optimizeUniversalDefaults: true }', '{ generalizedModifiers: true }'])])
   if (r.chance(0.8)) settings.push(['theme', theme()])
-  if (r.chance(0.35)) settings.push(['plugins', `[${r.list(1, 2, plugin).join(', ')}]`])
+  const plugins = [...packages.map((name) => `require('${name}')${r.pick(PACKAGES[name].options)}`), ...(r.chance(0.35) ? r.list(1, 2, plugin) : [])]
+  if (plugins.length) settings.push(['plugins', `[${plugins.join(', ')}]`])
+  if (packages.includes('daisyui')) settings.push(['daisyui', object([['logs', 'false'], ['themes', r.pick(['true', 'false', "['light', 'dark', 'cupcake']", "[{ mine: { primary: '#123456', '--rounded-btn': '3px' } }]"])], ['prefix', r.pick(["''", "'d-'"])]].filter(([name]) => name === 'logs' || r.chance(0.5)))])
   if (r.chance(0.05)) settings.push(['presets', r.pick(['[]', "[{ theme: { extend: { spacing: { foo: '7px' } } }, darkMode: 'class' }]"])])
   names.values = names.values.map(([roots, list]) => [roots, list.map(String)])
-  return { source: `module.exports = {\n${settings.map(([name, value]) => `  ${key(name)}: ${value},\n`).join('')}}\n`, names }
+  const source = `module.exports = {\n${settings.map(([name, value]) => `  ${key(name)}: ${value},\n`).join('')}}\n`
+  const modules = [['defaultTheme', /\bdefaultTheme\./], ['colors', /(?<!')\bcolors\./]].filter(([, use]) => use.test(source))
+  return { source: modules.map(([name]) => `const ${name} = require('tailwindcss/${name}')\n`).join('') + source, names }
 }

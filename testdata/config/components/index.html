@@ -1,0 +1,12 @@
+<!doctype html>
+<div class="container @container/main">
+  <div role="dialog" class="fixed inset-0 z-50 rounded-lg border border-border bg-primary text-primary-foreground duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 sm:rounded-md">
+    <p class="line-clamp-2 block font-sans @2xs:text-sm @md/main:text-lg @[37rem]:text-xl @lg:line-clamp-none">Text</p>
+    <div class="aspect-h-9 aspect-w-16 @lg/main:aspect-none"><iframe title="Video"></iframe></div>
+    <p class="animate-accordion-down delay-400 ease-in-out motion-reduce:paused repeat-infinite direction-alternate fill-mode-both"></p>
+  </div>
+  <label class="toggle-bg h-6 bg-gray-200 dark:bg-gray-700"><input type="checkbox"></label>
+  <button data-tooltip-target="tip" class="bg-blue-700 text-white shadow-sm-light hover:bg-blue-800">Save</button>
+  <div id="tip" role="tooltip" class="tooltip invisible">Saves the page<div class="tooltip-arrow" data-popper-arrow></div></div>
+  <div class="apexcharts-canvas"></div>
+</div>

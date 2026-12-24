@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -43,7 +46,7 @@ type Builder struct {
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
-	unused  string             // a config that no @config names for Tailwind 4, or ""
+	unused  string             // a config that no @config names, for Tailwind 4, or ""
 
 	stale    bool     // something changed since the last build
 	engine   engine   // for cfg and css, nil when either changed
@@ -264,22 +267,22 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 }
 
 func (b *Builder) loadContent(l *listing) (failed error) {
-	// The files that come or go because of another one, which is noted already.
-	var moved map[string]bool
-	if b.o.Candidates == nil && !b.o.NoLibraries {
-		moved = b.libs.update(b.o.Dir, l, b.note)
-	}
 	first := b.files == nil
 	if first {
 		b.files = map[string]*source{}
 	}
+	reads := map[string]*reading{}
+	// The files that come or go because of another one, which is noted already.
+	var moved map[string]bool
+	if b.o.Candidates == nil && !b.o.NoLibraries {
+		finish := b.libs.search(b.o.Dir, l)
+		b.read(l.content, reads)
+		moved = finish(b.note)
+	}
+	b.read(l.content, reads)
 	for _, e := range l.content {
-		s := b.files[e.path]
-		came := s == nil && moved[e.path]
-		if s == nil {
-			s = &source{}
-		}
-		text, changed, err := s.refresh(e)
+		r := reads[e.path]
+		err := r.err
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // removed since it was listed
 		}
@@ -287,15 +290,12 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 			b.unread++
 			continue // as Tailwind does
 		}
-		b.files[e.path], s.rev = s, b.rev
-		if changed && !first && !came {
+		if r.changed && !first && !(b.files[e.path] == nil && moved[e.path]) {
 			b.note(e.path)
 		}
+		b.files[e.path], r.source.rev = r.source, b.rev
 		if err == nil {
-			if changed {
-				s.err = guard(func() error { return b.content.Set(e.path, string(text)) })
-			}
-			err = s.err
+			err = r.source.err
 		}
 		if failed == nil {
 			failed = err
@@ -310,7 +310,54 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 			}
 		}
 	}
+	for path := range reads {
+		if b.files[path] == nil { // read before it was clear that it does not belong to a library any more
+			b.content.Remove(path)
+		}
+	}
 	return failed
+}
+
+// reading is what came of reading a content file.
+type reading struct {
+	*source
+	changed bool
+	err     error // why it could not be read
+}
+
+// read reads the content files that changed and finds their candidates, several
+// files at a time. It leaves out those in reads, where it puts the others.
+func (b *Builder) read(files []entry, reads map[string]*reading) {
+	var list []*reading
+	var entries []entry
+	for _, e := range files {
+		if reads[e.path] != nil {
+			continue
+		}
+		r := &reading{source: b.files[e.path]}
+		if r.source == nil {
+			r.source = &source{}
+		}
+		reads[e.path] = r
+		if !r.same(e) {
+			list, entries = append(list, r), append(entries, e)
+		}
+	}
+	one := func(i int) {
+		r, e := list[i], entries[i]
+		var text []byte
+		text, r.changed, r.err = r.refresh(e)
+		if r.err == nil && r.changed {
+			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
+		}
+	}
+	if b.syntax.functions {
+		for i := range list {
+			one(i)
+		}
+		return
+	}
+	parallel(len(list), one)
 }
 
 func (b *Builder) build(content []entry) error {
@@ -325,9 +372,7 @@ func (b *Builder) build(content []entry) error {
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
-	if b.unused != "" {
-		b.warnings = append(b.warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
-	}
+	b.warnings = append(b.warnings, b.withoutEffect()...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules
@@ -352,7 +397,9 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		css = b.o.finish(built)
+		if css, err = b.finish(built); err != nil {
+			return err
+		}
 	}
 	b.built = built
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
@@ -360,6 +407,44 @@ func (b *Builder) build(content []entry) error {
 }
 
 const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
+
+// withoutEffect says which options do nothing with this version of Tailwind CSS.
+// They are no errors, because its own command takes them without a word.
+func (b *Builder) withoutEffect() (warnings []string) {
+	if b.unused != "" {
+		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+	}
+	if b.version == 4 && b.o.Content != nil {
+		warnings = append(warnings, "the content globs are not used, because Tailwind 4 needs @source in the input CSS for files that it does not find by itself")
+	}
+	if b.version == 4 && b.o.NoAutoprefixer {
+		warnings = append(warnings, "there is no autoprefixer to leave out, because only Tailwind 3 has one")
+	}
+	if b.version == 3 && b.o.Optimize {
+		warnings = append(warnings, "the option to optimize without minifying has no effect, because only Tailwind 4 has it")
+	}
+	return warnings
+}
+
+// finish is what the options do to Tailwind's output.
+func (b *Builder) finish(css string) (string, error) {
+	switch {
+	case b.o.Pipeline == Next:
+		return runLightningCSS(css, lightningcss.NextTargets), nil
+	case b.version == 3 && b.o.Minify:
+		return runLightningCSS(css, lightningcss.Targets{}), nil
+	case b.version == 4 && (b.o.Minify || b.o.Optimize):
+		small, err := lightningcss.Optimize(css, b.o.Minify)
+		var wrong *lightningcss.Error
+		if errors.As(err, &wrong) {
+			// Nobody sees these lines, so the place is what is on it
+			line := regexp.MustCompile("\r\n|[\r\n\f]").Split(css, -1)[wrong.Line-1]
+			return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, strings.TrimSpace(line))
+		}
+		return small, err
+	}
+	return css, nil
+}
 
 // note records that a file changed.
 func (b *Builder) note(path string) {

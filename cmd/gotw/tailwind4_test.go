@@ -34,11 +34,17 @@ func TestTailwind4(t *testing.T) {
 	const chosen = "gotw: Tailwind 4, because css/app.css has @theme\n"
 	const unused = "gotw: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that\n"
 	for _, test := range []struct{ args, stdout, stderr string }{
-		{"-i css/app.css -cwd web", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, chosen + "gotw: 2 files, 1 candidates\n"},
+		{"-i ../css/app.css -cwd web", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, chosen + "gotw: 2 files, 1 candidates\n"},
+		{"-i ../css/app.css -cwd web -m", banner + ".text-brand{color:var(--color-brand)}:root,:host{--color-brand:red}", chosen},
+		{"-i ../css/app.css -cwd web --minify --optimize", banner + ".text-brand{color:var(--color-brand)}:root,:host{--color-brand:red}", chosen},
+		{"-i ../css/app.css -cwd web -optimize", banner + ".text-brand {\n  color: var(--color-brand);\n}\n\n:root, :host {\n  --color-brand: red;\n}\n", chosen},
 		{"-i css/app.css -candidates names.txt", banner + ".grid {\n  display: grid;\n}\n", chosen + unused},
 		{"-i css/app.css -tailwind 3", "", "gotw: Tailwind 3\ngotw: tailwind.config.js:1:"},
 		{"-o out.css", "", "gotw: Tailwind 3, because there is tailwind.config.js\ngotw: tailwind.config.js:1:"},
-		{"-i css/app.css -content *.html", "", chosen + "gotw: a stylesheet for Tailwind 4 says where to look for class names, with @source, so Content is only for Tailwind 3\n"},
+		{"-i ../css/app.css -cwd web -content *.templ -no-autoprefixer", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, chosen +
+			"gotw: warning: the content globs are not used, because Tailwind 4 needs @source in the input CSS for files that it does not find by itself\n" +
+			"gotw: warning: there is no autoprefixer to leave out, because only Tailwind 3 has one\n"},
+		{"-i ../css/app.css -cwd web -c ../tailwind.config.js -silent", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, ""},
 		{"-i css/app.css -tailwind 5", "", "gotw: Version must be 3 or 4, not 5\n"},
 		{"-i css/missing.css", "", "gotw: open css/missing.css: "},
 	} {

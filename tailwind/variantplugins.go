@@ -246,52 +246,71 @@ func pseudoClassVariants(api *PluginAPI) {
 			if start != -1 && end == -1 {
 				end = len(result)
 			}
-			return result[:start] + a + result[start+1:end] + b + result[end:], nil, false
+			// The space can be before the last &, as in group-[&_&]
+			return result[:start] + a + result[start+1:max(start+1, end)] + b + result[end:], nil, false
 		}, &VariantOptions{Values: values, noPrefix: true})
 	}
 }
 
-func darkVariants(api *PluginAPI) {
-	mode, selector := any("media"), any(".dark")
-	switch d := api.ctx.cfg.DarkMode.(type) {
-	case []any:
-		if len(d) > 0 {
-			mode = d[0]
-		}
-		if len(d) > 1 {
-			selector = d[1]
-		}
+// darkMode returns the strategy that the darkMode setting names and the selector
+// that follows it, which can also be a list, or a JSFunc after "variant".
+func (c *Config) darkMode() (mode, selector any) {
+	mode, selector = c.DarkMode, ".dark"
+	switch m := mode.(type) {
 	case nil:
-	default:
-		mode = d
-	}
-	if b, ok := mode.(bool); ok && !b {
 		mode = "media"
-	}
-	sel := jsString(selector)
-	switch mode {
-	case "selector":
-		api.AddVariant("dark", "&:where("+sel+", "+sel+" *)")
-	case "media":
-		api.AddVariant("dark", "@media (prefers-color-scheme: dark)")
-	case "variant":
-		var formats []string
-		switch s := selector.(type) {
-		case []any:
-			for _, f := range s {
-				formats = append(formats, jsString(f))
-			}
-		case string:
-			formats = []string{s}
+	case []any:
+		mode, _ = lookupPath(m, []string{"0"})
+		if s, _ := lookupPath(m, []string{"1"}); s != nil {
+			selector = s
 		}
+	}
+	return mode, selector
+}
+
+func darkVariants(api *PluginAPI) {
+	mode, selector := api.ctx.cfg.darkMode()
+	switch mode {
+	case false, "media":
+		api.AddVariant("dark", "@media (prefers-color-scheme: dark)")
+		return
+	case "selector", "class", "variant":
+	default:
+		return
+	}
+	var formats []string
+	switch s := selector.(type) {
+	case string:
+		formats = []string{s}
+	case []any:
+		for _, f := range s {
+			f, ok := f.(string)
+			if !ok {
+				fail("config: the list in darkMode can only have strings")
+			}
+			formats = append(formats, f)
+		}
+	case JSFunc:
+		if mode == "variant" {
+			api.addVariantJS(jsArgs{"addVariant", []any{"dark", s}})
+			return
+		}
+		fail("config: darkMode can have a function after \"variant\", not after %q", mode)
+	default:
+		fail("config: darkMode needs a selector after %q", mode)
+	}
+	switch list := strings.Join(formats, ","); mode {
+	case "selector":
+		api.AddVariant("dark", "&:where("+list+", "+list+" *)")
+	case "class":
+		api.AddVariant("dark", "&:is("+list+" *)")
+	case "variant":
 		for _, f := range formats {
 			if f == ".dark" || !strings.Contains(f, "&") {
-				return
+				return // newConfig warns
 			}
 		}
 		api.AddVariant("dark", formats...)
-	case "class":
-		api.AddVariant("dark", "&:is("+sel+" *)")
 	}
 }
 
@@ -315,11 +334,15 @@ func screenVariants(api *PluginAPI) {
 	}
 	for _, s := range screens {
 		for _, v := range s.values {
-			if v.hasMin {
-				units[unitOf(v.min)] = true
-			}
-			if v.hasMax {
-				units[unitOf(v.max)] = true
+			for _, width := range []any{v.min, v.max} {
+				if width == nil {
+					continue
+				}
+				str, ok := width.(string)
+				if !ok {
+					fail("config: the width %s of the screen %q is not a string, such as \"640px\"", jsString(width), s.name)
+				}
+				units[unitOf(str)] = true
 			}
 		}
 	}
@@ -333,23 +356,10 @@ func screenVariants(api *PluginAPI) {
 			if !areSimple || !consistent {
 				return "", []string{}, false
 			}
-			var s *screen
-			switch x := value.(type) {
-			case *screen:
-				s = x
-			default:
-				str := jsString(value)
-				if !canUseUnits(str) {
-					return "", []string{}, false
-				}
-				sv := screenValue{}
-				if typ == "min" {
-					sv.min, sv.hasMin = str, true
-				} else {
-					sv.max, sv.hasMax = str, true
-				}
-				s = &screen{name: "arbitrary-screen", values: []screenValue{sv}}
+			if s, ok := value.(string); ok && !canUseUnits(s) {
+				return "", []string{}, false
 			}
+			s, _ := toScreen(value, typ)
 			return "", []string{"@media " + buildMediaQuery([]*screen{s})}, false
 		}
 	}
@@ -359,14 +369,9 @@ func screenVariants(api *PluginAPI) {
 			if ok, _ := isScreenSortable(s); !ok {
 				continue
 			}
-			v := s.values[0]
 			c := *s
-			if v.hasMin {
-				c.not = !c.not
-			}
-			if v.hasMax || v.hasMin {
-				maxValues.Set(s.name, &c)
-			}
+			c.not = s.values[0].max == nil // max-sm is below sm
+			maxValues.Set(s.name, &c)
 		}
 	}
 	sortFor := func(typ string) func(a, b VariantValue) int {

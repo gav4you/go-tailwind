@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -16,11 +15,13 @@ import (
 var (
 	pluginsLock sync.RWMutex
 	plugins     = map[string]tailwind.PluginWithOptions{
-		"@tailwindcss/aspect-ratio": aspectRatio,
-		"@tailwindcss/forms":        forms,
-		"@tailwindcss/typography":   typography,
-		"daisyui":                   daisyUI,
-		"daisyui/theme":             daisyUITheme,
+		"@tailwindcss/aspect-ratio":      withoutOptions("@tailwindcss/aspect-ratio"),
+		"@tailwindcss/container-queries": withoutOptions("@tailwindcss/container-queries"),
+		"@tailwindcss/forms":             forms,
+		"@tailwindcss/typography":        typography,
+		"daisyui":                        daisyUI,
+		"daisyui/theme":                  daisyUITheme,
+		"tailwindcss-animate":            withoutOptions("tailwindcss-animate"),
 	}
 )
 
@@ -70,6 +71,17 @@ func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
 	return d
 }
 
+// withoutOptions is a port that package tailwind has, of a plugin that takes no
+// options.
+func withoutOptions(name string) tailwind.PluginWithOptions {
+	return func(options *tailwind.Obj) (*tailwind.PluginDef, error) {
+		if options != nil {
+			return nil, &Error{fmt.Sprintf("The plugin %q does not accept options", name)}
+		}
+		return tailwind.NewPlugin(name, nil)
+	}
+}
+
 func forms(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 	return tailwind.NewPlugin("@tailwindcss/forms", options)
 }
@@ -111,44 +123,4 @@ func typography(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 		}
 	}
 	return d, nil
-}
-
-// aspectRatio is a port of @tailwindcss/aspect-ratio 0.4.2 (MIT, Tailwind Labs,
-// Inc.).
-func aspectRatio(options *tailwind.Obj) (*tailwind.PluginDef, error) {
-	if options != nil {
-		return nil, &Error{`The plugin "@tailwindcss/aspect-ratio" does not accept options`}
-	}
-	sizes := tailwind.NewObj()
-	for i := 1; i <= 16; i++ {
-		sizes.Set(strconv.Itoa(i), strconv.Itoa(i))
-	}
-	return &tailwind.PluginDef{
-		Config: tailwind.NewObj("theme", tailwind.NewObj("aspectRatio", sizes)),
-		Handler: func(api *tailwind.PluginAPI) {
-			box := func(position, size, inset string) *tailwind.Obj {
-				return tailwind.NewObj("position", position, "height", size, "width", size,
-					"top", inset, "right", inset, "bottom", inset, "left", inset)
-			}
-			api.MatchComponents([]tailwind.NamedUtility{
-				{Name: "aspect-w", Fn: func(value, _ any) []*tailwind.Obj {
-					return []*tailwind.Obj{
-						tailwind.NewObj(
-							"position", "relative",
-							"paddingBottom", "calc(var(--tw-aspect-h) / var(--tw-aspect-w) * 100%)",
-							"--tw-aspect-w", value,
-						),
-						tailwind.NewObj("> *", box("absolute", "100%", "0")),
-					}
-				}},
-				{Name: "aspect-h", Fn: func(value, _ any) []*tailwind.Obj {
-					return []*tailwind.Obj{tailwind.NewObj("--tw-aspect-h", value)}
-				}},
-			}, tailwind.MatchOptions{Values: api.ThemeObj("aspectRatio")})
-			api.AddComponents(tailwind.NewObj(
-				".aspect-none", tailwind.NewObj("position", "static", "paddingBottom", "0"),
-				".aspect-none > *", box("static", "auto", "auto"),
-			), nil)
-		},
-	}, nil
 }

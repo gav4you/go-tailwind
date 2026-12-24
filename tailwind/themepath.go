@@ -44,8 +44,11 @@ func (c *Context) themePathError(path string) string {
 		if v == nil {
 			continue
 		}
-		keys := themeValueKeys(v)
 		o, isObj := v.(*Obj)
+		if list, ok := v.([]any); ok {
+			o, isObj = objOf(list), true
+		}
+		keys := themeValueKeys(o)
 		switch {
 		case !isObj:
 			return msg + " '" + pathString(parent) + "' is not an object."
@@ -64,8 +67,9 @@ func (c *Context) themePathError(path string) string {
 		if s := closestName(parts[0], theme.keys()); s != "" {
 			return msg + " Did you mean '" + s + "'?"
 		}
+		return msg
 	}
-	return msg
+	return msg + " Your theme has the following top-level keys: " + quotedList(theme.Keys)
 }
 
 func isThemeValue(v any) bool {
