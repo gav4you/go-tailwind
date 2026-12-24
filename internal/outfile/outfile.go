@@ -14,8 +14,11 @@ import (
 // has nothing to do then. It creates the file's folder if there is none, as
 // Tailwind's commands do.
 func Write(path, text string) (wrote bool, err error) {
-	if b, err := os.ReadFile(path); err == nil && string(b) == text {
-		return false, nil
+	// To read a pipe, such as /dev/stdout can be, would never end
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if b, err := os.ReadFile(path); err == nil && string(b) == text {
+			return false, nil
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err

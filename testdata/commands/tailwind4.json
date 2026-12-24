@@ -6,7 +6,8 @@
 		"tailwind.config.js": "module.exports = { content: ['./page.html'] }",
 		"other.config.js": "module.exports = { content: ['./page.html'], theme: { extend: { colors: { brand: '#663399' } } } }",
 		"web/in.css": "@import \"tailwindcss/utilities\";\n@theme { --color-brand: #663399; }\n.web { margin: 0px; .in & { user-select: none; } }\n",
-		"web/page.html": "<p class=\"block\">"
+		"web/page.html": "<p class=\"block\">",
+		"imports.css": "@import \"./web/in.css\";\n.own { margin: 0px }\n"
 	},
 	"commands": [
 		{
@@ -430,6 +431,14 @@
 			"stdout": "",
 			"files": {
 				"web/out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.web {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n"
+			}
+		},
+		{
+			"line": "--cwd web -i - -o out.css < imports.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"web/out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.web {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n.own {\n  margin: 0px;\n}\n"
 			}
 		}
 	]
