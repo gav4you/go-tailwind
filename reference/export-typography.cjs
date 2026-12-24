@@ -1,11 +1,12 @@
 // Exports the styles of @tailwindcss/typography 0.5.20 (src/styles.js), which
-// it computes from Tailwind 3.4.17's colours, as data for the Go port of the
+// it computes from Tailwind 3's colours, as data for the Go port of the
 // plugin.
 // Run: cd reference && node export-typography.cjs
 //   writes ../tailwind/typography.json
 const fs = require('fs'), path = require('path'), assert = require('assert')
-for (const [name, version] of [['tailwindcss', '3.4.17'], ['@tailwindcss/typography', '0.5.20']]) {
-  if (require(name + '/package.json').version !== version) throw new Error(`need ${name} ${version}`)
+const pinned = require('./package.json').dependencies
+for (const name of ['tailwindcss', '@tailwindcss/typography']) {
+  if (require(name + '/package.json').version !== pinned[name]) throw new Error('run npm ci first')
 }
 const styles = require('@tailwindcss/typography/src/styles.js')
 const json = JSON.stringify(styles, null, 1)

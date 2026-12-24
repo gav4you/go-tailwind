@@ -1,11 +1,13 @@
 package tailwind
 
-// Ports of tailwindcss 3.4.17 src/util/* helpers (MIT, see LICENSE.tailwindcss).
+// Ports of tailwindcss 3 src/util/* helpers (MIT, see LICENSE.tailwindcss).
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -245,7 +247,7 @@ func normalizeR(value, property string, isRoot bool) string {
 	if isRoot {
 		value = strings.TrimSpace(value)
 	}
-	return normalizeMathOperatorSpacing(value)
+	return addWhitespaceAroundMathOperators(value)
 }
 
 // replaceUnderscores: .replace(/([^\\])_+/g, c + spaces).replace(/^_/g,' ').replace(/\\_/g,'_')
@@ -273,84 +275,77 @@ func replaceUnderscores(v string) string {
 	return strings.ReplaceAll(s, `\_`, "_")
 }
 
-var mathFnRe = regexp.MustCompile(`(calc|min|max|clamp)\(.+\)`)
-
-var preventFormattingKeywords = []string{
-	"min-content", "max-content", "fit-content",
-	"safe-area-inset-top", "safe-area-inset-right", "safe-area-inset-bottom", "safe-area-inset-left",
-	"titlebar-area-x", "titlebar-area-y", "titlebar-area-width", "titlebar-area-height",
-	"keyboard-inset-top", "keyboard-inset-right", "keyboard-inset-bottom", "keyboard-inset-left",
-	"keyboard-inset-width", "keyboard-inset-height",
-	"radial-gradient", "linear-gradient", "conic-gradient", "repeating-radial-gradient",
-	"repeating-linear-gradient", "repeating-conic-gradient",
-	"anchor-size",
+var mathFunctions = []string{
+	"calc", "min", "max", "clamp", "mod", "rem", "sin", "cos", "tan", "asin",
+	"acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "round",
 }
 
-var spaceRunRe = regexp.MustCompile(`\s+`)
+// addWhitespaceAroundMathOperators puts spaces around the operators and after
+// the commas in math functions (src/util/math-operators.ts).
+func addWhitespaceAroundMathOperators(input string) string {
+	if !slices.ContainsFunc(mathFunctions, func(name string) bool { return strings.Contains(input, name) }) {
+		return input
+	}
+	isDigit := func(c byte) bool { return '0' <= c && c <= '9' }
+	isLower := func(c byte) bool { return 'a' <= c && c <= 'z' }
+	isOperator := func(c byte) bool { return c == '+' || c == '*' || c == '/' || c == '-' }
 
-func normalizeMathOperatorSpacing(value string) string {
-	return mathFnRe.ReplaceAllStringFunc(value, func(match string) string {
-		var result strings.Builder
-		lastChar := func() byte {
-			t := strings.TrimRight(result.String(), " \t\n\r\f\v")
-			if t == "" {
-				return 0
-			}
-			return t[len(t)-1]
+	result := make([]byte, 0, len(input)+16)
+	var format []bool // for each open paren, whether it belongs to a math function
+	formatting := func() bool { return len(format) > 0 && format[len(format)-1] }
+	// The last character of a number with its unit, or -1 outside of one
+	valuePos, lastValuePos := -1, -1
+	for i := 0; i < len(input); i++ {
+		c := input[i]
+		if isDigit(c) || valuePos >= 0 && (c == '%' || isLower(c) || 'A' <= c && c <= 'Z') {
+			valuePos = i
+		} else {
+			lastValuePos, valuePos = valuePos, -1
 		}
-		for i := 0; i < len(match); i++ {
-			peek := func(w string) bool { return strings.HasPrefix(match[i:], w) }
-			consumeUntil := func(chars string) string {
-				min := -1
-				for _, ch := range []byte(chars) {
-					if idx := strings.IndexByte(match[i:], ch); idx >= 0 {
-						if min < 0 || i+idx < min {
-							min = i + idx
-						}
-					}
-				}
-				var r string
-				if min < 0 {
-					r = match[i:]
-				} else {
-					r = match[i:min]
-				}
-				i += len(r) - 1
-				return r
+
+		switch {
+		case c == '(':
+			result = append(result, c)
+			start := i
+			for start > 0 && (isDigit(input[start-1]) || isLower(input[start-1])) {
+				start--
 			}
-			c := match[i]
-			if peek("var") {
-				result.WriteString(consumeUntil("),"))
-				continue
+			name := input[start:i]
+			format = append(format, slices.Contains(mathFunctions, name) || name == "" && formatting())
+		case c == ')':
+			result = append(result, c)
+			if len(format) > 0 {
+				format = format[:len(format)-1]
 			}
-			kw := ""
-			for _, k := range preventFormattingKeywords {
-				if peek(k) {
-					kw = k
-					break
-				}
+		case c == ',' && formatting():
+			result = append(result, ", "...)
+		case c == ' ' && formatting() && result[len(result)-1] == ' ':
+			// one space is enough
+		case isOperator(c) && formatting():
+			before := bytes.TrimRightFunc(result, func(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) })
+			prev, prevPrev := before[len(before)-1], before[len(before)-2] // at least a name and its paren
+			var next byte
+			if i+1 < len(input) {
+				next = input[i+1]
 			}
-			if kw != "" {
-				result.WriteString(kw)
-				i += len(kw) - 1
-				continue
+			switch {
+			case (prev == 'e' || prev == 'E') && isDigit(prevPrev), // -3.4e-2
+				isOperator(prev),
+				prev == '(' || prev == ',': // it starts an argument
+				result = append(result, c)
+			case input[i-1] == ' ':
+				result = append(result, c, ' ')
+			case isDigit(prev), isDigit(next), prev == ')', next == '(', isOperator(next),
+				lastValuePos >= 0 && lastValuePos == i-1:
+				result = append(result, ' ', c, ' ')
+			default:
+				result = append(result, c)
 			}
-			if peek("theme") {
-				result.WriteString(consumeUntil(")"))
-				continue
-			}
-			if peek("[") {
-				result.WriteString(consumeUntil("]"))
-				continue
-			}
-			if strings.IndexByte("+-*/", c) >= 0 && strings.IndexByte("(+-*/,", lastChar()) < 0 || (strings.IndexByte("+-*/", c) >= 0 && lastChar() == 0) {
-				result.WriteString(" " + string(c) + " ")
-			} else {
-				result.WriteByte(c)
-			}
+		default:
+			result = append(result, c)
 		}
-		return spaceRunRe.ReplaceAllString(result.String(), " ")
-	})
+	}
+	return string(result)
 }
 
 var attrEqRe = regexp.MustCompile(`=.*`)

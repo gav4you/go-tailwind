@@ -1,8 +1,8 @@
-// Turns Tailwind's own extractor tests (tailwindcss v3.4.17
+// Turns Tailwind's own extractor tests (tailwindcss 3
 // tests/default-extractor.test.js, MIT, copied verbatim into
 // reference/tailwind-tests/) into Go test data (PM decision 5).
 // The test file is evaluated with tiny stand-ins for jest's test/it.each/
-// beforeEach/expect; the real compiled defaultExtractor (tailwindcss 3.4.17)
+// beforeEach/expect; the real compiled defaultExtractor (tailwindcss 3)
 // is wrapped to record each input and its exact output, and every
 // toContain / not.toContain assertion is recorded and checked against it.
 // Run: node dump-tailwind-extractor-tests.cjs

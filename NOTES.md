@@ -26,7 +26,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 ## Reference
 - `cd reference && npm install && node generate.cjs` (needs reference/postiz-src, a sparse read-only clone of postiz-app v2.26.4: apps/frontend + libraries; kept out of git).
 - Writes `out/postiz.css` (121,322 bytes, CLI defaults = autoprefixer ON: the Tailwind CLI's own output, the first official reference; Postiz itself runs no autoprefixer, see the top) and `out/postiz-noprefix.css` (120,117 bytes, `--no-autoprefixer`). Copies are committed in `testdata/ref/` so Go tests need no Node.
-- Versions pinned EXACTLY in reference/package.json, taken from postiz-app v2.26.4 `pnpm-lock.yaml` (read-only): tailwindcss **3.4.17**, tailwind-scrollbar **3.1.0**, tailwindcss-rtl **0.9.0** (Postiz package.json has `^3.1.0`/`^0.9.0`; the lockfile resolves to exactly these). Tailwind 3.4.17 also confirmed by the PM from the pinned image (ghcr.io/gitroomhq/postiz-app@sha256:cf0d1bb5...d230). The image is not needed here and was not pulled.
+- Versions pinned EXACTLY in reference/package.json, taken from postiz-app v2.26.4 `pnpm-lock.yaml` (read-only): tailwindcss **3.4.17** (3.4.19 since; see "Tailwind 3.4.19"), tailwind-scrollbar **3.1.0**, tailwindcss-rtl **0.9.0** (Postiz package.json has `^3.1.0`/`^0.9.0`; the lockfile resolves to exactly these). Tailwind 3.4.17 also confirmed by the PM from the pinned image (ghcr.io/gitroomhq/postiz-app@sha256:cf0d1bb5...d230). The image is not needed here and was not pulled.
 - Content globs: generate.cjs runs the CLI with cwd = apps/frontend and `-c tailwind.config.cjs`, so the config's own globs are used unchanged: `./src/**/*.{ts,tsx,html}`, `../../libraries/**/*.{ts,tsx,html}` (741 files).
 - `testdata/postiz-resolved-config.json` = `reference/export-config.cjs` output: Tailwind's resolveConfig of the Postiz config (functions dropped). It is derived from AGPL Postiz source (theme values only), used as test input; no Postiz code is copied.
 - Autoprefixer output depends on the autoprefixer, caniuse-lite and browserslist *bundled* in `tailwindcss/peers/index.js` (exported once to `tailwind/autoprefixer_data.json`; see "Autoprefixer"), not on anything in reference/package-lock.json. The CLI's "caniuse-lite is outdated" warning is harmless.
@@ -108,7 +108,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 | avencera/easywind | Rust (Apache-2.0), a quickstart CLI around the Tailwind CLI. Not Go, not a reimplementation. |
 
 ## Engine (tailwind/, stdlib only)
-Port of tailwindcss 3.4.17 `src/` (MIT), file by file:
+Port of tailwindcss 3.4.19 `src/` (MIT), file by file:
 - `config.go` the resolved config, and the loader for a JSON export of one (`reference/export-config.cjs` writes it), `resolve.go` resolveConfig.js and what it uses (see "Config without Node"), `configvalues.go` the values JSON has no form for (see "Config settings"), `value.go` order-preserving JSON object with JS key order.
 - `css.go`/`parse.go`/`print.go` postcss-like AST, parser, and the CLI's printer (postcss stringifier + formatNodes, incl. comment-raw inference).
 - `selector.go` postcss-selector-parser subset (+ cssesc escaping in `util.go`), `style.go` postcss-js + postcss-nested for style objects.
@@ -121,6 +121,16 @@ Port of tailwindcss 3.4.17 `src/` (MIT), file by file:
 - Extractor: `extractor.go` ports defaultExtractor/regex.js/getClassCandidates; its regex sources are kept verbatim and run on `jsregex.go`, a small backtracking engine with JS semantics (UTF-16 units, lookahead, backreferences, Annex-B class rules) because RE2 cannot express `((?=((...)+))\2)?`. `glob.go` and `globseg.go` find the content files (see "Mixed Go and Node projects"). Oracles: `reference/dump-extractor.cjs` runs Tailwind's extractor on hand-written lines (`reference/extractor-lines.txt` -> `testdata/extractor-cases.json`, exact order and duplicates) and dumps fast-glob's file list (ignored `reference/out/`). `TestPostizExtractor` (skips without the read-only Postiz clone) requires the same 741 files and the identical candidate set. `content.extract`/`content.transform` functions work in a config written in Go, not in a JavaScript one. **Tailwind's own tests (PM decision 5):** `reference/tailwind-tests/` holds v3.4.17 `tests/default-extractor.test.js` and `tests/extractor-edge-cases.test.js` verbatim (MIT). `reference/dump-tailwind-extractor-tests.cjs` evaluates the first with tiny jest stand-ins and the real compiled extractor, recording each input, its exact output and every `toContain`/`not.toContain` (all 182 pass in JS) -> `testdata/tailwind-extractor-tests.json`. `TestTailwindExtractorTests`: the Go extractor gives the identical output for all 45 cases (order and duplicates included), so all 182 assertions hold. The two end-to-end cases of the second file are CLI/PostCSS fixtures in `testdata/extractor-e2e/` (pass).
 - Candidate lists: `reference/dump-candidates.cjs` dumps Tailwind's own classCache/notClassCache to `testdata/candidates-{hit,miss}.txt`; this splits generator parity (done) from extractor parity (next).
 - Not yet ported (not used by the Postiz config): min-*/max-* screen sort functions for simple screens, theme()/screen() in user CSS beyond decl values/at-rule params.
+
+## Tailwind 3.4.19 (2026-12-24)
+The engine was a port of 3.4.17, the version Postiz v2.26.4 ships. The sections that name 3.4.17 tell what was checked then. 3.4.18 and 3.4.19 change the CSS in three places:
+- **Spaces in math functions** (`src/util/math-operators.ts`, the code of Tailwind 4): around the operators and after the commas of every math function, not only `calc`, `min`, `max` and `clamp`, and no longer inside `sibling-index()`, `1.5e-2` or `var(--a, 1px+2px)`.
+- **`supports-[...]`:** a function with a dash in its name, such as `font-tech(color-COLRv1)`, and a value that starts with `--` stay as they are.
+- **`!` on a class:** a rule in which no selector has the class goes away; it used to stay without a selector. For `!-btn`, when there is only a `.btn`, Tailwind then has no rule left and crashes (`Cannot read properties of undefined (reading 'raws')`). Go leaves the class out.
+
+The other files that changed are about Node: how it loads a config and a PostCSS config. `gotwjs` could already do `import.meta.resolve()`.
+
+Checked against npm tailwindcss 3.4.19, besides the recordings, with random input that is not in the repository: 600,000 values through `normalize`, and 2,900 stylesheets with layers, `!` and `supports-[...]`, all with 0 differences. On Node, 3.4.17 and 3.4.19 write the same for Postiz's sheets apart from the version number, so that is all that changed in `testdata/ref/`.
 
 ## Config without Node
 A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts` itself.
@@ -135,9 +145,10 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 
 **How it works**
 - `internal/jsread` parses JavaScript and TypeScript to a syntax tree. Types are skipped. What a plain config has no use for (loops, classes, ...) becomes an `Unsupported` node, an error only when it is reached.
-- `tailwind/jseval.go` works out the values. `jsconfig.go` finds and reads what a config imports: files, JSON, packages (`main` and `exports`), and the modules go4wind has itself (`tailwindcss/*`, the ported plugins, `path`, `mini-svg-data-uri`). Imports and default exports behave like Tailwind's loader (jiti 1.21 with sucrase), which differs from Node: named exports are also properties of the default export. `jsapi.go` is what functions and plugins in a config are called with.
+- `tailwind/jseval.go` works out the values. `jsconfig.go` finds and reads what a config imports: files, JSON, packages (`main` and `exports`), and the modules go4wind has itself (`tailwindcss/*`, the ported plugins, `mini-svg-data-uri`, and of Node `path`, `fileURLToPath` and `createRequire`). Imports and default exports behave like Tailwind's loader (jiti 1.21 with sucrase), which differs from Node: named exports are also properties of the default export. `jsapi.go` is what functions and plugins in a config are called with.
 - `tailwind/resolve.go` ports resolveConfig.js, getAllConfigs.js, normalizeConfig.js and configurePlugins.js: presets, `extend`, theme functions, plugin configs, `corePlugins`, and Tailwind's warnings (`Config.Warnings`, `gotw.Result.Warnings`). The default config is Tailwind's own as data, `default_config.json`, with its theme functions as `$theme`, `$merge` and `$breakpoints` expressions (`node reference/export-default-config.cjs`).
 - `LoadConfigFile` reads every file through one function, so a caller can see which files a config is made of.
+- In `plugins`, Tailwind calls functions and what an object has as its `handler`, and passes over anything else without a word, such as the name of a package. So does the reader, with a warning. In a JSON config a name is the plugin. Some projects have plugins of PostCSS there (`tailwindcss`, `autoprefixer`), which are called and add nothing: these names are built in (`jsmodule.IsPostCSSPlugin`).
 
 **Never a guess.** Whatever the reader doesn't know is an `UnsupportedError` with file, line and column: a method or global it lacks (`.map`, `Math`), a member of `process` or `path` it doesn't have, `==` between different kinds of values. A real mistake in the config (an unknown name, a missing file, a syntax error) is an ordinary error, also with its place.
 
@@ -161,7 +172,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` takes the place of the reader above through `gotw.Options.ReadConfig`; resolving the config and building the CSS stay the core's. It is a module of its own because it has dependencies and needs Go 1.26 (for goja), and the core has neither.
 
 **How it works**
-- goja runs the files; esbuild compiles TypeScript and ES modules to CommonJS (`modules.go`). Which files are compiled, where an import is found (`internal/jsmodule`, shared with the reader), what a default export becomes and in which order a module has its exports follow Tailwind's loader.
+- goja runs the files; esbuild compiles TypeScript and ES modules to CommonJS (`modules.go`). A file that was an ES module runs in a block of its own, because it may declare `__filename` or `require` itself. Which files are compiled, where an import is found (`internal/jsmodule`, shared with the reader), what a default export becomes and in which order a module has its exports follow Tailwind's loader.
 - Values and functions become the core's (`values.go`, `config.go`). A function runs in the engine whenever the build calls it. The plugin API is `(*tailwind.PluginAPI).JS`, the same code that plugins in a plain config use.
 - `postcss.go` gives plugins the core's CSS nodes with PostCSS's methods. Where the project has the package `postcss`, a variant function gets nodes of that package instead, which are read back afterwards (`installed.go`): plugins put nodes that they made with it into the same tree.
 - `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
@@ -177,7 +188,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 **Checks that stay** (no Node needed to run them):
 - `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 28 of the core once more (`TestConfigFiles`).
 - `gotwjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
-- `TestErrors`: the message and the place for 31 mistakes, in compiled files too.
+- `TestErrors`: the message and the place for 34 mistakes, in compiled files too.
 
 **Checked once, not kept:**
 - 43 plugins from npm, each with every class that it has and with variants on them: 16.1 MB of CSS, byte-identical.
@@ -215,7 +226,7 @@ Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
 - `TestMigrate`: the 36 sample projects. The core's 28 have to stay as they are. The new configs of the 8 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; three of them differ, in 4, 19 and 18 rules, for the reasons above. Migrating a new config again has to change nothing.
-- `TestMigrateCases`: 11 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrateCases`: 12 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestMigrateErrors`, and the command itself in `gotwjs/cmd/gotwjs`.
 
 **Checked once, not kept:**

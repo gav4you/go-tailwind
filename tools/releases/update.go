@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,7 +56,7 @@ func (e engine) update(ctx context.Context, root, version, source string, log io
 	}
 
 	start := func(s script) *problem {
-		args := []string{s.file}
+		args := append([]string{s.file}, s.args...)
 		if s.source {
 			args = append(args, source)
 		}
@@ -148,11 +147,7 @@ func (e engine) rename(root, version string) (changed []string, err error) {
 	}
 
 	code := strings.NewReplacer(`"`+e.version+`"`, `"`+version+`"`, `'`+e.version+`'`, `'`+version+`'`)
-	names := slices.Clone(e.names)
-	for _, s := range e.scripts() {
-		names = append(names, e.npm+"/"+s.file)
-	}
-	for _, pattern := range names {
+	for _, pattern := range e.names {
 		files, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
 		if err != nil {
 			return nil, err

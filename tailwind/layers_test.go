@@ -24,6 +24,21 @@ func TestLayerErrors(t *testing.T) {
 	}
 }
 
+// TestImportantWithDash: !-btn finds .btn, but no selector has its name.
+// Tailwind 3.4.19 crashes on it, and Go builds the rest without it.
+func TestImportantWithDash(t *testing.T) {
+	const css = directives + "@layer utilities {\n  .btn { color: red }\n}\n"
+	for _, class := range []string{"!-btn", "hover:!-btn"} {
+		got, err := Build(fixtureConfig{}.load(t), css, []string{class, "btn"})
+		if err != nil {
+			t.Fatalf("%s: %v", class, err)
+		}
+		if want := ".btn {\n  color: red\n}\n"; got != want {
+			t.Errorf("%s:\nwant %q\ngot  %q", class, want, got)
+		}
+	}
+}
+
 // TestLayersStayInTheirSheet builds several sheets on one Context.
 func TestLayersStayInTheirSheet(t *testing.T) {
 	ctx := NewContext(fixtureConfig{}.load(t))

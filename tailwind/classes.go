@@ -2,7 +2,7 @@ package tailwind
 
 // Questions about class names, for tools that check or complete them.
 // ClassList and Variants follow getClassList and getVariants of tailwindcss
-// src/lib/setupContextUtils.js (v3.4.17, MIT).
+// src/lib/setupContextUtils.js (MIT).
 
 import (
 	"maps"

@@ -28,6 +28,10 @@ func (a At) Offset() int { return int(a) }
 // Null is the value of the literal null.
 type Null struct{}
 
+// PluginName is an entry of plugins in a JavaScript config that is text. Tailwind
+// passes over it. In a JSON config, a string there is the name of a Go plugin.
+type PluginName string
+
 type (
 	// Ident is a name.
 	Ident struct {

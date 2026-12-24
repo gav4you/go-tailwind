@@ -6,10 +6,9 @@ package gotwjs
 
 import (
 	"encoding/json"
-	"net/url"
+	"errors"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -139,8 +138,9 @@ func (e *engine) parseJSON(m *module, src []byte) goja.Value {
 
 const (
 	wrapper = "(function (exports, require, module, __filename, __dirname) {"
-	// wrapperES is for a file that was an ES module.
-	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __defaultLast) {"use strict";`
+	// wrapperES is for a file that was an ES module. It may declare names of the
+	// wrapper itself, most often __filename and __dirname, so it gets a block.
+	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __defaultLast) {"use strict";{`
 )
 
 // esModule is what jiti takes for the syntax of an ES module.
@@ -182,9 +182,9 @@ func (e *engine) runAST(program *ast.Program) (goja.Value, error) {
 }
 
 func (e *engine) compileES(m *module, id, src string) goja.Value {
-	banner, loader := wrapper, api.LoaderJS
+	banner, footer, loader := wrapper, "})", api.LoaderJS
 	if m.compiled {
-		banner, loader = wrapperES, api.LoaderTS
+		banner, footer, loader = wrapperES, "}})", api.LoaderTS
 	}
 	r := api.Transform(src, api.TransformOptions{
 		Loader:         loader,
@@ -194,7 +194,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		SourcesContent: api.SourcesContentExclude,
 		Sourcefile:     id,
 		Banner:         banner,
-		Footer:         "})",
+		Footer:         footer,
 		Define:         map[string]string{"import.meta": "__importMeta"},
 		Supported:      map[string]bool{"dynamic-import": false, "exponent-operator": false},
 		TsconfigRaw:    `{}`,
@@ -223,6 +223,13 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		var v goja.Value
 		if v, err = e.runAST(program); err == nil {
 			return v
+		}
+	}
+	var syntax *goja.CompilerSyntaxError
+	if errors.As(err, &syntax) && syntax.File != nil {
+		if at := m.place(syntax.File.Position(syntax.Offset)); at != nil {
+			at.Msg = "SyntaxError: " + syntax.Message
+			panic(at)
 		}
 	}
 	fail("%s: %v", m.name, err)
@@ -430,7 +437,7 @@ func (e *engine) importMeta(m *module) goja.Value {
 		return goja.Undefined()
 	}
 	o := e.vm.NewObject()
-	set(o, "url", fileURL(m.file))
+	set(o, "url", jsmodule.FileURL(m.file))
 	set(o, "filename", filepath.ToSlash(m.file))
 	set(o, "dirname", filepath.ToSlash(filepath.Dir(m.file)))
 	set(o, "env", e.process().Get("env"))
@@ -439,7 +446,7 @@ func (e *engine) importMeta(m *module) goja.Value {
 		if src == nil {
 			e.notFound(m, c.Argument(0).String())
 		}
-		return e.vm.ToValue(fileURL(file))
+		return e.vm.ToValue(jsmodule.FileURL(file))
 	}))
 	return o
 }
@@ -483,25 +490,11 @@ func (e *engine) defaultExport(v goja.Value) goja.Value {
 	return v
 }
 
-// ---- file URLs ----
-
-func fileURL(file string) string {
-	p := filepath.ToSlash(file)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	return (&url.URL{Scheme: "file", Path: p}).String()
-}
-
 // filePath is fileURLToPath.
 func (e *engine) filePath(s string) string {
-	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "file" {
+	p, ok := jsmodule.FilePath(s)
+	if !ok {
 		panic(e.vm.NewTypeError("The URL must be of scheme file"))
-	}
-	p := u.Path
-	if runtime.GOOS == "windows" && len(p) > 2 && p[2] == ':' {
-		p = p[1:]
 	}
 	return p
 }
@@ -535,7 +528,8 @@ func (e *engine) replaceable(name string) bool {
 	if e.ownPlugins && strings.HasPrefix(name, "@tailwindcss/") {
 		return false
 	}
-	return name == "postcss" || name == "mini-svg-data-uri" || slices.Contains(tailwind.PluginNames(), name)
+	return name == "postcss" || name == "mini-svg-data-uri" || slices.Contains(tailwind.PluginNames(), name) ||
+		jsmodule.IsPostCSSPlugin(name) && !strings.HasPrefix(name, "tailwindcss")
 }
 
 func (e *engine) newBuiltin(name string) goja.Value {
@@ -576,6 +570,9 @@ func (e *engine) newBuiltin(name string) goja.Value {
 	}
 	if slices.Contains(tailwind.PluginNames(), name) {
 		return e.goPlugin(name)
+	}
+	if jsmodule.IsPostCSSPlugin(name) {
+		return e.postcssPlugin(name)
 	}
 	return nil
 }

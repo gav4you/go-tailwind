@@ -182,8 +182,8 @@ func TestPostizExtractor(t *testing.T) {
 	t.Logf("%d files, %d candidates: identical to Tailwind's", len(files), len(set))
 }
 
-// TestTailwindExtractorTests runs Tailwind's own extractor tests (v3.4.17
-// tests/default-extractor.test.js, exported by
+// TestTailwindExtractorTests runs Tailwind's own extractor tests
+// (tests/default-extractor.test.js, exported by
 // reference/dump-tailwind-extractor-tests.cjs): the Go extractor must give
 // exactly the real extractor's output for each input (order and duplicates
 // included), which also satisfies every toContain / not.toContain there.

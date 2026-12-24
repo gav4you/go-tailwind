@@ -26,8 +26,8 @@ type engine struct {
 	// record are the scripts that write what the tests compare with. The groups
 	// do not depend on each other, but the scripts in one run in this order.
 	record [][]script
-	// names are the files that have the version in their code, beside the scripts
-	// above.
+	// names are the files that have the version in their code. The scripts above
+	// take it from the npm package.
 	names []string
 
 	// ported are the parts of Tailwind's source that the engine is a port of, and
@@ -44,6 +44,7 @@ type engine struct {
 // A script is a file in the npm folder of an engine.
 type script struct {
 	file string
+	args []string
 	// source is set when it needs a checkout of Tailwind's source: its argument.
 	source bool
 	// compares is set when it also builds with the engine, and fails when that is
@@ -82,6 +83,8 @@ var engines = []engine{
 			{{file: "make-color-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
+			// The same random projects as before
+			{{file: "fuzz/tailwind3.mjs", args: []string{"../testdata/random/tailwind3.json.gz", "../testdata/random/tailwind3.json.gz"}}},
 		},
 		names:  []string{"reference/package.json", "tailwind/*.go"},
 		ported: []string{"src", "stubs"},

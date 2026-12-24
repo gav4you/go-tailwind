@@ -1,5 +1,5 @@
 // Oracle for the Go extractor port.
-// 1. testdata/extractor-cases.json: Tailwind 3.4.17's defaultExtractor run on
+// 1. testdata/extractor-cases.json: Tailwind 3's defaultExtractor run on
 //    the hand-written lines in extractor-lines.txt (committed: our own text).
 // 2. out/postiz-files.txt: the content files fast-glob resolves for the Postiz
 //    config, relative to postiz-src (kept in the ignored out/ dir).

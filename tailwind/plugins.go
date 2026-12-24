@@ -23,7 +23,7 @@ var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"tailwind-scrollbar":      scrollbarPlugin,
 	"tailwindcss-rtl":         handlerOnly(RTLPlugin),
 	"postiz-child":            handlerOnly(ChildVariantsPlugin),
-	lineClampPlugin:           handlerOnly(nil),
+	lineClampPlugin:           handlerOnly(func(*PluginAPI) {}),
 }
 
 // lineClampPlugin is part of Tailwind since 3.3, which drops it from the

@@ -30,6 +30,17 @@ var nodeModules = strings.Fields(`assert assert/strict async_hooks buffer child_
 	stream/consumers stream/promises stream/web string_decoder sys timers timers/promises tls trace_events tty url util
 	util/types v8 vm wasi worker_threads zlib`)
 
+// IsPostCSSPlugin reports whether name is one of the plugins of PostCSS that
+// Tailwind's documentation sets up next to it. In the plugins of a Tailwind
+// config, where some projects have them as well, they do nothing.
+func IsPostCSSPlugin(name string) bool {
+	switch name {
+	case "autoprefixer", "cssnano", "postcss-import", "tailwindcss", "tailwindcss/nesting":
+		return true
+	}
+	return false
+}
+
 // Find returns the file that name means in a file of the directory dir, and
 // its content. The content is nil when there is no such file.
 func (r ReadFile) Find(dir, name string) (string, []byte) {

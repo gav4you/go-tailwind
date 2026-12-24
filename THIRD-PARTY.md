@@ -37,7 +37,7 @@ The main stylesheet the pinned Postiz v2.26.4 image ships, copied unchanged by t
 
 ## testdata/ref/postiz.css, postiz-noprefix.css; testdata/postiz-resolved-config.json; testdata/candidates-*.txt
 
-Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. `candidates-miss.txt` holds the 74,192 other strings its extractor found in those files, such as import paths, URLs and SVG path data.
+Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources, with the version in the first line brought to the engine's, here and in the files above: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. `candidates-miss.txt` holds the 74,192 other strings its extractor found in those files, such as import paths, URLs and SVG path data.
 
 ## Not committed
 
@@ -57,7 +57,7 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 
 ## testdata/tailwind3/
 
-`tests.json.gz` holds the stylesheets in tailwindcss's own tests, with their configs (git tag v3.4.17, `tests/**/*.test.js`; MIT, Tailwind Labs, Inc.), taken by `reference/harvest-tailwind-tests.cjs`, with the output of npm tailwindcss 3.4.17 for each. `classes.json.gz` holds class names written for this project (`reference/make-class-fixtures.cjs`), with the same.
+`tests.json.gz` holds the stylesheets in tailwindcss's own tests, with their configs (git tag v3.4.19, `tests/**/*.test.js`; MIT, Tailwind Labs, Inc.), taken by `reference/harvest-tailwind-tests.cjs`, with the output of npm tailwindcss 3.4.19 for each. `classes.json.gz` holds class names written for this project (`reference/make-class-fixtures.cjs`), with the same.
 
 ## tailwind4/css/ (58 KB)
 

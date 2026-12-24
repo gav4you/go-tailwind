@@ -14,7 +14,7 @@ import (
 var templVariantsRatchet = map[Pipeline]int{PostCSS: 0, Next: 0}
 
 // TestTemplVariants (PM decision 10d): a templ file holding Tailwind
-// 3.4.17's whole variant list (each variant and value, arbitrary values and
+// 3's whole variant list (each variant and value, arbitrary values and
 // variants, stacked pairs and triples, with !, negative and arbitrary
 // utilities), made by reference/make-variant-fixture.cjs, builds through
 // gotw.Build as templ content to Tailwind's PostCSS output and, through the

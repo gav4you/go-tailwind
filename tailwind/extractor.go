@@ -1,7 +1,7 @@
 package tailwind
 
 // Port of tailwindcss src/lib/defaultExtractor.js, src/lib/regex.js and
-// getClassCandidates (src/lib/expandTailwindAtRules.js), v3.4.17 (MIT).
+// getClassCandidates (src/lib/expandTailwindAtRules.js) (MIT).
 // The regex sources are kept verbatim and run on jsregex.go.
 
 import (

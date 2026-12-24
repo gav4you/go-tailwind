@@ -392,9 +392,18 @@ func applyImportant(matches []*match, classCandidate string) []*match {
 				}
 				return true
 			})
-			r.Selector = ast.String()
+			selector := ast.String()
+			if jsTrim(selector) == "" {
+				r.Remove()
+				return
+			}
+			r.Selector = selector
 			r.WalkDecls(func(d *Node) { d.Important = true })
 		})
+		if len(container.Nodes) == 0 {
+			// Only !-x, for a class .x: Tailwind finds the rule and then crashes
+			continue
+		}
 		nm := *m
 		nm.important = true
 		nm.node = container.Nodes[0]
