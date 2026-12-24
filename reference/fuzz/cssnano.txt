@@ -61,6 +61,39 @@ a { display: inline ruby } b { display: block table } c { display: inline table 
 
 a { display: block; display: grid block; display: var(--a) flow; display: none; display: block flow, inline }
 
+# postcss-svgo
+
+a { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3C%21--%20icon%20--%3E%3Cpath%20fill%3D%22%236b7280%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2010.00%205.0%20L%2015%2010%20l%200%200%20Z%22%2F%3E%3C%2Fsvg%3E") }
+
+a { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3C!-- icon --%3E%3Cpath fill='%236b7280' fill-rule='evenodd' d='M 10.00 5.0 L 15 10 l 0 0 Z'/%3E%3C/svg%3E"), url("DATA:image/SVG+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3C!-- icon --%3E%3Cpath fill='%236b7280' fill-rule='evenodd' d='M 10.00 5.0 L 15 10 l 0 0 Z'/%3E%3C/svg%3E") no-repeat }
+
+a { background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><!-- icon --><path fill="#6b7280" fill-rule="evenodd" d="M 10.00 5.0 L 15 10 l 0 0 Z"/></svg>') } b { background: URL(data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3C%21--%20icon%20--%3E%3Cpath%20fill%3D%22%236b7280%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2010.00%205.0%20L%2015%2010%20l%200%200%20Z%22%2F%3E%3C%2Fsvg%3E) 0 0 / 5px red; mask: url( "data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3C%21--%20icon%20--%3E%3Cpath%20fill%3D%22%236b7280%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2010.00%205.0%20L%2015%2010%20l%200%200%20Z%22%2F%3E%3C%2Fsvg%3E" ) }
+
+a { background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+) } b { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+") } c { background-image: url(' data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+#a b') url("a data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+") }
+
+a { background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+#) url(data:image/svg+xml;base64,PHN2Zz4) url(data:image/svg+xml;base64,) url(data:image/svg+xml;base64,PHN2Zz4/KioqKi8+) url(data:image/svg+xml;base64,PHN2Zy8+?PHN2Zy8+#a) url(data:image/svg+xml;base64,PHN2Zz48
+Zy8+PC9 zdmc+) url(data:image/svg+xml;base64,PHN2Zz48Zy8+PC9zdmcé+) }
+
+a { background-image: url("data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width = \"20\"><path d='M0 0h5v5z' fill=\"red\"/></svg>") }
+
+a { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ctext%3E 100%25   %26amp;%0a  b %3C/text%3E%3C/svg%3E") }
+
+a { background-image: url('data:image/svg+xml,<svg><text>é → 😀</text></svg>') url("data:image/svg+xml,%3Csvg%3E%3Ctext%3E%C3%A9 %F0%9F%98%80%3C/text%3E%3C/svg%3E") }
+
+a { background-image: url("data:image/svg+xml,<svg><path d='M0 0h5v5z'></svg>") url("data:image/svg+xml,not an image") url("data:image/svg+xml,") url("data:image/svg+xml,%3Csvg%3E%") url("data:image/svg+xml") url("data:image/svg+xml;charset=latin1,%3Csvg/%3E") }
+
+a { background-image: image-set(url("data:image/svg+xml,%3Csvg%3E%3Cg/%3E%3Cpath d='M0 0h1.000v1z'/%3E%3C/svg%3E") 1x, "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" 2x); --a: url("data:image/svg+xml,%3Csvg%3E%3Cg/%3E%3Cpath d='M0 0h1.000v1z'/%3E%3C/svg%3E"); content: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" }
+
+@import url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E"); @font-face { src: url("data:image/svg+xml;utf8,<svg><defs><font id='a'><glyph unicode='a' d='M0 0h1v1z'/></font></defs></svg>#a") format("svg") }
+
+a { background: url("data:image/svg+xml,%3Csvg viewBox='0 0 4 4'%3E%3Cpath fill='white' d='M0 0h4'/%3E%3C/svg%3E") } b { background: url("data:image/svg+xml,%3Csvg viewBox='0 0 4 4'%3E%3Cpath fill='%23fff' d='M0,0 h4'/%3E%3C/svg%3E") }
+
+a { background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'>\
+  <path d='M0 0h5v5z'/>\
+  <text>it\'s</text>\
+</svg>"), url(data:image/svg+xml,<svg><path/></svg>) url(data:image/svg+xml,<svg><text>e'f"g</text></svg>) url('data:image/svg+xml,<svg><text a="x\
+y">e</text></svg>') url("data:image/svg+xml,<svg><text id=\"x'y\">e</text></svg>") url("data:image/svg+xml,<svg><text font-family='x &quot;y&quot;'>e</text></svg>") }
+
 # postcss-reduce-transforms
 
 a { transform: matrix3d(20, 20, 0, 0, 40, 40, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1) }
@@ -390,6 +423,8 @@ a { border: 1px solid red; border-top-style: dotted; border-right-style: dotted;
 
 a { _margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px } b { *border: 1px solid red; border-top: 0 } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; _border-left: 1px solid red }
 
+a { border: none solid var(--x); border-top: } b { border: 1px solid red; border-right: } c { border-top: 1px solid red; border-right: ; border-bottom: ; border-left: } d { border-top: ; border-right: 1px solid red; border-bottom: ; border-left: }
+
 # postcss-discard-duplicates
 
 a { color: red; color: red; color: blue } a { color: red; color: red; color: blue } b { left: 0 } a { color: red; color: red; color: blue }
@@ -449,6 +484,8 @@ a { --x: ; --y:; color: } @page {} @container {} @media { } @keyframes a {} e { 
 .b, .a, .b, .c { color: red } .b , .b { left: 0 } .a:hover, .a, .a:focus { left: 1px }
 
 .a10, .a9, .A, .a, #a, a, *, [a], ::a { color: red } h2, h1, H1 { left: 0 }
+
+[a=b] (c), [a] (b), a (b), :is(a) (b), :is(a, (b) ) { color: red }
 
 # cssnano-util-raw-cache
 

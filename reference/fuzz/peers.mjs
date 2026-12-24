@@ -7,6 +7,8 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { answer, runAll } from './random.mjs'
 
 const require = createRequire(new URL('../package.json', import.meta.url))
+const postcss = require('postcss')
+process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 
 /** Loads a new copy of them, after change has changed their code. */
 export function peers(change = (code) => code) {
@@ -16,6 +18,63 @@ export function peers(change = (code) => code) {
   module.paths = Module._nodeModulePaths(path.dirname(file))
   module._compile(change(fs.readFileSync(file, 'utf8')), file)
   return module.exports
+}
+
+/**
+ * Loads cssnano with the options of Tailwind's command. It has a mistake: a regular
+ * expression that finds what needs quotes in an address goes on where it was the
+ * last time, so some lose them. Not here.
+ */
+function cssnano() {
+  const wrong = `var escapeChars = /([\\s\\(\\)"'])/g;`
+  const { lazyCssnano } = peers((code) => {
+    if (code.split(wrong).length !== 2) throw new Error('cssnano has changed')
+    return code.replace(wrong, () => `${wrong} escapeChars.test = (s) => /[\\s\\(\\)"']/.test(s);`)
+  })
+  return lazyCssnano()({ preset: ['default', { cssDeclarationSorter: false }] })
+}
+
+/** Whether cssnano makes a mistake in this stylesheet that gotw doesn't repeat (NOTES.md, "The minifier for Tailwind 3"). */
+export function mistaken(css, minified) {
+  const rules = (end) => [...css.matchAll(/(@[^@;{}]+)([;{])/g)].filter((m) => m[2] === end).map((m) => m[1].trim().replace(/\s+/g, ' '))
+  // Without escapes, comments and attributes
+  const simple = css.replace(/\\([\da-f]{1,6}\s?|[^])/gi, '_').replace(/\/\*[^]*?\*\/|\[[^\]]*\]/g, '')
+  let comment = false
+  try {
+    postcss.parse(minified).walkRules((rule) => {
+      comment ||= ((rule.raws.selector?.raw ?? rule.selector) + rule.raws.between).includes('/*')
+    })
+  } catch {} // Some class names make CSS that postcss can't read
+  return (
+    // A comment that stays in a selector can become one of its own, so that
+    // browsers skip the rule
+    comment ||
+    // Styles that a statement of the same name follows are lost: @layer a{b{c:d}}@layer a;
+    rules(';').some((statement) => rules('{').includes(statement)) ||
+    // A namespace that is empty, "|" in a class and the like, and zeros: |a, .b|c
+    /(^|[^\w*|\x80-\uffff-])\|(?!\|)|[.#:][\w-]+\||\0.*\|/.test(simple) ||
+    // The third value and those after it are lost, which is invalid anyway
+    /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(css) ||
+    // gotw can't write hosts such as é.com in ASCII
+    /\/\/[^\s"'()/]*[^\x00-\x7f]/.test(css) ||
+    // Node 22 doesn't take the ".." out of http://a.b/c/.d/../e and file:///C:a/../b
+    /\/\.[^\s"'()/.][^\s"'()]*\/\.\.?(?![^\s"'()/?#])|file:\/*[a-z]:[^\s"'()/]/i.test(css) ||
+    // Ratios of what are no numbers
+    (/NaN/.test(minified) && !/NaN/.test(css))
+  )
+}
+
+// A copy of cssnano for each, because it remembers what the first browsers support
+const copies = {}
+/** Minifies a stylesheet as Tailwind's command does, for some browsers. The result is null where cssnano stops with an error. */
+export async function minify(css, browsers) {
+  copies[browsers] ??= cssnano()
+  process.env.BROWSERSLIST = browsers
+  try {
+    return (await postcss([copies[browsers]]).process(css, { from: undefined, map: false })).css
+  } catch {
+    return null
+  }
 }
 
 /** The paragraphs of a file next to the scripts, without the titles. */

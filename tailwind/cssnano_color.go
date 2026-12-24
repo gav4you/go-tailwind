@@ -33,9 +33,6 @@ var (
 // parseColord reads a colour. ok is false for what is none.
 func parseColord(s string) (c colord, ok bool) {
 	s = jsTrim(s)
-	if s == "" {
-		return c, false
-	}
 	alpha := func(number, percent string) float64 {
 		switch {
 		case number == "":
@@ -52,7 +49,7 @@ func parseColord(s string) (c colord, ok bool) {
 		return re[1].FindStringSubmatch(s)
 	}
 	switch {
-	case s[0] == '#':
+	case strings.HasPrefix(s, "#"):
 		return parseHexColord(s)
 	case !strings.HasSuffix(s, ")"):
 		hex := "#0000"

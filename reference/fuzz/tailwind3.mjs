@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { minify, mistaken } from './peers.mjs'
 import { answer, random, runAll } from './random.mjs'
 
 const require = createRequire(import.meta.url)
@@ -39,8 +40,8 @@ async function project(seed, index) {
 }
 
 /**
- * Adds what Tailwind gives for a project: the CSS of each pipeline, or an
- * error.
+ * Adds what Tailwind gives for a project: the CSS of each pipeline, and of its
+ * command with --minify, or an error.
  */
 async function build(p) {
   const postcss = require('postcss')
@@ -56,10 +57,13 @@ async function build(p) {
   try {
     let built = await run(p.css, tailwindcss(config))
     p.postcss = built.css
-    p.next = minify(built.css)
+    p.next = nextMinify(built.css)
     const imported = await run(p.css, loadPostcssImport())
     if (imported.css !== p.css) built = await run(imported.root, tailwindcss(config))
     p.cli = (await run(built.root.clone(), formatNodes, loadAutoprefixer())).css
+    const { css, root } = await run(built.root.clone(), loadAutoprefixer())
+    p.minified = await minify(root, 'defaults')
+    if (p.minified === null || mistaken(css, p.minified)) delete p.minified
   } catch (e) {
     // Not an answer but a crash, for example "Cannot read properties of
     // undefined", a class name such as `[&}]:flex` that stops the build, or
@@ -72,7 +76,7 @@ async function build(p) {
 
 let targets
 /** What Next does after Tailwind, see make-shipped.cjs. */
-function minify(css) {
+function nextMinify(css) {
   const { transform, browserslistToTargets, Features } = require('lightningcss')
   targets ??= browserslistToTargets(require('browserslist')('chrome 111, edge 111, firefox 111, safari 16.4'))
   return transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true, targets,

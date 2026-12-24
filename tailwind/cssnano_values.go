@@ -800,7 +800,6 @@ func (m *cssnano) normalizePositions(root *Node) {
 				continue
 			}
 			switch {
-			case second == "":
 			case first == "center" && horizontal[second] != "":
 				r[0].value, r[1].value, r[2].value = "", "", horizontal[second]
 			case first == "center" && vertical[second] != "":

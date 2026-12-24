@@ -22,6 +22,7 @@ import (
 type randomProject struct {
 	Name, Config, CSS, Extension, Content string
 	PostCSS, CLI, Next                    *string // nil: not to be compared
+	Minified                              *string // the CLI's with Minify
 	Error                                 string
 }
 
@@ -71,12 +72,13 @@ func (p *randomProject) check(t *testing.T) {
 	input := filepath.Join(dir, "input.css")
 	for _, c := range []struct {
 		pipeline Pipeline
+		minify   bool
 		want     *string
-	}{{PostCSS, p.PostCSS}, {CLI, p.CLI}, {Next, p.Next}} {
+	}{{PostCSS, false, p.PostCSS}, {CLI, false, p.CLI}, {CLI, true, p.Minified}, {Next, false, p.Next}} {
 		if c.want == nil && p.Error == "" {
 			continue
 		}
-		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline})
+		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline, Minify: c.minify})
 		var unsupported *tailwind.UnsupportedError
 		if errors.As(err, &unsupported) {
 			t.Skip(err)

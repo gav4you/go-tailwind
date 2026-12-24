@@ -546,17 +546,18 @@ func mostlySame(sides [4]string) bool {
 		sides[3] == sides[0] && (sides[2] == sides[3] || sides[0] == sides[1])
 }
 
-// commonAndOther are the two values that such sides have. The second one is
-// empty if all are the same.
-func commonAndOther(sides [4]string) (common, other string) {
+// commonAndOther are the two values that such sides have. hasOther is false if
+// all are the same. The original also forgets one that is empty, unless it is the
+// one at the top.
+func commonAndOther(sides [4]string) (common, other string, hasOther bool) {
 	values := uniqStrings(sides[:])
 	if len(values) == 1 {
-		return values[0], ""
+		return values[0], "", false
 	}
 	if slices.Index(sides[1:], values[0]) < 0 {
-		return values[1], values[0]
+		return values[1], values[0], values[1] != ""
 	}
-	return values[0], values[1]
+	return values[0], values[1], values[1] != ""
 }
 
 func (l *longhands) joinBorders() {
@@ -616,9 +617,9 @@ func (l *longhands) joinBorders() {
 			return false
 		}
 		if mostlySame(sides) && canJoin(found, false) {
-			common, other := commonAndOther(sides)
+			common, other, hasOther := commonAndOther(sides)
 			border := l.add(last, "border", common)
-			if other != "" {
+			if hasOther {
 				l.rule.InsertAfter(border, l.with(last, borderSides[slices.Index(sides[:], other)], other))
 			}
 			removeAll(found)
@@ -675,9 +676,9 @@ func (l *longhands) joinBorders() {
 		if l.anyHack(found) || !mostlySame(sides) {
 			return false
 		}
-		common, other := commonAndOther(sides)
+		common, other, hasOther := commonAndOther(sides)
 		insert(last, last, "border", l.shortBorder(common))
-		if other != "" {
+		if hasOther {
 			insert(last, last, borderSides[slices.Index(sides[:], other)], l.shortBorder(other))
 		}
 		removeAll(found)

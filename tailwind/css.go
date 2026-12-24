@@ -256,9 +256,9 @@ func (n *Node) Each(f func(c *Node, i int) bool) bool {
 	return true
 }
 
-// Remove detaches the node from its parent.
+// Remove detaches the node from its parent. An orphan stays, as in postcss.
 func (n *Node) Remove() {
-	if n.Parent != nil {
+	if n.Parent != nil && !n.orphan {
 		n.Parent.removeChild(n)
 	}
 }

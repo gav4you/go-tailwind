@@ -14,6 +14,7 @@ import (
 
 var (
 	svgAddress    = lazyregexp.New(`(?i)data:image/svg\+xml(;(?:(?:charset=)?utf-8|base64))?,`)
+	cssEscapeRe   = lazyregexp.New(`\\(?s:\r\n|.)`)
 	escapedQuotes = lazyregexp.New(jsRe(`\b([\w-]+)\s*=\s*\\"((?s:.)+?)\\"`))
 )
 
@@ -47,7 +48,8 @@ func minifySVGAddress(s, quote string) (address, newQuote string, err error) {
 		return "", "", errSVG
 	}
 	if prefix[2] >= 0 && strings.EqualFold(s[prefix[2]:prefix[3]], ";base64") {
-		s = strings.TrimFunc(s, func(r rune) bool { return r <= ' ' })
+		// What new URL() leaves out
+		s = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(strings.TrimFunc(s, func(r rune) bool { return r <= ' ' }))
 		if prefix = svgAddress.FindStringSubmatchIndex(s); prefix[0] != 0 {
 			return "", "", errSVG
 		}
@@ -55,7 +57,8 @@ func minifySVGAddress(s, quote string) (address, newQuote string, err error) {
 		if hasHash && hash != "" {
 			hash = "#" + jsuri.Escape(hash, " \"<>`")
 		}
-		svg, _, err := minifySVG(string([]rune(decodeBase64(data))))
+		data, _, _ = strings.Cut(data, "?") // the original leaves out what follows
+		svg, _, err := minifySVG(string([]rune(decodeBase64(jsuri.Escape(data, "")))))
 		return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + hash, quote, err
 	}
 	svg, encoded, err := minifySVG(s[:prefix[0]] + s[prefix[1]:])
@@ -65,7 +68,7 @@ func minifySVGAddress(s, quote string) (address, newQuote string, err error) {
 		svg = strings.NewReplacer(`"`, "'", "%", "%25", "<", "%3C", ">", "%3E", "&", "%26").Replace(svg)
 		svg = strings.Join(strings.FieldsFunc("|"+svg+"|", isJSSpaceRune), " ")
 		svg = svg[1 : len(svg)-1]
-	} else if strings.ContainsAny(strings.ReplaceAll(svg, `\'`, ""), "'\n\r\f") {
+	} else if strings.ContainsAny(cssEscapeRe.ReplaceAllString(svg, ""), "'\n\r\f") {
 		return "", "", errSVG // The original would write a string that ends in the middle.
 	}
 	return "data:image/svg+xml;charset=utf-8," + strings.ReplaceAll(svg, "#", "%23"), quote, err

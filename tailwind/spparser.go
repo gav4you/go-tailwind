@@ -518,6 +518,9 @@ func (p *spParser) parentheses(root *spNode) {
 		case last == nil:
 			p.add(&spNode{kind: spString, value: text}, "")
 		case last.kind == spAttribute && !last.attr.hasValue:
+			if last.attr.operator != "" {
+				p.fail() // The original writes "[a=](b)" as "[a=undefined(b)]".
+			}
 		default:
 			if last.raw != "" {
 				last.raw += text
@@ -620,6 +623,7 @@ func (p *spParser) attribute() {
 	last := nothing // the part that was read last
 	spaced := false // there is space after it
 	raws := false   // something is written in another way than its value says
+	early := false  // and that was in front of a namespace that starts with "*"
 	space := ""     // in front of the first part
 	for i, t := range in {
 		switch t.kind {
@@ -634,6 +638,7 @@ func (p *spParser) attribute() {
 			if follows(i+1) == '=' {
 				a.operator, last = t.text, spOperator
 			} else if !n.hasNamespace || last == spNamespace && !spaced {
+				early = early || raws && !n.hasNamespace
 				n.namespace += t.text // without the space, as in the original
 				n.hasNamespace, last, space = true, spNamespace, ""
 			}
@@ -714,7 +719,7 @@ func (p *spParser) attribute() {
 	switch written := n.namespace; {
 	case strings.Contains(written, `\`):
 		n.namespace, n.rawNamespace = unesc(written), written
-	case !raws:
+	case !raws || early:
 		n.setNamespace(written)
 	}
 	p.add(n, "")
