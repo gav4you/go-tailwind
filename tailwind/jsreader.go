@@ -154,16 +154,19 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 // imported is what an import of a file gives.
 func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImported {
 	names := NewObj()
-	single := func(o *Obj) any { return &jsExports{jsHost{name: name, props: o}, m, at} }
+	single := func(o *Obj) any { return m.someExports(name, at, o) }
 	commonJS := file.module.M["exports"]
 	if file.esm {
 		if o, ok := commonJS.(*Obj); !ok || o.Len() > 0 {
 			m.unsupported(at, "a file with exports of two kinds")
 		}
+		if _, isCall := at.(*jsread.Call); isCall && file.exports.Has(moduleExports) {
+			m.unsupported(at, fmt.Sprintf("require() of %q, which passes on what a CommonJS module exports,", name))
+		}
 		for _, k := range slices.Sorted(slices.Values(file.exports.keys())) { // as Node has them
 			names.Set(k, file.exports.M[k])
 		}
-		i := &jsImported{value: names, names: names, all: names}
+		i := &jsImported{value: names, file: file, names: names, all: names}
 		if names.Has("default") {
 			// jiti also finds what the default export has
 			i.all = single(names)
@@ -175,7 +178,7 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	if file.file == nil {
 		commonJS = file.json
 	}
-	i := &jsImported{value: commonJS, names: names}
+	i := &jsImported{value: commonJS, file: file, names: names}
 	var props *Obj
 	switch x := commonJS.(type) {
 	case *Obj:
@@ -186,6 +189,7 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	for k, v := range props.All() {
 		names.Set(k, v)
 	}
+	names.Set(moduleExports, commonJS)
 	if props.Has("default") {
 		names.Delete("default") // for Node that is all of it
 		i.value = single(props)
@@ -196,12 +200,53 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	return i
 }
 
+// moduleExports is the name that all of a CommonJS module has among its exports in
+// Node. When an ES module passes that on, it is what require() of the ES module gives.
+const moduleExports = "module.exports"
+
+// passOn adds what the file exports with `export * from`, as Node does: not what it
+// exports itself, or what two others both have, unless they have it from the same.
+func (m *jsModule) passOn(from []*jsread.ExportNames) {
+	passedOn, files := NewObj(), map[string]*jsModule{}
+	conflicts := map[string]bool{}
+	for _, d := range from {
+		i := m.importModule(d.From, d)
+		if i.file == nil {
+			m.unsupported(d, "passing on "+d.From)
+		}
+		for k, v := range i.names.All() {
+			if k == "default" || k == "__esModule" || m.exports.Has(k) {
+				continue
+			}
+			file := i.file // where it is from, or nil
+			if file.esm && !file.own[k] {
+				file = nil
+			}
+			if was, ok := passedOn.Get(k); ok {
+				other := files[k]
+				conflicts[k] = conflicts[k] || !sameValue(was, v) || file != nil && other != nil && file != other
+			}
+			passedOn.Set(k, v)
+			files[k] = file
+		}
+	}
+	for k, v := range passedOn.All() {
+		if !conflicts[k] {
+			m.exports.Set(k, v)
+		}
+	}
+}
+
 // jsExports is an object with what a file exports, for which Node and jiti agree
 // only about the single exports.
 type jsExports struct {
 	jsHost
 	m  *jsModule // that imports it
 	at jsread.Node
+}
+
+func (m *jsModule) someExports(name string, at jsread.Node, props *Obj) *jsExports {
+	return &jsExports{jsHost{name: name, props: props}, m, at}
 }
 
 // whole stops because all of it is used.

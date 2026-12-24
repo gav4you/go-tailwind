@@ -73,6 +73,7 @@ type (
 	jsVar struct {
 		value    any
 		constant bool
+		imported bool
 		// get makes the value of an import when it is first used: imports of
 		// types have no value and are never used.
 		get func() any
@@ -396,7 +397,7 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		load() // import "x" is there to run x
 	}
 	declare := func(name string, get func() any) {
-		s.vars[name] = &jsVar{constant: true, get: get}
+		s.vars[name] = &jsVar{constant: true, imported: true, get: get}
 	}
 	if d.Default != "" {
 		declare(d.Default, func() any { return load().member(m, "default", d) })

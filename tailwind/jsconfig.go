@@ -211,6 +211,7 @@ type jsModule struct {
 	// exports ("default" for the default one).
 	esm     bool
 	exports *Obj
+	own     map[string]bool // the exports that it does not have from another file
 	json    any
 	scope   *jsScope
 }
@@ -228,7 +229,7 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 			delete(r.modules, abs) // the next require() runs it again
 		}
 	}()
-	m := &jsModule{run: r, path: abs, module: ownObj("exports", ownObj()), exports: NewObj()}
+	m := &jsModule{run: r, path: abs, module: ownObj("exports", ownObj()), exports: NewObj(), own: map[string]bool{}}
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		v, err := parseJSONFile(shown, src)
@@ -247,10 +248,15 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 	m.scope.declareVars(f.Vars)
 	m.run.exec(m, m.scope, f.Body)
 	imported := map[string]bool{}
+	var passedOn []*jsread.ExportNames // see passOn
 	for i, s := range f.Body {
 		if from := importedFile(s); from != "" && !imported[from] {
 			imported[from] = true
 			for _, d := range exportsFrom(from, f.Body[i:]) {
+				if r.reader != nil && isExportAll(d) {
+					passedOn = append(passedOn, d)
+					continue
+				}
 				m.exportNames(d)
 			}
 		}
@@ -267,15 +273,18 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 			if d.Export {
 				for _, n := range d.Target.Names() {
 					m.exports.Set(n, m.scope.vars[n].value)
+					m.own[n] = true
 				}
 			}
 		case *jsread.FuncDecl:
 			m.esm = m.esm || d.Export
 			if d.Export {
 				m.exports.Set(d.Func.Name, m.scope.vars[d.Func.Name].value)
+				m.own[d.Func.Name] = true
 			}
 		}
 	}
+	m.passOn(passedOn)
 	done = true
 	return m
 }
@@ -302,21 +311,27 @@ func exportsFrom(file string, body []jsread.Stmt) (found []*jsread.ExportNames) 
 	}
 	rank := func(d *jsread.ExportNames) int {
 		switch {
-		case len(d.Names) != 1 || d.Names[0].Name != "*":
-			return 0
-		case d.Names[0].Local != "*":
+		case isExportAll(d):
+			return 2
+		case len(d.Names) == 1 && d.Names[0].Name == "*":
 			return 1
 		}
-		return 2
+		return 0
 	}
 	slices.SortStableFunc(found, func(a, b *jsread.ExportNames) int { return rank(a) - rank(b) })
 	return found
+}
+
+// isExportAll reports whether d is `export * from`, without a name.
+func isExportAll(d *jsread.ExportNames) bool {
+	return len(d.Names) == 1 && d.Names[0].Name == "*" && d.Names[0].Local == "*"
 }
 
 func (m *jsModule) exportNames(d *jsread.ExportNames) {
 	if d.From == "" {
 		for _, n := range d.Names {
 			m.exports.Set(n.Local, m.lookup(m.scope, &jsread.Ident{At: d.At, Name: n.Name}))
+			m.own[n.Local] = !m.scope.vars[n.Name].imported
 		}
 		return
 	}
@@ -328,9 +343,6 @@ func (m *jsModule) exportNames(d *jsread.ExportNames) {
 		}
 		if n.Name == "*" {
 			all, ok := from.namespace(m).(*Obj)
-			if from.names != nil {
-				all, ok = from.names, true
-			}
 			if !ok {
 				m.unsupported(d, "passing on "+d.From)
 			}
@@ -402,14 +414,15 @@ type jsImported struct {
 	esm   *Obj // the values of its export statements, for a file that has them
 
 	// For a JSReader there are these instead: the exports by name, and what
-	// `import *` gives. See imported.
+	// `import *` gives. See imported. A module that is built in has no file.
+	file  *jsModule
 	names *Obj
 	all   any
 }
 
 // namespace is the value of x in `import * as x`.
 func (i *jsImported) namespace(m *jsModule) any {
-	if i.names != nil {
+	if i.all != nil {
 		return i.all
 	}
 	props := m.run.extras[identity(i.value)]
@@ -464,7 +477,11 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 // importModule finds a module by the name in require() or import.
 func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	if v, ok := m.builtin(name); ok {
-		return &jsImported{value: v}
+		i := &jsImported{value: v}
+		if m.run.reader != nil && !jsmodule.IsNode(name) {
+			i.all = m.someExports(name, at, NewObj("default", v))
+		}
+		return i
 	}
 	if jsmodule.IsNode(name) {
 		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")

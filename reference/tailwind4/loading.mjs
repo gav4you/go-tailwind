@@ -24,7 +24,7 @@ const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 // The spacing of a project is what it imported, so the classes tell what is in
 // that. The objects that stand for a module or a JSON file are copied, because
 // Tailwind crashes at some of them.
-const KEYS = [...NAMES, 'default', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+const KEYS = [...NAMES, 'default', 'module.exports', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
 const MODULES = ['m0', 'm1', 'm2']
 export const CANDIDATES = [
   ...KEYS, ...MODULES.flatMap((m) => [m, ...KEYS.flatMap((key) => [`${m}-${key}`, ...KEYS.map((inner) => `${m}-${key}-${inner}`)])]),
@@ -197,6 +197,30 @@ export default {
     'deep/one.js': `export const alpha = '2px'\n`,
     'own.js': `export const alpha = '3px'\n`,
   }),
+  // What a file passes on from others. All of a CommonJS module has a name too, and
+  // is what require() then gives. A name that two others have is left out, but not if
+  // both mean the same.
+  ...[
+    `import * as m0 from './pass.mjs'\nimport * as m1 from './common.cjs'\nimport { 'module.exports' as m2 } from './common.cjs'\nexport default { theme: { spacing: { m0: { ...m0 }, m1: { ...m1 }, m2 } } }\n`,
+    `const m0 = require('./pass.mjs')\nmodule.exports = { theme: { spacing: { m0: { ...m0 } } } }\n`,
+  ].flatMap((main) => [
+    `export * from './common.cjs'\nexport const Beta = '1px'\n`,
+    `export * from './again.mjs'\nexport * from './common.cjs'\n`,
+    `export * from './common.cjs'\nexport * from './es.mjs'\nexport const mid = '2px'\n`,
+    `export * from './common.cjs'\nexport * from './other.cjs'\n`,
+    `export * from './es.mjs'\nexport * from './same.mjs'\n`,
+    `export * from './same.mjs'\nexport { alpha } from './es.mjs'\nexport * from './named.mjs'\n`,
+    `export { default, zeta as 'module.exports' } from './common.cjs'\nexport * from './common.cjs'\n`,
+  ].map((pass) => config(main.startsWith('import') ? 'main.mjs' : 'main.cjs', {
+    [main.startsWith('import') ? 'main.mjs' : 'main.cjs']: main,
+    'pass.mjs': pass,
+    'again.mjs': `export * from './common.cjs'\nexport const Beta = '3px'\n`,
+    'common.cjs': `exports.alpha = '4px'\nexports.zeta = { mid: '5px' }\n`,
+    'other.cjs': `exports.alpha = '4px'\nexports.mid = '6px'\n`,
+    'es.mjs': `export const alpha = '4px'\nexport const mid = '7px'\nexport const _x = '8px'\n`,
+    'same.mjs': `export const alpha = '4px'\nexport const mid = '9px'\nexport const Beta = '10px'\n`,
+    'named.mjs': `import { Beta } from './same.mjs'\nexport { Beta }\nexport { mid } from './es.mjs'\n`,
+  }))),
   // Files that import each other
   config('main.mjs', {
     'main.mjs': `import { alpha as a, both as b } from './one.mjs'\nexport default { theme: { spacing: { a, b: b() } } }\n`,
@@ -245,6 +269,10 @@ export default {
 }
 `,
   }),
+  // They are ES modules with one export. What is missing, only jiti finds
+  ...[`Object.keys(colors).length + 'px'`, `typeof colors.red`, `colors.red[500]`, `colors.default.red[500]`].map((value) => config('main.mjs', {
+    'main.mjs': `import * as colors from 'tailwindcss/colors'\nexport default { theme: { spacing: { a: ${value} } } }\n`,
+  })),
   // Packages that find a Tailwind of their own, as npm gives it to one that needs
   // another version. An import with no extension only jiti finds.
   ...['tailwindcss/colors.js', 'tailwindcss/colors'].map((colors) => config('main.mjs', {
@@ -407,7 +435,10 @@ export function randomProjects(count, seed) {
       const users = Object.values(files).filter((text) => text.includes(`'${name}'`))
       return users.length > 1 && files[`node_modules/${name}/package.json`].includes('module-sync')
     })
-    if (twice.length > 0) return project()
+    const texts = Object.values(files).join()
+    const ids = (pattern) => [...texts.matchAll(pattern)].map((m) => m[1].replace(/\.\w+$/, '').replace(/\/index$/, ''))
+    const required = ids(/require\('(\.[^']*)'\)/g)
+    if (twice.length > 0 || ids(/from '(\.[^']*)'/g).some((id) => required.includes(id))) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
   return Array.from({ length: count }, project)
