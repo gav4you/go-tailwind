@@ -1,6 +1,8 @@
 # go4wind
 
-Tailwind CSS in pure standard Go (no cgo, no JS engine, no wasm; [an add-on](#configs-that-run-code) has an engine for configs that need one).
+Tailwind 3 and 4, written in Go, for Go developers.
+
+It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#configs-that-run-code) has an engine for configs that need one.)
 
 Goal: take a Tailwind config and the class names used in templates, and write the same stylesheet real Tailwind writes.
 
