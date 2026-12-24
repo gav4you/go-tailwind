@@ -1,0 +1,143 @@
+{
+ "files": {
+  "tailwind.config.js": "const { brand } = require('./colors')\n\nmodule.exports = {\n  content: ['./src/**/*.{html,js}', './index.html', '!./src/skip*.html'],\n  corePlugins: { preflight: false },\n  theme: { extend: { colors: { brand } } },\n}\n",
+  "colors.js": "module.exports = { brand: '#123456' }\n",
+  "other.config.js": "module.exports = {\n  content: ['./src/*.html'],\n  corePlugins: { preflight: false },\n  theme: { colors: { other: 'tomato' } },\n}\n",
+  "index.html": "<body class=\"m-1\">\n",
+  "src/a.html": "<p class=\"p-4 text-brand md:card hover:underline text-other md:dark:mt-1 before:tip ring-2\">\n",
+  "src/skip.html": "<p class=\"p-9\">\n",
+  "styles/parts/card.css": "@layer components {\n  .card { background: url(./card.png); @apply p-2 md:m-2; }\n}\n@media screen(md) { .q { color: theme('colors.brand') } }",
+  "styles/parts/fonts.css": "@font-face {\n  font-family: Inter;\n  src: url(./inter.woff2);\n}\n",
+  "base.config.js": "module.exports = { content: ['./src/missing.html', './src'] }\n",
+  "styles/parts/bad.css": ".ok { color: red }\n.bad {\n  @apply nope;\n}\n"
+ },
+ "cases": [
+  {
+   "name": "nothing special",
+   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+  },
+  {
+   "name": "preflight",
+   "config": "./base.config.js",
+   "css": "@tailwind base;\n"
+  },
+  {
+   "name": "layers",
+   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n@layer base {\n  h1 { @apply text-brand }\n}\n\n@layer components {\n  .card {\n    background: url(card.png);\n    @apply p-2 md:m-2;\n  }\n  .card > .tip, .unused { color: red; & p { top: 0 } }\n}\n\n@layer utilities {\n  @media print { .tip { left: 0 } }\n}\n\n@variants hover, focus { .own { right: 0 } }\n@responsive { .wide { @apply card } }\n"
+  },
+  {
+   "name": "after postcss-import",
+   "imports": true,
+   "css": "@import './parts/fonts.css';\n@import './parts/card.css';\n@import 'tailwindcss/base';\n@import 'tailwindcss/components';\n@import 'tailwindcss/utilities';\n.own { @apply card }\n"
+  },
+  {
+   "name": "imports for the bundler",
+   "css": "@import 'tailwindcss/components';\n@import url('./parts/card.css');\n@import 'tailwindcss/utilities';\n"
+  },
+  {
+   "name": "no @tailwind rule",
+   "css": ".a { @apply p-2 text-brand; }\n.a { color: theme('colors.brand') }\n.a { color: red; color: red }\n@media screen(md) { .b { top: 0 } }"
+  },
+  {
+   "name": "nothing for Tailwind",
+   "css": "a { color: red }\n\na { top: 0 }\n@font-face { src: url(x) }\n"
+  },
+  {
+   "name": "empty",
+   "css": ""
+  },
+  {
+   "name": "comment",
+   "css": "/* nothing */"
+  },
+  {
+   "name": "byte order mark",
+   "css": "﻿@tailwind utilities;\n.é { content: \"→ 😀\"; color: red }\n.b { @apply p-1 }"
+  },
+  {
+   "name": "characters of several bytes",
+   "css": "/* 😀 é → */\n.é { content: \"→ 😀\"; color: red }\n@layer utilities { .ü { color: blue } }\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n.b { @apply p-1 }"
+  },
+  {
+   "name": "raw values",
+   "css": "@tailwind utilities;\n.a { color: red ! important; top: 0 !important; COLOR : red ; }\n.b{;color:red;;}\n.c /* c */ , .d{ margin: 1px /* m */ 2px }"
+  },
+  {
+   "name": "nested",
+   "css": "@tailwind utilities;\n.a { @apply p-1; & .b { @apply m-1; &:hover { color: red } } @screen md { top: 0 } }"
+  },
+  {
+   "name": "option config",
+   "config": "./other.config.js",
+   "css": "@tailwind utilities;\n"
+  },
+  {
+   "name": "@config",
+   "css": "@config '../other.config.js';\n@tailwind utilities;\n"
+  },
+  {
+   "name": "@config and option config",
+   "config": "./base.config.js",
+   "css": "@tailwind utilities;\n@config \"../other.config.js\";"
+  },
+  {
+   "name": "@config twice",
+   "css": "@tailwind utilities;\n@config \"../other.config.js\";\n@config \"../other.config.js\";"
+  },
+  {
+   "name": "@config of a missing file",
+   "css": "@tailwind utilities;\n@config \"../missing.config.js\";"
+  },
+  {
+   "name": "@config with an absolute path",
+   "css": "@tailwind utilities;\n@config \"/missing.config.js\";"
+  },
+  {
+   "name": "@config without a path",
+   "css": "@tailwind utilities;\n@config foo;"
+  },
+  {
+   "name": "@config in CSS from no file",
+   "noFile": true,
+   "css": "@tailwind utilities;\n@config \"./other.config.js\";"
+  },
+  {
+   "name": "CSS from no file",
+   "noFile": true,
+   "css": "@tailwind utilities;\n.b { @apply p-1 }"
+  },
+  {
+   "name": "unknown class",
+   "css": "@tailwind utilities;\n.b {\n  @apply p-1 nope;\n}"
+  },
+  {
+   "name": "unknown class in an imported file",
+   "imports": true,
+   "css": "@import './parts/bad.css';\n@tailwind utilities;\n"
+  },
+  {
+   "name": "unknown theme value",
+   "css": "@tailwind utilities;\n.b {\n  color: theme('colors.nope');\n}"
+  },
+  {
+   "name": "unknown screen()",
+   "css": "@tailwind utilities;\n@media screen(nope) { .b { top: 0 } }"
+  },
+  {
+   "name": "unknown @screen",
+   "css": "@tailwind utilities;\n@screen nope { .b { top: 0 } }"
+  },
+  {
+   "name": "@layer without @tailwind",
+   "css": "@tailwind utilities;\n@layer components { .a { top: 0 } }"
+  },
+  {
+   "name": "@apply in a circle",
+   "css": "@tailwind utilities;\n.a { @apply b }\n.b { @apply a }"
+  },
+  {
+   "name": "@apply group",
+   "css": ".a { @apply group }"
+  }
+ ]
+}

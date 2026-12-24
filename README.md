@@ -47,7 +47,7 @@ This is for Tailwind 3; version 4 has its config [in the stylesheet](#tailwind-4
 
 No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
-- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c` names another one.
+- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c`, or `@config` in the input CSS, names another one.
 - **JSON:** the same keys in `tailwind.config.json`, with plugins by name.
 
       {
@@ -161,6 +161,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
+| `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
 
 | Pipeline | Output |
 |---|---|
@@ -303,7 +304,7 @@ Pages that Go renders and a front end in React, Vue, Svelte, Astro or plain Java
 From Go, set `Frontend: []string{"web"}` in `gotw.Options`. Link that stylesheet from both sides, and the front end needs no Tailwind of its own:
 
 - **Its config** can stay in its folder. `gotw` looks there if the current folder has none. With Tailwind 4, the config is in the front end's CSS.
-- **Its CSS** with `@apply` or `theme()` can be the input, `-i web/src/index.css`, or be [imported there](#your-own-css). Only such CSS inside a Vue, Svelte or Astro component still needs Tailwind in the front end's build.
+- **Its CSS** with `@apply` or `theme()` can be the input, `-i web/src/index.css`, or be [imported there](#your-own-css). Only such CSS inside a Vue, Svelte or Astro component still needs Tailwind in the front end's build, which can be [`gotw` too](#in-a-node-build).
 
 With Tailwind 4, all files on both sides that git doesn't ignore get scanned. With Tailwind 3, these do:
 
@@ -313,22 +314,47 @@ With Tailwind 4, all files on both sides that git doesn't ignore get scanned. Wi
 
 [`examples/mixed`](examples/mixed) is a small app that works this way: a page rendered by Go with a React form on it.
 
-If Node should build the stylesheet instead, it needs to know about the Go files:
+If the front end's build should make the stylesheet instead, it can get it [from `gotw`](#in-a-node-build) as well. Either way, it needs to know about the Go files:
 
 - **Tailwind 3:** add them to `content` in the front end's `tailwind.config.js`: `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`.
 - **Tailwind 4:** add the project's folder to the front end's stylesheet. In `web/src/index.css` that is `@source "../..";`.
+
+## In a Node build
+
+A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `gotw`. A Go back end and a Node front end then share one config and one engine.
+
+`gotw` writes the PostCSS plugin for it, one small file without dependencies. Put it in the front end's folder:
+
+    gotw -postcss-plugin -o web/gotw.cjs
+
+In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
+
+    module.exports = {
+      plugins: {
+        [process.cwd() + '/gotw.cjs']: {},
+        autoprefixer: {},
+      },
+    }
+
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
+
+- **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`. These paths start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
+- **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
+- **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go-tailwind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
+- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs@main` and `{ command: ['go', 'tool', 'gotwjs'] }`.
+- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+
+It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
 
 ## Known limits
 
 These stop with an error:
 
-- With Tailwind 4: `@plugin` and `@config` in the stylesheet, and the pipelines `postcss` and `next`.
+- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
-
-This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 

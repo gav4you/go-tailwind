@@ -163,6 +163,38 @@ func firstDiff(got, want string) string {
 	return "one is longer"
 }
 
+// TestSheet builds sheets that share a config in turns. Each gives what it
+// gives alone, also when a safelist pattern matches a class of its @layer.
+func TestSheet(t *testing.T) {
+	cfg, err := ResolveConfig(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Safelist, cfg.SafelistPatterns = []string{"m-1"}, []SafelistPattern{{Pattern: "^(card|p-1$)"}}
+	opts := Options{PostCSS: true}
+	first := NewBuilder(cfg, directives, opts)
+	sheets := map[string]*Builder{directives: first}
+	for _, css := range []string{
+		directives + "@layer utilities { .card-a { top: 0 } .m-1 { left: 0 } }",
+		directives + "@layer components { .card-b { @apply p-1 card-c } .card-c { top: 1px } }",
+		directives + ".x { @apply m-1 }",
+		".y { @apply p-1 }",
+	} {
+		sheets[css] = first.Sheet(css, opts)
+	}
+	for _, candidates := range [][]string{nil, {"card-a", "md:card-b", "p-2"}, {"p-2", "hover:m-1"}, nil} {
+		for css, b := range sheets { // in any order
+			want, err := BuildWith(cfg, css, candidates, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := b.Build(candidates); err != nil || got != want {
+				t.Errorf("%q with %s: %v\n%s\nwant\n%s", css, candidates, err, got, want)
+			}
+		}
+	}
+}
+
 // TestBuilderKeeps: rules are generated once, and candidates that generate
 // none do not cause a build. Only its warnings come again.
 func TestBuilderKeeps(t *testing.T) {

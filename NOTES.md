@@ -65,7 +65,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
   - Where the real tools crash, Go gives an error that says what is wrong (a body-less `@layer components;`, `@apply` directly in a layer) or the CSS: a `data:` URL imported twice, a chain of `@apply`s that ends at a class inside an at-rule, a property to prefix in a class that is applied from inside two nested at-rules.
   - A rule in `@layer base` with an unknown name in `theme()` is dropped, as in Tailwind, but the warning says which rule and where. Tailwind's has no name in it.
   - An `@apply` error names the line where that `@apply` is written. Tailwind names the outer `@apply` when another one brought it in, and the `@tailwind base` line for one in `@layer base`.
-- **Gaps:** `@config` in the CSS is left in the output. `@import ... supports(...)` prints as postcss-import 15.1.0 prints it, which is not valid CSS.
+- **Gaps:** `@import ... supports(...)` prints as postcss-import 15.1.0 prints it, which is not valid CSS.
 
 ## Postiz's pipeline vs the Tailwind CLI (PM decision 1, clarified)
 **Check result: they differ, so there are two references.** Evidence (read from the pinned sources, 2026-12-21):
@@ -421,3 +421,40 @@ Decision 10c left a list of CSS that printed as written, or almost right. Tailwi
 - **When pages load again.** When their mark changes: the app restarted, or a content file changed that the app reads while it runs, such as an `.html` template. `.go` and `.templ` files are compiled in, so an edit of one does nothing before the restart; the new styles may lack a class that the old page still uses. The script asks for the page before it loads it again. If the answer is not a page with the script in it, such as a template error, it shows the answer in the open page, which can then recover by itself.
 - **Connections.** A browser opens six HTTP/1.1 connections to a host, for all its pages together. So hidden tabs close theirs, and with more than four visible pages (windows, or frames in a component gallery) they take turns: the oldest connection ends, and its page connects again two seconds later. Open pages do not hold up `Server.Shutdown`, and the server's `WriteTimeout` does not cut them off. The first 2 KB are padding, because some gzip middleware holds back that much to decide whether to compress; and two headers are there for proxies that held back everything: nginx (`X-Accel-Buffering`), and Node dev servers with the `compression` middleware (`no-transform`).
 - **Checked by hand:** in Chromium, `examples/webapp` and a templ 0.3.1118 app under `templ generate --watch --proxy`; and the stylesheet and the events behind the compression of chi, gorilla, echo, gin, klauspost/compress and NYTimes/gziphandler, behind `http.TimeoutHandler`, and through nginx 1.24 and a Node proxy. Not in Firefox or Safari.
+
+## In a Node build
+`gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` in a Node build. The CSS still comes from Go.
+
+**How it works**
+- The plugin starts `gotw -stdio` (`gotw/stdio.go`; from Go, `gotw.Stdio`) once in each Node process and asks it for every stylesheet: one line of JSON with the CSS, the file that it is from and the folder, and one line back. The program ends when Node does, because its input ends then.
+- The pipeline is `postcss`. What runs before and after stays with the other plugins, and an `@import` is left for the bundler without a warning.
+- For each node of the new CSS the answer has the byte in the request where the node begins that it comes from (`Node.SourceOffset`), and the plugin gives it that node's `source` back. Tailwind keeps `source` in the same way. Source maps are made of it, and bundlers need it to find the file of a `url()` that is relative to an imported stylesheet. An error has such a byte too, so a dev server shows the line.
+- What to watch is reported as `tailwindcss` reports it: the config and the files that it imports, and the files and folders of the content (`ContentPaths`). The content is listed again for each stylesheet with a `@tailwind` rule, and only files that changed are read, as under Watch mode. The stylesheets of a config share what its plugins registered (`Builder.Sheet`).
+- `@config` in a stylesheet is read as Tailwind reads it (`AtConfig`), by the command `gotw` as well.
+
+**How to name the plugin.** Tools find a local plugin by different rules. An absolute path as the key, `[process.cwd() + '/gotw.cjs']: {}`, works in all of those below. `'./gotw.cjs'` does not work in postcss-loader and Turbopack, and `require.resolve('./gotw.cjs')` does not in Turbopack. Next.js takes no plugins that are already loaded, so `require('./gotw.cjs')` in a list works only in the others.
+
+**What differs from tailwindcss 3.4.17**
+- A build gives the same CSS as a clean one. Tailwind keeps the classes that are not used any more until the Node process ends.
+- White space, when a plugin before it makes nodes that have none of their own: `@import 'x.css' screen` through postcss-import changes how the generated rules are indented. `\r\n` in the input becomes `\n`.
+- Source maps lead to the same places, but the `;` after the last declaration of a rule has an entry of its own. What Tailwind gives no source, such as the `content` that `before:` adds, points to the start of the file, and so do the declarations `*zoom` and `_top`, written for old browsers.
+- More files are watched: all that the config imports, where Tailwind looks for them with a regular expression.
+- The error for `@apply` in nested CSS has no hint about `tailwindcss/nesting`, and the one for an unknown section of the theme has no list of all sections.
+- The config is always a file. `tailwindcss` can also get an object.
+- With Go files or templates in `content`, the component libraries that they import are scanned too, see "Component libraries". Their files and `go.mod` are watched, unless the libraries are in the module cache. A new file in a library, and a new import in a Go file that is not in `content`, are found with the next save of another file.
+- A stylesheet with something that only Tailwind 4 has is an error, unless the plugin's options name a config. `tailwindcss` 3 leaves it in the output, where nobody would notice.
+
+**Checks that stay**
+- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 121 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; only the two messages above may differ. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
+
+**Checked once, not kept**
+- Vite 8.4.5, Next.js 16.5.3 with Turbopack and with webpack, webpack 5.114.2 with postcss-loader and css-loader, and postcss-cli 12.0.0, each with a `.templ` file next to the front end: the same CSS files as with `tailwindcss`. In the dev servers an edited `.templ` file is on the page after 0.1 to 0.2 s, and an edited config or a mistake in the CSS arrives as well.
+- Time, for 1,500 `.tsx` files (18 MB) on 4 shared cores:
+
+  | | gotw | tailwindcss |
+  |---|---|---|
+  | first build | 3.3 s | 6.6 s |
+  | after an edit | 0.04 s | 0.03 s |
+  | nothing changed | 0.04 s | 0.02 s |
+  | 200 small stylesheets with `@apply` | 0.04 s | 0.07 s |
