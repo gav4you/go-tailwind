@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -370,6 +371,6 @@ func (n *calcNode) write(b *strings.Builder) {
 		}
 		side(n.right)
 	default:
-		b.WriteString(jsNumber(roundTo(n.value, 1e5)) + n.unit)
+		b.WriteString(jsmath.Format(roundTo(n.value, 1e5)) + n.unit)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -124,16 +125,7 @@ func parseHexColord(s string) (c colord, ok bool) {
 }
 
 // roundTo rounds as Math.round(n * f) / n does.
-func roundTo(f, n float64) float64 { return jsRound(n*f)/n + 0 }
-
-// jsRound is Math.round.
-func jsRound(f float64) float64 {
-	whole := math.Floor(f)
-	if f-whole >= 0.5 {
-		whole++
-	}
-	return whole
-}
+func roundTo(f, n float64) float64 { return jsmath.Round(n*f)/n + 0 }
 
 // colordFromHSL goes by way of HSV, as the original does. The conversions to
 // float64 keep a compiler from joining two operations, which rounds only once.
@@ -196,7 +188,7 @@ func (c colord) hsl() (h, s, l float64) {
 	} else {
 		s = 0
 	}
-	return jsRound(60 * h), jsRound(s), jsRound(twice / 2)
+	return jsmath.Round(60 * h), jsmath.Round(s), jsmath.Round(twice / 2)
 }
 
 // colordNames has the name of each colour by its code.
@@ -216,9 +208,9 @@ func (c colord) hex() string {
 		}
 		return s
 	}
-	s := "#" + digits(jsRound(c.r)) + digits(jsRound(c.g)) + digits(jsRound(c.b))
+	s := "#" + digits(jsmath.Round(c.r)) + digits(jsmath.Round(c.g)) + digits(jsmath.Round(c.b))
 	if a := roundTo(c.a, 1000); a < 1 {
-		s += digits(jsRound(255 * a))
+		s += digits(jsmath.Round(255 * a))
 	}
 	return s
 }
@@ -253,9 +245,9 @@ func (m *cssnano) minifyColor(text string) string {
 		return text
 	}
 	a := roundTo(c.a, 1000)
-	r, g, b := jsNumber(jsRound(c.r)), jsNumber(jsRound(c.g)), jsNumber(jsRound(c.b))
+	r, g, b := jsmath.Format(jsmath.Round(c.r)), jsmath.Format(jsmath.Round(c.g)), jsmath.Format(jsmath.Round(c.b))
 	h, s, l := c.hsl()
-	hsl := jsNumber(h) + "," + jsNumber(s) + "%," + jsNumber(l) + "%"
+	hsl := jsmath.Format(h) + "," + jsmath.Format(s) + "%," + jsmath.Format(l) + "%"
 	best := ""
 	add := func(s string) {
 		if s != "" && (best == "" || len(s) < len(best)) {

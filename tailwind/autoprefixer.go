@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -2031,7 +2032,7 @@ func (r *apResolution) process(rule *Node) {
 					}
 					f = f.simplify()
 					// JS: prefixName + colon + value calls Fraction#valueOf.
-					val := jsNumber(f.value())
+					val := jsmath.Format(f.value())
 					if pr == "-o-" {
 						val = strconv.FormatInt(f.n, 10) + "/" + strconv.FormatInt(f.d, 10)
 					}

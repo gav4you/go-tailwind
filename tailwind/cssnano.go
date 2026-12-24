@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -318,10 +319,9 @@ func (m *cssnano) minifiedParams(name, params string) string {
 				n.after = " "
 			}
 			if len(n.nodes) > 4 && strings.HasPrefix(strings.ToLower(n.nodes[0].value[min(3, len(n.nodes[0].value)):]), "-aspect-ratio") {
-				a, okA := jsToNumber(n.nodes[2].value)
-				b, okB := jsToNumber(n.nodes[4].value)
-				if divisor := gcd(a, b); okA && okB && divisor != 0 {
-					n.nodes[2].value, n.nodes[4].value = jsNumber(a/divisor), jsNumber(b/divisor)
+				a, b := jsmath.Number(n.nodes[2].value), jsmath.Number(n.nodes[4].value)
+				if divisor := gcd(a, b); a == a && b == b && divisor != 0 {
+					n.nodes[2].value, n.nodes[4].value = jsmath.Format(a/divisor), jsmath.Format(b/divisor)
 				}
 			}
 		case "space":

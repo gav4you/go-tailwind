@@ -7,9 +7,10 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"math"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsmath"
 )
 
 // Obj is an ordered object, like a JavaScript object: keys keep the order in
@@ -182,7 +183,7 @@ func writeJSON(b *bytes.Buffer, v any) error {
 		b.WriteByte(']')
 		return nil
 	case float64:
-		b.WriteString(jsNumber(x))
+		b.WriteString(jsmath.Format(x))
 		return nil
 	}
 	enc := json.NewEncoder(b)
@@ -278,7 +279,7 @@ func jsString(v any) string {
 	case string:
 		return x
 	case float64:
-		return jsNumber(x)
+		return jsmath.Format(x)
 	case int:
 		return strconv.Itoa(x)
 	case bool:
@@ -301,25 +302,6 @@ func jsString(v any) string {
 		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
 	}
 	return fmt.Sprint(v)
-}
-
-// jsNumber formats a float like JavaScript's Number#toString.
-func jsNumber(f float64) string {
-	switch abs := math.Abs(f); {
-	case math.IsNaN(f):
-		return "NaN"
-	case math.IsInf(f, 1):
-		return "Infinity"
-	case math.IsInf(f, -1):
-		return "-Infinity"
-	case f == 0: // -0 too
-		return "0"
-	case abs >= 1e21 || abs < 1e-6:
-		// "1e-07" in Go is "1e-7" in JavaScript
-		mantissa, exp, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, 64), "e")
-		return mantissa + "e" + exp[:1] + strings.TrimLeft(exp[1:], "0")
-	}
-	return strconv.FormatFloat(f, 'f', -1, 64)
 }
 
 // isPlainObject reports whether v is an object (not an array).

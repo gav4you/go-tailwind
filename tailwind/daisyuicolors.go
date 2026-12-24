@@ -26,7 +26,7 @@ type channels [3]float64
 // oklchString is how daisyUI writes a colour in a theme, such as
 // "49.12% 0.3096 275.75".
 func (c channels) oklchString() string {
-	return jsNumber(toFixed6(toFixed6(c[0])*100)) + "% " + jsNumber(toFixed6(c[1])) + " " + jsNumber(toFixed6(c[2]))
+	return jsmath.Format(toFixed6(toFixed6(c[0])*100)) + "% " + jsmath.Format(toFixed6(c[1])) + " " + jsmath.Format(toFixed6(c[2]))
 }
 
 // toFixed6 is Number(x.toFixed(6)) in JavaScript, and 0 for NaN.
@@ -34,13 +34,7 @@ func toFixed6(x float64) float64 {
 	if x != x {
 		return 0
 	}
-	// Halfway between two results, JavaScript takes the one that is further from
-	// 0, and Go the even one. Only odd multiples of 1/128 are there.
-	if math.Abs(math.Mod(x*128, 2)) == 1 {
-		x = math.Nextafter(x, x*2)
-	}
-	x, _ = strconv.ParseFloat(strconv.FormatFloat(x, 'f', 6, 64), 64)
-	return x
+	return jsmath.Fixed(x, 6)
 }
 
 // toward mixes an OKLCH colour with black or white, which have no hue:

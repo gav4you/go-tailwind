@@ -1,6 +1,7 @@
 // Package jsmath has the arithmetic of JavaScript that Go's math package does
-// not do to the last digit, which matters when a config works out its sizes:
-// 1.2 ** -2 + "rem".
+// not do to the last digit, which matters when a config works out its sizes
+// (1.2 ** -2 + "rem") and in the paths of a minified SVG image. It also has
+// JavaScript's ways to read, round and print a number.
 package jsmath
 
 import "math"

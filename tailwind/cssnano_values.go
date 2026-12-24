@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -548,7 +549,7 @@ func convertNumber(word string, keepUnit bool) string {
 
 // shortNumber writes a number without the 0 in front of the dot.
 func shortNumber(f float64) string {
-	s := jsNumber(f)
+	s := jsmath.Format(f)
 	if after, ok := strings.CutPrefix(s, "0."); ok {
 		return "." + after
 	}
@@ -562,7 +563,7 @@ func clampOpacity(word string) string {
 	number, unit, _ := vpUnit(word)
 	switch f := apFloat(number); {
 	case f > 1 && unit == "%":
-		return jsNumber(f) + unit
+		return jsmath.Format(f) + unit
 	case f > 1:
 		return "1" + unit
 	case f < 0:

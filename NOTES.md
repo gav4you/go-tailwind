@@ -211,7 +211,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 - `testdata/config/`: 33 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography, two daisyUI, and one the smaller plugins.
 - `testdata/plugins.json`: every class of the smaller plugins, and cases with variants, values in brackets, other themes, a prefix and `@apply` (`node reference/make-plugin-fixtures.cjs`).
 - `testdata/daisyui-classes.json`: the 461 classes of daisyUI, and the hash of the CSS for all of them in five configs, one with seven variants (`node reference/make-daisyui-fixtures.cjs [folder for the CSS]`). `testdata/daisyui-colors.json`: 252 colours in every notation, some of them wrong, and what daisyUI makes of each.
-- `internal/jsmath/testdata/`: what `**` and `Math.cbrt` give in Node (`node reference/make-math-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
+- `internal/jsmath/testdata/`: what `**` and the functions of `Math` give in Node, and how it reads, rounds and prints numbers (`node reference/make-math-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
 - `testdata/config-values/`: some 350 values of expressions, imports and exports, as Tailwind's loader gives them (`TestConfigValues`).
 - `TestConfigErrors`: the message and the place for some 65 mistakes and unsupported things.
 
@@ -236,7 +236,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - For Tailwind 4, `gotwjs.LoadModule` runs what a stylesheet names with `@plugin` and `@config`, through `gotw.Options.LoadModule`. It is the same engine with other rules for imports (`modules4.go`), and the modules of Tailwind 4 (`tailwind4.go`). [`tailwind4/NOTES.md`](tailwind4/NOTES.md#files-that-import-others) has these rules.
 
 **What differs from Node**
-- `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2` and `log10` differ in the last digit for some numbers. `**`, `Math.pow` and `Math.cbrt` do not (`internal/jsmath`).
+- `Math.atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2` and `log10` differ in the last digit for some numbers. `**`, `Math.pow`, `cbrt`, `sin`, `cos`, `tan`, `asin`, `acos` and `atan` do not (`internal/jsmath`), except for angles of more than a hundred thousand turns.
 - `toString(radix)` of fractions and of integers above 2^53, and `Date.toLocaleDateString()`. `toLocaleString()` of numbers and `localeCompare()` are there for what configs do with them, and an error beyond that.
 - No `Intl`, `URLSearchParams`, `WeakRef`, `FinalizationRegistry`, `Atomics` or `SharedArrayBuffer`.
 - Timers never fire. Tailwind doesn't wait for them either, nor for a promise.
