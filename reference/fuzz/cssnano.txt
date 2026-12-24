@@ -1,0 +1,514 @@
+# Examples for the steps of cssnano, see cssnano.mjs. Each paragraph is a
+# stylesheet of its own.
+
+# postcss-discard-comments
+
+/* gone */ a /* gone */ { /* gone */ color /* gone */ : /* gone */ red /* gone */ ; /* gone */ }
+
+/*! kept */ a { /*! kept */ color: red /*! kept */; } /*! kept */
+
+a:not(/* gone */ b), /* gone */ c /* gone */ d { color: red !important /* gone */; margin: 0 ! /* gone */ important }
+
+@media /* gone */ screen /* gone */ and (color) { a { color: red } }
+
+@import /* gone */ "a.css" /* gone */ screen;
+
+a { width: calc(1px /* gone */ + 2vw); content: "/* kept */"; background: url(/*kept*/a.png) }
+
+a { --x: /* gone */ 1 /* gone */; --y: /* gone */; --z: a/**/b; --long: { a: b } }
+
+a/**/ > b { color: red } @x a/*/*/b { a { left: 1/*/ */2 } } @page/**/:first/**/{ margin: 0 } @media/**/print/*! */{ a { left: 0 } }
+
+# postcss-minify-gradients
+
+a { background: linear-gradient(to top, red, blue), linear-gradient(to right, red, blue), linear-gradient(to bottom, red, blue), linear-gradient(to left, red, blue) }
+
+a { background: linear-gradient(to top left, red, blue); mask: linear-gradient(180deg, red, blue) }
+
+a { background: linear-gradient(red 0%, blue 100%), linear-gradient(red 0, blue 50%, green 50%, red 100%), linear-gradient(red 10px, blue 10px, green 5px, red 1em) }
+
+a { background: linear-gradient(45deg, red 50%, blue 20%, green 30% 40%), linear-gradient(red, 30%, blue); --x: linear-gradient(to top, red 0%, blue 100%) }
+
+a { background: REPEATING-LINEAR-GRADIENT(TO TOP, RED 0%, BLUE 100%), repeating-linear-gradient(red 0, blue 2px, green 2px) }
+
+a { background: radial-gradient(circle at center, red 0%, blue 50%, green 50%), radial-gradient(ellipse 1px 2px at 10% 20%, red 10%, blue 5%), repeating-radial-gradient(red 5px, blue 5px) }
+
+a { background: -webkit-radial-gradient(50% 50%, circle, red 0%, blue 10%, green 10%), -webkit-radial-gradient(red, blue 100%), -webkit-repeating-radial-gradient(center, red 0, blue 5%) }
+
+a { background: linear-gradient(red calc(1px + 2px), blue calc(1px + 2px)), linear-gradient(var(--from), var(--to) var(--at)), conic-gradient(from 0deg, red 0%, blue 100%) }
+
+a { background: linear-gradient(rgba(0, 0, 0, .5) 0%, transparent 100%), url(a.png) }
+
+a { background: radial-gradient(red, blue 5px, green 5px), -webkit-radial-gradient(rgba(0, 0, 0, .5) 10%, blue 5%, red 5px), -webkit-radial-gradient(red calc(10%), blue 5%) }
+
+# postcss-reduce-initial
+
+a { min-width: initial; color: initial; transform-box: initial; opacity: initial; display: INITIAL; quotes: initial; border-image-slice: initial }
+
+a { color: canvastext; transform-box: view-box; background-attachment: scroll; text-align: start; caption-side: top; font-synthesis: weight style; mask-border-width: auto }
+
+a { writing-mode: horizontal-tb; -webkit-line-clamp: none; page-break-inside: auto; WIDTH: initial; --x: initial; all: initial; float: initial; transition: initial }
+
+@font-face { font-weight: initial; unicode-range: initial }
+
+# postcss-normalize-display-values
+
+a { display: block flow } b { display: BLOCK FLOW-ROOT } c { display: inline flow } d { display: inline flow-root } e { display: run-in flow }
+
+a { display: list-item block flow } b { display: inline flow list-item } c { display: block flex } d { display: inline flex } e { display: inline grid }
+
+a { display: inline ruby } b { display: block table } c { display: inline table } d { display: table-cell flow } e { display: table-caption flow } f { display: ruby-base flow } g { display: ruby-text flow }
+
+a { display: block; display: grid block; display: var(--a) flow; display: none; display: block flow, inline }
+
+# postcss-svgo
+
+a { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3C%21--%20icon%20--%3E%3Cpath%20fill%3D%22%236b7280%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2010.00%205.0%20L%2015%2010%20l%200%200%20Z%22%2F%3E%3C%2Fsvg%3E") }
+
+a { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3C!-- icon --%3E%3Cpath fill='%236b7280' fill-rule='evenodd' d='M 10.00 5.0 L 15 10 l 0 0 Z'/%3E%3C/svg%3E"), url("DATA:image/SVG+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3C!-- icon --%3E%3Cpath fill='%236b7280' fill-rule='evenodd' d='M 10.00 5.0 L 15 10 l 0 0 Z'/%3E%3C/svg%3E") no-repeat }
+
+a { background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><!-- icon --><path fill="#6b7280" fill-rule="evenodd" d="M 10.00 5.0 L 15 10 l 0 0 Z"/></svg>') } b { background: URL(data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3C%21--%20icon%20--%3E%3Cpath%20fill%3D%22%236b7280%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2010.00%205.0%20L%2015%2010%20l%200%200%20Z%22%2F%3E%3C%2Fsvg%3E) 0 0 / 5px red; mask: url( "data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%3E%3C%21--%20icon%20--%3E%3Cpath%20fill%3D%22%236b7280%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2010.00%205.0%20L%2015%2010%20l%200%200%20Z%22%2F%3E%3C%2Fsvg%3E" ) }
+
+a { background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+) } b { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+") } c { background-image: url(' data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+#a b') url("a data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+") }
+
+a { background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCI+PCEtLSBpY29uIC0tPjxwYXRoIGZpbGw9IiM2YjcyODAiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTSAxMC4wMCA1LjAgTCAxNSAxMCBsIDAgMCBaIi8+PC9zdmc+#) url(data:image/svg+xml;base64,PHN2Zz4) url(data:image/svg+xml;base64,) url(data:image/svg+xml;base64,PHN2Zz4/KioqKi8+) url(data:image/svg+xml;base64,PHN2Zy8+?PHN2Zy8+#a) url(data:image/svg+xml;base64,PHN2Zz48
+Zy8+PC9 zdmc+) url(data:image/svg+xml;base64,PHN2Zz48Zy8+PC9zdmcé+) }
+
+a { background-image: url("data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width = \"20\"><path d='M0 0h5v5z' fill=\"red\"/></svg>") }
+
+a { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ctext%3E 100%25   %26amp;%0a  b %3C/text%3E%3C/svg%3E") }
+
+a { background-image: url('data:image/svg+xml,<svg><text>é → 😀</text></svg>') url("data:image/svg+xml,%3Csvg%3E%3Ctext%3E%C3%A9 %F0%9F%98%80%3C/text%3E%3C/svg%3E") }
+
+a { background-image: url("data:image/svg+xml,<svg><path d='M0 0h5v5z'></svg>") url("data:image/svg+xml,not an image") url("data:image/svg+xml,") url("data:image/svg+xml,%3Csvg%3E%") url("data:image/svg+xml") url("data:image/svg+xml;charset=latin1,%3Csvg/%3E") }
+
+a { background-image: image-set(url("data:image/svg+xml,%3Csvg%3E%3Cg/%3E%3Cpath d='M0 0h1.000v1z'/%3E%3C/svg%3E") 1x, "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" 2x); --a: url("data:image/svg+xml,%3Csvg%3E%3Cg/%3E%3Cpath d='M0 0h1.000v1z'/%3E%3C/svg%3E"); content: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" }
+
+@import url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E"); @font-face { src: url("data:image/svg+xml;utf8,<svg><defs><font id='a'><glyph unicode='a' d='M0 0h1v1z'/></font></defs></svg>#a") format("svg") }
+
+a { background: url("data:image/svg+xml,%3Csvg viewBox='0 0 4 4'%3E%3Cpath fill='white' d='M0 0h4'/%3E%3C/svg%3E") } b { background: url("data:image/svg+xml,%3Csvg viewBox='0 0 4 4'%3E%3Cpath fill='%23fff' d='M0,0 h4'/%3E%3C/svg%3E") }
+
+a { background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'>\
+  <path d='M0 0h5v5z'/>\
+  <text>it\'s</text>\
+</svg>"), url(data:image/svg+xml,<svg><path/></svg>) url(data:image/svg+xml,<svg><text>e'f"g</text></svg>) url('data:image/svg+xml,<svg><text a="x\
+y">e</text></svg>') url("data:image/svg+xml,<svg><text id=\"x'y\">e</text></svg>") url("data:image/svg+xml,<svg><text font-family='x &quot;y&quot;'>e</text></svg>") }
+
+# postcss-reduce-transforms
+
+a { transform: matrix3d(20, 20, 0, 0, 40, 40, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1) }
+
+a { transform: rotate3d(1, 0, 0, 20deg) rotate3d(0, 1, 0, 20deg) rotate3d(0, 0, 1, 20deg) rotate3d(1, 1, 0, 20deg) rotateZ(20deg) }
+
+a { transform: scale(1.5, 1.5) scale(1.5, 1) scale(1, 1.5) scale(2, 3) scale(4) scale3d(2, 1, 1) scale3d(1, 2, 1) scale3d(1, 1, 2) scale3d(2, 2, 1) }
+
+a { transform: translate(5px, 0) translate(0, 5px) translate(5px, 6px) translate(5px) translate3d(5px, 0, 0) translate3d(0, 5px, 0) translate3d(0, 0, 5px) translate3d(1px, 2px, 3px) }
+
+a { -webkit-transform: TRANSLATE( 5px , 0 )scaleX( 1 ); transform: translate(var(--x), 0) rotate(0); transform-origin: scale(1, 1); --transform: scale(1, 1) }
+
+@keyframes a { from { transform: scale(1, 1) rotate(0deg) } to { transform: translate( -50% , 0px ) } }
+
+# postcss-colormin
+
+a { color: RED; background: Black; border-color: #FFFFFF #ff0000 #FFF0 #ffffff80; fill: rebeccapurple; stroke: lightgoldenrodyellow }
+
+a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }
+
+a { color: hsl(120, 100%, 50%); background-color: hsla(120deg, 50%, 25%, .3); border-color: hsl(0.5turn 20% 30%) hsl(200grad, 10%, 90%) hsl(3.14rad 50% 50% / 1) hsl(-60, 100%, 50%) }
+
+a { color: transparent; background: none; border: 1px solid #C0C0C0; box-shadow: 0 0 1px rgb(0 0 0 / .1), inset 0 0 #0000, 1px 1px rgba(17, 17, 17, .07) }
+
+a { color: rgb(var(--c) / var(--o)); background: rgba(0, 0, 0, var(--o)) url(red.png); border-color: rgb(300, -1, 12.5) hwb(90 10% 20%) lab(50% 20 30) oklch(0.7 0.1 200) color-mix(in srgb, red, blue 10%) }
+
+a { background-image: linear-gradient(rgb(255, 0, 0), hsl(240, 100%, 50%)); filter: drop-shadow(0 0 2px rgba(255, 0, 0, 1)); -webkit-tap-highlight-color: rgba(0, 0, 0, 0); composes: black; grid-area: white }
+
+a { color: currentColor; caret-color: CurrentColor; outline: magenta solid; text-decoration-color: rgb(1 2 3 / 4 / 5); src: red; font: red; animation: blue 1s; background: rgb(1 2) rgb() #12 #12345 }
+
+a { color: #a52a2a; background: #f0ffff; border-color: #808080 #d2b48c #ffc0cb #dda0dd; --x: #FF0000; box-shadow: 0 0 calc(1px + 2px) black }
+
+a { color: rgba(140, 140, 140, .2); border-color: rgba(51, 51, 51, .4) rgba(255, 255, 255, .502) rgba(255, 255, 255, .999) hsla(0, 0%, 100%, 1.5) }
+
+a { background: rgb(0, 0, 0)url(a.png) rgb(255 0 0)red hsl(0 100% 50%)hsl(0 100% 50%) rgb(255 0 0) }
+
+# postcss-normalize-timing-functions
+
+a { transition-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1), cubic-bezier(0, 0, 1, 1), cubic-bezier(0.42, 0, 1, 1), cubic-bezier(0, 0, .58, 1), cubic-bezier(.42, 0, .58, 1), cubic-bezier(.4, 0, .2, 1) }
+
+a { animation: a 1s steps(1, start), b 1s steps(1, end), c 1s steps(4, end), d 1s steps(4, start), e 1s STEPS( 1 ), f 1s steps(1, jump-start), g 1s steps(var(--n), end), h 1s steps(2.5, end), i 1s steps(2), j 1s cubic-bezier(0, 0), k 1s steps(1, jump-both) }
+
+a { transition: all 1s cubic-bezier( .25 , .1 , .25 , 1 ) , color 1s Ease-In-Out; -webkit-animation-timing-function: cubic-bezier(var(--x), 0, 1, 1); --t: cubic-bezier(0, 0, 1, 1) }
+
+# postcss-calc
+
+a { width: calc(1px + 2px); height: calc(100% - (50% - 10px)); margin: calc(2 * 3px) calc(6px / 3) calc((1px + 2%) * 3) calc((1px + 2%) / 2) }
+
+a { width: calc(100% - (var(--a) + 2px)); height: calc(var(--a) * 2 - 1px - 1px); margin: calc(1px - (2px - 3em)) calc(-1 * (1px + 2em)) calc(1cm + 1mm + 1in + 1pt + 1pc + 1q) }
+
+a { width: calc(1s + 200ms); transform: rotate(calc(1turn + 90deg + 1rad + 100grad)); image-resolution: calc(1dppx + 96dpi + 1dpcm); pitch: calc(1khz + 1hz) }
+
+a { width: -webkit-calc(1px + 1px); height: calc(calc(1px + 2px) * calc(2 + 2)); margin: calc(max(1px, 2px) + 1px + min(1em, (2em + 1em))) calc(env(x) - (env(y) - 1px)) }
+
+a { width: calc(1px+2px); height: calc(1px * 2px); margin: calc(1px / 0) calc(2px / 1px) calc(1 / 3px) calc(1px +) calc(2px / (1 + 1)) calc((1px)) }
+
+a { width: calc(1px - 1px); height: calc(0px + 1em); margin: calc(.1px + .2px) calc(100% / 3) calc(1e3px - 1px) calc(var(--a) / 2 / 3 * 4) calc(var(--a, calc(1px + 1px))) }
+
+a { width: calc((var(--a) + 1px) * 2); height: calc(2 * (var(--a) - 1px)); margin: calc((var(--a) - var(--b)) / 2) calc(1px + (var(--a) * 2)) calc(1px - var(--a) * 2) calc((1px + var(--a)) / var(--b)) }
+
+a { width: calc(-1px - -1px); height: calc(-(1px + 2em)); margin: calc(+1px + +2px) calc(1px - (-2em)) calc(3 - 1) calc(theme(x) + 1px) calc("a") calc(#{x}) }
+
+a { --x: calc(1px + 1px); width: CALC(1PX + 1px); grid-template-columns: repeat(2, calc(50% - 1px)) minmax(calc(1px * 2), 1fr) }
+
+a { width: calc(var(--a) + 1px + 0px); height: calc(1em + var(--x) - 2 * 3px); margin: calc((var(--a))) calc(1em + (1px + 2px) * 2 - 1px) calc(2px * (1em + 1px) + 1em) }
+
+a { width: calc(calc + 1px); height: calc((1px 2px)); margin: calc(1..2px + 1px) calc(+ + 1) calc(- - 1px) calc(1px + 1 1) calc(1foo + 1foo) calc(1px + ) calc(1.e + 1px) }
+
+@media (min-width: calc(1px + 1px)) { a:nth-child(calc(1 + 1)) { width: calc(4 * 1px) } }
+
+# postcss-convert-values
+
+a { width: 0px; height: 0%; margin: 0em 0PX -0px +0px; padding: 1.0px 1.50em 00.5rem 10.010px; top: .0px; left: -0.5px; right: 1e3px; bottom: 1E-3px }
+
+a { transition: all 500ms, color 1000ms 50ms, opacity .1s 0.01s; transform: rotate(0.25turn) skew(360deg) translateX(0px); width: 16px; height: 96px; margin: 1in 2.54cm 25.4mm 6pc }
+
+a { line-height: 0px; line-height: 1.0; opacity: 50%; opacity: 1.5; opacity: -1; opacity: 100%; opacity: 0.50; shape-image-threshold: 2; z-index: 01; order: +1 }
+
+a { flex: 1 1 0px; flex: 0 0 0%; flex-basis: 0px; min-height: 0%; max-height: 0%; max-width: 0%; stroke-dasharray: 0px 1.0; stroke-dashoffset: 0px; border-radius: 0px }
+
+a { width: calc(0px + 1em); height: min(0px, 1.0em); margin: clamp(0px, 1.50px, 0%); filter: blur(0px); background: hsl(0deg 0% 0%); border-image-width: 0px; -webkit-mask: 0px }
+
+a { width: 1e333px; margin: -1e+400px 1e-333px; opacity: 1e333; line-height: 1E309; transition-duration: 1e333s; color: rgb(1e333, 0, 0); top: calc(1e333px + 1px) }
+
+a { --x: 0px 1.0px; width: 1.0PX; margin: 1px\9 0px\9; height: 1.5.5px; width: 1x; padding: 1.0e3px 5e-7px 100000px 12.3456789px; unicode-range: U+0-7F; initial-value: 0px }
+
+@font-face { ascent-override: 0%; descent-override: 90.0%; size-adjust: 0% }
+
+@property --x { syntax: "<length>"; initial-value: 0px; inherits: false }
+
+@keyframes a { 0% { stroke-width: 0px } 100.0% { height: 0% } }
+
+# postcss-ordered-values
+
+a { border: red solid 1px; border-top: 1px red; outline: dashed thin blue; border-left: double; border-inline: solid 1px; -webkit-column-rule: red 1px solid; column-rule: solid; text-decoration: red underline }
+
+a { border: solid var(--w) red; border-right: 1px solid rgb(0 0 0 / .5); border-bottom: calc(1px + 1em) solid; border-block-end: AUTO 1PX }
+
+a { box-shadow: red 1px 2px, inset 0 0 1px 2px blue, 1px 1px rgba(0, 0, 0, .5) inset; text-shadow: 0 0 red; -webkit-box-shadow: #fff 0 0 0 1px, var(--shadow) }
+
+a { flex-flow: wrap row; flex-flow: column nowrap; flex-flow: wrap; flex-flow: column-reverse wrap-reverse } b { flex-flow: inherit; flex-flow: wrap foo }
+
+a { transition: 1s color, ease-in opacity 2s 100ms, all allow-discrete 1s; -webkit-transition: 200ms cubic-bezier(.4, 0, .2, 1) width; transition: --x 1s var(--y) }
+
+a { animation: 1s spin infinite linear, both 3s ease 1s foo reverse paused 2; -webkit-animation: none 1s; animation: steps(2, end) alternate-reverse 1s a running normal forwards }
+
+a { grid-auto-flow: dense column; grid-gap: normal 1px; column-gap: normal; grid-column-gap: normal; grid-row-gap: 1px; gap: 1px normal } b { grid-auto-flow: row dense; grid-auto-flow: dense }
+
+a { grid-row: 2 span / 3; grid-column: a span / auto; grid-column-start: 3 span; grid-area: 1 / 2 / 3 / 4; grid-row-end: foo span; grid-column-end: span 2 } b { grid-row: span 2 / span 3; grid-column: 1 / -1 }
+
+a { grid-column-gap: 1px normal; grid-row-gap: normal 1px; grid-auto-flow: dense foo } b { grid-column-gap: 1px 2px; grid-auto-flow: foo dense }
+
+a { border: 1px 2px solid; box-shadow: red calc(1px + 1em) 1px, 1px 1px red inset; list-style: none none; list-style: none none inside }
+
+a { columns: 2 10px; columns: auto 3; columns: 10px; columns: auto auto; columns: 3 } b { columns: 10px 2; columns: inherit; columns: auto 12em }
+
+a { list-style: inside disc; list-style: url(a.png) none inside; list-style: "x" outside; list-style: none } b { list-style: custom; list-style: outside lower-roman url(b.png) }
+
+# postcss-minify-selectors
+
+a , b { color: red } c   d > e   ~ f+g { color: red } h>i{color:red}
+
+*.a, *#b, *[c], *:hover, *::before, * a, a *, *, *|a, *|*, svg|a { color: red }
+
+A, DIV.B, LI:HOVER, a:Hover, A::BEFORE, a::After { color: red }
+
+[a="b"], [a='b c'], [a=b], [a = "b"], [a|="b"], [ a ^= "b" ], [a="b" i], [a="b"I], [a="-1"], [a=""], [a="1b"], [a*="\""], [a="é"], [a$='b'] { color: red }
+
+[a="-"], [a="--b"], [a="a\ b"], [a="a\62 "], [data-\:a="b"], [\61 ="b"], [ data-a ], [a|b="c"], [*|b], [|b], [a="b"  s], [a=b i], [a~='b' I] { color: red }
+
+a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }
+
+a::before, a::after, a::first-letter, a::first-line, a::placeholder, a::selection, a::marker { color: red }
+
+b, a, c, a, .b, .a, A { color: red } .c:is(b, a, b), .c:not(.b , .a, .b), :where( .a ,.b ) { color: red }
+
+.c:is(b,a,b), .c:not(:is(a,a),:is(a)), a:nth-child(2n+1 of a,a), .d:is(*.a,.a) { color: red } a, { left: 0 }
+
+a > , > b, + c { color: red }
+
+a:not(:is(b, a), :hover), :host(.a) b, ::slotted(b), ::part(c d), :lang(EN), :dir(RTL) { color: red }
+
+a{&:hover, & > b, .c &{color:red}}
+
+.a\:b, .\31 0, .a\/b, .\[a\], .a\.5, .é, .\-x { color: red }
+
+.a\ b, .\31 \30 x, a\:b|c, *|a.b, a.b.c#d, a#b.c[d]:e::f, .a\, b, #\#, \*, .\1F600 { color: red }
+
+@keyframes a { from { color: red } 50% , 60% { color: blue } to { color: green } } @keyframes b { 0% { color: red } 100% { color: blue } 100.0% { left: 0 } FROM { left: 1px } }
+
+@-webkit-keyframes a { from, to { color: red } } @page :first { margin: 0 } @page{margin:1px}
+
+a:b:c { color: red } a[b][c]:d::e { color: red } a /**/ b { color: red }
+
+a >>> b, a /deep/ b, a >b , a   { color: red }
+
+a
+b, a		c, a
+ d, a /Deep/ b, a$b, a^b, a=b, [a$b], [a=b$c], [\61 |b], [\61|b="c"], [a=\62 c\64 ] { color: red }
+
+a\|b, (a) b, a(b)c, .a(b), &a, #a#b, a.b\ c, .a\ $b, "a", a"b", @a, a:b(c):d, a:b (c) d, *|*.a, *b, **, a|*, [a ~= "b"], [|a], [* | a], [a|b|=c] { color: red }
+
+a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }
+
+1.5% { color: red } 1.5% , 10% { left: 0 } .1a, #1a { left: 1px } [a b c], [a="b" x y], [a=b c], [a="b"c], a||b { left: 2px }
+
+# postcss-minify-params
+
+@media screen and (min-width : 100px) , print { a { color: red } } @media  ALL { a { color: red } } @media all and (color) { a { color: red } }
+
+@media (min-aspect-ratio: 1280/720), (aspect-ratio: 16 / 9), (min-width: 640.0px), (width >= 10px), (10px<=width<20px) { a { color: red } }
+
+@media not all and (monochrome), only screen and (max-width: 0px), (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 1.50) { a { color: red } }
+
+@media print, screen, print, PRINT { a { color: red } } @media { a { color: red } } @media (prefers-reduced-motion:no-preference) { a { color: red } }
+
+@supports (display: grid) and ( not (display : inline-grid) ) { a { color: red } } @supports not ((a:b) or (c:d)) { a { color: red } } @supports selector(a > b) { a { color: red } }
+
+@container  sidebar  (min-width : 400px) and style(--x : 1) { a { color: red } } @layer  a , b; @layer c { a { color: red } }
+
+@custom-media --a (min-width: 1px); @custom-selector :--b h1, h2; @namespace  svg  url( "http://a/b" ); @page  a:first  { margin: 0 }
+
+@counter-style  a { system: cyclic } @font-feature-values  Font One { @styleset { a: 1 } }
+
+# postcss-normalize-charset
+
+a { content: "é" } @charset "utf-8";
+
+@charset "utf-8"; a { content: "e" } @charset "utf-16";
+
+@charset 'UTF-8'; a { content: "😀" } @charset "x";
+
+# postcss-discard-overridden
+
+@keyframes a { from { color: red } } b { animation: a } @keyframes a { from { color: blue } } @KEYFRAMES a { to { left: 0 } } @-webkit-keyframes a { to { left: 1px } }
+
+@counter-style a { system: cyclic } @counter-style a { system: numeric } @media print { @keyframes a { to { left: 1px } } @keyframes a { to { left: 2px } } }
+
+@layer a { b { left: 0 } } @layer a { c { left: 0 } } @supports (a: b) { @keyframes a { to { left: 1px } } } @keyframes A { to { left: 3px } }
+
+# postcss-normalize-string
+
+a { content: 'a'; quotes: '«' '»'; font-family: 'A B' } b { content: "a\"b"; content: 'a\'b'; content: "it's"; content: 'a"b' }
+
+a { content: 'a\
+b'; content: "a\\"; content: '\"'; content: "\'"; content: '\'"'; content: "" } a[b='c'] { content: '\201C' }
+
+@import 'a.css'; @charset 'utf-8'; a:lang('en') { background: url('a b') }
+
+# postcss-normalize-unicode
+
+@font-face { unicode-range: U+0025-00FF, u+4??, U+0-7F, U+26, U+400-4FF, u+0000-ffff, U+1F600-1F64F, U+100000-10FFFF, U+12?? }
+
+@font-face { UNICODE-RANGE: u+a, U+AB-AB, U+0??, U+F0-FF, U+2B5?-2B6? }
+
+@font-face { unicode-range: U+0010-0F1F, U+000000-FFFFFF, U+00000-FFFFF, U+10-FFF, U+0-F, U+1000-1FFF, U+1000-2FFF }
+
+# postcss-minify-font-values
+
+a { font-family: "Helvetica Neue", Arial, 'Open Sans', sans-serif, sans-serif, Arial; font-weight: normal; font-weight: BOLD; font-weight: bolder; font-weight: 700 }
+
+a { font-family: "1 Font", "Font 1", "a.b", "Font  Two", "serif", "inherit", "é", "--x", "-foo", "x\"y", "", 'Font+2' } b { font-family: var(--font), Arial; font-family: Arial , Arial }
+
+a { font: italic bold 12px/1.5 "Open Sans", serif; font: normal small-caps 400 1em / 2 'A', "A" } b { font: caption; font: 12px "Times New Roman"; font: BOLD 1px serif, Serif }
+
+a { font: normal normal normal 14px/1 FontAwesome; font: 700 large Arial } b { font: var(--f); font: 0/0 a; font: inherit; font: normal 100% x }
+
+a { font-family: ui-sans-serif, system-ui, "Segoe UI Emoji", "Apple Color Emoji"; font-family: Times New Roman; font-family: "Segoe UI", segoe\ ui }
+
+a { font-family: "Font   Three", "a    b", " lead", "trail ", "a:b", "a 1.x", "a 1x", "a -1", "-1", "a!", "a\9 b", "monospace", monospace, monospace }
+
+a { font: 12px"Open Sans"; font: calc(1px + 1em) Arial, "A B"; font: bolder 1px a } b { font: small "A B", "C"; font: env(x) "A B"; font: 12px / 1 "A B" , serif }
+
+# postcss-normalize-url
+
+a { background: url("a.png") url('b c.png') url( d.png ) url("e(1).png") url("./f.png") url("./g/../h.png") url(//x.com/a//b/) url("") url() }
+
+a { background: url(http://x.com:80/a) url(https://x.com:443/) url(HTTP://X.COM/A/../B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/%7Ea%2Fb/é) url(http://u:p@x.com/) }
+
+a { background: url(data:image/png;base64,iVBORw0KGgo=) url("data:font/woff2;base64,d09G") url(chrome-extension://a/b) url(about:blank) url(#a) url("#b c") url(/a/./b/../c) url(a/../../b) url(..) }
+
+@import url("a.css"); @import url( 'b.css' ) screen; @namespace url("http://www.w3.org/1999/xhtml"); @namespace svg "http://www.w3.org/2000/svg";
+
+@font-face { src: url("a.woff2") format("woff2"), url('a.eot?#iefix') format('embedded-opentype'), local("A B") } a { cursor: url(a.cur) 1 2, auto; filter: url("#x") }
+
+a { background: URL("a.png"); --x: url( "a.png" ); background: src("a.png") image-set("a.png" 1x, url("b.png") 2x) url(var(--x)) url("a\
+b.png") url("a'b.png") url('a"b.png') url("a\)b.png") url(a\ b.png) }
+
+a { background: url(a\
+b.png) url(data:image/png,a
+b) url("C:\\a\\b.png") url(a/b/) url(a//b) url(/) url(http:x.com/a) url(http://x.com:8080/a/./b/..) url(http://x.com:99999/a) url(http://127.0.0.1/a/../..) }
+
+a { background: url(file:///a//b/../c) url(file://localhost/a) url(file:///C:/a/../../b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com//a) url(http://x.com/a:) url(http://x.com./) url(http://x.com?a=b) url(http://x.com/#a) url("http://a b/c") url(http://x.com/é://a) url(http://x.com/1://a) url(http://x.com/1a://b) }
+
+# postcss-normalize-repeat-style
+
+a { background: url(a.png) repeat no-repeat, url(b.png) no-repeat repeat, no-repeat no-repeat } b { background-repeat: repeat repeat; background-repeat: space space; background-repeat: round space }
+
+a { mask-repeat: Repeat No-Repeat; -webkit-mask-repeat: no-repeat repeat, round round; background: repeat no-repeat 0 0 / cover, var(--x) repeat repeat, center/cover repeat no-repeat }
+
+# postcss-normalize-positions
+
+a { background-position: center center; background-position: left top; background-position: right bottom; background-position: center left; background-position: top; background-position: center }
+
+a { background-position: center top; background-position: center bottom; background-position: bottom 10px; background-position: 1px center; background-position: left 1px }
+
+b { background-position: center 10px; background-position: bottom right; background-position: 50% 50%; background-position: right 10px top 20px; background-position: top center, left center, 10px bottom }
+
+a { background: url(a.png) center center / cover no-repeat, left top url(b.png), center/contain, 0 0 / center center; perspective-origin: center center; -webkit-perspective-origin: top left }
+
+a { background: var(--x) center center, center var(--y), linear-gradient(to top, red, blue) right center; background-position: calc(1px + 1px) center; mask-position: center center; object-position: center }
+
+# postcss-normalize-whitespace
+
+a  {  color  :  red  ;  ;  }   b{color:red;}
+c
+{
+	margin : 1px   2px
+	3px ;
+}
+
+a{color:red!important;margin:0 ! important;padding:0  !IMPORTANT;*zoom:1;_height:1px;filter:progid:DXImageTransform.Microsoft.gradient( startColorstr='#80000000', endColorstr='#80000000' );width:1px\9}
+
+a { --x:  a   b  ; --y:; --z: ; --a:{b:c}; grid-template-areas: "a  b"   "c d"; background:url( a.png )  no-repeat , red ; width:calc( 1px  +  1em ); margin:-1px  -2px; transition: a   1s , b 2s }
+
+a { background: url(a.png)no-repeat; font: 1px/2 a; margin: 1px / 2px; color: rgb( 1 , 2 , 3 ) } @media print{a{color:red;}}
+
+@font-face{ font-family : x ; src : url(a.woff) } @page{ @top-left{ content : "x" } }
+
+a{b:c;d{e:f}g:h} i{} @media x{} @layer a; @unknown b { c: d }
+
+# postcss-merge-longhand
+
+a { margin-top: 1px; margin-right: 2px; margin-bottom: 3px; margin-left: 4px } b { padding-top: 1px; padding-right: 1px; padding-bottom: 1px; padding-left: 1px } c { margin-top: 0; margin-bottom: 0; margin-left: auto; margin-right: auto }
+
+a { margin: 1px 1px 1px 1px; padding: 1px 2px 1px 2px } b { margin: 1px 2px 3px 2px; margin-top: 5px } c { margin: 1px; margin-left: 2px; margin-right: 3px !important } d { margin-left: 1px; margin: 2px }
+
+a { margin-top: 1px !important; margin-right: 1px !important; margin-bottom: 1px !important; margin-left: 1px !important } b { margin-top: var(--a); margin-right: 1px; margin-bottom: 1px; margin-left: 1px } c { padding: 1px; padding-top: inherit }
+
+a { border-top-width: 1px; border-top-style: solid; border-top-color: red } b { border-width: 1px; border-style: solid; border-color: red } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; border-left: 1px solid red }
+
+a { border: 1px solid red; border-top: 2px solid red } b { border: 1px solid red; border-width: 1px 2px } c { border: 1px solid red; border-bottom: none } d { border: 1px solid; border-color: red; border-left-color: blue }
+
+a { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red } b { border-width: 0 1px 2px 3px; border-style: solid; border-color: transparent } c { border: none; border: 0; border-right: medium none currentcolor }
+
+a { border-color: red blue; border-top-color: red; border-width: 1px; border-style: dashed dotted } b { border: 1px solid rgb(var(--c) / var(--o)); border-color: rgb(1 2 3 / var(--o)) } c { border: 1px solid; border-image: none; border-top: 0 }
+
+a { border-top-width: 0; border-right-width: 0; border-bottom-width: 1px; border-left-width: 0; border-style: solid } b { border: 0 solid #e5e7eb; border-bottom-width: 2px } c { border-left: 1px solid; border-inline: 1px; border-block-start: 1px solid red }
+
+a { columns: 2; column-width: 10px } b { column-width: 10px; column-count: 2 } c { column-width: auto; column-count: auto } d { column-count: 3; columns: 1px 2; column-width: 5px }
+
+a { column-width: 10px; column-count: 2 !important } b { column-width: inherit; column-count: inherit } c { column-width: auto; column-count: 2 } d { column-width: 1px; column-count: auto } e { _column-width: 1px; column-count: 2 }
+
+a { border-spacing: 1px 1px; border-spacing: 1px 2px } b { border-radius: 1px 1px; border-collapse: collapse } c { border: 1px solid red !important; border-top: 1px solid blue }
+
+a { border-top: 1px solid red; border-left: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid blue; border-width: 2px } b { border-top: 1px solid var(--x); border-bottom: 1px solid var(--x); border-left: inherit; border-right: 1px }
+
+a { margin: 0; margin-top: 1px\9; *margin: 1px; margin-inline: 1px; margin-block: 2px } b { border: 1px solid red; b { border: 1px solid blue } border-top: 0 }
+
+a { border-top-width: 1px; border-top-style: solid; border-top-color: inherit } d { border: none solid var(--x); border-top: 0 } b { border-width: 1px; border-style: solid; border-color: var(--x) } c { border-width: 1px; border-style: solid; border-color: inherit }
+
+a { border-width: 1px medium; border-style: solid none; border-color: red currentcolor } b { border-width: 1px 2px medium; border-style: solid solid none; border-color: red red currentcolor }
+
+a { border-top-color: red; border-top: 1px solid var(--a) } b { border-color: red; border: 1px solid var(--a) } c { border: 1px solid var(--a); border-color: red } d { border-width: 1px; border: var(--a) solid red }
+
+a { border-top-color: red; border-right-color: red; border-bottom-color: red; border-left: 1px solid red } b { border-top-width: 1px; border-right-width: 2px; border-bottom-width: 3px; border-left: 4px solid } c { border-left: 1px solid red; border-top-color: red; border-right-color: red; border-bottom-color: red }
+
+a { border: 1px solid red; border-top-style: dotted; border-right-style: dotted; border-bottom-style: dotted } b { border: 1px solid; border-top-color: blue; border-right-color: blue; border-left-color: blue } c { border-top: 1px solid red; border-right-style: solid; border-bottom-style: solid; border-left-style: solid }
+
+a { _margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px } b { *border: 1px solid red; border-top: 0 } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; _border-left: 1px solid red }
+
+a { border: none solid var(--x); border-top: } b { border: 1px solid red; border-right: } c { border-top: 1px solid red; border-right: ; border-bottom: ; border-left: } d { border-top: ; border-right: 1px solid red; border-bottom: ; border-left: }
+
+# postcss-discard-duplicates
+
+a { color: red; color: red; color: blue } a { color: red; color: red; color: blue } b { left: 0 } a { color: red; color: red; color: blue }
+
+@media print { a { color: red } a { color: red } } @media print { a { color: red } } @font-face { font-family: a } @font-face { font-family: a }
+
+a { color: red !important; color: red; margin: 0; color: red } a{} @import "a.css"; @import "a.css"; @layer a; @layer b; @layer a;
+
+/*! a */ a { color: red } /*! a */ a { color: red } a { b { left: 0 } b { left: 0 } }
+
+# postcss-merge-rules
+
+a { color: red } b { color: red } c { margin: 0 } a { margin: 0 } d { color: red; margin: 0 } e { color: red; padding: 1px }
+
+.a { color: red; margin: 0; left: 0 } .b { color: red; margin: 0; right: 0 } .c { color: red; margin: 0; top: 0 }
+
+.a { color: red } .a { margin: 0 } .a { color: blue; padding: 0 } @media print { .a { color: red } .b { color: red } } @media print { .c { color: red } }
+
+.a { display: -webkit-box; display: flex; color: red } .b { display: flex; color: red } .c { margin: 1px; margin-top: 2px } .d { margin: 1px }
+
+.a::-moz-placeholder { color: red } .a::placeholder { color: red } .b::placeholder { color: red } .a:-ms-input-placeholder { color: red } .a::-webkit-scrollbar { display: none } .b::-webkit-scrollbar { display: none }
+
+.a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a="b" i] { left: 0 } .i:not(.j, .k) { left: 0 }
+
+.a { border-width: 1px; color: red } .b { border-top-width: 1px; color: red } .c { background: red; background-color: blue } .d { background-color: blue; left: 1px } .e { flex: 1; flex-grow: 1 } .f { flex-grow: 1 }
+
+.a { content: "😀"; left: 0 } .b { content: "😀"; top: 0 } @media print { .a { left: 0 } } @media screen { .a { left: 0 } } .c { -webkit-x: 1; -moz: 1 } .d { -moz: 1; -webkit: 1 }
+
+.a { --x: 1; color: red } .b { --x: 1; color: red } .c { --x: 2; color: red } .d { color: red; --x: 2 }
+
+@keyframes a { from { left: 0 } to { left: 0 } } @font-face { font-family: a } @font-face { font-family: a; src: b } :root { left: 0 } :host { left: 0 }
+
+.a { color: red !important; margin: 0 } .b { margin: 0; color: red } .c { color: red !important } .d { direction: rtl; all: unset } .e { all: unset } .f { place-items: center; align-items: center } .g { align-items: center }
+
+.a:hover { left: 0 } .b:hover { left: 0 } .group:hover .c { left: 0 } @supports (a: b) { .a { left: 0 } } @supports (a: b) { .a { right: 0 } .b { right: 0 } }
+
+.a[b^="c"] { left: 0 } .b[b~="c"] { left: 0 } .c[b] { left: 0 } .d > .e { left: 0 } .f ~ .g { left: 0 } .h + .i { left: 0 } .j[a=""] { left: 0 } .k[a*=""] { left: 0 }
+
+.a { -webkit-box-shadow: none; color: red; box-shadow: none } .b { color: red; -webkit-box-shadow: none; -moz: 1 } .c { border-top-width: 1px; color: red; border-top: 0 } .d { color: red; border-top-width: 1px }
+
+@media print { .a { color: red } .b { color: red; margin: 0 } } @media print { .c { color: red; margin: 0; left: 0 } } .a { border-color: red; top: 0 } .b { border: 0; border-color: red } .c { border: 0; border-image: none }
+
+.long-name-number-one { left: 0; top: 0 } .long-name-number-two { left: 0; right: 0 } .a { left: 0; border-top: 0; border-image: none } .b { border-image: none; border-top: 0 }
+
+.long-selector-name { transition-property: color, background-color, border-color; transition-duration: .15s; left: 0 } .a { transition-property: color, background-color, border-color; transition-duration: .15s; right: 0 }
+
+a { color: red } a { b { color: red } } a { b { color: red } } b { color: red; c { left: 0 } } d { color: red }
+
+# postcss-discard-empty
+
+a {} b { color: ; margin: 0 } @media print { c {} } @media print; @font-face {} @layer a {} @layer b; @import; { color: red } @supports (a: b) { @media print { d {} } }
+
+a { --x: ; --y:; color: } @page {} @container {} @media { } @keyframes a {} e { f {} }
+
+# postcss-unique-selectors
+
+.b, .a, .b, .c { color: red } .b , .b { left: 0 } .a:hover, .a, .a:focus { left: 1px }
+
+.a10, .a9, .A, .a, #a, a, *, [a], ::a { color: red } h2, h1, H1 { left: 0 }
+
+[a=b] (c), [a] (b), a (b), :is(a) (b), :is(a, (b) ) { color: red }
+
+# cssnano-util-raw-cache
+
+a { color: red ! important } b { color: red } @media print { a { color: red } } a::before { content: "}" }
+
+# Things that Tailwind writes
+
+.inset-x-0 { left: 0px; right: 0px } .-translate-x-1\/2 { --tw-translate-x: -50%; transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) }
+
+.space-y-4 > :not([hidden]) ~ :not([hidden]) { --tw-space-y-reverse: 0; margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse))); margin-bottom: calc(1rem * var(--tw-space-y-reverse)) }
+
+.bg-red-500 { --tw-bg-opacity: 1; background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1)) } .hover\:bg-red-500:hover { --tw-bg-opacity: 1; background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1)) }
+
+*, ::before, ::after { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 } ::backdrop { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 }
+
+html, :host { line-height: 1.5; -webkit-text-size-adjust: 100%; -moz-tab-size: 4; tab-size: 4; font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji"; font-feature-settings: normal; -webkit-tap-highlight-color: transparent }
+
+.container { width: 100% } @media (min-width: 640px) { .container { max-width: 640px } } @media (min-width: 768px) { .container { max-width: 768px } }
+
+.shadow { --tw-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow) }
+
+@keyframes pulse { 50% { opacity: .5 } } .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite }
+
+.line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3 } .placeholder\:italic::-moz-placeholder { font-style: italic } .placeholder\:italic::placeholder { font-style: italic }

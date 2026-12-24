@@ -53,7 +53,7 @@ func TestCommands(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				why, ok := differs[name]
-				if got, same := c.run(t, version, recorded.Project); same == ok {
+				if got, same := c.run(t, recorded.Project); same == ok {
 					t.Errorf("%s\ngot  %s\nwant %v %q %q", why, got, c.Failed, c.Stdout, c.Files)
 				}
 			})
@@ -69,7 +69,7 @@ type commandLine struct {
 }
 
 // run runs gotw in a project, and says whether that gives the same.
-func (c commandLine) run(t *testing.T, version int, project map[string]string) (got string, same bool) {
+func (c commandLine) run(t *testing.T, project map[string]string) (got string, same bool) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -99,14 +99,6 @@ func (c commandLine) run(t *testing.T, version int, project map[string]string) (
 	}
 	printed := readable(stdout.String(), dir)
 	got = fmt.Sprintf("%v %q %q\n%s", failed, printed, files, &stderr)
-	if version == 3 && strings.Contains(c.Line, "-m") {
-		// Another program minifies here, which needs fewer bytes
-		for name, text := range files {
-			if len(text) <= len(c.Files[name]) && !strings.Contains(text, "\n") {
-				files[name] = c.Files[name]
-			}
-		}
-	}
 	// Version 4 adds a line end for the terminal
 	return got, failed == c.Failed && strings.TrimRight(printed, "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
 }

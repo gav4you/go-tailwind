@@ -133,7 +133,7 @@ func decodeColorFuncs(v any, path string) (any, error) {
 func exportedColorFunc(results *Obj, path string) ColorFunc {
 	return func(o ColorOptions) (any, error) {
 		kind, value := "text", jsString(o.OpacityValue)
-		_, isNumber := jsToNumber(value)
+		isNumber := jsNumberValid(value)
 		switch {
 		case o.OpacityVariable != "":
 			kind = "variable"

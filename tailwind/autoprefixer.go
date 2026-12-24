@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -292,7 +293,13 @@ func apClone(n *Node) *Node {
 	return c
 }
 
-func rawBefore(n *Node) string { return n.Before }
+// rawBefore is node.raw("before"), which infers it for a node without its own.
+func rawBefore(n *Node) string {
+	if n.BeforeSet {
+		return n.Before
+	}
+	return new(stringifier).rawStr(n, "before", "")
+}
 
 // apInsertBefore is postcss Container#insertBefore; Node.InsertBefore
 // implements Container#normalize and Root#normalize.
@@ -2031,7 +2038,7 @@ func (r *apResolution) process(rule *Node) {
 					}
 					f = f.simplify()
 					// JS: prefixName + colon + value calls Fraction#valueOf.
-					val := jsNumber(f.value())
+					val := jsmath.Format(f.value())
 					if pr == "-o-" {
 						val = strconv.FormatInt(f.n, 10) + "/" + strconv.FormatInt(f.d, 10)
 					}
@@ -2054,38 +2061,32 @@ type brNode struct {
 }
 
 func brParse(s string) []*brNode {
-	cur := &brNode{isL: true, list: []*brNode{{str: ""}}}
+	cur := &brNode{isL: true, list: []*brNode{{}}}
 	stack := []*brNode{cur}
-	for _, r := range s {
-		switch r {
-		case '(':
-			cur = &brNode{isL: true, list: []*brNode{{str: ""}}}
-			top := stack[len(stack)-1]
-			top.list = append(top.list, cur)
-			stack = append(stack, cur)
-			continue
-		case ')':
-			stack = stack[:len(stack)-1]
-			cur = stack[len(stack)-1]
-			cur.list = append(cur.list, &brNode{str: ""})
+	from := 0 // the start of the last string
+	for i := range len(s) {
+		if s[i] != '(' && s[i] != ')' {
 			continue
 		}
-		last := cur.list[len(cur.list)-1]
-		if last.isL {
-			// JS: current[current.length - 1] += sym on an array -> string concat
-			cur.list[len(cur.list)-1] = &brNode{str: brStringifyNode(last) + string(r)}
-		} else {
-			last.str += string(r)
+		cur.list[len(cur.list)-1].str = s[from:i]
+		from = i + 1
+		if s[i] == '(' {
+			next := &brNode{isL: true, list: []*brNode{{}}}
+			cur.list = append(cur.list, next)
+			if stack = append(stack, next); len(stack) > 1+maxBrackets {
+				tooManyBrackets(s)
+			}
+			cur = next
+			continue
 		}
+		if stack = stack[:len(stack)-1]; len(stack) == 0 {
+			fail("There is a closing bracket too many in \"@supports %s\"", s)
+		}
+		cur = stack[len(stack)-1]
+		cur.list = append(cur.list, &brNode{})
 	}
+	cur.list[len(cur.list)-1].str = s[from:]
 	return stack[0].list
-}
-
-func brStringifyNode(n *brNode) string {
-	if n.isL {
-		return brStringify(n.list) // Array#toString joins with commas; never reached in practice
-	}
-	return n.str
 }
 
 func brStringify(ast []*brNode) string {
@@ -2886,7 +2887,7 @@ func (pr *apProcessor) remove(root *Node) {
 }
 
 // Autoprefix runs autoprefixer (remove, then add) for browserslist's default
-// browsers on a root whose before raws were set by formatNodes.
+// browsers.
 func Autoprefix(root *Node) {
 	d := loadAPData()
 	autoprefixWith(newAPPrefixes(d, d.selected), root)

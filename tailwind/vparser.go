@@ -4,7 +4,25 @@ package tailwind
 // and postcss 8.4.47's list.js (MIT, Andrey Sitnik), as autoprefixer uses them.
 // Tailwind has a copy of the first, in src/value-parser, with one change.
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+// maxBrackets is how many brackets can be in each other where they are read as
+// a tree. A Go program that runs out of stack ends, whatever it recovers from.
+// The Tailwind CLI gives up at some hundred to some thousand brackets, and
+// Tailwind's own classes need 13.
+const maxBrackets = 1000
+
+// tooManyBrackets stops with an error that has the start of the text.
+func tooManyBrackets(text string) {
+	end := 150
+	for !utf8.RuneStart(text[end]) {
+		end--
+	}
+	fail("Brackets are nested more than %d levels deep, in \"%s…\"", maxBrackets, text[:end])
+}
 
 type vpNode struct {
 	typ      string // word, string, div, space, comment, function, unicode-range
@@ -186,7 +204,9 @@ func vpParseMath(input string, isMath func(function string) bool) []*vpNode {
 				tokens = append(tokens, tok)
 				// tokens of the parent are already stored; continue inside the function
 				setNodes(stack[len(stack)-1], tokens)
-				stack = append(stack, tok)
+				if stack = append(stack, tok); balanced > maxBrackets {
+					tooManyBrackets(input)
+				}
 				tokens = nil
 				parent = tok
 			}
