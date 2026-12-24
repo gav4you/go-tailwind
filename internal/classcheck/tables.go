@@ -86,6 +86,8 @@ var startRenames = renames(`
 	bg-blur backdrop-blur
 	bg-blur- backdrop-blur-
 	bg-linear- bg-gradient-
+	bg-linear- bg-linear-to-
+	bg-gradient- bg-gradient-to-
 	color- text-
 	text-color- text-
 	border-color- border-
@@ -168,6 +170,8 @@ var startRenames = renames(`
 	transition-color transition-colors
 	animation- animate-
 	pointer cursor-pointer
+	blur-0 blur-none
+	backdrop-blur-0 backdrop-blur-none
 	hide hidden
 	bold font-bold
 	center text-center
@@ -220,6 +224,15 @@ var partRenames = renames(`
 	hide hidden
 `)
 
+// unlisted4 are the classes that Tailwind 4 has kept from version 3, or for its
+// upgrade tool, without listing them.
+const unlisted4 = `backdrop-blur backdrop-filter backdrop-filter-none bg-gradient-to-b bg-gradient-to-bl bg-gradient-to-br
+	bg-gradient-to-l bg-gradient-to-r bg-gradient-to-t bg-gradient-to-tl bg-gradient-to-tr bg-left-bottom bg-left-top bg-right-bottom
+	bg-right-top blur break-words decoration-clone decoration-slice drop-shadow filter filter-none flex-grow flex-grow-0 flex-shrink
+	flex-shrink-0 object-left-bottom object-left-top object-right-bottom object-right-top order-none overflow-ellipsis rounded rounded-b
+	rounded-bl rounded-br rounded-e rounded-ee rounded-es rounded-l rounded-r rounded-s rounded-se rounded-ss rounded-t rounded-tl
+	rounded-tr shadow`
+
 // textStyles are the classes that people put text- or font- before.
 var textStyles = set(`italic not-italic uppercase lowercase capitalize normal-case underline overline line-through no-underline truncate antialiased`)
 
@@ -228,17 +241,17 @@ var textStyles = set(`italic not-italic uppercase lowercase capitalize normal-ca
 // has is a mistake.
 var looks = set(`align animate aspect auto-cols auto-rows backdrop basis bg border-b border-l border-r border-t border-x border-y
 	col-end col-span col-start decoration divide drop-shadow duration ease gap grid-cols grid-flow grid-rows hue-rotate hyphens
-	inset-x inset-y justify max-h max-w min-h min-w mix-blend outline-offset overflow-x overflow-y overscroll pointer-events
-	ring-offset rounded row-end row-span row-start saturate skew space-x space-y translate-x translate-y underline-offset
-	whitespace will-change`)
+	inset-ring inset-shadow inset-x inset-y justify max-h max-w min-h min-w mix-blend outline-offset overflow-x overflow-y overscroll
+	pointer-events ring-offset rounded row-end row-span row-start saturate skew space-x space-y text-shadow translate-x translate-y
+	underline-offset whitespace will-change`)
 
 // colored are the roots that take a colour but also start names such as
 // text-field, so only a word from tokens shows that a colour was meant.
 var colored = set(`accent bg border border-b border-e border-l border-r border-s border-t border-x border-y caret decoration divide
 	fill from outline placeholder ring ring-offset shadow stroke text to via`)
 
-var palette = set(`slate gray grey zinc neutral stone red orange amber yellow lime green emerald teal cyan sky blue indigo violet
-	purple fuchsia pink rose`)
+var palette = set(`slate gray grey zinc neutral stone mauve olive mist taupe red orange amber yellow lime green emerald teal cyan sky
+	blue indigo violet purple fuchsia pink rose`)
 
 var tokens = set(`accent background base black brand danger dark destructive error foreground info light muted negative positive
 	primary secondary success surface tertiary warning white`)
@@ -261,6 +274,21 @@ var ordinary = set(`able action actions alien alt are auth back bake ball based 
 	stable stack star start stat state stick sticker stop store strike sun svg swap table tablet tall tap team tent test text time tip
 	to tone town tracked transfer trap turn unset usb vase vine visa visit void wait wall want washed wave way well white wild will
 	win wine wing winner wire word write xing yard zero zone`)
+
+// takesVariable are the utilities that take the value of a variable, in Tailwind
+// 3 as bg-[--x]. It is not what transition-[--x] is for: that takes its name.
+var takesVariable = set(`accent align animate aspect auto-cols auto-rows backdrop-blur backdrop-brightness backdrop-contrast
+	backdrop-grayscale backdrop-hue-rotate backdrop-invert backdrop-opacity backdrop-saturate backdrop-sepia basis bg blur border
+	border-b border-e border-l border-r border-s border-spacing border-spacing-x border-spacing-y border-t border-x border-y bottom
+	brightness caret col col-end col-start columns content contrast cursor decoration delay divide divide-x divide-y drop-shadow
+	duration ease end fill flex flex-grow flex-shrink font from gap gap-x gap-y grayscale grid-cols grid-rows grow h hue-rotate indent
+	inset inset-x inset-y invert leading left line-clamp list list-image m max-h max-w mb me min-h min-w ml mr ms mt mx my object
+	opacity order origin outline outline-offset p pb pe pl placeholder pr ps pt px py right ring ring-offset rotate rounded rounded-b
+	rounded-bl rounded-br rounded-e rounded-ee rounded-es rounded-l rounded-r rounded-s rounded-se rounded-ss rounded-t rounded-tl
+	rounded-tr row row-end row-start saturate scale scale-x scale-y scroll-m scroll-mb scroll-me scroll-ml scroll-mr scroll-ms
+	scroll-mt scroll-mx scroll-my scroll-p scroll-pb scroll-pe scroll-pl scroll-pr scroll-ps scroll-pt scroll-px scroll-py sepia
+	shadow shrink size skew-x skew-y space-x space-y start stroke text to top tracking translate-x translate-y underline-offset via w
+	z`)
 
 // nouns are the first words of classes that also name things: a tablerow or a
 // listitem need not be Tailwind's table-row or list-item.

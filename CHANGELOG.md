@@ -47,10 +47,10 @@ The tests compare the output with the real tools' output, byte for byte:
 - 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
 - new random projects, stylesheets and class names [every night](NOTES.md#random-input-every-night), for both versions, on x64 and ARM.
 
-`gotw check` was tried on published projects. It reported 97% of 4,575 typing errors put into 10 of them, one at a time, and no false alarm was found in 12.
+`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found.
 
 ### Before you use it
 
 - `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
-- With Tailwind 4, `@plugin`, `@config` and `gotw check` stop with an error, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
+- With Tailwind 4, `@plugin` and `@config` stop with an error, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
 - The [known limits](README.md#known-limits) have the full list.

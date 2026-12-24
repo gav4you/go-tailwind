@@ -17,7 +17,7 @@ import (
 type ownClasses struct {
 	names    map[string]bool
 	patterns []*regexp.Regexp
-	prefix   string
+	prefix   string // Tailwind's: "tw-", or "tw:" with Tailwind 4
 }
 
 func (own *ownClasses) has(class string) bool {
@@ -43,19 +43,23 @@ func (own *ownClasses) add(s classfind.Styles) {
 	}
 }
 
-// findOwnClasses reads the config, the stylesheets that the options name, and
-// all of the project.
-func findOwnClasses(o Options, co CheckOptions, cfg *tailwind.Config) (*ownClasses, error) {
-	own := &ownClasses{names: map[string]bool{}, prefix: cfg.Prefix}
-	own.add(classfind.Styles{Patterns: co.Ignore})
+// addConfig adds the classes that a config of Tailwind 3 names.
+func (own *ownClasses) addConfig(cfg *tailwind.Config) {
 	own.add(classfind.Styles{Classes: cfg.Safelist})
 	own.add(classfind.Styles{Classes: cfg.Blocklist})
 	if cfg.DarkMode != "media" {
 		own.names["dark"] = true
 		own.add(classfind.Styled("", fmt.Sprint(cfg.DarkMode, "{}")))
 	}
-	if o.Input != "" {
-		if err := own.stylesheet(o.Input, map[string]bool{}); err != nil {
+}
+
+// findOwnClasses reads the stylesheets of the build, those that the options
+// name, and all of the project.
+func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
+	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
+	own.add(classfind.Styles{Patterns: co.Ignore})
+	for _, sheet := range sheets {
+		if err := own.stylesheet(sheet, map[string]bool{}); err != nil {
 			return nil, err
 		}
 	}
@@ -76,6 +80,15 @@ func findOwnClasses(o Options, co CheckOptions, cfg *tailwind.Config) (*ownClass
 	for _, file := range co.Files {
 		own.source(file)
 	}
+	if err := o.walk(own.source); err != nil {
+		return nil, err
+	}
+	return own, nil
+}
+
+// walk calls visit for the files of a project: those in Dir and in the folders
+// of its front ends, but not in hidden folders and those of others.
+func (o Options) walk(visit func(file string)) error {
 	folders := []string{o.Dir}
 	for _, f := range o.Frontend {
 		folders = append(folders, o.frontendPath(f))
@@ -83,36 +96,31 @@ func findOwnClasses(o Options, co CheckOptions, cfg *tailwind.Config) (*ownClass
 	for i, folder := range folders {
 		var err error
 		if folders[i], err = filepath.EvalSymlinks(folder); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for i, folder := range folders {
 		if slices.Contains(folders[:i], folder) {
 			continue
 		}
-		if err := own.folder(folder, folders); err != nil {
-			return nil, err
+		err := filepath.WalkDir(folder, func(file string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil && file == folder:
+				return err
+			case err != nil: // a folder that is not ours to read, such as a database's
+				return nil
+			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isOthers(d.Name()) || slices.Contains(folders, file)):
+				return filepath.SkipDir
+			case d.Type().IsRegular():
+				visit(file)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 	}
-	return own, nil
-}
-
-// folder adds the classes of the files in a folder of the project, except those
-// in one of the others.
-func (own *ownClasses) folder(folder string, others []string) error {
-	return filepath.WalkDir(folder, func(file string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil && file == folder:
-			return err
-		case err != nil: // a folder that is not ours to read, such as a database's
-			return nil
-		case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isOthers(d.Name()) || slices.Contains(others, file)):
-			return filepath.SkipDir
-		case d.Type().IsRegular():
-			own.source(file)
-		}
-		return nil
-	})
+	return nil
 }
 
 // source adds the classes that a file of the project has rules for or looks

@@ -11,7 +11,10 @@ import (
 // files are in one string, each after a line "-- name --".
 func writeProject(t *testing.T, files string) Options {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, part := range strings.Split(files, "\n-- ")[1:] {
 		name, text, ok := strings.Cut(part, " --\n")
 		if !ok {
@@ -238,9 +241,6 @@ b.templ:1:11: unknown class "grd"; did you mean "grid"?
 	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no files to check") {
 		t.Errorf("globs that match nothing: %v", err)
 	}
-	if _, err := Check(Options{}, CheckOptions{}); err == nil {
-		t.Error("no error without a config")
-	}
 }
 
 // TestCheckFrontend checks a Go project together with its front ends, one of
@@ -313,20 +313,136 @@ a.html:1:22: unknown class "text-brnd"; did you mean "text-brand"?
 `)
 }
 
-// TestCheckTailwind4 is for the version that the check does not know yet.
+// TestCheckTailwind4 checks a project with a theme, variants and classes of its
+// own, by its stylesheet.
 func TestCheckTailwind4(t *testing.T) {
 	o := writeProject(t, `
--- a.html --
-<p class="flex"></p>
--- input.css --
-@import "tailwindcss";
+-- views/home.templ --
+package views
+
+templ Home() {
+	<main class="flx gap-2 p-13 bg-brand text-brnd hocus:flex hocsu:flex dark:btm bg-[--brand] hovr:p-4!">
+		<p class="bg-opacity-50 bg-black hover:btn hover:tag hover:card card-title js-menu from-import from-plain">x</p>
+	</main>
+}
+-- css/app.css --
+@import "tailwindcss" source("../views");
+@import "./more.css";
+@source "../web/src";
+@theme { --color-brand: red; }
+@custom-variant hocus (&:hover, &:focus);
+@custom-variant dark (&:where(.dark-mode, .dark-mode *));
+@utility btn { padding: 1rem; }
+@utility tag { padding: 1rem; }
+@layer components { .card { padding: 1rem; } }
+-- css/more.css --
+.from-import { color: red }
+-- static/plain.css --
+.from-plain { color: red }
+-- web/src/App.vue --
+<template><p class="grd p-4 dark-mode from-import" /></template>
+-- web/src/old.html --
+<p class="grd p-4"></p>
+-- web/src/node_modules/x/x.html --
+<p class="flx"></p>
+-- views/README.md --
+<p class="flx"></p>
+-- other/other.html --
+<p class="flx"></p>
 `)
-	input := filepath.Join(o.Dir, "input.css")
-	for _, o := range []Options{{Dir: o.Dir, Input: input}, {Dir: o.Dir, Version: 4}} {
-		if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "Tailwind 4") {
-			t.Errorf("%+v: %v", o, err)
-		}
+	o = Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "css", "app.css")}
+	const reported = `
+views/home.templ:4:15: unknown class "flx"; did you mean "flex"?
+views/home.templ:4:39: unknown class "text-brnd"; did you mean "text-brand"?
+views/home.templ:4:60: unknown variant "hocsu" in "hocsu:flex"; did you mean "hocus:flex"?
+views/home.templ:4:71: unknown class "dark:btm"; did you mean "dark:btn"?
+views/home.templ:4:80: "bg-[--brand]" does nothing in Tailwind 4; did you mean "bg-(--brand)"?
+views/home.templ:4:93: unknown variant "hovr" in "hovr:p-4!"; did you mean "hover:p-4!"?
+views/home.templ:5:13: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
+views/home.templ:5:56: "hover:card" does nothing, because "card" is not a @utility
+web/src/App.vue:1:21: unknown class "grd"; did you mean "grid"?
+web/src/old.html:1:11: unknown class "grd"; did you mean "grid"?
+`
+	want(t, problems(t, o, CheckOptions{}), reported)
+
+	// The stylesheet is found when none is named, but not one of several. An
+	// old config makes no difference.
+	o.Input = ""
+	want(t, problems(t, o, CheckOptions{}), reported)
+	file := func(name string) string { return filepath.Join(o.Dir, filepath.FromSlash(name)) }
+	if err := os.WriteFile(file("tailwind.config.js"), []byte(`module.exports = { content: ["./**/*.html"] }`), 0o644); err != nil {
+		t.Fatal(err)
 	}
+	want(t, problems(t, o, CheckOptions{}), reported)
+	res, err := Check(o, CheckOptions{Files: []string{file("web/src/old.html"), file("views/README.md")}})
+	if err != nil || len(res.Problems) != 2 || res.Version != 4 || res.VersionReason != file("css/app.css")+` has @import "tailwindcss"` {
+		t.Errorf("Tailwind %d, because %s; problems %v, error %v", res.Version, res.VersionReason, res.Problems, err)
+	}
+	if err := os.WriteFile(file("static/admin.css"), []byte(`@import "tailwindcss";`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), file("css/app.css")+", "+file("static/admin.css")) {
+		t.Errorf("two stylesheets: %v", err)
+	}
+
+	// Other mistakes in the options and the stylesheet
+	o.Content = TemplContent
+	o.Input = file("css/app.css")
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "@source") {
+		t.Errorf("content globs: %v", err)
+	}
+	o.Content = nil
+	if err := os.WriteFile(o.Input, []byte("@import \"tailwindcss\";\n@utility a b {}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "a b") {
+		t.Errorf("a mistake in the stylesheet: %v", err)
+	}
+}
+
+// TestCheckTailwind4Defaults checks projects that have no stylesheet, and one
+// with a prefix and a front end.
+func TestCheckTailwind4Defaults(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="flx p-13 bg-brand"></p>
+-- notes.txt --
+<p class="flx p-4"></p>
+`)
+	const reported = `
+a.html:1:11: unknown class "flx"; did you mean "flex"?
+a.html:1:20: unknown class "bg-brand"
+`
+	for _, o := range []Options{{Dir: o.Dir}, {Dir: o.Dir, Version: 4}} {
+		want(t, problems(t, o, CheckOptions{}), reported)
+	}
+	if err := os.Remove(filepath.Join(o.Dir, "a.html")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Check(Options{Dir: o.Dir}, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no files to check") {
+		t.Errorf("a project of documents: %v", err)
+	}
+
+	o = writeProject(t, `
+-- app/input.css --
+@import "tailwindcss" prefix(tw);
+.tw\:own { color: red }
+-- app/a.html --
+<p class="tw:flx tw:hover:p-4 tw:group group not-prose card flex tw:own"></p>
+-- web/A.jsx --
+export const A = () => <p className="tw:grd web-card" />
+-- web/a.css --
+.web-card { color: red }
+`)
+	root := o.Dir
+	o = Options{Dir: filepath.Join(root, "app"), Input: filepath.Join(root, "app", "input.css"), Frontend: []string{"../web"}}
+	want(t, strings.ReplaceAll(problems(t, o, CheckOptions{Strict: true}), "../", ""), `
+a.html:1:11: unknown class "tw:flx"; did you mean "tw:flex"?
+a.html:1:40: unknown class "group"; did you mean "tw:group"?
+a.html:1:56: unknown class "card"
+a.html:1:61: unknown class "flex"; did you mean "tw:flex"?
+web/A.jsx:1:38: unknown class "tw:grd"; did you mean "tw:grid"?
+`)
 }
 
 // TestCheckFixtures checks the templ fixtures, whose classes all exist: among
@@ -358,6 +474,8 @@ func TestSkipped(t *testing.T) {
 		{"a.css", ".a{}", true},
 		{"a.png", "\x89PNG\x00", true},
 		{"a.html", "<p>", false},
+		{"a.min.js", "a", true},
+		{"a.js", "a", false},
 	} {
 		if got := skipped(tt.file, []byte(tt.text)); got != tt.want {
 			t.Errorf("skipped(%s, %q) = %v", tt.file, tt.text, got)
@@ -381,8 +499,19 @@ func TestDisplay(t *testing.T) {
 	if got := display("check.go"); got != "check.go" {
 		t.Errorf("a file here is %s", got)
 	}
-	dir := t.TempDir()
-	if got := display(filepath.Join(dir, "a.templ")); got != filepath.Join(dir, "a.templ") {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, link := filepath.Join(dir, "a.templ"), filepath.Join(dir, "link")
+	if got := display(file); got != file {
 		t.Errorf("a file elsewhere is %s", got)
+	}
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skip(err)
+	}
+	t.Chdir(link)
+	if got := display(file); got != "a.templ" {
+		t.Errorf("a file here, in a folder with another name, is %s", got)
 	}
 }

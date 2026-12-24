@@ -63,7 +63,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- Plugins and configs in JavaScript (`@plugin`, `@config`), minified output and [`gotw check`](#check-class-names) are not there yet.
+- Plugins and configs in JavaScript (`@plugin`, `@config`) and minified output are not there yet.
 
 ## Config
 
@@ -378,12 +378,18 @@ It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](
 `gotw check` finds misspelled and unknown classes in your templates and code, and suggests the right one:
 
     $ gotw check -i input.css
+    gotw: Tailwind 3, because input.css has @tailwind base
     views/home.templ:4:15: unknown class "flx"; did you mean "flex"?
     views/home.templ:4:25: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
     views/home.templ:5:15: unknown variant "hovr" in "hovr:underline"; did you mean "hover:underline"?
     gotw: 3 problems in 2 files
 
-It checks the files that the config's `content` names, or those named after the flags. `-c`, `-content`, `-cwd`, `-frontend`, `-i` and `-plugins` work as they do for a [build](#command). The exit status is 1 when there are problems and 2 when it could not check.
+With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any more:
+
+    views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
+    views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
+
+It checks the files that a [build](#command) scans, or those named after the flags. With Tailwind 4 that is without documents and data, such as Markdown and JSON. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 
@@ -401,7 +407,9 @@ func TestClasses(t *testing.T) {
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
-**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `mb-22`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+
+In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.
 
 The classes of the config's plugins are known too. When the config needs [`gotwjs`](#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
 
@@ -439,7 +447,7 @@ The classes of the config's plugins are known too. When the config needs [`gotwj
 
 These stop with an error:
 
-- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, `gotw check`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

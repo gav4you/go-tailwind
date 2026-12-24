@@ -31,6 +31,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, checkUsage, command)
 		fs.PrintDefaults()
 	}
+	version := fs.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: 4 when the input CSS is written for it and there is no -c, otherwise 3)")
 	cfgPath := fs.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	cwd := fs.String("cwd", ".", "directory content globs are relative to")
 	content := fs.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
@@ -47,7 +48,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	o.ConfigPath, o.Dir, o.Input = *cfgPath, *cwd, *input
+	o.Version, o.ConfigPath, o.Dir, o.Input = *version, *cfgPath, *cwd, *input
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
@@ -65,6 +66,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		co.Ignore = SplitGlobs(*ignore)
 	}
 	res, err := gotw.Check(o, co)
+	if res.Version != 0 {
+		fmt.Fprintln(stderr, chosen(gotw.Result{Version: res.Version, VersionReason: res.VersionReason}))
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, message(err))
 		return 2
