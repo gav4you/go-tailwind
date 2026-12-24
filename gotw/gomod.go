@@ -141,6 +141,8 @@ func (a *goApp) packages(files []string) map[string]*goPackage {
 			default:
 				if p := m.find(path); p != nil {
 					add(p)
+				} else if m == a.home && !inOtherModule(m.folder(path), m.Dir) {
+					add(a.failed(path, errNoFiles))
 				} else {
 					missing = append(missing, path)
 				}
