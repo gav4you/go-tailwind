@@ -4,13 +4,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // counted are the roots that a project can also number things of its own with:
 // tab-1, row-2.
 var counted = set(`col order row tab`)
 
-var countedRe = regexp.MustCompile(`^([a-z]+)-\d+$`)
+var countedRe = lazyregexp.New(`^([a-z]+)-\d+$`)
 
 // CanBeName reports whether a class that Tailwind has can as well be a name
 // that a project gives to something, such as tab-1.

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Project is the code of a project, to look up in it what the values are that
@@ -27,7 +29,7 @@ type source struct {
 	packages     []string          // and the paths of all
 }
 
-var packagesRe = regexp.MustCompile(`(?m)^[ \t]*(?:import[ \t]+)?(?:(\w+)[ \t]+)?"([^"\n]+)"[ \t]*\r?$`)
+var packagesRe = lazyregexp.New(`(?m)^[ \t]*(?:import[ \t]+)?(?:(\w+)[ \t]+)?"([^"\n]+)"[ \t]*\r?$`)
 
 // Add adds a file, unless it is not in UTF-8. Its name has forward slashes.
 func (pr *Project) Add(name, src string) {
@@ -179,10 +181,10 @@ type literal struct {
 func (l literal) text() string { return l.source.text(l.part) }
 
 var (
-	numberRe = regexp.MustCompile(`^\d+(?:\.\d+)?`)
-	objectRe = regexp.MustCompile(`^(?:map\[\w+(?:\.\w+)?\]|\[(?:\d*|\.\.\.)\])*\*?(?:\w+(?:\.\w+)?)?\{`)
-	endRe    = regexp.MustCompile(`^[ \t]*(?:$|[,;)}\]:\r\n{]|[%?]>|-?%}|-}})`)
-	choiceRe = regexp.MustCompile("^[^\"'`?{},;\n]*(?:(?:\"[^\"\\\\\n]*\"|'[^'\\\\\n]*')[^\"'`?{},;\n]*)?\\?\\s*(\"[^\"\\\\\n]*\"|'[^'\\\\\n]*')\\s*:\\s*(\"[^\"\\\\\n]*\"|'[^'\\\\\n]*')")
+	numberRe = lazyregexp.New(`^\d+(?:\.\d+)?`)
+	objectRe = lazyregexp.New(`^(?:map\[\w+(?:\.\w+)?\]|\[(?:\d*|\.\.\.)\])*\*?(?:\w+(?:\.\w+)?)?\{`)
+	endRe    = lazyregexp.New(`^[ \t]*(?:$|[,;)}\]:\r\n{]|[%?]>|-?%}|-}})`)
+	choiceRe = lazyregexp.New("^[^\"'`?{},;\n]*(?:(?:\"[^\"\\\\\n]*\"|'[^'\\\\\n]*')[^\"'`?{},;\n]*)?\\?\\s*(\"[^\"\\\\\n]*\"|'[^'\\\\\n]*')\\s*:\\s*(\"[^\"\\\\\n]*\"|'[^'\\\\\n]*')")
 )
 
 // operands returns the parts of the operand at p, or of both in
@@ -297,7 +299,7 @@ type element struct {
 	pos int    // where the value is
 }
 
-var keyRe = regexp.MustCompile(`^(?:[\w$.]+|"[^"\\\n]*"|'[^'\\\n]*')\s*:\s*`)
+var keyRe = lazyregexp.New(`^(?:[\w$.]+|"[^"\\\n]*"|'[^'\\\n]*')\s*:\s*`)
 
 func (l literal) elements() (list []element, ok bool) {
 	for p := l.start + 1; ; {
@@ -331,7 +333,7 @@ type function struct {
 	params             []string
 }
 
-var headerRe = regexp.MustCompile(`^(?:func|templ)\s+(?:\(\s*(?:(\w+)\s+)?\*?(\w+)(?:\[[^\]]*\])?\s*\)\s*)?(\w+)\(`)
+var headerRe = lazyregexp.New(`^(?:func|templ)\s+(?:\(\s*(?:(\w+)\s+)?\*?(\w+)(?:\[[^\]]*\])?\s*\)\s*)?(\w+)\(`)
 
 // around returns the declaration at the top level that p is in, or the whole of
 // a file that has none.
@@ -430,8 +432,8 @@ func (pr *Project) mentions(name string, bracket byte) []mention {
 }
 
 var (
-	methodRe  = regexp.MustCompile(`^(?:func|templ) \([^)]*\) $`)
-	packageRe = regexp.MustCompile(`\b\w+\.$`)
+	methodRe  = lazyregexp.New(`^(?:func|templ) \([^)]*\) $`)
+	packageRe = lazyregexp.New(`\b\w+\.$`)
 )
 
 // isIn reports whether what is used here is declared in a folder.
@@ -646,7 +648,7 @@ func (l *lookup) global(name string, isIn func(*source) bool) (found []literal, 
 	return found, all
 }
 
-var returnRe = regexp.MustCompile(`\breturn\b`)
+var returnRe = lazyregexp.New(`\breturn\b`)
 
 // returned returns what the function that is called gives back.
 func (l *lookup) returned(s *source, called []part, with part, in *call) (found []literal, all bool) {
@@ -699,11 +701,11 @@ type set struct {
 }
 
 var (
-	setRe     = regexp.MustCompile(`^(\s*:\s*[\w.<>\[\]]+|[ \t]+[\w.\[\]*]+)?(?:\s*(:=)|\s+(=)(?:[^=>]|$))`)
-	tupleRe   = regexp.MustCompile(`^\s*(?:,\s*[\w$]+\s*)+:?=[^=]`)
-	stepRe    = regexp.MustCompile(`^\s*(?:\+\+|--|[-+*/%|&^]=)`)
-	rangeRe   = regexp.MustCompile(`^\s*range\b`)
-	keywordRe = regexp.MustCompile(`(?:^|[^\w$.])(?:var|let|const)$`)
+	setRe     = lazyregexp.New(`^(\s*:\s*[\w.<>\[\]]+|[ \t]+[\w.\[\]*]+)?(?:\s*(:=)|\s+(=)(?:[^=>]|$))`)
+	tupleRe   = lazyregexp.New(`^\s*(?:,\s*[\w$]+\s*)+:?=[^=]`)
+	stepRe    = lazyregexp.New(`^\s*(?:\+\+|--|[-+*/%|&^]=)`)
+	rangeRe   = lazyregexp.New(`^\s*range\b`)
+	keywordRe = lazyregexp.New(`(?:^|[^\w$.])(?:var|let|const)$`)
 )
 
 // sets returns where src[start:end] sets a variable or field. In Go and

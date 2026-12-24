@@ -115,7 +115,7 @@ func (r *styleReader) rules(src string) {
 
 const maxSelector = 1 << 11
 
-var parentRe = regexp.MustCompile(`\\.|&`)
+var parentRe = lazyregexp.New(`\\.|&`)
 
 // nested puts each of the parent's selectors in place of the & in selector. The
 // one in a class, as in .\[\&_p\]\:mt-4, is not meant.

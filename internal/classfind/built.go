@@ -1,10 +1,11 @@
 package classfind
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Built is a class name that is put together at run time, out of more than one
@@ -153,7 +154,7 @@ func (f *finder) trimmed(start, end int) Value {
 	return Value{start, end}
 }
 
-var plainVerbRe = regexp.MustCompile(`^%(?:\[(\d+)\])?[sdv]$`)
+var plainVerbRe = lazyregexp.New(`^%(?:\[(\d+)\])?[sdv]$`)
 
 // formatted is built for a format string, whose verbs, such as %s, stand for
 // its arguments.
@@ -291,7 +292,7 @@ func reaches(ps []piece, i, dir, depth int) bool {
 }
 
 // quickRe matches what quicktemplate has in front of a value: {%s color %}.
-var quickRe = regexp.MustCompile(`^(?:[dfjquvs]|[jqsuv]z|z)?=?\s+`)
+var quickRe = lazyregexp.New(`^(?:[dfjquvs]|[jqsuv]z|z)?=?\s+`)
 
 // valueOf returns the code of a value.
 func (f *finder) valueOf(p piece) Value {

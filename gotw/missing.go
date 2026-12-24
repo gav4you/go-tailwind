@@ -7,13 +7,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
@@ -299,8 +299,8 @@ func realSlashPath(file string) string {
 }
 
 var (
-	testRe  = regexp.MustCompile(`_test\.go$|\.(?:test|spec|stories)\.\w+$|(?:^|/)testdata/`)
-	spareRe = regexp.MustCompile(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
+	testRe  = lazyregexp.New(`_test\.go$|\.(?:test|spec|stories)\.\w+$|(?:^|/)testdata/`)
+	spareRe = lazyregexp.New(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
 )
 
 // isTest reports whether a file is a part of the tests.
@@ -367,11 +367,11 @@ func (m *missing) pages(c *checker, files []string) ([]page, error) {
 }
 
 var (
-	mailRe = regexp.MustCompile(`(?i)(?:^|/)(?:[\w-]*[_-])?(?:e?mails?|newsletters?)(?:[_.-][^/]*)?$`)
-	cdnRe  = regexp.MustCompile(`cdn\.tailwindcss\.com|@tailwindcss/browser|<(?:link|script)[^>]*https?://[^>]*tailwind`)
+	mailRe = lazyregexp.New(`(?i)(?:^|/)(?:[\w-]*[_-])?(?:e?mails?|newsletters?)(?:[_.-][^/]*)?$`)
+	cdnRe  = lazyregexp.New(`cdn\.tailwindcss\.com|@tailwindcss/browser|<(?:link|script)[^>]*https?://[^>]*tailwind`)
 )
 
-var ignoredRe = regexp.MustCompile(`(?m)^//go:build ignore\b`)
+var ignoredRe = lazyregexp.New(`(?m)^//go:build ignore\b`)
 
 const maxLine = 3000 // a longer one is in code that a bundler wrote
 
@@ -436,9 +436,9 @@ func (m *missing) notIgnored(pages []page) ([]page, error) {
 
 var (
 	// Patterns for what no build makes of the project's pages
-	notBuiltRe = regexp.MustCompile(`^(?:\.{0,2}/)*src/|(?:^|/)(?:node_modules|vendor|pkg/mod)/`)
+	notBuiltRe = lazyregexp.New(`^(?:\.{0,2}/)*src/|(?:^|/)(?:node_modules|vendor|pkg/mod)/`)
 	// Patterns that name no folder or file, such as ./*.html
-	namelessRe = regexp.MustCompile(`^(?:\.{0,2}/)*[^/]*[*?\[]`)
+	namelessRe = lazyregexp.New(`^(?:\.{0,2}/)*[^/]*[*?\[]`)
 )
 
 // notBuilt returns the pages that Tailwind does not see in another form either,
@@ -546,7 +546,7 @@ func (m *missing) isImported(p page) bool {
 
 func isGo(file string) bool { return path.Ext(file) == ".go" || path.Ext(file) == ".templ" }
 
-var mainRe = regexp.MustCompile(`(?m)^package main\b`)
+var mainRe = lazyregexp.New(`(?m)^package main\b`)
 
 // lacking returns the pages with classes that the stylesheet lacks.
 func (m *missing) lacking(c *checker) func(pages []page) ([]page, error) {
@@ -641,7 +641,7 @@ type pattern struct {
 
 func (p pattern) files() (map[string]bool, error) { return names(p.find(p.text)) }
 
-var lastBracesRe = regexp.MustCompile(`^(.*)[{(]([^{}()]*)[})]$`)
+var lastBracesRe = lazyregexp.New(`^(.*)[{(]([^{}()]*)[})]$`)
 
 // alternatives returns the pattern once for each of the names in the braces that
 // it ends with, or as it is.
@@ -691,7 +691,7 @@ type fix struct {
 
 func (f fix) String() string { return fmt.Sprintf(`; write "%s" in place of "%s"`, f.to, f.from) }
 
-var bracesRe = regexp.MustCompile(`\{[^{}]*\}`)
+var bracesRe = lazyregexp.New(`\{[^{}]*\}`)
 
 // withoutSlip returns a pattern as it was meant: a space in its braces stands
 // for itself, and so do the braces if there is one name in them, as in
@@ -723,7 +723,7 @@ func fixes(patterns []pattern) (out []fix) {
 	return out
 }
 
-var configRe = regexp.MustCompile(`^tailwind[\w.-]*\.(?:js|cjs|mjs|ts|cts|mts|json)$`)
+var configRe = lazyregexp.New(`^tailwind[\w.-]*\.(?:js|cjs|mjs|ts|cts|mts|json)$`)
 
 // hasOther reports whether the project has more than one stylesheet of
 // Tailwind's, a config for one, or a page that loads Tailwind itself: the page
