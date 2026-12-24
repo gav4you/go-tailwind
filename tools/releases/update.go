@@ -56,7 +56,7 @@ func (e engine) update(ctx context.Context, root, version, source string, log io
 	}
 
 	start := func(s script) *problem {
-		args := []string{s.file}
+		args := append([]string{s.file}, s.args...)
 		if s.source {
 			args = append(args, source)
 		}

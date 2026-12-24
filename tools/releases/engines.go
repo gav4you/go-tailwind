@@ -44,6 +44,7 @@ type engine struct {
 // A script is a file in the npm folder of an engine.
 type script struct {
 	file string
+	args []string
 	// source is set when it needs a checkout of Tailwind's source: its argument.
 	source bool
 	// compares is set when it also builds with the engine, and fails when that is
@@ -82,6 +83,8 @@ var engines = []engine{
 			{{file: "make-color-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
+			// The same random projects as before
+			{{file: "fuzz/tailwind3.mjs", args: []string{"../testdata/random/tailwind3.json.gz", "../testdata/random/tailwind3.json.gz"}}},
 		},
 		names:  []string{"reference/package.json", "tailwind/*.go"},
 		ported: []string{"src", "stubs"},
@@ -100,15 +103,15 @@ var engines = []engine{
 		npm:     "reference/tailwind4",
 		data:    []script{{file: "export-data.mjs"}},
 		record: [][]script{
-			// The second reads what the first writes
-			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}},
+			// Each reads what the ones before it write
+			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
 			{{file: "make-cli-fixtures.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
 		user:     "@tailwindcss/node",
-		packages: []string{"enhanced-resolve"},
+		packages: []string{"enhanced-resolve", "lightningcss"},
 		crates:   []string{"fast-glob", "globset", "walkdir"},
 		suites:   recorded.Tailwind4,
 	},
