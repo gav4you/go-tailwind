@@ -28,7 +28,7 @@ func expectOneOf(p *Parser, words ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	l := strings.ToLower(id)
+	l := toLower(id)
 	for _, w := range words {
 		if l == w {
 			return l, nil

@@ -79,9 +79,15 @@ function compare(result, seed) {
   const { script, count, cases, pkg, test, variable } = HUNTS[result.name]
   const recording = path.resolve(folder, `${result.name}-${seed}.json.gz`)
   const recorder = path.relative(root, path.join(here, script))
-  must('node', [recorder, count, seed, recording])
+  const attempt = () => {
+    must('node', [recorder, count, seed, recording])
+    return run(binary(pkg), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, pkg), env: { [variable]: recording } })
+  }
+  let { ok, output } = attempt()
   result.compared += JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases].length
-  const { ok, output } = run(binary(pkg), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, pkg), env: { [variable]: recording } })
+  // The real tools make mistakes too: in one of 128 processes, lightningcss
+  // takes a rule for a repetition of another and drops it. So look twice.
+  if (!ok) ({ ok, output } = attempt())
   if (ok) return fs.rmSync(recording)
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
   const different = output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length ?? 1

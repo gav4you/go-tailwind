@@ -40,7 +40,7 @@ async function project(seed, index) {
 
 /**
  * Adds what Tailwind gives for a project: the CSS of each pipeline, or an
- * error. Without next, that pipeline is not compared.
+ * error.
  */
 async function build(p) {
   const postcss = require('postcss')
@@ -69,19 +69,9 @@ async function build(p) {
   return p
 }
 
-// What the port of lightningcss still prints differently, see "What still
-// differs" in NOTES.md
-const known = new RegExp([
-  /@(property|counter-style|namespace|charset|scope|position-try|view-transition|font-feature-values|viewport)\b/,
-  /::(part|cue|slotted)\(|image-set\(/,
-  /\((min-|max-)?(width|height): ?([\d.]+|2n|\d+\*\w+)\)/, // not a length
-  /@media[^{]*\\/, // an escape in a query
-].map((r) => r.source).join('|'))
-
 let targets
 /** What Next does after Tailwind, see make-shipped.cjs. */
 function minify(css) {
-  if (known.test(css)) return undefined
   const { transform, browserslistToTargets, Features } = require('lightningcss')
   targets ??= browserslistToTargets(require('browserslist')('chrome 111, edge 111, firefox 111, safari 16.4'))
   return transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true, targets,
@@ -106,6 +96,7 @@ if (first === 'answer') {
       }
     }
   }
+  cases = cases.filter((p) => p) // without those that crash it
   const { version } = require('tailwindcss/package.json')
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version, cases }), { level: 9 }))
 }

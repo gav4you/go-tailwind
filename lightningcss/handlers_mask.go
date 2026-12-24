@@ -519,12 +519,10 @@ func (h *maskHandler) flushMask(dest *[]Property, ctx *handlerContext) {
 			}
 			h.flushMaskShorthand(masks, prefix, dest)
 			h.flushed |= mpMask
-			images.vp &^= inter
-			positions.vp &^= inter
-			sizes.vp &^= inter
-			repeats.vp &^= inter
-			clips.vp &^= inter
-			origins.vp &^= inter
+			// Upstream empties the lists, even if another prefix still needs them.
+			for _, s := range []*vpSlot{&images, &positions, &sizes, &repeats, &clips, &origins} {
+				*s = vpSlot{v: listVal(nil), vp: s.vp &^ inter, set: true}
+			}
 			composites, modes = nil, nil
 		}
 	}

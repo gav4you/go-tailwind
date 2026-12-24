@@ -10,7 +10,6 @@
 package lightningcss
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -346,39 +345,6 @@ type Printer struct {
 	// vendorPrefix of the rule being printed (selectors), 0 if none
 	vendorPrefix VendorPrefix
 	inCalc       bool
-	// key: printing for an equality check (PartialEq), where a zero length
-	// keeps its unit (Px(0) and Rem(0) are not equal upstream) and numbers
-	// are written exactly.
-	key bool
-	// unequal: what was printed holds a NaN, so it is not equal to anything,
-	// itself included.
-	unequal bool
-}
-
-// keyPrinter prints values for an equality check; see equalKey.
-func keyPrinter() *Printer { return &Printer{Minify: true, key: true} }
-
-// equalKey compares what two key printers printed.
-func (p *Printer) equalKey(o *Printer) bool { return !p.unequal && p.String() == o.String() }
-
-// writeExact writes a number for an equality check: its bits, where CSS shows
-// six digits.
-func (p *Printer) writeExact(v float32) {
-	if v != v {
-		p.unequal = true
-	}
-	if v == 0 {
-		v = 0 // -0 is equal to 0
-	}
-	p.WriteString(strconv.FormatUint(uint64(math.Float32bits(v)), 16))
-	p.WriteByte(';')
-}
-
-// writeNumericKey prints a number, percentage or dimension token for an
-// equality check. As tokens, 1, +1 and 1.0 differ.
-func (p *Printer) writeNumericKey(t Token) {
-	p.writeExact(t.Num)
-	fmt.Fprintf(&p.Builder, "%d,%t,%t,%d%s", t.Type, t.HasSign, t.HasInt, t.IntValue, t.Unit)
 }
 
 func (p *Printer) Whitespace() {
@@ -507,10 +473,6 @@ func writeToken(b *strings.Builder, t Token) {
 
 // WriteNumber is lightningcss's CSSNumber::to_css (leading zero dropped).
 func (p *Printer) WriteNumber(v float32) {
-	if p.key {
-		p.writeExact(v)
-		return
-	}
 	if v != 0 && (v < 1 && v > -1) {
 		var s strings.Builder
 		writeF32(&s, v)
@@ -532,11 +494,6 @@ func (p *Printer) WriteInteger(v int32) { p.WriteString(strconv.Itoa(int(v))) }
 
 // WriteDimension is lightningcss's serialize_dimension.
 func (p *Printer) WriteDimension(v float32, unit string) {
-	if p.key {
-		p.writeExact(v)
-		p.WriteString(unit)
-		return
-	}
 	t := Token{Type: TDimension, Num: v, HasSign: v < 0, Unit: unit}
 	if fract32(v) == 0 {
 		t.HasInt, t.IntValue = true, f32ToI32(v)
