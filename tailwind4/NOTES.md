@@ -149,7 +149,4 @@ Most files are named after the one they are a port of, and the functions are in 
 
 ## A new version of Tailwind
 
-1. Set the version in `reference/tailwind4/package.json` (for the four packages with this version) and `lib.mjs`, and `Version` in `compiler.go`; run `npm install`.
-2. `node export-data.mjs` writes the CSS files and the data in this folder.
-3. `git diff v4.3.5 <new tag> -- packages/tailwindcss/src packages/@tailwindcss-node/src packages/@tailwindcss-cli/src crates` in a checkout of Tailwind shows what to port. A new version of a crate is a change in `Cargo.lock`, and one of `enhanced-resolve` in `package-lock.json`.
-4. `node harvest-tests.mjs <checkout>`, `node make-fixtures.mjs`, `node plugins.mjs`, `node make-scanner-fixtures.mjs <checkout>` and `node make-cli-fixtures.mjs` record the new output.
+`go run ./tools/releases update <version>` changes the version in the code, installs it, and writes the CSS files and the data in this folder and all recordings again. A daily run compares the engine with new versions and files an issue: it lists what changed in Tailwind's source, and which of the ported packages and crates came with another version. [tools/releases/README.md](../tools/releases/README.md) has the steps.
