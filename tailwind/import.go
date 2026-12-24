@@ -16,7 +16,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // importStmt is a statement of a stylesheet (parse-statements.js).

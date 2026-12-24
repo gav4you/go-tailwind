@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/gav4you/go-tailwind/internal/recorded"
+	"github.com/gav4you/go4wind/internal/recorded"
 )
 
 // The builds run in a program of their own: this one, compiled again with the

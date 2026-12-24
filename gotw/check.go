@@ -12,9 +12,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gav4you/go-tailwind/internal/classcheck"
-	"github.com/gav4you/go-tailwind/internal/classfind"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/classcheck"
+	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // CheckOptions says what Check goes by, besides the build's own Options.

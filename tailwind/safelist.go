@@ -59,7 +59,7 @@ func (c *Context) matchSafelistPatterns(add func(class string)) {
 	for i, p := range c.cfg.SafelistPatterns {
 		re, err := compileJSRegexFlags(p.Pattern, p.Flags)
 		if err != nil {
-			fail("go-tailwind: safelist pattern /%s/%s: %v", p.Pattern, p.Flags, err)
+			fail("go4wind: safelist pattern /%s/%s: %v", p.Pattern, p.Flags, err)
 		}
 		tests[i] = re.tester()
 		withImportant = withImportant || strings.Contains(p.Pattern, "!")

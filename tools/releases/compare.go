@@ -73,7 +73,7 @@ func (c *comparison) passes() bool {
 // Tailwind, in a copy of the repository inside the folder scratch.
 func (e engine) compare(ctx context.Context, root, version, scratch string, log io.Writer) (*comparison, error) {
 	c := &comparison{Major: e.major, Engine: e.version, Version: version}
-	updated := filepath.Join(scratch, "go-tailwind")
+	updated := filepath.Join(scratch, "go4wind")
 	source := filepath.Join(scratch, "tailwindcss-"+version)
 	fmt.Fprintf(log, "comparing the engine for %s with Tailwind %s in %s\n", e.version, version, scratch)
 	if err := copyRepository(ctx, root, updated); err != nil {

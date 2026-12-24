@@ -1,5 +1,5 @@
 // Package gotwjs runs a project's Tailwind config in a JavaScript engine that
-// is written in Go too. With it go-tailwind builds projects whose config or
+// is written in Go too. With it go4wind builds projects whose config or
 // plugins are programs, still without Node:
 //
 //	res, err := gotw.Build(gotw.Options{
@@ -9,7 +9,7 @@
 //
 // The command gotwjs (cmd/gotwjs) is gotw with this package added.
 //
-// go-tailwind itself reads the configs that hold data and short functions, and
+// go4wind itself reads the configs that hold data and short functions, and
 // says what it can't read in the others. This package is a module of its own, so
 // that only projects that need an engine depend on one: it uses goja to run
 // JavaScript and esbuild to compile TypeScript and ES modules.
@@ -18,7 +18,7 @@
 // only as files: nothing needs Node or npm to be installed. Tailwind's own
 // modules are built in: tailwindcss/plugin, /colors, /defaultTheme,
 // /defaultConfig, /resolveConfig and the helpers of tailwindcss/lib/util that
-// plugins use. So are the plugins that go-tailwind has in Go
+// plugins use. So are the plugins that go4wind has in Go
 // (tailwind.PluginNames), mini-svg-data-uri and a small postcss, for projects
 // that do not have those packages installed. Of Node's own modules a config can
 // use what it needs to find and read files; the others are an error when they
@@ -38,9 +38,9 @@ import (
 	"github.com/go-sourcemap/sourcemap"
 	"golang.org/x/text/collate"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
-	"github.com/gav4you/go-tailwind/internal/jsread"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // ReadConfig runs a config file (.js, .cjs, .mjs, .ts, .cts or .mts) and

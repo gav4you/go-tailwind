@@ -3,9 +3,9 @@ package main
 import (
 	"slices"
 
-	"github.com/gav4you/go-tailwind/internal/recorded"
-	"github.com/gav4you/go-tailwind/tailwind"
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/internal/recorded"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // An engine is one of the two ports of Tailwind in this repository, with what it
