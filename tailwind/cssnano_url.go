@@ -7,7 +7,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/jsuri"
 )
 
 func (m *cssnano) normalizeURLs(root *Node) {
@@ -136,7 +137,7 @@ func normalizeURL(s string) (short string, ok bool) {
 		return "", false
 	}
 	u.setPath(joinSlashes(u.pathname()))
-	if decoded, ok := decodeURI(u.pathname()); ok {
+	if decoded, ok := jsuri.Decode(u.pathname()); ok {
 		u.setPath(decoded)
 	}
 	if host := strings.TrimSuffix(u.host, "."); host != "" {
@@ -175,11 +176,11 @@ func parseWebURL(s string) (*webURL, bool) {
 		}
 	}
 	if start := strings.IndexByte(s, '#'); start >= 0 {
-		u.rest = "#" + percentEncode(s[start+1:], " \"<>`")
+		u.rest = "#" + jsuri.Escape(s[start+1:], " \"<>`")
 		s = s[:start]
 	}
 	if start := strings.IndexByte(s, '?'); start >= 0 {
-		u.rest = "?" + percentEncode(s[start+1:], ` "<>'`) + u.rest
+		u.rest = "?" + jsuri.Escape(s[start+1:], ` "<>'`) + u.rest
 		s = s[:start]
 	}
 	u.setPath(s)
@@ -198,9 +199,9 @@ func (u *webURL) setAuthority(s string) bool {
 	if at := strings.LastIndexByte(s, '@'); at >= 0 {
 		const special = " \"#<>?^`{}/:;=@[\\]|"
 		name, password, _ := strings.Cut(s[:at], ":")
-		u.credentials = percentEncode(name, special)
+		u.credentials = jsuri.Escape(name, special)
 		if password != "" {
-			u.credentials += ":" + percentEncode(password, special)
+			u.credentials += ":" + jsuri.Escape(password, special)
 		}
 		if u.credentials != "" {
 			u.credentials += "@"
@@ -265,7 +266,7 @@ func (u *webURL) setPath(s string) {
 			if u.scheme == "file" && len(u.path) == 0 && isDriveLetter(segment) {
 				segment = segment[:1] + ":"
 			}
-			u.path = append(u.path, percentEncode(segment, " \"#<>?`{}"))
+			u.path = append(u.path, jsuri.Escape(segment, " \"#<>?`{}"))
 		}
 	}
 }
@@ -276,55 +277,6 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 func isDriveLetter(s string) bool {
 	return len(s) == 2 && isLetter(s[0]) && (s[1] == ':' || s[1] == '|')
-}
-
-// percentEncode encodes the characters in special, control characters and all
-// that are not ASCII.
-func percentEncode(s, special string) string {
-	var b strings.Builder
-	for i := range len(s) {
-		if c := s[i]; c < ' ' || c >= 0x7f || strings.IndexByte(special, c) >= 0 {
-			b.WriteString("%" + strings.ToUpper(strconv.FormatUint(0x100|uint64(c), 16)[1:]))
-		} else {
-			b.WriteByte(c)
-		}
-	}
-	return b.String()
-}
-
-// decodeURI is JavaScript's. ok is false where that throws.
-func decodeURI(s string) (decoded string, ok bool) {
-	var b strings.Builder
-	for s != "" {
-		if s[0] != '%' {
-			b.WriteByte(s[0])
-			s = s[1:]
-			continue
-		}
-		var char []byte
-		n := 0 // how much of s stands for char
-		for !utf8.FullRune(char) {
-			if n+3 > len(s) || s[n] != '%' {
-				return "", false
-			}
-			c, err := strconv.ParseUint(s[n+1:n+3], 16, 8)
-			if err != nil {
-				return "", false
-			}
-			char = append(char, byte(c))
-			n += 3
-		}
-		switch r, size := utf8.DecodeRune(char); {
-		case r == utf8.RuneError && size == 1:
-			return "", false
-		case strings.ContainsRune(";/?:@&=+$,#", r):
-			b.WriteString(s[:n])
-		default:
-			b.Write(char)
-		}
-		s = s[n:]
-	}
-	return b.String(), true
 }
 
 // joinSlashes makes one slash of several, except behind a scheme.
