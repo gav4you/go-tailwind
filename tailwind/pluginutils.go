@@ -204,6 +204,18 @@ func coerceValue(types []TypeSpec, modifier string, opts *UtilOptions, cfg *Conf
 	return nil, "", nil, false
 }
 
+// modifiers returns v, the modifiers that a utility can have, as MatchOptions
+// takes them.
+func modifiers(v any) any {
+	switch v.(type) {
+	case string, *Obj:
+		return v
+	case []any:
+		return objOf(v)
+	}
+	return nil
+}
+
 type typeMatch struct {
 	value    any
 	typ      string
@@ -217,7 +229,7 @@ func getMatchingTypes(types []TypeSpec, rawModifier string, opts *UtilOptions, c
 	if modifiersEnabled && opts.modifiers != nil {
 		if s, ok := opts.modifiers.(string); ok && s == "any" {
 			canUse = true
-		} else if o, ok := opts.modifiers.(*Obj); ok {
+		} else if o, _ := opts.modifiers.(*Obj); o != nil {
 			if (hasUtilMod && isArbitraryValue(utilMod)) || (hasUtilMod && o.Has(utilMod)) {
 				canUse = true
 			}
