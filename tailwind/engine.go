@@ -224,6 +224,29 @@ func (a *PluginAPI) theme(path []string, def any) any {
 	return transformThemeValue(path[0], v, ColorOptions{})
 }
 
+// colorsOf returns theme(section) for the colours of a utility. When that is a list,
+// Tailwind makes one text of it for backgroundColor, and bg-0 has the first letter
+// of that. A function is in the text as its source, which is not known here: the
+// text ends in front of it.
+func (a *PluginAPI) colorsOf(section string) any {
+	if section == "backgroundColor" {
+		list, _ := a.ctx.cfg.Theme.M[section].([]any)
+		if i := slices.IndexFunc(list, hasFunction); i >= 0 {
+			return transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
+		}
+	}
+	return a.Theme(section)
+}
+
+// hasFunction reports whether v is a colour that is a function, or a list with one.
+func hasFunction(v any) bool {
+	if list, ok := v.([]any); ok {
+		return slices.ContainsFunc(list, hasFunction)
+	}
+	_, ok := v.(ColorFunc)
+	return ok
+}
+
 // ThemeObj returns theme(path) as the values of a utility or a variant.
 func (a *PluginAPI) ThemeObj(path string) *Obj {
 	return a.values(a.Theme(path))

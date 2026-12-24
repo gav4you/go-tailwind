@@ -289,7 +289,7 @@ func (b *Builder) tryInput() error {
 		opts.PostCSS = true // it leaves the imports alone
 		_, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
 	}
-	return err
+	return b.explain3(err)
 }
 
 var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
@@ -384,6 +384,24 @@ func (l list) classes() []string {
 	return out
 }
 
+// isClasses reports whether a text, if it is one, is a list of classes: half of
+// its words exist, and two can only be Tailwind's. One is enough unless the text
+// can be CSS: "text-decoration: line-through", "opacity 1s, color 1s ease-in-out".
+func (l list) isClasses() bool {
+	switch {
+	case l.Kind != classfind.Text && l.Kind != classfind.Loose:
+		return true
+	case l.utilities == 0 || l.exist*2 < len(l.Words):
+		return false
+	case l.utilities > 1:
+		return true
+	}
+	return l.Kind == classfind.Text && !slices.ContainsFunc(l.Words, func(w classfind.Word) bool {
+		text, _, _ := strings.Cut(w.Text, "[")
+		return strings.Contains(text, ",") || strings.HasSuffix(text, ":")
+	})
+}
+
 // lists returns the lists of classes in a file.
 func (c *checker) lists(file, src string) []list {
 	var out []list
@@ -402,8 +420,8 @@ func (c *checker) lists(file, src string) []list {
 				}
 			}
 		}
-		if (l.Kind == classfind.Text || l.Kind == classfind.Loose) && (l.utilities < 2 || l.exist*2 < len(l.Words)) {
-			continue // any other text
+		if !l.isClasses() {
+			continue
 		}
 		if l.Kind == classfind.Code && l.exist == 0 && slices.ContainsFunc(l.Words, func(w classfind.Word) bool { return proseRe.MatchString(w.Text) }) {
 			continue // "file_classes": "By class, all (CSV)"
@@ -443,7 +461,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			class, f, ok := c.spaced(src, l.Words[i:])
 			if ok {
 				i += strings.Count(class, " ")
-			} else if !couldBeClass(w.Text) {
+			} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
 				continue
 			} else if f = c.Judge(w.Text, l.classes()...); !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is

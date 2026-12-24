@@ -1,0 +1,4 @@
+:root {
+  --space-tight: 0.3rem;
+  --space-wide: calc(2rem + 1px); /* for pages */
+}

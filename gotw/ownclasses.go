@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -19,7 +20,16 @@ import (
 type ownClasses struct {
 	names    map[string]bool
 	patterns []*regexp.Regexp
+	parts    []*part
 	prefix   string // Tailwind's: "tw-", or "tw:" with Tailwind 4
+	tailwind *classcheck.Checker
+}
+
+// part is a part of a name that a stylesheet goes by. It is about the classes of
+// Tailwind if there are some with it: a:not([class*="text-"]).
+type part struct {
+	*regexp.Regexp
+	isLooked, isTailwinds bool
 }
 
 func (own *ownClasses) has(class string) bool {
@@ -33,7 +43,16 @@ func (own *ownClasses) has(class string) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(own.patterns, func(re *regexp.Regexp) bool { return re.MatchString(class) })
+	return slices.ContainsFunc(own.patterns, func(re *regexp.Regexp) bool { return re.MatchString(class) }) ||
+		slices.ContainsFunc(own.parts, func(p *part) bool {
+			if !p.MatchString(class) {
+				return false
+			}
+			if !p.isLooked {
+				p.isLooked, p.isTailwinds = true, own.tailwind.Lists(p.Regexp)
+			}
+			return !p.isTailwinds
+		})
 }
 
 func (own *ownClasses) add(s classfind.Styles) {
@@ -41,14 +60,23 @@ func (own *ownClasses) add(s classfind.Styles) {
 		own.names[class] = true
 	}
 	for _, p := range s.Patterns {
-		own.patterns = append(own.patterns, regexp.MustCompile("^"+strings.ReplaceAll(regexp.QuoteMeta(p), `\*`, ".*")+"$"))
+		own.patterns = append(own.patterns, matching(p))
 	}
+	for _, p := range s.Parts {
+		own.parts = append(own.parts, &part{Regexp: matching(p)})
+	}
+}
+
+// matching matches the names that a pattern is for. A * in it is any text.
+func matching(pattern string) *regexp.Regexp {
+	return regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*") + "$")
 }
 
 // addVariants adds the classes that variants look for: dark for dark:flex, or
 // another one that the config has for it, and lead for prose-lead:flex of the
 // typography plugin.
 func (own *ownClasses) addVariants(c *checker) error {
+	own.tailwind = c.Checker
 	css, err := c.build(c.WithVariants())
 	own.add(classfind.Styled("", css))
 	return err

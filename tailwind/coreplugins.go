@@ -189,7 +189,7 @@ func transformItem(prefix, variable string) cupItem {
 
 // colorUtility registers matchUtilities with flattened colors.
 func colorUtility(api *PluginAPI, themeKey string, dropDefault bool, types []TypeSpec, utils ...NamedUtility) {
-	values := flattenColorPalette(api.Theme(themeKey))
+	values := flattenColorPalette(api.colorsOf(themeKey))
 	if dropDefault {
 		values = withoutKey(values, "DEFAULT")
 	}

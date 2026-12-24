@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/internal/outfile"
 )
 
 // This file compares a finished stylesheet with what a build makes, for projects
@@ -38,8 +39,8 @@ type DiffResult struct {
 // the config or in a file that is no page have one problem for each file, and there
 // is one for all classes that are not needed any more. It is also a problem if the
 // file is from another version of Tailwind CSS, or if only one of the two is
-// minified. Without any of these, there is one for the first place in the file that
-// is different.
+// minified or optimized. Without any of these, there is one for the first place in
+// the file that is different.
 //
 // Two things do not count, because they are not the same on each computer: line
 // ends, which git can change, and what is in a source map.
@@ -83,13 +84,20 @@ func Diff(o Options, file string) (res DiffResult, err error) {
 		slices.Sort(spare)
 		add(1, 1, are(spare)+" not needed any more")
 	}
-	if made, wants := versionIn(old), versionIn(css); made != wants && made != "" && wants != "" {
+	if made, wants := outfile.TailwindVersion(old), outfile.TailwindVersion(css); made != wants && made != "" && wants != "" {
 		add(1, 1, "this was made with Tailwind CSS "+made+", and a build uses "+wants)
 	}
 	if minified := isMinified(css); minified && !isMinified(old) {
 		add(1, 1, "this is not minified, and a build with these options is")
 	} else if !minified && isMinified(old) {
 		add(1, 1, "this is minified, and a build with these options is not")
+	}
+	if len(res.Problems) == 0 && b.isOtherwise(old) {
+		if o.Optimize {
+			add(1, 1, "this is not optimized, and a build with these options is")
+		} else {
+			add(1, 1, "this is optimized, and a build with these options is not")
+		}
 	}
 	if len(res.Problems) == 0 {
 		at := 0
@@ -114,19 +122,18 @@ func normalized(css string) string {
 
 var sourceMapRe = lazyregexp.New(`/\*# sourceMappingURL=\S+ \*/$`)
 
-// versionIn returns the version of Tailwind CSS that a stylesheet is from, or "" if
-// it does not say.
-func versionIn(css string) string {
-	if m := versionRe.FindStringSubmatch(css); m != nil {
-		return m[1]
-	}
-	return ""
-}
-
-var versionRe = lazyregexp.New(`! tailwindcss v(\d\S*) \|`)
-
 // isMinified goes by the length of the lines.
 func isMinified(css string) bool { return len(css) > 200*(strings.Count(css, "\n")+1) }
+
+// isOtherwise reports whether a finished stylesheet is what the last build would
+// have given without Optimize, or with it if it had none. Nothing in the file says so.
+func (b *Builder) isOtherwise(old string) bool {
+	if b.version != 4 || b.o.Minify || b.o.Pipeline == Next {
+		return false // Optimize has no effect
+	}
+	css, err := Options{Optimize: !b.o.Optimize}.finish(b.built, b.version)
+	return err == nil && normalized(css) == old
+}
 
 // lacking returns the problems for classes that are not in the finished stylesheet
 // of this name, and those of them that no file has in full.

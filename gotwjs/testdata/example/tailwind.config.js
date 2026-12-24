@@ -1,5 +1,4 @@
-const fs = require('fs')
-const colors = JSON.parse(fs.readFileSync(__dirname + '/colors.json', 'utf8'))
+const colors = { brand: process.env.BRAND_COLOR ?? '#663399' }
 
 module.exports = {
   content: ['./*.html'],

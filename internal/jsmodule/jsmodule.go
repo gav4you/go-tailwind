@@ -256,15 +256,10 @@ func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 		}
 		return r.resolve(root, target, how)
 	}
-	parts := strings.SplitN(name, "/", 3)
-	n := 1
-	if strings.HasPrefix(name, "@") {
-		n = 2
-	}
-	if len(parts) < n || strings.Contains(name, `\`) {
+	pkg, sub := packageOf(name)
+	if pkg == "" {
 		return "", nil
 	}
-	pkg, sub := strings.Join(parts[:n], "/"), strings.Join(parts[n:], "/")
 	if root, p := r.scope(dir); p != nil && p.Name == pkg && p.Exports.set() {
 		return r.export(root, p, sub, how)
 	}
@@ -288,6 +283,35 @@ func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 			return "", nil
 		}
 	}
+}
+
+// packageOf splits the name of a module into that of its package and the rest. The
+// package is "" if it can't be one.
+func packageOf(name string) (pkg, sub string) {
+	parts := strings.SplitN(name, "/", 3)
+	n := 1
+	if strings.HasPrefix(name, "@") {
+		n = 2
+	}
+	if len(parts) < n || strings.Contains(name, `\`) {
+		return "", ""
+	}
+	return strings.Join(parts[:n], "/"), strings.Join(parts[n:], "/")
+}
+
+// HasPackage reports whether the package of a module is installed for the files in dir.
+func (r ReadFile) HasPackage(dir, name string) bool {
+	pkg, _ := packageOf(name)
+	for pkg != "" {
+		if r.packageJSON(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))) != nil {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	return false
 }
 
 func (r ReadFile) read(p string) []byte {

@@ -139,6 +139,7 @@ type (
 		Vars   []string // what the var statements in Body declare
 		Arrow  bool
 		Plain  bool // made with the word function, and neither async nor a generator
+		Async  bool
 		Class  bool // a class, which Body says can't be used
 		Strict bool // Body begins with "use strict"
 	}

@@ -1,5 +1,5 @@
-// testdata/config/tailwind2/tailwind.config.js:12: gotw can't use defaultExtractor, so it is left out
-// testdata/config/tailwind2/tailwind.config.js:14: gotw can't use extractors, so they are left out
+// tailwind.config.js:12: gotw can't use defaultExtractor, so it is left out
+// tailwind.config.js:14: gotw can't use extractors, so they are left out
 // A config as projects had them for Tailwind 2, with extractors in the options
 // of purge.
 

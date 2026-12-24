@@ -131,7 +131,7 @@ var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
 	if r.depth == 0 {
-		r.steps, r.level = 0, 0 // the limits are for one call: Watch calls them for hours
+		r.steps, r.checkAt, r.heap, r.level = 0, min(1_000_000, maxSteps), 0, 0 // the limits are for one call: Watch calls them for hours
 	}
 	switch f := f.(type) {
 	case *jsFunc:
@@ -205,8 +205,8 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 	case jsSymbol, jsread.BigInt:
 		fail("config: a %s is where Tailwind needs a value", jsTypeof(x))
 	case *jsExports:
-		if f := function(x); f != any(x) {
-			return r.convert(f, api, depth)
+		if v := together(function(x)); v != any(x) {
+			return r.convert(v, api, depth)
 		}
 		x.whole()
 	case *jsMap, *jsIter, *jsArguments:
@@ -262,7 +262,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 			}
 			presets := make([]any, len(list))
 			for i, p := range list {
-				switch p := p.(type) {
+				switch p := together(p).(type) {
 				case *Obj:
 					presets[i] = r.config(p)
 				case *jsFunc:
@@ -361,7 +361,7 @@ func (r *jsRun) containsItself(v any, around map[any]bool) bool {
 // object has as its handler. Anything else adds nothing there, the name of a
 // package too, but undefined and null are errors.
 func (r *jsRun) plugin(v any) any {
-	v = function(v)
+	v = together(function(v))
 	own := func(name string) any { return r.get(r.props(v), name) }
 	if truthy(own("__isOptionsFunction")) { // from a plugin.withOptions() that is not go4wind's
 		if !isConfigFunction(v) {

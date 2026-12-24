@@ -1,6 +1,7 @@
 package gotw
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -338,5 +339,39 @@ func TestDiffFile(t *testing.T) {
 	addFiles(t, o.Dir, "\n-- in.css --\n@tailwind utilities; a { @apply none }")
 	if res, err := Diff(o, filepath.Join(o.Dir, "none.css")); err == nil || len(res.Problems) > 0 || res.Version != 3 {
 		t.Errorf("no build: %v, %v", res, err)
+	}
+}
+
+// TestDiffOptimized has a finished stylesheet that another command made, one with
+// Optimize or Minify where the build has none, or the other way round.
+func TestDiffOptimized(t *testing.T) {
+	const is, not = "out.css:1:1: this is %s, and a build with these options is not\n", "out.css:1:1: this is not %s, and a build with these options is\n"
+	plain := Options{}
+	optimized, minified := Options{Optimize: true}, Options{Minify: true}
+	for _, tt := range []struct {
+		name, files  string
+		made, checks Options
+		more, want   string
+	}{
+		{"both", plain4, optimized, optimized, "", ""},
+		{"only the file", plain4, optimized, plain, "", fmt.Sprintf(is, "optimized")},
+		{"only the build", plain4, plain, optimized, "", fmt.Sprintf(not, "optimized")},
+		{"only the file, and the build is minified", plain4, optimized, minified, "", fmt.Sprintf(not, "minified")},
+		{"only the build, and the file is minified", plain4, minified, optimized, "", fmt.Sprintf(is, "minified")},
+		{"minified in any case", plain4, minified, Options{Minify: true, Optimize: true}, "", ""},
+		{"a class too", plain4, plain, optimized, "\n-- views/more.templ --\n<p class=\"p-5\">", "views/more.templ:1:11: \"p-5\" is not in out.css\n"},
+		{"Tailwind 3", plain3, plain, optimized, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			o := diffOptions(t, tt.files+home)
+			tt.made.Dir, tt.made.Input, tt.checks.Dir, tt.checks.Input = o.Dir, o.Input, o.Dir, o.Input
+			file := filepath.Join(o.Dir, "out.css")
+			if err := Write(tt.made, file); err != nil {
+				t.Fatal(err)
+			}
+			addFiles(t, o.Dir, tt.more)
+			want(t, diff(t, tt.checks, file), tt.want)
+		})
 	}
 }

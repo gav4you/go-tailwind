@@ -1,6 +1,7 @@
 package jsmodule
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path"
@@ -33,13 +34,25 @@ func Normalize(p string) string {
 	return out
 }
 
-// Resolve is path.resolve.
-func Resolve(parts ...string) (string, error) {
+// Cwd is process.cwd(). The path has no links in it, while os.Getwd can give the one
+// by which the shell came to the folder.
+func Cwd() (string, error) {
 	wd, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
-	p := filepath.ToSlash(wd)
+	if runtime.GOOS != "windows" {
+		wd = RealPath(wd)
+	}
+	return filepath.ToSlash(wd), nil
+}
+
+// Resolve is path.resolve.
+func Resolve(parts ...string) (string, error) {
+	p, err := Cwd()
+	if err != nil {
+		return "", err
+	}
 	for _, a := range parts {
 		a = filepath.ToSlash(a)
 		switch {
@@ -116,13 +129,35 @@ func Relative(from, to string) (string, error) {
 	return filepath.ToSlash(rel), nil
 }
 
+// PathToFileURL is the text of url.pathToFileURL(p).
+func PathToFileURL(p string) (string, error) {
+	abs, err := Resolve(p)
+	if err != nil {
+		return "", err
+	}
+	if strings.HasSuffix(filepath.ToSlash(p), "/") && !strings.HasSuffix(abs, "/") {
+		abs += "/"
+	}
+	return FileURL(abs), nil
+}
+
 // FileURL is the URL of a file, as in import.meta.url.
 func FileURL(file string) string {
 	p := filepath.ToSlash(file)
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	return (&url.URL{Scheme: "file", Path: p}).String()
+	var out strings.Builder
+	out.WriteString("file://")
+	for i := range len(p) {
+		switch c := p[i]; {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', strings.IndexByte("!$&'()*+,-./0123456789:;=@_", c) >= 0:
+			out.WriteByte(c)
+		default:
+			fmt.Fprintf(&out, "%%%02X", c)
+		}
+	}
+	return out.String()
 }
 
 // FilePath is url.fileURLToPath. ok is false when s is not the URL of a file.

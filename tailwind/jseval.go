@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime/metrics"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,6 +66,7 @@ type (
 		methods jsMethods
 		names   []string // all that it has, or nil if that is not known
 		library bool     // it is JavaScript's own: libraryNames has the names of all
+		text    *string  // what String() makes of it, or nil if that is not known
 	}
 	// jsCall is one call of a jsNative.
 	jsCall struct {
@@ -77,8 +79,18 @@ type (
 	jsScope struct {
 		parent *jsScope
 		fn     *jsScope // the function (or file) scope, for var
-		vars   map[string]*jsVar
+		vars   jsVars
 		call   *jsFrame // for the scope of a function or file
+	}
+	// jsVars are the variables of a scope. Most scopes have a few, and a list of
+	// those takes much less memory than a map.
+	jsVars struct {
+		list  []jsNamed
+		index map[string]int // where they are in the list, once there are many
+	}
+	jsNamed struct {
+		name string
+		*jsVar
 	}
 	jsVar struct {
 		value    any
@@ -88,6 +100,8 @@ type (
 		get func() any
 	}
 )
+
+func (h *jsHost) String() string { return h.name }
 
 func (c *jsCall) arg(i int) any {
 	if i < len(c.args) {
@@ -104,14 +118,51 @@ func (c *jsCall) value(i int) any { return c.m.run.value(c.arg(i)) }
 func (s *jsScope) declareVars(names []string) {
 	s.fn = s
 	for _, n := range names {
-		if s.vars[n] == nil { // not a parameter
-			s.vars[n] = &jsVar{}
+		if s.vars.get(n) == nil { // not a parameter
+			s.vars.set(n, &jsVar{})
 		}
 	}
 }
 
-func newScope(parent *jsScope) *jsScope {
-	return &jsScope{parent: parent, fn: parent.fn, vars: map[string]*jsVar{}}
+func newScope(parent *jsScope) *jsScope { return &jsScope{parent: parent, fn: parent.fn} }
+
+// at says where a variable is in the list, or -1.
+func (v *jsVars) at(name string) int {
+	if v.index != nil {
+		if i, ok := v.index[name]; ok {
+			return i
+		}
+		return -1
+	}
+	for i := range v.list {
+		if v.list[i].name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func (v *jsVars) get(name string) *jsVar {
+	if i := v.at(name); i >= 0 {
+		return v.list[i].jsVar
+	}
+	return nil
+}
+
+func (v *jsVars) set(name string, to *jsVar) {
+	if i := v.at(name); i >= 0 {
+		v.list[i].jsVar = to
+		return
+	}
+	v.list = append(v.list, jsNamed{name, to})
+	if n := len(v.list); v.index != nil {
+		v.index[name] = n - 1
+	} else if n > 8 {
+		v.index = make(map[string]int, 2*n)
+		for i, x := range v.list {
+			v.index[x.name] = i
+		}
+	}
 }
 
 func (m *jsModule) position(at jsread.Stmt) (string, int, int) {
@@ -168,10 +219,29 @@ func (r *jsRun) exec(m *jsModule, s *jsScope, body []jsread.Stmt) (result any, e
 	return result, end
 }
 
+// block is exec with a scope of its own, for what stands between braces.
+func (r *jsRun) block(m *jsModule, s *jsScope, body []jsread.Stmt) (any, jsEnd) {
+	if slices.ContainsFunc(body, declares) {
+		s = newScope(s)
+	}
+	return r.exec(m, s, body)
+}
+
+// declares reports whether a statement gives the scope around it a name.
+func declares(st jsread.Stmt) bool {
+	switch d := st.(type) {
+	case *jsread.VarDecl:
+		return d.Kind != "var"
+	case *jsread.FuncDecl:
+		return true
+	}
+	return false
+}
+
 func (r *jsRun) execAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any, end jsEnd) {
 	for _, st := range body { // functions exist before their declaration
 		if d, ok := st.(*jsread.FuncDecl); ok {
-			s.vars[d.Func.Name] = &jsVar{value: &jsFunc{m, d.Func, s}}
+			s.vars.set(d.Func.Name, &jsVar{value: &jsFunc{m, d.Func, s}})
 		}
 		if d, ok := st.(*jsread.Import); ok {
 			m.declareImport(s, d)
@@ -199,9 +269,9 @@ func (r *jsRun) execAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any
 			if truthy(m.eval(s, d.Test)) {
 				branch = d.Then
 			}
-			result, end = r.exec(m, newScope(s), branch)
+			result, end = r.block(m, s, branch)
 		case *jsread.Block:
-			result, end = r.exec(m, newScope(s), d.Body)
+			result, end = r.block(m, s, d.Body)
 		case *jsread.Loop:
 			result, end = r.loop(m, newScope(s), d)
 		case *jsread.ForOf:
@@ -232,9 +302,9 @@ func (r *jsRun) loop(m *jsModule, s *jsScope, d *jsread.Loop) (any, jsEnd) {
 	for first := true; ; first = false {
 		r.count(m, d)
 		// Each run has variables of its own, which functions made in it keep.
-		own := &jsScope{parent: s.parent, fn: s.fn, vars: make(map[string]*jsVar, len(s.vars))}
-		for name, v := range s.vars {
-			own.vars[name] = &jsVar{value: v.value, constant: v.constant}
+		own := &jsScope{parent: s.parent, fn: s.fn}
+		for _, v := range s.vars.list {
+			own.vars.set(v.name, &jsVar{value: v.value, constant: v.constant})
 		}
 		s = own
 		if !first && d.Step != nil {
@@ -243,7 +313,7 @@ func (r *jsRun) loop(m *jsModule, s *jsScope, d *jsread.Loop) (any, jsEnd) {
 		if d.Test != nil && !(d.Do && first) && !truthy(m.eval(s, d.Test)) {
 			return nil, atEnd
 		}
-		if v, end := r.exec(m, newScope(s), d.Body); end == byReturn {
+		if v, end := r.block(m, s, d.Body); end == byReturn {
 			return v, end
 		} else if end == byBreak {
 			return nil, atEnd
@@ -280,7 +350,7 @@ func (r *jsRun) forOf(m *jsModule, s *jsScope, d *jsread.ForOf) (any, jsEnd) {
 		}
 		s := newScope(s)
 		m.bind(s, d.Target, v, d.Kind)
-		if v, end := r.exec(m, newScope(s), d.Body); end == byReturn {
+		if v, end := r.block(m, s, d.Body); end == byReturn {
 			return v, end
 		} else if end == byBreak {
 			return nil, atEnd
@@ -346,7 +416,7 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 				r.level = level
 			}
 		}()
-		result, end = r.exec(m, newScope(s), body)
+		result, end = r.block(m, s, body)
 		return nil
 	}
 	thrown := run(s, d.Body)
@@ -366,7 +436,7 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 		thrown = run(s, d.Catch)
 	}
 	if d.Finally != nil {
-		if v, finally := r.exec(m, newScope(s), d.Finally); finally != atEnd {
+		if v, finally := r.block(m, s, d.Finally); finally != atEnd {
 			return v, finally
 		}
 	}
@@ -376,10 +446,24 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 	return result, end
 }
 
-// count stops a config that runs for too long.
+// count stops a config that runs for too long, or that keeps more and more.
 func (r *jsRun) count(m *jsModule, at jsread.Stmt) {
-	if r.steps++; r.steps > maxSteps {
+	if r.steps++; r.steps > r.checkAt {
+		r.check(m, at)
+	}
+}
+
+func (r *jsRun) check(m *jsModule, at jsread.Stmt) {
+	if r.steps > maxSteps {
 		m.unsupported(at, "a config that computes for so long")
+	}
+	r.checkAt = min(r.steps+1_000_000, maxSteps)
+	heap := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/live:bytes"}}
+	metrics.Read(heap)
+	if r.heap == 0 { // what is there already, together with what is not needed any more
+		r.heap = heap[0].Value.Uint64()
+	} else if heap[1].Value.Uint64() > r.heap+maxMemory {
+		m.unsupported(at, "a config that needs so much memory")
 	}
 }
 
@@ -414,7 +498,7 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		load = m.loadAtOnce(d, load)
 	}
 	declare := func(name string, get func() any) {
-		s.vars[name] = &jsVar{constant: true, get: get}
+		s.vars.set(name, &jsVar{constant: true, get: get})
 	}
 	if d.Default != "" {
 		declare(d.Default, func() any { return load().member(m, "default", d) })
@@ -492,7 +576,7 @@ func (m *jsModule) bindPattern(s *jsScope, p *jsread.Pattern, v any, kind string
 		if kind == "var" {
 			s = s.fn
 		}
-		s.vars[p.Name] = &jsVar{value: v, constant: kind == "const"}
+		s.vars.set(p.Name, &jsVar{value: v, constant: kind == "const"})
 	case jsread.ObjectPattern:
 		if isNullish(v) {
 			m.fail(p, "cannot take properties of %s", jsToString(v))
@@ -535,7 +619,12 @@ const (
 	maxLevels    = 100_000 // of code in code, in all calls together. Go ends the process when a stack gets too large.
 )
 
-var maxSteps = 20_000_000 // for a file, or for a call of one of its functions
+// The limits for a file, or for a call of one of its functions. A plugin for icons needs
+// 40 million steps for 10,000 icons.
+var (
+	maxSteps         = 100_000_000
+	maxMemory uint64 = 1 << 29 // more than there was at the start, see check
+)
 
 func (m *jsModule) eval(s *jsScope, n jsread.Node) any {
 	m.run.count(m, n)
@@ -574,7 +663,7 @@ func (m *jsModule) evalNode(s *jsScope, n jsread.Node) any {
 		f := &jsFunc{m, x, s}
 		if x.Name != "" { // it can call itself
 			f.scope = newScope(s)
-			f.scope.vars[x.Name] = &jsVar{value: f, constant: true}
+			f.scope.vars.set(x.Name, &jsVar{value: f, constant: true})
 		}
 		return f
 	case *jsread.Cond:
@@ -634,7 +723,7 @@ func (m *jsModule) lookup(s *jsScope, id *jsread.Ident) any {
 
 func (s *jsScope) find(name string) *jsVar {
 	for ; s != nil; s = s.parent {
-		if v, ok := s.vars[name]; ok {
+		if v := s.vars.get(name); v != nil {
 			return v
 		}
 	}
@@ -902,9 +991,6 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 		if short || x.Optional && isNullish(fn) {
 			return nil, nil, true
 		}
-		if id, ok := x.Fn.(*jsread.Ident); ok && id.Name == "require" && s.find("require") == nil {
-			return m.require(s, x), nil, false
-		}
 		return m.callWith(x, fn, this, m.evalList(s, x, x.Args)), nil, false
 	}
 	return m.eval(s, n), nil, false
@@ -921,11 +1007,11 @@ func (m *jsModule) evalNew(s *jsScope, x *jsread.New) any {
 		if c.args = m.evalList(s, x, x.Args); len(c.args) > 1 {
 			m.unsupported(x, "new "+id.Name+"() with options")
 		}
-		e := NewObj("message", "")
+		message := ""
 		if c.arg(0) != nil {
-			e.Set("message", c.str(0))
+			message = c.str(0)
 		}
-		return &jsHost{name: jsErrorName, props: e, names: errorNames}
+		return m.newError(x, message)
 	}
 	class := jsClass(id.Name)
 	if class == nil {
@@ -935,30 +1021,24 @@ func (m *jsModule) evalNew(s *jsScope, x *jsread.New) any {
 	return class(c)
 }
 
-func (m *jsModule) require(s *jsScope, x *jsread.Call) any {
-	args := m.evalList(s, x, x.Args)
-	name, ok := "", false
-	if len(args) == 1 {
-		name, ok = args[0].(string)
-	}
-	if !ok {
-		m.fail(x, "require needs the name of a module")
-	}
-	return m.importModule(name, x).value
-}
-
 // call calls a function value.
 func (m *jsModule) call(at jsread.Node, fn any, args []any) any { return m.callWith(at, fn, nil, args) }
 
 // callWith is call for a function in which the word this means something.
-func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) any {
+func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result any) {
 	r := m.run
 	if r.depth++; r.depth > maxCallDepth {
 		m.unsupported(at, "a function that keeps calling itself")
 	}
-	defer func() { r.depth-- }()
+	r.calls = append(r.calls, nil)
+	defer func() { r.depth, r.calls = r.depth-1, r.calls[:len(r.calls)-1] }()
 	switch f := function(fn).(type) {
 	case *jsFunc:
+		r.calls[len(r.calls)-1] = f.m
+		if f.fn.Async {
+			r.tries++
+			defer func() { r.tries--; result = promise(recover()) }()
+		}
 		s := newScope(f.scope)
 		s.fn = s
 		s.call = &jsFrame{f.fn, this, args}
@@ -1002,6 +1082,19 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) any {
 	}
 	m.fail(at, "%s is not a function", name)
 	return nil
+}
+
+// promise is what an async function gives. All that the function does before its
+// first await it does at once, in Node too, but nothing here can wait for its
+// result. A mistake in it ends Node later on, whether or not a try is around the call.
+func promise(mistake any) *jsHost {
+	switch e := mistake.(type) {
+	case nil:
+		return &jsHost{name: "a promise"}
+	case *posError:
+		e.final = true
+	}
+	panic(mistake)
 }
 
 // themeArgument finds the theme function in what a theme section is called
@@ -1131,12 +1224,13 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 			return x.items[i]
 		}
 	case string:
-		units := m.units(at, x)
-		if name == "length" {
-			return float64(len(units))
-		}
-		if i, ok := isArrayIndex(name); ok {
-			if i < uint64(len(units)) {
+		i, isIndex := isArrayIndex(name)
+		if isIndex || name == "length" {
+			units := m.units(at, x)
+			switch {
+			case !isIndex:
+				return float64(len(units))
+			case i < uint64(len(units)):
 				return m.text(at, units[i:i+1])
 			}
 			return nil
@@ -1534,6 +1628,11 @@ func (m *jsModule) setProperty(at jsread.Node, obj any, name string, v any, stri
 		if name == "length" || name == "name" {
 			m.unsupported(at, "this assignment") // they can only be defined
 		}
+	case *jsNative:
+		if o.library && o.name == "Error" && name == prepareStack {
+			m.run.prepareStack = &v
+			return
+		}
 	}
 	props := m.run.props(obj)
 	old, ok := props.prop(name)
@@ -1659,10 +1758,15 @@ func (m *jsModule) str(at jsread.Node, v any) string {
 		m.unsupported(at, "the text of a symbol")
 	case jsread.BigInt:
 		return string(x)
-	case *jsHost, *jsMap, *jsIter:
-		if x == m.run.env {
+	case *jsHost:
+		switch {
+		case x == m.run.env:
 			return "[object Object]"
+		case x.text != nil:
+			return *x.text
 		}
+		m.unsupported(at, "the text of "+describeNode(at))
+	case *jsMap, *jsIter:
 		m.unsupported(at, "the text of "+describeNode(at))
 	}
 	return jsToString(v)

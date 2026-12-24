@@ -533,15 +533,27 @@ func (e *engine) requireFunc(m *module) goja.Value {
 	}
 	f := e.function("require", func(c goja.FunctionCall) goja.Value { return e.require(m, name(c)) })
 	set(f, "resolve", e.function("resolve", func(c goja.FunctionCall) goja.Value {
-		id := name(c)
-		file, src := e.find(m, id, false)
-		if src == nil {
-			if e.builtin(m, id) != nil {
-				return e.vm.ToValue(id)
+		id, from := name(c), []module{*m}
+		if o, ok := c.Argument(1).(*goja.Object); ok && !isNullish(o.Get("paths")) {
+			from = nil
+			e.list(o.Get("paths"), func(dir goja.Value) any {
+				abs, err := filepath.Abs(dir.String())
+				if err != nil {
+					e.throw("%v", err)
+				}
+				from = append(from, module{file: filepath.Join(abs, "file"), loader: m.loader})
+				return nil
+			})
+		}
+		for _, m := range from {
+			if file, src := e.find(&m, id, false); src != nil {
+				return e.vm.ToValue(filepath.ToSlash(file))
 			}
+		}
+		if e.builtin(m, id) == nil {
 			e.notFound(m, id)
 		}
-		return e.vm.ToValue(filepath.ToSlash(file))
+		return e.vm.ToValue(id)
 	}))
 	set(f, "cache", e.vm.NewObject())
 	set(f, "extensions", e.vm.NewObject()) // packages register loaders in it

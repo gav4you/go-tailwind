@@ -21,7 +21,8 @@ type PluginWithOptions func(options *Obj) (*PluginDef, error)
 // Values are as for JSFunc. A function in the theme of a config gets a *FuncArgs
 // with Theme as its only argument.
 type JSReader struct {
-	// ReadFile reads a file by its absolute path. nil means os.ReadFile.
+	// ReadFile reads a file by its absolute path, as for LoadConfigFile. nil means
+	// os.ReadFile.
 	ReadFile func(string) ([]byte, error)
 
 	// Module returns what a module exports that is built in, such as
@@ -42,11 +43,14 @@ func (reader *JSReader) Config(name string) (config *Obj, err error) {
 	if err != nil {
 		return nil, err
 	}
-	o, ok := v.(*Obj)
-	if !ok {
-		fail("the file exports no config (module.exports = {...} or export default {...})")
+	switch v := together(v).(type) {
+	case *Obj:
+		return r.config(v), nil
+	case *jsExports:
+		v.whole()
 	}
-	return r.config(o), nil
+	fail("the file exports no config (module.exports = {...} or export default {...})")
+	return nil, nil
 }
 
 // Plugin reads the file of a plugin. The result is a *PluginDef or a
@@ -141,10 +145,8 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 	if e, ok := exports.value.(*jsExports); ok {
 		def := r.get(e.props, "default")
 		switch {
-		case e.raw == nil && e.names != nil:
-			return r, e.props, nil
 		case e.raw == nil:
-			e.whole()
+			return r, e, nil
 		case isIt(r, e.raw):
 			return r, e.raw, nil
 		case r.isES(e.raw) && (isObject(def) || isFunction(def)):
@@ -228,14 +230,23 @@ func isRequire(at jsread.Node) bool {
 // findFile finds the file that an import statement or a require() means.
 func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 	r := m.run
-	files, dir := jsmodule.ReadFile(r.readFile), filepath.Dir(m.path)
+	file, src := m.findIn(filepath.Dir(m.path), name, at, isRequire(at))
+	if r.reader != nil && !r.nodeOnly && (isRequire(at) || r.required[m.path]) && r.modules[file] == nil {
+		r.required[file] = true
+	}
+	return file, src
+}
+
+// findIn finds the file for a name in one of the folder dir. isCall is for require(),
+// not for an import statement. at is only for errors.
+func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (string, []byte) {
+	r, files := m.run, jsmodule.ReadFile(m.run.readFile)
 	if r.reader == nil && m.byNode {
 		return files.Require(dir, name)
 	}
 	if r.reader == nil {
 		return files.Find(dir, name)
 	}
-	isCall := isRequire(at)
 	byNode := files.Import
 	if isCall {
 		byNode = files.Require
@@ -249,16 +260,12 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 	}
 	// jiti takes the import statements of a file for require(), if that was how it
 	// came to the file.
-	isCall = isCall || r.required[m.path]
-	other, b := files.Find4(dir, name, !isCall)
+	other, b := files.Find4(dir, name, !isCall && !r.required[m.path])
 	switch {
 	case src == nil:
 		file, src = other, b
 	case b != nil && other != file:
 		m.unsupported(at, fmt.Sprintf("the package %q, which has several files for this,", name))
-	}
-	if isCall && r.modules[file] == nil {
-		r.required[file] = true
 	}
 	return file, src
 }
@@ -486,9 +493,11 @@ func (m *jsModule) inBoth(at jsread.Stmt, v any, isUsed bool) any {
 	switch {
 	case !ok:
 		return v
+	case m.run.failed: // so jiti runs this too
 	case !isUsed || m.run.tries > 0 || m.run.loaded:
 		m.unsupported(at, only.name)
 	}
+	m.run.failed = true
 	return only.value
 }
 
@@ -505,6 +514,15 @@ func function(v any) any {
 func behind(v any) any {
 	if e, ok := v.(*jsExports); ok && e.raw != nil {
 		return e.raw
+	}
+	return v
+}
+
+// together is v, or an object with everything that a file exports if v stands for that and
+// Node and jiti find the same names in it.
+func together(v any) any {
+	if e, ok := v.(*jsExports); ok && e.raw == nil && e.names != nil {
+		return e.props
 	}
 	return v
 }

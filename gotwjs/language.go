@@ -17,6 +17,7 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 func (e *engine) setLanguage() {
@@ -60,6 +61,7 @@ func (e *engine) setLanguage() {
 		e.hide(o, "stack", e.message(o))
 		return goja.Undefined()
 	}))
+	e.setCallSites(class("Error"), prototype("Error"))
 
 	// A config is read in one go, and Tailwind doesn't wait for a timer either:
 	// what one would call later is not called.
@@ -87,6 +89,58 @@ func (e *engine) setLanguage() {
 		e.later(func() { e.call(f) })
 		return goja.Undefined()
 	}))
+}
+
+// setCallSites makes Error.prepareStackTrace work, a function that V8 calls for the
+// stack of an error. With one, packages find out which file calls them.
+func (e *engine) setCallSites(class, prototype *goja.Object) {
+	prepare := goja.Undefined()
+	construct, _ := goja.AssertFunction(e.vm.Get("Reflect").(*goja.Object).Get("construct"))
+	// The class Error from the moment on that there is such a function.
+	prepared := e.vm.ToValue(e.vm.NewProxy(class, &goja.ProxyTrapConfig{
+		Construct: func(_ *goja.Object, args []goja.Value, newTarget *goja.Object) *goja.Object {
+			list := e.vm.NewArray()
+			for _, v := range args {
+				_ = list.Set(strconv.FormatInt(list.Get("length").ToInteger(), 10), v)
+			}
+			o := e.call(construct, class, list, newTarget).(*goja.Object)
+			if f, ok := goja.AssertFunction(prepare); ok {
+				e.hide(o, "stack", e.call(f, o, e.callSites()))
+			}
+			return o
+		},
+	}))
+	_ = class.DefineAccessorProperty("prepareStackTrace",
+		e.function("prepareStackTrace", func(goja.FunctionCall) goja.Value { return prepare }),
+		e.function("prepareStackTrace", func(c goja.FunctionCall) goja.Value {
+			prepare = c.Argument(0)
+			e.hide(e.vm.GlobalObject(), "Error", prepared)
+			e.hide(prototype, "constructor", prepared)
+			return goja.Undefined()
+		}), goja.FLAG_TRUE, goja.FLAG_FALSE)
+}
+
+// callSites is the list of the calls that run, the innermost first.
+func (e *engine) callSites() goja.Value {
+	sites := []any{}
+	for _, f := range e.vm.CaptureCallStack(0, nil) {
+		name := goja.Undefined()
+		if m := e.moduleOf(f); m != nil && e.place(f) != nil {
+			name = e.vm.ToValue(m.file)
+			if m.loader == node && m.compiled {
+				name = e.vm.ToValue(jsmodule.FileURL(m.file))
+			}
+		} else if len(sites) == 0 || f.SrcName() != "<native>" {
+			continue
+		}
+		site := e.vm.NewObject()
+		set(site, "getFileName", e.function("getFileName", func(goja.FunctionCall) goja.Value { return name }))
+		e.lacks(site, "call site", `getColumnNumber getEnclosingColumnNumber getEnclosingLineNumber getEvalOrigin getFunction
+			getFunctionName getLineNumber getMethodName getPosition getPromiseIndex getScriptHash getScriptNameOrSourceURL getThis
+			getTypeName isAsync isConstructor isEval isNative isPromiseAll isToplevel`)
+		sites = append(sites, site)
+	}
+	return e.vm.NewArray(sites...)
 }
 
 // later calls f when the JavaScript that runs now is done, like the reaction to

@@ -3,8 +3,32 @@ package jsmodule
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 )
+
+// TestCwd: a shell can come to a folder through a link. Node gives the folder itself.
+func TestCwd(t *testing.T) {
+	dir := RealPath(t.TempDir())
+	want, link := filepath.Join(dir, "folder"), filepath.Join(dir, "link")
+	if err := os.Mkdir(want, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("folder", link); err != nil {
+		t.Skip(err)
+	}
+	if runtime.GOOS == "windows" {
+		want = link
+	}
+	t.Chdir(link)
+	if got, err := Cwd(); err != nil || got != filepath.ToSlash(want) {
+		t.Errorf("Cwd() = %q, %v, want %q", got, err, want)
+	}
+	if got, err := Resolve("a", "../b"); err != nil || got != filepath.ToSlash(want)+"/b" {
+		t.Errorf("Resolve() = %q, %v, want %q/b", got, err, want)
+	}
+}
 
 // testdata/path.json has what Node's path.posix returns
 // (reference/make-path-cases.cjs).

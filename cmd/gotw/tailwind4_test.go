@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 const banner = "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n"
@@ -122,5 +125,6 @@ func TestWatchTailwind4(t *testing.T) {
 	w.save("input.css", "@tailwind base; @layer base { a { color: red } }")
 	w.want("gotw: Tailwind 3, because input.css has @tailwind base", "")
 	w.want("gotw: input.css: wrote app.css in TIME", "")
+	w.want("gotw: app.css was from Tailwind "+tailwind4.Version+", and now it is from "+tailwind.Version+". So lines that you didn't touch can be different", "")
 	w.stop()
 }

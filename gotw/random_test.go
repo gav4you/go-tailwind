@@ -108,12 +108,13 @@ func (p *randomProject) check(t *testing.T) {
 
 var (
 	errorPlace = regexp.MustCompile(`^(gotw: )?(.*?(<css input>|input\.css)(:\d+:\d+)?: )?`)
-	errorHints = regexp.MustCompile(`(in your theme config\.|resolve to a string\.) .*`)
+	errorHints = regexp.MustCompile("(in your theme config\\.|resolve to a string\\.|within a `@layer` directive\\.) .*")
 )
 
 // errorText is what two error messages must have in common: the first line,
 // without the place, which gotw gives more exactly for some @apply rules, and
-// without the names that a wrong theme() path could have had.
+// without the names that a wrong theme() path could have had, and what a class in
+// @apply needs.
 func errorText(message string) string {
 	message, _, _ = strings.Cut(errorPlace.ReplaceAllString(message, ""), "\n")
 	return errorHints.ReplaceAllString(message, "$1")

@@ -224,12 +224,19 @@ func (e *engine) failure(msg string, stack []goja.StackFrame) error {
 
 // place is where a stack frame is, or nil when it is not in a file.
 func (e *engine) place(f goja.StackFrame) *jsread.Error {
-	p := f.Position()
-	n, err := strconv.Atoi(p.Filename)
+	if m := e.moduleOf(f); m != nil {
+		return m.place(f.Position())
+	}
+	return nil
+}
+
+// moduleOf is the file that a stack frame is in, or nil.
+func (e *engine) moduleOf(f goja.StackFrame) *module {
+	n, err := strconv.Atoi(f.Position().Filename)
 	if err != nil || n >= len(e.files) {
 		return nil
 	}
-	return e.files[n].place(p)
+	return e.files[n]
 }
 
 // place is where a position in the code that runs is in the file, or nil when it

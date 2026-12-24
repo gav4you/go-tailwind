@@ -12,6 +12,7 @@ type parser struct {
 	layout       *Layout   // nil: nobody asked for it
 	vars         *[]string // Vars of the function or file
 	generator    bool      // in a generator function, where yield is an operator
+	async        bool      // in an async function, where await is one
 	types        bool      // there is syntax of TypeScript
 	modules      bool      // there is syntax of ES modules
 
@@ -286,8 +287,10 @@ func (p *parser) block() []Stmt {
 
 // body parses what a function runs.
 func (p *parser) body(f *Func, generator bool) {
-	defer func(vars *[]string, generator bool) { p.vars, p.generator = vars, generator }(p.vars, p.generator)
-	p.vars, p.generator = &f.Vars, generator
+	defer func(vars *[]string, generator, async bool) {
+		p.vars, p.generator, p.async = vars, generator, async
+	}(p.vars, p.generator, p.async)
+	p.vars, p.generator, p.async = &f.Vars, generator, f.Async
 	f.Body = p.block()
 	f.Strict = p.strict(f.Body)
 }
@@ -330,14 +333,9 @@ func (p *parser) statement() []Stmt {
 		if next := p.peek(); p.tok.text != "let" || next.kind == tokName || next.is("{") || next.is("[") {
 			return p.variables()
 		}
-	case "function":
-		return p.functionDeclaration()
-	case "async":
-		if next := p.peek(); next.is("function") && !next.newline {
-			p.next()
-			f := p.function(true)
-			f.stops(p.unsupported(at, "an async function"))
-			return one(&FuncDecl{At: at, Func: f})
+	case "function", "async":
+		if p.atFunction() {
+			return p.functionDeclaration()
 		}
 	case "return":
 		p.next()
@@ -717,15 +715,15 @@ func (p *parser) exportDeclaration() []Stmt {
 	switch {
 	case p.eat("default"):
 		switch {
-		case p.tok.is("function"):
-			if next := p.peek(); next.is("(") || next.is("*") || next.is("<") {
-				return one(&ExportDefault{at, p.function(false)})
+		case p.atFunction():
+			f := p.function(true)
+			switch {
+			case f.Body == nil:
+				return nil
+			case f.Name == "":
+				return one(&ExportDefault{at, f})
 			}
-			d := p.functionDeclaration()
-			for _, s := range d {
-				d = append(d, &ExportDefault{at, &Ident{at, s.(*FuncDecl).Func.Name}})
-			}
-			return d
+			return []Stmt{&FuncDecl{At: f.At, Func: f}, &ExportDefault{at, &Ident{at, f.Name}}}
 		case p.tok.is("interface"):
 			p.typeDeclaration()
 			return nil
@@ -781,6 +779,15 @@ func (p *parser) exportDeclaration() []Stmt {
 
 // ---- functions and patterns ----
 
+// atFunction reports whether a function starts here with that word, or with async.
+func (p *parser) atFunction() bool {
+	if p.tok.is("async") {
+		next := p.peek()
+		return next.is("function") && !next.newline
+	}
+	return p.tok.is("function")
+}
+
 // functionDeclaration parses a function statement. It gives nothing for one
 // that has only types: an overload, or a function in a `declare`.
 func (p *parser) functionDeclaration() []Stmt {
@@ -791,12 +798,14 @@ func (p *parser) functionDeclaration() []Stmt {
 	return one(d)
 }
 
-// function parses from the keyword on: function* name(params) { body }. With
+// function parses from the keyword on: async function* name(params) { body }. With
 // bodyless set the body can be missing, and is nil then.
 func (p *parser) function(bodyless bool) *Func {
-	f := &Func{At: p.at(), Plain: true}
+	f := &Func{At: p.at()}
+	f.Async = p.eat("async")
 	p.expect("function")
 	generator := p.eat("*")
+	f.Plain = !f.Async && !generator
 	if p.tok.kind == tokName {
 		f.Name = p.name()
 	}
@@ -1099,14 +1108,14 @@ func (p *parser) arrow() Node {
 	if !p.try("an arrow function", head) {
 		return nil
 	}
-	f.Arrow = true
+	f.Arrow, f.Async = true, async
 	if p.tok.is("{") {
 		p.body(f, false)
 	} else {
+		outside := p.async
+		p.async = async
 		f.Result = p.assignment()
-	}
-	if async {
-		f.Body, f.Result = p.unsupported(at, "an async function"), nil
+		p.async = outside
 	}
 	return f
 }
@@ -1182,7 +1191,7 @@ func (p *parser) unary() Node {
 			p.next()
 			return &Update{At: at, Op: op, X: p.updated(p.unary())}
 		case "await":
-			if next := p.peek(); !next.newline && (next.kind != tokPunct || next.text == "(" || next.text == "[" || next.text == "{") {
+			if next := p.peek(); p.async || !next.newline && (next.kind != tokPunct || next.text == "(" || next.text == "[" || next.text == "{") {
 				p.next()
 				p.unary()
 				return &Unsupported{at, "await"}
@@ -1301,8 +1310,10 @@ func (p *parser) primary() Node {
 		case "null":
 			p.next()
 			return &Literal{at, Null{}}
-		case "function":
-			return p.function(false)
+		case "function", "async":
+			if p.atFunction() {
+				return p.function(false)
+			}
 		case "class":
 			return p.class()
 		case "new":
@@ -1332,13 +1343,6 @@ func (p *parser) primary() Node {
 			}
 			p.arguments()
 			return &Unsupported{at, "a dynamic import"}
-		case "async":
-			if next := p.peek(); next.is("function") && !next.newline {
-				p.next()
-				f := p.function(false)
-				f.stops(p.unsupported(at, "an async function"))
-				return f
-			}
 		case "this":
 			p.next()
 			return &This{at}
@@ -1416,7 +1420,9 @@ func (p *parser) property(at At) Prop {
 		!next.is(":") && !next.is("(") && !next.is(",") && !next.is("}") {
 		what = map[string]string{"get": "a getter", "set": "a setter", "async": "an async function"}[p.tok.text]
 		p.next()
-		p.eat("*")
+		if p.eat("*") {
+			what = "a generator function"
+		}
 	}
 	shorthand := p.tok.kind == tokName
 	var prop Prop
@@ -1426,7 +1432,7 @@ func (p *parser) property(at At) Prop {
 	key := p.src[start:p.last]
 	switch {
 	case p.tok.is("(") || p.tok.is("<"):
-		f := &Func{At: at}
+		f := &Func{At: at, Async: what == "an async function"}
 		p.signature(f)
 		p.body(f, what == "a generator function")
 		prop.Value = f
@@ -1435,7 +1441,7 @@ func (p *parser) property(at At) Prop {
 			prop.Getter = true
 		case "a setter":
 			prop.Setter = true
-		case "an async function", "a generator function":
+		case "a generator function":
 			f.Body = p.unsupported(at, what)
 		}
 	case p.eat(":"):

@@ -8,11 +8,10 @@ import (
 	"github.com/gav4you/go4wind/gotwjs"
 )
 
-// The config of this project reads its colours from a file, so it needs an
-// engine:
+// The config of this project takes a colour from the environment, which gotw
+// itself does not give to a config:
 //
-//	const fs = require('fs')
-//	const colors = JSON.parse(fs.readFileSync(__dirname + '/colors.json', 'utf8'))
+//	const colors = { brand: process.env.BRAND_COLOR ?? '#663399' }
 //
 //	module.exports = {
 //	  content: ['./*.html'],

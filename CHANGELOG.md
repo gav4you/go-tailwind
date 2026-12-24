@@ -12,13 +12,18 @@
 - Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind. `gotwhttp` has it for the stylesheet that it serves.
 - `gotw check` also says why a class that exists [is not in the stylesheet](README.md#classes-that-tailwind-does-not-see): it is put together at run time, as in `"bg-" + color`, or it is in a page that no content pattern matches.
 - `gotw check` says [what the stylesheet lacks](README.md#check-class-names) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded.
+- When `@apply` names a class that doesn't exist, the message also says [what the class needs](README.md#your-own-css): a color in the theme, a plugin, another name, or `@utility` in place of a class of your own.
+- When a plugin isn't there with Tailwind 4, the message names those that `gotw` has itself, as with Tailwind 3.
 - With Tailwind 4, `gotw check` also names a file that is no page and makes a large part of the stylesheet, such as daisyUI's plugin or its instructions for AI assistants, and gives [the line that leaves it out](README.md#check-class-names).
 - With Tailwind 3 and `tailwindcss-animate`, a class such as `duration-[500ms]` has no CSS, because the plugin has utilities of the same name. `gotw check` now says so and what to write instead. Until now it called the class unknown.
 - `gotw -diff` says when a stylesheet that you keep in your repository is out of date, for example in CI. It writes nothing, names the classes that the file lacks and where they are used, and ends with status 1. `gotw.Diff` does the same in a Go test. The README says [when to publish the stylesheet](README.md#publish-the-stylesheet-or-not), and when not.
 - Builds take less time, for the same output. A small project takes 11 to 15 ms instead of about 20, a large one with Tailwind 3 takes 0.2 s instead of 0.7, and one that scans minified scripts of up to 3.3 MB takes 2 s instead of 8, in half the memory. [The notes](NOTES.md#how-long-a-build-takes) have the details.
 - `gotw` reads configs and plugins that make their values with loops and functions, such as `.map()`, `Object.fromEntries()` and `.replace()`, still without a JavaScript engine. [This is what it reads](README.md#what-it-reads-in-a-javascript-or-typescript-config). So `gotwjs migrate` keeps such code as it is.
 - Many plugins from npm no longer need `gotwjs`: `gotw` reads what TypeScript, Babel, SWC, esbuild, Rollup, webpack and other compilers write, and most plugins are published like that. This is so for both versions of Tailwind.
+- Plugins for icons work without Node or `gotwjs`: `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with their icon sets, the plugin for Heroicons that Phoenix comes with, and your own that read a folder of SVG files. In watch mode, a new icon in the folder can be used at once. So do configs that read design tokens from files: `gotw` knows `JSON`, `require.resolve()`, `import.meta`, and what Node's `fs`, `path` and `url` have for reading files. A config gets [the text of JSON, SVG and stylesheets](README.md#projects-you-dont-trust) only.
+- `gotwjs` has what V8 gives to packages that ask which file calls them (`Error.prepareStackTrace`), and `paths` for `require.resolve()`.
 - With Tailwind 3, `-minify` gives the same file as that option of Tailwind's own command, byte for byte, and with the SVG images in it made smaller too. Version 1.0 only takes out white space and comments there, so the file is now often 5% to 20% smaller. [The notes](NOTES.md#the-minifier-for-tailwind-3) say how it is checked.
+- When `gotw` replaces a stylesheet that another version of Tailwind wrote, it says so. Then lines change that nobody touched, because each version writes some CSS in another way.
 - When a stylesheet asks for classes and gets none, `gotw` [says why](README.md#when-no-classes-are-found). Mostly it runs in another folder than the one where the patterns for the pages start. Then it names that folder, and what to type there. Until now it wrote a stylesheet without classes and said nothing.
 - `gotw init` [writes the files](README.md#start-a-project) that a project needs for its first build. If its pages load Tailwind with the [script for the browser](README.md#in-place-of-the-browser-script), the files get the settings and styles that the pages have for that. If the project has its setup in a folder such as `web`, it prints the command for that one.
 - Without a config, `gotw -tailwind 3` scans all files that git doesn't ignore, as it does for Tailwind 4. Until now it wrote a stylesheet without classes, as Tailwind 3 does.
@@ -37,7 +42,9 @@
 - `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,600 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It said `0 problems` when it found no files with classes for Tailwind 4, and when a stylesheet for Tailwind 3 doesn't build, for example because `@apply` has a class that doesn't exist. Both are an error now, with the reason.
-- It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
+- It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it. So it did with the rules of a page's `<style>` in more template languages, such as pongo2, GoHT, Vugu and Pug.
+- It missed mistakes such as `text-smm` once the stylesheet was built, when a page has a class such as `[&_svg:not([class*='text-'])]:size-4`, as shadcn/ui's components do. Then it took all names with `text-` for the project's own.
+- It finds more of the other mistakes too: `font-old`, although that is a word, and one in a string with a single other class. Of 4,701 mistakes that were put into public projects it reports 98%, in place of 95%. And it no longer takes names of your own such as `trow` and `text-pending` for `grow` and `text-heading`.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
 - In minified stylesheets, the last digit of a calculated colour, such as one from `oklch()`, could be another than Tailwind's. Now it is the one that Tailwind gives on a current Linux, on every system.
@@ -47,6 +54,10 @@
 - With Tailwind 3, one class name in a page could hold up a build for many seconds, if its variant has a dozen rules inside each other. Now it takes a moment.
 - With Tailwind 4 and mistakes in several imported stylesheets, the error is about the same one as in Tailwind.
 - With Tailwind 4, a config or plugin that imports a file which passes on what others export, as `export * from "./colors.cjs"` does, got other values than in Node. So did `import * as colors from "tailwindcss/colors"`.
+- `null` in a JSON file that a config imports was read as `undefined`.
+- `process.cwd()` and `path.resolve()` in a config give the folder where a Node build runs, also when its `command` starts `gotw` in another one, such as `go -C ../backend tool gotw`. And the path has no symbolic links in it, as in Node.
+- A plugin that is an `async` function was refused. Now `gotw` runs it like any other, unless it gets to an `await`.
+- A config that computes a lot was refused after 20 million steps. Now it can take five times as many, and one that never ends needs less memory.
 - `require('x')` of a package that has its plugin as `exports.default` gave that plugin. In Node it gives all exports, and Tailwind adds nothing for those until the config says `require('x').default`. Now `gotw` does the same, with a warning.
 
 ## v1.0.0 (not released yet)
@@ -90,7 +101,7 @@ The tests compare its CSS with what the real tools write, byte for byte:
 - the stylesheets in Tailwind's own tests;
 - small projects with all kinds of configs, imports and plugins, every class of daisyUI 4 and 5, and the themes in Hugo's list that are made with Tailwind;
 - the minifier, with Bootstrap, Pico, Open Props, Bulma and the tests of lightningcss;
-- new random projects, stylesheets and class names every night.
+- every night, the stylesheets of 896 public Go projects, and new random projects, stylesheets and class names.
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 
