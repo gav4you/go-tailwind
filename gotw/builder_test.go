@@ -229,7 +229,13 @@ func TestBuilderSameTime(t *testing.T) {
 	if _, err := b.Build(); err != nil {
 		t.Fatal(err)
 	}
-	for _, at := range []time.Time{time.Now().Add(90 * time.Millisecond), time.Now().Truncate(time.Second)} {
+	defer func() { clock = time.Now }()
+	at := time.Now().Truncate(time.Second)
+	for later, at := range map[time.Duration]time.Time{
+		1900 * time.Millisecond: at,
+		90 * time.Millisecond:   at.Add(500 * time.Millisecond),
+	} {
+		clock = func() time.Time { return at.Add(later) }
 		for _, class := range []string{"p-2", "p-3", "p-4"} {
 			p.write("a.templ", class)
 			if err := os.Chtimes(p.path("a.templ"), at, at); err != nil {
