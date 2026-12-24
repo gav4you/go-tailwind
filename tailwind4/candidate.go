@@ -266,7 +266,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 // would end the declaration. That is checked before decoding, because decoding
 // can hide unbalanced parentheses.
 func decodeValidArbitraryValue(raw string) (string, bool) {
-	if !isValidArbitrary(raw) {
+	if !isValidArbitrary(raw) || isTooDeep(raw, maxClassNesting) {
 		return "", false
 	}
 	return decodeArbitraryValue(raw), true
@@ -282,7 +282,7 @@ func parseModifier(value string) *modifier {
 	}
 	if len(value) > 1 && value[0] == '(' && value[len(value)-1] == ')' {
 		value = value[1 : len(value)-1]
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value) {
+		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value) || isTooDeep(value, maxClassNesting) {
 			return nil
 		}
 		return &modifier{arbitrary: true, value: decodeArbitraryValue("var(" + value + ")")}

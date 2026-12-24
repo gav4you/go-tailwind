@@ -21,9 +21,13 @@
 - Components made with [gomponents](https://www.gomponents.com) are found when an app imports them from another Go module, [as those made with templ are](README.md#component-libraries).
 - The README has a [Dockerfile and a GitHub workflow](README.md#in-a-dockerfile-or-a-github-workflow) to copy, neither with a step for Node.
 - The packages `gotwhttp`, `gotwdev`, `gotwmerge` and `gotwjs` have examples in their documentation.
+- `gotw.BuildText` builds a stylesheet for Tailwind 4 [inside a running app](README.md#build-it-inside-your-app): when it starts, from the templates in its binary, or from pages in a database. An app that does so needs no generated file, and works after `go install`. It reads no files, and texts that would use up the memory are an error. [`examples/embedded`](examples/embedded) is a small app that uses it.
+- `InputCSS` in `gotw.Options` takes the input CSS as a text, for frameworks that [put it together themselves](README.md#go-package). `gotw -i -` reads it from standard input, as Tailwind's command does.
 
 ### Fixed
 
+- With Tailwind 4, some stylesheets of a few lines used up all memory, and thousands of brackets inside each other could end the program. Both are [an error](README.md#known-limits) now.
+- `-minify` and `-optimize` took minutes for some stylesheets of 200 KB, such as one with thousands of `@media` rules in a row. Now they take half a second at most, for the same output.
 - `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,500 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
@@ -48,7 +52,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - The `gotw` command, for Tailwind 3 and 4. It works out [which one](README.md#tailwind-3-or-4) a project uses, and says why. It takes the options of Tailwind's own commands, so a project [only changes the name](README.md#in-place-of-tailwinds-command) in its Makefile or scripts.
 - Package `gotw`, to build the stylesheet from Go or `go:generate`.
 - For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
-- For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself.
+- For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself. Unlike Tailwind, it leaves out [what Go puts into a project](README.md#in-place-of-tailwinds-command), such as compiled programs.
 - `-minify` for production. With Tailwind 4 it gives the same file as that option of Tailwind's own command, and so does `-optimize`.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - It [runs nothing from the project](README.md#projects-you-dont-trust) that it builds, and writes only the stylesheet. So harmful code in a config or a plugin does nothing.

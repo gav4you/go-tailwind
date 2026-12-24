@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 )
@@ -121,7 +122,7 @@ func addWhitespaceAroundMathOperators(input string) string {
 			// Skip repeated whitespace
 
 		case isOperator(c) && formatting():
-			trimmed := trimEnd(string(result))
+			trimmed := bytes.TrimRightFunc(result, isJSSpace)
 			prev, prevPrev, next := byte(0), byte(0), byte(0)
 			if len(trimmed) > 0 {
 				prev = trimmed[len(trimmed)-1]

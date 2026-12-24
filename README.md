@@ -11,7 +11,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Quick to start.** [`gotw init`](#start-a-project) writes the files that a project needs for its first build. If your pages load Tailwind with its [script for the browser](#in-place-of-the-browser-script), it takes over the settings that they have for that.
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
-- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
+- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. An app can also [build it by itself](#build-it-inside-your-app), from the templates in its binary or from pages in a database. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes and those that Tailwind doesn't see, also as one of your tests. `gotw -diff` says when a stylesheet that you keep in the repository [is out of date](#publish-the-stylesheet-or-not).
 - **Runs nothing from your project.** `gotw` only works out the values in a config. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `gotw`](#in-a-node-build).
@@ -93,7 +93,7 @@ A stylesheet for Tailwind 4 has its config in it:
 
     gotw -i input.css -o static/app.css
 
-- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`. What Go puts into a project is left out anyway: go4wind's own source in `vendor`, which has the names of all classes, and Go's caches, which a CI job can have there.
+- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`. What Go puts into a project is left out anyway: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
@@ -224,7 +224,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 
 | Option | Meaning |
 |---|---|
-| `-i`, `-input` | The input CSS. Default: the three `@tailwind` directives, or `@import "tailwindcss"` for Tailwind 4. |
+| `-i`, `-input` | The input CSS, or `-` for standard input. Default: the three `@tailwind` directives, or `@import "tailwindcss"` for Tailwind 4. |
 | `-o`, `-output` | The output file. Its folder is made if there is none. Default: standard output. |
 | `-w`, `-watch` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 | `-diff` | Write nothing, but say how the output file differs from what the command would write, see [Publish the stylesheet or not?](#publish-the-stylesheet-or-not) Needs `-o`. |
@@ -272,10 +272,10 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 - **`--minify` with Tailwind 3** gives another file with the same styles. It is about 10% smaller, because `gotw` has the minifier of Tailwind 4 there. With Tailwind 4 the file is the same.
 - **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `gotw`.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
-- **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.
+- **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off. So without a terminal, as in most Docker containers, it ends at once, with no stylesheet and no error.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
 - **Without a config,** `gotw` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
-- **What Go puts into a project** isn't scanned: go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
+- **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - **`tailwindcss init`** writes a config that has to be filled in. The one from [`gotw init`](#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
 
 ### In place of the browser script
@@ -357,6 +357,8 @@ Run it with `go generate` by adding this line to a Go file in the project's root
 
 For Tailwind 3 it uses the [config](#config) in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it, and [`gotw.Diff`](#publish-the-stylesheet-or-not) compares it with the file that is there.
 
+A framework can put the input CSS together itself, from the project's stylesheet and rules of its own, and give it as a text in `InputCSS`. The paths in it start from the folder of `Input`, which then only stands for a file, or from `Dir` if there is no `Input`. Such a build still reads the files that the stylesheet names. [`gotw.BuildText`](#build-it-inside-your-app) reads none.
+
 ## Watch mode
 
 With `-watch`, `gotw` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
@@ -374,12 +376,16 @@ From Go, `gotw.Watch` calls a function after each build:
 ```go
 err := gotw.Watch(ctx, options, func(e gotw.Event) {
 	if e.Err != nil {
-		log.Print(e.Err)
+		log.Print(e.Err) // and the last good stylesheet stays
 		return
 	}
-	// e.CSS is the stylesheet, e.Changed lists the files that were saved
+	if err := os.WriteFile("static/app.css", []byte(e.CSS), 0o644); err != nil {
+		log.Print(err)
+	}
 })
 ```
+
+It returns when `ctx` ends. `e.Changed` lists the files that were saved. The function can do anything else with the stylesheet too, such as tell the open pages about it.
 
 To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
 
@@ -512,6 +518,62 @@ jobs:
 Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
 
     curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/gotw-linux-x64.tar.gz | tar -xz --strip-components=1 gotw-linux-x64/gotw
+
+**Or have no such file at all:** the app can [build the stylesheet when it starts](#build-it-inside-your-app), from the templates in its binary. That works with `go install` too, and nothing can be out of date.
+
+## Build it inside your app
+
+`gotw.BuildText` makes a stylesheet for Tailwind 4 from texts, in a running app. It reads no files, and nothing in the texts is run.
+
+### When the app starts
+
+```go
+//go:embed input.css
+var inputCSS string
+
+//go:embed templates
+var templates embed.FS
+
+// stylesheet builds the CSS for the classes in the templates.
+func stylesheet() (string, error) {
+	var pages []string
+	err := fs.WalkDir(templates, ".", func(path string, file fs.DirEntry, err error) error {
+		if err != nil || file.IsDir() {
+			return err
+		}
+		page, err := templates.ReadFile(path)
+		pages = append(pages, string(page))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	res, err := gotw.BuildText(gotw.TextOptions{CSS: inputCSS, Content: pages, Minify: true})
+	return res.CSS, err
+}
+```
+
+Call it once, and serve the result with [`gotwhttp.New`](#serve-it-from-a-go-web-app). That takes 10 to 100 ms at each start, and makes the binary 7 to 10 MB larger. [`examples/embedded`](examples/embedded) is a small app that does it:
+
+    go run github.com/gav4you/go4wind/examples/embedded@latest
+
+- Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
+- `@import` can only name Tailwind's own stylesheets, such as `tailwindcss/theme`, and `@plugin` only the [plugins that are part of go4wind](#tailwind-4). Another file is an error. Put your other stylesheets into the same text instead.
+- Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
+- While you work on the app, `gotwdev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
+
+### For pages from a database
+
+No command can find the classes in the pages of a CMS, because they are in no file. Build the stylesheet again when somebody saves a page, with the texts of all pages as `Content`. If there is an error, keep the stylesheet that you have.
+
+To give each customer other colours you don't need a stylesheet for each. The classes use the variables of the theme, so each page can set its own: `<style>:root { --color-brand: #0f766e }</style>`.
+
+### For texts of people you don't know
+
+A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Two things are up to you:
+
+- **Limit the length of the texts, and how many builds run at once.** A harmful text of 100 KB can still take two seconds and 600 MB.
+- **Decide who may change your pages.** A class name can hold any CSS, such as `bg-[url(https://example.com/a.png)]`. So a page with the stylesheet can look different, and load pictures from anywhere. The CSS can't end the `<style>` element that you put it in.
 
 ## Merge conflicting classes
 
@@ -790,14 +852,14 @@ With Node, Tailwind runs the config and every package that it loads, and these c
 It can't protect you from everything:
 
 - **What is in the stylesheet.** A config or a stylesheet can name any text file that you can read, also outside of the project, and its text can end up in the stylesheet. On Linux that includes your environment, if a stylesheet for Tailwind 4 imports `/proc/self/environ`. So look at the result before you publish it.
-- **Time and memory.** A project can use up all that there is, as it can with Tailwind. Where that matters, run `gotw` with limits, such as in a container.
+- **Time and memory.** A project can use up all that there is, as it can with Tailwind. Where that matters, run `gotw` with limits, such as in a container. For stylesheets that people send to your app, there is [a function with limits](#for-texts-of-people-you-dont-know).
 - **Programs that do run code.** [`gotwjs`](#configs-that-run-code) runs the config. Its engine can't write files, start programs or use the network, but the code can read all your files and the whole environment. A [Node build](#in-a-node-build) that gets its stylesheet from `gotw` still runs the project's code itself.
 
 ## Known limits
 
 These stop with an error:
 
-- With Tailwind 4: the pipelines `postcss` and `next`.
+- With Tailwind 4: the pipelines `postcss` and `next`, more than 1,000 levels of brackets inside each other, and more than 100 MB of CSS.
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

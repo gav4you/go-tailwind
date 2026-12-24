@@ -59,9 +59,9 @@ const maxImportDepth = 100
 
 // substituteImports replaces the imports in a tree, and those in what they
 // import. It reports whether there were any.
-func substituteImports(ast *[]*node, base string, load loadStylesheet) (found bool) {
+func substituteImports(ast *[]*node, base string, load loaders) (found bool) {
 	imports, found := findImports(ast, base)
-	load = load.once()
+	load.stylesheet = load.stylesheet.once()
 	defer func() {
 		r := recover()
 		if _, ok := r.(thrown); ok {
@@ -114,9 +114,9 @@ func findImports(ast *[]*node, base string) (imports []*foundImport, found bool)
 }
 
 // read returns what is imported, and the folder it is in.
-func (i *foundImport) read(load loadStylesheet) (ast []*node, base string) {
+func (i *foundImport) read(load loaders) (ast []*node, base string) {
 	defer locate(i.src)
-	sheet, err := load(i.rule.uri, i.base)
+	sheet, err := load.stylesheet(i.rule.uri, i.base)
 	if err != nil {
 		panic(thrown{err})
 	}
@@ -124,12 +124,13 @@ func (i *foundImport) read(load loadStylesheet) (ast []*node, base string) {
 }
 
 // resolve puts what is imported in its place, with what that imports.
-func (i *foundImport) resolve(load loadStylesheet, depth int) {
+func (i *foundImport) resolve(load loaders, depth int) {
 	defer locate(i.src)
 	if depth > maxImportDepth {
 		throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.rule.uri, i.base)
 	}
 	ast, base := i.read(load)
+	load.budget.spendTree(ast) // the same one can be imported many times
 	imports, _ := findImports(&ast, base)
 	for _, i := range imports {
 		i.resolve(load, depth+1)
@@ -139,21 +140,27 @@ func (i *foundImport) resolve(load loadStylesheet, depth int) {
 
 // throwNearest throws the mistake that is the fewest imports away. The original
 // reads all stylesheets at the same time, so of several mistakes it shows this
-// one.
-func throwNearest(imports []*foundImport, load loadStylesheet) {
+// one. It returns if there is none within the limits.
+func throwNearest(imports []*foundImport, load loaders) {
 	type stylesheet struct {
 		ast  []*node
 		base string
 	}
 	seen := map[[2]string]bool{}
-	for len(imports) > 0 {
+	left := load.budget.max
+	for depth := 0; len(imports) > 0 && depth <= maxImportDepth; depth++ {
 		var sheets []stylesheet
 		for _, i := range imports {
-			if key := [2]string{i.rule.uri, i.base}; !seen[key] {
-				seen[key] = true
-				ast, base := i.read(load)
-				sheets = append(sheets, stylesheet{ast, base})
+			key := [2]string{i.rule.uri, i.base}
+			if seen[key] {
+				continue
 			}
+			seen[key] = true
+			ast, base := i.read(load)
+			if left -= treeSize(ast, left); left < 0 {
+				return
+			}
+			sheets = append(sheets, stylesheet{ast, base})
 		}
 		imports = nil
 		for _, s := range sheets {

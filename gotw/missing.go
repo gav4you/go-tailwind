@@ -54,6 +54,9 @@ func (b *Builder) newMissing(version int, own *ownClasses, scanned []string, loa
 			m.inputs[realSlashPath(file)] = true
 		}
 	}
+	if b.o.Input != "" { // InputCSS can stand for it
+		m.inputs[realSlashPath(b.o.Input)] = true
+	}
 	for _, file := range scanned {
 		m.found[realSlashPath(file)] = true
 	}

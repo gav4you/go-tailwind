@@ -2,6 +2,7 @@ package tailwind4
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
@@ -26,7 +27,7 @@ func (ds *designSystem) addCSSUtility(n *node) {
 	defer locate(n.src)
 	name := unescape(n.params)
 	if kind, _ := cssUtilityKind(name); kind == staticUtility {
-		ds.utilities.static(name, func() []*node { return cloneNodes(n.nodes) })
+		ds.utilities.static(name, func() []*node { return ds.budget.clone(n.nodes) })
 		return
 	}
 	normalizeValueFunctions(n)
@@ -43,11 +44,10 @@ func (ds *designSystem) compileCSSUtility(utility *node, c *candidate) []*node {
 	// Whether the functions are used, and whether any of them has a value
 	var usesValue, hasValue, usesModifier, hasModifier, hasRatio bool
 
-	// The declarations that use a value other than a ratio, and their parents
-	type child struct{ n, parent *node }
-	var resolved []child
+	// The declarations that use a value other than a ratio, by their parents
+	resolved := map[*node]map[*node]bool{}
 
-	root := []*node{utility.clone()}
+	root := ds.budget.clone([]*node{utility})
 	walk(&root, func(n *node, at *visit[*node]) nodeAction {
 		parent := at.parent
 		if n.kind != declarationNode || n.value == "" || parent.kind != ruleNode && parent.kind != atRuleNode {
@@ -65,7 +65,10 @@ func (ds *designSystem) compileCSSUtility(utility *node, c *candidate) []*node {
 				hasValue = hasValue || ok
 				hasRatio = hasRatio || ratio
 				if ok && !ratio {
-					resolved = append(resolved, child{n, parent})
+					if resolved[parent] == nil {
+						resolved[parent] = map[*node]bool{}
+					}
+					resolved[parent][n] = true
 				}
 			case fn.isFunction("--modifier"):
 				usesModifier = true
@@ -103,13 +106,8 @@ func (ds *designSystem) compileCSSUtility(utility *node, c *candidate) []*node {
 
 	// `foo-1/2` is a ratio, so the declarations that took `1` do not count
 	if hasRatio {
-		for _, r := range resolved {
-			for i, n := range r.parent.nodes {
-				if n == r.n {
-					splice(&r.parent.nodes, i, 1)
-					break
-				}
-			}
+		for parent, declarations := range resolved {
+			parent.nodes = slices.DeleteFunc(parent.nodes, func(n *node) bool { return declarations[n] })
 		}
 	}
 	return root[0].nodes
@@ -155,14 +153,14 @@ func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNod
 				continue
 			}
 			if dataType := option[1 : len(option)-1]; dataType == "*" || dataType != "" && value.typeOf(dataType) == dataType {
-				return parseValue(value.value), false, true
+				return ds.budget.parseValue(value.value), false, true
 			}
 			continue
 		}
 
 		switch {
 		case (first == '\'' || first == '"') && first == last && slice(option, 1, len(option)-1) == value.value:
-			return parseValue(value.value), false, true
+			return ds.budget.parseValue(value.value), false, true
 
 		case strings.HasPrefix(option, "--"):
 			found := ""
@@ -174,7 +172,7 @@ func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNod
 				found = extra[parts[len(parts)-1]]
 			}
 			if found != "" {
-				return parseValue(found), false, true
+				return ds.budget.parseValue(found), false, true
 			}
 
 		case option == "ratio":
@@ -183,7 +181,7 @@ func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNod
 			}
 			parts := segment(value.fraction, '/')
 			if isWholeNumber(parts[0]) && isWholeNumber(parts[1]) {
-				return parseValue(trim(parts[0]) + " / " + trim(parts[1])), true, true
+				return ds.budget.parseValue(trim(parts[0]) + " / " + trim(parts[1])), true, true
 			}
 
 		case isBareType(option):
@@ -192,7 +190,7 @@ func (ds *designSystem) resolveValueFunction(value *candidateValue, fn *valueNod
 				option == "percentage" && !isPositiveInteger(value.value[:len(value.value)-1]) {
 				continue
 			}
-			return parseValue(value.value), false, true
+			return ds.budget.parseValue(value.value), false, true
 		}
 	}
 	return nil, false, false

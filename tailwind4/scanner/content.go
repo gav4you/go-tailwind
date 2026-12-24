@@ -4,6 +4,7 @@ import (
 	"iter"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/nameset"
 )
 
@@ -26,7 +27,11 @@ func (c *Content) Remove(file string) { c.names.Remove(file) }
 func (c *Content) Names() []string { return c.names.Names() }
 
 // names goes through the names in a text, and can come to one again and again.
+// A compiled program has none.
 func names(text []byte, extension string) iter.Seq[string] {
+	if filekind.IsProgram(text) {
+		return func(func(string) bool) {}
+	}
 	found := namesIn
 	if extension == "css" {
 		found = usedVariables

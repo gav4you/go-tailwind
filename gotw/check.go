@@ -130,7 +130,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err := b.loadVersion(); err != nil {
 		return res, err
 	}
-	if o.Input == "" && o.Version != 3 && !o.isForTailwind3() {
+	if !o.hasInput() && o.Version != 3 && !o.isForTailwind3() {
 		// It has the last word on the version, and the theme of Tailwind 4
 		if o.Input, err = b.o.findInput(b.version); err != nil {
 			return res, err
@@ -254,7 +254,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		}
 	}
 	var sheets []string
-	if b.o.Input != "" {
+	if b.o.Input != "" && b.o.InputCSS == "" {
 		sheets = append(sheets, b.o.Input)
 	}
 	own, err := findOwnClasses(b.o, co, b.cfg.Prefix, sheets)
