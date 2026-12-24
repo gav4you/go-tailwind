@@ -192,7 +192,7 @@ func TestValues(t *testing.T) {
 				if err := json.Unmarshal([]byte(quoted), &key); err != nil {
 					t.Fatal(err)
 				}
-				same(t, key, got[key], want)
+				same(t, key, withoutDrive(got[key]), want)
 				delete(got, key)
 			}
 			for k, v := range got {
@@ -200,6 +200,15 @@ func TestValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withoutDrive takes the drive out of s that Windows adds to /a and file:///a.
+func withoutDrive(s string) string {
+	wd, _ := os.Getwd()
+	if drive := filepath.VolumeName(wd); drive != "" {
+		s = strings.NewReplacer("/"+drive+"/", "/", drive+"/", "/").Replace(s)
+	}
+	return s
 }
 
 // same expects got to be want, and shows where they begin to differ.

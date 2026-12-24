@@ -341,7 +341,7 @@ func (e *engine) fsModule() goja.Value {
 	fsError := func(err error, call, file string) {
 		code, text := "EIO", err.Error()
 		switch {
-		case errors.Is(err, os.ErrNotExist):
+		case err != syscall.ENOTDIR && errors.Is(err, os.ErrNotExist): // on Windows, that is one of these too
 			code, text = "ENOENT", "no such file or directory"
 		case errors.Is(err, syscall.ENOTDIR):
 			code, text = "ENOTDIR", "not a directory"
@@ -405,6 +405,9 @@ func (e *engine) fsModule() goja.Value {
 			for dirs := []string{root}; len(dirs) > 0; dirs = dirs[1:] {
 				dir := dirs[0]
 				entries, err := os.ReadDir(dir)
+				if i, e := os.Stat(dir); err != nil && e == nil && !i.IsDir() {
+					err = syscall.ENOTDIR // Windows has several errors for this
+				}
 				if err != nil {
 					fsError(err, "scandir", dir)
 				}

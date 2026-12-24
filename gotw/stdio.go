@@ -43,8 +43,9 @@ var (
 // so o.Pipeline changes nothing.
 //
 // The command gotw has it as -stdio. A program of your own can call it to give
-// the Node build a config or plugins that are written in Go. Its working directory
-// changes to that of the Node build, where the paths in a config can start.
+// the Node build a config or plugins that are written in Go. While it makes a
+// stylesheet, its working directory is that of the Node build, where the paths in a
+// config can start.
 func Stdio(o Options, in io.Reader, out io.Writer) error {
 	o.Pipeline = ""
 	if err := o.check(); err != nil {
@@ -55,6 +56,7 @@ func Stdio(o Options, in io.Reader, out io.Writer) error {
 		projects: map[projectKey]*stdioProject{}, modules: map[moduleFile]*loadedModule{}, said: map[string]bool{},
 	}
 	s.out.SetEscapeHTML(false)
+	s.cwd, _ = os.Getwd()
 	for {
 		req, err := s.next()
 		if errors.Is(err, io.EOF) {
@@ -196,7 +198,7 @@ type stdio struct {
 	out     *json.Encoder
 	waiting []stdioRequest // those that came before the answer to a question
 
-	cwd      string                       // of the last request that says it
+	cwd      string                       // where this program was started
 	projects map[projectKey]*stdioProject // for Tailwind 3
 	sheets   []sheetBuilder               // for Tailwind 4, the one that was used last at the end
 	modules  map[moduleFile]*loadedModule // of these
@@ -245,7 +247,7 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 		if err := os.Chdir(req.Cwd); err != nil {
 			return err
 		}
-		s.cwd = req.Cwd
+		defer os.Chdir(s.cwd) // Windows removes no folder that a program runs in
 	}
 	switch {
 	case req.Tree != nil:

@@ -22,7 +22,8 @@ childProcess.spawn = (file, args, options) => {
   const child = spawn(file, args, { ...options, cwd: top })
   const write = child.stdin.write.bind(child.stdin)
   child.stdin.write = (line) => {
-    talk.push(JSON.parse(line))
+    const { cwd, ...message } = JSON.parse(line) // the Go tests run several builds at a time in one process
+    talk.push(message)
     return write(line)
   }
   let rest = ''
