@@ -251,3 +251,30 @@ func TestReadmeDeploy(t *testing.T) {
 		t.Error("the Dockerfile builds no program:", err)
 	}
 }
+
+// TestReadmeAssistants runs the commands in the README's text for AI assistants.
+// Tailwind 4 also looks for class names in the text, and has to find none.
+func TestReadmeAssistants(t *testing.T) {
+	text := inReadme(t, "md", "go tool gotw")
+	commands := regexp.MustCompile("go tool gotw (check )?-[^`\n]+").FindAllString(text, -1)
+	if len(commands) != 3 || !strings.HasSuffix(commands[2], " -diff") {
+		t.Fatalf("the text has the commands %q; want one that builds, one that checks and one that compares", commands)
+	}
+	dir := t.TempDir()
+	run := func(command string) {
+		words := strings.Fields(command)
+		output(t, dir, nil, words[0], words[1:]...)
+	}
+	for path, text := range (files{
+		"go.mod":               goMod(t),
+		"input.css":            `@import "tailwindcss";`,
+		"templates/index.html": `<body class="p-4 md:flex">`,
+	}) {
+		save(t, filepath.Join(dir, path), text)
+	}
+	for _, command := range commands {
+		run(command)
+	}
+	save(t, filepath.Join(dir, "AGENTS.md"), text)
+	run(commands[2]) // fails if the stylesheet would be another one now
+}

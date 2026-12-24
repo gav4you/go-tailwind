@@ -40,6 +40,7 @@ type Builder struct {
 	at      string           // the config that the input CSS names with @config
 	config  deps             // the files cfg comes from
 	cfg     *tailwind.Config // nil for Tailwind 4
+	cfgPath string           // the config file, or "" when there is none
 	cfgErr  error
 	input   deps   // the files css comes from, with those it imports
 	css     string // only for Tailwind 3
@@ -279,7 +280,7 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 		if b.content == nil || syn != b.syntax || syn.functions {
 			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
 		}
-		b.cfg = cfg
+		b.cfg, b.cfgPath = cfg, path
 		b.find = func() ([]string, deps, error) {
 			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
 			return files, nil, err
