@@ -213,8 +213,8 @@ export function config(r) {
 
   const container = () => object([
     ['center', 'true'],
-    ['padding', r.pick(["'2rem'", "{ DEFAULT: '1rem', sm: '2rem', '2xl': '6rem' }"])],
-    ['screens', r.pick(["{ sm: '600px', lg: '984px' }", "['400px', '500px']"])],
+    ['padding', r.pick(["'2rem'", "{ DEFAULT: '1rem', sm: '2rem', '2xl': '6rem' }", "{ '400px': '2rem', lg: '3rem' }"])],
+    ['screens', r.pick(["{ sm: '600px', lg: '984px' }", "['400px', '500px']", "[{ name: 'lg', min: '30em' }, '400px', '20rem']"])],
   ].filter(() => r.chance(0.5)))
 
   // A style object for a plugin
@@ -261,7 +261,7 @@ export function config(r) {
     [2, () => {
       const name = r.pick(['hocus', 'optional', 'on', 'a-b'])
       names.variants.push(name)
-      return `({ addVariant }) => { addVariant('${name}', ${r.pick(["'&:optional'", "['&:hover', '&:focus']", "'@media (inverted-colors: inverted)'", "'@supports (display: grid) { &:hover }'", "'.on &'", "'& > *'", "'&::part(x)'", "() => '.fn &'", "':merge(.group):optional &'", "'@media print { @supports (a: b) { &:hover } }'", "'&'"])}) }`
+      return `({ addVariant }) => { addVariant('${name}', ${r.pick(["'&:optional'", "['&:hover', '&:focus']", "'@media (inverted-colors: inverted)'", "'@supports (display: grid) { &:hover }'", "'.on &'", "'& > *'", "'&::part(x)'", "() => '.fn &'", "':merge(.group):optional &'", "'@media print { @supports (a: b) { &:hover } }'", "'&'"])}${r.chance(0.2) ? `, { before: ${r.pick(["'hover'", "'first-letter'", "['focus', 'even']", "'nothing'", '[]'])} }` : ''}) }`
     }],
     [1, () => {
       const name = r.pick(['nth', 'tall'])
@@ -308,7 +308,8 @@ export function config(r) {
   }
 
   const settings = [["content", "['./index.html']"]]
-  if (r.chance(0.3)) settings.push(['darkMode', r.pick(["'class'", "'media'", "'selector'", "['class', '.night']", "['selector', '[data-mode=\"dark\"]']", "['variant', '&:not(.light *)']", "['variant', ['&:is(.dark *)', '@media (prefers-color-scheme: dark) { &:not(.light *) }']]", 'false'])])
+  if (r.chance(0.3)) settings.push(['darkMode', r.pick(["'class'", "'media'", "'selector'", "['class', '.night']", "['selector', '[data-mode=\"dark\"]']", "['variant', '&:not(.light *)']", "['variant', ['&:is(.dark *)', '@media (prefers-color-scheme: dark) { &:not(.light *) }']]", 'false',
+    "['class', ['.dark', '.night']]", "['variant', () => ['.dark &', '.night &']]", "['variant', ({ modifySelectors, separator }) => { modifySelectors(({ className }) => `.dark .dark\\\\${separator}${className}`) }]"])])
   if (r.chance(0.12)) settings.push(['important', r.pick(['true', "'#app'", "'.a > .b'", 'false'])])
   if (r.chance(0.12)) settings.push(['prefix', `'${(names.prefix = r.pick(['tw-', 'x', 'a_', 'tw-']))}'`])
   if (r.chance(0.05)) settings.push(['separator', `'${(names.separator = r.pick(['_', '__', '--', '/']))}'`])
@@ -316,6 +317,7 @@ export function config(r) {
   if (r.chance(0.07)) settings.push(['blocklist', "['flex', 'p-4', 'hover:underline']"])
   if (r.chance(0.07)) settings.push(['safelist', r.pick(["['underline', 'md:p-1']", "[{ pattern: /^bg-(red|blue)-(100|200)$/, variants: ['lg', 'hover'] }]", "['p-1 p-2', { pattern: /^-?m[tb]-(1|px)$/ }]"])])
   if (r.chance(0.1)) settings.push(['future', r.pick(["'all'", '{ hoverOnlyWhenSupported: true }', '{ respectDefaultRingColorOpacity: true }', '{ disableColorOpacityUtilitiesByDefault: true }', '{ relativeContentPathsByDefault: true }'])])
+  if (r.chance(0.1)) settings.push(['experimental', r.pick(["'all'", '{ optimizeUniversalDefaults: true }', '{ generalizedModifiers: true }'])])
   if (r.chance(0.8)) settings.push(['theme', theme()])
   const plugins = [...packages.map((name) => `require('${name}')${r.pick(PACKAGES[name].options)}`), ...(r.chance(0.35) ? r.list(1, 2, plugin) : [])]
   if (plugins.length) settings.push(['plugins', `[${plugins.join(', ')}]`])

@@ -1,0 +1,21 @@
+A function in darkMode that changes the selectors itself becomes the selector that it makes.
+-- tailwind.config.js --
+const themes = ['.dark', '.night']
+
+module.exports = {
+  content: [{ raw: 'dark:p-1 dark:hover:p-1 md:dark:p-1' }],
+  darkMode: [
+    'variant',
+    ({ modifySelectors, separator }) => {
+      modifySelectors(({ className }) => themes.map((on) => `${on} .dark\\${separator}${className}`).join(', '))
+    },
+  ],
+}
+-- new --
+module.exports = {
+  content: [{ raw: 'dark:p-1 dark:hover:p-1 md:dark:p-1' }],
+  darkMode: [
+    'variant',
+    '.dark &',
+  ],
+}

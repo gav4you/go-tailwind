@@ -1,7 +1,7 @@
 package tailwind
 
 // Ports of expandTailwindAtRules.js (layer assembly), evaluateTailwindFunctions.js,
-// resolveDefaultsAtRules.js, collapseAdjacentRules.js and collapseDuplicateDeclarations.js.
+// collapseAdjacentRules.js and collapseDuplicateDeclarations.js.
 
 import (
 	"fmt"
@@ -103,7 +103,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	c.expandApply(root)
 	c.evaluateFunctions(root)
 	c.substituteScreens(root)
-	resolveDefaults(root)
+	c.resolveDefaults(root)
 	collapseAdjacentRules(root)
 	collapseDuplicateDeclarations(root)
 	if !c.opts.PostCSS {
@@ -294,7 +294,7 @@ func (c *Context) themeFn(n *Node, args []string) string {
 		defaults = append(defaults, d)
 	}
 	try := func(p string, alpha any) (any, bool) {
-		parts := toPath(p)
+		parts := toPath(quoteTrimRe.ReplaceAllString(p, "")) // 'colors.red' / 50%
 		v, ok := lookupPath(c.cfg.Theme, parts)
 		if !ok || v == nil {
 			if len(defaults) == 0 {
@@ -340,42 +340,6 @@ func (c *Context) screenFn(n *Node, name string) string {
 	}
 	n.fail("The '%s' screen does not exist in your theme.", name)
 	return ""
-}
-
-// ---- @defaults ----
-
-func resolveDefaults(root *Node) {
-	var universals []*Node
-	root.WalkAtRules(func(n *Node) {
-		if n.Name != "defaults" {
-			return
-		}
-		if len(n.Nodes) > 0 {
-			universals = append(universals, n)
-			return
-		}
-		n.Remove()
-	})
-	if len(universals) == 0 {
-		return
-	}
-	u := NewRule("*, ::before, ::after")
-	u.comeFrom(universals[0])
-	for i, un := range universals {
-		nodes := append([]*Node{}, un.Nodes...)
-		for _, x := range nodes {
-			x.Parent = nil
-		}
-		un.Nodes = nil
-		u.Append(nodes...)
-		if i == 0 {
-			un.Parent.InsertBefore(un, u)
-		}
-		un.Remove()
-	}
-	bd := u.Clone()
-	bd.Selector = "::backdrop"
-	u.Parent.InsertAfter(u, bd)
 }
 
 // ---- collapse ----
