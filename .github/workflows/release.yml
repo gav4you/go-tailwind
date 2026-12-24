@@ -155,7 +155,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: programs
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: programs/gotw-*
       - run: |
@@ -163,7 +164,11 @@ jobs:
             echo "::error::There is a release $TAG already, or a draft of it. A draft can be deleted to have it made again."
             exit 1
           fi
+          # People can check a program with it who are not logged in to GitHub, and
+          # by its ending the OpenSSF Scorecard sees that the release is signed
+          cp "$ATTESTATION" programs/provenance.intoto.jsonl
           gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md programs/*
         env:
+          ATTESTATION: ${{ steps.attest.outputs.bundle-path }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
