@@ -31,6 +31,17 @@ func Sources(c *tailwind4.Compiler, folder string) []tailwind4.Source {
 	return append(sources, c.Sources()...)
 }
 
+// Files returns the files that sources name, sorted. It fails when a pattern is
+// not valid. Folders that do not exist have no files, and a source without a
+// folder starts from the current one.
+func Files(sources []tailwind4.Source) ([]string, error) {
+	w, err := newWalk(readSources(sources))
+	if err != nil {
+		return nil, err
+	}
+	return w.find(), nil
+}
+
 // Extract returns what looks like a class name or a CSS variable in a text,
 // sorted. The extension is that of the file the text is from, without a dot. In
 // a stylesheet only the CSS variables that var() reads count.
@@ -54,9 +65,8 @@ type version struct {
 	size int64
 }
 
-// New returns a Scanner for the sources of a stylesheet. It fails when the
-// pattern of a source is not valid. Folders that do not exist have no files, and
-// a source without a folder starts from the current one.
+// New returns a Scanner for the files that Files finds for sources. It fails when
+// a pattern is not valid.
 func New(sources []tailwind4.Source) (*Scanner, error) {
 	w, err := newWalk(readSources(sources))
 	if err != nil {

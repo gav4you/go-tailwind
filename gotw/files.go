@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/gav4you/go-tailwind/tailwind"
 )
 
 // entry is a file as the file system lists it. Its size is -1 if there is
@@ -19,7 +17,14 @@ type entry struct {
 	size, mod int64
 }
 
-func stat(path string) entry {
+// Tests replace these, to save a file at a certain moment and to stop the
+// clock.
+var (
+	stat  = statFile
+	clock = time.Now
+)
+
+func statFile(path string) entry {
 	st, err := os.Stat(path)
 	if err != nil || st.IsDir() {
 		return entry{path: path, size: -1}
@@ -45,7 +50,7 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	if s.read && s.settled && s.entry == e {
 		return nil, false, nil
 	}
-	now := time.Now()
+	now := clock()
 	data, err = os.ReadFile(e.path)
 	if err != nil {
 		changed, s.read = s.read, false
@@ -101,6 +106,7 @@ func (d deps) changed(note func(path string)) bool {
 // when there is something new in one.
 type found struct {
 	files   []string           // some may be gone
+	missed  map[string]bool    // those that are there, but that the last search did not find
 	folders map[string]*folder // with content, above those, and in all of these; nil if they were not listed
 	took    time.Duration
 }
@@ -112,11 +118,11 @@ type folder struct {
 }
 
 // search finds the content files.
-func search(dir string, globs []string) (*found, error) {
+func search(find func() ([]string, error)) (*found, error) {
 	start := time.Now()
 	f := &found{}
 	err := guard(func() (err error) {
-		f.files, err = tailwind.GlobFiles(dir, globs)
+		f.files, err = find()
 		return err
 	})
 	f.took = time.Since(start)
@@ -126,19 +132,30 @@ func search(dir string, globs []string) (*found, error) {
 // again searches again for Watch, and lists the folders near the files. It
 // keeps files that are gone and names of others: many editors take a file
 // away before they save it, or put another one next to it each time, and
-// these are not news when they come back.
-func (f *found) again(dir string, globs []string) (*found, error) {
-	now := &found{files: f.files, folders: map[string]*folder{}}
+// these are not news when they come back. A file that is there although two
+// searches did not find it is not content any more: it is in .gitignore now.
+func (f *found) again(dir string, find func() ([]string, error)) (*found, error) {
+	now := &found{folders: map[string]*folder{}}
 	maps.Copy(now.folders, f.folders)
 	now.hasNews()
 	for {
-		s, err := search(dir, globs)
+		s, err := search(find)
 		if err != nil {
 			return nil, err
 		}
-		now.files = slices.Concat(now.files, s.files)
+		now.files, now.missed = s.files, map[string]bool{}
+		for _, file := range f.files {
+			if _, isFound := slices.BinarySearch(s.files, file); isFound {
+				continue
+			}
+			isThere := stat(file).size >= 0
+			if isThere && f.missed[file] {
+				continue
+			}
+			now.files = append(now.files, file)
+			now.missed[file] = isThere
+		}
 		slices.Sort(now.files)
-		now.files = slices.Compact(now.files)
 		now.took = s.took
 		// A file added after the search is news only if its folder was listed
 		// before the search.
@@ -196,7 +213,7 @@ func (f *found) addFolders(dir string) bool {
 // list returns the folder as it is now, and whether there is anything in it
 // that was not there before.
 func (d *folder) list(path string) (now *folder, isNew bool) {
-	start := time.Now()
+	start := clock()
 	mod := int64(0)
 	if st, err := os.Stat(path); err == nil {
 		mod = st.ModTime().UnixNano()

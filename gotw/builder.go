@@ -25,28 +25,48 @@ type Builder struct {
 	o  Options
 	mu sync.Mutex
 
-	config  deps // the files cfg comes from
-	cfg     *tailwind.Config
+	version    int  // of Tailwind
+	versionOf  deps // the files it comes from
+	versionErr error
+	missing    bool // the input CSS names a stylesheet or folder that is not there
+
+	config  deps             // the files cfg comes from
+	cfg     *tailwind.Config // nil for Tailwind 4
 	cfgErr  error
-	input   deps // the files css comes from, with those it imports
-	css     string
+	input   deps   // the files css comes from, with those it imports
+	css     string // only for Tailwind 3
 	cssErr  error
+	find    func() ([]string, error) // finds the content files, nil without a config
 	found   *found
-	files   map[string]*source // the content files
-	content *tailwind.Content  // their candidates
+	libs    libraryTracker     // the component libraries that content files import
+	files   map[string]*source // the content files, libraries included
+	content content            // their candidates
 	syntax  syntax             // what content was read with
 
-	stale    bool              // something changed since the last build
-	engine   *tailwind.Builder // for cfg and css, nil when either changed
-	warnings []string          // of the engine's last build
-	built    string            // what the engine built for res
-	res      Result            // the last good build
-	loadErr  error             // why the files could not be read
-	buildErr error             // why the last build failed
+	stale    bool     // something changed since the last build
+	engine   engine   // for cfg and css, nil when either changed
+	warnings []string // of the engine's last build
+	built    string   // what the engine built for res
+	res      Result   // the last good build
+	loadErr  error    // why the files could not be read
+	buildErr error    // why the last build failed
 
 	rev      int            // counts the updates
+	unread   int            // how many files the last update could not find or read, without a PathError
 	changed  map[string]int // the update that found a file changed last
 	watchers int            // how many Watch calls are running
+}
+
+// content holds the candidates of the content files.
+type content interface {
+	Set(file, text string) error
+	Remove(file string)
+	Candidates() []string
+}
+
+// engine makes the stylesheet for candidates.
+type engine interface {
+	Build(candidates []string) (css string, err error)
 }
 
 // syntax is what decides how the candidates in a line are found.
@@ -96,19 +116,22 @@ func (b *Builder) err() error {
 
 // listing is the files the stylesheet is built from, as they are on disk now.
 type listing struct {
-	deps, content []entry
-	err           error
-	took          time.Duration // without the search
+	deps    []entry
+	found   []entry // the content files that the search found
+	content []entry // these and the files of the libraries
+	sources []entry // the files that decide which libraries there are
+	err     error
+	took    time.Duration // without the search
 }
 
 func (l listing) equal(m listing) bool {
-	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content)
+	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content) && slices.Equal(l.sources, m.sources)
 }
 
 // empty returns the files that are empty.
 func (l listing) empty() map[string]bool {
 	out := map[string]bool{}
-	for _, list := range [][]entry{l.deps, l.content} {
+	for _, list := range [][]entry{l.deps, l.content, l.sources} {
 		for _, e := range list {
 			if e.size == 0 {
 				out[e.path] = true
@@ -123,13 +146,13 @@ func (l listing) empty() map[string]bool {
 func (b *Builder) look(everywhere bool) listing {
 	var l listing
 	start := time.Now()
-	if b.cfg != nil && b.o.Candidates == nil {
+	if b.find != nil && b.o.Candidates == nil {
 		f := b.found
 		switch {
 		case f == nil || everywhere:
-			f, l.err = search(b.o.Dir, b.cfg.Content)
+			f, l.err = search(b.find)
 		case f.folders == nil || f.hasNews():
-			f, l.err = f.again(b.o.Dir, b.cfg.Content)
+			f, l.err = f.again(b.o.Dir, b.find)
 		}
 		if f != b.found {
 			start = time.Now()
@@ -138,44 +161,46 @@ func (b *Builder) look(everywhere bool) listing {
 			b.found = f
 			for _, file := range f.files {
 				if e := stat(file); e.size >= 0 {
-					l.content = append(l.content, e)
+					l.found = append(l.found, e)
 				}
 			}
+			b.libs.list(&l)
 		}
 	}
-	l.deps = b.lookDeps()
+	for _, d := range []deps{b.versionOf, b.config, b.input, b.libs.deps} {
+		for path := range d {
+			l.deps = append(l.deps, stat(path))
+		}
+	}
+	slices.SortFunc(l.deps, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
 	l.took = time.Since(start)
 	return l
 }
 
-func (b *Builder) lookDeps() []entry {
-	var out []entry
-	for _, d := range []deps{b.config, b.input} {
-		for path := range d {
-			out = append(out, stat(path))
-		}
-	}
-	slices.SortFunc(out, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
-	return out
-}
-
-// update reads the files that changed and, if any did, builds again. It
-// returns the listing with what the config and the input CSS name now.
-func (b *Builder) update(l listing) listing {
+// update reads the files that changed and, if any did, builds again.
+func (b *Builder) update(l listing) {
 	b.rev++
+	b.unread = 0
 	b.loadErr = b.load(&l)
+	if b.missing {
+		b.unread++
+	}
 	if b.loadErr == nil && b.stale {
 		b.stale = false
 		b.buildErr = guard(func() error { return b.build(l.content) })
 	}
-	l.deps = b.lookDeps() // with the files that the build found imported
-	return l
 }
 
 // load brings the config, the input CSS and the candidates up to date.
 func (b *Builder) load(l *listing) error {
+	if err := b.loadVersion(); err != nil {
+		return err
+	}
+	if b.version == 4 {
+		return b.loadTailwind4(l)
+	}
 	if b.config == nil || b.config.changed(b.note) {
-		b.config, b.cfg, b.engine, b.found, b.stale = deps{}, nil, nil, nil, true
+		b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
 		b.cfgErr = guard(func() error {
 			cfg, err := b.o.loadConfig(b.config.read)
 			if err != nil {
@@ -186,6 +211,7 @@ func (b *Builder) load(l *listing) error {
 				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
 			}
 			b.cfg = cfg
+			b.find = func() ([]string, error) { return tailwind.GlobFiles(b.o.Dir, cfg.Content) }
 			return nil
 		})
 		if b.cfgErr == nil {
@@ -205,16 +231,22 @@ func (b *Builder) load(l *listing) error {
 	if l.err != nil {
 		return l.err
 	}
-	return b.loadContent(l.content)
+	return b.loadContent(l)
 }
 
-func (b *Builder) loadContent(content []entry) (failed error) {
+func (b *Builder) loadContent(l *listing) (failed error) {
+	// The files that come or go because of another one, which is noted already.
+	var moved map[string]bool
+	if b.o.Candidates == nil && !b.o.NoLibraries {
+		moved = b.libs.update(b.o.Dir, l, b.note)
+	}
 	first := b.files == nil
 	if first {
 		b.files = map[string]*source{}
 	}
-	for _, e := range content {
+	for _, e := range l.content {
 		s := b.files[e.path]
+		came := s == nil && moved[e.path]
 		if s == nil {
 			s = &source{}
 		}
@@ -222,8 +254,12 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // removed since it was listed
 		}
+		if err != nil && b.version == 4 {
+			b.unread++
+			continue // as Tailwind does
+		}
 		b.files[e.path], s.rev = s, b.rev
-		if changed && !first {
+		if changed && !first && !came {
 			b.note(e.path)
 		}
 		if err == nil {
@@ -240,7 +276,9 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 		if s.rev != b.rev {
 			delete(b.files, path)
 			b.content.Remove(path)
-			b.note(path)
+			if !moved[path] {
+				b.note(path)
+			}
 		}
 	}
 	return failed
@@ -254,11 +292,19 @@ func (b *Builder) build(content []entry) error {
 		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
 		b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
 	}
-	b.warnings = slices.Clone(b.cfg.Warnings)
+	b.warnings = nil
+	if b.cfg != nil {
+		b.warnings = slices.Clone(b.cfg.Warnings)
+	}
+	var libs []string
+	if b.libs.last != nil {
+		libs = b.libs.last.modules
+		b.warnings = append(b.warnings, b.libs.last.warnings...)
+	}
 	cands := b.o.Candidates
 	var files []string
 	if cands == nil {
-		if len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
+		if b.cfg != nil && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
 			b.warnings = append(b.warnings, noContent)
 		}
 		cands = b.content.Candidates()
@@ -276,7 +322,7 @@ func (b *Builder) build(content []entry) error {
 	if first || built != b.built {
 		css = b.o.finish(built)
 	}
-	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Warnings: b.warnings}
+	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Libraries: libs, Warnings: b.warnings}
 	return nil
 }
 

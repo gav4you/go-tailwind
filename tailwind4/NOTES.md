@@ -2,7 +2,9 @@
 
 This package is a port of the compiler of Tailwind CSS 4.3.5 (`packages/tailwindcss/src` in the Tailwind repository). It turns a stylesheet and a list of class names into the CSS that npm `tailwindcss` 4.3.5 gives for them. The package `scanner` in it is a port of Tailwind's scanner (`crates/oxide`), which finds the class names in the files of a project. Both use only the Go standard library, and share nothing with the Tailwind 3 engine in `tailwind/`: version 4 is a different program, configured in CSS.
 
-    c, err := tailwind4.Compile(css, tailwind4.Options{Base: folder})
+The command `gotw` and the package `gotw` build with them, the way Tailwind's command does (npm `@tailwindcss/cli`):
+
+    c, err := tailwind4.Compile(css, tailwind4.Options{Base: folder, LoadStylesheet: tailwind4.LoadFile})
     s, err := scanner.New(scanner.Sources(c, folder))
     css, err = c.Build(s.Scan())
 
@@ -12,17 +14,18 @@ Works:
 
 - everything in a stylesheet (`@import`, `@reference`, `@theme`, `@utility`, `@custom-variant`, `@variant`, `@apply`, `@source`, `@tailwind`, `--alpha()`, `--spacing()`, `--theme()`, `theme()`), every utility and variant, nesting, and the fallbacks for older browsers
 - finding class names in the files that a stylesheet names, or in the whole project without what git ignores, in all languages that Tailwind treats in a way of their own
+- finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
+- building with the command, from a stylesheet to a file, and again when a file changes
 
 Not there yet:
 
-- a command, and a place in the `gotw` package
 - minified output: Tailwind's command does that with Lightning CSS, after this step
 - `@plugin` and `@config`, which load JavaScript, return an error
 - source maps, and the class lists for editors
 
 ## How it is checked
 
-The Go tests compare the output with recorded output of the npm packages, byte for byte. There are no known differences in the CSS or in the class names found.
+The Go tests compare the output with recorded output of the npm packages, byte for byte. There are no known differences in the CSS, in the class names found, or in the files that the command writes.
 
 | Test | What it compares |
 |---|---|
@@ -33,20 +36,25 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
+| `TestLoadFile` | the stylesheets that 7,329 imports find in 326 projects, most of them random, with packages and links; or the error |
+| `TestTailwind4Projects` in `gotw` | the file that the command writes for eight small projects, or its error. One is a web app with templ files. |
+| `TestBuilderEdits` in `gotw` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
-The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
+The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
 
-The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. To try others:
+The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. To try others:
 
     cd reference/tailwind4 && npm ci
     node stylesheets.mjs 20000 7 /tmp/stylesheets.json.gz
     node texts.mjs 200000 7 /tmp/texts.json.gz
     node trees.mjs 5000 7 /tmp/trees.json.gz
     node patterns.mjs 5000 7 /tmp/patterns.json.gz
+    node imports.mjs 1000 7 /tmp/imports.json.gz
     TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz go test -run TestStylesheets ../../tailwind4
     TAILWIND4_TEXTS=/tmp/texts.json.gz go test -run TestTexts ../../tailwind4/scanner
     TAILWIND4_TREES=/tmp/trees.json.gz go test -run TestTrees ../../tailwind4/scanner
     TAILWIND4_PATTERNS=/tmp/patterns.json.gz go test -run TestPatterns ../../tailwind4/scanner
+    TAILWIND4_IMPORTS=/tmp/imports.json.gz go test -run TestLoadFile ../../tailwind4
 
 These look for crashes and endless loops:
 
@@ -58,15 +66,18 @@ These look for crashes and endless loops:
 
 A scan takes about as long as with the npm package: 45 ms for the 549 files of the Tailwind repository. It takes 9 ms when no file has changed. For the 269 files of this repository (`BenchmarkScan`) it is 170 ms against 140 ms, because one of them has 14 MB, which the npm package reads with several threads.
 
+For the project with templ files in `testdata/tailwind4/projects`, `gotw` takes 9 ms and Tailwind's command 115 ms.
+
 ## Mistakes of Tailwind that are kept
 
-The goal is the same CSS, so these are the same as in 4.3.5. Each has an example in `reference/tailwind4/examples.mjs`, or in `trees.mjs` for the scanner.
+The goal is the same CSS, so these are the same as in 4.3.5. Each but the last has an example in `reference/tailwind4/examples.mjs`, or in `trees.mjs` for the scanner.
 
 - Of two equal at-rules next to each other, the second loses all but its first declaration: `@page { margin: 1cm; widows: 2; } @page { size: A4; orphans: 3; }` has no `orphans`.
 - When no variable of a `@theme` inside a `@layer` is used, the whole layer goes, with any other rules in it.
 - An empty `@keyframes` in `@theme` takes the last node of the stylesheet with it, such as the keyframes of another animation.
 - A declaration outside any rule gets no fallback for `color-mix()`.
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
+- The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
 ## Where it is not the same
 
@@ -76,6 +87,13 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each has an example
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
+- The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
+- With the command, a path in `-i` starts from the current folder, as for Tailwind 3. In Tailwind's command it starts from `--cwd`.
+- Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.
+- `LoadFile` can read a file with a `#` in its path. Tailwind's error for it is "The argument 'path' must be a string, Uint8Array, or URL without null bytes".
+- When the main stylesheet of a folder is that of another folder, and so on in a circle, `LoadFile` goes on with `index.css`. Tailwind stops with "Recursion in resolving".
+- A `package.json` that is not valid is an error for the imports that need it. In Tailwind it is one for all imports in the folders below it.
+- `LoadFile` does not know `file:` URLs, packages that Yarn keeps in zip files (Plug'n'Play), or names in `NODE_PATH` that are not full paths. It leaves out the longer explanations in some errors about the `exports` of a package.
 - `scanner.New` returns an error for a pattern that is not valid, such as `@source not "./{a"`. Tailwind crashes.
 - A source without a folder starts from the current folder. Tailwind finds nothing for it.
 - `Files` lists each file by the path at which it was found. For one behind a link, Tailwind lists the path without the link too.
@@ -97,6 +115,8 @@ Most files are named after the one they are a port of, and the functions are in 
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |
 | `legacy_theme.go`, `default_theme.go` | what `theme()` uses of `compat/` |
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
+| `resolve.go` | `loadStylesheet` in `packages/@tailwindcss-node/src/compile.ts`, and what it uses of the npm package `enhanced-resolve` |
+| `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
 | `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here |
 | `scanner/preprocess.go` | `crates/oxide/src/extractor/pre_processors` |
 | `scanner/scanner.go`, `scanner/walk.go` | `crates/oxide/src/scanner/mod.rs`, and what it uses of the crates `ignore` and `walkdir` |
@@ -111,7 +131,7 @@ Most files are named after the one they are a port of, and the functions are in 
 
 ## A new version of Tailwind
 
-1. Set the version in `reference/tailwind4/package.json` and `lib.mjs`, and `Version` in `compiler.go`; run `npm install`.
+1. Set the version in `reference/tailwind4/package.json` (for all four packages of Tailwind) and `lib.mjs`, and `Version` in `compiler.go`; run `npm install`.
 2. `node export-data.mjs` writes the CSS files and the data in this folder.
-3. `git diff v4.3.5 <new tag> -- packages/tailwindcss/src crates` in a checkout of Tailwind shows what to port. A new version of a crate is a change in `Cargo.lock`.
-4. `node harvest-tests.mjs <checkout>`, `node make-fixtures.mjs` and `node make-scanner-fixtures.mjs <checkout>` record the new output.
+3. `git diff v4.3.5 <new tag> -- packages/tailwindcss/src packages/@tailwindcss-node/src packages/@tailwindcss-cli/src crates` in a checkout of Tailwind shows what to port. A new version of a crate is a change in `Cargo.lock`, and one of `enhanced-resolve` in `package-lock.json`.
+4. `node harvest-tests.mjs <checkout>`, `node make-fixtures.mjs`, `node make-scanner-fixtures.mjs <checkout>` and `node make-cli-fixtures.mjs` record the new output.

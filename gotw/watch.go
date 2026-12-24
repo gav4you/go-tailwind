@@ -18,7 +18,8 @@ type Event struct {
 	Err error
 	// Changed lists the files added, edited or removed since the last event,
 	// in order: content files, the config, the input CSS and what it imports,
-	// as absolute slash-separated paths. It is nil for the first event.
+	// and what decides which libraries there are, such as go.mod, as absolute
+	// slash-separated paths. It is nil for the first event.
 	Changed []string
 	// Took is how long the build took.
 	Took time.Duration
@@ -50,7 +51,8 @@ const (
 	// nothing moves any more: editors put a new file in the place of the old,
 	// and tools write many at once. A file that was just emptied counts as
 	// moving, because that is how most programs begin to save, and on a busy
-	// machine the text can take longer than a pause to follow.
+	// machine the text can take longer than a pause to follow. So does one
+	// that changed while it was read.
 	pause     = 25 * time.Millisecond
 	maxPauses = 20
 
@@ -58,6 +60,13 @@ const (
 	// share of the time, and so does searching everywhere for new ones.
 	share = 50
 )
+
+// rest is the time to wait after a look or a search that took this long. It
+// has an upper limit, because one can also take long only once, when the
+// computer is busy or goes to sleep in the middle of it.
+func rest(took, least, most time.Duration) time.Duration {
+	return min(max(share*took, least), most)
+}
 
 // Watch is the function Watch on this Builder. Build can be called at the
 // same time, for example to serve the stylesheet: the two share their work,
@@ -96,9 +105,11 @@ type watcher struct {
 	next    time.Time // when to search for new files again
 	last    listing
 	empty   map[string]bool // the files that were empty at the last update
+	unread  int             // Builder.unread then
 	pauses  int
-	rev     int    // the update that the last event reported
-	failed  string // and its error
+	took    time.Duration // for the updates since the last event
+	rev     int           // the update that the last event reported
+	failed  string        // and its error
 }
 
 // search searches for new files if it is time to. That can take a while in a
@@ -110,16 +121,16 @@ func (w *watcher) search() {
 		return
 	}
 	b.mu.Lock()
-	cfg, last := b.cfg, b.found
-	if cfg == nil || last == nil {
+	find, last := b.find, b.found
+	if find == nil || last == nil {
 		b.mu.Unlock()
 		return
 	}
-	f := &found{files: last.files, folders: maps.Clone(last.folders)}
+	f := &found{files: last.files, missed: last.missed, folders: maps.Clone(last.folders)}
 	b.mu.Unlock()
 
-	f, err := f.again(b.o.Dir, cfg.Content)
-	w.next = start.Add(max(10*pace, share*time.Since(start)))
+	f, err := f.again(b.o.Dir, find)
+	w.next = start.Add(rest(time.Since(start), time.Second, time.Minute))
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err == nil && b.found == last { // or a Build has searched since
@@ -134,35 +145,47 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	l := b.look(false)
-	moved := !l.equal(w.last)
-	for file := range l.empty() {
-		moved = moved || !w.empty[file]
-	}
-	w.last = l
-	if w.started && moved && w.pauses < maxPauses {
+	if w.moved(l) && w.started && w.pauses < maxPauses {
 		w.pauses++
 		return e, false, pause
 	}
 
 	start := time.Now()
-	w.last = b.update(l)
-	w.empty = w.last.empty()
-	e = Event{Result: b.res, Err: b.err(), Took: time.Since(start)}
+	b.update(l)
+	w.took += time.Since(start)
+	e = Event{Result: b.res, Err: b.err(), Took: w.took}
 	failed := ""
 	if e.Err != nil {
 		failed = e.Err.Error()
 	}
-	// A file that cannot be read may be locked by the program that saves it.
-	var pathErr *fs.PathError
-	if w.started && failed != w.failed && errors.As(e.Err, &pathErr) && w.pauses < maxPauses {
-		w.pauses++
-		return e, false, pause
-	}
-	w.pauses = 0
 	if w.started {
 		e.Changed = b.changedSince(w.rev)
 	}
 	report = !w.started || len(e.Changed) > 0 || failed != w.failed
+	if report && w.pauses < maxPauses {
+		// A file that moved since the look may have been read when it was half
+		// written. One that cannot be read may be locked by the program that
+		// saves it.
+		moved := w.moved(b.look(false))
+		var pathErr *fs.PathError
+		locked := b.unread > w.unread || failed != w.failed && errors.As(e.Err, &pathErr)
+		if w.started && (moved || locked) {
+			w.pauses++
+			return e, false, pause
+		}
+	}
 	w.started, w.rev, w.failed = true, b.rev, failed
-	return e, report, max(pace, share*l.took)
+	w.pauses, w.took, w.empty, w.unread = 0, 0, w.last.empty(), b.unread
+	return e, report, rest(l.took, pace, time.Second)
+}
+
+// moved reports whether the files are not as they were at the last look, or
+// one was just emptied.
+func (w *watcher) moved(l listing) bool {
+	moved := !l.equal(w.last)
+	for file := range l.empty() {
+		moved = moved || !w.empty[file]
+	}
+	w.last = l
+	return moved
 }
