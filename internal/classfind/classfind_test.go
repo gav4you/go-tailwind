@@ -79,6 +79,10 @@ func TestFind(t *testing.T) {
 		{"cva", "a.ts", `const button = cva("flex", {variants: {size: {"sm": "h-8", lg: "h-10"}}, defaultVariants: {size: "sm"}})`, "code: flex | code: h-8 | code: h-10"},
 		{"dom", "a.js", `el.classList.add("flex", "p-2"); el.className = "m-2"; list.add("grid")`, "code: flex | code: p-2 | code: m-2"},
 		{"types", "a.ts", `interface P { className?: string; class: "a" | "b" }`, "code: a | code: b"},
+		{"typed values", "a.ts", `const sizeClasses: Record<Exclude<Size, "x-l">, () => string> = {sm: "p-1"}; bClass: string = "p-2"`, "code: p-1 | code: p-2"},
+		{"other typed values", "a.tsx", `const aClasses: { [key in Size]: "x" } = {sm: "p-1"}, bClass: (s: "x") => string = s => on ? "p-2" : "p-3"`, "code: p-1 | code: p-2 | code: p-3"},
+		{"renamed with a default", "a.jsx", `function Card({ className: extra = "p-2", ...props }) {}`, "code: p-2"},
+		{"no typed values", "a.js", "x = {aClass: b == \"p-1\" ? \"p-2\" : \"p-3\"}\nswitch (y) {\ncase aClass:\n\tz = \"p-4\"\n}", "code: p-2 | code: p-3"},
 		{"string over lines", "a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "attr: flex p-2"},
 		{"tagged", "a.jsx", "const A = tw`flex p-2`", "code: flex p-2"},
 
