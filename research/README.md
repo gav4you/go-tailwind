@@ -1,0 +1,49 @@
+# Research
+
+This branch is where go4wind (go-tailwind until it is renamed) decides what to build. It holds questions, their answers, measurements and small experiments. Nothing here ships: an idea that proves itself becomes a normal pull request to `main`, and one that doesn't keeps a note that says why.
+
+## Answered
+
+<!-- closed -->
+| | Question | Answer | Decision |
+|---|---|---|---|
+<!-- /closed -->
+
+## Next, best first
+
+<!-- open -->
+| | Question | Score | Reach | Impact | Effort | Where it came from |
+|---|---|---|---|---|---|---|
+| Q10 | [Can go4wind give Hugo sites a way to build Tailwind without Node again?](questions/010-can-go4wind-give-hugo-sites-a-way-to-build.md) | 10.0 | 4 | 5 | 2 | Q1: Hugo's release notes |
+| Q1 | [What do Go web developers complain about when they use Tailwind?](questions/001-what-do-go-web-developers-complain-about-when.md) | 8.3 | 5 | 5 | 3 | first list |
+| Q2 | [How are Go projects with Tailwind set up today: which version, installed how, with which plugins?](questions/002-how-are-go-projects-with-tailwind-set-up-today.md) | 8.3 | 5 | 5 | 3 | first list |
+| Q3 | [How does go4wind compare with the other ways to build Tailwind, on correctness, speed and size?](questions/003-how-does-go4wind-compare-with-the-other-ways-to.md) | 6.7 | 5 | 4 | 3 | first list |
+| Q4 | [Which differences from real Tailwind show up when popular open-source projects are built with go4wind?](questions/004-which-differences-from-real-tailwind-show-up-when.md) | 6.2 | 5 | 5 | 4 | first list |
+| Q7 | [What is missing in editors for class names in templ and Go files?](questions/007-what-is-missing-in-editors-for-class-names-in.md) | 5.3 | 4 | 4 | 3 | first list |
+| Q5 | [Where does the time go in large builds, and what can be cached or run in parallel?](questions/005-where-does-the-time-go-in-large-builds-and-what.md) | 3.0 | 3 | 3 | 3 | first list |
+| Q6 | [Do Go developers want class names that the compiler checks?](questions/006-do-go-developers-want-class-names-that-the.md) | 3.0 | 3 | 3 | 3 | first list |
+| Q9 | [Which changes from version 3 to 4 can be automated safely without Node?](questions/009-which-changes-from-version-3-to-4-can-be.md) | 3.0 | 3 | 4 | 4 | first list |
+| Q8 | [Does removing unused styles for each page make real sites faster?](questions/008-does-removing-unused-styles-for-each-page-make.md) | 1.3 | 2 | 2 | 3 | first list |
+<!-- /open -->
+
+The score is reach × impact ÷ effort. Reach is how many Go developers a question is about, impact is how much the answer can change what gets built, and effort is the work to answer it, each from 1 to 5. They are estimates, and only there to put the questions in an order.
+
+## How it works
+
+**One log.** Each question is a file in [`questions/`](questions), and everything that was read, run or measured is a row in [`sources.csv`](sources.csv). The command `rlog` keeps both, and refuses what is there already:
+
+    go run ./rlog find hugo standalone        # look here before starting anything
+    go run ./rlog ask -from "…" -reach 4 -impact 5 -effort 2 "Can a Hugo site build Tailwind without Node?"
+    go run ./rlog add -q 1 -kind issue https://… "Its title" "What it says"
+    go run ./rlog next                        # what to take next
+
+**The rules**, which `go run ./rlog check` and the tests enforce:
+
+1. No question twice, not in other words either, and no source twice, however its address is written.
+2. A question closes for one of two reasons: it is *answered*, with sources for the answer, or it is *exhausted*, when the last five sources added nothing new.
+3. A closed question ends in a decision: **build** it, **drop** it, or **wait**. It names the new evidence that would open it again. Without that, it stays closed.
+4. When a question closes, the one with the highest score is next. Whatever turns up along the way goes into the list as a question of its own, with where it came from.
+
+**Facts and opinions apart.** In each answer, *Measured* is what a script here can repeat, *Reported* is what people wrote, with a link, and *Opinion* is a conclusion drawn from the two.
+
+**Other people's work.** Projects that were tested are named with their version, but none of their code or CSS is copied here.
