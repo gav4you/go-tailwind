@@ -21,8 +21,8 @@ var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"@tailwindcss/forms":      formsPlugin,
 	"@tailwindcss/typography": typographyPlugin,
 	"tailwind-scrollbar":      scrollbarPlugin,
-	"tailwindcss-rtl":         handlerOnly(RTLPlugin),
-	"postiz-child":            handlerOnly(ChildVariantsPlugin),
+	"tailwindcss-rtl":         handlerOnly(rtlPlugin),
+	"postiz-child":            handlerOnly(postizChildPlugin),
 	lineClampPlugin:           handlerOnly(func(*PluginAPI) {}),
 }
 
@@ -51,9 +51,6 @@ func scrollbarBaseUtilities(o *Obj) {
 		o.Set(base+":active", NewObj("background-color", "var(--scrollbar-"+c+"-active, var(--scrollbar-"+c+"-hover, var(--scrollbar-"+c+")))"))
 	}
 }
-
-// ScrollbarPlugin is tailwind-scrollbar with its default options.
-func ScrollbarPlugin(api *PluginAPI) { scrollbar(api, false, false) }
 
 func scrollbarPlugin(options *Obj) (*PluginDef, error) {
 	strategy, _ := options.Get("preferredStrategy")
@@ -113,7 +110,7 @@ func scrollbar(api *PluginAPI, pseudoElements, webkitOnly bool) {
 	hoverOnly := api.ctx.cfg.flagEnabled("hoverOnlyWhenSupported")
 	for _, variant := range []string{"hover", "focus", "focus-visible", "active", "enabled", "disabled"} {
 		variant := variant
-		api.AddVariantFunc(variant, nil, func(v *VariantCtx) (string, []string, bool) {
+		api.AddVariantFunc(variant, func(v *VariantCtx) (string, []string, bool) {
 			suffix := "-" + variant
 			found := false
 			v.api.clone.WalkRules(func(r *Node) {
@@ -186,8 +183,8 @@ func zeroToPx(v any) string {
 	return s
 }
 
-// RTLPlugin ports tailwindcss-rtl 0.9.0.
-func RTLPlugin(api *PluginAPI) {
+// rtlPlugin ports tailwindcss-rtl 0.9.0.
+func rtlPlugin(api *PluginAPI) {
 	add := func(objs []*Obj) { api.AddUtilities(objs, nil) }
 	const ltr, rtl = `[dir="ltr"] `, `[dir="rtl"] `
 	add(rtlEach(api, "padding", func(m string, v any) *Obj {
@@ -261,8 +258,8 @@ func RTLPlugin(api *PluginAPI) {
 	add(append(divide, NewObj(".divide-s-reverse"+nh, NewObj("--tw-divide-s-reverse", "1"))))
 }
 
-// ChildVariantsPlugin is the inline plugin of Postiz's tailwind.config.cjs.
-func ChildVariantsPlugin(api *PluginAPI) {
+// postizChildPlugin is the inline plugin of Postiz's tailwind.config.cjs.
+func postizChildPlugin(api *PluginAPI) {
 	api.AddVariant("child", "& > *")
 	api.AddVariant("child-hover", "& > *:hover")
 }
