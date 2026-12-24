@@ -14,6 +14,7 @@
 - `gotw init` [writes the files](README.md#start-a-project) that a project needs for its first build. If its pages load Tailwind with the [script for the browser](README.md#in-place-of-the-browser-script), the files get the settings and styles that the pages have for that.
 - Without a config, `gotw -tailwind 3` scans all files that git doesn't ignore, as it does for Tailwind 4. Until now it wrote a stylesheet without classes, as Tailwind 3 does.
 - With Tailwind 4, a long line with many brackets, such as the coordinates of a map, no longer takes the square of its length: 1 MB took minutes, as with Tailwind, and takes 0.2 s.
+- Components made with [gomponents](https://www.gomponents.com) are found when an app imports them from another Go module, [as those made with templ are](README.md#component-libraries).
 
 ### Fixed
 

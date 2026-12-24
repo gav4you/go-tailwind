@@ -155,11 +155,12 @@ type Options struct {
 	// Its @imports are relative to its directory.
 	Input string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
-	// files are among those to scan, the packages of templ components they
-	// import are scanned too, wherever they are: in the module cache, vendor,
-	// a go.work workspace or the directory of a replace directive. The theme
-	// applies to them as to the app. For vendor and workspaces, and to download
-	// a library that is not in the module cache yet, this needs the go command.
+	// files are among those to scan, the packages they import that have
+	// components made with templ or gomponents are scanned too, wherever they
+	// are: in the module cache, vendor, a go.work workspace or the directory of
+	// a replace directive. The theme applies to them as to the app. For vendor
+	// and workspaces, and to download a library that is not in the module cache
+	// yet, this needs the go command.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string

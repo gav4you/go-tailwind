@@ -307,11 +307,12 @@ It can also `@import` other CSS files, and packages from `node_modules`. `cli` p
 
 ## Component libraries
 
-Import a Go package of [templ](https://templ.guide) components, and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` follows what your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the packages that components come from. Packages you don't import are left out.
+Import a Go package of components made with [templ](https://templ.guide) or [gomponents](https://www.gomponents.com), and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` follows what your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the packages that components come from. Packages you don't import are left out.
 
 - This needs the project's `go.mod`. It also needs the `go` command if you use `vendor` or a workspace, or if a library has yet to be downloaded. You get a warning for each package that can't be looked at, because its classes may be missing.
 - Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
-- A module that has class names but no templ components isn't scanned. List its files in `content` or with `@source`.
+- A module that has class names but no such components isn't scanned. List its files in `content` or with `@source`.
+- [templUI's guide](https://github.com/templui/templui/blob/v1.13.4/internal/service/content/docs/how-to-use.md) has a step for imported components that asks Go for the folder of the module and puts it into a stylesheet. With `gotw` you don't need that step.
 - `-no-libraries` (`NoLibraries: true` in Go) turns this off.
 
 ## Go package
