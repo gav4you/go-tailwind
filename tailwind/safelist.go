@@ -26,6 +26,9 @@ func (c *Context) configCandidates() []string {
 	if len(c.cfg.RawContent)+len(c.cfg.Safelist)+len(c.cfg.SafelistPatterns) == 0 {
 		return nil
 	}
+	if c.builder != nil && c.builder.kept.config != nil {
+		return *c.builder.kept.config // the same config and @layer rules
+	}
 	e := NewExtractor(c.cfg)
 	set := map[string]bool{}
 	for _, r := range c.cfg.RawContent {
@@ -39,6 +42,9 @@ func (c *Context) configCandidates() []string {
 	for cand := range set {
 		out = append(out, cand)
 	}
+	if c.builder != nil {
+		c.builder.kept.config = &out
+	}
 	return out
 }
 
@@ -48,20 +54,20 @@ func (c *Context) matchSafelistPatterns(add func(class string)) {
 	if len(c.cfg.SafelistPatterns) == 0 {
 		return
 	}
-	regexps := make([]*jsRegex, len(c.cfg.SafelistPatterns))
+	tests := make([]func(class string) bool, len(c.cfg.SafelistPatterns))
 	withImportant := false
 	for i, p := range c.cfg.SafelistPatterns {
 		re, err := compileJSRegexFlags(p.Pattern, p.Flags)
 		if err != nil {
 			fail("go-tailwind: safelist pattern /%s/%s: %v", p.Pattern, p.Flags, err)
 		}
-		regexps[i] = re
+		tests[i] = re.tester()
 		withImportant = withImportant || strings.Contains(p.Pattern, "!")
 	}
 	for _, entry := range c.classList {
 		for _, class := range c.classesOf(entry, withImportant) {
 			for i, p := range c.cfg.SafelistPatterns {
-				if !regexps[i].Test(class) {
+				if !tests[i](class) {
 					continue
 				}
 				add(class)

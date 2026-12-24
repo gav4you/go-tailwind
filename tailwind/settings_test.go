@@ -72,16 +72,7 @@ func TestSettings(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			got, err := BuildWith(settingsConfig(t, c.Config), c.CSS, nil, Options{PostCSS: true})
 			if c.Error != "" {
-				if err == nil {
-					t.Fatalf("want error %q, got none", c.Error)
-				}
-				_, msg, placed := strings.Cut(err.Error(), "<css input>:")
-				if placed {
-					_, msg, _ = strings.Cut(msg, ": ")
-				} else {
-					msg = err.Error()
-				}
-				if !strings.Contains(c.Error, msg) {
+				if err == nil || !strings.Contains(c.Error, err.Error()) {
 					t.Fatalf("want error %q, got %v", c.Error, err)
 				}
 				return
@@ -200,10 +191,50 @@ func TestJSRegexAnswers(t *testing.T) {
 			t.Errorf("/%s/%s: %v", p[0], p[1], err)
 			continue
 		}
+		test := re.tester()
 		for i, in := range data.Inputs {
-			if got := re.Test(in); got != (p[2][i] == '1') {
+			if got := test(in); got != (p[2][i] == '1') {
 				t.Errorf("/%s/%s on %q: got %v", p[0], p[1], in, got)
 			}
 		}
+	}
+}
+
+// TestSettingsBuilder: a Builder gives the same stylesheets as clean builds
+// with these settings too. It finds the classes the config brings itself only
+// once, and keeps the rules of the others from build to build.
+func TestSettingsBuilder(t *testing.T) {
+	var cases []struct {
+		Name             string
+		Config           json.RawMessage
+		CSS, Want, Error string
+	}
+	readSettings(t, "cases.json", &cases)
+	more := strings.Fields("flex tw-flex hover:p-3 hover:tw-p-3 group-hover:p-4 group-hover:tw-p-4 -mt-2 -tw-mt-2 bg-docs/50 space-x-4 tw-space-x-4 dark:p-1 dark:tw-p-1")
+	for _, c := range cases {
+		if c.Error != "" {
+			continue
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			cfg, opts := settingsConfig(t, c.Config), Options{PostCSS: true}
+			b := NewBuilder(cfg, c.CSS, opts)
+			for i, candidates := range [][]string{nil, more, more[:5], more[3:], nil} {
+				want, err := BuildWith(cfg, c.CSS, candidates, opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if candidates == nil && want != c.Want {
+					t.Error("a clean build differs from Tailwind's")
+				}
+				got, err := b.Build(candidates)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					r := cssdiff.Compare(want, got)
+					t.Errorf("build %d: %s\n%s", i+1, r.Summary(), r.Report(5))
+				}
+			}
+		})
 	}
 }

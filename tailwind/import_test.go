@@ -203,6 +203,17 @@ func TestImportFolder(t *testing.T) {
 	}
 }
 
+// TestImportAbsolute: an @import can give the whole path of a file. postcss-import
+// looks for it in the folder of the sheet first.
+func TestImportAbsolute(t *testing.T) {
+	cfg := fixtureConfig{}.load(t)
+	dir := writeSheets(t, map[string]string{"a.css": ".a { color: red }\n"})
+	got, err := BuildWith(cfg, "@import \""+filepath.ToSlash(dir)+"/a.css\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
+	if want := ".a {\n  color: red\n}\n"; err != nil || got != want {
+		t.Errorf("want %q, got %q, %v", want, got, err)
+	}
+}
+
 // TestImportDataURLTwice: postcss-import crashes on this one.
 func TestImportDataURLTwice(t *testing.T) {
 	const imp = "@import url(data:text/css;base64,LmEge30=);\n" // .a {}

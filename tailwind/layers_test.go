@@ -1,7 +1,7 @@
 package tailwind
 
 import (
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -42,18 +42,42 @@ func TestLayersStayInTheirSheet(t *testing.T) {
 	}
 }
 
-// TestOldDirectiveWarnings: @responsive and @variants still work, with
-// Tailwind's warning.
-func TestOldDirectiveWarnings(t *testing.T) {
-	var got []string
-	_, err := BuildWith(fixtureConfig{}.load(t), directives+"@responsive {\n  .a { color: red }\n}\n@layer utilities {\n  @variants hover { .b { color: red } }\n}\n", nil,
-		Options{Warn: func(m string) { got = append(got, m) }})
-	if err != nil {
-		t.Fatal(err)
-	}
+// TestLayerWarnings: @responsive and @variants still work, with Tailwind's
+// warning, and rules with an unknown name in theme() are left out.
+func TestLayerWarnings(t *testing.T) {
 	const old = " directive has been deprecated in Tailwind CSS v3.0. Use `@layer utilities` or `@layer components` instead."
-	want := []string{"<css input>:3:1: The `@responsive`" + old, "<css input>:7:3: The `@variants`" + old}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("want %q\ngot  %q", want, got)
+	const dropped = " contains an invalid theme value and was not generated."
+	for name, tc := range map[string]struct {
+		css     string
+		classes []string
+		want    []string
+	}{
+		"old directives": {
+			directives + "@responsive {\n  .a { color: red }\n}\n@layer utilities {\n  @variants hover { .b { color: red } }\n}\n",
+			nil,
+			[]string{"<css input>:3:1: The `@responsive`" + old, "<css input>:7:3: The `@variants`" + old},
+		},
+		"theme()": {
+			"@tailwind base;\n@tailwind utilities;\n@layer base {\n  h1 { top: 0; color: theme(nope) }\n  @font-face { src: theme(nope) }\n}\n@layer utilities { .btn { color: theme(nope) } }\n",
+			[]string{"btn", "p-[theme(nope)]"},
+			[]string{
+				"<css input>:4:16: The rule `h1`" + dropped, "<css input>:5:16: The rule `@font-face`" + dropped,
+				"<css input>:7:27: The utility `btn`" + dropped, "The utility `p-[theme(nope)]`" + dropped,
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			_, err := BuildWith(fixtureConfig{}.load(t), tc.css, tc.classes,
+				Options{Warn: func(m string) { got = append(got, m) }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(got)
+			slices.Sort(tc.want)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("want %q\ngot  %q", tc.want, got)
+			}
+		})
 	}
 }

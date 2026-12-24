@@ -3,6 +3,7 @@ package gotwjs
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -243,7 +244,7 @@ func TestErrors(t *testing.T) {
 		{"the first line of an ES module", map[string]string{config: "export default { a: b }"}, "tailwind.config.js:1:21: ReferenceError: b is not defined"},
 		{"syntax", map[string]string{config: "module.exports = {\n  a: 1\n  b: 2\n}"}, "tailwind.config.js:3:3: Expected \"}\" but found \"b\""},
 		{"TypeScript syntax", map[string]string{"tailwind.config.ts": "export default {\n  a: 1\n  b: 2\n}"}, "tailwind.config.ts:3:3: Expected \"}\" but found \"b\""},
-		{"JSON", map[string]string{config: "module.exports = require('./tokens.json')", "tokens.json": "{ \"a\": 1, }"}, "tailwind.config.js:1:25: tokens.json:1:9: invalid character ',' looking for beginning of value"},
+		{"JSON", map[string]string{config: "module.exports = require('./tokens.json')", "tokens.json": "{ \"a\": }"}, "tailwind.config.js:1:25: tokens.json:1:8: invalid character '}' looking for beginning of value"},
 		{"a function", map[string]string{config: "module.exports = () => ({})"}, "tailwind.config.js: the file exports no config (module.exports = {...} or export default {...})"},
 		{"a missing file", map[string]string{config: "\nconst a = require('./tokens')"}, "tailwind.config.js:2:18: Cannot find module './tokens'"},
 		{"a missing package", map[string]string{config: "import animate from 'tailwindcss-animate'\nexport default { plugins: [animate] }"}, "tailwind.config.js:1:21: Cannot find module 'tailwindcss-animate': it is not installed, and not one that gotwjs has itself"},
@@ -263,6 +264,7 @@ func TestErrors(t *testing.T) {
 		{"a theme in itself", map[string]string{config: "const colors = {}\ncolors.a = colors\nmodule.exports = { theme: { colors } }"}, "tailwind.config.js: the theme contains itself"},
 		{"a symbol", map[string]string{config: "module.exports = { theme: { colors: { a: Symbol('a') } } }"}, "tailwind.config.js: a config can't have a value of the type symbol"},
 		{"waiting", map[string]string{"tailwind.config.mjs": "const a = await import('./b.mjs')\nexport default a"}, "tailwind.config.mjs:1:11: await outside of a function can't be used, as in Tailwind's own loader"},
+		{"CSS syntax", map[string]string{config: "const postcss = require('postcss')\nmodule.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => {\n    addUtilities(postcss.parse('.a { color: red').nodes)\n  }],\n}"}, "tailwind.config.js:5:31: <css input>:1:1: Unclosed block"},
 		{"a plugin in Go", map[string]string{config: "module.exports = { plugins: [require('@tailwindcss/forms')('class')] }"}, "tailwind.config.js:1:59: the options of @tailwindcss/forms are not an object"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -275,6 +277,42 @@ func TestErrors(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, c.want)
 			}
 		})
+	}
+}
+
+// TestBuilder edits what a config that runs code is made of. Each time, it
+// expects a Builder to give what a new build gives.
+func TestBuilder(t *testing.T) {
+	const plugin = "node_modules/shades/index.js"
+	inProject(t, map[string]string{
+		"a.html":             "shade shade-dark",
+		"tailwind.config.js": "module.exports = {\n  content: ['*.html'],\n  theme: { shades: Object.fromEntries(Object.entries(require('./shades'))) },\n  plugins: [require('shades')],\n}",
+		"shades.js":          "module.exports = { DEFAULT: 'red' }",
+		plugin:               "module.exports = ({ matchUtilities, theme }) => matchUtilities({ shade: (fill) => ({ fill }) }, { values: theme('shades') })",
+	})
+	o := gotw.Options{ReadConfig: ReadConfig}
+	b := gotw.NewBuilder(o)
+	for _, edit := range []struct{ file, text, want string }{
+		{want: "fill: red"},
+		{"shades.js", "module.exports = { dark: 'maroon' }", "fill: maroon"},
+		{"shades.js", "module.exports = { dark: ", "shades.js:1:26: "},
+		{"shades.js", "module.exports = { dark: 'brown' }", "fill: brown"},
+		{plugin, "module.exports = () => { throw new Error('no shades') }", "node_modules/shades/index.js:1:32: no shades"},
+		{plugin, "module.exports = ({ addUtilities }) => addUtilities({ '.shade': { stroke: 'red' } })", "stroke: red"},
+	} {
+		if edit.file != "" {
+			if err := os.WriteFile(edit.file, []byte(edit.text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, gotErr := b.Build()
+		want, wantErr := gotw.Build(o)
+		switch {
+		case fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || gotErr == nil && got.CSS != want.CSS:
+			t.Errorf("%s: got %v\n%s\nwant %v\n%s", edit.want, gotErr, got.CSS, wantErr, want.CSS)
+		case gotErr != nil && !strings.HasPrefix(filepath.ToSlash(gotErr.Error()), edit.want), gotErr == nil && !strings.Contains(got.CSS, edit.want):
+			t.Errorf("got %v\n%s\nwant %s", gotErr, got.CSS, edit.want)
+		}
 	}
 }
 

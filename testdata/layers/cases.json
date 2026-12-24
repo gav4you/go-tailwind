@@ -162,6 +162,14 @@
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u1 { top: 1px }\n  .u2 > .x, .u2::before { top: 2px }\n}\n.x { @apply u1 btn }\n"
  },
  {
+  "name": "important-selector-utilities",
+  "config": {
+   "important": "#app"
+  },
+  "content": "group group-hover:p-1 group-focus/x:p-1 group-data-[a=b]:p-1 peer-checked:p-2 *:p-3 space-x-2 divide-y hover:divide-y before:flex hover:before:flex placeholder:p-1 dark:p-4 rtl:p-1 md:hover:p-5 !p-6 [&>a]:p-1 [.x_&]:p-1 container",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+ },
+ {
   "name": "separator",
   "config": {
    "corePlugins": {
@@ -333,6 +341,26 @@
   },
   "content": "a",
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { color: red; .b { color: blue } }\n}\n.x { @apply a }\n"
+ },
+ {
+  "name": "theme-unknown-in-layers",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer base {\n  h1 { color: theme('colors.nope') }\n  h2 { top: 0 }\n}\n@layer components {\n  .a { top: 0; color: theme('colors.red.5000') }\n  .b, .a { left: 0 }\n  @media screen(md) { .a { right: theme(spacing.4) } }\n}\n",
+  "content": "a hover:a b md:b"
+ },
+ {
+  "name": "theme-unknown-applied",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .a { top: theme(spacing.4x) }\n}\n.x {\n  @apply a;\n}\n",
+  "content": ""
+ },
+ {
+  "name": "theme-unknown",
+  "css": "@tailwind utilities;\n\n.x {\n  left: 0;\n  color: theme('colors.nope', );\n  color: theme(colours.red);\n}\n",
+  "content": ""
+ },
+ {
+  "name": "screen-unknown",
+  "css": "@layer utilities {\n  @media screen(tablet) { .a { top: 0 } }\n}\n@tailwind utilities;\n@media screen(phone) {\n  .x { top: 0 }\n}\n",
+  "content": ""
  },
  {
   "name": "random-0",

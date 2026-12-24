@@ -71,6 +71,9 @@ func TestWatch(t *testing.T) {
 		if got := took.ReplaceAllString(log.Text(), "TIME"); got != line {
 			t.Errorf("printed %q, want %q", got, line)
 		}
+		if css == "" {
+			return // not written yet
+		}
 		got, err := os.ReadFile(filepath.Join(dir, "app.css"))
 		if err != nil {
 			t.Fatal(err)
@@ -88,6 +91,17 @@ func TestWatch(t *testing.T) {
 	want("gotw: input.css:1:4: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive.", ".p-2{padding:.5rem}")
 	save("input.css", "@tailwind utilities;")
 	want("gotw: input.css: app.css is up to date (TIME)", ".p-2{padding:.5rem}")
+	save("tailwind.json", "{")
+	want("gotw: tailwind.json:1:1: unexpected end of JSON input", ".p-2{padding:.5rem}")
+	save("tailwind.json", `{ "important": true }`)
+	want("gotw: tailwind.json: wrote app.css in TIME", ".p-2{padding:.5rem!important}")
+
+	// A warning is printed when it is new.
+	save("input.css", "@import './x.css';@tailwind utilities;")
+	want("gotw: warning: input.css:1:1: `@import './x.css'` is not inlined, so the output lacks the styles of that file. Set InlineImports (gotw -inline-imports) to include them.", "")
+	want("gotw: input.css: wrote app.css in TIME", "@import \"./x.css\";.p-2{padding:.5rem!important}")
+	save("a.templ", "p-1")
+	want("gotw: a.templ: wrote app.css in TIME", "@import \"./x.css\";.p-1{padding:.25rem!important}")
 
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)

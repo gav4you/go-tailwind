@@ -38,25 +38,40 @@ The module `gotwjs/` uses these Go modules. None of their code is in this reposi
 | [pprof](https://github.com/google/pprof) | Apache-2.0 | Google Inc. | used by goja |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | BSD-3-Clause | The Go Authors | used by esbuild |
 
-Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle) and [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`). The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle) and [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`). What `gotwjs migrate` makes of both is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+
+## tailwind4/ (MIT)
+
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4. The licence texts are in `licenses/`.
+
+| Project | Version | Copyright | Ported into |
+|---|---|---|---|
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages; `css/` (verbatim), `fixed_utilities.css` and `default_theme.go` (exported data) |
+| [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
+| [ignore](https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore) (MIT OR Unlicense; used under MIT) | as adapted in tailwindcss 4.3.5 | Andrew Gallant | `scanner/rules.go`, `scanner/walk.go` |
+| [globset](https://github.com/BurntSushi/ripgrep/tree/master/crates/globset) (MIT OR Unlicense; used under MIT) | 0.4.20 | Andrew Gallant | `scanner/glob.go` |
+| [walkdir](https://github.com/BurntSushi/walkdir) (MIT OR Unlicense; used under MIT) | 2.5.0 | Andrew Gallant | `scanner/walk.go` |
+| [fast-glob](https://github.com/shulaoda/fast-glob) (the Rust library; `fast-glob-rust.txt`) | 0.4.3 | Devon Govett, shulaoda | `scanner/match.go` |
+
+Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 
 ## lightningcss/ (MPL-2.0)
 
-The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go-tailwind keeps its own licence. Licence texts are in `licenses/`.
+The package `lightningcss/` is a Go port of the parts of the Rust crates below that Next.js's Turbopack runs on Postiz's stylesheet (PM decision 9a). These crates are under the Mozilla Public License 2.0, a file-level copyleft: the ported Go files stay under MPL-2.0 (each carries the MPL header and names its source) while the rest of go-tailwind is under the Apache License 2.0. Licence texts are in `licenses/`.
 
 | Crate | Version | Copyright | Ported into |
 |---|---|---|---|
-| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
+| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `color.go`, `colorspace.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
 | [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
-| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing |
+| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
 | [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay | number layout in `serialize.go` |
 
-`testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
+`testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `testdata/lightningcss/colors.json` holds cases written for this port, some with colour values from those tests, and the same oracle's output. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs`, `reference/make-color-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
 The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`) and parser fixtures (`testdata/parser/`) are self-written or random inputs run through the real Tailwind 3.4.17, postcss-import 15.1.0 and postcss 8.5.26.
 
-The test data in `testdata/` is generated by real Tailwind 3.4.17 from the Postiz (AGPL-3.0) frontend config and sources at tag v2.26.4: a resolved theme, the candidate lists Tailwind extracted, and the stylesheets it wrote. No Postiz code is copied. Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.
+Part of the test data in `testdata/` is made from the Postiz (AGPL-3.0) frontend at tag v2.26.4, see [THIRD-PARTY.md](THIRD-PARTY.md). No Postiz code is copied into the Go code: Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.

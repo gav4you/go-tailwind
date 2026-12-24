@@ -1,6 +1,7 @@
 package gotw
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -103,6 +104,32 @@ func TestConfigSources(t *testing.T) {
 				t.Errorf("warnings %q, want %q", res.Warnings, c.warnings)
 			}
 		})
+	}
+}
+
+// TestPluginError: an error from a plugin in the config names its place, and
+// says whether a JavaScript engine would help.
+func TestPluginError(t *testing.T) {
+	config := func(plugin string) Options {
+		file := filepath.Join(t.TempDir(), "tailwind.config.js")
+		if err := os.WriteFile(file, []byte("module.exports = {\n  content: [{ raw: 'a-1' }],\n  plugins: ["+plugin+"],\n}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Options{ConfigPath: file}
+	}
+	for plugin, want := range map[string]string{
+		"({ addVariant }) => addVariant('a', ':b')":                                                 "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
+		"({ addUtilities }) => addUtilities([1].map((x) => x))":                                     "tailwind.config.js:3:51: .map can't be read without a JavaScript engine",
+		"({ matchUtilities }) => matchUtilities({ a: (v) => v.split('') }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .split can't be read without a JavaScript engine",
+	} {
+		_, err := Build(config(plugin))
+		if err == nil || !strings.HasPrefix(filepath.Base(err.Error()), want) {
+			t.Errorf("%s\ngot  %v\nwant %s", plugin, err, want)
+		}
+		var needsEngine *tailwind.UnsupportedError
+		if errors.As(err, &needsEngine) != strings.Contains(want, "engine") {
+			t.Errorf("%s: the error is a %T", plugin, err)
+		}
 	}
 }
 

@@ -1,0 +1,39 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go ${{ matrix.go }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, go: "1.24" } # the oldest version go.mod allows
+          - { os: ubuntu-latest, go: stable }
+          - { os: windows-latest, go: stable }
+          # ARM, like current Macs: floating-point results can differ there.
+          # macos-latest would do too, but GitHub is short of Macs and cancels
+          # a job that has waited 15 minutes for one.
+          - { os: ubuntu-24.04-arm, go: stable }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false # the core has no dependencies, and the add-on only a few
+      - run: go vet ./...
+      - run: go test ./...
+      # The add-on is a module of its own, and needs Go 1.26.
+      - run: go vet ./...
+        if: matrix.go == 'stable'
+        working-directory: gotwjs
+      - run: go test ./...
+        if: matrix.go == 'stable'
+        working-directory: gotwjs

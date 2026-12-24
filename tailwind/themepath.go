@@ -6,16 +6,26 @@ package tailwind
 import "strings"
 
 // badThemePath deals with a theme() that has no value in n: a class with it is
-// not generated, with a warning, and in the input CSS it is an error.
+// not generated, with a warning, and so is a rule that would always be, such as
+// one in @layer base. Elsewhere in the input CSS it is an error.
 func (c *Context) badThemePath(n *Node, path string) {
-	if p := n.Parent; p != nil && p.TW != nil && p.TW.Candidate != "" {
-		p.Remove()
-		if c.opts.Warn != nil {
-			c.opts.Warn("The utility `" + p.TW.Candidate + "` contains an invalid theme value and was not generated.")
-		}
-		return
+	p := n.Parent
+	if p == nil || p.TW == nil || p.TW.Candidate == "" {
+		n.fail("%s", c.themePathError(path))
 	}
-	n.fail("%s", c.themePathError(path))
+	p.Remove()
+	what := "utility `" + p.TW.Candidate + "`"
+	if p.TW.Candidate == notOnDemand { // Tailwind leaves the name out
+		what = "rule `" + p.Selector + "`"
+		if p.Type == AtRuleNode {
+			what = "rule `@" + p.Name + "`"
+		}
+	}
+	message := "The " + what + " contains an invalid theme value and was not generated."
+	if n.src != nil {
+		message = n.where() + ": " + message
+	}
+	c.warn(message)
 }
 
 func (c *Context) themePathError(path string) string {

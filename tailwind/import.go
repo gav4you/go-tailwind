@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 )
@@ -48,7 +49,7 @@ func (c *Context) inlineImports(root *Node) {
 	im := &importer{
 		find: cssResolver{read: c.opts.ReadFile},
 		warn: func(n *Node, format string, a ...any) {
-			c.warn(n, "postcss-import: "+format, a...)
+			c.warnAt(n, "postcss-import: "+format, a...)
 		},
 		files:  map[importScope]bool{},
 		hashes: map[importScope]bool{},
@@ -116,7 +117,7 @@ func (c *Context) warnImports(root *Node) {
 		case c.opts.PostCSS && !c.opts.InlineImports:
 			hint = "Set InlineImports (gotw -inline-imports) to include them."
 		}
-		c.warn(n, "`@import %s` is not inlined, so the output lacks the styles of that file. %s", n.Params, hint)
+		c.warnAt(n, "`@import %s` is not inlined, so the output lacks the styles of that file. %s", n.Params, hint)
 	})
 }
 
@@ -566,6 +567,9 @@ func realPath(path string) string {
 
 // file reads the file at path, if there is one.
 func (r cssResolver) file(path string) (string, bool) {
+	if runtime.GOOS == "windows" && strings.ContainsAny(path[len(filepath.VolumeName(path)):], `<>:"|?*`) {
+		return "", false // Windows refuses the name instead of finding no file
+	}
 	b, err := r.read(path)
 	if err == nil {
 		return string(b), true

@@ -13,8 +13,8 @@
 // It then builds these cases, the projects in ../testdata/config and the
 // stylesheets of ../testdata/layers with both plugins, and prints where the CSS,
 // the source of a node or an error is not the same, or a file to watch is missing.
-// Only layers/err-nested should be there: its message lacks Tailwind's hint about
-// a plugin. Needs Go.
+// Only two errors should be there: layers/err-nested lacks Tailwind's hint about a
+// plugin, and layers/theme-unknown the list of the theme's sections. Needs Go.
 const fs = require('fs'), path = require('path'), os = require('os')
 const postcss = require('postcss'), atImport = require('postcss-import'), gotw = require('../gotw/postcss.cjs')
 

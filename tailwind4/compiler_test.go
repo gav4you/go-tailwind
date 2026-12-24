@@ -1,0 +1,157 @@
+package tailwind4
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func Example() {
+	c, err := Compile(`
+		@theme { --color-brand: oklch(60% 0.2 250); --breakpoint-md: 48rem; }
+		@tailwind utilities;
+	`, Options{})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	css, err := c.Build([]string{"flex", "md:hover:text-brand", "not-a-utility"})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Print(css)
+	// Output:
+	// /*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+	// :root, :host {
+	//   --color-brand: oklch(60% 0.2 250);
+	// }
+	// .flex {
+	//   display: flex;
+	// }
+	// @media (width >= 48rem) {
+	//   @media (hover: hover) {
+	//     .md\:hover\:text-brand:hover {
+	//       color: var(--color-brand);
+	//     }
+	//   }
+	// }
+}
+
+func TestLoadStylesheet(t *testing.T) {
+	var asked []string
+	load := func(id, base string) (Stylesheet, error) {
+		asked = append(asked, id+" from "+base)
+		switch id {
+		case "./ui.css":
+			return Stylesheet{Content: `@import "./button.css"; @source "./views";`, Base: "/app/ui"}, nil
+		case "./button.css":
+			return Stylesheet{Content: `.btn { @apply flex; }`, Base: "/app/ui"}, nil
+		}
+		return Stylesheet{}, errors.ErrUnsupported
+	}
+	c, err := Compile(`@import "tailwindcss" source("./src"); @import "./ui.css";`, Options{Base: "/app", LoadStylesheet: load})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(asked, ", "); got != "./ui.css from /app, ./button.css from /app/ui" {
+		t.Errorf("asked for %s", got)
+	}
+	if got := fmt.Sprint(c.Sources(), *c.Root()); got != "[{/app/ui ./views false}] {false /app ./src}" {
+		t.Errorf("sources and root: %s", got)
+	}
+	if css, err := c.Build(nil); err != nil || !strings.Contains(css, ".btn {\n  display: flex;\n}") {
+		t.Errorf("%v\n%s", err, css)
+	}
+
+	// The error of the function itself comes back
+	if _, err := Compile(`@import "./nope.css";`, Options{LoadStylesheet: load}); err != errors.ErrUnsupported {
+		t.Errorf("error: %v", err)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	// What Tailwind makes of these is not what a user needs: it never ends, it
+	// crashes, or it speaks of its JavaScript API
+	for css, want := range map[string]string{
+		`@theme { --color-a: theme(--color-a); }`:                           "Cannot resolve `theme(--color-a)`, because it refers to itself in the theme.",
+		`@theme { --color-a: --theme(--color-a inline); }`:                  "Cannot resolve `--theme(--color-a inline)`, because it refers to itself in the theme.",
+		`@theme inline { --spacing: --spacing(2); } .a { b: --spacing(1) }`: "Cannot resolve `--spacing(2)`, because it refers to itself in the theme.",
+		`@plugin "@tailwindcss/typography";`:                                "`@plugin \"@tailwindcss/typography\"` is not supported: it loads JavaScript.",
+		`@config "./tailwind.config.js";`:                                   "`@config \"./tailwind.config.js\"` is not supported: it loads JavaScript.",
+		`@import "./a.css";`:                                                "No `LoadStylesheet` option to import `./a.css` with",
+	} {
+		_, err := Compile(css, Options{})
+		var mistake *Error
+		if !errors.As(err, &mistake) || mistake.Message != want {
+			t.Errorf("%s\ngot  %v\nwant %s", css, err, want)
+		}
+	}
+}
+
+func TestOddStylesheets(t *testing.T) {
+	for css, want := range map[string]string{
+		// Without anything of Tailwind a stylesheet stays as it is
+		`a{b:c}`: `a{b:c}`,
+		``:       ``,
+		// A rule without a selector
+		`{ &:hover { @apply flex } } @utility flex2 { a: b }`: "",
+	} {
+		c, err := Compile(css, Options{})
+		if err != nil {
+			t.Errorf("%s: %v", css, err)
+			continue
+		}
+		if got, err := c.Build([]string{"flex"}); err != nil || want != "" && got != want {
+			t.Errorf("%s: %q, %v", css, got, err)
+		}
+	}
+}
+
+// TestParallel compiles in several goroutines, for the race detector.
+func TestParallel(t *testing.T) {
+	var all sync.WaitGroup
+	results := make([]string, 8)
+	for i := range results {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			c, err := Compile(`@import "tailwindcss"; .a { @apply text-red-500; b: theme(spacing.4); }`, Options{})
+			if err != nil {
+				results[i] = err.Error()
+				return
+			}
+			results[i], _ = c.Build([]string{"flex", "bg-blue-500/50", "group-hover:p-4", "shadow-lg"})
+		}()
+	}
+	all.Wait()
+	for _, css := range results {
+		if css != results[0] || !strings.Contains(css, ".flex") {
+			t.Fatal(difference(css, results[0]))
+		}
+	}
+}
+
+// FuzzCompile looks for input that makes the compiler crash or never end.
+func FuzzCompile(f *testing.F) {
+	var data struct{ Cases []recorded }
+	readRecorded(f, "../testdata/tailwind4/stylesheets.json.gz", &data)
+	for _, r := range data.Cases {
+		if len(r.CSS) < 1500 && len(r.Builds) > 0 {
+			f.Add(r.CSS, strings.Join(r.Builds[0].Candidates, " "))
+		}
+	}
+	f.Fuzz(func(t *testing.T, css, classes string) {
+		if strings.Contains(css, "..") {
+			t.Skip("a range such as {1..999999999} takes long, as it should")
+		}
+		c, err := Compile(css, Options{LoadStylesheet: func(id, base string) (Stylesheet, error) {
+			return Stylesheet{Content: ".imported { color: red; }"}, nil
+		}})
+		if err == nil {
+			_, _ = c.Build(strings.Fields(classes))
+		}
+	})
+}

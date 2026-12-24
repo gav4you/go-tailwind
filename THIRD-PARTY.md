@@ -1,8 +1,12 @@
 # Third-party content in this repository
 
-The repository is private. **Check these licences again before it is ever made public** (PM decision 7).
-
 The Go code's own sources and licences are listed in `CREDITS.md` (Tailwind CSS, autoprefixer, postcss and the other MIT projects it ports; caniuse-lite data under CC BY 4.0). This file covers the third-party *content* committed as test data.
+
+None of it is in the released Go module, because `testdata/` has a `go.mod` of its own. The licence texts are in `testdata/licenses/` and `testdata/sheets/licenses/`.
+
+## Postiz (AGPL-3.0)
+
+The files in the sections below, up to "Not committed", are made from [Postiz](https://github.com/gitroomhq/postiz-app/tree/v2.26.4) v2.26.4, commit `2174aebd2a17663f7617c6e84d481e81a67130d0`. Postiz is Copyright (C) 2025 Nevo David and under the GNU Affero General Public License v3.0 ([text](testdata/licenses/AGPL-3.0.txt)). The first link leads to its source code. The files were made on 2026-12-21, each in the way its section says, and stay under that licence. The parts that come from other projects are named with their own licences.
 
 ## testdata/ref/global.css (499,128 bytes)
 
@@ -11,11 +15,11 @@ Postiz's `apps/frontend/src/app/global.scss` (postiz-app v2.26.4) compiled with 
 | Part | Source in Postiz | Licence |
 |---|---|---|
 | Postiz styles (global.scss, colors.scss) | `apps/frontend/src/app/` | AGPL-3.0 (Postiz) |
-| `polonto.css` (~414 KB, the bulk) | `apps/frontend/src/app/polonto.css` | See note below |
-| `@uppy/core` 4.5.3 `dist/style.css` | npm, lockfile version | MIT (Transloadit) |
-| `@uppy/dashboard` 4.4.3 `dist/style.css` | npm, lockfile version | MIT (Transloadit) |
+| `polonto.css` (~414 KB, the bulk) | `apps/frontend/src/app/polonto.css` | [Apache-2.0](testdata/licenses/blueprintjs-core-5.10.5-LICENSE) (Blueprint, Palantir), see note below |
+| `@uppy/core` 4.5.3 `dist/style.css` | npm, lockfile version | [MIT](testdata/licenses/uppy-core-4.5.3-LICENSE) (Transloadit) |
+| `@uppy/dashboard` 4.4.3 `dist/style.css` | npm, lockfile version | MIT (Transloadit), the same text |
 
-**Note on polonto.css (open question for the PM).** Postiz names this file after Polotno, the editor it uses (`polotno ^3.0.0-beta.25`, whose npm licence field is "SEE LICENSE IN LICENSE.md", a proprietary licence). But the CSS itself contains no Polotno-specific class names: it is Blueprint 5 styles (`bp5-*` classes, `blueprint-icons-16/20` fonts). `@blueprintjs/core` 5.x is **Apache-2.0** (Palantir). So the likely licence is Apache-2.0 for Blueprint, as vendored by Postiz (AGPL-3.0). That is inferred from the content, not stated anywhere in the file, which has no licence header. Confirm before any public release.
+**Note on polonto.css.** Postiz names this file after Polotno, the editor it uses, but it is the stylesheet of `@blueprintjs/core` 5.10.5 (`lib/css/blueprint.css`), which is Apache-2.0. Compiled with the same Sass version and compared with `cmd/twdiff`, 3,454 of its 3,455 rule blocks are identical to Blueprint's and in the same order. The edits are 14 page-wide rules left out (`html`, `body`, `p`, `a` and similar) and `:focus` narrowed to `.polonto :focus`. The file itself has no licence header.
 
 ## testdata/ref/global.min.css (437,243 bytes), postiz-pipeline.min.css (540,090 bytes)
 
@@ -25,13 +29,15 @@ The same as `global.css` and `postiz-pipeline.css`, with Sass in compressed styl
 
 `global.css` above run through Postiz's PostCSS config (Tailwind CSS 3.4.17, MIT) by `reference/make-pipeline.cjs`, committed under PM decision 1 (clarified): the same parts and licences as `global.css`, plus Tailwind-generated CSS (preflight and utilities, MIT).
 
-## testdata/ref/shipped/ (six stylesheets)
+These files are made from the same sheets, so they have the same parts and licences: `postiz-pipeline.next.css` (minified by npm lightningcss 1.33.0), and in `testdata/lightningcss/`, `decls.json`, `rules.json` and part of `classes.json.gz` (every declaration and rule of `postiz-pipeline.min.css`, one by one).
 
-The CSS the pinned Postiz v2.26.4 image ships, copied unchanged by the PM (decision 8; see its README): Postiz's build output (AGPL-3.0) with Tailwind (MIT) and the bundled third-party CSS listed above, minified by Next.js (Turbopack/lightningcss). Used only as a comparison reference.
+## testdata/ref/shipped/0hyfa9l_9i0cn.css (471,559 bytes)
+
+The main stylesheet the pinned Postiz v2.26.4 image ships, copied unchanged by the PM (decision 8; see its README), minified by Next.js (Turbopack/lightningcss). Used only as a comparison reference. It is made of the parts of `global.css` above, with their licences, plus Tailwind-generated CSS (MIT).
 
 ## testdata/ref/postiz.css, postiz-noprefix.css; testdata/postiz-resolved-config.json; testdata/candidates-*.txt
 
-Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. No Postiz code is copied.
+Output of Tailwind CSS 3.4.17 (MIT) run on the Postiz (AGPL-3.0) config and sources: Tailwind-generated CSS, Postiz theme values, and the class names Tailwind extracted from Postiz files. `candidates-miss.txt` holds the 74,192 other strings its extractor found in those files, such as import paths, URLs and SVG path data.
 
 ## Not committed
 
@@ -48,3 +54,13 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 | `open-props.css`, `open-props-normalize.css` | npm `open-props` 1.7.23, `open-props.min.css`, `normalize.min.css` | MIT (Adam Argyle) |
 | `bulma.css` | npm `bulma` 1.0.4, `css/bulma.css` | MIT (Jeremy Thomas) |
 | `tailwind-*.css`, `twtests.json.gz` | tailwindcss git tag v3.4.17: `tests/*.test.css`, and the `css` template literals of `tests/*.test.js` | MIT (Tailwind Labs, Inc.) |
+
+## tailwind4/css/ (58 KB)
+
+`index.css`, `theme.css`, `preflight.css` and `utilities.css` of npm `tailwindcss` 4.3.5, unchanged; MIT (Tailwind Labs, Inc.). They are what `@import "tailwindcss"` loads, so the package embeds them.
+
+## testdata/tailwind4/
+
+`upstream.json.gz` holds the stylesheets and class names in tailwindcss's own unit tests (git tag v4.3.5, `packages/tailwindcss/src/**/*.test.ts`; MIT, Tailwind Labs, Inc.), taken by `reference/tailwind4/harvest-tests.mjs`, with the output of npm tailwindcss 4.3.5 for each. `stylesheets.json.gz` holds examples written for this project, and stylesheets made by changing those tests at random (`reference/tailwind4/stylesheets.mjs`). `classes.json.gz` and `theme-paths.json.gz` hold names that tailwindcss lists, and its output for them (MIT).
+
+`texts.json.gz` holds the strings in the source and the tests of tailwindcss's scanner (git tag v4.3.5, `crates/oxide`; MIT, Tailwind Labs, Inc.), and examples and random texts (`reference/tailwind4/texts.mjs`), with the class names that npm @tailwindcss/oxide 4.3.5 finds in each. `trees.json.gz` holds the folders that the scanner's tests make, and examples and random ones (`reference/tailwind4/trees.mjs`), with the files that it finds. `patterns.json.gz` holds examples of patterns and random ones (`reference/tailwind4/patterns.mjs`), with the files that it finds for each.

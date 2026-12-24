@@ -1,0 +1,53 @@
+Values that are worked out are written down. Everything around them stays: the
+comments, the names, the order, and the imports that are still used.
+-- tailwind.config.js --
+// The config of a shop.
+const colors = require('tailwindcss/colors')
+const { readFileSync } = require('fs')
+
+// The shades that the designers picked.
+const shades = [50, 100, 200]
+const tokens = JSON.parse(readFileSync(__dirname + '/tokens.json', 'utf8'))
+
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [{ raw: 'text-brand-50 bg-gray-50 p-13 p-header rounded-card text-link sm:mt-13 w-side' }], // the pages
+  theme: {
+    extend: {
+      // one variable for each shade
+      colors: { brand: Object.fromEntries(shades.map((s) => [s, `var(--brand-${s})`])), gray: colors.zinc, link: tokens.link },
+      spacing: { ...Object.fromEntries([13, 15].map((n) => [n, `${n / 4}rem`])), header: '4rem' },
+      borderRadius: Object.assign({}, tokens.radius, { card: [1, 2].map((n) => `${n}px`).join(' ') }),
+      width: Object.entries({ side: 16 }).reduce((all, [k, v]) => ({ ...all, [k]: `${v}rem` }), {}),
+    },
+  },
+}
+-- tokens.json --
+{ "link": "#06c", "radius": { "field": "2px" } }
+-- new --
+// The config of a shop.
+const colors = require('tailwindcss/colors')
+
+const tokens = { link: '#06c', radius: { field: '2px' } }
+
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [{ raw: 'text-brand-50 bg-gray-50 p-13 p-header rounded-card text-link sm:mt-13 w-side' }], // the pages
+  theme: {
+    extend: {
+      // one variable for each shade
+      colors: {
+        brand: {
+          50: 'var(--brand-50)',
+          100: 'var(--brand-100)',
+          200: 'var(--brand-200)',
+        },
+        gray: colors.zinc,
+        link: tokens.link,
+      },
+      spacing: { 13: '3.25rem', 15: '3.75rem', header: '4rem' },
+      borderRadius: Object.assign({}, tokens.radius, { card: '1px 2px' }),
+      width: { side: '16rem' },
+    },
+  },
+}

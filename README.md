@@ -6,86 +6,25 @@ Goal: take a Tailwind config and the class names used in templates, and write th
 
 - First target: Tailwind 3.4.17 (the version Postiz v2.26.4 ships), using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
 - Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
+- Tailwind 4: the package `tailwind4` is a port of the compiler of Tailwind CSS 4.3.5, and its output is the same as that of npm `tailwindcss`, byte for byte. The package `tailwind4/scanner` finds the class names in the files of a project, the same ones as Tailwind's own scanner. `gotw` does not use them yet. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
 
 Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 
-## Use
+## Install
 
-No Node is needed, neither to set a project up nor to build it.
-
-Command, in a directory with a `tailwind.config.js` or `.ts`:
-
-    go run github.com/gav4you/go-tailwind/cmd/gotw -i input.css -pipeline next -o static/app.css
-
-From Go (for example a generator run by `go:generate`):
-
-    err := gotw.Write(gotw.Options{
-        Content:    gotw.TemplContent,     // ./**/*.templ and ./**/*.go, instead of the config's content
-        Input:      "input.css",
-        Pipeline:   gotw.Next,             // or gotw.CLI, gotw.PostCSS
-    }, "static/app.css")
-
-`next` runs the Go port of the lightningcss minify Next 16 applies. It is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, and Bootstrap, Pico, Open Props and Bulma. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `light-dark()`, the lab/lch/oklch/`color()`/`color-mix()` colour spaces and math functions other than `calc()`/`min()`/`max()`/`clamp()` (full list in NOTES.md, decision 10c). A path that is not ported returns an error, not CSS. `postcss` is plain Tailwind output.
-
-The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
-
-It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the Tailwind CLI does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
-
-## Watch mode
-
-Add `-watch` (or `-w`) and `gotw` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
-
-    gotw -i input.css -o static/app.css -watch
-
-- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
-- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
-- The file is written only when the CSS changed. Stop with Ctrl-C.
-
-From Go, `gotw.Watch` calls a function after each build:
-
-    err := gotw.Watch(ctx, options, func(e gotw.Event) {
-        if e.Err != nil {
-            log.Print(e.Err)
-            return
-        }
-        // e.CSS is the stylesheet, e.Changed lists the files that were saved
-    })
-
-To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
-
-## In a Node build
-
-A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can get its Tailwind CSS from `gotw` too. A Go back end and a Node front end then share one config and one engine.
-
-`gotw` writes the PostCSS plugin for it, one small file without dependencies. Put it in the front end's folder:
+You need Go 1.24 or later.
 
     go install github.com/gav4you/go-tailwind/cmd/gotw@latest
-    gotw -postcss-plugin -o web/gotw.cjs
 
-In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
+To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
 
-    module.exports = {
-      plugins: {
-        [process.cwd() + '/gotw.cjs']: {},
-        autoprefixer: {},
-      },
-    }
-
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it.
-
-- **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules/**'`. These paths start in the folder where the Node tool runs. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
-- **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
-- **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go-tailwind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
-- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs@main` and `{ command: ['go', 'tool', 'gotwjs'] }`.
-- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
-
-It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
+    go get -tool github.com/gav4you/go-tailwind/cmd/gotw@latest
 
 ## Config
 
-The config can be any of these:
+No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
-- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current directory; `-c`, or `@config` in the input CSS, names another one.
+- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c`, or `@config` in the input CSS, names another one.
 - **JSON:** the same keys in `tailwind.config.json`, with plugins by name.
 
       {
@@ -105,7 +44,7 @@ A config that runs more of a program than that (loops, `.map()`, `Object.entries
 
     gotw: tailwind.config.js:12:28: .map can't be read without a JavaScript engine
 
-Write those values out in the config, or build it with `gotwjs`.
+Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values out](#moving-a-project-from-node).
 
 ### Configs that run code
 
@@ -127,6 +66,42 @@ It is a module of its own, so that go-tailwind itself has no dependencies.
 - **What a config can use of Node:** files, paths, URLs, the environment, `Buffer`, `events`, `assert` and hashes. Other parts of Node, such as starting programs or the network, are an error when they are used.
 - **Checked against real Tailwind:** the CSS is the same, byte for byte, for every class of 43 popular plugins and for the configs of 143 public npm packages. How, and what differs from Node, is in [NOTES.md](NOTES.md#configs-that-run-code).
 
+### Moving a project from Node
+
+A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config once, so that `gotw` can read it:
+
+    go run github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs migrate -i input.css -o tailwind.config.js
+
+It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a computed value by the value, a plugin from npm by the styles and variants that it adds.
+
+```diff
+   theme: {
+     extend: {
+       // each step is twice the one before
+-      spacing: Object.fromEntries(steps.map((name, i) => [name, `${2 ** i}rem`])),
++      spacing: { card: '1rem', panel: '2rem', page: '4rem' },
+     },
+   },
+-  plugins: [require('tailwind-scrollbar-hide')],
++  plugins: [
++    // tailwind-scrollbar-hide 1.3.1 (MIT)
++    ({ addUtilities }) => {
++      addUtilities({
++        '.scrollbar-hide': {
++          '-ms-overflow-style': 'none',
++          'scrollbar-width': 'none',
++          '&::-webkit-scrollbar': { display: 'none' },
++        },
+```
+
+Then it builds the project with the old and the new config and says whether the CSS is the same. If it isn't, it lists the rules that differ, and the exit status is 1.
+
+- **`-o`** is the file to write: the config itself, or another name in its directory, because paths in a config are relative to it. Without `-o`, the new config is printed.
+- **Node can use the new config too,** for example while a front end is still built there.
+- **What was replaced stays as it is.** It no longer follows the environment, the date or files that the old code read. When one of those changes, migrate the old config again.
+- **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
+- **Checked:** the configs of the 143 packages above give the same CSS after it, and so do 41 of the 43 plugins with every class that they have. The other two differ for a few rare classes, which the notes name.
+
 ### Plugins
 
 These are part of go-tailwind and don't have to be installed. They are used when the config has them, or with `-plugins`:
@@ -140,3 +115,189 @@ These are part of go-tailwind and don't have to be installed. They are used when
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
 
 Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins need `gotwjs`. From Go, a plugin is a `tailwind.Plugin`.
+
+## Command
+
+In a folder with a `tailwind.config.js` or `.ts`:
+
+    gotw -i input.css -pipeline next -o static/app.css
+
+| Flag | Meaning |
+|---|---|
+| `-c` | The [config](#config). Default: the one in the `-cwd` folder. |
+| `-content` | Globs of the files to scan, separated by commas. Default: the config's `content`. |
+| `-cwd` | The folder with the config, where those globs start. Default: the current folder. |
+| `-i` | The input CSS. Default: the three `@tailwind` directives. |
+| `-o` | The output file. Its folder must exist. Default: standard output. |
+| `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
+| `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
+| `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
+| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
+| `-candidates` | A file with one class name per line, used instead of scanning. |
+| `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
+| `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
+
+| Pipeline | Output |
+|---|---|
+| `cli` | What the `tailwindcss` command writes, autoprefixer included. |
+| `postcss` | Plain Tailwind output, for a bundler to finish. |
+| `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
+
+It builds once and exits, unless you add `-watch`.
+
+## Your own CSS
+
+The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
+
+It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the `tailwindcss` command does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
+
+## Go package
+
+    go get github.com/gav4you/go-tailwind@latest
+
+Package `gotw` does the same from Go. For example, `internal/gencss/main.go`:
+
+```go
+package main
+
+import (
+	"log"
+
+	"github.com/gav4you/go-tailwind/gotw"
+)
+
+func main() {
+	err := gotw.Write(gotw.Options{
+		Content:  gotw.TemplContent, // ./**/*.templ and ./**/*.go, instead of the config's content
+		Input:    "input.css",
+		Pipeline: gotw.Next, // or gotw.CLI, gotw.PostCSS
+	}, "static/app.css")
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Run it with `go generate` by adding this line to a Go file in the project's root folder:
+
+```go
+//go:generate go run ./internal/gencss
+```
+
+It uses the config in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
+
+## Watch mode
+
+With `-watch`, `gotw` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
+
+    gotw -i input.css -o static/app.css -watch
+
+- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
+- The file is written only when the CSS changed. Stop with Ctrl-C.
+
+From Go, `gotw.Watch` calls a function after each build:
+
+```go
+err := gotw.Watch(ctx, options, func(e gotw.Event) {
+	if e.Err != nil {
+		log.Print(e.Err)
+		return
+	}
+	// e.CSS is the stylesheet, e.Changed lists the files that were saved
+})
+```
+
+To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
+
+## Serve it from a Go web app
+
+Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy:
+
+```go
+import _ "embed"
+
+//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -content templates/*.html -i input.css -pipeline next -o app.css
+
+//go:embed app.css
+var appCSS string
+
+func main() {
+	styles := gotwhttp.New("/styles/", appCSS)
+	mux := http.NewServeMux()
+	mux.Handle("/styles/", styles)
+	// ...
+}
+```
+
+Pages link to it with `<head>{{.Styles.Tags}}</head>` in html/template, or `<head>@styles</head>` in templ. The address contains a hash of the CSS (`/styles/app.cd34492492f8.css`), so browsers keep the file for good and still get the new one after a deploy. It is sent gzipped, unless middleware around it compresses.
+
+In development, `gotwdev.New` takes the place of `gotwhttp.New`:
+
+```go
+styles := gotwdev.New(ctx, "/styles/", gotw.Options{
+	Content:  []string{"templates/*.html"},
+	Input:    "input.css",
+	Pipeline: gotw.Next,
+})
+```
+
+Both use your [config](#config) if there is one in the folder they run in. If it lists the templates in `content`, leave out `-content` and `Content`.
+
+`gotwdev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
+
+- new styles show without loading the page again;
+- the page loads again when a template changes or the app restarts;
+- an error in the CSS or in a template shows in the page until it is fixed.
+
+[`examples/webapp`](examples/webapp) does both. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
+
+Good to know:
+
+- Run `go generate` before `go build`. The example has a test that fails when `app.css` is out of date.
+- `gotwdev` brings the CSS engine, about 5 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
+- With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
+- The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
+
+## In a Node build
+
+A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can get its Tailwind CSS from `gotw` too. A Go back end and a Node front end then share one config and one engine.
+
+`gotw` writes the PostCSS plugin for it, one small file without dependencies. Put it in the front end's folder:
+
+    gotw -postcss-plugin -o web/gotw.cjs
+
+In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
+
+    module.exports = {
+      plugins: {
+        [process.cwd() + '/gotw.cjs']: {},
+        autoprefixer: {},
+      },
+    }
+
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it.
+
+- **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules/**'`. These paths start in the folder where the Node tool runs. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
+- **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
+- **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go-tailwind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
+- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs@main` and `{ command: ['go', 'tool', 'gotwjs'] }`.
+- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+
+It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
+
+## Known limits
+
+These stop with an error:
+
+- Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
+- `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
+- With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
+
+`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
+
+## Licence
+
+Copyright 2026 gav4you. go-tailwind is under the [Apache License 2.0](LICENSE), except the minifier in `lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](lightningcss/LICENSE) and stays under it.
+
+[CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.

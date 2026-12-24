@@ -63,7 +63,7 @@ func parseReFlags(flags string) (reFlags, error) {
 }
 
 // reSize is how many of each thing a regex keeps in its state.
-type reSize struct{ groups, loops, needs, behind int }
+type reSize struct{ groups, loops, needs int }
 
 type reState struct {
 	in     []uint16
@@ -72,7 +72,7 @@ type reState struct {
 	starts []int // of the groups that have not ended yet
 	loops  []reLoop
 	needs  []needed
-	behind []int // where each lookbehind has to end
+	behind int // where the lookbehind has to end that is being matched
 }
 
 // reLoop is where a quantifier is in its loop.
@@ -388,10 +388,7 @@ func (p *reParser) parseAtom() (*reNode, error) {
 		}
 	case '.':
 		p.i++
-		if p.flags.dotAll {
-			return unitNode(func(uint16) bool { return true }), nil
-		}
-		return unitNode(func(c uint16) bool { return !isJSLineTerm(c) }), nil
+		return &reNode{kind: reUnit, unit: newUnitSet(func(c uint16) bool { return p.flags.dotAll || !isJSLineTerm(c) })}, nil
 	case '^':
 		p.i++
 		return &reNode{kind: reBOL, lines: p.flags.multiline}, nil
@@ -427,19 +424,25 @@ func (p *reParser) parseAtom() (*reNode, error) {
 		if err != nil {
 			return nil, err
 		}
-		n := unitNode(p.fold(pred))
-		if !strings.ContainsRune("wWsSdD", e) {
-			n.lit = n.unit.only()
-		}
-		return n, nil
+		return p.unit(pred, !strings.ContainsRune("wWsSdD", e)), nil
 	}
 	p.i++
-	n := unitNode(p.fold(unitsOf(c)))
-	n.lit = n.unit.only()
-	return n, nil
+	return p.unit(unitsOf(c), true), nil
 }
 
-func unitNode(pred unitPred) *reNode { return &reNode{kind: reUnit, unit: newUnitSet(pred)} }
+// unit returns the node for a unit that pred takes. single says that pred
+// takes only one.
+func (p *reParser) unit(pred unitPred, single bool) *reNode {
+	n := &reNode{kind: reUnit, unit: newUnitSet(p.fold(pred))}
+	if single {
+		for u := range uint16(128) {
+			if pred(u) && (!p.flags.ignoreCase || unicode.SimpleFold(rune(u)) == rune(u)) {
+				n.lit = u
+			}
+		}
+	}
+	return n
+}
 
 // has reports whether the source goes on with s.
 func (p *reParser) has(s string) bool {
@@ -677,14 +680,14 @@ func (p *reParser) parseClass() (*reNode, error) {
 	for i, it := range items {
 		preds[i] = p.fold(it.pred)
 	}
-	return unitNode(func(c uint16) bool {
+	return &reNode{kind: reUnit, unit: newUnitSet(func(c uint16) bool {
 		for _, f := range preds {
 			if f(c) {
 				return !neg
 			}
 		}
 		return neg
-	}), nil
+	})}, nil
 }
 
 // asciiSet is a set of code units below 128.
@@ -715,21 +718,6 @@ func newUnitSet(pred unitPred) *unitSet {
 		}
 	}
 	return u
-}
-
-// only returns the one ASCII unit in the set, or 0 if there is none or, like
-// for a letter in both cases, more than one.
-func (u *unitSet) only() uint16 {
-	var one uint16
-	for c := range uint16(128) {
-		if u.ascii.has(c) {
-			if one != 0 {
-				return 0
-			}
-			one = c
-		}
-	}
-	return one
 }
 
 func (u *unitSet) has(c uint16) bool {
@@ -931,15 +919,17 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 			return false
 		}
 	case reLook:
-		look := c.ahead(n.kids[0])
+		var inner *guarded
 		if n.behind {
-			look = c.behind(n.kids[0])
+			inner = &guarded{m: c.lookBehind(n.kids[0]), first: anything}
+		} else {
+			inner = c.guard(n.kids[0], anything, func(*reState, int) bool { return true })
 		}
 		neg := n.neg
 		return func(s *reState, i int) bool {
 			var buf [16]int
 			snap := append(buf[:0], s.caps...)
-			ok := look(s, i)
+			ok := inner.match(s, i)
 			if neg {
 				copy(s.caps, snap)
 			}
@@ -957,13 +947,10 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 			}
 			group := s.in[s.caps[2*g]:s.caps[2*g+1]]
 			end := i + len(group)
-			if end > len(s.in) {
+			if end > len(s.in) || !slices.Equal(group, s.in[i:end]) && (same == nil || !slices.EqualFunc(group, s.in[i:end], same)) {
 				return false
 			}
-			if same == nil {
-				return slices.Equal(s.in[i:end], group) && k(s, end)
-			}
-			return slices.EqualFunc(group, s.in[i:end], same) && k(s, end)
+			return k(s, end)
 		}
 	case reBOL:
 		if n.lines {
@@ -991,26 +978,21 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 	panic("jsregex: bad node")
 }
 
-// ahead makes the matcher of a lookahead.
-func (c *reCompiler) ahead(n *reNode) reMatcher {
-	return c.guard(n, anything, func(*reState, int) bool { return true }).match
-}
-
-// behind makes the matcher of a lookbehind. JavaScript matches it backwards
-// from i. Which text it finds only shows in its groups, and those are refused
-// with a backreference, so any start that ends at i will do.
-func (c *reCompiler) behind(n *reNode) reMatcher {
-	slot := c.size.behind
-	c.size.behind++
-	inner := c.guard(n, anything, func(s *reState, i int) bool { return i == s.behind[slot] })
+// lookBehind makes the matcher for what a lookbehind has in it. JavaScript
+// matches that backwards from i. Which text it finds only shows in its groups,
+// and those are refused with a backreference, so any start that ends at i will
+// do.
+func (c *reCompiler) lookBehind(n *reNode) reMatcher {
+	m := c.guard(n, anything, func(s *reState, i int) bool { return i == s.behind })
 	return func(s *reState, i int) bool {
-		s.behind[slot] = i
-		for start := i; start >= 0; start-- {
-			if inner.match(s, start) {
-				return true
-			}
+		outer := s.behind
+		s.behind = i
+		start := i
+		for start >= 0 && !m.match(s, start) {
+			start--
 		}
-		return false
+		s.behind = outer
+		return start >= 0
 	}
 }
 
@@ -1109,13 +1091,14 @@ func groupsIn(n *reNode) []int {
 	return out
 }
 
-func (r *jsRegex) state(in []uint16) *reState {
+func (r *jsRegex) newState(in []uint16) *reState {
 	return &reState{
 		in: in, caps: make([]int, 2*r.size.groups), starts: make([]int, r.size.groups),
-		loops: make([]reLoop, r.size.loops), needs: make([]needed, r.size.needs), behind: make([]int, r.size.behind),
+		loops: make([]reLoop, r.size.loops), needs: make([]needed, r.size.needs),
 	}
 }
 
+// matchAt reports whether the regex matches at start. The match ends at s.end.
 func (r *jsRegex) matchAt(s *reState, start int) bool {
 	for x := range s.caps {
 		s.caps[x] = -1
@@ -1126,7 +1109,7 @@ func (r *jsRegex) matchAt(s *reState, start int) bool {
 // matchAllUnits is String.prototype.match with a /g regex: all match
 // strings, scanning by UTF-16 code unit.
 func (r *jsRegex) matchAllUnits(in []uint16) [][2]int {
-	s := r.state(in)
+	s := r.newState(in)
 	var out [][2]int
 	pos := 0
 	for pos <= len(in) {
@@ -1152,27 +1135,35 @@ func (r *jsRegex) matchAllUnits(in []uint16) [][2]int {
 
 // Test reports whether the regex matches anywhere in str (JS `re.test(str)`
 // with lastIndex 0).
-func (r *jsRegex) Test(str string) bool {
-	if r.flags.unicode {
-		// With u a character above U+FFFF is one character, and no pattern
-		// accepted here names one: any other single unit does for it.
-		str = strings.Map(func(c rune) rune {
-			if c > 0xffff {
-				return 0xe000
+func (r *jsRegex) Test(str string) bool { return r.tester()(str) }
+
+// tester returns Test for many strings. It uses the same memory for all of
+// them, so only one goroutine can call it.
+func (r *jsRegex) tester() func(str string) bool {
+	s := r.newState(nil)
+	return func(str string) bool {
+		if r.flags.unicode {
+			// With u a character above U+FFFF is one character, and no pattern
+			// accepted here names one: any other single unit does for it.
+			str = strings.Map(func(c rune) rune {
+				if c > 0xffff {
+					return 0xe000
+				}
+				return c
+			}, str)
+		}
+		s.in = appendUTF16(s.in[:0], str)
+		clear(s.needs) // they are about the last string
+		for start := 0; start <= len(s.in); start++ {
+			if r.matchAt(s, start) {
+				return true
 			}
-			return c
-		}, str)
-	}
-	s := r.state(utf16Encode(str))
-	for start := range len(s.in) + 1 {
-		if r.matchAt(s, start) {
-			return true
+			if r.start {
+				break
+			}
 		}
-		if r.start {
-			break
-		}
+		return false
 	}
-	return false
 }
 
 // MatchAll returns all matches of the regex in s (JS `s.match(re)` with g).
@@ -1190,13 +1181,14 @@ func jsTrim(s string) string {
 	return strings.TrimFunc(s, func(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) })
 }
 
-func utf16Encode(s string) []uint16 {
-	out := make([]uint16, len(s))
+func utf16Encode(s string) []uint16 { return appendUTF16(make([]uint16, 0, len(s)), s) }
+
+func appendUTF16(out []uint16, s string) []uint16 {
 	for i := range len(s) {
 		if s[i] >= utf8.RuneSelf {
-			return utf16.Encode([]rune(s))
+			return append(out[:len(out)-i], utf16.Encode([]rune(s))...)
 		}
-		out[i] = uint16(s[i])
+		out = append(out, uint16(s[i]))
 	}
 	return out
 }

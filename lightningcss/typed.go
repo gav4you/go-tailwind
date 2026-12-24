@@ -101,7 +101,16 @@ func valueKey(v Value) string {
 	return p.String()
 }
 
-func valuesEqual(a, b Value) bool { return valueKey(a) == valueKey(b) }
+// valuesEqual compares two values of the same type; nil is no value.
+func valuesEqual(a, b Value) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	pa, pb := keyPrinter(), keyPrinter()
+	a.ToCSS(pa)
+	b.ToCSS(pb)
+	return pa.equalKey(pb)
+}
 
 // ---- simple value types ----
 
@@ -149,6 +158,14 @@ func numCompatible(n Num, t Targets) bool {
 	return true
 }
 
+// mathFnFeatures are the compat features of the MathFunctions other than
+// calc().
+var mathFnFeatures = map[calcKind]string{
+	cMin: "MinFunction", cMax: "MaxFunction", cClamp: "ClampFunction",
+	cRound: "RoundFunction", cRem: "RemFunction", cMod: "ModFunction",
+	cAbs: "AbsFunction", cSign: "SignFunction", cHypot: "HypotFunction",
+}
+
 func calcCompatible(c *Calc, t Targets) bool {
 	switch c.Kind {
 	case cSum:
@@ -157,9 +174,12 @@ func calcCompatible(c *Calc, t Targets) bool {
 		return calcCompatible(c.A, t)
 	case cFunction:
 		return t.IsCompatible("CalcFunction") && calcCompatible(c.A, t)
-	case cMin, cMax, cClamp:
-		f := map[calcKind]string{cMin: "MinFunction", cMax: "MaxFunction", cClamp: "ClampFunction"}[c.Kind]
-		if !t.IsCompatible(f) {
+	case cNumber:
+		return true
+	case cValue:
+		return numCompatible(*c.Val, t)
+	default:
+		if !t.IsCompatible(mathFnFeatures[c.Kind]) {
 			return false
 		}
 		for _, a := range c.Args {
@@ -168,10 +188,7 @@ func calcCompatible(c *Calc, t Targets) bool {
 			}
 		}
 		return true
-	case cValue:
-		return numCompatible(*c.Val, t)
 	}
-	return true
 }
 
 // lpaVal is LengthPercentageOrAuto.
@@ -229,6 +246,21 @@ func (r rectVal) compatible(t Targets) bool {
 		}
 	}
 	return true
+}
+
+func (r rectVal) necessaryFallbacks(t Targets) colorFallback {
+	var kinds colorFallback
+	for _, v := range r {
+		kinds |= necessaryFallbacks(v, t)
+	}
+	return kinds
+}
+
+func (r rectVal) fallback(kind colorFallback) Value {
+	for i, v := range r {
+		r[i] = withFallback(v, kind)
+	}
+	return r
 }
 
 func parseRect(p *Parser, f func(*Parser) (Value, error)) (rectVal, error) {
@@ -371,14 +403,83 @@ type colorVal struct{ C CssColor }
 
 func (v colorVal) ToCSS(p *Printer) { p.WriteColor(v.C) }
 
-func (v colorVal) compatible(t Targets) bool {
-	if v.C.Kind == colorSystem {
-		switch v.C.System {
-		case "accentcolor", "accentcolortext":
-			return t.IsCompatible("AccentSystemColor")
+func (v colorVal) compatible(t Targets) bool                  { return v.C.compatible(t) }
+func (v colorVal) necessaryFallbacks(t Targets) colorFallback { return v.C.necessaryFallbacks(t) }
+func (v colorVal) fallback(kind colorFallback) Value          { return colorVal{v.C.fallback(kind)} }
+
+// ---- colour fallbacks ----
+
+// fallbackValue is a Value that can hold colours.
+type fallbackValue interface {
+	Value
+	// necessaryFallbacks is CssColor's for all the colours together.
+	necessaryFallbacks(t Targets) colorFallback
+	// fallback is the value with its colours in an older syntax.
+	fallback(kind colorFallback) Value
+}
+
+// necessaryFallbacks is empty for a value without colours.
+func necessaryFallbacks(v Value, t Targets) colorFallback {
+	switch v := v.(type) {
+	case fallbackValue:
+		return v.necessaryFallbacks(t)
+	case imageLayer:
+		return v.layerImage().necessaryFallbacks(t)
+	}
+	return 0
+}
+
+// withFallback leaves a value without colours as it is.
+func withFallback(v Value, kind colorFallback) Value {
+	switch v := v.(type) {
+	case fallbackValue:
+		return v.fallback(kind)
+	case imageLayer:
+		return v.withImage(v.layerImage().fallback(kind).(imageV))
+	}
+	return v
+}
+
+// valueFallbacks is FallbackValues::get_fallbacks: the values to declare
+// before v for browsers that lack the syntax of its colours or want a vendor
+// prefix on its gradients, and v itself in the newest syntax that the targets
+// need.
+func valueFallbacks(v Value, t Targets) (older []Value, newest Value) {
+	kinds, prefixes := necessaryFallbacks(v, t), necessaryPrefixes(v, t)
+	rgb := v
+	if kinds&fallbackRGB != 0 {
+		rgb = withFallback(v, fallbackRGB)
+	}
+	// Browsers with prefixed gradients know no newer colours.
+	for _, vp := range [...]VendorPrefix{PrefixWebKit, PrefixMoz, PrefixO} {
+		if prefixes.Contains(vp) {
+			older = append(older, withPrefix(rgb, vp))
 		}
 	}
-	return true
+	if n := len(older); n > 0 && !prefixes.Contains(PrefixNone) {
+		// Only prefixed gradients: the last copy takes the place of v.
+		return older[:n-1], older[n-1]
+	}
+	if kinds&fallbackRGB != 0 {
+		older = append(older, rgb)
+	}
+	if kinds&fallbackP3 != 0 {
+		older = append(older, withFallback(v, fallbackP3))
+	}
+	if kinds&fallbackLAB != 0 {
+		v = withFallback(v, fallbackLAB)
+	}
+	return older, v
+}
+
+// appendFallbacks declares the older values of valueFallbacks and returns the
+// newest, which the caller declares after them.
+func appendFallbacks(dest *[]Property, id PropertyID, v Value, t Targets) Value {
+	older, newest := valueFallbacks(v, t)
+	for _, f := range older {
+		*dest = append(*dest, Property{ID: id, Value: f})
+	}
+	return newest
 }
 
 // ---- registration ----
@@ -432,4 +533,12 @@ func (v pairVal) ToCSS(p *Printer) {
 
 func (v pairVal) compatible(t Targets) bool {
 	return valueCompatible(v[0], t) && valueCompatible(v[1], t)
+}
+
+func (v pairVal) necessaryFallbacks(t Targets) colorFallback {
+	return necessaryFallbacks(v[0], t) | necessaryFallbacks(v[1], t)
+}
+
+func (v pairVal) fallback(kind colorFallback) Value {
+	return pairVal{withFallback(v[0], kind), withFallback(v[1], kind)}
 }

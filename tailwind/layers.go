@@ -37,7 +37,7 @@ func (c *Context) normalizeTailwindDirectives(root *Node) {
 		case "layer":
 			layers = append(layers, n)
 		case "responsive", "variants":
-			c.warn(n, "The `@%s` directive has been deprecated in Tailwind CSS v3.0. Use `@layer utilities` or `@layer components` instead.", n.Name)
+			c.warnAt(n, "The `@%s` directive has been deprecated in Tailwind CSS v3.0. Use `@layer utilities` or `@layer components` instead.", n.Name)
 			layers = append(layers, n)
 		}
 	})

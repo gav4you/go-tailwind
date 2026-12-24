@@ -15,8 +15,8 @@ func TestSplitGlobs(t *testing.T) {
 		"./**/*.templ,./**/*.go":              "./**/*.templ|./**/*.go",
 		"./a/**/*.{ts,tsx}, ../b/*.{html,js}": "./a/**/*.{ts,tsx}|../b/*.{html,js}",
 	} {
-		if got := strings.Join(splitGlobs(in), "|"); got != want {
-			t.Errorf("splitGlobs(%q) = %q, want %q", in, got, want)
+		if got := strings.Join(SplitGlobs(in), "|"); got != want {
+			t.Errorf("SplitGlobs(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -56,13 +56,15 @@ const (
 	// Turbopack build (targets chrome/edge/firefox 111, safari 16.4): the
 	// CSS a Next production build ships. Checked byte for byte against npm
 	// lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set,
-	// Tailwind's whole variant list as templ content, and Bootstrap, Pico,
-	// Open Props and Bulma. Hand-written CSS or arbitrary values outside
+	// Tailwind's whole variant list as templ content, Bootstrap, Pico, Open
+	// Props and Bulma, and 734 cases of modern colours (oklch(),
+	// color-mix(), light-dark() and the like, with the fallbacks lightningcss
+	// adds for older browsers). Hand-written CSS or arbitrary values outside
 	// that can print unminified where upstream would rewrite them; known
-	// gaps include light-dark(), the lab/lch/oklch/color()/color-mix colour
-	// spaces and math functions other than calc/min/max/clamp (the full list
-	// is in NOTES.md, decision 10c). A path that is not ported returns an
-	// error, not CSS.
+	// gaps include @property, @scope, image-set(), the shapes circle(),
+	// ellipse() and inset(), and media queries such as
+	// (400px < width < 800px) (the full list is in NOTES.md, decision 10c). A
+	// path that is not ported returns an error, not CSS.
 	Next Pipeline = "next"
 )
 
@@ -143,39 +145,6 @@ func (o Options) check() error {
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
 }
 
-// loadInput reads the input CSS.
-func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error) {
-	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
-	if o.Input != "" {
-		b, err := readFile(o.Input)
-		if err != nil {
-			return "", err
-		}
-		css = string(b)
-	}
-	return css, nil
-}
-
-// engineOptions are Tailwind's options for the pipeline.
-func (o Options) engineOptions() tailwind.Options {
-	opts := tailwind.Options{From: o.Input, InlineImports: o.InlineImports}
-	switch o.Pipeline {
-	case "", CLI:
-		opts.Autoprefixer = !o.NoAutoprefixer
-	case PostCSS, Next:
-		opts.PostCSS = true
-	}
-	return opts
-}
-
-// finish is what the pipeline does to Tailwind's output.
-func (o Options) finish(css string) string {
-	if o.Pipeline == Next {
-		css = runLightningCSS(css, lightningcss.NextTargets)
-	}
-	return css
-}
-
 // loadConfig reads the config and applies the options that change it. at is
 // the config that the input CSS names, or "".
 func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
@@ -217,6 +186,39 @@ func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*
 		cfg.RawContent = nil
 	}
 	return cfg, nil
+}
+
+// loadInput reads the input CSS.
+func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error) {
+	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+	if o.Input != "" {
+		b, err := readFile(o.Input)
+		if err != nil {
+			return "", err
+		}
+		css = string(b)
+	}
+	return css, nil
+}
+
+// engineOptions are Tailwind's options for the pipeline.
+func (o Options) engineOptions() tailwind.Options {
+	opts := tailwind.Options{From: o.Input, InlineImports: o.InlineImports}
+	switch o.Pipeline {
+	case "", CLI:
+		opts.Autoprefixer = !o.NoAutoprefixer
+	case PostCSS, Next:
+		opts.PostCSS = true
+	}
+	return opts
+}
+
+// finish is what the pipeline does to Tailwind's output.
+func (o Options) finish(css string) string {
+	if o.Pipeline == Next {
+		css = runLightningCSS(css, lightningcss.NextTargets)
+	}
+	return css
 }
 
 // Write builds the stylesheet and writes it to path, leaving the file

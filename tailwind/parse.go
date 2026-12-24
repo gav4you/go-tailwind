@@ -51,8 +51,12 @@ func (s *cssSource) at(pos int) string {
 	return fmt.Sprintf("%s:%d:%d", file, strings.Count(before, "\n")+1, column)
 }
 
-// where is the node's "file:line:column".
+// where is the "file:line:column" of the node, or else of the one whose place it
+// takes.
 func (n *Node) where() string {
+	if n.src == nil && n.from != nil {
+		n = n.from
+	}
 	if n.src == nil {
 		return "<css input>"
 	}
@@ -70,27 +74,33 @@ func (n *Node) fail(format string, a ...any) {
 // As in Tailwind's source maps, a rule that takes the place of a @tailwind or
 // @apply rule comes from that rule, and one from a @layer comes from there.
 func (n *Node) SourceOffset() int {
+	if n.from != nil {
+		n = n.from
+	}
 	if n.src == nil || !n.src.input {
 		return -1
 	}
 	return n.pos
 }
 
-// comeFrom gives n and what is in it the source of o.
+// comeFrom notes that n and what is in it take the place of o.
 func (n *Node) comeFrom(o *Node) {
-	n.src, n.pos = o.src, o.pos
+	if o.from != nil {
+		o = o.from
+	}
+	n.from = o
 	for _, c := range n.Nodes {
 		c.comeFrom(o)
 	}
 }
 
-// takePlace is comeFrom for a copy of a generated node that takes the place of
-// o. What a @layer of the input has keeps its own source (cloneNodes.js).
+// takePlace is comeFrom for a copy of a generated node. What comes from a @layer
+// for classes keeps its own place, also in a variant's rule (cloneNodes.js).
 func (n *Node) takePlace(o *Node) {
 	if n.TW != nil && n.TW.PreserveSource && n.src != nil {
 		return
 	}
-	n.src, n.pos = o.src, o.pos
+	n.from = o
 	for _, c := range n.Nodes {
 		c.takePlace(o)
 	}

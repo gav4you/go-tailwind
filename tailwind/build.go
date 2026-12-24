@@ -57,6 +57,17 @@ func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) 
 	return ctx.Build(inputCSS, candidates)
 }
 
+func (c *Context) warn(msg string) {
+	if c.opts.Warn != nil {
+		c.opts.Warn(msg)
+	}
+}
+
+// warnAt is warn for something about a node of the input CSS.
+func (c *Context) warnAt(n *Node, format string, a ...any) {
+	c.warn(n.where() + ": " + fmt.Sprintf(format, a...))
+}
+
 // Build runs the pipeline on this context (processTailwindFeatures order).
 // Up to withPlugins only the config and the options are used of it.
 func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
@@ -104,13 +115,6 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		c.opts.Tree(root)
 	}
 	return Format(root), nil
-}
-
-// warn reports something about the node n of the input CSS.
-func (c *Context) warn(n *Node, format string, a ...any) {
-	if c.opts.Warn != nil {
-		c.opts.Warn(n.where() + ": " + fmt.Sprintf(format, a...))
-	}
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers
@@ -371,7 +375,7 @@ func resolveDefaults(root *Node) {
 		return
 	}
 	u := NewRule("*, ::before, ::after")
-	u.src, u.pos = universals[0].src, universals[0].pos
+	u.comeFrom(universals[0])
 	for i, un := range universals {
 		nodes := append([]*Node{}, un.Nodes...)
 		for _, x := range nodes {

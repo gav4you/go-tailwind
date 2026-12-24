@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 )
@@ -30,28 +31,53 @@ type Builder struct {
 
 // kept is what the builds of a Builder share.
 type kept struct {
-	base     *Context // as its plugins left it: each build runs on a fork
+	base     *Context  // as the plugins and the sheet's @layer rules left it: each build runs on a fork
+	config   *[]string // what configCandidates found
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }
 
-// NewBuilder returns a Builder for a config and an input stylesheet. It is of
-// no more use once a file that the stylesheet imports has changed.
+// NewBuilder returns a Builder for a config and an input stylesheet. It reads
+// each file that the stylesheet imports only once: when one changes, make a new
+// Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
-	return &Builder{cfg: cfg, css: inputCSS, opts: opts, plain: &kept{}}
+	return &Builder{cfg: cfg, css: inputCSS, opts: opts.readingOnce(), plain: &kept{}}
 }
 
 // Sheet returns a Builder for another input stylesheet with the same config.
 // Those without @layer rules share the work that depends only on the config,
 // so don't use the two at the same time.
 func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
-	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts, plain: b.plain}
+	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), plain: b.plain}
+}
+
+// readingOnce returns the options with a ReadFile that reads a file only once.
+func (o Options) readingOnce() Options {
+	read := o.ReadFile
+	if read == nil {
+		read = os.ReadFile
+	}
+	type file struct {
+		data []byte
+		err  error
+	}
+	files := map[string]file{}
+	o.ReadFile = func(path string) ([]byte, error) {
+		f, ok := files[path]
+		if !ok {
+			f.data, f.err = read(path)
+			files[path] = f
+		}
+		return f.data, f.err
+	}
+	return o
 }
 
 // Build returns the stylesheet for the candidates. If the same ones generate
 // rules as in the last build, it returns that build's string, and warns about
 // the same.
-func (b *Builder) Build(candidates []string) (string, error) {
+func (b *Builder) Build(candidates []string) (css string, err error) {
+	defer catchBuildError(&err) // from a plugin that generating asks
 	if len(b.rules) > 2*len(candidates)+10000 {
 		b.last = nil // most of what is kept is out of use: start over
 		b.kept.matches = nil
@@ -70,10 +96,10 @@ func (b *Builder) Build(candidates []string) (string, error) {
 	b.ctx = nil
 	c := &Context{cfg: b.cfg, opts: b.opts, builder: b}
 	var said []string
-	if b.opts.Warn != nil {
+	if warn := b.opts.Warn; warn != nil {
 		c.opts.Warn = func(message string) {
 			said = append(said, message)
-			b.opts.Warn(message)
+			warn(message)
 		}
 	}
 	out, err := c.Build(b.css, candidates)

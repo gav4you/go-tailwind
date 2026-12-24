@@ -175,11 +175,14 @@ func parseJSONFile(name string, src []byte) (any, error) {
 	if err == nil {
 		return v, nil
 	}
+	// Reading it once more as a whole gives the same mistake and place in every
+	// version of Go. What ParseJSON gets for single tokens differs.
+	var all any
 	var se *json.SyntaxError
-	if errors.As(err, &se) {
-		before := string(src[:min(int(se.Offset), len(src))])
-		line := strings.Count(before, "\n") + 1
-		return nil, fmt.Errorf("%s:%d:%d: %w", name, line, len(before)-strings.LastIndexByte(before, '\n')-1, err)
+	if errors.As(json.Unmarshal(src, &all), &se) {
+		before := string(src[:max(0, int(se.Offset)-1)])
+		line, column := strings.Count(before, "\n")+1, len(before)-strings.LastIndexByte(before, '\n')
+		return nil, fmt.Errorf("%s:%d:%d: %w", name, line, column, se)
 	}
 	return nil, fmt.Errorf("%s: %w", name, err)
 }
@@ -252,7 +255,7 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 		case *jsread.VarDecl:
 			m.esm = m.esm || d.Export
 			if d.Export {
-				for _, n := range patternNames(d.Target) {
+				for _, n := range d.Target.Names() {
 					m.exports.Set(n, m.scope.vars[n].value)
 				}
 			}
@@ -297,23 +300,6 @@ func exportsFrom(file string, body []jsread.Stmt) (found []*jsread.ExportNames) 
 	}
 	slices.SortStableFunc(found, func(a, b *jsread.ExportNames) int { return rank(a) - rank(b) })
 	return found
-}
-
-func patternNames(p *jsread.Pattern) []string {
-	if p == nil {
-		return nil
-	}
-	if p.Kind == jsread.NamePattern {
-		return []string{p.Name}
-	}
-	var out []string
-	for _, prop := range p.Props {
-		out = append(out, patternNames(prop.Target)...)
-	}
-	for _, e := range p.Elems {
-		out = append(out, patternNames(e)...)
-	}
-	return append(out, patternNames(p.Rest)...)
 }
 
 func (m *jsModule) exportNames(d *jsread.ExportNames) {
