@@ -2,6 +2,8 @@
 // programs, and compares the stylesheets.
 //
 //	go run ./compare fetch -tailwind 3 projects.csv DIR
+//	go run ./compare local -tailwind 3 DIR
+//	go run ./compare browser projects.csv DIR
 //	go run ./compare build -tool tailwind DIR
 //	go run ./compare build -tool gotw DIR
 //	go run ./compare diff -got gotw DIR
@@ -41,7 +43,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, build, diff, speed, size, stray, conflicts, unseen, options, sorted, sort, lists or merged")
+		return errors.New("say what to do: fetch, local, browser, build, diff, speed, size, stray, conflicts, unseen, options, sorted, sort, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -55,6 +57,20 @@ func run(args []string) error {
 			return errors.New("name the survey's file and the folder for the projects")
 		}
 		return fetch(flags.Args()[:flags.NArg()-1], flags.Arg(flags.NArg()-1), *version)
+	case "browser":
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the survey's file and the folder for the projects")
+		}
+		return browser(flags.Args()[:flags.NArg()-1], flags.Arg(flags.NArg()-1))
+	case "local":
+		version := flags.String("tailwind", "4", "the `version` of Tailwind to look for")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return local(flags.Arg(0), *version)
 	case "build":
 		tool := flags.String("tool", "tailwind", "the program to build with")
 		program := flags.String("program", "", "the `command` to run, if it is not the tool's name")
@@ -144,6 +160,7 @@ func run(args []string) error {
 		return lists(flags.Arg(0), *only, *n)
 	case "merged":
 		only := flags.String("only", "", "use the stylesheets of the jobs whose name matches this regular `expression`")
+		tool := flags.String("finished", "", "use the finished stylesheets that this `tool` built, instead of one with the lists' classes only")
 		show := flags.Int("n", 0, "how many differences to print")
 		if err := flags.Parse(args); err != nil {
 			return err
@@ -151,7 +168,7 @@ func run(args []string) error {
 		if flags.NArg() < 3 {
 			return errors.New("name the folder with the projects, the file with the lists and the one with a merger's results")
 		}
-		return merged(flags.Arg(0), *only, flags.Arg(1), flags.Arg(2), flags.Arg(3), *show)
+		return merged(flags.Arg(0), *only, *tool, flags.Arg(1), flags.Arg(2), flags.Arg(3), *show)
 	}
 	return fmt.Errorf("unknown command %q", command)
 }
