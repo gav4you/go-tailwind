@@ -16,6 +16,12 @@ func writeProject(t *testing.T, files string) Options {
 	if err != nil {
 		t.Fatal(err)
 	}
+	addFiles(t, dir, files)
+	return Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: dir, Content: TemplContent}
+}
+
+func addFiles(t *testing.T, dir, files string) {
+	t.Helper()
 	for _, part := range strings.Split(files, "\n-- ")[1:] {
 		name, text, ok := strings.Cut(part, " --\n")
 		if !ok {
@@ -29,7 +35,6 @@ func writeProject(t *testing.T, files string) Options {
 			t.Fatal(err)
 		}
 	}
-	return Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: dir, Content: TemplContent}
 }
 
 // problems checks a project and returns what it reports, a line each, with

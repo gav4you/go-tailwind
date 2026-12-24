@@ -9,13 +9,14 @@ import (
 	"github.com/gav4you/go4wind/gotwhttp"
 )
 
-func TestStylesheetIsCurrent(t *testing.T) {
-	res, err := gotw.Build(styleOptions)
+// TestStylesheet fails when app.css is out of date. Then run go generate.
+func TestStylesheet(t *testing.T) {
+	res, err := gotw.Diff(styleOptions, "app.css")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.CSS != appCSS {
-		t.Error("app.css is out of date: run go generate")
+	for _, p := range res.Problems {
+		t.Error(p)
 	}
 }
 

@@ -66,6 +66,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	input := f.String("i, input", "", "input CSS `file` (default: only Tailwind's own styles)")
 	output := f.String("o, output", "", "output `file` (default: standard output)")
 	watching := f.Optional("w, watch", "keep running, and build again each time a file is saved (needs -o)", isAlways)
+	diff := f.Bool("diff", "write nothing, but say how the output file differs from what this command would write, and end with status 1 if it does (needs -o)")
 	minify := f.Bool("m, minify", "make the output small, for production")
 	optimize := f.Bool("optimize", "only compile new CSS for the browsers that Tailwind 4 supports")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
@@ -156,10 +157,16 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return fail(2, fmt.Errorf("-map=%[1]s would write the source map in place of the stylesheet. Write -map=%[1]s.map, or only -map to have it at the end of the output", sourceMap.Value))
 	case watching.Given && (to.stylesheet == "" || *candidates != ""):
 		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates"))
+	case *diff && (to.stylesheet == "" || watching.Given || *stdio || *postcssPlugin):
+		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin"))
+	}
+	noBuild := 1
+	if *diff {
+		noBuild = 2 // because 1 stands for a difference
 	}
 	if *candidates != "" {
 		if o.Candidates, err = readLines(PathIn(*cwd, *candidates)); err != nil {
-			return fail(1, err)
+			return fail(noBuild, err)
 		}
 	}
 	if postcss.Given {
@@ -179,6 +186,20 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	}
 
 	switch {
+	case *diff:
+		res, err := gotw.Diff(o, to.stylesheet)
+		report(res.Result, err, o, news)
+		if err != nil {
+			return fail(noBuild, err)
+		}
+		for _, p := range res.Problems {
+			fmt.Fprintln(stdout, p)
+		}
+		if len(res.Problems) > 0 {
+			return fail(1, fmt.Errorf("%s is out of date; without -diff, this command writes it again", to.stylesheet))
+		}
+		fmt.Fprintf(news, "%s: %s is up to date\n", command, to.stylesheet)
+		return 0
 	case watching.Given:
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -191,7 +212,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		err = build(o, to, stdout, news)
 	}
 	if err != nil {
-		return fail(1, err)
+		return fail(noBuild, err)
 	}
 	return 0
 }
@@ -205,11 +226,25 @@ func build(o gotw.Options, to target, stdout, news io.Writer) error {
 	head := make([]byte, 32<<20)
 	res, err := gotw.Build(o)
 	runtime.KeepAlive(head)
+	report(res, err, o, news)
+	if err != nil {
+		return err
+	}
+	css, err := to.addSourceMap(res)
+	if err != nil {
+		return err
+	}
+	return save(to.stylesheet, css, stdout)
+}
+
+// report prints what a stylesheet was made of and the warnings. err is that of
+// the build.
+func report(res gotw.Result, err error, o gotw.Options, news io.Writer) {
 	if res.Version != 0 {
 		fmt.Fprintln(news, chosen(res))
 	}
 	if err != nil {
-		return err
+		return
 	}
 	for _, w := range res.Warnings {
 		fmt.Fprintln(news, warning(w))
@@ -217,11 +252,6 @@ func build(o gotw.Options, to target, stdout, news io.Writer) error {
 	if o.Candidates == nil {
 		fmt.Fprintf(news, "%s: %s\n", command, scanned(res))
 	}
-	css, err := to.addSourceMap(res)
-	if err != nil {
-		return err
-	}
-	return save(to.stylesheet, css, stdout)
 }
 
 // target is the files that a build writes.

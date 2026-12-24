@@ -1,7 +1,7 @@
 // Command gotw builds a Tailwind CSS 3.4 or 4.3 stylesheet in pure Go. It takes
 // the options of Tailwind's own command, and more:
 //
-//	gotw [build] -i input.css -o output.css [-watch] [-minify] [options]
+//	gotw [build] -i input.css -o output.css [-watch] [-diff] [-minify] [options]
 //	gotw check [options] [files]
 //	gotw init [options]
 //

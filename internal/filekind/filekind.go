@@ -35,7 +35,7 @@ func IsScript(ext string) bool { return ext == ".js" || ext == ".mjs" || ext == 
 // because it looks everywhere: they are not in use there.
 func IsDocument(file string) bool {
 	switch strings.ToLower(filepath.Ext(file)) {
-	case ".md", ".markdown", ".mdc", ".rst", ".adoc", ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".tsv", ".sql", ".sh", ".env", ".ini", ".mod", ".sum", ".po", ".map":
+	case "", ".md", ".markdown", ".mdc", ".rst", ".adoc", ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".tsv", ".sql", ".sh", ".env", ".ini", ".mod", ".sum", ".po", ".map":
 		return true
 	}
 	return false
