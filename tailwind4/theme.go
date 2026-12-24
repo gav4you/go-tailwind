@@ -59,7 +59,7 @@ func (t *theme) add(key, value string, options themeOptions) {
 		if key == "--*" {
 			t.values.clear()
 		} else {
-			t.clearNamespace(strings.TrimSuffix(key, "-*"))
+			t.clearNamespace(strings.TrimSuffix(key, "-*"), 0)
 		}
 	}
 
@@ -85,6 +85,15 @@ func (t *theme) get(keys ...string) (string, bool) {
 	return "", false
 }
 
+// clone returns a copy that later changes do not reach.
+func (t *theme) clone() *theme {
+	c := &theme{prefix: t.prefix}
+	for key, v := range t.values.all() {
+		c.values.set(key, &themeValue{v.value, v.options})
+	}
+	return c
+}
+
 func (t *theme) options(key string) themeOptions {
 	if v, ok := t.values.get(unescape(t.unprefixKey(key))); ok {
 		return v.options
@@ -106,10 +115,11 @@ func (t *theme) unprefixKey(key string) string {
 	return "--" + slice(key, 3+len(t.prefix), len(key))
 }
 
-func (t *theme) clearNamespace(namespace string) {
+// clearNamespace deletes the variables of a namespace that have the options.
+func (t *theme) clearNamespace(namespace string, options themeOptions) {
 	for _, key := range t.values.keys() {
-		if strings.HasPrefix(key, namespace) && !slices.ContainsFunc(ignoredThemeKeys[namespace],
-			func(ignored string) bool { return strings.HasPrefix(key, ignored) }) {
+		if strings.HasPrefix(key, namespace) && t.options(key)&options == options && !slices.ContainsFunc(
+			ignoredThemeKeys[namespace], func(ignored string) bool { return strings.HasPrefix(key, ignored) }) {
 			t.values.delete(key)
 		}
 	}

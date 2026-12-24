@@ -1,6 +1,6 @@
 // Records what npm @tailwindcss/cli does, so that the Go tests need no Node:
 //   projects/*.txtar   the stylesheets that it makes of these projects
-//   imports.json.gz    the files that `@import` finds in many projects
+//   imports.json.gz    the files that `@import` and `@plugin` find in many projects
 //
 // A project is a text with files: a line `-- src/app.css --` comes before each.
 // The text above them can have two lines with options for the command, such as
@@ -61,5 +61,6 @@ for (const name of fs.readdirSync(projects)) {
 }
 
 const found = []
-for (const project of [...imports.EXAMPLES, ...imports.randomProjects(300, 1)]) found.push(await imports.resolveImports(project))
+const all = [...imports.EXAMPLES, ...imports.randomProjects(300, 1), ...imports.withPlugins([...imports.EXAMPLES, ...imports.randomProjects(100, 2)], 1)]
+for (const project of all) found.push(await imports.resolveImports(project))
 writeFixture('imports', { projects: found })

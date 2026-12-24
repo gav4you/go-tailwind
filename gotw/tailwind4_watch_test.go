@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // TestWatchTailwind4: with Tailwind 4, Watch follows the input CSS, the
@@ -59,6 +61,73 @@ func TestWatchTailwind4(t *testing.T) {
 	want("app.css", "", "p-2 p-9")
 	p.write("other.html", "p-9")
 	quiet(t, events)
+}
+
+// TestWatchTailwind4Modules: Watch follows the plugins and the config that the
+// stylesheet names, and the files that these require. It loads them again only
+// when one of these files changes.
+func TestWatchTailwind4Modules(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"app.css":         "@import 'tailwindcss/utilities';\n@plugin './plugins/a';\n@config './config/tailwind.js';\n",
+		"page.html":       "p-one",
+		"config/sizes.js": "module.exports = { one: '1px' }\n",
+	})
+	loaded := make(chan string, 100)
+	events := p.watch(NewBuilder(Options{Dir: p.dir, Input: p.path("app.css"), LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		loaded <- r.ID
+		return tailwind4.LoadModule(r)
+	}}))
+	want := func(changed, errText, css string) {
+		t.Helper()
+		e := next(t, events)
+		p.check(e, changed, errText, "")
+		if !strings.Contains(e.CSS, css) {
+			t.Errorf("no %q in\n%s", css, e.CSS)
+		}
+	}
+	want("", "Can't resolve './config/tailwind.js' in '"+p.dir+"'", "")
+	p.write("config/tailwind.js", "module.exports = { theme: { spacing: require('./sizes') } }\n")
+	want("", "Can't resolve './plugins/a' in '"+p.dir+"'", "")
+	p.write("plugins/a.js", "module.exports = ({ addUtilities }) => addUtilities({ '.a': { color: 'red' } })\n")
+	want("", "", "padding: 1px;")
+
+	for len(loaded) > 0 {
+		<-loaded
+	}
+	p.write("page.html", "p-one a")
+	want("page.html", "", "color: red;")
+	if len(loaded) > 0 {
+		t.Errorf("loaded %s again", <-loaded)
+	}
+	p.write("config/sizes.js", "module.exports = { one: '2px' }\n")
+	want("config/sizes.js", "", "padding: 2px;")
+	p.write("plugins/a.js", "module.exports = ({ addUtilities }) => addUtilities({ '.a': { color: 'blue' } }\n")
+	want("plugins/a.js", `a.js:1:52: this "(" is not closed`, "color: red;")
+	p.write("plugins/a.js", "module.exports = ({ addUtilities }) => addUtilities({ '.a': { color: 'blue' } })\n")
+	want("plugins/a.js", "", "color: blue;")
+	if n := len(loaded); n != 3*2 {
+		t.Errorf("loaded %d modules, not both of them three times", n)
+	}
+	quiet(t, events)
+}
+
+// What Tailwind says about a config is in the result of each build.
+func TestTailwind4Warnings(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"app.css":            "@import 'tailwindcss';\n@config './tailwind.config.js';\n",
+		"tailwind.config.js": "module.exports = { darkMode: ['variant', '.night'] }\n",
+	})
+	b := NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")})
+	for _, class := range []string{"p-1", "p-2"} {
+		p.write("page.html", class)
+		res, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(res.CSS, "."+class) || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "your selector must contain `&`") {
+			t.Errorf("%s: warnings %q", class, res.Warnings)
+		}
+	}
 }
 
 // looks returns a function that checks the event that comes after some looks
