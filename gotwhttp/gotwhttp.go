@@ -14,7 +14,7 @@
 //	var appCSS string
 //
 //	styles := gotwhttp.New("/styles/", appCSS)
-//	mux.Handle("/styles/", styles)
+//	mux.Handle("GET /styles/", styles)
 //
 // In development, package gotwdev returns the same type, but builds the
 // stylesheet from its sources while the app runs and keeps open pages up to
@@ -26,7 +26,7 @@
 // embedded file from http.FileServer is loaded in full for each page, and this
 // one once:
 //
-//	mux.Handle("/static/", http.FileServerFS(files))
+//	mux.Handle("GET /static/", http.FileServerFS(files))
 //	mux.Handle("GET /static/output.css", gotwhttp.New("/static/", css))
 //
 // Otherwise a page links to the stylesheet with Tags, in html/template:

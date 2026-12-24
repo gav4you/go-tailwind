@@ -196,6 +196,20 @@ Then it builds the project with the old and the new config and says whether the 
 - **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
 - **Checked:** the configs of the 143 packages above give the same CSS after it, and so do 41 of the 43 plugins with every class that they have. The other two differ for a few rare classes, which the notes name.
 
+#### If your Tailwind was older
+
+`gotw` is at Tailwind 3.4.19 and 4.3.5, so your first build is also an update to that version. From 3.4 and 4.1 on, pages look the same after it, apart from classes that the older version didn't know. This was tried in a browser with 24,000 elements from public Go projects. Two things can change:
+
+**The default font** is another one since Tailwind 4.3.3. It looks the same on macOS, and on Windows in most languages, but not on Linux. If your pages set no font of their own, these lines in the input CSS keep the old one:
+
+```css
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+```
+
+**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
+
 #### What else Node did
 
 Of 717 public Go projects with a `package.json`, 273 have Node for nothing but the stylesheet. About 200 more could do without it like this:
@@ -296,6 +310,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 
 `gotw` [was tried](NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
+- **The version of Tailwind** is 3.4.19 or 4.3.5. This is what changes [if yours was older](#if-your-tailwind-was-older).
 - **`--minify` with Tailwind 3** gives another file with the same styles. It is about 10% smaller, because `gotw` has the minifier of Tailwind 4 there. With Tailwind 4 the file is the same.
 - **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `gotw`.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
@@ -428,7 +443,7 @@ To build when you ask for it instead, such as for each page load in development,
 //go:embed static/app.css
 var css string
 
-mux.Handle("/static/", http.FileServerFS(files)) // as before
+mux.Handle("GET /static/", http.FileServerFS(files)) // as before
 mux.Handle("GET /static/app.css", gotwhttp.New("/static/", css))
 ```
 
@@ -455,7 +470,7 @@ var appCSS string
 func main() {
 	styles := gotwhttp.New("/styles/", appCSS)
 	mux := http.NewServeMux()
-	mux.Handle("/styles/", styles)
+	mux.Handle("GET /styles/", styles)
 	// ...
 }
 ```
@@ -488,6 +503,7 @@ Good to know:
 - `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
+- If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `gotwdev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
 
 ## Publish the stylesheet or not?
 

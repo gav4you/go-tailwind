@@ -197,7 +197,7 @@ func TestOwnAddress(t *testing.T) {
 	}
 	app := func(css string) http.Handler {
 		mux := http.NewServeMux()
-		mux.Handle("/static/", http.FileServerFS(files))
+		mux.Handle("GET /static/", http.FileServerFS(files))
 		mux.Handle("GET /static/css/output.css", New("/static/css/", css))
 		return mux
 	}
