@@ -14,6 +14,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - Package `gotw`, to build the stylesheet from Go or `go:generate`.
 - For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
 - For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself.
+- For Tailwind 4, `-minify` and `-optimize` as in Tailwind's own command.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
 - Styles for templ components that an app imports from other Go packages, with [nothing to set up](README.md#component-libraries).
@@ -41,7 +42,7 @@ The tests compare the output with the real tools' output, byte for byte:
 - 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The add-on builds three of the other five;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
-- 12 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
+- 14 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
 - 230 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, against npm @tailwindcss/node 4.3.5;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;

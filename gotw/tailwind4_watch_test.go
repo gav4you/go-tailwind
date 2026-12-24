@@ -130,6 +130,33 @@ func TestTailwind4Warnings(t *testing.T) {
 	}
 }
 
+// TestMinify edits a stylesheet that is minified. An error in that step says what
+// is wrong, and ends when the mistake is gone.
+func TestMinify(t *testing.T) {
+	p := newProject(t, map[string]string{"page.html": "p-1"})
+	b := NewBuilder(Options{Version: 4, Dir: p.dir, Input: p.path("app.css"), Minify: true})
+	const small = "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.p-1{padding:var(--spacing)}:root,:host{--spacing:1px}"
+	const css = "@import 'tailwindcss/utilities';\n@theme { --spacing: 1px; }\n"
+	for _, edit := range []struct{ css, want, err string }{
+		{css + "@media (--wide) { .a { top: 0 } }", "", "gotw: Custom media query --wide is not defined, in \"@media (--wide) {\""},
+		{css, small, ""},
+		{css + "@custom-media --wide (width >= 9px); .a { @media (--wide) { top: 0 } }", small + "@media (min-width:9px){.a{top:0}}", ""},
+		{css + ".a { @media (--wide) { top: 0 } }", small + "@media (min-width:9px){.a{top:0}}", "gotw: Custom media query --wide is not defined, in \"@media (--wide) {\""},
+		{css + "@custom-media --wide (width >= 9px); .a { @media (--wide) { top: 0 } }", small + "@media (min-width:9px){.a{top:0}}", ""},
+		{css, small, ""},
+	} {
+		p.write("app.css", edit.css)
+		res, err := b.Build()
+		message := ""
+		if err != nil {
+			message = err.Error()
+		}
+		if message != edit.err || res.CSS != edit.want {
+			t.Errorf("%s\ngot  %s\n%s\nwant %s\n%s", edit.css, message, res.CSS, edit.err, edit.want)
+		}
+	}
+}
+
 // looks returns a function that checks the event that comes after some looks
 // without one. There is no regular search meanwhile.
 func (p *project) looks(w *watcher) (want func(without int, changed, classes string)) {

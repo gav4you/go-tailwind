@@ -16,11 +16,10 @@ Works:
 - finding class names in the files that a stylesheet names, or in the whole project without what git ignores, in all languages that Tailwind treats in a way of their own
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
 - `@plugin` and `@config`: everything that Tailwind lets plugins and configs do, and finding their files. See [Plugins and configs](#plugins-and-configs) for what can be in them.
-- building with the command, from a stylesheet to a file, and again when a file changes
+- building with the command, from a stylesheet to a file, minified or not, and again when a file changes
 
 Not there yet:
 
-- minified output: Tailwind's command does that with Lightning CSS, after this step
 - source maps, and the class lists for editors
 
 ## Plugins and configs
@@ -76,7 +75,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
 | `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `gotw` | the file that the command writes for twelve small projects, or its error. Two are web apps with templ files. |
+| `TestTailwind4Projects` in `gotw` | the file that the command writes for fourteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
 | `TestBuilderEdits` in `gotw` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.

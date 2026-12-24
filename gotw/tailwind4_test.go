@@ -91,6 +91,8 @@ func readProject(t *testing.T, path string) (folder string, options gotw.Options
 		if input, ok := strings.CutPrefix(line, "input: "); ok {
 			options.Input = filepath.Join(folder, input)
 		}
+		options.Minify = options.Minify || line == "flag: --minify"
+		options.Optimize = options.Optimize || line == "flag: --optimize"
 	}
 	return folder, options, want
 }
@@ -158,10 +160,12 @@ func TestSourceFolder(t *testing.T) {
 	}
 }
 
-// Options that are for Tailwind 3 must not go unnoticed.
+// Options that are for the other version of Tailwind must not go unnoticed.
 func TestTailwind4Options(t *testing.T) {
-	input := filepath.Join(t.TempDir(), "app.css")
+	folder := t.TempDir()
+	input, input3 := filepath.Join(folder, "app.css"), filepath.Join(folder, "app3.css")
 	must(t, os.WriteFile(input, []byte(`@import "tailwindcss";`), 0o644))
+	must(t, os.WriteFile(input3, []byte(`@tailwind base;`), 0o644))
 	for _, test := range []struct {
 		want    string
 		options gotw.Options
@@ -172,6 +176,8 @@ func TestTailwind4Options(t *testing.T) {
 		{"Content", gotw.Options{Input: input, Content: gotw.TemplContent}},
 		{"pipeline next", gotw.Options{Input: input, Pipeline: gotw.Next}},
 		{"pipeline postcss", gotw.Options{Version: 4, Pipeline: gotw.PostCSS}},
+		{"Minify", gotw.Options{Version: 3, Minify: true}},
+		{"Optimize", gotw.Options{Input: input3, Optimize: true}},
 	} {
 		if _, err := gotw.Build(test.options); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%+v: %v", test.options, err)

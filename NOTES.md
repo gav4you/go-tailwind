@@ -11,7 +11,7 @@
 - **Hardening (decision 10): done.** 10a every alpha.72 property typed, no guess; 10b enums.json generated with provenance; 10c real-world sheets (Bootstrap, Pico, Open Props, Bulma, all MIT), Tailwind's four fixtures and its 571 test literals byte-identical through the Go minifier; 10d Tailwind's whole variant list as templ content byte-identical through `-pipeline next`. See "Hardening (decision 10)".
 - **Modern colours: done.** `oklch()` and the other colour functions, relative colours, `color-mix()` and `light-dark()` come out of `-pipeline next` as npm lightningcss 1.33.0 writes them, with its fallbacks for older browsers, and so do the math functions beyond min/max/clamp. See "Modern colours".
 - **The rest of lightningcss: done.** What `-pipeline next` still printed as written, such as `@property`, `@scope`, `(400px < width < 800px)`, `image-set()` and `::part()`, is rewritten as npm lightningcss 1.33.0 does it. See "The rest of the minifier".
-- **Tailwind 4's own minify step: done**, as `lightningcss.Optimize`. `gotw` does not use it yet. See "Tailwind 4's own minify step".
+- **Tailwind 4's own minify step: done**, as `lightningcss.Optimize`, for `gotw -minify` and `gotw -optimize`. See "Tailwind 4's own minify step".
 - **Class checker: done.** `gotw check` and `gotw.Check` report misspelled and unknown classes with file, line, column and the likely right one. In 10 published projects they find 96.9% of 4,575 typing errors put in one at a time, with no false alarm found. See "Class checker".
 - `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's) and writes the full sheet in ~2.7 s.
 
