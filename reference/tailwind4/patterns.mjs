@@ -35,7 +35,7 @@ export const EXAMPLES = [
     './{\\c,{a,b}}.html', './{a,{b,\\c}}.html', './*{a,\\c}*.html', './**/{,\\c}',
   ].map((pattern) => ({ sources: [{ base: '', pattern, negated: false }] })),
   ...[
-    '{a**,x}', '{a\\,**,x}', 'a,**', '{a/**a.html,x}', '{{},a}.html', '{{},a/b}*', '{{},{}}a.html', '[a-a].html', '[a-be].html', '[a-?', '*.html\n!**', '*.html\n!a/**',
+    '{a**,x}', '{a\\,**,x}', 'a,**', '{a/**a.html,x}', '[a-a].html', '[a-be].html', '[a-?', '*.html\n!**', '*.html\n!a/**',
   ].map((ignore) => ({ sources: [{ base: '', pattern: '**/*', negated: false }], ignore })),
 ]
 

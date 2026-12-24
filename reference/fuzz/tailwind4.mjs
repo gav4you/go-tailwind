@@ -113,18 +113,12 @@ function classes(r, extras, plugins) {
   return r.list(30, 30, () => [...r.list(0, r.chance(0.5) ? 0 : 3, () => variant()), utility()].join(':'))
 }
 
-/** Makes cases of 30 class names each, and has npm tailwindcss compile them. */
-export function compiledClassNames(count, seed) {
-  return runAll(Array.from({ length: count }, (_, i) => {
-    const r = random(seed, i)
-    const plugins = r.chance(0.3) ? r.list(1, 2, () => r.pick(PLUGINS)) : []
-    const extras = r.chance(0.3) ? r.list(1, 2, () => r.pick(EXTRAS)).join('\n') : ''
-    const css = r.choose(SHEETS.map(([weight, sheet]) => [weight, () => [sheet, ...plugins.map((plugin) => plugin.css), extras].join('\n')]))
-    return { test: `${seed}-${i}`, css, base: '/base', sheets: [], builds: [{ candidates: classes(r, extras, plugins) }], plugins: plugins.length > 0 }
-  }))
-}
-
-if (process.argv[1]?.endsWith('/tailwind4.mjs')) {
-  const [, , count, seed, out] = process.argv
-  fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases: await compiledClassNames(+count, +seed) })))
-}
+const [, , count, seed, out] = process.argv
+const cases = await runAll(Array.from({ length: +count }, (_, i) => {
+  const r = random(+seed, i)
+  const plugins = r.chance(0.3) ? r.list(1, 2, () => r.pick(PLUGINS)) : []
+  const extras = r.chance(0.3) ? r.list(1, 2, () => r.pick(EXTRAS)).join('\n') : ''
+  const css = r.choose(SHEETS.map(([weight, sheet]) => [weight, () => [sheet, ...plugins.map((plugin) => plugin.css), extras].join('\n')]))
+  return { test: `${seed}-${i}`, css, base: '/base', sheets: [], builds: [{ candidates: classes(r, extras, plugins) }], plugins: plugins.length > 0 }
+}))
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases })))

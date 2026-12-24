@@ -34,9 +34,8 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
-| [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines) (MIT OR Apache-2.0 WITH LLVM-exception; used under MIT), which glibc has | 25.01 (`pow.c`) | Arm Limited | `internal/jsmath/pow.go`, `powtables.go` |
+| [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence, in the file) | 5.3 (`e_pow.c`), with the last step that V8 has | Sun Microsystems, Inc. | `internal/jsmath/pow.go` |
 | [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm, in the file) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
-| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `timsort.go` |
 
 ## gotwjs/
 
@@ -93,7 +92,6 @@ The package `internal/lightningcss/` is a Go port of the parts of the Rust crate
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
 | [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay; for what it ports from [RapidJSON](https://github.com/Tencent/rapidjson) (MIT): THL A29 Limited, a Tencent company, and Milo Yip | the digits of numbers in `grisu.go`, and their layout in `serialize.go` |
-| [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines) (MIT OR Apache-2.0 WITH LLVM-exception; used under MIT), which glibc has | 25.01 | Arm Limited | sines, powers and logarithms in `libm.go` |
 
 `testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `testdata/lightningcss/colors.json` holds cases written for this port, some with colour values from those tests, and the same oracle's output. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs`, `reference/make-color-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 

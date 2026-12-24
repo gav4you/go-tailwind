@@ -137,16 +137,13 @@ func toRadians(a Num) float32 {
 	return toDegrees(a) * radPerDeg
 }
 
-// numSign is the crate's Sign for f32. Zero is its own sign, and that of NaN is
-// a positive NaN, whatever the processor makes of 0 * infinity.
+// numSign is the crate's Sign for f32: zero and NaN are their own sign.
 func numSign(v float32) float32 {
 	switch {
 	case v < 0:
 		return -1
 	case v > 0:
 		return 1
-	case v != v:
-		return float32(math.NaN())
 	}
 	return v
 }
@@ -283,10 +280,12 @@ func (c calcParser) arguments(p *Parser, name string) (*Calc, error) {
 var mathFunctions map[string]func(c calcParser, p *Parser) (*Calc, error)
 
 func init() {
-	rounded := func(f func(float64) float64) func(float32) float32 {
-		return func(v float32) float32 { return float32(f(float64(v))) }
-	}
-	tan, asin, acos, atan := rounded(math.Tan), rounded(math.Asin), rounded(math.Acos), rounded(math.Atan)
+	sin := func(v float64) float32 { return float32(math.Sin(v)) }
+	cos := func(v float64) float32 { return float32(math.Cos(v)) }
+	tan := func(v float64) float32 { return float32(math.Tan(v)) }
+	asin := func(v float64) float32 { return float32(math.Asin(v)) }
+	acos := func(v float64) float32 { return float32(math.Acos(v)) }
+	atan := func(v float64) float32 { return float32(math.Atan(v)) }
 	mathFunctions = map[string]func(c calcParser, p *Parser) (*Calc, error){
 		"calc":  calcParser.calc,
 		"min":   func(c calcParser, p *Parser) (*Calc, error) { return c.minMax(p, cMin, -1) },
@@ -297,8 +296,8 @@ func init() {
 		"mod": func(c calcParser, p *Parser) (*Calc, error) {
 			return c.binary(p, &Calc{Kind: cMod}, func(a, b float32) float32 { return mod32(mod32(a, b)+b, b) })
 		},
-		"sin":   func(c calcParser, p *Parser) (*Calc, error) { return c.trig(p, sin32) },
-		"cos":   func(c calcParser, p *Parser) (*Calc, error) { return c.trig(p, cos32) },
+		"sin":   func(c calcParser, p *Parser) (*Calc, error) { return c.trig(p, sin) },
+		"cos":   func(c calcParser, p *Parser) (*Calc, error) { return c.trig(p, cos) },
 		"tan":   func(c calcParser, p *Parser) (*Calc, error) { return c.trig(p, tan) },
 		"asin":  func(c calcParser, p *Parser) (*Calc, error) { return c.inverseTrig(p, asin) },
 		"acos":  func(c calcParser, p *Parser) (*Calc, error) { return c.inverseTrig(p, acos) },
@@ -307,7 +306,9 @@ func init() {
 		"pow":   calcParser.pow,
 		"log":   calcParser.log,
 		"sqrt":  func(c calcParser, p *Parser) (*Calc, error) { return c.numeric(p, sqrt32) },
-		"exp":   func(c calcParser, p *Parser) (*Calc, error) { return c.numeric(p, exp32) },
+		"exp": func(c calcParser, p *Parser) (*Calc, error) {
+			return c.numeric(p, func(v float32) float32 { return float32(math.Exp(float64(v))) })
+		},
 		"hypot": calcParser.hypot,
 		"abs":   calcParser.abs,
 		"sign":  calcParser.sign,
@@ -423,21 +424,21 @@ func (c calcParser) binary(p *Parser, f *Calc, op func(a, b float32) float32) (*
 
 // trig reads the argument of sin(), cos() and tan(): an angle, or a number
 // of radians.
-func (c calcParser) trig(p *Parser, f func(float32) float32) (*Calc, error) {
+func (c calcParser) trig(p *Parser, f func(float64) float32) (*Calc, error) {
 	v, err := c.as(vtAngle).sum(p)
 	if err != nil {
 		return nil, err
 	}
 	switch v.Kind {
 	case cValue:
-		return &Calc{Kind: cNumber, N: f(toRadians(*v.Val))}, nil
+		return &Calc{Kind: cNumber, N: f(float64(toRadians(*v.Val)))}, nil
 	case cNumber:
-		return &Calc{Kind: cNumber, N: f(v.N)}, nil
+		return &Calc{Kind: cNumber, N: f(float64(v.N))}, nil
 	}
 	return nil, errInvalidValue
 }
 
-func (c calcParser) inverseTrig(p *Parser, f func(float32) float32) (*Calc, error) {
+func (c calcParser) inverseTrig(p *Parser, f func(float64) float32) (*Calc, error) {
 	v, err := c.as(vtAngle).sum(p)
 	if err != nil {
 		return nil, err
@@ -445,7 +446,7 @@ func (c calcParser) inverseTrig(p *Parser, f func(float32) float32) (*Calc, erro
 	if v.Kind != cNumber {
 		return nil, errInvalidValue
 	}
-	rad := f(v.N)
+	rad := f(float64(v.N))
 	if isNaN32(rad) {
 		return &Calc{Kind: cNumber, N: rad}, nil
 	}
@@ -522,17 +523,18 @@ func (c calcParser) pow(p *Parser) (*Calc, error) {
 }
 
 func (c calcParser) log(p *Parser) (*Calc, error) {
+	ln := func(v float32) float32 { return float32(math.Log(float64(v))) }
 	v, err := c.number(p)
 	if err != nil {
 		return nil, err
 	}
-	n := log32(v)
+	n := ln(v)
 	if p.Try(func(p *Parser) error { return p.ExpectComma() }) == nil {
 		base, err := c.number(p)
 		if err != nil {
 			return nil, err
 		}
-		n /= log32(base)
+		n /= ln(base)
 	}
 	return &Calc{Kind: cNumber, N: n}, nil
 }
@@ -1054,16 +1056,8 @@ func (c *Calc) add(o *Calc, t vt) (*Calc, error) {
 		return &Calc{Kind: cSum, A: c, B: o}, nil
 	case !t.holdsCalc():
 		return nil, errInvalidValue
-	case c.Kind == cSum && o.Kind == cSum:
-		if sum, ok := addRecursive(numOf(c), numOf(o)); ok {
-			return sum.toCalc(), nil
-		}
-		// Version 1.33.0 never ends here. The versions after it add one part
-		// after the other.
-		sum, _ := c.add(o.A, t)
-		return sum.add(o.B, t)
 	}
-	// (Value, b), (a, Value): V::try_from(calc) then add.
+	// (Value, b), (a, Value), (Sum, Sum): V::try_from(calc) then add.
 	return addInternal(numOf(c), numOf(o)).toCalc(), nil
 }
 

@@ -71,7 +71,7 @@ async function build(plugin, { css, from, imports }) {
     out.globs = messages.filter((m) => m.type === 'dir-dependency').map(({ dir, glob }) => ({ dir, glob }))
   } catch (e) {
     out.reason = e.reason || e.message
-    if (e.line) out.places = [`${e.file}:${e.line}:${e.column}`]
+    out.places = [`${e.file}:${e.line}:${e.column}`]
     for (const [{ input, start }, at] of starts) if (input.file === e.file && start.line === e.line && start.column === e.column) out.offset = at
   } finally {
     Object.assign(console, { warn, error })
@@ -85,7 +85,6 @@ async function compare(name, config, sheet) {
   const want = await build(tailwindcss(config), sheet), got = await build(gotw({ config, command }), sheet)
   const problems = []
   for (const key of ['reason', 'css', 'places']) {
-    if (key === 'places' && !want.places) continue // gotw says more
     const w = String(want[key]), g = String(got[key])
     let i = 0
     while (i < w.length && w[i] === g[i]) i++

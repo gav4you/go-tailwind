@@ -137,6 +137,7 @@ func (o Options) compile(ast []*node, texts ...string) *Compiler {
 			known[sheet.Content] = true
 			budget.allow(sheet.Content)
 		}
+		budget.spend(int64(len(sheet.Content))) // it is read each time
 		return sheet, err
 	}
 	polyfills := atPropertyPolyfill | colorMixPolyfill
@@ -157,6 +158,9 @@ func (c *Compiler) IsPlain() bool { return c.features&^(usesImport|usesTheme) ==
 // HasUtilities reports whether the stylesheet has a place for the rules of class
 // names, a `@tailwind utilities`.
 func (c *Compiler) HasUtilities() bool { return c.features&usesUtilities != 0 }
+
+// HasClasses reports whether the last build has a rule for one of its class names.
+func (c *Compiler) HasClasses() bool { return c.rules > 0 }
 
 // Sources returns the places that the stylesheet names to find class names in.
 func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }

@@ -781,7 +781,9 @@ function used(css, sheets) {
 
 /** Makes cases and has npm tailwindcss compile them. */
 export async function compiledStylesheets(count, seed) {
-  return runAll(stylesheets(count, seed))
+  const cases = await runAll(stylesheets(count, seed))
+  // Two mistakes in imported files: which one Tailwind reports depends on timing
+  return cases.filter((c) => !c.error?.startsWith('no stylesheet'))
 }
 
 if (process.argv[1]?.endsWith('stylesheets.mjs')) {

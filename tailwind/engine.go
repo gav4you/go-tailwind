@@ -296,11 +296,6 @@ func prefixSelector(prefix, sel string, prependNegative bool) string {
 		return sel
 	}
 	r := parseSelector(sel)
-	r.prefixClasses(prefix, prependNegative)
-	return r.String()
-}
-
-func (r *selRoot) prefixClasses(prefix string, prependNegative bool) {
 	r.walk(func(n *selNode) bool {
 		if n.kind == selClass {
 			if prependNegative && strings.HasPrefix(n.value, "-") {
@@ -311,6 +306,7 @@ func (r *selRoot) prefixClasses(prefix string, prependNegative bool) {
 		}
 		return true
 	})
+	return r.String()
 }
 
 // ---- registration ----
@@ -319,23 +315,20 @@ func (r *selRoot) prefixClasses(prefix string, prependNegative bool) {
 func withIdentifiers(nodes []*Node) [][2]any {
 	var out [][2]any
 	for _, node := range nodes {
+		var selectors []string
+		if node.Type == RuleNode {
+			selectors = append(selectors, node.Selectors()...)
+		} else if node.Type == AtRuleNode {
+			node.WalkRules(func(r *Node) { selectors = append(selectors, r.Selectors()...) })
+		}
 		nonOnDemand := false
 		var classes []string
-		read := func(r *Node) {
-			r.readSelector(func() {
-				for _, s := range r.Selectors() {
-					c := getClassesIgnoringNot(s)
-					if len(c) == 0 {
-						nonOnDemand = true
-					}
-					classes = append(classes, c...)
-				}
-			})
-		}
-		if node.Type == RuleNode {
-			read(node)
-		} else if node.Type == AtRuleNode {
-			node.WalkRules(read)
+		for _, s := range selectors {
+			c := getClassesIgnoringNot(s)
+			if len(c) == 0 {
+				nonOnDemand = true
+			}
+			classes = append(classes, c...)
 		}
 		if nonOnDemand || len(classes) == 0 {
 			classes = append([]string{notOnDemand}, classes...)

@@ -10,7 +10,7 @@
  "holes": [null,1,null,2,null],
  "nullish": ["d","d",0,"d","last","and",0,false],
  "optional": ["v","undefined","undefined","called","w","undefined",0.5],
- "arithmetic": [0.5,512,4,0.8680555555555557,0.151043113886864,0.0001,1,-1,1.5,5,2,12,-3,1,0,7,2,5,12],
+ "arithmetic": [0.5,512,4,0.8680555555555557,0.15104311388686398,0.00009999999999999999,1,-1,1.5,5,2,12,-3,1,0,7,2,5,12],
  "joining": ["a12","3a","xnull","xundefined","xtrue","x1,2","x[object Object]","y",1,2],
  "comparing": [true,true,true,true,false,true,true,false,true,false,true,true,true,false,false,false],
  "logic": [true,true,true,false,true,2,2,2,false,3],

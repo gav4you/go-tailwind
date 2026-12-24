@@ -148,10 +148,8 @@ func FuzzHasClass(f *testing.F) {
 		f.Add(class)
 	}
 	var contexts []*Context
-	classes := 0
 	f.Fuzz(func(t *testing.T, class string) {
-		// New ones now and then, because they remember every class
-		if classes++; classes%100000 == 1 {
+		if contexts == nil {
 			contexts = []*Context{classContext(t, nil), classContext(t, withPrefix)}
 		}
 		for _, c := range contexts {

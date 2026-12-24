@@ -18,6 +18,7 @@
 - Builds take less time, for the same output. A small project takes 11 to 15 ms instead of about 20, a large one with Tailwind 3 takes 0.2 s instead of 0.7, and one that scans minified scripts of up to 3.3 MB takes 2 s instead of 8, in half the memory. [The notes](NOTES.md#how-long-a-build-takes) have the details.
 - `gotw` reads configs and plugins that make their values with loops and functions, such as `.map()`, `Object.fromEntries()` and `.replace()`, still without a JavaScript engine. [This is what it reads](README.md#what-it-reads-in-a-javascript-or-typescript-config). So `gotwjs migrate` keeps such code as it is.
 - Many plugins from npm no longer need `gotwjs`: `gotw` reads what TypeScript, Babel, SWC, esbuild, Rollup, webpack and other compilers write, and most plugins are published like that. This is so for both versions of Tailwind.
+- When a stylesheet asks for classes and gets none, `gotw` [says why](README.md#when-no-classes-are-found). Mostly it runs in another folder than the one where the patterns for the pages start. Then it names that folder, and what to type there. Until now it wrote a stylesheet without classes and said nothing.
 - `gotw init` [writes the files](README.md#start-a-project) that a project needs for its first build. If its pages load Tailwind with the [script for the browser](README.md#in-place-of-the-browser-script), the files get the settings and styles that the pages have for that. If the project has its setup in a folder such as `web`, it prints the command for that one.
 - Without a config, `gotw -tailwind 3` scans all files that git doesn't ignore, as it does for Tailwind 4. Until now it wrote a stylesheet without classes, as Tailwind 3 does.
 - With Tailwind 4, a long line with many brackets, such as the coordinates of a map, no longer takes the square of its length: 1 MB took minutes, as with Tailwind, and takes 0.2 s.
@@ -34,15 +35,10 @@
 - `-minify` and `-optimize` took minutes for some stylesheets of 200 KB, such as one with thousands of `@media` rules in a row. Now they take half a second at most, for the same output.
 - `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,600 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
+- It said `0 problems` when it found no files with classes for Tailwind 4, and when a stylesheet for Tailwind 3 doesn't build, for example because `@apply` has a class that doesn't exist. Both are an error now, with the reason.
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
-- In minified stylesheets, the last digit of a calculated colour, such as one from `oklch()`, could be another than Tailwind's. Now it is the one that Tailwind gives on a current Linux, on every system.
-- Powers in a config, such as `1.25 ** -4 + 'rem'` in a type scale, have the last digit that Node 24 and newer give them. One in ten had that of older versions of Node: `0.40959999999999996rem` in place of `0.4096rem`.
-- With Tailwind 3, a mistyped selector in a `@layer` or a plugin, such as `.card:hover:`, went into the stylesheet without a word. Now it is the error that Tailwind gives, and the message says where.
-- With Tailwind 3, rules with several variants such as `@lg:max-md:` could be in another order than Tailwind's.
-- With Tailwind 4 and mistakes in several imported stylesheets, the error is about the same one as in Tailwind.
-- With Tailwind 4, a config or plugin that imports a file which passes on what others export, as `export * from "./colors.cjs"` does, got other values than in Node. So did `import * as colors from "tailwindcss/colors"`.
 - `require('x')` of a package that has its plugin as `exports.default` gave that plugin. In Node it gives all exports, and Tailwind adds nothing for those until the config says `require('x').default`. Now `gotw` does the same, with a warning.
 
 ## v1.0.0 (not released yet)

@@ -38,8 +38,7 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 
 func newEngine4(readFile func(string) ([]byte, error)) *engine {
 	e := newEngine(readFile)
-	e.v4, e.natives = true, map[string]*module{}
-	e.proxied, e.namespaces = map[*goja.Object]*goja.Object{}, map[*goja.Object]bool{}
+	e.v4, e.natives, e.proxied = true, map[string]*module{}, map[*goja.Object]*goja.Object{}
 	return e
 }
 

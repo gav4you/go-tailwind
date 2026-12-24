@@ -42,6 +42,7 @@ type Result struct {
 	Done     []string // which files are new and which were there, in words
 	Warnings []string // what they lack
 	Pages    []string // the files with something for the script, and the lines
+	Classes  bool     // whether a file of the project has classes already
 }
 
 // Init writes the files that are not there yet. It never changes one. If the project
@@ -51,7 +52,7 @@ func Init(o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Result{Dir: o.Dir, Version: o.Version, Config: o.Config, Input: o.Input}
+	r := &Result{Dir: o.Dir, Version: o.Version, Config: o.Config, Input: o.Input, Classes: p.classes}
 	if r.Version == 0 {
 		r.Version, r.Reason = p.version(o)
 	}
@@ -203,6 +204,7 @@ type project struct {
 	modules bool             // .js files are ES modules
 	pages   []*page
 	exts    []string // of the files with classes
+	classes bool     // there are such files
 }
 
 var (
@@ -277,6 +279,7 @@ func look(dir string) (*project, error) {
 			exts[ext[1:]] = true
 		}
 	}
+	p.classes = len(exts) > 0
 	p.exts = []string{"html", "templ", "go"} // it can get some
 	for _, ext := range slices.Sorted(maps.Keys(exts)) {
 		if !slices.Contains(p.exts, ext) {

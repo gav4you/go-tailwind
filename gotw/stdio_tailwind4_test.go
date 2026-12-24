@@ -374,6 +374,10 @@ func TestStdioTailwind4Options(t *testing.T) {
 	if got := startStdio(t, Options{}).ask(stdioRequest{Tree: json.RawMessage(`{"nodes": 1}`), Dir: p.dir}); got.Error == nil {
 		t.Error("no error for a tree that is none")
 	}
+	p.write("a.html", "")
+	if got := ask(Options{}, css); got.Error != nil || len(got.Warnings) > 0 {
+		t.Errorf("without classes, where Tailwind says nothing: %s", asJSON(got))
+	}
 }
 
 // TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, which

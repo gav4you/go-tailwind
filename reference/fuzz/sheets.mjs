@@ -199,11 +199,7 @@ export function stylesheet(r, names) {
     ]))
     return `@apply ${list.join(r.chance(0.9) ? ' ' : r.pick(['  ', '\n    ', '\t']))}${r.chance(0.08) ? ' !important' : ''}`
   }
-  const mistyped = (s, at = r.upTo(s.length)) => s.slice(0, at) + (r.chance(0.7) ? r.pick([...':()[]/!;"']) : '') + s.slice(at + r.upTo(1))
-  const selector = () => {
-    const s = r.pick(SELECTORS).replaceAll('NAME', () => r.pick(own)).replaceAll('OTHER', () => r.pick(NAMES))
-    return r.chance(0.005) ? mistyped(s) : s
-  }
+  const selector = () => r.pick(SELECTORS).replaceAll('NAME', () => r.pick(own)).replaceAll('OTHER', () => r.pick(NAMES))
   const comment = () => r.pick(COMMENTS)
 
   const block = (head, items, indent) => {

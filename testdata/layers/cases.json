@@ -332,21 +332,6 @@
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { color: red; .b { color: blue } }\n}\n.x { @apply a }\n"
  },
  {
-  "name": "err-selector",
-  "content": "a",
-  "css": "@tailwind components;\n@layer components {\n  .a:not(.b)) { color: red }\n}\n"
- },
- {
-  "name": "err-selector-apply",
-  "content": "",
-  "css": "@tailwind utilities;\n.a { @apply flex }\n.b:hover: { color: red }\n"
- },
- {
-  "name": "keyframes-uneven-steps",
-  "content": "a",
-  "css": "@tailwind components;\n@layer components {\n  @keyframes x {\n    33.3% { top: 0 }\n  }\n}\n"
- },
- {
   "name": "theme-unknown-in-layers",
   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer base {\n  h1 { color: theme('colors.nope') }\n  h2 { top: 0 }\n}\n@layer components {\n  .a { top: 0; color: theme('colors.red.5000') }\n  .b, .a { left: 0 }\n  @media screen(md) { .a { right: theme(spacing.4) } }\n}\n",
   "content": "a hover:a b md:b"

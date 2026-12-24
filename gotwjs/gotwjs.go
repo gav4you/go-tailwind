@@ -128,10 +128,9 @@ type engine struct {
 	watch func(name string, args []goja.Value, result goja.Value)
 
 	// For Tailwind 4 (modules4.go, tailwind4.go):
-	v4         bool
-	natives    map[string]*module            // that Node runs, by absolute path
-	proxied    map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
-	namespaces map[*goja.Object]bool         // what namespace made
+	v4      bool
+	natives map[string]*module            // that Node runs, by absolute path
+	proxied map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
 
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object

@@ -136,6 +136,24 @@ func TestInitBelow(t *testing.T) {
 	}
 }
 
+// TestInitNoClasses: a setup without classes is a mistake if the project has some.
+func TestInitNoClasses(t *testing.T) {
+	for page, want := range map[string]string{
+		"<p>":                 "",
+		`<p class="text-sm">`: "gotw: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file: \"./web/*.html\"\n",
+	} {
+		t.Chdir(t.TempDir())
+		for name, text := range map[string]string{"tailwind.config.js": "module.exports = {content: ['./web/*.html']}", "a.html": page} {
+			if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if status, stdout, stderr := initWith(); status != 0 || filepath.ToSlash(stderr) != want {
+			t.Errorf("%s: status %d, %s%s\nwant %s", page, status, stdout, stderr, want)
+		}
+	}
+}
+
 func TestInitOptions(t *testing.T) {
 	const next = "\nThis builds the stylesheet:\n\n    "
 	for _, tt := range []struct {

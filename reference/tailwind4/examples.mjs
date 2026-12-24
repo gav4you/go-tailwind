@@ -128,16 +128,4 @@ export const EXAMPLES = [
     '.a { color: --theme(color-red); }', '.a { color: --theme(--color-red); }', '.a { color: theme(--color-red); }', '.a { color: theme(colors.red.500); }', ".a { color: theme('colors.red.500'); }",
     '.a { color: theme(); }', '@import "tailwindcss/theme"; .a { color: theme(colors.red); }', '@import "tailwindcss/theme"; .a { color: theme(colors[red); }', '@import "tailwindcss/theme"; .a { color: theme(fontSize.nope); }',
   ].map((css) => example('a mistake', css, 'flex')),
-
-  // Tailwind reads all imports at the same time, so of several mistakes it shows
-  // the one that is the fewest imports away
-  ...[
-    { './a.css': '@import "./a.css";', './b.css': '@import "./c.css";', './c.css': '.c { color red; }' },
-    { './a.css': '@import "./d.css";', './b.css': '.b { color red; }' },
-    { './a.css': '@import "./c.css"; @import "./d.css";', './b.css': '@import "./c.css" nope(;', './c.css': '.c { color: red' },
-    { './a.css': '@import "./c.css";', './b.css': '@import "./d.css";', './c.css': '.c { color: red; } }' },
-  ].map((sheets) => ({
-    ...example('several mistakes in imported stylesheets', '@import "./a.css"; @import "./b.css"; .d { @apply nope; }'),
-    sheets: Object.entries(sheets).map(([id, content]) => ({ id, from: '/base', base: '/base', content })),
-  })),
 ]

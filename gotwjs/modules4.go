@@ -5,7 +5,6 @@ package gotwjs
 // what needs no compiler.
 
 import (
-	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,8 +12,6 @@ import (
 
 	"github.com/dop251/goja"
 	"github.com/dop251/goja/parser"
-
-	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // main4 runs the file of a plugin or a config and returns what it exports.
@@ -40,9 +37,10 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	}
 	if b := e.builtin(from, name); b != nil {
 		switch {
-		case from.loader == node && statement:
-			return e.imported(from, name, b.exports)
 		case from.loader == node:
+			if statement {
+				e.checkImports(from, name, b.exports)
+			}
 			return b.exports
 		case statement:
 			return e.interop4(e.namespace(b.exports))
@@ -58,11 +56,11 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 		if ext == ".json" && statement {
 			e.throw("Module %q needs an import attribute of \"type: json\"", name)
 		}
-		if m := e.byNode(file, src); !statement {
-			return e.required(m)
-		} else {
-			return e.imported(from, name, m.exports())
+		exports := e.nodeExports(e.byNode(file, src), statement)
+		if statement {
+			e.checkImports(from, name, exports)
 		}
+		return exports
 	}
 
 	m := e.modules[file]
@@ -82,10 +80,11 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	}
 	if forNode {
 		if m := e.tryNode(file, src); m != nil {
+			exports := e.nodeExports(m, statement)
 			if statement {
-				return e.interop4(e.namespace(m.exports()))
+				exports = e.namespace(exports)
 			}
-			return e.interop4(e.required(m))
+			return e.interop4(exports)
 		}
 	}
 	return e.interop4(e.load(file, src, by).exports())
@@ -136,39 +135,46 @@ var (
 	enum            = regexp.MustCompile(`(?m)^[ \t]*(?:export\s+)?(?:const\s+)?enum\s+[\pL_$][\pL\pN_$]*\s*\{`)
 )
 
-// imported is what an import statement gets in Node. It stops with an error if the
-// file imports something that the module does not export. The loader then finds
-// more: the default export of a module without one is all of it.
-func (e *engine) imported(from *module, name string, exports goja.Value) goja.Value {
-	all := e.namespace(exports)
+// checkImports stops with an error if a file imports something from a module that
+// this does not export, as Node does. The loader then finds more: the default
+// export of a module without one is all of it.
+func (e *engine) checkImports(from *module, name string, exports goja.Value) {
+	o, ok := exports.(*goja.Object)
 	for _, k := range from.imports[name] {
-		if all.Get(k) == nil {
+		if k != "default" && (!ok || o.Get(k) == nil) || k == "default" && e.isNodeModule(exports) && o.Get(k) == nil {
 			e.throw("The requested module %q does not provide an export named %q", name, k)
 		}
 	}
-	return all
 }
 
-// required is what require() gives in Node.
-func (e *engine) required(m *module) goja.Value {
+// isNodeModule reports whether exports are those of an ES module in Node.
+func (e *engine) isNodeModule(exports goja.Value) bool {
+	for _, m := range e.natives {
+		if m.compiled && m.exports() == exports {
+			return true
+		}
+	}
+	return false
+}
+
+// nodeExports is what Node gives for an import statement, or for require().
+func (e *engine) nodeExports(m *module, statement bool) goja.Value {
 	exports := m.exports()
-	if !m.compiled {
+	if statement || !m.compiled {
 		return exports
 	}
-	// An ES module can say with this name what require() gives. It also has the name
-	// from a CommonJS module of which it passes everything on.
 	o := exports.(*goja.Object)
 	if v := o.Get("module.exports"); v != nil {
 		return v
 	}
-	if m.forRequire == nil {
-		m.forRequire = o
+	if m.required == nil {
+		m.required = o
 		if o.Get("default") != nil {
 			// For files that import statements were compiled to CommonJS in
-			m.forRequire = e.listExports(o, o.Keys(), map[string]goja.Value{"__esModule": e.vm.ToValue(true)})
+			m.required = e.listExports(o, o.Keys(), "__esModule", e.vm.ToValue(true))
 		}
 	}
-	return m.forRequire
+	return m.required
 }
 
 // isNodeES reports whether a file is an ES module for Node.
@@ -190,113 +196,37 @@ func (e *engine) isNodeES(m *module, src string) bool {
 }
 
 // namespace is what `import * as` gives in Node: of a CommonJS module the
-// exports, and all of them together as default and as module.exports.
-func (e *engine) namespace(exports goja.Value) *goja.Object {
-	o, ok := exports.(*goja.Object)
-	if ok && e.isNamespace(o) {
-		return o
-	}
-	names := ok && o.ClassName() != "Array"
-	more := map[string]goja.Value{"default": exports, "module.exports": exports}
-	for name, b := range e.builtins {
-		if ok && b.exports == exports {
-			isNode := jsmodule.IsNode(name) || name == "postcss"
-			names = isNode
-			if isNode || strings.HasPrefix(name, "tailwindcss/") || strings.HasPrefix(name, "daisyui") {
-				delete(more, "module.exports") // it is an ES module
-			}
-		}
+// exports, and all of them together as the default.
+func (e *engine) namespace(exports goja.Value) goja.Value {
+	if e.isNodeModule(exports) {
+		return exports
 	}
 	var keys []string
-	if names {
+	o, ok := exports.(*goja.Object)
+	if ok && o.ClassName() != "Array" {
 		keys = o.Keys()
 		if o.Get("__esModule") != nil {
 			keys = append(keys, "__esModule")
 		}
 	}
-	all := e.listExports(o, keys, more)
-	e.namespaces[all] = true
-	return all
+	return e.listExports(o, keys, "default", exports)
 }
 
-// isNamespace reports whether o has the exports of a module in the way that an
-// import statement sees them in Node.
-func (e *engine) isNamespace(o *goja.Object) bool {
-	if e.namespaces[o] {
-		return true
-	}
-	for _, m := range e.natives {
-		if m.compiled && m.exports() == goja.Value(o) {
-			return true
-		}
-	}
-	return false
-}
-
-// listExports returns an object with the exports in o by these names and some
+// listExports returns an object with the exports in o by these names and one
 // more, in the order that Node has them in.
-func (e *engine) listExports(o *goja.Object, keys []string, more map[string]goja.Value) *goja.Object {
+func (e *engine) listExports(o *goja.Object, keys []string, name string, v goja.Value) *goja.Object {
 	list := e.vm.NewObject()
-	keys = slices.AppendSeq(keys, maps.Keys(more))
+	keys = append(keys, name)
 	slices.Sort(keys)
 	for _, k := range slices.Compact(keys) {
-		v := more[k]
-		if v == nil {
-			v = o.Get(k)
+		if k == name {
+			set(list, k, v)
+		} else {
+			set(list, k, o.Get(k))
 		}
-		set(list, k, v)
 	}
 	return list
 }
-
-// dropConflicts takes out of the exports of an ES module in Node what it passes on
-// from two others (export * from) that both have the name, but not for the same.
-func (e *engine) dropConflicts(m *module) {
-	type export struct {
-		value goja.Value
-		file  string
-		own   bool // and not something that the file has from yet another one
-	}
-	passedOn := map[string]export{}
-	exports := m.exports().(*goja.Object)
-	for _, name := range m.order {
-		from, all := strings.CutPrefix(name, "* ")
-		if !all {
-			continue
-		}
-		file, _ := e.find(m, from, true)
-		other := e.natives[file]
-		names := e.require4(m, from, true).(*goja.Object)
-		for _, k := range names.Keys() {
-			now := export{names.Get(k), file, other == nil || !other.compiled || slices.Contains(other.own, k)}
-			if o, ok := now.value.(*goja.Object); ok && e.isNamespace(o) {
-				now.own = false // export * as k from
-			}
-			was, again := passedOn[k]
-			isSame := again && now.value.StrictEquals(was.value) && (now.file == was.file || !now.own || !was.own)
-			if again && !isSame && !slices.Contains(m.order, k) {
-				_ = exports.Delete(k)
-			}
-			passedOn[k] = now
-		}
-	}
-}
-
-// ownExports lists what an ES module that esbuild compiled exports and does not
-// have from another one.
-func ownExports(code string) (names []string) {
-	for _, m := range exportGetter.FindAllStringSubmatch(exportGetters.FindString(code), -1) {
-		if m[2] == "" {
-			names = append(names, m[1])
-		}
-	}
-	return names
-}
-
-var (
-	exportGetters = regexp.MustCompile(`(?s)\n__export\([\w$]+, \{\n.*?\n\}\);`)
-	exportGetter  = regexp.MustCompile(`(?m)^  "?(.+?)"?: \(\) => (import_\w+\.)?`)
-)
 
 // interop4 is what jiti 2 makes of the exports of a module: an object that has
 // what the default export has, too.

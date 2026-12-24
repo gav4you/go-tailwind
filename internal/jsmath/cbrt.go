@@ -39,6 +39,3 @@ func Cbrt(x float64) float64 {
 	t += float64(t * r)
 	return math.Copysign(t, x)
 }
-
-// high is the half of f that has the exponent.
-func high(f float64) uint32 { return uint32(math.Float64bits(f) >> 32) }

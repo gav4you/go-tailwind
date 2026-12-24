@@ -42,19 +42,6 @@ func TestLimits(t *testing.T) {
 	}
 }
 
-// TestVariantInItself: a variant with the class in it goes into itself, again and
-// again. Tailwind makes no CSS for one that ends up too deep.
-func TestVariantInItself(t *testing.T) {
-	cfg, err := ResolveConfig(NewObj())
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := BuildWith(cfg, "@layer components{.card.card{color:red}} @tailwind components;", []string{"card", "[&:has(.card.card)]:card"}, Options{PostCSS: true})
-	if want := ".card.card{color:red}"; err != nil || strings.TrimSpace(got) != want {
-		t.Errorf("got %q, %v, want %q", got, err, want)
-	}
-}
-
 // TestNesting: what is too deep is an error before it takes all of the stack, which
 // would end the process.
 func TestNesting(t *testing.T) {

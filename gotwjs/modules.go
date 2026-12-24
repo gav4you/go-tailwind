@@ -40,13 +40,12 @@ type module struct {
 	object *goja.Object
 	// compiled is set when esbuild compiled the file: what it imports, and
 	// what it exports, then goes through interop.
-	compiled   bool
-	loader     loader              // node: then compiled says that it is an ES module
-	forRequire *goja.Object        // what require() gives for an ES module in Node
-	imports    map[string][]string // the names that such a module imports, by module
-	loaded     bool
-	order      []string // of its exports, when that matters (exportOrder)
-	own        []string // of its exports in Node, those that are not from another module
+	compiled bool
+	loader   loader              // node: then compiled says that it is an ES module
+	required *goja.Object        // what require() gives for an ES module in Node
+	imports  map[string][]string // the names that such a module imports, by module
+	loaded   bool
+	order    []string // of its exports, when they need sorting (exportOrder)
 
 	// Where the code that runs is in the file: shift is the number of columns
 	// before the file's text on the first line, or sourceMap has it.
@@ -298,10 +297,7 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 			m.order = exportOrder(src)
 		}
 		if m.loader == node {
-			m.imports, m.own = importedNames(src), ownExports(code)
-			if strings.Count(code, "\n__reExport(") > 1 { // of export * from
-				m.order = exportOrder(src)
-			}
+			m.imports = importedNames(src)
 		}
 	}
 	m.sourceMap = r.Map
@@ -390,9 +386,6 @@ func (e *engine) toEnd(o *goja.Object, keys ...string) {
 func (e *engine) sortExports(m *module) {
 	o, ok := m.exports().(*goja.Object)
 	if ok && m.loader == node && m.compiled {
-		if m.order != nil {
-			e.dropConflicts(m)
-		}
 		e.sort(o) // Node has them in this order
 		return
 	}
@@ -456,7 +449,7 @@ func exportOrder(src string) (names []string) {
 		case group("list") != "":
 			for _, item := range strings.Split(group("list"), ",") {
 				if words := strings.Fields(item); len(words) > 0 {
-					p.names = append(p.names, strings.Trim(words[len(words)-1], `"`))
+					p.names = append(p.names, words[len(words)-1])
 				}
 			}
 		case group("pattern") != "":

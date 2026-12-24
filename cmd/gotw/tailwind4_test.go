@@ -74,10 +74,10 @@ func TestTailwind4(t *testing.T) {
 // which Tailwind 4 scans as well.
 func TestWatchSourceMap(t *testing.T) {
 	w := newWatched(t)
-	w.save("input.css", "@import 'tailwindcss/utilities';\n@theme {}\n.a { color: red; }")
+	w.save("input.css", "@import 'tailwindcss/utilities' source(none);\n@theme {}\n.a { color: red; }")
 	w.start("-i", "input.css", "-map=app.css.map")
 	css := banner + ".a {\n  color: red;\n}\n\n/*# sourceMappingURL=app.css.map */\n"
-	w.want("gotw: Tailwind 4, because input.css has @theme", "")
+	w.want(`gotw: Tailwind 4, because input.css has @import "tailwindcss/utilities" source()`, "")
 	w.want("gotw: 1 files, 0 candidates: wrote app.css in TIME", css)
 	wantMap := func(mappings string) {
 		t.Helper()
@@ -87,7 +87,7 @@ func TestWatchSourceMap(t *testing.T) {
 		}
 	}
 	wantMap(";AAEA,GAAG;EAAE,UAAU")
-	w.save("input.css", "@import 'tailwindcss/utilities';\n@theme {}\n\n.a { color: red; }")
+	w.save("input.css", "@import 'tailwindcss/utilities' source(none);\n@theme {}\n\n.a { color: red; }")
 	w.want("gotw: input.css: app.css is up to date (TIME)", css)
 	wantMap(";AAGA,GAAG;EAAE,UAAU")
 	w.stop()
@@ -117,6 +117,7 @@ func TestWatchTailwind4(t *testing.T) {
 
 	// Another version is news, another reason for the same one is not
 	w.save("input.css", "@import 'tailwindcss/theme' theme(reference); @import 'tailwindcss/utilities';")
+	w.want("gotw: warning: the stylesheet has no classes, because no file in "+filepath.ToSlash(w.dir)+" has one", "")
 	w.want("gotw: input.css: wrote app.css in TIME", banner)
 	w.save("input.css", "@tailwind base; @layer base { a { color: red } }")
 	w.want("gotw: Tailwind 3, because input.css has @tailwind base", "")

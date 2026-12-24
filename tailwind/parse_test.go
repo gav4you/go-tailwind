@@ -1,11 +1,9 @@
 package tailwind
 
 import (
-	"cmp"
 	"encoding/json"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -51,42 +49,6 @@ func TestParserFixtures(t *testing.T) {
 		}
 		if out := Format(root); out != printed {
 			t.Errorf("%q prints as %q", css, out)
-		}
-	}
-}
-
-// TestSelectorFixtures reads the selectors in testdata/parser/selectors.json, and
-// expects the classes, text and errors of postcss-selector-parser.
-func TestSelectorFixtures(t *testing.T) {
-	var cases map[string]struct {
-		Classes        []string
-		Printed, Error string
-	}
-	readJSON(t, "../testdata/parser/selectors.json", &cases)
-	read := func(selector string) (classes []string, printed string, err error) {
-		defer catchBuildError(&err)
-		r := parseSelector(selector)
-		r.walk(func(n *selNode) bool {
-			if n.kind == selClass {
-				classes = append(classes, n.value)
-			}
-			return true
-		})
-		return classes, r.String(), nil
-	}
-	for selector, want := range cases {
-		classes, printed, err := read(selector)
-		if err != nil || want.Error != "" {
-			if err == nil || err.Error() != want.Error {
-				t.Errorf("%q\nwant error %q\ngot %v", selector, want.Error, err)
-			}
-			continue
-		}
-		if !slices.Equal(classes, want.Classes) {
-			t.Errorf("%q has the classes %q, want %q", selector, classes, want.Classes)
-		}
-		if printed != cmp.Or(want.Printed, selector) {
-			t.Errorf("%q prints as %q", selector, printed)
 		}
 	}
 }

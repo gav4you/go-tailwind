@@ -255,7 +255,7 @@ func (l *lexer) readEscape(b *strings.Builder) {
 		if l.pos+digits > len(l.src) {
 			l.fail(start, "incomplete escape")
 		}
-		v, err := strconv.ParseUint(l.src[l.pos:l.pos+digits], 16, 31) // as many as a rune has
+		v, err := strconv.ParseUint(l.src[l.pos:l.pos+digits], 16, 32)
 		if err != nil || v > utf8.MaxRune {
 			l.fail(start, "invalid escape")
 		}

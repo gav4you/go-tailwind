@@ -89,9 +89,8 @@ const (
 	// CSS a Next production build ships. Checked byte for byte against npm
 	// lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and
 	// all its variants, Bootstrap, Pico, Open Props, Bulma, lightningcss's own
-	// test inputs and random rules. The last digit of a calculated colour,
-	// for which npm's asks the C library, is that of a Linux with glibc 2.41
-	// or newer. A failure in the minifier is an error, not CSS.
+	// test inputs and random rules. Only the last digit of a calculated
+	// colour can differ. A failure in the minifier is an error, not CSS.
 	Next Pipeline = "next"
 )
 
@@ -231,7 +230,7 @@ type Result struct {
 	// Warnings are what Tailwind prints about the config and the build, and
 	// problems in the input CSS that did not stop it, as
 	// "file:line:column: message", and imported packages that could not be
-	// scanned.
+	// scanned. If the stylesheet asks for classes and has none, one says why.
 	Warnings []string
 }
 

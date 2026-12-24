@@ -1,7 +1,8 @@
 // Fixtures for config settings that change every rule or bring classes of
 // their own: prefix, important as a selector, safelist patterns, colours
-// written as functions and raw content.
-// Run: node make-settings-fixtures.cjs [cases] [patterns] [wide]   (default: all three)
+// written as functions and raw content. And for the warning when no class
+// gets into the stylesheet.
+// Run: node make-settings-fixtures.cjs [cases] [patterns] [wide] [unused]   (default: all four)
 //   writes ../testdata/settings/cases.json     [{name, config, css, want | error}]
 //            config is export-config.cjs's JSON, with only the theme sections
 //            that differ from ../testdata/default-resolved-config.json; want is
@@ -11,10 +12,13 @@
 //          ../testdata/settings/wide.json      [{name, config, prefixed, bytes, sha256}]
 //            the same as cases for every utility, or for every variant
 //            (../testdata/templ-variants/variants.templ), too large to keep
+//          ../testdata/settings/unused.json    [{css, config, warns}]
+//            whether it warns that it found no utilities
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const postcss = require('postcss'), tailwindcss = require('tailwindcss');
 const resolveConfig = require('tailwindcss/resolveConfig');
 const { splitAtTopLevelOnly } = require('tailwindcss/lib/util/splitAtTopLevelOnly');
+const log = require('tailwindcss/lib/util/log').default;
 const { exportConfig } = require('./export-config.cjs');
 const version = JSON.parse(fs.readFileSync(require.resolve('tailwindcss/package.json'), 'utf8')).version;
 if (version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
@@ -175,6 +179,19 @@ const wide = [
     .map((config, i) => ({ name: 'variants-' + ['prefix', 'important', 'both'][i], prefixed: config.prefix ?? '', config })),
 ];
 
+// ---- stylesheets that ask for classes and get none ----
+
+const layers = '@tailwind components;\n@tailwind utilities;\n@layer ';
+const unused = [
+  ['@tailwind utilities;', ''], ['@tailwind utilities;', 'flex'], ['@tailwind utilities;', 'md:flex'], ['@tailwind utilities;', '[color:red]'],
+  ['@tailwind utilities;', 'nothing'], ['@tailwind utilities;', '', { safelist: ['flex'] }], ['@tailwind utilities;', 'flex', { corePlugins: [] }],
+  ['@tailwind base;', ''], ['@tailwind components;', 'flex'], [css, 'container'], [css, 'md:container'], [css + '@tailwind variants;', 'md:flex'],
+  ['@tailwind utilities; .a { color: red }', 'a'], ['@tailwind utilities; .a { @apply flex }', 'a'],
+  [layers + 'utilities { .a { color: red } }', ''], [layers + 'utilities { .a { color: red } }', 'a'], [layers + 'utilities { .a { color: red } }', 'md:a'],
+  [layers + 'utilities { a { color: red } }', ''], [layers + 'utilities { @media print { .a { color: red } } }', 'a'],
+  [layers + 'components { .a { color: red } }', 'a'], [layers + 'components { .a { color: red } }', 'md:a'],
+].map(([css, classes, config]) => ({ css, config: { ...config, content: raw(classes) } }));
+
 // ---- output ----
 
 const run = async (config, input) => (await postcss([tailwindcss(config)]).process(input, { from: undefined })).css;
@@ -213,6 +230,16 @@ const write = async (part, make) => {
       const got = await run({ ...config, content }, '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
       out.push({ name, config: exported({ ...config, content: raw('') }), ...(prefix !== undefined && { prefixed: prefix }),
         bytes: Buffer.byteLength(got), sha256: crypto.createHash('sha256').update(got).digest('hex') });
+    }
+    return lines(out);
+  });
+  await write('unused', async () => {
+    const out = [];
+    for (const { css, config } of unused) {
+      const item = { css, config: exported(config), warns: false };
+      log.warn = (key, [message]) => { item.warns ||= message.startsWith('No utility classes were detected'); };
+      await run(config, css);
+      out.push(item);
     }
     return lines(out);
   });

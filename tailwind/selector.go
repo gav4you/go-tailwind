@@ -76,7 +76,7 @@ func (n *selNode) String() string {
 			b.WriteString(n.value)
 		}
 	case selCombinator:
-		if n.raw != "" {
+		if n.value == " " && n.raw != "" {
 			b.WriteString(n.raw)
 		} else {
 			b.WriteString(n.value)
@@ -137,32 +137,14 @@ func (n *selNode) setClassValue(v string) {
 // ---- parsing ----
 
 type selParser struct {
-	s          string
-	i          int
-	spaces     string // before the next node, which can be in the next selector
-	comma      bool   // see selRoot
-	namespaces map[int]selNamespace
+	s      string
+	i      int
+	spaces string // before the next node, which can be in the next selector
+	comma  bool   // see selRoot
 }
 
-// selNamespace is what is in front of a "|", as in "svg|a".
-type selNamespace struct {
-	name string
-	end  int // behind the "|"
-}
-
-// parseSelector reads a selector. It fails where postcss-selector-parser does.
 func parseSelector(s string) *selRoot {
-	if mistake := selectorMistake(s); mistake != "" {
-		fail("%s", mistake)
-	}
-	return parseValidSelector(s)
-}
-
-func parseValidSelector(s string) *selRoot {
 	p := &selParser{s: s}
-	if strings.IndexByte(s, '|') >= 0 {
-		p.namespaces = findNamespaces(s)
-	}
 	r := &selRoot{sels: p.parseList(false)}
 	r.comma = p.comma
 	return r
@@ -170,7 +152,7 @@ func parseValidSelector(s string) *selRoot {
 
 func isSelWordEnd(c byte) bool {
 	switch c {
-	case ' ', '\t', '\n', '\r', '\f', '.', '#', '[', ']', ':', ',', '>', '+', '~', '(', ')', '&', '*', '|', '"', '\'', '/':
+	case ' ', '\t', '\n', '\r', '\f', '.', '#', '[', ']', ':', ',', '>', '+', '~', '(', ')', '&', '*', '|', '"', '\'':
 		return true
 	}
 	return false
@@ -184,39 +166,9 @@ func (p *selParser) readWord() string {
 			p.i = consumeEscape(p.s, p.i)
 			continue
 		}
-		if isSelWordEnd(c) {
+		if isSelWordEnd(c) || strings.HasPrefix(p.s[p.i:], "/*") {
 			break
 		}
-		p.i++
-	}
-	return p.s[start:p.i]
-}
-
-func (p *selParser) atComment() bool { return strings.HasPrefix(p.s[p.i:], "/*") }
-
-func (p *selParser) readComment() string {
-	start := p.i
-	if end := strings.Index(p.s[start+2:], "*/"); end >= 0 {
-		p.i += end + 4
-	} else {
-		p.i = len(p.s)
-	}
-	return p.s[start:p.i]
-}
-
-// readCombinator reads one such as ">", "||" or "/deep/", if there is one.
-func (p *selParser) readCombinator() string {
-	start := p.i
-	if strings.HasPrefix(p.s[start:], "/") && !p.atComment() {
-		for p.i++; p.i < len(p.s) && p.s[p.i] != '/'; p.i++ {
-			if p.s[p.i] == '\\' {
-				p.i = consumeEscape(p.s, p.i) - 1
-			}
-		}
-		p.i = min(p.i+1, len(p.s))
-		return p.s[start:p.i]
-	}
-	for p.i < len(p.s) && strings.IndexByte(">+~|", p.s[p.i]) >= 0 {
 		p.i++
 	}
 	return p.s[start:p.i]
@@ -259,57 +211,41 @@ func (p *selParser) readParens() string {
 	return p.s[start:]
 }
 
-// findNamespaces returns the namespaces of a selector by where they start, and by
-// where their "|" is. For the original a namespace is the token in front of the "|",
-// whatever that is. A name there is no node of its own. Anything else is, so it is
-// printed twice: ":svg|a" becomes ":svgsvg|a".
-func findNamespaces(s string) map[int]selNamespace {
-	found := map[int]selNamespace{}
-	tokens, _ := selTokens(s)
-	at := 0
-	var before selToken
-	isName := false // is before one, and not a part of a longer one such as "$a"
-	for _, t := range tokens {
-		if t.text == "|" {
-			n := selNamespace{before.text, at + 1}
-			found[at] = n
-			if isName {
-				found[at-len(before.text)] = n
+// readNamespace reads what is in front of a name, such as "svg|", and returns
+// it the way the original prints it.
+func (p *selParser) readNamespace() string {
+	end := p.i
+	if p.s[end] == '*' || p.s[end] == '&' {
+		end++
+	} else {
+		for end < len(p.s) && (p.s[end] == '.' || p.s[end] == '#' || !isSelWordEnd(p.s[end])) {
+			if end++; p.s[end-1] == '\\' {
+				end = consumeEscape(p.s, end-1)
 			}
 		}
-		at += len(t.text)
-		isWord := strings.IndexByte("w$^=", t.kind) >= 0
-		isName = t.kind == '*' || t.kind == '&' || isWord && (before.kind == 0 || strings.IndexByte("w$^=", before.kind) < 0)
-		before = t
 	}
-	return found
-}
-
-// readNamespace reads a namespace, and returns it with the "|" the way the original
-// prints it.
-func (p *selParser) readNamespace() string {
-	last, ok := p.namespaces[p.i]
-	if !ok {
+	if end == p.i || end+1 >= len(p.s) || p.s[end] != '|' {
 		return ""
 	}
-	for next := last; ok; next, ok = p.namespaces[p.i] {
-		last, p.i = next, next.end // "a|b|c" is "b|c"
+	if next := p.s[end+1]; next != '*' && next != '.' && next != '#' && isSelWordEnd(next) {
+		return ""
 	}
-	name := unesc(last.name)
-	if strings.Trim(name, " ") == "" {
-		p.spaces += name
-		return "|"
+	ns := p.s[p.i:end]
+	p.i = end + 1
+	if ns == "*" || ns == "&" {
+		return ns + "|"
 	}
-	if esc := cssescIdentifier(name); esc != name && name != "*" && name != "&" {
-		return esc + "|"
+	name := unesc(ns)
+	if esc := cssescIdentifier(name); esc != name {
+		ns = esc
 	}
-	return last.name + "|"
+	return ns + "|"
 }
 
 // parseList parses comma-separated selectors until end or ")" when inParens.
 func (p *selParser) parseList(inParens bool) []*selSel {
 	var sels []*selSel
-	cur, comments := &selSel{}, 0 // those that it starts with
+	cur := &selSel{}
 	addNode := func(n *selNode) {
 		if p.spaces != "" {
 			n.before, p.spaces = p.spaces, ""
@@ -318,9 +254,6 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 	}
 	for p.i < len(p.s) {
 		namespace := p.readNamespace() // which the original loses in front of a class or an id
-		if p.i == len(p.s) {
-			break
-		}
 		c := p.s[p.i]
 		switch {
 		case c == ')' && inParens:
@@ -333,14 +266,10 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				continue
 			}
 			sels = append(sels, cur)
-			cur, comments = &selSel{}, 0
+			cur = &selSel{}
 		case isSpace(c):
-			start := p.i
 			ws := p.readWS()
-			for comments < len(cur.nodes) && cur.nodes[comments].kind == selComment {
-				comments++
-			}
-			if comments == len(cur.nodes) {
+			if len(cur.nodes) == 0 {
 				p.spaces = ws
 				continue
 			}
@@ -348,25 +277,21 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				cur.nodes[len(cur.nodes)-1].after += ws
 				continue
 			}
-			end := p.i
-			for p.atComment() {
-				p.readComment()
-				p.readWS()
-			}
-			before := p.s[start:p.i]
-			if value := p.readCombinator(); value != "" {
-				addNode(&selNode{kind: selCombinator, value: value, before: before, after: p.readWS()})
+			nc := p.s[p.i]
+			if nc == '>' || nc == '+' || nc == '~' {
+				p.i++
+				after := p.readWS()
+				addNode(&selNode{kind: selCombinator, value: string(nc), before: ws, after: after})
 				continue
 			}
-			p.i = end
 			if strings.HasSuffix(ws, " ") {
 				p.spaces = "" // the original does not print them here
 			}
 			addNode(&selNode{kind: selCombinator, value: " ", raw: ws})
-		case p.atComment():
-			addNode(&selNode{kind: selComment, value: p.readComment()})
-		case strings.IndexByte(">+~|/", c) >= 0:
-			addNode(&selNode{kind: selCombinator, value: p.readCombinator(), after: p.readWS()})
+		case c == '>' || c == '+' || c == '~':
+			p.i++
+			after := p.readWS()
+			addNode(&selNode{kind: selCombinator, value: string(c), after: after})
 		case c == '.':
 			p.i++
 			raw := p.readWord()
@@ -411,30 +336,28 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			for p.i < len(p.s) && p.s[p.i] == ':' {
 				p.i++
 			}
-			if p.i < len(p.s) && (p.s[p.i] == '.' || p.s[p.i] == '#') {
-				p.i++ // which begins no class here
-			}
 			p.readWord()
-			addNode(&selNode{kind: selPseudo, value: p.s[start:p.i]})
-		case c == '(' && len(cur.nodes) > 0 && cur.nodes[len(cur.nodes)-1].kind == selPseudo:
-			n := cur.nodes[len(cur.nodes)-1]
-			p.i++
-			n.parens = true
-			n.args = append(n.args, p.parseList(true)...)
-			if p.i < len(p.s) && p.s[p.i] == ')' {
+			n := &selNode{kind: selPseudo, value: p.s[start:p.i]}
+			addNode(n)
+			if p.i < len(p.s) && p.s[p.i] == '(' {
 				p.i++
+				n.parens = true
+				n.args = p.parseList(true)
+				if p.i < len(p.s) && p.s[p.i] == ')' {
+					p.i++
+				}
 			}
 		case c == '(':
 			// Only a pseudo-class can have these. They stay as they are, and
 			// belong to what is in front of them.
 			text := p.readParens()
 			if len(cur.nodes) == 0 {
-				addNode(&selNode{kind: selString, value: text})
+				addNode(&selNode{kind: selTag, value: text})
 				continue
 			}
 			last := cur.nodes[len(cur.nodes)-1]
 			if last.kind == selAttr {
-				continue // the original puts them behind its value, or loses them
+				continue // the original loses them
 			}
 			if last.raw != "" {
 				last.raw += text
@@ -446,6 +369,13 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 		case c == '*':
 			p.i++
 			addNode(&selNode{kind: selUniversal, value: namespace + "*"})
+		case c == '/' && strings.HasPrefix(p.s[p.i:], "/*"):
+			end := len(p.s)
+			if n := strings.Index(p.s[p.i+2:], "*/"); n >= 0 {
+				end = p.i + n + 4
+			}
+			addNode(&selNode{kind: selComment, value: p.s[p.i:end]})
+			p.i = end
 		case c == '"' || c == '\'':
 			end := p.i + 1
 			for end < len(p.s) && p.s[end] != c {
@@ -458,10 +388,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			addNode(&selNode{kind: selString, value: p.s[p.i:end]})
 			p.i = end
 		default:
-			w := percentStep(p.s[p.i:])
-			if p.i += len(w); w == "" {
-				w = p.readWord()
-			}
+			w := p.readWord()
 			if w == "" {
 				// unknown char: keep it as a tag-like token
 				w = p.s[p.i : p.i+1]
@@ -472,23 +399,6 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 	}
 	sels = append(sels, cur)
 	return sels
-}
-
-// percentStep is a step of @keyframes such as 33.3% at the start of s, or "". It
-// has no class in it.
-func percentStep(s string) string {
-	if s[0] < '0' || s[0] > '9' {
-		return ""
-	}
-	if end := strings.IndexAny(s, " \t\n\r\f>+~|*&!,[]:;()\"'/"); end >= 0 {
-		s = s[:end]
-	}
-	number, percent := strings.CutSuffix(s, "%")
-	whole, part, point := strings.Cut(number, ".")
-	if percent && point && part != "" && strings.Trim(whole+part, "0123456789") == "" {
-		return s
-	}
-	return ""
 }
 
 // unesc removes CSS escapes (postcss-selector-parser util/unesc).
@@ -540,36 +450,38 @@ func isHexByte(c byte) bool {
 // Tailwind changes selectors while it walks them, and which nodes the walk
 // still visits then depends on the position each keeps for it.
 
-// maxSelectorDepth is how deep the original goes into a selector before it throws.
-// When it walks one, a pseudo-class and the selector in it are a level each.
-const (
-	maxSelectorDepth = 256
-	tooDeep          = "Cannot %s selector: nesting depth exceeds the maximum of %d."
-)
+// selectorError stands for the TypeError the original throws at a selector it
+// left in a state it can't handle. Tailwind then drops the candidate.
+type selectorError struct{}
+
+// throwsSelectorError runs fn and reports whether it threw one.
+func throwsSelectorError(fn func()) (threw bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, threw = r.(selectorError); !threw {
+				panic(r)
+			}
+		}
+	}()
+	fn()
+	return false
+}
 
 // walk visits the nodes and those in their arguments. fn returns false to stop.
-func (s *selSel) walk(fn func(n *selNode) bool) bool { return s.walkAt(0, fn) }
-
-func (s *selSel) walkAt(depth int, fn func(n *selNode) bool) bool {
-	if depth > maxSelectorDepth && len(s.nodes) > 0 {
-		fail(tooDeep, "walk", maxSelectorDepth)
-	}
+func (s *selSel) walk(fn func(n *selNode) bool) bool {
 	i := 0
 	s.walks = append(s.walks, &i)
 	defer func() { s.walks = s.walks[:len(s.walks)-1] }()
 	for ; i < len(s.nodes); i++ {
 		n := s.nodes[i]
 		if n.kind == selList && len(n.args) > 0 {
-			fail("node.walk is not a function") // it is an array
+			panic(selectorError{}) // an array has no walk method
 		}
 		if !fn(n) {
 			return false
 		}
-		if depth == maxSelectorDepth && len(n.args) > 0 {
-			fail(tooDeep, "walk", maxSelectorDepth)
-		}
 		for _, a := range n.args {
-			if !a.walkAt(depth+2, fn) {
+			if !a.walk(fn) {
 				return false
 			}
 		}
@@ -579,7 +491,7 @@ func (s *selSel) walkAt(depth int, fn func(n *selNode) bool) bool {
 
 func (r *selRoot) walk(fn func(n *selNode) bool) {
 	for _, s := range r.sels {
-		if !s.walkAt(1, fn) {
+		if !s.walk(fn) {
 			return
 		}
 	}
@@ -627,7 +539,7 @@ func (s *selSel) insertAfter(old, n *selNode) {
 func (s *selSel) removeChild(n *selNode) {
 	at := s.index(n)
 	if at < 0 {
-		fail("Cannot set properties of undefined (setting 'parent')")
+		panic(selectorError{})
 	}
 	n.parent = nil
 	s.nodes = slices.Delete(s.nodes, at, at+1)
@@ -671,19 +583,24 @@ func (n *selNode) prev() *selNode {
 // getClasses returns the classes of a selector, ignoring those inside :not().
 func getClassesIgnoringNot(selector string) []string {
 	r := parseSelector(selector)
-	r.walk(func(n *selNode) bool {
-		if n.kind == selPseudo && n.value == ":not" {
-			n.remove()
-		}
-		return true
-	})
 	var out []string
-	r.walk(func(n *selNode) bool {
-		if n.kind == selClass {
-			out = append(out, n.value)
+	var walk func(s *selSel)
+	walk = func(s *selSel) {
+		for _, n := range s.nodes {
+			if n.kind == selPseudo && n.value == ":not" {
+				continue
+			}
+			if n.kind == selClass {
+				out = append(out, n.value)
+			}
+			for _, a := range n.args {
+				walk(a)
+			}
 		}
-		return true
-	})
+	}
+	for _, s := range r.sels {
+		walk(s)
+	}
 	return out
 }
 

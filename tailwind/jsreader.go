@@ -133,7 +133,6 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 
 	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, required: map[string]bool{}}
 	m := r.load(abs, shown, src, r.isForNode(abs, shown, src))
-	r.loaded = true
 	exports := m.imported(name, jsread.At(0), m)
 	if def := r.get(exports.names, "default"); m.esm && !isNullish(def) {
 		return r, def, nil
@@ -271,37 +270,15 @@ func (m *jsModule) importedInNode(name string, at jsread.Node, file *jsModule) *
 		return &jsImported{value: exports}
 	case !file.esm:
 		// Node looks for other names in the text of a CommonJS file
-		return &jsImported{file: file, names: NewObj("default", exports)}
+		return &jsImported{names: NewObj("default", exports)}
 	}
-	return &jsImported{file: file, names: file.exports, all: m.run.namespace(file.exports)}
-}
-
-// importedBuiltin is what an import of a module gives that is built in.
-func (m *jsModule) importedBuiltin(name string, at jsread.Node, v any) *jsImported {
-	i, names := &jsImported{value: v}, NewObj("default", v)
-	switch isJSON := strings.HasSuffix(name, ".json"); {
-	case m.run.nodeOnly && isJSON:
-		m.notInNode(at, name)
-	case m.run.nodeOnly:
-		i.names = names // the others are for the loader
-		if strings.HasPrefix(name, "tailwindcss/") {
-			i.all = m.run.namespace(names) // Tailwind's own are ES modules
-		}
-	case !isJSON:
-		i.all = &jsExports{jsHost{name: name, props: names}, m, at, nil}
-	}
-	return i
-}
-
-// namespace is what `import * as` gives in Node for an ES module with these exports.
-func (r *jsRun) namespace(names *Obj) *Obj {
-	o := NewObj()
+	names, o := file.exports, NewObj()
 	o.shape().proto = jsread.Null{}
 	o.put(tagName, "Module", hidden|readOnly|permanent)
 	for _, k := range slices.Sorted(slices.Values(names.keys())) {
-		o.put(k, &jsGetter{of: func() any { return r.get(names, k) }}, permanent)
+		o.put(k, &jsGetter{of: func() any { return m.run.get(names, k) }}, permanent)
 	}
-	return o
+	return &jsImported{names: names, all: o}
 }
 
 // imported is what an import of a file gives.
@@ -314,24 +291,19 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 		}
 	}
 	if file.esm {
-		switch {
-		case file.mixed():
+		if file.mixed() {
 			m.unsupported(at, "a file with exports of two kinds")
-		case isRequire(at) && (file.exports.Has(moduleExports) || file.passesOnModule()):
-			m.unsupported(at, fmt.Sprintf("require() of %q, which exports something as %q,", name, moduleExports))
 		}
 		list(file.exports, slices.Sorted(slices.Values(file.exports.keys()))) // as Node has them
 		all := &jsExports{jsHost{name: name, props: names}, m, at, nil}
-		// With a default export jiti also finds what that has, and moduleExports is a name
-		// only in newer versions of Node
-		if file.done && !names.Has("default") && !file.passesOnModule() {
+		if file.done && !names.Has("default") { // else jiti also finds what that has
 			all.names = append(slices.Clone(names.Keys), "default", "__esModule")
 		}
-		return &jsImported{value: all, file: file, names: names, all: all}
+		return &jsImported{value: all, names: names, all: all}
 	}
 
 	commonJS := file.exported()
-	i := &jsImported{value: commonJS, file: file, names: names}
+	i := &jsImported{value: commonJS, names: names}
 	props := r.props(commonJS)
 	if f, ok := commonJS.(*jsNative); ok {
 		props = f.props
@@ -348,105 +320,6 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 	return i
 }
 
-// moduleExports is a name that Node 23 and newer have among the exports of a CommonJS
-// module, for all of them together. An ES module can pass that on, or have the name for
-// something else, and then this is what require() of it gives in Node 20.19 and newer.
-const moduleExports = "module.exports"
-
-// passesOnModule reports whether an ES module has the name moduleExports from a CommonJS
-// module, in the versions of Node that have it there.
-func (m *jsModule) passesOnModule() bool { return m != nil && m.passedOn[moduleExports] != nil }
-
-// passOnAll adds what a file has from others with `export * from`. What it exports itself
-// comes first. A name that two others have, and not for the same variable, is no export of
-// the file in Node, and jiti stops there.
-func (m *jsModule) passOnAll(body []jsread.Stmt) {
-	r, own := m.run, slices.Clone(m.exports.keys())
-	m.passedOn = map[string]*jsModule{}
-	for _, s := range body {
-		d, ok := s.(*jsread.ExportNames)
-		if !ok || !isExportAll(d) {
-			continue
-		}
-		from := m.importModule(d.From, d)
-		switch {
-		case r.nodeOnly && (from.file == nil || !from.file.esm):
-			m.notInNode(d, "*")
-		case from.file == nil:
-			m.unsupported(d, "passing on "+d.From)
-		}
-		names := slices.Clone(from.names.Keys)
-		if !from.file.esm && from.file.file != nil || from.file.passesOnModule() {
-			names = append(names, moduleExports)
-		}
-		for _, k := range names {
-			if k == "default" || k == "__esModule" || slices.Contains(own, k) {
-				continue
-			}
-			was, again := m.passedOn[k]
-			switch {
-			case !again:
-				m.passedOn[k] = from.file
-				if from.names.Has(k) {
-					m.exports.put(k, &jsGetter{of: func() any { return r.get(from.names, k) }}, 0)
-				}
-			case was != nil && was.origin(k) == from.file.origin(k):
-			case r.nodeOnly || k == moduleExports:
-				m.passedOn[k] = nil
-				m.exports.drop(k)
-			default:
-				m.unsupported(d, fmt.Sprintf("passing on two exports with the name %q", k))
-			}
-		}
-	}
-}
-
-// jsBinding is what an export stands for: a variable of a file, which need not be the one
-// that exports it.
-type jsBinding struct {
-	file     *jsModule // nil for a module that is built in
-	variable string
-}
-
-// origin finds the variable that an export stands for.
-func (m *jsModule) origin(name string) jsBinding {
-	if from := m.passedOn[name]; from != nil {
-		return from.origin(name)
-	}
-	if !m.esm {
-		return jsBinding{m, name}
-	}
-	// first in the export statements, and then what these export in the imports
-	find := func(names []jsread.ImportName) (found bool) {
-		i := slices.IndexFunc(names, func(n jsread.ImportName) bool { return n.Local == name && n.Name != "*" })
-		if i >= 0 {
-			name = names[i].Name
-		}
-		return i >= 0
-	}
-	for _, s := range m.file.Body {
-		if d, ok := s.(*jsread.ExportNames); ok && find(d.Names) {
-			if d.From != "" {
-				return m.importModule(d.From, d).origin(d.From, name)
-			}
-			break
-		}
-	}
-	for _, s := range m.file.Body {
-		if d, ok := s.(*jsread.Import); ok && find(append(slices.Clip(d.Names), jsread.ImportName{Name: "default", Local: d.Default})) {
-			return m.importModule(d.From, d).origin(d.From, name)
-		}
-	}
-	return jsBinding{m, name}
-}
-
-func (i *jsImported) origin(from, name string) jsBinding {
-	if i.file == nil {
-		return jsBinding{nil, from + " " + name}
-	}
-	return i.file.origin(name)
-}
-
 // jsExports is an object with what a file exports, for which Node and jiti agree
 // only about the single exports. If names is set, they also agree about a list of all.
 type jsExports struct {
@@ -457,39 +330,6 @@ type jsExports struct {
 	// jiti gives a proxy of it that has more: __esModule, and for what is missing
 	// what the default export has.
 	raw any
-}
-
-// jsOnlyInJiti is a property that jiti finds among the exports of a file, because the
-// default export has it. In Node it is undefined.
-type jsOnlyInJiti struct {
-	name  string
-	value any
-}
-
-// onlyInJiti finds such a property. def is the default export.
-func (e *jsExports) onlyInJiti(m *jsModule, name string, at jsread.Stmt) (v, def any, ok bool) {
-	def = m.run.get(e.props, "default")
-	if e.raw != nil || e.props.Has(name) || name == "__esModule" || !isObject(def) && !isFunction(def) {
-		return nil, nil, false
-	}
-	if v, _, ok = m.own(at, def, name); ok {
-		v = &jsOnlyInJiti{e.name + "." + name, m.read(at, def, v)}
-	}
-	return v, def, ok
-}
-
-// inBoth is v, or its value if only jiti has it. This is fine if the code reads something
-// of v or calls it: in Node that is a mistake, and then jiti runs the file. But Node can go
-// on after it, in a try statement or when Tailwind calls a function of the config later.
-func (m *jsModule) inBoth(at jsread.Stmt, v any, isUsed bool) any {
-	only, ok := v.(*jsOnlyInJiti)
-	switch {
-	case !ok:
-		return v
-	case !isUsed || m.run.tries > 0 || m.run.loaded:
-		m.unsupported(at, only.name)
-	}
-	return only.value
 }
 
 // function is v, or the function that a CommonJS file exports if v is such a file.

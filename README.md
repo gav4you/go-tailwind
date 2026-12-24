@@ -284,6 +284,19 @@ With Tailwind 4, `postcss` changes the addresses in the stylesheets that yours i
 
 With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
 
+### When no classes are found
+
+If the stylesheet asks for classes and the files have none, `gotw` says why:
+
+    $ cd web
+    $ gotw -i input.css -o ../static/app.css
+    gotw: Tailwind 3, because input.css has @tailwind base
+    gotw: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file. They start in the folder where the build runs, so run it in /home/me/app with -c web/tailwind.config.js -i web/input.css. In Go, set Dir to that folder
+
+That is the most common reason. Others are a slip in a pattern, pages in a folder that no pattern is for, and with Tailwind 4 pages that git ignores. The warning names the pattern or one of the pages, and says what to write. [`gotw check`](#check-class-names) stops with the same reason.
+
+There is no warning if the pages only use classes of your own, or if the stylesheet has `source(none)` because it needs none.
+
 ### In place of Tailwind's command
 
 In a Makefile, a script or the config of a tool such as air, write `gotw` where it says `tailwindcss`. The options stay as they are, for Tailwind 3 and 4:
@@ -795,7 +808,7 @@ It also says why a class that exists is not in the stylesheet. Tailwind only fin
 
 [Below](#classes-that-tailwind-does-not-see) is what to do about these.
 
-It checks the files that a [build](#command) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
+It checks the files that a [build](#command) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:
 
@@ -959,7 +972,7 @@ These stop with an error:
 - In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 
-`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. There are no known differences. The last digit of 1 in 1,000 calculated colours depends on the system with npm's, which takes sines and powers from the C library: here it is always that of a Linux with glibc 2.41 or newer. If something fails in the minifier, you get an error, not CSS.
+`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
 `next`, `-minify` and `-optimize` leave out CSS that is not valid, such as a rule with a mistake in its selector. The original tools do that too, but print a warning.
 

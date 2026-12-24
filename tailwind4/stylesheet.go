@@ -78,7 +78,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 		}
 	}
 
-	use(usesImport, substituteImports(&s.ast, base, load))
+	use(usesImport, substituteImports(&s.ast, base, load, 0))
 	walk(&s.ast, s.readAtRule, nil)
 
 	s.ds = newDesignSystem(s.theme, s.budget)

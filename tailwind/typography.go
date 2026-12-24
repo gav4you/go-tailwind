@@ -30,8 +30,7 @@ func typographyPlugin(options *Obj) (*PluginDef, error) {
 	return &PluginDef{Handler: t.register, Config: NewObj("theme", NewObj("typography", styles))}, nil
 }
 
-// register works on a copy of t, since builds at the same time share the plugin.
-func (t typography) register(api *PluginAPI) {
+func (t *typography) register(api *PluginAPI) {
 	t.not = api.Prefix(".not-" + t.class)[1:]
 
 	for _, name := range []string{
