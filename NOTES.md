@@ -43,6 +43,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
 - the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 50 are the same, and [Hugo sites](#hugo-sites) says why the others are not;
 - 123 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
+- what is left of two classes when they are merged, for all pairs of 1,111 classes of Tailwind 3 and of 1,410 of Tailwind 4, against npm tailwind-merge 2.6.2 and 3.7.3: 3,217,209 of the 3,219,900 are the same, and `gotwmerge/pairs_test.go` says why the others are not;
 - new random projects, stylesheets and class names [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
 ## Diff metric (fixed)
@@ -543,6 +544,31 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - **When pages load again.** When their mark changes: the app restarted, or a content file changed that the app reads while it runs, such as an `.html` template. `.go` and `.templ` files are compiled in, so an edit of one does nothing before the restart; the new styles may lack a class that the old page still uses. The script asks for the page before it loads it again. If the answer is not a page with the script in it, such as a template error, it shows the answer in the open page, which can then recover by itself.
 - **Connections.** A browser opens six HTTP/1.1 connections to a host, for all its pages together. So hidden tabs close theirs, and with more than four visible pages (windows, or frames in a component gallery) they take turns: the oldest connection ends, and its page connects again two seconds later. Open pages do not hold up `Server.Shutdown`, and the server's `WriteTimeout` does not cut them off. The first 2 KB are padding, because some gzip middleware holds back that much to decide whether to compress; and two headers are there for proxies that held back everything: nginx (`X-Accel-Buffering`), and Node dev servers with the `compression` middleware (`no-transform`).
 - **Checked by hand:** in Chromium, `examples/webapp` and a templ 0.3.1118 app under `templ generate --watch --proxy`; and the stylesheet and the events behind the compression of chi, gorilla, echo, gin, klauspost/compress and NYTimes/gziphandler, behind `http.TimeoutHandler`, and through nginx 1.24 and a Node proxy. Not in Firefox or Safari.
+
+## Merging classes (gotwmerge)
+- **What it is:** `Merge` leaves out the classes that later ones replace. `Styles` in `gotwhttp` has it for the stylesheet that it serves, and in development always for the latest one. Both packages import only the standard library.
+- **Why it reads the stylesheet.** npm's tailwind-merge has a list of Tailwind's classes, and has to be told about a theme's sizes and about every other utility. The stylesheet has all of them, for both versions of Tailwind and any plugin, and says what each one does. tylantz/go-tailwind-merge (2024) had the same idea; no code is from there.
+- **What it compares** is the condition, the property and the sides. The condition is the selector with `&` for the class, the at-rules around it in alphabetical order, so that `md:hover:p-2` and `hover:md:p-2` are the same, and `!important`. `properties.go` says which properties belong together and for which sides each one is: `padding-inline` is for two of four, left and right, as if all text ran from left to right. A class goes when the later ones together set every side of all its properties.
+- **What comes beside something else** goes with it: the line height with the font size, and the duration with the property of a transition.
+- **Variables.** `ring-2` and `shadow-lg` set `box-shadow` to the same value, which reads a `--tw-*` variable of each. So a class that sets such a variable stays while a later one that stays reads it. In Tailwind 4 that is also why `leading-6 text-sm` stays as it is.
+- **Components** set several kinds of properties. They replace no utilities, wherever they stand, since utilities are there to change them. They only replace each other, when they set the same: `btn-primary` and `btn-error`.
+- **Layers.** In Tailwind 4 a class only counts as a utility if its rules are in `@layer utilities`. daisyUI 5 has layers inside of that one, which lose against plain utilities. A project's own classes elsewhere never go: they win against all utilities or lose against all, whatever the order, and scripts may look for their names. Tailwind 3 writes no layers, so what comes before the first utility in the stylesheet counts as a component.
+- **In steps.** Merging what is merged already gives the same as merging all at once, as components need that are made of others. For that, a class can replace others and then go itself: `skew-x-3 transform-none skew-y-3` becomes `skew-y-3`. `FuzzMerge` checks it for any stylesheet and list.
+- **Against npm's:** `testdata/merge/` has what npm's leaves of all pairs of classes (`cd reference && node make-merge-fixtures.cjs`). `pairs_test.go` has each group of differences with its reason and its number of pairs. Nearly all of them are classes that npm's keeps though they do nothing any more, such as `items-center` before `place-items-start`.
+- **On published projects (2026-12-24):** 38,581 class lists of 563 Go projects, each with the project's own stylesheet. A list counts as right when the page shows, for each property, the value of the last class that sets it. That is strict: a component after a utility counts as wrong, though both stay on purpose.
+
+  | | Tailwind 3 | Tailwind 4 |
+  |---|---|---|
+  | not merged | 82.7% | 82.5% |
+  | npm tailwind-merge | 96.0% | 96.7% |
+  | tailwind-merge-go 0.2.3 | 96.0% | 96.7% |
+  | `gotwmerge` | 97.3% | 97.8% |
+
+  In 7 lists npm's is right and `gotwmerge` is not, in 447 it is the other way round.
+- **In shadcn-templ 2.0.3 (2026-12-24)**, with `gotwmerge` in `utils.CN` instead of tailwind-merge-go and about 120 lines that work around it: all 227 pages of its site are there, and 1,836 of the 1,870 different lists come out the same. The 10,620 elements of 7 pages that have every kind of difference look the same in Chromium, except where the other one loses a class: it writes `[&_pre]:!bg-code` as `[&_pre]:bg-code!`, which the stylesheet does not have, drops `leading-snug` before `text-sm`, and takes `bg-blend-color` for a color, so that the badge of an avatar has none.
+- **Minified stylesheets** give the same: `TestPairs` merges all pairs with both. Only with the `--minify` of Tailwind 3's own command do 8 pairs differ, such as `columns-7 columns-xl`, because cssnano writes `columns: 7` as `column-count: 7`.
+- **tailwind-merge-go 0.2.3** panics at `list-[square]`, and at `list-row`, `list-col-grow` and `list-col-wrap` of daisyUI 5. It returns the classes in another order each time, because it ranges over a map. shadcn-templ puts them in order again.
+- **Speed (4 shared cores):** 1.7 µs and one allocation for a button with 25 classes. tailwind-merge-go takes 72 µs for a new list, and 0.3 µs for one in its cache. Reading a stylesheet of 130 KB takes 5 ms.
 
 ## Hugo sites
 - **What it is:** `examples/hugo/`, a guide with a small site. `gotw` writes the stylesheet into the site's `assets`, and Hugo serves it. Only one thing in `gotw` changed for it: like Tailwind's commands, it now makes the folder of the output file if there is none.

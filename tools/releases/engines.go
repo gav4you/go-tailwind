@@ -149,4 +149,5 @@ var otherScripts = map[string]string{
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
+	"reference/make-merge-fixtures.cjs":        "is about tailwind-merge",
 }

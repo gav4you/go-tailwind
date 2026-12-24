@@ -25,6 +25,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins, for both versions of Tailwind. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config for Tailwind 3 once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
+- Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind.
 - A guide for [Hugo sites](examples/hugo), with a small site: `gotw` runs beside `hugo server`, so Tailwind 3 and 4 and most themes made with them need no Node.
 - For a front end that is built with Node: a PostCSS plugin that takes the place of `tailwindcss` and gets the CSS from `gotw`, with the same config. `gotw -postcss-plugin` writes it.
 - `twdiff`, a command that compares two stylesheets rule by rule.

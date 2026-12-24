@@ -221,7 +221,7 @@ func (s *sheet) settle(d *draft) {
 				p.beside, p.needs = true, 0 // it is for that size, and goes with it
 			}
 		case "outline-width", "outline-color", "outline-offset":
-			if color := d.next(p, "outline-color"); color != nil && strings.HasSuffix(color.text, " transparent") {
+			if color := d.next(p, "outline-color"); color != nil && (strings.HasSuffix(color.text, " transparent") || strings.HasSuffix(color.text, " #0000")) {
 				p.needs = 0 // outline-none of Tailwind 3 only has it so that there is nothing to see
 			}
 		case "clip", "clip-path":

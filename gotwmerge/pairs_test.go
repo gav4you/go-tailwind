@@ -36,7 +36,8 @@ func TestPairs(t *testing.T) {
 				Classes, Replaced []string
 			}
 			readJSON(t, "../testdata/merge/"+tt.name+".json.gz", &npm)
-			m := gotwmerge.New(stylesheet(t, tt.input, npm.Classes...))
+			css := stylesheet(t, tt.input, npm.Classes...)
+			m, small := gotwmerge.New(css), gotwmerge.New(minified(t, css))
 			counts := map[*difference]int{}
 			unknown := 0
 			for i, first := range npm.Classes {
@@ -48,6 +49,9 @@ func TestPairs(t *testing.T) {
 					goes := left == later
 					if !goes && left != first+" "+later {
 						t.Fatalf("%s %s became %s", first, later, left)
+					}
+					if got := small.Merge(first, later); got != left {
+						t.Errorf("%s %s became %s, but %s with the minified stylesheet", first, later, left, got)
 					}
 					for k := 0; goes && k < 4; k++ { // some of the other classes don't change that
 						other := npm.Classes[(7*i+13*j+101*k)%len(npm.Classes)]

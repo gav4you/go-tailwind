@@ -12,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/gotwmerge"
+	"github.com/gav4you/go4wind/internal/lightningcss"
 )
 
 // stylesheet returns what Tailwind makes for some classes. The input says which
@@ -35,6 +36,16 @@ func stylesheet(t testing.TB, input string, classes ...string) string {
 	return res.CSS
 }
 
+// minified returns a stylesheet as Tailwind 4 minifies it, and Next.js.
+func minified(t testing.TB, css string) string {
+	t.Helper()
+	css, err := lightningcss.Optimize(css, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return css
+}
+
 const (
 	tailwind3 = "@tailwind base; @tailwind components; @tailwind utilities;"
 	tailwind4 = `@import "tailwindcss" source(none);`
@@ -44,24 +55,28 @@ const (
 // is left.
 type list [2]string
 
-// checkLists merges each list with the stylesheet for all their classes.
+// checkLists merges each list with the stylesheet for all their classes, as it is
+// and minified.
 func checkLists(t *testing.T, input string, lists []list) {
 	t.Helper()
 	var all []string
 	for _, l := range lists {
 		all = append(all, l[0])
 	}
-	m := gotwmerge.New(stylesheet(t, input, all...))
-	for _, l := range lists {
-		want := l[1]
-		if want == "" {
-			want = l[0]
-		}
-		if got := m.Merge(l[0]); got != want {
-			t.Errorf("%q became %q, want %q", l[0], got, want)
-		}
-		if got := m.Merge(strings.Fields(l[0])...); got != want {
-			t.Errorf("%q, one by one, became %q, want %q", l[0], got, want)
+	css := stylesheet(t, input, all...)
+	for _, css := range []string{css, minified(t, css)} {
+		m := gotwmerge.New(css)
+		for _, l := range lists {
+			want := l[1]
+			if want == "" {
+				want = l[0]
+			}
+			if got := m.Merge(l[0]); got != want {
+				t.Errorf("%q became %q, want %q", l[0], got, want)
+			}
+			if got := m.Merge(strings.Fields(l[0])...); got != want {
+				t.Errorf("%q, one by one, became %q, want %q", l[0], got, want)
+			}
 		}
 	}
 }
