@@ -253,6 +253,11 @@ func parseFontFamily(p *Parser) (fontFamily, error) {
 	if g, err := TryParse(p, func(p *Parser) (string, error) { return parseEnum(p, "GenericFontFamily") }); err == nil {
 		return fontFamily{Generic: g}, nil
 	}
+	return parseFamilyName(p)
+}
+
+// parseFamilyName is FamilyName::parse: a string, or identifiers.
+func parseFamilyName(p *Parser) (fontFamily, error) {
 	if s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() }); err == nil {
 		return fontFamily{Name: s}, nil
 	}

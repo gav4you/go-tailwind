@@ -123,6 +123,11 @@ type identVal string
 
 func (k identVal) ToCSS(p *Printer) { p.WriteIdent(string(k)) }
 
+// stringVal is a CSSString.
+type stringVal string
+
+func (s stringVal) ToCSS(p *Printer) { serializeString(&p.Builder, string(s)) }
+
 type numVal struct{ N Num }
 
 func (v numVal) ToCSS(p *Printer)              { p.WriteNum(v.N) }

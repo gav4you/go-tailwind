@@ -153,3 +153,17 @@ func (p *Printer) WriteResolution(v float32, unit string) {
 	}
 	p.WriteDimension(v, unit)
 }
+
+// resolutionVal is Resolution.
+type resolutionVal struct {
+	V    float32
+	Unit string // dpi, dpcm or dppx
+}
+
+func (r resolutionVal) ToCSS(p *Printer) { p.WriteResolution(r.V, r.Unit) }
+
+// parseResolution is Resolution::parse.
+func parseResolution(p *Parser) (resolutionVal, error) {
+	n, err := parseUnitValue(p, dimResolution)
+	return resolutionVal{n.V, n.Unit}, err
+}

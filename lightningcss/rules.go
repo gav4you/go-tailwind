@@ -200,258 +200,30 @@ func ParseStylesheet(css string) *Stylesheet {
 			break
 		}
 	}
-	first := true
-	// TopLevelRuleParser's State: @import is valid only before any rule
-	// other than @layer statements (and unknown statements).
-	const (
-		stStart = iota + 1
-		stLayers
-		stImports
-		stBody
-	)
-	state := stStart
-	for {
+	top := topStart
+	for first := true; ; first = false {
 		p.skipCDCAndCDO()
 		start := p.State()
 		b, ok := p.nextByte()
 		if !ok {
-			break
+			return s
 		}
 		if b == '@' {
-			tok, err := p.NextIncludingWhitespaceAndComments()
-			if err == nil && tok.Type == TAtKeyword {
-				name := tok.Value
-				wasFirst := first
-				first = false
-				if wasFirst && strings.EqualFold(name, "charset") {
+			if tok, err := p.NextIncludingWhitespaceAndComments(); err == nil && tok.Type == TAtKeyword {
+				if first && strings.EqualFold(tok.Value, "charset") {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-					continue
-				}
-				if strings.EqualFold(name, "import") {
-					r, err := ParseUntilBefore(p, DelimSemicolon|DelimCurlyBracketBlock, func(p *Parser) (*ImportRule, error) {
-						if state > stImports {
-							return nil, errInvalidValue
-						}
-						return parseImportPrelude(p)
-					})
-					if t, e := p.Next(); e == nil && t.Type == TCurlyBracketBlock {
-						err = errInvalidValue
-					}
-					if err == nil {
-						state = stImports
-						s.Rules = append(s.Rules, r)
-					}
-					continue
-				}
-				r, err := parseAtRule(p, name, false)
-				switch r := r.(type) {
-				case *LayerStatementRule:
-					if state <= stLayers {
-						state = stLayers
-					} else {
-						state = stBody
-					}
-				case *UnknownAtRule:
-					if r.Block != nil {
-						state = stBody
-					}
-				case nil:
-				default:
-					state = stBody
-				}
-				if err == nil && r != nil {
+				} else if r, err := parseTopLevelAtRule(p, tok.Value, &top); err == nil && r != nil {
 					s.Rules = append(s.Rules, r)
 				}
 				continue
 			}
 			p.Reset(start)
 		}
-		first = false
-		state = stBody
+		top = topBody
 		if r, err := parseQualifiedRule(p, false); err == nil {
 			s.Rules = append(s.Rules, r)
 		}
 	}
-	return s
-}
-
-func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
-	lower := strings.ToLower(name)
-	type prelude struct {
-		kind  string
-		media MediaList
-		cond  *SupportsCondition
-		ccond *MediaCondition
-		names [][]string
-		page  []pageSelector
-		name  string
-		str   bool
-		vp    VendorPrefix
-		toks  TokenList
-	}
-	pre, err := ParseUntilBefore(p, DelimSemicolon|DelimCurlyBracketBlock, func(p *Parser) (prelude, error) {
-		switch lower {
-		case "media":
-			m, err := parseMediaList(p)
-			return prelude{kind: "media", media: m}, err
-		case "supports":
-			c, err := parseSupportsCondition(p)
-			return prelude{kind: "supports", cond: c}, err
-		case "font-face", "starting-style":
-			return prelude{kind: lower}, nil
-		case "font-palette-values":
-			id, err := p.ExpectIdent()
-			if err == nil && !strings.HasPrefix(id, "--") {
-				err = errInvalidValue
-			}
-			return prelude{kind: lower, name: id}, err
-		case "page":
-			return prelude{kind: "page", page: parsePagePrelude(p)}, nil
-		case "-moz-document":
-			if err := p.ExpectFunctionMatching("url-prefix"); err != nil {
-				return prelude{}, err
-			}
-			_, err := ParseNestedBlock(p, func(p *Parser) (struct{}, error) {
-				// Firefox also allows an empty string as the argument.
-				p.Try(func(p *Parser) error {
-					s, err := p.ExpectString()
-					if err == nil && s != "" {
-						return errInvalidValue
-					}
-					return err
-				})
-				return struct{}{}, p.ExpectExhausted()
-			})
-			return prelude{kind: "-moz-document"}, err
-		case "layer":
-			// Vec::<LayerName>::parse; an empty prelude is an anonymous layer.
-			if p.IsExhausted() {
-				return prelude{kind: "layer"}, nil
-			}
-			names, err := ParseCommaSeparated(p, parseLayerName)
-			return prelude{kind: "layer", names: names}, err
-		case "container":
-			// ContainerName::parse is a CustomIdent other than none/and/not/or.
-			var name string
-			st := p.State()
-			if id, err := p.ExpectIdent(); err == nil {
-				switch strings.ToLower(id) {
-				case "none", "and", "not", "or", "initial", "inherit", "unset", "default", "revert", "revert-layer":
-					p.Reset(st)
-				default:
-					name = id
-				}
-			} else {
-				p.Reset(st)
-			}
-			c, err := parseQueryConditionRecover(p, true, containerFeatures)
-			if err != nil {
-				if name != "" && p.IsExhausted() {
-					return prelude{kind: "container", name: name}, nil
-				}
-				return prelude{}, err
-			}
-			return prelude{kind: "container", name: name, ccond: c}, nil
-		case "keyframes", "-webkit-keyframes", "-moz-keyframes", "-o-keyframes", "-ms-keyframes":
-			vp := PrefixNone
-			switch lower {
-			case "-webkit-keyframes":
-				vp = PrefixWebKit
-			case "-moz-keyframes":
-				vp = PrefixMoz
-			case "-o-keyframes":
-				vp = PrefixO
-			case "-ms-keyframes":
-				vp = PrefixMs
-			}
-			tok, err := p.Next()
-			if err != nil {
-				return prelude{}, err
-			}
-			switch tok.Type {
-			case TIdent:
-				switch strings.ToLower(tok.Value) {
-				case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
-					return prelude{}, errInvalidValue
-				}
-				return prelude{kind: "keyframes", name: tok.Value, vp: vp}, nil
-			case TQuotedString:
-				return prelude{kind: "keyframes", name: tok.Value, str: true, vp: vp}, nil
-			}
-			return prelude{}, errUnexpected(tok)
-		}
-		p.SkipWhitespace()
-		t, err := ParseTokenList(p)
-		return prelude{kind: "unknown", toks: t}, err
-	})
-	if err == nil && nested {
-		// AtRulePrelude::allowed_in_style_rule.
-		switch pre.kind {
-		case "font-face", "font-palette-values", "page", "keyframes":
-			err = errInvalidValue
-		}
-	}
-	if err != nil {
-		ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-		return nil, err
-	}
-	tok, err := p.Next()
-	if err != nil || tok.Type == TSemicolon {
-		if pre.kind == "unknown" {
-			return &UnknownAtRule{Name: name, Prelude: pre.toks}, nil
-		}
-		if pre.kind == "layer" && !nested && len(pre.names) > 0 {
-			return &LayerStatementRule{Names: pre.names}, nil
-		}
-		return nil, errInvalidValue
-	}
-	switch pre.kind {
-	case "media":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
-		return &MediaRule{Query: pre.media, Rules: rules}, err
-	case "supports":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
-		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
-	case "font-face":
-		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
-			return &FontFaceRule{Props: parseDescriptors(p, parseFontFaceValue)}, nil
-		})
-	case "font-palette-values":
-		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
-			return &FontPaletteValuesRule{Name: pre.name, Props: parseDescriptors(p, parseFontPaletteValue)}, nil
-		})
-	case "starting-style":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
-		return &StartingStyleRule{Rules: rules}, err
-	case "page":
-		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
-			r := &PageRule{Selectors: pre.page}
-			parsePageBody(p, r)
-			return r, nil
-		})
-	case "-moz-document":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
-		return &MozDocumentRule{Rules: rules}, err
-	case "layer":
-		if len(pre.names) > 1 {
-			ParseNestedBlock(p, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-			return nil, errInvalidValue
-		}
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
-		r := &LayerBlockRule{Rules: rules}
-		if len(pre.names) == 1 {
-			r.Name = pre.names[0]
-		}
-		return r, err
-	case "container":
-		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
-		return &ContainerRule{Name: pre.name, Condition: pre.ccond, Rules: rules}, err
-	case "keyframes":
-		kfs, err := ParseNestedBlock(p, parseKeyframes)
-		return &KeyframesRule{Name: pre.name, NameIsString: pre.str, VendorPrefix: pre.vp, Keyframes: kfs}, err
-	}
-	block, err := ParseNestedBlock(p, ParseTokenList)
-	return &UnknownAtRule{Name: name, Prelude: pre.toks, Block: &block}, err
 }
 
 // parseGroupBody is parse_style_block for @media/@supports: inside a style
@@ -484,7 +256,7 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseAtRule(p, tok.Value, nested); err == nil && r != nil {
+			if r, err := parseNestedAtRule(p, tok.Value, nested); err == nil && r != nil {
 				rules = append(rules, r)
 			}
 			continue
@@ -527,11 +299,13 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 		ParseNestedBlock(p, func(*Parser) (struct{}, error) { return struct{}{}, nil })
 		return nil, err
 	}
-	return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
-		r := &StyleRule{Selectors: sel}
-		parseStyleBody(p, &r.Decls, &r.Rules)
-		return r, nil
-	})
+	return ParseNestedBlock(p, func(p *Parser) (Rule, error) { return parseStyleRuleBlock(p, sel), nil })
+}
+
+func parseStyleRuleBlock(p *Parser, selectors SelectorList) *StyleRule {
+	r := &StyleRule{Selectors: selectors}
+	parseStyleBody(p, &r.Decls, &r.Rules)
+	return r
 }
 
 // looksLikeCustomProperty is cssparser's looks_like_a_custom_property; it
@@ -566,7 +340,7 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseAtRule(p, tok.Value, true); err == nil {
+			if r, err := parseNestedAtRule(p, tok.Value, true); err == nil {
 				if r != nil {
 					*rules = append(*rules, r)
 				}
@@ -636,65 +410,81 @@ func parseKeyframeSelector(p *Parser) (KeyframeSelector, error) {
 	return KeyframeSelector{Name: name, Pct: n.V}, err
 }
 
-func parseKeyframes(p *Parser) ([]Keyframe, error) {
+// parseKeyframes is KeyframeListParser under RuleBodyParser. A keyframe
+// with a step or a declaration that does not parse is dropped.
+func parseKeyframes(p *Parser) []Keyframe {
 	var out []Keyframe
 	for {
 		p.SkipWhitespace()
 		start := p.State()
 		tok, err := p.NextIncludingWhitespaceAndComments()
 		if err != nil {
-			return out, nil
+			return out
 		}
 		switch tok.Type {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
+			continue
+		case TAtKeyword:
+			parseAtRule(p, func(*Parser) (atRulePrelude, error) { return atRulePrelude{}, errInvalidValue })
 			continue
 		}
 		p.Reset(start)
 		sels, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) ([]KeyframeSelector, error) {
 			return ParseCommaSeparated(p, parseKeyframeSelector)
 		})
-		t2, err2 := p.Next()
-		if err2 != nil || t2.Type != TCurlyBracketBlock {
+		if p.ExpectCurlyBracketBlock() != nil || err != nil {
 			continue
 		}
-		var d DeclarationBlock
-		ParseNestedBlock(p, func(p *Parser) (struct{}, error) {
-			var dummy []Rule
-			parseDeclarationsOnly(p, &d, &dummy)
-			return struct{}{}, nil
-		})
-		if err == nil {
+		if d, err := ParseNestedBlock(p, parseDeclarationBlock); err == nil {
 			out = append(out, Keyframe{Selectors: sels, Decls: d})
 		}
 	}
 }
 
-// parseDeclarationsOnly parses a declaration list (no nested rules).
-func parseDeclarationsOnly(p *Parser, decls *DeclarationBlock, _ *[]Rule) {
+// parseRuleBody is cssparser's RuleBodyParser for a block without qualified
+// rules. declaration parses a declaration after its colon, and atRule the
+// prelude of an at-rule; nil accepts none. An item that fails is skipped,
+// and the first error is returned: some rules are dropped for one.
+func parseRuleBody(p *Parser, declaration func(name string, p *Parser) error, atRule func(name string, p *Parser) (atRulePrelude, error)) error {
+	var first error
 	for {
 		p.SkipWhitespace()
 		tok, err := p.NextIncludingWhitespaceAndComments()
 		if err != nil {
-			return
+			return first
 		}
-		switch tok.Type {
-		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
+		switch {
+		case tok.Type == TCloseCurlyBracket, tok.Type == TWhiteSpace, tok.Type == TSemicolon, tok.Type == TComment:
 			continue
-		case TAtKeyword:
-			ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-			continue
-		case TIdent:
-			name := tok.Value
-			ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
+		case tok.Type == TAtKeyword:
+			_, err = parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
+				if atRule == nil {
+					return atRulePrelude{}, errInvalidValue
+				}
+				return atRule(tok.Value, p)
+			})
+		default:
+			_, err = ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
+				if tok.Type != TIdent || declaration == nil {
+					return struct{}{}, errUnexpected(tok)
+				}
 				if err := p.ExpectColon(); err != nil {
 					return struct{}{}, err
 				}
-				return struct{}{}, parseDeclaration(name, p, decls)
+				return struct{}{}, declaration(tok.Value, p)
 			})
-			continue
 		}
-		ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+		if first == nil {
+			first = err
+		}
 	}
+}
+
+// parseDeclarationBlock is DeclarationBlock::parse. The error is that of the
+// first declaration left out, which upstream ignores with error recovery.
+func parseDeclarationBlock(p *Parser) (d DeclarationBlock, err error) {
+	err = parseRuleBody(p, func(name string, p *Parser) error { return parseDeclaration(name, p, &d) }, nil)
+	return d, err
 }
 
 // ---- minify ----
@@ -805,6 +595,8 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 	keyframeIdx := map[string]int{}
 	styleIdx := map[string]int{}
 	layerIdx := map[string]int{}
+	propertyIdx := map[string]int{}
+	fontFeatures := map[string]*FontFeatureValuesRule{}
 	hasLayers := false
 	for _, rule := range in {
 		switch r := rule.(type) {
@@ -834,6 +626,24 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			rules = append(rules, r)
 			rules = append(rules, r.lowerColors(ctx.targets)...)
 			continue
+		case *FontFeatureValuesRule:
+			key := valueKey(r.Families)
+			if first := fontFeatures[key]; first != nil {
+				first.merge(r)
+				continue
+			}
+			fontFeatures[key] = r
+		case *PropertyRule:
+			// The last rule for a property is the one that counts.
+			if i, ok := propertyIdx[r.Name]; ok {
+				rules[i] = r
+				continue
+			}
+			propertyIdx[r.Name] = len(rules)
+		case *ScopeRule:
+			r.Rules = minifyRules(r.Rules, ctx, false)
+		case *NestRule:
+			r.Style.minify(ctx)
 		case *ImportRule:
 			// @layer blocks can't be inlined into layers declared before imports.
 			layerIdx = map[string]int{}
@@ -1321,6 +1131,24 @@ func (p *Printer) writeRule(r Rule) {
 		p.writeRuleBlock(r.Rules)
 	case *PageRule:
 		p.writePage(r)
+	case *NamespaceRule:
+		p.writeNamespace(r)
+	case *DescriptorsRule:
+		p.writeDescriptorsRule(r)
+	case *PropertyRule:
+		p.writePropertyRule(r)
+	case *FontFeatureValuesRule:
+		p.writeFontFeatureValues(r)
+	case *ViewTransitionRule:
+		p.WriteString("@view-transition")
+		p.writeDescriptors(r.Props)
+	case *ScopeRule:
+		p.writeScope(r)
+	case *NestRule:
+		if p.ctx == nil {
+			p.WriteString("@nest ")
+		}
+		p.writeRule(r.Style)
 	case *MozDocumentRule:
 		p.WriteString("@-moz-document url-prefix()")
 		p.writeRuleBlock(r.Rules)
@@ -1425,6 +1253,10 @@ func (p *Printer) writeRule(r Rule) {
 
 func (p *Printer) writeRuleBlock(rules []Rule) {
 	p.Whitespace()
+	p.writeBlock(rules)
+}
+
+func (p *Printer) writeBlock(rules []Rule) {
 	p.WriteByte('{')
 	p.Indent()
 	p.Newline()

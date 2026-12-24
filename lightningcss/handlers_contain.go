@@ -261,6 +261,15 @@ type dashedIdentVal string
 
 func (v dashedIdentVal) ToCSS(p *Printer) { p.WriteDashedIdent(string(v)) }
 
+// parseDashedIdent is DashedIdent::parse.
+func parseDashedIdent(p *Parser) (string, error) {
+	id, err := p.ExpectIdent()
+	if err == nil && !strings.HasPrefix(id, "--") {
+		err = errInvalidValue
+	}
+	return id, err
+}
+
 func init() {
 	reg("container-name", func(p *Parser, _ PropertyID) (Value, error) { return parseContainerNames(p) })
 	reg("container-type", func(p *Parser, _ PropertyID) (Value, error) {
@@ -277,13 +286,7 @@ func init() {
 	})
 	reg("view-transition-class", func(p *Parser, _ PropertyID) (Value, error) { return parseNoneOrIdents(p) })
 	reg("font-palette", func(p *Parser, _ PropertyID) (Value, error) {
-		id, err := p.ExpectIdent()
-		if err != nil {
-			return nil, err
-		}
-		if !strings.HasPrefix(id, "--") {
-			return nil, errInvalidValue
-		}
-		return dashedIdentVal(id), nil
+		id, err := parseDashedIdent(p)
+		return dashedIdentVal(id), err
 	})
 }

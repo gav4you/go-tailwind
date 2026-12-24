@@ -75,48 +75,22 @@ func parsePagePrelude(p *Parser) []pageSelector {
 	return sels
 }
 
-// parsePageBody is PageRuleParser under RuleBodyParser: declarations, and
-// margin at-rules whose body is a declaration block.
+// parsePageBody is PageRuleParser: declarations, and margin at-rules whose
+// body is a declaration block.
 func parsePageBody(p *Parser, r *PageRule) {
-	for {
-		p.SkipWhitespace()
-		tok, err := p.NextIncludingWhitespaceAndComments()
-		if err != nil {
-			return
+	parseRuleBody(p, func(name string, p *Parser) error {
+		return parseDeclaration(name, p, &r.Decls)
+	}, func(name string, p *Parser) (atRulePrelude, error) {
+		box := strings.ToLower(name)
+		if !pageMarginBoxes[box] {
+			return atRulePrelude{}, errInvalidValue
 		}
-		switch tok.Type {
-		case TWhiteSpace, TSemicolon, TComment:
-			continue
-		case TAtKeyword:
-			box := strings.ToLower(tok.Value)
-			ok := pageMarginBoxes[box]
-			ParseUntilBefore(p, DelimSemicolon|DelimCurlyBracketBlock, func(p *Parser) (struct{}, error) {
-				return struct{}{}, p.ExpectExhausted()
-			})
-			t, err := p.Next()
-			if err != nil || t.Type != TCurlyBracketBlock {
-				continue
-			}
-			var decls DeclarationBlock
-			ParseNestedBlock(p, func(p *Parser) (struct{}, error) {
-				parseDeclarationsOnly(p, &decls, nil)
-				return struct{}{}, nil
-			})
-			if ok {
-				r.Margins = append(r.Margins, pageMarginRule{Box: box, Decls: decls})
-			}
-		case TIdent:
-			name := tok.Value
-			ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
-				if err := p.ExpectColon(); err != nil {
-					return struct{}{}, err
-				}
-				return struct{}{}, parseDeclaration(name, p, &r.Decls)
-			})
-		default:
-			ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-		}
-	}
+		return atRulePrelude{block: func(p *Parser) (Rule, error) {
+			decls, _ := parseDeclarationBlock(p)
+			r.Margins = append(r.Margins, pageMarginRule{Box: box, Decls: decls})
+			return nil, nil
+		}}, nil
+	})
 }
 
 func (p *Printer) writePage(r *PageRule) {
