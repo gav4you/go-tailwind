@@ -26,7 +26,7 @@ You can check it on your own project. Let Tailwind build the stylesheet, and `go
 
 [This is how](#compare-the-two-on-your-project) to get the right version of Tailwind for that.
 
-go4wind is a project of its own. It is not made or endorsed by Tailwind Labs.
+go4wind is a project of its own. It is not made or endorsed by Tailwind Labs. If it is ever given up, Tailwind's own command writes the same stylesheet from the same files.
 
 ## Install
 
@@ -368,7 +368,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
     $ gotw -i input.css -o theirs.css -minify -diff
     gotw: theirs.css is up to date
 
-Tailwind's command writes the stylesheet into another file, and `gotw` compares it with its own. If they differ, it names the classes that only one of them has, or the first place that is different.
+Tailwind's command writes the stylesheet into another file, and `gotw` compares it with its own. If they differ, it names the classes that only one of them has, or the first place that is different. When that is none of the [known limits](#known-limits), please [report it](https://github.com/gav4you/go4wind/issues/new?template=wrong-stylesheet.yml).
 
 - **Tailwind has to be at 3.4.19 or 4.3.5,** like `gotw`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](#component-libraries).
@@ -568,7 +568,7 @@ Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
 - If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
-- `gotwdev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
+- `gotwdev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), each in a function that returns a `*gotwhttp.Styles`. Then develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `gotwdev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
@@ -1054,9 +1054,9 @@ Tailwind 4 looks for class names in these files too. This text adds nothing to y
 
 `gotw` runs nothing from the project that it builds, and writes only the stylesheet. It works out the values in a config and its plugins itself. For that it knows the [part of JavaScript](#what-it-reads-in-a-javascript-or-typescript-config) that computes with numbers, texts and lists, which can't change a file or start a program, and it stops with an error at any other code. Go makes the same promise for [fetching and building code](https://go.dev/blog/supply-chain).
 
-With Node, Tailwind runs the config and every package that it loads, and these can do all that you can do. It happens: in April 2026 harmful code was found in [1,951 public repositories](https://github.com/OpenSourceMalware/PolinRider), mostly hidden behind the end of a build config such as `tailwind.config.js`.
+With Node, Tailwind runs the config and every package that it loads, and these can do all that you can do. It happens: in April 2026 harmful code was found in [1,951 public repositories](https://github.com/OpenSourceMalware/PolinRider), mostly hidden behind the end of a build config such as `tailwind.config.js`. And [fake job interviews](https://osv.dev/vulnerability/MAL-2026-18082) give people a project whose config loads a harmful plugin. From July to October 2026, 26 such plugins were published on npm.
 
-[Tests](cmd/gotw/untrusted_test.go) with harmful projects keep the promise. This is all that `gotw` does:
+[Tests](cmd/gotw/untrusted_test.go) with harmful projects keep the promise. If you find a way around it, please [report it in private](SECURITY.md). This is all that `gotw` does:
 
 - **It writes one file,** the stylesheet, and the source map if you name a file for it. If the project has a link in one of these places, it has to lead to a file with the same extension, so that nobody gets `gotw` to overwrite your `.bashrc`.
 - **It may start one program,** `go list`, to find [component libraries](#component-libraries) in a workspace, in `vendor` or in a module that you don't have yet. That runs nothing from the project either. It downloads what `go.mod` asks for, and in a workspace it notes the checksums in `go.work.sum`. With `-no-libraries`, `gotw` starts nothing and doesn't use the network.
