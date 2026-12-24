@@ -16,12 +16,13 @@ Works:
 - finding class names in the files that a stylesheet names, or in the whole project without what git ignores, in all languages that Tailwind treats in a way of their own
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
 - building with the command, from a stylesheet to a file, and again when a file changes
+- the lists of class names and variants that editors suggest, and whether a class name has CSS (`classes.go`); `gotw check` uses them
 
 Not there yet:
 
 - minified output: Tailwind's command does that with Lightning CSS, after this step
 - `@plugin` and `@config`, which load JavaScript, return an error
-- source maps, and the class lists for editors
+- source maps
 
 ## How it is checked
 
@@ -31,6 +32,8 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 |---|---|
 | `TestUpstream` | the 2,022 stylesheets in Tailwind's own unit tests that need no JavaScript, with their errors (299 others use plugins or config files) |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
+| `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and seven unusual ones, and which of them have no CSS |
+| `TestHasClass` | which of the 52,000 unusual class names have CSS |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
 | `TestThemePaths` | 14,807 paths into the theme of Tailwind 3, with five themes |
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
@@ -111,6 +114,8 @@ Most files are named after the one they are a port of, and the functions are in 
 | `optimize_ast.go`, `nesting.go` | `optimizeAst` in `ast.ts` |
 | `css_utility.go` | `createCssUtility` in `utilities.ts` |
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
+| `classes.go` | `intellisense.ts`, without the modifiers |
+| `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |
 | `legacy_theme.go`, `default_theme.go` | what `theme()` uses of `compat/` |

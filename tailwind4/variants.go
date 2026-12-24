@@ -32,6 +32,7 @@ type variantDefinition struct {
 type variants struct {
 	theme  *theme
 	byName map[string]*variantDefinition
+	names  []string // in the order of their definitions
 
 	// Variants of a group have the same order and compare with a function of
 	// their own.
@@ -58,6 +59,7 @@ func (vs *variants) set(name string, d variantDefinition) {
 	vs.lastOrder = vs.nextOrder()
 	d.order = vs.lastOrder
 	vs.byName[name] = &d
+	vs.names = append(vs.names, name)
 }
 
 func (vs *variants) static(name string, compounds compounds, apply func(n *node)) {

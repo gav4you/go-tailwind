@@ -24,6 +24,8 @@ type compileFunc func(c *candidate) []*node
 type utilities struct {
 	theme  *theme
 	byName [2]map[string][]compileFunc // by kind
+
+	suggestions map[string][]func() []suggestion // besides those of Tailwind's own
 }
 
 //go:embed fixed_utilities.css

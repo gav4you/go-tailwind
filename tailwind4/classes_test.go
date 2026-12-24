@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -71,6 +73,76 @@ func TestClasses(t *testing.T) {
 				t.Errorf("not the same CSS for the %d classes from %s to %s", len(classes), classes[0], classes[len(classes)-1])
 			}
 		})
+	}
+}
+
+// TestClassList compares what editors suggest, with the default stylesheet and
+// with unusual ones.
+func TestClassList(t *testing.T) {
+	type list struct {
+		CSS                      string
+		Classes, Empty, Variants []string // Empty: the classes that have no CSS
+	}
+	var unusual struct{ Lists []list }
+	readRecorded(t, "../testdata/tailwind4/class-lists.json.gz", &unusual)
+	var data recordedClasses
+	readRecorded(t, "../testdata/tailwind4/classes.json.gz", &data)
+	byDefault := list{CSS: `@import "tailwindcss";`, Classes: data.Lists[0].Classes}
+	for _, class := range data.Lists[1].Classes { // each variant, with a few utilities
+		if variant, ok := strings.CutSuffix(class, ":flex"); ok {
+			byDefault.Variants = append(byDefault.Variants, variant)
+		}
+	}
+	for i, want := range append(unusual.Lists, byDefault) {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			c, err := Compile(want.CSS, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			classes := c.ClassList()
+			if !slices.Equal(classes, want.Classes) {
+				t.Errorf("not the same classes: %s", difference(strings.Join(classes, "\n"), strings.Join(want.Classes, "\n")))
+			}
+			if variants := c.Variants(); !slices.Equal(variants, want.Variants) {
+				t.Errorf("not the same variants: %s", difference(strings.Join(variants, "\n"), strings.Join(want.Variants, "\n")))
+			}
+			prefix := ""
+			if c.Prefix() != "" {
+				prefix = c.Prefix() + ":"
+			}
+			empty := map[string]bool{}
+			for _, class := range want.Empty {
+				empty[class] = true
+			}
+			for _, class := range classes {
+				if c.HasClass(prefix+class) == empty[class] {
+					t.Errorf("HasClass(%q) = %v", prefix+class, empty[class])
+				}
+			}
+		})
+	}
+}
+
+// TestHasClass asks for class names of which most are not valid.
+func TestHasClass(t *testing.T) {
+	var data recordedClasses
+	readRecorded(t, "../testdata/tailwind4/classes.json.gz", &data)
+	c, err := Compile(`@import "tailwindcss";`, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inSelector := regexp.MustCompile(`\.((?:\\[0-9a-f]{1,6} ?|\\.|[\w-]|[^\x00-\x7f])+)`)
+	for _, list := range data.Lists[2:] {
+		made := map[string]bool{}
+		for _, m := range inSelector.FindAllStringSubmatch(list.CSS, -1) {
+			made[m[1]] = true
+		}
+		for _, class := range list.Classes {
+			if want := made[escape(class)]; c.HasClass(class) != want {
+				t.Errorf("HasClass(%q) = %v", class, !want)
+			}
+		}
 	}
 }
 
