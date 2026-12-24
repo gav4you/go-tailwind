@@ -14,7 +14,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. An app can also [build it by itself](#build-it-inside-your-app), from the templates in its binary or from pages in a database. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes and those that Tailwind doesn't see, also as one of your tests. `gotw -diff` says when a stylesheet that you keep in the repository [is out of date](#publish-the-stylesheet-or-not).
 - **Runs nothing from your project.** `gotw` only works out the values in a config. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
-- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `gotw`](#in-a-node-build).
+- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `gotw`](#in-a-node-build). If Node only has small jobs in your project, Go tools [can do them](#what-else-node-did).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
 
@@ -75,7 +75,7 @@ The input CSS tells it, or a stylesheet that it imports. The first of these that
 | `@layer base`, `@layer components` or `@layer utilities`, but nothing that loads Tailwind: Tailwind 3 stops there | 4 |
 | None of these | 3 |
 
-Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`. Otherwise it is 4.
+Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`, or the pipeline `postcss` or `next`. Otherwise it is 4.
 
 - To choose the version yourself, use `-tailwind 3` or `-tailwind 4` (`Version` in Go).
 - [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions, and choose in the same way. When you move a project to Tailwind 4 while `gotw -watch` runs, it changes over when you save the stylesheet.
@@ -195,6 +195,28 @@ Then it builds the project with the old and the new config and says whether the 
 - **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
 - **Checked:** the configs of the 143 packages above give the same CSS after it, and so do 41 of the 43 plugins with every class that they have. The other two differ for a few rare classes, which the notes name.
 
+#### What else Node did
+
+Of 717 public Go projects with a `package.json`, 273 have Node for nothing but the stylesheet. About 200 more could do without it like this:
+
+| Node did this | Without Node |
+|---|---|
+| The stylesheet | `gotw` |
+| Scripts for the page, such as htmx and Alpine | Download each file once, into the folder that the app serves |
+| Bundling your own scripts, or TypeScript | [esbuild](https://github.com/evanw/esbuild), which is written in Go, as a tool in `go.mod` |
+| Running and reloading | [`gotwdev`](#serve-it-from-a-go-web-app) in the app, or [`gotw -watch`](#watch-mode) beside [`templ generate --watch`](https://templ.guide/developer-tools/live-reload-with-other-tools) or [air](https://github.com/air-verse/air) |
+
+This gets esbuild and runs it:
+
+    go get -tool github.com/evanw/esbuild/cmd/esbuild@latest
+    go tool esbuild js/app.ts --bundle --minify --outfile=static/app.js
+
+Then `package.json`, the lock file and `node_modules` can go, and so can the stage for Node [in a Dockerfile](#in-a-dockerfile-or-a-github-workflow).
+
+- **You still need Node** for a front end in React, Vue or Svelte, which [can share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, and for checks and tests that run in it, such as Prettier and Playwright.
+- **Keep the scripts out of the stylesheet.** Tailwind 4 takes words in them for class names, and with htmx and Alpine that adds 3 KB. `@source not "./static";` leaves the folder out.
+- **If your scripts import a package from npm,** esbuild looks for it in `node_modules`. Without that, download the package's module too, and import it by its path: `import Alpine from './alpine.js'`.
+
 ### Plugins
 
 These are part of go4wind and don't have to be installed. They are used when the config has them, or with `-plugins`:
@@ -241,8 +263,8 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
-| `-pipeline` | For Tailwind 3: `cli` (default), `postcss` or `next`, see below. |
-| `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
+| `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
+| `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` for Tailwind 3 too, see [Your own CSS](#your-own-css). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-silent` | Print only errors. |
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
@@ -254,10 +276,12 @@ Two dashes work as well: `--minify`.
 | Pipeline | Output |
 |---|---|
 | `cli` | What the `tailwindcss` command writes, autoprefixer included. |
-| `postcss` | Plain Tailwind output, for a bundler to finish. |
+| `postcss` | What Tailwind's PostCSS plugin makes, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
-`cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
+With Tailwind 4, `postcss` changes the addresses in the stylesheets that yours imports, so that they start from yours: `url(logo.svg)` in `parts/logo.css` becomes `url(./parts/logo.svg)`.
+
+With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
 
 ### In place of Tailwind's command
 
@@ -313,7 +337,7 @@ The script sees all classes that the page has in the end. A build only sees the 
 
 The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
 
-It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the `tailwindcss` command does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
+It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
 
 ## Component libraries
 
@@ -393,11 +417,31 @@ To build when you ask for it instead, such as for each page load in development,
 
 ## Serve it from a Go web app
 
-Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy. This gets the package, and the command `gotw` for `go generate`:
+`http.FileServer` sends an embedded stylesheet uncompressed, and with nothing that lets a browser keep it, so every page loads all of it again. Package `gotwhttp` compresses it, and browsers load it once. This gets the package, and the command `gotw`:
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
 
-In the app:
+**If your app serves a folder with its files already,** the stylesheet gets a line of its own, and the pages stay as they are:
+
+```go
+//go:embed static/app.css
+var css string
+
+mux.Handle("/static/", http.FileServerFS(files)) // as before
+mux.Handle("GET /static/app.css", gotwhttp.New("/static/", css))
+```
+
+With each page, a browser then only asks whether the stylesheet has changed. The file can also have another name than `app.css`. With chi the line is the same, and with other routers:
+
+| Router | The line |
+|---|---|
+| echo | `e.GET("/static/app.css", echo.WrapHandler(gotwhttp.New("/static/", css)))` |
+| fiber 2 | `app.Get("/static/app.css", adaptor.HTTPHandler(gotwhttp.New("/static/", css)))`, above the line for the folder |
+| fiber 3 | `app.Get("/static/app.css", gotwhttp.New("/static/", css))`, above the line for the folder |
+| gorilla/mux | `r.Handle("/static/app.css", gotwhttp.New("/static/", css))`, above the line for the folder |
+| gin | `r.GET("/app.css", gin.WrapH(gotwhttp.New("/", css)))`, and `/app.css` in your pages. gin takes no address inside a folder that it serves |
+
+**In a new app,** `gotwhttp` can choose the address too. Then browsers don't even ask:
 
 ```go
 import _ "embed"
@@ -496,7 +540,7 @@ COPY --from=build /app /app
 ENTRYPOINT ["/app"]
 ```
 
-`go tool gotw -version` compiles `gotw` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again.
+`go tool gotw -version` compiles `gotw` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](#what-else-node-did), can be compiled there too.
 
 A workflow, such as `.github/workflows/test.yml`:
 
@@ -861,7 +905,7 @@ It can't protect you from everything:
 
 These stop with an error:
 
-- With Tailwind 4: the pipelines `postcss` and `next`, more than 1,000 levels of brackets inside each other, and more than 100 MB of CSS.
+- With Tailwind 4: more than 1,000 levels of brackets inside each other, and more than 100 MB of CSS.
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

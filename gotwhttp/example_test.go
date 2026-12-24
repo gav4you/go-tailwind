@@ -3,9 +3,11 @@ package gotwhttp_test
 import (
 	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"testing/fstest"
 
 	"github.com/gav4you/go4wind/gotwhttp"
 )
@@ -35,6 +37,34 @@ func Example() {
 	// Output:
 	// <head><link rel="stylesheet" href="/styles/app.1b0881465984.css"></head><body class="p-4">Hello</body>
 	// .p-4{padding:1rem}
+}
+
+// An app that has a folder with its files already. One more line serves the
+// stylesheet at the address that it has there, so no page has to change.
+func ExampleNew() {
+	// In an app, go:embed takes these in.
+	files := fstest.MapFS{
+		"static/logo.svg":   {Data: []byte("<svg/>")},
+		"static/output.css": {Data: []byte(".p-4{padding:1rem}")},
+	}
+	css, _ := fs.ReadFile(files, "static/output.css")
+
+	mux := http.NewServeMux()
+	mux.Handle("/static/", http.FileServerFS(files))
+	mux.Handle("GET /static/output.css", gotwhttp.New("/static/", string(css)))
+
+	// A browser gets the stylesheet with the first page. With the next one it
+	// asks whether that has changed.
+	r := httptest.NewRequest("GET", "/static/output.css", nil)
+	for range 2 {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		fmt.Println(w.Code, w.Body)
+		r.Header.Set("If-None-Match", w.Header().Get("ETag"))
+	}
+	// Output:
+	// 200 .p-4{padding:1rem}
+	// 304
 }
 
 // A button with classes of its own, to which a page can give more. Those of the
