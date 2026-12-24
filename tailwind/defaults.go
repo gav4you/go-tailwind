@@ -9,6 +9,7 @@ import (
 // start, for every element, or with experimental.optimizeUniversalDefaults for
 // those that have such a utility (resolveDefaultsAtRules.js).
 func (c *Context) resolveDefaults(root *Node) {
+	optimize := c.cfg.flagEnabled("optimizeUniversalDefaults")
 	var universals []*Node // @defaults NAME { ... }, from the base layer
 	users := map[string][]*Node{}
 	root.WalkAtRules(func(n *Node) {
@@ -19,12 +20,12 @@ func (c *Context) resolveDefaults(root *Node) {
 			universals = append(universals, n)
 			return
 		}
-		if !slices.Contains(users[n.Params], n.Parent) {
+		if optimize {
 			users[n.Params] = append(users[n.Params], n.Parent)
 		}
 		n.Remove()
 	})
-	if c.cfg.flagEnabled("optimizeUniversalDefaults") {
+	if optimize {
 		for _, u := range universals {
 			for _, selectors := range defaultsSelectors(users[u.Params]) {
 				rule := NewRule(strings.Join(selectors, ", "))
