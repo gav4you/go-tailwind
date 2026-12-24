@@ -1,0 +1,213 @@
+package classfind
+
+import (
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+const classPattern = `-?(?:[_a-zA-Z\x{80}-\x{10ffff}]|\\.)(?:[-\w\x{80}-\x{10ffff}]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\.|[#@]\{[^{}]*\})*`
+
+var (
+	styledRe = regexp.MustCompile(`\.(` + classPattern + `)|\[class([~^*|$]?)=["']?([^"'\]]+)["']?\s*[iIsS]?\]`)
+	holeRe   = regexp.MustCompile(`[#@]\{[^{}]*\}`)
+	importRe = regexp.MustCompile(`^@(?:import|use|forward)\s+(?:url\(\s*)?["']?([^"')\s]+)`)
+	styleRe  = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>`)
+)
+
+// Styles is what a stylesheet has rules for.
+type Styles struct {
+	// Classes are the classes in its selectors.
+	Classes []string
+	// Patterns are the ones it has only a part of. A * stands for any text:
+	// [class^="icon-"] is icon-*, and .col-#{$n} in SCSS is col-*.
+	Patterns []string
+	// Imports are the stylesheets it imports, as written.
+	Imports []string
+}
+
+// Styled returns what a stylesheet has rules for. It reads CSS, SCSS and Less,
+// with their nested rules, and anything else as far as it writes a class in
+// full.
+func Styled(name, src string) Styles {
+	r := styleReader{seen: map[string]bool{}}
+	switch path.Ext(name) {
+	case ".sass", ".styl":
+		r.selector(src)
+	default:
+		r.rules(src)
+	}
+	return r.Styles
+}
+
+// InlineStyles returns what the <style> elements in src have rules for.
+func InlineStyles(src string) Styles {
+	r := styleReader{seen: map[string]bool{}}
+	for _, m := range styleRe.FindAllStringSubmatch(src, -1) {
+		r.rules(m[1])
+	}
+	return r.Styles
+}
+
+type styleReader struct {
+	Styles
+	seen map[string]bool
+}
+
+// rules reads the selectors of all rules in src. Those of nested rules can
+// add to the one outside: .btn { &-primary { ... } }.
+func (r *styleReader) rules(src string) {
+	src = blankStyleComments(src)
+	var outside []string // the selectors of the rules that are open
+	start := 0
+	for i := 0; i < len(src); i++ {
+		switch src[i] {
+		case '\\':
+			i++
+		case '"', '\'':
+			if n := strings.IndexByte(src[i+1:], src[i]); n >= 0 {
+				i += n + 1
+			}
+		case '#', '@':
+			if strings.HasPrefix(src[i+1:], "{") { // a value filled in, not a rule
+				if n := strings.IndexByte(src[i:], '}'); n >= 0 {
+					i += n
+				}
+			}
+		case ';':
+			if m := importRe.FindStringSubmatch(strings.TrimSpace(src[start:i])); m != nil {
+				r.Imports = append(r.Imports, m[1])
+			}
+			start = i + 1
+		case '{':
+			parent := ""
+			if len(outside) > 0 {
+				parent = outside[len(outside)-1]
+			}
+			selector := strings.TrimSpace(src[start:i])
+			if strings.HasPrefix(selector, "@") {
+				selector = parent
+			} else {
+				selector = nested(selector, parent)
+				r.selector(selector)
+			}
+			outside = append(outside, selector)
+			start = i + 1
+		case '}':
+			if len(outside) > 0 {
+				outside = outside[:len(outside)-1]
+			}
+			start = i + 1
+		}
+	}
+}
+
+const maxSelector = 1 << 11
+
+// nested puts each of the parent's selectors in place of the & in selector.
+func nested(selector, parent string) string {
+	if !strings.Contains(selector, "&") || len(selector) > maxSelector || len(parent) > maxSelector {
+		return selector
+	}
+	var out []string
+	for _, p := range strings.Split(parent, ",") {
+		out = append(out, strings.ReplaceAll(selector, "&", strings.TrimSpace(p)))
+	}
+	return strings.Join(out, ",")
+}
+
+func blankStyleComments(src string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(src, "/*")
+		if i < 0 {
+			break
+		}
+		b.WriteString(src[:i])
+		n := strings.Index(src[i+2:], "*/")
+		if n < 0 {
+			return b.String()
+		}
+		src = src[i+2+n+2:]
+	}
+	b.WriteString(src)
+	return lineCommentRe.ReplaceAllString(b.String(), "$1")
+}
+
+var lineCommentRe = regexp.MustCompile(`(?m)(^|\s)//.*$`)
+
+func (r *styleReader) selector(s string) {
+	for _, m := range styledRe.FindAllStringSubmatch(s, -1) {
+		switch class, value := m[1], strings.TrimSpace(m[3]); {
+		case holeRe.MatchString(class):
+			r.add(&r.Patterns, holeRe.ReplaceAllString(class, "*"))
+		case class != "":
+			r.add(&r.Classes, Unescape(class))
+		case m[2] == "^":
+			r.add(&r.Patterns, value+"*")
+		case m[2] == "$":
+			r.add(&r.Patterns, "*"+value)
+		case m[2] == "*":
+			r.add(&r.Patterns, "*"+value+"*")
+		default:
+			for _, c := range strings.Fields(value) {
+				r.add(&r.Classes, c)
+			}
+		}
+	}
+}
+
+func (r *styleReader) add(to *[]string, class string) {
+	if to == &r.Patterns && len(strings.Trim(class, "*-_")) < 2 {
+		return // .#{$name}-#{$n} says nothing about which classes there are
+	}
+	if !r.seen[class] {
+		r.seen[class] = true
+		*to = append(*to, class)
+	}
+}
+
+var escapeRe = regexp.MustCompile(`\\(?:([0-9a-fA-F]{1,6})[ \t\n]?|(.))`)
+
+// Unescape returns a class as it is written in HTML, from how it is written
+// in a selector: sm\:p-1\.5 is sm:p-1.5.
+func Unescape(class string) string {
+	if !strings.Contains(class, `\`) {
+		return class
+	}
+	return escapeRe.ReplaceAllStringFunc(class, func(s string) string {
+		m := escapeRe.FindStringSubmatch(s)
+		if m[1] == "" {
+			return m[2]
+		}
+		n, _ := strconv.ParseInt(m[1], 16, 32)
+		return string(rune(n))
+	})
+}
+
+var selectorRe = regexp.MustCompile(`(?:^|[\s>+~,(\]])[\w-]*((?:\.-?[a-zA-Z_][\w-]*)+)`)
+
+// Selected returns the classes that a script, a template or a test looks up:
+// the ones in strings that hold a selector, such as closest(".menu-item").
+func Selected(src string) []string {
+	var out []string
+	for i := 0; i < len(src); i++ {
+		if !isQuote(src[i]) {
+			continue
+		}
+		n := strings.IndexByte(src[i+1:], src[i])
+		if n < 0 || strings.Contains(src[i+1:i+1+n], "\n") {
+			continue
+		}
+		s := src[i+1 : i+1+n]
+		i += n + 1
+		if !strings.Contains(s, ".") {
+			continue
+		}
+		for _, m := range selectorRe.FindAllStringSubmatch(s, -1) {
+			out = append(out, strings.Split(m[1][1:], ".")...)
+		}
+	}
+	return out
+}
