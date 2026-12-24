@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orders</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <header class="bg-brand-700">
+    <h1 class="mx-auto max-w-4xl px-4 py-5 text-xl font-semibold text-white">Orders</h1>
+  </header>
+  <main class="mx-auto grid max-w-4xl items-start gap-6 px-4 py-8 md:grid-cols-[1fr_18rem]">
+    <section class="rounded-card bg-white p-6 shadow-card">
+      <h2 class="font-semibold">Open orders</h2>
+      <p class="mt-1 text-sm text-slate-500">Rendered by Go</p>
+      <table class="mt-4 w-full text-left text-sm">
+        <thead class="text-slate-500">
+          <tr><th class="pb-2 font-medium">Item</th><th class="pb-2 text-right font-medium">Quantity</th><th class="pb-2 text-right font-medium">Status</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 border-t border-slate-100">
+          {{- range .}}
+          <tr>
+            <td class="py-3 font-medium">{{.Item}}</td>
+            <td class="py-3 text-right tabular-nums">{{.Quantity}}</td>
+            <td class="py-3 text-right"><span class="rounded-full px-2.5 py-1 text-xs font-medium {{.StatusClass}}">{{if .Sent}}Sent{{else}}Packing{{end}}</span></td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </section>
+    <div id="new-order">
+      <p class="rounded-card border border-dashed border-slate-300 p-6 text-sm text-slate-500">Run <code>npm install</code> and <code>npm run build</code> in <code>web</code> to see the React form here.</p>
+    </div>
+  </main>
+</body>
+</html>

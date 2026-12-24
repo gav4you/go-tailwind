@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,11 +80,11 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 		if err != nil {
 			return nil, err
 		}
-		dir := globEscaper.Replace(filepath.ToSlash(filepath.Dir(abs)))
+		dir := EscapeGlob(filepath.Dir(abs))
 		for i, p := range cfg.Content {
 			p, not := strings.CutPrefix(p, "!")
 			if !filepath.IsAbs(p) {
-				p = path.Join(dir, p)
+				p = filepath.ToSlash(filepath.Join(dir, p))
 			}
 			if not {
 				p = "!" + p
@@ -95,15 +94,6 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 	}
 	return cfg, nil
 }
-
-// globEscaper makes a glob of a path that matches it. On Windows a backslash
-// is a slash there, so it can't escape anything.
-var globEscaper = func() *strings.Replacer {
-	if filepath.Separator == '\\' {
-		return strings.NewReplacer("[", "[[]", "{", "?", "}", "?")
-	}
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`, "]", `\]`, "{", `\{`, "}", `\}`)
-}()
 
 // ReadConfigFile reads a config file without resolving it: the value for
 // ResolveConfig. readFile is as for LoadConfigFile.

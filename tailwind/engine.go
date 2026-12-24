@@ -79,7 +79,7 @@ type Context struct {
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
 	classList          []classEntry
-	kept               *kept // nil unless a Builder made the Context
+	builder            *Builder // what the Context builds for, if it is one
 }
 
 // PluginAPI is what plugins receive.
