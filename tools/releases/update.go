@@ -19,6 +19,9 @@ import (
 type problem struct {
 	Step   string
 	Output string // the end of what it printed
+	// Compares is set for a script that failed after it had written its files,
+	// because the engine is not the same yet.
+	Compares bool `json:",omitempty"`
 }
 
 // update brings the repository at root to a version of Tailwind, except for what
@@ -58,7 +61,11 @@ func (e engine) update(ctx context.Context, root, version, source string, log io
 		if s.source {
 			args = append(args, source)
 		}
-		return run(ctx, log, npm, "node", args...)
+		p := run(ctx, log, npm, "node", args...)
+		if p != nil {
+			p.Compares = s.compares
+		}
+		return p
 	}
 	for _, s := range e.data {
 		if p := start(s); p != nil {

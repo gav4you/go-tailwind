@@ -46,6 +46,9 @@ type script struct {
 	file string
 	// source is set when it needs a checkout of Tailwind's source: its argument.
 	source bool
+	// compares is set when it also builds with the engine, and fails when that is
+	// not the same.
+	compares bool
 }
 
 var engines = []engine{
@@ -70,7 +73,10 @@ var engines = []engine{
 			{{file: "make-tailwind-full.cjs"}},
 			// The third reads what the other two write
 			{{file: "make-apply-fixtures.cjs"}, {file: "make-variant-fixture.cjs"}, {file: "make-settings-fixtures.cjs"}},
-			{{file: "make-config-fixtures.cjs"}},
+			// The second reads the projects that the first writes
+			{{file: "make-config-fixtures.cjs"}, {file: "make-postcss-plugin-fixtures.cjs", compares: true}},
+			{{file: "make-glob-fixtures.cjs"}},
+			{{file: "make-mixed-fixtures.cjs"}},
 			{{file: "make-import-fixtures.cjs"}},
 			{{file: "make-templ-fixtures.cjs"}},
 			{{file: "make-color-fixtures.cjs"}},
@@ -81,7 +87,7 @@ var engines = []engine{
 		ported: []string{"src", "stubs"},
 		user:   "tailwindcss",
 		packages: []string{
-			"postcss", "postcss-import", "postcss-js", "postcss-nested", "postcss-selector-parser", "postcss-value-parser", "resolve",
+			"fast-glob", "glob-parent", "is-glob", "picomatch", "postcss", "postcss-import", "postcss-js", "postcss-nested", "postcss-selector-parser", "postcss-value-parser", "resolve",
 		},
 		suites: func(testdata string) ([]recorded.Suite, error) {
 			return recorded.Tailwind3(testdata, tailwind.ReadConfigFile)

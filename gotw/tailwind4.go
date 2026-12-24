@@ -148,7 +148,7 @@ func (b *Builder) loadTailwind4(l *listing) error {
 	if b.content == nil {
 		b.content = foundNames{}
 	}
-	return b.loadContent(l.content)
+	return b.loadContent(l)
 }
 
 // compile reads the input CSS and what it imports, for the engine, and finds out
@@ -194,7 +194,7 @@ func (b *Builder) compile() error {
 		return err
 	}
 
-	sources := scanner.Sources(c, b.o.Dir)
+	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
 	// The program itself can be in the folder
 	if program, err := os.Executable(); err == nil {
 		sources = append(sources, tailwind4.Source{Base: filepath.Dir(program), Pattern: filepath.Base(program), Negated: true})

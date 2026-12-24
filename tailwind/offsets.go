@@ -5,6 +5,7 @@ package tailwind
 import (
 	"math/big"
 	"sort"
+	"unicode/utf8"
 )
 
 var layerPositions = map[string]int{
@@ -260,6 +261,16 @@ func (o *offsets) sortRules(list []*sortedRule) []*sortedRule {
 
 // utf16Less compares strings by UTF-16 code units like JS < on strings.
 func utf16Less(a, b string) bool {
+	i := 0
+	for i < len(a) && i < len(b) && a[i] == b[i] {
+		i++
+	}
+	if i == len(a) || i == len(b) {
+		return len(a) < len(b)
+	}
+	if a[i] < utf8.RuneSelf && b[i] < utf8.RuneSelf {
+		return a[i] < b[i]
+	}
 	ra, rb := []rune(a), []rune(b)
 	ua, ub := utf16Units(ra), utf16Units(rb)
 	for i := 0; i < len(ua) && i < len(ub); i++ {

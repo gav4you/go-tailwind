@@ -34,7 +34,7 @@ type comparison struct {
 	Changelog    string        `json:",omitempty"`
 	Source       []changedFile `json:",omitempty"` // of Tailwind, to port
 	Dependencies []dependency  `json:",omitempty"` // to port as well
-	Tests        []failure     `json:",omitempty"` // of the Go tests, with the new recordings
+	Tests        []failure     `json:",omitempty"` // of all others, with the new recordings
 	TestsRan     int           `json:",omitempty"`
 }
 
@@ -86,8 +86,16 @@ func (e engine) compare(ctx context.Context, root, version, scratch string, log 
 	if err != nil {
 		return nil, err
 	}
-	if c.Problems, err = e.update(ctx, updated, version, source, log); err != nil {
+	problems, err := e.update(ctx, updated, version, source, log)
+	if err != nil {
 		return nil, err
+	}
+	for _, p := range problems {
+		if p.Compares && version != e.version {
+			c.Tests, c.TestsRan = append(c.Tests, failure{Package: p.Step, Failed: 1, Of: 1, Output: p.Output}), c.TestsRan+1
+			continue
+		}
+		c.Problems = append(c.Problems, p)
 	}
 	names, err := written()
 	if err != nil {

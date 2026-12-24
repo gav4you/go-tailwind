@@ -84,7 +84,7 @@ func (c *comparison) table() string {
 		for _, f := range c.Tests {
 			n += f.Failed
 		}
-		fmt.Fprintf(&b, "| Go tests, with the new recordings | %s | %s | |\n", number(c.TestsRan), number(n))
+		fmt.Fprintf(&b, "| Other tests, with the new recordings | %s | %s | |\n", number(c.TestsRan), number(n))
 	}
 	if unread > 0 {
 		fmt.Fprintf(&b, "\n%s of the stylesheets have a config that needs a JavaScript engine. The Go tests of %s build them.", number(unread), code("gotwjs"))
@@ -210,7 +210,7 @@ func (c *comparison) addTests(r *report) {
 		return
 	}
 	var b strings.Builder
-	b.WriteString("## Go tests\n\nThese fail with the new recordings. The output is that of the first failure in each.\n")
+	b.WriteString("## Other tests\n\nThese fail with the new recordings. The output is that of the first failure in each.\n")
 	for i, f := range c.Tests {
 		if b.Len() > maxReport/4 {
 			fmt.Fprintf(&b, "\nAnd %d more.\n", len(c.Tests)-i)

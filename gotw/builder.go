@@ -30,6 +30,7 @@ type Builder struct {
 	versionErr error
 	missing    bool // the input CSS names a stylesheet or folder that is not there
 
+	at      string           // the config that the input CSS names with @config
 	config  deps             // the files cfg comes from
 	cfg     *tailwind.Config // nil for Tailwind 4
 	cfgErr  error
@@ -38,7 +39,8 @@ type Builder struct {
 	cssErr  error
 	find    func() ([]string, error) // finds the content files, nil without a config
 	found   *found
-	files   map[string]*source // the content files
+	libs    libraryTracker     // the component libraries that content files import
+	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
 
@@ -115,19 +117,22 @@ func (b *Builder) err() error {
 
 // listing is the files the stylesheet is built from, as they are on disk now.
 type listing struct {
-	deps, content []entry
-	err           error
-	took          time.Duration // without the search
+	deps    []entry
+	found   []entry // the content files that the search found
+	content []entry // these and the files of the libraries
+	sources []entry // the files that decide which libraries there are
+	err     error
+	took    time.Duration // without the search
 }
 
 func (l listing) equal(m listing) bool {
-	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content)
+	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content) && slices.Equal(l.sources, m.sources)
 }
 
 // empty returns the files that are empty.
 func (l listing) empty() map[string]bool {
 	out := map[string]bool{}
-	for _, list := range [][]entry{l.deps, l.content} {
+	for _, list := range [][]entry{l.deps, l.content, l.sources} {
 		for _, e := range list {
 			if e.size == 0 {
 				out[e.path] = true
@@ -157,12 +162,13 @@ func (b *Builder) look(everywhere bool) listing {
 			b.found = f
 			for _, file := range f.files {
 				if e := stat(file); e.size >= 0 {
-					l.content = append(l.content, e)
+					l.found = append(l.found, e)
 				}
 			}
+			b.libs.list(&l)
 		}
 	}
-	for _, d := range []deps{b.versionOf, b.config, b.input} {
+	for _, d := range []deps{b.versionOf, b.config, b.input, b.libs.deps} {
 		for path := range d {
 			l.deps = append(l.deps, stat(path))
 		}
@@ -186,7 +192,7 @@ func (b *Builder) update(l listing) {
 	}
 }
 
-// load brings the config, the input CSS and the candidates up to date.
+// load brings the input CSS, the config and the candidates up to date.
 func (b *Builder) load(l *listing) error {
 	if err := b.loadVersion(); err != nil {
 		return err
@@ -194,48 +200,73 @@ func (b *Builder) load(l *listing) error {
 	if b.version == 4 {
 		return b.loadTailwind4(l)
 	}
-	if b.config == nil || b.config.changed(b.note) {
-		b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
-		b.cfgErr = guard(func() error {
-			cfg, err := b.o.loadConfig(b.config.read)
-			if err != nil {
-				return err
-			}
-			syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
-			if b.content == nil || syn != b.syntax || syn.functions {
-				b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
-			}
-			b.cfg = cfg
-			b.find = func() ([]string, error) { return tailwind.GlobFiles(b.o.Dir, cfg.Content) }
-			return nil
-		})
-		if b.cfgErr == nil {
-			*l = b.look(true)
-		}
+	if err := b.loadInput(); err != nil {
+		return err
 	}
-	if b.cfgErr != nil {
-		return b.cfgErr
+	isNew, err := b.loadConfig()
+	if err != nil {
+		return err
 	}
-	if b.input == nil || b.input.changed(b.note) {
-		b.input, b.engine, b.stale = deps{}, nil, true
-		b.css, b.cssErr = b.o.loadInput(b.input.read)
-	}
-	if b.cssErr != nil {
-		return b.cssErr
+	if isNew {
+		*l = b.look(true)
 	}
 	if l.err != nil {
 		return l.err
 	}
-	return b.loadContent(l.content)
+	return b.loadContent(l)
 }
 
-func (b *Builder) loadContent(content []entry) (failed error) {
+func (b *Builder) loadInput() error {
+	if b.input != nil && !b.input.changed(b.note) {
+		return b.cssErr
+	}
+	b.input, b.engine, b.stale = deps{}, nil, true
+	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
+		return b.cssErr
+	}
+	at, err := tailwind.AtConfig(b.css, b.o.Input, b.input.read)
+	if err == nil && at != b.at {
+		b.at, b.config = at, nil
+	}
+	b.cssErr = err
+	return err
+}
+
+// loadConfig also says whether the config is a new one.
+func (b *Builder) loadConfig() (isNew bool, err error) {
+	if b.config != nil && !b.config.changed(b.note) {
+		return false, b.cfgErr
+	}
+	b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
+	b.cfgErr = guard(func() error {
+		cfg, err := b.o.loadConfig(b.at, b.config.read)
+		if err != nil {
+			return err
+		}
+		syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
+		if b.content == nil || syn != b.syntax || syn.functions {
+			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
+		}
+		b.cfg = cfg
+		b.find = func() ([]string, error) { return tailwind.GlobFiles(b.o.Dir, cfg.Content) }
+		return nil
+	})
+	return true, b.cfgErr
+}
+
+func (b *Builder) loadContent(l *listing) (failed error) {
+	// The files that come or go because of another one, which is noted already.
+	var moved map[string]bool
+	if b.o.Candidates == nil && !b.o.NoLibraries {
+		moved = b.libs.update(b.o.Dir, l, b.note)
+	}
 	first := b.files == nil
 	if first {
 		b.files = map[string]*source{}
 	}
-	for _, e := range content {
+	for _, e := range l.content {
 		s := b.files[e.path]
+		came := s == nil && moved[e.path]
 		if s == nil {
 			s = &source{}
 		}
@@ -248,7 +279,7 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 			continue // as Tailwind does
 		}
 		b.files[e.path], s.rev = s, b.rev
-		if changed && !first {
+		if changed && !first && !came {
 			b.note(e.path)
 		}
 		if err == nil {
@@ -265,7 +296,9 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 		if s.rev != b.rev {
 			delete(b.files, path)
 			b.content.Remove(path)
-			b.note(path)
+			if !moved[path] {
+				b.note(path)
+			}
 		}
 	}
 	return failed
@@ -282,6 +315,11 @@ func (b *Builder) build(content []entry) error {
 	b.warnings = nil
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
+	}
+	var libs []string
+	if b.libs.last != nil {
+		libs = b.libs.last.modules
+		b.warnings = append(b.warnings, b.libs.last.warnings...)
 	}
 	cands := b.o.Candidates
 	var files []string
@@ -304,7 +342,7 @@ func (b *Builder) build(content []entry) error {
 	if first || built != b.built {
 		css = b.o.finish(built)
 	}
-	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Warnings: b.warnings}
+	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Libraries: libs, Warnings: b.warnings}
 	return nil
 }
 

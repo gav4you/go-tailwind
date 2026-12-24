@@ -56,6 +56,7 @@ func TestBuilderEdits(t *testing.T) {
 		".plain { color: theme('colors.red.500') }\n",
 		"@import './part.css';\n@tailwind components;\n@tailwind utilities;\n@layer components { .btn { @apply p-3 hover:underline; color: theme('colors.brand', red) } }\n",
 		"@tailwind utilities;\n@layer utilities { .u-1 { top: 0 } }\n@variants hover { .v { left: 0 } }\n",
+		"@config './tailwind.config.json';\n@tailwind components;\n@tailwind utilities;\n",
 	}
 	parts := []string{
 		".part { color: red }\n",

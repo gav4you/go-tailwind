@@ -26,8 +26,8 @@ func (c *Context) configCandidates() []string {
 	if len(c.cfg.RawContent)+len(c.cfg.Safelist)+len(c.cfg.SafelistPatterns) == 0 {
 		return nil
 	}
-	if c.kept != nil && c.kept.config != nil {
-		return *c.kept.config // the same config and input CSS
+	if c.builder != nil && c.builder.kept.config != nil {
+		return *c.builder.kept.config // the same config and @layer rules
 	}
 	e := NewExtractor(c.cfg)
 	set := map[string]bool{}
@@ -42,8 +42,8 @@ func (c *Context) configCandidates() []string {
 	for cand := range set {
 		out = append(out, cand)
 	}
-	if c.kept != nil {
-		c.kept.config = &out
+	if c.builder != nil {
+		c.builder.kept.config = &out
 	}
 	return out
 }

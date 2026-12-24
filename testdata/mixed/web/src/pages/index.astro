@@ -1,0 +1,9 @@
+---
+import Layout from '../layouts/Layout.astro';
+const { big } = Astro.props;
+const heading = big ? 'text-5xl' : 'text-2xl';
+---
+<Layout title="Orders">
+  <h1 class:list={[heading, 'tracking-tight', { 'uppercase': big, 'mb-6': !big }]}>Orders</h1>
+  <a class="underline decoration-emerald-400 underline-offset-4" href="/orders">See all</a>
+</Layout>
