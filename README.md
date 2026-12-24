@@ -53,7 +53,7 @@ It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](#config) for 
 
 `-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
-The finished `static/app.css` can be in your repository or not: [this is how to decide](#publish-the-stylesheet-or-not).
+The finished `static/app.css` can be in your repository or not: [this is how to decide](#publish-the-stylesheet-or-not). If AI assistants work on your project, [this text](#for-ai-assistants) tells them how its stylesheet is made.
 
 ## Tailwind 3 or 4
 
@@ -881,6 +881,29 @@ The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any ot
 In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to the next one.
 
     :set makeprg=gotw\ check\ -i\ input.css
+
+## For AI assistants
+
+An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
+
+```md
+## Stylesheet
+
+`go tool gotw` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
+
+    go tool gotw -i input.css -o static/app.css
+    go tool gotw check -i input.css
+
+The second command names classes that have no CSS, such as misspelled ones. `gotw` is in `go.mod`, so there is nothing to install, and it needs no Node.
+
+- Write class names in full. `"text-" + color` gives no CSS.
+- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, run the first command again.
+- `go tool gotw -i input.css -o static/app.css -diff` writes nothing, and says whether the file is out of date.
+```
+
+It is for a project that has `gotw` [in `go.mod`](#install). The names of the files are those that [`gotw init`](#start-a-project) uses, so change them if yours are others. If the stylesheet is [not in git](#publish-the-stylesheet-or-not), leave out the last two lines.
+
+Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `gotw check` [says so](#check-class-names).
 
 ## Projects you don't trust
 

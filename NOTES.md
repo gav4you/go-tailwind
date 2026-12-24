@@ -642,6 +642,12 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - **Running and reloading:** `gotw -watch` was tried beside `templ generate --watch --proxy` (templ 0.3.1118) and air 1.68.0. An edit of a page is in the stylesheet after 0.12 to 0.17 s. templ shows the page just as fast, so a browser can get it before the stylesheet is new. With `gotwdev` that can't happen, because a request for the stylesheet builds it first. air compiles the app again, which takes 2 s.
 - **Downloaded scripts** in a folder that Tailwind 4 scans add to the stylesheet: htmx 2.0.11 0.7 KB, Alpine 3.17.6 another 2.4 KB.
 
+## The text for AI assistants
+- **Why the README has one:** 168 of the 327 public Go projects with Tailwind that had a new version since July 2026 have a file with instructions for AI assistants, and 100 of them name Tailwind in it (branch `research`, question 35). 81 projects say there how to build the stylesheet, and in 75 of these `gotw` writes the same bytes. It is new, so without such a text an assistant takes another command.
+- **What it says** is what these projects had to add after something went wrong: a new class had no CSS until somebody built the stylesheet again, a class name was put together from parts, or two branches had changed the stylesheet.
+- **What is checked:** `TestReadmeAssistants` runs its commands in a new project, and makes sure that the text adds no CSS. Tailwind 4 reads the file as well, so a word such as `table` or `hidden` would. It was also tried with mistakes (24 December 2026): `check` named a misspelled class and one that is put together, and `-diff` a new one that the stylesheet lacked.
+- **`gotw init` writes no such file.** It is the project's own text, and most projects that want one have it already.
+
 ## Serving from a Go web app (gotwhttp, gotwdev)
 - **Two packages.** `gotwhttp` serves a stylesheet and imports only the standard library (`TestImports`). `gotwhttp/gotwdev` connects it to `gotw.Builder` for development, and with that brings in the engine: the same small app is 24.3 MB with it and 13.7 MB without (linux/amd64, Go 1.27.5), or 17.3 and 9.4 MB with `-ldflags "-s -w"`.
 - **`go tool gotw` in `go:generate`,** and not `go run github.com/gav4you/go4wind/cmd/gotw`: that stops in a project with a `vendor` folder, because `go mod vendor` leaves out a command that nothing in the project names. After `go get -tool` the project's `go.mod` names it. `TestReadme` makes new projects from the README's code, with and without `vendor`.
