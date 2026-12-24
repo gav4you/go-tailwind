@@ -237,8 +237,8 @@ const SELECTORS = lines(`
 
 /** Values for the variants that take one, by the name of the variant. */
 const VALUES = {
-  group: words('[.x] [&.x] [.x_&] [:hover] [&:hover] [:nth-of-type(3)_&] [.a,.b] [&:not(.x)] [p]'),
-  has: words('[:checked] [>img] [+_p] [.a,.b] [&:hover] [a:not(.x)] [img]'),
+  group: words(`[.x] [&.x] [.x_&] [:hover] [&:hover] [:nth-of-type(3)_&] [.a,.b] [&:not(.x)] [p] [&_&] [&.x_&:hover] [&:is(.x_&)] [&[x='a_b']_&_p]`),
+  has: words('[:checked] [>img] [+_p] [.a,.b] [&:hover] [a:not(.x)] [img] [&_&]'),
   aria: words('[sort=ascending] [sort="a_b"] [label] [x=a_i] [current=page]'),
   data: words('[x] [state=open] [state="open"] [x=a_b] [size=1.5] [x=a_i]'),
   supports: words('[display:grid] [not(display:grid)] [(display:grid)_and_(gap:1px)] [grid] [--x] [backdrop-filter] [selector(:has(a))] [display:_grid]'),

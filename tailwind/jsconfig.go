@@ -512,6 +512,13 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // need to do without __dirname and require. It has plugins of PostCSS too, which
 // add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
+	version := "3"
+	if m.run.reader != nil {
+		version = "4"
+	}
+	if jsmodule.ReadFile(m.run.readFile).HasOtherTailwind(m.path, name, version) {
+		return nil, false
+	}
 	if v, ok := m.run.tailwindModule(name); ok {
 		return v, true
 	}

@@ -1,13 +1,13 @@
 name: Tailwind releases
 
-# Each day, compares the engines with the new releases of Tailwind CSS and files
-# what differs as an issue. In a pull request that touches an engine or its
-# recordings, checks that both are the same as the version that they name.
+# Four times a day, compares the engines with the new releases of Tailwind CSS
+# and files what differs as an issue. In a pull request that touches an engine or
+# its recordings, checks that both are the same as the version that they name.
 # tools/releases/README.md says more.
 
 on:
   schedule:
-    - cron: "23 5 * * *"
+    - cron: "23 5,11,17,23 * * *" # GitHub starts some of them late or never
   workflow_dispatch:
     inputs:
       version:

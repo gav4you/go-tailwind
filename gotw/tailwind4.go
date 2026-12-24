@@ -22,14 +22,17 @@ import (
 // checkTailwind4 reports an option that is only for Tailwind 3.
 func (o Options) checkTailwind4() error {
 	switch {
-	case o.ConfigPath != "" || o.Config != nil || o.Plugins != nil:
-		return errors.New("gotw: a stylesheet for Tailwind 4 has its config in it, or names it with @config and @plugin, so ConfigPath, Config and Plugins are only for Tailwind 3")
-	case o.Content != nil:
-		return errors.New("gotw: a stylesheet for Tailwind 4 says where to look for class names, with @source, so Content is only for Tailwind 3")
+	case o.Config != nil || o.Plugins != nil:
+		return errors.New("gotw: a stylesheet for Tailwind 4 has its config in it, or names it with @config and @plugin, so Config and Plugins are only for Tailwind 3")
 	case o.Pipeline != "" && o.Pipeline != CLI:
 		return fmt.Errorf("gotw: there is no pipeline %s for Tailwind 4 yet, only %s", o.Pipeline, CLI)
 	}
 	return nil
+}
+
+// isForTailwind3 reports whether there are options that only Tailwind 3 uses.
+func (o Options) isForTailwind3() bool {
+	return o.checkTailwind4() != nil || o.ConfigPath != "" || o.Content != nil
 }
 
 // loadTailwind4 is load for Tailwind 4.
@@ -132,7 +135,12 @@ func (b *Builder) compile() error {
 		return err
 	}
 	b.unused = ""
-	if !hasConfig { // many projects still have the one of Tailwind 3
+	switch {
+	case b.o.ConfigPath != "":
+		if !b.input.has(b.o.ConfigPath) {
+			b.unused = b.o.ConfigPath
+		}
+	case !hasConfig: // many projects still have the one of Tailwind 3
 		b.unused = b.o.findConfig(b.input.read)
 	}
 

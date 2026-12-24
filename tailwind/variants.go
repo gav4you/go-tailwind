@@ -153,8 +153,27 @@ type match struct {
 	important bool
 	varied    bool // a variant was applied (JS: collectedFormats is set)
 	formats   []fmtEntry
+	length    int64 // about how long the formats make the class in the selector
 	node      *Node
 }
+
+// Limits for class names that would otherwise take all memory or never end. One
+// such name in a scanned file is enough. Real class names stay far below them.
+const (
+	// maxStackedVariants is how many variants a class name can have, and
+	// maxSelectorLength how long they can make a selector, as in Tailwind 4. Each
+	// [&_&]: makes it twice as long.
+	maxStackedVariants = 64
+	maxSelectorLength  = 1_000_000
+
+	// maxClassLength is about how much CSS all rules of a class name can have. Each
+	// marker: makes two rules of one, and max-md: makes n*(n+1)/2 rules of n. The
+	// most that real projects have is 1,000,000, for max-md:prose.
+	maxClassLength = 10_000_000
+
+	// ruleLength is about how long a rule is without its selector.
+	ruleLength = 100
+)
 
 var arbVariantValueRe = regexp.MustCompile(`(.)(-?)\[(.*)\]`)
 
@@ -221,6 +240,7 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		respectPrefix = false
 	}
 	var result []*match
+	var length int64 // of all in result
 	// All matches share this list, as in JS: what a variant function that
 	// returns a list (max-*) adds for one match is applied again for the next.
 	tuples := append([]*variantTuple{}, tuplesOrig...)
@@ -292,6 +312,15 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 			nm.sort = c.offs.applyVariantOffset(m.sort, t.sort, vo)
 			nm.formats = append(append([]fmtEntry{}, m.formats...), collected...)
 			nm.varied = true
+			for _, f := range collected {
+				nm.length = nm.length*int64(strings.Count(f.format, "&")) + int64(len(f.format))
+				if nm.length > maxSelectorLength {
+					return nil
+				}
+			}
+			if length += nm.length + ruleLength; length > maxClassLength {
+				return nil
+			}
 			first.Parent = nil
 			nm.node = first
 			result = append(result, &nm)
@@ -360,10 +389,14 @@ func handleMergePseudo(selector, format *selRoot) {
 	})
 }
 
-// walkMerges visits the :merge() pseudo-classes.
+// walkMerges visits the :merge() pseudo-classes. Without parentheses one is an
+// error, as in Tailwind.
 func walkMerges(r *selRoot, fn func(n *selNode)) {
 	r.walk(func(n *selNode) bool {
-		if n.kind == selPseudo && n.value == ":merge" && len(n.args) > 0 {
+		if n.kind == selPseudo && n.value == ":merge" {
+			if len(n.args) == 0 {
+				panic(selectorError{})
+			}
 			fn(n)
 		}
 		return true
@@ -372,14 +405,16 @@ func walkMerges(r *selRoot, fn func(n *selNode)) {
 
 // compound returns the nodes around n up to the combinators.
 func compound(n *selNode) []*selNode {
-	for p := n.prev(); p != nil && p.kind != selCombinator; p = n.prev() {
-		n = p
+	nodes := n.parent.nodes
+	start := n.parent.index(n)
+	end := start
+	for start > 0 && nodes[start-1].kind != selCombinator {
+		start--
 	}
-	var nodes []*selNode
-	for ; n != nil && n.kind != selCombinator; n = n.next() {
-		nodes = append(nodes, n)
+	for end < len(nodes) && nodes[end].kind != selCombinator {
+		end++
 	}
-	return nodes
+	return slices.Clone(nodes[start:end])
 }
 
 // finalizeSelector applies the variant selector to a rule selector. ok=false
@@ -417,9 +452,11 @@ func finalizeSelector(current string, formatAst *selRoot, candidate, separator s
 		start, end := &selNode{kind: selComment}, &selNode{kind: selComment}
 		parent.insertBefore(nodes[0], start)
 		parent.insertAfter(nodes[len(nodes)-1], end)
+		var clones []*selNode
 		for _, f := range formatNodes {
-			parent.insertBefore(nodes[0], f.clone())
+			clones = append(clones, f.clone())
 		}
+		parent.insertBefore(nodes[0], clones...)
 		n.remove()
 		// sort the compound, which now ends at a combinator of the variant
 		copy(parent.nodes[parent.index(start):], resortSelector(compound(start)))
@@ -561,16 +598,14 @@ type movable struct {
 
 func movablePseudos(sel *selSel) ([]movable, *selNode) {
 	var buffer []movable
+	jumpable := 0 // how many at the start of buffer are known to be
 	var lastSeen *selNode
 	for _, n := range sel.nodes {
 		if n.kind == selCombinator {
-			var kept []movable
-			for _, b := range buffer {
-				if hasProp(pseudoProps(b.pseudo), "jumpable") {
-					kept = append(kept, b)
-				}
-			}
-			buffer = kept
+			buffer = append(buffer[:jumpable], slices.DeleteFunc(buffer[jumpable:], func(m movable) bool {
+				return !hasProp(pseudoProps(m.pseudo), "jumpable")
+			})...)
+			jumpable = len(buffer)
 			lastSeen = nil
 		} else if n.kind == selPseudo {
 			if isPseudoElement(n) && hasProp(pseudoProps(n), "terminal") {
@@ -594,11 +629,29 @@ func movablePseudos(sel *selSel) ([]movable, *selNode) {
 }
 
 func movePseudos(sel *selSel) {
-	ps, _ := movablePseudos(sel)
-	for _, p := range ps {
-		p.sel.removeChild(p.pseudo)
+	pseudos, _ := movablePseudos(sel)
+	left := map[movable]int{}
+	for _, p := range pseudos {
+		left[p]++
 	}
-	for _, p := range ps {
+	for _, p := range pseudos {
+		if left[p] == 0 {
+			continue // removed with an earlier one of its selector
+		}
+		// A node can be in several places, since formatVariantSelector doesn't
+		// copy it. Each removal takes the first of them.
+		p.sel.nodes = slices.DeleteFunc(p.sel.nodes, func(n *selNode) bool {
+			if left[movable{p.sel, n}] == 0 {
+				return false
+			}
+			left[movable{p.sel, n}]--
+			return true
+		})
+		if left[p] > 0 {
+			panic(selectorError{})
+		}
+	}
+	for _, p := range pseudos {
 		sel.nodes = append(sel.nodes, p.pseudo)
 	}
 }

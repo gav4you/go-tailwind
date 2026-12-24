@@ -1,7 +1,8 @@
 // Command releases follows the releases of Tailwind CSS. It finds the versions
 // that are newer than the two engines in this repository, compares an engine with
 // another version, and brings the data and the recordings to it. The workflow in
-// .github/workflows/tailwind-releases.yml runs it every day. README.md says more.
+// .github/workflows/tailwind-releases.yml runs it four times a day. README.md
+// says more.
 package main
 
 import (
