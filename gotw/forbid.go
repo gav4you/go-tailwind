@@ -3,6 +3,8 @@ package gotw
 import (
 	"regexp"
 	"slices"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // rule is a pattern of CheckOptions.Forbid, or one of Ignore that makes an
@@ -49,4 +51,14 @@ func (c *checker) forbidden(class string) (pattern string, ok bool) {
 		return "", false
 	}
 	return c.forbid[i].pattern, true
+}
+
+// atBracketRe matches the classes that start with a bracket, [color:red] and
+// [&_svg]:flex.
+var atBracketRe = lazyregexp.New(`^!?\[(?:[\w-]+:|.*\]:[-!\[a-z*@])`)
+
+// isCode reports whether a word is a piece of code with brackets and no class:
+// [size, in :class="[size, color]", or the selector [data-side='left'].
+func isCode(word string) bool {
+	return regexpRe.MatchString(word) || bracketRe.MatchString(word) && !atBracketRe.MatchString(word)
 }
