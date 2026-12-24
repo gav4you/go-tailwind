@@ -74,12 +74,12 @@ func (g *migration) sameTheme(got, want any, top bool) bool {
 	if !ok1 || !ok2 {
 		return sameData(got, want)
 	}
-	if !slices.Equal(v.Keys, w.Keys) {
+	if !sameKeys(v, w) {
 		return false
 	}
 	args := &tailwind.FuncArgs{Theme: g.theme}
 	for k, w := range w.All() {
-		v := v.M[k]
+		v, _ := v.Get(k)
 		if k == "extend" && top {
 			if !g.sameTheme(v, w, false) {
 				return false
@@ -115,7 +115,7 @@ func (p place) same(got, want any) bool {
 		case inOptions:
 			same = in.same
 		}
-		if !same(v.M[k], w) {
+		if v, _ := v.Get(k); !same(v, w) {
 			return false
 		}
 	}
@@ -179,6 +179,17 @@ func sameData(got, want any) bool {
 	})
 }
 
+// sameKeys reports whether two objects have the same keys in the same order.
+func sameKeys(v, w *tailwind.Obj) bool {
+	keys := func(o *tailwind.Obj) (keys []string) {
+		for k := range o.All() {
+			keys = append(keys, k)
+		}
+		return keys
+	}
+	return slices.Equal(keys(v), keys(w))
+}
+
 // equal compares values, with function for the functions in them.
 func equal(got, want any, function func(got, want any) bool) bool {
 	switch w := want.(type) {
@@ -186,11 +197,11 @@ func equal(got, want any, function func(got, want any) bool) bool {
 		return function(got, want)
 	case *tailwind.Obj:
 		v, ok := got.(*tailwind.Obj)
-		if !ok || !slices.Equal(v.Keys, w.Keys) {
+		if !ok || !sameKeys(v, w) {
 			return false
 		}
-		for _, k := range w.Keys {
-			if !equal(v.M[k], w.M[k], function) {
+		for k, w := range w.All() {
+			if v, _ := v.Get(k); !equal(v, w, function) {
 				return false
 			}
 		}
@@ -273,7 +284,8 @@ func (g *migration) others(x any, r *reference) (classes []string, ok bool) {
 		if err != nil {
 			panic(err)
 		}
-		plugins, _ := config.M["plugins"].([]any)
+		list, _ := config.Get("plugins")
+		plugins, _ := list.([]any)
 		css = g.build(r.with(plugins[0].(*tailwind.PluginDef).Handler), r.classes)
 	})
 	if err != nil || css != r.css && (strings.HasPrefix(css, failed) || strings.HasPrefix(r.css, failed)) {
@@ -441,5 +453,6 @@ func unescape(s string) string {
 // escapeClass is a class in a selector.
 func escapeClass(name string) string {
 	m, _ := tailwind.JSModule("tailwindcss/lib/util/escapeClassName")
-	return m.(*tailwind.Obj).M["default"].(tailwind.JSFunc)(name).(string)
+	escape, _ := m.(*tailwind.Obj).Get("default")
+	return escape.(tailwind.JSFunc)(name).(string)
 }

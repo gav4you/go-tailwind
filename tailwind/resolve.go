@@ -65,12 +65,12 @@ var loadDefaults = sync.OnceValue(func() *defaultData {
 		panic("default_config.json: " + err.Error())
 	}
 	o := v.(*Obj)
-	d := &defaultData{config: o.M["config"].(*Obj), colors: o.M["colors"].(*Obj), colorAliases: o.M["colorAliases"].(*Obj)}
-	for _, k := range d.colorAliases.Keys {
-		d.colors.Set(k, d.colors.M[d.colorAliases.M[k].(string)])
+	d := &defaultData{config: o.values["config"].(*Obj), colors: o.values["colors"].(*Obj), colorAliases: o.values["colorAliases"].(*Obj)}
+	for _, k := range d.colorAliases.names {
+		d.colors.Set(k, d.colors.values[d.colorAliases.values[k].(string)])
 	}
 	theme := NewObj()
-	for k, v := range o.M["theme"].(*Obj).All() {
+	for k, v := range o.values["theme"].(*Obj).All() {
 		theme.Set(k, decodeThemeExpr(v))
 	}
 	d.config.Set("theme", theme)
@@ -121,14 +121,14 @@ func evalThemeExpr(v any, a *FuncArgs) any {
 			return out
 		}
 		if a.Theme == nil {
-			fail("config: %s can only be used in a theme section", x.Keys[0])
+			fail("config: %s can only be used in a theme section", x.names[0])
 		}
 		if e, ok := x.Get("$breakpoints"); ok {
 			return Breakpoints(evalThemeExpr(e, a))
 		}
-		args, ok := x.M[x.Keys[0]].([]any)
+		args, ok := x.values[x.names[0]].([]any)
 		if !ok {
-			fail("config: %s needs a list", x.Keys[0])
+			fail("config: %s needs a list", x.names[0])
 		}
 		if x.Has("$merge") {
 			out := NewObj()
@@ -162,7 +162,7 @@ func DefaultConfig() *Obj { return cloneDeep(loadDefaults().config).(*Obj) }
 // DefaultTheme returns a copy of Tailwind's default theme
 // (require('tailwindcss/defaultTheme')). Sections that follow other sections
 // are ConfigFunc values.
-func DefaultTheme() *Obj { return cloneDeep(loadDefaults().config.M["theme"]).(*Obj) }
+func DefaultTheme() *Obj { return cloneDeep(loadDefaults().config.values["theme"]).(*Obj) }
 
 // Colors returns a copy of Tailwind's colour palette
 // (require('tailwindcss/colors')).
@@ -204,9 +204,9 @@ func cloneDeep(v any) any {
 		}
 		return out
 	case *Obj:
-		out := &Obj{Keys: append([]string(nil), x.Keys...), M: make(map[string]any, len(x.M))}
-		for k, e := range x.M {
-			out.M[k] = cloneDeep(e)
+		out := &Obj{names: append([]string(nil), x.names...), values: make(map[string]any, len(x.values))}
+		for k, e := range x.values {
+			out.values[k] = cloneDeep(e)
 		}
 		return out
 	}
@@ -229,7 +229,7 @@ func forIn(v any) []keyVal {
 		keys := x.keys()
 		out = make([]keyVal, 0, len(keys))
 		for _, k := range keys {
-			out = append(out, keyVal{k, x.M[k]})
+			out = append(out, keyVal{k, x.values[k]})
 		}
 	case []any:
 		for i, e := range x {
@@ -259,7 +259,7 @@ func mergeExtensions(sources ...any) *Obj {
 	target := NewObj()
 	for _, s := range sources {
 		for _, kv := range forIn(s) {
-			old := target.M[kv.k]
+			old := target.values[kv.k]
 			target.Set(kv.k, mergeExtension(old, kv.v))
 		}
 	}
@@ -299,13 +299,13 @@ func mergeThemes(themes []*Obj) *Obj {
 		}
 		e, _ := t.Get("extend")
 		for _, kv := range forIn(e) {
-			list, _ := extend.M[kv.k].([]any)
+			list, _ := extend.values[kv.k].([]any)
 			extend.Set(kv.k, append([]any{kv.v}, list...))
 		}
 	}
 	theme.Delete("extend")
 	for k, v := range extend.All() {
-		sources := append([]any{theme.M[k]}, v.([]any)...)
+		sources := append([]any{theme.values[k]}, v.([]any)...)
 		hasFn := false
 		for _, s := range sources {
 			if _, ok := s.(ConfigFunc); ok {
@@ -482,8 +482,8 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 		user = NewObj()
 	}
 	if len(plugins) > 0 {
-		list, ok := user.M["plugins"].([]any)
-		if !ok && user.M["plugins"] != nil {
+		list, ok := user.values["plugins"].([]any)
+		if !ok && user.values["plugins"] != nil {
 			fail("config: plugins is not a list")
 		}
 		user = user.Clone()
@@ -495,7 +495,7 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 
 	var themes []*Obj
 	for _, c := range all {
-		t, _ := c.M["theme"].(*Obj)
+		t, _ := c.values["theme"].(*Obj)
 		if v, ok := c.Get("theme"); ok && v != nil && t == nil {
 			fail("config: theme is not an object")
 		}
@@ -507,7 +507,7 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 	resolved := NewObj("theme", theme)
 	enabled, changed := corePluginList, false
 	for i := len(all) - 1; i >= 0; i-- {
-		if v := all[i].M["corePlugins"]; v != nil {
+		if v := all[i].values["corePlugins"]; v != nil {
 			enabled, changed = configurePlugins(v, enabled), true
 		}
 	}
@@ -553,7 +553,7 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 		fail("config: a preset includes itself")
 	}
 	presets := []any{loadDefaults().config}
-	if v := config.M["presets"]; v != nil {
+	if v := config.values["presets"]; v != nil {
 		list, ok := v.([]any)
 		if !ok {
 			fail("config: presets is not a list")
@@ -561,7 +561,7 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 		presets = list
 	}
 	out := []*Obj{config}
-	if future, all := flags(config.M["future"]); true {
+	if future, all := flags(config.values["future"]); true {
 		if all || future["respectDefaultRingColorOpacity"] {
 			out = append(out, NewObj("theme", NewObj("ringColor", ConfigFunc(func(a *FuncArgs) any {
 				o := NewObj("DEFAULT", "#3b82f67f")
@@ -613,7 +613,7 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 		return defs
 	}
 	var defs []*PluginDef
-	switch list := c.M["plugins"].(type) {
+	switch list := c.values["plugins"].(type) {
 	case nil, float64: // a resolved config exported as JSON holds a count
 	case []any:
 		for i, v := range list {
@@ -670,7 +670,7 @@ func (r *configResolver) pluginDef(v any, i int) *PluginDef {
 	case *Obj:
 		h, _ := x.Get("handler")
 		d := &PluginDef{}
-		d.Config, _ = x.M["config"].(*Obj)
+		d.Config, _ = x.values["config"].(*Obj)
 		switch f := h.(type) {
 		case Plugin:
 			d.Handler = f
@@ -734,8 +734,8 @@ var bogusBracesRe = lazyregexp.New(`\{([^,]*?)\}`)
 // everything but the plugins.
 func (r *configResolver) newConfig(o *Obj) *Config {
 	c := &Config{Important: false, Separator: ":", DarkMode: "media", resolved: o}
-	c.Theme, _ = o.M["theme"].(*Obj)
-	switch p := o.M["prefix"].(type) {
+	c.Theme, _ = o.values["theme"].(*Obj)
+	switch p := o.values["prefix"].(type) {
 	case nil:
 	case string:
 		c.Prefix = p
@@ -744,7 +744,7 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	default:
 		fail("config: prefix is not a string")
 	}
-	switch s := o.M["separator"].(type) {
+	switch s := o.values["separator"].(type) {
 	case nil:
 	case string:
 		if s == "-" {
@@ -756,14 +756,14 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	default:
 		fail("config: separator is not a string")
 	}
-	switch i := o.M["important"].(type) {
+	switch i := o.values["important"].(type) {
 	case nil:
 	case bool, string:
 		c.Important = i
 	default:
 		fail("config: important must be true, false or a selector")
 	}
-	if d := o.M["darkMode"]; d != nil {
+	if d := o.values["darkMode"]; d != nil {
 		c.DarkMode = d
 	}
 	switch mode, selector := c.darkMode(); mode {
@@ -782,17 +782,17 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 			}
 		}
 	}
-	c.Future, c.FutureAll = flags(o.M["future"])
-	c.Experiment, c.ExpAll = flags(o.M["experimental"])
-	if on := experimentalFlags(o.M["experimental"]); len(on) > 0 {
+	c.Future, c.FutureAll = flags(o.values["future"])
+	c.Experiment, c.ExpAll = flags(o.values["experimental"])
+	if on := experimentalFlags(o.values["experimental"]); len(on) > 0 {
 		r.warn("You have enabled experimental features: %s. Experimental features in Tailwind CSS are not covered by semver, may introduce breaking changes, and can change at any time.", strings.Join(on, ", "))
 	}
-	if list, ok := o.M["corePlugins"].([]any); ok {
+	if list, ok := o.values["corePlugins"].([]any); ok {
 		c.CorePlugins = configurePlugins(list, nil)
 	}
 
-	content, _ := o.M["content"].(*Obj)
-	purge, _ := o.M["purge"].(*Obj)
+	content, _ := o.values["content"].(*Obj)
+	purge, _ := o.values["purge"].(*Obj)
 	purgeOptions, _ := purge.lookup("options").(*Obj)
 	r.checkContent(o)
 	firstList := func(vs ...any) []any {
@@ -803,8 +803,8 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 		}
 		return nil
 	}
-	r.addSafelist(c, firstList(o.M["safelist"], content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist")))
-	if b := o.M["blocklist"]; b != nil {
+	r.addSafelist(c, firstList(o.values["safelist"], content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist")))
+	if b := o.values["blocklist"]; b != nil {
 		list, ok := b.([]any)
 		for _, v := range list {
 			s, isStr := v.(string)
@@ -817,7 +817,7 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 		}
 	}
 	c.contentRelative = content.lookup("relative") == true || c.flagEnabled("relativeContentPathsByDefault")
-	for _, f := range firstList(o.M["purge"], purge.lookup("content"), o.M["content"], content.lookup("content"), content.lookup("files")) {
+	for _, f := range firstList(o.values["purge"], purge.lookup("content"), o.values["content"], content.lookup("content"), content.lookup("files")) {
 		switch x := f.(type) {
 		case string:
 			c.Content = append(c.Content, x)
@@ -825,8 +825,8 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 				r.warn("The glob pattern %s in your Tailwind CSS configuration is invalid. Update it to %s to silence this warning.", x, bogusBracesRe.ReplaceAllString(x, "$1"))
 			}
 		case *Obj:
-			if raw, ok := x.M["raw"].(string); ok {
-				ext, _ := x.M["extension"].(string)
+			if raw, ok := x.values["raw"].(string); ok {
+				ext, _ := x.values["extension"].(string)
 				c.RawContent = append(c.RawContent, RawContent{raw, ext})
 			}
 		}
@@ -911,9 +911,9 @@ func (r *configResolver) addSafelist(c *Config, list []any) {
 			r.warn("Regular expressions in `safelist` work differently in Tailwind CSS v3.0: %s is ignored, write { pattern: %s } instead.", x, x)
 			continue
 		case *Obj:
-			if re, ok := x.M["pattern"].(*RegExp); ok {
+			if re, ok := x.values["pattern"].(*RegExp); ok {
 				p := SafelistPattern{Pattern: re.Source, Flags: re.Flags}
-				vs, _ := x.M["variants"].([]any)
+				vs, _ := x.values["variants"].([]any)
 				for _, v := range vs {
 					p.Variants = append(p.Variants, jsString(v))
 				}
@@ -947,15 +947,15 @@ func (r *configResolver) checkContent(o *Obj) {
 		}
 		return true
 	}
-	valid := o.M["purge"] == nil
-	switch x := o.M["content"].(type) {
+	valid := o.values["purge"] == nil
+	switch x := o.values["content"].(type) {
 	case []any:
 		valid = valid && allOK(x)
 	case *Obj:
-		for _, k := range x.Keys {
+		for _, k := range x.names {
 			valid = valid && containsStr([]string{"files", "relative", "extract", "transform"}, k)
 		}
-		if files, ok := x.M["files"].([]any); ok {
+		if files, ok := x.values["files"].([]any); ok {
 			rel, hasRel := x.Get("relative")
 			_, isBool := rel.(bool)
 			valid = valid && allOK(files) && (!hasRel || rel == nil || isBool)

@@ -332,7 +332,7 @@ func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImpo
 		// With a default export jiti also finds what that has, and moduleExports is a name
 		// only in newer versions of Node
 		if file.done && !names.Has("default") && !file.passesOnModule() {
-			all.names = append(slices.Clone(names.Keys), "default", "__esModule")
+			all.names = append(slices.Clone(names.names), "default", "__esModule")
 		}
 		return &jsImported{value: all, file: file, names: names, all: all}
 	}
@@ -382,7 +382,7 @@ func (m *jsModule) passOnAll(body []jsread.Stmt) {
 		case from.file == nil:
 			m.unsupported(d, "passing on "+d.From)
 		}
-		names := slices.Clone(from.names.Keys)
+		names := slices.Clone(from.names.names)
 		if !from.file.esm && from.file.file != nil || from.file.passesOnModule() {
 			names = append(names, moduleExports)
 		}

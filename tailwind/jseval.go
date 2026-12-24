@@ -940,7 +940,7 @@ func (m *jsModule) copyEach(at jsread.Node, from any, set func(name string, v an
 	if o == nil || o.js == nil {
 		return
 	}
-	for _, k := range slices.Clone(o.js.hidden.Keys) {
+	for _, k := range slices.Clone(o.js.hidden.names) {
 		if v, ok := o.prop(k); ok && isSymbol(k) && o.attrs(k)&hidden == 0 {
 			set(k, m.run.read(from, v))
 		}

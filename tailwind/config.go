@@ -97,8 +97,8 @@ func flags(v any) (map[string]bool, bool) {
 	}
 	m := map[string]bool{}
 	if o, ok := v.(*Obj); ok {
-		for _, k := range o.Keys {
-			if v := o.M[k]; v != nil {
+		for _, k := range o.names {
+			if v := o.values[k]; v != nil {
 				m[k] = truthy(v)
 			}
 		}

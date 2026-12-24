@@ -227,12 +227,12 @@ func mergeThemes(t *theme, configs []*tailwind.Obj) *mergedTheme {
 		})
 	}
 
-	for i, key := range m.sections.Keys {
-		m.order[key] = i
+	for key := range m.sections.All() {
+		m.order[key] = len(m.order)
 	}
-	for i, key := range m.sections.Keys {
-		m.turn = i
-		if section, _ := m.sections.Get(key); isEager(section) {
+	for key, section := range m.sections.All() {
+		m.turn = m.order[key]
+		if isEager(section) {
 			m.sections.Set(key, m.resolve(section))
 		}
 	}
@@ -295,7 +295,7 @@ func (m *mergedTheme) resolve(section any) any {
 
 // object returns the theme with all of its sections.
 func (m *mergedTheme) object() *tailwind.Obj {
-	for _, key := range m.sections.Keys {
+	for key := range m.sections.All() {
 		m.section(key)
 	}
 	return m.sections
