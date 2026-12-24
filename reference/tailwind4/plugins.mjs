@@ -1,12 +1,14 @@
-// Records what npm tailwindcss makes of Tailwind's official plugins, which
-// package tailwind4 has in Go: plugins.json.gz.
+// Records what npm tailwindcss makes of plugins:
+//   plugins.json.gz    Tailwind's official ones, which package tailwind4 has in Go
+//   packages.json.gz   the packages in gotwjs/testdata, for its JavaScript engine
 //
 // Run: cd reference/tailwind4 && npm ci && node plugins.mjs
-import { createRequire } from 'node:module'
-import { recordCases, writeFixture } from './lib.mjs'
+import Module, { createRequire } from 'node:module'
+import path from 'node:path'
+import { recordCases, root, writeFixture } from './lib.mjs'
 
-const require = createRequire(import.meta.url)
-const loadModule = async (id, base) => ({ path: id, base, module: require(id) })
+process.env.NODE_PATH = path.dirname(root) // the packages in gotwjs/testdata find tailwindcss there
+Module._initPaths()
 
 const words = (text) => text.trim().split(/\s+/)
 
@@ -65,4 +67,25 @@ const cases = [
   ['twice', `@import "tailwindcss"; ${TYPOGRAPHY}; ${TYPOGRAPHY} { className: text; } @plugin "@tailwindcss/forms"; @plugin "@tailwindcss/forms";`, ['prose', 'text', 'text-lg', 'prose-lg', 'form-input']],
 ]
 
-writeFixture('plugins', { cases: await recordCases(cases, loadModule) })
+const ANIMATE = words(`animate-in animate-out fade-in fade-in-50 fade-in-[.33] fade-out-0 zoom-in zoom-in-95 zoom-out-[2.5] spin-in
+  -spin-in-45 spin-out-[12deg] slide-in-from-top slide-in-from-top-2 slide-in-from-bottom-[48%] slide-in-from-left-1/2 -slide-in-from-left-4
+  slide-out-to-right-full slide-out-to-left-px duration-300 duration-[17ms] delay-150 ease-in ease-out ease-linear direction-reverse
+  direction-alternate fill-mode-forwards fill-mode-none running paused repeat-0 repeat-infinite repeat-[7] data-[state=open]:animate-in
+  data-[state=closed]:fade-out-0! motion-reduce:animate-none md:slide-in-from-top-[10%] animate-spin fade-in/50 zoom-in-foo`)
+const CONTAINER = words(`@container @container/main @container-normal @container-normal/main @xs:flex @lg:underline @lg/main:underline
+  @[17.5rem]:underline @[17.5rem]/main:flex @[40em]:p-1 hover:@md:flex @md:hover:flex @max-md:flex @min-[10px]:flex @foo:flex`)
+const packages = [
+  ['tailwindcss-animate', '@import "tailwindcss"; @plugin "tailwindcss-animate";', ANIMATE],
+  ['tailwindcss-animate with a prefix', '@import "tailwindcss" prefix(tw) important; @plugin "tailwindcss-animate";', ANIMATE.flatMap((c) => [c, `tw:${c}`])],
+  ['tailwindcss-animate with a theme', '@theme { --spacing: 3px; --spacing-2: 5px; --opacity-50: 0.4; --default-transition-duration: 1s; } @plugin "tailwindcss-animate"; @tailwind utilities; .a { @apply animate-in slide-in-from-top-2; }', ANIMATE],
+  ['container queries', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries";', CONTAINER],
+  ['container queries with a theme', '@theme { --container-md: 10px; --container-foo: 20px; } @plugin "@tailwindcss/container-queries"; @tailwind utilities;', CONTAINER],
+  ['both', '@import "tailwindcss"; @plugin "tailwindcss-animate"; @plugin "@tailwindcss/container-queries";', [...ANIMATE, ...CONTAINER, ...ANIMATE.map((c) => `@lg:${c}`)]],
+]
+
+const load = (from) => {
+  const require = createRequire(from)
+  return async (id, base) => ({ path: id, base, module: require(id) })
+}
+writeFixture('plugins', { cases: await recordCases(cases, load(import.meta.url)) })
+writeFixture('packages', { cases: await recordCases(packages, load(new URL('../../gotwjs/testdata/', import.meta.url))) })

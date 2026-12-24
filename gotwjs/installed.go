@@ -21,7 +21,7 @@ func (e *engine) installedPostCSS() *goja.Object {
 	}
 	e.postcssKnown = true
 	from := e.tailwind()
-	if _, src := e.find(from, "postcss"); src != nil {
+	if _, src := e.find(from, "postcss", false); src != nil {
 		e.postcss, _ = e.require(from, "postcss").(*goja.Object)
 	}
 	return e.postcss
@@ -31,7 +31,7 @@ func (e *engine) installedPostCSS() *goja.Object {
 // itself would import. Without that package it is the config.
 func (e *engine) tailwind() *module {
 	from := e.files[0]
-	if file, src := e.find(from, "tailwindcss/package.json"); src != nil {
+	if file, src := e.find(from, "tailwindcss/package.json", false); src != nil {
 		return &module{file: filepath.Join(filepath.Dir(file), "index.js"), name: from.name}
 	}
 	return from
@@ -40,7 +40,7 @@ func (e *engine) tailwind() *module {
 // isLineClamp reports whether o is the plugin @tailwindcss/line-clamp that
 // Tailwind finds. It drops that one, because it has these classes itself.
 func (e *engine) isLineClamp(o *goja.Object) bool {
-	file, src := e.find(e.tailwind(), string(lineClamp))
+	file, src := e.find(e.tailwind(), string(lineClamp), false)
 	m := e.modules[file]
 	return src != nil && m != nil && m.exports() == goja.Value(o)
 }

@@ -27,6 +27,8 @@ const HUNTS = {
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
+  loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'gotwjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
+  reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -59,8 +61,8 @@ function run(program, args, { memory = 1, env, cwd = root } = {}) {
 }
 
 /** Runs a program that has to work. */
-function must(program, args) {
-  const { ok, output } = run(program, args)
+function must(program, args, options) {
+  const { ok, output } = run(program, args, options)
   if (!ok) throw new Error(`${program} ${args.join(' ')}\n${output}`)
 }
 
@@ -69,7 +71,7 @@ const binaries = {}
 function binary(pkg) {
   if (!binaries[pkg]) {
     binaries[pkg] = path.join(temp, pkg.replaceAll('/', '-') + '.test')
-    must('go', ['test', '-c', '-o', binaries[pkg], './' + pkg])
+    must('go', ['test', '-c', '-o', binaries[pkg], '.'], { cwd: path.join(root, pkg) }) // gotwjs is a module of its own
   }
   return binaries[pkg]
 }
@@ -80,7 +82,9 @@ function compare(result, seed) {
   const recording = path.resolve(folder, `${result.name}-${seed}.json.gz`)
   const recorder = path.relative(root, path.join(here, script))
   const attempt = () => {
-    must('node', [recorder, count, seed, recording])
+    // Node reads TypeScript with WebAssembly, for which it takes more addresses than
+    // the limit allows, unless it has this option
+    must('node', ['--disable-wasm-trap-handler', recorder, count, seed, recording])
     return run(binary(pkg), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, pkg), env: { [variable]: recording } })
   }
   let { ok, output } = attempt()
@@ -91,7 +95,7 @@ function compare(result, seed) {
   if (ok) return fs.rmSync(recording)
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
   const different = output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length ?? 1
-  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz go test -run ${test} ./${pkg}`
+  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz go -C ${pkg} test -run ${test}`
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
 }
 

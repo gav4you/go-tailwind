@@ -50,8 +50,27 @@ func (e *engine) setGlobals() {
 			return e.vm.ToValue(base64.StdEncoding.EncodeToString(b))
 		}),
 		"performance": e.performance(),
+		"TextEncoder": e.textEncoder(),
+		"TextDecoder": e.textDecoder(),
 	} {
 		e.hide(g, name, v)
+	}
+	for _, name := range strings.Fields(`AbortController AbortSignal Blob BroadcastChannel ByteLengthQueuingStrategy
+		CompressionStream CountQueuingStrategy Crypto CryptoKey CustomEvent DOMException DecompressionStream Event EventTarget
+		File FormData Headers MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver
+		ReadableStream Request Response SubtleCrypto TextDecoderStream TextEncoderStream TransformStream URLSearchParams
+		WebAssembly WebSocket WritableStream crypto fetch navigator`) {
+		// Made when a package asks for it, which few do
+		get := func(goja.FunctionCall) goja.Value {
+			v := e.unavailable(name)
+			e.hide(g, name, v)
+			return v
+		}
+		set := func(c goja.FunctionCall) goja.Value {
+			e.hide(g, name, c.Argument(0))
+			return goja.Undefined()
+		}
+		_ = g.DefineAccessorProperty(name, e.vm.ToValue(get), e.vm.ToValue(set), goja.FLAG_TRUE, goja.FLAG_FALSE)
 	}
 }
 
@@ -410,6 +429,11 @@ func (e *engine) fsModule() goja.Value {
 	e.lacks(promises, "fs/promises", `access appendFile chmod copyFile cp lstat mkdir mkdtemp open opendir readFile readdir
 		readlink realpath rename rm rmdir stat symlink unlink utimes watch writeFile`)
 	set(o, "promises", promises)
+	set(o, "constants", e.toJS(tailwind.NewObj(
+		"F_OK", 0, "X_OK", 1, "W_OK", 2, "R_OK", 4, "COPYFILE_EXCL", 1, "COPYFILE_FICLONE", 2, "COPYFILE_FICLONE_FORCE", 4,
+		"O_RDONLY", 0, "O_WRONLY", 1, "O_RDWR", 2, "O_CREAT", 64, "O_EXCL", 128, "O_TRUNC", 512, "O_APPEND", 1024,
+		"S_IFMT", 0o170000, "S_IFREG", 0o100000, "S_IFDIR", 0o40000, "S_IFLNK", 0o120000,
+	)))
 	return o
 }
 
@@ -526,7 +550,7 @@ func (e *engine) moduleModule() goja.Value {
 		if !filepath.IsAbs(p) {
 			e.throw("createRequire() needs an absolute path or a file: URL, not %q", p)
 		}
-		return e.requireFunc(&module{file: filepath.FromSlash(p), name: jsmodule.RelPath(p)})
+		return e.requireFunc(&module{file: filepath.FromSlash(p), name: jsmodule.RelPath(p), loader: node})
 	}))
 	set(o, "builtinModules", e.toJS([]string{"fs", "module", "os", "path", "process", "url", "util"}))
 	return o
@@ -594,7 +618,9 @@ func (e *engine) utilModule() goja.Value {
 			return goja.Undefined()
 		},
 	})
-	e.lacks(o, "util", "TextDecoder TextEncoder callbackify isDeepStrictEqual parseArgs stripVTControlCharacters styleText types")
+	set(o, "TextEncoder", e.vm.Get("TextEncoder"))
+	set(o, "TextDecoder", e.vm.Get("TextDecoder"))
+	e.lacks(o, "util", "callbackify isDeepStrictEqual parseArgs stripVTControlCharacters styleText types")
 	return o
 }
 
@@ -844,15 +870,53 @@ func (e *engine) bufferClass() goja.Value {
 	return class
 }
 
-func (e *engine) buffer(b []byte) goja.Value {
+func (e *engine) uint8Array(b []byte) *goja.Object {
 	o, err := e.vm.New(e.vm.Get("Uint8Array"), e.vm.ToValue(e.vm.NewArrayBuffer(b)))
 	if err != nil {
 		panic(err)
 	}
+	return o
+}
+
+func (e *engine) buffer(b []byte) goja.Value {
+	o := e.uint8Array(b)
 	if err := o.SetPrototype(e.vm.Get("Buffer").(*goja.Object).Get("prototype").(*goja.Object)); err != nil {
 		panic(err)
 	}
 	return o
+}
+
+func (e *engine) textEncoder() goja.Value {
+	class := e.vm.ToValue(func(goja.ConstructorCall) *goja.Object { return nil }).(*goja.Object)
+	proto := class.Get("prototype").(*goja.Object)
+	e.hide(proto, "encoding", "utf-8")
+	e.hide(proto, "encode", e.function("encode", func(c goja.FunctionCall) goja.Value {
+		var text string
+		if v := c.Argument(0); !goja.IsUndefined(v) {
+			text = v.String()
+		}
+		return e.uint8Array([]byte(text))
+	}))
+	return class
+}
+
+func (e *engine) textDecoder() goja.Value {
+	class := e.vm.ToValue(func(c goja.ConstructorCall) *goja.Object {
+		encoding := "utf-8"
+		if v := c.Argument(0); !goja.IsUndefined(v) {
+			encoding = strings.ToLower(v.String())
+		}
+		e.hide(c.This, "encoding", encoding)
+		return nil
+	}).(*goja.Object)
+	e.hide(class.Get("prototype").(*goja.Object), "decode", e.function("decode", func(c goja.FunctionCall) goja.Value {
+		var text string
+		if v := c.Argument(0); !goja.IsUndefined(v) {
+			text = e.decode(e.bytes(v), c.This.ToObject(e.vm).Get("encoding").String())
+		}
+		return e.vm.ToValue(strings.TrimPrefix(text, "\ufeff"))
+	}))
+	return class
 }
 
 func (e *engine) bytes(v goja.Value) []byte {

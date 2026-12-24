@@ -90,15 +90,15 @@ func (circular) Error() string { return "a value contains itself" }
 // converter makes Go values of JavaScript's.
 type converter struct {
 	e *engine
-	// api is for the arguments and results of the plugin API: functions
-	// become JSFunc and null itself is Null. In a config functions become
-	// ConfigFunc, and null is nil.
+	// api is for the arguments and results of the plugin API, and everything
+	// in Tailwind 4: functions become JSFunc. In a config functions become
+	// ConfigFunc.
 	api    bool
 	around []*goja.Object // the objects around the value, to find circles
 }
 
 // toGo converts a value of a config.
-func (e *engine) toGo(v goja.Value) any { return (&converter{e: e}).convert(v) }
+func (e *engine) toGo(v goja.Value) any { return (&converter{e: e, api: e.v4}).convert(v) }
 
 // argument converts a value for the plugin API.
 func (e *engine) argument(v goja.Value) any {
@@ -110,9 +110,15 @@ func (e *engine) argument(v goja.Value) any {
 
 func (c *converter) convert(v goja.Value) any {
 	if isNullish(v) {
+		if c.e.v4 && v != nil && goja.IsNull(v) {
+			return tailwind.Null{}
+		}
 		return nil
 	}
 	o, ok := v.(*goja.Object)
+	if p := c.e.proxied[o]; p != nil {
+		o = p
+	}
 	if !ok {
 		switch {
 		case goja.IsString(v):
@@ -130,7 +136,7 @@ func (c *converter) convert(v goja.Value) any {
 			return x
 		}
 	}
-	if n := c.e.cssNode(o); n != nil {
+	if n := c.e.cssNode(o); n != nil && !c.e.v4 {
 		return n
 	}
 	if isFunction(o) {
@@ -248,6 +254,8 @@ func (e *engine) toJS(v any) goja.Value {
 		return e.container(x)
 	case *tailwind.VariantCtx:
 		return e.variantAPI(x)
+	case *tailwind.FuncArgs:
+		return e.themeArgument(x)
 	case tailwind.JSFunc:
 		return e.goFunction(x, func(args []goja.Value) any {
 			list := make([]any, len(args))
