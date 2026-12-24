@@ -1,23 +1,24 @@
 // Records what cssnano makes of stylesheets when Tailwind 3's command runs it for
 // --minify: the copy that is bundled in npm tailwindcss.
 //
-// The examples in cssnano.txt, for TestMinify in tailwind/:
-//   node cssnano.mjs ../../testdata/minify.json
-// Random stylesheets. The same count and seed give the same ones:
+// The examples in cssnano.txt, and the random stylesheets that a file has already,
+// for TestMinify and TestRandomMinify in tailwind/:
+//   node cssnano.mjs ../../testdata/minify.json ../../testdata/random/cssnano.json.gz
+// Other random stylesheets. The same count and seed give the same ones:
 //   node cssnano.mjs <count> <seed> /tmp/cssnano.json.gz
 //   CSSNANO_CASES=/tmp/cssnano.json.gz go test -run TestRandomMinify ../../tailwind
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { gunzipSync } from 'node:zlib'
 import { stylesheets } from './css.mjs'
-import { peers } from './peers.mjs'
-import { answer, random, runAll } from './random.mjs'
+import { paragraphs, peers, record } from './peers.mjs'
+import { random } from './random.mjs'
 
 const require = createRequire(new URL('../package.json', import.meta.url))
 const postcss = require('postcss')
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 
-const EXAMPLES = fs.readFileSync(new URL('cssnano.txt', import.meta.url), 'utf8').split(/\n{2,}/).filter((css) => !/^# /.test(css)).map((css) => css.trim())
+const EXAMPLES = paragraphs('cssnano.txt')
 
 /**
  * Loads cssnano with the options of Tailwind's command. It has a mistake: a regular
@@ -70,6 +71,12 @@ function wrong(css, minified) {
   )
 }
 
+/** Records a random stylesheet, or returns null if there is nothing to compare. */
+async function again({ css, browsers }) {
+  const minified = await minify(css, browsers)
+  return minified === null || wrong(css, minified) ? null : { css, browsers, minified }
+}
+
 let make
 /** Random stylesheet number i, for some browsers. */
 async function example(seed, i) {
@@ -80,22 +87,11 @@ async function example(seed, i) {
     make = [stylesheets(EXAMPLES), stylesheets([...EXAMPLES, ...others])]
   }
   const r = random(seed, i)
-  const [browsers, css] = [r.pick(BROWSERS), r.pick(make)(r)]
-  const minified = await minify(css, browsers)
-  return minified === null || wrong(css, minified) ? null : { css, browsers, minified }
+  return again({ browsers: r.pick(BROWSERS), css: r.pick(make)(r) })
 }
 
-const { version } = require('tailwindcss/package.json')
-const [, script, first, ...rest] = process.argv
-console.warn = () => {}
-if (first === 'answer') {
-  answer((i) => example(+rest[0], i))
-} else if (rest.length) {
-  const [seed, out] = rest
-  const cases = await runAll(script, [seed], +first)
-  fs.writeFileSync(out, gzipSync(JSON.stringify({ version, cases }), { level: 9 }))
-  console.log(cases.length, 'stylesheets')
-} else {
+/** The examples, each for the first browsers that have a result of their own. */
+async function examples() {
   const cases = []
   for (const css of EXAMPLES) {
     const results = new Set()
@@ -106,6 +102,8 @@ if (first === 'answer') {
       results.add(minified)
     }
   }
-  fs.writeFileSync(first, JSON.stringify({ version, cases }, null, '\t') + '\n')
-  console.log(cases.length, 'examples')
+  return cases
 }
+
+console.warn = () => {}
+await record({ examples, random: example, again })

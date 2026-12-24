@@ -1,1155 +1,1155 @@
 {
-	"version": "3.4.19",
-	"cases": [
-		{
-			"css": "/* gone */ a /* gone */ { /* gone */ color /* gone */ : /* gone */ red /* gone */ ; /* gone */ }",
-			"browsers": "defaults",
-			"minified": "a{color:red}"
-		},
-		{
-			"css": "/*! kept */ a { /*! kept */ color: red /*! kept */; } /*! kept */",
-			"browsers": "defaults",
-			"minified": "/*! kept */a{ /*! kept */color:red /*! kept */} /*! kept */"
-		},
-		{
-			"css": "a:not(/* gone */ b), /* gone */ c /* gone */ d { color: red !important /* gone */; margin: 0 ! /* gone */ important }",
-			"browsers": "defaults",
-			"minified": "a:not(b),c d{color:red!important;margin:0!important}"
-		},
-		{
-			"css": "@media /* gone */ screen /* gone */ and (color) { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@media screen and (color){a{color:red}}"
-		},
-		{
-			"css": "@import /* gone */ \"a.css\" /* gone */ screen;",
-			"browsers": "defaults",
-			"minified": "@import \"a.css\" screen;"
-		},
-		{
-			"css": "a { width: calc(1px /* gone */ + 2vw); content: \"/* kept */\"; background: url(/*kept*/a.png) }",
-			"browsers": "defaults",
-			"minified": "a{width:calc(1px + 2vw);content:\" \";background:url(a.png)}"
-		},
-		{
-			"css": "a { --x: /* gone */ 1 /* gone */; --y: /* gone */; --z: a/**/b; --long: { a: b } }",
-			"browsers": "defaults",
-			"minified": "a{--x:1;--y: ;--z:a b;--long:{ a:b }}"
-		},
-		{
-			"css": "a/**/ > b { color: red } @x a/*/*/b { a { left: 1/*/ */2 } } @page/**/:first/**/{ margin: 0 } @media/**/print/*! */{ a { left: 0 } }",
-			"browsers": "defaults",
-			"minified": "a>b{color:red}@x a/**/*/b{a{left:1 2}}@page :first{margin:0}@media print{a{left:0}}"
-		},
-		{
-			"css": "a { background: linear-gradient(to top, red, blue), linear-gradient(to right, red, blue), linear-gradient(to bottom, red, blue), linear-gradient(to left, red, blue) }",
-			"browsers": "defaults",
-			"minified": "a{background:linear-gradient(0deg,red,blue),linear-gradient(90deg,red,blue),linear-gradient(180deg,red,blue),linear-gradient(270deg,red,blue)}"
-		},
-		{
-			"css": "a { background: linear-gradient(to top left, red, blue); mask: linear-gradient(180deg, red, blue) }",
-			"browsers": "defaults",
-			"minified": "a{background:linear-gradient(to top left,red,blue);mask:linear-gradient(180deg,red,blue)}"
-		},
-		{
-			"css": "a { background: linear-gradient(red 0%, blue 100%), linear-gradient(red 0, blue 50%, green 50%, red 100%), linear-gradient(red 10px, blue 10px, green 5px, red 1em) }",
-			"browsers": "defaults",
-			"minified": "a{background:linear-gradient(red,blue),linear-gradient(red,blue 50%,green 0,red),linear-gradient(red 10px,blue 0,green 0,red 1em)}"
-		},
-		{
-			"css": "a { background: linear-gradient(45deg, red 50%, blue 20%, green 30% 40%), linear-gradient(red, 30%, blue); --x: linear-gradient(to top, red 0%, blue 100%) }",
-			"browsers": "defaults",
-			"minified": "a{background:linear-gradient(45deg,red 50%,blue 0,green 30% 40%),linear-gradient(red,30%,blue);--x:linear-gradient(0deg,red 0%,blue)}"
-		},
-		{
-			"css": "a { background: REPEATING-LINEAR-GRADIENT(TO TOP, RED 0%, BLUE 100%), repeating-linear-gradient(red 0, blue 2px, green 2px) }",
-			"browsers": "defaults",
-			"minified": "a{background:REPEATING-LINEAR-GRADIENT(0deg,red 0,blue),repeating-linear-gradient(red,blue 2px,green 0)}"
-		},
-		{
-			"css": "a { background: radial-gradient(circle at center, red 0%, blue 50%, green 50%), radial-gradient(ellipse 1px 2px at 10% 20%, red 10%, blue 5%), repeating-radial-gradient(red 5px, blue 5px) }",
-			"browsers": "defaults",
-			"minified": "a{background:radial-gradient(circle at center,red 0,blue 50%,green 0),radial-gradient(ellipse 1px 2px at 10% 20%,red 10%,blue 0),repeating-radial-gradient(red 5px,blue 0)}"
-		},
-		{
-			"css": "a { background: -webkit-radial-gradient(50% 50%, circle, red 0%, blue 10%, green 10%), -webkit-radial-gradient(red, blue 100%), -webkit-repeating-radial-gradient(center, red 0, blue 5%) }",
-			"browsers": "defaults",
-			"minified": "a{background:-webkit-radial-gradient(50% 50%,circle,red 0,blue 10%,green 0),-webkit-radial-gradient(red,blue 100%),-webkit-repeating-radial-gradient(center,red 0,blue 5%)}"
-		},
-		{
-			"css": "a { background: linear-gradient(red calc(1px + 2px), blue calc(1px + 2px)), linear-gradient(var(--from), var(--to) var(--at)), conic-gradient(from 0deg, red 0%, blue 100%) }",
-			"browsers": "defaults",
-			"minified": "a{background:linear-gradient(red 3px,blue 3px),linear-gradient(var(--from),var(--to) var(--at)),conic-gradient(from 0deg,red 0,blue 100%)}"
-		},
-		{
-			"css": "a { background: linear-gradient(rgba(0, 0, 0, .5) 0%, transparent 100%), url(a.png) }",
-			"browsers": "defaults",
-			"minified": "a{background:linear-gradient(rgba(0,0,0,.5),transparent),url(a.png)}"
-		},
-		{
-			"css": "a { background: linear-gradient(rgba(0, 0, 0, .5) 0%, transparent 100%), url(a.png) }",
-			"browsers": "chrome 120",
-			"minified": "a{background:linear-gradient(#00000080,#0000),url(a.png)}"
-		},
-		{
-			"css": "a { background: radial-gradient(red, blue 5px, green 5px), -webkit-radial-gradient(rgba(0, 0, 0, .5) 10%, blue 5%, red 5px), -webkit-radial-gradient(red calc(10%), blue 5%) }",
-			"browsers": "defaults",
-			"minified": "a{background:radial-gradient(red,blue 5px,green 0),-webkit-radial-gradient(rgba(0,0,0,.5) 10%,blue 0,red 5px),-webkit-radial-gradient(red 10%,blue 5%)}"
-		},
-		{
-			"css": "a { background: radial-gradient(red, blue 5px, green 5px), -webkit-radial-gradient(rgba(0, 0, 0, .5) 10%, blue 5%, red 5px), -webkit-radial-gradient(red calc(10%), blue 5%) }",
-			"browsers": "chrome 120",
-			"minified": "a{background:radial-gradient(red,blue 5px,green 0),-webkit-radial-gradient(#00000080 10%,blue 0,red 5px),-webkit-radial-gradient(red 10%,blue 5%)}"
-		},
-		{
-			"css": "a { min-width: initial; color: initial; transform-box: initial; opacity: initial; display: INITIAL; quotes: initial; border-image-slice: initial }",
-			"browsers": "defaults",
-			"minified": "a{min-width:auto;color:initial;transform-box:initial;opacity:1;display:INITIAL;quotes:initial;border-image-slice:100%}"
-		},
-		{
-			"css": "a { color: canvastext; transform-box: view-box; background-attachment: scroll; text-align: start; caption-side: top; font-synthesis: weight style; mask-border-width: auto }",
-			"browsers": "defaults",
-			"minified": "a{color:canvastext;transform-box:view-box;background-attachment:scroll;text-align:start;caption-side:top;font-synthesis:weight style;mask-border-width:auto}"
-		},
-		{
-			"css": "a { color: canvastext; transform-box: view-box; background-attachment: scroll; text-align: start; caption-side: top; font-synthesis: weight style; mask-border-width: auto }",
-			"browsers": "chrome 120",
-			"minified": "a{color:initial;transform-box:view-box;background-attachment:scroll;text-align:start;caption-side:top;font-synthesis:weight style;mask-border-width:auto}"
-		},
-		{
-			"css": "a { writing-mode: horizontal-tb; -webkit-line-clamp: none; page-break-inside: auto; WIDTH: initial; --x: initial; all: initial; float: initial; transition: initial }",
-			"browsers": "defaults",
-			"minified": "a{writing-mode:horizontal-tb;-webkit-line-clamp:none;page-break-inside:auto;WIDTH:auto;--x:initial;all:initial;float:none;transition:initial}"
-		},
-		{
-			"css": "@font-face { font-weight: initial; unicode-range: initial }",
-			"browsers": "defaults",
-			"minified": "@font-face{font-weight:400;unicode-range:initial}"
-		},
-		{
-			"css": "a { display: block flow } b { display: BLOCK FLOW-ROOT } c { display: inline flow } d { display: inline flow-root } e { display: run-in flow }",
-			"browsers": "defaults",
-			"minified": "a{display:block}b{display:flow-root}c{display:inline}d{display:inline-block}e{display:run-in}"
-		},
-		{
-			"css": "a { display: list-item block flow } b { display: inline flow list-item } c { display: block flex } d { display: inline flex } e { display: inline grid }",
-			"browsers": "defaults",
-			"minified": "a{display:list-item}b{display:inline list-item}c{display:flex}d{display:inline-flex}e{display:inline-grid}"
-		},
-		{
-			"css": "a { display: inline ruby } b { display: block table } c { display: inline table } d { display: table-cell flow } e { display: table-caption flow } f { display: ruby-base flow } g { display: ruby-text flow }",
-			"browsers": "defaults",
-			"minified": "a{display:ruby}b{display:table}c{display:inline-table}d{display:table-cell}e{display:table-caption}f{display:ruby-base}g{display:ruby-text}"
-		},
-		{
-			"css": "a { display: block; display: grid block; display: var(--a) flow; display: none; display: block flow, inline }",
-			"browsers": "defaults",
-			"minified": "a{display:block;display:grid block;display:var(--a) flow;display:none;display:block flow,inline}"
-		},
-		{
-			"css": "a { transform: matrix3d(20, 20, 0, 0, 40, 40, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1) }",
-			"browsers": "defaults",
-			"minified": "a{transform:matrix(20,20,40,40,0,0) matrix3d(1,0,0,0,0,1,0,0,0,0,2,0,0,0,0,1)}"
-		},
-		{
-			"css": "a { transform: rotate3d(1, 0, 0, 20deg) rotate3d(0, 1, 0, 20deg) rotate3d(0, 0, 1, 20deg) rotate3d(1, 1, 0, 20deg) rotateZ(20deg) }",
-			"browsers": "defaults",
-			"minified": "a{transform:rotateX(20deg) rotateY(20deg) rotate(20deg) rotate3d(1,1,0,20deg) rotate(20deg)}"
-		},
-		{
-			"css": "a { transform: scale(1.5, 1.5) scale(1.5, 1) scale(1, 1.5) scale(2, 3) scale(4) scale3d(2, 1, 1) scale3d(1, 2, 1) scale3d(1, 1, 2) scale3d(2, 2, 1) }",
-			"browsers": "defaults",
-			"minified": "a{transform:scale(1.5) scaleX(1.5) scaleY(1.5) scale(2,3) scale(4) scaleX(2) scaleY(2) scaleZ(2) scale3d(2,2,1)}"
-		},
-		{
-			"css": "a { transform: translate(5px, 0) translate(0, 5px) translate(5px, 6px) translate(5px) translate3d(5px, 0, 0) translate3d(0, 5px, 0) translate3d(0, 0, 5px) translate3d(1px, 2px, 3px) }",
-			"browsers": "defaults",
-			"minified": "a{transform:translate(5px) translateY(5px) translate(5px,6px) translate(5px) translate3d(5px,0,0) translate3d(0,5px,0) translateZ(5px) translate3d(1px,2px,3px)}"
-		},
-		{
-			"css": "a { -webkit-transform: TRANSLATE( 5px , 0 )scaleX( 1 ); transform: translate(var(--x), 0) rotate(0); transform-origin: scale(1, 1); --transform: scale(1, 1) }",
-			"browsers": "defaults",
-			"minified": "a{-webkit-transform:TRANSLATE(5px)scaleX(1);transform:translate(var(--x)) rotate(0);transform-origin:scale(1,1);--transform:scale(1)}"
-		},
-		{
-			"css": "@keyframes a { from { transform: scale(1, 1) rotate(0deg) } to { transform: translate( -50% , 0px ) } }",
-			"browsers": "defaults",
-			"minified": "@keyframes a{0%{transform:scale(1) rotate(0deg)}to{transform:translate(-50%)}}"
-		},
-		{
-			"css": "a { color: RED; background: Black; border-color: #FFFFFF #ff0000 #FFF0 #ffffff80; fill: rebeccapurple; stroke: lightgoldenrodyellow }",
-			"browsers": "defaults",
-			"minified": "a{color:red;background:#000;border-color:#fff red #fff0 #ffffff80;fill:#639;stroke:#fafad2}"
-		},
-		{
-			"css": "a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }",
-			"browsers": "defaults",
-			"minified": "a{color:red;background-color:rgba(255,0,0,.5);border-color:transparent hsla(0,0%,100%,.5) rgba(1,2,3,.8) #1a334d}"
-		},
-		{
-			"css": "a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }",
-			"browsers": "chrome 120",
-			"minified": "a{color:red;background-color:#ff000080;border-color:#0000 #ffffff80 #010203cc #1a334d}"
-		},
-		{
-			"css": "a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }",
-			"browsers": "ie 8",
-			"minified": "a{color:red;background-color:rgba(255,0,0,.5);border-color:rgba(0,0,0,0) hsla(0,0%,100%,.5) rgba(1,2,3,.8) #1a334d}"
-		},
-		{
-			"css": "a { color: hsl(120, 100%, 50%); background-color: hsla(120deg, 50%, 25%, .3); border-color: hsl(0.5turn 20% 30%) hsl(200grad, 10%, 90%) hsl(3.14rad 50% 50% / 1) hsl(-60, 100%, 50%) }",
-			"browsers": "defaults",
-			"minified": "a{color:#0f0;background-color:rgba(32,96,32,.3);border-color:#3d5c5c #e3e8e8 #40bfbf #f0f}"
-		},
-		{
-			"css": "a { color: hsl(120, 100%, 50%); background-color: hsla(120deg, 50%, 25%, .3); border-color: hsl(0.5turn 20% 30%) hsl(200grad, 10%, 90%) hsl(3.14rad 50% 50% / 1) hsl(-60, 100%, 50%) }",
-			"browsers": "chrome 120",
-			"minified": "a{color:#0f0;background-color:#2060204d;border-color:#3d5c5c #e3e8e8 #40bfbf #f0f}"
-		},
-		{
-			"css": "a { color: transparent; background: none; border: 1px solid #C0C0C0; box-shadow: 0 0 1px rgb(0 0 0 / .1), inset 0 0 #0000, 1px 1px rgba(17, 17, 17, .07) }",
-			"browsers": "defaults",
-			"minified": "a{color:transparent;background:none;border:1px solid silver;box-shadow:0 0 1px rgba(0,0,0,.1),inset 0 0 #0000,1px 1px hsla(0,0%,7%,.07)}"
-		},
-		{
-			"css": "a { color: transparent; background: none; border: 1px solid #C0C0C0; box-shadow: 0 0 1px rgb(0 0 0 / .1), inset 0 0 #0000, 1px 1px rgba(17, 17, 17, .07) }",
-			"browsers": "chrome 120",
-			"minified": "a{color:#0000;background:none;border:1px solid silver;box-shadow:0 0 1px #0000001a,inset 0 0 #0000,1px 1px #11111112}"
-		},
-		{
-			"css": "a { color: rgb(var(--c) / var(--o)); background: rgba(0, 0, 0, var(--o)) url(red.png); border-color: rgb(300, -1, 12.5) hwb(90 10% 20%) lab(50% 20 30) oklch(0.7 0.1 200) color-mix(in srgb, red, blue 10%) }",
-			"browsers": "defaults",
-			"minified": "a{color:rgb(var(--c)/var(--o));background:rgba(0,0,0,var(--o)) url(red.png);border-color:#ff000d hwb(90 10% 20%) lab(50% 20 30) oklch(.7 .1 200)}"
-		},
-		{
-			"css": "a { background-image: linear-gradient(rgb(255, 0, 0), hsl(240, 100%, 50%)); filter: drop-shadow(0 0 2px rgba(255, 0, 0, 1)); -webkit-tap-highlight-color: rgba(0, 0, 0, 0); composes: black; grid-area: white }",
-			"browsers": "defaults",
-			"minified": "a{background-image:linear-gradient(red,#00f);filter:drop-shadow(0 0 2px rgba(255,0,0,1));-webkit-tap-highlight-color:rgba(0,0,0,0);composes:black;grid-area:#fff}"
-		},
-		{
-			"css": "a { color: currentColor; caret-color: CurrentColor; outline: magenta solid; text-decoration-color: rgb(1 2 3 / 4 / 5); src: red; font: red; animation: blue 1s; background: rgb(1 2) rgb() #12 #12345 }",
-			"browsers": "defaults",
-			"minified": "a{color:currentColor;caret-color:CurrentColor;outline:solid #f0f;text-decoration-color:rgb(1 2 3/4/5);src:red;font:red;animation:blue 1s;background:rgb(1 2) rgb() #12 #12345}"
-		},
-		{
-			"css": "a { color: #a52a2a; background: #f0ffff; border-color: #808080 #d2b48c #ffc0cb #dda0dd; --x: #FF0000; box-shadow: 0 0 calc(1px + 2px) black }",
-			"browsers": "defaults",
-			"minified": "a{color:brown;background:azure;border-color:grey tan pink plum;--x:red;box-shadow:0 0 3px #000}"
-		},
-		{
-			"css": "a { color: rgba(140, 140, 140, .2); border-color: rgba(51, 51, 51, .4) rgba(255, 255, 255, .502) rgba(255, 255, 255, .999) hsla(0, 0%, 100%, 1.5) }",
-			"browsers": "defaults",
-			"minified": "a{color:hsla(0,0%,55%,.2);border-color:rgba(51,51,51,.4) hsla(0,0%,100%,.502) hsla(0,0%,100%,.999) #fff}"
-		},
-		{
-			"css": "a { color: rgba(140, 140, 140, .2); border-color: rgba(51, 51, 51, .4) rgba(255, 255, 255, .502) rgba(255, 255, 255, .999) hsla(0, 0%, 100%, 1.5) }",
-			"browsers": "chrome 120",
-			"minified": "a{color:#8c8c8c33;border-color:#3336 hsla(0,0%,100%,.502) hsla(0,0%,100%,.999) #fff}"
-		},
-		{
-			"css": "a { background: rgb(0, 0, 0)url(a.png) rgb(255 0 0)red hsl(0 100% 50%)hsl(0 100% 50%) rgb(255 0 0) }",
-			"browsers": "defaults",
-			"minified": "a{background:#000 url(a.png) red red red hsl(0 100% 50%) rgb(255 0 0)}"
-		},
-		{
-			"css": "a { transition-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1), cubic-bezier(0, 0, 1, 1), cubic-bezier(0.42, 0, 1, 1), cubic-bezier(0, 0, .58, 1), cubic-bezier(.42, 0, .58, 1), cubic-bezier(.4, 0, .2, 1) }",
-			"browsers": "defaults",
-			"minified": "a{transition-timing-function:ease,linear,ease-in,ease-out,ease-in-out,cubic-bezier(.4,0,.2,1)}"
-		},
-		{
-			"css": "a { animation: a 1s steps(1, start), b 1s steps(1, end), c 1s steps(4, end), d 1s steps(4, start), e 1s STEPS( 1 ), f 1s steps(1, jump-start), g 1s steps(var(--n), end), h 1s steps(2.5, end), i 1s steps(2), j 1s cubic-bezier(0, 0), k 1s steps(1, jump-both) }",
-			"browsers": "defaults",
-			"minified": "a{animation:a 1s step-start,b 1s step-end,c 1s steps(4),d 1s steps(4,start),e 1s STEPS(1),f 1s step-start,g 1s steps(var(--n)),h 1s steps(2.5),i 1s steps(2),j 1s cubic-bezier(0,0),k 1s steps(1,jump-both)}"
-		},
-		{
-			"css": "a { transition: all 1s cubic-bezier( .25 , .1 , .25 , 1 ) , color 1s Ease-In-Out; -webkit-animation-timing-function: cubic-bezier(var(--x), 0, 1, 1); --t: cubic-bezier(0, 0, 1, 1) }",
-			"browsers": "defaults",
-			"minified": "a{transition:all 1s ease,color 1s Ease-In-Out;-webkit-animation-timing-function:cubic-bezier(var(--x),0,1,1);--t:cubic-bezier(0,0,1,1)}"
-		},
-		{
-			"css": "a { width: calc(1px + 2px); height: calc(100% - (50% - 10px)); margin: calc(2 * 3px) calc(6px / 3) calc((1px + 2%) * 3) calc((1px + 2%) / 2) }",
-			"browsers": "defaults",
-			"minified": "a{width:3px;height:calc(50% + 10px);margin:6px 2px calc(3px + 6%) calc(.5px + 1%)}"
-		},
-		{
-			"css": "a { width: calc(100% - (var(--a) + 2px)); height: calc(var(--a) * 2 - 1px - 1px); margin: calc(1px - (2px - 3em)) calc(-1 * (1px + 2em)) calc(1cm + 1mm + 1in + 1pt + 1pc + 1q) }",
-			"browsers": "defaults",
-			"minified": "a{width:calc(100% - var(--a) - 2px);height:calc(var(--a)*2 - 2px);margin:calc(-1px + 3em) calc(-1px + -2em) 4.12361cm}"
-		},
-		{
-			"css": "a { width: calc(1s + 200ms); transform: rotate(calc(1turn + 90deg + 1rad + 100grad)); image-resolution: calc(1dppx + 96dpi + 1dpcm); pitch: calc(1khz + 1hz) }",
-			"browsers": "defaults",
-			"minified": "a{width:1.2s;transform:rotate(597.294deg);image-resolution:9254.79528dppx;pitch:1.001khz}"
-		},
-		{
-			"css": "a { width: -webkit-calc(1px + 1px); height: calc(calc(1px + 2px) * calc(2 + 2)); margin: calc(max(1px, 2px) + 1px + min(1em, (2em + 1em))) calc(env(x) - (env(y) - 1px)) }",
-			"browsers": "defaults",
-			"minified": "a{width:2px;height:12px;margin:calc(max(1px, 2px) + 1px + min(1em, (2em + 1em))) calc(env(x) - env(y) + 1px)}"
-		},
-		{
-			"css": "a { width: calc(1px+2px); height: calc(1px * 2px); margin: calc(1px / 0) calc(2px / 1px) calc(1 / 3px) calc(1px +) calc(2px / (1 + 1)) calc((1px)) }",
-			"browsers": "defaults",
-			"minified": "a{width:3px;height:calc(1px*2px);margin:calc(1px / 0) calc(2px / 1px) calc(1 / 3px) calc(1px +)}"
-		},
-		{
-			"css": "a { width: calc(1px - 1px); height: calc(0px + 1em); margin: calc(.1px + .2px) calc(100% / 3) calc(1e3px - 1px) calc(var(--a) / 2 / 3 * 4) calc(var(--a, calc(1px + 1px))) }",
-			"browsers": "defaults",
-			"minified": "a{width:0;height:1em;margin:.3px 33.33333% calc(1000px - 1px) calc(var(--a)/2/3*4) calc(var(--a, calc(1px + 1px)))}"
-		},
-		{
-			"css": "a { width: calc((var(--a) + 1px) * 2); height: calc(2 * (var(--a) - 1px)); margin: calc((var(--a) - var(--b)) / 2) calc(1px + (var(--a) * 2)) calc(1px - var(--a) * 2) calc((1px + var(--a)) / var(--b)) }",
-			"browsers": "defaults",
-			"minified": "a{width:calc((var(--a) + 1px)*2);height:calc((var(--a) - 1px)*2);margin:calc((var(--a) - var(--b))/2) calc(1px + var(--a)*2) calc(1px - var(--a)*2) calc((1px + var(--a))/var(--b))}"
-		},
-		{
-			"css": "a { width: calc(-1px - -1px); height: calc(-(1px + 2em)); margin: calc(+1px + +2px) calc(1px - (-2em)) calc(3 - 1) calc(theme(x) + 1px) calc(\"a\") calc(#{x}) }",
-			"browsers": "defaults",
-			"minified": "a{width:0;height:calc(-(1px + 2em));margin:calc(1px + 2px) calc(1px - (-2em)) calc(3 - 1) calc(theme(x) + 1px)}"
-		},
-		{
-			"css": "a { --x: calc(1px + 1px); width: CALC(1PX + 1px); grid-template-columns: repeat(2, calc(50% - 1px)) minmax(calc(1px * 2), 1fr) }",
-			"browsers": "defaults",
-			"minified": "a{--x:2px;width:2PX;grid-template-columns:repeat(2,calc(50% - 1px)) minmax(2px,1fr)}"
-		},
-		{
-			"css": "a { width: calc(var(--a) + 1px + 0px); height: calc(1em + var(--x) - 2 * 3px); margin: calc((var(--a))) calc(1em + (1px + 2px) * 2 - 1px) calc(2px * (1em + 1px) + 1em) }",
-			"browsers": "defaults",
-			"minified": "a{width:calc(var(--a) + 1px);height:calc(1em + var(--x) - 6px);margin:calc(var(--a)) calc(1em + 5px) calc(2px*(1em + 1px) + 1em)}"
-		},
-		{
-			"css": "a { width: calc(calc + 1px); height: calc((1px 2px)); margin: calc(1..2px + 1px) calc(+ + 1) calc(- - 1px) calc(1px + 1 1) calc(1foo + 1foo) calc(1px + ) calc(1.e + 1px) }",
-			"browsers": "defaults",
-			"minified": "a{width:calc(calc + 1px);height:calc((1px 2px));margin:calc(1.2px + 1px) calc(+ + 1) calc(- - 1px) calc(1px + 1 1)}"
-		},
-		{
-			"css": "@media (min-width: calc(1px + 1px)) { a:nth-child(calc(1 + 1)) { width: calc(4 * 1px) } }",
-			"browsers": "defaults",
-			"minified": "@media (min-width:calc(1px + 1px)){a:nth-child(calc(1 + 1)){width:4px}}"
-		},
-		{
-			"css": "a { width: 0px; height: 0%; margin: 0em 0PX -0px +0px; padding: 1.0px 1.50em 00.5rem 10.010px; top: .0px; left: -0.5px; right: 1e3px; bottom: 1E-3px }",
-			"browsers": "defaults",
-			"minified": "a{width:0;height:0;margin:0;padding:1px 1.5em .5rem 10.01px;top:0;left:-.5px;right:1000px;bottom:.001px}"
-		},
-		{
-			"css": "a { width: 0px; height: 0%; margin: 0em 0PX -0px +0px; padding: 1.0px 1.50em 00.5rem 10.010px; top: .0px; left: -0.5px; right: 1e3px; bottom: 1E-3px }",
-			"browsers": "ie 11",
-			"minified": "a{width:0;height:0%;margin:0;padding:1px 1.5em .5rem 10.01px;top:0;left:-.5px;right:1000px;bottom:.001px}"
-		},
-		{
-			"css": "a { transition: all 500ms, color 1000ms 50ms, opacity .1s 0.01s; transform: rotate(0.25turn) skew(360deg) translateX(0px); width: 16px; height: 96px; margin: 1in 2.54cm 25.4mm 6pc }",
-			"browsers": "defaults",
-			"minified": "a{transition:all .5s,color 1s 50ms,opacity .1s .01s;transform:rotate(90deg) skew(1turn) translateX(0);width:16px;height:96px;margin:1in 2.54cm 25.4mm 6pc}"
-		},
-		{
-			"css": "a { line-height: 0px; line-height: 1.0; opacity: 50%; opacity: 1.5; opacity: -1; opacity: 100%; opacity: 0.50; shape-image-threshold: 2; z-index: 01; order: +1 }",
-			"browsers": "defaults",
-			"minified": "a{line-height:0px;line-height:1;opacity:50%;opacity:1;opacity:0;opacity:100%;opacity:.5;shape-image-threshold:1;z-index:1;order:1}"
-		},
-		{
-			"css": "a { flex: 1 1 0px; flex: 0 0 0%; flex-basis: 0px; min-height: 0%; max-height: 0%; max-width: 0%; stroke-dasharray: 0px 1.0; stroke-dashoffset: 0px; border-radius: 0px }",
-			"browsers": "defaults",
-			"minified": "a{flex:1 1 0px;flex:0 0 0%;flex-basis:0px;min-height:0;max-height:0;max-width:0;stroke-dasharray:0 1;stroke-dashoffset:0px;border-radius:0}"
-		},
-		{
-			"css": "a { flex: 1 1 0px; flex: 0 0 0%; flex-basis: 0px; min-height: 0%; max-height: 0%; max-width: 0%; stroke-dasharray: 0px 1.0; stroke-dashoffset: 0px; border-radius: 0px }",
-			"browsers": "ie 11",
-			"minified": "a{flex:1 1 0px;flex:0 0 0%;flex-basis:0px;min-height:0;max-height:0%;max-width:0;stroke-dasharray:0 1;stroke-dashoffset:0px;border-radius:0}"
-		},
-		{
-			"css": "a { width: calc(0px + 1em); height: min(0px, 1.0em); margin: clamp(0px, 1.50px, 0%); filter: blur(0px); background: hsl(0deg 0% 0%); border-image-width: 0px; -webkit-mask: 0px }",
-			"browsers": "defaults",
-			"minified": "a{width:1em;height:min(0px,1em);margin:clamp(0px,1.5px,0%);filter:blur(0);background:#000;border-image-width:0;-webkit-mask:0}"
-		},
-		{
-			"css": "a { --x: 0px 1.0px; width: 1.0PX; margin: 1px\\9 0px\\9; height: 1.5.5px; width: 1x; padding: 1.0e3px 5e-7px 100000px 12.3456789px; unicode-range: U+0-7F; initial-value: 0px }",
-			"browsers": "defaults",
-			"minified": "a{--x:0px 1.0px;width:1PX;margin:1px\\90px\\9;height:1.55px;width:1x;padding:1000px 5e-7px 100000px 12.3456789px;unicode-range:u+0-7f;initial-value:0}"
-		},
-		{
-			"css": "a { --x: 0px 1.0px; width: 1.0PX; margin: 1px\\9 0px\\9; height: 1.5.5px; width: 1x; padding: 1.0e3px 5e-7px 100000px 12.3456789px; unicode-range: U+0-7F; initial-value: 0px }",
-			"browsers": "edge 15",
-			"minified": "a{--x:0px 1.0px;width:1PX;margin:1px\\90px\\9;height:1.55px;width:1x;padding:1000px 5e-7px 100000px 12.3456789px;unicode-range:U+0-7f;initial-value:0}"
-		},
-		{
-			"css": "@font-face { ascent-override: 0%; descent-override: 90.0%; size-adjust: 0% }",
-			"browsers": "defaults",
-			"minified": "@font-face{ascent-override:0%;descent-override:90.0%;size-adjust:0%}"
-		},
-		{
-			"css": "@property --x { syntax: \"<length>\"; initial-value: 0px; inherits: false }",
-			"browsers": "defaults",
-			"minified": "@property --x{syntax:\"<length>\";initial-value:0;inherits:false}"
-		},
-		{
-			"css": "@keyframes a { 0% { stroke-width: 0px } 100.0% { height: 0% } }",
-			"browsers": "defaults",
-			"minified": "@keyframes a{0%{stroke-width:0px}100.0%{height:0}}"
-		},
-		{
-			"css": "@keyframes a { 0% { stroke-width: 0px } 100.0% { height: 0% } }",
-			"browsers": "ie 11",
-			"minified": "@keyframes a{0%{stroke-width:0px}100.0%{height:0%}}"
-		},
-		{
-			"css": "a { border: red solid 1px; border-top: 1px red; outline: dashed thin blue; border-left: double; border-inline: solid 1px; -webkit-column-rule: red 1px solid; column-rule: solid; text-decoration: red underline }",
-			"browsers": "defaults",
-			"minified": "a{border:1px solid red;border-top-style:none;outline:thin dashed blue;border-left:double;border-inline:1px solid;-webkit-column-rule:1px solid red;column-rule:solid;text-decoration:red underline}"
-		},
-		{
-			"css": "a { border: solid var(--w) red; border-right: 1px solid rgb(0 0 0 / .5); border-bottom: calc(1px + 1em) solid; border-block-end: AUTO 1PX }",
-			"browsers": "defaults",
-			"minified": "a{border-right:var(--w) solid red;border:var(--w) solid red;border-right:1px solid rgba(0,0,0,.5);border-bottom:calc(1px + 1em) solid;border-block-end:1PX AUTO}"
-		},
-		{
-			"css": "a { border: solid var(--w) red; border-right: 1px solid rgb(0 0 0 / .5); border-bottom: calc(1px + 1em) solid; border-block-end: AUTO 1PX }",
-			"browsers": "chrome 120",
-			"minified": "a{border:var(--w) solid red;border-right:1px solid #00000080;border-bottom:calc(1px + 1em) solid;border-block-end:1PX AUTO}"
-		},
-		{
-			"css": "a { box-shadow: red 1px 2px, inset 0 0 1px 2px blue, 1px 1px rgba(0, 0, 0, .5) inset; text-shadow: 0 0 red; -webkit-box-shadow: #fff 0 0 0 1px, var(--shadow) }",
-			"browsers": "defaults",
-			"minified": "a{box-shadow:1px 2px red,inset 0 0 1px 2px blue,inset 1px 1px rgba(0,0,0,.5);text-shadow:0 0 red;-webkit-box-shadow:#fff 0 0 0 1px,var(--shadow)}"
-		},
-		{
-			"css": "a { box-shadow: red 1px 2px, inset 0 0 1px 2px blue, 1px 1px rgba(0, 0, 0, .5) inset; text-shadow: 0 0 red; -webkit-box-shadow: #fff 0 0 0 1px, var(--shadow) }",
-			"browsers": "chrome 120",
-			"minified": "a{box-shadow:1px 2px red,inset 0 0 1px 2px blue,inset 1px 1px #00000080;text-shadow:0 0 red;-webkit-box-shadow:#fff 0 0 0 1px,var(--shadow)}"
-		},
-		{
-			"css": "a { flex-flow: wrap row; flex-flow: column nowrap; flex-flow: wrap; flex-flow: column-reverse wrap-reverse } b { flex-flow: inherit; flex-flow: wrap foo }",
-			"browsers": "defaults",
-			"minified": "a{flex-flow:row wrap;flex-flow:column nowrap;flex-flow:wrap;flex-flow:column-reverse wrap-reverse}b{flex-flow:inherit;flex-flow:wrap}"
-		},
-		{
-			"css": "a { transition: 1s color, ease-in opacity 2s 100ms, all allow-discrete 1s; -webkit-transition: 200ms cubic-bezier(.4, 0, .2, 1) width; transition: --x 1s var(--y) }",
-			"browsers": "defaults",
-			"minified": "a{transition:color 1s,opacity 2s ease-in .1s,all allow-discrete 1s;-webkit-transition:width .2s cubic-bezier(.4,0,.2,1);transition:--x 1s var(--y)}"
-		},
-		{
-			"css": "a { animation: 1s spin infinite linear, both 3s ease 1s foo reverse paused 2; -webkit-animation: none 1s; animation: steps(2, end) alternate-reverse 1s a running normal forwards }",
-			"browsers": "defaults",
-			"minified": "a{animation:spin 1s linear infinite,foo 3s ease 1s 2 reverse both paused;-webkit-animation:1s none;animation:a normal 1s steps(2) alternate-reverse forwards running}"
-		},
-		{
-			"css": "a { grid-auto-flow: dense column; grid-gap: normal 1px; column-gap: normal; grid-column-gap: normal; grid-row-gap: 1px; gap: 1px normal } b { grid-auto-flow: row dense; grid-auto-flow: dense }",
-			"browsers": "defaults",
-			"minified": "a{grid-auto-flow:column dense;grid-gap:normal 1px;column-gap:normal;grid-column-gap:normal;grid-row-gap:1px;gap:1px normal}b{grid-auto-flow:row dense;grid-auto-flow:dense}"
-		},
-		{
-			"css": "a { grid-row: 2 span / 3; grid-column: a span / auto; grid-column-start: 3 span; grid-area: 1 / 2 / 3 / 4; grid-row-end: foo span; grid-column-end: span 2 } b { grid-row: span 2 / span 3; grid-column: 1 / -1 }",
-			"browsers": "defaults",
-			"minified": "a{grid-row:span 2/3;grid-column:span a/auto;grid-column-start:span 3;grid-area:1/2/3/4;grid-row-end:span foo;grid-column-end:span 2}b{grid-row:span 2/span 3;grid-column:1/-1}"
-		},
-		{
-			"css": "a { grid-column-gap: 1px normal; grid-row-gap: normal 1px; grid-auto-flow: dense foo } b { grid-column-gap: 1px 2px; grid-auto-flow: foo dense }",
-			"browsers": "defaults",
-			"minified": "a{grid-column-gap:normal 1px;grid-row-gap:normal 1px;grid-auto-flow:dense foo}b{grid-column-gap:1px 2px;grid-auto-flow: dense}"
-		},
-		{
-			"css": "a { border: 1px 2px solid; box-shadow: red calc(1px + 1em) 1px, 1px 1px red inset; list-style: none none; list-style: none none inside }",
-			"browsers": "defaults",
-			"minified": "a{border:2px solid;box-shadow:red calc(1px + 1em) 1px,1px 1px red inset;list-style:none none;list-style:none inside none}"
-		},
-		{
-			"css": "a { columns: 2 10px; columns: auto 3; columns: 10px; columns: auto auto; columns: 3 } b { columns: 10px 2; columns: inherit; columns: auto 12em }",
-			"browsers": "defaults",
-			"minified": "a{columns:3}b{columns:12em}"
-		},
-		{
-			"css": "a { list-style: inside disc; list-style: url(a.png) none inside; list-style: \"x\" outside; list-style: none } b { list-style: custom; list-style: outside lower-roman url(b.png) }",
-			"browsers": "defaults",
-			"minified": "a{list-style:disc inside;list-style:a.png none inside url(a.png);list-style:outside;list-style:none}b{list-style:custom;list-style:lower-roman b.png outside url(b.png)}"
-		},
-		{
-			"css": "a , b { color: red } c   d > e   ~ f+g { color: red } h>i{color:red}",
-			"browsers": "defaults",
-			"minified": "a,b,c d>e~f+g,h>i{color:red}"
-		},
-		{
-			"css": "a , b { color: red } c   d > e   ~ f+g { color: red } h>i{color:red}",
-			"browsers": "ie 8",
-			"minified": "a,b{color:red}c d>e~f+g{color:red}h>i{color:red}"
-		},
-		{
-			"css": "*.a, *#b, *[c], *:hover, *::before, * a, a *, *, *|a, *|*, svg|a { color: red }",
-			"browsers": "defaults",
-			"minified": "#b,*,* a,*|*,*|a,.a,:before,:hover,[c],a *,svg|a{color:red}"
-		},
-		{
-			"css": "A, DIV.B, LI:HOVER, a:Hover, A::BEFORE, a::After { color: red }",
-			"browsers": "defaults",
-			"minified": "A,A:BEFORE,DIV.B,LI:HOVER,a:After,a:Hover{color:red}"
-		},
-		{
-			"css": "[a=\"b\"], [a='b c'], [a=b], [a = \"b\"], [a|=\"b\"], [ a ^= \"b\" ], [a=\"b\" i], [a=\"b\"I], [a=\"-1\"], [a=\"\"], [a=\"1b\"], [a*=\"\\\"\"], [a=\"é\"], [a$='b'] { color: red }",
-			"browsers": "defaults",
-			"minified": "[a$=b],[a*='\"'],[a=\"\"],[a=\"-1\"],[a=\"1b\"],[a=\"b c\"],[a=\\E9],[a=b I],[a=b i],[a=b],[a^=b],[a|=b]{color:red}"
-		},
-		{
-			"css": "[a=\"-\"], [a=\"--b\"], [a=\"a\\ b\"], [a=\"a\\62 \"], [data-\\:a=\"b\"], [\\61 =\"b\"], [ data-a ], [a|b=\"c\"], [*|b], [|b], [a=\"b\"  s], [a=b i], [a~='b' I] { color: red }",
-			"browsers": "defaults",
-			"minified": "[*|b],[a=\"-\"],[a=\"--b\"],[a=\"a\\ b\"],[a=ab],[a=b i],[a=b s],[a=b],[a|b=c],[a~=b I],[data-\\:a=b],[data-a],[|b]{color:red}"
-		},
-		{
-			"css": "a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }",
-			"browsers": "defaults",
-			"minified": "a:first-child,a:first-of-type,a:last-child,a:last-of-type,a:nth-child(-n+3),a:nth-child(2n),a:nth-child(2n+1 of b),a:nth-child(ODD),a:nth-child(n+3),a:nth-child(odd){color:red}"
-		},
-		{
-			"css": "a::before, a::after, a::first-letter, a::first-line, a::placeholder, a::selection, a::marker { color: red }",
-			"browsers": "defaults",
-			"minified": "a::marker,a::placeholder,a::selection,a:after,a:before,a:first-letter,a:first-line{color:red}"
-		},
-		{
-			"css": "b, a, c, a, .b, .a, A { color: red } .c:is(b, a, b), .c:not(.b , .a, .b), :where( .a ,.b ) { color: red }",
-			"browsers": "defaults",
-			"minified": ".a,.b,A,a,b,c{color:red}.c:is(b,a,b),.c:not(.b,.a,.b),:where(.a,.b){color:red}"
-		},
-		{
-			"css": ".c:is(b,a,b), .c:not(:is(a,a),:is(a)), a:nth-child(2n+1 of a,a), .d:is(*.a,.a) { color: red } a, { left: 0 }",
-			"browsers": "defaults",
-			"minified": ".c:is(b,a),.c:not(:is(a)),.d:is(.a,.a),a:nth-child(2n+1 of a,a){color:red}a{left:0}"
-		},
-		{
-			"css": "a > , > b, + c { color: red }",
-			"browsers": "defaults",
-			"minified": "+c,>b,a>{color:red}"
-		},
-		{
-			"css": "a:not(:is(b, a), :hover), :host(.a) b, ::slotted(b), ::part(c d), :lang(EN), :dir(RTL) { color: red }",
-			"browsers": "defaults",
-			"minified": "::part(c d),::slotted(b),:dir(RTL),:host(.a) b,:lang(EN),a:not(:is(b,a),:hover){color:red}"
-		},
-		{
-			"css": "a{&:hover, & > b, .c &{color:red}}",
-			"browsers": "defaults",
-			"minified": "a{&:hover,&>b,.c &{color:red}}"
-		},
-		{
-			"css": ".a\\:b, .\\31 0, .a\\/b, .\\[a\\], .a\\.5, .é, .\\-x { color: red }",
-			"browsers": "defaults",
-			"minified": ".\\-x,.\\31 0,.\\[a\\],.a\\.5,.a\\/b,.a\\:b,.é{color:red}"
-		},
-		{
-			"css": ".a\\ b, .\\31 \\30 x, a\\:b|c, *|a.b, a.b.c#d, a#b.c[d]:e::f, .a\\, b, #\\#, \\*, .\\1F600 { color: red }",
-			"browsers": "defaults",
-			"minified": "#\\#,*|a.b,.\\1F600,.\\31 \\30 x,.a\\ b,.a\\, b,\\*,a#b.c[d]:e::f,a.b.c#d,a\\:b|c{color:red}"
-		},
-		{
-			"css": "@keyframes a { from { color: red } 50% , 60% { color: blue } to { color: green } } @keyframes b { 0% { color: red } 100% { color: blue } 100.0% { left: 0 } FROM { left: 1px } }",
-			"browsers": "defaults",
-			"minified": "@keyframes a{0%{color:red}50%,60%{color:blue}to{color:green}}@keyframes b{0%{color:red}to{color:blue}100.0%{left:0}0%{left:1px}}"
-		},
-		{
-			"css": "@-webkit-keyframes a { from, to { color: red } } @page :first { margin: 0 } @page{margin:1px}",
-			"browsers": "defaults",
-			"minified": "@-webkit-keyframes a{0%,to{color:red}}@page :first{margin:0}@page{margin:1px}"
-		},
-		{
-			"css": "a:b:c { color: red } a[b][c]:d::e { color: red } a /**/ b { color: red }",
-			"browsers": "defaults",
-			"minified": "a:b:c{color:red}a[b][c]:d::e{color:red}a b{color:red}"
-		},
-		{
-			"css": "a >>> b, a /deep/ b, a >b , a   { color: red }",
-			"browsers": "defaults",
-			"minified": "a,a/deep/b,a>>>b,a>b{color:red}"
-		},
-		{
-			"css": "a\nb, a\t\tc, a\n d, a /Deep/ b, a$b, a^b, a=b, [a$b], [a=b$c], [\\61 |b], [\\61|b=\"c\"], [a=\\62 c\\64 ] { color: red }",
-			"browsers": "defaults",
-			"minified": "[\\61 |b],[\\61|b=c],[a=\\62 c\\64],[a=b$c],[ab],a\t\tc,a\nb,a d,a$b,a/Deep/b,a=b,a^b{color:red}"
-		},
-		{
-			"css": "a\\|b, (a) b, a(b)c, .a(b), &a, #a#b, a.b\\ c, .a\\ $b, \"a\", a\"b\", @a, a:b(c):d, a:b (c) d, *|*.a, *b, **, a|*, [a ~= \"b\"], [|a], [* | a], [a|b|=c] { color: red }",
-			"browsers": "defaults",
-			"minified": "\"a\",#a#b,&a,(a) b,*,.a,.a(b),.a\\ $b,@a,[*|a],[a|b|=c],[a~=b],[|a],a\"b\",a(b)c,a.b\\ c,a:b(c) d,a:b(c):d,a\\|b,a|*,b{color:red}"
-		},
-		{
-			"css": "a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }",
-			"browsers": "defaults",
-			"minified": ">a,a,a:is(),a>,a>>b,b{color:red}a,a b{color:red}"
-		},
-		{
-			"css": "a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }",
-			"browsers": "chrome 120",
-			"minified": ">a,a,a b,a:is(),a>,a>>b,b{color:red}"
-		},
-		{
-			"css": "1.5% { color: red } 1.5% , 10% { left: 0 } .1a, #1a { left: 1px } [a b c], [a=\"b\" x y], [a=b c], [a=\"b\"c], a||b { left: 2px }",
-			"browsers": "defaults",
-			"minified": "1.5%{color:red}1.5%,10%{left:0}#1a,.1a{left:1px}[a=b c],[a=b y ],[a],a||b{left:2px}"
-		},
-		{
-			"css": "@media screen and (min-width : 100px) , print { a { color: red } } @media  ALL { a { color: red } } @media all and (color) { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@media print,screen and (min-width:100px){a{color:red}}@media{a{color:red}}@media (color){a{color:red}}"
-		},
-		{
-			"css": "@media screen and (min-width : 100px) , print { a { color: red } } @media  ALL { a { color: red } } @media all and (color) { a { color: red } }",
-			"browsers": "ie 11",
-			"minified": "@media print,screen and (min-width:100px){a{color:red}}@media ALL{a{color:red}}@media (color){a{color:red}}"
-		},
-		{
-			"css": "@media (min-aspect-ratio: 1280/720), (aspect-ratio: 16 / 9), (min-width: 640.0px), (width >= 10px), (10px<=width<20px) { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@media (10px<=width<20px),(aspect-ratio:16/9),(min-aspect-ratio:16/9),(min-width:640.0px),(width >= 10px){a{color:red}}"
-		},
-		{
-			"css": "@media not all and (monochrome), only screen and (max-width: 0px), (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 1.50) { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@media (-webkit-min-device-pixel-ratio:1.50),(min-resolution:2dppx),not all and (monochrome),only screen and (max-width:0px){a{color:red}}"
-		},
-		{
-			"css": "@media print, screen, print, PRINT { a { color: red } } @media { a { color: red } } @media (prefers-reduced-motion:no-preference) { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@media PRINT,print,screen{a{color:red}}@media{a{color:red}}@media (prefers-reduced-motion:no-preference){a{color:red}}"
-		},
-		{
-			"css": "@supports (display: grid) and ( not (display : inline-grid) ) { a { color: red } } @supports not ((a:b) or (c:d)) { a { color: red } } @supports selector(a > b) { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@supports (display:grid) and (not (display:inline-grid)){a{color:red}}@supports not ((a:b) or (c:d)){a{color:red}}@supports selector(a > b){a{color:red}}"
-		},
-		{
-			"css": "@container  sidebar  (min-width : 400px) and style(--x : 1) { a { color: red } } @layer  a , b; @layer c { a { color: red } }",
-			"browsers": "defaults",
-			"minified": "@container sidebar  (min-width : 400px) and style(--x : 1){a{color:red}}@layer a , b;@layer c{a{color:red}}"
-		},
-		{
-			"css": "@custom-media --a (min-width: 1px); @custom-selector :--b h1, h2; @namespace  svg  url( \"http://a/b\" ); @page  a:first  { margin: 0 }",
-			"browsers": "defaults",
-			"minified": "@custom-media --a (min-width: 1px);@custom-selector :--b h1, h2;@namespace svg  \"http://a/b\";@page a:first{margin:0}"
-		},
-		{
-			"css": "@counter-style  a { system: cyclic } @font-feature-values  Font One { @styleset { a: 1 } }",
-			"browsers": "defaults",
-			"minified": "@counter-style a{system:cyclic}@font-feature-values Font One{@styleset{a:1}}"
-		},
-		{
-			"css": "a { content: \"é\" } @charset \"utf-8\";",
-			"browsers": "defaults",
-			"minified": "@charset \"utf-8\";a{content:\"é\"}"
-		},
-		{
-			"css": "@charset \"utf-8\"; a { content: \"e\" } @charset \"utf-16\";",
-			"browsers": "defaults",
-			"minified": "a{content:\"e\"}"
-		},
-		{
-			"css": "@charset 'UTF-8'; a { content: \"😀\" } @charset \"x\";",
-			"browsers": "defaults",
-			"minified": "@charset \"UTF-8\";a{content:\"😀\"}"
-		},
-		{
-			"css": "@keyframes a { from { color: red } } b { animation: a } @keyframes a { from { color: blue } } @KEYFRAMES a { to { left: 0 } } @-webkit-keyframes a { to { left: 1px } }",
-			"browsers": "defaults",
-			"minified": "b{animation:a}@KEYFRAMES a{to{left:0}}@-webkit-keyframes a{to{left:1px}}"
-		},
-		{
-			"css": "@counter-style a { system: cyclic } @counter-style a { system: numeric } @media print { @keyframes a { to { left: 1px } } @keyframes a { to { left: 2px } } }",
-			"browsers": "defaults",
-			"minified": "@counter-style a{system:numeric}@media print{@keyframes a{to{left:2px}}}"
-		},
-		{
-			"css": "@layer a { b { left: 0 } } @layer a { c { left: 0 } } @supports (a: b) { @keyframes a { to { left: 1px } } } @keyframes A { to { left: 3px } }",
-			"browsers": "defaults",
-			"minified": "@layer a{b,c{left:0}}@layer a{}@supports (a:b){@keyframes a{to{left:1px}}}@keyframes A{to{left:3px}}"
-		},
-		{
-			"css": "a { content: 'a'; quotes: '«' '»'; font-family: 'A B' } b { content: \"a\\\"b\"; content: 'a\\'b'; content: \"it's\"; content: 'a\"b' }",
-			"browsers": "defaults",
-			"minified": "a{content:\"a\";quotes:\"«\" \"»\";font-family:A B}b{content:\"a'b\";content:\"it's\";content:'a\"b'}"
-		},
-		{
-			"css": "a { content: 'a\\\nb'; content: \"a\\\\\"; content: '\\\"'; content: \"\\'\"; content: '\\'\"'; content: \"\" } a[b='c'] { content: '\\201C' }",
-			"browsers": "defaults",
-			"minified": "a{content:\"ab\";content:\"a\\\\\";content:'\"';content:\"'\";content:'\\'\"';content:\"\"}a[b=c]{content:\"\\201C\"}"
-		},
-		{
-			"css": "@import 'a.css'; @charset 'utf-8'; a:lang('en') { background: url('a b') }",
-			"browsers": "defaults",
-			"minified": "@import \"a.css\";a:lang(\"en\"){background:url(a\\ b)}"
-		},
-		{
-			"css": "@font-face { unicode-range: U+0025-00FF, u+4??, U+0-7F, U+26, U+400-4FF, u+0000-ffff, U+1F600-1F64F, U+100000-10FFFF, U+12?? }",
-			"browsers": "defaults",
-			"minified": "@font-face{unicode-range:u+0025-00ff,u+4??,u+0-7f,u+26,u+4??,u+????,u+1f600-1f64f,u+10????,u+12??}"
-		},
-		{
-			"css": "@font-face { unicode-range: U+0025-00FF, u+4??, U+0-7F, U+26, U+400-4FF, u+0000-ffff, U+1F600-1F64F, U+100000-10FFFF, U+12?? }",
-			"browsers": "edge 15",
-			"minified": "@font-face{unicode-range:U+0025-00ff,U+4??,U+0-7f,U+26,U+4??,U+????,U+1f600-1f64f,U+10????,U+12??}"
-		},
-		{
-			"css": "@font-face { UNICODE-RANGE: u+a, U+AB-AB, U+0??, U+F0-FF, U+2B5?-2B6? }",
-			"browsers": "defaults",
-			"minified": "@font-face{UNICODE-RANGE:u+a,u+ab,u+0??,u+f?,u+2b5?-2b6?}"
-		},
-		{
-			"css": "@font-face { UNICODE-RANGE: u+a, U+AB-AB, U+0??, U+F0-FF, U+2B5?-2B6? }",
-			"browsers": "edge 15",
-			"minified": "@font-face{UNICODE-RANGE:U+a,U+ab,U+0??,U+f?,U+2b5?-2b6?}"
-		},
-		{
-			"css": "@font-face { unicode-range: U+0010-0F1F, U+000000-FFFFFF, U+00000-FFFFF, U+10-FFF, U+0-F, U+1000-1FFF, U+1000-2FFF }",
-			"browsers": "defaults",
-			"minified": "@font-face{unicode-range:u+0010-0f1f,u+000000-ffffff,u+?????,u+10-fff,u+?,u+1???,u+1000-2fff}"
-		},
-		{
-			"css": "@font-face { unicode-range: U+0010-0F1F, U+000000-FFFFFF, U+00000-FFFFF, U+10-FFF, U+0-F, U+1000-1FFF, U+1000-2FFF }",
-			"browsers": "edge 15",
-			"minified": "@font-face{unicode-range:U+0010-0f1f,U+000000-ffffff,U+?????,U+10-fff,U+?,U+1???,U+1000-2fff}"
-		},
-		{
-			"css": "a { font-family: \"Helvetica Neue\", Arial, 'Open Sans', sans-serif, sans-serif, Arial; font-weight: normal; font-weight: BOLD; font-weight: bolder; font-weight: 700 }",
-			"browsers": "defaults",
-			"minified": "a{font-family:Helvetica Neue,Arial,Open Sans,sans-serif;font-weight:400;font-weight:bolder;font-weight:700}"
-		},
-		{
-			"css": "a { font-family: \"1 Font\", \"Font 1\", \"a.b\", \"Font  Two\", \"serif\", \"inherit\", \"é\", \"--x\", \"-foo\", \"x\\\"y\", \"\", 'Font+2' } b { font-family: var(--font), Arial; font-family: Arial , Arial }",
-			"browsers": "defaults",
-			"minified": "a{font-family:\"1 Font\",Font\\ 1,a\\.b,Font \\ Two,\"serif\",\"inherit\",é,\\--x,-foo,x\\\"y,,Font\\+2}b{font-family:var(--font),Arial;font-family:Arial}"
-		},
-		{
-			"css": "a { font: italic bold 12px/1.5 \"Open Sans\", serif; font: normal small-caps 400 1em / 2 'A', \"A\" } b { font: caption; font: 12px \"Times New Roman\"; font: BOLD 1px serif, Serif }",
-			"browsers": "defaults",
-			"minified": "a{font:italic 700 12px/1.5 Open Sans,serif;font:normal small-caps 400 1em/2 A}b{font:caption;font:12px Times New Roman;font:700 1px serif,Serif}"
-		},
-		{
-			"css": "a { font: normal normal normal 14px/1 FontAwesome; font: 700 large Arial } b { font: var(--f); font: 0/0 a; font: inherit; font: normal 100% x }",
-			"browsers": "defaults",
-			"minified": "a{font:normal normal normal 14px/1 FontAwesome;font:700 large Arial}b{font:var(--f);font:0/0 a;font:inherit;font:normal 100% x}"
-		},
-		{
-			"css": "a { font-family: ui-sans-serif, system-ui, \"Segoe UI Emoji\", \"Apple Color Emoji\"; font-family: Times New Roman; font-family: \"Segoe UI\", segoe\\ ui }",
-			"browsers": "defaults",
-			"minified": "a{font-family:ui-sans-serif,system-ui,Segoe UI Emoji,Apple Color Emoji;font-family:Times New Roman;font-family:Segoe UI,segoe\\ ui}"
-		},
-		{
-			"css": "a { font-family: \"Font   Three\", \"a    b\", \" lead\", \"trail \", \"a:b\", \"a 1.x\", \"a 1x\", \"a -1\", \"-1\", \"a!\", \"a\\9 b\", \"monospace\", monospace, monospace }",
-			"browsers": "defaults",
-			"minified": "a{font-family:\"Font   Three\",\"a    b\",\\ lead,trail\\ ,\"a:b\",\"a 1.x\",a\\ 1x,a\\ -1,\\-1,a\\!,a\\\\9b,\"monospace\",monospace,monospace}"
-		},
-		{
-			"css": "a { font: 12px\"Open Sans\"; font: calc(1px + 1em) Arial, \"A B\"; font: bolder 1px a } b { font: small \"A B\", \"C\"; font: env(x) \"A B\"; font: 12px / 1 \"A B\" , serif }",
-			"browsers": "defaults",
-			"minified": "a{font:12px Open Sans;font:calc(1px + 1em) Arial,A B;font:bolder 1px a}b{font:small A B,C;font:env(x) A B;font:12px/1 A B,serif}"
-		},
-		{
-			"css": "a { background: url(\"a.png\") url('b c.png') url( d.png ) url(\"e(1).png\") url(\"./f.png\") url(\"./g/../h.png\") url(//x.com/a//b/) url(\"\") url() }",
-			"browsers": "defaults",
-			"minified": "a{background:url(a.png) url(b\\ c.png) url(d.png) url(\"e(1).png\") url(f.png) url(h.png) url(//x.com/a/b) url() url()}"
-		},
-		{
-			"css": "a { background: url(http://x.com:80/a) url(https://x.com:443/) url(HTTP://X.COM/A/../B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/%7Ea%2Fb/é) url(http://u:p@x.com/) }",
-			"browsers": "defaults",
-			"minified": "a{background:url(http://x.com/a) url(https://x.com) url(http://x.com/B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/~a%2Fb/%C3%A9) url(http://u:p@x.com)}"
-		},
-		{
-			"css": "a { background: url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(\"#b c\") url(/a/./b/../c) url(a/../../b) url(..) }",
-			"browsers": "defaults",
-			"minified": "a{background:url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(#b\\ c) url(/a/c) url(../b) url(..)}"
-		},
-		{
-			"css": "@import url(\"a.css\"); @import url( 'b.css' ) screen; @namespace url(\"http://www.w3.org/1999/xhtml\"); @namespace svg \"http://www.w3.org/2000/svg\";",
-			"browsers": "defaults",
-			"minified": "@import url(\"a.css\");@import url( \"b.css\" ) screen;@namespace \"http://www.w3.org/1999/xhtml\";@namespace svg \"http://www.w3.org/2000/svg\";"
-		},
-		{
-			"css": "@font-face { src: url(\"a.woff2\") format(\"woff2\"), url('a.eot?#iefix') format('embedded-opentype'), local(\"A B\") } a { cursor: url(a.cur) 1 2, auto; filter: url(\"#x\") }",
-			"browsers": "defaults",
-			"minified": "@font-face{src:url(a.woff2) format(\"woff2\"),url(a.eot?#iefix) format(\"embedded-opentype\"),local(\"A B\")}a{cursor:url(a.cur) 1 2,auto;filter:url(#x)}"
-		},
-		{
-			"css": "a { background: URL(\"a.png\"); --x: url( \"a.png\" ); background: src(\"a.png\") image-set(\"a.png\" 1x, url(\"b.png\") 2x) url(var(--x)) url(\"a\\\nb.png\") url(\"a'b.png\") url('a\"b.png') url(\"a\\)b.png\") url(a\\ b.png) }",
-			"browsers": "defaults",
-			"minified": "a{background:URL(a.png);--x:url(a.png);background:src(\"a.png\") image-set(\"a.png\" 1x,url(\"b.png\") 2x) url(var(--x)) url(ab.png) url(a\\'b.png) url(a\\\"b.png) url(a\\\\)b.png) url(a\\ b.png)}"
-		},
-		{
-			"css": "a { background: url(a\\\nb.png) url(data:image/png,a\nb) url(\"C:\\\\a\\\\b.png\") url(a/b/) url(a//b) url(/) url(http:x.com/a) url(http://x.com:8080/a/./b/..) url(http://x.com:99999/a) url(http://127.0.0.1/a/../..) }",
-			"browsers": "defaults",
-			"minified": "a{background:url(ab.png) url(data:image/png,a\nb) url(C:\\\\a\\\\b.png) url(a/b/) url(a/b) url(/) url(http:x.com/a) url(http://x.com:8080/a) url(http://x.com:99999/a) url(http://127.0.0.1)}"
-		},
-		{
-			"css": "a { background: url(file:///a//b/../c) url(file://localhost/a) url(file:///C:/a/../../b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com//a) url(http://x.com/a:) url(http://x.com./) url(http://x.com?a=b) url(http://x.com/#a) url(\"http://a b/c\") url(http://x.com/é://a) url(http://x.com/1://a) url(http://x.com/1a://b) }",
-			"browsers": "defaults",
-			"minified": "a{background:url(file:///a/c) url(file:///a) url(file:///C:/b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com/a) url(http://x.com/a:) url(http://x.com) url(http://x.com/?a=b) url(http://x.com/#a) url(http://a\\ b/c) url(http://x.com/%C3%A9:/a) url(http://x.com/1:/a) url(http://x.com/1a:/b)}"
-		},
-		{
-			"css": "a { background: url(a.png) repeat no-repeat, url(b.png) no-repeat repeat, no-repeat no-repeat } b { background-repeat: repeat repeat; background-repeat: space space; background-repeat: round space }",
-			"browsers": "defaults",
-			"minified": "a{background:url(a.png) repeat-x,url(b.png) repeat-y,no-repeat}b{background-repeat:repeat;background-repeat:space;background-repeat:round space}"
-		},
-		{
-			"css": "a { mask-repeat: Repeat No-Repeat; -webkit-mask-repeat: no-repeat repeat, round round; background: repeat no-repeat 0 0 / cover, var(--x) repeat repeat, center/cover repeat no-repeat }",
-			"browsers": "defaults",
-			"minified": "a{mask-repeat:repeat-x;-webkit-mask-repeat:repeat-y,round;background:repeat-x 0 0/cover,var(--x) repeat repeat,50%/cover repeat no-repeat}"
-		},
-		{
-			"css": "a { background-position: center center; background-position: left top; background-position: right bottom; background-position: center left; background-position: top; background-position: center }",
-			"browsers": "defaults",
-			"minified": "a{background-position:0 0;background-position:100% 100%;background-position:0;background-position:top;background-position:50%}"
-		},
-		{
-			"css": "a { background-position: center top; background-position: center bottom; background-position: bottom 10px; background-position: 1px center; background-position: left 1px }",
-			"browsers": "defaults",
-			"minified": "a{background-position:top;background-position:bottom;background-position:bottom 10px;background-position:1px;background-position:left 1px}"
-		},
-		{
-			"css": "b { background-position: center 10px; background-position: bottom right; background-position: 50% 50%; background-position: right 10px top 20px; background-position: top center, left center, 10px bottom }",
-			"browsers": "defaults",
-			"minified": "b{background-position:center 10px;background-position:100% 100%;background-position:50% 50%;background-position:right 10px top 20px;background-position:top,0,10px bottom}"
-		},
-		{
-			"css": "a { background: url(a.png) center center / cover no-repeat, left top url(b.png), center/contain, 0 0 / center center; perspective-origin: center center; -webkit-perspective-origin: top left }",
-			"browsers": "defaults",
-			"minified": "a{background:url(a.png) 50%/cover no-repeat,0 0 url(b.png),50%/contain,0 0/center center;perspective-origin:50%;-webkit-perspective-origin:0 0}"
-		},
-		{
-			"css": "a { background: var(--x) center center, center var(--y), linear-gradient(to top, red, blue) right center; background-position: calc(1px + 1px) center; mask-position: center center; object-position: center }",
-			"browsers": "defaults",
-			"minified": "a{background:var(--x) center center,center var(--y),linear-gradient(to top,red,blue) 100%;background-position:2px;mask-position:center center;object-position:center}"
-		},
-		{
-			"css": "a  {  color  :  red  ;  ;  }   b{color:red;}\nc\n{\n\tmargin : 1px   2px\n\t3px ;\n}",
-			"browsers": "defaults",
-			"minified": "a,b{color:red}c{margin:1px 2px 3px}"
-		},
-		{
-			"css": "a{color:red!important;margin:0 ! important;padding:0  !IMPORTANT;*zoom:1;_height:1px;filter:progid:DXImageTransform.Microsoft.gradient( startColorstr='#80000000', endColorstr='#80000000' );width:1px\\9}",
-			"browsers": "defaults",
-			"minified": "a{color:red!important;margin:0!important;padding:0!important;*zoom:1;_height:1px;filter:progid:DXImageTransform.Microsoft.gradient(startColorstr=\"#80000000\",endColorstr=\"#80000000\");width:1px\\9}"
-		},
-		{
-			"css": "a { --x:  a   b  ; --y:; --z: ; --a:{b:c}; grid-template-areas: \"a  b\"   \"c d\"; background:url( a.png )  no-repeat , red ; width:calc( 1px  +  1em ); margin:-1px  -2px; transition: a   1s , b 2s }",
-			"browsers": "defaults",
-			"minified": "a{--x:a b;--y: ;--z: ;--a:{b:c};grid-template-areas:\"a  b\" \"c d\";background:url(a.png) no-repeat,red;width:calc(1px + 1em);margin:-1px -2px;transition:a 1s,b 2s}"
-		},
-		{
-			"css": "a { background: url(a.png)no-repeat; font: 1px/2 a; margin: 1px / 2px; color: rgb( 1 , 2 , 3 ) } @media print{a{color:red;}}",
-			"browsers": "defaults",
-			"minified": "a{background:url(a.png)no-repeat;font:1px/2 a;margin:1px/2px;color:#010203}@media print{a{color:red}}"
-		},
-		{
-			"css": "@font-face{ font-family : x ; src : url(a.woff) } @page{ @top-left{ content : \"x\" } }",
-			"browsers": "defaults",
-			"minified": "@font-face{font-family:x;src:url(a.woff)}@page{@top-left{content:\"x\"}}"
-		},
-		{
-			"css": "a{b:c;d{e:f}g:h} i{} @media x{} @layer a; @unknown b { c: d }",
-			"browsers": "defaults",
-			"minified": "a{b:c;d{e:f}g:h}@layer a;@unknown b{c:d}"
-		},
-		{
-			"css": "a { margin-top: 1px; margin-right: 2px; margin-bottom: 3px; margin-left: 4px } b { padding-top: 1px; padding-right: 1px; padding-bottom: 1px; padding-left: 1px } c { margin-top: 0; margin-bottom: 0; margin-left: auto; margin-right: auto }",
-			"browsers": "defaults",
-			"minified": "a{margin:1px 2px 3px 4px}b{padding:1px}c{margin:0 auto}"
-		},
-		{
-			"css": "a { margin: 1px 1px 1px 1px; padding: 1px 2px 1px 2px } b { margin: 1px 2px 3px 2px; margin-top: 5px } c { margin: 1px; margin-left: 2px; margin-right: 3px !important } d { margin-left: 1px; margin: 2px }",
-			"browsers": "defaults",
-			"minified": "a{margin:1px;padding:1px 2px}b{margin:5px 2px 3px}c{margin:1px 1px 1px 2px;margin-right:3px!important}d{margin:2px}"
-		},
-		{
-			"css": "a { margin-top: 1px !important; margin-right: 1px !important; margin-bottom: 1px !important; margin-left: 1px !important } b { margin-top: var(--a); margin-right: 1px; margin-bottom: 1px; margin-left: 1px } c { padding: 1px; padding-top: inherit }",
-			"browsers": "defaults",
-			"minified": "a{margin:1px!important}b{margin-top:var(--a);margin-right:1px;margin-bottom:1px;margin-left:1px}c{padding:1px;padding-top:inherit}"
-		},
-		{
-			"css": "a { border-top-width: 1px; border-top-style: solid; border-top-color: red } b { border-width: 1px; border-style: solid; border-color: red } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; border-left: 1px solid red }",
-			"browsers": "defaults",
-			"minified": "a{border-top:1px solid red}b,c{border:1px solid red}"
-		},
-		{
-			"css": "a { border: 1px solid red; border-top: 2px solid red } b { border: 1px solid red; border-width: 1px 2px } c { border: 1px solid red; border-bottom: none } d { border: 1px solid; border-color: red; border-left-color: blue }",
-			"browsers": "defaults",
-			"minified": "a{border:1px solid red;border-top:2px solid red}b{border:1px solid red;border-width:1px 2px}c{border:1px solid red;border-bottom:none}d{border:1px solid red;border-left-color:blue}"
-		},
-		{
-			"css": "a { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red } b { border-width: 0 1px 2px 3px; border-style: solid; border-color: transparent } c { border: none; border: 0; border-right: medium none currentcolor }",
-			"browsers": "defaults",
-			"minified": "a{border-top:1px solid red;border-right:1px solid red;border-bottom:1px solid red}b{border-color:transparent;border-style:solid;border-width:0 1px 2px 3px}c{border:0;border-right:none}"
-		},
-		{
-			"css": "a { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red } b { border-width: 0 1px 2px 3px; border-style: solid; border-color: transparent } c { border: none; border: 0; border-right: medium none currentcolor }",
-			"browsers": "chrome 120",
-			"minified": "a{border-top:1px solid red;border-right:1px solid red;border-bottom:1px solid red}b{border-color:#0000;border-style:solid;border-width:0 1px 2px 3px}c{border:0;border-right:none}"
-		},
-		{
-			"css": "a { border-color: red blue; border-top-color: red; border-width: 1px; border-style: dashed dotted } b { border: 1px solid rgb(var(--c) / var(--o)); border-color: rgb(1 2 3 / var(--o)) } c { border: 1px solid; border-image: none; border-top: 0 }",
-			"browsers": "defaults",
-			"minified": "a{border-color:red blue;border-style:dashed dotted;border-width:1px}b{border:1px solid rgb(var(--c)/var(--o));border-color:rgb(1 2 3/var(--o))}c{border:1px solid;border-image:none;border-top:0}"
-		},
-		{
-			"css": "a { border-top-width: 0; border-right-width: 0; border-bottom-width: 1px; border-left-width: 0; border-style: solid } b { border: 0 solid #e5e7eb; border-bottom-width: 2px } c { border-left: 1px solid; border-inline: 1px; border-block-start: 1px solid red }",
-			"browsers": "defaults",
-			"minified": "a{border-width:0 0 1px;border-style:solid}b{border:solid #e5e7eb;border-width:0 0 2px}c{border-left:1px solid;border-inline:1px;border-block-start:1px solid red}"
-		},
-		{
-			"css": "a { columns: 2; column-width: 10px } b { column-width: 10px; column-count: 2 } c { column-width: auto; column-count: auto } d { column-count: 3; columns: 1px 2; column-width: 5px }",
-			"browsers": "defaults",
-			"minified": "a,b{columns:10px 2}c{columns:auto}d{columns:5px 2}"
-		},
-		{
-			"css": "a { column-width: 10px; column-count: 2 !important } b { column-width: inherit; column-count: inherit } c { column-width: auto; column-count: 2 } d { column-width: 1px; column-count: auto } e { _column-width: 1px; column-count: 2 }",
-			"browsers": "defaults",
-			"minified": "a{column-width:10px;column-count:2!important}b{columns:inherit}c{columns:2}d{columns:1px}e{_column-width:1px;column-count:2}"
-		},
-		{
-			"css": "a { border-spacing: 1px 1px; border-spacing: 1px 2px } b { border-radius: 1px 1px; border-collapse: collapse } c { border: 1px solid red !important; border-top: 1px solid blue }",
-			"browsers": "defaults",
-			"minified": "a{border-spacing:1px;border-spacing:1px 2px}b{border-radius:1px 1px;border-collapse:collapse}c{border:1px solid red!important;border-top:1px solid blue}"
-		},
-		{
-			"css": "a { border-top: 1px solid red; border-left: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid blue; border-width: 2px } b { border-top: 1px solid var(--x); border-bottom: 1px solid var(--x); border-left: inherit; border-right: 1px }",
-			"browsers": "defaults",
-			"minified": "a{border:2px solid;border-color:red red blue}b{border-top:1px solid var(--x);border-bottom:1px solid var(--x);border-left:inherit;border-right:1px}"
-		},
-		{
-			"css": "a { margin: 0; margin-top: 1px\\9; *margin: 1px; margin-inline: 1px; margin-block: 2px } b { border: 1px solid red; b { border: 1px solid blue } border-top: 0 }",
-			"browsers": "defaults",
-			"minified": "a{margin:0;margin-top:1px\\9;*margin:1px;margin-inline:1px;margin-block:2px}b{border:1px solid red;b{border:1px solid blue}border-top:0}"
-		},
-		{
-			"css": "a { border-top-width: 1px; border-top-style: solid; border-top-color: inherit } d { border: none solid var(--x); border-top: 0 } b { border-width: 1px; border-style: solid; border-color: var(--x) } c { border-width: 1px; border-style: solid; border-color: inherit }",
-			"browsers": "defaults",
-			"minified": "a{border-top-width:1px;border-top-style:solid;border-top-color:inherit}d{border:0 solid var(--x);border-top:0}b{border-width:1px;border-style:solid;border-color:var(--x)}c{border:1px solid;border-color:inherit}"
-		},
-		{
-			"css": "a { border-width: 1px medium; border-style: solid none; border-color: red currentcolor } b { border-width: 1px 2px medium; border-style: solid solid none; border-color: red red currentcolor }",
-			"browsers": "defaults",
-			"minified": "a{border:1px solid red;border-right:none;border-left:none}b{border:2px solid red;border-top:1px solid red;border-bottom:none}"
-		},
-		{
-			"css": "a { border-top-color: red; border-top: 1px solid var(--a) } b { border-color: red; border: 1px solid var(--a) } c { border: 1px solid var(--a); border-color: red } d { border-width: 1px; border: var(--a) solid red }",
-			"browsers": "defaults",
-			"minified": "a{border-top:1px solid red;border-top-color:var(--a)}b{border:1px solid red;border-color:var(--a)}c,d{border:1px solid red}d{border-width:var(--a)}"
-		},
-		{
-			"css": "a { border-top-color: red; border-right-color: red; border-bottom-color: red; border-left: 1px solid red } b { border-top-width: 1px; border-right-width: 2px; border-bottom-width: 3px; border-left: 4px solid } c { border-left: 1px solid red; border-top-color: red; border-right-color: red; border-bottom-color: red }",
-			"browsers": "defaults",
-			"minified": "a{border-left:1px solid;border-color:red}b{border-width:1px 2px 3px 4px;border-left:4px solid}c{border-left:1px solid;border-color:red}"
-		},
-		{
-			"css": "a { border: 1px solid red; border-top-style: dotted; border-right-style: dotted; border-bottom-style: dotted } b { border: 1px solid; border-top-color: blue; border-right-color: blue; border-left-color: blue } c { border-top: 1px solid red; border-right-style: solid; border-bottom-style: solid; border-left-style: solid }",
-			"browsers": "defaults",
-			"minified": "a{border:1px dotted red;border-left-style:solid}b{border:1px solid;border-color:blue blue currentcolor}c{border-top:1px red;border-style:solid}"
-		},
-		{
-			"css": "a { _margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px } b { *border: 1px solid red; border-top: 0 } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; _border-left: 1px solid red }",
-			"browsers": "defaults",
-			"minified": "a{_margin-top:1px;margin-right:1px;margin-bottom:1px;margin-left:1px}b{*border:1px solid red;border-top:0}c{border-top:1px solid red;border-right:1px solid red;border-bottom:1px solid red;_border-left:1px solid red}"
-		},
-		{
-			"css": "a { color: red; color: red; color: blue } a { color: red; color: red; color: blue } b { left: 0 } a { color: red; color: red; color: blue }",
-			"browsers": "defaults",
-			"minified": "b{left:0}a{color:red;color:blue}"
-		},
-		{
-			"css": "@media print { a { color: red } a { color: red } } @media print { a { color: red } } @font-face { font-family: a } @font-face { font-family: a }",
-			"browsers": "defaults",
-			"minified": "@media print{a{color:red}}@font-face{font-family:a}"
-		},
-		{
-			"css": "a { color: red !important; color: red; margin: 0; color: red } a{} @import \"a.css\"; @import \"a.css\"; @layer a; @layer b; @layer a;",
-			"browsers": "defaults",
-			"minified": "a{color:red!important;margin:0;color:red}@import \"a.css\";@layer b;@layer a;"
-		},
-		{
-			"css": "/*! a */ a { color: red } /*! a */ a { color: red } a { b { left: 0 } b { left: 0 } }",
-			"browsers": "defaults",
-			"minified": "/*! a */ /*! a */a{color:red}a{b{left:0}}"
-		},
-		{
-			"css": "a { color: red } b { color: red } c { margin: 0 } a { margin: 0 } d { color: red; margin: 0 } e { color: red; padding: 1px }",
-			"browsers": "defaults",
-			"minified": "a,b{color:red}a,c,d{margin:0}d,e{color:red}e{padding:1px}"
-		},
-		{
-			"css": ".a { color: red; margin: 0; left: 0 } .b { color: red; margin: 0; right: 0 } .c { color: red; margin: 0; top: 0 }",
-			"browsers": "defaults",
-			"minified": ".a{left:0}.a,.b{color:red;margin:0}.b{right:0}.c{color:red;margin:0;top:0}"
-		},
-		{
-			"css": ".a { color: red } .a { margin: 0 } .a { color: blue; padding: 0 } @media print { .a { color: red } .b { color: red } } @media print { .c { color: red } }",
-			"browsers": "defaults",
-			"minified": ".a{color:red;margin:0;color:blue;padding:0}@media print{.a,.b,.c{color:red}}"
-		},
-		{
-			"css": ".a { display: -webkit-box; display: flex; color: red } .b { display: flex; color: red } .c { margin: 1px; margin-top: 2px } .d { margin: 1px }",
-			"browsers": "defaults",
-			"minified": ".a{display:-webkit-box}.a,.b{display:flex;color:red}.c{margin:2px 1px 1px}.d{margin:1px}"
-		},
-		{
-			"css": ".a::-moz-placeholder { color: red } .a::placeholder { color: red } .b::placeholder { color: red } .a:-ms-input-placeholder { color: red } .a::-webkit-scrollbar { display: none } .b::-webkit-scrollbar { display: none }",
-			"browsers": "defaults",
-			"minified": ".a::-moz-placeholder{color:red}.a::placeholder{color:red}.b::placeholder{color:red}.a:-ms-input-placeholder{color:red}.a::-webkit-scrollbar,.b::-webkit-scrollbar{display:none}"
-		},
-		{
-			"css": ".a::-moz-placeholder { color: red } .a::placeholder { color: red } .b::placeholder { color: red } .a:-ms-input-placeholder { color: red } .a::-webkit-scrollbar { display: none } .b::-webkit-scrollbar { display: none }",
-			"browsers": "chrome 120",
-			"minified": ".a::-moz-placeholder{color:red}.a::placeholder,.b::placeholder{color:red}.a:-ms-input-placeholder{color:red}.a::-webkit-scrollbar,.b::-webkit-scrollbar{display:none}"
-		},
-		{
-			"css": ".a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a=\"b\" i] { left: 0 } .i:not(.j, .k) { left: 0 }",
-			"browsers": "defaults",
-			"minified": ".a:is(.b){left:0}.c{left:0}.d:has(.e){left:0}.f:focus-visible{left:0}.g:focus{left:0}.h[a=b i]{left:0}.i:not(.j,.k){left:0}"
-		},
-		{
-			"css": ".a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a=\"b\" i] { left: 0 } .i:not(.j, .k) { left: 0 }",
-			"browsers": "chrome 120",
-			"minified": ".a:is(.b),.c,.d:has(.e),.f:focus-visible,.g:focus,.h[a=b i],.i:not(.j,.k){left:0}"
-		},
-		{
-			"css": ".a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a=\"b\" i] { left: 0 } .i:not(.j, .k) { left: 0 }",
-			"browsers": "safari 9",
-			"minified": ".a:is(.b){left:0}.c{left:0}.d:has(.e){left:0}.f:focus-visible{left:0}.g:focus,.h[a=b i],.i:not(.j,.k){left:0}"
-		},
-		{
-			"css": ".a { border-width: 1px; color: red } .b { border-top-width: 1px; color: red } .c { background: red; background-color: blue } .d { background-color: blue; left: 1px } .e { flex: 1; flex-grow: 1 } .f { flex-grow: 1 }",
-			"browsers": "defaults",
-			"minified": ".a{border-width:1px}.a,.b{color:red}.b{border-top-width:1px}.c{background:red}.c,.d{background-color:blue}.d{left:1px}.e{flex:1}.e,.f{flex-grow:1}"
-		},
-		{
-			"css": ".a { content: \"😀\"; left: 0 } .b { content: \"😀\"; top: 0 } @media print { .a { left: 0 } } @media screen { .a { left: 0 } } .c { -webkit-x: 1; -moz: 1 } .d { -moz: 1; -webkit: 1 }",
-			"browsers": "defaults",
-			"minified": ".a{left:0}.a,.b{content:\"😀\"}.b{top:0}@media print{.a{left:0}}@media screen{.a{left:0}}.c{-webkit-x:1}.c,.d{-moz:1}.d{-webkit:1}"
-		},
-		{
-			"css": ".a { --x: 1; color: red } .b { --x: 1; color: red } .c { --x: 2; color: red } .d { color: red; --x: 2 }",
-			"browsers": "defaults",
-			"minified": ".a,.b{--x:1;color:red}.c,.d{--x:2;color:red}"
-		},
-		{
-			"css": "@keyframes a { from { left: 0 } to { left: 0 } } @font-face { font-family: a } @font-face { font-family: a; src: b } :root { left: 0 } :host { left: 0 }",
-			"browsers": "defaults",
-			"minified": "@keyframes a{0%{left:0}to{left:0}}@font-face{font-family:a}@font-face{font-family:a;src:b}:root{left:0}:host{left:0}"
-		},
-		{
-			"css": ".a { color: red !important; margin: 0 } .b { margin: 0; color: red } .c { color: red !important } .d { direction: rtl; all: unset } .e { all: unset } .f { place-items: center; align-items: center } .g { align-items: center }",
-			"browsers": "defaults",
-			"minified": ".a{color:red!important}.a,.b{margin:0}.b{color:red}.c{color:red!important}.d{direction:rtl;all:unset}.e{all:unset}.f{place-items:center}.f,.g{align-items:center}"
-		},
-		{
-			"css": ".a:hover { left: 0 } .b:hover { left: 0 } .group:hover .c { left: 0 } @supports (a: b) { .a { left: 0 } } @supports (a: b) { .a { right: 0 } .b { right: 0 } }",
-			"browsers": "defaults",
-			"minified": ".a:hover,.b:hover,.group:hover .c{left:0}@supports (a:b){.a{left:0}.a,.b{right:0}}"
-		},
-		{
-			"css": ".a[b^=\"c\"] { left: 0 } .b[b~=\"c\"] { left: 0 } .c[b] { left: 0 } .d > .e { left: 0 } .f ~ .g { left: 0 } .h + .i { left: 0 } .j[a=\"\"] { left: 0 } .k[a*=\"\"] { left: 0 }",
-			"browsers": "defaults",
-			"minified": ".a[b^=c],.b[b~=c],.c[b],.d>.e,.f~.g,.h+.i,.j[a=\"\"],.k[a*=\"\"]{left:0}"
-		},
-		{
-			"css": ".a[b^=\"c\"] { left: 0 } .b[b~=\"c\"] { left: 0 } .c[b] { left: 0 } .d > .e { left: 0 } .f ~ .g { left: 0 } .h + .i { left: 0 } .j[a=\"\"] { left: 0 } .k[a*=\"\"] { left: 0 }",
-			"browsers": "ie 8",
-			"minified": ".a[b^=c]{left:0}.b[b~=c],.c[b],.d>.e{left:0}.f~.g{left:0}.h+.i,.j[a=\"\"],.k[a*=\"\"]{left:0}"
-		},
-		{
-			"css": ".a { -webkit-box-shadow: none; color: red; box-shadow: none } .b { color: red; -webkit-box-shadow: none; -moz: 1 } .c { border-top-width: 1px; color: red; border-top: 0 } .d { color: red; border-top-width: 1px }",
-			"browsers": "defaults",
-			"minified": ".a{-webkit-box-shadow:none;box-shadow:none}.a,.b{color:red}.b{-webkit-box-shadow:none;-moz:1}.c{border-top:0}.c,.d{color:red}.d{border-top-width:1px}"
-		},
-		{
-			"css": "@media print { .a { color: red } .b { color: red; margin: 0 } } @media print { .c { color: red; margin: 0; left: 0 } } .a { border-color: red; top: 0 } .b { border: 0; border-color: red } .c { border: 0; border-image: none }",
-			"browsers": "defaults",
-			"minified": "@media print{.a{color:red}.b,.c{color:red;margin:0}.c{left:0}}.a{border-color:red;top:0}.b{border:0;border-color:red}.c{border:0;border-image:none}"
-		},
-		{
-			"css": ".long-name-number-one { left: 0; top: 0 } .long-name-number-two { left: 0; right: 0 } .a { left: 0; border-top: 0; border-image: none } .b { border-image: none; border-top: 0 }",
-			"browsers": "defaults",
-			"minified": ".long-name-number-one{left:0;top:0}.long-name-number-two{left:0;right:0}.a{left:0;border-top:0}.a,.b{border-image:none}.b{border-top:0}"
-		},
-		{
-			"css": ".long-selector-name { transition-property: color, background-color, border-color; transition-duration: .15s; left: 0 } .a { transition-property: color, background-color, border-color; transition-duration: .15s; right: 0 }",
-			"browsers": "defaults",
-			"minified": ".long-selector-name{left:0}.a,.long-selector-name{transition-property:color,background-color,border-color;transition-duration:.15s}.a{right:0}"
-		},
-		{
-			"css": "a { color: red } a { b { color: red } } a { b { color: red } } b { color: red; c { left: 0 } } d { color: red }",
-			"browsers": "defaults",
-			"minified": "a{color:red}a{b{color:red}}a{b{color:red}}b{color:red;c{left:0}}d{color:red}"
-		},
-		{
-			"css": "a {} b { color: ; margin: 0 } @media print { c {} } @media print; @font-face {} @layer a {} @layer b; @import; { color: red } @supports (a: b) { @media print { d {} } }",
-			"browsers": "defaults",
-			"minified": "b{margin:0}@media print;@layer a{}@layer b"
-		},
-		{
-			"css": "a { --x: ; --y:; color: } @page {} @container {} @media { } @keyframes a {} e { f {} }",
-			"browsers": "defaults",
-			"minified": "a{--x: ;--y: }"
-		},
-		{
-			"css": ".b, .a, .b, .c { color: red } .b , .b { left: 0 } .a:hover, .a, .a:focus { left: 1px }",
-			"browsers": "defaults",
-			"minified": ".a,.b,.c{color:red}.b{left:0}.a,.a:focus,.a:hover{left:1px}"
-		},
-		{
-			"css": ".a10, .a9, .A, .a, #a, a, *, [a], ::a { color: red } h2, h1, H1 { left: 0 }",
-			"browsers": "defaults",
-			"minified": "#a,*,.A,.a,.a10,.a9,::a,[a],a{color:red}H1,h1,h2{left:0}"
-		},
-		{
-			"css": "a { color: red ! important } b { color: red } @media print { a { color: red } } a::before { content: \"}\" }",
-			"browsers": "defaults",
-			"minified": "a{color:red!important}b{color:red}@media print{a{color:red}}a:before{content:\"}\"}"
-		},
-		{
-			"css": ".inset-x-0 { left: 0px; right: 0px } .-translate-x-1\\/2 { --tw-translate-x: -50%; transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) }",
-			"browsers": "defaults",
-			"minified": ".inset-x-0{left:0;right:0}.-translate-x-1\\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x))}"
-		},
-		{
-			"css": ".space-y-4 > :not([hidden]) ~ :not([hidden]) { --tw-space-y-reverse: 0; margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse))); margin-bottom: calc(1rem * var(--tw-space-y-reverse)) }",
-			"browsers": "defaults",
-			"minified": ".space-y-4>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem*var(--tw-space-y-reverse))}"
-		},
-		{
-			"css": ".bg-red-500 { --tw-bg-opacity: 1; background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1)) } .hover\\:bg-red-500:hover { --tw-bg-opacity: 1; background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1)) }",
-			"browsers": "defaults",
-			"minified": ".bg-red-500,.hover\\:bg-red-500:hover{--tw-bg-opacity:1;background-color:rgb(239 68 68/var(--tw-bg-opacity,1))}"
-		},
-		{
-			"css": "*, ::before, ::after { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 } ::backdrop { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 }",
-			"browsers": "defaults",
-			"minified": "*,:after,:before{--tw-border-spacing-x:0;--tw-ring-inset: ;--tw-shadow:0 0 #0000}::backdrop{--tw-border-spacing-x:0;--tw-ring-inset: ;--tw-shadow:0 0 #0000}"
-		},
-		{
-			"css": "*, ::before, ::after { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 } ::backdrop { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 }",
-			"browsers": "chrome 120",
-			"minified": "*,::backdrop,:after,:before{--tw-border-spacing-x:0;--tw-ring-inset: ;--tw-shadow:0 0 #0000}"
-		},
-		{
-			"css": "html, :host { line-height: 1.5; -webkit-text-size-adjust: 100%; -moz-tab-size: 4; tab-size: 4; font-family: ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\"; font-feature-settings: normal; -webkit-tap-highlight-color: transparent }",
-			"browsers": "defaults",
-			"minified": ":host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji;font-feature-settings:normal;-webkit-tap-highlight-color:transparent}"
-		},
-		{
-			"css": ".container { width: 100% } @media (min-width: 640px) { .container { max-width: 640px } } @media (min-width: 768px) { .container { max-width: 768px } }",
-			"browsers": "defaults",
-			"minified": ".container{width:100%}@media (min-width:640px){.container{max-width:640px}}@media (min-width:768px){.container{max-width:768px}}"
-		},
-		{
-			"css": ".shadow { --tw-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow) }",
-			"browsers": "defaults",
-			"minified": ".shadow{--tw-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px -1px rgba(0,0,0,.1);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}"
-		},
-		{
-			"css": ".shadow { --tw-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow) }",
-			"browsers": "chrome 120",
-			"minified": ".shadow{--tw-shadow:0 1px 3px 0 #0000001a,0 1px 2px -1px #0000001a;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}"
-		},
-		{
-			"css": "@keyframes pulse { 50% { opacity: .5 } } .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite }",
-			"browsers": "defaults",
-			"minified": "@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(.4,0,.6,1) infinite}"
-		},
-		{
-			"css": ".line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3 } .placeholder\\:italic::-moz-placeholder { font-style: italic } .placeholder\\:italic::placeholder { font-style: italic }",
-			"browsers": "defaults",
-			"minified": ".line-clamp-3{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}.placeholder\\:italic::-moz-placeholder{font-style:italic}.placeholder\\:italic::placeholder{font-style:italic}"
-		}
-	]
+ "version": "3.4.19",
+ "cases": [
+  {
+   "css": "/* gone */ a /* gone */ { /* gone */ color /* gone */ : /* gone */ red /* gone */ ; /* gone */ }",
+   "browsers": "defaults",
+   "minified": "a{color:red}"
+  },
+  {
+   "css": "/*! kept */ a { /*! kept */ color: red /*! kept */; } /*! kept */",
+   "browsers": "defaults",
+   "minified": "/*! kept */a{ /*! kept */color:red /*! kept */} /*! kept */"
+  },
+  {
+   "css": "a:not(/* gone */ b), /* gone */ c /* gone */ d { color: red !important /* gone */; margin: 0 ! /* gone */ important }",
+   "browsers": "defaults",
+   "minified": "a:not(b),c d{color:red!important;margin:0!important}"
+  },
+  {
+   "css": "@media /* gone */ screen /* gone */ and (color) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@media screen and (color){a{color:red}}"
+  },
+  {
+   "css": "@import /* gone */ \"a.css\" /* gone */ screen;",
+   "browsers": "defaults",
+   "minified": "@import \"a.css\" screen;"
+  },
+  {
+   "css": "a { width: calc(1px /* gone */ + 2vw); content: \"/* kept */\"; background: url(/*kept*/a.png) }",
+   "browsers": "defaults",
+   "minified": "a{width:calc(1px + 2vw);content:\" \";background:url(a.png)}"
+  },
+  {
+   "css": "a { --x: /* gone */ 1 /* gone */; --y: /* gone */; --z: a/**/b; --long: { a: b } }",
+   "browsers": "defaults",
+   "minified": "a{--x:1;--y: ;--z:a b;--long:{ a:b }}"
+  },
+  {
+   "css": "a/**/ > b { color: red } @x a/*/*/b { a { left: 1/*/ */2 } } @page/**/:first/**/{ margin: 0 } @media/**/print/*! */{ a { left: 0 } }",
+   "browsers": "defaults",
+   "minified": "a>b{color:red}@x a/**/*/b{a{left:1 2}}@page :first{margin:0}@media print{a{left:0}}"
+  },
+  {
+   "css": "a { background: linear-gradient(to top, red, blue), linear-gradient(to right, red, blue), linear-gradient(to bottom, red, blue), linear-gradient(to left, red, blue) }",
+   "browsers": "defaults",
+   "minified": "a{background:linear-gradient(0deg,red,blue),linear-gradient(90deg,red,blue),linear-gradient(180deg,red,blue),linear-gradient(270deg,red,blue)}"
+  },
+  {
+   "css": "a { background: linear-gradient(to top left, red, blue); mask: linear-gradient(180deg, red, blue) }",
+   "browsers": "defaults",
+   "minified": "a{background:linear-gradient(to top left,red,blue);mask:linear-gradient(180deg,red,blue)}"
+  },
+  {
+   "css": "a { background: linear-gradient(red 0%, blue 100%), linear-gradient(red 0, blue 50%, green 50%, red 100%), linear-gradient(red 10px, blue 10px, green 5px, red 1em) }",
+   "browsers": "defaults",
+   "minified": "a{background:linear-gradient(red,blue),linear-gradient(red,blue 50%,green 0,red),linear-gradient(red 10px,blue 0,green 0,red 1em)}"
+  },
+  {
+   "css": "a { background: linear-gradient(45deg, red 50%, blue 20%, green 30% 40%), linear-gradient(red, 30%, blue); --x: linear-gradient(to top, red 0%, blue 100%) }",
+   "browsers": "defaults",
+   "minified": "a{background:linear-gradient(45deg,red 50%,blue 0,green 30% 40%),linear-gradient(red,30%,blue);--x:linear-gradient(0deg,red 0%,blue)}"
+  },
+  {
+   "css": "a { background: REPEATING-LINEAR-GRADIENT(TO TOP, RED 0%, BLUE 100%), repeating-linear-gradient(red 0, blue 2px, green 2px) }",
+   "browsers": "defaults",
+   "minified": "a{background:REPEATING-LINEAR-GRADIENT(0deg,red 0,blue),repeating-linear-gradient(red,blue 2px,green 0)}"
+  },
+  {
+   "css": "a { background: radial-gradient(circle at center, red 0%, blue 50%, green 50%), radial-gradient(ellipse 1px 2px at 10% 20%, red 10%, blue 5%), repeating-radial-gradient(red 5px, blue 5px) }",
+   "browsers": "defaults",
+   "minified": "a{background:radial-gradient(circle at center,red 0,blue 50%,green 0),radial-gradient(ellipse 1px 2px at 10% 20%,red 10%,blue 0),repeating-radial-gradient(red 5px,blue 0)}"
+  },
+  {
+   "css": "a { background: -webkit-radial-gradient(50% 50%, circle, red 0%, blue 10%, green 10%), -webkit-radial-gradient(red, blue 100%), -webkit-repeating-radial-gradient(center, red 0, blue 5%) }",
+   "browsers": "defaults",
+   "minified": "a{background:-webkit-radial-gradient(50% 50%,circle,red 0,blue 10%,green 0),-webkit-radial-gradient(red,blue 100%),-webkit-repeating-radial-gradient(center,red 0,blue 5%)}"
+  },
+  {
+   "css": "a { background: linear-gradient(red calc(1px + 2px), blue calc(1px + 2px)), linear-gradient(var(--from), var(--to) var(--at)), conic-gradient(from 0deg, red 0%, blue 100%) }",
+   "browsers": "defaults",
+   "minified": "a{background:linear-gradient(red 3px,blue 3px),linear-gradient(var(--from),var(--to) var(--at)),conic-gradient(from 0deg,red 0,blue 100%)}"
+  },
+  {
+   "css": "a { background: linear-gradient(rgba(0, 0, 0, .5) 0%, transparent 100%), url(a.png) }",
+   "browsers": "defaults",
+   "minified": "a{background:linear-gradient(rgba(0,0,0,.5),transparent),url(a.png)}"
+  },
+  {
+   "css": "a { background: linear-gradient(rgba(0, 0, 0, .5) 0%, transparent 100%), url(a.png) }",
+   "browsers": "chrome 120",
+   "minified": "a{background:linear-gradient(#00000080,#0000),url(a.png)}"
+  },
+  {
+   "css": "a { background: radial-gradient(red, blue 5px, green 5px), -webkit-radial-gradient(rgba(0, 0, 0, .5) 10%, blue 5%, red 5px), -webkit-radial-gradient(red calc(10%), blue 5%) }",
+   "browsers": "defaults",
+   "minified": "a{background:radial-gradient(red,blue 5px,green 0),-webkit-radial-gradient(rgba(0,0,0,.5) 10%,blue 0,red 5px),-webkit-radial-gradient(red 10%,blue 5%)}"
+  },
+  {
+   "css": "a { background: radial-gradient(red, blue 5px, green 5px), -webkit-radial-gradient(rgba(0, 0, 0, .5) 10%, blue 5%, red 5px), -webkit-radial-gradient(red calc(10%), blue 5%) }",
+   "browsers": "chrome 120",
+   "minified": "a{background:radial-gradient(red,blue 5px,green 0),-webkit-radial-gradient(#00000080 10%,blue 0,red 5px),-webkit-radial-gradient(red 10%,blue 5%)}"
+  },
+  {
+   "css": "a { min-width: initial; color: initial; transform-box: initial; opacity: initial; display: INITIAL; quotes: initial; border-image-slice: initial }",
+   "browsers": "defaults",
+   "minified": "a{min-width:auto;color:initial;transform-box:initial;opacity:1;display:INITIAL;quotes:initial;border-image-slice:100%}"
+  },
+  {
+   "css": "a { color: canvastext; transform-box: view-box; background-attachment: scroll; text-align: start; caption-side: top; font-synthesis: weight style; mask-border-width: auto }",
+   "browsers": "defaults",
+   "minified": "a{color:canvastext;transform-box:view-box;background-attachment:scroll;text-align:start;caption-side:top;font-synthesis:weight style;mask-border-width:auto}"
+  },
+  {
+   "css": "a { color: canvastext; transform-box: view-box; background-attachment: scroll; text-align: start; caption-side: top; font-synthesis: weight style; mask-border-width: auto }",
+   "browsers": "chrome 120",
+   "minified": "a{color:initial;transform-box:view-box;background-attachment:scroll;text-align:start;caption-side:top;font-synthesis:weight style;mask-border-width:auto}"
+  },
+  {
+   "css": "a { writing-mode: horizontal-tb; -webkit-line-clamp: none; page-break-inside: auto; WIDTH: initial; --x: initial; all: initial; float: initial; transition: initial }",
+   "browsers": "defaults",
+   "minified": "a{writing-mode:horizontal-tb;-webkit-line-clamp:none;page-break-inside:auto;WIDTH:auto;--x:initial;all:initial;float:none;transition:initial}"
+  },
+  {
+   "css": "@font-face { font-weight: initial; unicode-range: initial }",
+   "browsers": "defaults",
+   "minified": "@font-face{font-weight:400;unicode-range:initial}"
+  },
+  {
+   "css": "a { display: block flow } b { display: BLOCK FLOW-ROOT } c { display: inline flow } d { display: inline flow-root } e { display: run-in flow }",
+   "browsers": "defaults",
+   "minified": "a{display:block}b{display:flow-root}c{display:inline}d{display:inline-block}e{display:run-in}"
+  },
+  {
+   "css": "a { display: list-item block flow } b { display: inline flow list-item } c { display: block flex } d { display: inline flex } e { display: inline grid }",
+   "browsers": "defaults",
+   "minified": "a{display:list-item}b{display:inline list-item}c{display:flex}d{display:inline-flex}e{display:inline-grid}"
+  },
+  {
+   "css": "a { display: inline ruby } b { display: block table } c { display: inline table } d { display: table-cell flow } e { display: table-caption flow } f { display: ruby-base flow } g { display: ruby-text flow }",
+   "browsers": "defaults",
+   "minified": "a{display:ruby}b{display:table}c{display:inline-table}d{display:table-cell}e{display:table-caption}f{display:ruby-base}g{display:ruby-text}"
+  },
+  {
+   "css": "a { display: block; display: grid block; display: var(--a) flow; display: none; display: block flow, inline }",
+   "browsers": "defaults",
+   "minified": "a{display:block;display:grid block;display:var(--a) flow;display:none;display:block flow,inline}"
+  },
+  {
+   "css": "a { transform: matrix3d(20, 20, 0, 0, 40, 40, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1) }",
+   "browsers": "defaults",
+   "minified": "a{transform:matrix(20,20,40,40,0,0) matrix3d(1,0,0,0,0,1,0,0,0,0,2,0,0,0,0,1)}"
+  },
+  {
+   "css": "a { transform: rotate3d(1, 0, 0, 20deg) rotate3d(0, 1, 0, 20deg) rotate3d(0, 0, 1, 20deg) rotate3d(1, 1, 0, 20deg) rotateZ(20deg) }",
+   "browsers": "defaults",
+   "minified": "a{transform:rotateX(20deg) rotateY(20deg) rotate(20deg) rotate3d(1,1,0,20deg) rotate(20deg)}"
+  },
+  {
+   "css": "a { transform: scale(1.5, 1.5) scale(1.5, 1) scale(1, 1.5) scale(2, 3) scale(4) scale3d(2, 1, 1) scale3d(1, 2, 1) scale3d(1, 1, 2) scale3d(2, 2, 1) }",
+   "browsers": "defaults",
+   "minified": "a{transform:scale(1.5) scaleX(1.5) scaleY(1.5) scale(2,3) scale(4) scaleX(2) scaleY(2) scaleZ(2) scale3d(2,2,1)}"
+  },
+  {
+   "css": "a { transform: translate(5px, 0) translate(0, 5px) translate(5px, 6px) translate(5px) translate3d(5px, 0, 0) translate3d(0, 5px, 0) translate3d(0, 0, 5px) translate3d(1px, 2px, 3px) }",
+   "browsers": "defaults",
+   "minified": "a{transform:translate(5px) translateY(5px) translate(5px,6px) translate(5px) translate3d(5px,0,0) translate3d(0,5px,0) translateZ(5px) translate3d(1px,2px,3px)}"
+  },
+  {
+   "css": "a { -webkit-transform: TRANSLATE( 5px , 0 )scaleX( 1 ); transform: translate(var(--x), 0) rotate(0); transform-origin: scale(1, 1); --transform: scale(1, 1) }",
+   "browsers": "defaults",
+   "minified": "a{-webkit-transform:TRANSLATE(5px)scaleX(1);transform:translate(var(--x)) rotate(0);transform-origin:scale(1,1);--transform:scale(1)}"
+  },
+  {
+   "css": "@keyframes a { from { transform: scale(1, 1) rotate(0deg) } to { transform: translate( -50% , 0px ) } }",
+   "browsers": "defaults",
+   "minified": "@keyframes a{0%{transform:scale(1) rotate(0deg)}to{transform:translate(-50%)}}"
+  },
+  {
+   "css": "a { color: RED; background: Black; border-color: #FFFFFF #ff0000 #FFF0 #ffffff80; fill: rebeccapurple; stroke: lightgoldenrodyellow }",
+   "browsers": "defaults",
+   "minified": "a{color:red;background:#000;border-color:#fff red #fff0 #ffffff80;fill:#639;stroke:#fafad2}"
+  },
+  {
+   "css": "a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }",
+   "browsers": "defaults",
+   "minified": "a{color:red;background-color:rgba(255,0,0,.5);border-color:transparent hsla(0,0%,100%,.5) rgba(1,2,3,.8) #1a334d}"
+  },
+  {
+   "css": "a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }",
+   "browsers": "chrome 120",
+   "minified": "a{color:red;background-color:#ff000080;border-color:#0000 #ffffff80 #010203cc #1a334d}"
+  },
+  {
+   "css": "a { color: rgb(255, 0, 0); background-color: rgb(255 0 0 / 50%); border-color: rgba(0, 0, 0, 0) rgba(255, 255, 255, .5) rgba(1, 2, 3, 0.8) rgb(10%, 20%, 30%) }",
+   "browsers": "ie 8",
+   "minified": "a{color:red;background-color:rgba(255,0,0,.5);border-color:rgba(0,0,0,0) hsla(0,0%,100%,.5) rgba(1,2,3,.8) #1a334d}"
+  },
+  {
+   "css": "a { color: hsl(120, 100%, 50%); background-color: hsla(120deg, 50%, 25%, .3); border-color: hsl(0.5turn 20% 30%) hsl(200grad, 10%, 90%) hsl(3.14rad 50% 50% / 1) hsl(-60, 100%, 50%) }",
+   "browsers": "defaults",
+   "minified": "a{color:#0f0;background-color:rgba(32,96,32,.3);border-color:#3d5c5c #e3e8e8 #40bfbf #f0f}"
+  },
+  {
+   "css": "a { color: hsl(120, 100%, 50%); background-color: hsla(120deg, 50%, 25%, .3); border-color: hsl(0.5turn 20% 30%) hsl(200grad, 10%, 90%) hsl(3.14rad 50% 50% / 1) hsl(-60, 100%, 50%) }",
+   "browsers": "chrome 120",
+   "minified": "a{color:#0f0;background-color:#2060204d;border-color:#3d5c5c #e3e8e8 #40bfbf #f0f}"
+  },
+  {
+   "css": "a { color: transparent; background: none; border: 1px solid #C0C0C0; box-shadow: 0 0 1px rgb(0 0 0 / .1), inset 0 0 #0000, 1px 1px rgba(17, 17, 17, .07) }",
+   "browsers": "defaults",
+   "minified": "a{color:transparent;background:none;border:1px solid silver;box-shadow:0 0 1px rgba(0,0,0,.1),inset 0 0 #0000,1px 1px hsla(0,0%,7%,.07)}"
+  },
+  {
+   "css": "a { color: transparent; background: none; border: 1px solid #C0C0C0; box-shadow: 0 0 1px rgb(0 0 0 / .1), inset 0 0 #0000, 1px 1px rgba(17, 17, 17, .07) }",
+   "browsers": "chrome 120",
+   "minified": "a{color:#0000;background:none;border:1px solid silver;box-shadow:0 0 1px #0000001a,inset 0 0 #0000,1px 1px #11111112}"
+  },
+  {
+   "css": "a { color: rgb(var(--c) / var(--o)); background: rgba(0, 0, 0, var(--o)) url(red.png); border-color: rgb(300, -1, 12.5) hwb(90 10% 20%) lab(50% 20 30) oklch(0.7 0.1 200) color-mix(in srgb, red, blue 10%) }",
+   "browsers": "defaults",
+   "minified": "a{color:rgb(var(--c)/var(--o));background:rgba(0,0,0,var(--o)) url(red.png);border-color:#ff000d hwb(90 10% 20%) lab(50% 20 30) oklch(.7 .1 200)}"
+  },
+  {
+   "css": "a { background-image: linear-gradient(rgb(255, 0, 0), hsl(240, 100%, 50%)); filter: drop-shadow(0 0 2px rgba(255, 0, 0, 1)); -webkit-tap-highlight-color: rgba(0, 0, 0, 0); composes: black; grid-area: white }",
+   "browsers": "defaults",
+   "minified": "a{background-image:linear-gradient(red,#00f);filter:drop-shadow(0 0 2px rgba(255,0,0,1));-webkit-tap-highlight-color:rgba(0,0,0,0);composes:black;grid-area:#fff}"
+  },
+  {
+   "css": "a { color: currentColor; caret-color: CurrentColor; outline: magenta solid; text-decoration-color: rgb(1 2 3 / 4 / 5); src: red; font: red; animation: blue 1s; background: rgb(1 2) rgb() #12 #12345 }",
+   "browsers": "defaults",
+   "minified": "a{color:currentColor;caret-color:CurrentColor;outline:solid #f0f;text-decoration-color:rgb(1 2 3/4/5);src:red;font:red;animation:blue 1s;background:rgb(1 2) rgb() #12 #12345}"
+  },
+  {
+   "css": "a { color: #a52a2a; background: #f0ffff; border-color: #808080 #d2b48c #ffc0cb #dda0dd; --x: #FF0000; box-shadow: 0 0 calc(1px + 2px) black }",
+   "browsers": "defaults",
+   "minified": "a{color:brown;background:azure;border-color:grey tan pink plum;--x:red;box-shadow:0 0 3px #000}"
+  },
+  {
+   "css": "a { color: rgba(140, 140, 140, .2); border-color: rgba(51, 51, 51, .4) rgba(255, 255, 255, .502) rgba(255, 255, 255, .999) hsla(0, 0%, 100%, 1.5) }",
+   "browsers": "defaults",
+   "minified": "a{color:hsla(0,0%,55%,.2);border-color:rgba(51,51,51,.4) hsla(0,0%,100%,.502) hsla(0,0%,100%,.999) #fff}"
+  },
+  {
+   "css": "a { color: rgba(140, 140, 140, .2); border-color: rgba(51, 51, 51, .4) rgba(255, 255, 255, .502) rgba(255, 255, 255, .999) hsla(0, 0%, 100%, 1.5) }",
+   "browsers": "chrome 120",
+   "minified": "a{color:#8c8c8c33;border-color:#3336 hsla(0,0%,100%,.502) hsla(0,0%,100%,.999) #fff}"
+  },
+  {
+   "css": "a { background: rgb(0, 0, 0)url(a.png) rgb(255 0 0)red hsl(0 100% 50%)hsl(0 100% 50%) rgb(255 0 0) }",
+   "browsers": "defaults",
+   "minified": "a{background:#000 url(a.png) red red red hsl(0 100% 50%) rgb(255 0 0)}"
+  },
+  {
+   "css": "a { transition-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1), cubic-bezier(0, 0, 1, 1), cubic-bezier(0.42, 0, 1, 1), cubic-bezier(0, 0, .58, 1), cubic-bezier(.42, 0, .58, 1), cubic-bezier(.4, 0, .2, 1) }",
+   "browsers": "defaults",
+   "minified": "a{transition-timing-function:ease,linear,ease-in,ease-out,ease-in-out,cubic-bezier(.4,0,.2,1)}"
+  },
+  {
+   "css": "a { animation: a 1s steps(1, start), b 1s steps(1, end), c 1s steps(4, end), d 1s steps(4, start), e 1s STEPS( 1 ), f 1s steps(1, jump-start), g 1s steps(var(--n), end), h 1s steps(2.5, end), i 1s steps(2), j 1s cubic-bezier(0, 0), k 1s steps(1, jump-both) }",
+   "browsers": "defaults",
+   "minified": "a{animation:a 1s step-start,b 1s step-end,c 1s steps(4),d 1s steps(4,start),e 1s STEPS(1),f 1s step-start,g 1s steps(var(--n)),h 1s steps(2.5),i 1s steps(2),j 1s cubic-bezier(0,0),k 1s steps(1,jump-both)}"
+  },
+  {
+   "css": "a { transition: all 1s cubic-bezier( .25 , .1 , .25 , 1 ) , color 1s Ease-In-Out; -webkit-animation-timing-function: cubic-bezier(var(--x), 0, 1, 1); --t: cubic-bezier(0, 0, 1, 1) }",
+   "browsers": "defaults",
+   "minified": "a{transition:all 1s ease,color 1s Ease-In-Out;-webkit-animation-timing-function:cubic-bezier(var(--x),0,1,1);--t:cubic-bezier(0,0,1,1)}"
+  },
+  {
+   "css": "a { width: calc(1px + 2px); height: calc(100% - (50% - 10px)); margin: calc(2 * 3px) calc(6px / 3) calc((1px + 2%) * 3) calc((1px + 2%) / 2) }",
+   "browsers": "defaults",
+   "minified": "a{width:3px;height:calc(50% + 10px);margin:6px 2px calc(3px + 6%) calc(.5px + 1%)}"
+  },
+  {
+   "css": "a { width: calc(100% - (var(--a) + 2px)); height: calc(var(--a) * 2 - 1px - 1px); margin: calc(1px - (2px - 3em)) calc(-1 * (1px + 2em)) calc(1cm + 1mm + 1in + 1pt + 1pc + 1q) }",
+   "browsers": "defaults",
+   "minified": "a{width:calc(100% - var(--a) - 2px);height:calc(var(--a)*2 - 2px);margin:calc(-1px + 3em) calc(-1px + -2em) 4.12361cm}"
+  },
+  {
+   "css": "a { width: calc(1s + 200ms); transform: rotate(calc(1turn + 90deg + 1rad + 100grad)); image-resolution: calc(1dppx + 96dpi + 1dpcm); pitch: calc(1khz + 1hz) }",
+   "browsers": "defaults",
+   "minified": "a{width:1.2s;transform:rotate(597.294deg);image-resolution:9254.79528dppx;pitch:1.001khz}"
+  },
+  {
+   "css": "a { width: -webkit-calc(1px + 1px); height: calc(calc(1px + 2px) * calc(2 + 2)); margin: calc(max(1px, 2px) + 1px + min(1em, (2em + 1em))) calc(env(x) - (env(y) - 1px)) }",
+   "browsers": "defaults",
+   "minified": "a{width:2px;height:12px;margin:calc(max(1px, 2px) + 1px + min(1em, (2em + 1em))) calc(env(x) - env(y) + 1px)}"
+  },
+  {
+   "css": "a { width: calc(1px+2px); height: calc(1px * 2px); margin: calc(1px / 0) calc(2px / 1px) calc(1 / 3px) calc(1px +) calc(2px / (1 + 1)) calc((1px)) }",
+   "browsers": "defaults",
+   "minified": "a{width:3px;height:calc(1px*2px);margin:calc(1px / 0) calc(2px / 1px) calc(1 / 3px) calc(1px +)}"
+  },
+  {
+   "css": "a { width: calc(1px - 1px); height: calc(0px + 1em); margin: calc(.1px + .2px) calc(100% / 3) calc(1e3px - 1px) calc(var(--a) / 2 / 3 * 4) calc(var(--a, calc(1px + 1px))) }",
+   "browsers": "defaults",
+   "minified": "a{width:0;height:1em;margin:.3px 33.33333% calc(1000px - 1px) calc(var(--a)/2/3*4) calc(var(--a, calc(1px + 1px)))}"
+  },
+  {
+   "css": "a { width: calc((var(--a) + 1px) * 2); height: calc(2 * (var(--a) - 1px)); margin: calc((var(--a) - var(--b)) / 2) calc(1px + (var(--a) * 2)) calc(1px - var(--a) * 2) calc((1px + var(--a)) / var(--b)) }",
+   "browsers": "defaults",
+   "minified": "a{width:calc((var(--a) + 1px)*2);height:calc((var(--a) - 1px)*2);margin:calc((var(--a) - var(--b))/2) calc(1px + var(--a)*2) calc(1px - var(--a)*2) calc((1px + var(--a))/var(--b))}"
+  },
+  {
+   "css": "a { width: calc(-1px - -1px); height: calc(-(1px + 2em)); margin: calc(+1px + +2px) calc(1px - (-2em)) calc(3 - 1) calc(theme(x) + 1px) calc(\"a\") calc(#{x}) }",
+   "browsers": "defaults",
+   "minified": "a{width:0;height:calc(-(1px + 2em));margin:calc(1px + 2px) calc(1px - (-2em)) calc(3 - 1) calc(theme(x) + 1px)}"
+  },
+  {
+   "css": "a { --x: calc(1px + 1px); width: CALC(1PX + 1px); grid-template-columns: repeat(2, calc(50% - 1px)) minmax(calc(1px * 2), 1fr) }",
+   "browsers": "defaults",
+   "minified": "a{--x:2px;width:2PX;grid-template-columns:repeat(2,calc(50% - 1px)) minmax(2px,1fr)}"
+  },
+  {
+   "css": "a { width: calc(var(--a) + 1px + 0px); height: calc(1em + var(--x) - 2 * 3px); margin: calc((var(--a))) calc(1em + (1px + 2px) * 2 - 1px) calc(2px * (1em + 1px) + 1em) }",
+   "browsers": "defaults",
+   "minified": "a{width:calc(var(--a) + 1px);height:calc(1em + var(--x) - 6px);margin:calc(var(--a)) calc(1em + 5px) calc(2px*(1em + 1px) + 1em)}"
+  },
+  {
+   "css": "a { width: calc(calc + 1px); height: calc((1px 2px)); margin: calc(1..2px + 1px) calc(+ + 1) calc(- - 1px) calc(1px + 1 1) calc(1foo + 1foo) calc(1px + ) calc(1.e + 1px) }",
+   "browsers": "defaults",
+   "minified": "a{width:calc(calc + 1px);height:calc((1px 2px));margin:calc(1.2px + 1px) calc(+ + 1) calc(- - 1px) calc(1px + 1 1)}"
+  },
+  {
+   "css": "@media (min-width: calc(1px + 1px)) { a:nth-child(calc(1 + 1)) { width: calc(4 * 1px) } }",
+   "browsers": "defaults",
+   "minified": "@media (min-width:calc(1px + 1px)){a:nth-child(calc(1 + 1)){width:4px}}"
+  },
+  {
+   "css": "a { width: 0px; height: 0%; margin: 0em 0PX -0px +0px; padding: 1.0px 1.50em 00.5rem 10.010px; top: .0px; left: -0.5px; right: 1e3px; bottom: 1E-3px }",
+   "browsers": "defaults",
+   "minified": "a{width:0;height:0;margin:0;padding:1px 1.5em .5rem 10.01px;top:0;left:-.5px;right:1000px;bottom:.001px}"
+  },
+  {
+   "css": "a { width: 0px; height: 0%; margin: 0em 0PX -0px +0px; padding: 1.0px 1.50em 00.5rem 10.010px; top: .0px; left: -0.5px; right: 1e3px; bottom: 1E-3px }",
+   "browsers": "ie 11",
+   "minified": "a{width:0;height:0%;margin:0;padding:1px 1.5em .5rem 10.01px;top:0;left:-.5px;right:1000px;bottom:.001px}"
+  },
+  {
+   "css": "a { transition: all 500ms, color 1000ms 50ms, opacity .1s 0.01s; transform: rotate(0.25turn) skew(360deg) translateX(0px); width: 16px; height: 96px; margin: 1in 2.54cm 25.4mm 6pc }",
+   "browsers": "defaults",
+   "minified": "a{transition:all .5s,color 1s 50ms,opacity .1s .01s;transform:rotate(90deg) skew(1turn) translateX(0);width:16px;height:96px;margin:1in 2.54cm 25.4mm 6pc}"
+  },
+  {
+   "css": "a { line-height: 0px; line-height: 1.0; opacity: 50%; opacity: 1.5; opacity: -1; opacity: 100%; opacity: 0.50; shape-image-threshold: 2; z-index: 01; order: +1 }",
+   "browsers": "defaults",
+   "minified": "a{line-height:0px;line-height:1;opacity:50%;opacity:1;opacity:0;opacity:100%;opacity:.5;shape-image-threshold:1;z-index:1;order:1}"
+  },
+  {
+   "css": "a { flex: 1 1 0px; flex: 0 0 0%; flex-basis: 0px; min-height: 0%; max-height: 0%; max-width: 0%; stroke-dasharray: 0px 1.0; stroke-dashoffset: 0px; border-radius: 0px }",
+   "browsers": "defaults",
+   "minified": "a{flex:1 1 0px;flex:0 0 0%;flex-basis:0px;min-height:0;max-height:0;max-width:0;stroke-dasharray:0 1;stroke-dashoffset:0px;border-radius:0}"
+  },
+  {
+   "css": "a { flex: 1 1 0px; flex: 0 0 0%; flex-basis: 0px; min-height: 0%; max-height: 0%; max-width: 0%; stroke-dasharray: 0px 1.0; stroke-dashoffset: 0px; border-radius: 0px }",
+   "browsers": "ie 11",
+   "minified": "a{flex:1 1 0px;flex:0 0 0%;flex-basis:0px;min-height:0;max-height:0%;max-width:0;stroke-dasharray:0 1;stroke-dashoffset:0px;border-radius:0}"
+  },
+  {
+   "css": "a { width: calc(0px + 1em); height: min(0px, 1.0em); margin: clamp(0px, 1.50px, 0%); filter: blur(0px); background: hsl(0deg 0% 0%); border-image-width: 0px; -webkit-mask: 0px }",
+   "browsers": "defaults",
+   "minified": "a{width:1em;height:min(0px,1em);margin:clamp(0px,1.5px,0%);filter:blur(0);background:#000;border-image-width:0;-webkit-mask:0}"
+  },
+  {
+   "css": "a { --x: 0px 1.0px; width: 1.0PX; margin: 1px\\9 0px\\9; height: 1.5.5px; width: 1x; padding: 1.0e3px 5e-7px 100000px 12.3456789px; unicode-range: U+0-7F; initial-value: 0px }",
+   "browsers": "defaults",
+   "minified": "a{--x:0px 1.0px;width:1PX;margin:1px\\90px\\9;height:1.55px;width:1x;padding:1000px 5e-7px 100000px 12.3456789px;unicode-range:u+0-7f;initial-value:0}"
+  },
+  {
+   "css": "a { --x: 0px 1.0px; width: 1.0PX; margin: 1px\\9 0px\\9; height: 1.5.5px; width: 1x; padding: 1.0e3px 5e-7px 100000px 12.3456789px; unicode-range: U+0-7F; initial-value: 0px }",
+   "browsers": "edge 15",
+   "minified": "a{--x:0px 1.0px;width:1PX;margin:1px\\90px\\9;height:1.55px;width:1x;padding:1000px 5e-7px 100000px 12.3456789px;unicode-range:U+0-7f;initial-value:0}"
+  },
+  {
+   "css": "@font-face { ascent-override: 0%; descent-override: 90.0%; size-adjust: 0% }",
+   "browsers": "defaults",
+   "minified": "@font-face{ascent-override:0%;descent-override:90.0%;size-adjust:0%}"
+  },
+  {
+   "css": "@property --x { syntax: \"<length>\"; initial-value: 0px; inherits: false }",
+   "browsers": "defaults",
+   "minified": "@property --x{syntax:\"<length>\";initial-value:0;inherits:false}"
+  },
+  {
+   "css": "@keyframes a { 0% { stroke-width: 0px } 100.0% { height: 0% } }",
+   "browsers": "defaults",
+   "minified": "@keyframes a{0%{stroke-width:0px}100.0%{height:0}}"
+  },
+  {
+   "css": "@keyframes a { 0% { stroke-width: 0px } 100.0% { height: 0% } }",
+   "browsers": "ie 11",
+   "minified": "@keyframes a{0%{stroke-width:0px}100.0%{height:0%}}"
+  },
+  {
+   "css": "a { border: red solid 1px; border-top: 1px red; outline: dashed thin blue; border-left: double; border-inline: solid 1px; -webkit-column-rule: red 1px solid; column-rule: solid; text-decoration: red underline }",
+   "browsers": "defaults",
+   "minified": "a{border:1px solid red;border-top-style:none;outline:thin dashed blue;border-left:double;border-inline:1px solid;-webkit-column-rule:1px solid red;column-rule:solid;text-decoration:red underline}"
+  },
+  {
+   "css": "a { border: solid var(--w) red; border-right: 1px solid rgb(0 0 0 / .5); border-bottom: calc(1px + 1em) solid; border-block-end: AUTO 1PX }",
+   "browsers": "defaults",
+   "minified": "a{border-right:var(--w) solid red;border:var(--w) solid red;border-right:1px solid rgba(0,0,0,.5);border-bottom:calc(1px + 1em) solid;border-block-end:1PX AUTO}"
+  },
+  {
+   "css": "a { border: solid var(--w) red; border-right: 1px solid rgb(0 0 0 / .5); border-bottom: calc(1px + 1em) solid; border-block-end: AUTO 1PX }",
+   "browsers": "chrome 120",
+   "minified": "a{border:var(--w) solid red;border-right:1px solid #00000080;border-bottom:calc(1px + 1em) solid;border-block-end:1PX AUTO}"
+  },
+  {
+   "css": "a { box-shadow: red 1px 2px, inset 0 0 1px 2px blue, 1px 1px rgba(0, 0, 0, .5) inset; text-shadow: 0 0 red; -webkit-box-shadow: #fff 0 0 0 1px, var(--shadow) }",
+   "browsers": "defaults",
+   "minified": "a{box-shadow:1px 2px red,inset 0 0 1px 2px blue,inset 1px 1px rgba(0,0,0,.5);text-shadow:0 0 red;-webkit-box-shadow:#fff 0 0 0 1px,var(--shadow)}"
+  },
+  {
+   "css": "a { box-shadow: red 1px 2px, inset 0 0 1px 2px blue, 1px 1px rgba(0, 0, 0, .5) inset; text-shadow: 0 0 red; -webkit-box-shadow: #fff 0 0 0 1px, var(--shadow) }",
+   "browsers": "chrome 120",
+   "minified": "a{box-shadow:1px 2px red,inset 0 0 1px 2px blue,inset 1px 1px #00000080;text-shadow:0 0 red;-webkit-box-shadow:#fff 0 0 0 1px,var(--shadow)}"
+  },
+  {
+   "css": "a { flex-flow: wrap row; flex-flow: column nowrap; flex-flow: wrap; flex-flow: column-reverse wrap-reverse } b { flex-flow: inherit; flex-flow: wrap foo }",
+   "browsers": "defaults",
+   "minified": "a{flex-flow:row wrap;flex-flow:column nowrap;flex-flow:wrap;flex-flow:column-reverse wrap-reverse}b{flex-flow:inherit;flex-flow:wrap}"
+  },
+  {
+   "css": "a { transition: 1s color, ease-in opacity 2s 100ms, all allow-discrete 1s; -webkit-transition: 200ms cubic-bezier(.4, 0, .2, 1) width; transition: --x 1s var(--y) }",
+   "browsers": "defaults",
+   "minified": "a{transition:color 1s,opacity 2s ease-in .1s,all allow-discrete 1s;-webkit-transition:width .2s cubic-bezier(.4,0,.2,1);transition:--x 1s var(--y)}"
+  },
+  {
+   "css": "a { animation: 1s spin infinite linear, both 3s ease 1s foo reverse paused 2; -webkit-animation: none 1s; animation: steps(2, end) alternate-reverse 1s a running normal forwards }",
+   "browsers": "defaults",
+   "minified": "a{animation:spin 1s linear infinite,foo 3s ease 1s 2 reverse both paused;-webkit-animation:1s none;animation:a normal 1s steps(2) alternate-reverse forwards running}"
+  },
+  {
+   "css": "a { grid-auto-flow: dense column; grid-gap: normal 1px; column-gap: normal; grid-column-gap: normal; grid-row-gap: 1px; gap: 1px normal } b { grid-auto-flow: row dense; grid-auto-flow: dense }",
+   "browsers": "defaults",
+   "minified": "a{grid-auto-flow:column dense;grid-gap:normal 1px;column-gap:normal;grid-column-gap:normal;grid-row-gap:1px;gap:1px normal}b{grid-auto-flow:row dense;grid-auto-flow:dense}"
+  },
+  {
+   "css": "a { grid-row: 2 span / 3; grid-column: a span / auto; grid-column-start: 3 span; grid-area: 1 / 2 / 3 / 4; grid-row-end: foo span; grid-column-end: span 2 } b { grid-row: span 2 / span 3; grid-column: 1 / -1 }",
+   "browsers": "defaults",
+   "minified": "a{grid-row:span 2/3;grid-column:span a/auto;grid-column-start:span 3;grid-area:1/2/3/4;grid-row-end:span foo;grid-column-end:span 2}b{grid-row:span 2/span 3;grid-column:1/-1}"
+  },
+  {
+   "css": "a { grid-column-gap: 1px normal; grid-row-gap: normal 1px; grid-auto-flow: dense foo } b { grid-column-gap: 1px 2px; grid-auto-flow: foo dense }",
+   "browsers": "defaults",
+   "minified": "a{grid-column-gap:normal 1px;grid-row-gap:normal 1px;grid-auto-flow:dense foo}b{grid-column-gap:1px 2px;grid-auto-flow: dense}"
+  },
+  {
+   "css": "a { border: 1px 2px solid; box-shadow: red calc(1px + 1em) 1px, 1px 1px red inset; list-style: none none; list-style: none none inside }",
+   "browsers": "defaults",
+   "minified": "a{border:2px solid;box-shadow:red calc(1px + 1em) 1px,1px 1px red inset;list-style:none none;list-style:none inside none}"
+  },
+  {
+   "css": "a { columns: 2 10px; columns: auto 3; columns: 10px; columns: auto auto; columns: 3 } b { columns: 10px 2; columns: inherit; columns: auto 12em }",
+   "browsers": "defaults",
+   "minified": "a{columns:3}b{columns:12em}"
+  },
+  {
+   "css": "a { list-style: inside disc; list-style: url(a.png) none inside; list-style: \"x\" outside; list-style: none } b { list-style: custom; list-style: outside lower-roman url(b.png) }",
+   "browsers": "defaults",
+   "minified": "a{list-style:disc inside;list-style:a.png none inside url(a.png);list-style:outside;list-style:none}b{list-style:custom;list-style:lower-roman b.png outside url(b.png)}"
+  },
+  {
+   "css": "a , b { color: red } c   d > e   ~ f+g { color: red } h>i{color:red}",
+   "browsers": "defaults",
+   "minified": "a,b,c d>e~f+g,h>i{color:red}"
+  },
+  {
+   "css": "a , b { color: red } c   d > e   ~ f+g { color: red } h>i{color:red}",
+   "browsers": "ie 8",
+   "minified": "a,b{color:red}c d>e~f+g{color:red}h>i{color:red}"
+  },
+  {
+   "css": "*.a, *#b, *[c], *:hover, *::before, * a, a *, *, *|a, *|*, svg|a { color: red }",
+   "browsers": "defaults",
+   "minified": "#b,*,* a,*|*,*|a,.a,:before,:hover,[c],a *,svg|a{color:red}"
+  },
+  {
+   "css": "A, DIV.B, LI:HOVER, a:Hover, A::BEFORE, a::After { color: red }",
+   "browsers": "defaults",
+   "minified": "A,A:BEFORE,DIV.B,LI:HOVER,a:After,a:Hover{color:red}"
+  },
+  {
+   "css": "[a=\"b\"], [a='b c'], [a=b], [a = \"b\"], [a|=\"b\"], [ a ^= \"b\" ], [a=\"b\" i], [a=\"b\"I], [a=\"-1\"], [a=\"\"], [a=\"1b\"], [a*=\"\\\"\"], [a=\"é\"], [a$='b'] { color: red }",
+   "browsers": "defaults",
+   "minified": "[a$=b],[a*='\"'],[a=\"\"],[a=\"-1\"],[a=\"1b\"],[a=\"b c\"],[a=\\E9],[a=b I],[a=b i],[a=b],[a^=b],[a|=b]{color:red}"
+  },
+  {
+   "css": "[a=\"-\"], [a=\"--b\"], [a=\"a\\ b\"], [a=\"a\\62 \"], [data-\\:a=\"b\"], [\\61 =\"b\"], [ data-a ], [a|b=\"c\"], [*|b], [|b], [a=\"b\"  s], [a=b i], [a~='b' I] { color: red }",
+   "browsers": "defaults",
+   "minified": "[*|b],[a=\"-\"],[a=\"--b\"],[a=\"a\\ b\"],[a=ab],[a=b i],[a=b s],[a=b],[a|b=c],[a~=b I],[data-\\:a=b],[data-a],[|b]{color:red}"
+  },
+  {
+   "css": "a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }",
+   "browsers": "defaults",
+   "minified": "a:first-child,a:first-of-type,a:last-child,a:last-of-type,a:nth-child(-n+3),a:nth-child(2n),a:nth-child(2n+1 of b),a:nth-child(ODD),a:nth-child(n+3),a:nth-child(odd){color:red}"
+  },
+  {
+   "css": "a::before, a::after, a::first-letter, a::first-line, a::placeholder, a::selection, a::marker { color: red }",
+   "browsers": "defaults",
+   "minified": "a::marker,a::placeholder,a::selection,a:after,a:before,a:first-letter,a:first-line{color:red}"
+  },
+  {
+   "css": "b, a, c, a, .b, .a, A { color: red } .c:is(b, a, b), .c:not(.b , .a, .b), :where( .a ,.b ) { color: red }",
+   "browsers": "defaults",
+   "minified": ".a,.b,A,a,b,c{color:red}.c:is(b,a,b),.c:not(.b,.a,.b),:where(.a,.b){color:red}"
+  },
+  {
+   "css": ".c:is(b,a,b), .c:not(:is(a,a),:is(a)), a:nth-child(2n+1 of a,a), .d:is(*.a,.a) { color: red } a, { left: 0 }",
+   "browsers": "defaults",
+   "minified": ".c:is(b,a),.c:not(:is(a)),.d:is(.a,.a),a:nth-child(2n+1 of a,a){color:red}a{left:0}"
+  },
+  {
+   "css": "a > , > b, + c { color: red }",
+   "browsers": "defaults",
+   "minified": "+c,>b,a>{color:red}"
+  },
+  {
+   "css": "a:not(:is(b, a), :hover), :host(.a) b, ::slotted(b), ::part(c d), :lang(EN), :dir(RTL) { color: red }",
+   "browsers": "defaults",
+   "minified": "::part(c d),::slotted(b),:dir(RTL),:host(.a) b,:lang(EN),a:not(:is(b,a),:hover){color:red}"
+  },
+  {
+   "css": "a{&:hover, & > b, .c &{color:red}}",
+   "browsers": "defaults",
+   "minified": "a{&:hover,&>b,.c &{color:red}}"
+  },
+  {
+   "css": ".a\\:b, .\\31 0, .a\\/b, .\\[a\\], .a\\.5, .é, .\\-x { color: red }",
+   "browsers": "defaults",
+   "minified": ".\\-x,.\\31 0,.\\[a\\],.a\\.5,.a\\/b,.a\\:b,.é{color:red}"
+  },
+  {
+   "css": ".a\\ b, .\\31 \\30 x, a\\:b|c, *|a.b, a.b.c#d, a#b.c[d]:e::f, .a\\, b, #\\#, \\*, .\\1F600 { color: red }",
+   "browsers": "defaults",
+   "minified": "#\\#,*|a.b,.\\1F600,.\\31 \\30 x,.a\\ b,.a\\, b,\\*,a#b.c[d]:e::f,a.b.c#d,a\\:b|c{color:red}"
+  },
+  {
+   "css": "@keyframes a { from { color: red } 50% , 60% { color: blue } to { color: green } } @keyframes b { 0% { color: red } 100% { color: blue } 100.0% { left: 0 } FROM { left: 1px } }",
+   "browsers": "defaults",
+   "minified": "@keyframes a{0%{color:red}50%,60%{color:blue}to{color:green}}@keyframes b{0%{color:red}to{color:blue}100.0%{left:0}0%{left:1px}}"
+  },
+  {
+   "css": "@-webkit-keyframes a { from, to { color: red } } @page :first { margin: 0 } @page{margin:1px}",
+   "browsers": "defaults",
+   "minified": "@-webkit-keyframes a{0%,to{color:red}}@page :first{margin:0}@page{margin:1px}"
+  },
+  {
+   "css": "a:b:c { color: red } a[b][c]:d::e { color: red } a /**/ b { color: red }",
+   "browsers": "defaults",
+   "minified": "a:b:c{color:red}a[b][c]:d::e{color:red}a b{color:red}"
+  },
+  {
+   "css": "a >>> b, a /deep/ b, a >b , a   { color: red }",
+   "browsers": "defaults",
+   "minified": "a,a/deep/b,a>>>b,a>b{color:red}"
+  },
+  {
+   "css": "a\nb, a\t\tc, a\n d, a /Deep/ b, a$b, a^b, a=b, [a$b], [a=b$c], [\\61 |b], [\\61|b=\"c\"], [a=\\62 c\\64 ] { color: red }",
+   "browsers": "defaults",
+   "minified": "[\\61 |b],[\\61|b=c],[a=\\62 c\\64],[a=b$c],[ab],a\t\tc,a\nb,a d,a$b,a/Deep/b,a=b,a^b{color:red}"
+  },
+  {
+   "css": "a\\|b, (a) b, a(b)c, .a(b), &a, #a#b, a.b\\ c, .a\\ $b, \"a\", a\"b\", @a, a:b(c):d, a:b (c) d, *|*.a, *b, **, a|*, [a ~= \"b\"], [|a], [* | a], [a|b|=c] { color: red }",
+   "browsers": "defaults",
+   "minified": "\"a\",#a#b,&a,(a) b,*,.a,.a(b),.a\\ $b,@a,[*|a],[a|b|=c],[a~=b],[|a],a\"b\",a(b)c,a.b\\ c,a:b(c) d,a:b(c):d,a\\|b,a|*,b{color:red}"
+  },
+  {
+   "css": "a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }",
+   "browsers": "defaults",
+   "minified": ">a,a,a:is(),a>,a>>b,b{color:red}a,a b{color:red}"
+  },
+  {
+   "css": "a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }",
+   "browsers": "chrome 120",
+   "minified": ">a,a,a b,a:is(),a>,a>>b,b{color:red}"
+  },
+  {
+   "css": "1.5% { color: red } 1.5% , 10% { left: 0 } .1a, #1a { left: 1px } [a b c], [a=\"b\" x y], [a=b c], [a=\"b\"c], a||b { left: 2px }",
+   "browsers": "defaults",
+   "minified": "1.5%{color:red}1.5%,10%{left:0}#1a,.1a{left:1px}[a=b c],[a=b y ],[a],a||b{left:2px}"
+  },
+  {
+   "css": "@media screen and (min-width : 100px) , print { a { color: red } } @media  ALL { a { color: red } } @media all and (color) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@media print,screen and (min-width:100px){a{color:red}}@media{a{color:red}}@media (color){a{color:red}}"
+  },
+  {
+   "css": "@media screen and (min-width : 100px) , print { a { color: red } } @media  ALL { a { color: red } } @media all and (color) { a { color: red } }",
+   "browsers": "ie 11",
+   "minified": "@media print,screen and (min-width:100px){a{color:red}}@media ALL{a{color:red}}@media (color){a{color:red}}"
+  },
+  {
+   "css": "@media (min-aspect-ratio: 1280/720), (aspect-ratio: 16 / 9), (min-width: 640.0px), (width >= 10px), (10px<=width<20px) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@media (10px<=width<20px),(aspect-ratio:16/9),(min-aspect-ratio:16/9),(min-width:640.0px),(width >= 10px){a{color:red}}"
+  },
+  {
+   "css": "@media not all and (monochrome), only screen and (max-width: 0px), (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 1.50) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@media (-webkit-min-device-pixel-ratio:1.50),(min-resolution:2dppx),not all and (monochrome),only screen and (max-width:0px){a{color:red}}"
+  },
+  {
+   "css": "@media print, screen, print, PRINT { a { color: red } } @media { a { color: red } } @media (prefers-reduced-motion:no-preference) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@media PRINT,print,screen{a{color:red}}@media{a{color:red}}@media (prefers-reduced-motion:no-preference){a{color:red}}"
+  },
+  {
+   "css": "@supports (display: grid) and ( not (display : inline-grid) ) { a { color: red } } @supports not ((a:b) or (c:d)) { a { color: red } } @supports selector(a > b) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@supports (display:grid) and (not (display:inline-grid)){a{color:red}}@supports not ((a:b) or (c:d)){a{color:red}}@supports selector(a > b){a{color:red}}"
+  },
+  {
+   "css": "@container  sidebar  (min-width : 400px) and style(--x : 1) { a { color: red } } @layer  a , b; @layer c { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@container sidebar  (min-width : 400px) and style(--x : 1){a{color:red}}@layer a , b;@layer c{a{color:red}}"
+  },
+  {
+   "css": "@custom-media --a (min-width: 1px); @custom-selector :--b h1, h2; @namespace  svg  url( \"http://a/b\" ); @page  a:first  { margin: 0 }",
+   "browsers": "defaults",
+   "minified": "@custom-media --a (min-width: 1px);@custom-selector :--b h1, h2;@namespace svg  \"http://a/b\";@page a:first{margin:0}"
+  },
+  {
+   "css": "@counter-style  a { system: cyclic } @font-feature-values  Font One { @styleset { a: 1 } }",
+   "browsers": "defaults",
+   "minified": "@counter-style a{system:cyclic}@font-feature-values Font One{@styleset{a:1}}"
+  },
+  {
+   "css": "a { content: \"é\" } @charset \"utf-8\";",
+   "browsers": "defaults",
+   "minified": "@charset \"utf-8\";a{content:\"é\"}"
+  },
+  {
+   "css": "@charset \"utf-8\"; a { content: \"e\" } @charset \"utf-16\";",
+   "browsers": "defaults",
+   "minified": "a{content:\"e\"}"
+  },
+  {
+   "css": "@charset 'UTF-8'; a { content: \"😀\" } @charset \"x\";",
+   "browsers": "defaults",
+   "minified": "@charset \"UTF-8\";a{content:\"😀\"}"
+  },
+  {
+   "css": "@keyframes a { from { color: red } } b { animation: a } @keyframes a { from { color: blue } } @KEYFRAMES a { to { left: 0 } } @-webkit-keyframes a { to { left: 1px } }",
+   "browsers": "defaults",
+   "minified": "b{animation:a}@KEYFRAMES a{to{left:0}}@-webkit-keyframes a{to{left:1px}}"
+  },
+  {
+   "css": "@counter-style a { system: cyclic } @counter-style a { system: numeric } @media print { @keyframes a { to { left: 1px } } @keyframes a { to { left: 2px } } }",
+   "browsers": "defaults",
+   "minified": "@counter-style a{system:numeric}@media print{@keyframes a{to{left:2px}}}"
+  },
+  {
+   "css": "@layer a { b { left: 0 } } @layer a { c { left: 0 } } @supports (a: b) { @keyframes a { to { left: 1px } } } @keyframes A { to { left: 3px } }",
+   "browsers": "defaults",
+   "minified": "@layer a{b,c{left:0}}@layer a{}@supports (a:b){@keyframes a{to{left:1px}}}@keyframes A{to{left:3px}}"
+  },
+  {
+   "css": "a { content: 'a'; quotes: '«' '»'; font-family: 'A B' } b { content: \"a\\\"b\"; content: 'a\\'b'; content: \"it's\"; content: 'a\"b' }",
+   "browsers": "defaults",
+   "minified": "a{content:\"a\";quotes:\"«\" \"»\";font-family:A B}b{content:\"a'b\";content:\"it's\";content:'a\"b'}"
+  },
+  {
+   "css": "a { content: 'a\\\nb'; content: \"a\\\\\"; content: '\\\"'; content: \"\\'\"; content: '\\'\"'; content: \"\" } a[b='c'] { content: '\\201C' }",
+   "browsers": "defaults",
+   "minified": "a{content:\"ab\";content:\"a\\\\\";content:'\"';content:\"'\";content:'\\'\"';content:\"\"}a[b=c]{content:\"\\201C\"}"
+  },
+  {
+   "css": "@import 'a.css'; @charset 'utf-8'; a:lang('en') { background: url('a b') }",
+   "browsers": "defaults",
+   "minified": "@import \"a.css\";a:lang(\"en\"){background:url(a\\ b)}"
+  },
+  {
+   "css": "@font-face { unicode-range: U+0025-00FF, u+4??, U+0-7F, U+26, U+400-4FF, u+0000-ffff, U+1F600-1F64F, U+100000-10FFFF, U+12?? }",
+   "browsers": "defaults",
+   "minified": "@font-face{unicode-range:u+0025-00ff,u+4??,u+0-7f,u+26,u+4??,u+????,u+1f600-1f64f,u+10????,u+12??}"
+  },
+  {
+   "css": "@font-face { unicode-range: U+0025-00FF, u+4??, U+0-7F, U+26, U+400-4FF, u+0000-ffff, U+1F600-1F64F, U+100000-10FFFF, U+12?? }",
+   "browsers": "edge 15",
+   "minified": "@font-face{unicode-range:U+0025-00ff,U+4??,U+0-7f,U+26,U+4??,U+????,U+1f600-1f64f,U+10????,U+12??}"
+  },
+  {
+   "css": "@font-face { UNICODE-RANGE: u+a, U+AB-AB, U+0??, U+F0-FF, U+2B5?-2B6? }",
+   "browsers": "defaults",
+   "minified": "@font-face{UNICODE-RANGE:u+a,u+ab,u+0??,u+f?,u+2b5?-2b6?}"
+  },
+  {
+   "css": "@font-face { UNICODE-RANGE: u+a, U+AB-AB, U+0??, U+F0-FF, U+2B5?-2B6? }",
+   "browsers": "edge 15",
+   "minified": "@font-face{UNICODE-RANGE:U+a,U+ab,U+0??,U+f?,U+2b5?-2b6?}"
+  },
+  {
+   "css": "@font-face { unicode-range: U+0010-0F1F, U+000000-FFFFFF, U+00000-FFFFF, U+10-FFF, U+0-F, U+1000-1FFF, U+1000-2FFF }",
+   "browsers": "defaults",
+   "minified": "@font-face{unicode-range:u+0010-0f1f,u+000000-ffffff,u+?????,u+10-fff,u+?,u+1???,u+1000-2fff}"
+  },
+  {
+   "css": "@font-face { unicode-range: U+0010-0F1F, U+000000-FFFFFF, U+00000-FFFFF, U+10-FFF, U+0-F, U+1000-1FFF, U+1000-2FFF }",
+   "browsers": "edge 15",
+   "minified": "@font-face{unicode-range:U+0010-0f1f,U+000000-ffffff,U+?????,U+10-fff,U+?,U+1???,U+1000-2fff}"
+  },
+  {
+   "css": "a { font-family: \"Helvetica Neue\", Arial, 'Open Sans', sans-serif, sans-serif, Arial; font-weight: normal; font-weight: BOLD; font-weight: bolder; font-weight: 700 }",
+   "browsers": "defaults",
+   "minified": "a{font-family:Helvetica Neue,Arial,Open Sans,sans-serif;font-weight:400;font-weight:bolder;font-weight:700}"
+  },
+  {
+   "css": "a { font-family: \"1 Font\", \"Font 1\", \"a.b\", \"Font  Two\", \"serif\", \"inherit\", \"é\", \"--x\", \"-foo\", \"x\\\"y\", \"\", 'Font+2' } b { font-family: var(--font), Arial; font-family: Arial , Arial }",
+   "browsers": "defaults",
+   "minified": "a{font-family:\"1 Font\",Font\\ 1,a\\.b,Font \\ Two,\"serif\",\"inherit\",é,\\--x,-foo,x\\\"y,,Font\\+2}b{font-family:var(--font),Arial;font-family:Arial}"
+  },
+  {
+   "css": "a { font: italic bold 12px/1.5 \"Open Sans\", serif; font: normal small-caps 400 1em / 2 'A', \"A\" } b { font: caption; font: 12px \"Times New Roman\"; font: BOLD 1px serif, Serif }",
+   "browsers": "defaults",
+   "minified": "a{font:italic 700 12px/1.5 Open Sans,serif;font:normal small-caps 400 1em/2 A}b{font:caption;font:12px Times New Roman;font:700 1px serif,Serif}"
+  },
+  {
+   "css": "a { font: normal normal normal 14px/1 FontAwesome; font: 700 large Arial } b { font: var(--f); font: 0/0 a; font: inherit; font: normal 100% x }",
+   "browsers": "defaults",
+   "minified": "a{font:normal normal normal 14px/1 FontAwesome;font:700 large Arial}b{font:var(--f);font:0/0 a;font:inherit;font:normal 100% x}"
+  },
+  {
+   "css": "a { font-family: ui-sans-serif, system-ui, \"Segoe UI Emoji\", \"Apple Color Emoji\"; font-family: Times New Roman; font-family: \"Segoe UI\", segoe\\ ui }",
+   "browsers": "defaults",
+   "minified": "a{font-family:ui-sans-serif,system-ui,Segoe UI Emoji,Apple Color Emoji;font-family:Times New Roman;font-family:Segoe UI,segoe\\ ui}"
+  },
+  {
+   "css": "a { font-family: \"Font   Three\", \"a    b\", \" lead\", \"trail \", \"a:b\", \"a 1.x\", \"a 1x\", \"a -1\", \"-1\", \"a!\", \"a\\9 b\", \"monospace\", monospace, monospace }",
+   "browsers": "defaults",
+   "minified": "a{font-family:\"Font   Three\",\"a    b\",\\ lead,trail\\ ,\"a:b\",\"a 1.x\",a\\ 1x,a\\ -1,\\-1,a\\!,a\\\\9b,\"monospace\",monospace,monospace}"
+  },
+  {
+   "css": "a { font: 12px\"Open Sans\"; font: calc(1px + 1em) Arial, \"A B\"; font: bolder 1px a } b { font: small \"A B\", \"C\"; font: env(x) \"A B\"; font: 12px / 1 \"A B\" , serif }",
+   "browsers": "defaults",
+   "minified": "a{font:12px Open Sans;font:calc(1px + 1em) Arial,A B;font:bolder 1px a}b{font:small A B,C;font:env(x) A B;font:12px/1 A B,serif}"
+  },
+  {
+   "css": "a { background: url(\"a.png\") url('b c.png') url( d.png ) url(\"e(1).png\") url(\"./f.png\") url(\"./g/../h.png\") url(//x.com/a//b/) url(\"\") url() }",
+   "browsers": "defaults",
+   "minified": "a{background:url(a.png) url(b\\ c.png) url(d.png) url(\"e(1).png\") url(f.png) url(h.png) url(//x.com/a/b) url() url()}"
+  },
+  {
+   "css": "a { background: url(http://x.com:80/a) url(https://x.com:443/) url(HTTP://X.COM/A/../B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/%7Ea%2Fb/é) url(http://u:p@x.com/) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(http://x.com/a) url(https://x.com) url(http://x.com/B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/~a%2Fb/%C3%A9) url(http://u:p@x.com)}"
+  },
+  {
+   "css": "a { background: url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(\"#b c\") url(/a/./b/../c) url(a/../../b) url(..) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(#b\\ c) url(/a/c) url(../b) url(..)}"
+  },
+  {
+   "css": "@import url(\"a.css\"); @import url( 'b.css' ) screen; @namespace url(\"http://www.w3.org/1999/xhtml\"); @namespace svg \"http://www.w3.org/2000/svg\";",
+   "browsers": "defaults",
+   "minified": "@import url(\"a.css\");@import url( \"b.css\" ) screen;@namespace \"http://www.w3.org/1999/xhtml\";@namespace svg \"http://www.w3.org/2000/svg\";"
+  },
+  {
+   "css": "@font-face { src: url(\"a.woff2\") format(\"woff2\"), url('a.eot?#iefix') format('embedded-opentype'), local(\"A B\") } a { cursor: url(a.cur) 1 2, auto; filter: url(\"#x\") }",
+   "browsers": "defaults",
+   "minified": "@font-face{src:url(a.woff2) format(\"woff2\"),url(a.eot?#iefix) format(\"embedded-opentype\"),local(\"A B\")}a{cursor:url(a.cur) 1 2,auto;filter:url(#x)}"
+  },
+  {
+   "css": "a { background: URL(\"a.png\"); --x: url( \"a.png\" ); background: src(\"a.png\") image-set(\"a.png\" 1x, url(\"b.png\") 2x) url(var(--x)) url(\"a\\\nb.png\") url(\"a'b.png\") url('a\"b.png') url(\"a\\)b.png\") url(a\\ b.png) }",
+   "browsers": "defaults",
+   "minified": "a{background:URL(a.png);--x:url(a.png);background:src(\"a.png\") image-set(\"a.png\" 1x,url(\"b.png\") 2x) url(var(--x)) url(ab.png) url(a\\'b.png) url(a\\\"b.png) url(a\\\\)b.png) url(a\\ b.png)}"
+  },
+  {
+   "css": "a { background: url(a\\\nb.png) url(data:image/png,a\nb) url(\"C:\\\\a\\\\b.png\") url(a/b/) url(a//b) url(/) url(http:x.com/a) url(http://x.com:8080/a/./b/..) url(http://x.com:99999/a) url(http://127.0.0.1/a/../..) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(ab.png) url(data:image/png,a\nb) url(C:\\\\a\\\\b.png) url(a/b/) url(a/b) url(/) url(http:x.com/a) url(http://x.com:8080/a) url(http://x.com:99999/a) url(http://127.0.0.1)}"
+  },
+  {
+   "css": "a { background: url(file:///a//b/../c) url(file://localhost/a) url(file:///C:/a/../../b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com//a) url(http://x.com/a:) url(http://x.com./) url(http://x.com?a=b) url(http://x.com/#a) url(\"http://a b/c\") url(http://x.com/é://a) url(http://x.com/1://a) url(http://x.com/1a://b) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(file:///a/c) url(file:///a) url(file:///C:/b) url(FILE:a/b) url(file://host/a) url(http://x.com/http://y.com/a) url(http://x.com/a:) url(http://x.com) url(http://x.com/?a=b) url(http://x.com/#a) url(http://a\\ b/c) url(http://x.com/%C3%A9:/a) url(http://x.com/1:/a) url(http://x.com/1a:/b)}"
+  },
+  {
+   "css": "a { background: url(a.png) repeat no-repeat, url(b.png) no-repeat repeat, no-repeat no-repeat } b { background-repeat: repeat repeat; background-repeat: space space; background-repeat: round space }",
+   "browsers": "defaults",
+   "minified": "a{background:url(a.png) repeat-x,url(b.png) repeat-y,no-repeat}b{background-repeat:repeat;background-repeat:space;background-repeat:round space}"
+  },
+  {
+   "css": "a { mask-repeat: Repeat No-Repeat; -webkit-mask-repeat: no-repeat repeat, round round; background: repeat no-repeat 0 0 / cover, var(--x) repeat repeat, center/cover repeat no-repeat }",
+   "browsers": "defaults",
+   "minified": "a{mask-repeat:repeat-x;-webkit-mask-repeat:repeat-y,round;background:repeat-x 0 0/cover,var(--x) repeat repeat,50%/cover repeat no-repeat}"
+  },
+  {
+   "css": "a { background-position: center center; background-position: left top; background-position: right bottom; background-position: center left; background-position: top; background-position: center }",
+   "browsers": "defaults",
+   "minified": "a{background-position:0 0;background-position:100% 100%;background-position:0;background-position:top;background-position:50%}"
+  },
+  {
+   "css": "a { background-position: center top; background-position: center bottom; background-position: bottom 10px; background-position: 1px center; background-position: left 1px }",
+   "browsers": "defaults",
+   "minified": "a{background-position:top;background-position:bottom;background-position:bottom 10px;background-position:1px;background-position:left 1px}"
+  },
+  {
+   "css": "b { background-position: center 10px; background-position: bottom right; background-position: 50% 50%; background-position: right 10px top 20px; background-position: top center, left center, 10px bottom }",
+   "browsers": "defaults",
+   "minified": "b{background-position:center 10px;background-position:100% 100%;background-position:50% 50%;background-position:right 10px top 20px;background-position:top,0,10px bottom}"
+  },
+  {
+   "css": "a { background: url(a.png) center center / cover no-repeat, left top url(b.png), center/contain, 0 0 / center center; perspective-origin: center center; -webkit-perspective-origin: top left }",
+   "browsers": "defaults",
+   "minified": "a{background:url(a.png) 50%/cover no-repeat,0 0 url(b.png),50%/contain,0 0/center center;perspective-origin:50%;-webkit-perspective-origin:0 0}"
+  },
+  {
+   "css": "a { background: var(--x) center center, center var(--y), linear-gradient(to top, red, blue) right center; background-position: calc(1px + 1px) center; mask-position: center center; object-position: center }",
+   "browsers": "defaults",
+   "minified": "a{background:var(--x) center center,center var(--y),linear-gradient(to top,red,blue) 100%;background-position:2px;mask-position:center center;object-position:center}"
+  },
+  {
+   "css": "a  {  color  :  red  ;  ;  }   b{color:red;}\nc\n{\n\tmargin : 1px   2px\n\t3px ;\n}",
+   "browsers": "defaults",
+   "minified": "a,b{color:red}c{margin:1px 2px 3px}"
+  },
+  {
+   "css": "a{color:red!important;margin:0 ! important;padding:0  !IMPORTANT;*zoom:1;_height:1px;filter:progid:DXImageTransform.Microsoft.gradient( startColorstr='#80000000', endColorstr='#80000000' );width:1px\\9}",
+   "browsers": "defaults",
+   "minified": "a{color:red!important;margin:0!important;padding:0!important;*zoom:1;_height:1px;filter:progid:DXImageTransform.Microsoft.gradient(startColorstr=\"#80000000\",endColorstr=\"#80000000\");width:1px\\9}"
+  },
+  {
+   "css": "a { --x:  a   b  ; --y:; --z: ; --a:{b:c}; grid-template-areas: \"a  b\"   \"c d\"; background:url( a.png )  no-repeat , red ; width:calc( 1px  +  1em ); margin:-1px  -2px; transition: a   1s , b 2s }",
+   "browsers": "defaults",
+   "minified": "a{--x:a b;--y: ;--z: ;--a:{b:c};grid-template-areas:\"a  b\" \"c d\";background:url(a.png) no-repeat,red;width:calc(1px + 1em);margin:-1px -2px;transition:a 1s,b 2s}"
+  },
+  {
+   "css": "a { background: url(a.png)no-repeat; font: 1px/2 a; margin: 1px / 2px; color: rgb( 1 , 2 , 3 ) } @media print{a{color:red;}}",
+   "browsers": "defaults",
+   "minified": "a{background:url(a.png)no-repeat;font:1px/2 a;margin:1px/2px;color:#010203}@media print{a{color:red}}"
+  },
+  {
+   "css": "@font-face{ font-family : x ; src : url(a.woff) } @page{ @top-left{ content : \"x\" } }",
+   "browsers": "defaults",
+   "minified": "@font-face{font-family:x;src:url(a.woff)}@page{@top-left{content:\"x\"}}"
+  },
+  {
+   "css": "a{b:c;d{e:f}g:h} i{} @media x{} @layer a; @unknown b { c: d }",
+   "browsers": "defaults",
+   "minified": "a{b:c;d{e:f}g:h}@layer a;@unknown b{c:d}"
+  },
+  {
+   "css": "a { margin-top: 1px; margin-right: 2px; margin-bottom: 3px; margin-left: 4px } b { padding-top: 1px; padding-right: 1px; padding-bottom: 1px; padding-left: 1px } c { margin-top: 0; margin-bottom: 0; margin-left: auto; margin-right: auto }",
+   "browsers": "defaults",
+   "minified": "a{margin:1px 2px 3px 4px}b{padding:1px}c{margin:0 auto}"
+  },
+  {
+   "css": "a { margin: 1px 1px 1px 1px; padding: 1px 2px 1px 2px } b { margin: 1px 2px 3px 2px; margin-top: 5px } c { margin: 1px; margin-left: 2px; margin-right: 3px !important } d { margin-left: 1px; margin: 2px }",
+   "browsers": "defaults",
+   "minified": "a{margin:1px;padding:1px 2px}b{margin:5px 2px 3px}c{margin:1px 1px 1px 2px;margin-right:3px!important}d{margin:2px}"
+  },
+  {
+   "css": "a { margin-top: 1px !important; margin-right: 1px !important; margin-bottom: 1px !important; margin-left: 1px !important } b { margin-top: var(--a); margin-right: 1px; margin-bottom: 1px; margin-left: 1px } c { padding: 1px; padding-top: inherit }",
+   "browsers": "defaults",
+   "minified": "a{margin:1px!important}b{margin-top:var(--a);margin-right:1px;margin-bottom:1px;margin-left:1px}c{padding:1px;padding-top:inherit}"
+  },
+  {
+   "css": "a { border-top-width: 1px; border-top-style: solid; border-top-color: red } b { border-width: 1px; border-style: solid; border-color: red } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; border-left: 1px solid red }",
+   "browsers": "defaults",
+   "minified": "a{border-top:1px solid red}b,c{border:1px solid red}"
+  },
+  {
+   "css": "a { border: 1px solid red; border-top: 2px solid red } b { border: 1px solid red; border-width: 1px 2px } c { border: 1px solid red; border-bottom: none } d { border: 1px solid; border-color: red; border-left-color: blue }",
+   "browsers": "defaults",
+   "minified": "a{border:1px solid red;border-top:2px solid red}b{border:1px solid red;border-width:1px 2px}c{border:1px solid red;border-bottom:none}d{border:1px solid red;border-left-color:blue}"
+  },
+  {
+   "css": "a { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red } b { border-width: 0 1px 2px 3px; border-style: solid; border-color: transparent } c { border: none; border: 0; border-right: medium none currentcolor }",
+   "browsers": "defaults",
+   "minified": "a{border-top:1px solid red;border-right:1px solid red;border-bottom:1px solid red}b{border-color:transparent;border-style:solid;border-width:0 1px 2px 3px}c{border:0;border-right:none}"
+  },
+  {
+   "css": "a { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red } b { border-width: 0 1px 2px 3px; border-style: solid; border-color: transparent } c { border: none; border: 0; border-right: medium none currentcolor }",
+   "browsers": "chrome 120",
+   "minified": "a{border-top:1px solid red;border-right:1px solid red;border-bottom:1px solid red}b{border-color:#0000;border-style:solid;border-width:0 1px 2px 3px}c{border:0;border-right:none}"
+  },
+  {
+   "css": "a { border-color: red blue; border-top-color: red; border-width: 1px; border-style: dashed dotted } b { border: 1px solid rgb(var(--c) / var(--o)); border-color: rgb(1 2 3 / var(--o)) } c { border: 1px solid; border-image: none; border-top: 0 }",
+   "browsers": "defaults",
+   "minified": "a{border-color:red blue;border-style:dashed dotted;border-width:1px}b{border:1px solid rgb(var(--c)/var(--o));border-color:rgb(1 2 3/var(--o))}c{border:1px solid;border-image:none;border-top:0}"
+  },
+  {
+   "css": "a { border-top-width: 0; border-right-width: 0; border-bottom-width: 1px; border-left-width: 0; border-style: solid } b { border: 0 solid #e5e7eb; border-bottom-width: 2px } c { border-left: 1px solid; border-inline: 1px; border-block-start: 1px solid red }",
+   "browsers": "defaults",
+   "minified": "a{border-width:0 0 1px;border-style:solid}b{border:solid #e5e7eb;border-width:0 0 2px}c{border-left:1px solid;border-inline:1px;border-block-start:1px solid red}"
+  },
+  {
+   "css": "a { columns: 2; column-width: 10px } b { column-width: 10px; column-count: 2 } c { column-width: auto; column-count: auto } d { column-count: 3; columns: 1px 2; column-width: 5px }",
+   "browsers": "defaults",
+   "minified": "a,b{columns:10px 2}c{columns:auto}d{columns:5px 2}"
+  },
+  {
+   "css": "a { column-width: 10px; column-count: 2 !important } b { column-width: inherit; column-count: inherit } c { column-width: auto; column-count: 2 } d { column-width: 1px; column-count: auto } e { _column-width: 1px; column-count: 2 }",
+   "browsers": "defaults",
+   "minified": "a{column-width:10px;column-count:2!important}b{columns:inherit}c{columns:2}d{columns:1px}e{_column-width:1px;column-count:2}"
+  },
+  {
+   "css": "a { border-spacing: 1px 1px; border-spacing: 1px 2px } b { border-radius: 1px 1px; border-collapse: collapse } c { border: 1px solid red !important; border-top: 1px solid blue }",
+   "browsers": "defaults",
+   "minified": "a{border-spacing:1px;border-spacing:1px 2px}b{border-radius:1px 1px;border-collapse:collapse}c{border:1px solid red!important;border-top:1px solid blue}"
+  },
+  {
+   "css": "a { border-top: 1px solid red; border-left: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid blue; border-width: 2px } b { border-top: 1px solid var(--x); border-bottom: 1px solid var(--x); border-left: inherit; border-right: 1px }",
+   "browsers": "defaults",
+   "minified": "a{border:2px solid;border-color:red red blue}b{border-top:1px solid var(--x);border-bottom:1px solid var(--x);border-left:inherit;border-right:1px}"
+  },
+  {
+   "css": "a { margin: 0; margin-top: 1px\\9; *margin: 1px; margin-inline: 1px; margin-block: 2px } b { border: 1px solid red; b { border: 1px solid blue } border-top: 0 }",
+   "browsers": "defaults",
+   "minified": "a{margin:0;margin-top:1px\\9;*margin:1px;margin-inline:1px;margin-block:2px}b{border:1px solid red;b{border:1px solid blue}border-top:0}"
+  },
+  {
+   "css": "a { border-top-width: 1px; border-top-style: solid; border-top-color: inherit } d { border: none solid var(--x); border-top: 0 } b { border-width: 1px; border-style: solid; border-color: var(--x) } c { border-width: 1px; border-style: solid; border-color: inherit }",
+   "browsers": "defaults",
+   "minified": "a{border-top-width:1px;border-top-style:solid;border-top-color:inherit}d{border:0 solid var(--x);border-top:0}b{border-width:1px;border-style:solid;border-color:var(--x)}c{border:1px solid;border-color:inherit}"
+  },
+  {
+   "css": "a { border-width: 1px medium; border-style: solid none; border-color: red currentcolor } b { border-width: 1px 2px medium; border-style: solid solid none; border-color: red red currentcolor }",
+   "browsers": "defaults",
+   "minified": "a{border:1px solid red;border-right:none;border-left:none}b{border:2px solid red;border-top:1px solid red;border-bottom:none}"
+  },
+  {
+   "css": "a { border-top-color: red; border-top: 1px solid var(--a) } b { border-color: red; border: 1px solid var(--a) } c { border: 1px solid var(--a); border-color: red } d { border-width: 1px; border: var(--a) solid red }",
+   "browsers": "defaults",
+   "minified": "a{border-top:1px solid red;border-top-color:var(--a)}b{border:1px solid red;border-color:var(--a)}c,d{border:1px solid red}d{border-width:var(--a)}"
+  },
+  {
+   "css": "a { border-top-color: red; border-right-color: red; border-bottom-color: red; border-left: 1px solid red } b { border-top-width: 1px; border-right-width: 2px; border-bottom-width: 3px; border-left: 4px solid } c { border-left: 1px solid red; border-top-color: red; border-right-color: red; border-bottom-color: red }",
+   "browsers": "defaults",
+   "minified": "a{border-left:1px solid;border-color:red}b{border-width:1px 2px 3px 4px;border-left:4px solid}c{border-left:1px solid;border-color:red}"
+  },
+  {
+   "css": "a { border: 1px solid red; border-top-style: dotted; border-right-style: dotted; border-bottom-style: dotted } b { border: 1px solid; border-top-color: blue; border-right-color: blue; border-left-color: blue } c { border-top: 1px solid red; border-right-style: solid; border-bottom-style: solid; border-left-style: solid }",
+   "browsers": "defaults",
+   "minified": "a{border:1px dotted red;border-left-style:solid}b{border:1px solid;border-color:blue blue currentcolor}c{border-top:1px red;border-style:solid}"
+  },
+  {
+   "css": "a { _margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px } b { *border: 1px solid red; border-top: 0 } c { border-top: 1px solid red; border-right: 1px solid red; border-bottom: 1px solid red; _border-left: 1px solid red }",
+   "browsers": "defaults",
+   "minified": "a{_margin-top:1px;margin-right:1px;margin-bottom:1px;margin-left:1px}b{*border:1px solid red;border-top:0}c{border-top:1px solid red;border-right:1px solid red;border-bottom:1px solid red;_border-left:1px solid red}"
+  },
+  {
+   "css": "a { color: red; color: red; color: blue } a { color: red; color: red; color: blue } b { left: 0 } a { color: red; color: red; color: blue }",
+   "browsers": "defaults",
+   "minified": "b{left:0}a{color:red;color:blue}"
+  },
+  {
+   "css": "@media print { a { color: red } a { color: red } } @media print { a { color: red } } @font-face { font-family: a } @font-face { font-family: a }",
+   "browsers": "defaults",
+   "minified": "@media print{a{color:red}}@font-face{font-family:a}"
+  },
+  {
+   "css": "a { color: red !important; color: red; margin: 0; color: red } a{} @import \"a.css\"; @import \"a.css\"; @layer a; @layer b; @layer a;",
+   "browsers": "defaults",
+   "minified": "a{color:red!important;margin:0;color:red}@import \"a.css\";@layer b;@layer a;"
+  },
+  {
+   "css": "/*! a */ a { color: red } /*! a */ a { color: red } a { b { left: 0 } b { left: 0 } }",
+   "browsers": "defaults",
+   "minified": "/*! a */ /*! a */a{color:red}a{b{left:0}}"
+  },
+  {
+   "css": "a { color: red } b { color: red } c { margin: 0 } a { margin: 0 } d { color: red; margin: 0 } e { color: red; padding: 1px }",
+   "browsers": "defaults",
+   "minified": "a,b{color:red}a,c,d{margin:0}d,e{color:red}e{padding:1px}"
+  },
+  {
+   "css": ".a { color: red; margin: 0; left: 0 } .b { color: red; margin: 0; right: 0 } .c { color: red; margin: 0; top: 0 }",
+   "browsers": "defaults",
+   "minified": ".a{left:0}.a,.b{color:red;margin:0}.b{right:0}.c{color:red;margin:0;top:0}"
+  },
+  {
+   "css": ".a { color: red } .a { margin: 0 } .a { color: blue; padding: 0 } @media print { .a { color: red } .b { color: red } } @media print { .c { color: red } }",
+   "browsers": "defaults",
+   "minified": ".a{color:red;margin:0;color:blue;padding:0}@media print{.a,.b,.c{color:red}}"
+  },
+  {
+   "css": ".a { display: -webkit-box; display: flex; color: red } .b { display: flex; color: red } .c { margin: 1px; margin-top: 2px } .d { margin: 1px }",
+   "browsers": "defaults",
+   "minified": ".a{display:-webkit-box}.a,.b{display:flex;color:red}.c{margin:2px 1px 1px}.d{margin:1px}"
+  },
+  {
+   "css": ".a::-moz-placeholder { color: red } .a::placeholder { color: red } .b::placeholder { color: red } .a:-ms-input-placeholder { color: red } .a::-webkit-scrollbar { display: none } .b::-webkit-scrollbar { display: none }",
+   "browsers": "defaults",
+   "minified": ".a::-moz-placeholder{color:red}.a::placeholder{color:red}.b::placeholder{color:red}.a:-ms-input-placeholder{color:red}.a::-webkit-scrollbar,.b::-webkit-scrollbar{display:none}"
+  },
+  {
+   "css": ".a::-moz-placeholder { color: red } .a::placeholder { color: red } .b::placeholder { color: red } .a:-ms-input-placeholder { color: red } .a::-webkit-scrollbar { display: none } .b::-webkit-scrollbar { display: none }",
+   "browsers": "chrome 120",
+   "minified": ".a::-moz-placeholder{color:red}.a::placeholder,.b::placeholder{color:red}.a:-ms-input-placeholder{color:red}.a::-webkit-scrollbar,.b::-webkit-scrollbar{display:none}"
+  },
+  {
+   "css": ".a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a=\"b\" i] { left: 0 } .i:not(.j, .k) { left: 0 }",
+   "browsers": "defaults",
+   "minified": ".a:is(.b){left:0}.c{left:0}.d:has(.e){left:0}.f:focus-visible{left:0}.g:focus{left:0}.h[a=b i]{left:0}.i:not(.j,.k){left:0}"
+  },
+  {
+   "css": ".a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a=\"b\" i] { left: 0 } .i:not(.j, .k) { left: 0 }",
+   "browsers": "chrome 120",
+   "minified": ".a:is(.b),.c,.d:has(.e),.f:focus-visible,.g:focus,.h[a=b i],.i:not(.j,.k){left:0}"
+  },
+  {
+   "css": ".a:is(.b) { left: 0 } .c { left: 0 } .d:has(.e) { left: 0 } .f:focus-visible { left: 0 } .g:focus { left: 0 } .h[a=\"b\" i] { left: 0 } .i:not(.j, .k) { left: 0 }",
+   "browsers": "safari 9",
+   "minified": ".a:is(.b){left:0}.c{left:0}.d:has(.e){left:0}.f:focus-visible{left:0}.g:focus,.h[a=b i],.i:not(.j,.k){left:0}"
+  },
+  {
+   "css": ".a { border-width: 1px; color: red } .b { border-top-width: 1px; color: red } .c { background: red; background-color: blue } .d { background-color: blue; left: 1px } .e { flex: 1; flex-grow: 1 } .f { flex-grow: 1 }",
+   "browsers": "defaults",
+   "minified": ".a{border-width:1px}.a,.b{color:red}.b{border-top-width:1px}.c{background:red}.c,.d{background-color:blue}.d{left:1px}.e{flex:1}.e,.f{flex-grow:1}"
+  },
+  {
+   "css": ".a { content: \"😀\"; left: 0 } .b { content: \"😀\"; top: 0 } @media print { .a { left: 0 } } @media screen { .a { left: 0 } } .c { -webkit-x: 1; -moz: 1 } .d { -moz: 1; -webkit: 1 }",
+   "browsers": "defaults",
+   "minified": ".a{left:0}.a,.b{content:\"😀\"}.b{top:0}@media print{.a{left:0}}@media screen{.a{left:0}}.c{-webkit-x:1}.c,.d{-moz:1}.d{-webkit:1}"
+  },
+  {
+   "css": ".a { --x: 1; color: red } .b { --x: 1; color: red } .c { --x: 2; color: red } .d { color: red; --x: 2 }",
+   "browsers": "defaults",
+   "minified": ".a,.b{--x:1;color:red}.c,.d{--x:2;color:red}"
+  },
+  {
+   "css": "@keyframes a { from { left: 0 } to { left: 0 } } @font-face { font-family: a } @font-face { font-family: a; src: b } :root { left: 0 } :host { left: 0 }",
+   "browsers": "defaults",
+   "minified": "@keyframes a{0%{left:0}to{left:0}}@font-face{font-family:a}@font-face{font-family:a;src:b}:root{left:0}:host{left:0}"
+  },
+  {
+   "css": ".a { color: red !important; margin: 0 } .b { margin: 0; color: red } .c { color: red !important } .d { direction: rtl; all: unset } .e { all: unset } .f { place-items: center; align-items: center } .g { align-items: center }",
+   "browsers": "defaults",
+   "minified": ".a{color:red!important}.a,.b{margin:0}.b{color:red}.c{color:red!important}.d{direction:rtl;all:unset}.e{all:unset}.f{place-items:center}.f,.g{align-items:center}"
+  },
+  {
+   "css": ".a:hover { left: 0 } .b:hover { left: 0 } .group:hover .c { left: 0 } @supports (a: b) { .a { left: 0 } } @supports (a: b) { .a { right: 0 } .b { right: 0 } }",
+   "browsers": "defaults",
+   "minified": ".a:hover,.b:hover,.group:hover .c{left:0}@supports (a:b){.a{left:0}.a,.b{right:0}}"
+  },
+  {
+   "css": ".a[b^=\"c\"] { left: 0 } .b[b~=\"c\"] { left: 0 } .c[b] { left: 0 } .d > .e { left: 0 } .f ~ .g { left: 0 } .h + .i { left: 0 } .j[a=\"\"] { left: 0 } .k[a*=\"\"] { left: 0 }",
+   "browsers": "defaults",
+   "minified": ".a[b^=c],.b[b~=c],.c[b],.d>.e,.f~.g,.h+.i,.j[a=\"\"],.k[a*=\"\"]{left:0}"
+  },
+  {
+   "css": ".a[b^=\"c\"] { left: 0 } .b[b~=\"c\"] { left: 0 } .c[b] { left: 0 } .d > .e { left: 0 } .f ~ .g { left: 0 } .h + .i { left: 0 } .j[a=\"\"] { left: 0 } .k[a*=\"\"] { left: 0 }",
+   "browsers": "ie 8",
+   "minified": ".a[b^=c]{left:0}.b[b~=c],.c[b],.d>.e{left:0}.f~.g{left:0}.h+.i,.j[a=\"\"],.k[a*=\"\"]{left:0}"
+  },
+  {
+   "css": ".a { -webkit-box-shadow: none; color: red; box-shadow: none } .b { color: red; -webkit-box-shadow: none; -moz: 1 } .c { border-top-width: 1px; color: red; border-top: 0 } .d { color: red; border-top-width: 1px }",
+   "browsers": "defaults",
+   "minified": ".a{-webkit-box-shadow:none;box-shadow:none}.a,.b{color:red}.b{-webkit-box-shadow:none;-moz:1}.c{border-top:0}.c,.d{color:red}.d{border-top-width:1px}"
+  },
+  {
+   "css": "@media print { .a { color: red } .b { color: red; margin: 0 } } @media print { .c { color: red; margin: 0; left: 0 } } .a { border-color: red; top: 0 } .b { border: 0; border-color: red } .c { border: 0; border-image: none }",
+   "browsers": "defaults",
+   "minified": "@media print{.a{color:red}.b,.c{color:red;margin:0}.c{left:0}}.a{border-color:red;top:0}.b{border:0;border-color:red}.c{border:0;border-image:none}"
+  },
+  {
+   "css": ".long-name-number-one { left: 0; top: 0 } .long-name-number-two { left: 0; right: 0 } .a { left: 0; border-top: 0; border-image: none } .b { border-image: none; border-top: 0 }",
+   "browsers": "defaults",
+   "minified": ".long-name-number-one{left:0;top:0}.long-name-number-two{left:0;right:0}.a{left:0;border-top:0}.a,.b{border-image:none}.b{border-top:0}"
+  },
+  {
+   "css": ".long-selector-name { transition-property: color, background-color, border-color; transition-duration: .15s; left: 0 } .a { transition-property: color, background-color, border-color; transition-duration: .15s; right: 0 }",
+   "browsers": "defaults",
+   "minified": ".long-selector-name{left:0}.a,.long-selector-name{transition-property:color,background-color,border-color;transition-duration:.15s}.a{right:0}"
+  },
+  {
+   "css": "a { color: red } a { b { color: red } } a { b { color: red } } b { color: red; c { left: 0 } } d { color: red }",
+   "browsers": "defaults",
+   "minified": "a{color:red}a{b{color:red}}a{b{color:red}}b{color:red;c{left:0}}d{color:red}"
+  },
+  {
+   "css": "a {} b { color: ; margin: 0 } @media print { c {} } @media print; @font-face {} @layer a {} @layer b; @import; { color: red } @supports (a: b) { @media print { d {} } }",
+   "browsers": "defaults",
+   "minified": "b{margin:0}@media print;@layer a{}@layer b"
+  },
+  {
+   "css": "a { --x: ; --y:; color: } @page {} @container {} @media { } @keyframes a {} e { f {} }",
+   "browsers": "defaults",
+   "minified": "a{--x: ;--y: }"
+  },
+  {
+   "css": ".b, .a, .b, .c { color: red } .b , .b { left: 0 } .a:hover, .a, .a:focus { left: 1px }",
+   "browsers": "defaults",
+   "minified": ".a,.b,.c{color:red}.b{left:0}.a,.a:focus,.a:hover{left:1px}"
+  },
+  {
+   "css": ".a10, .a9, .A, .a, #a, a, *, [a], ::a { color: red } h2, h1, H1 { left: 0 }",
+   "browsers": "defaults",
+   "minified": "#a,*,.A,.a,.a10,.a9,::a,[a],a{color:red}H1,h1,h2{left:0}"
+  },
+  {
+   "css": "a { color: red ! important } b { color: red } @media print { a { color: red } } a::before { content: \"}\" }",
+   "browsers": "defaults",
+   "minified": "a{color:red!important}b{color:red}@media print{a{color:red}}a:before{content:\"}\"}"
+  },
+  {
+   "css": ".inset-x-0 { left: 0px; right: 0px } .-translate-x-1\\/2 { --tw-translate-x: -50%; transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) }",
+   "browsers": "defaults",
+   "minified": ".inset-x-0{left:0;right:0}.-translate-x-1\\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x))}"
+  },
+  {
+   "css": ".space-y-4 > :not([hidden]) ~ :not([hidden]) { --tw-space-y-reverse: 0; margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse))); margin-bottom: calc(1rem * var(--tw-space-y-reverse)) }",
+   "browsers": "defaults",
+   "minified": ".space-y-4>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem*var(--tw-space-y-reverse))}"
+  },
+  {
+   "css": ".bg-red-500 { --tw-bg-opacity: 1; background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1)) } .hover\\:bg-red-500:hover { --tw-bg-opacity: 1; background-color: rgb(239 68 68 / var(--tw-bg-opacity, 1)) }",
+   "browsers": "defaults",
+   "minified": ".bg-red-500,.hover\\:bg-red-500:hover{--tw-bg-opacity:1;background-color:rgb(239 68 68/var(--tw-bg-opacity,1))}"
+  },
+  {
+   "css": "*, ::before, ::after { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 } ::backdrop { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 }",
+   "browsers": "defaults",
+   "minified": "*,:after,:before{--tw-border-spacing-x:0;--tw-ring-inset: ;--tw-shadow:0 0 #0000}::backdrop{--tw-border-spacing-x:0;--tw-ring-inset: ;--tw-shadow:0 0 #0000}"
+  },
+  {
+   "css": "*, ::before, ::after { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 } ::backdrop { --tw-border-spacing-x: 0; --tw-ring-inset: ; --tw-shadow: 0 0 #0000 }",
+   "browsers": "chrome 120",
+   "minified": "*,::backdrop,:after,:before{--tw-border-spacing-x:0;--tw-ring-inset: ;--tw-shadow:0 0 #0000}"
+  },
+  {
+   "css": "html, :host { line-height: 1.5; -webkit-text-size-adjust: 100%; -moz-tab-size: 4; tab-size: 4; font-family: ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\"; font-feature-settings: normal; -webkit-tap-highlight-color: transparent }",
+   "browsers": "defaults",
+   "minified": ":host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji;font-feature-settings:normal;-webkit-tap-highlight-color:transparent}"
+  },
+  {
+   "css": ".container { width: 100% } @media (min-width: 640px) { .container { max-width: 640px } } @media (min-width: 768px) { .container { max-width: 768px } }",
+   "browsers": "defaults",
+   "minified": ".container{width:100%}@media (min-width:640px){.container{max-width:640px}}@media (min-width:768px){.container{max-width:768px}}"
+  },
+  {
+   "css": ".shadow { --tw-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow) }",
+   "browsers": "defaults",
+   "minified": ".shadow{--tw-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px -1px rgba(0,0,0,.1);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}"
+  },
+  {
+   "css": ".shadow { --tw-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow) }",
+   "browsers": "chrome 120",
+   "minified": ".shadow{--tw-shadow:0 1px 3px 0 #0000001a,0 1px 2px -1px #0000001a;box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}"
+  },
+  {
+   "css": "@keyframes pulse { 50% { opacity: .5 } } .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite }",
+   "browsers": "defaults",
+   "minified": "@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(.4,0,.6,1) infinite}"
+  },
+  {
+   "css": ".line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3 } .placeholder\\:italic::-moz-placeholder { font-style: italic } .placeholder\\:italic::placeholder { font-style: italic }",
+   "browsers": "defaults",
+   "minified": ".line-clamp-3{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}.placeholder\\:italic::-moz-placeholder{font-style:italic}.placeholder\\:italic::placeholder{font-style:italic}"
+  }
+ ]
 }

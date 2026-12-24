@@ -1,21 +1,16 @@
 // Records what svgo makes of the SVG images in a stylesheet when cssnano runs it:
 // the copy that is bundled in npm tailwindcss.
 //
-// The examples in images.txt, for TestOptimize in internal/svgo:
-//   node images.mjs ../../testdata/images.json
-// Random images. The same count and seed give the same ones:
+// The examples in images.txt, and the random images that a file has already, for
+// TestOptimize and TestRandomImages in internal/svgo:
+//   node images.mjs ../../testdata/images.json ../../testdata/random/images.json.gz
+// Other random images. The same count and seed give the same ones:
 //   node images.mjs <count> <seed> /tmp/images.json.gz
 //   IMAGE_CASES=/tmp/images.json.gz go test -run TestRandomImages ../../internal/svgo
-import fs from 'node:fs'
-import { createRequire } from 'node:module'
-import { gzipSync } from 'node:zlib'
-import { peers } from './peers.mjs'
-import { answer, random, runAll } from './random.mjs'
+import { paragraphs, peers, record } from './peers.mjs'
+import { random } from './random.mjs'
 
-const require = createRequire(new URL('../package.json', import.meta.url))
-const { version } = require('tailwindcss/package.json')
-
-const EXAMPLES = fs.readFileSync(new URL('images.txt', import.meta.url), 'utf8').split(/\n{2,}/).filter((svg) => !/^# /.test(svg)).map((svg) => svg.trimEnd())
+const EXAMPLES = paragraphs('images.txt')
 
 let svgo
 /** Returns the image and what it is afterwards, or only the image if svgo can't read it. */
@@ -26,6 +21,12 @@ function optimize(svg) {
   } catch {
     return { svg }
   }
+}
+
+/** Records a random image. Where a number can't be read, svgo writes NaN, but gotw leaves the path as it is. */
+function again({ svg }) {
+  const result = optimize(svg)
+  return result.optimized?.includes('NaN') ? null : result
 }
 
 /** The elements of images, with their attributes, and the values of these. */
@@ -95,20 +96,7 @@ function example(seed, i) {
   const root = r.list(0, 4, () => r.pick(elements.svg)).filter((name, at, all) => !name.startsWith('xmlns') && all.indexOf(name) === at)
   const start = root.map((name) => ` ${name}="${value(name)}"`).join('')
   const spaces = ' xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:a="b"'
-  const result = optimize(`<svg${spaces}${start}>${r.list(1, 5, () => element(1)).join('')}</svg>`)
-  // Where a number can't be read, svgo writes NaN. gotw leaves the path as it is.
-  return result.optimized?.includes('NaN') ? null : result
+  return again({ svg: `<svg${spaces}${start}>${r.list(1, 5, () => element(1)).join('')}</svg>` })
 }
 
-const [, script, first, ...rest] = process.argv
-if (first === 'answer') {
-  answer((i) => example(+rest[0], i))
-} else if (rest.length) {
-  const [seed, out] = rest
-  const cases = await runAll(script, [seed], +first)
-  fs.writeFileSync(out, gzipSync(JSON.stringify({ version, cases }), { level: 9 }))
-  console.log(cases.length, 'images')
-} else {
-  fs.writeFileSync(first, JSON.stringify({ version, cases: EXAMPLES.map(optimize) }, null, 1) + '\n')
-  console.log(EXAMPLES.length, 'examples')
-}
+await record({ examples: () => EXAMPLES.map(optimize), random: example, again })
