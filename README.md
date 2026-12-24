@@ -12,7 +12,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes and those that Tailwind doesn't see, also as one of your tests.
 - **Runs nothing from your project.** `gotw` only works out the values in a config. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
-- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
+- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `gotw`](#in-a-node-build).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
 
@@ -485,26 +485,30 @@ If the front end's build should make the stylesheet instead, it can get it [from
 
 A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `gotw`. A Go back end and a Node front end then share one config and one engine.
 
-`gotw` writes the PostCSS plugin for it, one small file without dependencies. Put it in the front end's folder:
+`gotw` writes the PostCSS plugin for it, one small file without dependencies, for Tailwind 3 and 4. Put it in the front end's folder:
 
     gotw -postcss-plugin -o web/gotw.cjs
 
-In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
+In `web/postcss.config.cjs` it takes the place of `tailwindcss` or `@tailwindcss/postcss`:
 
     module.exports = {
       plugins: {
         [process.cwd() + '/gotw.cjs']: {},
-        autoprefixer: {},
+        autoprefixer: {}, // only for Tailwind 3
       },
     }
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19 and from `@tailwindcss/postcss` 4.3.5, and the dev server still updates the page when you save a file with classes in it.
 
-- **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`. These paths start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
-- **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
-- **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
-- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest` and `{ command: ['go', 'tool', 'gotwjs'] }`.
-- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+- **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
+- **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`.
+- **The options of `@tailwindcss/postcss`** are the same here: `optimize`, `base` and `transformAssetUrls`. So with Tailwind 4 the CSS is minified in production, unless you set `{ optimize: false }`.
+- **The version of Tailwind** is that of the [stylesheet](#tailwind-3-or-4). Many stylesheets of components don't tell it. For those it goes by the front end's `package.json`, and then by the Tailwind in `node_modules`. `{ command: ['gotw', '-tailwind', '4'] }` sets it.
+- **What you can uninstall:** `tailwindcss` and `@tailwindcss/postcss`, except with Vite, which looks for `@import "tailwindcss"` in `node_modules` itself, so `tailwindcss` has to stay there.
+- **The version of `gotw` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
+- **A [config or plugin that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest` and `{ command: ['go', 'tool', 'gotwjs'] }`.
+- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+- **A file from `gotw` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 
 It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
 
@@ -660,7 +664,7 @@ It can't protect you from everything:
 
 These stop with an error:
 
-- With Tailwind 4: the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: the pipelines `postcss` and `next`.
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

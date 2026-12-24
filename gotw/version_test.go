@@ -264,3 +264,52 @@ func TestWatchVersionOfInput(t *testing.T) {
 	p.write("app.css", "@import 'tailwindcss';\n@config './tailwind.config.json';\n@theme { --spacing: 1px; }\n")
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`)
 }
+
+// TestVersionOfSheet: many stylesheets in a Node build have no sign of a version,
+// and then the packages of the project count.
+func TestVersionOfSheet(t *testing.T) {
+	type files map[string]string
+	installed := func(version string) files {
+		return files{"node_modules/tailwindcss/package.json": `{ "name": "tailwindcss", "version": "` + version + `" }`}
+	}
+	for _, test := range []struct {
+		css     string
+		files   files
+		options Options
+		want    int
+	}{
+		{`@import "tailwindcss";`, files{"package.json": `{"tailwindcss": "3"}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind base;", files{"package.json": `{"tailwindcss": "4"}`}, Options{}, 3},
+		{`@reference "./app.css"; .a { @apply p-1 }`, files{"package.json": `{"tailwindcss": "3"}`}, Options{}, 4},
+		{`@import "./b.css";`, files{"src/b.css": "@theme {}", "package.json": `{"tailwindcss": "3"}`}, Options{}, 4},
+		{"@import './b.css';", nil, Options{}, 4},
+
+		{".a { @apply p-1 }", files{"package.json": `{"devDependencies": { "tailwindcss" : "^3.4.17" }}`}, Options{}, 3},
+		{".a { @apply p-1 }", files{"package.json": `{"devDependencies": { "tailwindcss" : "~4.1" }}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"devDependencies": { "@tailwindcss/postcss": "latest" }}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"tailwindcss": "10.0.0"}`}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"tailwindcss": "2"}`, "node_modules/tailwindcss/package.json": `{"version": "4.0.0"}`}, Options{}, 3},
+		{"", installed("3.4.19"), Options{}, 3},
+		{"", installed("4.0.0-beta.1"), Options{}, 4},
+		{"", files{"package.json": `{"tailwindcss": "latest"}`, "../node_modules/tailwindcss/package.json": `{"version":"3.0.0"}`}, Options{}, 3},
+		{"", files{"package.json": `{"peerDependencies": {"tailwindcss": ">=3"}, "devDependencies": {"tailwindcss": "^4"}}`, "../node_modules/tailwindcss/package.json": `{"version":"4.0.0"}`}, Options{}, 4},
+		{"", files{"tailwind.config.ts": ""}, Options{}, 3},
+		{"@config './a.js'; @tailwind utilities;", nil, Options{}, 3},
+		{"@tailwind utilities;", nil, Options{}, 4},
+		{"", nil, Options{}, 4},
+
+		{`@import "tailwindcss";`, nil, Options{Version: 3}, 3},
+		{"@tailwind base;", nil, Options{Version: 4}, 4},
+		{`@import "tailwindcss";`, nil, Options{ConfigPath: "a.js"}, 3},
+		{`@import "tailwindcss";`, nil, Options{Config: tailwind.NewObj()}, 3},
+	} {
+		p := newProject(t, nil)
+		for name, text := range test.files {
+			p.write("app/"+name, text)
+		}
+		test.options.Dir = p.path("app")
+		if got := test.options.versionOfSheet(test.css, p.path("app/src/app.css")); got != test.want {
+			t.Errorf("%q in %q: %d, want %d", test.css, test.files, got, test.want)
+		}
+	}
+}

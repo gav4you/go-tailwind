@@ -151,7 +151,8 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - `Files` lists each file by the path at which it was found. For one behind a link, Tailwind lists the path without the link too.
 - `Scan` reads a file again when its time or its size is another one. Tailwind looks only at the time.
 - The scanner skips pipes and devices. Tailwind waits for something to read in them.
-- What Tailwind's scanner has only for tools such as Vite is not there: patterns for the files to watch (`globs`, `normalizedSources`), and reading only the files that a tool names (`scanFiles`).
+- The patterns for the files to watch are the same, but if a link leads to a folder, there are some for its real path too.
+- What Tailwind's scanner has only for its Vite plugin is not there: reading only the files that a tool names (`scanFiles`).
 
 ## Reading the code
 
@@ -175,11 +176,15 @@ Most files are named after the one they are a port of, and the functions are in 
 | `modules.go`, `plugins.go` | what plugins and configs import from `tailwindcss`, and the official plugins |
 | `daisyui.go`, `daisyui/` | `index.js`, `theme/index.js` and `functions/pluginOptionsHandler.js` of daisyUI, and its data |
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
+| `tree.go` | `ast.ts` and `postcss-fix-relative-paths/index.ts` in `packages/@tailwindcss-postcss/src` |
+| `urls.go` | `packages/@tailwindcss-node/src/urls.ts` |
+| `../gotw/stdio_tailwind4.go`, `../gotw/postcss.cjs` | `packages/@tailwindcss-postcss/src/index.ts` |
 | `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
 | `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here. `scanner/memo.go`, which keeps long lines fast, has no counterpart |
 | `scanner/preprocess.go` | `crates/oxide/src/extractor/pre_processors` |
 | `scanner/scanner.go`, `scanner/walk.go` | `crates/oxide/src/scanner/mod.rs`, and what it uses of the crates `ignore` and `walkdir` |
+| `scanner/globs.go` | `detect_sources.rs` in `crates/oxide/src/scanner`, and `optimize_patterns` in `crates/oxide/src/glob.rs` |
 | `scanner/sources.go`, `scanner/defaults.go` | `sources.rs`, `auto_source_detection.rs` and `fixtures` in `crates/oxide/src/scanner` |
 | `scanner/rules.go`, `scanner/glob.go` | the crates `ignore` (as changed in `crates/ignore`) and `globset`: the lines of ignore files |
 | `scanner/match.go` | the crate `fast-glob`: the patterns of `@source` |

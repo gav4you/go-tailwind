@@ -60,17 +60,14 @@ func (b *Builder) compile() error {
 	if err := b.o.checkTailwind4(); err != nil {
 		return err
 	}
-	css, base, from := `@import "tailwindcss";`, b.o.Dir, "stdin.css"
-	if b.o.Input != "" {
-		content, err := b.input.read(b.o.Input)
-		if err != nil {
-			return err
-		}
-		css, base, from = string(content), filepath.Dir(b.o.Input), b.o.Input
+	compile, options, err := b.stylesheet()
+	if err != nil {
+		return err
 	}
+	b.loaded, b.scan = nil, nil
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
-	loadStylesheet := func(id, base string) (tailwind4.Stylesheet, error) {
+	options.LoadStylesheet = func(id, base string) (tailwind4.Stylesheet, error) {
 		sheet, ok := imported[name{id, base}]
 		if ok {
 			return sheet, nil
@@ -80,8 +77,12 @@ func (b *Builder) compile() error {
 			b.missing = true
 			return sheet, err
 		}
+		b.loaded = append(b.loaded, sheet.Path)
 		content, err := b.input.read(sheet.Path)
 		sheet.Content = string(content)
+		if b.parsed != nil {
+			sheet.Content = strings.TrimPrefix(sheet.Content, "\ufeff") // PostCSS counts from after it
+		}
 		imported[name{id, base}] = sheet
 		return sheet, err
 	}
@@ -89,34 +90,27 @@ func (b *Builder) compile() error {
 		kind tailwind4.ModuleKind
 		name
 	}
-	modules, hasConfig := map[moduleName]tailwind4.Module{}, false
-	loadModule := func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+	modules, hasConfig := map[moduleName]*loadedModule{}, false
+	options.LoadModule = func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 		key := moduleName{r.Kind, name{r.ID, r.Base}}
-		module, ok := modules[key]
-		if ok {
-			return module, nil
+		m := modules[key]
+		if m == nil {
+			hasConfig = hasConfig || r.Kind == tailwind4.ConfigModule
+			var err error
+			if m, err = b.loadModule(r); err != nil {
+				b.missing = b.missing || len(m.files) == 0 // there is no file to wait for
+				return tailwind4.Module{}, err
+			}
+			modules[key] = m
 		}
-		hasConfig = hasConfig || r.Kind == tailwind4.ConfigModule
-		load := b.o.LoadModule
-		if load == nil {
-			load = tailwind4.LoadModule
-		}
-		files := len(b.input)
-		r.ReadFile = b.input.read
-		module, err := load(r)
-		if err != nil {
-			b.missing = b.missing || len(b.input) == files // there is no file to wait for
-			return module, err
-		}
-		modules[key] = module
-		return module, nil
+		m.user = b
+		return m.Module, nil
 	}
 	engine := &tailwind4Engine{
-		compile: func() (*tailwind4.Compiler, error) {
-			return tailwind4.Compile(css, tailwind4.Options{Base: base, From: from, LoadStylesheet: loadStylesheet, LoadModule: loadModule})
-		},
-		warn:    func(message string) { b.warnings = append(b.warnings, message) },
-		withMap: b.o.SourceMap && !b.o.Minify && !b.o.Optimize,
+		compile:  func() (*tailwind4.Compiler, error) { return compile(options) },
+		warn:     func(message string) { b.warnings = append(b.warnings, message) },
+		withMap:  b.o.SourceMap && !b.o.Minify && !b.o.Optimize,
+		withTree: b.parsed != nil && !b.o.Minify && !b.o.Optimize,
 	}
 	c, err := engine.compile()
 	if err != nil {
@@ -126,8 +120,11 @@ func (b *Builder) compile() error {
 		b.missing = true
 		return err
 	}
+	engine.compiled = c
+	b.engine = engine
 	b.unused = ""
 	switch {
+	case b.parsed != nil: // Tailwind's own plugin says nothing about it either
 	case b.o.ConfigPath != "":
 		if !b.input.has(b.o.ConfigPath) {
 			b.unused = b.o.ConfigPath
@@ -136,14 +133,15 @@ func (b *Builder) compile() error {
 		b.unused = b.o.findConfig(b.input.read)
 	}
 
+	if b.parsed != nil && !c.HasUtilities() {
+		return nil // there is no use for class names
+	}
 	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
 	// The stylesheet uses variables of the theme
 	if b.o.Input != "" {
-		sources = append(sources, tailwind4.Source{Base: base, Pattern: filepath.Base(b.o.Input)})
+		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
 	b.find = b.findIn(sources)
-	engine.compiled = c
-	b.engine = engine
 	return nil
 }
 
@@ -180,6 +178,77 @@ func (b *Builder) findAll() finder {
 	}
 }
 
+// loadedModule is a plugin or a config for Tailwind 4.
+type loadedModule struct {
+	tailwind4.Module
+	files deps     // that it has read
+	user  *Builder // which it reads them for
+}
+
+// moduleFile is the file of a plugin or a config.
+type moduleFile struct {
+	kind tailwind4.ModuleKind
+	path string
+}
+
+// loadModule loads a plugin or a config, or takes the one that another stylesheet
+// of the Node build has loaded, because running it can take seconds. It is loaded
+// anew each time that this stylesheet is compiled again: some plugins list
+// folders, and it isn't known when these change.
+func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
+	path, err := tailwind4.FindModule(r.ID, r.Base)
+	file, isFile := moduleFile{r.Kind, path}, err == nil
+	if m := b.shared[file]; m != nil && isFile && m != b.modules[file] && !m.files.isOld() {
+		for path, s := range m.files {
+			b.uses(path, *s)
+		}
+		b.modules[file] = m
+		return m, nil
+	}
+
+	m := &loadedModule{files: deps{}, user: b}
+	r.ReadFile = func(name string) ([]byte, error) {
+		text, err := m.files.read(name)
+		m.user.uses(name, *m.files[name])
+		return text, err
+	}
+	load := b.o.LoadModule
+	if load == nil {
+		load = tailwind4.LoadModule
+	}
+	if m.Module, err = load(r); err == nil && isFile && b.shared != nil {
+		b.shared[file], b.modules[file] = m, m
+	}
+	return m, err
+}
+
+// uses adds a file that a plugin or a config has read.
+func (b *Builder) uses(name string, s source) {
+	b.input[name] = &s
+	if s.read && !strings.Contains(filepath.ToSlash(name), "/node_modules/") {
+		b.loaded = append(b.loaded, name)
+	}
+}
+
+// stylesheet returns the function that compiles the stylesheet, and the options
+// for it that say where it is from.
+func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Compiler, error), options tailwind4.Options, err error) {
+	css := `@import "tailwindcss";`
+	options.Base, options.From = b.o.Dir, "stdin.css"
+	switch {
+	case b.parsed != nil:
+		return b.parsed.compile, b.parsed.options(b.o.Dir), nil
+	case b.o.Input != "":
+		content, err := b.input.read(b.o.Input)
+		if err != nil {
+			return nil, options, err
+		}
+		css = string(content)
+		options.Base, options.From = filepath.Dir(b.o.Input), b.o.Input
+	}
+	return func(o tailwind4.Options) (*tailwind4.Compiler, error) { return tailwind4.Compile(css, o) }, options, nil
+}
+
 // checkRoot returns an error when the folder that the stylesheet names with
 // `source(…)` does not exist, up to where a pattern starts in it.
 func checkRoot(root *tailwind4.Root) error {
@@ -202,11 +271,16 @@ func checkRoot(root *tailwind4.Root) error {
 // tailwind4Engine is the engine for a stylesheet. A Compiler keeps the class
 // names of earlier builds, so each build needs a new one.
 type tailwind4Engine struct {
-	compile   func() (*tailwind4.Compiler, error)
-	compiled  *tailwind4.Compiler // for the next build, or nil
-	warn      func(message string)
-	withMap   bool
-	sourceMap string // of the last build
+	compile  func() (*tailwind4.Compiler, error)
+	compiled *tailwind4.Compiler // for the next build, or nil
+	warn     func(message string)
+	withMap  bool
+	withTree bool
+
+	// Of the last build
+	sourceMap string
+	tree      *tailwind4.Tree
+	isEmpty   bool // there is nothing of Tailwind in the stylesheet
 }
 
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
@@ -220,11 +294,17 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	for _, message := range c.Warnings() {
 		e.warn(message)
 	}
-	css, err = c.Build(names)
-	if err == nil && e.withMap {
+	if css, err = c.Build(names); err != nil {
+		return "", err
+	}
+	e.isEmpty = c.IsEmpty()
+	if e.withMap {
 		e.sourceMap = c.SourceMap().String()
 	}
-	return css, err
+	if e.withTree {
+		e.tree = c.Tree()
+	}
+	return css, nil
 }
 
 // foundNames has the class names in the content files.

@@ -527,7 +527,7 @@ A stylesheet that is a link to a file with another extension is an error (`inter
 Still open: a project can read any text file of the person who builds it, with `@import`, a JSON file in the config, `content`, `@source` or a link, and Tailwind 4 also reads `/proc/self/environ`. An option that keeps reading inside one folder is planned for v1.1.0.
 
 ## Tailwind 3 or 4
-- **What it is:** `gotw/version.go` works out which version a project uses, unless `Options.Version` names one. The command, `gotw.Build`, watch mode and `gotwdev` all go through it, and the plugin for Node builds, which has only version 3 so far, uses it to say that a stylesheet is for 4. `Result` has the version and what it was chosen by, and the command prints both, because a wrong guess would otherwise be hard to explain.
+- **What it is:** `gotw/version.go` works out which version a project uses, unless `Options.Version` names one. The command, `gotw.Build`, watch mode and `gotwdev` all go through it. For the stylesheets of a Node build there is `versionOfSheet`, see "In a Node build". `Result` has the version and what it was chosen by, and the command prints both, because a wrong guess would otherwise be hard to explain.
 - **The input CSS decides.** That comes from a survey of 1,361 public Go projects (December 2026). In 958 of their 963 input stylesheets there is something that only one version has. For 824 of them something else shows for certain which version they are built with: the first line of the built file, what the build downloads, or `package.json`. The rule is right for 817 of those. Six more have Tailwind 4 in `package.json`, but a stylesheet for 3, see below. The last one has no Tailwind in it.
 - **Everything else in a project is a worse guide.** 80 of 432 projects on Tailwind 4 still have a `tailwind.config` file, and only 12 of them use it, with `@config`. So a config next to a stylesheet for Tailwind 4 that names none gets a warning, and nothing more. In 7 of 265 projects `package.json` names another version than the one that built the CSS. Both count only without an input CSS. Lock files and `node_modules` do not count.
 - **`@import "tailwindcss"`, then `@tailwind base`, then rules such as `@theme`.** Projects on Tailwind 3 have rules of version 4 too, often copied with a component: Tailwind 3 leaves those alone. Tailwind 4 does not know `@tailwind base`, though, so it makes a stylesheet without the base styles and without a theme: of `flex`, `bg-red-500`, `p-4`, `text-lg` and `rounded-lg` only `flex` is in it. That is why a stylesheet with `@tailwind base` is built with 3 whatever `package.json` says.
@@ -654,33 +654,57 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - **Oracle:** `testdata/tailwind3.css` is by the command of Tailwind 3.4.19 (`cd reference && node make-mixed-fixtures.cjs`), and `testdata/tailwind4.css` by npm `@tailwindcss/cli` 4.3.5 (`cd reference/tailwind4 && node make-cli-fixtures.mjs`).
 
 ## In a Node build
-`gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` in a Node build. The CSS still comes from Go.
+`gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` 3 and of `@tailwindcss/postcss` 4 in a Node build. The CSS still comes from Go.
 
 **How it works**
 - The plugin starts `gotw -stdio` (`gotw/stdio.go`; from Go, `gotw.Stdio`) once in each Node process and asks it for every stylesheet: one line of JSON with the CSS, the file that it is from and the folder, and one line back. The program ends when Node does, because its input ends then.
+- **Which version** a stylesheet is for (`versionOfSheet`): its own signs come first, as everywhere, then the front end's `package.json`, then the `tailwindcss` in `node_modules`, and then whether there is a config for Tailwind 3. The signs are not enough here. Many stylesheets of components have none, and one in which postcss-import has replaced the imports has lost it.
+- **Older copies of the plugin** work with a newer `gotw`: they get the same answers as before, and an error that says what to do for a stylesheet for Tailwind 4 (`TestStdioOldPlugin`). So fields can be added to what the two send each other, but none changed.
+
+**With Tailwind 3**
 - The pipeline is `postcss`. What runs before and after stays with the other plugins, and an `@import` is left for the bundler without a warning.
 - For each node of the new CSS the answer has the byte in the request where the node begins that it comes from (`Node.SourceOffset`), and the plugin gives it that node's `source` back. Tailwind keeps `source` in the same way. Source maps are made of it, and bundlers need it to find the file of a `url()` that is relative to an imported stylesheet. An error has such a byte too, so a dev server shows the line.
 - What to watch is reported as `tailwindcss` reports it: the config and the files that it imports, and the files and folders of the content (`ContentPaths`). The content is listed again for each stylesheet with a `@tailwind` rule, and only files that changed are read, as under Watch mode. The stylesheets of a config share what its plugins registered (`Builder.Sheet`).
 - `@config` in a stylesheet is read as Tailwind reads it (`AtConfig`), by the command `gotw` as well.
 
+**With Tailwind 4** (`gotw/stdio_tailwind4.go`)
+- The plugin asks twice. The first answer only says that the stylesheet is for Tailwind 4, or that there is nothing in it to do. The second request has the tree that PostCSS made of the stylesheet, with the place of each node in the file that it comes from (`tailwind4.Tree`), and so does its answer. npm's plugin goes from one tree to the other in the same way. Text would not do: with postcss-import the rules come from several files, and the paths in `@source`, `@plugin` and `url(…)` start from the one that they are in.
+- The addresses in `url(…)` and `image-set(…)` of imported stylesheets are rewritten to start from the main one (`tailwind4/urls.go`), where bundlers look for them. The Tailwind CLI does not do that, so `gotw -i` doesn't either.
+- If the CSS is optimized or minified, the answer is text, and all places are lost, as with npm's plugin.
+- The files to watch are the imported stylesheets, the project's own plugins and configs with what they import, the files with class names, and the folders where new ones count (`tailwind4/scanner/globs.go`).
+- A plugin that is loaded is shared by all stylesheets of the build (`Builder.loadModule`), because running one in `gotwjs` can take seconds. In Dify's front end the main stylesheet has a plugin that loads several sets of icons, and 19 other stylesheets use Tailwind too, most of them with an `@reference` to that one. The 19 take 1.8 s, and 35 s if each loads the plugin for itself. A stylesheet that is edited loads its plugins again, as they may have listed a folder.
+- The last 50 stylesheets stay in memory, as in npm's plugin.
+
 **How to name the plugin.** Tools find a local plugin by different rules. An absolute path as the key, `[process.cwd() + '/gotw.cjs']: {}`, works in all of those below. `'./gotw.cjs'` does not work in postcss-loader and Turbopack, and `require.resolve('./gotw.cjs')` does not in Turbopack. Next.js takes no plugins that are already loaded, so `require('./gotw.cjs')` in a list works only in the others.
 
-**What differs from tailwindcss 3.4.17**
+**What differs from tailwindcss 3.4.19**
 - A build gives the same CSS as a clean one. Tailwind keeps the classes that are not used any more until the Node process ends.
 - White space, when a plugin before it makes nodes that have none of their own: `@import 'x.css' screen` through postcss-import changes how the generated rules are indented.
 - Source maps lead to the same places, but the `;` after the last declaration of a rule has an entry of its own. What Tailwind gives no source, such as the `content` that `before:` adds, points to the start of the file, and so do the declarations `*zoom` and `_top`, written for old browsers.
 - More files are watched: all that the config imports, where Tailwind looks for them with a regular expression.
 - The config is always a file. `tailwindcss` can also get an object.
 - With Go files or templates in `content`, the component libraries that they import are scanned too, see "Component libraries". Their files and `go.mod` are watched, unless the libraries are in the module cache. A new file in a library, and a new import in a Go file that is not in `content`, are found with the next save of another file.
-- A stylesheet [for Tailwind 4](#tailwind-3-or-4) is an error, unless the plugin's options name a config. `tailwindcss` 3 leaves its rules in the output, where nobody would notice.
+- A stylesheet [for Tailwind 4](#tailwind-3-or-4) is built with that, unless the plugin's options name a config. `tailwindcss` 3 leaves its rules in the output, where nobody would notice.
+
+**What differs from @tailwindcss/postcss 4.3.5**
+- A build gives the same CSS as a clean one here too, and the component libraries of Go files are scanned.
+- A mistake has the place where it is, also in an imported stylesheet. npm's plugin reports all of them for the first character of the stylesheet that is built. So webpack also watches the file that has to be mended.
+- Tailwind's own stylesheets are in `gotw`. In a source map they are `tailwindcss/index.css`, wherever the npm package is, and they are not among the files to watch.
+- The place where a declaration ends is right if its address was rewritten. npm's plugin counts in the rewritten text there, so its source map is off in the rest of such a line.
+- In CSS without a file, paths start from the folder of the project. In npm's plugin they start from the folder above it.
+- If a link leads to a folder with class names, the folder is watched by its real path too.
+- There are no warnings about CSS that optimizing leaves out.
 
 **Checks that stay**
-- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 125 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
-- `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
+- `reference/make-postcss-plugin-fixtures.cjs`, for Tailwind 3, runs both plugins in Node on 125 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `reference/tailwind4/make-postcss-fixtures.mjs` does the same for Tailwind 4, on 4,678 stylesheets: its own cases (`postcss-cases.mjs`, with those of Tailwind's tests for the plugin), the projects in `testdata/tailwind4/projects`, each with and without postcss-import before it, plain, optimized and minified, and all recorded stylesheets that need no other file. The same workflow runs it. `TestStdioTailwind4` compares its own cases without Node, and `TestRebaseURLs` the addresses.
+- `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error. `TestStdioTailwind4Edits` does so for Tailwind 4, also with plugins, `.gitignore` and CSS modules that refer to another stylesheet, and compares the places and the files to watch too.
 
 **Checked once, not kept**
-- Vite 8.4.5, Next.js 16.5.3 with Turbopack and with webpack, webpack 5.114.2 with postcss-loader and css-loader, and postcss-cli 12.0.0, each with a `.templ` file next to the front end: the same CSS files as with `tailwindcss`. In the dev servers an edited `.templ` file is on the page after 0.1 to 0.2 s, and an edited config or a mistake in the CSS arrives as well.
-- Time, for 1,500 `.tsx` files (18 MB) on 4 shared cores:
+- Vite 8.4, Next.js 16.5.3 with Turbopack and with webpack, webpack 5.114 with postcss-loader and css-loader, and postcss-cli 12.0.0, each with a `.templ` file next to the front end: the same CSS files as with `tailwindcss` 3 and with `@tailwindcss/postcss` 4. In the dev servers an edited `.templ` file is on the page after 0.1 to 0.2 s, and an edited config or a mistake in the CSS arrives as well.
+- Two things that look like faults of the plugin are the same with Tailwind's own. Vite finds a new file only after an edit of another one. With Turbopack, a mistake in the main stylesheet is also reported for the CSS modules that refer to it, and stays there when it is mended, until the module is saved too.
+- PostCSS 8.0.0, 8.1.0, 8.2.0, 8.3.0, 8.4.0, 8.4.31 and 8.5.0, with 94 stylesheets for Tailwind 4: the same CSS, places and messages as `@tailwindcss/postcss` gives with them.
+- Time with Tailwind 3, for 1,500 `.tsx` files (18 MB) on 4 shared cores:
 
   | | gotw | tailwindcss |
   |---|---|---|
@@ -688,6 +712,16 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
   | after an edit | 0.04 s | 0.03 s |
   | nothing changed | 0.04 s | 0.02 s |
   | 200 small stylesheets with `@apply` | 0.04 s | 0.07 s |
+
+- Time with Tailwind 4, on the same computer. Dify's front end has 7,251 files with class names and 1.4 MB of CSS, and `gotwjs` runs its plugin. The two columns after that are for 6,025 of these files and a stylesheet without plugins, 285 KB of CSS:
+
+  | | gotwjs | @tailwindcss/postcss | gotw | @tailwindcss/postcss |
+  |---|---|---|---|---|
+  | first build | 3.2 s | 1.9 s | 0.5 s | 0.8 s |
+  | after an edit | 0.5 s | 0.4 s | 0.2 s | 0.2 s |
+  | nothing changed | 0.3 s | 0.3 s | 0.1 s | 0.2 s |
+  | after an edit of the stylesheet | 2.8 s | 1.6 s | 0.2 s | 0.6 s |
+  | all other stylesheets | 62 in 1.8 s | 5.7 s | 200 in 0.4 s | 1.0 s |
 
 ## Class checker
 - **What it is:** `gotw.Check` and `gotw check` (README, "Check class names"). `internal/classfind` finds the lists of classes in a file. `internal/classcheck` judges a name that makes no CSS. `gotw/ownclasses.go` collects the classes a project has without Tailwind. `gotw/check.go` puts them together, and `internal/cli/check.go` is the command, for `gotw` and `gotwjs` alike.

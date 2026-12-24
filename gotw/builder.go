@@ -45,14 +45,18 @@ type Builder struct {
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
-	all     bool               // Tailwind 3 has no config, so find looks in all files
-	bundled bool               // the program that asks for the CSS has to know which files it is made from
-	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
-	libs    libraryTracker     // the component libraries that content files import
-	files   map[string]*source // the content files, libraries included
-	content content            // their candidates
-	syntax  syntax             // what content was read with
-	unused  string             // a config that no @config names, for Tailwind 4, or ""
+	all     bool                         // Tailwind 3 has no config, so find looks in all files
+	bundled bool                         // the program that asks for the CSS has to know which files it is made from
+	parsed  *parsedSheet                 // the stylesheet for Tailwind 4 when a Node build has it, or nil
+	loaded  []string                     // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
+	scan    *scanner.Search              // the last search of Tailwind 4's scanner, or nil
+	shared  map[moduleFile]*loadedModule // the plugins and configs of all stylesheets in a Node build, or nil
+	modules map[moduleFile]*loadedModule // those of this one
+	libs    libraryTracker               // the component libraries that content files import
+	files   map[string]*source           // the content files, libraries included
+	content content                      // their candidates
+	syntax  syntax                       // what content was read with
+	unused  string                       // a config that no @config names, for Tailwind 4, or ""
 
 	stale    bool     // something changed since the last build
 	engine   engine   // for cfg and css, nil when either changed
