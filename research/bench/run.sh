@@ -41,13 +41,13 @@ go -C "$root/research" build -o "$bench/bin/" ./compare
 go -C "$root" build -o "$bench/bin/" ./cmd/gotw
 go -C "$root/gotwjs" build -o "$bench/bin/" ./cmd/gotwjs
 
-build() { # FOLDER TOOL PROGRAM
+build() { # FOLDER TOOL PROGRAM [OPTION...]
 	if [ "$copy" ]; then
-		"$bench/bin/compare" build -j "$(nproc || sysctl -n hw.ncpu)" -tool "$2" -program "$3" "$1"
+		"$bench/bin/compare" build -j "$(nproc || sysctl -n hw.ncpu)" -tool "$2" -program "$3" "${@:4}" "$1"
 	else
 		$sudo unshare --net setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
 			env --ignore-environment PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" HOME="$1/tmp" TMPDIR="$1/tmp" \
-			"$bench/bin/compare" build -j "$(nproc)" -tool "$2" -program "$3" "$1"
+			"$bench/bin/compare" build -j "$(nproc)" -tool "$2" -program "$3" "${@:4}" "$1"
 	fi
 }
 
@@ -94,6 +94,10 @@ for version in 3 4; do
 		build "$folder" "$program" "$bench/bin/$program -no-libraries"
 		build "$folder" "$program.min" "$bench/bin/$program -no-libraries -minify"
 	done
+	if [ ! "$copy" ]; then
+		# In one of 128 processes, Tailwind's minifier loses a rule. So look twice
+		build "$folder" tailwind.min "node $folder/$cli --minify" -unlike gotwjs.min
+	fi
 done
 
 "$bench/bin/compare" report -tools "$tools" -known "$root/research/bench/known.txt" -least 900 -o "$results" "$bench/3" "$bench/4" | tee "$results/summary.md"

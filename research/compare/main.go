@@ -83,10 +83,11 @@ func run(args []string) error {
 		program := flags.String("program", "", "the `command` to run, if it is not the tool's name")
 		parallel := flags.Int("j", 3, "how many builds at once")
 		only := flags.String("only", "", "build only the jobs whose name matches this regular `expression`")
+		unlike := flags.String("unlike", "", "build only the stylesheets that this `tool` has built in another way, to look twice")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
-		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only)
+		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only, *unlike)
 	case "diff":
 		ref := flags.String("ref", "tailwind", "the build to compare with")
 		got := flags.String("got", "gotw", "the build to check")

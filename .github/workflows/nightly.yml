@@ -181,7 +181,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "!(stylesheets)"
+          pattern: "!stylesheets"
           path: results
       - run: node reference/fuzz/report.mjs results "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Open an issue, or add to the open one

@@ -69,6 +69,14 @@ stops, minified: not built, gotw: no such plugin: x`
 		t.Errorf("%d different:\n%s\nwant:\n%s", found.Different, found.Output, want)
 	}
 
+	jobs, err := readJobs(bench, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := unlike(bench, jobs, "tailwind.min", "gotw.min"); len(again) != 3 || again[0].Name != "known" || again[1].Name != "new" || again[2].Name != "stops" {
+		t.Errorf("tailwind.min and gotw.min are unlike for %v", again)
+	}
+
 	// A config can leave a link where the stylesheet should be
 	link := filepath.Join(bench, "out", "gotw", "new")
 	if err := os.Remove(link); err != nil {

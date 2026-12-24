@@ -89,6 +89,11 @@ func report(dirs, tools []string, knownFile, folder string, least int) error {
 			entries = append(entries, e)
 		}
 	}
+	for _, e := range entries {
+		for _, d := range e.Differences {
+			fmt.Printf("\nNew in %s:\n\n~~~~~~\n%s\n~~~~~~\n", e.Title, d.Output)
+		}
+	}
 	var gone []string
 	for _, line := range slices.Sorted(maps.Keys(known)) {
 		if tool, _, _ := strings.Cut(line, " "); !still[line] && slices.Contains(tools, tool) {
