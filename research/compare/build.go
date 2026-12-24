@@ -138,8 +138,10 @@ func build(root, tool, program string, j job, output string) result {
 	start := time.Now()
 	err := cmd.Run()
 	r.Took = time.Since(start)
-	if usage, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok && cmd.ProcessState != nil {
-		r.Memory = usage.Maxrss
+	if cmd.ProcessState != nil { // it is nil when the program could not be started
+		if usage, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
+			r.Memory = usage.Maxrss
+		}
 	}
 	text := log.String()
 	r.Log = text[:min(len(text), 2000)]

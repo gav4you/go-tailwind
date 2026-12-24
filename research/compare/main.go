@@ -6,6 +6,8 @@
 //	go run ./compare build -tool gotw DIR
 //	go run ./compare diff -got gotw DIR
 //	go run ./compare speed DIR tailwind gotw
+//	go run ./compare size DIR tailwind
+//	go run ./compare stray DIR
 //
 // The projects are the rows of a survey (see ../survey) with that version of
 // Tailwind. DIR has a node_modules folder with the npm packages that the
@@ -32,7 +34,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, build, diff or speed")
+		return errors.New("say what to do: fetch, build, diff, speed, size or stray")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -73,6 +75,21 @@ func run(args []string) error {
 			return errors.New("name the folder with the projects and at least one tool")
 		}
 		return speed(flags.Arg(0), flags.Args()[1:], *only)
+	case "size":
+		only := flags.String("only", "", "measure only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the folder with the projects and at least one tool")
+		}
+		return size(flags.Arg(0), flags.Args()[1:], *only)
+	case "stray":
+		only := flags.String("only", "", "measure only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return strayAll(flags.Arg(0), *only)
 	}
 	return fmt.Errorf("unknown command %q", command)
 }
