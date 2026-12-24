@@ -545,6 +545,7 @@ Still open: a project can read any text file of the person who builds it, with `
 
 ## Setting a project up
 - **What it is:** `gotw init` writes the files that a project needs for its first build: an input CSS for Tailwind 4, or a `tailwind.config.js` for Tailwind 3. `internal/setup` does that, and `internal/cli/init.go` is the command, for `gotw` and `gotwjs` alike. Then it builds once, without writing the stylesheet, to show what is wrong with files that were there.
+- **The command that it prints** is `go tool gotw …` in a project that has gotw as a tool in `go.mod`, because it need not be installed there (`TestInitTool`).
 - **It changes nothing that is there,** and has no option for that. A new file is opened with `O_EXCL`, so a link with that name isn't followed either.
 - **Which version:** what tells a build, in the same order. After that come the pages that load Tailwind with its script for the browser: the version that most of them have. A build must not go by those, see above, but here the files that tell it are written at the same moment.
 - **What the pages have for the script** (`browser.go`): plugins in the address, `tailwind.config = {…}` in the page or in a script, and `<style type="text/tailwindcss">`. It looks in the files that Tailwind 4 would scan, but not in tests, documents, `node_modules`, `vendor` and what programs wrote. An address only counts after `src`, because it is in many headers for a content security policy too.

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/setup"
 )
 
@@ -78,7 +80,7 @@ func runInit(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	build := command
+	build := howToRun()
 	if *cwd != "." {
 		build += " -cwd " + *cwd
 	}
@@ -103,6 +105,21 @@ This loads it in a page, if the app serves the folder %s:
 		fmt.Fprintf(stdout, "\nPut that in place of the script and its settings in\n\n    %s\n", strings.Join(r.Pages, "\n    "))
 	}
 	return 0
+}
+
+// howToRun returns what to type for this command: its name, or that after "go tool"
+// in a project that has it as a tool in go.mod, as it need not be installed there.
+func howToRun() string {
+	tool := regexp.MustCompile(`(?m)^\s*(?:tool\s+)?github\.com/gav4you/go4wind/(?:gotwjs/)?cmd/` + command + `\s*(?://.*)?$`)
+	for dir, _ := filepath.Abs("."); ; dir = filepath.Dir(dir) {
+		text, err := jsmodule.FromDisk(filepath.Join(dir, "go.mod"))
+		if tool.Match(text) {
+			return "go tool " + command
+		}
+		if err == nil || dir == filepath.Dir(dir) {
+			return command
+		}
+	}
 }
 
 // inFolder returns a path as it is in the folder dir, with slashes.
