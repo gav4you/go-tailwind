@@ -23,6 +23,8 @@ You need Go 1.24 or later.
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest
 
+Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac and Linux.
+
 To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
@@ -196,6 +198,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
+| `-version` | Print the version of `gotw`, and those of Tailwind that it is a port of. |
 
 | Pipeline | Output |
 |---|---|

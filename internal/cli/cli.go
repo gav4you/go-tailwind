@@ -12,11 +12,13 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"syscall"
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // Main runs the command name with the flags of this process. o has the options
@@ -43,7 +45,12 @@ func Main(name string, o gotw.Options) {
 	flag.BoolVar(watching, "w", false, "short for -watch")
 	stdio := flag.Bool("stdio", false, "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
 	postcssPlugin := flag.Bool("postcss-plugin", false, "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
+	printVersion := flag.Bool("version", false, "print the version of this command and those of Tailwind CSS that it is a port of")
 	flag.Parse()
+	if *printVersion {
+		fmt.Println(versions())
+		return
+	}
 	if *watching && (*output == "" || *candPath != "") {
 		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
 		os.Exit(2)
@@ -98,6 +105,19 @@ func Main(name string, o gotw.Options) {
 		fmt.Fprintf(os.Stderr, "%s: %s\n", command, scanned(res))
 	}
 	save(*output, res.CSS)
+}
+
+// version is the version of a released program, which tools/programs sets.
+var version string
+
+// versions says what this program is. Without version, it asks Go, which knows
+// the version that go install was asked for, or the commit.
+func versions() string {
+	own := version
+	if info, ok := debug.ReadBuildInfo(); ok && own == "" {
+		own = info.Main.Version
+	}
+	return fmt.Sprintf("%s %s, a port of Tailwind CSS %s and %s", command, own, tailwind.Version, tailwind4.Version)
 }
 
 // save writes text to the file at path, or to standard output without one.
