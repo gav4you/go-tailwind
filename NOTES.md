@@ -158,6 +158,8 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 
 **Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself and all of forms are ported by hand. Both are MIT, texts in `licenses/`.
 
+**`@tailwindcss/line-clamp`** has been a part of Tailwind since 3.3. Tailwind's PostCSS plugin leaves the old plugin out (`validateConfig`), but the command `tailwindcss` does not look for it. So it gives each class twice there, the second time after the other utilities, where it also wins over `hidden`. A class with a value of its own, such as `line-clamp-[7]`, is ambiguous then, and the command writes nothing for it. The pipelines do the same as what they stand for (`LineClamp` in `plugins.go`), and all of them have the warning that Tailwind only has in the PostCSS plugin.
+
 **daisyUI 4** (`daisyui.go`, MIT) is the plugin for Tailwind 3 (daisyUI 5 is in `tailwind4/`, see its [notes](tailwind4/NOTES.md#plugins-and-configs)). `daisyui/*.json` has its styles and themes as data (`node reference/export-daisyui.cjs`), with marks where the option `prefix` goes. It adds 344 KB to `gotw`, 2.4%.
 - A theme sets some colours, and daisyUI works out the rest with the package culori: darker shades, and text that can be read on each. `daisyuicolors.go` is the part of culori for that, with every notation of CSS. It lacks the colour spaces that only culori has, such as `color(--hsv 120 50% 50%)`.
 - daisyUI drops a theme with a colour that it can't read, and passes over the name of a theme that it doesn't have. So does the port, with a warning.
@@ -517,13 +519,12 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 
   | | Tailwind 4 | Tailwind 3 |
   |---|---|---|
-  | the same, byte for byte | 28 | 20 |
+  | the same, byte for byte | 29 | 21 |
   | neither can build it: a Hugo template (3), or a file is not where the stylesheet looks for it (5) | 7 | 1 |
-  | it needs a plugin that `gotw` did not have | 1 | 3 |
-  | another result | 0 | 1 |
+  | it needs a plugin that `gotw` did not have | 0 | 3 |
   | no stylesheet or no config in the theme | 5 | 6 |
 
-  The plugins are daisyUI 5, daisyUI 4 (which `gotw` has since then), `@tailwindcss/aspect-ratio` and `tailwindcss-typography`. The one with another result, digital-garden-hugo-theme, has the plugin `@tailwindcss/line-clamp`. Tailwind's PostCSS plugin drops that one with a warning, and so does `gotw`; the `tailwindcss` command uses it, which gives its classes twice.
+  The three plugins are `@tailwindcss/aspect-ratio`, `tailwindcss-typography` and daisyUI 4, which `gotw` has since then.
 - **`source(none)`:** Hugo gives a stylesheet to Tailwind through standard input, so an `@source` in it starts at the root of the site. For `gotw`, as for Tailwind's command, it starts at the stylesheet. That shows only in a theme that finds nothing by itself, such as Compost with `source(none)` and `@source "hugo_stats.json"`. The guide has a way that gives those all classes of the site.
 - **Tests:** `examples/hugo/hugo_test.go` follows the guide step by step in temporary copies of the site, with both versions: publishing, editing while `gotw -watch` and `hugo server` run, themes, and build stats. `TestGuide` requires that the files in the guide are those of the site. Without Hugo most of it is skipped; the workflow `hugo.yml` runs it with Hugo 0.146, the oldest that the guide is for, and with 0.173, also on Windows.
 - **Oracle:** `testdata/tailwind3.css` is by the command of Tailwind 3.4.19 (`cd reference && node make-mixed-fixtures.cjs`), and `testdata/tailwind4.css` by npm `@tailwindcss/cli` 4.3.5 (`cd reference/tailwind4 && node make-cli-fixtures.mjs`).
@@ -551,7 +552,7 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - A stylesheet [for Tailwind 4](#tailwind-3-or-4) is an error, unless the plugin's options name a config. `tailwindcss` 3 leaves its rules in the output, where nobody would notice.
 
 **Checks that stay**
-- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 121 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; only the two messages above may differ. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 123 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; only the two messages above may differ. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
 - `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
 
 **Checked once, not kept**

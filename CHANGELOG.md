@@ -21,7 +21,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - Your own CSS: `@layer` blocks, `@apply`, and `@import` of other files and of packages in `node_modules`.
 - Watch mode: `gotw -watch`, or `gotw.Watch` from Go, updates the stylesheet each time a file is saved. It redoes only what changed, and gives the same result as a new build, byte for byte.
 - `gotw check`, and `gotw.Check` for your tests: they find misspelled and unknown classes in your templates and code, and [suggest the right one](README.md#check-class-names).
-- Go ports of the plugins `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 for both versions of Tailwind, `daisyui` 4.12.24, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0 for version 3, and `@tailwindcss/aspect-ratio` 0.4.2 and `daisyui` 5.8.3 for version 4.
+- Go ports of the plugins `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 for both versions of Tailwind, `daisyui` 4.12.24, `tailwind-scrollbar` 3.1.0, `tailwindcss-rtl` 0.9.0 and `@tailwindcss/line-clamp` 0.4.4 for version 3, and `@tailwindcss/aspect-ratio` 0.4.2 and `daisyui` 5.8.3 for version 4.
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins, for both versions of Tailwind. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config for Tailwind 3 once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
@@ -45,7 +45,7 @@ The tests compare the output with the real tools' output, byte for byte:
 - 230 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, against npm @tailwindcss/node 4.3.5;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;
-- 30 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms, typography and daisyUI included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
+- 31 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms, typography and daisyUI included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - every class of daisyUI 4, with its default settings, with a prefix, without its own look and with variants;
 - every class of daisyUI 5, with and without a prefix, and 70 stylesheets that use its options, its themes and those of a project;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
@@ -53,8 +53,8 @@ The tests compare the output with the real tools' output, byte for byte:
 - 94 lists of browsers, and 27 small projects with a browserslist config, through the Tailwind command;
 - the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
 - the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
-- the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 48 are the same, and [the notes](NOTES.md#hugo-sites) say why the others are not;
-- 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
+- the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 50 are the same, and [the notes](NOTES.md#hugo-sites) say why the others are not;
+- 123 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
 - new random projects, stylesheets and class names [every night](NOTES.md#random-input-every-night), for both versions, on x64 and ARM.
 
 `gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found.

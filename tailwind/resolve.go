@@ -679,9 +679,6 @@ func (r *configResolver) namedPlugin(name string, options *Obj) *PluginDef {
 	if err != nil {
 		fail("config: %v", err)
 	}
-	if name == lineClampPlugin {
-		r.warn("As of Tailwind CSS v3.3, the `%s` plugin is now included by default. Remove it from the `plugins` array in your configuration to eliminate this warning.", name)
-	}
 	return d
 }
 
