@@ -79,12 +79,22 @@ func tailwindCommands(src string, all bool) [][]string {
 }
 
 // shellWords splits a command as a shell does, as far as these need it: words
-// in quotes stay together.
+// in quotes stay together, and a parenthesis that closes nothing in its word is
+// the end, as in (cd ui && tailwindcss -i in.css).
 func shellWords(command string) []string {
 	var words []string
 	var word strings.Builder
 	quote, started := rune(0), false
+	open := 0
 	for _, r := range command {
+		if quote == 0 && r == '(' {
+			open++
+		} else if quote == 0 && r == ')' {
+			if open == 0 {
+				break
+			}
+			open--
+		}
 		switch {
 		case r == quote:
 			quote = 0
