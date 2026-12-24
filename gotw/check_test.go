@@ -297,6 +297,22 @@ web/src/App.vue:1:67: unknown class "unknown"
 	}
 }
 
+// TestCheckAtConfig has a config that only the input CSS names.
+func TestCheckAtConfig(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="text-brand text-brnd"></p>
+-- css/input.css --
+@config "../brand.config.js";
+@tailwind utilities;
+-- brand.config.js --
+module.exports = { content: ["./*.html"], theme: { extend: { colors: { brand: "red" } } } }
+`)
+	want(t, problems(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "css", "input.css")}, CheckOptions{}), `
+a.html:1:22: unknown class "text-brnd"; did you mean "text-brand"?
+`)
+}
+
 // TestCheckTailwind4 is for the version that the check does not know yet.
 func TestCheckTailwind4(t *testing.T) {
 	o := writeProject(t, `

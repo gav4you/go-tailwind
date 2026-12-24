@@ -41,6 +41,8 @@ func Main(name string, o gotw.Options) {
 	inlineImports := flag.Bool("inline-imports", false, "put the CSS files the input imports in the output of the postcss and next pipelines, like postcss-import before tailwindcss in a PostCSS config (cli always does)")
 	watching := flag.Bool("watch", false, "keep running, and build again each time a file is saved (needs -o)")
 	flag.BoolVar(watching, "w", false, "short for -watch")
+	stdio := flag.Bool("stdio", false, "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
+	postcssPlugin := flag.Bool("postcss-plugin", false, "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
 	flag.Parse()
 	if *watching && (*output == "" || *candPath != "") {
 		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
@@ -76,6 +78,14 @@ func Main(name string, o gotw.Options) {
 		check(watch(ctx, o, *output, os.Stderr))
 		return
 	}
+	if *stdio {
+		check(gotw.Stdio(o, os.Stdin, os.Stdout))
+		return
+	}
+	if *postcssPlugin {
+		save(*output, gotw.PostCSSPlugin)
+		return
+	}
 	res, err := gotw.Build(o)
 	check(err)
 	for _, w := range res.Warnings {
@@ -84,11 +94,16 @@ func Main(name string, o gotw.Options) {
 	if o.Candidates == nil {
 		fmt.Fprintf(os.Stderr, "%s: %s\n", command, scanned(res))
 	}
-	if *output == "" {
-		os.Stdout.WriteString(res.CSS)
+	save(*output, res.CSS)
+}
+
+// save writes text to the file at path, or to standard output without one.
+func save(path, text string) {
+	if path == "" {
+		os.Stdout.WriteString(text)
 		return
 	}
-	check(os.WriteFile(*output, []byte(res.CSS), 0o644))
+	check(os.WriteFile(path, []byte(text), 0o644))
 }
 
 // scanned says what a stylesheet was built from.

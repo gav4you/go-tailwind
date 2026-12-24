@@ -84,18 +84,21 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err := o.check(); err != nil {
 		return res, err
 	}
-	o = NewBuilder(o).o // with full paths
-	version, _, err := o.version(deps{})
-	if err != nil {
+	// The config and the files are those of a build
+	b := NewBuilder(o)
+	if err := b.loadVersion(); err != nil {
 		return res, err
 	}
-	if version == 4 {
+	if b.version == 4 {
 		return res, errors.New("gotw: class names can't be checked with Tailwind 4 yet, only with Tailwind 3")
 	}
-	cfg, err := o.loadConfig(os.ReadFile)
-	if err != nil {
+	if err := b.loadInput(); err != nil {
 		return res, err
 	}
+	if _, err := b.loadConfig(); err != nil {
+		return res, err
+	}
+	o, cfg := b.o, b.cfg
 	files := co.Files
 	if len(files) == 0 {
 		if len(cfg.Content) == 0 {
@@ -114,14 +117,14 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	}
 	c := checker{Checker: classcheck.New(tailwind.NewContext(cfg), cfg.Prefix, cfg.Separator, own.has), strict: co.Strict, separator: cfg.Separator}
 	for _, file := range files {
-		b, err := os.ReadFile(file)
+		text, err := os.ReadFile(file)
 		if err != nil {
 			return res, err
 		}
-		if skipped(file, b) {
+		if skipped(file, text) {
 			continue
 		}
-		problems, classes := c.check(file, string(b))
+		problems, classes := c.check(file, string(text))
 		res.Problems = append(res.Problems, problems...)
 		res.Classes += classes
 		res.Files = append(res.Files, file)

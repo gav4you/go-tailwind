@@ -193,18 +193,11 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 			if braceRangeRe.MatchString(p) {
 				return nil, fmt.Errorf("content pattern %q: a range such as {1..3} is not supported, write {1,2,3}", raw)
 			}
-			// "!(a|b)" is a pattern of its own, not a "!" pattern
-			negated := strings.HasPrefix(p, "!") && !strings.HasPrefix(p, "!(")
+			negated := isNegated(p)
 			if negated {
 				p = p[1:]
 			}
-			drive := filepath.VolumeName(p)
-			base, rest := splitGlob(p[len(drive):])
-			base = drive + base
-			if !filepath.IsAbs(base) {
-				base = filepath.Join(dir, base)
-			}
-			base = filepath.Clean(base)
+			base, rest := globStart(dir, p)
 			real, ok := reals[base]
 			if !ok {
 				real = realPath(base)
@@ -248,6 +241,22 @@ func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
+}
+
+// isNegated reports whether a pattern leaves files out. "!(a|b)" doesn't: it is
+// a pattern of its own.
+func isNegated(p string) bool { return strings.HasPrefix(p, "!") && !strings.HasPrefix(p, "!(") }
+
+// globStart returns the path of the folder (or file) that a pattern starts with
+// and the segments after that.
+func globStart(dir, p string) (base string, rest []string) {
+	drive := filepath.VolumeName(p)
+	base, rest = splitGlob(p[len(drive):])
+	base = drive + base
+	if !filepath.IsAbs(base) {
+		base = filepath.Join(dir, base)
+	}
+	return filepath.Clean(base), rest
 }
 
 var braceRangeRe = regexp.MustCompile(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
