@@ -8,11 +8,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -21,44 +24,107 @@ import (
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// Main runs the command name with the flags of this process. o has the options
-// that no flag sets.
-func Main(name string, o gotw.Options) {
-	command = name
-	if len(os.Args) > 1 && os.Args[1] == "check" {
-		os.Exit(runCheck(o, os.Args[2:], os.Stdout, os.Stderr))
+// Main runs the program name with the arguments of this process. o has what no
+// argument sets, and more are the commands that only this program has.
+func Main(name string, o gotw.Options, more ...Command) {
+	command, others = name, more
+	run, args := runBuild, os.Args[1:]
+	if len(args) > 0 {
+		if args[0] == "check" {
+			run, args = runCheck, args[1:]
+		}
+		for _, c := range more {
+			if args[0] == c.Name {
+				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
+			}
+		}
 	}
-	version := flag.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
-	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
-	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities, or @import \"tailwindcss\" for Tailwind 4)")
-	output := flag.String("o", "", "output file (default stdout)")
-	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
-	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd), and that Tailwind 4 scans")
-	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
-	frontend := flag.String("frontend", "", "comma-separated folders of Node front ends, e.g. \"web\", to scan together with the Go files and templates in -cwd")
-	noLibraries := flag.Bool("no-libraries", false, "do not scan the packages of templ components that the scanned files import")
-	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
-	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
-	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
-	flag.BoolVar(&o.Minify, "minify", false, "make the output small, as --minify of Tailwind 4's command does")
-	flag.BoolVar(&o.Minify, "m", false, "short for -minify")
-	flag.BoolVar(&o.Optimize, "optimize", false, "only compile nesting and other new CSS for the browsers that Tailwind supports, as --optimize of Tailwind 4's command does")
-	inlineImports := flag.Bool("inline-imports", false, "put the CSS files the input imports in the output of the postcss and next pipelines, like postcss-import before tailwindcss in a PostCSS config (cli always does)")
-	watching := flag.Bool("watch", false, "keep running, and build again each time a file is saved (needs -o)")
-	flag.BoolVar(watching, "w", false, "short for -watch")
-	stdio := flag.Bool("stdio", false, "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
-	postcssPlugin := flag.Bool("postcss-plugin", false, "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
-	printVersion := flag.Bool("version", false, "print the version of this command and those of Tailwind CSS that it is a port of")
-	flag.Parse()
-	if *printVersion {
-		fmt.Println(versions())
-		return
+	os.Exit(run(o, args, os.Stdout, os.Stderr))
+}
+
+// Command is a command of a program, such as "migrate". Run returns its exit
+// status.
+type Command struct {
+	Name string
+	Run  func(args []string, stdout, stderr io.Writer) int
+}
+
+const buildUsage = `Builds a project's stylesheet with Tailwind CSS 3 or 4. It takes the options of
+Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
+
+`
+
+// runBuild runs the command without a name, or with the name build, and returns
+// its exit status. o has what no argument sets.
+func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
+	f := NewFlags()
+	input := f.String("i, input", "", "input CSS `file` (default: only Tailwind's own styles)")
+	output := f.String("o, output", "", "output `file` (default: standard output)")
+	watching := f.Optional("w, watch", "keep running, and build again each time a file is saved (needs -o)", isAlways)
+	minify := f.Bool("m, minify", "make the output small, for production")
+	optimize := f.Bool("optimize", "only compile new CSS for the browsers that Tailwind 4 supports")
+	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
+	content := f.String("content", "", "comma-separated `globs` of the files to scan with Tailwind 3, in place of the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
+	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
+	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to scan together with the Go files and templates")
+	noLibraries := f.Bool("no-libraries", "do not scan the packages of templ components that the scanned files import")
+	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use with Tailwind 3 besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
+	noPrefix := f.Bool("no-autoprefixer", "leave out the vendor prefixes that Tailwind 3's command adds")
+	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the steps around Tailwind 3: cli as in its command (default), postcss as in a bundler's PostCSS config, without vendor prefixes, or next as in a production build of Next 16, which also minifies")
+	inlineImports := f.Bool("inline-imports", "put the CSS files that the input imports in the output of the pipelines postcss and next too")
+	candidates := f.String("candidates", "", "`file` with a class name on each line, to use in place of scanning files")
+	silent := f.Bool("silent", "print only errors")
+	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
+	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
+	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
+	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
+	// Options of Tailwind's own commands that are not for new projects
+	purge := f.String("purge", "", "")
+	postcss := f.Optional("postcss", "", isAnything)
+	sourceMap := f.Optional("map", "", isAnything)
+
+	var notes []string
+	f.Unknown = func(option string) { notes = append(notes, "ignoring "+option+", because there is no such option") }
+	words, err := f.Parse(args)
+	switch {
+	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n", command)
+		for _, c := range others {
+			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
+		}
+		fmt.Fprintf(stdout, "\n"+buildUsage, command)
+		f.List(stdout)
+		return 0
+	case err != nil:
+		return Misused(stderr, command, err)
+	case *printVersion:
+		fmt.Fprintln(stdout, versions())
+		return 0
+	case len(words) > 0 && words[0] == "build":
+		words = words[1:]
+	case len(args) > 0 && !isOption(args[0]) && !isStylesheet(args[0]):
+		return Misused(stderr, command, fmt.Errorf("there is no command %s", args[0]))
 	}
-	if *watching && (*output == "" || *candPath != "") {
-		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
-		os.Exit(2)
+
+	if i := slices.IndexFunc(words, isStylesheet); i >= 0 && *input == "" {
+		// Tailwind 3 takes it as well, and says that this is of the past
+		*input = words[i]
+		words = slices.Delete(words, i, i+1)
+		notes = append(notes, "taking "+*input+" for the input CSS, but it is better with -i before it")
 	}
-	o.Version, o.ConfigPath, o.Dir, o.NoLibraries, o.Input = *version, *cfgPath, *cwd, *noLibraries, *input
+	if len(words) > 0 {
+		notes = append(notes, "ignoring "+listed(words)+", because a file needs -i or -o before it, and a glob quotes around it")
+	}
+	if sourceMap.Given {
+		notes = append(notes, "there is no source map, because "+command+" does not write them yet")
+	}
+	if *content == "" {
+		*content = *purge
+	}
+
+	o.Version, o.Input, o.ConfigPath, o.Dir = *version, PathIn(*cwd, *input), PathIn(*cwd, *config), *cwd
+	o.Minify, o.Optimize, o.NoLibraries = *minify, *optimize, *noLibraries
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
@@ -69,45 +135,148 @@ func Main(name string, o gotw.Options) {
 	if *frontend != "" {
 		o.Frontend = SplitGlobs(*frontend)
 	}
-	if *candPath != "" {
-		f, err := os.Open(*candPath)
-		check(err)
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 1<<20), 1<<20)
-		o.Candidates = []string{}
-		for sc.Scan() {
-			if l := strings.TrimRight(sc.Text(), "\r"); l != "" {
-				o.Candidates = append(o.Candidates, l)
-			}
-		}
-		f.Close()
+	target := ""
+	if *output != "-" { // which is standard output for Tailwind 4
+		target = PathIn(*cwd, *output)
 	}
-	if *watching {
+	fail := func(status int, err error) int {
+		fmt.Fprintln(stderr, message(err))
+		return status
+	}
+	switch {
+	case *input == "-":
+		return fail(2, errors.New("the input CSS has to be a file, not standard input"))
+	case target != "" && isSameFile(o.Input, target):
+		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", target))
+	case watching.Given && (target == "" || *candidates != ""):
+		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates"))
+	}
+	if *candidates != "" {
+		if o.Candidates, err = readLines(PathIn(*cwd, *candidates)); err != nil {
+			return fail(1, err)
+		}
+	}
+	if postcss.Given {
+		if usesTailwind3(o) {
+			return fail(2, fmt.Errorf("the plugins of a PostCSS config are written in JavaScript, which %s does not run. Without -postcss it inlines imports and adds vendor prefixes by itself", command))
+		}
+		notes = append(notes, "ignoring -postcss, because only Tailwind 3 has it")
+	}
+	news := stderr
+	if *silent {
+		news = io.Discard
+	}
+	if !*stdio {
+		for _, note := range notes {
+			fmt.Fprintln(news, warning(note))
+		}
+	}
+
+	switch {
+	case watching.Given:
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		check(watch(ctx, o, *output, os.Stderr))
-		return
+		err = watch(ctx, o, target, news, stderr)
+	case *stdio:
+		err = gotw.Stdio(o, os.Stdin, stdout)
+	case *postcssPlugin:
+		err = save(target, gotw.PostCSSPlugin, stdout)
+	default:
+		err = build(o, target, stdout, news)
 	}
-	if *stdio {
-		check(gotw.Stdio(o, os.Stdin, os.Stdout))
-		return
+	if err != nil {
+		return fail(1, err)
 	}
-	if *postcssPlugin {
-		save(*output, gotw.PostCSSPlugin)
-		return
-	}
+	return 0
+}
+
+// build builds the stylesheet once and saves it. It prints what it was made of
+// and the warnings to news.
+func build(o gotw.Options, output string, stdout, news io.Writer) error {
 	res, err := gotw.Build(o)
 	if res.Version != 0 {
-		fmt.Fprintln(os.Stderr, chosen(res))
+		fmt.Fprintln(news, chosen(res))
 	}
-	check(err)
+	if err != nil {
+		return err
+	}
 	for _, w := range res.Warnings {
-		fmt.Fprintln(os.Stderr, warning(w))
+		fmt.Fprintln(news, warning(w))
 	}
 	if o.Candidates == nil {
-		fmt.Fprintf(os.Stderr, "%s: %s\n", command, scanned(res))
+		fmt.Fprintf(news, "%s: %s\n", command, scanned(res))
 	}
-	save(*output, res.CSS)
+	return save(output, res.CSS, stdout)
+}
+
+// usesTailwind3 says whether a project is one for Tailwind 3.
+func usesTailwind3(o gotw.Options) bool {
+	o.Candidates = []string{} // so that there is not much to do
+	res, _ := gotw.Build(o)
+	return res.Version == 3
+}
+
+// Misused prints what is wrong with the options of a command such as "gotw
+// check", and returns the exit status for that.
+func Misused(stderr io.Writer, name string, err error) int {
+	fmt.Fprintf(stderr, "%[1]s: %[2]v\nRun %[1]s -h for the options.\n", name, err)
+	return 2
+}
+
+// PathIn returns a path that starts in the folder dir.
+func PathIn(dir, path string) string {
+	if path == "" || dir == "." || filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, path)
+}
+
+func isAlways(word string) bool { return word == "always" }
+
+func isNumber(word string) bool {
+	_, err := strconv.ParseFloat(word, 64)
+	return err == nil
+}
+
+func isAnything(word string) bool { return true }
+
+// isStylesheet says whether a word is the name of a .css file, or .pcss and the
+// like.
+func isStylesheet(word string) bool { return strings.HasSuffix(filepath.Ext(word), "css") }
+
+func isTerminal(w io.Writer) bool {
+	file, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// listed names the first of the words, and counts the rest.
+func listed(words []string) string {
+	if n := len(words) - 3; n > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(words[:3], ", "), n)
+	}
+	return strings.Join(words, ", ")
+}
+
+// readLines returns the lines of a file that have something in them.
+func readLines(name string) ([]string, error) {
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	lines := []string{}
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1<<20), 1<<20)
+	for scanner.Scan() {
+		if line := strings.TrimRight(scanner.Text(), "\r"); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines, scanner.Err()
 }
 
 // version is the version of a released program, which tools/programs sets.
@@ -124,21 +293,26 @@ func versions() string {
 }
 
 // save writes text to the file at path, or to standard output without one.
-func save(path, text string) {
+func save(path, text string, stdout io.Writer) error {
 	if path == "" {
-		os.Stdout.WriteString(text)
-		return
-	}
-	check(writeFile(path, text))
-}
-
-// writeFile writes the file, and creates its folder if there is none, as
-// Tailwind's commands do.
-func writeFile(path, text string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		_, err := io.WriteString(stdout, text)
 		return err
 	}
-	return os.WriteFile(path, []byte(text), 0o644)
+	_, err := write(path, text)
+	return err
+}
+
+// write writes a file unless it has this text already, so that what watches it
+// has nothing to do then. It creates the file's folder if there is none, as
+// Tailwind's commands do.
+func write(path, text string) (wrote bool, err error) {
+	if b, err := os.ReadFile(path); err == nil && string(b) == text {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(path, []byte(text), 0o644)
 }
 
 // scanned says what a stylesheet was built from.
@@ -182,14 +356,10 @@ func SplitGlobs(s string) []string {
 	return append(out, strings.TrimSpace(s[start:]))
 }
 
-var command string // the name in messages
-
-func check(err error) {
-	if err != nil {
-		fmt.Fprintln(os.Stderr, message(err))
-		os.Exit(1)
-	}
-}
+var (
+	command string    // the name in messages
+	others  []Command // of this program alone
+)
 
 func message(err error) string {
 	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "gotw: "))
