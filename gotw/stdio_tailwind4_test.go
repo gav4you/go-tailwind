@@ -22,15 +22,6 @@ import (
 // to watch (reference/tailwind4/make-postcss-fixtures.mjs).
 func TestStdioTailwind4(t *testing.T) {
 	t.Parallel()
-	f, err := os.Open("../testdata/tailwind4/postcss.json.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var recorded struct {
 		Version string
 		Cases   []struct {
@@ -47,9 +38,7 @@ func TestStdioTailwind4(t *testing.T) {
 			}
 		}
 	}
-	if err := json.NewDecoder(z).Decode(&recorded); err != nil {
-		t.Fatal(err)
-	}
+	readRecorded(t, "postcss", &recorded)
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
@@ -79,10 +68,7 @@ func TestStdioTailwind4(t *testing.T) {
 					for _, file := range tree.Files {
 						file.Path = full(file.Path)
 					}
-					if req.Tree, err = json.Marshal(tree); err != nil {
-						t.Fatal(err)
-					}
-					files = tree.Files
+					req.Tree, files = json.RawMessage(asJSON(tree)), tree.Files
 				}
 				got = b.ask(req)
 				if i == 0 && got.Version != 4 {
@@ -143,6 +129,23 @@ func TestStdioTailwind4(t *testing.T) {
 				t.Errorf("warnings %q", got.Warnings)
 			}
 		})
+	}
+}
+
+// readRecorded reads what a script in reference/tailwind4 has written.
+func readRecorded(t *testing.T, name string, to any) {
+	t.Helper()
+	f, err := os.Open("../testdata/tailwind4/" + name + ".json.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewDecoder(z).Decode(to); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -253,7 +256,8 @@ func TestStdioTailwind4Edits(t *testing.T) {
 		"p-1 text-brand", "p-1 hover:p-2 own", "underline card", "", "text-other dark:p-2 bg-[url(x.png)]",
 	}}
 	ignore := group{[]string{".gitignore"}, []string{"src/a.html", "src/deep/", ""}}
-	for seed := range 4 {
+	for seed := range 8 {
+		inVite := seed%2 == 1
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			rnd := rand.New(rand.NewSource(int64(seed)))
@@ -265,16 +269,28 @@ func TestStdioTailwind4Edits(t *testing.T) {
 					p.write(name, g.texts[0])
 				}
 			}
+			find := func(q fileQuestion) string { // Vite knows some of the files
+				path := filepath.Join(q.Base, q.Name)
+				if info, err := os.Stat(path); err != nil || info.IsDir() || strings.Contains(q.Name, "more") {
+					return ""
+				}
+				return filepath.ToSlash(path)
+			}
 			b := startStdio(t, Options{})
 			did := "nothing"
-			for i := range 60 {
+			for i := range 40 {
 				for j, sheet := range append(modules.files, sheets.files...) {
 					css, err := os.ReadFile(p.path(sheet))
 					if errors.Is(err, os.ErrNotExist) {
 						continue
 					}
-					req := stdioRequest{Tree: treeOf(t, string(css), p.path(sheet)), From: p.path(sheet), Dir: p.dir, RebaseURLs: true, Optimize: j == 1, Minify: j == 1}
-					got, want := b.ask(req), startStdio(t, Options{}).ask(req)
+					req := stdioRequest{From: p.path(sheet), Dir: p.dir, RebaseURLs: true, Optimize: j == 1, Minify: j == 1}
+					if inVite {
+						req.CSS, req.Vite = string(css), &viteRequest{File: req.From, Environment: "client", SourceMap: true}
+					} else {
+						req.Tree = treeOf(t, string(css), req.From)
+					}
+					got, want := b.askWith(req, find), startStdio(t, Options{}).askWith(req, find)
 					got.ID, want.ID = 0, 0
 					if !reflect.DeepEqual(got, want) {
 						t.Fatalf("after edit %d (%s), %s\n got  %s\n want %s", i, did, sheet, asJSON(got), asJSON(want))
@@ -419,10 +435,10 @@ func TestStdioTailwind4Places(t *testing.T) {
 	}
 }
 
-// TestPostCSSPluginWords: Tailwind 4 looks for class names in all files of a
-// project, so in the one with the PostCSS plugin too. It has none.
-func TestPostCSSPluginWords(t *testing.T) {
-	p := newProject(t, map[string]string{"gotw.cjs": PostCSSPlugin, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
+// TestPluginWords: Tailwind 4 looks for class names in all files of a project, so
+// in the one with a plugin for Node too. It has none.
+func TestPluginWords(t *testing.T) {
+	p := newProject(t, map[string]string{"gotw.cjs": PostCSSPlugin, "gotw.js": VitePlugin, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
 	res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
 	if err != nil || strings.Contains(res.CSS, "{") {
 		t.Errorf("error %v, stylesheet:\n%s", err, res.CSS)
@@ -434,7 +450,7 @@ func TestPostCSSPluginWords(t *testing.T) {
 func TestStdioTailwind4Many(t *testing.T) {
 	p := newProject(t, nil)
 	s := stdio{modules: map[moduleFile]*loadedModule{}, said: map[string]bool{}}
-	for i := range 3 * maxTrees {
+	for i := range 3 * maxSheets {
 		if i%3 == 0 {
 			i = 0
 		}
@@ -445,8 +461,8 @@ func TestStdioTailwind4Many(t *testing.T) {
 			t.Fatalf("%s: %s", css, asJSON(got))
 		}
 	}
-	if len(s.trees) != maxTrees || !strings.HasSuffix(s.trees[maxTrees-1].from, "149.module.css") || !slices.ContainsFunc(s.trees, func(b treeBuilder) bool { return filepath.Base(b.from) == "0.module.css" }) {
-		t.Errorf("%d stylesheets are in memory", len(s.trees))
+	if len(s.sheets) != maxSheets || !strings.HasSuffix(s.sheets[maxSheets-1].from, "149.module.css") || !slices.ContainsFunc(s.sheets, func(b sheetBuilder) bool { return filepath.Base(b.from) == "0.module.css" }) {
+		t.Errorf("%d stylesheets are in memory", len(s.sheets))
 	}
 }
 

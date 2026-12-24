@@ -9,11 +9,17 @@ import (
 type Error struct {
 	Message string
 	Place   *Place // nil when it is not known
+	// Err is the reason when a file that the stylesheet names can't be used. Place
+	// is that of the name then.
+	Err error
 }
 
+func (e *Error) Unwrap() error { return e.Err }
+
 // Error starts with the place of the mistake: "app.css:3:5: Missing opening (".
+// If that is in another file, Err says where.
 func (e *Error) Error() string {
-	if e.Place == nil {
+	if e.Place == nil || e.Err != nil {
 		return e.Message
 	}
 	line, column := e.Place.Position()
@@ -36,12 +42,18 @@ func locate(src *Place) {
 	if r == nil {
 		return
 	}
-	if t, ok := r.(thrown); ok {
-		if e, ok := t.err.(*Error); ok && e.Place == nil {
-			e.Place = src.ofUser()
-		}
+	t, ok := r.(thrown)
+	if !ok {
+		panic(r)
 	}
-	panic(r)
+	e, ok := t.err.(*Error)
+	if !ok {
+		e = &Error{Message: t.err.Error(), Err: t.err}
+	}
+	if e.Place == nil {
+		e.Place = src.ofUser()
+	}
+	panic(thrown{e})
 }
 
 // catch turns a thrown error into a returned one. Any other panic is a bug and

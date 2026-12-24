@@ -1,0 +1,162 @@
+// Compares gotw's Vite plugin with npm @tailwindcss/vite, and records what that
+// one does, so that the Go tests need no Node:
+//   vite.json.gz   for the cases in vite-cases.mjs: what gotw's plugin and gotw
+//                  write to each other, and what npm's makes of the same stylesheet
+//
+// It builds these cases, the projects in ../../testdata/tailwind4/projects and the
+// stylesheets that harvest-tests.mjs and make-fixtures.mjs recorded with both
+// plugins, and prints where the CSS, its source map, a file to watch or an error is
+// not the same. Then it builds whole sites, and asks the dev server for their
+// files. A difference is a failure. Needs Go.
+//
+// Run: cd reference/tailwind4 && npm ci && node make-vite-fixtures.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
+import * as vite from 'vite'
+import { writeFixture } from './lib.mjs'
+import { buildProgram, check, finish, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write, writeFiles } from './node-builds.mjs'
+import { SITES, VITE_CASES } from './vite-cases.mjs'
+
+/** The config of a case for Vite, which must not look for other configs. */
+function settings(folder, config, more) {
+  const { css, ...rest } = (typeof config === 'function' ? config(folder) : config) ?? {}
+  return { root: folder, configFile: false, envFile: false, logLevel: 'silent', css: { postcss: {}, ...css }, ...rest, ...more }
+}
+
+const CHANGED = 'a map for another text'
+const matches = (list, id) => [list].flat().some((ids) => ids.test(id))
+
+/** Has a plugin build a stylesheet, again after each edit, and returns all that it did. */
+async function run(plugin, folder, { from = 'src/app.css', id = from, text, root = '.', command, config, edits = [] }) {
+  const short = shortener(folder)
+  const resolved = await vite.resolveConfig(settings(folder, config, { root: path.join(folder, root), plugins: [plugin] }), command)
+  const { transform } = resolved.plugins.find(({ name, transform }) => transform && /^(gotw|@tailwindcss\/vite)/.test(name))
+  const file = path.join(folder, from)
+  if (id[0] !== '\0') id = vite.normalizePath(path.join(folder, id))
+
+  const { log, warn, error } = console
+  console.log = console.warn = console.error = () => {}
+  const steps = []
+  for (const [i, files] of [{}, ...edits].entries()) {
+    writeFiles(folder, files)
+    // The time of a file says that it is another one
+    for (const name of Object.keys(files)) fs.utimesSync(path.join(folder, name), new Date(), new Date(Date.now() + i * 1000))
+    const watched = new Set(), step = { warnings: [] }
+    const context = {
+      environment: resolved.environments && { name: 'client', config: resolved },
+      addWatchFile: (name) => watched.add(name),
+      warn: (warning) => step.warnings.push(warning.message ?? warning),
+    }
+    try {
+      const { include, exclude } = transform.filter.id
+      const isAsked = matches(include, id) && !matches(exclude, id)
+      const result = isAsked && (await transform.handler.call(context, text ?? fs.readFileSync(file, 'utf8'), id))
+      step.unchanged = !result
+      if (result) step.css = result.code
+      if (result?.map) {
+        const { sources, sourcesContent, ...map } = JSON.parse(result.map)
+        // npm's map is for the text in which it has already changed the addresses
+        const isChanged = sources.some((name, i) => name !== id && fs.existsSync(name) && fs.readFileSync(name, 'utf8') !== sourcesContent[i])
+        const names = sources.map((name) => (name.startsWith('tailwindcss/') ? name : short(name)))
+        step.map = isChanged ? CHANGED : JSON.stringify({ sources: names, sourcesContent, ...map })
+      }
+    } catch (e) {
+      // npm says for some mistakes where they are, if there are to be source maps
+      const [, place, message] = e.message.replaceAll(folder, 'DIR').match(/^(?:(?:DIR[\\/])?(\S+\.css:\d+:\d+): )?(.*)$/s)
+      step.error = message
+      step.at = e.loc?.line ? `${short(e.loc.file ?? file)}:${e.loc.line}:${e.loc.column + 1}` : place?.replaceAll('\\', '/')
+    }
+    // npm's adds files several times, and Tailwind's own stylesheets, which are in gotw
+    step.files = [...watched].filter(path.isAbsolute).map(short).filter((name) => !name.startsWith('tailwindcss/')).sort()
+    step.globs = [...watched].filter((name) => !path.isAbsolute(name)).sort()
+    steps.push(step)
+  }
+  Object.assign(console, { log, warn, error })
+  return steps
+}
+
+/** Builds a case with both plugins, and returns what the Go tests need of it. */
+async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ...c }) {
+  const folder = write(files)
+  process.chdir(path.join(folder, dir))
+  const inputs = { root: dir, ...c }
+  const want = await run(tailwindcss(options), folder, inputs)
+  for (const name of Object.keys(Object.assign({}, ...(c.edits ?? [])))) {
+    if (files[name] === undefined) fs.rmSync(path.join(folder, name))
+  }
+  writeFiles(folder, files)
+  talk.length = 0
+  const got = await run(gotw(options), folder, inputs)
+  for (const [i, step] of want.entries()) {
+    const css = c.text ?? files[c.from ?? 'src/app.css']
+    const [first, second] = [step, got[i]].map(({ error }) => error?.match(/^Can't resolve '(.*?)'/)?.[1])
+    if (step.error) step.at ??= at === UNKNOWN ? got[i].at : at
+    if (step.error?.match(/^(ENOENT|Cannot read properties of undefined)/)) step.error = got[i].error // which npm does not expect
+    if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
+    if (step.map === CHANGED) got[i].map = CHANGED
+    if (step.error && got[i].unchanged && !css.includes('@')) got[i] = step // gotw doesn't look for mistakes where nothing is of Tailwind
+    check(i ? `${name}, edit ${i}` : name, step, got[i])
+  }
+  process.chdir(top)
+  fs.rmSync(folder, { recursive: true })
+  return { name, files, ...(c.edits && { edits: c.edits }), talk: withoutFolders(talk, folder), want }
+}
+
+/** Builds a site, or asks the dev server for its files, and returns these. */
+async function visit(plugin, folder, { config, ask }, command) {
+  const out = {}
+  const own = /\S*node_modules\/(?=tailwindcss\/)/
+  const names = (_, map) => `sources: ${JSON.parse(Buffer.from(map, 'base64')).sources.map((name) => name.replace(own, ''))}`
+  const tidy = (text) => text.replaceAll(folder, 'DIR').replace(/(?<=[?&]t=)\d+/g, '').replace(/sourceMappingURL=data:application\/json;base64,([\w+/=]+)/g, names)
+  const reason = (e) => tidy(e.message).match(/^(?:.*\nError: |\[[^ ]*\] )?(.*?)(\n(?: +at |file: ).*)?$/s)[1]
+  if (command === 'build') {
+    try {
+      const { build, ...rest } = settings(folder, config, { plugins: [plugin] })
+      const { output } = [await vite.build({ ...rest, build: { ...build, write: false } })].flat()[0]
+      for (const file of output) out[file.fileName] = tidy(Buffer.from(file.code ?? file.source).toString('latin1'))
+    } catch (e) {
+      out.error = reason(e)
+    }
+    return out
+  }
+  const server = await vite.createServer(settings(folder, config, { plugins: [plugin], server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' }))
+  for (const url of ask) {
+    try {
+      out[url] = tidy(url.endsWith('.html') ? await server.transformIndexHtml(url, fs.readFileSync(path.join(folder, url), 'utf8')) : (await server.transformRequest(url)).code)
+    } catch (e) {
+      out[url] = reason(e)
+    }
+  }
+  await server.close()
+  return out
+}
+
+const [program = buildProgram('-vite-plugin', 'gotw.mjs'), part, parts] = process.argv.slice(2)
+const { default: plugin } = await import(pathToFileURL(path.join(path.dirname(program), 'gotw.mjs')))
+const gotw = (options) => plugin({ ...options, command: program })
+const WAYS = [{ command: 'serve', config: { css: { devSourcemap: true } } }, { command: 'build' }, { command: 'build', options: { optimize: { minify: false } } }]
+let ok = true
+if (parts) {
+  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(gotw, { ...c, ...WAYS[i % 3] })
+} else {
+  for (const c of projects()) for (const way of WAYS) await compare(gotw, { ...c, ...way, name: `${c.name} ${JSON.stringify(way)}` })
+  const cases = []
+  for (const c of VITE_CASES) {
+    for (const way of WAYS.slice(0, 2)) {
+      const config = (folder) => ({ ...way.config, ...(typeof c.config === 'function' ? c.config(folder) : c.config) })
+      cases.push(await compare(gotw, { ...c, ...way, config, name: `${c.name}, ${way.command}` }))
+    }
+  }
+  if (path.sep === '/') writeFixture('vite', { cases }) // on Windows the paths are others
+  for (const { name, files, ...site } of SITES) {
+    for (const command of site.ask ? ['build', 'serve'] : ['build']) {
+      const folder = write(files)
+      check(`${name}, ${command}`, await visit(tailwindcss(), folder, site, command), await visit(gotw(), folder, site, command))
+      fs.rmSync(folder, { recursive: true })
+    }
+  }
+  ok = await runParts(import.meta.url, [program])
+}
+finish(ok)

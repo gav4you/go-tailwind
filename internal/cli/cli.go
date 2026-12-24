@@ -84,7 +84,8 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	silent := f.Bool("silent", "print only errors")
 	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
-	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
+	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o gotw.js, or gotw.ts in a project with TypeScript")
+	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects
 	purge := f.String("purge", "", "")
@@ -208,6 +209,8 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		err = gotw.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
 		err = save(to.stylesheet, gotw.PostCSSPlugin, stdout)
+	case *vitePlugin:
+		err = save(to.stylesheet, gotw.VitePlugin, stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}
