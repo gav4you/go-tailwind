@@ -1,11 +1,13 @@
 // ES modules: imports of every kind, import.meta, and packages that are
 // CommonJS.
+import { createRequire } from 'node:module'
 import plugin from 'tailwindcss/plugin'
 import defaultTheme, { fontFamily } from 'tailwindcss/defaultTheme'
 import colors from 'tailwindcss/colors'
 import forms from '@tailwindcss/forms'
 import { sizes } from './tokens/index.js'
 
+const require = createRequire(import.meta.url)
 const { radii } = require('./tokens/radii.json')
 
 export const theme = {

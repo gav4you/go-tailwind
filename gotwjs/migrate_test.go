@@ -97,6 +97,7 @@ func TestMigrateCases(t *testing.T) {
 				}
 			}
 			inProject(t, project)
+			throughLink(t)
 			m, err := Migrate(config)
 			if err != nil {
 				t.Fatal(err)
@@ -120,6 +121,19 @@ func TestMigrateCases(t *testing.T) {
 			}
 			checkMigrated(t, config, m)
 		})
+	}
+}
+
+// throughLink changes to a link to the current directory, where there are links.
+// A module has the path without the link, in Node too.
+func throughLink(t *testing.T) {
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if os.Symlink(dir, link) == nil {
+		t.Chdir(link)
 	}
 }
 

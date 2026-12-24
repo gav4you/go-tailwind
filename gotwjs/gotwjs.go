@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/dop251/goja/file"
 	"github.com/go-sourcemap/sourcemap"
 	"golang.org/x/text/collate"
 
@@ -208,7 +209,12 @@ func (e *engine) place(f goja.StackFrame) *jsread.Error {
 	if err != nil || n >= len(e.files) {
 		return nil
 	}
-	m := e.files[n]
+	return e.files[n].place(p)
+}
+
+// place is where a position in the code that runs is in the file, or nil when it
+// is not from there.
+func (m *module) place(p file.Position) *jsread.Error {
 	switch {
 	case m.sourceMap != nil:
 		sources, err := sourcemap.Parse("", m.sourceMap)

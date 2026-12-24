@@ -56,6 +56,12 @@ func (g *migration) plugin(o *goja.Object) any {
 	if c, ok := o.Get("config").(*goja.Object); ok && !isFunction(c) {
 		config, _ = g.value(c, inConfig, 0).(object)
 	}
+	if def.Handler == nil {
+		if len(config) == 0 {
+			return object{} // it adds nothing
+		}
+		return object{{str("config"), config}}
+	}
 	calls := g.record(def.Handler)
 	var body []any
 	for _, c := range calls {

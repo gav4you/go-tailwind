@@ -131,7 +131,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: §require('fs').readFileSync('x') }", "Node's fs module" + engine},
 		{"module.exports = { x: §require('node:fs/promises') }", "Node's fs/promises module" + engine},
 		{"module.exports = { x: require§.resolve('x') }", "require.resolve" + engine},
-		{"module.exports = { x: §import.meta.url }", "import.meta" + engine},
+		{"module.exports = { x: import.meta§.dirname }", "import.meta.dirname" + engine},
 		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
 		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
