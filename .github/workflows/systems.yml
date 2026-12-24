@@ -43,8 +43,8 @@ jobs:
           GOARCH: ${{ matrix.processor }}
         run: |
           failed=0
-          go test -timeout 60m $(go list ./... | grep -v /tools/) || failed=1 # tools/ is only for this repository
-          go -C gotwjs test -timeout 60m ./... || failed=1
+          go test -count=1 -timeout 60m $(go list ./... | grep -v /tools/) || failed=1 # tools/ is only for this repository
+          go -C gotwjs test -count=1 -timeout 60m ./... || failed=1
           exit $failed
 
   bsd:
@@ -90,6 +90,6 @@ jobs:
           export PATH="$HOME/sdk/go/bin:$PATH"
           export GOMEMLIMIT=1GiB # OpenBSD gives a program no more than 1.5 GB
           failed=0
-          go test -timeout 60m $(go list ./... | grep -v /tools/) || failed=1
-          go -C gotwjs test -timeout 60m ./... || failed=1
+          go test -count=1 -timeout 60m $(go list ./... | grep -v /tools/) || failed=1
+          go -C gotwjs test -count=1 -timeout 60m ./... || failed=1
           exit $failed
