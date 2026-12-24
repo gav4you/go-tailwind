@@ -48,7 +48,7 @@ func (ds *designSystem) substituteFunctionsInValue(value string, inAtRule bool) 
 }
 
 func (ds *designSystem) substituteNestedFunctions(value string, inAtRule bool, depth int) string {
-	ast := parseValue(value)
+	ast := ds.budget.parseValue(value)
 	walk(&ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if n.kind != functionValue {
 			return valueAction{}
@@ -68,7 +68,7 @@ func (ds *designSystem) substituteNestedFunctions(value string, inAtRule bool, d
 		if callsFunction(result) {
 			result = ds.substituteNestedFunctions(result, inAtRule, depth+1)
 		}
-		return valueAction{kind: walkReplaceSkip, nodes: parseValue(result)}
+		return valueAction{kind: walkReplaceSkip, nodes: ds.budget.parseValue(result)}
 	}, nil)
 	return valueToCSS(ast)
 }
@@ -146,7 +146,7 @@ func (ds *designSystem) themeFunction(inAtRule bool, path string, rest []string)
 	// is the one that needs the fallback
 	if strings.HasPrefix(value, "var(") || strings.HasPrefix(value, "theme(") || strings.HasPrefix(value, "--theme(") {
 		ast := parseValue(value)
-		injectFallback(&ast, fallback)
+		ds.injectFallback(&ast, fallback)
 		return valueToCSS(ast)
 	}
 	return value
@@ -154,11 +154,12 @@ func (ds *designSystem) themeFunction(inAtRule bool, path string, rest []string)
 
 // injectFallback adds a fallback to each reference to a variable that has none,
 // or that has the fallback `initial`.
-func injectFallback(ast *[]*valueNode, fallback string) {
+func (ds *designSystem) injectFallback(ast *[]*valueNode, fallback string) {
 	walk(ast, func(n *valueNode, _ *visit[*valueNode]) valueAction {
 		if !n.isFunction("var") && !n.isFunction("theme") && !n.isFunction("--theme") {
 			return valueAction{}
 		}
+		ds.budget.spend(int64(len(fallback)))
 		if len(n.nodes) == 1 {
 			n.nodes = append(n.nodes, word(", "+fallback))
 		} else if len(n.nodes) > 1 {

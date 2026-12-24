@@ -200,18 +200,14 @@ func parsePropertyIdVal(p *Parser) (propIdVal, error) {
 
 func mergeProperties(ids []propIdVal) []propIdVal {
 	var out []propIdVal
+	place := map[propIdVal]int{}
 	for _, x := range ids {
-		found := false
-		for i := range out {
-			if valuesEqual(out[i].withPrefix(0), x.withPrefix(0)) && out[i].ID.Info == x.ID.Info {
-				out[i] = out[i].withPrefix(out[i].prefix() | x.prefix())
-				found = true
-				break
-			}
+		if i, ok := place[x.withPrefix(0)]; ok {
+			out[i] = out[i].withPrefix(out[i].prefix() | x.prefix())
+			continue
 		}
-		if !found {
-			out = append(out, x)
-		}
+		place[x.withPrefix(0)] = len(out)
+		out = append(out, x)
 	}
 	return out
 }

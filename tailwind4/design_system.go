@@ -17,7 +17,9 @@ type designSystem struct {
 	important bool            // make every utility `!important`
 	invalid   map[string]bool // class names that make nothing
 	applying  int             // how deep the utilities of plugins are in others
+	using     int             // how deep the variants of the stylesheet are in others
 	source    *Place          // the `@tailwind utilities`, which is where rules for class names come from
+	budget    *budget         // for the stylesheet and all class names
 
 	parsed         map[string][]*candidate
 	parsedVariants orderedMap[string, *variant] // nil when not valid
@@ -34,9 +36,10 @@ type compiledKey struct {
 	respectImportant bool
 }
 
-func newDesignSystem(t *theme) *designSystem {
+func newDesignSystem(t *theme, b *budget) *designSystem {
 	return &designSystem{
 		theme:     t,
+		budget:    b,
 		utilities: newUtilities(t),
 		variants:  newVariants(t),
 		invalid:   map[string]bool{},
@@ -51,6 +54,7 @@ func newDesignSystem(t *theme) *designSystem {
 func (ds *designSystem) parse(class string) []*candidate {
 	candidates, ok := ds.parsed[class]
 	if !ok {
+		ds.budget.allow(class)
 		candidates = ds.parseCandidate(class)
 		ds.parsed[class] = candidates
 	}
@@ -76,6 +80,8 @@ func (ds *designSystem) variantOrder() map[*variant]int {
 		}
 		return 0
 	})
+
+	ds.budget.spend(int64(10 * len(sorted))) // each `@apply` can have a new one
 
 	order := make(map[*variant]int, len(sorted))
 	n := 0

@@ -394,6 +394,44 @@
 			"failed": true,
 			"stdout": "",
 			"files": {}
+		},
+		{
+			"line": "-i - < in.css",
+			"failed": false,
+			"stdout": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n",
+			"files": {}
+		},
+		{
+			"line": "-i - -o out.css < in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--input=- --output=out.css --minify < in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i - -o out.css --map < in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--cwd web -i - -o out.css < web/in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.web {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
 		}
 	]
 }

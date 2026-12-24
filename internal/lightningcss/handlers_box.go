@@ -63,6 +63,16 @@ const (
 	catLogical
 )
 
+// lastCategory is that of the last property that a handler got. Upstream doesn't
+// reset it, so it can matter in the next rule, after a shorthand such as margin,
+// which has none.
+type lastCategory struct {
+	category
+	changed bool // since the last call of changedCategories
+}
+
+func (c *lastCategory) change(to category) { *c = lastCategory{to, true} }
+
 type sideNames struct {
 	top, bottom, left, right                     string
 	blockStart, blockEnd, inlineStart, inlineEnd string
@@ -76,29 +86,29 @@ type sideHandler struct {
 	top, bottom, left, right                     Value
 	blockStart, blockEnd, inlineStart, inlineEnd *Property
 	hasAny                                       bool
-	cat                                          category
+	cat                                          lastCategory
 }
 
 func (h *sideHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
 	n := &h.n
 	flush := func(cur Value, has bool, v Value, c category) {
-		if c != h.cat || (has && !valueCompatible(v, ctx.targets)) {
+		if c != h.cat.category || (has && !valueCompatible(v, ctx.targets)) {
 			h.flush(dest, ctx)
 		}
 	}
 	physical := func(slot *Value, v Value) {
 		flush(*slot, *slot != nil, v, catPhysical)
 		*slot = v
-		h.cat = catPhysical
+		h.cat.change(catPhysical)
 		h.hasAny = true
 	}
 	logical := func(slot **Property, v Property) {
-		if h.cat != catLogical || (*slot != nil && v.Unparsed) {
+		if h.cat.category != catLogical || (*slot != nil && v.Unparsed) {
 			h.flush(dest, ctx)
 		}
 		c := v
 		*slot = &c
-		h.cat = catLogical
+		h.cat.change(catLogical)
 		h.hasAny = true
 	}
 	name := pr.propName()

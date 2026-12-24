@@ -15,6 +15,8 @@ type cssText struct {
 	// units has for each byte how many UTF-16 code units come before it. It is nil
 	// when those are as many as the bytes.
 	units []int32
+	// noComments is set when no comment ends in the rest of the text
+	noComments bool
 }
 
 func newCSSText(text string, file *File) *cssText {
@@ -47,6 +49,18 @@ func (t *cssText) place(start, end int) *Place {
 	return &Place{t.file, start, end}
 }
 
+// commentEnd returns the end of the comment that starts at start, or start when
+// nothing ends it.
+func (t *cssText) commentEnd(start int) int {
+	if !t.noComments {
+		if i := strings.Index(t.string[start+2:], "*/"); i >= 0 {
+			return start + 2 + i + 1
+		}
+		t.noComments = true
+	}
+	return start
+}
+
 // fail throws a mistake in the bytes from start to end.
 func (t *cssText) fail(start, end int, format string, args ...any) {
 	defer locate(t.place(start, end))
@@ -77,6 +91,13 @@ func (t *cssText) parse() []*node {
 	bufferStart := 0    // where that began
 	var brackets []byte // the brackets that are open, as the ones that close them
 	inParens := func() bool { return len(brackets) > 0 && brackets[len(brackets)-1] == ')' }
+	// open opens a bracket
+	open := func(closing byte, i int) {
+		if len(brackets) == maxNesting {
+			t.fail(i, i, tooDeep)
+		}
+		brackets = append(brackets, closing)
+	}
 
 	at := func(i int) byte {
 		if i < len(input) {
@@ -107,9 +128,7 @@ func (t *cssText) parse() []*node {
 		// Comments, except those inside strings and custom properties
 		case c == '/' && at(i+1) == '*':
 			start := i
-			if end := strings.Index(input[min(i+2, len(input)):], "*/"); end >= 0 {
-				i += 2 + end + 1
-			}
+			i = t.commentEnd(start)
 			if text := input[start : i+1]; len(text) > 2 && text[2] == '!' {
 				n := comment(text[2:max(len(text)-2, 2)])
 				n.src = t.place(start, i+1)
@@ -178,7 +197,7 @@ func (t *cssText) parse() []*node {
 
 		// The start of a block
 		case c == '{' && !inParens():
-			brackets = append(brackets, '}')
+			open('}', i)
 			n := rule(trim(string(buffer)))
 			n.src = t.place(bufferStart, i)
 			if parent != nil {
@@ -222,7 +241,7 @@ func (t *cssText) parse() []*node {
 			buffer = buffer[:0]
 
 		case c == '(':
-			brackets = append(brackets, ')')
+			open(')', i)
 			buffer = append(buffer, '(')
 
 		case c == ')':
@@ -284,15 +303,16 @@ func (t *cssText) customPropertyEnd(start int) (end, colon, valueEnd int) {
 		case c == '\'' || c == '"':
 			j = t.parseString(j)
 		case c == '/' && j+1 < len(input) && input[j+1] == '*':
-			if k := strings.Index(input[j+2:], "*/"); k >= 0 {
-				j += 2 + k + 1
-			}
+			j = t.commentEnd(j)
 			continue
 		case colon == -1 && c == ':':
 			colon = j - start
 		case (c == ';' || c == '}') && len(brackets) == 0:
 			return j, colon, valueEnd
 		case c == '(' || c == '[' || c == '{':
+			if len(brackets) == maxNesting {
+				t.fail(j, j, tooDeep)
+			}
 			brackets = append(brackets, closing(c))
 		case c == ')' || c == ']' || c == '}':
 			if len(brackets) > 0 && c == brackets[len(brackets)-1] {

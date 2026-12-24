@@ -7,8 +7,6 @@
 
 package lightningcss
 
-import "slices"
-
 // FontFeatureValuesRule is @font-feature-values.
 type FontFeatureValuesRule struct {
 	Families fontFamilyList
@@ -22,6 +20,7 @@ func (*FontFeatureValuesRule) isRule() {}
 type fontFeatureSubrule struct {
 	Type   string
 	Values []fontFeatureValue // one of a name
+	place  map[string]int     // of a name in Values
 }
 
 type fontFeatureValue struct {
@@ -36,17 +35,18 @@ func (r *FontFeatureValuesRule) subrule(typ string) *fontFeatureSubrule {
 			return s
 		}
 	}
-	s := &fontFeatureSubrule{Type: typ}
+	s := &fontFeatureSubrule{Type: typ, place: map[string]int{}}
 	r.Rules = append(r.Rules, s)
 	return s
 }
 
 // set gives a name its indexes, in the place of those it has.
 func (s *fontFeatureSubrule) set(v fontFeatureValue) {
-	if i := slices.IndexFunc(s.Values, func(o fontFeatureValue) bool { return o.Name == v.Name }); i >= 0 {
+	if i, ok := s.place[v.Name]; ok {
 		s.Values[i] = v
 		return
 	}
+	s.place[v.Name] = len(s.Values)
 	s.Values = append(s.Values, v)
 }
 

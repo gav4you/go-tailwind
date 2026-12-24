@@ -116,15 +116,20 @@ func (vs *variants) fromAST(name string, ast []*node, ds *designSystem) {
 	}, nil)
 
 	vs.static(name, compoundsForSelectors(selectors), func(n *node) {
-		body := cloneNodes(ast)
+		body := ds.budget.clone(ast)
 		if usesVariant {
+			// Tailwind finds a circle before, but not in `@variant hover:name`
+			if ds.using++; ds.using > maxChain {
+				throw("`@custom-variant %s` uses itself, or more than %d others in a row", name, maxChain)
+			}
+			defer func() { ds.using-- }()
 			ds.substituteVariants(&body)
 		}
 		if usesScope {
-			substituteSlots(&body, []*node{context(contextValues{source: "user"}, n.nodes...)})
+			ds.substituteSlots(&body, []*node{context(contextValues{source: "user"}, n.nodes...)})
 			n.nodes = []*node{context(contextValues{source: "variant"}, body...)}
 		} else {
-			substituteSlots(&body, n.nodes)
+			ds.substituteSlots(&body, n.nodes)
 			n.nodes = body
 		}
 	})
@@ -328,8 +333,12 @@ func newVariants(t *theme) *variants {
 	for _, relation := range [][2]string{{"group", " "}, {"peer", " ~ "}} {
 		name, combinator := relation[0], relation[1]
 		vs.compound(name, compoundsStyleRules, func(n *node, v *variant) bool {
+			marker := vs.marker(name, v.modifier)
 			return !isRelative(v.variant) && mapSelector(n, func(selector string) string {
-				selector = strings.ReplaceAll(selector, "&", vs.marker(name, v.modifier))
+				if strings.Count(selector, "&")*len(marker) > maxSelectorLength {
+					return ""
+				}
+				selector = strings.ReplaceAll(selector, "&", marker)
 				if len(segment(selector, ',')) > 1 {
 					selector = ":is(" + selector + ")"
 				}
@@ -585,8 +594,8 @@ func (vs *variants) marker(class string, name *modifier) string {
 }
 
 // mapSelector changes the selector of a variant's rule, for a compound variant.
-// It returns false when there is none, or when style rules are nested: a
-// compound variant cannot express those.
+// It returns false when there is none, when it gets empty, or when style rules are
+// nested: a compound variant cannot express those.
 func mapSelector(n *node, change func(selector string) string) bool {
 	changed := false
 	root := []*node{n}
@@ -601,7 +610,10 @@ func mapSelector(n *node, change func(selector string) string) bool {
 			}
 		}
 		n.selector = change(n.selector)
-		changed = true
+		changed = n.selector != ""
+		if !changed {
+			return nodeAction{kind: walkStop}
+		}
 		return nodeAction{}
 	}, nil)
 	return changed
@@ -773,11 +785,12 @@ func quoteAttributeValue(input string) string {
 }
 
 // substituteSlots puts nodes in the place of every `@slot`.
-func substituteSlots(ast *[]*node, nodes []*node) {
+func (ds *designSystem) substituteSlots(ast *[]*node, nodes []*node) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind == atRuleNode {
 			switch n.name {
 			case "@slot":
+				ds.budget.spend(int64(nodeSize * len(nodes)))
 				return nodeAction{kind: walkReplaceSkip, nodes: nodes}
 			case "@keyframes", "@property":
 				n.become(atRoot(atRule(n.name, n.params, n.nodes...)))
@@ -804,7 +817,7 @@ func (ds *designSystem) substituteVariants(ast *[]*node) bool {
 		for i, alternative := range alternatives {
 			r := styleRule("&", n.nodes...)
 			if i < len(alternatives)-1 {
-				r.nodes = cloneNodes(n.nodes)
+				r.nodes = ds.budget.clone(n.nodes)
 			}
 			for _, name := range slices.Backward(segment(alternative, ':')) {
 				name = trim(name)
@@ -821,6 +834,7 @@ func (ds *designSystem) substituteVariants(ast *[]*node) bool {
 			}
 			nodes = append(nodes, r.nodes...)
 		}
+		ds.budget.spendTree(nodes)
 		return nodeAction{kind: walkReplace, nodes: nodes}
 	}, nil)
 	return found
