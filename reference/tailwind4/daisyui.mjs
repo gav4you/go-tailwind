@@ -2,18 +2,11 @@
 // in Go: daisyui.json.gz.
 //
 // Run: cd reference/tailwind4 && npm ci && node daisyui.mjs
-import daisyui from 'daisyui'
-import theme from 'daisyui/theme'
-import { __unstable__loadDesignSystem as loadDesignSystem } from 'tailwindcss'
-import { loadStylesheet, recordCases, writeFixture } from './lib.mjs'
-
-const modules = { daisyui, 'daisyui/theme': theme }
-const loadModule = async (id, base) => ({ path: id, base, module: modules[id] })
+import { DEFAULT as TAILWIND, loadDesignSystem, recordCases, writeFixture } from './lib.mjs'
 
 const words = (text) => text.trim().split(/\s+/)
 
-const TAILWIND = '@import "tailwindcss";'
-const names = async (css) => (await loadDesignSystem(css, { base: '', loadStylesheet, loadModule })).getClassList().map(([name]) => name)
+const names = async (css) => (await loadDesignSystem(css)).getClassList().map(([name]) => name)
 const known = new Set(await names(TAILWIND))
 /** All class names that daisyUI adds. */
 const added = async (options) => (await names(`${TAILWIND} @plugin "daisyui"${options};`)).filter((name) => !known.has(name))
@@ -106,4 +99,4 @@ const cases = [
     @plugin "daisyui/theme" { name: "flow"; --color-primary: red; }
     @plugin "daisyui/theme" { name: "flow-dark"; default: true; prefersdark: true; --color-primary: blue; } @tailwind utilities;`, SOME],
 ]
-writeFixture('daisyui', { cases: await recordCases(cases, loadModule) })
+writeFixture('daisyui', { cases: await recordCases(cases) })

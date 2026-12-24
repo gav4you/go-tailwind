@@ -2,6 +2,7 @@ package gotw
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -99,7 +100,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err := b.loadVersion(); err != nil {
 		return res, err
 	}
-	if o.Input == "" && o.Version != 3 && o.checkTailwind4() == nil {
+	if o.Input == "" && o.Version != 3 && !o.isForTailwind3() {
 		// It has the last word on the version, and the theme of Tailwind 4
 		if o.Input, err = b.o.findInput(b.version); err != nil {
 			return res, err
@@ -209,6 +210,12 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	b.input = deps{}
 	if err := b.compile(); err != nil {
 		return nil, nil, err
+	}
+	if b.o.Content != nil {
+		return nil, nil, errors.New("gotw: Tailwind 4 has no content globs, so name the files to check in place of them")
+	}
+	if b.o.ConfigPath != "" && b.unused != "" {
+		return nil, nil, errors.New("gotw: " + b.withoutEffect()[0])
 	}
 	compiled := b.engine.(*tailwind4Engine).compiled
 	if files = co.Files; len(files) == 0 {

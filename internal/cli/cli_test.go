@@ -35,14 +35,17 @@ func TestMessage(t *testing.T) {
 	}
 }
 
-func TestWriteFile(t *testing.T) {
+func TestWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "assets", "css", "site.css") // neither folder is there
-	for _, css := range []string{".a {}\n", ".b {}\n"} {
-		if err := writeFile(path, css); err != nil {
-			t.Fatal(err)
+	for _, test := range []struct {
+		css   string
+		wrote bool
+	}{{".a {}\n", true}, {".b {}\n", true}, {".b {}\n", false}} {
+		if wrote, err := write(path, test.css); err != nil || wrote != test.wrote {
+			t.Errorf("wrote %q: %v, %v", test.css, wrote, err)
 		}
-		if got, err := os.ReadFile(path); err != nil || string(got) != css {
-			t.Errorf("got %q, %v, want %q", got, err, css)
+		if got, err := os.ReadFile(path); err != nil || string(got) != test.css {
+			t.Errorf("got %q, %v, want %q", got, err, test.css)
 		}
 	}
 }

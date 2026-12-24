@@ -136,7 +136,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           echo '@import "tailwindcss";' > input.css
-          "$NAME/gotw" -cwd "$GITHUB_WORKSPACE/testdata/config/forms" -i input.css | tee out.css
+          "$NAME/gotw" -cwd "$GITHUB_WORKSPACE/testdata/config/forms" -i "$RUNNER_TEMP/input.css" | tee out.css
           grep --fixed-strings 'border-radius: var(--radius-md);' out.css
 
   draft:
