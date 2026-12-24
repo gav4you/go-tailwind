@@ -148,6 +148,7 @@ var otherScripts = map[string]string{
 	"reference/make-module-cases.cjs":          "is about how Node finds modules",
 	"reference/make-path-cases.cjs":            "is about Node's paths",
 	"reference/make-math-cases.cjs":            "is about numbers in JavaScript",
+	"reference/make-sort-cases.cjs":            "is about how JavaScript sorts",
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
