@@ -11,23 +11,26 @@ distinct: Q19 is about what must hold to build a project of a stranger, this is 
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: 421 have tailwind in their name. Of the 100 most downloaded packages that npm lists as Tailwind plugins, 16 are harmful ones, and npm still offers them two months after they were reported. gotw runs none of them. The README can say that in one sentence.
+outcome: 421 packages in the list of harmful ones have tailwind in their name. 26 are plugins for fake job interviews, and npm still offers about half of these. They do no harm alone, because only the project of the interview has the key to the harmful part. gotw runs nothing of either. The README can say that in one sentence.
 reopen: Such a package does harm in a project that is built with gotw.
 ---
+
+**The danger is a project from a stranger, not a plugin that somebody finds on npm.** A first version of this answer said that 16 of the 100 most downloaded Tailwind plugins do harm. That was wrong in two ways: these packages have no harmful code themselves, and the most used plugins are not under the keyword that was searched.
 
 ## Measured
 
 [data/trust-2026-12-24.md](../data/trust-2026-12-24.md#does-this-happen) (S117):
 
-- npm lists 295 packages under the keyword `tailwindcss-plugin` (S248). 16 of the first 100 are in the list of the Open Source Security Foundation (S109).
-- All 16 could still be fetched on 24 December 2026, and nothing on npm warns of them.
+- The list of the Open Source Security Foundation names 25 packages of the campaign (S109). On the evening of 24 December 2026 npm still offered 12 of them, and had put an empty package in the place of 13. A few hours before, 16 were left (S248).
+- typography, forms, daisyUI and tailwindcss-animate don't have the keyword `tailwindcss-plugin`. So a search for it doesn't show what people use (S248).
 
 ## Reported
 
-Their code runs when Tailwind loads the config, not when they are installed. So `npm install --ignore-scripts` doesn't protect from them (S110).
+- All 25 reports say that the package has no install script, and that it loads a private package. The key for that one is in the project that people get for the fake interview. One of the private packages was read by somebody: it asks a server for code, and runs what it gets (S110).
+- The code runs when Tailwind loads the config, not when the package is installed. So `npm install --ignore-scripts` doesn't protect from it (S110).
 
 ## Opinion
 
-**Build:** one sentence in the README's section about projects that you don't trust. "Of the 100 most downloaded packages that npm lists as Tailwind plugins, 16 are known to be harmful" says why it matters where plugins come from. Those that are part of go4wind come with Go's checksums, and `gotw` runs no others.
+**Build:** one sentence in the README's section about projects that you don't trust. This campaign is the best example of what that section is about: somebody opens a project of a stranger, starts the build, and the config does the rest. `gotw` stops with an error there.
 
 **Not worth it:** a list of such names in `gotw`. It would be out of date after a day, and `gotw` doesn't run their code anyway.

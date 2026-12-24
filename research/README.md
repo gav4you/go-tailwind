@@ -10,7 +10,7 @@ This is the order that the answers below lead to, as of the night of 24 December
 2. **What strangers need on the day of the release.** All of it is small. A form for a wrong stylesheet, because nothing says today what to send (Q73). A `SECURITY.md` and GitHub's private reports, which 144 of the 200 most popular Go projects have in some form, and a sentence on what happens if go4wind is given up: Tailwind's own command writes the same stylesheet from the same files (Q74).
 3. **A shorter README.** It has 11,362 words, and half of the 200 most popular Go projects have fewer than 784. Its first 66 lines are what a visitor needs. The rest is a good manual, and fits on seven pages in a folder `docs` (Q70).
 4. **A page that shows go4wind in the browser,** when 1.0.0 is out. It runs there without a change, and nobody has to install anything (Q67).
-5. **Small things:** a sentence on harmful npm packages, because 16 of the 100 most downloaded ones that call themselves Tailwind plugins do harm, and `gotw` runs none of them (Q76). A command that writes the report of a wrong stylesheet by itself, without the text of the pages (Q73). An option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
+5. **Small things:** a sentence on the 26 Tailwind plugins that were made for fake job interviews. They are what the README's section on projects that you don't trust is about (Q76). A command that writes the report of a wrong stylesheet by itself, without the text of the pages (Q73). An option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
 
 Done since the first list:
 
@@ -129,7 +129,8 @@ What the answers speak against:
 | Q73 | [What does somebody need to report a wrong stylesheet so that it can be repeated?](questions/073-what-does-somebody-need-to-report-a-wrong.md) | Sent to the coordinator on 24 December 2026: a form for reports and three lines in the README before 1.0.0 is announced, and later a command that writes the report | **build** |
 | Q74 | [What do companies check before they add a Go module, and how does go4wind do in it?](questions/074-what-do-companies-check-before-they-add-a-go.md) | Code, tests, licence and dependencies pass every written rule. What is missing is small: a way to report a weakness in private, a sentence on what happens if go4wind is given up, and two files for the scorecard. One maintainer, no users and an age of four days only change with time. | **build** |
 | Q75 | [Which numbers show whether people use go4wind, without asking their computers?](questions/075-which-numbers-show-whether-people-use-go4wind.md) | A search for its name in all public files on GitHub. It finds each public project by name and shows how it calls gotw. The other numbers mislead. pkg.go.dev counts no commands, and clones count the project's own machines. There is nothing to build, and nothing to see before 1.0.0 is out. | **wait** |
-| Q76 | [How many harmful npm packages pose as something for Tailwind, and what does that mean for go4wind?](questions/076-how-many-harmful-npm-packages-pose-as-something.md) | 421 have tailwind in their name. Of the 100 most downloaded packages that npm lists as Tailwind plugins, 16 are harmful ones, and npm still offers them two months after they were reported. gotw runs none of them. The README can say that in one sentence. | **build** |
+| Q76 | [How many harmful npm packages pose as something for Tailwind, and what does that mean for go4wind?](questions/076-how-many-harmful-npm-packages-pose-as-something.md) | 421 packages in the list of harmful ones have tailwind in their name. 26 are plugins for fake job interviews, and npm still offers about half of these. They do no harm alone, because only the project of the interview has the key to the harmful part. gotw runs nothing of either. The README can say that in one sentence. | **build** |
+| Q79 | [How safe is the future of Tailwind itself, and what would go4wind do without it?](questions/079-how-safe-is-the-future-of-tailwind-itself-and.md) | Safer than at the start of the year. Shopify bought the company in September, keeps the MIT License and the team, and changes go into Tailwind as before. New releases have become rarer, 11 this year after 39 last year, which makes it easier to follow. If Tailwind stopped, go4wind would go on working as it is. | **drop** |
 <!-- /closed -->
 
 ## Next, best first
@@ -137,7 +138,6 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q79 | [How safe is the future of Tailwind itself, and what would go4wind do without it?](questions/079-how-safe-is-the-future-of-tailwind-itself-and.md) | 20.0 | 5 | 4 | 1 | Q71: go4wind is worth as much as the Tailwind that it follows |
 | Q78 | [Does go4wind work with the next release of Go, and does it gain anything from it?](questions/078-does-go4wind-work-with-the-next-release-of-go-and.md) | 15.0 | 5 | 3 | 1 | Go releases a new version each February, and the first of its test versions come in December |
 | Q80 | [Is the number of Go projects with Tailwind growing, and with which version do new ones start?](questions/080-is-the-number-of-go-projects-with-tailwind.md) | 12.0 | 4 | 3 | 1 | Q75: nobody has looked if the number of people who could use go4wind grows |
 | Q82 | [What stands in the way of somebody who moves a real project to gotw with nothing but the README?](questions/082-what-stands-in-the-way-of-somebody-who-moves-a.md) | 6.7 | 5 | 4 | 3 | Q69: every command of the README works, but nobody has followed it from start to end on a stranger's project |
@@ -158,7 +158,7 @@ The score is reach × impact ÷ effort. Reach is how many Go developers a questi
 
 **The rules**, which `go run ./rlog check` and the tests enforce:
 
-1. No question twice, not in other words either, and no source twice, however its address is written.
+1. No question twice, not in other words either, and no source twice, however its address is written, nor under two addresses with the same title. Names find more than topics: `find Shopify` shows what `find future` misses.
 2. A question closes for one of two reasons: it is *answered*, with sources for the answer, or it is *exhausted*, when the last five sources added nothing new.
 3. A closed question ends in a decision: **build** it, **drop** it, or **wait**. It names the new evidence that would open it again. Without that, it stays closed.
 4. When a question closes, the one with the highest score is next. Whatever turns up along the way goes into the list as a question of its own, with where it came from.

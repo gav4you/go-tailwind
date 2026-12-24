@@ -77,6 +77,7 @@ func TestAskAndAdd(t *testing.T) {
 		{[]string{"ask", "-from", "test", "-reach", "9", "-impact", "1", "-effort", "1", "Who reads this?"}, "from 1 to 5"},
 		{[]string{"add", "-q", "1", "-kind", "issue", "https://example.com/1", "Title", "Says"}, ""},
 		{[]string{"add", "-q", "1", "-kind", "issue", "https://www.example.com/1/", "Title", "Says"}, "S1 already"},
+		{[]string{"add", "-q", "1", "-kind", "issue", "https://example.org/copy-of-1", "title", "Says"}, "S1 and S2 have the same title"},
 		{[]string{"add", "-q", "7", "-kind", "issue", "https://example.com/2", "Title", "Says"}, "there is no Q7"},
 		{[]string{"add", "-q", "1", "-kind", "rumour", "https://example.com/2", "Title", "Says"}, "none of"},
 	}
@@ -102,7 +103,7 @@ func TestCloseNeedsEvidence(t *testing.T) {
 	}
 	var sources []*source
 	for i := 1; i <= exhaustedAfter; i++ {
-		sources = append(sources, &source{ID: i, URL: strings.Repeat("a", i), Kind: "issue", Title: "T", Read: "2026-01-01", Questions: []int{1}, Says: "S"})
+		sources = append(sources, &source{ID: i, URL: strings.Repeat("a", i), Kind: "issue", Title: strings.Repeat("T", i), Read: "2026-01-01", Questions: []int{1}, Says: "S"})
 	}
 	tests := []struct {
 		change func(*question)
