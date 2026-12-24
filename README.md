@@ -18,6 +18,14 @@ Tailwind 3 and 4, written in Go, for Go developers.
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing. In [some cases](#when-tailwinds-own-command-is-the-better-choice) Tailwind's own command is the better choice.
 
+You can check it on your own project. Let Tailwind build the stylesheet, and `gotw` compare it with its own:
+
+    $ tailwindcss -i input.css -o theirs.css --minify
+    $ gotw -i input.css -o theirs.css -minify -diff
+    gotw: theirs.css is up to date
+
+[This is how](#compare-the-two-on-your-project) to get the right version of Tailwind for that.
+
 go4wind is a project of its own. It is not made or endorsed by Tailwind Labs.
 
 ## Install
@@ -336,6 +344,20 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 - **Without a config,** `gotw` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
 - **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - **`tailwindcss init`** writes a config that has to be filled in. The one from [`gotw init`](#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
+- **Tailwind's program without Node,** for version 4, writes the base styles with other quotes and line breaks than the npm package. `gotw` writes them as the npm package does. With `--minify` all three are the same.
+
+#### Compare the two on your project
+
+    $ npx tailwindcss@3.4.19 -i input.css -o theirs.css --minify
+    $ gotw -i input.css -o theirs.css -minify -diff
+    gotw: theirs.css is up to date
+
+Tailwind's command writes the stylesheet into another file, and `gotw` compares it with its own. If they differ, it names the classes that only one of them has, or the first place that is different.
+
+- **Tailwind has to be at 3.4.19 or 4.3.5,** like `gotw`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
+- **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](#component-libraries).
+
+Of 958 stylesheets in public Go projects, 939 are the same this way, byte for byte. 7 have a plugin that needs [`gotwjs`](#configs-that-run-code). The other 12 differ for known reasons, such as a compiled program in the project, in which Tailwind looks for class names.
 
 ### When Tailwind's own command is the better choice
 
