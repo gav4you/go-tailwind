@@ -14,7 +14,7 @@
 // It then builds these cases, the projects in ../testdata/config and the
 // stylesheets of ../testdata/layers with both plugins, and prints where the CSS,
 // the source of a node or an error is not the same, or a file to watch is missing.
-// That is a failure, but for the two errors in known. Needs Go.
+// That is a failure. Needs Go.
 const fs = require('fs'), path = require('path'), os = require('os')
 const postcss = require('postcss'), atImport = require('postcss-import'), gotw = require('../gotw/postcss.cjs')
 
@@ -76,10 +76,6 @@ async function build(plugin, { css, from, imports }) {
   return out
 }
 
-const known = [
-  'layers/err-nested', // lacks Tailwind's hint about a plugin
-  'layers/theme-unknown', // lacks the list of the theme's sections
-]
 let count = 0
 const differing = []
 async function compare(name, config, sheet) {
@@ -97,7 +93,7 @@ async function compare(name, config, sheet) {
   }
   count++
   if (problems.length) differing.push(name)
-  if (problems.length && !known.includes(name)) console.log(`${name}\n  ${problems.join('\n  ')}`)
+  if (problems.length) console.log(`${name}\n  ${problems.join('\n  ')}`)
   return want
 }
 
@@ -150,5 +146,5 @@ function remove(dir) {
     remove(dir)
   }
   console.log(`${count} stylesheets, ${differing.length} not the same: ${differing.join(', ')}`)
-  if (!differing.every((name) => known.includes(name))) process.exitCode = 1
+  if (differing.length) process.exitCode = 1
 })().catch((e) => { console.error(e); process.exit(1) })

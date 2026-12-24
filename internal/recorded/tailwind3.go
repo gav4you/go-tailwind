@@ -1,6 +1,7 @@
 package recorded
 
 import (
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -16,7 +17,12 @@ type ReadConfig func(name string, readFile func(string) ([]byte, error)) (*tailw
 // build with package tailwind.
 func Tailwind3(testdata string, readConfig ReadConfig) ([]Suite, error) {
 	build := func(config, css string) (string, error) {
-		readFile := func(string) ([]byte, error) { return []byte("module.exports = " + config), nil }
+		readFile := func(name string) ([]byte, error) {
+			if filepath.Base(name) != configFile { // of a package, that isn't installed
+				return nil, fs.ErrNotExist
+			}
+			return []byte("module.exports = " + config), nil
+		}
 		user, err := readConfig(configFile, readFile)
 		if err != nil {
 			return "", err

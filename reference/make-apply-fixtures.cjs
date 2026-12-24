@@ -47,7 +47,7 @@ for (const c of cases) {
   if (fs.existsSync(outFile) && r.status === 0) {
     expected[c.name] = { css: fs.readFileSync(outFile, 'utf8') };
   } else {
-    const m = /(?:CssSyntaxError|Error): ([^\n]+)/.exec(r.stderr);
+    const m = /(?:CssSyntaxError|Error): ([^]+?)(?=\n\n|\n +at |$)/.exec(r.stderr); // without the lines of CSS or code
     expected[c.name] = { error: m ? message(m[1]) : r.stderr.trim() };
   }
 }
