@@ -105,7 +105,8 @@ type scratch struct {
 	later []*class // the classes after a word, the last one first
 	left  []*class // those of them that stay
 	run   uint32
-	set   []uint32 // the last run in which a class set the thing with this number
+	set   []uint32        // the last run in which a class set the thing with this number
+	names map[string]bool // the later words that the stylesheet doesn't have
 	out   []byte
 }
 
@@ -121,7 +122,7 @@ func (m *Merger) merge(classes []string) *scratch {
 	}
 	s, ok := m.pool.Get().(*scratch)
 	if !ok {
-		s = &scratch{set: make([]uint32, m.numbers)}
+		s = &scratch{set: make([]uint32, m.numbers), names: map[string]bool{}}
 	}
 	for _, list := range classes {
 		for name := range strings.FieldsSeq(list) {
@@ -136,7 +137,8 @@ func (m *Merger) merge(classes []string) *scratch {
 		w := &s.words[i]
 		c := w.class
 		if c == nil {
-			w.stays = !slices.ContainsFunc(s.words[i+1:], func(o word) bool { return o.name == w.name })
+			w.stays = !s.names[w.name]
+			s.names[w.name] = true
 			continue
 		}
 		w.stays = !slices.Contains(s.later, c) && !(s.may(c) && c.replaced(s.later, s.left))
@@ -149,8 +151,9 @@ func (m *Merger) merge(classes []string) *scratch {
 }
 
 func (m *Merger) done(s *scratch) {
-	if m != nil {
+	if m != nil && len(s.words) <= 1000 { // the room for more isn't worth keeping
 		clear(s.words) // keep none of the app's texts
+		clear(s.names)
 		s.words, s.later, s.left = s.words[:0], s.later[:0], s.left[:0]
 		m.pool.Put(s)
 	}
