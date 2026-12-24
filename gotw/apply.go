@@ -172,6 +172,8 @@ func whyUnknown(version int, f classcheck.Finding) string {
 		out = append(out, "It is in a plugin: add `@plugin \""+f.Plugin+"\";`")
 	case f.Plugin != "":
 		out = append(out, "It is in a plugin: add `require(\""+f.Plugin+"\")` to `plugins`")
+	case f.Default:
+		out = append(out, "Only Tailwind's default theme has it")
 	}
 	if n := len(f.Suggestions); n > 0 {
 		names := "`" + strings.Join(f.Suggestions, "`, `") + "`"

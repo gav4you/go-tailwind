@@ -201,6 +201,82 @@ func reasons(t *testing.T, c *Checker, lines string) {
 	}
 }
 
+// TestDefault has a theme with sizes, corners and shadows of its own in place of
+// Tailwind's.
+func TestDefault(t *testing.T) {
+	const three, four = `module.exports = { theme: {
+		fontSize: { body: '1rem' }, borderRadius: { box: '2px' }, boxShadow: { box: '0 0 1px red' }, fontFamily: { ui: ['Inter'] }, zIndex: { 1: 1 }, colors: { brand: '#0a7' },
+	}, prefix: 'PREFIX' }`, `@theme { --text-*: initial; --radius-*: initial; --radius: initial; --shadow-*: initial; --shadow: initial; --font-*: initial; }`
+	load := func(prefix string) *Checker {
+		read := func(string) ([]byte, error) { return []byte(strings.ReplaceAll(three, "PREFIX", prefix)), nil }
+		cfg, err := tailwind.LoadConfigFile("tailwind.config.js", read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Tailwind3(cfg, func(string) bool { return false })
+	}
+	checkers := map[string]*Checker{
+		"3":             load(""),
+		"3 with prefix": load("tw-"),
+		"4":             newChecker4(t, `@import "tailwindcss";`+four),
+		"4 with prefix": newChecker4(t, `@import "tailwindcss" prefix(tw);`+four),
+	}
+	for name, c := range checkers {
+		for _, tt := range []struct {
+			class     string
+			likely    bool
+			isDefault bool
+		}{
+			{"text-lg", true, true},
+			{"md:text-lg", true, true},
+			{"text-lg/7", true, true},
+			{"rounded-t-md", true, true},
+			{"font-mono", true, true},
+			{"shadow", false, true},
+			{"rounded", false, true},
+			{"text-huge", false, false},
+			{"card-lg", false, false},
+			{"btn", false, false},
+			{"text-lgg", false, false},
+		} {
+			class := tt.class
+			switch {
+			case name == "3 with prefix":
+				variant, bare, ok := strings.Cut(class, ":")
+				if !ok {
+					variant, bare = "", variant
+				} else {
+					variant += ":"
+				}
+				class = variant + "tw-" + bare
+			case name == "4 with prefix":
+				class = "tw:" + class
+			}
+			if c.Exists(class) {
+				t.Errorf("Tailwind %s: %s exists", name, class)
+			}
+			likely := tt.likely || strings.HasSuffix(name, "prefix") // only Tailwind's have it
+			if f := c.Judge(class); f.Likely != likely || f.Default != tt.isDefault {
+				t.Errorf("Tailwind %s: %s is likely %v, default %v; want %v, %v", name, class, f.Likely, f.Default, likely, tt.isDefault)
+			}
+		}
+	}
+	if f := checkers["3 with prefix"].Judge("tw-z-10"); !f.Default || strings.Join(f.Suggestions, " ") != "tw-z-1" {
+		t.Errorf("tw-z-10: default %v, suggestions %q", f.Default, f.Suggestions)
+	}
+	if checkers["3"].Judge("-text-lg").Default || checkers["4"].Judge("-text-lg").Default {
+		t.Error("-text-lg is no class of the default theme")
+	}
+	for class, want := range map[string]string{"z-10": "z-1", "text-xs/6": "", "-z-10": "-z-1", "text-black": `color "black"`, "bg-black/50": `color "black"`} {
+		if f := checkers["3"].Judge(class); !f.Default || f.Lacks+strings.Join(f.Suggestions, " ") != want {
+			t.Errorf("%s: default %v, lacks %s, suggestions %q; want %s", class, f.Default, f.Lacks, f.Suggestions, want)
+		}
+	}
+	if f := checkers["3"].Judge("animate-in"); f.Default || f.Plugin == "" {
+		t.Errorf("animate-in: default %v, plugin %q", f.Default, f.Plugin)
+	}
+}
+
 // TestReasons3 has classes that only need a colour in the theme, or a plugin.
 func TestReasons3(t *testing.T) {
 	set := func(cfg *tailwind.Config, section, key, value string) {

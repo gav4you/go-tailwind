@@ -113,6 +113,10 @@ func styled(css string) map[string]bool {
 	return out
 }
 
+// has reports whether a class is in the stylesheet. That can be so without a rule
+// of its own: dropdown-content is in the one that daisyUI has for dropdown.
+func (m *missing) has(class string) bool { return m.build() && m.css[class] }
+
 // lacks reports whether the stylesheet has no CSS for a class that Tailwind has,
 // and the project has none of its own.
 func (m *missing) lacks(c *checker, class string) bool {

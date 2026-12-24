@@ -29,6 +29,11 @@ type CheckOptions struct {
 	CSS []string
 	// Ignore are classes not to report. A * stands for any text: "js-*".
 	Ignore []string
+	// Forbid are classes to report although they exist, except for those that
+	// Ignore names. "text-[*" is for all sizes of text that are not in the theme,
+	// md:text-[11px] and text-[11px]! too, and "dark:*" for all classes with that
+	// variant.
+	Forbid []string
 	// Strict also reports the classes that do not look like Tailwind's.
 	Strict bool
 }
@@ -99,10 +104,12 @@ type CheckResult struct {
 //
 // A class that is in none of these is reported when it looks like one of
 // Tailwind's: it has a variant, a value in brackets, a number or a colour that
-// the config or the theme lacks, or it is a letter away from a class that
-// exists. A name like card-title or js-toggle is only reported with Strict. The
-// message says so when the theme lacks the colour, or when the class is from a
-// plugin that is not loaded.
+// the config or the theme lacks, only Tailwind's default theme has it, or it is a
+// letter away from a class that exists. When the project has daisyUI, a class that
+// only an older version of that has is reported too, such as form-control. A name
+// like card-title or js-toggle is only reported with Strict. The message says so
+// when the theme lacks the colour, or when the class is from a plugin that is not
+// loaded.
 //
 // It also says why a class that exists is not in the stylesheet of a build with
 // these options:
@@ -153,6 +160,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	c.others = &others{missing: c.missing}
+	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
 	var found [][]Problem // in each of the files
 	for _, file := range files {
 		text, err := jsmodule.FromDisk(file)
@@ -263,7 +271,10 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	build := func(classes []string) (string, error) {
 		return tailwind.Build(b.cfg, "@tailwind components; @tailwind utilities;", classes)
 	}
-	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, build, b.cfgPath, b.newMissing(3, own, scanned, b.input, b.config), nil}
+	c = &checker{
+		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: build, plugins: b.cfgPath,
+		missing: b.newMissing(3, own, scanned, b.input, b.config),
+	}
 	c.missing.content = b.cfg.Content
 	if b.o.Content != nil {
 		// They may be only for this check when the config has its own
@@ -330,7 +341,10 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
-	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":", compiled.Build, b.o.Input, b.newMissing(4, own, scanned, b.input), nil}
+	c = &checker{
+		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, plugins: b.o.Input,
+		missing: b.newMissing(4, own, scanned, b.input),
+	}
 	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
 	return c, files, own.addVariants(c)
 }
@@ -367,6 +381,8 @@ type checker struct {
 	plugins   string                                 // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
+
+	forbid, allow []rule
 }
 
 // list is a list of classes and how many of them there are.
@@ -376,10 +392,16 @@ type list struct {
 	utilities int // those that can be nothing but Tailwind's: p-4, hover:flex
 }
 
-func (l list) classes() []string {
+var rowRe = lazyregexp.New(`<tr\s[^<>]*$`)
+
+// with returns what a class of the list is written with, for Judge.
+func (l list) with(src string, w classfind.Word) []string {
 	var out []string
 	for _, w := range l.Words {
 		out = append(out, w.Text)
+	}
+	if strings.HasSuffix(w.Text, "hover") && rowRe.MatchString(src[:w.Pos]) { // tw:hover too
+		out = append(out, classcheck.Row)
 	}
 	return out
 }
@@ -463,13 +485,13 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				i += strings.Count(class, " ")
 			} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
 				continue
-			} else if f = c.Judge(w.Text, l.classes()...); !f.Likely {
+			} else if f = c.Judge(w.Text, l.with(src, w)...); !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is
 				// close to another of them is a slip as well. And prose is that of
 				// Tailwind's plugin.
-				near := len(f.Suggestions) > 0 && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
+				near := (len(f.Suggestions) > 0 || f.Default) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
 				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
-				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0) {
+				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
 					continue
 				}
 			}
@@ -481,13 +503,18 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			}
 			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
 		}
+		for _, w := range l.Words {
+			if pattern, ok := c.forbidden(w.Text); ok {
+				all = append(all, found{w.Pos, Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
+			}
+		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return a.pos - b.pos })
 	name := display(file)
 	line, start, at := 1, 0, 0
 	for i, p := range all {
 		if i > 0 && p.pos == all[i-1].pos {
-			continue
+			continue // it is in two lists, or unknown and forbidden
 		}
 		for ; at < p.pos; at++ {
 			if src[at] == '\n' {
@@ -620,6 +647,8 @@ func (c *checker) message(class string, f classcheck.Finding) string {
 		why = ": it is in the plugin " + f.Plugin + ", which " + display(c.plugins) + " doesn't load"
 	case f.Plugin != "":
 		why = ": it is in the plugin " + f.Plugin + ", which is not loaded"
+	case f.Default:
+		why = ": only Tailwind's default theme has it"
 	}
 	m := `unknown class "` + class + `"` + why
 	switch {
