@@ -534,6 +534,12 @@ It also says why a class that exists is not in the stylesheet. Tailwind only fin
 
 It checks the files that a [build](#command) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
 
+Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:
+
+    gotw: 304 of the 369 KB of CSS are only for class names in .github/instructions/daisyui.instructions.md. If your app does not use them, add this at the end of input.css: @source not "./.github/instructions/daisyui.instructions.md";
+
+Some projects do that on purpose, so it does not count as a problem. In Go it is in `res.Remarks`.
+
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 
 ```go
