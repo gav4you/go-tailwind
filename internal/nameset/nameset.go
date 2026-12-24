@@ -193,7 +193,14 @@ func (t *table) part(text string) uint64 {
 
 // all returns the texts of the items, in no order.
 func (t *table) all() []string {
-	var texts []string
+	n := 0
+	for i := range t.parts {
+		p := &t.parts[i]
+		p.mu.Lock()
+		n += len(p.items)
+		p.mu.Unlock()
+	}
+	texts := make([]string, 0, n)
 	for i := range t.parts {
 		p := &t.parts[i]
 		p.mu.Lock()
