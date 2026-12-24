@@ -1,10 +1,12 @@
 package gotw
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,6 +44,8 @@ type Builder struct {
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
+	all     bool               // Tailwind 3 has no config, so find looks in all files
+	bundled bool               // the program that asks for the CSS has to know which files it is made from
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
@@ -258,9 +262,9 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 	if b.config != nil && !b.config.changed(b.note) {
 		return false, b.cfgErr
 	}
-	b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
+	b.config, b.cfg, b.engine, b.find, b.found, b.all, b.stale = deps{}, nil, nil, nil, nil, false, true
 	b.cfgErr = guard(func() error {
-		cfg, err := b.o.loadConfig(b.at, b.config.read)
+		cfg, path, err := b.o.loadConfig(b.at, b.config.read)
 		if err != nil {
 			return err
 		}
@@ -273,12 +277,22 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
 			return files, nil, err
 		}
+		if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
+			b.all, b.find = true, b.o.findAll()
+		}
 		return nil
 	})
 	return true, b.cfgErr
 }
 
 func (b *Builder) loadContent(l *listing) (failed error) {
+	if b.found != nil {
+		for _, s := range b.found.ignore {
+			if !s.read && s.size >= 0 {
+				b.unread++ // so what it ignores was found
+			}
+		}
+	}
 	first := b.files == nil
 	if first {
 		b.files = map[string]*source{}
@@ -298,7 +312,7 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // removed since it was listed
 		}
-		if err != nil && b.version == 4 {
+		if err != nil && (b.version == 4 || b.all) {
 			b.unread++
 			continue // as Tailwind does
 		}
@@ -360,6 +374,10 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		var text []byte
 		text, r.changed, r.err = r.refresh(e)
 		if r.err == nil && r.changed {
+			if b.all && bytes.IndexByte(text, 0) >= 0 {
+				text = nil // it is no text, but a program for example
+			}
+			r.source.loads3 = b.isGuess() && !isDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
 			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
 		}
 	}
@@ -388,7 +406,7 @@ func (b *Builder) build(content []entry) error {
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
-	b.warnings = append(b.warnings, b.withoutEffect()...)
+	b.warnings = append(append(b.warnings, b.withoutEffect()...), b.otherVersion()...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules
@@ -397,7 +415,7 @@ func (b *Builder) build(content []entry) error {
 	cands := b.o.Candidates
 	var files []string
 	if cands == nil {
-		if b.cfg != nil && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
+		if b.cfg != nil && !b.all && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
 			b.warnings = append(b.warnings, noContent)
 		}
 		cands = b.content.Candidates()
@@ -432,6 +450,13 @@ const noContent = "The `content` option in your Tailwind CSS configuration is mi
 func (b *Builder) withoutEffect() (warnings []string) {
 	if b.unused != "" {
 		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+	}
+	if b.all && b.found != nil {
+		for _, file := range b.found.files {
+			if b.files[file] != nil && slices.Contains(tailwind.ConfigFiles, path.Base(file)) {
+				warnings = append(warnings, file+" is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+			}
+		}
 	}
 	if b.version == 4 && b.o.Content != nil {
 		warnings = append(warnings, "the content globs are not used, because Tailwind 4 needs @source in the input CSS for files that it does not find by itself")

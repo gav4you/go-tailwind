@@ -66,7 +66,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	minify := f.Bool("m, minify", "make the output small, for production")
 	optimize := f.Bool("optimize", "only compile new CSS for the browsers that Tailwind 4 supports")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
-	content := f.String("content", "", "comma-separated `globs` of the files to scan with Tailwind 3, in place of the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	content := f.String("content", "", "comma-separated `globs` of the files to scan with Tailwind 3, in place of the config's, e.g. \"./**/*.templ,./**/*.go\" (default without a config: all files that git does not ignore)")
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to scan together with the Go files and templates")

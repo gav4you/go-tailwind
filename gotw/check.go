@@ -71,12 +71,13 @@ type CheckResult struct {
 //	}
 //
 // It checks the files that a build finds: those that the content globs match
-// or, with Tailwind 4, all those that Tailwind looks for classes in, except
-// documents and data such as Markdown and JSON. Tests and files in node_modules
-// and vendor are left out, and so are generated Go files and the scripts of
-// bundlers and minifiers. In the others it reads class attributes, the arguments
-// of class helpers such as templ.KV and clsx, fields and variables named for
-// classes, and other strings that are plainly lists of classes.
+// or, with Tailwind 4 or without a config, all those that Tailwind 4 looks for
+// classes in, except documents and data such as Markdown and JSON. Tests and
+// files in node_modules and vendor are left out, and so are generated Go files
+// and the scripts of bundlers and minifiers. In the others it reads class
+// attributes, the arguments of class helpers such as templ.KV and clsx, fields
+// and variables named for classes, and other strings that are plainly lists of
+// classes.
 //
 // Without an Input it uses the stylesheet in the project that loads Tailwind 4,
 // if there is one. It is an error if there are several.
@@ -220,13 +221,21 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	}
 	scanned, _, err := b.find()
 	if files = co.Files; len(files) == 0 {
-		if len(b.cfg.Content) == 0 {
+		if len(b.cfg.Content) == 0 && !b.all {
 			return nil, nil, fmt.Errorf("gotw: no files to check: neither the config nor the options have content globs")
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		if files = b.ownFiles(scanned); len(files) == 0 {
+		files = b.ownFiles(scanned)
+		if b.all {
+			files = slices.DeleteFunc(files, isDocument)
+		}
+		switch {
+		case len(files) > 0:
+		case b.all:
+			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
+		default:
 			instead := ""
 			if fixes := fixes(b.o.patterns(b.cfg.Content)); len(fixes) > 0 {
 				instead = fixes[0].String()
