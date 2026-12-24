@@ -4,7 +4,7 @@
 
 `gotw init` writes the files for a first build. Most configs and plugins that needed the add-on `gotwjs` no longer do. Front ends with Tailwind 4 can get their CSS from `gotw` in Vite, Next.js and other Node builds. An app can build its stylesheet by itself, and its components can merge classes. `gotw -diff` says when a stylesheet is out of date. Builds take about half as long.
 
-What works with version 1.0 goes on as it is, and the CSS stays the same, unless one of the fixes below is about it. To update a project:
+What works with version 1.0 goes on as it is, and the CSS stays the same, unless one of the fixes below is about it. With Tailwind 3, `-minify` puts the same rules into a smaller file. So if you keep that file in your repository, build it again with the new version. To update a project:
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@v1.1.0
 
