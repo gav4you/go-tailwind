@@ -35,7 +35,7 @@ const (
 )
 
 // readSources returns the entries for sources.
-func readSources(sources []tailwind4.Source) []entry {
+func readSources(sources []tailwind4.Source, read readFile) []entry {
 	var entries []entry
 	for _, s := range sources {
 		for _, pattern := range expandBraces(s.Pattern) {
@@ -48,7 +48,7 @@ func readSources(sources []tailwind4.Source) []entry {
 				// see whether the pattern is a folder in the base, but the pattern
 				// starts with a `/`, so this looks in the root of the file system.)
 				e.kind = matching
-			case inIgnoredFolder(e.base) || ignoredByGit(e.base):
+			case inIgnoredFolder(e.base) || ignoredByGit(e.base, read):
 				e.kind = external
 			}
 			entries = append(entries, e)
@@ -141,14 +141,14 @@ func inIgnoredFolder(folder string) bool {
 
 // ignoredByGit tells whether a .gitignore file ignores a folder. Outside of a
 // git repository the ones above the current folder do not count.
-func ignoredByGit(folder string) bool {
+func ignoredByGit(folder string, read readFile) bool {
 	repository := inRepository(folder)
 	current, _ := resolve("")
 
 	for path := range upwards(folder) {
 		// A folder's own rules are not about the folder
 		if path != folder {
-			rules := readRules(filepath.Join(path, ".gitignore"))
+			rules := readRules(filepath.Join(path, ".gitignore"), read)
 			if verdict := rules.checkParents(relative(folder, path)); verdict == ignored {
 				return true
 			}

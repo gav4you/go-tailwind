@@ -99,5 +99,10 @@
   "name": "bom",
   "css": "﻿.a { color: red; }\n@tailwind utilities;\n",
   "content": "<div class=\"p-1\">"
+ },
+ {
+  "name": "windows-line-breaks",
+  "css": "@tailwind components;\r\n@tailwind utilities;\r\n\r\n@layer components {\r\n  /* Two\r\n     lines */\r\n  .btn {\r\n    @apply p-1\r\n      hover:p-2;\r\n    color: red;\r\n  }\r\n}\r\n.a {\r\n  margin: 0\r\n    1px;\r\n}\r\n",
+  "content": "<div class=\"btn p-1\">"
  }
 ]

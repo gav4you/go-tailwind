@@ -9,7 +9,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
-- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits.
+- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or get its own [from `gotw`](#in-a-node-build).
 
@@ -67,7 +67,8 @@ A stylesheet for Tailwind 4 has its config in it:
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
+- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
+- The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version.
 - `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error: [`gotwjs`](#configs-that-run-code) does not run them for Tailwind 4 yet.
 - Minified output and [`gotw check`](#check-class-names) are not there yet.
 
@@ -163,7 +164,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 |---|---|
 | `@tailwindcss/forms` | 0.5.11 |
 | `@tailwindcss/typography` | 0.5.20 |
-| `daisyui` | 4.12.24, the one for Tailwind 3 |
+| `daisyui` | 4.12.24, the one for Tailwind 3 ([Tailwind 4](#tailwind-4) has 5.8.3) |
 | `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-rtl` | 0.9.0 |
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
@@ -187,7 +188,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-i` | The input CSS. Default: the three `@tailwind` directives, or `@import "tailwindcss"` for Tailwind 4. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
-| `-o` | The output file. Its folder must exist. Default: standard output. |
+| `-o` | The output file. Its folder is made if there is none. Default: standard output. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
 | `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
@@ -201,6 +202,8 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `cli` | What the `tailwindcss` command writes, autoprefixer included. |
 | `postcss` | Plain Tailwind output, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
+
+`cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
 
 It builds once and exits, unless you add `-watch`.
 
@@ -328,6 +331,15 @@ Good to know:
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
+## In a Hugo site
+
+`gotw` builds the stylesheet of a [Hugo](https://gohugo.io) site without Node, with Tailwind 3 and 4. Run it beside Hugo's server, and the browser shows each save:
+
+    gotw -i assets/css/main.css -o assets/css/site.css -watch
+    hugo server
+
+[`examples/hugo`](examples/hugo) is a guide with a small site. It also says what to do with themes that are made with Tailwind.
+
 ## A Go back end with a Node front end
 
 Pages that Go renders and a front end in React, Vue, Svelte, Astro or plain JavaScript can share one theme and one stylesheet. Name the front end's folder:
@@ -449,6 +461,7 @@ These stop with an error:
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
+- In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 
 These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:

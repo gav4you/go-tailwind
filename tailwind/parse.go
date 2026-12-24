@@ -15,7 +15,6 @@ func ParseCSS(src string) *Node { return parseCSSFile(src, "") }
 
 // parseCSSFile is ParseCSS for the stylesheet at path file (postcss's from).
 func parseCSSFile(css, file string) *Node {
-	css = strings.ReplaceAll(css, "\r\n", "\n")
 	root := &Node{Type: RootNode}
 	// postcss Input: a leading U+FEFF/U+FFFE is dropped and remembered;
 	// the Stringifier puts U+FEFF back.

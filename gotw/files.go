@@ -53,7 +53,7 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	now := clock()
 	data, err = os.ReadFile(e.path)
 	if err != nil {
-		changed, s.read = s.read, false
+		changed, s.read, s.entry = s.read, false, e
 		return nil, changed, err
 	}
 	sum := maphash.Bytes(seed, data)
@@ -98,18 +98,43 @@ func (d deps) changed(note func(path string)) bool {
 	return any
 }
 
+// isOld reports whether one of the files is no longer as it was read. Unlike
+// changed, it says so again until they are read again.
+func (d deps) isOld() bool {
+	for path, s := range d {
+		now := *s
+		if _, changed, _ := now.refresh(stat(path)); changed {
+			return true
+		}
+	}
+	return false
+}
+
+// sums returns the checksums of the files, 0 for one that could not be read.
+func (d deps) sums() map[string]uint64 {
+	sums := map[string]uint64{}
+	for path, s := range d {
+		sums[path] = s.sum
+	}
+	return sums
+}
+
 // found is what a search for the content files gave.
 //
 // The globs often take in folders that hold no content, such as node_modules,
 // and it takes long to go through those. So in between two searches Watch
-// looks at the files found and at the folders near them, and searches again
-// when there is something new in one.
+// looks at the files found, at the folders near them and at the ignore files,
+// and searches again when there is something new in one.
 type found struct {
 	files   []string           // some may be gone
-	missed  map[string]bool    // those that are there, but that the last search did not find
+	missed  map[string]bool    // those that the last search did not find, and whether they were there
+	ignore  deps               // the ignore files, such as .gitignore, as the search read them
 	folders map[string]*folder // with content, above those, and in all of these; nil if they were not listed
 	took    time.Duration
 }
+
+// A finder finds the content files, and says which ignore files it read.
+type finder func() (files []string, ignore deps, err error)
 
 // folder is a folder as it was last listed. It is not changed afterwards.
 type folder struct {
@@ -118,11 +143,11 @@ type folder struct {
 }
 
 // search finds the content files.
-func search(find func() ([]string, error)) (*found, error) {
+func search(find finder) (*found, error) {
 	start := time.Now()
 	f := &found{}
 	err := guard(func() (err error) {
-		f.files, err = find()
+		f.files, f.ignore, err = find()
 		return err
 	})
 	f.took = time.Since(start)
@@ -134,16 +159,22 @@ func search(find func() ([]string, error)) (*found, error) {
 // away before they save it, or put another one next to it each time, and
 // these are not news when they come back. A file that is there although two
 // searches did not find it is not content any more: it is in .gitignore now.
-func (f *found) again(dir string, find func() ([]string, error)) (*found, error) {
+func (f *found) again(dir string, find finder) (*found, error) {
 	now := &found{folders: map[string]*folder{}}
 	maps.Copy(now.folders, f.folders)
 	now.hasNews()
+	rules := f.ignore.sums()
 	for {
 		s, err := search(find)
 		if err != nil {
 			return nil, err
 		}
-		now.files, now.missed = s.files, map[string]bool{}
+		now.files, now.missed, now.ignore = s.files, map[string]bool{}, s.ignore
+		if sums := s.ignore.sums(); !maps.Equal(sums, rules) {
+			// A file that comes back can be content now, although it was not
+			// when its name was new.
+			rules, now.folders = sums, map[string]*folder{}
+		}
 		for _, file := range f.files {
 			if _, isFound := slices.BinarySearch(s.files, file); isFound {
 				continue
@@ -163,6 +194,17 @@ func (f *found) again(dir string, find func() ([]string, error)) (*found, error)
 			return now, nil
 		}
 	}
+}
+
+// isOld reports whether another search could find other files: something is
+// new in a folder, an ignore file is not as it was, or a file is there that the
+// last search did not find.
+func (f *found) isOld() bool {
+	old := f.hasNews() || f.ignore.isOld()
+	for file := range f.missed {
+		old = old || stat(file).size >= 0
+	}
+	return old
 }
 
 // hasNews lists the folders again and reports whether there is anything in

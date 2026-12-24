@@ -50,3 +50,26 @@ export function writeFixture(name, data) {
   fs.writeFileSync(fixture(name), packed)
   console.log(`${name}.json.gz: ${packed.length} bytes`)
 }
+
+/**
+ * What npm tailwindcss gives for stylesheets with plugins: each of the cases has
+ * a name, the stylesheet, and the class names.
+ */
+export async function recordCases(cases, loadModule) {
+  const recorded = []
+  for (const [test, css, candidates] of cases) {
+    const record = { test, css, base: '', builds: [{ candidates }] }
+    recorded.push(record)
+    try {
+      const compiled = await compile(css, { base: '', loadStylesheet, loadModule })
+      record.features = compiled.features
+      record.root = compiled.root
+      record.sources = compiled.sources
+      record.builds[0].css = compiled.build(candidates)
+    } catch (error) {
+      record.error = error.message
+    }
+    console.log(test, record.error ?? record.builds[0].css.length)
+  }
+  return recorded
+}

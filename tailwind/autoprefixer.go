@@ -9,9 +9,8 @@ package tailwind
 // resolution queries. The browser data is exported once by
 // reference/export-autoprefixer.cjs into autoprefixer_data.json (caniuse-lite
 // data, CC BY 4.0). Warnings are not reproduced (they do not change output).
-// Add-side code for IE grid and -webkit- gradients is not ported: those are
-// unreachable with the exported browser list, and a different list that needs
-// them fails loudly instead of printing something wrong.
+// Add-side code for IE grid is not ported: only /* autoprefixer grid: on */ asks
+// for it, which fails loudly instead of printing something wrong.
 
 import (
 	_ "embed"
@@ -37,13 +36,25 @@ type apFeature struct {
 }
 
 type apAgent struct {
+	name       string
 	prefix     string
 	exceptions map[string]string
+	versions   []apVersion
+}
+
+type apVersion struct {
+	name     string
+	released bool
+	date     float64 // when, in seconds since 1970
+	usage    float64 // its share of all browsers, in percent
 }
 
 type apDataT struct {
-	selected    []string
-	agents      map[string]apAgent
+	selected    []string // what browserslist's defaults select
+	dead        []string // and its queries dead
+	firefoxESR  []string // and Firefox ESR
+	agents      map[string]*apAgent
+	agentNames  []string
 	allPrefixes []string // Browsers.prefixes(): uniq, longest first
 	names       []string // feature order
 	features    map[string]*apFeature
@@ -56,7 +67,7 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 		panic(err)
 	}
 	o := v.(*Obj)
-	d := &apDataT{agents: map[string]apAgent{}, features: map[string]*apFeature{}, fqSupported: map[string]bool{}}
+	d := &apDataT{agents: map[string]*apAgent{}, features: map[string]*apFeature{}, fqSupported: map[string]bool{}}
 	strs := func(x any) []string {
 		var out []string
 		if a, ok := x.([]any); ok {
@@ -68,19 +79,28 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 	}
 	sel, _ := o.Get("selected")
 	d.selected = strs(sel)
+	dead, _ := o.Get("dead")
+	d.dead = strs(dead)
+	esr, _ := o.Get("firefoxESR")
+	d.firefoxESR = strs(esr)
 	ag, _ := o.Get("agents")
 	var order []string
 	for _, e := range ag.([]any) {
 		t := e.([]any)
-		a := apAgent{prefix: t[1].(string)}
+		a := &apAgent{name: t[0].(string), prefix: t[1].(string)}
 		if ex, ok := t[2].(*Obj); ok {
 			a.exceptions = map[string]string{}
 			for _, k := range ex.Keys {
 				a.exceptions[k] = ex.M[k].(string)
 			}
 		}
-		name := t[0].(string)
-		d.agents[name] = a
+		for _, e := range t[3].([]any) {
+			v := e.([]any)
+			date, released := v[1].(float64)
+			a.versions = append(a.versions, apVersion{v[0].(string), released, date, v[2].(float64)})
+		}
+		d.agents[a.name] = a
+		d.agentNames = append(d.agentNames, a.name)
 		order = append(order, "-"+a.prefix+"-")
 	}
 	d.allPrefixes = uniqStrings(order)
@@ -1530,7 +1550,8 @@ func (v *apValue) old(prefix string) *apOldValue {
 	return newOldValue(v.name, prefix+v.name, "", nil)
 }
 
-// replace returns the value with the prefix applied ("", false = stop).
+// replace returns the value with the prefix applied. Gradients have their own
+// gradients.
 func (v *apValue) replace(s, prefix string) string {
 	re := v.regexp()
 	switch v.kind {
@@ -1577,8 +1598,6 @@ func (v *apValue) replace(s, prefix string) string {
 		return strings.Join(parts, " ")
 	case "display-flex":
 		return v.displayFlexPrefixed(prefix)
-	case "gradient":
-		fail("go4wind autoprefixer: prefixing %s values is not ported", v.name)
 	}
 	return re.ReplaceAllString(s, "${1}"+prefix+"${2}")
 }
@@ -1607,8 +1626,16 @@ func getValue(decl *Node, prefix string) (string, bool) {
 }
 
 func (v *apValue) add(decl *Node, prefix string) {
-	if v.kind == "intrinsic" && strings.Contains(decl.Prop, "grid") && prefix != "-webkit-" {
-		return
+	webkit := strings.HasPrefix(prefix, "-webkit-")
+	switch prop := decl.Prop; v.kind {
+	case "intrinsic":
+		if strings.Contains(prop, "grid") && prefix != "-webkit-" {
+			return
+		}
+	case "gradient":
+		if (strings.Contains(prop, "mask") || prop == "list-style" || prop == "list-style-image" || prop == "content") && !webkit {
+			return
+		}
 	}
 	value, ok := getValue(decl, prefix)
 	if !ok || value == "" {
@@ -1616,7 +1643,11 @@ func (v *apValue) add(decl *Node, prefix string) {
 	}
 	for {
 		before := value
-		value = v.replace(value, prefix)
+		if v.kind != "gradient" {
+			value = v.replace(value, prefix)
+		} else if value, ok = v.gradients(value, prefix); !ok {
+			return
+		}
 		if value == before {
 			break
 		}
@@ -2856,8 +2887,8 @@ func (pr *apProcessor) remove(root *Node) {
 	})
 }
 
-// Autoprefix runs autoprefixer (remove, then add) on a root whose before
-// raws were set by formatNodes.
+// Autoprefix runs autoprefixer (remove, then add) for browserslist's default
+// browsers on a root whose before raws were set by formatNodes.
 func Autoprefix(root *Node) {
 	d := loadAPData()
 	autoprefixWith(newAPPrefixes(d, d.selected), root)

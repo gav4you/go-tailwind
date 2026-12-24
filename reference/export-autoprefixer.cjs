@@ -3,7 +3,9 @@
 // peers/index.js (the CLI loads it when no local autoprefixer is installed;
 // Postiz's lockfile has none). Browsers: browserslist with no config found
 // (Postiz has none) = its defaults query, resolved against the bundled
-// caniuse-lite data, so the list does not depend on today's date.
+// caniuse-lite data, so the list does not depend on today's date. For projects
+// that have a config, the versions of each browser go along, with their release
+// dates (null: not released yet) and shares of use in percent.
 // Run: node export-autoprefixer.cjs  -> ../tailwind/autoprefixer_data.json
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), Module = require('module');
 const file = require.resolve('tailwindcss/peers/index.js');
@@ -17,7 +19,15 @@ const { Browsers, data, agents, browserslist, feature, featureQueries } = m.expo
 const from = path.join(__dirname, 'input.css');
 if (browserslist.loadConfig({ path: from })) throw new Error('a browserslist config was found; the export assumes none');
 const selected = new Browsers(agents, undefined, { from }, {}).selected;
-const agentList = Object.keys(agents).map((name) => [name, agents[name].prefix, agents[name].prefix_exceptions || null]);
+const agentList = Object.keys(agents).map((name) => {
+  const { prefix, prefix_exceptions: exceptions, versions, release_date: dates, usage_global: usage } = agents[name];
+  const known = versions.filter((v) => v), whole = (v) => /^\d+$/.test(v);
+  // What tailwind/browserslist.go relies on: the last three places are for versions to come, and
+  // JavaScript goes through the shares of use with whole numbers first, otherwise in this order.
+  if (versions.some((v, i) => v && (dates[v] === null) !== (i >= versions.length - 3)) ||
+    String(Object.keys(usage)) !== String([...known.filter(whole), ...known.filter((v) => !whole(v))])) throw new Error(name + ': unexpected order of versions');
+  return [name, prefix, exceptions || null, known.map((v) => [v, dates[v], usage[v]])];
+});
 const prefixes = {};
 for (const name of Object.keys(data)) {
   const d = data[name], o = { browsers: d.browsers };
@@ -33,7 +43,7 @@ const out = {
     ' (bundles autoprefixer ^10.4.20, browserslist ^4.24.0, caniuse-lite as of its publish)',
   query: 'browserslist defaults (no config): ' + browserslist.defaults.join(', '),
   options: {},
-  selected, agents: agentList, prefixes, featureQueriesSupported: supported,
+  selected, dead: browserslist('dead'), firefoxESR: browserslist('Firefox ESR'), agents: agentList, prefixes, featureQueriesSupported: supported,
 };
 fs.writeFileSync(path.join(__dirname, '..', 'tailwind', 'autoprefixer_data.json'), JSON.stringify(out) + '\n');
 console.log('selected', selected.length, 'names', Object.keys(prefixes).length, 'bytes', JSON.stringify(out).length);

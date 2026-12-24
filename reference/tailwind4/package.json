@@ -10,6 +10,7 @@
     "@tailwindcss/node": "4.3.5",
     "@tailwindcss/oxide": "4.3.5",
     "@tailwindcss/typography": "0.5.20",
+    "daisyui": "5.8.3",
     "dedent": "1.7.2",
     "esbuild": "0.25.12",
     "lightningcss": "1.33.0",
