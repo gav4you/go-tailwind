@@ -9,53 +9,144 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // PostCSSPlugin is the source of the PostCSS plugin that lets a Node build use
 // go4wind in place of tailwindcss. It is a CommonJS module without
 // dependencies, for a file such as gotw.cjs.
-//
-//go:embed postcss.cjs
-var PostCSSPlugin string
+var PostCSSPlugin = postCSSPart + programPart
+
+// VitePlugin is the source of the plugin that does the same for Vite, with
+// Tailwind 4: it takes the place of @tailwindcss/vite. It is an ES module without
+// dependencies, for a file such as gotw.js, or gotw.ts next to other TypeScript.
+var VitePlugin = vitePart + programPart
+
+var (
+	//go:embed postcss.cjs
+	postCSSPart string
+	//go:embed vite.js
+	vitePart string
+	//go:embed program.js
+	programPart string // what both start and talk to
+)
 
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
-// what PostCSSPlugin starts and talks to, over standard input and output:
-// requests and answers are lines of JSON. The requests say which stylesheet and
-// config to use; the rest is as in o, with the PostCSS pipeline.
+// what PostCSSPlugin and VitePlugin start and talk to, over standard input and
+// output: requests and answers are lines of JSON. The requests say which
+// stylesheet and config to use; the rest is as in o. The stylesheets are what
+// tailwindcss 3, @tailwindcss/postcss or @tailwindcss/vite makes in such a build,
+// so o.Pipeline changes nothing.
 //
 // The command gotw has it as -stdio. A program of your own can call it to give
 // the Node build a config or plugins that are written in Go.
 func Stdio(o Options, in io.Reader, out io.Writer) error {
-	o.Pipeline = PostCSS
+	o.Pipeline = ""
 	if err := o.check(); err != nil {
 		return err
 	}
-	s := stdio{o: o, projects: map[projectKey]*stdioProject{}}
-	dec, enc := json.NewDecoder(in), json.NewEncoder(out)
-	enc.SetEscapeHTML(false)
+	s := stdio{
+		o: o, in: json.NewDecoder(in), out: json.NewEncoder(out),
+		projects: map[projectKey]*stdioProject{}, modules: map[moduleFile]*loadedModule{}, said: map[string]bool{},
+	}
+	s.out.SetEscapeHTML(false)
 	for {
-		var req stdioRequest
-		if err := dec.Decode(&req); errors.Is(err, io.EOF) {
+		req, err := s.next()
+		if errors.Is(err, io.EOF) {
 			return nil
-		} else if err != nil {
-			return err
 		}
-		if err := enc.Encode(s.answer(req)); err != nil {
+		if err == nil {
+			err = s.out.Encode(s.answer(req))
+		}
+		if err != nil {
 			return err
 		}
 	}
 }
 
-// Projects keep the PostCSS plugin that an older gotw wrote. So a field can be
-// added to these, but none changed or taken away.
+// next returns the request to answer next.
+func (s *stdio) next() (req stdioRequest, err error) {
+	if len(s.waiting) > 0 {
+		req, s.waiting = s.waiting[0], s.waiting[1:]
+		return req, nil
+	}
+	err = s.in.Decode(&req)
+	return req, err
+}
+
+// ask asks the Node build for a file, before the request with the same ID can be
+// answered.
+func (s *stdio) ask(q stdioQuestion) (path string, err error) {
+	if err := s.out.Encode(q); err != nil {
+		return "", err
+	}
+	for {
+		var req stdioRequest
+		if err := s.in.Decode(&req); err != nil {
+			return "", err
+		}
+		switch {
+		case req.ID != q.ID:
+			s.waiting = append(s.waiting, req)
+		case req.Error != "":
+			return "", errors.New(req.Error)
+		default:
+			return filepath.FromSlash(req.Found), nil
+		}
+	}
+}
+
+// Projects keep the plugins that an older gotw wrote. So a field can be added to
+// these, but none changed or taken away.
 type stdioRequest struct {
 	ID     int    `json:"id"`
 	CSS    string `json:"css"`
 	From   string `json:"from"`   // the file CSS is from
 	Dir    string `json:"dir"`    // where the Node build runs
 	Config string `json:"config"` // "" for the one in Dir
+
+	// Tailwind4 says that the plugin can also build with Tailwind 4. If the
+	// stylesheet is for that, the answer has only the version, and the plugin asks
+	// again with the tree of the stylesheet in place of the CSS.
+	Tailwind4 bool            `json:"tailwind4"`
+	Tree      json.RawMessage `json:"tree,omitempty"` // a tailwind4.Tree
+	// These are the options of npm @tailwindcss/postcss. RebaseURLs is its
+	// transformAssetUrls.
+	Optimize   bool `json:"optimize"`
+	Minify     bool `json:"minify"`
+	RebaseURLs bool `json:"rebaseUrls"`
+
+	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4.
+	Vite *viteRequest `json:"vite,omitempty"`
+
+	// Found answers a stdioQuestion with the same ID: the path of the file, or ""
+	// when there is none. Error is why it could not be looked for.
+	Found string `json:"found,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// viteRequest is what only Vite says about a stylesheet. From is the id that Vite
+// has for it, which can end with a query.
+type viteRequest struct {
+	File        string `json:"file"`        // from which the paths in it start
+	Environment string `json:"environment"` // "client", "ssr" or another one
+	SourceMap   bool   `json:"sourceMap"`
+}
+
+// stdioQuestion asks a Node build for a file that a stylesheet names, because the
+// build can have names of its own for folders.
+type stdioQuestion struct {
+	ID   int          `json:"id"`
+	Find fileQuestion `json:"find"`
+}
+
+type fileQuestion struct {
+	Kind string `json:"kind"` // "css" or "js"
+	Name string `json:"name"`
+	Base string `json:"base"` // the folder of the stylesheet
 }
 
 type stdioAnswer struct {
@@ -68,6 +159,13 @@ type stdioAnswer struct {
 	Files []string    `json:"files"`
 	Globs []stdioGlob `json:"globs"`
 	Error *stdioError `json:"error,omitempty"`
+
+	Version   int  `json:"version,omitempty"`   // 4, or not there
+	Unchanged bool `json:"unchanged,omitempty"` // there is nothing of Tailwind 4 in the stylesheet
+	// Tree takes the place of CSS for Tailwind 4 with PostCSS, unless that is
+	// optimized. Its files come after those of the request.
+	Tree *tailwind4.Tree `json:"tree,omitempty"`
+	Map  string          `json:"map,omitempty"` // the source map for Vite
 }
 
 type stdioGlob struct {
@@ -77,12 +175,25 @@ type stdioGlob struct {
 
 type stdioError struct {
 	Reason string `json:"reason"`
-	Offset int    `json:"offset"` // where in the request's CSS, or -1
+	Offset int    `json:"offset"`          // where in the request's CSS, or -1
+	Place  []int  `json:"place,omitempty"` // where in the files of the trees, as in tailwind4.TreeNode
+	// Or where for Vite. File is the From of the request, or the path of a
+	// stylesheet that it imports.
+	File   string `json:"file,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Column int    `json:"column,omitempty"`
 }
 
 type stdio struct {
-	o        Options
-	projects map[projectKey]*stdioProject
+	o       Options
+	in      *json.Decoder
+	out     *json.Encoder
+	waiting []stdioRequest // those that came before the answer to a question
+
+	projects map[projectKey]*stdioProject // for Tailwind 3
+	sheets   []sheetBuilder               // for Tailwind 4, the one that was used last at the end
+	modules  map[moduleFile]*loadedModule // of these
+	said     map[string]bool              // the warnings about libraries that an answer for Tailwind 4 had
 }
 
 // projectKey is what decides which config a stylesheet gets.
@@ -106,36 +217,65 @@ type stdioSheet struct {
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
 	a := stdioAnswer{ID: req.ID, Sources: []int{}, Warnings: []string{}, Files: []string{}, Globs: []stdioGlob{}}
-	if at := s.tailwind4At(req); at >= 0 {
-		a.Error = &stdioError{isTailwind4, at}
-		return a
-	}
-	if err := guard(func() error { return s.build(req, &a) }); err != nil {
-		a.Error = &stdioError{Reason: err.Error(), Offset: -1}
+	if err := guard(func() error { return s.fill(req, &a) }); err != nil {
+		if a.Error == nil {
+			a.Error = &stdioError{Reason: err.Error(), Offset: -1}
+		}
 		var place *tailwind.BuildError
 		if errors.As(err, &place) {
 			a.Error.Reason, a.Error.Offset = place.Place()
 		}
 		var needsEngine *tailwind.UnsupportedError
 		if errors.As(err, &needsEngine) {
-			a.Error.Reason += "\nThe command gotwjs has one, in Go too. The option `command` of the PostCSS plugin runs it: https://github.com/gav4you/go4wind#in-a-node-build"
+			a.Error.Reason += "\nThe command gotwjs has one, in Go too. The option `command` of this plugin runs it: https://github.com/gav4you/go4wind#in-a-node-build"
 		}
 	}
 	return a
 }
 
-const isTailwind4 = "This is for Tailwind CSS 4, which the PostCSS plugin can't build yet. The command gotw can: https://github.com/gav4you/go4wind#tailwind-4\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
+func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
+	switch {
+	case req.Tree != nil:
+		return s.buildTree(req, a)
+	case req.Vite != nil:
+		return s.buildText(req, a)
+	case !req.Tailwind4:
+		if at, ok := s.tailwind4At(req); ok {
+			a.Error = &stdioError{Reason: needsNewPlugin, Offset: at}
+			return nil
+		}
+	case s.optionsFor(req).versionOfSheet(req.CSS, req.From) == 4:
+		a.Version, a.Unchanged = 4, !tailwind4.MayHaveTailwind(req.CSS)
+		return nil
+	}
+	return s.build(req, a)
+}
 
-// tailwind4At returns where a stylesheet for Tailwind 4 says that it is one, or
-// -1. With a named config it is always for Tailwind 3.
-func (s *stdio) tailwind4At(req stdioRequest) int {
-	if s.o.Version != 0 || s.o.ConfigPath != "" || s.o.Config != nil || req.Config != "" {
-		return -1
+const needsNewPlugin = "This is for Tailwind CSS 4, which this file with the PostCSS plugin is too old for. Write it again with `gotw -postcss-plugin`: https://github.com/gav4you/go4wind#in-a-node-build\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
+
+// tailwind4At is for the plugin of version 1.0, which could not build with
+// Tailwind 4. It reports whether a stylesheet is for that, and where it says so,
+// or -1. With a named config it is always for Tailwind 3.
+func (s *stdio) tailwind4At(req stdioRequest) (at int, ok bool) {
+	o := s.optionsFor(req)
+	if o.Version != 0 || o.isForTailwind3() {
+		return -1, o.Version == 4
 	}
-	if best, _ := findSign(req.CSS); best.kind.version() == 4 {
-		return best.at
+	best, _ := filekind.FindSign(req.CSS)
+	return best.At, best.Kind.Version() == 4
+}
+
+// optionsFor returns the options for the folder and the config of a request.
+func (s *stdio) optionsFor(req stdioRequest) Options {
+	o := s.o
+	o.Dir = req.Dir
+	if req.Config != "" {
+		o.ConfigPath, o.Config = req.Config, nil
 	}
-	return -1
+	if o.ConfigPath != "" && !filepath.IsAbs(o.ConfigPath) {
+		o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
+	}
+	return o
 }
 
 func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
@@ -214,15 +354,7 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 	key := projectKey{req.Dir, req.Config, at}
 	p := s.projects[key]
 	if p == nil {
-		o := s.o
-		o.Dir = req.Dir
-		if req.Config != "" {
-			o.ConfigPath, o.Config = req.Config, nil
-		}
-		if o.ConfigPath != "" && !filepath.IsAbs(o.ConfigPath) {
-			o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
-		}
-		p = &stdioProject{Builder: NewBuilder(o)}
+		p = &stdioProject{Builder: NewBuilder(s.optionsFor(req))}
 		p.at, p.bundled = at, true
 		s.projects[key] = p
 	}

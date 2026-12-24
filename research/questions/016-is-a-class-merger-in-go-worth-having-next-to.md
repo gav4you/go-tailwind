@@ -22,20 +22,23 @@ reopen: One of the two packages gets a release that works with version 4 and wit
 
 | | Tailwind 4 | Tailwind 3 |
 |---|---:|---:|
-| No merger | 82.7% | 80.8% |
-| npm's tailwind-merge | 96.8% | 94.4% |
-| tailwind-merge-go | 96.8% | 94.3% |
-| Our trial | 98.4% | 97.7% |
+| No merger | 82.6% | 82.7% |
+| npm's tailwind-merge | 96.8% | 96.6% |
+| tailwind-merge-go | 96.8% | 96.5% |
+| Our trial | 98.4% | 98.0% |
 
 - tailwind-merge-go is a true copy of npm's merger for Tailwind 3. It crashes on `list-row`, `list-col-grow` and `list-col-wrap`, all from daisyUI 5, and returns the classes in another order after each start.
 - `go-tailwind-merge` by tylantz has read the rules from the app's stylesheet since 2024 (S94). Two projects in the survey use it. In a stylesheet of version 4 it finds nothing.
-- The trial, [`merge`](../merge), does the same for both versions: it notes which properties each class sets under which conditions, and drops a class when later ones set all of them. With version 3 it can't tell components from utilities yet, so its number there is too good.
+- The trial, [`merge`](../merge), does the same for both versions: it notes which properties each class sets under which conditions, and drops a class when later ones set all of them. The first count took components of version 3 for utilities, and was corrected the same day.
 
 ## Reported
 
 - The longest thread about Tailwind in templ is about this (S5): a component has classes, the page passes others, and they contradict each other. tailwind-merge-go was written because of it.
 - tailwind-merge-go and Tailwind 4: "Not yet. I do plan on adding support but at the moment I am quite busy", wrote its author in April 2025 (S93). There was nothing since.
+- templUI's successor, shadcn-templ, wraps tailwind-merge-go in 100 lines, because it doesn't know the syntax of version 4 and returns the classes in random order: "a merge that reorders turns the next merge over its own output into a silent loss" (S102).
 - "TwMerge drops class names" (S64): it did what it should, and nobody could tell why.
+
+**What was built from it:** `gotwmerge` gets 97.8% of the lists right with version 4 and 97.3% with version 3, npm's 96.7% and 96.0% of the same lists. The lists of the bench showed two mistakes in its first state, both fixed since.
 
 ## Opinion
 

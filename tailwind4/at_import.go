@@ -14,7 +14,8 @@ type Stylesheet struct {
 	// needs it only to say where something comes from, such as a mistake.
 	Path string
 
-	isBuiltIn bool // it is one of Tailwind itself
+	isBuiltIn bool   // it is one of Tailwind itself
+	rebaseTo  string // the folder that addresses in url(…) have to start from, or ""
 }
 
 // parse reads the stylesheet. imported is the `@import` that names it.
@@ -26,7 +27,11 @@ func (s Stylesheet) parse(imported *Place) []*node {
 			file.imported = imported
 		}
 	}
-	return newCSSText(s.Content, file).parse()
+	nodes := newCSSText(s.Content, file).parse()
+	if s.rebaseTo != "" {
+		rebaseURLs(nodes, s.Base, s.rebaseTo)
+	}
+	return nodes
 }
 
 type loadStylesheet func(id, base string) (Stylesheet, error)
@@ -36,7 +41,7 @@ const maxImportDepth = 100
 
 // substituteImports replaces the imports in a tree, and those in what they
 // import. It reports whether there were any.
-func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int) (found bool) {
+func substituteImports(ast *[]*node, base string, load loaders, depth int) (found bool) {
 	var imports []func() // so that a mistake in an `@import` shows before any in the files
 
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
@@ -66,11 +71,12 @@ func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int
 			if depth > maxImportDepth {
 				throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.uri, base)
 			}
-			sheet, err := load(i.uri, base)
+			sheet, err := load.stylesheet(i.uri, base)
 			if err != nil {
 				panic(thrown{err})
 			}
 			imported := sheet.parse(n.src)
+			load.budget.spendTree(imported) // the same one can be imported many times
 			substituteImports(&imported, sheet.Base, load, depth+1)
 			place.nodes = []*node{i.wrap(context(contextValues{base: sheet.Base, hasBase: true}, imported...), n.src)}
 		})

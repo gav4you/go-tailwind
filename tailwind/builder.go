@@ -24,8 +24,8 @@ type Builder struct {
 
 	ctx   *Context        // the last to generate rules
 	last  *Context        // the Context that generated the last good build's rules
-	rules map[string]bool // the candidates seen since then: whether they generate rules
-	used  []string        // those the last build generated rules for
+	rules map[string]bool // the candidates seen since then: whether they generate rules or a warning
+	used  []string        // those of the last build that did
 	out   string
 	said  []string // what the last good build warned about
 }
@@ -119,14 +119,15 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 	return out, nil
 }
 
-// generating returns the candidates that generate rules, in order. It asks
-// the last build's Context, which also has what the input CSS registered.
+// generating returns the candidates that generate rules, or a warning because
+// they are ambiguous, in order. It asks the last build's Context, which also has
+// what the input CSS registered.
 func (b *Builder) generating(candidates []string) []string {
 	var out []string
 	for _, cand := range candidates {
 		ok, seen := b.rules[cand]
 		if !seen {
-			ok = !b.last.notClassCache[cand] && len(b.last.matchesOf(cand)) > 0
+			ok = !b.last.notClassCache[cand] && len(b.last.matchesOf(cand)) > 0 || b.last.ambiguous[cand]
 			b.rules[cand] = ok
 		}
 		if ok {
@@ -178,6 +179,7 @@ func (c *Context) fork() *Context {
 	f.variantOptions = maps.Clone(c.variantOptions)
 	f.classList = slices.Clip(c.classList)
 	f.notClassCache = maps.Clone(c.notClassCache)
+	f.ambiguous = map[string]bool{}
 	f.classCache = map[string]bool{}
 	f.classMatches = map[string][]*match{}
 	f.candidateRuleCache = map[string][]*sortedRule{}

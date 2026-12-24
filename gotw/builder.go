@@ -13,8 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // Builder builds one stylesheet again and again while its files are edited.
@@ -44,13 +46,18 @@ type Builder struct {
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
-	all     bool               // Tailwind 3 has no config, so find looks in all files
-	bundled bool               // the program that asks for the CSS has to know which files it is made from
-	libs    libraryTracker     // the component libraries that content files import
-	files   map[string]*source // the content files, libraries included
-	content content            // their candidates
-	syntax  syntax             // what content was read with
-	unused  string             // a config that no @config names, for Tailwind 4, or ""
+	all     bool                         // Tailwind 3 has no config, so find looks in all files
+	bundled bool                         // the program that asks for the CSS has to know which files it is made from
+	sheet   *nodeSheet                   // the stylesheet for Tailwind 4 when a Node build has it, or nil
+	loaded  []string                     // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
+	scan    *scanner.Search              // the last search of Tailwind 4's scanner, or nil
+	shared  map[moduleFile]*loadedModule // the plugins and configs of all stylesheets in a Node build, or nil
+	modules map[moduleFile]*loadedModule // those of this one
+	libs    libraryTracker               // the component libraries that content files import
+	files   map[string]*source           // the content files, libraries included
+	content content                      // their candidates
+	syntax  syntax                       // what content was read with
+	unused  string                       // a config that no @config names, for Tailwind 4, or ""
 
 	stale    bool     // something changed since the last build
 	engine   engine   // for cfg and css, nil when either changed
@@ -249,7 +256,7 @@ func (b *Builder) loadInput() error {
 	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
 		return b.cssErr
 	}
-	at, err := tailwind.AtConfig(b.css, b.o.Input, b.input.read)
+	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.input.read)
 	if err == nil && at != b.at {
 		b.at, b.config = at, nil
 	}
@@ -278,7 +285,7 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 			return files, nil, err
 		}
 		if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
-			b.all, b.find = true, b.o.findAll()
+			b.all, b.find = true, b.findAll()
 		}
 		return nil
 	})
@@ -377,7 +384,7 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 			if b.all && bytes.IndexByte(text, 0) >= 0 {
 				text = nil // it is no text, but a program for example
 			}
-			r.source.loads3 = b.isGuess() && !isDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
+			r.source.loads3 = b.isGuess() && !filekind.IsDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
 			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
 		}
 	}
@@ -431,7 +438,7 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.finish(built); err != nil {
+		if css, err = b.o.finish(built, b.version); err != nil {
 			return err
 		}
 	}
@@ -476,14 +483,14 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	return warnings
 }
 
-// finish is what the options do to Tailwind's output.
-func (b *Builder) finish(css string) (string, error) {
+// finish is what the options do to the output of that version of Tailwind.
+func (o Options) finish(css string, version int) (string, error) {
 	small, err := css, error(nil)
 	switch {
-	case b.o.Pipeline == Next:
+	case o.Pipeline == Next:
 		small, err = runLightningCSS(css, lightningcss.NextTargets)
-	case b.version == 4 && (b.o.Minify || b.o.Optimize):
-		small, err = lightningcss.Optimize(css, b.o.Minify)
+	case version == 4 && (o.Minify || o.Optimize):
+		small, err = lightningcss.Optimize(css, o.Minify)
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {

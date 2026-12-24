@@ -89,7 +89,7 @@ func lists(root, only string, n int) error {
 //
 // It also says how often a page then shows for each property what the last class
 // says that sets it, with the stylesheet of the project that the list is from.
-func merged(root, only, listsFile, refFile, gotFile string, show int) error {
+func merged(root, only, tool, listsFile, refFile, gotFile string, show int) error {
 	in, err := lines(listsFile)
 	if err != nil {
 		return err
@@ -98,7 +98,7 @@ func merged(root, only, listsFile, refFile, gotFile string, show int) error {
 	if err != nil {
 		return err
 	}
-	mergers, err := mergers(root, only, in)
+	mergers, err := mergers(root, only, tool, in)
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,10 @@ func merged(root, only, listsFile, refFile, gotFile string, show int) error {
 // mergers makes a merger for each project that the lists are from, with the CSS
 // that the project's stylesheet has for the classes in them. Some projects don't
 // build, because a plugin needs a JavaScript engine.
-func mergers(root, only string, lists []string) (map[string]*merge.Merger, error) {
+//
+// With a tool, it takes the finished stylesheets that this one built, with the
+// project's own classes: of several, the one that has most of the lists' classes.
+func mergers(root, only, tool string, lists []string) (map[string]*merge.Merger, error) {
 	names := map[string]map[string]bool{}
 	for _, l := range lists {
 		words := strings.Fields(l)
@@ -209,8 +212,29 @@ func mergers(root, only string, lists []string) (map[string]*merge.Merger, error
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]*merge.Merger{}
+	out, most := map[string]*merge.Merger{}, map[string]int{}
 	for _, j := range jobs {
+		if tool != "" && names[j.Module] != nil {
+			css, err := os.ReadFile(filepath.Join(root, "out", tool, j.Name))
+			if err != nil {
+				continue
+			}
+			var first []string
+			if j.Config != "" {
+				// Not table or collapse, which daisyUI has too
+				first = strings.Fields("sr-only not-sr-only pointer-events-none pointer-events-auto visible invisible static fixed absolute relative sticky isolate block inline-block inline flex inline-flex grid contents hidden")
+			}
+			m, known := merge.New(string(css), first...), 0
+			for name := range names[j.Module] {
+				if m.Known(name) {
+					known++
+				}
+			}
+			if known > most[j.Module] {
+				out[j.Module], most[j.Module] = m, known
+			}
+			continue
+		}
 		if names[j.Module] == nil || out[j.Module] != nil {
 			continue
 		}
@@ -218,8 +242,13 @@ func mergers(root, only string, lists []string) (map[string]*merge.Merger, error
 		if err != nil {
 			continue
 		}
+		var first []string // utility of version 3, which writes no layers
+		if j.Config != "" {
+			first = []string{"sr-only"}
+			names[j.Module]["sr-only"] = true
+		}
 		if css, err := build(slices.Sorted(maps.Keys(names[j.Module]))); err == nil {
-			out[j.Module] = merge.New(css)
+			out[j.Module] = merge.New(css, first...)
 		}
 	}
 	return out, nil

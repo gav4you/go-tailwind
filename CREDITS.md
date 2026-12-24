@@ -27,7 +27,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
 | [@tailwindcss/line-clamp](https://github.com/tailwindlabs/tailwindcss-line-clamp) | 0.4.4 | Tailwind Labs | `lineClampPlugin` in `plugins.go` |
 | [@tailwindcss/aspect-ratio](https://github.com/tailwindlabs/tailwindcss-aspect-ratio) | 0.4.2 | Tailwind Labs | `aspectratio.go` |
-| [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) (the package has no licence file; the text is that of `tailwindcss-forms.txt`) | 0.1.1 | Tailwind Labs, Inc. | `containerqueries.go` |
+| [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) (the npm package has no licence file; the text is from its repository) | 0.1.1 | Tailwind Labs | `containerqueries.go` |
 | [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) | 1.0.7 | Jamie Kyle | `animate.go` |
 | [Flowbite](https://github.com/themesberg/flowbite) | 2.5.2 | Bergside Inc. | `flowbite/plugin.js` (verbatim), `flowbite/classes.txt` (the classes in its scripts, listed by `reference/export-flowbite.cjs`) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 4.12.24 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/export-daisyui.cjs`) |
@@ -39,29 +39,37 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 
 ## gotwjs/
 
-The module `gotwjs/` uses these Go modules. None of their code is in this repository, but it is in a program that is built with `gotwjs`, which then has to carry their licences.
+The module `gotwjs/` uses these Go modules. None of their code is in this repository, but it is in a program that is built with `gotwjs`, which then has to carry their licences. A dash marks a part of the module above it that comes from somewhere else.
 
 | Module | Licence | Copyright | For |
 |---|---|---|---|
 | [goja](https://github.com/dop251/goja) | MIT | Dmitry Panov; Robert Krimen (its parser) | running JavaScript |
+| – its `ftoa/`, from Rhino | a permissive one (`LICENSE_LUCENE` there) | Lucent Technologies | numbers as text |
+| – its `ftoa/internal/fast/`, from V8 | BSD-3-Clause | the V8 project authors | numbers as text |
 | [esbuild](https://github.com/evanw/esbuild) | MIT | Evan Wallace | compiling TypeScript and ES modules |
+| – its `internal/xxhash/` | MIT | Caleb Spare | used by esbuild |
+| – its `internal/fs/filepath.go`, from Go | BSD-3-Clause | The Go Authors | used by esbuild |
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | BSD-3-Clause | The Go Authors | sorting text (`localeCompare`), Unicode |
 | [sourcemap](https://github.com/go-sourcemap/sourcemap) | BSD-2-Clause | The github.com/go-sourcemap/sourcemap Contributors | lines and columns in errors |
 | [regexp2](https://github.com/dlclark/regexp2) | MIT | Doug Clark | regular expressions, for goja |
+| – most of it, from .NET (`ATTRIB` there) | MIT | Microsoft Corporation | |
+| – a few functions, from Go (`ATTRIB` there) | BSD-3-Clause | The Go Authors | |
+| – its `syntax/ecma_unicode_tables.go`, from the Unicode data | Unicode-3.0 | Unicode, Inc. | |
 | [pprof](https://github.com/google/pprof) | Apache-2.0 | Google Inc. | used by goja |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | BSD-3-Clause | The Go Authors | used by esbuild |
 
-Its tests use three npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle), [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`) and [tailwindcss-view-transitions](https://github.com/ekafyi/tailwindcss-view-transitions) 0.1.1 (MIT, Eka). What `gotwjs migrate` makes of the last one is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+Its tests use three npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle), [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs; the npm package has no licence file, the text is in `licenses/tailwindcss-container-queries.txt`) and [tailwindcss-view-transitions](https://github.com/ekafyi/tailwindcss-view-transitions) 0.1.1 (MIT, Eka). What `gotwjs migrate` makes of the last one is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
 
 ## tailwind4/ (MIT)
 
-The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, and `gotw/tailwind4.go` is one of its command. The licence texts are in `licenses/`.
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `gotw/tailwind4.go` is one of its command, and `gotw/stdio_tailwind4.go` with `gotw/postcss.cjs` and `gotw/vite.js` one of its plugins for PostCSS and Vite. The licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`, `gotw/stdio_tailwind4.go`, `gotw/postcss.cjs`, `gotw/vite.js`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
+| [Vite](https://github.com/vitejs/vite) | as adapted in tailwindcss 4.3.5 | VoidZero Inc. and Vite contributors | `urls.go` |
 | [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |
 | [ignore](https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore) (MIT OR Unlicense; used under MIT) | as adapted in tailwindcss 4.3.5 | Andrew Gallant | `scanner/rules.go`, `scanner/walk.go` |
 | [globset](https://github.com/BurntSushi/ripgrep/tree/master/crates/globset) (MIT OR Unlicense; used under MIT) | 0.4.20 | Andrew Gallant | `scanner/glob.go` |

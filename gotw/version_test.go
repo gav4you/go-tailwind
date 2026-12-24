@@ -37,6 +37,19 @@ func TestVersion(t *testing.T) {
 		{css(loads3 + "@custom-variant dark (&:where(.dark, .dark *));"), Options{}, "3, app.css has @tailwind base"},
 		{css(loads4 + loads3), Options{}, `4, app.css has @import "tailwindcss"`},
 
+		// Tailwind 3 stops at a layer of its own when there is no rule for it.
+		{css("@layer theme, base; @layer components { a {} }"), Options{}, "4, app.css has @layer components without @tailwind components"},
+		{files{"app.css": `@import "./a.css" layer(base);`, "a.css": "a {}"}, Options{}, "4, app.css has layer(base) without @tailwind base"},
+		{files{"app.css": `@import "./a.css";`, "a.css": "@layer utilities;"}, Options{}, "4, a.css has @layer utilities without @tailwind utilities"},
+		{css(`@import url("https://a.b/c.css"); @layer base {}`), Options{}, "4, app.css has @layer base without @tailwind base"},
+		{css(`@import "./b.css"; @layer base {}`), Options{}, "4, app.css has @layer base without @tailwind base, missing"},
+		// The rule can be in an import, and with the utilities it was forgotten.
+		{files{"app.css": `@import "./a.css"; @layer base {}`, "a.css": loads3}, Options{}, "3, a.css has @tailwind base"},
+		{files{"app.css": `@import url("a.css"); @layer base {}`, "a.css": loads3}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{files{"app.css": `@import "./a.css"; @layer base {}`, "a.css": "@tailwind utilities;"}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css("@import 'tailwindcss/utilities'; @layer base {}"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css("@layer base {}"), Options{Content: TemplContent}, "3, nothing in app.css is only for Tailwind 4"},
+
 		// The stylesheet counts, not what else is there.
 		{files{"app.css": loads4, "tailwind.config.js": "", "package.json": `{"tailwindcss": "3"}`}, Options{}, `4, app.css has @import "tailwindcss"`},
 		{files{"app.css": loads3, "package.json": `{"tailwindcss": "4"}`}, Options{}, "3, app.css has @tailwind base"},
@@ -68,6 +81,13 @@ func TestVersion(t *testing.T) {
 		{nil, Options{Content: TemplContent}, "3, there are options that are only for Tailwind 3"},
 		{nil, Options{Config: tailwind.NewObj()}, "3, there are options that are only for Tailwind 3"},
 
+		// A stylesheet as a text, which can stand for a file
+		{nil, Options{InputCSS: loads4}, `4, input.css has @import "tailwindcss"`},
+		{nil, Options{InputCSS: loads3}, "3, input.css has @tailwind base"},
+		{nil, Options{InputCSS: " "}, "3, nothing in input.css is only for Tailwind 4"},
+		{files{"a.css": loads4}, Options{InputCSS: "@import './a.css';"}, `4, a.css has @import "tailwindcss"`},
+		{css(loads3), Options{InputCSS: loads4}, `4, app.css has @import "tailwindcss"`},
+
 		{css(loads4), Options{Version: 3}, "3, "},
 		{css(loads3), Options{Version: 4}, "4, "},
 	} {
@@ -87,6 +107,14 @@ func TestVersion(t *testing.T) {
 		}
 		if got != test.want {
 			t.Errorf("%v with %+v:\n%s, want\n%s", test.files, test.options, got, test.want)
+		}
+		if strings.Contains(got, "without") && !missing { // so only Tailwind 4 can build it
+			for v := 3; v <= 4; v++ {
+				test.options.Version = v
+				if _, err := Build(test.options); (err != nil) != (v == 3) {
+					t.Errorf("%v with Tailwind %d: %v", test.files, v, err)
+				}
+			}
 		}
 	}
 	if _, _, _, err := (Options{Input: "missing.css"}).version(deps{}); !errors.Is(err, fs.ErrNotExist) {
@@ -121,84 +149,6 @@ func TestOtherVersion(t *testing.T) {
 	check(NewBuilder(Options{Dir: p.dir, Version: 4}), 4, "")
 	check(NewBuilder(Options{Dir: p.dir, Version: 3}), 3, "")
 	check(NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")}), 4, "")
-}
-
-// TestFindSign: what counts in a stylesheet is only what the engines read as a
-// rule, also when it is not finished yet.
-func TestFindSign(t *testing.T) {
-	for css, want := range map[string]string{
-		"@tailwind components;":                         "@tailwind components",
-		"@tailwind utilities;":                          "",
-		"@tailwind":                                     "",
-		"@tailwind ;base":                               "",
-		"@tailwind/**/screens":                          "@tailwind screens",
-		"@tailwind utilities source(none);":             "@tailwind utilities source(",
-		`@import "tailwindcss/utilities" prefix( tw );`: `@import "tailwindcss/utilities" prefix(`,
-		"@import 'tailwindcss/utilities';":              "",
-		"@import 'tailwindcss/utilities' layer(a);":     `@import "tailwindcss/utilities" layer(`,
-		"@import 'tailwindcss/utilities.css' layer;":    `@import "tailwindcss/utilities" layer`,
-		"@import 'tailwindcss/utilities' important;":    `@import "tailwindcss/utilities" important`,
-		"@import 'a' layer(tailwindcss/utilities);":     "",
-		"@import 'tailwindcss/utilities'; layer(a);":    "",
-		"@tailwind utilities layer(a);":                 "",
-		".a { b: source(c); d: prefix(e) }":             "",
-		"@import 'a'; .a { b: source(c) }":              "",
-		"@import/* a */'tailwindcss/index.css'":         `@import "tailwindcss/index"`,
-		`@import "tailwindcss/nothing";`:                "",
-		`@import "tailwindcss-animate";`:                "",
-		`@import url("tailwindcss");`:                   "",
-		`@import url(tailwindcss);`:                     "",
-
-		"@variants hover { a {} }":                      "",
-		"@variant hover { a {} }":                       "@variant",
-		"@media (width >= --theme(--breakpoint-md)) {":  "--theme(",
-		"a { margin: calc(--spacing(4) * 2) }":          "--spacing(",
-		"a { color: --alpha(red / 50%) }":               "--alpha(",
-		"a { --spacing: 1px; margin: var(--spacing) }":  "",
-		"a { margin: x--spacing(4) }":                   "",
-		"a { b: theme(colors.red.500) }":                "",
-		"@config './a.js'; @apply flex; @layer base {}": "",
-		"@themes {} @theme-a {} @mytheme {} @THEME {}":  "",
-		"@theme{":                    "@theme",
-		"\ufeff@theme {":             "@theme",
-		"@media screen{@theme{":      "@theme",
-		".é@theme":                   "@theme",
-		"/* @theme */":               "",
-		"/* @theme":                  "",
-		"/*/ @theme */ @plugin 'a';": "@plugin",
-		"/* a */@theme/* b */":       "@theme",
-		`a { content: "@theme" }`:    "",
-		`a { content: "it's @theme" } b { c: '"@theme' }`: "",
-		`a { content: "\"@theme" }`:                       "",
-		"a { content: \"\\\n@theme\" }":                   "",
-		"a { content: \"b }\n@theme {}":                   "@theme",
-		`.\@theme { a: b }`:                               "",
-		"a { b: url(//c/@theme/*.png) }":                  "",
-		"a { b: url( 'c)@theme' ) }":                      "",
-		"a { b: url(c) } @theme {":                        "@theme",
-		"a { b: url(c \n@theme":                           "@theme",
-		`a { content: "`:                                  "",
-		`\`:                                               "",
-		"@":                                               "",
-		"url(":                                            "",
-		"@import":                                         "",
-		"@import '":                                       "",
-		"@import 'tailwindcss":                            `@import "tailwindcss"`,
-		"@import 'tailwindcs';\n@custom-variant a (&:b);": "@custom-variant",
-	} {
-		got, _ := findSign(css)
-		if got.text != want {
-			t.Errorf("%q: %q, want %q", css, got.text, want)
-		}
-	}
-	css := `@import "a"; @import url("b"); /* @import "c"; */ @import 'd.css' screen; @media x { @import "e" } @theme {} @theme {}`
-	best, imports := findSign(css)
-	if best.at != strings.Index(css, "@theme") {
-		t.Errorf("the sign is at %d", best.at)
-	}
-	if want := []string{"a", "d.css", "e"}; !slices.Equal(imports, want) {
-		t.Errorf("imports %q, want %q", imports, want)
-	}
 }
 
 // TestWatchVersion: the version changes over with the project while Watch runs,
@@ -263,4 +213,55 @@ func TestWatchVersionOfInput(t *testing.T) {
 	want("tailwind.config.json", "", "p-1 p-2", 4, `@import "tailwindcss"`, unused)
 	p.write("app.css", "@import 'tailwindcss';\n@config './tailwind.config.json';\n@theme { --spacing: 1px; }\n")
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`)
+}
+
+// TestVersionOfSheet: many stylesheets in a Node build have no sign of a version,
+// and then the packages of the project count.
+func TestVersionOfSheet(t *testing.T) {
+	type files map[string]string
+	installed := func(version string) files {
+		return files{"node_modules/tailwindcss/package.json": `{ "name": "tailwindcss", "version": "` + version + `" }`}
+	}
+	for _, test := range []struct {
+		css     string
+		files   files
+		options Options
+		want    int
+	}{
+		{`@import "tailwindcss";`, files{"package.json": `{"tailwindcss": "3"}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind base;", files{"package.json": `{"tailwindcss": "4"}`}, Options{}, 3},
+		{`@reference "./app.css"; .a { @apply p-1 }`, files{"package.json": `{"tailwindcss": "3"}`}, Options{}, 4},
+		{`@import "./b.css";`, files{"src/b.css": "@theme {}", "package.json": `{"tailwindcss": "3"}`}, Options{}, 4},
+		{"@import './b.css';", nil, Options{}, 4},
+
+		{".a { @apply p-1 }", files{"package.json": `{"devDependencies": { "tailwindcss" : "^3.4.17" }}`}, Options{}, 3},
+		{".a { @apply p-1 }", files{"package.json": `{"devDependencies": { "tailwindcss" : "~4.1" }}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"devDependencies": { "@tailwindcss/postcss": "latest" }}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"tailwindcss": "10.0.0"}`}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"tailwindcss": "2"}`, "node_modules/tailwindcss/package.json": `{"version": "4.0.0"}`}, Options{}, 3},
+		{"", installed("3.4.19"), Options{}, 3},
+		{"", installed("4.0.0-beta.1"), Options{}, 4},
+		{"", files{"package.json": `{"tailwindcss": "latest"}`, "../node_modules/tailwindcss/package.json": `{"version":"3.0.0"}`}, Options{}, 3},
+		{"", files{"package.json": `{"peerDependencies": {"tailwindcss": ">=3"}, "devDependencies": {"tailwindcss": "^4"}}`, "../node_modules/tailwindcss/package.json": `{"version":"4.0.0"}`}, Options{}, 4},
+		{"", files{"tailwind.config.ts": ""}, Options{}, 3},
+		{"@config './a.js'; @tailwind utilities;", nil, Options{}, 3},
+		{"@tailwind utilities;", nil, Options{}, 4},
+		{"", nil, Options{}, 4},
+		{"@layer components { .a {} }", files{"package.json": `{"tailwindcss": "3"}`}, Options{}, 3},
+		{"@layer components { .a {} }", files{"tailwind.config.js": ""}, Options{}, 4},
+
+		{`@import "tailwindcss";`, nil, Options{Version: 3}, 3},
+		{"@tailwind base;", nil, Options{Version: 4}, 4},
+		{`@import "tailwindcss";`, nil, Options{ConfigPath: "a.js"}, 3},
+		{`@import "tailwindcss";`, nil, Options{Config: tailwind.NewObj()}, 3},
+	} {
+		p := newProject(t, nil)
+		for name, text := range test.files {
+			p.write("app/"+name, text)
+		}
+		test.options.Dir = p.path("app")
+		if got := test.options.versionOfSheet(test.css, p.path("app/src/app.css")); got != test.want {
+			t.Errorf("%q in %q: %d, want %d", test.css, test.files, got, test.want)
+		}
+	}
 }

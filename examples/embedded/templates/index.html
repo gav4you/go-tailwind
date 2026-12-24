@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tides today</title>
+    {{.Styles.Tags}}
+  </head>
+  <body class="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+    <main class="mx-auto max-w-md space-y-3 px-4 py-12">
+      <h1 class="mb-6 text-3xl font-bold tracking-tight">Tides today</h1>
+      {{range .Tides}}{{template "tide.html" .}}{{end}}
+    </main>
+  </body>
+</html>

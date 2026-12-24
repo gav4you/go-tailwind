@@ -109,7 +109,7 @@ var engines = []engine{
 		data:    []script{{file: "export-data.mjs"}},
 		record: [][]script{
 			// Each reads what the ones before it write
-			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}},
+			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}, {file: "make-postcss-fixtures.mjs", compares: true}, {file: "make-vite-fixtures.mjs", compares: true}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
 			{{file: "make-cli-fixtures.mjs"}},
 			{{file: "make-command-fixtures.mjs"}},
@@ -117,7 +117,7 @@ var engines = []engine{
 			{{file: "daisyui.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
-		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
+		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/@tailwindcss-postcss/src", "packages/@tailwindcss-vite/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
 		user:     "@tailwindcss/node",
 		packages: []string{"enhanced-resolve", "lightningcss"},
 		crates:   []string{"fast-glob", "globset", "walkdir"},

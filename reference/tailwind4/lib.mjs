@@ -47,7 +47,13 @@ const fixture = (name) => path.join(here, '../../testdata/tailwind4', `${name}.j
 export const readFixture = (name) => JSON.parse(gunzipSync(fs.readFileSync(fixture(name))))
 
 export function writeFixture(name, data) {
-  const packed = gzipSync(JSON.stringify({ version: VERSION, ...data }), { level: 9 })
+  const text = JSON.stringify({ version: VERSION, ...data })
+  // Another computer can pack the same data in another way
+  if (fs.existsSync(fixture(name)) && gunzipSync(fs.readFileSync(fixture(name))).toString() === text) {
+    console.log(`${name}.json.gz: the same as before`)
+    return
+  }
+  const packed = gzipSync(text, { level: 9 })
   packed[9] = 0xff // the system it was made on, which is not part of the data
   fs.mkdirSync(path.dirname(fixture(name)), { recursive: true })
   fs.writeFileSync(fixture(name), packed)

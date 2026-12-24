@@ -15,15 +15,19 @@
 // The input CSS for Tailwind 4 can name such files too, with @config and
 // @plugin. tailwind4.PluginNames lists the Go ports that it knows.
 //
-// From go:generate, either run the command:
+// From go:generate, either run the command. This puts it into your go.mod:
 //
-//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
+//	go get -tool github.com/gav4you/go4wind/cmd/gotw
 //
-// or call Write from a small generator program:
+// And this runs it:
+//
+//	//go:generate go tool gotw -i styles/input.css -minify -o static/app.css
+//
+// Or call Write from a small generator program:
 //
 //	err := gotw.Write(gotw.Options{
-//		Input:    "styles/input.css",
-//		Pipeline: gotw.Next,
+//		Input:  "styles/input.css",
+//		Minify: true,
 //	}, "static/app.css")
 //
 // While you work on a project, Watch builds again each time a file is saved,
@@ -31,18 +35,27 @@
 //
 //	err := gotw.Watch(ctx, options, func(e gotw.Event) {
 //		if e.Err != nil {
-//			log.Print(e.Err) // and e.CSS is still the last good stylesheet
+//			log.Print(e.Err) // and the last good stylesheet stays
+//			return
 //		}
-//		...
+//		if err := os.WriteFile("static/app.css", []byte(e.CSS), 0o644); err != nil {
+//			log.Print(err)
+//		}
 //	})
 //
+// A running app can make a stylesheet for Tailwind 4 with BuildText, from texts
+// in place of files: when it starts, from the templates in its binary, or from
+// pages in a database.
+//
 // A Node build, such as Vite's, can get its stylesheets from here as well:
-// PostCSSPlugin takes the place of tailwindcss in it, and asks Stdio for them.
+// PostCSSPlugin or VitePlugin takes the place of Tailwind's own plugin in it, and
+// asks Stdio for them.
 //
 // Check finds misspelled and unknown classes, for example as one of your tests.
 package gotw
 
 import (
+	"cmp"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -154,12 +167,23 @@ type Options struct {
 	// `@import "tailwindcss";` for Tailwind 4.
 	// Its @imports are relative to its directory.
 	Input string
+	// InputCSS is the input CSS itself, when no file has it: a framework can put it
+	// together from the project's stylesheet and rules of its own. Input can still
+	// name the file that it stands for, which does not have to exist: then imports
+	// and other paths in it start from the folder of that file, and messages name
+	// it. Without Input they start from Dir.
+	//
+	// A build with it still reads files: those that the stylesheet imports, its
+	// config and plugins, and the ones with the class names. For stylesheets from
+	// people whom you don't trust with that, use BuildText, which reads none.
+	InputCSS string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
-	// files are among those to scan, the packages of templ components they
-	// import are scanned too, wherever they are: in the module cache, vendor,
-	// a go.work workspace or the directory of a replace directive. The theme
-	// applies to them as to the app. For vendor and workspaces, and to download
-	// a library that is not in the module cache yet, this needs the go command.
+	// files are among those to scan, the packages they import that have
+	// components made with templ or gomponents are scanned too, wherever they
+	// are: in the module cache, vendor, a go.work workspace or the directory of
+	// a replace directive. The theme applies to them as to the app. For vendor
+	// and workspaces, and to download a library that is not in the module cache
+	// yet, this needs the go command.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
@@ -320,27 +344,45 @@ func (o Options) configDirs() []string {
 	return dirs
 }
 
-// loadInput reads the input CSS.
+// hasInput reports whether there is an input CSS, in a file or as a text.
+func (o Options) hasInput() bool { return o.Input != "" || o.InputCSS != "" }
+
+// inputName is what messages call the input CSS.
+func (o Options) inputName() string { return cmp.Or(o.Input, "input.css") }
+
+// inputDir returns the folder that the paths in the input CSS start from.
+func (o Options) inputDir() string {
+	if o.Input == "" {
+		return o.Dir
+	}
+	return filepath.Dir(o.Input)
+}
+
+// readInput returns the input CSS, or "" when there is none.
+func (o Options) readInput(readFile func(string) ([]byte, error)) (string, error) {
+	if o.InputCSS != "" || o.Input == "" {
+		return o.InputCSS, nil
+	}
+	css, err := readFile(o.Input)
+	return string(css), err
+}
+
+// loadInput returns the input CSS for Tailwind 3.
 func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error) {
-	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
-	if o.Pipeline == "" || o.Pipeline == CLI {
-		css = "@tailwind base; @tailwind components; @tailwind utilities" // as the command tailwindcss has it
+	switch {
+	case o.hasInput():
+		return o.readInput(readFile)
+	case o.Pipeline == "" || o.Pipeline == CLI:
+		return "@tailwind base; @tailwind components; @tailwind utilities", nil // as the command tailwindcss has it
 	}
-	if o.Input != "" {
-		b, err := readFile(o.Input)
-		if err != nil {
-			return "", err
-		}
-		css = string(b)
-	}
-	return css, nil
+	return "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n", nil
 }
 
 // engineOptions are Tailwind's options for the pipeline.
 func (o Options) engineOptions() tailwind.Options {
-	opts := tailwind.Options{From: o.Input, InlineImports: o.InlineImports}
-	if o.Input == "" {
-		opts.From = o.Dir
+	opts := tailwind.Options{From: o.Dir, InlineImports: o.InlineImports}
+	if o.hasInput() {
+		opts.From = filepath.Join(o.inputDir(), filepath.Base(o.inputName()))
 	}
 	switch o.Pipeline {
 	case "", CLI:

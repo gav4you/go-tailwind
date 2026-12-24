@@ -24,18 +24,18 @@ const (
 
 // node is one node of the CSS tree. Its kind says which fields it uses.
 type node struct {
-	kind nodeKind
+	kind      nodeKind
+	important bool // declaration
 
 	selector string // rule
 	name     string // at-rule, with its @
 	params   string // at-rule
 
-	property  string // declaration
-	value     string // declaration, comment
-	important bool   // declaration
+	property string // declaration
+	value    string // declaration, comment
 
-	context contextValues // context
-	nodes   []*node       // rule, at-rule, context, at-root
+	context *contextValues // context; a pointer, because hardly any node has them
+	nodes   []*node        // rule, at-rule, context, at-root
 
 	src *Place // where it comes from, nil when that is not known
 }
@@ -103,7 +103,7 @@ func comment(value string) *node {
 }
 
 func context(values contextValues, nodes ...*node) *node {
-	return &node{kind: contextNode, context: values, nodes: nodes}
+	return &node{kind: contextNode, context: &values, nodes: nodes}
 }
 
 func atRoot(nodes ...*node) *node {
@@ -147,7 +147,7 @@ func cssContext(at *visit[*node]) contextValues {
 	var values contextValues
 	for _, frame := range at.stack[1:] {
 		if frame.parent.kind == contextNode {
-			values = values.with(frame.parent.context)
+			values = values.with(*frame.parent.context)
 		}
 	}
 	return values
@@ -175,6 +175,7 @@ func toCSS(ast []*node) string {
 type printer struct {
 	strings.Builder
 	depth int
+	most  int64 // how long the CSS can get, when it is not 0
 
 	// places are where the nodes are in the CSS, in bytes. It is nil when nobody
 	// asks for them. A node that is there twice has the last place, like in
@@ -197,6 +198,9 @@ func (p *printer) print(nodes []*node) {
 		}
 		p.indent()
 		start := p.Len()
+		if p.most > 0 && int64(start) > p.most {
+			throw(tooLarge)
+		}
 		// At-rules without children print as `@layer base, utilities;`
 		isBlock := n.kind == ruleNode || n.kind == atRuleNode && len(n.nodes) > 0
 

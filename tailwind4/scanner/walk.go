@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -21,10 +22,20 @@ type walk struct {
 	entries []entry
 	rules   []sourceRule
 	read    readFile // for the ignore files
+	skips   func(folder string) bool
 
 	inRepository bool     // only the ignore files of a git repository count
 	open         []string // the folders that the walk is in
 	files        []string
+	links        map[string]string      // the real paths of the files that have another one
+	folders      map[string][]subfolder // what is in the folders that the walk went through
+}
+
+// A subfolder is a folder in another one, or a link to one. The walk can have left
+// it out.
+type subfolder struct {
+	path   string
+	isLink bool
 }
 
 // A sourceRule is a rule from a source. It is about what is in the base.
@@ -35,7 +46,7 @@ type sourceRule struct {
 
 // newWalk fails when a pattern is not valid.
 func newWalk(sources []tailwind4.Source, read readFile) (*walk, error) {
-	w := &walk{entries: readSources(sources, read), read: read}
+	w := &walk{entries: readSources(sources, read), read: read, skips: filekind.FoldersToSkip()}
 	for _, e := range w.entries {
 		lines, err := e.rules()
 		if err != nil {
@@ -81,12 +92,13 @@ func (w *walk) find() []string {
 		w.inRepository = inRepository(bases[0])
 	}
 
-	w.files = nil
+	w.files, w.links, w.folders = nil, map[string]string{}, map[string][]subfolder{}
 	for _, base := range bases {
 		w.search(base)
 	}
 	slices.Sort(w.files)
-	return slices.Compact(w.files)
+	w.files = slices.Compact(w.files)
+	return w.files
 }
 
 // search goes through the base of a source.
@@ -113,12 +125,12 @@ func (w *walk) search(base string) {
 		could := func(string) bool { return true } // w.read learns where new ones would count
 		files = w.enter(files, folder, could, base, relative(resolved, folder)+"/")
 	}
-	w.folder(base, files)
+	w.folder(base, resolved, files)
 }
 
-// folder goes through a folder. above has the ignore files of the folders that
-// it is in.
-func (w *walk) folder(folder string, above ignoreFiles) {
+// folder goes through a folder, whose path without links is real. above has the
+// ignore files of the folders that it is in.
+func (w *walk) folder(folder, real string, above ignoreFiles) {
 	items, _ := os.ReadDir(folder) // on an error it returns those that it could read
 	has := func(name string) bool {
 		_, found := slices.BinarySearchFunc(items, name, func(item os.DirEntry, name string) int {
@@ -129,27 +141,42 @@ func (w *walk) folder(folder string, above ignoreFiles) {
 	files := w.enter(above, folder, has, folder, "")
 
 	w.open = append(w.open, folder)
+	subfolders := []subfolder{}
 	for _, item := range items {
 		path := filepath.Join(folder, item.Name())
-		mode := item.Type()
-		if mode&os.ModeSymlink != 0 {
+		realPath := path
+		if real != folder {
+			realPath = filepath.Join(real, item.Name())
+		}
+		mode, isLink := item.Type(), item.Type()&os.ModeSymlink != 0
+		inCircle := false
+		if isLink {
 			target, err := os.Stat(path)
-			if err != nil || target.IsDir() && w.isOpen(target) {
+			if err != nil {
 				continue
 			}
+			if resolved, err := filepath.EvalSymlinks(path); err == nil {
+				realPath = resolved
+			}
 			mode = target.Mode()
+			inCircle = target.IsDir() && w.isOpen(target)
 		}
 		switch {
 		case mode.IsDir():
-			if !w.ignores(path, true, files) {
-				w.folder(path, files)
+			subfolders = append(subfolders, subfolder{path, isLink})
+			if !inCircle && !w.ignores(path, true, files) && !w.skips(path) {
+				w.folder(path, realPath, files)
 			}
 		case mode.IsRegular():
 			if !w.ignores(path, false, files) && w.isWanted(path) {
 				w.files = append(w.files, path)
+				if realPath != path {
+					w.links[path] = realPath
+				}
 			}
 		}
 	}
+	w.folders[folder] = subfolders
 	w.open = w.open[:len(w.open)-1]
 }
 

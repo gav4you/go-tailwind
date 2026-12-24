@@ -1,7 +1,6 @@
 package gotw
 
 import (
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
@@ -33,12 +33,14 @@ type CheckOptions struct {
 	Strict bool
 }
 
-// Problem is a class that has no effect, or none on some pages.
+// Problem is something that Check or Diff found, at a place in a file.
 type Problem struct {
-	File        string   `json:"file"`
-	Line        int      `json:"line"`
-	Column      int      `json:"column"` // counted in characters, from 1
-	Class       string   `json:"class"`  // or "bg-*-500", when a part of it is only known at run time
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"` // counted in characters, from 1
+	// Class is the class that it is about, or "bg-*-500" when a part of it is only
+	// known at run time. It is empty when Diff found something else.
+	Class       string   `json:"class"`
 	Message     string   `json:"message"`
 	Suggestions []string `json:"suggestions,omitempty"` // classes that exist, the likeliest first
 }
@@ -128,7 +130,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err := b.loadVersion(); err != nil {
 		return res, err
 	}
-	if o.Input == "" && o.Version != 3 && !o.isForTailwind3() {
+	if !o.hasInput() && o.Version != 3 && !o.isForTailwind3() {
 		// It has the last word on the version, and the theme of Tailwind 4
 		if o.Input, err = b.o.findInput(b.version); err != nil {
 			return res, err
@@ -154,7 +156,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		if err != nil {
 			return res, err
 		}
-		if skipped(file, text) {
+		if filekind.Skip(file, text) {
 			continue
 		}
 		problems, classes := c.check(file, string(text))
@@ -188,17 +190,17 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 // there is none, or when the project has all that Tailwind 3 needs in its
 // config.
 func (o Options) findInput(version int) (string, error) {
-	inputs := map[signKind][]string{}
+	inputs := map[filekind.Kind][]string{}
 	err := o.walk(func(file string, copied bool) {
-		if copied || !isStylesheet(file) {
+		if copied || !filekind.IsStylesheet(file) {
 			return
 		}
 		if css, err := jsmodule.FromDisk(file); err == nil {
-			s, _ := findSign(string(css))
-			inputs[s.kind] = append(inputs[s.kind], file)
+			s, _ := filekind.FindSign(string(css))
+			inputs[s.Kind] = append(inputs[s.Kind], file)
 		}
 	})
-	for3, for4 := inputs[loads3], inputs[loads4]
+	for3, for4 := inputs[filekind.Loads3], inputs[filekind.Loads4]
 	switch {
 	case err != nil:
 		return "", err
@@ -237,7 +239,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		}
 		files = b.ownFiles(scanned)
 		if b.all {
-			files = slices.DeleteFunc(files, isDocument)
+			files = slices.DeleteFunc(files, filekind.IsDocument)
 		}
 		switch {
 		case len(files) > 0:
@@ -252,7 +254,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		}
 	}
 	var sheets []string
-	if b.o.Input != "" {
+	if b.o.Input != "" && b.o.InputCSS == "" {
 		sheets = append(sheets, b.o.Input)
 	}
 	own, err := findOwnClasses(b.o, co, b.cfg.Prefix, sheets)
@@ -292,7 +294,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		if err != nil {
 			return nil, nil, err
 		}
-		if files = slices.DeleteFunc(b.ownFiles(scanned), isDocument); len(files) == 0 {
+		if files = slices.DeleteFunc(b.ownFiles(scanned), filekind.IsDocument); len(files) == 0 {
 			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
 		}
 	}
@@ -302,7 +304,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	}
 	var sheets []string
 	for file := range b.input {
-		if file == b.o.Input || isStylesheet(file) { // not the configs that it looked for
+		if file == b.o.Input || filekind.IsStylesheet(file) { // not the configs that it looked for
 			sheets = append(sheets, file)
 		}
 	}
@@ -325,7 +327,7 @@ func (b *Builder) ownFiles(scanned []string) []string {
 			return false
 		}
 		rel = filepath.ToSlash(rel)
-		return testRe.MatchString(rel) || slices.ContainsFunc(strings.Split(rel, "/"), isOthers)
+		return filekind.IsTest(rel) || slices.ContainsFunc(strings.Split(rel, "/"), filekind.IsOthers)
 	})
 	for _, file := range files {
 		if name, ok := strings.CutSuffix(file, "_templ.go"); ok {
@@ -336,47 +338,6 @@ func (b *Builder) ownFiles(scanned []string) []string {
 	}
 	slices.Sort(files)
 	return slices.Compact(files)
-}
-
-// isOthers reports whether a folder has other projects' code in it.
-func isOthers(name string) bool { return name == "node_modules" || name == "vendor" }
-
-// isDocument reports whether a file is one that Tailwind 4 looks for classes in
-// because it looks everywhere: they are not in use there.
-func isDocument(file string) bool {
-	switch strings.ToLower(filepath.Ext(file)) {
-	case ".md", ".markdown", ".mdc", ".rst", ".adoc", ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".tsv", ".sql", ".sh", ".env", ".ini", ".mod", ".sum", ".po", ".map":
-		return true
-	}
-	return false
-}
-
-var generatedRe = lazyregexp.New(`(?m)^// Code generated .* DO NOT EDIT\.\r?$`)
-
-// skipped reports whether a file is not one that classes are written in. The
-// Go files that templ generates repeat the classes of the .templ files, as the
-// scripts of a bundler do with those of its sources. A drawing with a <style>
-// comes from a program.
-func skipped(file string, b []byte) bool {
-	if isStylesheet(file) || bytes.IndexByte(b, 0) >= 0 {
-		return true
-	}
-	switch ext := filepath.Ext(file); ext {
-	case ".go":
-		return bytes.Contains(b, []byte("// Code generated ")) && generatedRe.Match(b)
-	case ".svg":
-		return bytes.Contains(b, []byte("<style"))
-	default:
-		return isScript(ext) && (strings.HasSuffix(file, ".min"+ext) || hasLongLine(b))
-	}
-}
-
-func isStylesheet(file string) bool {
-	switch filepath.Ext(file) {
-	case ".css", ".scss", ".sass", ".less", ".pcss", ".postcss", ".styl":
-		return true
-	}
-	return false
 }
 
 // ---- checking a file ----

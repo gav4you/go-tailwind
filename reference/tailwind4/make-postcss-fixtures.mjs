@@ -1,0 +1,118 @@
+// Compares gotw's PostCSS plugin with npm @tailwindcss/postcss, and records what
+// that one does, so that the Go tests need no Node:
+//   postcss.json.gz   for the cases in postcss-cases.mjs: what gotw's plugin asks
+//                     for, and what npm's makes of the same stylesheet
+//   urls.json.gz      what npm does to the addresses in imported stylesheets
+//
+// It builds these cases, the projects in ../../testdata/tailwind4/projects and the
+// stylesheets that harvest-tests.mjs and make-fixtures.mjs recorded with both
+// plugins, and prints where the CSS, the source of a node, a file to watch or an
+// error is not the same. That is a failure. Needs Go.
+//
+// Run: cd reference/tailwind4 && npm ci && node make-postcss-fixtures.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import atImport from 'postcss-import'
+import postcss from 'postcss'
+import tailwindcss from '@tailwindcss/postcss'
+import { writeFixture } from './lib.mjs'
+import { buildProgram, check, finish, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { CASES } from './postcss-cases.mjs'
+import * as urls from './urls.mjs'
+
+/** Runs a plugin and returns all that it did. The names of files are short. */
+async function run(plugin, folder, { css, from, imports }) {
+  const short = shortener(folder)
+  const at = (point) => (point ? `${point.line}:${point.column}(${point.offset})` : '?')
+  const describe = (node, depth) => {
+    const { type, selector, name, params, prop, value, important, text, source } = node
+    const what = [type, selector, name, params, prop, value, important ? '!important' : undefined, text].filter((s) => s !== undefined)
+    // npm counts the end of an address that it changed in the new text
+    const end = value?.includes('url(') ? '' : at(source?.end)
+    const place = source ? `${short(source.input.file)} ${at(source.start)}-${end}` : 'nowhere'
+    out.nodes.push(`${'  '.repeat(depth)}${what.join(' ')} | ${place}`)
+    for (const child of node.nodes ?? []) describe(child, depth + 1)
+  }
+
+  const out = { nodes: [] }
+  let messages = [], before
+  const first = {
+    postcssPlugin: 'first',
+    Once(root, { result }) {
+      messages = result.messages
+      before = root.first
+    },
+  }
+  const last = {
+    postcssPlugin: 'last',
+    OnceExit(root) {
+      out.unchanged = root.first === before
+      for (const node of root.nodes) describe(node, 0)
+    },
+  }
+  const { log, warn, error } = console
+  console.log = console.warn = console.error = () => {}
+  try {
+    out.css = (await postcss([...(imports ? [atImport(imports === true ? {} : imports)] : []), first, plugin, last]).process(css, { from })).css
+  } catch (e) {
+    // npm has the place of a mistake only in the text, or not at all
+    out.error = (e.reason ?? e.message).replaceAll(folder, 'DIR').replace(/^DIR[\\/]\S+:\d+:\d+: /, '')
+    out.at = `${short(e.file)}:${e.line}:${e.column}`
+  } finally {
+    Object.assign(console, { log, warn, error })
+  }
+  const list = (type, name) => [...new Set(messages.filter((m) => m.type === type && m.plugin !== 'postcss-import').map(name))].sort()
+  out.files = list('dependency', ({ file }) => short(file)).filter((name) => !name.startsWith('tailwindcss/'))
+  out.globs = list('dir-dependency', ({ dir, glob }) => `${short(dir)}: ${glob}`)
+  out.warnings = list('warning', ({ text }) => text)
+  return out
+}
+
+/** Builds a case with both plugins, and returns what the Go tests need of it. */
+async function compare(gotw, { name, files, css, dir = '.', imports, options = {}, at, ...rest }) {
+  const from = 'from' in rest ? rest.from : 'src/app.css'
+  const folder = write(files)
+  process.chdir(path.join(folder, dir))
+  const sheet = { css: css ?? files[from], from: from?.startsWith('.') ? from : from && path.join(folder, from), imports }
+  if (options.base) options = { ...options, base: path.join(folder, options.base) }
+  const want = await run(tailwindcss(options), folder, sheet)
+  talk.length = 0
+  const got = await run(gotw(options), folder, sheet)
+  if (want.error) want.at = at === UNKNOWN ? got.at : at
+  if (want.error?.startsWith('Cannot read properties of undefined')) want.error = got.error // a mistake that npm does not expect
+  check(name, want, got)
+  process.chdir(top)
+  fs.rmSync(folder, { recursive: true })
+
+  const { css: output, nodes, warnings, ...recorded } = want
+  if (options.optimize && !want.unchanged) recorded.css = output
+  else if (!want.unchanged && !want.error) recorded.nodes = nodes // which have the places too
+  return { name, files, requests: withoutFolders(talk, folder).map(({ id, ...request }) => request), want: recorded }
+}
+
+const [program = buildProgram('-postcss-plugin', 'gotw.cjs'), part, parts] = process.argv.slice(2)
+const plugin = createRequire(import.meta.url)(path.join(path.dirname(program), 'gotw.cjs'))
+const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
+let ok = true
+if (parts) {
+  const gotw = (options) => plugin({ ...options, command: [program, '-tailwind', '4'] })
+  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(gotw, { ...c, options: OPTIONS[i % 3] })
+} else {
+  const gotw = (options) => plugin({ ...options, command: program })
+  for (const c of projects()) {
+    for (const options of OPTIONS) {
+      const name = `${c.name} ${JSON.stringify(options)}`
+      await compare(gotw, { ...c, name, options })
+      await compare(gotw, { ...c, name: `${name}, after postcss-import`, options, imports: true })
+    }
+  }
+  const cases = []
+  for (const c of CASES) cases.push(await compare(gotw, c))
+  if (path.sep === '/') { // on Windows the paths are others
+    writeFixture('postcss', { cases })
+    writeFixture('urls', { values: await urls.rewrite([...urls.EXAMPLES, ...urls.randomValues(3000, 1)]) })
+  }
+  ok = await runParts(import.meta.url, [program])
+}
+finish(ok)

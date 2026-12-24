@@ -191,9 +191,9 @@ func TestRepositories(t *testing.T) {
 	}
 }
 
-// TestFilesUsing: the function that is given reads the ignore files, each of
+// TestFind: the function that is given reads the ignore files, each of
 // them once. It hears of those that could be in the folders above too.
-func TestFilesUsing(t *testing.T) {
+func TestFind(t *testing.T) {
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	for _, name := range []string{
@@ -208,7 +208,7 @@ func TestFilesUsing(t *testing.T) {
 	}
 	var read []string
 	app := filepath.Join(folder, "app")
-	files, err := scanner.FilesUsing([]tailwind4.Source{
+	found, err := scanner.Find([]tailwind4.Source{
 		{Base: app, Pattern: "**/*"}, {Base: app, Pattern: "./lib"},
 	}, func(name string) ([]byte, error) {
 		rest, ok := strings.CutPrefix(filepath.ToSlash(name), filepath.ToSlash(folder)+"/")
@@ -221,8 +221,8 @@ func TestFilesUsing(t *testing.T) {
 	must(t, err)
 	if want := []string{
 		filepath.Join(app, "c", "d.html"), filepath.Join(app, "lib", ".gitignore"), filepath.Join(app, "lib", "e.html"),
-	}; !slices.Equal(files, want) {
-		t.Errorf("found the wrong files\n%s", difference(files, want))
+	}; !slices.Equal(found.Files, want) {
+		t.Errorf("found the wrong files\n%s", difference(found.Files, want))
 	}
 	slices.Sort(read)
 	if want := []string{
@@ -231,6 +231,51 @@ func TestFilesUsing(t *testing.T) {
 	}; !slices.Equal(read, want) {
 		t.Errorf("read %q, want %q", read, want)
 	}
+}
+
+// TestFoldersToSkip: this module in a vendor folder and what the go command keeps
+// can be in the folder of a project, and are found only when a source names them.
+func TestFoldersToSkip(t *testing.T) {
+	folder := t.TempDir()
+	t.Setenv("GOMODCACHE", filepath.Join(folder, "go", "pkg", "mod"))
+	t.Setenv("GOCACHE", filepath.Join(folder, "go-build"))
+	for name, text := range map[string]string{
+		"page.html":                                              "page",
+		"vendor/example.com/ui/button.go":                        "button",
+		"vendor/github.com/gav4you/go4wind/gotw/gotw.go":         "own-1",
+		"app/vendor/github.com/gav4you/go4wind/gotwjs/gotwjs.go": "own-2",
+		"go/pkg/mod/example.com/ui@v1.0.0/card.go":               "card",
+		"go-build/00/00-d":                                       "compiled",
+	} {
+		write(t, folder, name, text)
+	}
+	for rules, want := range map[string]string{
+		`@source ".";`:         "button page",
+		`@source "./**/*.go";`: "button",
+		`@source "./vendor";`:  "button",
+		`@source "./vendor/github.com/gav4you/go4wind";`:             "own-1",
+		`@source "./app/vendor/github.com/gav4you/go4wind/**/*.go";`: "own-2",
+		`@source "./go/pkg/mod/example.com/ui@v1.0.0";`:              "card",
+		`@source "./go-build/*/*-d";`:                                "compiled",
+	} {
+		t.Log(rules)
+		expect(t, open(t, folder, rules), want)
+	}
+}
+
+// TestPrograms: compiled programs without an ending in their name don't count.
+func TestPrograms(t *testing.T) {
+	folder := t.TempDir()
+	for name, text := range map[string]string{
+		"page.html": "page",
+		"run":       "#!/bin/sh\nscript",
+		"linux":     "\x7fELF\x02\x01\x01 elf",
+		"mac":       "\xcf\xfa\xed\xfe\x07\x00 mach-o",
+		"mac-both":  "\xca\xfe\xba\xbe\x00\x00 universal",
+	} {
+		write(t, folder, name, text)
+	}
+	expect(t, open(t, folder, `@source ".";`), "page script")
 }
 
 func TestLinks(t *testing.T) {

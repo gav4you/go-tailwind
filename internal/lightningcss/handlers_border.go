@@ -183,7 +183,7 @@ var borderBits = func() map[string]uint32 {
 
 type borderHandler struct {
 	sides   map[string]*borderShort
-	cat     category
+	cat     lastCategory
 	image   borderImageHandler
 	radius  borderRadiusHandler
 	flushed uint32 // borderBits of the longhands declared so far
@@ -232,7 +232,7 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 	}
 	property := func(side string, key byte, v Value) {
 		c := catOf(side)
-		if c != h.cat {
+		if c != h.cat.category {
 			h.flush(dest, ctx)
 		}
 		f := h.side(side).field(key)
@@ -240,16 +240,16 @@ func (h *borderHandler) handle(pr *Property, dest *[]Property, ctx *handlerConte
 			h.flush(dest, ctx)
 		}
 		*h.side(side).field(key) = v
-		h.cat = c
+		h.cat.change(c)
 		h.hasAny = true
 	}
 	setBorder := func(side string, g genericBorder) {
 		c := catOf(side)
-		if c != h.cat {
+		if c != h.cat.category {
 			h.flush(dest, ctx)
 		}
 		h.side(side).setBorder(g)
-		h.cat = c
+		h.cat.change(c)
 		h.hasAny = true
 	}
 	rest := strings.TrimPrefix(name, "border")

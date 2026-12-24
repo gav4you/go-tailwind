@@ -20,7 +20,7 @@ reopen: Tailwind's language server stops working for templ or without npm packag
 
 - With `"tailwindCSS.includeLanguages": {"templ": "html"}`, Tailwind's language server completes 19,274 names in templ files, shows their CSS and warns of two classes for one property. Without it nothing happens. For gomponents it also takes a pattern. It needs no Tailwind in the project.
 - It never finds class names in plain Go strings, and it doesn't report names that don't exist. `gotw check` does both.
-- **A gap that go4wind makes itself:** a project without `node_modules` has no hints for daisyUI, and with version 3 it loses its own theme in the editor too, without a word. With `@plugin "./daisyui.mjs"`, the file that daisyUI publishes for people without Node, both the hints and `gotw` work.
+- **A gap that go4wind makes itself:** a project without `node_modules` has no hints for daisyUI, and with version 3 it loses its own theme in the editor too, without a word. With `@plugin "./daisyui.mjs"`, the file that daisyUI publishes for people without Node, both the hints and `gotw` work. The stylesheet has to leave the file out with `@source not`, which this answer first forgot to say (Q24).
 - 35 of 950 projects share these settings, all with the line for templ.
 - 25 of 590 projects (4%) have nine of ten class lists in the order of Tailwind's plugin for Prettier.
 - rustywind sorts without Node and gives Tailwind's order in 97% of 20,000 lists. It finds plain `class="…"` in templ, and that is 89% of the lists there. go4wind's stylesheet gives the right order for all 20,000.
@@ -34,4 +34,4 @@ reopen: Tailwind's language server stops working for templ or without npm packag
 
 - **No language server of our own.** Tailwind's does all that is asked for. Ours would save Node outside Visual Studio Code and some memory, and nobody we found asks for that.
 - **No command that sorts, for now.** It would be right more often than rustywind and could read Go code. But hardly any project sorts, and those that want to can.
-- **Write the page**: the setting for templ, the pattern for gomponents, the `daisyui.mjs` file for version 4, and that a version 3 config with somebody else's plugin needs that one package installed for the editor.
+- **Write the page**: the setting for templ, the pattern for gomponents, the `daisyui.mjs` file for version 4 and the line that keeps Tailwind from reading it for class names, and that a version 3 config with somebody else's plugin needs that one package installed for the editor.

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -58,6 +59,12 @@ func (own *ownClasses) addVariants(c *checker) error {
 func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
 	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
 	own.add(classfind.Styles{Patterns: co.Ignore})
+	if o.InputCSS != "" {
+		file := filepath.Join(o.inputDir(), filepath.Base(o.inputName()))
+		if err := own.styles(file, o.InputCSS, map[string]bool{}); err != nil {
+			return nil, err
+		}
+	}
 	for _, sheet := range sheets {
 		if err := own.stylesheet(sheet, map[string]bool{}); err != nil {
 			return nil, err
@@ -100,6 +107,7 @@ func (o Options) walk(visit func(file string, copied bool)) error {
 			return err
 		}
 	}
+	skips := filekind.FoldersToSkip()
 	for i, folder := range folders {
 		if slices.Contains(folders[:i], folder) {
 			continue
@@ -110,11 +118,11 @@ func (o Options) walk(visit func(file string, copied bool)) error {
 				return err
 			case err != nil: // a folder that is not ours to read, such as a database's
 				return nil
-			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isInstalled(file) || slices.Contains(folders, file)):
+			case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isInstalled(file) || skips(file) || slices.Contains(folders, file)):
 				return filepath.SkipDir
 			case d.Type().IsRegular():
 				copied := strings.Contains(filepath.ToSlash(strings.TrimPrefix(file, folder)), "/vendor/")
-				if !copied || isStylesheet(file) {
+				if !copied || filekind.IsStylesheet(file) {
 					visit(file, copied)
 				}
 			}
@@ -146,8 +154,8 @@ func isInstalled(folder string) bool {
 // source adds the classes that a file of the project has rules for or looks
 // up. It passes over one that cannot be read.
 func (own *ownClasses) source(file string) {
-	style := isStylesheet(file)
-	if !style && !isCode(file) {
+	style := filekind.IsStylesheet(file)
+	if !style && !filekind.IsCode(file) {
 		return
 	}
 	b, err := jsmodule.FromDisk(file)
@@ -162,27 +170,22 @@ func (own *ownClasses) source(file string) {
 	own.add(classfind.Styles{Classes: classfind.Selected(string(b))})
 }
 
-// isCode reports whether a file is a template or a program.
-func isCode(file string) bool {
-	switch filepath.Ext(file) {
-	case ".templ", ".go", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro", ".mdx",
-		".html", ".htm", ".xsl", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".qtpl", ".jet", ".hbs", ".handlebars", ".mustache", ".django", ".njk", ".twig", ".liquid":
-		return true
-	}
-	return false
-}
-
 // stylesheet adds the classes of a stylesheet and of those it imports.
 func (own *ownClasses) stylesheet(file string, seen map[string]bool) error {
 	if seen[file] {
 		return nil
 	}
-	seen[file] = true
-	b, err := jsmodule.FromDisk(file)
+	css, err := jsmodule.FromDisk(file)
 	if err != nil {
 		return err
 	}
-	s := classfind.Styled(file, string(b))
+	return own.styles(file, string(css), seen)
+}
+
+// styles is stylesheet with the text of the file.
+func (own *ownClasses) styles(file, css string, seen map[string]bool) error {
+	seen[file] = true
+	s := classfind.Styled(file, css)
 	own.add(s)
 	for _, name := range s.Imports {
 		if imported := findImport(filepath.Dir(file), name); imported != "" {

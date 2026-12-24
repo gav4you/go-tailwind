@@ -1,10 +1,12 @@
 package scanner_test
 
 import (
+	"cmp"
 	"compress/gzip"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -93,7 +95,10 @@ type tree struct {
 	Links   map[string]string
 	Current string
 	Sources []tailwind4.Source
-	Found   struct{ Files, Names []string }
+	Found   struct {
+		Files, Names []string
+		Globs        [][2]string // folder and pattern
+	}
 }
 
 type recordedTrees struct {
@@ -163,6 +168,34 @@ func (tr *tree) check(t *testing.T, folder string, i int) {
 	slices.Sort(tr.Found.Files)
 	if !slices.Equal(files, tr.Found.Files) || !slices.Equal(names, tr.Found.Names) {
 		t.Errorf("%d: %+v\nfiles %s\nnames %s", i, tr, difference(files, tr.Found.Files), difference(names, tr.Found.Names))
+	}
+
+	must(t, os.Chdir(filepath.Join(root, tr.Current)))
+	found, err := scanner.Find(sources, os.ReadFile)
+	must(t, err)
+	must(t, os.Chdir(filepath.Dir(folder)))
+	var globs, want []string
+	for _, g := range found.Globs() {
+		in, err := filepath.Rel(resolvedRoot, g.Folder)
+		must(t, err)
+		globs = append(globs, filepath.ToSlash(in)+" "+g.Pattern)
+	}
+	for _, g := range tr.Found.Globs {
+		want = append(want, cmp.Or(g[0], ".")+" "+g[1])
+	}
+	if len(tr.Links) > 0 {
+		// The recording has no extensions then, and npm's scanner leaves out the
+		// folders that come after some links
+		extensions := regexp.MustCompile(`\*\.\{[^}]*\}`)
+		for i := range globs {
+			globs[i] = extensions.ReplaceAllString(globs[i], "*")
+		}
+		globs = slices.DeleteFunc(globs, func(g string) bool { return !slices.Contains(want, g) })
+	}
+	slices.Sort(globs)
+	slices.Sort(want)
+	if !slices.Equal(globs, want) {
+		t.Errorf("%d: %+v\nglobs %s", i, tr, difference(globs, want))
 	}
 }
 

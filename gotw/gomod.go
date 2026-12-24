@@ -20,6 +20,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gav4you/go4wind/internal/goenv"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
@@ -58,7 +59,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 		readFile(filepath.Join(work, "go.work.sum"))
 		readFile(filepath.Join(work, "vendor", "modules.txt"))
 	}
-	setting := goSettings()
+	setting := goenv.Settings()
 	file, ok := parseGoMod(text)
 	if err != nil || !ok || notVendored == nil || version.Compare(file.version, "go1.17") < 0 || setting("GO111MODULE") == "off" {
 		return nil
@@ -72,15 +73,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 		}
 	}
 
-	cache := setting("GOMODCACHE")
-	if cache == "" {
-		path, _, _ := strings.Cut(setting("GOPATH"), string(filepath.ListSeparator))
-		if path == "" {
-			path, _ = os.UserHomeDir()
-			path = filepath.Join(path, "go")
-		}
-		cache = filepath.Join(path, "pkg", "mod")
-	}
+	cache := goenv.ModuleCache(setting)
 	a := &goApp{dir: dir, root: root, modules: map[string]*module{}, ignore: file.ignore}
 	for _, r := range file.requires {
 		m := &module{goModule: goModule{Path: r.name, Version: r.version}}
@@ -107,7 +100,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 // the go command: it downloads that, or says what is wrong.
 func (a *goApp) packages(files []string) map[string]*goPackage {
 	pkgs := map[string]*goPackage{}
-	if a.modules[templModule] == nil && !slices.ContainsFunc(files, isTemplate) {
+	if !slices.ContainsFunc(runtimes, func(path string) bool { return a.modules[path] != nil }) && !slices.ContainsFunc(files, isTemplate) {
 		return pkgs
 	}
 	a.rate()
@@ -136,7 +129,7 @@ func (a *goApp) packages(files []string) map[string]*goPackage {
 		for len(todo) > 0 {
 			path := todo[len(todo)-1]
 			todo = todo[:len(todo)-1]
-			if pkgs[path] != nil || isTempl(path) {
+			if pkgs[path] != nil || ofRuntime(path) {
 				continue
 			}
 			m := a.moduleOf(path)
@@ -226,7 +219,7 @@ func (a *goApp) rate() {
 				continue
 			}
 			has := func(m *module) bool { return m != nil && m.components == yes }
-			if slices.ContainsFunc(m.needs, func(path string) bool { return path == templModule || has(a.modules[path]) }) ||
+			if slices.ContainsFunc(m.needs, func(path string) bool { return slices.Contains(runtimes, path) || has(a.modules[path]) }) ||
 				has(a.moduleOf(slash.Dir(m.Path))) {
 				m.components, again = yes, true
 			}
@@ -472,30 +465,4 @@ func escaped(s string) string {
 		out.WriteRune(c)
 	}
 	return out.String()
-}
-
-// goSettings returns the settings of the go command: environment variables, or
-// what "go env -w" wrote.
-func goSettings() func(name string) string {
-	file := os.Getenv("GOENV")
-	if file == "" {
-		if dir, err := os.UserConfigDir(); err == nil {
-			file = filepath.Join(dir, "go", "env")
-		}
-	}
-	written := map[string]string{}
-	if file != "" && file != "off" {
-		text, _ := jsmodule.FromDisk(file)
-		for line := range strings.Lines(string(text)) {
-			if name, value, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "="); ok {
-				written[name] = value
-			}
-		}
-	}
-	return func(name string) string {
-		if value := os.Getenv(name); value != "" {
-			return value
-		}
-		return written[name]
-	}
 }

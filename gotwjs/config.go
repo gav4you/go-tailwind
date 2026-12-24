@@ -185,6 +185,9 @@ func (e *engine) transformer(o *goja.Object) any {
 // what plugin.withOptions() returns, called or not. Tailwind passes over
 // anything else, the name of a package too, but undefined and null are errors.
 func (e *engine) plugin(v goja.Value) any {
+	if e.v4 {
+		v = exported(v, isPlugin)
+	}
 	o, ok := v.(*goja.Object)
 	if !ok {
 		if isNullish(v) || v.StrictEquals(e.vm.ToValue(false)) { // `condition && plugin`

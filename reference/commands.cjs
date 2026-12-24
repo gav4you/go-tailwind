@@ -72,6 +72,12 @@ const lines = [
   '-i missing.css -o out.css',
   '-o out.css -i',
   'biuld -i in.css -o out.css',
+  // As in a shell, a file after < is standard input
+  '-i - < in.css',
+  '-i - -o out.css < in.css',
+  '--input=- --output=out.css --minify < in.css',
+  '-i - -o out.css --map < in.css',
+  '--cwd web -i - -o out.css < web/in.css',
 ]
 
 /**
@@ -96,7 +102,8 @@ exports.record = (version, command, modules) => {
       return text
     }
     const env = { ...process.env, NODE_PATH: modules }
-    const { status, stdout } = spawnSync(process.execPath, [command, ...line.split(' ')], { cwd: folder, env, encoding: 'utf8' })
+    const [words, stdin] = line.split(' < ')
+    const { status, stdout } = spawnSync(process.execPath, [command, ...words.split(' ')], { cwd: folder, env, encoding: 'utf8', input: project[stdin] })
     const written = {}
     for (const name of fs.readdirSync(folder, { recursive: true }).sort()) {
       const file = path.join(folder, name)

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -32,8 +33,11 @@ func Main(name string, o gotw.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
-		if args[0] == "check" {
+		switch args[0] {
+		case "check":
 			run, args = runCheck, args[1:]
+		case "init":
+			run, args = runInit, args[1:]
 		}
 		for _, c := range more {
 			if args[0] == c.Name {
@@ -60,9 +64,10 @@ Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
 // its exit status. o has what no argument sets.
 func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
-	input := f.String("i, input", "", "input CSS `file` (default: only Tailwind's own styles)")
+	input := f.String("i, input", "", "input CSS `file`, or - for standard input (default: only Tailwind's own styles)")
 	output := f.String("o, output", "", "output `file` (default: standard output)")
 	watching := f.Optional("w, watch", "keep running, and build again each time a file is saved (needs -o)", isAlways)
+	diff := f.Bool("diff", "write nothing, but say how the output file differs from what this command would write, and end with status 1 if it does (needs -o)")
 	minify := f.Bool("m, minify", "make the output small, for production")
 	optimize := f.Bool("optimize", "only compile new CSS for the browsers that Tailwind 4 supports")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
@@ -70,7 +75,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to scan together with the Go files and templates")
-	noLibraries := f.Bool("no-libraries", "do not scan the packages of templ components that the scanned files import")
+	noLibraries := f.Bool("no-libraries", "do not scan the packages with templ or gomponents components that the scanned files import")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use with Tailwind 3 besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := f.Bool("no-autoprefixer", "leave out the vendor prefixes that Tailwind 3's command adds")
 	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the steps around Tailwind 3: cli as in its command (default), postcss as in a bundler's PostCSS config, without vendor prefixes, or next as in a production build of Next 16, which also minifies")
@@ -80,7 +85,8 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	silent := f.Bool("silent", "print only errors")
 	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
-	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
+	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o gotw.js, or gotw.ts in a project with TypeScript")
+	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects
 	purge := f.String("purge", "", "")
@@ -91,7 +97,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}
@@ -143,8 +149,6 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return status
 	}
 	switch {
-	case *input == "-":
-		return fail(2, errors.New("the input CSS has to be a file, not standard input"))
 	case to.stylesheet != "" && isSameFile(o.Input, to.stylesheet):
 		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", to.stylesheet))
 	case sourceMap.Value == "-":
@@ -153,11 +157,24 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return fail(2, fmt.Errorf("-map=%[1]s would write the source map in place of the stylesheet. Write -map=%[1]s.map, or only -map to have it at the end of the output", sourceMap.Value))
 	case watching.Given && (to.stylesheet == "" || *candidates != ""):
 		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates"))
+	case *diff && (to.stylesheet == "" || watching.Given || *stdio || *postcssPlugin):
+		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin"))
+	}
+	noBuild := 1
+	if *diff {
+		noBuild = 2 // because 1 stands for a difference
 	}
 	if *candidates != "" {
 		if o.Candidates, err = readLines(PathIn(*cwd, *candidates)); err != nil {
-			return fail(1, err)
+			return fail(noBuild, err)
 		}
+	}
+	if *input == "-" {
+		css, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return fail(noBuild, err)
+		}
+		o.Input, o.InputCSS = PathIn(*cwd, "stdin.css"), cmp.Or(string(css), "\n")
 	}
 	if postcss.Given {
 		if usesTailwind3(o) {
@@ -176,6 +193,20 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	}
 
 	switch {
+	case *diff:
+		res, err := gotw.Diff(o, to.stylesheet)
+		report(res.Result, err, o, news)
+		if err != nil {
+			return fail(noBuild, err)
+		}
+		for _, p := range res.Problems {
+			fmt.Fprintln(stdout, p)
+		}
+		if len(res.Problems) > 0 {
+			return fail(1, fmt.Errorf("%s is out of date; without -diff, this command writes it again", to.stylesheet))
+		}
+		fmt.Fprintf(news, "%s: %s is up to date\n", command, to.stylesheet)
+		return 0
 	case watching.Given:
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -184,11 +215,13 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		err = gotw.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
 		err = save(to.stylesheet, gotw.PostCSSPlugin, stdout)
+	case *vitePlugin:
+		err = save(to.stylesheet, gotw.VitePlugin, stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}
 	if err != nil {
-		return fail(1, err)
+		return fail(noBuild, err)
 	}
 	return 0
 }
@@ -202,11 +235,25 @@ func build(o gotw.Options, to target, stdout, news io.Writer) error {
 	head := make([]byte, 32<<20)
 	res, err := gotw.Build(o)
 	runtime.KeepAlive(head)
+	report(res, err, o, news)
+	if err != nil {
+		return err
+	}
+	css, err := to.addSourceMap(res)
+	if err != nil {
+		return err
+	}
+	return save(to.stylesheet, css, stdout)
+}
+
+// report prints what a stylesheet was made of and the warnings. err is that of
+// the build.
+func report(res gotw.Result, err error, o gotw.Options, news io.Writer) {
 	if res.Version != 0 {
 		fmt.Fprintln(news, chosen(res))
 	}
 	if err != nil {
-		return err
+		return
 	}
 	for _, w := range res.Warnings {
 		fmt.Fprintln(news, warning(w))
@@ -214,11 +261,6 @@ func build(o gotw.Options, to target, stdout, news io.Writer) error {
 	if o.Candidates == nil {
 		fmt.Fprintf(news, "%s: %s\n", command, scanned(res))
 	}
-	css, err := to.addSourceMap(res)
-	if err != nil {
-		return err
-	}
-	return save(to.stylesheet, css, stdout)
 }
 
 // target is the files that a build writes.

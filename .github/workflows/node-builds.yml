@@ -1,7 +1,8 @@
-name: PostCSS plugin
+name: Node builds
 
-# Builds stylesheets in Node with tailwindcss and with gotw's PostCSS plugin. The
-# two must agree. The Go tests compare the plugin's side without Node.
+# Builds stylesheets in Node with gotw's plugins for PostCSS and Vite, and with
+# tailwindcss 3, @tailwindcss/postcss 4 and @tailwindcss/vite 4. They must agree. The
+# Go tests compare gotw's side without Node.
 
 on:
   push:
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: postcss-plugin-${{ github.event.pull_request.number || github.sha }}
+  group: node-builds-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +34,14 @@ jobs:
           cache: false
       - run: npm ci --omit=dev --ignore-scripts
         working-directory: reference
+      - run: npm ci --ignore-scripts
+        working-directory: reference/tailwind4
       - run: node make-postcss-plugin-fixtures.cjs
         working-directory: reference
-      - run: git diff --exit-code # it wrote testdata/postcss-plugin/expected.json
+      - run: node make-postcss-fixtures.mjs
+        working-directory: reference/tailwind4
+        if: ${{ !cancelled() }}
+      - run: node make-vite-fixtures.mjs
+        working-directory: reference/tailwind4
+        if: ${{ !cancelled() }}
+      - run: git diff --exit-code # they wrote what the Go tests compare with

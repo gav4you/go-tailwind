@@ -52,21 +52,50 @@ func startStdio(t *testing.T, o Options) *nodeBuild {
 
 func (b *nodeBuild) ask(req stdioRequest) (a stdioAnswer) {
 	b.t.Helper()
+	return b.askWith(req, nil)
+}
+
+// askWith is ask for a request that Stdio can have questions about.
+func (b *nodeBuild) askWith(req stdioRequest, find func(fileQuestion) string) (a stdioAnswer) {
+	b.t.Helper()
 	req.ID = rand.Int()
+	b.write(req)
+	for {
+		line := b.read()
+		var q stdioQuestion
+		if err := json.Unmarshal(line, &q); err != nil {
+			b.t.Fatal(err)
+		}
+		if q.ID != req.ID {
+			b.t.Fatalf("answer %d to request %d", q.ID, req.ID)
+		}
+		if q.Find == (fileQuestion{}) {
+			if err := json.Unmarshal(line, &a); err != nil {
+				b.t.Fatal(err)
+			}
+			return a
+		}
+		if find == nil {
+			b.t.Fatalf("asks for %+v", q.Find)
+		}
+		b.write(stdioRequest{ID: q.ID, Found: find(q.Find)})
+	}
+}
+
+func (b *nodeBuild) write(req stdioRequest) {
+	b.t.Helper()
 	if err := b.in.Encode(req); err != nil {
 		b.t.Fatal(err)
 	}
+}
+
+func (b *nodeBuild) read() []byte {
+	b.t.Helper()
 	line, err := b.out.ReadBytes('\n')
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	if err := json.Unmarshal(line, &a); err != nil {
-		b.t.Fatal(err)
-	}
-	if a.ID != req.ID {
-		b.t.Fatalf("answer %d to request %d", a.ID, req.ID)
-	}
-	return a
+	return line
 }
 
 // TestStdio: the PostCSS plugin gets what tailwindcss makes of the same
@@ -242,34 +271,6 @@ func TestStdioWarnings(t *testing.T) {
 	ask("@tailwind utilities;")
 	p.write("tailwind.config.js", "module.exports = { darkMode: 'media' }")
 	ask("@tailwind utilities;", noContent)
-}
-
-// TestStdioTailwind4: a stylesheet for Tailwind 4 is an error that says so and
-// where, unless the config is named.
-func TestStdioTailwind4(t *testing.T) {
-	p := newProject(t, map[string]string{"tailwind.config.js": "module.exports = { content: ['./*.html'] }"})
-	b := startStdio(t, Options{})
-	for css, at := range map[string]int{
-		"@import 'tailwindcss';\n":                                       0,
-		"/* é, not @source */\n@theme { --color-brand: red }":            22,
-		"@layer theme, base;\n@tailwind utilities source(none);":         20,
-		"/* @theme */ @import 'tailwindcss/base';\n@tailwind utilities;": -1,
-		"a { content: '@theme' }":                                        -1,
-		"@tailwind base;\n@custom-variant dark (&:where(.dark));":        -1,
-	} {
-		req := stdioRequest{CSS: css, From: p.path("app.css"), Dir: p.dir}
-		got := b.ask(req)
-		if isError := got.Error != nil; isError != (at >= 0) || isError && (*got.Error != stdioError{isTailwind4, at}) {
-			t.Errorf("%s: error %+v, want one at %d", css, got.Error, at)
-		}
-		req.Config = "tailwind.config.js"
-		if got := b.ask(req); got.Error != nil {
-			t.Errorf("%s with a named config: error %+v", css, got.Error)
-		}
-	}
-	if err := Stdio(Options{Version: 4}, strings.NewReader(""), io.Discard); err == nil {
-		t.Error("no error for Version 4")
-	}
 }
 
 // TestStdioOptions: a program can give a Node build what it wrote in Go, and a
