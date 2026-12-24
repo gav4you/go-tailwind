@@ -18,6 +18,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/gav4you/go-tailwind/internal/jsmodule"
 	"github.com/gav4you/go-tailwind/internal/jsread"
 	"github.com/gav4you/go-tailwind/tailwind"
 )
@@ -41,9 +42,11 @@ type Migration struct {
 // is written out as what it adds for this project.
 func Migrate(name string) (m *Migration, err error) {
 	g := &migration{name: name, files: map[string][]byte{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
-	if g.file, err = filepath.Abs(name); err != nil {
+	abs, err := filepath.Abs(name)
+	if err != nil {
 		return nil, err
 	}
+	g.file = jsmodule.RealPath(abs) // which the config itself sees
 	src, err := os.ReadFile(g.file)
 	if err != nil {
 		return nil, err
