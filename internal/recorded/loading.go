@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -55,8 +57,11 @@ func Loading(testdata string, load LoadModule) ([]Case, error) {
 	return cases, nil
 }
 
-// Packages returns stylesheets for Tailwind 4 that use the npm packages in the
-// folder modules (reference/tailwind4/plugins.mjs).
+var pluginName = regexp.MustCompile(`@plugin "(.+?)"`)
+
+// Packages returns the stylesheets for Tailwind 4 with plugins
+// (reference/tailwind4/plugins.mjs) that need no others than those installed in
+// the folder modules.
 func Packages(testdata, modules string, load LoadModule) ([]Case, error) {
 	var data struct {
 		Cases []struct {
@@ -67,18 +72,25 @@ func Packages(testdata, modules string, load LoadModule) ([]Case, error) {
 			}
 		}
 	}
-	if err := read(filepath.Join(testdata, "tailwind4/packages.json.gz"), tailwind4.Version, &data); err != nil {
+	if err := read(filepath.Join(testdata, "tailwind4/plugins.json.gz"), tailwind4.Version, &data); err != nil {
 		return nil, err
 	}
-	cases := make([]Case, len(data.Cases))
-	for i, c := range data.Cases {
-		cases[i] = Case{Name: c.Test, Want: c.Builds[0].CSS, Error: c.Error, Build: func() (string, error) {
+	var cases []Case
+	for _, c := range data.Cases {
+		installed := !slices.ContainsFunc(pluginName.FindAllStringSubmatch(c.CSS, -1), func(m []string) bool {
+			_, err := os.Stat(filepath.Join(modules, "node_modules", m[1]))
+			return err != nil
+		})
+		if !installed {
+			continue
+		}
+		cases = append(cases, Case{Name: c.Test, Want: c.Builds[0].CSS, Error: c.Error, Build: func() (string, error) {
 			compiled, err := tailwind4.Compile(c.CSS, tailwind4.Options{Base: modules, LoadModule: load})
 			if err != nil {
 				return "", err
 			}
 			return compiled.Build(c.Builds[0].Candidates)
-		}}
+		}})
 	}
 	return cases, nil
 }
