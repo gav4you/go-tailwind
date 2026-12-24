@@ -103,10 +103,8 @@ func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledR
 
 func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
 	selector := "." + escape(c.raw)
-	sizes := int64(0)
 	for _, nodes := range ds.utilities.compile(c) {
 		size := treeSize(nodes, math.MaxInt64)
-		sizes += size
 		ds.budget.spend(max(size-maxUtilitySize, 0))
 		properties, count := propertySort(nodes)
 		if c.important || ds.important && respectImportant {
@@ -115,12 +113,21 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 		n := styleRule(selector, nodes...)
 		// One variant only makes too much when it is a long one, such as `[&,&,&,…]`
 		isLimited := len(c.variants) > 1 || len(c.variants) == 1 && len(c.raw) > maxShortClass
+		most := ds.budget.left() + size
+		if isLimited {
+			most = maxClassSize + maxCopies*(size+int64(len(c.raw)))
+		}
+		made := size
 		for _, v := range c.variants {
-			if !ds.variants.applyVariant(n, v, 0) || isLimited && n.isTooLarge(size+int64(len(c.raw))) {
+			if !ds.variants.applyVariant(n, v, 0) {
+				return nil
+			}
+			if made = treeSize(n.nodes, most); isLimited && made > most {
 				return nil
 			}
 		}
-		if isLimited && (n.tooLong(len(c.raw)) || n.isTooNested(maxRuleNesting)) {
+		ds.budget.spend(n.size() + made - size) // what the variants add
+		if isLimited && !n.checkSelectors(len(c.raw)) {
 			return nil
 		}
 		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
@@ -132,8 +139,6 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 	for i, r := range rules {
 		nodes[i] = r.node
 	}
-	ds.budget.max += sizes // only what the variants add counts now
-	ds.budget.spendTree(nodes)
 	var err error
 	func() {
 		defer catch(&err)

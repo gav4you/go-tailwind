@@ -106,8 +106,11 @@ func (b *budget) spend(n int64) {
 
 func (b *budget) isSpent() bool { return b.made > b.max }
 
+// left is how much CSS can still be made.
+func (b *budget) left() int64 { return b.max - b.made }
+
 // spendTree does it for nodes and everything in them.
-func (b *budget) spendTree(nodes []*node) { b.spend(treeSize(nodes, b.max-b.made)) }
+func (b *budget) spendTree(nodes []*node) { b.spend(treeSize(nodes, b.left())) }
 
 // clone copies nodes and everything in them.
 func (b *budget) clone(nodes []*node) []*node {
@@ -132,7 +135,7 @@ func treeSize(nodes []*node, most int64) int64 {
 	size := int64(0)
 	for _, n := range nodes {
 		size += n.size()
-		if size <= most {
+		if len(n.nodes) > 0 && size <= most {
 			size += treeSize(n.nodes, most-size)
 		}
 		if size > most {
@@ -177,13 +180,6 @@ const (
 	maxOpacityLength = 1000
 )
 
-// isTooLarge reports whether the variants make too much of the rule of a class name.
-// size is what it was without them, with the length of the name.
-func (n *node) isTooLarge(size int64) bool {
-	most := maxClassSize + maxCopies*size
-	return treeSize(n.nodes, most) > most
-}
-
 // isTooNested reports whether selectors have more than most brackets inside each
 // other when they are taken out of the rules around them.
 func (n *node) isTooNested(most int) bool {
@@ -202,22 +198,22 @@ func (v *variant) depth() int {
 	return depth
 }
 
+// checkSelectors reports whether the selectors that the variants make for a class
+// name are not too long and not nested too deep. length is that of the name. It goes
+// through nodes that are in more than one place each time, so treeSize comes first.
+func (n *node) checkSelectors(length int) bool {
+	long := n.growth().plus
+	return long <= maxRuleNesting || // which has room for half as many brackets
+		long <= float64(maxSelectorLength+10*length) && !n.isTooNested(maxRuleNesting)
+}
+
 // growth is how long the selectors in a node get: times the length of the
 // selector around it, plus more. These are not whole numbers, because they can
 // be larger than any.
 type growth struct{ times, plus float64 }
 
-// tooLong reports whether the selectors of a class name's rule get too long. It
-// can take them for a bit longer than they are. length is that of the class name.
-func (n *node) tooLong(length int) bool {
-	// A variant with more than one `@slot` has the same nodes in each
-	return n.growth(map[*node]growth{}).plus > float64(maxSelectorLength+10*length)
-}
-
-func (n *node) growth(known map[*node]growth) growth {
-	if g, ok := known[n]; ok {
-		return g
-	}
+// growth can take the selectors for a bit longer than they are.
+func (n *node) growth() growth {
 	var g growth
 	hasDeclarations := false
 	for _, child := range n.nodes {
@@ -226,7 +222,7 @@ func (n *node) growth(known map[*node]growth) growth {
 			hasDeclarations = true
 		case commentNode:
 		default:
-			inner := child.growth(known)
+			inner := child.growth()
 			g.times += inner.times
 			g.plus += inner.plus
 		}
@@ -252,6 +248,5 @@ func (n *node) growth(known map[*node]growth) growth {
 	case atRootNode:
 		g.times = 0
 	}
-	known[n] = g
 	return g
 }

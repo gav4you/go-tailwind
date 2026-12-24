@@ -479,7 +479,7 @@ func (f *flattener) nest(selector, parent string) string {
 			return selectorAction{}
 		}, func(n *selectorNode, at *visit[*selectorNode]) selectorAction {
 			// `*:hover` is `:hover`, but the `*` in `*|a` is a namespace
-			if at.index == 0 && at.parent != nil && at.parent.kind == compoundSelector && n.isUniversal() {
+			if at.index() == 0 && at.parent != nil && at.parent.kind == compoundSelector && n.isUniversal() {
 				if after := at.after(); len(after) > 0 && !after[0].startsWith('|') {
 					return selectorAction{kind: walkReplaceSkip}
 				}
@@ -508,7 +508,7 @@ func isPlainNesting(outer *selectorNode, at *visit[*selectorNode]) bool {
 	// `& .a` is the same as `.x > .y .a`, but `.a &` is not `.a .x > .y`: the
 	// .a can be between the two
 	case complexSelector:
-		return at.index == 0 || !isComplex
+		return at.index() == 0 || !isComplex
 
 	case compoundSelector:
 		// The same for `.a &:hover`
@@ -523,7 +523,7 @@ func isPlainNesting(outer *selectorNode, at *visit[*selectorNode]) bool {
 				return false
 			}
 		}
-		return at.index == 0 || !isComplex && !outer.isUniversal() && !outer.isType()
+		return at.index() == 0 || !isComplex && !outer.isUniversal() && !outer.isType()
 
 	case functionSelector:
 		return true

@@ -135,7 +135,7 @@ func (o *optimizer) transform(n *node, parent *[]*node, context contextValues, d
 		}
 
 	case contextNode:
-		context = context.with(n.context)
+		context = context.with(*n.context)
 		switch {
 		case n.context.reference:
 		case n.context.source != "":

@@ -24,18 +24,18 @@ const (
 
 // node is one node of the CSS tree. Its kind says which fields it uses.
 type node struct {
-	kind nodeKind
+	kind      nodeKind
+	important bool // declaration
 
 	selector string // rule
 	name     string // at-rule, with its @
 	params   string // at-rule
 
-	property  string // declaration
-	value     string // declaration, comment
-	important bool   // declaration
+	property string // declaration
+	value    string // declaration, comment
 
-	context contextValues // context
-	nodes   []*node       // rule, at-rule, context, at-root
+	context *contextValues // context; a pointer, because hardly any node has them
+	nodes   []*node        // rule, at-rule, context, at-root
 
 	src *Place // where it comes from, nil when that is not known
 }
@@ -103,7 +103,7 @@ func comment(value string) *node {
 }
 
 func context(values contextValues, nodes ...*node) *node {
-	return &node{kind: contextNode, context: values, nodes: nodes}
+	return &node{kind: contextNode, context: &values, nodes: nodes}
 }
 
 func atRoot(nodes ...*node) *node {
@@ -147,7 +147,7 @@ func cssContext(at *visit[*node]) contextValues {
 	var values contextValues
 	for _, frame := range at.stack[1:] {
 		if frame.parent.kind == contextNode {
-			values = values.with(frame.parent.context)
+			values = values.with(*frame.parent.context)
 		}
 	}
 	return values

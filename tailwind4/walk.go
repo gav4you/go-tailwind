@@ -69,13 +69,12 @@ func (f *walkFrame[T]) next() (n T, ok bool) {
 }
 
 // leave goes on to the node after this one.
-func (f *walkFrame[T]) leave() {
+func (f *walkFrame[T]) leave(n T) {
 	if f.new == nil {
 		f.offset++
-		return
+	} else {
+		f.replace(n)
 	}
-	n, _ := f.next()
-	f.replace(n)
 }
 
 // replace puts other nodes in the place of this one, which the walk does not visit.
@@ -104,6 +103,14 @@ func (f *walkFrame[T]) remove() {
 	}
 }
 
+// index is the place of this node in the new list.
+func (f *walkFrame[T]) index() int {
+	if f.new == nil {
+		return f.offset
+	}
+	return len(f.new.done)
+}
+
 // after lists the nodes after this one.
 func (f *walkFrame[T]) after() []T {
 	if f.new == nil || len(f.new.added) == 0 {
@@ -125,10 +132,11 @@ func (f *walkFrame[T]) finish() {
 // visit says where in the tree the walk is.
 type visit[T any] struct {
 	parent T // nil at the top level
-	depth  int
-	index  int
 	stack  []walkFrame[T]
 }
+
+// index is the place of the node in the list that it is in.
+func (v *visit[T]) index() int { return v.stack[len(v.stack)-1].index() }
 
 // after lists the node's siblings that come after it.
 func (v *visit[T]) after() []T { return v.stack[len(v.stack)-1].after() }
@@ -154,41 +162,39 @@ func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T])
 			at.stack[i].finish()
 		}
 	}
-	for len(at.stack) > 0 {
-		frame := &at.stack[len(at.stack)-1]
+	frame := &at.stack[0]
+	for {
 		n, ok := frame.next()
-
-		// Done with this level
 		if !ok {
-			frame.finish()
+			if frame.new != nil {
+				frame.finish()
+			}
 			at.stack = at.stack[:len(at.stack)-1]
-			at.depth--
+			if len(at.stack) == 0 {
+				return
+			}
+			frame = &at.stack[len(at.stack)-1]
+			at.parent = frame.parent
 			continue
 		}
 
-		at.parent = frame.parent
-		at.index = frame.offset
-		if frame.new != nil {
-			at.index = len(frame.new.done)
-		}
-
-		var result walkAction[T]
 		if !frame.entered {
+			var result walkAction[T]
 			if enter != nil {
 				result = enter(n, at)
 			}
 			switch result.kind {
 			case walkContinue:
-				frame.entered = true
 				if children := n.children(); children != nil && len(*children) > 0 {
 					if len(at.stack) == maxTreeDepth {
 						throw(tooDeep)
 					}
-					at.depth++
+					frame.entered = true
 					at.stack = append(at.stack, walkFrame[T]{nodes: children, parent: n})
+					frame = &at.stack[len(at.stack)-1]
+					at.parent = n
+					continue
 				}
-			case walkSkip:
-				frame.entered = true
 			case walkStop:
 				stop()
 				return
@@ -198,19 +204,22 @@ func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T])
 					stop()
 					return
 				}
+				continue
 			case walkReplaceSkip:
 				frame.replace(result.nodes...)
+				continue
 			}
-			continue
 		}
 
-		if exit != nil {
-			result = exit(n, at)
-		}
+		// The walk is through with the node and those in it
 		frame.entered = false
-		switch result.kind {
+		if exit == nil {
+			frame.leave(n)
+			continue
+		}
+		switch result := exit(n, at); result.kind {
 		case walkContinue, walkSkip:
-			frame.leave()
+			frame.leave(n)
 		case walkStop:
 			stop()
 			return
