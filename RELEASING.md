@@ -1,36 +1,48 @@
-# Releasing v0.1.0
+# Releasing
 
-Nothing is tagged or published yet. The release notes are in [CHANGELOG.md](CHANGELOG.md).
+Nothing is tagged or published yet. The first release is v1.0.0. [CHANGELOG.md](CHANGELOG.md) has its notes, and [the README](README.md#versions) says what a version promises.
 
-## Why v0.1.0
+**Pushing a tag is the release.** From then on Go can hand that version out, and nobody can take it back: the [Go module proxy](https://proxy.golang.org) keeps what somebody fetched, even when the tag or the whole repository is gone. So settle everything before the tag.
 
-It is the first release, and in Go a v0 version makes no promise that the API stays the same. That fits while the [known limits](README.md#known-limits) are being closed. The Tailwind version (3.4.19) is in the release notes, not in the version number.
-
-## Settle first
-
-A Go release can't be taken back. Once someone has fetched a version, the [Go module proxy](https://proxy.golang.org) can keep serving it after the tag, or the whole repository, is deleted. So settle these before tagging:
+## Before v1.0.0
 
 1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name.
+2. **Look at the public API once more,** because version 1 promises to keep it. `go doc -all ./gotw` prints that of a package.
 
-2. **Decide whether the working notes belong in a release:** `PM-DECISIONS.md` and `NOTES.md`.
+## Each release
+
+A release has two Go modules with the same version: go4wind itself, and the add-on in `gotwjs/`. Always release both. The add-on uses internal packages of go4wind, so an older one may not build with a newer go4wind.
+
+1. **Date the notes.** In `CHANGELOG.md`, replace "(not released yet)" in the heading with the date, such as `## v1.0.0 (2027-01-04)`. Merge that to `main`, and wait until all its checks have passed.
+2. **Tag that commit:**
+
+       git fetch origin
+       git switch --detach origin/main
+       git tag -a v1.0.0 -m v1.0.0
+       git push origin v1.0.0
+
+3. **Publish it on GitHub.** The tag starts the workflow `release.yml`, which builds the programs for Linux, macOS and Windows, and makes a draft of the release with the notes. Read the draft under Releases, and publish it.
+4. **Try it** from another folder:
+
+       go install github.com/gav4you/go4wind/cmd/gotw@v1.0.0
+       gotw -version
+
+5. **Tag the add-on,** on a commit that only the tag has. `go install` refuses a module with a `replace` in its `go.mod`, which `main` needs to build the add-on with the code next to it.
+
+       cd gotwjs
+       go mod edit -dropreplace=github.com/gav4you/go4wind -require=github.com/gav4you/go4wind@v1.0.0
+       go mod tidy
+       go test ./...
+       git commit -am "gotwjs v1.0.0"
+       git tag -a gotwjs/v1.0.0 -m "gotwjs v1.0.0"
+       git push origin gotwjs/v1.0.0
+
+6. **Try that too:** `go install github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@v1.0.0`
+7. **Open the next version** on `main`: a new section in `CHANGELOG.md`, and in `gotwjs/` the version just released with `go mod edit -require=github.com/gav4you/go4wind@v1.0.0`.
 
 ## Licences
 
 - The project's own code is under the [Apache License 2.0](LICENSE). `internal/lightningcss/` stays under [MPL-2.0](internal/lightningcss/LICENSE).
+- A program that is built from this code has other people's code in it, so whoever hands it on has to add their licences. [CREDITS.md](CREDITS.md) lists them, and the texts are in `licenses/`.
 - Test data under other licences, such as the AGPL-3.0 files made from Postiz, is listed in [THIRD-PARTY.md](THIRD-PARTY.md). The licence texts are kept with the data.
-- `testdata/` has its own `go.mod`, so the released Go module leaves it out. The source archive that GitHub adds to a release still contains it, licence texts included.
-
-## Then release
-
-1. In `CHANGELOG.md`, replace "(proposed, not released)" with the date.
-2. Merge to `main` and wait for the `test` workflow to pass there.
-3. Tag that commit: `git tag -a v0.1.0 -m v0.1.0`, then `git push origin v0.1.0`.
-4. On GitHub, create a release from the tag, with the v0.1.0 section of `CHANGELOG.md` as its text.
-5. Check it from another folder: `go install github.com/gav4you/go4wind/cmd/gotw@v0.1.0`.
-6. Release the add-on, which is a Go module of its own and needs the version just tagged. `go install` refuses a module that has a `replace`, so take that out first. In `gotwjs/`:
-
-       go mod edit -dropreplace=github.com/gav4you/go4wind -require=github.com/gav4you/go4wind@v0.1.0
-       go mod tidy
-
-7. Merge that to `main`, and tag it `gotwjs/v0.1.0` in the same way. Check it: `go install github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@v0.1.0`.
-8. In the README, install the add-on with that command. For further work, `go mod edit -replace=github.com/gav4you/go4wind=../` in `gotwjs/` makes it use the code next to it again.
+- `testdata/` and `gotwjs/testdata/` have a `go.mod` of their own, so the released Go modules leave them out. The source archive that GitHub adds to a release still contains them, licence texts included.

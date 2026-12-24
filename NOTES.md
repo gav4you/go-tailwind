@@ -15,7 +15,7 @@
 - **Class checker: done.** `gotw check` and `gotw.Check` report misspelled and unknown classes with file, line, column and the likely right one. In 10 published projects they find 96.9% of 4,575 typing errors put in one at a time, with no false alarm found. See "Class checker".
 - `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's) and writes the full sheet in ~2.7 s.
 
-Next: revision 4, the V5 committed sheet as the next reference, once the V5 CSS slice exists (decision 8). Option 2 (the Go SCSS compiler) stays parked until the PM asks Andy. Earlier items done: shipped-CSS check; Part 2 write-up; extractor tests from Tailwind's own cases (45 cases / 182 assertions, exact output); SCSS option 1 (`testdata/ref/global.css`, `THIRD-PARTY.md`).
+Option 2 (the Go SCSS compiler, decision 7) stays parked. Earlier items done: shipped-CSS check; Part 2 write-up; extractor tests from Tailwind's own cases (45 cases / 182 assertions, exact output); SCSS option 1 (`testdata/ref/global.css`, `THIRD-PARTY.md`).
 Run: `go run ./cmd/gotw -c testdata/postiz-resolved-config.json -cwd reference/postiz-src/apps/frontend -plugins tailwind-scrollbar,tailwindcss-rtl,postiz-child -o out.css` (add `-i testdata/ref/global.min.css -pipeline next` for the sheet Postiz ships)
 
 ## Diff metric (fixed)
@@ -33,7 +33,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 - Autoprefixer output depends on the autoprefixer, caniuse-lite and browserslist *bundled* in `tailwindcss/peers/index.js` (exported once to `tailwind/autoprefixer_data.json`; see "Autoprefixer"), not on anything in reference/package-lock.json. The CLI's "caniuse-lite is outdated" warning is harmless.
 
 ### Known gaps / scoping
-1. **@apply: done (0 differences on the full sheet).** The 121,322 bytes cover only the three `@tailwind` directives; the full sheet is Tailwind run on global.scss (see "@apply and SCSS" below). Next reference after autoprefixer: the V5 committed sheet.
+1. **@apply: done (0 differences on the full sheet).** The 121,322 bytes cover only the three `@tailwind` directives; the full sheet is Tailwind run on global.scss (see "@apply and SCSS" below).
 2. **Autoprefixer: done (0 differences on both prefixed CLI sheets). Postiz does not use it.** See "Autoprefixer" below. Postiz's own `apps/frontend/postcss.config.mjs` runs only `tailwindcss` (no autoprefixer), so Postiz's Tailwind step adds no prefixes: its output is `testdata/ref/postiz-pipeline.css` (`-pipeline postcss`; see "Postiz's pipeline vs the Tailwind CLI"). Any prefixes in the CSS Postiz actually ships come from the bundler (Turbopack + lightningcss) after Tailwind, which is not checked yet.
 
 ## @apply and SCSS
@@ -43,7 +43,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 - Postiz: `TestPostizGlobalApply` builds `testdata/ref/global.css` and requires the CLI output byte for byte, with and without autoprefixer: passes.
 - **SCSS (PM decision 6).** global.scss is SCSS, and Tailwind never sees SCSS: in Postiz's Next build, sass-loader (dart-sass) compiles it first and PostCSS/Tailwind gets CSS. go4wind replaces only the Tailwind step, so its input is the compiled CSS. The step is recorded in `reference/compile-global.cjs`: sass **1.97.3** (Postiz lockfile), `style: "expanded"`, loadPaths = node_modules for `@uppy/core` 4.5.3 / `@uppy/dashboard` 4.4.3 (lockfile versions), output `out/global.css` (499,128 bytes, 35 live `@apply`; the other 3 of 38 are `//`-commented). Caveat: Next's sass-loader may use `compressed` in production builds, which would change whitespace, not rules.
   - **Option 1 done (PM decision 7):** the compiled sheet is committed as `testdata/ref/global.css` (`cp reference/out/global.css testdata/ref/` after `node compile-global.cjs`); licences of its parts are in `THIRD-PARTY.md`. The Tailwind CLI outputs for it are not committed; `TestPostizGlobalApply` compares directly when `reference/out/` has them and otherwise checks the recorded size and sha256, so the test runs without Node.
-  - Option 2 (a Go compiler for the SCSS subset global.scss uses: 4 `@use`, `//` comments, `#{!important}` interpolation, 3 `&` nests, `@charset` hoisting, with dart-sass's exact expanded printing of ~16.5k lines) is parked as an optional stretch goal after the Part 2 write-up; the PM will ask Andy.
+  - Option 2 (a Go compiler for the SCSS subset global.scss uses: 4 `@use`, `//` comments, `#{!important}` interpolation, 3 `&` nests, `@charset` hoisting, with dart-sass's exact expanded printing of ~16.5k lines) is parked as an optional stretch goal.
   - Open check: Next's production build may run sass with `compressed` output. Byte-identity on the expanded sheet stays the main check. Comparing rule by rule against the CSS Postiz actually ships needs a built frontend (a full `pnpm install` + `next build` of the monorepo, or the Docker image), which is not available here without Docker; recorded as open.
 
 ## Custom layers and imports
