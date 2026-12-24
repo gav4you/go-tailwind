@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // This file finds the stylesheets, plugins and configs that a stylesheet names.
@@ -28,7 +28,7 @@ func LoadFile(id, base string) (sheet Stylesheet, err error) {
 	if err != nil {
 		return sheet, err
 	}
-	content, err := osfile.Read(path)
+	content, err := jsmodule.FromDisk(path)
 	return Stylesheet{Content: string(content), Base: filepath.Dir(path), Path: path}, err
 }
 
@@ -251,7 +251,7 @@ type jsonObject = orderedMap[string, any]
 // readPackage returns the package.json in a folder, or nil.
 func readPackage(folder string) *packageJSON {
 	path := filepath.Join(folder, "package.json")
-	content, err := osfile.Read(path)
+	content, err := jsmodule.FromDisk(path)
 	if err != nil {
 		return nil
 	}

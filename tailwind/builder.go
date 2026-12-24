@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // Builder builds one input stylesheet again and again while its candidates
@@ -58,7 +58,10 @@ func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 
 // readingOnce returns the options with a ReadFile that reads a file only once.
 func (o Options) readingOnce() Options {
-	read := osfile.Reader(o.ReadFile)
+	read := o.ReadFile
+	if read == nil {
+		read = jsmodule.FromDisk
+	}
 	type file struct {
 		data []byte
 		err  error

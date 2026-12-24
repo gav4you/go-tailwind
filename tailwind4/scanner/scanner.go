@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -35,7 +35,9 @@ func Sources(c *tailwind4.Compiler, folder string) []tailwind4.Source {
 // Files returns the files that sources name, sorted. It fails when a pattern is
 // not valid. Folders that do not exist have no files, and a source without a
 // folder starts from the current one.
-func Files(sources []tailwind4.Source) ([]string, error) { return FilesUsing(sources, osfile.Read) }
+func Files(sources []tailwind4.Source) ([]string, error) {
+	return FilesUsing(sources, jsmodule.FromDisk)
+}
 
 // FilesUsing is Files with a function that reads the ignore files, such as
 // .gitignore. It is called once for each of them, so what it returned is what
@@ -78,7 +80,7 @@ type version struct {
 // New returns a Scanner for the files that Files finds for sources. It fails when
 // a pattern is not valid.
 func New(sources []tailwind4.Source) (*Scanner, error) {
-	w, err := newWalk(sources, osfile.Read)
+	w, err := newWalk(sources, jsmodule.FromDisk)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +131,7 @@ func (s *Scanner) read(path string, before version) version {
 	if now == before {
 		return now
 	}
-	text, err := osfile.Read(path)
+	text, err := jsmodule.FromDisk(path)
 	if err != nil {
 		return version{}
 	}

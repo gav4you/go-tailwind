@@ -20,7 +20,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // goApp is an app whose go.mod says where its packages are.
@@ -209,7 +209,7 @@ func (a *goApp) rate() {
 			m.components = yes // its go.mod can be behind its code
 			continue
 		}
-		text, err := osfile.Read(m.GoMod)
+		text, err := jsmodule.FromDisk(m.GoMod)
 		if err != nil {
 			continue
 		}
@@ -485,7 +485,7 @@ func goSettings() func(name string) string {
 	}
 	written := map[string]string{}
 	if file != "" && file != "off" {
-		text, _ := osfile.Read(file)
+		text, _ := jsmodule.FromDisk(file)
 		for line := range strings.Lines(string(text)) {
 			if name, value, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "="); ok {
 				written[name] = value

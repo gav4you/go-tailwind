@@ -220,6 +220,7 @@ func (d *DeclarationBlock) IsEmpty() bool { return d.Len() == 0 }
 
 // parseDeclaration is declaration.rs parse_declaration (after the colon).
 func parseDeclaration(name string, p *Parser, d *DeclarationBlock) error {
+	p.t.terms = 0
 	id := propertyIDFromName(name)
 	delims := DelimBang
 	if !id.isCustomDashed() {

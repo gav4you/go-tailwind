@@ -15,7 +15,7 @@ import (
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/internal/cssdiff"
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -172,7 +172,7 @@ func TestValues(t *testing.T) {
 			}
 			t.Chdir(filepath.Dir(abs))
 			got := map[string]string{}
-			e := newEngine(osfile.Read)
+			e := newEngine(jsmodule.FromDisk)
 			e.run(func() {
 				stringify, _ := goja.AssertFunction(e.vm.Get("JSON").ToObject(e.vm).Get("stringify"))
 				exports := e.defaultExport(e.interop(e.load(abs, src, jiti).exports())).(*goja.Object)
@@ -236,6 +236,7 @@ func toJSON(t *testing.T, v any) string {
 // error that says where.
 func TestErrors(t *testing.T) {
 	const config = "tailwind.config.js"
+	brackets := strings.Repeat("[", 1_000_000) + strings.Repeat("]", 1_000_000)
 	for _, c := range []struct {
 		name  string
 		files map[string]string
@@ -270,6 +271,15 @@ func TestErrors(t *testing.T) {
 		{"in a transformer", map[string]string{config: "module.exports = {\n  content: { files: ['*.html'], transform: { html: (content) => content.b.c } },\n}", "a.html": "a"}, "tailwind.config.js:2:75: TypeError: Cannot read property 'c' of undefined"},
 		{"endless recursion", map[string]string{config: "const f = () => f() + 1\nmodule.exports = { a: f() }"}, "tailwind.config.js:1:18: Maximum call stack size exceeded"},
 		{"a theme in itself", map[string]string{config: "const colors = {}\ncolors.a = colors\nmodule.exports = { theme: { colors } }"}, "tailwind.config.js: the theme contains itself"},
+		{"a list in itself", map[string]string{config: "const files = []\nfiles.push(files)\nmodule.exports = { content: files }"}, "tailwind.config.js: a value contains itself"},
+		{"styles in themselves", map[string]string{config: "const a = {}\na['&'] = a\nmodule.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => addUtilities({ '.a': a })],\n}"}, "tailwind.config.js:5:47: a value contains itself"},
+		{"a section of the theme in itself", map[string]string{config: "const a = {}\na.a = a\nmodule.exports = { theme: { extend: { colors: () => a } } }"}, "tailwind.config.js: a value contains itself"},
+		{"options of the content in themselves", map[string]string{config: "const a = {}\na.options = a\nmodule.exports = { content: a }"}, "tailwind.config.js: the content setting includes itself"},
+		{"a preset in itself", map[string]string{config: "const a = {}\na.presets = [a]\nmodule.exports = a"}, "tailwind.config.js: a preset or a plugin includes itself"},
+		{"a plugin in itself", map[string]string{config: "const a = { handler() {}, config: {} }\na.config.plugins = [a]\nmodule.exports = { plugins: [a] }"}, "tailwind.config.js: a preset or a plugin includes itself"},
+		{"too many objects in each other", map[string]string{config: "let a = {}\nfor (let i = 0; i < 5000; i++) a = { a }\nmodule.exports = { theme: a }"}, "tailwind.config.js: a value has more than 1000 objects and lists in each other"},
+		{"too many brackets", map[string]string{config: "module.exports = " + brackets}, "tailwind.config.js:1:5014: SyntaxError: Maximum nesting depth exceeded"},
+		{"too many brackets in an ES module", map[string]string{config: "export default " + brackets}, "tailwind.config.js:1:5015: this is nested too deeply"},
 		{"a symbol", map[string]string{config: "module.exports = { theme: { colors: { a: Symbol('a') } } }"}, "tailwind.config.js: a config can't have a value of the type symbol"},
 		{"waiting", map[string]string{"tailwind.config.mjs": "const a = await import('./b.mjs')\nexport default a"}, "tailwind.config.mjs:1:11: await outside of a function can't be used, as in Tailwind's own loader"},
 		{"CSS syntax", map[string]string{config: "const postcss = require('postcss')\nmodule.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => {\n    addUtilities(postcss.parse('.a { color: red').nodes)\n  }],\n}"}, "tailwind.config.js:5:31: <css input>:1:1: Unclosed block"},

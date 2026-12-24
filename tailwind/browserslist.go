@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // ---------------------------------------------------------------- config
@@ -83,7 +83,10 @@ func (c *Context) browserslistConfig() map[string][]string {
 // readBrowserslist reads the config in a package.json or in a file of its own.
 // It is nil if there is none.
 func (c *Context) readBrowserslist(path string) map[string][]string {
-	read := osfile.Reader(c.opts.ReadFile)
+	read := c.opts.ReadFile
+	if read == nil {
+		read = jsmodule.FromDisk
+	}
 	isPackage := filepath.Base(path) == "package.json"
 	b, err := read(path)
 	if err != nil {

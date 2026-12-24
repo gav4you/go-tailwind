@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
-	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -276,7 +276,10 @@ func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 		module.Warnings = []string{fmt.Sprintf("There is no %s. go4wind uses its own port of daisyUI %s instead.", r.ID, daisyUIVersion)}
 		return module, true
 	}
-	read := osfile.Reader(r.ReadFile)
+	read := r.ReadFile
+	if read == nil {
+		read = jsmodule.FromDisk
+	}
 	text, err := read(path)
 	if err != nil || !strings.HasPrefix(string(text), "/** 🌼") || !strings.Contains(string(text), part) {
 		return Module{}, false

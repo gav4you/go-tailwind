@@ -19,7 +19,6 @@ import (
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
-	"github.com/gav4you/go4wind/internal/osfile"
 )
 
 // ConfigFiles are the names a project's config file can have, in the order in
@@ -100,7 +99,9 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *Obj, err error) {
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
-	readFile = osfile.Reader(readFile)
+	if readFile == nil {
+		readFile = jsmodule.FromDisk
+	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err
@@ -186,6 +187,7 @@ type jsRun struct {
 	modules  map[string]*jsModule // by absolute path
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	steps    int                  // expressions worked out since something runs
+	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
 	env      *jsHost              // process.env
 	extras   map[any]*Obj         // see interopDefault

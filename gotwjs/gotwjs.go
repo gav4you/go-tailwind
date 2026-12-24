@@ -42,7 +42,6 @@ import (
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
-	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -59,7 +58,9 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 	if strings.EqualFold(filepath.Ext(name), ".json") {
 		return tailwind.ReadConfigFile(name, readFile)
 	}
-	readFile = osfile.Reader(readFile)
+	if readFile == nil {
+		readFile = jsmodule.FromDisk
+	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err
@@ -118,6 +119,7 @@ type engine struct {
 	collators map[string]*collate.Collator
 	console   func(text string)
 	start     time.Time
+	depth     int // see deeper
 
 	// For Migrate (migrate.go):
 	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed

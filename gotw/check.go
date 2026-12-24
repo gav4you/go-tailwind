@@ -13,8 +13,8 @@ import (
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
-	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -140,7 +140,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	}
 	var found [][]Problem // in each of the files
 	for _, file := range files {
-		text, err := osfile.Read(file)
+		text, err := jsmodule.FromDisk(file)
 		if err != nil {
 			return res, err
 		}
@@ -180,7 +180,7 @@ func (o Options) findInput(version int) (string, error) {
 		if !isStylesheet(file) {
 			return
 		}
-		if css, err := osfile.Read(file); err == nil {
+		if css, err := jsmodule.FromDisk(file); err == nil {
 			s, _ := findSign(string(css))
 			inputs[s.kind] = append(inputs[s.kind], file)
 		}
@@ -243,7 +243,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	c.missing.content = b.cfg.Content
 	if b.o.Content != nil {
 		// They may be only for this check when the config has its own
-		if cfg, _, err := b.o.readConfig(b.at, osfile.Read); err != nil || len(cfg.Content) > 0 {
+		if cfg, _, err := b.o.readConfig(b.at, jsmodule.FromDisk); err != nil || len(cfg.Content) > 0 {
 			c.missing.scanned = nil
 		}
 	}

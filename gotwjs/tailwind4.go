@@ -8,7 +8,7 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -24,7 +24,10 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	if err != nil || strings.EqualFold(filepath.Ext(path), ".json") {
 		return tailwind4.LoadModule(r)
 	}
-	readFile := osfile.Reader(r.ReadFile)
+	readFile := r.ReadFile
+	if readFile == nil {
+		readFile = jsmodule.FromDisk
+	}
 	src, err := readFile(path)
 	if err != nil {
 		return tailwind4.Module{}, err

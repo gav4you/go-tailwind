@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gav4you/go4wind/internal/osfile"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // goHead is what the start of a Go file says, or that of a template, which
@@ -49,7 +49,7 @@ func readHead(file string) goHead {
 	text := buf[:n]
 	h, end, ok := parseHead(text)
 	if n == len(buf) && end == n {
-		text, _ = osfile.Read(file)
+		text, _ = jsmodule.FromDisk(file)
 		h, _, ok = parseHead(text)
 	}
 	if !ok { // half saved, for example
