@@ -22,6 +22,7 @@ import (
 //	--value(--default(4))      what to use when the class name has no value
 //	--value(number, [number])  the first of these that fits
 func (ds *designSystem) addCSSUtility(n *node) {
+	defer locate(n.src)
 	name := unescape(n.params)
 	if kind, _ := cssUtilityKind(name); kind == staticUtility {
 		ds.utilities.static(name, func() []*node { return cloneNodes(n.nodes) })

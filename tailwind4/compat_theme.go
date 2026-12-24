@@ -360,7 +360,7 @@ func (t *theme) applyConfig(config *mergedTheme) {
 			s = numberString(n*100) + "%"
 		}
 		if name, ok := variableName(keys); ok && name != "" {
-			t.add("--"+name, s, themeInline|themeReference|themeDefault)
+			t.add("--"+name, s, themeInline|themeReference|themeDefault, nil)
 		}
 	})
 
@@ -391,9 +391,9 @@ func (t *theme) applyConfig(config *mergedTheme) {
 				}
 				return "normal"
 			}
-			t.add(font.variable+"-family", family, options)
-			t.add(font.variable+"-feature-settings", setting("fontFeatureSettings"), options)
-			t.add(font.variable+"-variation-settings", setting("fontVariationSettings"), options)
+			t.add(font.variable+"-family", family, options, nil)
+			t.add(font.variable+"-feature-settings", setting("fontFeatureSettings"), options, nil)
+			t.add(font.variable+"-variation-settings", setting("fontVariationSettings"), options, nil)
 		}
 	}
 }

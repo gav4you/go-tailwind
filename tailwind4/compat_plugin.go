@@ -16,7 +16,8 @@ type pluginAPI struct {
 	ast       *[]*node // the stylesheet
 	config    *resolvedConfig
 	features  *features
-	reference bool // the plugin is from a `@reference`: it adds no CSS of its own
+	reference bool   // the plugin is from a `@reference`: it adds no CSS of its own
+	src       *Place // the rule in the stylesheet that the plugin is from
 }
 
 // functions returns the API by the names that it has in JavaScript.
@@ -88,7 +89,13 @@ func (a *pluginAPI) addBase(css any) {
 	if a.ds.substituteFunctions(&nodes) {
 		*a.features |= usesThemeFunction
 	}
-	*a.ast = append(*a.ast, atRule("@layer", "base", nodes...))
+	a.addRule(atRule("@layer", "base", nodes...))
+}
+
+// addRule adds a rule to the stylesheet.
+func (a *pluginAPI) addRule(n *node) {
+	setSource([]*node{n}, a.src)
+	*a.ast = append(*a.ast, n)
 }
 
 // ---- utilities ----
@@ -108,7 +115,7 @@ func (a *pluginAPI) addUtilities(utilities any) {
 				name = trim(name)
 				if strings.HasPrefix(name, "@keyframes ") {
 					if !a.reference {
-						*a.ast = append(*a.ast, rule(name, cssInJS(css)...))
+						a.addRule(rule(name, cssInJS(css)...))
 					}
 					continue
 				}
