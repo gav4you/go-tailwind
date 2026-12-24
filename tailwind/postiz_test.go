@@ -29,13 +29,18 @@ func postizConfig(t *testing.T) *Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"tailwind-scrollbar", "tailwindcss-rtl", "postiz-child"} {
+	for _, n := range []string{"tailwind-scrollbar", "tailwindcss-rtl"} {
 		p, err := NewPlugin(n, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		cfg.Plugins = append(cfg.Plugins, p.Handler)
 	}
+	// A plugin that is written in Postiz's config itself.
+	cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) {
+		api.AddVariant("child", "& > *")
+		api.AddVariant("child-hover", "& > *:hover")
+	})
 	return cfg
 }
 

@@ -46,7 +46,7 @@ module.exports = { worked }
 		t.Fatal(err)
 	}
 	var worked []string
-	for _, name := range config.M["worked"].([]any) {
+	for _, name := range get(config, "worked").([]any) {
 		worked = append(worked, name.(string))
 	}
 	slices.Sort(worked)

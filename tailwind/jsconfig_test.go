@@ -35,17 +35,17 @@ func configFixtures(t *testing.T, f func(t *testing.T, dir, file string)) {
 // TestConfigFiles reads config files as projects write them and expects what
 // Tailwind's own loader and resolveConfig make of them.
 func TestConfigFiles(t *testing.T) {
-	defaults := jsonFile(t, "../testdata/default-resolved-config.json").M["theme"].(*Obj)
+	defaults := jsonFile(t, "../testdata/default-resolved-config.json").values["theme"].(*Obj)
 	configFixtures(t, func(t *testing.T, dir, file string) {
 		cfg, err := LoadConfigFile(file, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := jsonFile(t, filepath.Join(dir, "expected.json"))
-		if got, want := toJSON(t, cfg.Theme.Keys), toJSON(t, want.M["sections"]); got != want {
+		if got, want := toJSON(t, cfg.Theme.names), toJSON(t, want.values["sections"]); got != want {
 			t.Errorf("theme sections\ngot  %s\nwant %s", got, want)
 		}
-		differs := want.M["theme"].(*Obj)
+		differs := want.values["theme"].(*Obj)
 		for k, v := range cfg.Theme.All() {
 			w, ok := differs.Get(k)
 			if !ok {

@@ -96,7 +96,7 @@ func copyValue(v any) any {
 	case *tailwind.Obj:
 		out := v.Clone()
 		for key, value := range v.All() {
-			out.M[key] = copyValue(value)
+			out.Set(key, copyValue(value))
 		}
 		return out
 	case []any:

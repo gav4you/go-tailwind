@@ -21,10 +21,6 @@ type Config struct {
 	DarkMode   any // "media", "class", "selector", "variant" or a list: ["class", ".dark"], ["variant", ...] with formats or a JSFunc
 	Content    []string
 	RawContent []RawContent
-	Future     map[string]bool
-	FutureAll  bool
-	Experiment map[string]bool
-	ExpAll     bool
 	// CorePlugins is the list of enabled core plugins (nil = all).
 	CorePlugins      []string
 	Plugins          []Plugin
@@ -39,8 +35,10 @@ type Config struct {
 	// Warnings are what Tailwind prints about the config.
 	Warnings []string
 
-	contentRelative bool // content.relative: LoadConfigFile makes the globs absolute
-	resolved        *Obj // the resolved config as an object, for config() in plugins
+	future, experimental       map[string]bool // the flags in these settings
+	allFuture, allExperimental bool            // the setting is "all"
+	contentRelative            bool            // content.relative: LoadConfigFile makes the globs absolute
+	resolved                   *Obj            // the resolved config as an object, for config() in plugins
 }
 
 // Object returns the config as an object, as resolveConfig() returns it in
@@ -97,8 +95,8 @@ func flags(v any) (map[string]bool, bool) {
 	}
 	m := map[string]bool{}
 	if o, ok := v.(*Obj); ok {
-		for _, k := range o.Keys {
-			if v := o.M[k]; v != nil {
+		for _, k := range o.names {
+			if v := o.values[k]; v != nil {
 				m[k] = truthy(v)
 			}
 		}
@@ -133,18 +131,18 @@ func experimentalFlags(v any) []string {
 func (c *Config) flagEnabled(flag string) bool {
 	switch flag {
 	case "hoverOnlyWhenSupported", "respectDefaultRingColorOpacity", "disableColorOpacityUtilitiesByDefault", "relativeContentPathsByDefault":
-		if c.FutureAll {
+		if c.allFuture {
 			return true
 		}
-		if v, ok := c.Future[flag]; ok {
+		if v, ok := c.future[flag]; ok {
 			return v
 		}
 		return flagDefaults[flag]
 	case "optimizeUniversalDefaults", "generalizedModifiers":
-		if c.ExpAll {
+		if c.allExperimental {
 			return true
 		}
-		if v, ok := c.Experiment[flag]; ok {
+		if v, ok := c.experimental[flag]; ok {
 			return v
 		}
 		return flagDefaults[flag]
