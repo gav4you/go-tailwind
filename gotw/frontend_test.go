@@ -16,7 +16,7 @@ import (
 // TestMixedContent builds one stylesheet for a Go back end and a Node front
 // end: testdata/mixed/ has a small templ, Go, .gohtml, .tmpl, HTML, JSX, TSX,
 // Vue, Svelte, Astro, Markdown and MDX file and every JavaScript and
-// TypeScript extension. reference/make-mixed-fixtures.cjs ran Tailwind 3.4.17
+// TypeScript extension. reference/make-mixed-fixtures.cjs ran Tailwind 3
 // over them with the same globs and recorded what it looked up in each file
 // and its CSS. Go must find the same files, the same candidates in each and
 // all three CSS outputs byte for byte.

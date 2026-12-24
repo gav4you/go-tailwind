@@ -1,5 +1,5 @@
 // Builds the @import fixtures: self-written stylesheets that import each other
-// through the Tailwind 3.4.17 CLI and postcss-import 15.1.0.
+// through the Tailwind 3 CLI and postcss-import 15.1.0.
 // Run: node make-import-fixtures.cjs
 //   reads  ../testdata/imports/cases.json [{name, files: {path: text},
 //          links: {path: target}, input, content}] (input: default in.css)

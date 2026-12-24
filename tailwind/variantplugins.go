@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of variantPlugins in tailwindcss src/corePlugins.js (v3.4.17, MIT).
+// Port of variantPlugins in tailwindcss src/corePlugins.js (MIT).
 
 import (
 	"regexp"
@@ -58,7 +58,7 @@ type pseudoState struct {
 	fn     func(v *VariantCtx) string
 }
 
-var supportsRawRe = regexp.MustCompile(`^\w*\s*\(`)
+var supportsRawRe = regexp.MustCompile(`^[\w-]*\s*\(`)
 var supportsOpRe = regexp.MustCompile(`\b(and|or|not)\b`)
 
 var variantPlugins = map[string]Plugin{
@@ -96,7 +96,10 @@ var variantPlugins = map[string]Plugin{
 	"screenVariants": screenVariants,
 	"supportsVariants": func(api *PluginAPI) {
 		api.MatchVariant("supports", func(value any, _ any, _ *VariantCtx) (string, []string, bool) {
-			check := normalize(jsString(value), "")
+			check := jsString(value)
+			if !strings.HasPrefix(check, "--") {
+				check = normalize(check, "")
+			}
 			isRaw := supportsRawRe.MatchString(check)
 			if isRaw {
 				check = supportsOpRe.ReplaceAllString(check, " $1 ")
@@ -297,10 +300,10 @@ func darkVariants(api *PluginAPI) {
 var trailingNonDigitRe = regexp.MustCompile(`(\D+)$`)
 
 func screenVariants(api *PluginAPI) {
-	raw := api.ThemeObj("screens")
+	raw := api.Theme("screens")
 	areSimple := true
-	for _, k := range raw.keys() {
-		if _, ok := raw.M[k].(string); !ok {
+	for _, kv := range forIn(raw) {
+		if _, ok := kv.v.(string); !ok {
 			areSimple = false
 		}
 	}

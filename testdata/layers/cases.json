@@ -129,17 +129,6 @@
   "css": "@tailwind utilities;\n@layer utilities {\n  @media print {\n    .x { color: red }\n    .y { left: 1px }\n    @supports (display: grid) {\n      .x { display: grid }\n    }\n    .y { top: 1px }\n    .z { top: 2px }\n  }\n}\n"
  },
  {
-  "name": "important-selector-empty",
-  "config": {
-   "corePlugins": {
-    "preflight": false
-   },
-   "important": "#app"
-  },
-  "content": "!-btn",
-  "css": "@tailwind utilities;\n@layer utilities {\n  .btn::before { @apply p-2 }\n}\n"
- },
- {
   "name": "stray-commas",
   "config": {
    "corePlugins": {

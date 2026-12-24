@@ -10,7 +10,7 @@ import (
 )
 
 // TestApplyFixtures runs the self-written @apply cases in testdata/apply
-// (expected output from the Tailwind 3.4.17 CLI, see
+// (expected output from the Tailwind 3 CLI, see
 // reference/make-apply-fixtures.cjs) with the default config.
 func TestApplyFixtures(t *testing.T) { runCLIFixtures(t, "apply", false) }
 

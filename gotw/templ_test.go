@@ -14,7 +14,7 @@ import (
 )
 
 // TestTemplContent checks the default extractor on templ and Go sources
-// against Tailwind 3.4.17 itself (PM decision 9b). The fixtures in
+// against Tailwind 3 itself (PM decision 9b). The fixtures in
 // testdata/templ/ are hand-written templ components, Go files with class
 // strings and an excerpt shaped like templ's generated *_templ.go;
 // reference/make-templ-fixtures.cjs ran Tailwind over them as a PostCSS

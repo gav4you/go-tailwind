@@ -55,6 +55,9 @@ const (
 	combPseudoElement
 	combPart
 	combSlotAssignment
+	// These are not CSS: see flagDeepCombinator.
+	combDeepDescendant // >>>
+	combDeep           // /deep/
 )
 
 type nthType uint8
@@ -223,6 +226,7 @@ func parseRelative(p *Parser, state *uint16, implicit bool) (Selector, error) {
 }
 
 func parseSelector(p *Parser, state *uint16) (Selector, error) {
+	deep := p.t.flags&flagDeepCombinator != 0
 	var sel Selector
 	for {
 		var empty bool
@@ -255,10 +259,28 @@ func parseSelector(p *Parser, state *uint16) (Selector, error) {
 				continue
 			case tok.Type == TDelim && tok.Delim == '>':
 				comb, found = combChild, true
+				if deep && p.Try(func(p *Parser) error {
+					if err := p.ExpectDelim('>'); err != nil {
+						return err
+					}
+					return p.ExpectDelim('>')
+				}) == nil {
+					comb = combDeepDescendant
+				}
 			case tok.Type == TDelim && tok.Delim == '+':
 				comb, found = combNextSibling, true
 			case tok.Type == TDelim && tok.Delim == '~':
 				comb, found = combLaterSibling, true
+			case tok.Type == TDelim && tok.Delim == '/' && deep:
+				// Upstream leaves out any other slash at the end of a selector.
+				if p.Try(func(p *Parser) error {
+					if err := p.ExpectIdentMatching("deep"); err != nil {
+						return err
+					}
+					return p.ExpectDelim('/')
+				}) == nil {
+					comb, found = combDeep, true
+				}
 			default:
 				p.Reset(before)
 				if anyWS {
@@ -343,11 +365,13 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 // its bar (svg|, *| or |), empty without one; name is empty for *. found is
 // false when no name starts here.
 func parseQualifiedName(p *Parser, inAttr bool) (ns, name string, found bool, err error) {
-	// next reads a token: kind is 'i' for an identifier, '*', '|' or 0.
+	// next reads a token: kind is 'i' for an identifier, '*', '|', 'e' at the
+	// end, or 0.
 	next := func() (name string, kind rune) {
 		tok, err := p.NextIncludingWhitespace()
 		switch {
 		case err != nil:
+			return "", 'e'
 		case tok.Type == TIdent:
 			return tok.Value, 'i'
 		case tok.Type == TDelim && (tok.Delim == '*' || tok.Delim == '|'):
@@ -357,7 +381,7 @@ func parseQualifiedName(p *Parser, inAttr bool) (ns, name string, found bool, er
 	}
 	start := p.State()
 	name, kind := next()
-	if kind == 0 {
+	if kind == 0 || kind == 'e' {
 		p.Reset(start)
 		return "", "", false, nil
 	}
@@ -377,8 +401,12 @@ func parseQualifiedName(p *Parser, inAttr bool) (ns, name string, found bool, er
 			ns = b.String()
 		}
 	}
-	if name, kind = next(); kind == 'i' || kind == '*' && !inAttr {
+	name, kind = next()
+	switch {
+	case kind == 'i', kind == '*' && !inAttr:
 		return ns + "|", name, true, nil
+	case kind == 'e' && !inAttr:
+		return "", "", false, nil // upstream takes the bar at the end of "&|" for nothing
 	}
 	return "", "", false, errSelector
 }
@@ -1589,6 +1617,12 @@ func (p *Printer) writeCombinator(c combinator) {
 		p.Delim('+', true)
 	case combLaterSibling:
 		p.Delim('~', true)
+	case combDeepDescendant:
+		p.Whitespace()
+		p.WriteString(">>>")
+		p.Whitespace()
+	case combDeep:
+		p.WriteString(" /deep/ ")
 	}
 }
 

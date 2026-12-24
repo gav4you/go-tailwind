@@ -6,12 +6,12 @@ It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#con
 
 Goal: take a Tailwind config and the class names used in templates, and write the same stylesheet real Tailwind writes.
 
-- First target: Tailwind 3.4.17 (the version Postiz v2.26.4 ships), using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
+- First target: Tailwind 3, now at 3.4.19, using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
 - Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
-- Tailwind 4: `gotw` also builds from a stylesheet for [Tailwind CSS 4](#tailwind-4), and writes the same file as the npm command of version 4.3.5, byte for byte. The package `tailwind4` is a port of the compiler, and `tailwind4/scanner` of what finds the class names in the files of a project. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
+- Tailwind 4: `gotw` also builds from a stylesheet for [Tailwind CSS 4](#tailwind-4), and writes the same file as the npm command of version 4.3.5, byte for byte. It works out [which version](#tailwind-3-or-4) a project uses. The package `tailwind4` is a port of the compiler, and `tailwind4/scanner` of what finds the class names in the files of a project. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
 - New releases: a workflow compares both engines with the newest Tailwind every day, and files what differs as an issue. See [tools/releases](tools/releases/README.md).
 
-Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
+Status: byte-identical to Tailwind 3.4.19 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind 3.4.17, which writes the same for it, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 
 ## Install
 
@@ -23,9 +23,32 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
 
+## Tailwind 3 or 4
+
+One `gotw` builds for both. It works out which version a project uses, and says so:
+
+    $ gotw -i input.css -o static/app.css
+    gotw: Tailwind 4, because input.css has @import "tailwindcss"
+    gotw: 12 files, 345 candidates
+
+The input CSS tells it, or a stylesheet that it imports. The first of these that is there counts:
+
+| In the stylesheet | Tailwind |
+|---|---|
+| `@import "tailwindcss"`, or its `theme` or `preflight` | 4 |
+| `@tailwind base`, or `@import "tailwindcss/base"` | 3 |
+| A rule that only Tailwind 4 has, such as `@theme` or `@utility` | 4 |
+| None of these | 3 |
+
+Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use a flag that is only for Tailwind 3, such as `-content`. Otherwise it is 4.
+
+- To choose the version yourself, use `-tailwind 3` or `-tailwind 4` (`Version` in Go).
+- [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions, and choose in the same way. When you move a project to Tailwind 4 while `gotw -watch` runs, it changes over when you save the stylesheet.
+- Tailwind 4 doesn't use a `tailwind.config.js` that is still there from Tailwind 3. `gotw` warns about that.
+
 ## Tailwind 4
 
-`gotw` also builds from a stylesheet for Tailwind 4, which has its config in it:
+A stylesheet for Tailwind 4 has its config in it:
 
 ```css
 @import "tailwindcss";
@@ -40,8 +63,6 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions.
-- A stylesheet with `@import "tailwindcss"`, or with a rule that only Tailwind 4 has, such as `@theme`, is built with Tailwind 4, unless you name a config with `-c`. To choose the version yourself, use `-tailwind 4` (`Version: 4` in Go).
 - Plugins and configs in JavaScript (`@plugin`, `@config`), minified output and [`gotw check`](#check-class-names) are not there yet.
 
 ## Config
@@ -155,8 +176,8 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-cwd` | The folder with the config, where those globs start, or that Tailwind 4 scans. Default: the current folder. |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
-| `-i` | The input CSS. Default: the three `@tailwind` directives. |
-| `-tailwind` | The version of Tailwind, 3 or 4. Default: 4 if the input CSS is [written for it](#tailwind-4), otherwise 3. |
+| `-i` | The input CSS. Default: the three `@tailwind` directives, or `@import "tailwindcss"` for Tailwind 4. |
+| `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
 | `-o` | The output file. Its folder must exist. Default: standard output. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
@@ -339,7 +360,7 @@ In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
       },
     }
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
 
 - **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`. These paths start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
 - **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
@@ -423,8 +444,7 @@ These stop with an error:
 
 These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
 
-- `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
-- Values that are only braces, such as `w-[{}]`, give no CSS.
+- `experimental.optimizeUniversalDefaults`, a function in `darkMode` and the extractors of Tailwind 2's `purge` option are ignored.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
