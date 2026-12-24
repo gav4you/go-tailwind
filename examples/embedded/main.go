@@ -56,7 +56,7 @@ func stylesheet() (string, error) {
 func handler(styles *gotwhttp.Styles) http.Handler {
 	pages := template.Must(template.ParseFS(templates, "templates/*.html", "templates/*/*.html"))
 	mux := http.NewServeMux()
-	mux.Handle("/styles/", styles)
+	mux.Handle("GET /styles/", styles)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		pages.ExecuteTemplate(w, "index.html", map[string]any{
 			"Styles": styles,
