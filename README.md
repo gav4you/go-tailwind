@@ -357,7 +357,7 @@ Tailwind's command writes the stylesheet into another file, and `gotw` compares 
 - **Tailwind has to be at 3.4.19 or 4.3.5,** like `gotw`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](#component-libraries).
 
-Of 958 stylesheets in public Go projects, 939 are the same this way, byte for byte. 7 have a plugin that needs [`gotwjs`](#configs-that-run-code). The other 12 differ for known reasons, such as a compiled program in the project, in which Tailwind looks for class names.
+The tests do this [every night](research/bench) with 958 stylesheets of public Go projects. 939 are the same, byte for byte. 7 have a plugin that needs [`gotwjs`](#configs-that-run-code), and the other 12 differ [for known reasons](research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
 
 ### When Tailwind's own command is the better choice
 
