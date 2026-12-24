@@ -10,6 +10,9 @@
 //	go run ./compare stray DIR
 //	go run ./compare conflicts DIR
 //	go run ./compare unseen DIR
+//	go run ./compare options -program gotw DIR...
+//	go run ./compare sorted DIR
+//	go run ./compare sort lists.txt > sorted.txt
 //	go run ./compare lists DIR > lists.txt
 //	go run ./compare merged DIR lists.txt npm.txt
 //
@@ -38,7 +41,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, build, diff, speed, size, stray, conflicts, unseen, lists or merged")
+		return errors.New("say what to do: fetch, build, diff, speed, size, stray, conflicts, unseen, options, sorted, sort, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -108,6 +111,26 @@ func run(args []string) error {
 			return err
 		}
 		return unseen(flags.Arg(0), *only, *show)
+	case "options":
+		program := flags.String("program", "", "the `command` that would take the place of Tailwind's")
+		show := flags.Int("n", 0, "how many projects to show in which it can't")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return options(*program, flags.Args(), *show)
+	case "sorted":
+		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many projects to print, those with the most sorted attributes first")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return sorted(flags.Arg(0), *only, *show)
+	case "sort":
+		version := flags.String("tailwind", "4", "the `version` of Tailwind")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return sortLists(flags.Arg(0), *version)
 	case "lists":
 		only := flags.String("only", "", "take only the jobs whose name matches this regular `expression`")
 		n := flags.Int("n", 20000, "how many lists to print")
