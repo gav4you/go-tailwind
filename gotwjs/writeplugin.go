@@ -494,7 +494,7 @@ func (g *migration) addVariant(c *apiCall, args []any) any {
 			ways = list{formats, arrow{"() =>", formats}} // which sorts its rules in another way
 		}
 		for _, def := range ways {
-			x := call{c.name, list{name, def}}
+			x := call{c.name, append(list{name, def}, args[min(len(args), 2):]...)}
 			if n := g.countOthers(x, r); n >= 0 && n < least {
 				best, least = x, n
 			}
@@ -504,6 +504,20 @@ func (g *migration) addVariant(c *apiCall, args []any) any {
 		}
 	}
 	return best
+}
+
+// darkVariant is a function in darkMode as the selectors and at-rules that it
+// makes of a class, or nil when it does nothing.
+func (g *migration) darkVariant(o *goja.Object) any {
+	defer func(cfg *tailwind.Config) { g.cfg = cfg }(g.cfg)
+	cfg := *g.cfg
+	cfg.DarkMode = true // which adds no variant
+	g.cfg = &cfg
+	c := &apiCall{name: "addVariant", args: []goja.Value{g.e.vm.ToValue("dark"), o}}
+	if x, ok := g.addVariant(c, []any{str("dark"), o}).(call); ok {
+		return x.args[1]
+	}
+	return nil
 }
 
 // formats are what a variant makes of a class that uses it.

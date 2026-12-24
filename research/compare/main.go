@@ -1,0 +1,157 @@
+// Command compare builds many projects with real Tailwind and with other
+// programs, and compares the stylesheets.
+//
+//	go run ./compare fetch -tailwind 3 projects.csv DIR
+//	go run ./compare build -tool tailwind DIR
+//	go run ./compare build -tool gotw DIR
+//	go run ./compare diff -got gotw DIR
+//	go run ./compare speed DIR tailwind gotw
+//	go run ./compare size DIR tailwind
+//	go run ./compare stray DIR
+//	go run ./compare conflicts DIR
+//	go run ./compare unseen DIR
+//	go run ./compare options -program gotw DIR...
+//	go run ./compare sorted DIR
+//	go run ./compare sort lists.txt > sorted.txt
+//	go run ./compare lists DIR > lists.txt
+//	go run ./compare merged DIR lists.txt npm.txt
+//
+// The projects are the rows of a survey (see ../survey) with that version of
+// Tailwind. DIR has a node_modules folder with the npm packages that the
+// projects need: tailwindcss, for version 4 also @tailwindcss/cli, and plugins.
+//
+// Configs are programs of people nobody here knows. Real Tailwind runs them, so
+// run "compare build" where they can do no harm: without network, and as a user
+// that can write to DIR/out only.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "compare:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New("say what to do: fetch, build, diff, speed, size, stray, conflicts, unseen, options, sorted, sort, lists or merged")
+	}
+	command, args := args[0], args[1:]
+	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
+	switch command {
+	case "fetch":
+		version := flags.String("tailwind", "4", "the `version` of Tailwind to take projects with")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the survey's file and the folder for the projects")
+		}
+		return fetch(flags.Args()[:flags.NArg()-1], flags.Arg(flags.NArg()-1), *version)
+	case "build":
+		tool := flags.String("tool", "tailwind", "the program to build with")
+		program := flags.String("program", "", "the `command` to run, if it is not the tool's name")
+		parallel := flags.Int("j", 3, "how many builds at once")
+		only := flags.String("only", "", "build only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only)
+	case "diff":
+		ref := flags.String("ref", "tailwind", "the build to compare with")
+		got := flags.String("got", "gotw", "the build to check")
+		show := flags.Int("n", 0, "how many differences to print for each stylesheet")
+		only := flags.String("only", "", "compare only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return diffAll(flags.Arg(0), *ref, *got, *show, *only)
+	case "speed":
+		only := flags.String("only", "", "time only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the folder with the projects and at least one tool")
+		}
+		return speed(flags.Arg(0), flags.Args()[1:], *only)
+	case "size":
+		only := flags.String("only", "", "measure only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the folder with the projects and at least one tool")
+		}
+		return size(flags.Arg(0), flags.Args()[1:], *only)
+	case "stray":
+		only := flags.String("only", "", "measure only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return strayAll(flags.Arg(0), *only)
+	case "conflicts":
+		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return conflicts(flags.Arg(0), *only, *show)
+	case "unseen":
+		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return unseen(flags.Arg(0), *only, *show)
+	case "options":
+		program := flags.String("program", "", "the `command` that would take the place of Tailwind's")
+		show := flags.Int("n", 0, "how many projects to show in which it can't")
+		list := flags.Bool("list", false, "print the commands of the projects in one folder, also those that build nothing")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if *list {
+			return listCommands(flags.Arg(0))
+		}
+		return options(*program, flags.Args(), *show)
+	case "sorted":
+		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many projects to print, those with the most sorted attributes first")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return sorted(flags.Arg(0), *only, *show)
+	case "sort":
+		version := flags.String("tailwind", "4", "the `version` of Tailwind")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return sortLists(flags.Arg(0), *version)
+	case "lists":
+		only := flags.String("only", "", "take only the jobs whose name matches this regular `expression`")
+		n := flags.Int("n", 20000, "how many lists to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return lists(flags.Arg(0), *only, *n)
+	case "merged":
+		only := flags.String("only", "", "use the stylesheets of the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many differences to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 3 {
+			return errors.New("name the folder with the projects, the file with the lists and the one with a merger's results")
+		}
+		return merged(flags.Arg(0), *only, flags.Arg(1), flags.Arg(2), flags.Arg(3), *show)
+	}
+	return fmt.Errorf("unknown command %q", command)
+}

@@ -72,7 +72,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version.
 - `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code, like most plugins on npm, stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
-- For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting.
+- For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting. Both match the same options of Tailwind's own command.
 
 ## Config
 
@@ -504,10 +504,6 @@ These stop with an error:
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
-
-These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
-
-- `experimental.optimizeUniversalDefaults`, a function in `darkMode` and the extractors of Tailwind 2's `purge` option are ignored.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 

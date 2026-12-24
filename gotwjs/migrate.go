@@ -409,19 +409,22 @@ func (s *site) alone(text string) string {
 type place string
 
 const (
-	inConfig  place = "@"
-	inPresets place = "{ presets: @ }"
-	inPreset  place = "{ presets: [@] }"
-	inPlugins place = "{ plugins: @ }"
-	inPlugin  place = "{ plugins: [@] }"
-	inTheme   place = "{ theme: @ }"
-	inExtend  place = "{ theme: { extend: @ } }"
-	inSection place = "{ theme: { a: @ } }"        // of the theme
-	inColors  place = "{ theme: { a: { b: @ } } }" // in a section, where functions are colours
-	inContent place = "{ content: @ }"
-	inReaders place = "{ content: { files: [], extract: @ } }" // or transform
-	elsewhere place = "{ a: @ }"
-	inCall    place = "" // an argument of the plugin API, or what it calls returns
+	inConfig   place = "@"
+	inPresets  place = "{ presets: @ }"
+	inPreset   place = "{ presets: [@] }"
+	inPlugins  place = "{ plugins: @ }"
+	inPlugin   place = "{ plugins: [@] }"
+	inTheme    place = "{ theme: @ }"
+	inExtend   place = "{ theme: { extend: @ } }"
+	inSection  place = "{ theme: { a: @ } }"        // of the theme
+	inColors   place = "{ theme: { a: { b: @ } } }" // in a section, where functions are colours
+	inContent  place = "{ content: @ }"
+	inOptions  place = "{ content: { options: @ } }"            // as Tailwind 2 had them
+	inReaders  place = "{ content: { files: [], extract: @ } }" // or another of the readers
+	inDarkMode place = "{ darkMode: @ }"
+	inDark     place = "{ darkMode: ['variant', @] }" // selectors, or a function for a variant
+	elsewhere  place = "{ a: @ }"
+	inCall     place = "" // an argument of the plugin API, or what it calls returns
 )
 
 // in is the place of a property, or an item, of a value at the place p.
@@ -437,6 +440,12 @@ func (p place) in(key string) place {
 			return inTheme
 		case "content", "purge":
 			return inContent
+		case "darkMode":
+			return inDarkMode
+		}
+	case inDarkMode:
+		if key == "1" {
+			return inDark
 		}
 	case inPresets:
 		return inPreset
@@ -456,7 +465,14 @@ func (p place) in(key string) place {
 	case inSection, inColors:
 		return inColors
 	case inContent:
-		if key == "extract" || key == "transform" {
+		switch key {
+		case "extract", "transform":
+			return inReaders
+		case "options":
+			return inOptions
+		}
+	case inOptions:
+		if key == "defaultExtractor" || key == "extractors" {
 			return inReaders
 		}
 	case inReaders, inCall:
@@ -702,7 +718,7 @@ func (g *migration) replace(s *site, text any) {
 	g.edits = append(g.edits, edit{start, s.End, text})
 }
 
-// drop leaves content.extract or content.transform out.
+// drop leaves one of the readers out.
 func (g *migration) drop(s *site) bool {
 	name, _, _ := strings.Cut(g.src[s.Prop:s.End], ":")
 	note, ok := readers[strings.Trim(name, " '\"")]

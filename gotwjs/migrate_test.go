@@ -23,7 +23,7 @@ var update = goflag.Bool("update", false, "write the configs in testdata/migrate
 func TestMigrate(t *testing.T) {
 	// How many rules differ where a config does what needs an engine: functions
 	// for the content, and plugins that change nodes of PostCSS.
-	differ := map[string]int{"content-functions": 4, "installed-postcss": 19, "postcss-nodes": 18}
+	differ := map[string]int{"content-functions": 4, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
 	for _, root := range []string{"testdata/config", "../testdata/config"} {
 		files, _ := filepath.Glob(root + "/*/expected.css")
 		for _, f := range files {
