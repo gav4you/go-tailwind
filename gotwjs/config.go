@@ -186,7 +186,7 @@ func (e *engine) plugin(v goja.Value) any {
 	case goPluginName:
 		return string(g) // for the warning about a plugin that is part of Tailwind now
 	}
-	if e.isLineClamp(o) {
+	if !e.v4 && e.isLineClamp(o) {
 		return string(lineClamp)
 	}
 	if f, ok := goja.AssertFunction(o); ok {
@@ -211,6 +211,8 @@ func (e *engine) plugin(v goja.Value) any {
 		d.Handler = func(api *tailwind.PluginAPI) {
 			e.run(func() { e.call(f, e.pluginAPI(api)) })
 		}
+	} else if e.v4 {
+		e.throw("a plugin is not a function, and not what plugin() returns")
 	}
 	return d
 }
@@ -228,7 +230,9 @@ func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 			}))
 		}
 	}
-	e.lazy(o, "postcss", e.apiPostCSS)
+	if !e.v4 {
+		e.lazy(o, "postcss", e.apiPostCSS)
+	}
 	e.setGoValue(o, api)
 	return o
 }
@@ -317,15 +321,17 @@ type goPluginName string
 
 const lineClamp goPluginName = "@tailwindcss/line-clamp"
 
+// lineClampModule is the plugin that is part of Tailwind now.
+func (e *engine) lineClampModule() goja.Value {
+	o := e.vm.NewObject()
+	set(o, "handler", e.function("handler", func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
+	e.setGoValue(o, lineClamp)
+	return o
+}
+
 // goPlugin is a plugin from npm that go4wind has in Go, as its module
 // exports it: a function of its options.
-func (e *engine) goPlugin(name string) goja.Value {
-	if name == string(lineClamp) {
-		o := e.vm.NewObject()
-		set(o, "handler", e.function("handler", func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
-		e.setGoValue(o, lineClamp)
-		return o
-	}
+func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.Value {
 	var f *goja.Object
 	f = e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
 		var options *tailwind.Obj
@@ -335,7 +341,7 @@ func (e *engine) goPlugin(name string) goja.Value {
 				e.throw("the options of %s are not an object", name)
 			}
 		}
-		d, err := tailwind.NewPlugin(name, options)
+		d, err := plugin(options)
 		if err != nil {
 			e.throw("%s: %v", name, err)
 		}

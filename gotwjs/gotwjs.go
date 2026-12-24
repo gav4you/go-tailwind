@@ -3,7 +3,8 @@
 // plugins are programs, still without Node:
 //
 //	res, err := gotw.Build(gotw.Options{
-//		ReadConfig: gotwjs.ReadConfig,
+//		ReadConfig: gotwjs.ReadConfig, // for Tailwind 3
+//		LoadModule: gotwjs.LoadModule, // for Tailwind 4
 //		Input:      "styles/input.css",
 //	})
 //
@@ -18,11 +19,11 @@
 // only as files: nothing needs Node or npm to be installed. Tailwind's own
 // modules are built in: tailwindcss/plugin, /colors, /defaultTheme,
 // /defaultConfig, /resolveConfig and the helpers of tailwindcss/lib/util that
-// plugins use. So are the plugins that go4wind has in Go
-// (tailwind.PluginNames), mini-svg-data-uri and a small postcss, for projects
-// that do not have those packages installed. Of Node's own modules a config can
-// use what it needs to find and read files; the others are an error when they
-// are used.
+// plugins use, as far as the version of Tailwind has them. So are the plugins
+// that go4wind has in Go (tailwind.PluginNames, tailwind4.PluginNames),
+// mini-svg-data-uri and a small postcss, for projects that do not have those
+// packages installed. Of Node's own modules a config can use what it needs to
+// find and read files; the others are an error when they are used.
 package gotwjs
 
 import (
@@ -68,28 +69,40 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		switch r := recover().(type) {
-		case nil:
-		case *jsread.Error:
-			err = r
-		case *tailwind.BuildError:
-			err = fmt.Errorf("%s: %w", jsmodule.RelPath(name), r)
-		default:
-			panic(r)
-		}
-	}()
+	defer inFile(name, &err)
 	e := newEngine(readFile)
-	e.run(func() {
-		m := e.load(nil, jsmodule.RealPath(abs), src)
-		v := e.defaultExport(e.interop(m.exports()))
-		o, ok := v.(*goja.Object)
-		if !ok || isFunction(o) {
-			fail("the file exports no config (module.exports = {...} or export default {...})")
-		}
-		user = e.config(o)
-	})
+	e.run(func() { user = e.configFile(e.main(jsmodule.RealPath(abs), src)) })
 	return user, nil
+}
+
+// inFile, deferred, returns an error that was raised for a file.
+func inFile(name string, err *error) {
+	switch r := recover().(type) {
+	case nil:
+	case *jsread.Error:
+		*err = r
+	case *tailwind.BuildError:
+		*err = fmt.Errorf("%s: %w", jsmodule.RelPath(name), r)
+	default:
+		panic(r)
+	}
+}
+
+// main runs the file of a config or a plugin and returns its default export.
+func (e *engine) main(file string, src []byte) goja.Value {
+	if e.v4 {
+		return e.main4(file, src)
+	}
+	return e.defaultExport(e.interop(e.load(file, src, jiti).exports()))
+}
+
+// configFile converts the config that a file exports.
+func (e *engine) configFile(v goja.Value) *tailwind.Obj {
+	o, ok := v.(*goja.Object)
+	if !ok || isFunction(o) {
+		fail("the file exports no config (module.exports = {...} or export default {...})")
+	}
+	return e.config(o)
 }
 
 // engine runs one config file with everything it imports.
@@ -112,6 +125,11 @@ type engine struct {
 	made       map[*goja.Object]*goja.Object // plugins, by which function of options
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)
+
+	// For Tailwind 4 (modules4.go, tailwind4.go):
+	v4      bool
+	natives map[string]*module            // that Node runs, by absolute path
+	proxied map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
 
 	// For projects with the package postcss (installed.go):
 	postcss      *goja.Object

@@ -9,6 +9,13 @@ import (
 	"testing"
 )
 
+func TestVersion(t *testing.T) {
+	out, err := command(context.Background(), t.TempDir(), "-version").CombinedOutput()
+	if !regexp.MustCompile(`^gotw \S+, a port of Tailwind CSS 3\.\d+\.\d+ and 4\.\d+\.\d+\n$`).Match(out) || err != nil {
+		t.Errorf("gotw -version: err %v, printed %q", err, out)
+	}
+}
+
 // TestLibraries: the command says which component libraries it scanned, and
 // -no-libraries leaves them out.
 func TestLibraries(t *testing.T) {

@@ -180,6 +180,8 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 			out.Set(k, r.convert(e, api, depth+1))
 		}
 		return out
+	case *jsExports:
+		x.whole()
 	case *jsFunc, *jsNative:
 		if !api {
 			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })

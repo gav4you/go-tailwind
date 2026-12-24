@@ -5,6 +5,7 @@ package jsmodule
 import (
 	"bytes"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,8 +42,45 @@ func IsPostCSSPlugin(name string) bool {
 	return false
 }
 
-// Find returns the file that name means in a file of the directory dir, and
-// its content. The content is nil when there is no such file.
+// rules are those of Node for looking for a file.
+type rules struct {
+	// conditions are those of "exports", besides "default". Those in a later
+	// list count only when a package has nothing for the ones before.
+	conditions [][]string
+	exact      bool // a path must have the extension, and be that of a file
+}
+
+var (
+	forLoader  = rules{conditions: [][]string{{"node", "require"}, {"node", "import"}}}
+	forRequire = rules{conditions: [][]string{{"node", "require", "module-sync"}}}
+	forImport  = rules{conditions: [][]string{{"node", "import", "module-sync"}}, exact: true}
+)
+
+// Require returns the file that require(name) means for Node itself in a file of
+// the directory dir, and its content, like Find.
+func (r ReadFile) Require(dir, name string) (string, []byte) {
+	return r.find(dir, name, forRequire)
+}
+
+// Import does the same for an import statement.
+func (r ReadFile) Import(dir, name string) (string, []byte) {
+	if u, err := url.Parse(name); err == nil && IsLocal(name) {
+		name = u.Path
+	}
+	return r.find(dir, name, forImport)
+}
+
+func (r ReadFile) find(dir, name string, how rules) (string, []byte) {
+	f, b := r.resolve(dir, name, how)
+	if b == nil {
+		return "", nil
+	}
+	return RealPath(f), b
+}
+
+// Find returns the file that name means for the loader of Tailwind 3 in a file of
+// the directory dir, and its content. The content is nil when there is no such
+// file.
 func (r ReadFile) Find(dir, name string) (string, []byte) {
 	names := []string{name}
 	for _, ext := range []string{".mjs", ".cjs", ".ts", ".mts", ".cts"} { // added by the loader
@@ -51,9 +89,38 @@ func (r ReadFile) Find(dir, name string) (string, []byte) {
 	if js, ok := strings.CutSuffix(name, "js"); ok {
 		names = append(names, js+"ts") // TypeScript files import each other as ./x.js
 	}
+	return r.findAny(dir, names, forLoader)
+}
+
+// Find4 is Find for the loader of Tailwind 4. In a package with files for both,
+// an import statement prefers the ES module, and require() the other one.
+func (r ReadFile) Find4(dir, name string, isImport bool) (string, []byte) {
+	names := []string{name}
+	for _, folder := range []string{"", "/index"} {
+		for _, ext := range []string{".js", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"} {
+			names = append(names, name+folder+ext)
+		}
+	}
+	conditions := []string{"import", "require"}
+	if !isImport {
+		slices.Reverse(conditions)
+	}
+	for _, c := range conditions {
+		if f, b := r.findAny(dir, names, rules{conditions: [][]string{{"node", c}}, exact: true}); b != nil {
+			return f, b
+		}
+	}
+	names = []string{name}
+	if js, ok := strings.CutSuffix(name, "js"); ok {
+		names = append(names, js+"ts")
+	}
+	return r.findAny(dir, names, forRequire)
+}
+
+func (r ReadFile) findAny(dir string, names []string, how rules) (string, []byte) {
 	for _, n := range names {
-		if f, b := r.resolve(dir, n); b != nil {
-			return RealPath(f), b
+		if f, b := r.find(dir, n, how); b != nil {
+			return f, b
 		}
 	}
 	return "", nil
@@ -86,13 +153,27 @@ func RelPath(p string) string {
 
 // resolve is Node's require.resolve(). The names of the steps below are those
 // in its documentation.
-func (r ReadFile) resolve(dir, name string) (string, []byte) {
+func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 	if IsLocal(name) {
 		p := filepath.FromSlash(name)
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(dir, p)
 		}
+		if how.exact {
+			return p, r.read(p)
+		}
 		return r.fileOrDirectory(filepath.Clean(p), name)
+	}
+	if strings.HasPrefix(name, "#") { // LOAD_PACKAGE_IMPORTS
+		root, p := r.scope(dir)
+		if p == nil {
+			return "", nil
+		}
+		target := how.entry(p.Imports, name)
+		if target == "" || strings.HasPrefix(target, "#") {
+			return "", nil
+		}
+		return r.resolve(root, target, how)
 	}
 	parts := strings.SplitN(name, "/", 3)
 	n := 1
@@ -104,15 +185,20 @@ func (r ReadFile) resolve(dir, name string) (string, []byte) {
 	}
 	pkg, sub := strings.Join(parts[:n], "/"), strings.Join(parts[n:], "/")
 	if root, p := r.scope(dir); p != nil && p.Name == pkg && p.Exports.set() {
-		return r.export(root, p, sub)
+		return r.export(root, p, sub, how)
 	}
 	for ; ; dir = filepath.Dir(dir) {
 		if filepath.Base(dir) != "node_modules" {
 			root := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
 			if p := r.packageJSON(root); p != nil && p.Exports.set() {
-				return r.export(root, p, sub)
+				return r.export(root, p, sub, how)
 			}
-			if f, b := r.fileOrDirectory(filepath.Join(root, filepath.FromSlash(sub)), name); b != nil {
+			file := filepath.Join(root, filepath.FromSlash(sub))
+			if how.exact && sub != "" {
+				if b := r.read(file); b != nil {
+					return file, b
+				}
+			} else if f, b := r.fileOrDirectory(file, name); b != nil {
 				return f, b
 			}
 		}
@@ -205,7 +291,7 @@ func (r ReadFile) Version(dir, pkg string) string {
 type packageJSON struct {
 	Name, Main, Version           any
 	Dependencies, DevDependencies any
-	Exports                       value
+	Exports, Imports              value
 }
 
 func (r ReadFile) packageJSON(dir string) *packageJSON {
@@ -232,8 +318,8 @@ func (r ReadFile) scope(dir string) (string, *packageJSON) {
 }
 
 // export is LOAD_PACKAGE_EXPORTS.
-func (r ReadFile) export(root string, p *packageJSON, sub string) (string, []byte) {
-	target := packageExport(p.Exports, sub)
+func (r ReadFile) export(root string, p *packageJSON, sub string, how rules) (string, []byte) {
+	target := how.packageExport(p.Exports, sub)
 	if target == "" {
 		return "", nil
 	}
@@ -241,8 +327,8 @@ func (r ReadFile) export(root string, p *packageJSON, sub string) (string, []byt
 	return target, r.read(target)
 }
 
-// value is a part of the "exports" of a package.json: a string, a list, or an
-// object, whose keys have an order that matters.
+// value is a part of the "exports" or "imports" of a package.json: a string, a
+// list, or an object, whose keys have an order that matters.
 type value struct {
 	str  string
 	list []value
@@ -281,45 +367,49 @@ func (v *value) UnmarshalJSON(b []byte) error {
 }
 
 // packageExport looks a subpath up in the "exports" of a package.json.
-func packageExport(e value, sub string) string {
+func (how rules) packageExport(e value, sub string) string {
 	if len(e.keys) == 0 || !strings.HasPrefix(e.keys[0], ".") {
 		if sub != "" {
 			return ""
 		}
-		return e.target("")
+		return how.target(e, "")
 	}
 	key := "."
 	if sub != "" {
 		key = "./" + sub
 	}
+	return how.entry(e, key)
+}
+
+// entry looks up a key, which can also match one with a *.
+func (how rules) entry(e value, key string) string {
 	if i := slices.Index(e.keys, key); i >= 0 {
-		return e.vals[i].target("")
+		return how.target(e.vals[i], "")
 	}
 	found, longest := "", -1
 	for i, k := range e.keys {
 		before, after, ok := strings.Cut(k, "*")
 		if ok && len(before) > longest && len(key) >= len(k) && strings.HasPrefix(key, before) && strings.HasSuffix(key, after) {
-			found, longest = e.vals[i].target(key[len(before):len(key)-len(after)]), len(before)
+			found, longest = how.target(e.vals[i], key[len(before):len(key)-len(after)]), len(before)
 		}
 	}
 	return found
 }
 
-// target is the file that an entry of "exports" leads to; star is what its *
-// stands for.
-func (v value) target(star string) string {
+// target is what an entry leads to; star is what its * stands for.
+func (how rules) target(v value, star string) string {
 	if v.str != "" {
 		return strings.ReplaceAll(v.str, "*", star)
 	}
 	for _, e := range v.list {
-		if t := e.target(star); t != "" {
+		if t := how.target(e, star); t != "" {
 			return t
 		}
 	}
-	for _, conditions := range [][]string{{"node", "require", "default"}, {"node", "import", "default"}} {
+	for _, conditions := range how.conditions {
 		for i, k := range v.keys {
-			if slices.Contains(conditions, k) {
-				if t := v.vals[i].target(star); t != "" {
+			if k == "default" || slices.Contains(conditions, k) {
+				if t := how.target(v.vals[i], star); t != "" {
 					return t
 				}
 			}
