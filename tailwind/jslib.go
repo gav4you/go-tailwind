@@ -665,14 +665,14 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		return append(forIn(x), forIn(m.run.props(x))...)
 	case *jsFunc:
 		m.notClass(at, x)
-		return forIn(m.run.props(x))
+		return m.given(x)
 	case *jsArguments:
 		return m.listed(at, &jsList{items: x.items})
 	case nil, jsread.Null, float64, bool, jsSymbol, jsread.BigInt, ConfigFunc, ColorFunc, *RegExp, *jsMap, *jsIter:
 		return nil
 	case *jsNative:
 		if x.props.Len() == 0 && !x.partly {
-			return forIn(m.run.props(x))
+			return m.given(x)
 		}
 	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
 		var kvs []keyVal
@@ -692,6 +692,20 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	}
 	m.unsupported(at, "listing what "+describeNode(at)+" has")
 	return nil
+}
+
+// given lists what a config gave the function f. Its length and its name come
+// first, once they can be listed: a function has them from the start.
+func (m *jsModule) given(f any) []keyVal {
+	kvs := forIn(m.run.props(f))
+	for _, name := range []string{"name", "length"} {
+		if i := slices.IndexFunc(kvs, func(kv keyVal) bool { return kv.k == name }); i > 0 {
+			kv := kvs[i]
+			copy(kvs[1:], kvs[:i])
+			kvs[0] = kv
+		}
+	}
+	return kvs
 }
 
 // changes stops before a property of v is changed, unless the config made v and

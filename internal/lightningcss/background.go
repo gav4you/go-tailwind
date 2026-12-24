@@ -872,6 +872,10 @@ func (s bgSize) ToCSS(p *Printer) {
 
 func (s bgSize) isDefault() bool { return s.Kw == "" && s.W.Auto && s.H.Auto }
 
+func (s bgSize) compatible(t Targets) bool {
+	return s.Kw != "" || s.W.compatible(t) && s.H.compatible(t)
+}
+
 func parseBgSize(p *Parser) (bgSize, error) {
 	if w, err := TryParse(p, parseLPA); err == nil {
 		h, err := TryParse(p, parseLPA)

@@ -79,6 +79,7 @@ const EXAMPLES = [
   '.a { container-type: color(display-p3 1 0 .5) }',
   '.a { width: calc(infinity * (0.5 - 0px)) }',
   '.a { color: color-mix(in srgb, oklch(0.3 128 128), rebeccapurple) }',
+  '.a { mask-size: rem(5vw, 3px) } .b { mask: url(a.png) 0 0 / round(5vw, 3px) } .c { mask-size: 1rcap auto; mask-size: contain }',
 ]
 
 /** All results, from a process of its own. */
