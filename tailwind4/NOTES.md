@@ -1,10 +1,10 @@
 # Tailwind 4 in Go: notes
 
-This package is a port of the compiler of Tailwind CSS 4.3.5 (`packages/tailwindcss/src` in the Tailwind repository). It turns a stylesheet and a list of class names into the CSS that npm `tailwindcss` 4.3.5 gives for them. The package `scanner` in it is a port of Tailwind's scanner (`crates/oxide`), which finds the class names in the files of a project. Both use only the Go standard library, and share nothing with the Tailwind 3 engine in `tailwind/`: version 4 is a different program, configured in CSS.
+This package is a port of the compiler of Tailwind CSS 4.3.5 (`packages/tailwindcss/src` in the Tailwind repository). It turns a stylesheet and a list of class names into the CSS that npm `tailwindcss` 4.3.5 gives for them. The package `scanner` in it is a port of Tailwind's scanner (`crates/oxide`), which finds the class names in the files of a project. Both use only the Go standard library. Version 4 is a different program than version 3, configured in CSS, so they share little with the engine in `tailwind/`: the values of JavaScript, the reader for plugins and configs, and the plugins forms and typography.
 
 The command `gotw` and the package `gotw` build with them, the way Tailwind's command does (npm `@tailwindcss/cli`):
 
-    c, err := tailwind4.Compile(css, tailwind4.Options{Base: folder, LoadStylesheet: tailwind4.LoadFile})
+    c, err := tailwind4.Compile(css, tailwind4.Options{Base: folder, LoadStylesheet: tailwind4.LoadFile, LoadModule: tailwind4.LoadModule})
     s, err := scanner.New(scanner.Sources(c, folder))
     css, err = c.Build(s.Scan())
 
@@ -15,13 +15,24 @@ Works:
 - everything in a stylesheet (`@import`, `@reference`, `@theme`, `@utility`, `@custom-variant`, `@variant`, `@apply`, `@source`, `@tailwind`, `--alpha()`, `--spacing()`, `--theme()`, `theme()`), every utility and variant, nesting, and the fallbacks for older browsers
 - finding class names in the files that a stylesheet names, or in the whole project without what git ignores, in all languages that Tailwind treats in a way of their own
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
+- `@plugin` and `@config`: everything that Tailwind lets plugins and configs do, and finding their files. See [Plugins and configs](#plugins-and-configs) for what can be in them.
 - building with the command, from a stylesheet to a file, and again when a file changes
 
 Not there yet:
 
 - minified output: Tailwind's command does that with Lightning CSS, after this step
-- `@plugin` and `@config`, which load JavaScript, return an error
+- plugins and configs that need a JavaScript engine: they return an error that says where
 - source maps, and the class lists for editors
+
+## Plugins and configs
+
+A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `gotw` uses. It has three ways:
+
+- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio` are here.
+- **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`): values, variables, short functions, and `import` or `require` of other files that are like that. For more it returns a `*tailwind.UnsupportedError`.
+- **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
+
+Typography is that of the Tailwind 3 engine, which has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
 
 ## How it is checked
 
@@ -29,20 +40,21 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 
 | Test | What it compares |
 |---|---|
-| `TestUpstream` | the 2,022 stylesheets in Tailwind's own unit tests that need no JavaScript, with their errors (299 others use plugins or config files) |
+| `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. The other five need a JavaScript engine, or the functions of the test. |
+| `TestPlugins` | the CSS of the three official plugins, with their options, a prefix, `important` and other themes |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
 | `TestThemePaths` | 14,807 paths into the theme of Tailwind 3, with five themes |
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
-| `TestLoadFile` | the stylesheets that 7,329 imports find in 326 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `gotw` | the file that the command writes for eight small projects, or its error. One is a web app with templ files. |
+| `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
+| `TestTailwind4Projects` in `gotw` | the file that the command writes for eleven small projects, or its error. One is a web app with templ files. |
 | `TestBuilderEdits` in `gotw` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
 
-The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. To try others:
+The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. 5,100 random stylesheets with the three plugins, half of them with a config that changes typography, gave the same CSS or the same error. To try others:
 
     cd reference/tailwind4 && npm ci
     node stylesheets.mjs 20000 7 /tmp/stylesheets.json.gz
@@ -54,7 +66,7 @@ The scripts can make larger sets too. Before the first commit the output was als
     TAILWIND4_TEXTS=/tmp/texts.json.gz go test -run TestTexts ../../tailwind4/scanner
     TAILWIND4_TREES=/tmp/trees.json.gz go test -run TestTrees ../../tailwind4/scanner
     TAILWIND4_PATTERNS=/tmp/patterns.json.gz go test -run TestPatterns ../../tailwind4/scanner
-    TAILWIND4_IMPORTS=/tmp/imports.json.gz go test -run TestLoadFile ../../tailwind4
+    TAILWIND4_IMPORTS=/tmp/imports.json.gz go test -run TestFindFiles ../../tailwind4
 
 These look for crashes and endless loops:
 
@@ -81,7 +93,8 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 
 ## Where it is not the same
 
-- `@plugin` and `@config`: see above.
+- An error in JavaScript has the words of Go and the place in the file: `config.js:3:9: cannot read "0" of theme() (undefined)`, where Tailwind has "Cannot read properties of undefined (reading '0')".
+- The plugins in Go are used even if another version of the package is installed.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
@@ -113,9 +126,14 @@ Most files are named after the one they are a port of, and the functions are in 
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |
-| `legacy_theme.go`, `default_theme.go` | what `theme()` uses of `compat/` |
+| `compat.go` | `compat/apply-compat-hooks.ts` |
+| `compat_config.go`, `default_theme.json` | `compat/config`, `compat/default-theme.ts`, `compat/colors.ts` |
+| `compat_theme.go` | `compat/plugin-functions.ts`, `compat/apply-config-to-theme.ts` |
+| `compat_plugin.go` | `compat/plugin-api.ts` |
+| `compat_variants.go` | `compat/screens-config.ts`, `theme-variants.ts`, `dark-mode.ts` and `container.ts` |
+| `modules.go`, `plugins.go` | what plugins and configs import from `tailwindcss`, and the official plugins |
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
-| `resolve.go` | `loadStylesheet` in `packages/@tailwindcss-node/src/compile.ts`, and what it uses of the npm package `enhanced-resolve` |
+| `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
 | `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here |
 | `scanner/preprocess.go` | `crates/oxide/src/extractor/pre_processors` |
@@ -131,7 +149,7 @@ Most files are named after the one they are a port of, and the functions are in 
 
 ## A new version of Tailwind
 
-1. Set the version in `reference/tailwind4/package.json` (for all four packages of Tailwind) and `lib.mjs`, and `Version` in `compiler.go`; run `npm install`.
+1. Set the version in `reference/tailwind4/package.json` (for the four packages with this version) and `lib.mjs`, and `Version` in `compiler.go`; run `npm install`.
 2. `node export-data.mjs` writes the CSS files and the data in this folder.
 3. `git diff v4.3.5 <new tag> -- packages/tailwindcss/src packages/@tailwindcss-node/src packages/@tailwindcss-cli/src crates` in a checkout of Tailwind shows what to port. A new version of a crate is a change in `Cargo.lock`, and one of `enhanced-resolve` in `package-lock.json`.
-4. `node harvest-tests.mjs <checkout>`, `node make-fixtures.mjs`, `node make-scanner-fixtures.mjs <checkout>` and `node make-cli-fixtures.mjs` record the new output.
+4. `node harvest-tests.mjs <checkout>`, `node make-fixtures.mjs`, `node plugins.mjs`, `node make-scanner-fixtures.mjs <checkout>` and `node make-cli-fixtures.mjs` record the new output.

@@ -6,7 +6,11 @@
 //
 // It gives the same CSS as the npm package, byte for byte. Package scanner finds
 // the class names in files, and package gotw builds a stylesheet for a project
-// with both. `@plugin`, `@config` and source maps are not supported yet.
+// with both.
+//
+// Plugins and configs for `@plugin` and `@config` can be written in Go
+// (RegisterPlugin), or in JavaScript that is plain enough to read without an
+// engine (LoadModule). There are no source maps yet.
 package tailwind4
 
 import (

@@ -1,0 +1,68 @@
+package tailwind4
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+// TestLoadModule has what the projects in testdata/tailwind4/projects can't
+// have, because npm knows it in another way or not at all.
+func TestLoadModule(t *testing.T) {
+	folder := t.TempDir()
+	for name, content := range map[string]string{
+		// Plugins by name, in a file that has no functions
+		"named.json": `{
+			"theme": { "colors": { "gray": { "300": "#ccc", "700": "#777" } } },
+			"plugins": ["@tailwindcss/aspect-ratio", ["@tailwindcss/typography", { "className": "text" }]]
+		}`,
+		"unnamed.json": `{ "plugins": ["daisyui"] }`,
+		// It uses the one that is written in Go
+		"node_modules/@tailwindcss/aspect-ratio/index.js": "throw new Error('not this one')",
+		"requires.cjs": "module.exports = { plugins: [require('@tailwindcss/aspect-ratio')] }",
+		"async.mjs":    "const { a } = await import('./a.js')\nexport default { theme: { a } }",
+		"empty.js":     "",
+		"number.js":    "module.exports = 1",
+	} {
+		path := filepath.Join(folder, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for css, want := range map[string]string{
+		`@config "./named.json";`:                    ".text-a\\:flex :is(:where(a)",
+		`@config "./requires.cjs";`:                  "--tw-aspect-w: 1;",
+		`@plugin "@tailwindcss/aspect-ratio";`:       "--tw-aspect-w: 1;",
+		`@config "./unnamed.json";`:                  `error: There is no plugin "daisyui" in Go, only @tailwindcss/aspect-ratio, `,
+		`@config "./async.mjs";`:                     "error: async.mjs:1:15: ",
+		`@config "./number.js";`:                     "error: number.js: the file exports no config",
+		`@plugin "./number.js";`:                     "error: number.js: the file exports no plugin",
+		`@plugin "./named.json";`:                    "error: named.json: the file exports no plugin",
+		`@config "./empty.js"; @tailwind utilities;`: ".flex {",
+		`@config "./no.js";`:                         "error: Can't resolve './no.js' in '",
+		`@plugin "daisyui";`:                         "error: Can't resolve 'daisyui' in '",
+	} {
+		var got string
+		c, err := Compile(css+" @tailwind utilities;", Options{Base: folder, LoadModule: LoadModule})
+		if err == nil {
+			got, err = c.Build([]string{"aspect-w-1", "text-a:flex", "flex"})
+		}
+		if err != nil {
+			got = "error: " + strings.ReplaceAll(err.Error(), folder+string(filepath.Separator), "")
+		}
+		if !strings.Contains(got, want) {
+			t.Errorf("%s:\n%s\nwant %s", css, got, want)
+		}
+		var needsEngine *tailwind.UnsupportedError
+		if errors.As(err, &needsEngine) != strings.Contains(css, "async") {
+			t.Errorf("%s: the error is a %T", css, err)
+		}
+	}
+}

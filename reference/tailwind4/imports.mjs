@@ -1,13 +1,15 @@
-// Projects with packages in node_modules, and what `@import` finds in them, to
-// compare which stylesheets are found.
+// Projects with packages in node_modules, and what `@import` or `@plugin` finds
+// in them, to compare which files are found.
 //
 // A project is a tree as in trees.mjs, { files, links, imports }: an import is
 // { id, from, path, error }, where from is the folder of the stylesheet with the
 // `@import` and path the file that Tailwind reads. `/ROOT/` in an id, a target
-// or an error stands for the folder that the project is in.
+// or an error stands for the folder that the project is in. With `plugins: true`
+// it is a `@plugin` instead of an `@import`.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { compile } from '@tailwindcss/node'
 import { VERSION, random } from './lib.mjs'
@@ -266,6 +268,21 @@ export function randomProjects(count, seed) {
   return Array.from({ length: count }, project)
 }
 
+/** Makes projects with plugins instead of stylesheets. */
+export function withPlugins(projects, seed) {
+  const next = random(seed)
+  return projects.map(({ files, links, imports, ...project }) => {
+    const extension = ['.js', '.js', '.js', '.ts', '.json', '.node'][Math.floor(next() * 6)]
+    const rename = (name) => name.replaceAll('.js', '.mjs').replaceAll('.mjson', '.json').replaceAll('.css', extension)
+    // `style` is the field for the main stylesheet, and a condition elsewhere
+    const packageJSON = (text) => rename(text).replace(/^(\{\s*(?:"name":"[^"]*",)?\s*)"style"/, '$1"main"').replaceAll('"style":', '"node":')
+    files = Object.entries(files).map(([name, text]) => (name.endsWith('package.json') ? [name, packageJSON(text)] : [rename(name), text]))
+    links = Object.entries(links).map((link) => link.map(rename))
+    imports = imports.map(({ id, from }) => ({ id: rename(id), from }))
+    return { files: Object.fromEntries(files), ...project, links: Object.fromEntries(links), plugins: true, imports }
+  })
+}
+
 /** Returns a project with what Tailwind finds for its imports. */
 export async function resolveImports(project) {
   const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-imports-'))
@@ -274,10 +291,14 @@ export async function resolveImports(project) {
   for (const { id, from } of project.imports) {
     let found
     const result = { id, from }
+    if (project.plugins) {
+      // It finds a plugin and does not run it
+      globalThis.__tw_load = (url) => ((found = fileURLToPath(url)), () => {})
+    }
     try {
-      await compile(`@import '${id.replace('/ROOT/', root + '/')}';`, {
+      await compile(`@${project.plugins ? 'plugin' : 'import'} '${id.replace('/ROOT/', root + '/')}';`, {
         base: path.join(root, from),
-        onDependency: (file) => (found = file),
+        onDependency: (file) => project.plugins || (found = file),
       })
     } catch (error) {
       // It finds a package.json too, which is not a stylesheet
@@ -294,5 +315,6 @@ if (process.argv[1]?.endsWith('imports.mjs')) {
   const [, , count, seed, out] = process.argv
   const projects = []
   for (const project of randomProjects(+count, +seed)) projects.push(await resolveImports(project))
+  for (const project of withPlugins(randomProjects(+count, +seed + 1), +seed)) projects.push(await resolveImports(project))
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, projects })))
 }

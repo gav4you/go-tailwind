@@ -84,6 +84,9 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
+	if r.depth == 0 {
+		r.steps = 0 // the limit is for one call: Watch calls them for hours
+	}
 	switch f := f.(type) {
 	case *jsFunc:
 		return f.m.call(f.fn, f, args)

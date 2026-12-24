@@ -117,6 +117,8 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 			if plugin, err = module.PluginWithOptions(rule.options); err != nil {
 				panic(thrown{err})
 			}
+		case plugin == nil:
+			throw("The module \"%s\" is not a plugin", rule.id)
 		case rule.options != nil:
 			throw("The plugin \"%s\" does not accept options", rule.id)
 		}
@@ -126,6 +128,9 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 	for i := range configs {
 		rule := &configs[i]
 		module := loaded[rule]
+		if module.Config == nil {
+			throw("The module \"%s\" is not a config", rule.id)
+		}
 		files = append(files, configFile{module.Config, module.Base, rule.reference})
 	}
 	s.applyConfigs(files)

@@ -15,7 +15,7 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - One build for a Go back end and its Node front ends (React, Vue, Svelte, Astro or plain JavaScript), so that both share a theme and a stylesheet: `-frontend web`. [`examples/mixed`](examples/mixed) is a small app that uses it.
 - Your own CSS: `@layer` blocks, `@apply`, and `@import` of other files and of packages in `node_modules`.
 - Watch mode: `gotw -watch`, or `gotw.Watch` from Go, updates the stylesheet each time a file is saved. It redoes only what changed, and gives the same result as a new build, byte for byte.
-- Go ports of the plugins `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0.
+- Go ports of the plugins `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 for both versions of Tailwind, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0 for version 3, and `@tailwindcss/aspect-ratio` 0.4.2 for version 4.
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
@@ -30,10 +30,10 @@ The tests compare the output with the real tools' output, byte for byte:
 
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
-- 336,085 class names, and the 2,022 stylesheets in Tailwind's own tests that need no JavaScript, through package `tailwind4`, against npm tailwindcss 4.3.5;
+- 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The other five need a JavaScript engine;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
-- 7,329 `@import`s in 326 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
-- 8 projects with a stylesheet for Tailwind 4, one of them a web app with templ files, against the command of npm @tailwindcss/cli 4.3.5;
+- 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
+- 11 projects with a stylesheet for Tailwind 4, one of them a web app with templ files, against the command of npm @tailwindcss/cli 4.3.5;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4 and 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, through the minifier, against npm lightningcss 1.33.0;
 - 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
@@ -44,5 +44,5 @@ The tests compare the output with the real tools' output, byte for byte:
 ### Before you use it
 
 - `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
-- With Tailwind 4, `@plugin` and `@config` stop with an error, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
+- With Tailwind 4, plugins and configs that run code stop with an error, in `gotwjs` too, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
 - The [known limits](README.md#known-limits) have the full list.

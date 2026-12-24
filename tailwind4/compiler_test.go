@@ -91,6 +91,25 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// A LoadModule function can make mistakes.
+func TestLoadModuleErrors(t *testing.T) {
+	nothing := func(ModuleRequest) (Module, error) { return Module{}, nil }
+	failing := func(ModuleRequest) (Module, error) { return Module{}, errors.ErrUnsupported }
+	for css, want := range map[string]string{
+		`@plugin "a";`:           `The module "a" is not a plugin`,
+		`@plugin "a" { b: c; }`:  `The module "a" is not a plugin`,
+		`@config "a";`:           `The module "a" is not a config`,
+		`@plugin "a" { b: {}; }`: "", // not only an error of the module
+	} {
+		if _, err := Compile(css, Options{LoadModule: nothing}); err == nil || want != "" && err.Error() != want {
+			t.Errorf("%s: %v, want %s", css, err, want)
+		}
+		if _, err := Compile(css, Options{LoadModule: failing}); want != "" && err != errors.ErrUnsupported {
+			t.Errorf("%s: %v", css, err)
+		}
+	}
+}
+
 func TestOddStylesheets(t *testing.T) {
 	for css, want := range map[string]string{
 		// Without anything of Tailwind a stylesheet stays as it is

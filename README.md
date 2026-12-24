@@ -39,11 +39,13 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 - `@import` finds files of the project, and packages in `node_modules`.
 - [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions.
 - A stylesheet with `@import "tailwindcss"`, or with a rule that only Tailwind 4 has, such as `@theme`, is built with Tailwind 4, unless you name a config with `-c`. To choose the version yourself, use `-tailwind 4` (`Version: 4` in Go).
-- Plugins and configs in JavaScript (`@plugin`, `@config`) and minified output are not there yet.
+- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
+- `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error: [`gotwjs`](#configs-that-run-code) does not run them for Tailwind 4 yet.
+- Minified output is not there yet.
 
 ## Config
 
-This is for Tailwind 3; version 4 has its config [in the stylesheet](#tailwind-4).
+This is for Tailwind 3. Version 4 has its config [in the stylesheet](#tailwind-4), and can read these files too, with `@config`.
 
 No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
@@ -350,7 +352,7 @@ It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](
 
 These stop with an error:
 
-- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: plugins and configs that run code, with `gotwjs` as well, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

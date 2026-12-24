@@ -16,7 +16,8 @@ import (
 )
 
 // This file builds a stylesheet for Tailwind 4 the way the Tailwind CLI 4.3.5
-// does. The config is in the input CSS, and a scanner finds the content files.
+// does. The input CSS has the config or names a file with it, and a scanner finds
+// the content files.
 
 // loadVersion finds out which version of Tailwind CSS to build with.
 func (b *Builder) loadVersion() error {
@@ -121,7 +122,7 @@ func (d deps) isTailwind4(css, base string) (is4, missing bool) {
 func (o Options) checkTailwind4() error {
 	switch {
 	case o.ConfigPath != "" || o.Config != nil || o.Plugins != nil:
-		return errors.New("gotw: a stylesheet for Tailwind 4 has its config in it, so ConfigPath, Config and Plugins are only for Tailwind 3")
+		return errors.New("gotw: a stylesheet for Tailwind 4 has its config in it, or names it with @config and @plugin, so ConfigPath, Config and Plugins are only for Tailwind 3")
 	case o.Content != nil:
 		return errors.New("gotw: a stylesheet for Tailwind 4 says where to look for class names, with @source, so Content is only for Tailwind 3")
 	case o.Pipeline != "" && o.Pipeline != CLI:
@@ -167,7 +168,7 @@ func (b *Builder) compile() error {
 	}
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
-	load := func(id, base string) (tailwind4.Stylesheet, error) {
+	loadStylesheet := func(id, base string) (tailwind4.Stylesheet, error) {
 		sheet, ok := imported[name{id, base}]
 		if ok {
 			return sheet, nil
@@ -182,9 +183,37 @@ func (b *Builder) compile() error {
 		imported[name{id, base}] = sheet
 		return sheet, err
 	}
-	engine := &tailwind4Engine{compile: func() (*tailwind4.Compiler, error) {
-		return tailwind4.Compile(css, tailwind4.Options{Base: base, LoadStylesheet: load})
-	}}
+	type moduleName struct {
+		kind tailwind4.ModuleKind
+		name
+	}
+	modules := map[moduleName]tailwind4.Module{}
+	loadModule := func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		key := moduleName{r.Kind, name{r.ID, r.Base}}
+		module, ok := modules[key]
+		if ok {
+			return module, nil
+		}
+		load := b.o.LoadModule
+		if load == nil {
+			load = tailwind4.LoadModule
+		}
+		files := len(b.input)
+		r.ReadFile = b.input.read
+		module, err := load(r)
+		if err != nil {
+			b.missing = b.missing || len(b.input) == files // there is no file to wait for
+			return module, err
+		}
+		modules[key] = module
+		return module, nil
+	}
+	engine := &tailwind4Engine{
+		compile: func() (*tailwind4.Compiler, error) {
+			return tailwind4.Compile(css, tailwind4.Options{Base: base, LoadStylesheet: loadStylesheet, LoadModule: loadModule})
+		},
+		warn: func(message string) { b.warnings = append(b.warnings, message) },
+	}
 	c, err := engine.compile()
 	if err != nil {
 		return err
@@ -240,6 +269,7 @@ func checkRoot(root *tailwind4.Root) error {
 type tailwind4Engine struct {
 	compile  func() (*tailwind4.Compiler, error)
 	compiled *tailwind4.Compiler // for the next build, or nil
+	warn     func(message string)
 }
 
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
@@ -249,6 +279,9 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		if c, err = e.compile(); err != nil {
 			return "", err
 		}
+	}
+	for _, message := range c.Warnings() {
+		e.warn(message)
 	}
 	return c.Build(names)
 }

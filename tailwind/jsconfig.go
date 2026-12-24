@@ -186,8 +186,8 @@ func parseJSONFile(name string, src []byte) (any, error) {
 type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
-	depth    int                  // of function calls
-	steps    int                  // expressions worked out so far
+	depth    int                  // of function calls and imports, 0 when nothing runs
+	steps    int                  // expressions worked out since something runs
 	process  *jsHost              // see nodeProcess
 	extras   map[any]*Obj         // see interopDefault
 	reader   *JSReader            // nil for a config for Tailwind 3
@@ -212,6 +212,8 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 	if m, ok := r.modules[abs]; ok {
 		return m // with what it exports so far, when files import each other
 	}
+	r.depth++
+	defer func() { r.depth-- }()
 	m := &jsModule{run: r, path: abs, module: NewObj("exports", NewObj()), exports: NewObj()}
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
