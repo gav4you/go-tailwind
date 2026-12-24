@@ -15,6 +15,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // Builder builds one stylesheet again and again while its files are edited.
@@ -46,6 +47,7 @@ type Builder struct {
 	found   *found
 	all     bool               // Tailwind 3 has no config, so find looks in all files
 	bundled bool               // the program that asks for the CSS has to know which files it is made from
+	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
@@ -278,7 +280,7 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 			return files, nil, err
 		}
 		if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
-			b.all, b.find = true, b.o.findAll()
+			b.all, b.find = true, b.findAll()
 		}
 		return nil
 	})

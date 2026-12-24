@@ -141,34 +141,39 @@ func (b *Builder) compile() error {
 	if b.o.Input != "" {
 		sources = append(sources, tailwind4.Source{Base: base, Pattern: filepath.Base(b.o.Input)})
 	}
-	b.find = findIn(sources)
+	b.find = b.findIn(sources)
 	engine.compiled = c
 	b.engine = engine
 	return nil
 }
 
 // findIn returns a finder for the files that sources name.
-func findIn(sources []tailwind4.Source) finder {
+func (b *Builder) findIn(sources []tailwind4.Source) finder {
 	// The program itself can be in the folder
 	if program, err := os.Executable(); err == nil {
 		sources = append(sources, tailwind4.Source{Base: filepath.Dir(program), Pattern: filepath.Base(program), Negated: true})
 	}
 	return func() ([]string, deps, error) {
 		ignore := deps{}
-		files, err := scanner.FilesUsing(sources, ignore.read)
-		for i, file := range files {
+		found, err := scanner.Find(sources, ignore.read)
+		if err != nil {
+			return nil, ignore, err
+		}
+		b.scan = found
+		files := make([]string, len(found.Files))
+		for i, file := range found.Files {
 			files[i] = filepath.ToSlash(file)
 		}
 		slices.Sort(files) // on Windows the order can be another one now
-		return files, ignore, err
+		return files, ignore, nil
 	}
 }
 
 // findAll returns a finder for Tailwind 3 without a config, which would find no
 // file by itself. It finds those that Tailwind 4 does, but no stylesheets: the
 // one that is built has the class names of the last time.
-func (o Options) findAll() finder {
-	find := findIn([]tailwind4.Source{{Base: o.Dir, Pattern: "**/*"}})
+func (b *Builder) findAll() finder {
+	find := b.findIn([]tailwind4.Source{{Base: b.o.Dir, Pattern: "**/*"}})
 	return func() ([]string, deps, error) {
 		files, ignore, err := find()
 		return slices.DeleteFunc(files, isStylesheet), ignore, err

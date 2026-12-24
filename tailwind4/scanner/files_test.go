@@ -191,9 +191,9 @@ func TestRepositories(t *testing.T) {
 	}
 }
 
-// TestFilesUsing: the function that is given reads the ignore files, each of
+// TestFind: the function that is given reads the ignore files, each of
 // them once. It hears of those that could be in the folders above too.
-func TestFilesUsing(t *testing.T) {
+func TestFind(t *testing.T) {
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	for _, name := range []string{
@@ -208,7 +208,7 @@ func TestFilesUsing(t *testing.T) {
 	}
 	var read []string
 	app := filepath.Join(folder, "app")
-	files, err := scanner.FilesUsing([]tailwind4.Source{
+	found, err := scanner.Find([]tailwind4.Source{
 		{Base: app, Pattern: "**/*"}, {Base: app, Pattern: "./lib"},
 	}, func(name string) ([]byte, error) {
 		rest, ok := strings.CutPrefix(filepath.ToSlash(name), filepath.ToSlash(folder)+"/")
@@ -221,8 +221,8 @@ func TestFilesUsing(t *testing.T) {
 	must(t, err)
 	if want := []string{
 		filepath.Join(app, "c", "d.html"), filepath.Join(app, "lib", ".gitignore"), filepath.Join(app, "lib", "e.html"),
-	}; !slices.Equal(files, want) {
-		t.Errorf("found the wrong files\n%s", difference(files, want))
+	}; !slices.Equal(found.Files, want) {
+		t.Errorf("found the wrong files\n%s", difference(found.Files, want))
 	}
 	slices.Sort(read)
 	if want := []string{
