@@ -94,6 +94,35 @@ func TestVersion(t *testing.T) {
 	}
 }
 
+// TestOtherVersion expects a warning when the version is a guess and a page has
+// Tailwind 3's script for the browser.
+func TestOtherVersion(t *testing.T) {
+	const script = `<script src="https://cdn.tailwindcss.com?plugins=forms"></script>`
+	p := newProject(t, map[string]string{"README.md": script, "b.templ": script, "c.html": script, "app.css": "@import 'tailwindcss';"})
+	b := NewBuilder(Options{Dir: p.dir})
+	check := func(b *Builder, version int, page string) {
+		t.Helper()
+		var want []string
+		if page != "" {
+			want = []string{filepath.ToSlash(p.path(page)) + " loads Tailwind 3 in the browser, but this stylesheet is for Tailwind 4. The option -tailwind 3 makes one for Tailwind 3, or Version in Go"}
+		}
+		res, err := b.Build()
+		if err != nil || res.Version != version || !slices.Equal(res.Warnings, want) {
+			t.Errorf("Tailwind %d, error %v, warnings %q, want %q", res.Version, err, res.Warnings, want)
+		}
+	}
+	check(b, 4, "b.templ")
+	p.write("b.templ", `<link rel="stylesheet" href="app.css">`)
+	check(b, 4, "c.html")
+	p.remove("c.html")
+	check(b, 4, "")
+	p.write("c.html", script)
+	check(b, 4, "c.html")
+	check(NewBuilder(Options{Dir: p.dir, Version: 4}), 4, "")
+	check(NewBuilder(Options{Dir: p.dir, Version: 3}), 3, "")
+	check(NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")}), 4, "")
+}
+
 // TestFindSign: what counts in a stylesheet is only what the engines read as a
 // rule, also when it is not finished yet.
 func TestFindSign(t *testing.T) {

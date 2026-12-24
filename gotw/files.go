@@ -40,6 +40,7 @@ type source struct {
 	settled bool  // a later save must show in its time or size
 	err     error // why its text could not be used
 	rev     int   // the last update that found it
+	loads3  bool  // it is a page that loads Tailwind 3 in the browser
 }
 
 var seed = maphash.MakeSeed()

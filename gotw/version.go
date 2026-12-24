@@ -87,6 +87,23 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 	return 4, "there is no input CSS and no tailwind.config file", false, nil
 }
 
+// isGuess reports whether nothing in the project told version.
+func (b *Builder) isGuess() bool { return b.version == 4 && b.o.Version == 0 && b.o.Input == "" }
+
+// otherVersion warns when it was the wrong guess, going by a page with
+// Tailwind's script for the browser. That does not decide on the version,
+// because the script goes away when the stylesheet takes its place.
+func (b *Builder) otherVersion() (warnings []string) {
+	if b.isGuess() && b.found != nil {
+		for _, file := range b.found.files {
+			if s := b.files[file]; s != nil && s.loads3 {
+				return []string{file + " loads Tailwind 3 in the browser, but this stylesheet is for Tailwind 4. The option -tailwind 3 makes one for Tailwind 3, or Version in Go"}
+			}
+		}
+	}
+	return nil
+}
+
 // packageWith3 matches a package.json with Tailwind 3 or older.
 var packageWith3 = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
 

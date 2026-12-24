@@ -377,6 +377,7 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 			if b.all && bytes.IndexByte(text, 0) >= 0 {
 				text = nil // it is no text, but a program for example
 			}
+			r.source.loads3 = b.isGuess() && !isDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
 			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
 		}
 	}
@@ -405,7 +406,7 @@ func (b *Builder) build(content []entry) error {
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
-	b.warnings = append(b.warnings, b.withoutEffect()...)
+	b.warnings = append(append(b.warnings, b.withoutEffect()...), b.otherVersion()...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules

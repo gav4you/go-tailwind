@@ -257,6 +257,8 @@ Many projects start with Tailwind's script, which makes the styles in the browse
 | `https://cdn.tailwindcss.com` | `gotw -tailwind 3 -o static/styles.css -minify` |
 | `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4` | `gotw -o static/styles.css -minify` |
 
+Without `-tailwind 3` it builds for version 4, with a warning if a page has the script for version 3.
+
 Then put a link in place of the script:
 
 ```diff
