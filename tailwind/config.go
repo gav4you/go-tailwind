@@ -2,10 +2,11 @@ package tailwind
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // Config is a resolved Tailwind configuration (theme fully resolved, as
@@ -58,7 +59,7 @@ type Plugin func(api *PluginAPI)
 // LoadResolvedConfigFile reads a JSON export of a resolved config
 // (see reference/export-config.cjs).
 func LoadResolvedConfigFile(path string) (*Config, error) {
-	data, err := os.ReadFile(path)
+	data, err := jsmodule.FromDisk(path)
 	if err != nil {
 		return nil, err
 	}

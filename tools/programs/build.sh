@@ -56,5 +56,17 @@ build darwin arm64 macos-arm64
 build windows amd64 windows-x64
 build windows arm64 windows-arm64
 
+# Systems for which Tailwind has none
+export GOARM=6 # the oldest Raspberry Pi
+build linux arm linux-arm
+build linux 386 linux-x86
+build linux ppc64le linux-ppc64le
+build linux riscv64 linux-riscv64
+build linux s390x linux-s390x
+for system in freebsd netbsd openbsd; do
+	build $system amd64 $system-x64
+	build $system arm64 $system-arm64
+done
+
 cd "$out"
 sha256sum gotw-* > SHA256SUMS

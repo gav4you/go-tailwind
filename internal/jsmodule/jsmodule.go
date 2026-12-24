@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // ReadFile reads a file by its absolute path.
@@ -22,7 +23,8 @@ type ReadFile func(path string) ([]byte, error)
 const endless = 64 << 20
 
 // FromDisk is os.ReadFile, but gives up on what goes on and on, such as /dev/zero
-// or a link to it. A config can still come from a pipe or be /dev/null.
+// or a link to it. A config can still come from a pipe or be /dev/null. A folder
+// is an error on every system: NetBSD would give its bytes on the disk.
 func FromDisk(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -32,6 +34,9 @@ func FromDisk(path string) ([]byte, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
+	}
+	if info.IsDir() {
+		return nil, &fs.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
 	}
 	var text bytes.Buffer
 	if info.Mode().IsRegular() {

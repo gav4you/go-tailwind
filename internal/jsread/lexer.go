@@ -245,7 +245,7 @@ func (l *lexer) readEscape(b *strings.Builder) {
 			l.fail(start, "incomplete escape")
 		}
 		v, err := strconv.ParseUint(l.src[l.pos:l.pos+digits], 16, 32)
-		if err != nil {
+		if err != nil || v > utf8.MaxRune {
 			l.fail(start, "invalid escape")
 		}
 		l.pos += digits

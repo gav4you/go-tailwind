@@ -5,10 +5,11 @@ package tailwind
 // The regex sources are kept verbatim and run on jsregex.go.
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // bt stands for a backtick inside the regex sources below.
@@ -292,7 +293,7 @@ func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) 
 	e := NewExtractor(cfg)
 	set = map[string]bool{}
 	for _, f := range files {
-		b, err := os.ReadFile(f)
+		b, err := jsmodule.FromDisk(f)
 		if err != nil {
 			return nil, err
 		}
