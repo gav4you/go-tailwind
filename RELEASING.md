@@ -45,6 +45,10 @@ If `main` already has something that should wait for a later version, make a bra
 8. **Try that too:** `go install github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@v1.0.0`
 9. **Open the next version** on `main`: a new section in `CHANGELOG.md`, and in `gotwjs/` the version just released with `go mod edit -require=github.com/gav4you/go4wind@v1.0.0`.
 
+## Between releases
+
+GitHub shows the documentation of `main`, and people install the latest release. So what the README tells them to type first has to work with that release, and what it doesn't have yet needs a "From version 1.2 on" where it is described. [A test](tools/api/docs_test.go) finds the options, commands and names of Go that lack this. It goes by the list from step 1, so that list has to be on `main` before anything for the next version is.
+
 ## Licences
 
 - The project's own code is under the [Apache License 2.0](LICENSE). `internal/lightningcss/` stays under [MPL-2.0](internal/lightningcss/LICENSE).
