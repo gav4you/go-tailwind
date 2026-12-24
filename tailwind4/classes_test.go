@@ -77,17 +77,17 @@ func TestClasses(t *testing.T) {
 }
 
 // TestClassList compares what editors suggest, with the default stylesheet and
-// with unusual ones.
+// with unusual ones. Two of them have a plugin and a config.
 func TestClassList(t *testing.T) {
 	type list struct {
-		CSS                      string
+		recorded
 		Classes, Empty, Variants []string // Empty: the classes that have no CSS
 	}
 	var unusual struct{ Lists []list }
 	readRecorded(t, "../testdata/tailwind4/class-lists.json.gz", &unusual)
 	var data recordedClasses
 	readRecorded(t, "../testdata/tailwind4/classes.json.gz", &data)
-	byDefault := list{CSS: `@import "tailwindcss";`, Classes: data.Lists[0].Classes}
+	byDefault := list{recorded: recorded{CSS: `@import "tailwindcss";`}, Classes: data.Lists[0].Classes}
 	for _, class := range data.Lists[1].Classes { // each variant, with a few utilities
 		if variant, ok := strings.CutSuffix(class, ":flex"); ok {
 			byDefault.Variants = append(byDefault.Variants, variant)
@@ -96,7 +96,7 @@ func TestClassList(t *testing.T) {
 	for i, want := range append(unusual.Lists, byDefault) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			c, err := Compile(want.CSS, Options{})
+			c, err := want.compile()
 			if err != nil {
 				t.Fatal(err)
 			}

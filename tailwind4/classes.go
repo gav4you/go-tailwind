@@ -92,24 +92,28 @@ var suggestedFraction = regexp.MustCompile(`^\d+/\d+$`)
 
 // Variants returns the variants that Tailwind suggests in editors, such as
 // `hover`, `group-hover` and `@max-lg`. Those without a value to suggest are in
-// it by their names, which can be of no use without one: `data`.
+// it by their names, which can be of no use without one: `data`. Of `@max-*` and
+// the like it has the values of a config too, which Tailwind leaves out.
 func (c *Compiler) Variants() []string {
 	vs := c.ds.variants
+	named := func(namespace string) []string {
+		return slices.DeleteFunc(vs.theme.namespace(namespace).keys(), func(name string) bool { return name == "" })
+	}
 	var all []string
 	for _, name := range vs.names {
-		var values []string
+		values, ok := vs.suggested[name]
 		switch {
+		case ok:
 		case vs.get(name).kind == compoundVariant:
 			with := vs.get(name).compoundsWith
 			values = slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.get(name).compounds&with == 0 })
 		case name == "aria":
 			values = strings.Fields("busy checked disabled expanded hidden pressed readonly required selected")
 		case name == "min" || name == "max":
-			values = vs.theme.namespace("--breakpoint").keys()
+			values = named("--breakpoint")
 		case name == "@" || name == "@min" || name == "@max":
-			values = vs.theme.namespace("--container").keys()
+			values = named("--container")
 		}
-		values = slices.DeleteFunc(values, func(value string) bool { return value == "" })
 		if len(values) == 0 {
 			all = append(all, name)
 		}

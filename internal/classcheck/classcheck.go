@@ -165,7 +165,19 @@ func (c *Checker) isOwn(class string) bool {
 // hasVariant reports whether v can be put in front of a class. It tries v on
 // one that every config has.
 func (c *Checker) hasVariant(v string) bool {
-	return v != "" && c.has(v+c.separator+"[color:red]")
+	return v != "" && c.has(v+anyClass(c.separator))
+}
+
+func anyClass(separator string) string { return separator + "[color:red]" }
+
+// WithVariants returns a class with each of the variants. Their CSS has the
+// classes in it that variants look for: dark, group.
+func (c *Checker) WithVariants() []string {
+	out := make([]string, len(c.variants))
+	for i, v := range c.variants {
+		out[i] = c.lead + v + anyClass(c.separator)
+	}
+	return out
 }
 
 // Finding is what is wrong with a class.

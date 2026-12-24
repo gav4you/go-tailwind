@@ -12,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // CheckOptions says what Check goes by, besides the build's own Options.
@@ -77,11 +78,12 @@ type CheckResult struct {
 //
 // The project's own classes are those in the input CSS, in the stylesheets
 // and <style> elements under Dir and in the folders of its front ends, and in
-// the selectors that its scripts look up. A class that is in none of these is
-// reported when it looks like one of Tailwind's: it has a variant, a value in
-// brackets, a number or a colour that the config or the theme lacks, or it is
-// a letter away from a class that exists. A name like card-title or js-toggle
-// is only reported with Strict.
+// the selectors that its scripts look up. Those that a variant looks for, such
+// as dark, are known as well. A class that is in none of these is reported when
+// it looks like one of Tailwind's: it has a variant, a value in brackets, a
+// number or a colour that the config or the theme lacks, or it is a letter away
+// from a class that exists. A name like card-title or js-toggle is only reported
+// with Strict.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -194,8 +196,11 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	if err != nil {
 		return nil, nil, err
 	}
-	own.addConfig(b.cfg)
-	return &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator}, files, nil
+	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
+	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator}
+	return c, files, own.addVariants(c, func(classes []string) (string, error) {
+		return tailwind.Build(b.cfg, "@tailwind utilities;", classes)
+	})
 }
 
 // checker4 is checker3 for Tailwind 4.
@@ -228,7 +233,8 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
-	return &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":"}, files, nil
+	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":"}
+	return c, files, own.addVariants(c, compiled.Build)
 }
 
 // ownFiles returns the content files that are the project's own.

@@ -43,14 +43,13 @@ func (own *ownClasses) add(s classfind.Styles) {
 	}
 }
 
-// addConfig adds the classes that a config of Tailwind 3 names.
-func (own *ownClasses) addConfig(cfg *tailwind.Config) {
-	own.add(classfind.Styles{Classes: cfg.Safelist})
-	own.add(classfind.Styles{Classes: cfg.Blocklist})
-	if cfg.DarkMode != "media" {
-		own.names["dark"] = true
-		own.add(classfind.Styled("", fmt.Sprint(cfg.DarkMode, "{}")))
-	}
+// addVariants adds the classes that variants look for: dark for dark:flex, or
+// another one that the config has for it, and lead for prose-lead:flex of the
+// typography plugin.
+func (own *ownClasses) addVariants(c *checker, build func(classes []string) (string, error)) error {
+	css, err := build(c.WithVariants())
+	own.add(classfind.Styled("", css))
+	return err
 }
 
 // findOwnClasses reads the stylesheets of the build, those that the options

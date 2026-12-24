@@ -35,6 +35,8 @@ type variants struct {
 	byName map[string]*variantDefinition
 	names  []string // in the order of their definitions
 
+	suggested map[string][]string // the values that plugins have for their variants
+
 	// Variants of a group have the same order and compare with a function of
 	// their own.
 	compareGroup map[int]func(a, z *variant) int
@@ -285,6 +287,7 @@ func newVariants(t *theme) *variants {
 	vs := &variants{
 		theme:        t,
 		byName:       map[string]*variantDefinition{},
+		suggested:    map[string][]string{},
 		compareGroup: map[int]func(a, z *variant) int{},
 	}
 

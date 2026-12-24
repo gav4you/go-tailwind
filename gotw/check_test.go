@@ -1,6 +1,7 @@
 package gotw
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -480,6 +481,52 @@ a.html:1:56: unknown class "card"
 a.html:1:61: unknown class "flex"; did you mean "tw:flex"?
 web/A.jsx:1:38: unknown class "tw:grd"; did you mean "tw:grid"?
 `)
+}
+
+// TestCheckPlugins checks a page with classes of plugins and a config. Both
+// versions can read those.
+func TestCheckPlugins(t *testing.T) {
+	o := writeProject(t, `
+-- index.html --
+<html class="dark night">
+<article class="prose prose-slate lg:prose-xl prose-a:underline"><p class="lead not-prose"></p></article>
+<p class="btn btn-icon tab-4 last-child:flex child-3:flex max-tablet:flex bg-brand-500"></p>
+<p class="btn-prmary tab-githb child-lst:flex tablt:flex prose-slte prose-heading:flex bg-brnd-500"></p>
+</html>
+-- tailwind.config.js --
+const plugin = require("tailwindcss/plugin")
+module.exports = {
+	content: ["./*.html"],
+	darkMode: "class",
+	theme: { extend: { colors: { brand: { 500: "red" } }, screens: { tablet: "700px" } } },
+	plugins: [
+		require("@tailwindcss/typography"),
+		plugin(({ addComponents, matchUtilities, addVariant, matchVariant }) => {
+			addComponents({ ".btn": { padding: "1px", ".btn-icon": { width: "1px" } }, ".btn-primary": { color: "red" } })
+			matchUtilities({ tab: (value) => ({ tabSize: value }) }, { values: { 4: "4", github: "8" } })
+			addVariant("last-child", "&:last-child")
+			matchVariant("child", (value) => "&:nth-child(" + value + ")", { values: { 3: "3", last: "-1" } })
+		}),
+	],
+}
+-- 3.css --
+@tailwind base; @tailwind components; @tailwind utilities;
+-- 4.css --
+@import "tailwindcss"; @config "./tailwind.config.js";
+`)
+	for version, input := range map[int]string{3: "3.css", 4: "4.css"} {
+		o := Options{Dir: o.Dir, Input: filepath.Join(o.Dir, input)}
+		want(t, fmt.Sprintf("Tailwind %d\n", version)+problems(t, o, CheckOptions{Strict: true}), fmt.Sprintf("Tailwind %d", version)+`
+index.html:1:19: unknown class "night"
+index.html:4:11: unknown class "btn-prmary"; did you mean "btn-primary"?
+index.html:4:22: unknown class "tab-githb"; did you mean "tab-github"?
+index.html:4:32: unknown variant "child-lst" in "child-lst:flex"; did you mean "child-last:flex"?
+index.html:4:47: unknown variant "tablt" in "tablt:flex"; did you mean "tablet:flex"?
+index.html:4:58: unknown class "prose-slte"; did you mean "prose-slate"?
+index.html:4:69: unknown variant "prose-heading" in "prose-heading:flex"; did you mean "prose-headings:flex"?
+index.html:4:88: unknown class "bg-brnd-500"; did you mean "bg-brand-500"?
+`)
+	}
 }
 
 // TestCheckFixtures checks the templ fixtures, whose classes all exist: among
