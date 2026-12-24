@@ -6,6 +6,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+    branches: [claude/project-thread-pan8oi] # TRIAL
   workflow_dispatch:
     inputs:
       tag:
@@ -105,7 +106,6 @@ jobs:
 
   draft:
     name: Draft the release
-    if: github.ref_type == 'tag' || inputs.tag
     needs: [build, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -117,15 +117,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: programs
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: programs/gotw-*
-      - run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::There is a release $TAG already, or a draft of it. A draft can be deleted to have it made again."
-            exit 1
-          fi
-          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md programs/*
+      - run: | # TRIAL
+          gh release view "$TAG" || echo "no release $TAG yet"
+          echo "A trial" > notes.md
+          gh release create "$TAG" --draft --title "$TAG" --notes-file notes.md programs/*
+          gh release view "$TAG" --json isDraft,assets,name --jq '[.isDraft, .name, (.assets | map(.name))]'
+          gh release delete "$TAG" --yes
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          TAG: trial-${{ github.run_id }}

@@ -5,7 +5,7 @@ name: mac
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-pan8oi] # TRIAL
   schedule:
     - cron: "47 3,9,15,21 * * *"
   workflow_dispatch:
