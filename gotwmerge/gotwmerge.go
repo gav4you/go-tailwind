@@ -17,7 +17,12 @@
 //
 // A class goes when the ones after it set everything that it sets, under the same
 // variants. So "p-4 px-2 py-1" becomes "px-2 py-1", while "px-4 pl-8" stays as it
-// is, and so does "p-2 hover:p-4". The others keep their order.
+// is, and so does "p-2 hover:p-4". The others keep their order. The line height
+// that comes with a font size goes with it: "text-sm text-[13px]" becomes
+// "text-[13px]".
+//
+// Lists can be merged at once or one after the other, as components do that are
+// made of others. The result is the same.
 //
 // Classes that the stylesheet doesn't have always stay: names for scripts, marks
 // such as group and peer, and the classes of other stylesheets. In Tailwind 4 all
@@ -26,7 +31,9 @@
 //
 // A component such as daisyUI's btn replaces no utilities, and only utilities that
 // set all it sets replace it. But components of a kind replace each other, so that
-// "btn btn-primary btn-error" becomes "btn btn-error".
+// "btn btn-primary btn-error" becomes "btn btn-error". The stylesheets of Tailwind 3
+// have no layers, so there every class that comes before the utilities counts as a
+// component.
 package gotwmerge
 
 import (
@@ -40,7 +47,7 @@ import (
 // twice.
 type Merger struct {
 	classes map[string]*class
-	sizes   sizes
+	numbers int       // how many different things they set
 	pool    sync.Pool // of *scratch
 }
 
@@ -49,7 +56,7 @@ type Merger struct {
 // some milliseconds, so do it once.
 func New(css string) *Merger {
 	m := &Merger{}
-	m.classes, m.sizes = compile(css)
+	m.classes, m.numbers = compile(css)
 	return m
 }
 
@@ -86,20 +93,19 @@ func (m *Merger) Explain(classes ...string) []Replaced {
 	var out []Replaced
 	for i, w := range s.words {
 		if !w.stays {
-			out = append(out, Replaced{w.name, s.reason(i)})
+			out = append(out, Replaced{w.name, w.reason(s.words[i+1:])})
 		}
 	}
 	return out
 }
 
-// scratch is what one call of Merge writes on. The numbers of a class are places in
-// its lists. What an earlier call left there has another run, and doesn't count.
+// scratch is what one call of Merge writes on.
 type scratch struct {
 	words []word
+	later []*class // the classes after a word, the last one first
+	left  []*class // those of them that stay
 	run   uint32
-	given []given  // what the classes further on set, by its number
-	read  []uint32 // the variables that they read
-	like  []uint32 // the components among them
+	set   []uint32 // the last run in which a class set the thing with this number
 	out   []byte
 }
 
@@ -109,47 +115,35 @@ type word struct {
 	stays bool
 }
 
-// is reports whether two words are the same. Classes are quicker to compare than
-// names.
-func (w *word) is(other *word) bool {
-	return w.class == other.class && (w.class != nil || w.name == other.name)
-}
-
-// given is what the classes further on set of one group under one condition.
-type given struct {
-	run          uint32
-	value, depth int32
-	sides, fills sides
-	by           *class
-}
-
 func (m *Merger) merge(classes []string) *scratch {
-	var s *scratch
-	if m != nil {
-		s, _ = m.pool.Get().(*scratch)
+	if m == nil {
+		m = &Merger{}
 	}
-	if s == nil {
-		s = &scratch{}
-		if m != nil {
-			s.given, s.read, s.like = make([]given, m.sizes.whats), make([]uint32, m.sizes.names), make([]uint32, m.sizes.likes)
-		}
+	s, ok := m.pool.Get().(*scratch)
+	if !ok {
+		s = &scratch{set: make([]uint32, m.numbers)}
 	}
 	for _, list := range classes {
 		for name := range strings.FieldsSeq(list) {
-			w := word{name: name}
-			if m != nil {
-				w.class = m.classes[name]
-			}
-			s.words = append(s.words, w)
+			s.words = append(s.words, word{name: name, class: m.classes[name]})
 		}
 	}
-	s.start()
+	if s.run++; s.run == 0 { // it has been through all numbers
+		clear(s.set)
+		s.run = 1
+	}
 	for i := len(s.words) - 1; i >= 0; i-- {
 		w := &s.words[i]
-		again := slices.ContainsFunc(s.words[i+1:], func(o word) bool { return o.is(w) })
-		if w.stays = !again && !s.replaced(w.class); w.stays {
-			s.add(w.class)
+		c := w.class
+		if c == nil {
+			w.stays = !slices.ContainsFunc(s.words[i+1:], func(o word) bool { return o.name == w.name })
+			continue
 		}
+		w.stays = !slices.Contains(s.later, c) && !(s.may(c) && c.replaced(s.later, s.left))
+		if s.later = append(s.later, c); w.stays {
+			s.left = append(s.left, c)
+		}
+		s.add(c)
 	}
 	return s
 }
@@ -157,124 +151,51 @@ func (m *Merger) merge(classes []string) *scratch {
 func (m *Merger) done(s *scratch) {
 	if m != nil {
 		clear(s.words) // keep none of the app's texts
-		s.words = s.words[:0]
+		s.words, s.later, s.left = s.words[:0], s.later[:0], s.left[:0]
 		m.pool.Put(s)
 	}
 }
 
-// start begins without any classes.
-func (s *scratch) start() {
-	if s.run++; s.run == 0 { // it has been through all numbers
-		clear(s.given)
-		clear(s.read)
-		clear(s.like)
-		s.run = 1
+// add notes what a class sets.
+func (s *scratch) add(c *class) {
+	for i := range c.sets {
+		s.set[c.sets[i].what] = s.run
+	}
+	for i := range c.vars {
+		s.set[c.vars[i].what] = s.run
 	}
 }
 
-// replaced reports whether the classes further on set all that this one sets.
-func (s *scratch) replaced(c *class) bool {
-	if c == nil {
-		return false
+// may reports whether later classes set the same as a class at all. For most
+// there are none, so it saves time to ask this first.
+func (s *scratch) may(c *class) bool {
+	if c.like != 0 || c.stays {
+		return c.like != 0
 	}
-	if c.like != 0 && s.like[c.like] == s.run {
-		return true
-	}
-	if c.stays {
-		return false
-	}
-	left, off := false, false
 	for i := range c.sets {
-		p, g := &c.sets[i], &s.given[c.sets[i].what]
-		var by sides
-		if g.run == s.run && g.depth <= p.depth {
-			by = g.sides
-			if p.beside {
-				by |= g.fills
-			}
-			if p.open && by != 0 && g.value != p.value && g.by != nil && g.by.feeds(c) {
-				by = 0 // they work together, as "scale-3d scale-50"
-			}
-			off = off || g.value == none
-		}
-		if p.needs&^by != 0 {
-			if !p.beside {
-				return false
-			}
-			left = true
-		}
-	}
-	if left && !off {
-		return false
-	}
-	for i := range c.vars {
-		if v := &c.vars[i]; s.read[v.name] == s.run && s.given[v.what].run != s.run {
+		if p := &c.sets[i]; p.needs != 0 && !p.beside && s.set[p.what] != s.run {
 			return false
 		}
 	}
 	return true
 }
 
-// feeds reports whether a class sets a variable that another one takes from it.
-func (c *class) feeds(other *class) bool {
-	for _, sets := range [...][]setting{c.vars, c.sets} {
-		for i := range sets {
-			if sets[i].name != 0 && slices.Contains(other.takes, sets[i].name) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// add notes what a class sets that stays.
-func (s *scratch) add(c *class) {
-	if c == nil {
-		return
-	}
-	s.like[c.like] = s.run
-	for _, name := range c.reads {
-		s.read[name] = s.run
-	}
-	for _, sets := range [...][]setting{c.sets, c.vars} {
-		for i := range sets {
-			p := &sets[i]
-			g := &s.given[p.what]
-			if p.what == 0 || g.run == s.run && g.depth < p.depth {
-				continue
-			}
-			if g.run != s.run || g.depth > p.depth {
-				*g = given{run: s.run, depth: p.depth}
-			}
-			g.fills = (g.fills | p.fills).with()
-			if p.gives != 0 {
-				g.sides, g.value, g.by = (g.sides | p.gives).with(), p.value, c
-			}
-		}
-	}
-}
-
-// reason returns the classes that replace the one at i: of those further on, as
-// few as it takes.
-func (s *scratch) reason(i int) (by []string) {
-	w := &s.words[i]
-	later := slices.DeleteFunc(slices.Clone(s.words[i+1:]), func(o word) bool { return !o.stays })
-	for n := 0; n < len(later); {
-		fewer := slices.Delete(slices.Clone(later), n, n+1)
-		s.start()
-		again := false
-		for _, o := range slices.Backward(fewer) {
-			again = again || o.is(w)
-			s.add(o.class)
-		}
-		if again || s.replaced(w.class) {
-			later = fewer
-		} else {
-			n++
-		}
-	}
+// reason returns the names of the words that replace this one: of the later ones,
+// as few as it takes.
+func (w *word) reason(later []word) (names []string) {
+	var all, left []*class
 	for _, o := range later {
-		by = append(by, o.name)
+		if o.name == w.name {
+			return []string{w.name}
+		}
+		if o.class != nil {
+			if all = append(all, o.class); o.stays {
+				left = append(left, o.class)
+			}
+		}
 	}
-	return by
+	for _, c := range w.class.replacedBy(all, left) {
+		names = append(names, c.name)
+	}
+	return names
 }

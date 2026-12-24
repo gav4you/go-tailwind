@@ -173,6 +173,8 @@ var both = []list{
 	{"rotate-45 rotate-90", "rotate-90"},
 	{"scale-50 scale-x-75"},
 	{"scale-x-75 scale-50", "scale-50"},
+	{"border-4 border-dashed border", "border-dashed border"},
+	{"border-4 border border-dashed", "border border-dashed"},
 	{"from-red-500 via-blue-500 to-green-500"},
 	{"from-red-500 to-green-500 from-blue-500", "to-green-500 from-blue-500"},
 	{"via-red-500 via-blue-500", "via-blue-500"},
@@ -187,10 +189,16 @@ var both = []list{
 	{"duration-300 transition"},
 	{"duration-300 transition-colors duration-500", "transition-colors duration-500"},
 	{"transition transition-colors", "transition-colors"},
+	{"transition transition-colors duration-300", "transition-colors duration-300"},
+	{"transition duration-300 transition-colors ease-in", "duration-300 transition-colors ease-in"},
 	{"transition transition-none", "transition-none"},
 	{"text-sm leading-6"},
 	{"text-sm leading-6 leading-8", "text-sm leading-8"},
 	{"text-sm leading-6 text-lg/8", "text-lg/8"},
+	{"text-sm text-lg leading-6", "text-lg leading-6"},
+	// The line height of a size goes with it.
+	{"text-sm text-[13px]", "text-[13px]"},
+	{"text-sm/7 text-[13px]", "text-[13px]"},
 
 	{"line-clamp-3 line-clamp-none", "line-clamp-none"},
 	{"line-clamp-3 line-clamp-2", "line-clamp-2"},
@@ -212,9 +220,7 @@ func TestTailwind3(t *testing.T) {
 		{"!p-2 p-4"},
 		{"!p-2 !p-4", "!p-4"},
 		{"hover:!p-2 hover:!p-4", "hover:!p-4"},
-		// Its line heights are in rem, so one doesn't go with another size.
 		{"leading-6 text-sm", "text-sm"},
-		{"text-sm text-[13px]", "text-[13px]"},
 		{"bg-opacity-50 bg-red-500"},
 		{"bg-red-500 bg-opacity-50"},
 		{"outline-none outline outline-2", "outline outline-2"},
@@ -222,6 +228,7 @@ func TestTailwind3(t *testing.T) {
 		{"transform translate-x-2", "translate-x-2"},
 		{"flex-shrink-0 shrink", "shrink"},
 		{"bg-gradient-to-r bg-gradient-to-b", "bg-gradient-to-b"},
+		{"bg-gradient-to-r from-red-500 to-blue-500 bg-none", "from-red-500 to-blue-500 bg-none"},
 	})
 }
 
@@ -233,17 +240,19 @@ func TestTailwind4(t *testing.T) {
 		{"!p-2 p-4!", "p-4!"},
 		{"px-(--space) px-4", "px-4"},
 		{"px-4 px-(--space)", "px-(--space)"},
-		// The line height of leading-6 counts, whatever the order. That of a size
-		// goes on to the next one.
+		// The line height of leading-6 counts, whatever the order.
 		{"leading-6 text-sm"},
-		{"text-sm text-[13px]"},
 		{"text-sm/7 text-lg", "text-lg"},
 		{"bg-linear-to-r bg-none", "bg-none"},
 		{"bg-linear-to-r bg-radial", "bg-radial"},
+		{"bg-linear-to-r from-red-500 to-blue-500 bg-none", "from-red-500 to-blue-500 bg-none"},
+		{"bg-linear-to-r from-red-500 bg-radial to-blue-500", "from-red-500 bg-radial to-blue-500"},
 		{"bg-red-500 bg-linear-to-r"},
 		{"scale-3d scale-50"},
 		{"scale-50 scale-3d"},
+		{"scale-3d scale-50 scale-3d", "scale-50 scale-3d"},
 		{"translate-z-4 translate-2"},
+		{"translate-z-4 translate-x-2 translate-z-6", "translate-x-2 translate-z-6"},
 		{"rotate-x-45 transform-none", "transform-none"},
 		{"mask-t-from-50% mask-b-from-50%"},
 		{"mask-t-from-50% mask-none", "mask-none"},
@@ -279,12 +288,14 @@ func TestOwnStyles(t *testing.T) {
 	}
 	t.Run("Tailwind 3", func(t *testing.T) {
 		checkLists(t, tailwind3+own+".bare { padding: 3px }", append(lists, []list{
-			// Its stylesheets have no layers. A class counts as a component when it sets
-			// several things, and as a utility otherwise.
-			{"card card-small", "card-small"},
-			{"card badge"},
+			// Its stylesheets have no layers, but the components come first. A utility
+			// wins against those, and "bare" against the utilities.
+			{"p-2 badge flex"},
 			{"badge p-2", "p-2"},
 			{"bare p-2", "p-2"},
+			{"p-2 bare", "bare"},
+			{"card card-small", "card-small"},
+			{"card badge"},
 		}...))
 	})
 	t.Run("Tailwind 4", func(t *testing.T) {
@@ -331,6 +342,8 @@ func TestDaisyUI(t *testing.T) {
 		{"btn btn-primary btn-secondary", "btn btn-secondary"},
 		{"btn btn-sm btn-lg", "btn btn-lg"},
 		{"btn btn-primary btn-sm"},
+		{"w-full loading loading-lg flex"},
+		{"grid rounded-box"},
 		{"btn p-4 bg-red-500"},
 		{"p-4 bg-red-500 btn"},
 		{"badge badge-info badge-error", "badge badge-error"},

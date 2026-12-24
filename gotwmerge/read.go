@@ -15,6 +15,7 @@ type declaration struct {
 	value     string
 	important bool
 	depth     int32 // how many layers it is in inside of the one for utilities, or -1 outside of that
+	at        int   // its place among all of them
 }
 
 // read tells out what a stylesheet says about each class, and returns the names of

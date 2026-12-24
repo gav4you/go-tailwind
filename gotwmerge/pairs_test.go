@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/gav4you/go4wind/gotwmerge"
@@ -19,8 +20,8 @@ type difference struct {
 }
 
 // TestPairs compares with npm's tailwind-merge what is left of two classes, for
-// all pairs of more than a thousand classes of all kinds. The file with its results
-// is made by reference/make-merge-fixtures.cjs.
+// all pairs of more than a thousand classes of all kinds. The files with its results
+// are made by reference/make-merge-fixtures.cjs.
 func TestPairs(t *testing.T) {
 	for _, tt := range []struct {
 		name, input string
@@ -47,6 +48,14 @@ func TestPairs(t *testing.T) {
 					goes := left == later
 					if !goes && left != first+" "+later {
 						t.Fatalf("%s %s became %s", first, later, left)
+					}
+					for k := 0; goes && k < 4; k++ { // some of the other classes don't change that
+						other := npm.Classes[(7*i+13*j+101*k)%len(npm.Classes)]
+						for _, list := range []string{later + " " + other, other + " " + later} {
+							if left := m.Merge(first, list); other != first && strings.HasPrefix(left, first+" ") {
+								t.Errorf("%s %s became %s", first, list, left)
+							}
+						}
 					}
 					if goes == (npm.Replaced[i][j] == '1') {
 						continue
@@ -149,7 +158,6 @@ var goes3 = []difference{
 
 var stays4 = []difference{
 	{`leading-.*`, `text-.*`, 36, "the line height of leading-6 is there for all sizes"},
-	{`text-.*`, `text-.*`, 10, "a size without a line height leaves that of the other one"},
 	{`font-.*`, `font-.*`, 22, "npm's takes font-[Inter] for a weight"},
 	{`break-.*`, `break-.*`, 7, "one is for word-break, the other for overflow-wrap"},
 	{`outline-hidden`, `outline-.*`, 5, "outline-hidden is also for forced colors"},

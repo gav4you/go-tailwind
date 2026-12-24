@@ -9,12 +9,13 @@ import (
 // class is what the stylesheet says about a class, as far as it matters to
 // others. Texts are numbers here, so that Merge has little to do.
 type class struct {
-	sets  []setting
-	vars  []setting // variables that only count while a class that stays reads them
-	reads []int32   // the variables that it reads
-	takes []int32   // those of them that it doesn't set
-	stays bool      // it never goes, since no other class sets the same
-	like  int32     // the same number for all components that set the same, or 0
+	name  string
+	sets  settings
+	vars  settings // variables that only count while a class that stays reads them
+	reads []int32  // the variables that it reads
+	takes []int32  // those of them that it doesn't set
+	stays bool     // it never goes, since no other class sets the same
+	like  int32    // the same number for all components that set the same, or 0
 }
 
 // setting is what a class sets of one group of properties under one condition.
@@ -28,6 +29,12 @@ type setting struct {
 	fills  sides // so do they, but only if they set them beside something else
 	beside bool  // it goes with something else that the class sets, as the line height with the font size
 	open   bool  // the value has variables of other classes in it
+}
+
+type settings []setting
+
+func (s settings) has(what int32) bool {
+	return slices.ContainsFunc(s, func(p setting) bool { return p.what == what })
 }
 
 // numbers gives each text a number, from 1 on.
@@ -66,14 +73,20 @@ type part struct {
 	condition, group, text string
 }
 
-// compile reads a stylesheet and returns its classes.
-func compile(css string) (map[string]*class, sizes) {
+// compile reads a stylesheet and returns its classes, and how many numbers there
+// are for what they set, with 0.
+func compile(css string) (map[string]*class, int) {
 	s := sheet{whats: numbers{}, names: numbers{}, values: numbers{"none": none}, likes: numbers{}}
 	rules := map[string][]declaration{}
+	n := 0
 	s.theme = read(css, func(d declaration) {
+		d.at, n = n, n+1
 		rules[d.class] = append(rules[d.class], d)
 		s.layered = s.layered || d.depth >= 0
 	})
+	if !s.layered {
+		components(rules)
+	}
 	drafts := map[string]*draft{}
 	for name, all := range rules {
 		elsewhere := false
@@ -93,6 +106,27 @@ func compile(css string) (map[string]*class, sizes) {
 		drafts[name] = d
 	}
 	return s.link(drafts)
+}
+
+// components finds the classes in the components layer of Tailwind 3, which has no
+// layers in its stylesheets. That one comes first, so its classes lose against all
+// utilities, as if they were in a layer inside of theirs. The utilities start with
+// sr-only, or else where one of them has the name of what it sets, such as flex or
+// relative. Without any like that there is no telling.
+func components(rules map[string][]declaration) {
+	first := -1
+	for name, all := range rules {
+		if (len(all) == 1 && all[0].value == name || strings.HasSuffix(name, "sr-only")) && (first < 0 || all[0].at < first) {
+			first = all[0].at
+		}
+	}
+	for _, all := range rules {
+		if all[len(all)-1].at < first {
+			for i := range all {
+				all[i].depth = 1
+			}
+		}
+	}
 }
 
 // collect puts together what the declarations for a class set.
@@ -184,10 +218,7 @@ func (s *sheet) settle(d *draft) {
 		switch p.group {
 		case "line-height", "letter-spacing", "font-weight":
 			if d.next(p, "font-size") != nil {
-				p.beside = true
-				if !s.layered {
-					p.needs = 0 // Tailwind 3 has it in rem, which is wrong for any other size
-				}
+				p.beside, p.needs = true, 0 // it is for that size, and goes with it
 			}
 		case "outline-width", "outline-color", "outline-offset":
 			if color := d.next(p, "outline-color"); color != nil && strings.HasSuffix(color.text, " transparent") {
@@ -292,12 +323,9 @@ func (d *draft) kind(p *part) string {
 	return first
 }
 
-// sizes says how many numbers there are of each sort, with 0.
-type sizes struct{ whats, names, likes int }
-
 // link finishes the classes. A setting that only one of them has doesn't matter to
 // the others, so it loses its number.
-func (s *sheet) link(drafts map[string]*draft) (map[string]*class, sizes) {
+func (s *sheet) link(drafts map[string]*draft) (map[string]*class, int) {
 	needed, given, likes := make([]int, len(s.whats)+1), make([]int, len(s.whats)+1), make([]int, len(s.likes)+1)
 	for _, d := range drafts {
 		likes[d.like]++
@@ -312,13 +340,12 @@ func (s *sheet) link(drafts map[string]*draft) (map[string]*class, sizes) {
 			given[p.what]++
 		}
 	}
-	whats, alike := numbering{}, numbering{}
+	whats := numbering{}
 	classes := make(map[string]*class, len(drafts))
 	for name, d := range drafts {
 		if likes[d.like] < 2 {
 			d.like = 0
 		}
-		d.like = alike.of(d.like)
 		for _, p := range d.sets {
 			others := given[p.what]
 			if p.gives|p.fills != 0 {
@@ -326,12 +353,12 @@ func (s *sheet) link(drafts map[string]*draft) (map[string]*class, sizes) {
 			}
 			d.stays = d.stays || others == 0 && !p.beside && p.needs != 0
 		}
-		for _, list := range []*[]setting{&d.sets, &d.vars} {
-			for i, p := range *list {
+		for _, list := range []settings{d.sets, d.vars} {
+			for i, p := range list {
 				if needed[p.what] < 2 || given[p.what] == 0 {
 					p.what = 0
 				}
-				(*list)[i].what = whats.of(p.what)
+				list[i].what = whats.of(p.what)
 			}
 		}
 		if d.stays {
@@ -345,9 +372,10 @@ func (s *sheet) link(drafts map[string]*draft) (map[string]*class, sizes) {
 				}
 			}
 		}
+		d.name = name
 		classes[name] = &d.class
 	}
-	return classes, sizes{len(whats) + 1, len(s.names) + 1, len(alike) + 1}
+	return classes, len(whats) + 1
 }
 
 // numbering gives new numbers, without gaps, to those that are still in use.
