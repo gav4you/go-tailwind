@@ -30,3 +30,21 @@ func TestRecorded(t *testing.T) {
 		}
 	}
 }
+
+// TestRecorded4 builds the stylesheets in the tests of Tailwind 4, those with
+// plugins and configs among them.
+func TestRecorded4(t *testing.T) {
+	suites, err := recorded.Tailwind4("../testdata", gotwjs.LoadModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range suites[0].Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			if r := c.Check(); r.Unread != "" {
+				t.Errorf("%s", r.Unread)
+			}
+			c.Test(t)
+		})
+	}
+}

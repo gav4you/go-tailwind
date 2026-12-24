@@ -189,6 +189,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - Values and functions become the core's (`values.go`, `config.go`). A function runs in the engine whenever the build calls it. The plugin API is `(*tailwind.PluginAPI).JS`, the same code that plugins in a plain config use.
 - `postcss.go` gives plugins the core's CSS nodes with PostCSS's methods. Where the project has the package `postcss`, a variant function gets nodes of that package instead, which are read back afterwards (`installed.go`): plugins put nodes that they made with it into the same tree.
 - `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
+- For Tailwind 4, `gotwjs.LoadModule` runs what a stylesheet names with `@plugin` and `@config`, through `gotw.Options.LoadModule`. It is the same engine with other rules for imports (`modules4.go`), and the modules of Tailwind 4 (`tailwind4.go`). [`tailwind4/NOTES.md`](tailwind4/NOTES.md#files-that-import-others) has these rules.
 
 **What differs from Node**
 - `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2` and `log10` differ in the last digit for some numbers. `**`, `Math.pow` and `Math.cbrt` do not (`internal/jsmath`).
@@ -202,10 +203,12 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 30 of the core once more (`TestConfigFiles`).
 - `gotwjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
 - `TestErrors`: the message and the place for 34 mistakes, in compiled files too.
+- For Tailwind 4: `TestRecorded4`, `TestPackages`, `TestLoading`, `TestLoadErrors` and `TestBuilder4`.
 
 **Checked once, not kept:**
 - 43 plugins from npm, each with every class that it has and with variants on them: 16.1 MB of CSS, byte-identical.
 - The configs of 143 public npm packages, with the plugins they use: 12.5 MB of CSS, byte-identical. The plain reader reads 105 of them and refuses the 38 that run code.
+- 78 plugins from npm with Tailwind 4, each with every class and variant that Tailwind lists for it, and these with modifiers, other values and more variants. 52 of them gave 24.4 MB of CSS, byte-identical. The other 26 are for Tailwind 3 only, and stop with an error in both.
 - 95,000 results of JavaScript's own functions, which gave the list above.
 - 7,500 random series of edits to CSS trees against PostCSS 8.5.26: one differs, in spaces (the last item above).
 - 48 packages that configs import (colours, merging, finding files, tokens): the same results.
@@ -438,6 +441,7 @@ Tailwind 4 runs lightningcss by itself: `optimize()` in npm `@tailwindcss/node` 
 - **The input CSS decides.** That comes from a survey of 1,361 public Go projects (December 2026). In 958 of their 963 input stylesheets there is something that only one version has. For 824 of them something else shows for certain which version they are built with: the first line of the built file, what the build downloads, or `package.json`. The rule is right for 817 of those. Six more have Tailwind 4 in `package.json`, but a stylesheet for 3, see below. The last one has no Tailwind in it.
 - **Everything else in a project is a worse guide.** 80 of 432 projects on Tailwind 4 still have a `tailwind.config` file, and only 12 of them use it, with `@config`. So a config next to a stylesheet for Tailwind 4 that names none gets a warning, and nothing more. In 7 of 265 projects `package.json` names another version than the one that built the CSS. Both count only without an input CSS. Lock files and `node_modules` do not count.
 - **`@import "tailwindcss"`, then `@tailwind base`, then rules such as `@theme`.** Projects on Tailwind 3 have rules of version 4 too, often copied with a component: Tailwind 3 leaves those alone. Tailwind 4 does not know `@tailwind base`, though, so it makes a stylesheet without the base styles and without a theme: of `flex`, `bg-red-500`, `p-4`, `text-lg` and `rounded-lg` only `flex` is in it. That is why a stylesheet with `@tailwind base` is built with 3 whatever `package.json` says.
+- **`tailwindcss/utilities` is in both versions,** but an import of it with `layer(…)` or `important` is a sign for 4. Tailwind 3 leaves that line as it is, so there would be no classes. Tailwind's upgrade tool writes `@import 'tailwindcss/utilities' layer(utilities)` for a stylesheet that had only `@tailwind utilities`. Of 794 public Go projects on Tailwind 4, one has nothing else that tells its version.
 - **Without an input CSS** Tailwind 3 needs a config, or `-content`, to find any class at all. If there is neither, only version 4 can do something useful.
 - **Reading the stylesheet:** `findSign` does not parse it, because it has to give an answer for one that is half saved or has a mistake, and the same answer as after the mistake is mended. It only skips what can hide a rule: comments, strings, escapes and `url(…)`. On 5,700 stylesheets (those of the survey, those in Tailwind's own tests, and the fixtures here) it finds the same as the parser in `tailwind4`.
 - **Where the rule comes from:** Tailwind's editor extension has to tell the versions apart too (`version-guesser.ts` in tailwindcss-intellisense, MIT). This one has the same signs, but an order between them where that one says "either".

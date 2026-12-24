@@ -188,8 +188,10 @@ func (e *engine) plugin(v goja.Value) any {
 		d.Handler = func(api *tailwind.PluginAPI) {
 			e.run(func() { e.call(f, e.pluginAPI(api)) })
 		}
+	} else if e.v4 {
+		e.throw("a plugin is not a function, and not what plugin() returns")
 	}
-	if e.isLineClamp(o) {
+	if !e.v4 && e.isLineClamp(o) {
 		return tailwind.LineClamp(d)
 	}
 	return d
@@ -208,7 +210,9 @@ func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 			}))
 		}
 	}
-	e.lazy(o, "postcss", e.apiPostCSS)
+	if !e.v4 {
+		e.lazy(o, "postcss", e.apiPostCSS)
+	}
 	e.setGoValue(o, api)
 	return o
 }
@@ -296,7 +300,7 @@ const lineClamp = "@tailwindcss/line-clamp"
 
 // goPlugin is a plugin from npm that go4wind has in Go, as its module
 // exports it: a function of its options, but for the one that has none.
-func (e *engine) goPlugin(name string) goja.Value {
+func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.Value {
 	var f *goja.Object
 	f = e.function("optionsFunction", func(c goja.FunctionCall) goja.Value {
 		var options *tailwind.Obj
@@ -306,7 +310,7 @@ func (e *engine) goPlugin(name string) goja.Value {
 				e.throw("the options of %s are not an object", name)
 			}
 		}
-		d, err := tailwind.NewPlugin(name, options)
+		d, err := plugin(options)
 		if err != nil {
 			e.throw("%s: %v", name, err)
 		}

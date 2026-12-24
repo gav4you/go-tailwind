@@ -2,7 +2,7 @@ package gotwjs
 
 // Loading files the way Tailwind does. Its loader, jiti, leaves files that are
 // CommonJS to Node and compiles the others (TypeScript and ES modules) to
-// CommonJS; esbuild does that here.
+// CommonJS; esbuild does that here. For Tailwind 4 see modules4.go.
 
 import (
 	"encoding/json"
@@ -21,6 +21,16 @@ import (
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
+)
+
+// loader is what loads a file.
+type loader int
+
+const (
+	jiti        loader = iota // Tailwind's own
+	jitiRequire               // for require(), and what files that it loads import: of Tailwind 4 only
+	node
 )
 
 // module is a file that was imported.
@@ -31,6 +41,9 @@ type module struct {
 	// compiled is set when esbuild compiled the file: what it imports, and
 	// what it exports, then goes through interop.
 	compiled bool
+	loader   loader              // node: then compiled says that it is an ES module
+	required *goja.Object        // what require() gives for an ES module in Node
+	imports  map[string][]string // the names that such a module imports, by module
 	loaded   bool
 	order    []string // of its exports, when they need sorting (exportOrder)
 
@@ -49,35 +62,52 @@ type builtin struct {
 
 // require is what require(name), or an import of name, gives in the file from.
 func (e *engine) require(from *module, name string) goja.Value {
+	if e.v4 {
+		return e.require4(from, name, false)
+	}
 	if b := e.builtin(from, name); b != nil {
 		if from.compiled {
 			return e.interop(b.exports)
 		}
 		return b.exports
 	}
-	file, src := e.find(from, name)
+	file, src := e.find(from, name, false)
 	if src == nil {
 		e.notFound(from, name)
 	}
 	m, ok := e.modules[file]
 	if !ok {
-		m = e.load(from, file, src)
+		m = e.load(file, src, jiti)
 	}
 	if from.compiled && strings.EqualFold(filepath.Ext(file), ".json") {
-		if o, ok := m.exports().(*goja.Object); ok {
-			_ = o.DefineDataProperty("default", o, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET)
-		}
+		e.jsonDefault(m)
 	} else if from.compiled || m.compiled {
 		return e.interop(m.exports())
 	}
 	return m.exports()
 }
 
-func (e *engine) find(from *module, name string) (file string, src []byte) {
+// jsonDefault makes what a JSON file has its own default export.
+func (e *engine) jsonDefault(m *module) {
+	if o, ok := m.exports().(*goja.Object); ok {
+		_ = o.DefineDataProperty("default", o, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET, goja.FLAG_NOT_SET)
+	}
+}
+
+func (e *engine) find(from *module, name string, isImport bool) (file string, src []byte) {
 	if strings.HasPrefix(name, "file:") {
 		name = e.filePath(name)
 	}
-	return e.readFile.Find(filepath.Dir(from.file), name)
+	dir := filepath.Dir(from.file)
+	switch {
+	case !e.v4:
+		return e.readFile.Find(dir, name)
+	case from.loader != node:
+		return e.readFile.Find4(dir, name, isImport)
+	case isImport:
+		return e.readFile.Import(dir, name)
+	}
+	return e.readFile.Require(dir, name)
 }
 
 func (e *engine) notFound(from *module, name string) {
@@ -91,16 +121,20 @@ func (e *engine) notFound(from *module, name string) {
 }
 
 // load runs a file, or reads it when it is JSON.
-func (e *engine) load(parent *module, file string, src []byte) *module {
-	m := &module{file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject()}
+func (e *engine) load(file string, src []byte, by loader) *module {
+	m := &module{file: file, name: jsmodule.RelPath(file), object: e.vm.NewObject(), loader: by}
+	modules := e.modules
+	if by == node {
+		modules = e.natives
+	}
 	set(m.object, "exports", e.vm.NewObject())
 	set(m.object, "filename", filepath.ToSlash(file))
 	set(m.object, "id", filepath.ToSlash(file))
 	set(m.object, "loaded", false)
-	e.modules[file] = m
+	modules[file] = m
 	defer func() {
 		if !m.loaded {
-			delete(e.modules, file)
+			delete(modules, file)
 		}
 	}()
 	if strings.EqualFold(filepath.Ext(file), ".json") {
@@ -110,7 +144,16 @@ func (e *engine) load(parent *module, file string, src []byte) *module {
 		e.files = append(e.files, m)
 		f, _ := goja.AssertFunction(e.compile(m, strconv.Itoa(id), string(src)))
 		dir := filepath.ToSlash(filepath.Dir(file))
-		_, err := f(m.exports(), m.exports(), e.requireFunc(m), m.object, e.vm.ToValue(filepath.ToSlash(file)), e.vm.ToValue(dir), e.importMeta(m), e.function("", e.defaultLast))
+		require, own := goja.Value(e.requireFunc(m)), goja.Undefined()
+		if e.v4 && m.compiled {
+			// What esbuild makes of an import statement, and require() in the file
+			if by != node {
+				own = require
+			}
+			require = e.function("import", func(c goja.FunctionCall) goja.Value { return e.require4(m, c.Argument(0).String(), true) })
+		}
+		all := e.function("", func(c goja.FunctionCall) goja.Value { return e.all(m, c.Argument(0), c.Argument(2)) })
+		_, err := f(m.exports(), m.exports(), require, m.object, e.vm.ToValue(filepath.ToSlash(file)), e.vm.ToValue(dir), e.importMeta(m), all, own)
 		if err != nil {
 			panic(err)
 		}
@@ -140,7 +183,7 @@ const (
 	wrapper = "(function (exports, require, module, __filename, __dirname) {"
 	// wrapperES is for a file that was an ES module. It may declare names of the
 	// wrapper itself, most often __filename and __dirname, so it gets a block.
-	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __defaultLast) {"use strict";{`
+	wrapperES = `(function (exports, require, module, __filename, __dirname, __importMeta, __all, __require) {"use strict";{`
 )
 
 // esModule is what jiti takes for the syntax of an ES module.
@@ -156,9 +199,13 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 	if strings.HasPrefix(src, "#!") {
 		src = "//" + src
 	}
-	ext := filepath.Ext(m.file)
-	m.compiled = ext != ".cjs" && (ext != ".js" || esModule.MatchString(src) || e.packageType(m.file) == "module")
-	if !m.compiled && !power.MatchString(src) {
+	if m.loader == node {
+		m.compiled = e.isNodeES(m, src)
+	} else {
+		ext := filepath.Ext(m.file)
+		m.compiled = ext != ".cjs" && (ext != ".js" || esModule.MatchString(src) || e.packageType(m.file) == "module")
+	}
+	if !m.compiled && !isTypeScript(m.file) && !power.MatchString(src) {
 		m.shift = len(wrapper)
 		program, err := goja.Parse(id, wrapper+src+"\n})", parser.WithDisableSourceMaps)
 		if err == nil {
@@ -169,8 +216,15 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 		m.shift = 0
 		// Syntax that goja does not have, or an ES module by the name .cjs.
 		m.compiled = esModule.MatchString(src)
+		if m.compiled && m.loader == node {
+			e.throw("Cannot use import statement outside a module")
+		}
 	}
 	return e.compileES(m, id, src)
+}
+
+func isTypeScript(file string) bool {
+	return slices.Contains([]string{".ts", ".mts", ".cts"}, filepath.Ext(file))
 }
 
 func (e *engine) runAST(program *ast.Program) (goja.Value, error) {
@@ -183,8 +237,24 @@ func (e *engine) runAST(program *ast.Program) (goja.Value, error) {
 
 func (e *engine) compileES(m *module, id, src string) goja.Value {
 	banner, footer, loader := wrapper, "})", api.LoaderJS
+	define := map[string]string{"import.meta": "__importMeta"}
 	if m.compiled {
-		banner, footer, loader = wrapperES, "}})", api.LoaderTS
+		banner, footer = wrapperES, "}})"
+		if e.v4 {
+			define["require"] = "__require"
+		}
+	}
+	if m.compiled && m.loader == node {
+		for _, name := range []string{"module", "exports", "__filename", "__dirname"} {
+			define[name] = "__no_" + name // an ES module does not have it
+		}
+	}
+	tsconfig := `{}`
+	if isTypeScript(m.file) || m.compiled && m.loader != node {
+		loader = api.LoaderTS
+	}
+	if m.loader == node {
+		tsconfig = `{"compilerOptions": {"verbatimModuleSyntax": true}}` // it only removes the types
 	}
 	r := api.Transform(src, api.TransformOptions{
 		Loader:         loader,
@@ -195,15 +265,18 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 		Sourcefile:     id,
 		Banner:         banner,
 		Footer:         footer,
-		Define:         map[string]string{"import.meta": "__importMeta"},
+		Define:         define,
 		Supported:      map[string]bool{"dynamic-import": false, "exponent-operator": false},
-		TsconfigRaw:    `{}`,
+		TsconfigRaw:    tsconfig,
 		LogLevel:       api.LogLevelSilent,
 	})
 	if len(r.Errors) > 0 {
 		err := &jsread.Error{File: m.name, Line: 1, Col: 1, Msg: r.Errors[0].Text}
 		if strings.HasPrefix(err.Msg, "Top-level await") {
-			err.Msg = "await outside of a function can't be used, as in Tailwind's own loader"
+			err.Msg = "await outside of a function can't be used"
+			if !e.v4 {
+				err.Msg += ", as in Tailwind's own loader"
+			}
 		}
 		if l := r.Errors[0].Location; l != nil {
 			err.Line, err.Col = l.Line, l.Column+1
@@ -213,8 +286,11 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 	code := string(r.Code)
 	if m.compiled && !strings.Contains(src, "__toESM") { // a bundle has the same functions itself
 		code = moduleFuncs.Replace(code)
-		if strings.Count(src, "export") > 1 && !strings.Contains(src, "import.meta") {
+		if !e.v4 && strings.Count(src, "export") > 1 && !strings.Contains(src, "import.meta") {
 			m.order = exportOrder(src)
+		}
+		if m.loader == node {
+			m.imports = importedNames(src)
 		}
 	}
 	m.sourceMap = r.Map
@@ -247,20 +323,33 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 // also makes an export undefined that files which import each other read too
 // early, where esbuild has an exception.
 var moduleFuncs = strings.NewReplacer(
-	"=> (target = mod != null ?", "=> __defaultLast(mod, target = mod != null ?",
+	"=> (target = mod != null ?", "=> __all(mod, target = mod != null ?",
 	"{ value: mod, enumerable: true }", "{ value: mod, enumerable: true, configurable: true }",
 	"{ get: all[name], enumerable: true }", "{ get: ((get) => () => { try { return get() } catch {} })(all[name]), enumerable: true, configurable: true }",
 	"{ get: () => from[key], enumerable:", "{ get: () => from[key], configurable: true, enumerable:",
 )
 
-// defaultLast gets a module and, as the third argument, the object that an
-// import of it gives.
-func (e *engine) defaultLast(c goja.FunctionCall) goja.Value {
-	object := c.Argument(2)
-	if mod, ok := c.Argument(0).(*goja.Object); !ok || !isTrue(mod.Get("__esModule")) {
+// all is what `import * as` gives in the file from of a module with these
+// exports. esbuild has made object for it.
+func (e *engine) all(from *module, exports, object goja.Value) goja.Value {
+	o, ok := exports.(*goja.Object)
+	isES := ok && isTrue(o.Get("__esModule"))
+	switch {
+	case from.loader == node:
+		return e.namespace(exports)
+	case e.v4 && isES:
+		return exports
+	case !e.v4 && !isES:
 		e.toEnd(object.(*goja.Object), "default")
 	}
 	return object
+}
+
+// sort puts the properties of o in the order of their names.
+func (e *engine) sort(o *goja.Object) {
+	keys := o.Keys()
+	slices.Sort(keys)
+	e.toEnd(o, keys...)
 }
 
 // toEnd moves properties of o to its end, in the order of keys.
@@ -279,6 +368,10 @@ func (e *engine) toEnd(o *goja.Object, keys ...string) {
 // sortExports puts the exports of a module that has run in the order m.order.
 func (e *engine) sortExports(m *module) {
 	o, ok := m.exports().(*goja.Object)
+	if ok && m.loader == node && m.compiled {
+		e.sort(o) // Node has them in this order
+		return
+	}
 	if !ok || m.order == nil {
 		return
 	}
@@ -417,7 +510,7 @@ func (e *engine) requireFunc(m *module) goja.Value {
 	f := e.function("require", func(c goja.FunctionCall) goja.Value { return e.require(m, name(c)) })
 	set(f, "resolve", e.function("resolve", func(c goja.FunctionCall) goja.Value {
 		id := name(c)
-		file, src := e.find(m, id)
+		file, src := e.find(m, id, false)
 		if src == nil {
 			if e.builtin(m, id) != nil {
 				return e.vm.ToValue(id)
@@ -442,7 +535,7 @@ func (e *engine) importMeta(m *module) goja.Value {
 	set(o, "dirname", filepath.ToSlash(filepath.Dir(m.file)))
 	set(o, "env", e.process().Get("env"))
 	set(o, "resolve", e.function("resolve", func(c goja.FunctionCall) goja.Value {
-		file, src := e.find(m, c.Argument(0).String())
+		file, src := e.find(m, c.Argument(0).String(), true)
 		if src == nil {
 			e.notFound(m, c.Argument(0).String())
 		}
@@ -505,7 +598,7 @@ func (e *engine) filePath(s string) string {
 func (e *engine) builtin(from *module, name string) *builtin {
 	name = strings.TrimPrefix(name, "node:")
 	if e.replaceable(name) {
-		if _, src := e.find(from, name); src != nil {
+		if _, src := e.find(from, name, from.compiled); src != nil {
 			return nil
 		}
 	}
@@ -529,13 +622,20 @@ func (e *engine) replaceable(name string) bool {
 	if e.ownPlugins && (daisyui || strings.HasPrefix(name, "@tailwindcss/")) {
 		return false
 	}
-	return name == "postcss" || name == "mini-svg-data-uri" || daisyui || slices.Contains(tailwind.PluginNames(), name) ||
-		jsmodule.IsPostCSSPlugin(name) && !strings.HasPrefix(name, "tailwindcss")
+	plugins := tailwind.PluginNames
+	if e.v4 {
+		plugins = tailwind4.PluginNames
+	}
+	return name == "postcss" || name == "mini-svg-data-uri" || slices.Contains(plugins(), name) ||
+		!e.v4 && (daisyui || jsmodule.IsPostCSSPlugin(name) && !strings.HasPrefix(name, "tailwindcss"))
 }
 
 func (e *engine) newBuiltin(name string) goja.Value {
 	if v := e.nodeModule(name); v != nil {
 		return v
+	}
+	if e.v4 {
+		return e.builtin4(name)
 	}
 	switch strings.TrimSuffix(name, ".js") {
 	case "tailwindcss/plugin":
@@ -570,7 +670,7 @@ func (e *engine) newBuiltin(name string) goja.Value {
 		return exports
 	}
 	if slices.Contains(tailwind.PluginNames(), name) {
-		return e.goPlugin(name)
+		return e.goPlugin(name, func(options *tailwind.Obj) (*tailwind.PluginDef, error) { return tailwind.NewPlugin(name, options) })
 	}
 	if jsmodule.IsPostCSSPlugin(name) {
 		return e.postcssPlugin(name)
