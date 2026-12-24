@@ -16,13 +16,14 @@ const (
 	opening                  // the start of a condition or loop: {{ if .On }}
 	middle                   // {{ else }}
 	closing                  // {{ end }}
-	nothing                  // {{/* a comment */}}, {{ $on := .On }}
+	nothing                  // {{/* a comment */}}, {{ $on := .On }}, the ' + ' of a string in two parts
 )
 
 type piece struct {
 	kind       pieceKind
 	start, end int
 	block      *block // for opening, middle and closing
+	value      Value  // for filled, when its code is not in the piece
 }
 
 // block is a condition or loop: the indexes of its pieces.
@@ -31,20 +32,72 @@ type block struct {
 	middles     []int
 }
 
-// split adds the words of src[start:end] as a list of the given kind, leaving
-// out those with something written against them. gluedBefore and gluedAfter
-// say that the string itself is joined to something.
-func (f *finder) split(start, end int, kind Kind, gluedBefore, gluedAfter bool) {
+// glued returns the pieces of src[start:end] with an unknown one in front when
+// the string is joined to something before it, and one behind when it is after.
+func (f *finder) glued(start, end int, before, after bool) []piece {
 	var ps []piece
+	if before {
+		ps = append(ps, piece{kind: filled, start: start, end: start})
+	}
+	ps = f.pieces(ps, start, end)
+	if after {
+		ps = append(ps, piece{kind: filled, start: end, end: end})
+	}
+	return ps
+}
+
+// hasQuoted reports whether there is a quoted text among the pieces. They are an
+// expression then: success ? 'bg-green-500' : 'bg-red-500'.
+func (f *finder) hasQuoted(ps []piece) bool {
+	quote := byte(0)
+	for _, p := range ps {
+		if p.kind != word {
+			continue
+		}
+		text := strings.TrimLeft(f.src[p.start:p.end], "([{!")
+		if quote == 0 && text != "" && (text[0] == '\'' || text[0] == '"') {
+			quote, text = text[0], text[1:]
+		}
+		if text = strings.TrimRight(text, ")]},:;"); quote != 0 && strings.HasSuffix(text, string(quote)) {
+			return true
+		}
+	}
+	return false
+}
+
+// words returns the pieces that are whole words. Expressions among them can add
+// lists of their own.
+func (f *finder) words(ps []piece, kind Kind) []Word {
+	matchBlocks(ps)
+	var words []Word
+	for i, p := range ps {
+		if p.kind != word && p.kind != filled || !apart(ps, i-1, -1, 0) || !apart(ps, i+1, 1, 0) {
+			continue
+		}
+		if p.kind == word {
+			words = append(words, Word{f.src[p.start:p.end], p.start})
+			continue
+		}
+		// ${open ? "block" : "hidden"} has classes of its own
+		for _, open := range [...]string{"${", "{"} {
+			if text := f.src[p.start:p.end]; strings.HasPrefix(text, open) && !strings.HasPrefix(text, "{{") && !strings.HasPrefix(text, "{%") {
+				f.expression(p.start+len(open), kind, []frame{{inherit: true}})
+				break
+			}
+		}
+	}
+	return words
+}
+
+// pieces adds the pieces of src[start:end] to ps.
+func (f *finder) pieces(ps []piece, start, end int) []piece {
+	first := len(ps)
 	add := func(k pieceKind, from, to int) {
-		if n := len(ps); n > 0 && ps[n-1].kind == k && (k == word || k == space) {
+		if n := len(ps); n > first && ps[n-1].kind == k && (k == word || k == space) {
 			ps[n-1].end = to
 			return
 		}
 		ps = append(ps, piece{kind: k, start: from, end: to})
-	}
-	if gluedBefore {
-		add(filled, start, start)
 	}
 	brackets := 0
 	for i := start; i < end; {
@@ -71,29 +124,7 @@ func (f *finder) split(start, end int, kind Kind, gluedBefore, gluedAfter bool) 
 		}
 		i++
 	}
-	if gluedAfter {
-		add(filled, end, end)
-	}
-	matchBlocks(ps)
-
-	var words []Word
-	for i, p := range ps {
-		if p.kind != word && p.kind != filled || !apart(ps, i-1, -1, 0) || !apart(ps, i+1, 1, 0) {
-			continue
-		}
-		if p.kind == word {
-			words = append(words, Word{f.src[p.start:p.end], p.start})
-			continue
-		}
-		// ${open ? "block" : "hidden"} has classes of its own
-		for _, open := range [...]string{"${", "{"} {
-			if text := f.src[p.start:p.end]; strings.HasPrefix(text, open) && !strings.HasPrefix(text, "{{") && !strings.HasPrefix(text, "{%") {
-				f.expression(p.start+len(open), kind, []frame{{inherit: true}})
-				break
-			}
-		}
-	}
-	f.add(kind, words)
+	return ps
 }
 
 func matchBlocks(ps []piece) {
@@ -163,6 +194,7 @@ func apart(ps []piece, i, dir, depth int) bool {
 }
 
 var (
+	joinRe   = lazyregexp.New("^\\\\?[\"'`]\\s*\\+\\s*\\\\?[\"'`]")
 	concatRe = lazyregexp.New("^\\\\?[\"'`]\\s*\\+[^;\n]*?\\+\\s*\\\\?[\"'`]")
 	verbRe   = lazyregexp.New(`^%(?:\[\d+\]|\.?\d+)?[sdvqxft]`)
 	actionRe = lazyregexp.New(`^[-~=\s#]*(/?\s*[\w$]*)`)
@@ -199,7 +231,10 @@ func (f *finder) filledIn(p int, braces bool) (pieceKind, int) {
 			return filled, p + len(m)
 		}
 	case '"', '\'', '`', '\\':
-		// '<p class="' + classes + '">'
+		// '<p class="flex ' + 'p-2">' and '<p class="' + classes + '">'
+		if m := joinRe.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
+			return nothing, p + len(m)
+		}
 		if m := concatRe.FindString(src[:min(len(src), maxFilledIn)]); m != "" {
 			return filled, p + len(m)
 		}

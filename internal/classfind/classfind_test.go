@@ -14,6 +14,9 @@ func show(lists []List) string {
 		for _, w := range l.Words {
 			words = append(words, w.Text)
 		}
+		if len(words) == 0 {
+			continue // names that are built, for TestBuilt
+		}
 		out = append(out, [...]string{"attr", "code", "text", "loose"}[l.Kind]+": "+strings.Join(words, " "))
 	}
 	return strings.Join(out, " | ")
@@ -37,6 +40,7 @@ func TestFind(t *testing.T) {
 		{"function literal", "a.templ", `<p class={ func() string { switch k { case "a": return "flex" }; if k == "b" { return "grid" }; return "block" }() }>`, "attr: flex | attr: grid | attr: block"},
 		{"attributes in go", "a.templ", `Attrs: templ.Attributes{":class": "{ 'flex': on, '" + cls + "': bad }", "x-bind:class": "on ? 'p-2' : ''", "class": "m-2"}`, "code: flex | code: p-2 | code: m-2"},
 		{"bound expression", "a.templ", `<p :class={ "{ 'flex gap-2': " + p.Expr + " }" }>`, "attr: flex gap-2"},
+		{"expression in a string", "a.templ", `<p data-class={ open + " ? 'p-2 flex' : ''", "{'m-2 grid': " + open + "}", "w-['a b']" }>`, "attr: p-2 flex | attr: m-2 grid | attr: } | attr: w-['a b']"},
 		{"component", "a.templ", `@Button(ButtonProps{Variant: "primary", Class: "w-full mt-2"})`, "code: w-full mt-2"},
 
 		// Go
@@ -65,6 +69,8 @@ func TestFind(t *testing.T) {
 		{"jinja and erb", "a.html", `<p class="flex {% if on %}p-2{% endif %}"><b class="<%= cls %> m-2 <% if on %>p-1<% end %>">`, "attr: flex p-2 | attr: m-2 p-1"},
 		{"html comment", "a.html", "<!-- <p class=\"flex\"> -->\n<p class='p-2'>", "attr: p-2"},
 		{"text with quotes", "a.html", `<p class="p-2">Don't use class: it's 5" wide</p>`, "attr: p-2"},
+		{"quotes in an action", "a.html", `<p class="{% if on == 'a b' %}p-2{% endif %} flex">`, "attr: p-2 flex"},
+		{"expression", "a.html", `<p x-class="ok ? 'p-2 flex' : 'grid'"><p data-class="!ok && 'hidden'"><p class="a' 'b">`, "attr: p-2 flex | attr: grid | attr: hidden | attr: a' 'b"},
 
 		// JavaScript
 		{"jsx", "a.tsx", "<p className=\"flex\"/><p className={'grid'}/><p className={`p-2 ${on ? \"m-1\" : 'm-2'} w-${n} h-2`}/>", "attr: flex | attr: grid | attr: p-2 h-2 | attr: m-1 | attr: m-2"},
@@ -73,6 +79,7 @@ func TestFind(t *testing.T) {
 		{"cva", "a.ts", `const button = cva("flex", {variants: {size: {"sm": "h-8", lg: "h-10"}}, defaultVariants: {size: "sm"}})`, "code: flex | code: h-8 | code: h-10"},
 		{"dom", "a.js", `el.classList.add("flex", "p-2"); el.className = "m-2"; list.add("grid")`, "code: flex | code: p-2 | code: m-2"},
 		{"types", "a.ts", `interface P { className?: string; class: "a" | "b" }`, "code: a | code: b"},
+		{"string over lines", "a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "attr: flex p-2"},
 		{"tagged", "a.jsx", "const A = tw`flex p-2`", "code: flex p-2"},
 
 		// Vue, Alpine, Angular, Svelte, Astro
@@ -110,14 +117,90 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// TestFindBroken has 60 KB of code in which nothing is ever closed. Without
-// limits on what is read, each takes a minute or more.
+// showBuilt writes names as "bg-<color>-500 bg-red-500".
+func showBuilt(src string, b Built) string {
+	var out []string
+	for _, n := range b.Names {
+		text := n.Text
+		for _, v := range n.Values {
+			text = strings.Replace(text, Unknown, "<"+src[v.Start:v.End]+">", 1)
+		}
+		out = append(out, text)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestBuilt(t *testing.T) {
+	tests := []struct{ file, src, want string }{
+		// templ and Go
+		{"a.templ", `<p class={ "h-2", "bg-" + color + "-500", "p-2 " + extra + " m-2" }>`, "bg-<color>-500"},
+		{"a.templ", `<p class={ "p-2 bg-" + colors["a b"] + "-500 m-2 w-" + strconv.Itoa(n) }>`, `bg-<colors["a b"]>-500 | w-<strconv.Itoa(n)>`},
+		{"a.templ", `<p class={ "bg-" + a + b, prefix + "-500", "text-" + (pick("sm-2", "lg-2")) }>`, `bg-<> | <>-500 | text-<(pick("sm-2", "lg-2"))>`},
+		{"a.templ", `<p class={ fmt.Sprintf("flex w-[%d%%] h-%[2]s p-2 %s-1 m-%02d", n, f(a, b), x) }>`, "w-[<n>%] | h-<f(a, b)> | <x>-1 | m-<>"},
+		{"a.go", `w.WriteString("<p class=\"flex text-" + size + "\">")`, "text-<size>"},
+		{"a.go", "w.WriteString(\"<p class=\\\"flex btn-\")", "btn-<>"},
+		{"a.go", `x := "flex p-2 bg-" + color + " m-2"`, ""},
+		{"a.go", `badgeClass := "badge-" + a.b(c, "d")`, `badge-<a.b(c, "d")>`},
+		{"a.go", `class := "bg-" + "red-500"`, "bg-red-500"},
+		{"a.go", `if class == "bg-" + x || "bg-" + x == class {}`, ""},
+
+		// templates
+		{"a.html", `<p class="flex bg-{{ .Color }}-500 {{ .Class }} p-2 w-{{- .W -}}">`, "bg-<.Color>-500 | w-<.W>"},
+		{"a.html", `<p class="btn-{{ if .On }}primary{{ else }}plain{{ end }} text-{{ if .L }}left{{ end }} p-2">`, "btn-primary btn-plain | text-left"},
+		{"a.html", `<p class="{{ if .On }}bg{{ else }}text{{ end }}-red-500 p-2">`, "bg-red-500 | text-red-500"},
+		{"a.html", `<p class="{{ if .On }}hover:{{ end }}flex">`, "hover:flex"},
+		{"a.html", `<p class="bg-{{ if eq .C "a" }}red{{ else if .C }}{{ .C }}{{ else }}blue{{ end }}-500">`, "bg-red-500 bg-<.C>-500 bg-blue-500"},
+		{"a.html", `<p class="{{ range .Cs }}bg-{{ . }}-500 {{ end }}{{ .X }}{{ .Y }}">`, "bg-<.>-500"},
+		{"a.html", `<p class="flex{{/* row */}} p-2 nav-link{{ if .On }} active{{ end }}">`, ""},
+		{"a.html", `<b class="w-<%= n %> h-<%= n ? 'full' : 'auto' %>">`, "w-<n> | h-<n ? 'full' : 'auto'>"},
+		{"a.qtpl", `<b class="bg-{%s color %} w-{%d= n %} h-{%= f(n) %}">`, "bg-<color> | w-<n> | h-<f(n)>"},
+
+		// JavaScript
+		{"a.tsx", "<p className={`p-2 bg-${on ? \"red\" : 'green'}-500 w-${n} ${on ? \"m-1\" : 'm-2'}`}/>", `bg-<on ? "red" : 'green'>-500 | w-<n>`},
+		{"a.tsx", `<p className={"text-" + (on ? "red-500" : "lg") + " p-2"}/>`, `text-<(on ? "red-500" : "lg")>`},
+		{"a.vue", `<p :class="{ ['bg-' + color]: on, ['flex']: x }">`, "bg-<color>"},
+		{"a.svelte", `<p class="flex bg-{color}-500 w-{on ? 'full' : 'auto'}">`, "bg-<color>-500 | w-<on ? 'full' : 'auto'>"},
+		{"a.js", `el.classList.add("grid-cols-" + n, 'flex')`, "grid-cols-<n>"},
+		{"a.js", `x.innerHTML = '<p class="flex bg-' + (on ? 'red' : 'blue') + '-500">'`, "bg-<(on ? 'red' : 'blue')>-500"},
+		{"a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "m-2 | w-[<n>]"},
+	}
+	for _, tt := range tests {
+		var got []string
+		for _, l := range Find(tt.file, tt.src) {
+			for _, b := range l.Built {
+				got = append(got, showBuilt(tt.src, b))
+			}
+		}
+		if got := strings.Join(got, " | "); got != tt.want {
+			t.Errorf("Find(%s)\n got %s\nwant %s", tt.src, got, tt.want)
+		}
+	}
+}
+
+// TestFindBroken has 60 KB of code in which nothing is ever closed. That takes
+// some 60 times as long as closed code, on any machine. Without limits on what
+// is read it takes over a minute, 3,000 times as long, or all memory.
 func TestFindBroken(t *testing.T) {
-	start := time.Now()
-	Find("a.tsx", strings.Repeat("{{tw`", 12_000))
-	Styled("a.scss", strings.Repeat("&-x{.a .b,", 6_000))
-	if d := time.Since(start); d > 20*time.Second {
-		t.Errorf("took %v", d)
+	took := func(template, rule string) time.Duration {
+		start := time.Now()
+		Find("a.tsx", strings.Repeat(template, 12_000))
+		Styled("a.scss", strings.Repeat(rule, 6_000))
+		return time.Since(start)
+	}
+	closed := took("{{tw`a`}}", "&-x{.a .b,}")
+	if broken := took("{{tw`", "&-x{.a .b,"); broken > 1000*closed {
+		t.Errorf("took %v, and only %v when it was closed", broken, closed)
+	}
+}
+
+// TestFindLong has expressions that are cut off, at 64 KB, inside a string and
+// inside brackets.
+func TestFindLong(t *testing.T) {
+	long := "el.className = clsx('" + strings.Repeat("a ", 32_750) + "', "
+	for _, src := range []string{long + "'" + strings.Repeat("b ", 100) + "')", long + "['" + strings.Repeat("b", 100) + "'])"} {
+		if lists := Find("a.js", src); len(lists) == 0 {
+			t.Errorf("no list in %.30s", src)
+		}
 	}
 }
 
@@ -129,11 +212,29 @@ func FuzzFind(f *testing.F) {
 	f.Add("a.html", `<p class="{{ if eq .A "b" }}c{{ else }}d-{{ .E }}{{ end }} f"><!-- x --><b :class="{ 'g h': i }">`)
 	f.Add("a.tsx", "<p className={clsx(`flex ${a ? \"b\" : 'c'}`, { \"d e\": f }, [\"g\"].includes(h))}>")
 	f.Add("a.svelte", `<p class="a {b ? 'c' : "d"}" class:e={f} class:g>`)
+	f.Add("b.templ", "templ A(\n\tcolor string,\n\tps ...B,\n) {\n\t{{ c := B{Color: \"red\"} }}\n\t<p class={ \"bg-\" + color + \"-500\", `text-` + c.Color }>\n}\ntempl C() {\n\t@A(\"red\", B{}...)\n}")
+	f.Add("b.go", "var m = map[string]string{\"a\": \"red\"}\nfunc f(k string) string { return fmt.Sprintf(\"%[2]s bg-%s-%d\", m[k], 5) }")
+	f.Add("b.js", "const c = on ? 'red' : \"blue\"\nel.className = `bg-${c} ` + 'p-' + n")
 	f.Fuzz(func(t *testing.T, name, src string) {
+		var project Project
+		project.Add(name, src)
 		for _, l := range Find(name, src) {
 			for _, w := range l.Words {
 				if w.Text == "" || !strings.HasPrefix(src[w.Pos:], w.Text) {
 					t.Errorf("%q is not at offset %d", w.Text, w.Pos)
+				}
+			}
+			for _, b := range l.Built {
+				if b.Pos >= len(src) || len(b.Names) == 0 {
+					t.Errorf("%d names at offset %d", len(b.Names), b.Pos)
+				}
+				for _, n := range b.Names {
+					if strings.Count(n.Text, Unknown) != len(n.Values) && !strings.Contains(src, Unknown) {
+						t.Errorf("%q has %d values", n.Text, len(n.Values))
+					}
+					for _, v := range n.Values {
+						project.Values(name, v)
+					}
 				}
 			}
 		}

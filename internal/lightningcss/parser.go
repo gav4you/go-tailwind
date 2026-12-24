@@ -148,6 +148,7 @@ type Parser struct {
 	t          *tokenizer
 	atStartOf  blockType
 	stopBefore Delimiters
+	depth      int // of the block that it reads
 }
 
 // NewParser returns a parser over input.
@@ -319,7 +320,10 @@ func ParseNestedBlock[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
 	default:
 		closing = closeParen
 	}
-	nested := &Parser{t: p.t, stopBefore: closing}
+	nested := &Parser{t: p.t, stopBefore: closing, depth: p.depth + 1}
+	if nested.depth > maxDepth {
+		panic(tooMuch{tooDeep, p.t.pos})
+	}
 	v, err := ParseEntirely(nested, f)
 	if nested.atStartOf != blockNone {
 		consumeUntilEndOfBlock(nested.atStartOf, p.t)
@@ -331,7 +335,7 @@ func ParseNestedBlock[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
 // ParseUntilBefore parses up to (not including) one of delimiters.
 func ParseUntilBefore[T any](p *Parser, delims Delimiters, f func(*Parser) (T, error)) (T, error) {
 	delims |= p.stopBefore
-	d := &Parser{t: p.t, atStartOf: p.atStartOf, stopBefore: delims}
+	d := &Parser{t: p.t, atStartOf: p.atStartOf, stopBefore: delims, depth: p.depth}
 	p.atStartOf = blockNone
 	v, err := ParseEntirely(d, f)
 	if d.atStartOf != blockNone {

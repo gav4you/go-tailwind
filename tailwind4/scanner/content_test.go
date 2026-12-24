@@ -2,7 +2,9 @@ package scanner
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestContent: the names are always those in the files as they are.
@@ -38,8 +40,8 @@ func TestPlainName(t *testing.T) {
 	check = func(text string) {
 		if end, isVariant, isUtility, ok := plainName(text, 0); ok {
 			found++
-			variantEnd, isVariant2 := variant(text, 0)
-			utilityEnd, isUtility2 := utility(text, 0)
+			variantEnd, isVariant2 := variant(text, 0, nil)
+			utilityEnd, isUtility2 := utility(text, 0, nil)
 			if isVariant != isVariant2 || isUtility != isUtility2 ||
 				isVariant && end != variantEnd || isUtility && end != utilityEnd+1 ||
 				!isVariant && !isUtility && end != max(variantEnd, utilityEnd) {
@@ -57,5 +59,40 @@ func TestPlainName(t *testing.T) {
 	check("1")
 	if found < 1000 {
 		t.Errorf("only %d plain names", found)
+	}
+}
+
+// TestLongLines: the time grows with the length of a line, not with its square.
+// Then these would take minutes.
+func TestLongLines(t *testing.T) {
+	for _, c := range []struct {
+		part  string
+		names int
+	}{
+		{"[1,2],", 0}, // the coordinates of a map
+		{`(\[a:)`, 0}, // properties
+		{`\[--a`, 1},  // one long variable
+		{"a-1*", 0},   // names
+		{"[a]:", 0},   // variants
+		{"[a:]a", 0},  // properties with something after them
+		{"['p-4'],", 1},
+	} {
+		t.Run(c.part, func(t *testing.T) {
+			t.Parallel()
+			names := make(chan []string, 1)
+			go func() {
+				content := NewContent()
+				content.Set("a.html", []byte(strings.Repeat(c.part, 1_000_000/len(c.part))), "html")
+				names <- content.Names()
+			}()
+			select {
+			case got := <-names:
+				if len(got) != c.names {
+					t.Errorf("got %d names: %.100q", len(got), got)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("this takes too long")
+			}
+		})
 	}
 }

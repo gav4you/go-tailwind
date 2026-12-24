@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -19,12 +21,15 @@ import (
 func TestCommands(t *testing.T) {
 	// Where gotw does something else on purpose
 	differs := map[string]string{
-		"3 -i in.css -o -":                   "a dash is standard output, as for version 4",
-		"3 -i in.css -o in.css":              "an error, as for version 4: it would be the end of the input file",
-		"3 --cwd web -i in.css -o out.css":   "only version 4 has this option of its own",
-		"4 in.css -o out.css":                "the input file can come without -i, as for version 3",
-		"4 build in.css -o out.css":          "the same",
-		"4 build -o out.css in.css --minify": "the same",
+		"3 -i in.css -o -":                                       "a dash is standard output, as for version 4",
+		"3 -i in.css -o in.css":                                  "an error, as for version 4: it would be the end of the input file",
+		"3 --cwd web -i in.css -o out.css":                       "only version 4 has this option of its own",
+		"3 --cwd web -i in.css -o css/out.css --map out.css.map": "the same",
+		"3 -i in.css -o out.css --map -":                         "an error, as for version 4",
+		"4 -i in.css -o out.css --map --minify":                  "no source map of a minified stylesheet yet",
+		"4 in.css -o out.css":                                    "the input file can come without -i, as for version 3",
+		"4 build in.css -o out.css":                              "the same",
+		"4 build -o out.css in.css --minify":                     "the same",
 	}
 	for _, version := range []int{3, 4} {
 		text, err := os.ReadFile(fmt.Sprintf("../../testdata/commands/tailwind%d.json", version))
@@ -60,7 +65,10 @@ type commandLine struct {
 
 // run runs gotw in a project, and says whether that gives the same.
 func (c commandLine) run(t *testing.T, version int, project map[string]string) (got string, same bool) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, text := range project {
 		save(t, filepath.Join(dir, name), text)
 	}
@@ -69,21 +77,22 @@ func (c commandLine) run(t *testing.T, version int, project map[string]string) (
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	failed := cmd.Run() != nil
 	files := map[string]string{}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 		text, err := os.ReadFile(path)
 		rel, _ := filepath.Rel(dir, path)
 		if rel = filepath.ToSlash(rel); project[rel] != string(text) {
-			files[rel] = string(text)
+			files[rel] = readable(string(text), dir)
 		}
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = fmt.Sprintf("%v %q %q\n%s", failed, &stdout, files, &stderr)
+	printed := readable(stdout.String(), dir)
+	got = fmt.Sprintf("%v %q %q\n%s", failed, printed, files, &stderr)
 	if version == 3 && strings.Contains(c.Line, "-m") {
 		// Another program minifies here, which needs fewer bytes
 		for name, text := range files {
@@ -93,7 +102,24 @@ func (c commandLine) run(t *testing.T, version int, project map[string]string) (
 		}
 	}
 	// Version 4 adds a line end for the terminal
-	return got, failed == c.Failed && strings.TrimRight(stdout.String(), "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
+	return got, failed == c.Failed && strings.TrimRight(printed, "\n") == strings.TrimRight(c.Stdout, "\n") && maps.Equal(files, c.Files)
+}
+
+// readable returns what gotw wrote in the folder dir as the scripts have it:
+// source maps are not in Base64, and the files in them are in /ROOT.
+func readable(text, dir string) string {
+	const start = ";base64,"
+	if before, rest, ok := strings.Cut(text, start); ok {
+		encoded, after, _ := strings.Cut(rest, " ")
+		if sourceMap, err := base64.StdEncoding.DecodeString(encoded); err == nil {
+			text = before + start + string(sourceMap) + " " + after
+		}
+	}
+	inJSON, _ := json.Marshal(dir)
+	name := regexp.MustCompile(regexp.QuoteMeta(strings.Trim(string(inJSON), `"`)) + `[^"]+`)
+	return name.ReplaceAllStringFunc(text, func(name string) string {
+		return "/ROOT" + strings.ReplaceAll(name[len(inJSON)-2:], `\\`, "/")
+	})
 }
 
 func save(t *testing.T, path, text string) {
@@ -123,8 +149,11 @@ func TestMessages(t *testing.T) {
 		{"build in.css -o out.css", "gotw: warning: taking in.css for the input CSS, but it is better with -i before it\n" + built, 0},
 		{"-i in.css out.css", "gotw: warning: ignoring out.css, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
 		{"-i in.css a b c d e", "gotw: warning: ignoring a, b, c and 2 more, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
-		{"-i in.css -o out.css --map", "gotw: warning: there is no source map, because gotw does not write them yet\n" + built, 0},
+		{"-i in.css -o out.css --map", "gotw: Tailwind 3, because in.css has @tailwind components\ngotw: warning: there is no source map, because only Tailwind 4 has them\ngotw: 1 files, 1 candidates\n", 0},
+		{"-i v4.css -o out.css -m --map", "gotw: Tailwind 4, because v4.css has @theme\ngotw: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that\ngotw: warning: there is no source map, because minifying and optimizing cannot keep one yet", 0},
 		{"-i in.css -o out.css --map out.css.map -silent --clean", "", 0},
+		{"-i v4.css --map -", "gotw: -map needs the name of a file, or nothing for a source map in the stylesheet\n", 2},
+		{"-o out.css --map v4.css", "gotw: -map=v4.css would write the source map in place of the stylesheet. Write -map=v4.css.map, or only -map to have it at the end of the output\n", 2},
 		{"-i in.css -o out.css --optimize", "gotw: Tailwind 3, because in.css has @tailwind components\ngotw: warning: the option to optimize without minifying has no effect, because only Tailwind 4 has it\ngotw: 1 files, 1 candidates\n", 0},
 		{"-i v4.css -o out.css --postcss ./postcss.config.js -c tailwind.config.js -silent", "", 0},
 		{"-i in.css -o out.css --postcss", "gotw: the plugins of a PostCSS config are written in JavaScript, which gotw does not run. Without -postcss it inlines imports and adds vendor prefixes by itself\n", 2},
@@ -132,7 +161,8 @@ func TestMessages(t *testing.T) {
 		{"-i -", "gotw: the input CSS has to be a file, not standard input\n", 2},
 		{"-i in.css -watch", "gotw: -watch needs -o and cannot be used with -candidates\n", 2},
 		{"-i in.css --mimify", "gotw: there is no option --mimify; did you mean -minify?\nRun gotw -h for the options.\n", 2},
-		{"init", "gotw: there is no command init\nRun gotw -h for the options.\n", 2},
+		{"start", "gotw: there is no command start\nRun gotw -h for the options.\n", 2},
+		{"init -p", "gotw: warning: ignoring -postcss, because gotw needs no PostCSS config\n", 0},
 		{"-candidates missing.txt", "gotw: open missing.txt: ", 1},
 	} {
 		cmd := command(context.Background(), dir, strings.Fields(test.line)...)

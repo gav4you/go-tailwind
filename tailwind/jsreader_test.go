@@ -24,8 +24,23 @@ func TestStepLimit(t *testing.T) {
 		return d, err
 	}
 
-	if _, err := read("module.exports = () => [work(), work(), work(), work()]\nmodule.exports()"); err == nil || !strings.Contains(err.Error(), "a config that computes for so long") {
-		t.Errorf("error: %v", err)
+	for _, endless := range []string{
+		"module.exports = () => [work(), work(), work(), work()]\nmodule.exports()",
+		"for (;;) ;",
+		"while (true) {}",
+		"do ; while (true)",
+		"const list = [1]\nfor (const x of list) list.push(x)",
+		"const seen = new Set([1])\nfor (const x of seen) { seen.delete(x); seen.add(x) }",
+		"try { for (;;) ; } catch {} finally { module.exports = {} }",
+		"for (;;) { try { null.x } catch { continue } }",
+		"Array.from({ length: 2000 })",
+		"'a'.repeat(100000)",
+		"module.exports = /^(a+)+$/.test('" + strings.Repeat("a", 30) + "b')",
+		"module.exports = /^" + strings.Repeat("(a|a)", 30) + "$/.test('" + strings.Repeat("a", 30) + "b')",
+	} {
+		if _, err := read(endless); err == nil || !strings.Contains(err.Error(), "a config that computes for so long") {
+			t.Errorf("%s\nerror: %v", endless, err)
+		}
 	}
 	plugin, err := read("module.exports = ({ addBase }) => addBase({ a: { width: work() } })")
 	if err != nil {

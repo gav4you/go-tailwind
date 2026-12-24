@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -132,8 +133,8 @@ func (s *stdio) tailwind4At(req stdioRequest) int {
 	if s.o.Version != 0 || s.o.ConfigPath != "" || s.o.Config != nil || req.Config != "" {
 		return -1
 	}
-	if best, _ := findSign(req.CSS); best.kind.version() == 4 {
-		return best.at
+	if best, _ := filekind.FindSign(req.CSS); best.Kind.Version() == 4 {
+		return best.At
 	}
 	return -1
 }
@@ -207,7 +208,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 
 // project returns the config and content for a request.
 func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
-	at, err := tailwind.AtConfig(req.CSS, req.From, os.ReadFile)
+	at, err := tailwind.AtConfig(req.CSS, req.From, jsmodule.FromDisk)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +224,7 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 			o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
 		}
 		p = &stdioProject{Builder: NewBuilder(o)}
-		p.at = at
+		p.at, p.bundled = at, true
 		s.projects[key] = p
 	}
 	return p, nil

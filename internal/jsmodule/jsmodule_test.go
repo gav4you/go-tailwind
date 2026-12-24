@@ -2,9 +2,12 @@ package jsmodule
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -82,5 +85,33 @@ func TestVersion(t *testing.T) {
 		if got := read.Version(filepath.FromSlash(c[0]), c[1]); got != c[2] {
 			t.Errorf("in %s, %s has the version %q, want %q", c[0], c[1], got, c[2])
 		}
+	}
+}
+
+// TestFromDisk reads what is no regular file up to a limit: /dev/zero has no end.
+func TestFromDisk(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.js")
+	text := strings.Repeat("module.exports = {}\n", 10_000)
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := FromDisk(file); err != nil || string(b) != text {
+		t.Errorf("a file: got %d bytes, %v", len(b), err)
+	}
+	if _, err := FromDisk(dir); err == nil {
+		t.Error("a folder: no error")
+	}
+	if _, err := FromDisk(filepath.Join(dir, "b.js")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("no file: got %v", err)
+	}
+	if _, err := os.Stat("/dev/zero"); err != nil {
+		return // on Windows
+	}
+	if b, err := FromDisk("/dev/null"); err != nil || len(b) > 0 {
+		t.Errorf("/dev/null: got %d bytes, %v", len(b), err)
+	}
+	if _, err := FromDisk("/dev/zero"); err == nil {
+		t.Error("/dev/zero: no error")
 	}
 }

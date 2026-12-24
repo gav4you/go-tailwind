@@ -1711,6 +1711,9 @@ func serializeSelectorList(p *Printer, list []Selector, ctx *styleContext, isRel
 }
 
 func serializeNesting(p *Printer, ctx *styleContext, first bool) {
+	if p.limit > 0 && p.Len() > p.limit {
+		panic(tooMuch{tooMuchCSS, p.pos})
+	}
 	if ctx != nil {
 		if len(ctx.selectors) == 1 && (first || (!hasTypeSelector(ctx.selectors[0]) && isSimple(ctx.selectors[0]))) {
 			serializeSelector(p, ctx.selectors[0], ctx.parent, false)

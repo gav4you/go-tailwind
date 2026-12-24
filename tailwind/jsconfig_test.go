@@ -65,9 +65,10 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, name := range []string{"values", "modules"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts"} {
+		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
-			got, err := ReadConfigFile("../testdata/config-values/"+name+".ts", nil)
+			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,6 +84,66 @@ func TestConfigValues(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// readFiles returns a function that reads from files, by their paths.
+func readFiles(files map[string]string) func(string) ([]byte, error) {
+	return func(path string) ([]byte, error) {
+		if s, ok := files[unixPaths(path)]; ok {
+			return []byte(s), nil
+		}
+		return nil, os.ErrNotExist
+	}
+}
+
+// TestConfigOrder has what needs more than one file, or more than one config,
+// and what the engine of the add-on does in another way than Node. The values
+// are Node's.
+func TestConfigOrder(t *testing.T) {
+	files := readFiles(map[string]string{
+		"/p/colors.js":  "module.exports = { red: '#f00' }",
+		"/p/extend.js":  "const colors = require('./colors')\ncolors.brand = '#123'\ncolors.runs = (colors.runs || 0) + 1",
+		"/p/broken.js":  "const colors = require('./colors')\ncolors.tries = (colors.tries || 0) + 1\nif (colors.tries < 3) throw new Error('try ' + colors.tries)\nmodule.exports = colors.tries",
+		"/p/imports.js": "import './extend.js'\nimport './extend'\nimport colors from './colors.js'\nexport default { colors: { ...colors } }",
+		"/p/requires.js": `const tries = []
+for (let i = 0; i < 4; i++) {
+  try { tries.push(require('./broken')) } catch (e) { tries.push(e.message) }
+}
+module.exports = { tries }`,
+		"/p/missing.js": `let plugin
+try { plugin = require('not-installed') } catch (e) { plugin = e.code }
+module.exports = { plugin }`,
+		"/p/spread.js": `const start = { z: 0 }
+module.exports = {
+  after: { ...start, a: 1, b: 2, a: 3 },
+  before: { a: 1, b: 2, a: 3, ...start },
+}`,
+		"/p/change.js": `const colors = require('tailwindcss/colors')
+const theme = require('tailwindcss/defaultTheme')
+const config = require('tailwindcss/defaultConfig')
+const resolved = require('tailwindcss/resolveConfig')({ theme: {} })
+module.exports = { before: [colors.brand, theme.spacing.brand, config.theme.screens.brand, resolved.theme.spacing.brand] }
+colors.brand = '#123'
+delete theme.spacing[4]
+theme.spacing.brand = theme.screens.brand = config.theme.screens.brand = resolved.theme.spacing.brand = '1px'
+module.exports.after = [require('tailwindcss/colors').brand, require('tailwindcss/defaultTheme').spacing.brand, config.theme.screens.brand, resolved.theme.spacing.brand]
+module.exports.four = [theme.spacing[4], resolved.theme.spacing[4]]`,
+	})
+	for _, c := range []struct{ file, want string }{
+		{"imports", `{"colors":{"red":"#f00","brand":"#123","runs":1}}`},
+		{"requires", `{"tries":["try 1","try 2",3,3]}`},
+		{"missing", `{"plugin":"MODULE_NOT_FOUND"}`},
+		{"spread", `{"after":{"z":0,"b":2,"a":3},"before":{"a":3,"b":2,"z":0}}`},
+		{"change", `{"before":[null,null,null,null],"after":["#123","1px","1px","1px"],"four":[null,"1rem"]}`},
+		{"change", `{"before":[null,null,null,null],"after":["#123","1px","1px","1px"],"four":[null,"1rem"]}`}, // the same once more
+	} {
+		got, err := ReadConfigFile("/p/"+c.file+".js", files)
+		if err != nil {
+			t.Errorf("%s: %v", c.file, err)
+		} else if got := toJSON(t, got); got != c.want {
+			t.Errorf("%s\ngot  %s\nwant %s", c.file, got, c.want)
+		}
 	}
 }
 
@@ -123,35 +184,33 @@ func TestConfigErrors(t *testing.T) {
 	const engine = " can't be read without a JavaScript engine"
 	pkg := map[string]string{
 		"/p/node_modules/fancy/package.json": `{"main": "lib/index.js"}`,
-		"/p/node_modules/fancy/lib/index.js": "module.exports = {\n  a: [1].map(x => x),\n}",
+		"/p/node_modules/fancy/lib/index.js": "module.exports = {\n  a: JSON.stringify([1].map(x => x)),\n}",
 		"/p/broken.js":                       "module.exports = {",
 	}
 	for _, c := range []struct{ src, want string }{
 		// what needs an engine
-		{"§for (const x of []) {}", "a for loop" + engine},
-		{"§for await (const x of /[)]/) y()", "a for loop" + engine},
-		{"§while (true) {}", "a while loop" + engine},
-		{"§do { x() } while (false)", "a do loop" + engine},
-		{"§switch (1) { case 1: break; default: x() }", "a switch statement" + engine},
-		{"§try { require('x') } catch (e) {} finally {}", "a try statement" + engine},
-		{"if (true) { §throw 'x' }", "a throw statement" + engine},
+		{"§for await (const x of /[)]/) y()", "for await" + engine},
+		{"let x; §for (x of []) {}", "a for loop without const or let" + engine},
+		{"§outer: for (const x of []) { for (;;) continue outer }", "a label" + engine},
 		{"§class A<T = {}> extends B<{}> implements C { x = /[}\"']/; m() { return `}${1}` } }", "a class" + engine},
 		{"§enum Size { S, M }", "TypeScript's enum" + engine},
-		{"let n = 1; §n++", "the ++ operator" + engine},
+		{"const f = §function* () { const a = yield 1; yield* a; yield }\nf()", "a generator function" + engine},
 		{"module.exports = { a: §this }", "this" + engine},
 		{"let a; (§{ a } = { a: 1 })", "assigning to several variables at once" + engine},
 		{"module.exports = { §get x() { return 1 } }", "a getter" + engine},
-		{"module.exports = { x: §new Set([1]) }", "new Set()" + engine},
+		{"module.exports = { x: §new Date() }", "new Date()" + engine},
+		{"module.exports = { x: §JSON.stringify({}) }", "JavaScript's JSON" + engine},
+		{"module.exports = { x: Math§.random() }", "Math.random" + engine},
 		{"module.exports = { §'__proto__': { x: 1 } }", "the prototype of an object (__proto__)" + engine},
 		{"const c = {}\nc§.__proto__ = { x: 1 }", "the prototype of an object (__proto__)" + engine},
-		{"module.exports = { x: [1, 2]§.map((x) => x) }", ".map" + engine},
-		{"const a = [1], b = a\na§.push(2)\nmodule.exports = { x: b }", ".push" + engine},
-		{"const a = [1]\na§.push(a)", ".push" + engine},
-		{"let a = [1]\na = [2]\na§.push(3)", ".push" + engine},
-		{"module.exports = { x: 'a b'§.split(' ') }", ".split" + engine},
-		{"module.exports = { x: (1.5)§.toFixed(0) }", ".toFixed" + engine},
-		{"module.exports = { x: Object§.entries({}) }", "Object.entries" + engine},
-		{"module.exports = { x: §Math.max(1, 2) }", "JavaScript's Math" + engine},
+		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b)) }", ".localeCompare" + engine},
+		{"module.exports = { x: Array(100).fill(1).map((x, i) => i)§.sort((a, b) => a % 3 > b % 3) }", "sorting so many items with a function that is no order" + engine},
+		{"const s = 'Σ'\nmodule.exports = { x: s§.toLowerCase() }", `.toLowerCase of "Σ"` + engine},
+		{"const smile = '😀'\nmodule.exports = { x: smile§.charAt(0) }", "half of a character" + engine},
+		{"module.exports = { x: 'ab'§.match(/b/y) }", "using the regular expression /b/y" + engine},
+		{"module.exports = { x: 'aab'§.replace(/(?<=(a+))b/, '$1') }", "using the regular expression /(?<=(a+))b/" + engine},
+		// as deep as this it would need more than the stack that Go has
+		{"module.exports = { x: 'ab'.repeat(2e6)§.replace(/(?:(?:ab){1,9000}){1,9000}/, '') }", "a config that computes for so long" + engine},
 		{"module.exports = { x: process§.platform }", "process.platform" + engine},
 		{"module.exports = { x: process.env§.SECRET }", "process.env.SECRET" + engine},
 		{"import { env } from 'process'\nmodule.exports = { x: env§['SECRET'] }", "process.env.SECRET" + engine},
@@ -162,11 +221,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: Number§.MAX_VALUE }", "Number.MAX_VALUE" + engine},
 		{"module.exports = { x: (() => 1)§.name }", ".name" + engine},
 		{"module.exports = { x: {}§.constructor }", ".constructor" + engine},
-		{"module.exports = { x: 1 §== '1' }", "comparing different kinds of values with ==" + engine},
-		{"module.exports = { x: 5 §| 2 }", "the | operator here" + engine},
-		{"module.exports = { x: §~5 }", "the ~ operator" + engine},
+		{"module.exports = { x: 1 §instanceof Number }", "the instanceof operator here" + engine},
 		{"module.exports = { x: String.raw§`a` }", "a tagged template" + engine},
-		{"module.exports = { x: /a/§.test('a') }", "using a regular expression" + engine},
 		{"module.exports = { x: `${(§() => 1)}` }", "the text of a function" + engine},
 		{"module.exports = { x: §require('fs').readFileSync('x') }", "Node's fs module" + engine},
 		{"module.exports = { x: §require('node:fs/promises') }", "Node's fs/promises module" + engine},
@@ -174,15 +230,39 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: import.meta§.dirname }", "import.meta.dirname" + engine},
 		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
+		{"const f = () => { try { §f() } catch { f() } }\nf()", "a function that keeps calling itself" + engine},
 		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
-		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (.map at /p/node_modules/fancy/lib/index.js:2)` + engine},
+		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (JavaScript's JSON at /p/node_modules/fancy/lib/index.js:2)` + engine},
 		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},
 		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
 		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
 		{"module.exports = { content: { options: { extractors: [{ extractor: §(s) => [], extensions: ['pug'] }] } } }", "content.options.extractors" + engine},
 		{"module.exports = { plugins: [({ postcss }) => postcss§.rule()] }", "postcss.rule()" + engine},
 
+		// what never ends, or fills the memory
+		{"let s = 'x'; while (true) §s += s", "a text or list of that length" + engine},
+		{"const l = [1]; while (true) l§.push(...l)", "a text or list of that length" + engine},
+		{"module.exports = { x: Array§.from({ length: 1e9 }) }", "a text or list of that length" + engine},
+
+		// Tailwind's own objects, which others have too
+		{"const colors = require('tailwindcss/colors')\ncolors§.gray = colors.zinc", "changing a color that Tailwind's own theme uses" + engine},
+		{"const colors = require('tailwindcss/colors')\n§delete colors.gray[500]", "changing this object (it is Tailwind's own, or frozen)" + engine},
+		{"module.exports = { theme: { margin: ({ theme }) => { const s = theme('spacing'); s§.x = '1px'; return s } } }", "changing this object (it is Tailwind's own, or frozen)" + engine},
+		{"module.exports = { theme: { margin: ({ colors }) => { colors§.red = {}; return {} } } }", "changing a color that Tailwind's own theme uses" + engine},
+		{"const o = Object.freeze({ a: 1 })\no§.a = 2", "changing this object (it is Tailwind's own, or frozen)" + engine},
+
+		// a try statement does not hide what Node may see differently
+		{"try { §new Date() } catch {}", "new Date()" + engine},
+		{"try { §require('tailwindcss-rtl')({ a: true }) } catch {}", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
+		{"§import x from './missing'\ntry { x } catch {}", `cannot find "./missing"`},
+		{"§import './missing'", `cannot find "./missing"`},
+
 		// mistakes
+		{"§throw new Error('not today')", "not today"},
+		{"const check = (x) => { if (!x) { §throw 'x is ' + x } }\ncheck(0)", "x is 0"},
+		{"module.exports = { x: []§.map() }", "map() needs a function"},
+		{"module.exports = { x: []§.reduce((a, b) => a) }", "reduce() of an empty list needs a value to start with"},
+		{"const §[a] = 1", "this value is not a list"},
 		{"module.exports = { x: §colors.red }", "colors is not defined"},
 		{"const a = { b: 1 }\nmodule.exports = { x: a.c§.d }", `cannot read "d" of a.c (undefined)`},
 		{"const a = null\nmodule.exports = { x: a§['d'] }", `cannot read "d" of a (null)`},
@@ -209,6 +289,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: §010 }", "invalid number 010"},
 		{"module.exports = { x: §10n }", "invalid number 10n"},
 		{"module.exports = { x: '§\\u00' }", "invalid escape"},
+		{"module.exports = { x: '§\\u{110000}' }", "invalid escape"},
 	} {
 		src := strings.Replace(c.src, "§", "", 1)
 		read := func(p string) ([]byte, error) {

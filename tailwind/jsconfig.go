@@ -2,18 +2,17 @@ package tailwind
 
 // Reading a project's config file. tailwind.config.js, .cjs, .mjs, .ts, .cts
 // and .mts are read in Go, without a JavaScript engine: internal/jsread
-// parses them, jseval.go works out the values. That covers what a config
-// normally holds: data, variables, spreads, template strings, operators,
-// imports of other files, and short functions such as theme sections, colours
-// and inline plugins. Anything else (loops, classes, JavaScript's library,
-// plugins that exist only in JavaScript) is an UnsupportedError that says
-// where it is, never a guess.
+// parses them, jseval.go works out the values, and jslib.go and jstext.go have
+// the functions of lists, objects, texts and numbers. That covers what a config
+// normally holds: data, variables, operators, functions, loops and imports of
+// other files. Anything else (classes, async functions, most of Node, and what
+// can't be done exactly as Node does it) is an UnsupportedError that says where
+// it is, never a guess.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,7 +100,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
@@ -186,13 +185,20 @@ func parseJSONFile(name string, src []byte) (any, error) {
 type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
+	level    int                  // of the code that runs, see enter
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	steps    int                  // expressions worked out since something runs
+	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
 	env      *jsHost              // process.env
 	extras   map[any]*Obj         // see interopDefault
 	reader   *JSReader            // nil for a config for Tailwind 3
 	required map[string]bool      // see findFile
+
+	globals   map[string]any  // see global
+	builtins  map[string]any  // see tailwindModule
+	colors    *Obj            // tailwindcss/colors, which functions in the theme get too
+	lastIndex map[*RegExp]int // where exec() and test() go on with the flag g
 }
 
 // jsModule is one file.
@@ -215,15 +221,21 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 		return m // with what it exports so far, when files import each other
 	}
 	r.depth++
-	defer func() { r.depth-- }()
-	m := &jsModule{run: r, path: abs, module: NewObj("exports", NewObj()), exports: NewObj()}
+	done := false
+	defer func() {
+		r.depth--
+		if !done {
+			delete(r.modules, abs) // the next require() runs it again
+		}
+	}()
+	m := &jsModule{run: r, path: abs, module: ownObj("exports", ownObj()), exports: NewObj()}
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		v, err := parseJSONFile(shown, src)
 		if err != nil {
-			panic(&posError{err.Error()})
+			panic(&posError{msg: err.Error()})
 		}
-		m.json = v
+		m.json, done = ownCopy(v), true
 		return m
 	}
 	f, err := jsread.Parse(shown, string(src))
@@ -232,7 +244,7 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 	}
 	m.file = f
 	m.scope = &jsScope{vars: map[string]*jsVar{}}
-	m.scope.fn = m.scope
+	m.scope.declareVars(f.Vars)
 	m.run.exec(m, m.scope, f.Body)
 	imported := map[string]bool{}
 	for i, s := range f.Body {
@@ -264,6 +276,7 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 			}
 		}
 	}
+	done = true
 	return m
 }
 
@@ -371,7 +384,7 @@ func (r *jsRun) interopDefault(exports any) any {
 // identity is a key for the object, list or function that v is, or nil.
 func identity(v any) any {
 	switch x := v.(type) {
-	case *Obj, *jsFunc:
+	case *Obj, *jsList, *jsFunc:
 		return x
 	case []any:
 		if len(x) > 0 {
@@ -417,7 +430,7 @@ func (i *jsImported) namespace(m *jsModule) any {
 	}
 	out.Set("default", i.value)
 	if h, ok := i.value.(*jsHost); ok {
-		return &jsHost{h.name, out}
+		return &jsHost{name: h.name, props: out, methods: h.methods}
 	}
 	return out
 }
@@ -442,7 +455,7 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 	if v == nil && i.esm != nil {
 		ok := false
 		if v, ok = i.esm.Get(name); !ok {
-			m.fail(at, "the imported file has no export %q", name)
+			m.reject(at, "the imported file has no export %q", name)
 		}
 	}
 	return v
@@ -459,13 +472,15 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	local := jsmodule.IsLocal(name)
 	file, src := m.findFile(name, at)
 	if src == nil {
-		if local {
-			m.fail(at, "cannot find %q", name)
+		e := m.mistake(at, "cannot find %q", name)
+		if !local {
+			e.msg += ": it is not installed"
+			if m.run.reader == nil {
+				e.msg += ", and not one of the plugins that go4wind has (" + strings.Join(PluginNames(), ", ") + ")"
+			}
 		}
-		if m.run.reader != nil {
-			m.fail(at, "cannot find %q: it is not installed", name)
-		}
-		m.fail(at, "cannot find %q: it is not installed, and not one of the plugins that go4wind has (%s)", name, strings.Join(PluginNames(), ", "))
+		e.code = "MODULE_NOT_FOUND"
+		panic(e)
 	}
 	loaded := func() *jsModule {
 		if !local {
@@ -499,15 +514,15 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // need to do without __dirname and require. It has plugins of PostCSS too, which
 // add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
-	module, version := JSModule, "3"
+	version := "3"
 	if m.run.reader != nil {
-		module, version = m.run.reader.Module, "4"
+		version = "4"
 	}
 	if jsmodule.ReadFile(m.run.readFile).HasOtherTailwind(m.path, name, version) {
 		return nil, false
 	}
-	if v, ok := module(name); ok {
-		return m.run.module(v), true
+	if v, ok := m.run.tailwindModule(name); ok {
+		return v, true
 	}
 	name = strings.TrimSuffix(strings.TrimPrefix(name, "node:"), ".js")
 	switch name {
@@ -524,9 +539,9 @@ func (m *jsModule) builtin(name string) (any, bool) {
 			}
 			cfg, err := ResolveConfig(c.m.run.config(o))
 			if err != nil {
-				c.m.fail(c.at, "%v", err)
+				c.m.reject(c.at, "%v", err)
 			}
-			return cfg.Object()
+			return ownCopy(cfg.Object())
 		}}, true
 	case "path", "path/posix":
 		return pathModule, true
@@ -553,6 +568,41 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return &jsNamedPlugin{name, warnOfVersion(pkg, name, files.Version(dir, pkg), make)}, true
 	}
 	return nil, false
+}
+
+// tailwindModule finds a module of Tailwind. A config gets the same values each
+// time, and can change some: the default theme and config are copies for configs
+// in Node too. What else a config can change of the colors, see changes.
+func (r *jsRun) tailwindModule(name string) (any, bool) {
+	name = strings.TrimSuffix(name, ".js")
+	if v, ok := r.builtins[name]; ok {
+		return v, true
+	}
+	module := JSModule
+	if r.reader != nil {
+		module = r.reader.Module
+	}
+	exports, ok := module(name)
+	if !ok {
+		return nil, false
+	}
+	v := r.module(exports)
+	switch name {
+	case "tailwindcss/colors":
+		r.colors, _ = v.(*Obj)
+		if r.colors != nil {
+			r.colors.own = true
+		}
+	case "tailwindcss/defaultConfig", "tailwindcss/defaultTheme":
+		if r.reader == nil {
+			v = ownCopy(v)
+		}
+	}
+	if r.builtins == nil {
+		r.builtins = map[string]any{}
+	}
+	r.builtins[name] = v
+	return v, true
 }
 
 // module is a module of Tailwind for a config file. One with a function as its
@@ -602,13 +652,13 @@ var pathModule = func() *jsHost {
 			return jsmodule.Dirname(args[0])
 		}),
 	)
-	host := &jsHost{"path", o}
+	host := &jsHost{name: "path", props: o}
 	o.Set("posix", host)
 	return host
 }()
 
 // urlModule is what ES modules use of Node's url module to get their own path.
-var urlModule = &jsHost{"url", NewObj("fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
+var urlModule = &jsHost{name: "url", props: NewObj("fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
 	s, _ := c.arg(0).(string)
 	p, ok := jsmodule.FilePath(s)
 	if !ok {
@@ -620,7 +670,7 @@ var urlModule = &jsHost{"url", NewObj("fileURLToPath", &jsNative{name: "fileURLT
 // moduleModule is Node's module for ES modules that make a require() of their
 // own.
 func (m *jsModule) moduleModule() *jsHost {
-	return &jsHost{"module", NewObj("createRequire", &jsNative{name: "createRequire", call: func(c *jsCall) any {
+	return &jsHost{name: "module", props: NewObj("createRequire", &jsNative{name: "createRequire", call: func(c *jsCall) any {
 		from, _ := c.arg(0).(string)
 		if p, ok := jsmodule.FilePath(from); ok {
 			from = p

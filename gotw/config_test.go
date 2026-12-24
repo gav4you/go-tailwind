@@ -79,6 +79,37 @@ func TestLineClamp(t *testing.T) {
 	}
 }
 
+// TestAllFiles: without a config Tailwind 3 finds class names where Tailwind 4
+// does, but not in stylesheets, nor in files that are no text.
+func TestAllFiles(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@tailwind utilities;", "a.html": "p-1", "web/b.js": "p-2", ".gitignore": "c.html\n", "c.html": "p-3",
+		"node_modules/d/d.js": "p-4", "static/app.css": ".p-5 {}", "web/more.pcss": "a { @apply p-6 }", "server": "p-7\x00", "e.png": "p-8",
+	})
+	b := NewBuilder(Options{Dir: p.dir, Input: p.path("input.css")})
+	check := func(classes, warnings string) {
+		t.Helper()
+		res, err := b.Build()
+		p.check(Event{Result: res, Err: err}, "", "", classes)
+		if got := strings.ReplaceAll(strings.Join(res.Warnings, "\n"), filepath.ToSlash(p.dir)+"/", ""); got != warnings {
+			t.Errorf("warnings %q, want %q", got, warnings)
+		}
+	}
+	check("p-1 p-2", "")
+	p.write("web/tailwind.config.js", "module.exports = { content: ['./a.html'] }")
+	check("p-1 p-2", "web/tailwind.config.js is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+	p.write("tailwind.config.js", "module.exports = { content: ['./c.html'] }")
+	check("p-3", "")
+	p.write("tailwind.config.js", "module.exports = {}")
+	check("", noContent)
+	p.remove("tailwind.config.js")
+	p.remove("web/tailwind.config.js")
+	p.write("input.css", "@import 'tailwindcss';")
+	check("p-1 p-2 p-6 p-7", "") // as Tailwind 4 has it
+	p.write("input.css", "@tailwind utilities;")
+	check("p-1 p-2", "")
+}
+
 // TestConfigSources gives Build its config in the other ways it takes one.
 func TestConfigSources(t *testing.T) {
 	const js = `module.exports = { content: ['./index.html'], theme: { extend: { spacing: { js: '1px' } } } }`
@@ -99,7 +130,10 @@ func TestConfigSources(t *testing.T) {
 		{"TypeScript", map[string]string{"tailwind.config.ts": ts}, Options{}, []string{"p-1", "p-ts"}, nil},
 		{"JSON", map[string]string{"tailwind.config.json": `{ "content": ["./index.html"], "safelist": ["p-2", { "pattern": "^p-[34]$" }] }`}, Options{}, []string{"p-1", "p-2", "p-3", "p-4"}, nil},
 		{"no file", nil, Options{Content: []string{"*.html"}}, []string{"p-1"}, nil},
-		{"no file and no content", nil, Options{}, nil, []string{noContent}},
+		{"no file and no content", nil, Options{Version: 3}, []string{"p-1"}, nil}, // see TestAllFiles
+		{"an empty list of content", nil, Options{Content: []string{}}, nil, []string{noContent}},
+		{"a file without content", map[string]string{"tailwind.config.js": "module.exports = {}"}, Options{}, nil, []string{noContent}},
+		{"a value without content", nil, Options{Config: tailwind.NewObj()}, nil, []string{noContent}},
 		{"a value", map[string]string{"tailwind.config.js": js}, Options{Config: goConfig}, []string{"p-1", "p-go"}, nil},
 		{"plugins", map[string]string{"tailwind.config.js": js}, Options{Plugins: []string{"@tailwindcss/typography"}}, []string{"p-1", "p-js", "prose"}, nil},
 		{"candidates", nil, Options{Candidates: []string{"p-2", "p-js"}}, []string{"p-2"}, nil},
@@ -310,9 +344,10 @@ func TestPluginError(t *testing.T) {
 		return Options{ConfigPath: file}
 	}
 	for plugin, want := range map[string]string{
-		"({ addVariant }) => addVariant('a', ':b')":                                                 "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
-		"({ addUtilities }) => addUtilities([1].map((x) => x))":                                     "tailwind.config.js:3:51: .map can't be read without a JavaScript engine",
-		"({ matchUtilities }) => matchUtilities({ a: (v) => v.split('') }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .split can't be read without a JavaScript engine",
+		"({ addVariant }) => addVariant('a', ':b')":                                                   "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
+		"({ addUtilities }) => addUtilities({ '.a': { color: () => 'red' } })":                        "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
+		"({ addUtilities }) => addUtilities(JSON.parse('{}'))":                                        "tailwind.config.js:3:48: JavaScript's JSON can't be read without a JavaScript engine",
+		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .normalize can't be read without a JavaScript engine",
 	} {
 		_, err := Build(config(plugin))
 		if err == nil || !strings.HasPrefix(filepath.Base(err.Error()), want) {

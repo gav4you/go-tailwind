@@ -10,7 +10,6 @@ package gotwjs
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -47,7 +46,7 @@ func Migrate(name string) (m *Migration, err error) {
 		return nil, err
 	}
 	g.file = jsmodule.RealPath(abs) // which the config itself sees
-	src, err := os.ReadFile(g.file)
+	src, err := jsmodule.FromDisk(g.file)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +193,7 @@ func (g *migration) read(name string) ([]byte, error) {
 	b, ok := g.files[name]
 	if !ok {
 		var err error
-		if b, err = os.ReadFile(name); err != nil {
+		if b, err = jsmodule.FromDisk(name); err != nil {
 			b = nil // a directory
 		}
 		g.files[name] = b
@@ -359,6 +358,9 @@ func (g *migration) newSite(layout *jsread.Layout, n jsread.Node, of *site) *sit
 			item(n)
 		}
 	case *jsread.Call:
+		if f, ok := x.Fn.(*jsread.Member); ok && f.Name == "fromEntries" {
+			break // what it returns is easier to read than a list of its entries
+		}
 		for _, n := range x.Args {
 			item(n)
 		}
@@ -934,7 +936,7 @@ func (g *migration) withConfig(text string, p place) func(string) ([]byte, error
 // is empty.
 func withoutPackages(file, config string, readFile func(string) ([]byte, error)) func(string) ([]byte, error) {
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	return func(name string) ([]byte, error) {
 		if name == file {
@@ -1094,6 +1096,9 @@ func uses(text, name string) (n int) {
 func (g *migration) whole() any {
 	text, ok := g.write(g.config, inConfig)
 	if !ok {
+		if strings.HasPrefix(g.failure.Error(), g.name+":") {
+			panic(g.failure) // it has the place in the file
+		}
 		panic(fmt.Errorf("%s: %w", g.name, g.failure))
 	}
 	d := document{about: topComment(g.src), esm: g.esm, typed: g.typed, config: text}

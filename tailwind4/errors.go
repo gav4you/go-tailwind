@@ -5,10 +5,20 @@ import (
 	"runtime"
 )
 
-// Error is a mistake in the stylesheet, worded as Tailwind words it.
-type Error struct{ Message string }
+// Error is a mistake in a stylesheet, worded as Tailwind words it.
+type Error struct {
+	Message string
+	Place   *Place // nil when it is not known
+}
 
-func (e *Error) Error() string { return e.Message }
+// Error starts with the place of the mistake: "app.css:3:5: Missing opening (".
+func (e *Error) Error() string {
+	if e.Place == nil {
+		return e.Message
+	}
+	line, column := e.Place.Position()
+	return fmt.Sprintf("%s:%d:%d: %s", e.Place.File.Path, line, column, e.Message)
+}
 
 // thrown is what a panic carries when it stands for JavaScript's throw.
 type thrown struct{ err error }
@@ -16,7 +26,22 @@ type thrown struct{ err error }
 // throw ends the compilation the way `throw new Error(…)` does: the exported
 // functions return the error.
 func throw(format string, args ...any) {
-	panic(thrown{&Error{fmt.Sprintf(format, args...)}})
+	panic(thrown{&Error{Message: fmt.Sprintf(format, args...)}})
+}
+
+// locate gives a mistake that ends the function which defers it a place, unless
+// it has one. Tailwind itself has a place only for mistakes in the syntax.
+func locate(src *Place) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	if t, ok := r.(thrown); ok {
+		if e, ok := t.err.(*Error); ok && e.Place == nil {
+			e.Place = src.ofUser()
+		}
+	}
+	panic(r)
 }
 
 // catch turns a thrown error into a returned one. Any other panic is a bug and

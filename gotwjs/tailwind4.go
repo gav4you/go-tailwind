@@ -3,12 +3,13 @@ package gotwjs
 // Plugins and configs for Tailwind 4.
 
 import (
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/dop251/goja"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -26,7 +27,7 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	}
 	readFile := r.ReadFile
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	src, err := readFile(path)
 	if err != nil {
@@ -47,10 +48,10 @@ func (e *engine) module(path string, src []byte, kind tailwind4.ModuleKind) (mod
 	e.run(func() {
 		v := e.main(path, src)
 		if kind == tailwind4.ConfigModule {
-			module.Config = e.configFile(v)
+			module.Config = e.configFile(exported(v, isConfig))
 			return
 		}
-		o, ok := v.(*goja.Object)
+		o, ok := exported(v, isPlugin).(*goja.Object)
 		if !ok {
 			fail("the file exports no plugin (module.exports = plugin(...) or export default plugin(...))")
 		}
@@ -71,6 +72,27 @@ func (e *engine) module(path string, src []byte, kind tailwind4.ModuleKind) (mod
 		module.Plugin, _ = e.plugin(o).(*tailwind.PluginDef)
 	})
 	return module, nil
+}
+
+// exported returns the plugin or the config in what a file exports. In a file that
+// was compiled to CommonJS, such as daisyui.js, it is exports.default. Node has all
+// exports as the default there, so npm's Tailwind stops at such a plugin and finds
+// no setting in such a config. Its standalone program takes them.
+func exported(exports goja.Value, isIt func(*goja.Object) bool) goja.Value {
+	o, ok := exports.(*goja.Object)
+	if ok && !isIt(o) && isTrue(o.Get("__esModule")) {
+		if v, ok := o.Get("default").(*goja.Object); ok {
+			return v
+		}
+	}
+	return exports
+}
+
+func isPlugin(o *goja.Object) bool { return isFunction(o) || isFunction(o.Get("handler")) }
+
+func isConfig(o *goja.Object) bool {
+	settings := []string{"blocklist", "content", "darkMode", "important", "plugins", "prefix", "presets", "theme"}
+	return slices.ContainsFunc(settings, func(name string) bool { return o.Get(name) != nil })
 }
 
 // builtin4 is newBuiltin for Tailwind 4.

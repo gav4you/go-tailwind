@@ -3,10 +3,13 @@ package tailwind
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
 	"math"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -17,6 +20,7 @@ import (
 type Obj struct {
 	Keys []string
 	M    map[string]any
+	own  bool // a config file made it, and can change it
 }
 
 // NewObj makes an object from alternating key, value pairs.
@@ -98,17 +102,11 @@ func (o *Obj) insertKey(k string) {
 		return
 	}
 	// integer keys go before all string keys, ascending
-	pos := 0
-	for pos < len(o.Keys) {
-		m, ok2 := isArrayIndex(o.Keys[pos])
-		if !ok2 || m > n {
-			break
-		}
-		pos++
-	}
-	o.Keys = append(o.Keys, "")
-	copy(o.Keys[pos+1:], o.Keys[pos:])
-	o.Keys[pos] = k
+	pos := sort.Search(len(o.Keys), func(i int) bool {
+		m, ok := isArrayIndex(o.Keys[i])
+		return !ok || m > n
+	})
+	o.Keys = slices.Insert(o.Keys, pos, k)
 }
 
 // All iterates over the keys and values in order. The object must not gain
@@ -205,7 +203,7 @@ func hasJSON(v any) bool {
 func ParseJSON(data []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	v, err := decodeValue(dec)
+	v, err := decodeValue(dec, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +213,10 @@ func ParseJSON(data []byte) (any, error) {
 	return v, nil
 }
 
-func decodeValue(dec *json.Decoder) (any, error) {
+func decodeValue(dec *json.Decoder, depth int) (any, error) {
+	if depth > 10_000 { // like json.Unmarshal, while a Decoder has no limit
+		return nil, errors.New("exceeded max depth")
+	}
 	t, err := dec.Token()
 	if err != nil {
 		return nil, err
@@ -231,7 +232,7 @@ func decodeValue(dec *json.Decoder) (any, error) {
 					return nil, err
 				}
 				k := kt.(string)
-				v, err := decodeValue(dec)
+				v, err := decodeValue(dec, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -244,7 +245,7 @@ func decodeValue(dec *json.Decoder) (any, error) {
 		case '[':
 			arr := []any{}
 			for dec.More() {
-				v, err := decodeValue(dec)
+				v, err := decodeValue(dec, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -295,6 +296,8 @@ func jsString(v any) string {
 		return "[object Object]"
 	case ColorFunc: // JavaScript would write the function's source code
 		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
+	case ConfigFunc, JSFunc:
+		fail("a plugin has a function where Tailwind needs a plain value")
 	}
 	return fmt.Sprint(v)
 }

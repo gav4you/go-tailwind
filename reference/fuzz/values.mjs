@@ -26,7 +26,8 @@ function scratch(r, text, chance) {
 const between = (r) => r.pick(['_', '_', '_', '__'])
 const comma = (r) => r.pick([',', ',', ',_', '_,_', '_,'])
 
-const number = (r) => r.pick(NUMBERS)
+// Some have more digits than the six that the minifier writes
+const number = (r) => (r.chance(0.15) ? String(r.upTo(99999999) / 10 ** r.upTo(9)) : r.pick(NUMBERS))
 const dimension = (r) => (r.chance(0.12) ? number(r) : number(r) + r.pick(UNITS))
 const variable = (r, depth) => `var(${r.pick(VARIABLES)}${r.chance(0.3) ? comma(r) + (r.chance(0.15) ? '' : one(r, depth - 1)) : ''})`
 

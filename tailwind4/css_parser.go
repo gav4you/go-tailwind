@@ -1,17 +1,69 @@
 package tailwind4
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+)
 
 // Port of css-parser.ts.
 
-// parseCSS reads a stylesheet. License comments (`/*! … */`) are kept and come
-// first; other comments are dropped.
-func parseCSS(input string) []*node {
-	// Skip a byte order mark
-	input = strings.TrimPrefix(input, "\uFEFF")
+// cssText is a stylesheet that is being read.
+type cssText struct {
+	string
+	file *File // nil when its nodes do not need to know where they are from
+	// units has for each byte how many UTF-16 code units come before it. It is nil
+	// when those are as many as the bytes.
+	units []int32
+}
 
+func newCSSText(text string, file *File) *cssText {
+	t := &cssText{string: text, file: file}
+	if file != nil && strings.ContainsFunc(text, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		t.units = make([]int32, len(text)+1)
+		n := int32(0)
+		for i := 0; i < len(text); {
+			r, size := utf8.DecodeRuneInString(text[i:])
+			next := n + int32(utf16.RuneLen(r))
+			t.units[i] = n
+			for j := 1; j < size; j++ { // the other bytes of the character
+				t.units[i+j] = next - 1
+			}
+			i, n = i+size, next
+		}
+		t.units[len(text)] = n
+	}
+	return t
+}
+
+// place returns the place of the bytes from start to end.
+func (t *cssText) place(start, end int) *Place {
+	switch {
+	case t.file == nil:
+		return nil
+	case t.units != nil:
+		return &Place{t.file, int(t.units[start]), int(t.units[end])}
+	}
+	return &Place{t.file, start, end}
+}
+
+// fail throws a mistake in the bytes from start to end.
+func (t *cssText) fail(start, end int, format string, args ...any) {
+	defer locate(t.place(start, end))
+	throw(format, args...)
+}
+
+// parseCSS reads a stylesheet that is not from a file.
+func parseCSS(text string) []*node { return newCSSText(text, nil).parse() }
+
+// parse reads the stylesheet. License comments (`/*! … */`) are kept and come
+// first; other comments are dropped.
+func (t *cssText) parse() []*node {
+	input := t.string
 	var ast, licenses []*node
-	add := func(parent, n *node) {
+	// add puts a node with its place in the tree
+	add := func(parent, n *node, start, end int) {
+		n.src = t.place(start, end)
 		if parent != nil {
 			parent.nodes = append(parent.nodes, n)
 		} else {
@@ -22,6 +74,7 @@ func parseCSS(input string) []*node {
 	var stack []*node // the parents above parent
 	var parent *node
 	var buffer []byte   // what was read since the last node
+	bufferStart := 0    // where that began
 	var brackets []byte // the brackets that are open, as the ones that close them
 	inParens := func() bool { return len(brackets) > 0 && brackets[len(brackets)-1] == ')' }
 
@@ -32,7 +85,11 @@ func parseCSS(input string) []*node {
 		return 0
 	}
 
-	for i := 0; i < len(input); i++ {
+	i := 0
+	if strings.HasPrefix(input, "\uFEFF") { // a byte order mark
+		i = len("\uFEFF")
+	}
+	for ; i < len(input); i++ {
 		c := input[i]
 
 		switch {
@@ -41,6 +98,9 @@ func parseCSS(input string) []*node {
 
 		// The next character is escaped, take both
 		case c == '\\':
+			if len(buffer) == 0 {
+				bufferStart = i
+			}
 			buffer = append(buffer, input[i:min(i+2, len(input))]...)
 			i++
 
@@ -51,12 +111,14 @@ func parseCSS(input string) []*node {
 				i += 2 + end + 1
 			}
 			if text := input[start : i+1]; len(text) > 2 && text[2] == '!' {
-				licenses = append(licenses, comment(text[2:max(len(text)-2, 2)]))
+				n := comment(text[2:max(len(text)-2, 2)])
+				n.src = t.place(start, i+1)
+				licenses = append(licenses, n)
 			}
 
 		// Strings
 		case c == '\'' || c == '"':
-			end := parseString(input, i)
+			end := t.parseString(i)
 			buffer = append(buffer, input[i:end+1]...)
 			i = end
 
@@ -83,21 +145,21 @@ func parseCSS(input string) []*node {
 		// Custom properties: their value is kept as it is written, with a
 		// `{` in it not being the start of a block
 		case c == '-' && at(i+1) == '-' && len(buffer) == 0:
-			end, colon, valueEnd := customPropertyEnd(input, i)
-			text := input[i:end]
+			start := i
+			end, colon, valueEnd := t.customPropertyEnd(start)
 			i = end
 			if i < len(input) && input[i] == '}' {
 				i-- // the block ends here too
 			}
-			n := parseDeclaration(text, colon, valueEnd)
+			n := parseDeclaration(input[start:end], colon, valueEnd)
 			if n == nil {
-				throw("Invalid custom property, expected a value")
+				t.fail(start, i, "Invalid custom property, expected a value")
 			}
-			add(parent, n)
+			add(parent, n, start, i)
 
 		// The end of an at-rule without a body, such as `@charset "UTF-8";`
 		case c == ';' && len(buffer) > 0 && buffer[0] == '@':
-			add(parent, parseAtRule(string(buffer)))
+			add(parent, parseAtRule(string(buffer)), bufferStart, i)
 			buffer = buffer[:0]
 
 		// The end of a declaration. Not inside parens: those can be an
@@ -109,15 +171,16 @@ func parseCSS(input string) []*node {
 				if len(buffer) == 0 {
 					continue
 				}
-				throw("Invalid declaration: `%s`", trim(text))
+				t.fail(bufferStart, i, "Invalid declaration: `%s`", trim(text))
 			}
-			add(parent, n)
+			add(parent, n, bufferStart, i)
 			buffer = buffer[:0]
 
 		// The start of a block
 		case c == '{' && !inParens():
 			brackets = append(brackets, '}')
 			n := rule(trim(string(buffer)))
+			n.src = t.place(bufferStart, i)
 			if parent != nil {
 				parent.nodes = append(parent.nodes, n)
 			}
@@ -128,7 +191,7 @@ func parseCSS(input string) []*node {
 		// The end of a block
 		case c == '}' && !inParens():
 			if len(brackets) == 0 {
-				throw("Missing opening {")
+				t.fail(i, i, "Missing opening {")
 			}
 			brackets = brackets[:len(brackets)-1]
 
@@ -136,13 +199,13 @@ func parseCSS(input string) []*node {
 			if len(buffer) > 0 {
 				text := string(buffer)
 				if text[0] == '@' {
-					add(parent, parseAtRule(text))
+					add(parent, parseAtRule(text), bufferStart, i)
 				} else if parent != nil {
 					n := parseDeclaration(text, strings.IndexByte(text, ':'), len(text))
 					if n == nil {
-						throw("Invalid declaration: `%s`", trim(text))
+						t.fail(bufferStart, i, "Invalid declaration: `%s`", trim(text))
 					}
-					add(parent, n)
+					add(parent, n, bufferStart, i)
 				}
 			}
 
@@ -164,7 +227,7 @@ func parseCSS(input string) []*node {
 
 		case c == ')':
 			if !inParens() {
-				throw("Missing opening (")
+				t.fail(i, i, "Missing opening (")
 			}
 			brackets = brackets[:len(brackets)-1]
 			buffer = append(buffer, ')')
@@ -173,6 +236,9 @@ func parseCSS(input string) []*node {
 		case len(buffer) == 0 && (c == ' ' || c == '\t'):
 
 		default:
+			if len(buffer) == 0 {
+				bufferStart = i
+			}
 			buffer = append(buffer, c)
 		}
 	}
@@ -181,15 +247,18 @@ func parseCSS(input string) []*node {
 	if len(buffer) > 0 {
 		text := string(buffer)
 		if text[0] == '@' {
-			ast = append(ast, parseAtRule(text))
+			add(nil, parseAtRule(text), bufferStart, len(input))
 		} else if len(brackets) == 0 {
 			if n := parseDeclaration(text, strings.IndexByte(text, ':'), len(text)); n != nil {
-				add(parent, n)
+				add(parent, n, bufferStart, len(input))
 			}
 		}
 	}
 
 	if len(brackets) > 0 && parent != nil {
+		if parent.src != nil {
+			defer locate(&Place{t.file, parent.src.Start, parent.src.Start})
+		}
 		if parent.kind == ruleNode {
 			throw("Missing closing } at %s", parent.selector)
 		}
@@ -203,7 +272,8 @@ func parseCSS(input string) []*node {
 // the `;` or `}` after it, or the end of the input. It also returns where its
 // colon is (-1 when it has none) and where its value ends without the comments
 // and whitespace after it, both counted from start.
-func customPropertyEnd(input string, start int) (end, colon, valueEnd int) {
+func (t *cssText) customPropertyEnd(start int) (end, colon, valueEnd int) {
+	input := t.string
 	colon = -1
 	var brackets []byte
 	for j := start + 2; j < len(input); j++ {
@@ -212,7 +282,7 @@ func customPropertyEnd(input string, start int) (end, colon, valueEnd int) {
 		case c == '\\':
 			j++
 		case c == '\'' || c == '"':
-			j = parseString(input, j)
+			j = t.parseString(j)
 		case c == '/' && j+1 < len(input) && input[j+1] == '*':
 			if k := strings.Index(input[j+2:], "*/"); k >= 0 {
 				j += 2 + k + 1
@@ -295,7 +365,8 @@ func isEscaped(value string, i int) bool {
 
 // parseString returns the index of the quote that closes the string that
 // starts at start, or start when it is not closed.
-func parseString(input string, start int) int {
+func (t *cssText) parseString(start int) int {
+	input := t.string
 	quote := input[start]
 	for i := start + 1; i < len(input); i++ {
 		c := input[i]
@@ -310,9 +381,9 @@ func parseString(input string, start int) int {
 			return i
 		// A string cannot go over the end of a line
 		case c == ';' && newline(i+1):
-			throw("Unterminated string: %s%c", input[start:i+1], quote)
+			t.fail(start, i+1, "Unterminated string: %s%c", input[start:i+1], quote)
 		case newline(i):
-			throw("Unterminated string: %s%c", input[start:i], quote)
+			t.fail(start, i+1, "Unterminated string: %s%c", input[start:i], quote)
 		}
 	}
 	return start

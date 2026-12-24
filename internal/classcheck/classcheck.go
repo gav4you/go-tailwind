@@ -22,15 +22,16 @@ type Checker struct {
 	hasClass   func(class string) bool   // does a class, with its variants, make CSS?
 	classValue func(class string) string // the theme's value for a class, "1rem" for p-4, or ""
 	known      func(class string) bool   // is it one of the project's own?
+	variants   []string                  // all there are
 
 	// The classes in all of these are without the lead
-	classes  []string // the class list
-	letters  []uint64 // letterSet of each
-	variants []string // all there are
-	open     []string // openVariants
-	roots    map[string]*root
-	made     map[string]bool    // has, by class
-	judged   map[string]Finding // Judge, by class
+	list    func() []string // the class list, which takes a while
+	classes []string        // the same, once it is needed
+	letters []uint64        // letterSet of each
+	roots   map[string]*root
+	open    []string           // openVariants
+	made    map[string]bool    // has, by class
+	judged  map[string]Finding // Judge, by class
 }
 
 // root is the part of a class before its value: p in p-4, bg-red in
@@ -48,34 +49,38 @@ type value struct {
 // a class is one of the project's own.
 func Tailwind3(cfg *tailwind.Config, known func(class string) bool) *Checker {
 	ctx := tailwind.NewContext(cfg)
-	c := &Checker{version: 3, prefix: cfg.Prefix, separator: cfg.Separator,
-		hasClass: ctx.HasClass, classValue: ctx.ClassValue, known: known, classes: ctx.ClassList()}
+	c := &Checker{version: 3, prefix: cfg.Prefix, separator: cfg.Separator, made: map[string]bool{},
+		hasClass: ctx.HasClass, classValue: ctx.ClassValue, known: known, list: ctx.ClassList}
 	for _, v := range ctx.Variants() {
 		c.variants = append(c.variants, v.Name)
 	}
-	c.prepare()
 	return c
 }
 
 // Tailwind4 returns a Checker for a stylesheet of Tailwind 4.
 func Tailwind4(compiled *tailwind4.Compiler, known func(class string) bool) *Checker {
-	c := &Checker{version: 4, separator: ":",
-		hasClass: compiled.HasClass, classValue: func(string) string { return "" }, known: known, classes: compiled.ClassList(), variants: compiled.Variants()}
+	c := &Checker{version: 4, separator: ":", made: map[string]bool{},
+		hasClass: compiled.HasClass, classValue: func(string) string { return "" }, known: known, list: compiled.ClassList, variants: compiled.Variants()}
 	if prefix := compiled.Prefix(); prefix != "" {
 		c.lead = prefix + c.separator
 	}
-	c.made = map[string]bool{}
-	for _, class := range c.unlisted() {
-		if c.has(class) {
-			c.classes = append(c.classes, class)
-		}
-	}
-	c.prepare()
 	return c
 }
 
+// prepare gets the class list, which only a class that does not exist needs.
 func (c *Checker) prepare() {
-	c.roots, c.made, c.judged = map[string]*root{}, map[string]bool{}, map[string]Finding{}
+	if c.roots != nil {
+		return
+	}
+	c.roots, c.judged = map[string]*root{}, map[string]Finding{}
+	c.classes = c.list()
+	if c.version == 4 {
+		for _, class := range c.unlisted() {
+			if c.has(class) {
+				c.classes = append(c.classes, class)
+			}
+		}
+	}
 	for _, class := range c.classes {
 		c.letters = append(c.letters, letterSet(class))
 		for i := 1; i < len(class); i++ {
@@ -159,13 +164,19 @@ func (c *Checker) isOwn(class string) bool {
 		return false
 	}
 	variants, name := c.cut(class)
-	return c.known(strings.TrimPrefix(name, "!")) && !slices.ContainsFunc(variants, func(v string) bool { return !c.hasVariant(v) })
+	return c.known(strings.TrimPrefix(name, "!")) && !slices.ContainsFunc(variants, func(v string) bool { return !c.IsVariant(v) })
 }
 
-// hasVariant reports whether v can be put in front of a class. It tries v on
-// one that every config has.
-func (c *Checker) hasVariant(v string) bool {
+// IsVariant reports whether v can be put in front of a class, as hover and
+// data-[side=left] can. It tries v on a class that every config has.
+func (c *Checker) IsVariant(v string) bool {
 	return v != "" && c.has(v+anyClass(c.separator))
+}
+
+// IsFamily reports whether there are classes that start with name and a dash.
+func (c *Checker) IsFamily(name string) bool {
+	c.prepare()
+	return c.roots[name] != nil
 }
 
 func anyClass(separator string) string { return separator + "[color:red]" }
@@ -185,6 +196,9 @@ type Finding struct {
 	// Likely is set when the class was meant as Tailwind's, going by how it is
 	// written. Without it, the class may well be the project's own.
 	Likely bool
+	// Slip is set when it is so few letters away from the first suggestion that
+	// it can be nothing else.
+	Slip bool
 	// Variant is the variant that does not exist, "" when the class does not.
 	Variant string
 	// Reason says why a class does nothing that is not simply unknown.
@@ -201,6 +215,7 @@ const (
 // Judge says what is wrong with a class that does not exist. others are the
 // classes that it is written with.
 func (c *Checker) Judge(class string, others ...string) Finding {
+	c.prepare()
 	if f, ok := c.opacity(class, others); ok {
 		return f
 	}
@@ -239,14 +254,13 @@ func (c *Checker) withoutLead(class string) Finding {
 	}
 	before, bare, after := c.cutImportant(name)
 	sign, bare := cutSign(bare)
-	if rest, ok := strings.CutPrefix(bare, prefix+"-"); ok {
-		bare, f.Likely = rest, true
-	}
-	if len(variants) > 0 && !c.hasVariant(variants[0]) {
+	bare, dashed := strings.CutPrefix(bare, prefix+"-")
+	if len(variants) > 0 && !c.IsVariant(variants[0]) {
 		variants = variants[1:] // the prefix itself is a slip
 	}
 	if class = c.join(variants, before+sign+bare+after); c.exists(class) {
 		f.Suggestions = c.withLead(class)
+		f.Likely = f.Likely || dashed // tw-card can be the project's own
 	}
 	return f
 }
@@ -292,7 +306,7 @@ func (c *Checker) judge(class string) Finding {
 	} else {
 		f = c.judgeName(name, f.Likely)
 	}
-	if bad := slices.IndexFunc(variants, func(v string) bool { return !c.hasVariant(v) }); bad >= 0 {
+	if bad := slices.IndexFunc(variants, func(v string) bool { return !c.IsVariant(v) }); bad >= 0 {
 		fixes := c.nearVariants(variants[bad])
 		f.Likely = len(fixes) > 0 && f.Likely || c.has(name)
 		if exists {

@@ -86,7 +86,12 @@ module.exports = {
         '@media print',
         '@supports (color: red) { &:first-child }',
       ])
-      addVariant('renamed', '&:only-child')
+      addVariant(
+        'renamed',
+        ({ modifySelectors, separator }) => {
+          modifySelectors(({ className, selector }) => `.renamed${'\\' + separator}${className.replace(/[/.]/g, '\\$&')}:only-child`)
+        },
+      )
       matchVariant(
         'nth',
         (value, { modifier }) => modifier

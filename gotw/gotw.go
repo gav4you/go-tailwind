@@ -43,6 +43,7 @@
 package gotw
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,7 +124,10 @@ type Options struct {
 	// Plugins are Go plugins to enable besides the config's own, by name
 	// (tailwind.PluginNames).
 	Plugins []string
-	// Content replaces the config's content globs when not nil.
+	// Content replaces the config's content globs when not nil. If it is nil and
+	// there is no config, a build for Tailwind 3 scans all files in Dir that git
+	// does not ignore, as one for Tailwind 4 does. Tailwind 3 itself would find
+	// no classes.
 	Content []string
 	// Frontend names the folders of Node front ends, such as "web", that share
 	// this stylesheet with the Go code. Next to the content globs, it scans the
@@ -151,11 +155,12 @@ type Options struct {
 	// Its @imports are relative to its directory.
 	Input string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
-	// files are among those to scan, the packages of templ components they
-	// import are scanned too, wherever they are: in the module cache, vendor,
-	// a go.work workspace or the directory of a replace directive. The theme
-	// applies to them as to the app. For vendor and workspaces, and to download
-	// a library that is not in the module cache yet, this needs the go command.
+	// files are among those to scan, the packages they import that have
+	// components made with templ or gomponents are scanned too, wherever they
+	// are: in the module cache, vendor, a go.work workspace or the directory of
+	// a replace directive. The theme applies to them as to the app. For vendor
+	// and workspaces, and to download a library that is not in the module cache
+	// yet, this needs the go command.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
@@ -173,11 +178,18 @@ type Options struct {
 	// new CSS for the browsers that it supports. Optimize only does the latter,
 	// like the option --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
+	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it, and not yet
+	// together with Minify or Optimize.
+	SourceMap bool
 }
 
 // Result is a built stylesheet and what went into it.
 type Result struct {
-	CSS        string
+	CSS string
+	// SourceMap says which line of which stylesheet each part of the CSS comes
+	// from, for the developer tools of a browser: the text of a ".map" file. It is
+	// empty without Options.SourceMap.
+	SourceMap  string
 	Files      []string // files scanned, libraries included (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
 	Libraries  []string // modules of the imported component packages scanned
@@ -192,6 +204,16 @@ type Result struct {
 	// "file:line:column: message", and imported packages that could not be
 	// scanned.
 	Warnings []string
+}
+
+// WithSourceMap returns the CSS with the source map in a comment at its end, if
+// there is one.
+func (r Result) WithSourceMap() string {
+	if r.SourceMap == "" {
+		return r.CSS
+	}
+	return r.CSS + "\n/*# sourceMappingURL=data:application/json;base64," +
+		base64.StdEncoding.EncodeToString([]byte(r.SourceMap)) + " */\n"
 }
 
 // runLightningCSS is the Next pipeline's minifier (a variable for tests).
@@ -232,35 +254,11 @@ func (o Options) check() error {
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
 }
 
-// loadConfig reads the config and applies the options that change it. at is
-// the config that the input CSS names, or "".
-func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	path := at
-	if path == "" && o.Config == nil {
-		if path = o.ConfigPath; path == "" {
-			path = o.findConfig(readFile)
-		}
-	}
-	var plugins []any
-	for _, name := range o.Plugins {
-		plugins = append(plugins, strings.TrimSpace(name))
-	}
-	var cfg *tailwind.Config
-	var err error
-	if path != "" {
-		read := o.ReadConfig
-		if read == nil {
-			read = tailwind.ReadConfigFile
-		}
-		var user *tailwind.Obj
-		if user, err = read(path, readFile); err == nil {
-			cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
-		}
-	} else {
-		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
-	}
+// loadConfig is readConfig with the options that change the config.
+func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
+	cfg, path, err = o.readConfig(at, readFile)
 	if err != nil {
-		return nil, err
+		return nil, path, err
 	}
 	if o.Content != nil {
 		cfg.Content, cfg.RawContent = o.Content, nil
@@ -269,7 +267,35 @@ func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*
 	if o.Candidates != nil {
 		cfg.RawContent = nil
 	}
-	return cfg, nil
+	return cfg, path, nil
+}
+
+// readConfig reads the config, with its own content globs. at is the file that
+// the input CSS names, or "". path is "" when the config is in no file.
+func (o Options) readConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
+	if path = at; path == "" && o.Config == nil {
+		if path = o.ConfigPath; path == "" {
+			path = o.findConfig(readFile)
+		}
+	}
+	var plugins []any
+	for _, name := range o.Plugins {
+		plugins = append(plugins, strings.TrimSpace(name))
+	}
+	if path == "" {
+		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
+		return cfg, "", err
+	}
+	read := o.ReadConfig
+	if read == nil {
+		read = tailwind.ReadConfigFile
+	}
+	user, err := read(path, readFile)
+	if err != nil {
+		return nil, path, err
+	}
+	cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
+	return cfg, path, err
 }
 
 // findConfig returns the config file in Dir or, if it has none, in the folder
@@ -331,7 +357,8 @@ func (o Options) engineOptions() tailwind.Options {
 // change timestamps needlessly). Like Tailwind's commands, it creates the
 // file's folder if there is none. If path is a symbolic link, it has to lead to
 // a file with the same extension, so that a project can't get another file
-// overwritten. Write prints the warnings to standard error.
+// overwritten. A source map is in the file too, see Result.WithSourceMap. Write
+// prints the warnings to standard error.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
@@ -340,6 +367,6 @@ func Write(o Options, path string) error {
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
 	}
-	_, err = outfile.Write(path, res.CSS)
+	_, err = outfile.Write(path, res.WithSourceMap())
 	return err
 }

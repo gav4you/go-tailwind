@@ -34,7 +34,6 @@ func (t token) is(text string) bool {
 }
 
 type lexer struct {
-	file string
 	src  string
 	pos  int
 	tok  token
@@ -43,17 +42,24 @@ type lexer struct {
 	names map[int]string // for Layout.Names; nil: nobody asked for it
 }
 
-func (l *lexer) fail(offset int, msg string) {
-	line, col := position(l.src, offset)
-	panic(&Error{l.file, line, col, msg})
+// failure is a syntax error. Its line is only counted once try can't go on after it.
+type failure struct {
+	offset int
+	msg    string
+	final  bool // try must not go on after it
 }
 
-// punctuators, longest first.
-var punctuators = []string{
-	">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
-	"=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**",
-	"{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~", "?", ":", "=", ".", "@", "#", "`",
-}
+func (l *lexer) fail(offset int, msg string) { panic(&failure{offset: offset, msg: msg}) }
+
+// punctuators has them by their first character, the longest first.
+var punctuators = func() (by [256][]string) {
+	for _, p := range strings.Fields(">>>= ... === !== **= <<= >>= >>> &&= ||= ??= " +
+		"=> == != <= >= && || ?? ?. ++ -- += -= *= /= %= &= |= ^= << >> ** " +
+		"{ } ( ) [ ] ; , < > + - * / % & | ^ ! ~ ? : = . @ # `") {
+		by[p[0]] = append(by[p[0]], p)
+	}
+	return by
+}()
 
 func isNameStart(r rune) bool { return r == '$' || r == '_' || unicode.IsLetter(r) }
 
@@ -140,7 +146,7 @@ func (l *lexer) next() {
 			l.names[start] = l.tok.text
 		}
 	default:
-		for _, p := range punctuators {
+		for _, p := range punctuators[c] {
 			if !strings.HasPrefix(l.src[l.pos:], p) {
 				continue
 			}
@@ -239,7 +245,7 @@ func (l *lexer) readEscape(b *strings.Builder) {
 			l.fail(start, "incomplete escape")
 		}
 		v, err := strconv.ParseUint(l.src[l.pos:l.pos+digits], 16, 32)
-		if err != nil {
+		if err != nil || v > utf8.MaxRune {
 			l.fail(start, "invalid escape")
 		}
 		l.pos += digits

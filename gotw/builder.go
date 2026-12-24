@@ -1,17 +1,19 @@
 package gotw
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -43,6 +45,8 @@ type Builder struct {
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
+	all     bool               // Tailwind 3 has no config, so find looks in all files
+	bundled bool               // the program that asks for the CSS has to know which files it is made from
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
@@ -259,9 +263,9 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 	if b.config != nil && !b.config.changed(b.note) {
 		return false, b.cfgErr
 	}
-	b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
+	b.config, b.cfg, b.engine, b.find, b.found, b.all, b.stale = deps{}, nil, nil, nil, nil, false, true
 	b.cfgErr = guard(func() error {
-		cfg, err := b.o.loadConfig(b.at, b.config.read)
+		cfg, path, err := b.o.loadConfig(b.at, b.config.read)
 		if err != nil {
 			return err
 		}
@@ -274,12 +278,22 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
 			return files, nil, err
 		}
+		if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
+			b.all, b.find = true, b.o.findAll()
+		}
 		return nil
 	})
 	return true, b.cfgErr
 }
 
 func (b *Builder) loadContent(l *listing) (failed error) {
+	if b.found != nil {
+		for _, s := range b.found.ignore {
+			if !s.read && s.size >= 0 {
+				b.unread++ // so what it ignores was found
+			}
+		}
+	}
 	first := b.files == nil
 	if first {
 		b.files = map[string]*source{}
@@ -299,7 +313,7 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // removed since it was listed
 		}
-		if err != nil && b.version == 4 {
+		if err != nil && (b.version == 4 || b.all) {
 			b.unread++
 			continue // as Tailwind does
 		}
@@ -361,6 +375,10 @@ func (b *Builder) read(files []entry, reads map[string]*reading) {
 		var text []byte
 		text, r.changed, r.err = r.refresh(e)
 		if r.err == nil && r.changed {
+			if b.all && bytes.IndexByte(text, 0) >= 0 {
+				text = nil // it is no text, but a program for example
+			}
+			r.source.loads3 = b.isGuess() && !filekind.IsDocument(e.path) && bytes.Contains(text, []byte("cdn.tailwindcss.com"))
 			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
 		}
 	}
@@ -389,7 +407,7 @@ func (b *Builder) build(content []entry) error {
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
-	b.warnings = append(b.warnings, b.withoutEffect()...)
+	b.warnings = append(append(b.warnings, b.withoutEffect()...), b.otherVersion()...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules
@@ -398,7 +416,7 @@ func (b *Builder) build(content []entry) error {
 	cands := b.o.Candidates
 	var files []string
 	if cands == nil {
-		if b.cfg != nil && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
+		if b.cfg != nil && !b.all && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
 			b.warnings = append(b.warnings, noContent)
 		}
 		cands = b.content.Candidates()
@@ -418,7 +436,10 @@ func (b *Builder) build(content []entry) error {
 			return err
 		}
 	}
-	b.built = built
+	b.built, b.res.SourceMap = built, ""
+	if e, ok := b.engine.(*tailwind4Engine); ok {
+		b.res.SourceMap = e.sourceMap
+	}
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
 	return nil
 }
@@ -431,6 +452,13 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	if b.unused != "" {
 		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
 	}
+	if b.all && b.found != nil {
+		for _, file := range b.found.files {
+			if b.files[file] != nil && slices.Contains(tailwind.ConfigFiles, path.Base(file)) {
+				warnings = append(warnings, file+" is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+			}
+		}
+	}
 	if b.version == 4 && b.o.Content != nil {
 		warnings = append(warnings, "the content globs are not used, because Tailwind 4 needs @source in the input CSS for files that it does not find by itself")
 	}
@@ -440,27 +468,36 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	if b.version == 3 && b.o.Optimize {
 		warnings = append(warnings, "the option to optimize without minifying has no effect, because only Tailwind 4 has it")
 	}
+	if b.version == 3 && b.o.SourceMap {
+		warnings = append(warnings, "there is no source map, because only Tailwind 4 has them")
+	}
+	if b.version == 4 && b.o.SourceMap && (b.o.Minify || b.o.Optimize) {
+		warnings = append(warnings, "there is no source map, because minifying and optimizing cannot keep one yet")
+	}
 	return warnings
 }
 
 // finish is what the options do to Tailwind's output.
 func (b *Builder) finish(css string) (string, error) {
+	small, err := css, error(nil)
 	switch {
 	case b.o.Pipeline == Next:
-		return runLightningCSS(css, lightningcss.NextTargets), nil
+		small, err = runLightningCSS(css, lightningcss.NextTargets)
 	case b.version == 3 && b.o.Minify:
-		return runLightningCSS(css, lightningcss.Targets{}), nil
+		small, err = runLightningCSS(css, lightningcss.Targets{})
 	case b.version == 4 && (b.o.Minify || b.o.Optimize):
-		small, err := lightningcss.Optimize(css, b.o.Minify)
-		var wrong *lightningcss.Error
-		if errors.As(err, &wrong) {
-			// Nobody sees these lines, so the place is what is on it
-			line := regexp.MustCompile("\r\n|[\r\n\f]").Split(css, -1)[wrong.Line-1]
-			return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, strings.TrimSpace(line))
-		}
-		return small, err
+		small, err = lightningcss.Optimize(css, b.o.Minify)
 	}
-	return css, nil
+	var wrong *lightningcss.Error
+	if errors.As(err, &wrong) {
+		// Nobody sees these lines, so the place is what is on it
+		text := wrong.Text
+		if len(text) > 200 {
+			text = strings.ToValidUTF8(text[:200], "") + "…"
+		}
+		return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, text)
+	}
+	return small, err
 }
 
 // note records that a file changed.

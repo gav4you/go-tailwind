@@ -1,0 +1,120 @@
+// What configs compute their values with: loops, and the functions that lists,
+// texts, numbers and objects have. One property per case, as in values.ts.
+// Random code of this kind is in ../random/programs.json.gz.
+const colors = require('tailwindcss/colors')
+const defaultTheme = require('tailwindcss/defaultTheme')
+
+const text = '  Hello World-wide_web 2xl  ', words = ['sm', 'lg', '2xl', 'md'], n = [3, 1, 10, 2]
+const nested = { primary: { DEFAULT: '#123456', dark: '#000' }, 2: 'two', accent: 'red', 1: 'one' }
+const run = (f) => { const log = []; const end = f((x) => { log.push(x); return x }); return [log, end] }
+
+// from configs that people have
+const flatten = (o, prefix = '') => Object.entries(o).reduce((all, [k, v]) => (typeof v === 'object' ? { ...all, ...flatten(v, `${prefix}${k}-`) } : { ...all, [k === 'DEFAULT' ? prefix.slice(0, -1) : prefix + k]: v }), {})
+const rem = (px, base = 16) => `${+(px / base).toFixed(4)}rem`
+const scale = {}
+for (let i = 0; i <= 12; i += 4) scale[i] = rem(i)
+const hex = (color) => color.replace(/^#/, '').match(/.{2}/g).map((x) => parseInt(x, 16)).join(' ')
+const camel = (s) => s.split(/[-_ ]+/).filter(Boolean).map((w, i) => (i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase())).join('')
+let optional
+try { optional = require('./not-there') } catch { optional = { fallback: true } }
+
+function* unused() { yield 1 } // only what runs has to be read
+
+module.exports = {
+  flatten: flatten(nested),
+  scale,
+  hex: hex('#ff8001'),
+  camel: camel('font-size_LARGE x'),
+  optional,
+  safelist: ['bg', 'text'].flatMap((p) => ['red', 'blue'].map((c) => `${p}-${c}-500`)),
+  range: [...Array(4).keys()].concat(Array.from({ length: 3 }, (_, i) => i * 2)),
+  grid: Object.fromEntries(Array.from({ length: 3 }, (_, i) => [`cols-${i + 1}`, `repeat(${i + 1}, minmax(0, 1fr))`])),
+  picked: Object.keys(colors).filter((name) => !/[A-Z]|inherit|current|transparent/.test(name) && typeof colors[name] === 'object').slice(0, 3),
+  screens: Object.entries(defaultTheme.screens).map(([k, v]) => [k, parseInt(v, 10) - 0.02 + 'px']),
+
+  loops: run((log) => {
+    for (let i = 0, j = 10; i < j; i += 3, j--) { if (i === 3) continue; log([i, j]) }
+    for (const x of ['a', 'b', 'c']) { if (x === 'c') break; log(x) }
+    for (const [k, v] of Object.entries({ x: 1, y: 2 })) log(k + v)
+    for (var key in { b: 1, a: 2, 3: 3 }) log(key)
+    for (const i in ['p', 'q']) log(i)
+    for (const c of 'aé😀') log(c)
+    let k = 3
+    while (k--) if (k === 1) log('one')
+    do { k += 2 } while (k < 4)
+    for (;;) { if (++k > 7) break }
+    for (const f of [1, 2].map((x) => () => x)) log(f())
+    const later = []
+    for (let i = 0; i < 3; i++) later.push(() => i)
+    for (var shared = 0; shared < 2; shared++) later.push(() => shared)
+    log(later.map((f) => f()))
+    return [k, key]
+  }),
+  loopsInside: run((log) => {
+    for (const a of [1, 2, 3]) {
+      for (const b of [1, 2, 3]) { if (b === a) break; if (b > 1) return 'found ' + a + b; log([a, b]) }
+    }
+  }),
+  growing: run((log) => { const l = [1]; for (const x of l) { if (l.length < 4) l.push(x + 1) } l.forEach((x, i) => { if (i === 0) l.pop(); log(x) }); return l }),
+  switches: ['a', 'b', 'c', 1, '1'].map((x) => { switch (x) { case 'a': return 'first'; case 'b': case 'c': x += '!'; case 1: x += '?'; break; default: x = 'none' } return x }),
+  errors: run((log) => {
+    try { log('in'); throw new Error('mine') } catch (e) { log([e.message, typeof e]) } finally { log('finally') }
+    try { null.x } catch { log('caught') }
+    try { throw { code: 5 } } catch ({ code }) { log(code) }
+    try { try { throw 1 } finally { log('inner') } } catch (e) { log(e) }
+    try { require('./not-there') } catch (e) { log(e.code) }
+    const f = () => { try { return 'try' } finally { log('after') } }, g = () => { try { throw 1 } catch { return 'a' } finally { return 'b' } }
+    return [f(), g()]
+  }),
+  updates: run((log) => { let i = 1; const o = { n: 5, l: [1] }; log(i++ + ++i); log(o.n--); log(--o.n); o.l[0]++; o['l'][1] = i--; i <<= 3; i |= 1; i ^= 2; return [i, o, ~i, i & 9, i >> 1, -9 >>> 28] }),
+  hoisted: run((log) => { log(typeof v); if (true) { var v = 1 } var v; log(v); return inner(); function inner() { return v + 1 } }),
+
+  lists: {
+    at: [n.at(-1), n.at(9) ?? 'none'],
+    concat: n.concat([4, [5]], 6),
+    every: [n.every((x) => x > 0), n.some((x) => x > 5), [].every(Boolean), [].some(Boolean)],
+    fill: [Array(3).fill('x'), [1, 2, 3, 4].fill(0, 1, -1)],
+    filter: [0, 1, '', 'a', null, NaN].filter(Boolean),
+    find: [n.find((x) => x > 1), n.findLast((x) => x > 1), n.findIndex((x) => x === 1), n.findLastIndex((x) => x === 9), n.find((x) => x > 99) ?? 'none'],
+    flat: [[1, [2, [3, [4]]]].flat(), [1, [2, [3, [4]]]].flat(Infinity), n.flatMap((x) => (x > 2 ? [x, [x]] : []))],
+    includes: [n.includes(10), [NaN].includes(NaN), n.indexOf(2), [NaN].indexOf(NaN), [1, 2, 1].lastIndexOf(1), n.includes(3, 1)],
+    iterators: [[...words.entries()], [...words.keys()], [...words.values()]],
+    join: [words.join(), words.join(' '), [1, [2, [3]], null].join('-')],
+    map: [n.map(String), ['1', '2', '3'].map(Number), ['10', '10', '10'].map(parseInt).map(String), words.map((w, i, all) => w + i + all.length)],
+    mutating: run((log) => { const l = [1, 2, 3]; log(l.push(4, 5)); log(l.pop()); log(l.shift()); log(l.unshift(0)); log(l.splice(1, 2, 'a', 'b', 'c')); log(l.reverse()); l[l.length] = 'end'; l.length = 5; return l }),
+    of: [Array.of(7), Array(1, 2), Array.isArray([]), Array.isArray('a'), Array.from('abc', (c) => c + c), Array.from(new Set([1, 1, 2]))],
+    reduce: [n.reduce((a, b) => a + b), n.reduceRight((a, b) => a + '>' + b, ''), words.reduce((o, w, i) => { o[w] = i; return o }, {})],
+    slice: [n.slice(1), n.slice(-2), n.slice(1, -1), n.slice()],
+    sort: [[...n].sort(), [...n].sort((a, b) => a - b), [...words].sort(), [...words].sort((a, b) => parseInt(a) - parseInt(b)), [3, 1, 2].sort((a, b) => a > b), n.toSorted((a, b) => b - a), ['é', 'z', 'a', 'Z', undefined, null].sort()],
+    copies: [n.toReversed(), n.toSpliced(1, 1, 'x'), n.with(0, 'first'), n],
+  },
+  texts: {
+    parts: [text.trim(), text.trimStart(), text.trimEnd(), text.slice(2, 7), text.slice(-6).trim(), text.substring(7, 2), 'abcdef'.substr(-3, 2), 'abc'.at(-1), 'abc'.charAt(1), 'abc'[2]],
+    find: [text.indexOf('o'), text.lastIndexOf('o'), text.includes('World'), 'a.b'.startsWith('b', 2), 'a.b'.endsWith('a', 1), 'abc'.search(/c/)],
+    change: ['aBc'.toUpperCase(), 'aBc'.toLowerCase(), 'ab'.repeat(3), '5'.padStart(3, '0'), 'ab'.padEnd(7, '12'), 'a'.concat('b', 1), 'straße'.toUpperCase()],
+    split: ['a-b-c'.split('-'), 'a-b-c'.split('-', 2), 'abc'.split(''), 'a1b22c'.split(/\d+/), 'a1b'.split(/(\d)/), ''.split(','), 'abc'.split()],
+    replace: ['a-b-c'.replace('-', '+'), 'a-b-c'.replaceAll('-', '+'), 'a-b-c'.replace(/-(\w)/g, (_, c) => c.toUpperCase()), '&:hover'.replace(/&(\S+)/, '.group$1 &'), 'aaa'.replace(/a/g, '[$&]'), '2024-05'.replace(/(?<y>\d+)-(?<m>\d+)/, '$<m>/$<y>')],
+    codes: ['aé😀'.length, 'é'.charCodeAt(0), '😀'.codePointAt(0), encodeURIComponent("a b&c/d'é"), 'a'.localeCompare('a')],
+    match: ['sm:md:x'.match(/\w+(?=:)/g), 'x'.match(/y/), 'k: v'.match(/(\w): (\w)/).slice(1), [...'a1b2'.matchAll(/[a-z](\d)/g)].map((m) => [m[0], m[1], m.index]), 'v1.2'.match(/v(?<major>\d)/).groups.major],
+  },
+  regexps: run((log) => { const re = /\d/g; let m; while ((m = re.exec('a1b2')) !== null) log(m[0] + m.index); return [/^\d+$/.test('12'), new RegExp('^' + words[0], 'i').test('SMALL'), new RegExp('a/b').source, /a/gi.flags] }),
+  numbers: [(1.005).toFixed(2), (1.45).toFixed(1), (0).toFixed(2), (-1.5).toFixed(0), (255).toString(16), (12).toString(), Math.round(2.5), Math.round(-2.5), Math.floor(-1.5), Math.ceil(1.2), Math.max(1, 3, 2), Math.min(...n), Math.abs(-3), Math.trunc(-1.7), Math.sign(-3), Math.sqrt(16), Math.pow(2, 0.5), Math.PI,
+    Number.isInteger(5), Number.isNaN('a'), isNaN('a'), isFinite('12'), parseInt('0x1f'), parseInt('101', 2), parseFloat('1.5rem') * 2, Number.parseFloat('.5'), +'1e3', Math.max() < 0],
+  objects: {
+    keys: [Object.keys(nested), Object.values({ a: 1, b: 2 }), Object.entries({ a: 1, 2: 'b' }), Object.entries('ab'), Object.keys([7, 8])],
+    has: [nested.hasOwnProperty('primary'), Object.hasOwn(nested, 'x'), 'accent' in nested, Boolean({}.x)],
+    assign: Object.assign({ a: 1 }, { b: 2, a: 3 }, null, [4]),
+    frozen: Object.freeze({ a: [1] }),
+    removed: run(() => { const { accent, ...rest } = nested; const o = { ...rest, x: 1 }; delete o.x; return [o, delete o.nope] }),
+  },
+  setsAndMaps: run((log) => {
+    const s = new Set(['b', 'a', 'b', NaN, NaN]), m = new Map([['k', 1], [2, 'v']])
+    m.set('k', 5).set({}, 'object'); s.delete('b'); s.add('b')
+    log([s.size, s.has('a'), m.size, m.get('k'), m.has(3), m.get(3) ?? 'none'])
+    m.forEach((v, k) => log(typeof k + v))
+    for (const [k, v] of m) log(typeof k + v)
+    return [[...s].map(String), [...m.keys()].length, Object.fromEntries(new Map([['x', 1]]))]
+  }),
+  comparing: [1 == '1', '' == 0, null == 0, [1] == 1, 'a' == ['a'], ({}) == '[object Object]', '10' > 9, [2] > 1, 'b' > 'a', null >= 0],
+  tailwind: run(() => { colors.brand = '#abc'; delete colors.lightBlue; defaultTheme.fontFamily.sans.unshift('Inter'); return [require('tailwindcss/colors').brand, 'lightBlue' in colors, require('tailwindcss/defaultTheme').fontFamily.sans.slice(0, 2)] }),
+}

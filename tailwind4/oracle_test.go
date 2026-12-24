@@ -75,7 +75,7 @@ func (r *recorded) load(id, base string) (Stylesheet, error) {
 			return Stylesheet{Content: s.Content, Base: s.Base}, nil
 		}
 	}
-	if css, ok := builtIn(id); ok {
+	if css, _, ok := builtIn(id); ok {
 		return Stylesheet{Content: css}, nil
 	}
 	return Stylesheet{}, fmt.Errorf("no stylesheet %s", id)
@@ -98,17 +98,28 @@ func (r *recorded) loadModule(m ModuleRequest) (Module, error) {
 	return LoadModule(m)
 }
 
-func (r *recorded) compile() (c *Compiler, err error) {
+// compile compiles the stylesheet. from is the name of its file, if it should
+// know where things are.
+func (r *recorded) compile(from string) (c *Compiler, err error) {
 	defer catch(&err)
 	p := atPropertyPolyfill | colorMixPolyfill
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
 	load := loaders{r.load, r.loadModule}
+	if from != "" {
+		load.stylesheet = func(id, base string) (Stylesheet, error) {
+			s, err := r.load(id, base)
+			s.Path = id
+			return s, err
+		}
+	}
 	if strings.HasPrefix(r.Error, "No `loadModule` function") {
 		load.module = nil
 	}
-	return compile(r.CSS, r.Base, load, p), nil
+	c = compile(Stylesheet{Content: r.CSS, Path: from}.parse(nil), r.Base, load, p)
+	c.input = r.CSS
+	return c, nil
 }
 
 // place is where in a plugin an error is.
@@ -116,7 +127,7 @@ var place = regexp.MustCompile(`^module\.js:\d+:\d+: `)
 
 func (r *recorded) check(t *testing.T) {
 	t.Helper()
-	c, err := r.compile()
+	c, err := r.compile("")
 	var unsupported *tailwind.UnsupportedError
 	if errors.As(err, &unsupported) {
 		t.Skip(err)

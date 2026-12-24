@@ -69,7 +69,8 @@ func jsString(v any) string {
 	if n, ok := number(v); ok {
 		return numberString(n)
 	}
-	return "[object Function]"
+	throw("a plugin has a function where Tailwind needs a plain value")
+	return ""
 }
 
 // joinValues is Array.prototype.join.

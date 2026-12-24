@@ -18,6 +18,9 @@ scans, one a line:
 
   views/home.templ:12:20: unknown class "flx"; did you mean "flex"?
 
+It also reports classes that Tailwind does not see, because they are put
+together at run time or in a page that no content pattern matches.
+
 It exits with status 1 when there are any and 2 when it could not check.
 
 `
@@ -28,7 +31,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known (default for Tailwind 4: the stylesheet in the project that has @import \"tailwindcss\")")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
-	content := f.String("content", "", "comma-separated `globs` of the files to check, in place of those that a build scans, e.g. \"./**/*.templ,./**/*.go\"")
+	content := f.String("content", "", "comma-separated `globs` of the files to check, in place of those in the config, e.g. \"./**/*.templ,./**/*.go\"")
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to check together with the Go files and templates")
@@ -84,6 +87,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		for _, p := range res.Problems {
 			fmt.Fprintln(stdout, p)
 		}
+	}
+	for _, r := range res.Remarks {
+		fmt.Fprintf(stderr, "%s: %s\n", command, r)
 	}
 	fmt.Fprintf(stderr, "%s: %s in %s\n", command, count(len(res.Problems), "problem"), count(len(res.Files), "file"))
 	if len(res.Problems) > 0 {

@@ -10,9 +10,23 @@ type Stylesheet struct {
 	Content string
 	// Base is the folder that the paths in the stylesheet start from.
 	Base string
-	// Path is the file that it is from, if any. LoadFile sets it, for programs
-	// that watch the files of a project. The compiler does not use it.
+	// Path is the file that it is from, if any. LoadFile sets it. The compiler
+	// needs it only to say where something comes from, such as a mistake.
 	Path string
+
+	isBuiltIn bool // it is one of Tailwind itself
+}
+
+// parse reads the stylesheet. imported is the `@import` that names it.
+func (s Stylesheet) parse(imported *Place) []*node {
+	var file *File
+	if s.Path != "" {
+		file = &File{Path: s.Path, Text: s.Content}
+		if s.isBuiltIn {
+			file.imported = imported
+		}
+	}
+	return newCSSText(s.Content, file).parse()
 }
 
 type loadStylesheet func(id, base string) (Stylesheet, error)
@@ -29,6 +43,7 @@ func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int
 		if n.kind != atRuleNode || n.name != "@import" && n.name != "@reference" {
 			return nodeAction{}
 		}
+		defer locate(n.src)
 		i := parseImport(parseValue(n.params))
 		if i == nil {
 			return nodeAction{}
@@ -47,6 +62,7 @@ func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int
 
 		place := context(contextValues{})
 		imports = append(imports, func() {
+			defer locate(n.src)
 			if depth > maxImportDepth {
 				throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.uri, base)
 			}
@@ -54,9 +70,9 @@ func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int
 			if err != nil {
 				panic(thrown{err})
 			}
-			imported := parseCSS(sheet.Content)
+			imported := sheet.parse(n.src)
 			substituteImports(&imported, sheet.Base, load, depth+1)
-			place.nodes = []*node{i.wrap(context(contextValues{base: sheet.Base, hasBase: true}, imported...))}
+			place.nodes = []*node{i.wrap(context(contextValues{base: sheet.Base, hasBase: true}, imported...), n.src)}
 		})
 		return nodeAction{kind: walkReplaceSkip, nodes: []*node{place}}
 	}, nil)
@@ -123,19 +139,24 @@ func parseImport(params []*valueNode) *importRule {
 	return &i
 }
 
-// wrap puts imported nodes in the at-rules that the import asks for.
-func (i *importRule) wrap(n *node) *node {
+// wrap puts imported nodes in the at-rules that the import, which is at src, asks
+// for.
+func (i *importRule) wrap(n *node, src *Place) *node {
+	in := func(name, params string) {
+		n = atRule(name, params, n)
+		n.src = src
+	}
 	if i.hasLayer {
-		n = atRule("@layer", i.layer, n)
+		in("@layer", i.layer)
 	}
 	if i.hasMedia {
-		n = atRule("@media", i.media, n)
+		in("@media", i.media)
 	}
 	if i.hasSupports {
 		if !strings.HasPrefix(i.supports, "(") {
 			i.supports = "(" + i.supports + ")"
 		}
-		n = atRule("@supports", i.supports, n)
+		in("@supports", i.supports)
 	}
 	return n
 }

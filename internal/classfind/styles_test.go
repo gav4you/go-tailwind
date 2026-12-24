@@ -8,7 +8,8 @@ import (
 func TestStyled(t *testing.T) {
 	tests := []struct{ name, file, src, want string }{
 		{"css", "a.css", ".btn, a.link:hover > .icon:not(.off) { color: red } #id { top: .5rem }", "btn link icon off"},
-		{"escapes", "a.css", `.sm\:p-1\.5{} .\32xl\:w-1\/2{} .bg-\[\#fff\]{}`, "sm:p-1.5 2xl:w-1/2 bg-[#fff]"},
+		{"escapes", "a.css", `.sm\:p-1\.5{} .\32xl\:w-1\/2{} .\32 xl\:flex{} .bg-\[\#fff\]{}`, "sm:p-1.5 2xl:w-1/2 2xl:flex bg-[#fff]"},
+		{"an escaped &", "a.css", `.\[\&_p\]\:mt-4 p {} .a, .b { .\[\&\>li\]\:flex > &-c {} }`, "[&_p]:mt-4 a b [&>li]:flex a-c b-c"},
 		{"in at-rules", "a.css", "@layer components { .btn { @apply p-2; } }\n@media (min-width: 1.5rem) { .wide { width: 1.5em } }", "btn wide"},
 		{"comments and strings", "a.css", `/* .old {} */ .a::after { content: ".b { }" } .c{}`, "a c"},
 		{"attributes", "a.css", `[class^="icon-"], [class*=" col-"], [class~=lead], :not([class~="not-prose"] *) {}`, "lead not-prose icon-* *col-*"},

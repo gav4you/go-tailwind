@@ -15,71 +15,48 @@ import (
 	"strings"
 )
 
-// formatF32 prints an f32 the way dtoa_short::write does: shortest digits
-// (dtoa's Grisu), laid out like dtoa's prettify, then rounded to 6
-// significant digits with trailing zeros removed.
+// formatF32 prints an f32 the way dtoa_short::write does: dtoa's digits and
+// layout, then rounded to 6 significant digits with trailing zeros removed.
 func formatF32(v float32) (s string, hasDot, scientific bool) {
-	return restrictPrec(dtoaFormat(float64(v), 32), 6)
+	return restrictPrec(dtoaFormat(v), 6)
 }
 
-// formatF64 is dtoa_short::write for f64 (15 significant digits).
-func formatF64(v float64) (s string, hasDot, scientific bool) {
-	return restrictPrec(dtoaFormat(v, 64), 15)
-}
-
-// dtoaFormat lays out the shortest digits of v like dtoa's format_finite.
-func dtoaFormat(v float64, bits int) string {
-	if v == 0 {
-		if mathSignbit(v) {
-			return "-0.0"
-		}
-		return "0.0"
-	}
-	neg := v < 0
-	if neg {
+// dtoaFormat is dtoa's format_finite. It does not look for infinity and NaN,
+// and takes their bits for the numbers 2^128 and 1.5 * 2^128.
+func dtoaFormat(v float32) string {
+	var b strings.Builder
+	if math.Signbit(float64(v)) && v == v {
+		b.WriteByte('-')
 		v = -v
 	}
-	e := strconv.FormatFloat(v, 'e', -1, bits) // d.ddddde±xx
-	switch {
-	// dtoa does not look for infinity and NaN. It takes their bits, in f32,
-	// for the numbers 2^128 and 1.5 * 2^128.
-	case math.IsInf(v, 0):
-		e = "3.4028237e38"
-	case v != v:
-		e = "5.1042355e38"
+	if v == 0 {
+		b.WriteString("0.0")
+		return b.String()
 	}
-	mant, expStr, _ := strings.Cut(e, "e")
-	digits := strings.Replace(mant, ".", "", 1)
-	exp, _ := strconv.Atoi(expStr)
+	digits, k := grisu2(v) // v = digits * 10^k
 	length := len(digits)
-	// k: v = digits * 10^k
-	k := exp - (length - 1)
 	kk := length + k
-	var b strings.Builder
-	if neg {
-		b.WriteByte('-')
-	}
 	switch {
 	case 0 <= k && kk <= 21:
-		b.WriteString(digits)
+		b.Write(digits)
 		b.WriteString(strings.Repeat("0", kk-length))
 		b.WriteString(".0")
 	case 0 < kk && kk <= 21:
-		b.WriteString(digits[:kk])
+		b.Write(digits[:kk])
 		b.WriteByte('.')
-		b.WriteString(digits[kk:])
+		b.Write(digits[kk:])
 	case -6 < kk && kk <= 0:
 		b.WriteString("0.")
 		b.WriteString(strings.Repeat("0", -kk))
-		b.WriteString(digits)
+		b.Write(digits)
 	case length == 1:
-		b.WriteString(digits)
+		b.Write(digits)
 		b.WriteByte('e')
 		b.WriteString(strconv.Itoa(kk - 1))
 	default:
-		b.WriteString(digits[:1])
+		b.Write(digits[:1])
 		b.WriteByte('.')
-		b.WriteString(digits[1:])
+		b.Write(digits[1:])
 		b.WriteByte('e')
 		b.WriteString(strconv.Itoa(kk - 1))
 	}
@@ -183,8 +160,6 @@ func restrictPrec(str string, prec int) (string, bool, bool) {
 	return string(res), posDot < newCoeffEnd, posExp >= 0
 }
 
-func mathSignbit(v float64) bool { return strconv.FormatFloat(v, 'g', -1, 64)[0] == '-' }
-
 // writeF32 is cssparser's ToCss for f32 (dtoa_short).
 func writeF32(b *strings.Builder, v float32) {
 	s, _, _ := formatF32(v)
@@ -193,7 +168,7 @@ func writeF32(b *strings.Builder, v float32) {
 
 // writeNumeric is cssparser's write_numeric (used by Token::to_css).
 func writeNumeric(b *strings.Builder, value float32, intValue int32, hasInt, hasSign bool) {
-	if value == 0 && mathSignbit(float64(value)) {
+	if value == 0 && math.Signbit(float64(value)) {
 		b.WriteString("-0")
 		return
 	}
@@ -345,6 +320,8 @@ type Printer struct {
 	// vendorPrefix of the rule being printed (selectors), 0 if none
 	vendorPrefix VendorPrefix
 	inCalc       bool
+	limit        int // of the output's size, see maxOutput. 0 is none.
+	pos          int // of the rule at the top whose nested rules it writes
 }
 
 func (p *Printer) Whitespace() {

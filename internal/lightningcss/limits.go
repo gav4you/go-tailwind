@@ -1,0 +1,63 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package lightningcss
+
+// A small style sheet can ask for more memory or time than there is, and a Go
+// program that runs out of stack or memory ends, whatever it recovers from. So
+// there are limits, far above what real style sheets need. Upstream only has
+// one for the values that it does not know.
+const (
+	// maxDepth is how many brackets can be in each other, and how many custom
+	// media queries. Tailwind's own classes need 13.
+	maxDepth     = 1000
+	tooDeep      = "Brackets are nested more than 1000 levels deep"
+	tooDeepMedia = "Custom media queries are nested more than 1000 levels deep"
+	// maxTerms is how many terms the sums in a declaration can have. When they
+	// are read, each is one level deeper than the one before.
+	maxTerms = 1_000_000
+	tooLong  = "The sums of a declaration have more than 1000000 terms"
+	// maxConditions is how many conditions the custom media queries can stand
+	// for in all the places that use them.
+	maxConditions = 1_000_000
+	tooMuchMedia  = "Custom media queries stand for more than 1000000 conditions"
+	tooMuchCSS    = "Nested rules make more than 10 MB of CSS"
+	tooSlow       = "Nested brackets take too long to read"
+)
+
+// maxOutput is how long the output can be for a style sheet of this size. That
+// of real ones is less than three times as long. But without nesting, a rule
+// that has & twice gets the selector of the rule around it twice, the rule in it
+// four times, and so on.
+func maxOutput(size int) int { return 10_000_000 + 10*size }
+
+// maxTokens is how many tokens can be read of a style sheet of this size. Real
+// ones need less than two for each character. But some functions are read once
+// for each type that they can have, and in each other these times multiply.
+func maxTokens(size int) int { return 5_000_000 + 10*size }
+
+// tooMuch is the panic for a style sheet that is over a limit.
+type tooMuch struct {
+	message string
+	pos     int
+}
+
+// transform reads a style sheet, minifies it for the targets, and prints it. An
+// error is an *Error.
+func transform(css string, flags parserFlags, t Targets, minify bool) (out string, err error) {
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case tooMuch:
+			out, err = "", errorAt(css, r.pos, r.message)
+		default:
+			panic(r)
+		}
+	}()
+	s := parseStylesheet(css, flags)
+	if err := s.Minify(t); err != nil {
+		return "", err
+	}
+	return s.ToCSS(minify, t), nil
+}
