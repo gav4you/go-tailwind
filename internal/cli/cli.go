@@ -30,6 +30,7 @@ func Main(name string, o gotw.Options) {
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd), and that Tailwind 4 scans")
 	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	noLibraries := flag.Bool("no-libraries", false, "do not scan the packages of templ components that the scanned files import")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
@@ -41,7 +42,7 @@ func Main(name string, o gotw.Options) {
 		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
 		os.Exit(2)
 	}
-	o.Version, o.ConfigPath, o.Dir, o.Input = *version, *cfgPath, *cwd, *input
+	o.Version, o.ConfigPath, o.Dir, o.NoLibraries, o.Input = *version, *cfgPath, *cwd, *noLibraries, *input
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
@@ -74,13 +75,22 @@ func Main(name string, o gotw.Options) {
 		fmt.Fprintln(os.Stderr, warning(w))
 	}
 	if o.Candidates == nil {
-		fmt.Fprintf(os.Stderr, "%s: %d files, %d candidates\n", command, len(res.Files), res.Candidates)
+		fmt.Fprintf(os.Stderr, "%s: %s\n", command, scanned(res))
 	}
 	if *output == "" {
 		os.Stdout.WriteString(res.CSS)
 		return
 	}
 	check(os.WriteFile(*output, []byte(res.CSS), 0o644))
+}
+
+// scanned says what a stylesheet was built from.
+func scanned(res gotw.Result) string {
+	s := fmt.Sprintf("%d files, %d candidates", len(res.Files), res.Candidates)
+	if len(res.Libraries) > 0 {
+		s += ", with components from " + strings.Join(res.Libraries, ", ")
+	}
+	return s
 }
 
 // SplitGlobs splits a comma-separated glob list at commas outside braces,

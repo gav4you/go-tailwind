@@ -189,6 +189,7 @@ func TestConcerns(t *testing.T) {
 		{named, []string{"/app/other.json"}, nil, false, true},
 		{named, []string{"/app/index.html", "/app/input.css"}, nil, true, true},
 		{named, []string{"/app/page.templ", "/app/page_templ.go"}, nil, false, false},
+		{named, []string{"/app/go.mod", "/app/go.sum", "/go.work"}, nil, false, false},
 		{named, []string{"/app/page.templ", "/app/page_templ.go"}, errors.New("unsupported value"), true, false},
 		{named, []string{"/app/input.css", "/app/main.go"}, nil, true, false},
 		{named, []string{"/web/src/App.tsx"}, nil, true, false},

@@ -38,7 +38,8 @@ type Builder struct {
 	cssErr  error
 	find    func() ([]string, error) // finds the content files, nil without a config
 	found   *found
-	files   map[string]*source // the content files
+	libs    libraryTracker     // the component libraries that content files import
+	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
 
@@ -115,19 +116,22 @@ func (b *Builder) err() error {
 
 // listing is the files the stylesheet is built from, as they are on disk now.
 type listing struct {
-	deps, content []entry
-	err           error
-	took          time.Duration // without the search
+	deps    []entry
+	found   []entry // the content files that the search found
+	content []entry // these and the files of the libraries
+	sources []entry // the files that decide which libraries there are
+	err     error
+	took    time.Duration // without the search
 }
 
 func (l listing) equal(m listing) bool {
-	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content)
+	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content) && slices.Equal(l.sources, m.sources)
 }
 
 // empty returns the files that are empty.
 func (l listing) empty() map[string]bool {
 	out := map[string]bool{}
-	for _, list := range [][]entry{l.deps, l.content} {
+	for _, list := range [][]entry{l.deps, l.content, l.sources} {
 		for _, e := range list {
 			if e.size == 0 {
 				out[e.path] = true
@@ -157,12 +161,13 @@ func (b *Builder) look(everywhere bool) listing {
 			b.found = f
 			for _, file := range f.files {
 				if e := stat(file); e.size >= 0 {
-					l.content = append(l.content, e)
+					l.found = append(l.found, e)
 				}
 			}
+			b.libs.list(&l)
 		}
 	}
-	for _, d := range []deps{b.versionOf, b.config, b.input} {
+	for _, d := range []deps{b.versionOf, b.config, b.input, b.libs.deps} {
 		for path := range d {
 			l.deps = append(l.deps, stat(path))
 		}
@@ -226,16 +231,22 @@ func (b *Builder) load(l *listing) error {
 	if l.err != nil {
 		return l.err
 	}
-	return b.loadContent(l.content)
+	return b.loadContent(l)
 }
 
-func (b *Builder) loadContent(content []entry) (failed error) {
+func (b *Builder) loadContent(l *listing) (failed error) {
+	// The files that come or go because of another one, which is noted already.
+	var moved map[string]bool
+	if b.o.Candidates == nil && !b.o.NoLibraries {
+		moved = b.libs.update(b.o.Dir, l, b.note)
+	}
 	first := b.files == nil
 	if first {
 		b.files = map[string]*source{}
 	}
-	for _, e := range content {
+	for _, e := range l.content {
 		s := b.files[e.path]
+		came := s == nil && moved[e.path]
 		if s == nil {
 			s = &source{}
 		}
@@ -248,7 +259,7 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 			continue // as Tailwind does
 		}
 		b.files[e.path], s.rev = s, b.rev
-		if changed && !first {
+		if changed && !first && !came {
 			b.note(e.path)
 		}
 		if err == nil {
@@ -265,7 +276,9 @@ func (b *Builder) loadContent(content []entry) (failed error) {
 		if s.rev != b.rev {
 			delete(b.files, path)
 			b.content.Remove(path)
-			b.note(path)
+			if !moved[path] {
+				b.note(path)
+			}
 		}
 	}
 	return failed
@@ -282,6 +295,11 @@ func (b *Builder) build(content []entry) error {
 	b.warnings = nil
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
+	}
+	var libs []string
+	if b.libs.last != nil {
+		libs = b.libs.last.modules
+		b.warnings = append(b.warnings, b.libs.last.warnings...)
 	}
 	cands := b.o.Candidates
 	var files []string
@@ -304,7 +322,7 @@ func (b *Builder) build(content []entry) error {
 	if first || built != b.built {
 		css = b.o.finish(built)
 	}
-	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Warnings: b.warnings}
+	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Libraries: libs, Warnings: b.warnings}
 	return nil
 }
 

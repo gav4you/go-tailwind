@@ -18,7 +18,8 @@ type Event struct {
 	Err error
 	// Changed lists the files added, edited or removed since the last event,
 	// in order: content files, the config, the input CSS and what it imports,
-	// as absolute slash-separated paths. It is nil for the first event.
+	// and what decides which libraries there are, such as go.mod, as absolute
+	// slash-separated paths. It is nil for the first event.
 	Changed []string
 	// Took is how long the build took.
 	Took time.Duration
