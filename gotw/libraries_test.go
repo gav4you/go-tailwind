@@ -203,6 +203,7 @@ func TestLibraries(t *testing.T) {
 		setup   func(t *testing.T, dir string)
 		app     string   // Options.Dir, below the test's directory (default app)
 		content []string // default TemplContent
+		web     []string // Options.Frontend
 		want    string   // default all
 	}{
 		{name: "replace directive", setup: func(t *testing.T, dir string) {
@@ -252,6 +253,7 @@ func TestLibraries(t *testing.T) {
 		{name: "module cache in content", content: append([]string{"../cache/example.com/ui@v1.0.0/**/*.templ"}, TemplContent...), setup: moduleCache},
 		{name: "front end beside the Go module", app: "web", content: []string{"./*.html", "../app/**/*.templ"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
 		{name: "front end beside the Go module, Go files only", app: "web", content: []string{"./**/*.{html,go}", "../app/**/*.go"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
+		{name: "front end beside the Go module, by its folder", web: []string{"../web"}, setup: besideFrontEnd, want: "m-1 m-2 " + ofUI},
 		{name: "library open in an editor", setup: func(t *testing.T, dir string) {
 			tree(t, dir, "app", app, map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl})
 			// The lock Emacs makes, a link to nowhere.
@@ -275,7 +277,7 @@ func TestLibraries(t *testing.T) {
 			if tc.want == "" {
 				tc.want = all
 			}
-			got, res := classes(t, Options{Dir: filepath.Join(dir, tc.app), Content: tc.content})
+			got, res := classes(t, Options{Dir: filepath.Join(dir, tc.app), Content: tc.content, Frontend: tc.web})
 			if got != tc.want {
 				t.Errorf("classes %s, want %s\nfiles %s", got, tc.want, strings.Join(res.Files, "\n      "))
 			}

@@ -170,3 +170,32 @@ func TestFrontendConfig(t *testing.T) {
 	write("docs/index.html", `<p class="mt-5">`)
 	check(".mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.mt-5{margin-top:1.25rem}")
 }
+
+// TestFrontendTailwind4: Tailwind 4 gets both sides as well, wherever the front
+// end is and whatever the stylesheet has in `source(…)`. What `@source not`
+// leaves out stays out.
+func TestFrontendTailwind4(t *testing.T) {
+	dir := t.TempDir()
+	tree(t, dir, "", map[string]string{
+		"app/page.templ":               `<main class="flex">`,
+		"web/src/App.jsx":              `<p className="grid">`,
+		"web/old/App.jsx":              `<p className="hidden">`,
+		"web/node_modules/ui/index.js": `const c = "block"`,
+	})
+	input := filepath.Join(dir, "web", "src", "index.css")
+	for _, source := range []string{"", "source(none)", `source("../src")`} {
+		tree(t, dir, "web/src", map[string]string{"index.css": `@tailwind utilities ` + source + `; @source not "../old";`})
+		for _, o := range []Options{
+			{Dir: dir, Frontend: []string{"web"}},
+			{Dir: filepath.Join(dir, "app"), Frontend: []string{"../web"}},
+			{Dir: filepath.Join(dir, "app"), Frontend: []string{filepath.Join(dir, "web")}},
+		} {
+			o.Input = input
+			res, err := Build(o)
+			_, css, _ := strings.Cut(res.CSS, "\n") // the first line is Tailwind's licence
+			if want := ".flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n"; err != nil || css != want {
+				t.Errorf("%s in %s with %q: got %q, %v\nwant %q", source, o.Dir, o.Frontend, css, err, want)
+			}
+		}
+	}
+}

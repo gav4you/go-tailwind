@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go-tailwind/tailwind4"
 )
 
 // The files of each side that can hold class names.
@@ -45,6 +46,20 @@ func (o Options) addFrontends(globs []string, config string) []string {
 		out = append(out, "!"+dir+"/**/node_modules", "!"+dir+"/{dist,build,out,coverage}")
 	}
 	return out
+}
+
+// frontendSources returns the folders of both sides, for Tailwind 4. It finds
+// the files in them by itself. They are there also when the stylesheet names
+// only one side, as that of a front end can do with `source(…)`.
+func (o Options) frontendSources() []tailwind4.Source {
+	if len(o.Frontend) == 0 {
+		return nil
+	}
+	sources := []tailwind4.Source{{Base: o.Dir, Pattern: "**/*"}}
+	for _, f := range o.Frontend {
+		sources = append(sources, tailwind4.Source{Base: o.frontendPath(f), Pattern: "**/*"})
+	}
+	return sources
 }
 
 func slashPath(p string) string { return filepath.ToSlash(filepath.Clean(p)) }
