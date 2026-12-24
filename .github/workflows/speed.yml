@@ -10,6 +10,7 @@ on:
       - .github/workflows/speed.yml
       - go.mod
       - gotw/**
+      - gotwmerge/**
       - internal/**
       - tailwind/**
       - tailwind4/**

@@ -37,6 +37,7 @@ var packages = []struct {
 	{"internal/lightningcss", []selection{{".", "300ms"}}},
 	{"tailwind4", []selection{{".", "300ms"}}},
 	{"tailwind4/scanner", []selection{{".", "300ms"}}},
+	{"gotwmerge", []selection{{".", "300ms"}}},
 }
 
 // selection has the values of the flags -bench and -benchtime.
@@ -96,7 +97,7 @@ func run(commit string, rounds int, limit float64, out string) (slower bool, err
 			return false, err
 		}
 		for _, r := range results {
-			before, now := fmt.Sprintf("%.2f ms", r.times[0]/1e6), fmt.Sprintf("%.2f ms", r.times[1]/1e6)
+			before, now := show(r.times[0]), show(r.times[1])
 			change := fmt.Sprintf("%+.1f%%", r.percent())
 			switch {
 			case math.IsInf(r.times[0], 1):
@@ -126,6 +127,14 @@ func run(commit string, rounds int, limit float64, out string) (slower bool, err
 	}
 	_, err = io.WriteString(os.Stdout, table.String())
 	return slower, err
+}
+
+// show writes a time, given in nanoseconds.
+func show(time float64) string {
+	if time < 1e5 {
+		return fmt.Sprintf("%.2f µs", time/1e3)
+	}
+	return fmt.Sprintf("%.2f ms", time/1e6)
 }
 
 // oldError says that a package does not build at the other commit, or that its
