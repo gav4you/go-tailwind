@@ -2,13 +2,14 @@
 
 ## v0.1.0 (proposed, not released)
 
-The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. It needs no Node, JavaScript engine, cgo or wasm, and has no dependencies. The same config, classes and input CSS give the same stylesheet that real Tailwind writes, byte for byte, apart from the [known limits](README.md#known-limits).
+The first release: Tailwind CSS 3.4.19 in pure Go, as a command and a package. It needs no Node, JavaScript engine, cgo or wasm, and has no dependencies. The same config, classes and input CSS give the same stylesheet that real Tailwind writes, byte for byte, apart from the [known limits](README.md#known-limits).
 
 ### What's in it
 
 - The `gotw` command, and package `gotw` for calling it from Go or `go:generate`. The [README](README.md#install) shows how to use both.
 - It reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
 - [Tailwind CSS 4](README.md#tailwind-4) as well: from a stylesheet with `@import "tailwindcss"`, `gotw` writes the same file as the npm command of version 4.3.5. Packages `tailwind4` and `tailwind4/scanner` are Go ports of its compiler and its scanner.
+- One command for both versions: it works out [which one](README.md#tailwind-3-or-4) a project uses, and says why.
 - Three pipelines: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
 - Styles for templ components that an app imports from other Go packages, with [nothing to set up](README.md#component-libraries).
@@ -31,7 +32,7 @@ The tests compare the output with the real tools' output, byte for byte:
 
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
-- 31,889 class names with unusual values, and the stylesheets in Tailwind's own tests: 527 of the 560 are the same, and `internal/recorded/gaps3.go` says why the others are not;
+- 31,889 class names with unusual values, and the stylesheets in Tailwind's own tests: 528 of the 561 are the same, and `internal/recorded/gaps3.go` says why the others are not;
 - 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The other five need a JavaScript engine;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;

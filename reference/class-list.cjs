@@ -1,4 +1,4 @@
-// Every class and variant that Tailwind 3.4.17 names, from the lists its
+// Every class and variant that Tailwind 3 names, from the lists its
 // editor extension completes with (getClassList and getVariants of the
 // context), under two configs. TestClassList and TestVariants in tailwind/
 // hold the counts and digests printed here.
@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const resolveConfig = require('tailwindcss/resolveConfig');
 const { createContext } = require('tailwindcss/lib/lib/setupContextUtils');
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('need tailwindcss 3.4.17');
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 
 const configs = { default: {}, prefix: { prefix: 'tw-', separator: '_' } };
 for (const [name, config] of Object.entries(configs)) {

@@ -5,7 +5,7 @@
 // Run: node make-color-fixtures.cjs
 //   writes ../testdata/lightningcss/colors.json:
 //     {gap: [[input, output], ...]}
-//   and ../testdata/templ-colors/expected.json, what Tailwind 3.4.17 as a
+//   and ../testdata/templ-colors/expected.json, what Tailwind 3 as a
 //   PostCSS plugin makes of the page.templ and input.css there, before and
 //   after lightningcss: {css, nextCss}
 // Lightningcss takes powf, atan2f, sinf and cosf from the platform's C

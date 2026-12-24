@@ -1,4 +1,4 @@
-// Dumps what real Tailwind 3.4.17 extracted from the Postiz content:
+// Dumps what real Tailwind 3 extracted from the Postiz content:
 //   ../testdata/candidates-hit.txt   candidates that produced CSS (classCache keys)
 //   ../testdata/candidates-miss.txt  candidates that produced nothing (notClassCache)
 // The union is the full extracted candidate set. Run: node dump-candidates.cjs

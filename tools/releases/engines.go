@@ -26,8 +26,8 @@ type engine struct {
 	// record are the scripts that write what the tests compare with. The groups
 	// do not depend on each other, but the scripts in one run in this order.
 	record [][]script
-	// names are the files that have the version in their code, beside the scripts
-	// above.
+	// names are the files that have the version in their code. The scripts above
+	// take it from the npm package.
 	names []string
 
 	// ported are the parts of Tailwind's source that the engine is a port of, and

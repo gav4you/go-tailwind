@@ -472,7 +472,9 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 }
 
 // builtin returns the modules go4wind has itself: Tailwind's own, the
-// plugins ported to Go, mini-svg-data-uri and Node's path.
+// plugins ported to Go, mini-svg-data-uri, and of Node path and what ES modules
+// need to do without __dirname and require. It has plugins of PostCSS too, which
+// add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
 	module := JSModule
 	if m.run.reader != nil {
@@ -502,8 +504,17 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		}}, true
 	case "path", "path/posix":
 		return pathModule, true
+	case "url":
+		return urlModule, true
+	case "module":
+		return m.moduleModule(), true
 	case "process":
 		return m.run.nodeProcess(), true
+	}
+	if jsmodule.IsPostCSSPlugin(name) {
+		return &jsNative{name: name, call: func(*jsCall) any {
+			return NewObj("postcssPlugin", name)
+		}, props: NewObj("postcss", true)}, true
 	}
 	if make, ok := namedPlugins[name]; ok && m.run.reader == nil {
 		return &jsNamedPlugin{name, make}, true
@@ -562,3 +573,34 @@ var pathModule = func() *jsHost {
 	o.Set("posix", host)
 	return host
 }()
+
+// urlModule is what ES modules use of Node's url module to get their own path.
+var urlModule = &jsHost{"url", NewObj("fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
+	s, _ := c.arg(0).(string)
+	p, ok := jsmodule.FilePath(s)
+	if !ok {
+		c.m.fail(c.at, "fileURLToPath needs the URL of a file")
+	}
+	return p
+}})}
+
+// moduleModule is Node's module for ES modules that make a require() of their
+// own.
+func (m *jsModule) moduleModule() *jsHost {
+	return &jsHost{"module", NewObj("createRequire", &jsNative{name: "createRequire", call: func(c *jsCall) any {
+		from, _ := c.arg(0).(string)
+		if p, ok := jsmodule.FilePath(from); ok {
+			from = p
+		}
+		if from != filepath.ToSlash(m.path) {
+			m.unsupported(c.at, "createRequire for another file")
+		}
+		return &jsNative{name: "require", partly: true, call: func(c *jsCall) any {
+			name, ok := c.arg(0).(string)
+			if !ok {
+				c.m.fail(c.at, "require needs the name of a module")
+			}
+			return m.importModule(name, c.at).value
+		}}
+	}})}
+}

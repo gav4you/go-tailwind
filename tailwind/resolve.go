@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of tailwindcss 3.4.17 (MIT) src/util/resolveConfig.js,
+// Port of tailwindcss 3 (MIT) src/util/resolveConfig.js,
 // src/util/getAllConfigs.js, src/util/configurePlugins.js and
 // src/util/normalizeConfig.js: from a config as a project writes it to the
 // resolved config the engine runs on. The default config is Tailwind's own
@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 //go:embed default_config.json
@@ -619,8 +621,18 @@ func (r *configResolver) pluginDef(v any, i int) *PluginDef {
 		}
 	case string:
 		return r.namedPlugin(x, nil)
+	case jsread.PluginName:
+		var hint string
+		if _, ok := namedPlugins[string(x)]; ok {
+			hint = fmt.Sprintf(" The plugin itself is require(%q).", x)
+		}
+		r.warn("plugins[%d] in your Tailwind CSS configuration is the text %q and not a plugin, so it adds nothing.%s", i, x, hint)
+		return nil
 	case []any:
-		if name, ok := x[0].(string); ok && len(x) <= 2 {
+		if len(x) == 0 || len(x) > 2 {
+			break
+		}
+		if name, ok := x[0].(string); ok {
 			var opts *Obj
 			if len(x) == 2 && x[1] != nil {
 				if opts, ok = x[1].(*Obj); !ok {

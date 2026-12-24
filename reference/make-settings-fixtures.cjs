@@ -17,7 +17,7 @@ const resolveConfig = require('tailwindcss/resolveConfig');
 const { splitAtTopLevelOnly } = require('tailwindcss/lib/util/splitAtTopLevelOnly');
 const { exportConfig } = require('./export-config.cjs');
 const version = JSON.parse(fs.readFileSync(require.resolve('tailwindcss/package.json'), 'utf8')).version;
-if (version !== '3.4.17') throw new Error('need tailwindcss 3.4.17, not ' + version);
+if (version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 const testdata = path.join(__dirname, '..', 'testdata'), dir = path.join(testdata, 'settings');
 const defaults = JSON.parse(fs.readFileSync(path.join(testdata, 'default-resolved-config.json'), 'utf8'));
 

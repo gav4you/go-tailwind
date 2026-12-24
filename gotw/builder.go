@@ -43,6 +43,7 @@ type Builder struct {
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
+	unused  string             // a config that no @config names for Tailwind 4, or ""
 
 	stale    bool     // something changed since the last build
 	engine   engine   // for cfg and css, nil when either changed
@@ -95,7 +96,8 @@ func NewBuilder(o Options) *Builder {
 
 // Build brings the stylesheet up to date with the files on disk and returns
 // it. If none of them changed, that is the result of the last build. With an
-// error, the Result is the last one that built, empty before the first.
+// error, the Result is the last one that built, or has only the version of
+// Tailwind CSS when none has yet.
 func (b *Builder) Build() (Result, error) {
 	if err := b.o.check(); err != nil {
 		return Result{}, err
@@ -316,6 +318,9 @@ func (b *Builder) build(content []entry) error {
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
+	if b.unused != "" {
+		b.warnings = append(b.warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+	}
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules
@@ -342,7 +347,8 @@ func (b *Builder) build(content []entry) error {
 	if first || built != b.built {
 		css = b.o.finish(built)
 	}
-	b.built, b.res = built, Result{CSS: css, Files: files, Candidates: len(cands), Libraries: libs, Warnings: b.warnings}
+	b.built = built
+	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
 	return nil
 }
 

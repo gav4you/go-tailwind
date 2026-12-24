@@ -1,6 +1,6 @@
 package tailwind
 
-// Content globs. GlobFiles selects the files Tailwind 3.4.17 selects:
+// Content globs. GlobFiles selects the files Tailwind 3 selects:
 // parseCandidateFiles (src/lib/content.js) splits a pattern into the literal
 // folder it starts in and the rest, and fast-glob 3.3.3 walks from there and
 // matches with picomatch 2.3.2 (globseg.go).

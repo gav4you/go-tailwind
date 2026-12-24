@@ -31,13 +31,16 @@ func TestTailwind4(t *testing.T) {
 	}
 
 	const theme = ":root, :host {\n  --color-brand: red;\n}\n"
+	const chosen = "gotw: Tailwind 4, because css/app.css has @theme\n"
+	const unused = "gotw: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that\n"
 	for _, test := range []struct{ args, stdout, stderr string }{
-		{"-i css/app.css -cwd web", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, "gotw: 2 files, 1 candidates\n"},
-		{"-i css/app.css -candidates names.txt", banner + ".grid {\n  display: grid;\n}\n", ""},
-		{"-i css/app.css -tailwind 3", "", "gotw: tailwind.config.js:1:"},
-		{"-i css/app.css -content *.html", "", "gotw: a stylesheet for Tailwind 4 says where to look for class names, with @source, so Content is only for Tailwind 3\n"},
+		{"-i css/app.css -cwd web", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, chosen + "gotw: 2 files, 1 candidates\n"},
+		{"-i css/app.css -candidates names.txt", banner + ".grid {\n  display: grid;\n}\n", chosen + unused},
+		{"-i css/app.css -tailwind 3", "", "gotw: Tailwind 3\ngotw: tailwind.config.js:1:"},
+		{"-o out.css", "", "gotw: Tailwind 3, because there is tailwind.config.js\ngotw: tailwind.config.js:1:"},
+		{"-i css/app.css -content *.html", "", chosen + "gotw: a stylesheet for Tailwind 4 says where to look for class names, with @source, so Content is only for Tailwind 3\n"},
 		{"-i css/app.css -tailwind 5", "", "gotw: Version must be 3 or 4, not 5\n"},
-		{"-i css/missing.css", "", "gotw: open " + filepath.FromSlash("css/missing.css") + ": "},
+		{"-i css/missing.css", "", "gotw: open css/missing.css: "},
 	} {
 		var stdout, stderr strings.Builder
 		cmd := command(context.Background(), folder, strings.Fields(test.args)...)
@@ -46,7 +49,7 @@ func TestTailwind4(t *testing.T) {
 		if failed := err != nil; failed != (test.stdout == "") {
 			t.Errorf("%s: %v", test.args, err)
 		}
-		if stdout.String() != test.stdout || !strings.HasPrefix(stderr.String(), test.stderr) {
+		if stdout.String() != test.stdout || !strings.HasPrefix(strings.ReplaceAll(stderr.String(), `\`, "/"), test.stderr) {
 			t.Errorf("%s\ngot:  %s%s\nwant: %s%s", test.args, &stdout, &stderr, test.stdout, test.stderr)
 		}
 	}
@@ -72,6 +75,7 @@ func TestWatchTailwind4(t *testing.T) {
 	css := func(name, color string) string {
 		return banner + ".text-" + name + " {\n  color: var(--color-" + name + ");\n}\n:root, :host {\n  --color-" + name + ": " + color + ";\n}\n"
 	}
+	w.want("gotw: Tailwind 4, because input.css has @theme", "")
 	w.want("gotw: 2 files, 1 candidates: wrote app.css in TIME", css("a", "red"))
 	w.save("a.templ", "text-a text")
 	w.want("gotw: a.templ: app.css is up to date (TIME)", css("a", "red"))
@@ -81,5 +85,13 @@ func TestWatchTailwind4(t *testing.T) {
 	w.want("gotw: 3 files, 2 candidates: wrote app.css in TIME", css("b", "blue"))
 	w.save("a.templ", "text-b text")
 	w.want("gotw: a.templ: app.css is up to date (TIME)", css("b", "blue"))
+
+	// Another version is news, another reason for the same one is not
+	w.save("input.css", "@import 'tailwindcss/theme' theme(reference); @import 'tailwindcss/utilities';")
+	w.want("gotw: input.css: wrote app.css in TIME", banner)
+	w.save("input.css", "@tailwind base; @layer base { a { color: red } }")
+	w.want("gotw: Tailwind 3, because input.css has @tailwind base", "")
+	w.want("gotw: warning: The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles.", "")
+	w.want("gotw: input.css: wrote app.css in TIME", "")
 	w.stop()
 }

@@ -1,4 +1,4 @@
-// What real Tailwind 3.4.17 makes of the config files in testdata/config/,
+// What real Tailwind 3 makes of the config files in testdata/config/,
 // the oracle for reading a config without Node (TestConfigFiles in tailwind/),
 // and of those in gotwjs/testdata/config/, which need a JavaScript engine.
 // Each directory there is a small project: a config file (tailwind.config.*
@@ -18,7 +18,7 @@ const modules = path.join(__dirname, 'node_modules')
 process.env.NODE_PATH = modules // the projects have no node_modules of their own
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 require('module').Module._initPaths()
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('tailwindcss must be 3.4.17')
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first')
 const { loadConfig } = require('tailwindcss/lib/lib/load-config')
 const resolveConfig = require('tailwindcss/resolveConfig')
 
