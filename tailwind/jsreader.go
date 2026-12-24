@@ -211,9 +211,12 @@ func (e *jsExports) whole() {
 }
 
 // entries is forIn for what is copied from a value.
-func entries(v any) []keyVal {
-	if e, ok := v.(*jsExports); ok {
-		e.whole()
+func (m *jsModule) entries(at jsread.Stmt, v any) []keyVal {
+	switch x := v.(type) {
+	case *jsExports:
+		x.whole()
+	case *jsHost:
+		m.unsupported(at, "all of "+x.name)
 	}
 	return forIn(v)
 }

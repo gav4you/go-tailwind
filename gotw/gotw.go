@@ -50,6 +50,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lightningcss"
+	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -333,7 +334,9 @@ func (o Options) engineOptions() tailwind.Options {
 // Write builds the stylesheet and writes it to path, leaving the file
 // untouched when its content is already the same (so go:generate does not
 // change timestamps needlessly). Like Tailwind's commands, it creates the
-// file's folder if there is none. It prints the warnings to standard error.
+// file's folder if there is none. If path is a symbolic link, it has to lead to
+// a file with the same extension, so that a project can't get another file
+// overwritten. Write prints the warnings to standard error.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
@@ -342,11 +345,6 @@ func Write(o Options, path string) error {
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
 	}
-	if b, err := os.ReadFile(path); err == nil && string(b) == res.CSS {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(res.CSS), 0o644)
+	_, err = outfile.Write(path, res.CSS)
+	return err
 }

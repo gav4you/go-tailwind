@@ -8,14 +8,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
 
-// TestMain lets the test binary stand in for the command.
+// TestMain lets the test binary stand in for the command, and for the programs
+// that it could start.
 func TestMain(m *testing.M) {
+	if name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe"); slices.Contains(standIns, name) {
+		os.Exit(standIn(name))
+	}
 	if os.Getenv("GOTW_TEST_MAIN") != "" {
 		main()
 		return

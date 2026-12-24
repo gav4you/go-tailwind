@@ -8,7 +8,7 @@ Nothing is tagged or published yet. The first release is v1.0.0. [CHANGELOG.md](
 
 1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name.
 2. **Look at the public API once more,** because version 1 promises to keep it. `go doc -all ./gotw` prints that of a package.
-3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, and fixes for builds that fail. Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
+3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, fixes for builds that fail or crash, and what the README promises about [projects you don't trust](README.md#projects-you-dont-trust). Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
 
 ## Each release
 
