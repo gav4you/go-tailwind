@@ -14,10 +14,14 @@
 //		Input:  "input.css",
 //		Minify: true,
 //	})
-//	mux.Handle("/styles/", styles)
+//	mux.Handle("GET /styles/", styles)
 //
 // Give go generate the same options, so that production gets the styles seen
 // in development.
+//
+// If the app sends a Content-Security-Policy, that has to allow 'self' for
+// scripts, styles and connections. Nonces alone are not enough, because Tags
+// adds none.
 //
 // An app that chooses between the two as it starts, by a flag or an
 // environment variable, has the CSS engine in its production binary, about

@@ -38,7 +38,7 @@ func (f file) Watch(ctx context.Context, changed func(pages bool)) {
 // with a build of its own.
 func ExampleLive() {
 	styles := gotwhttp.Live(context.Background(), "/styles/", file("web/dist/app.css"))
-	http.Handle("/styles/", styles)
+	http.Handle("GET /styles/", styles)
 	// Pages link to it with {{.Styles.Tags}}, as they do for New.
 	log.Fatal(http.ListenAndServe("localhost:8080", nil))
 }

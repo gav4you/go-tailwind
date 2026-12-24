@@ -61,6 +61,10 @@ func output(t *testing.T, dir string, env []string, name string, args ...string)
 func TestReadme(t *testing.T) {
 	with := func(part string) string { return inReadme(t, "go", part) }
 	variable, lines, _ := strings.Cut(with(`gotwhttp.New("/static/"`), "\n\n")
+	// Go's router ends the app at the start when two routes don't go together.
+	// Many apps have this one.
+	app := strings.Replace(with("styles := gotwhttp.New("), "// ...", `mux.HandleFunc("GET /", http.NotFound)
+	folder(mux)`, 1)
 	project := files{
 		"go.mod":                  goMod(t),
 		"templates/index.html":    `<body class="p-4 md:flex"><p class="card">`,
@@ -74,7 +78,7 @@ import (
 	"github.com/gav4you/go4wind/gotwhttp"
 )
 
-` + with("styles := gotwhttp.New("),
+` + app,
 		"folder.go": `package main
 
 import (
@@ -140,6 +144,7 @@ func main() {
 			}
 			run := func(args ...string) string { return output(t, dir, nil, "go", args...) }
 			run("generate")
+			run("run", ".")
 			run("test", ".")
 			css := run("run", "./dev")
 			if !strings.Contains(css, `.md\:flex{display:flex}`) || !strings.Contains(css, ".card{") {
