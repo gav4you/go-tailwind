@@ -12,8 +12,9 @@ import (
 
 // project is a small project in a temporary folder.
 type project struct {
-	t   testing.TB
-	dir string
+	t     testing.TB
+	dir   string
+	saved map[string]time.Time // when each file was last written
 }
 
 func newProject(t testing.TB, files map[string]string) *project {
@@ -22,7 +23,7 @@ func newProject(t testing.TB, files map[string]string) *project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &project{t, dir}
+	p := &project{t, dir, map[string]time.Time{}}
 	for name, text := range files {
 		p.write(name, text)
 	}
@@ -31,14 +32,29 @@ func newProject(t testing.TB, files map[string]string) *project {
 
 func (p *project) path(name string) string { return filepath.Join(p.dir, filepath.FromSlash(name)) }
 
+// write saves a file. It gets a later time than before even where files have
+// only whole seconds, because Watch can't see a second save within one there.
 func (p *project) write(name, text string) {
 	p.t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p.path(name)), 0o755); err != nil {
+	path := p.path(name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		p.t.Fatal(err)
 	}
-	if err := os.WriteFile(p.path(name), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		p.t.Fatal(err)
 	}
+	st, err := os.Stat(path)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	at := st.ModTime()
+	if last := p.saved[name]; !at.After(last) {
+		at = last.Add(time.Second)
+		if err := os.Chtimes(path, at, at); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+	p.saved[name] = at
 }
 
 func (p *project) remove(name string) {

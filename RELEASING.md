@@ -16,7 +16,7 @@ A release has two Go modules with the same version: go4wind itself, and the add-
 If `main` already has something that should wait for a later version, make a branch at the last commit that belongs in this one. Do the steps there instead of on `main`, take over only fixes, and merge the branch into `main` at the end. The checks don't run there by themselves: start the workflow `test` for the branch, under Actions.
 
 1. **Date the notes.** In `CHANGELOG.md`, replace "(not released yet)" in the heading with the date, such as `## v1.0.0 (2027-01-04)`. Merge that to `main`, and wait until all its checks have passed.
-2. **Try the programs.** On GitHub, under Actions, run the workflow `release` on `main` without a tag. It builds the programs for Linux, macOS and Windows, and tries them on each system.
+2. **Try the programs.** On GitHub, under Actions, run the workflow `release` on `main` without a tag. It builds the programs for each system, and tries those for Linux, macOS and Windows there.
 3. **Tag that commit:**
 
        git fetch origin

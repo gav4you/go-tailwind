@@ -157,7 +157,7 @@ func (e engine) someBuilds(ctx context.Context, program, testdata string, from i
 
 // limited is a command with a limit for its memory, on systems that have
 // prlimit.
-func limited(ctx context.Context, memory int, name string, args ...string) *exec.Cmd {
+func limited(ctx context.Context, memory int64, name string, args ...string) *exec.Cmd {
 	if limit := memoryLimit(memory); limit != nil {
 		args = append(append(limit, name), args...)
 		name, args = args[0], args[1:]
@@ -165,12 +165,12 @@ func limited(ctx context.Context, memory int, name string, args ...string) *exec
 	return exec.CommandContext(ctx, name, args...)
 }
 
-func memoryLimit(memory int) []string {
+func memoryLimit(memory int64) []string {
 	prlimit, err := exec.LookPath("prlimit")
 	if err != nil {
 		return nil
 	}
-	return []string{prlimit, "--as=" + strconv.Itoa(memory)}
+	return []string{prlimit, "--as=" + strconv.FormatInt(memory, 10)}
 }
 
 // compile compiles this program in another copy of the repository, with the
