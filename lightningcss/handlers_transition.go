@@ -81,7 +81,7 @@ func (e easingVal) ToCSS(p *Printer) {
 
 func parseEasing(p *Parser) (easingVal, error) {
 	if id, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectIdent() }); err == nil {
-		switch l := strings.ToLower(id); l {
+		switch l := toLower(id); l {
 		case "linear", "ease", "ease-in", "ease-out", "ease-in-out":
 			return easingVal{Kind: l}, nil
 		case "step-start":
@@ -95,7 +95,7 @@ func parseEasing(p *Parser) (easingVal, error) {
 	if err != nil {
 		return easingVal{}, err
 	}
-	name := strings.ToLower(f)
+	name := toLower(f)
 	return ParseNestedBlock(p, func(p *Parser) (easingVal, error) {
 		switch name {
 		case "cubic-bezier":
@@ -184,7 +184,7 @@ func parsePropertyIdVal(p *Parser) (propIdVal, error) {
 	}
 	pid := propertyIDFromName(id)
 	if pid.Info == nil && !pid.All {
-		rest := strings.ToLower(id)
+		rest := toLower(id)
 		for _, pre := range []string{"-webkit-", "-moz-", "-o-", "-ms-"} {
 			if strings.HasPrefix(rest, pre) {
 				rest = rest[len(pre):]
