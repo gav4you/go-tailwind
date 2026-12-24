@@ -215,8 +215,9 @@ func TestBuilderEdits(t *testing.T) {
 				{"config", func() string {
 					if o.Input == "" && rnd.Intn(2) == 0 { // so that it is for Tailwind 4 now
 						for _, dir := range dirs {
-							os.Remove(p.path(dir + "tailwind.config.js"))
-							os.Remove(p.path(dir + "tailwind.config.json"))
+							for _, name := range []string{"tailwind.config.js", "tailwind.config.json", "package.json"} {
+								os.Remove(p.path(dir + name))
+							}
 						}
 						return "remove all"
 					}
