@@ -18,6 +18,32 @@
 Option 2 (the Go SCSS compiler, decision 7) stays parked. Earlier items done: shipped-CSS check; Part 2 write-up; extractor tests from Tailwind's own cases (45 cases / 182 assertions, exact output); SCSS option 1 (`testdata/ref/global.css`, `THIRD-PARTY.md`).
 Run: `go run ./cmd/gotw -c testdata/postiz-resolved-config.json -cwd reference/postiz-src/apps/frontend -plugins tailwind-scrollbar,tailwindcss-rtl,postiz-child -o out.css` (add `-i testdata/ref/global.min.css -pipeline next` for the sheet Postiz ships)
 
+## How it is checked
+
+The tests compare the output with the real tools' output, byte for byte. This is the full list; the release notes only sum it up.
+
+- all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
+- the production stylesheet that Postiz v2.26.4 ships;
+- 33,722 class names with unusual values, and the stylesheets in Tailwind's own tests: 533 of the 561 are the same, and `internal/recorded/gaps3.go` says why the others are not;
+- 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The add-on builds three of the other five;
+- 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
+- 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
+- 12 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
+- 230 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
+- the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, against npm @tailwindcss/node 4.3.5;
+- Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;
+- 31 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms, typography and daisyUI included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
+- every class of daisyUI 4, with its default settings, with a prefix, without its own look and with variants;
+- every class of daisyUI 5, with and without a prefix, and 70 stylesheets that use its options, its themes and those of a project;
+- 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
+- 152 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
+- 94 lists of browsers, and 27 small projects with a browserslist config, through the Tailwind command;
+- the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
+- the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
+- the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 50 are the same, and [Hugo sites](#hugo-sites) says why the others are not;
+- 123 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
+- new random projects, stylesheets and class names [every night](#random-input-every-night), for both versions, on x64 and ARM.
+
 ## Diff metric (fixed)
 `go run ./cmd/twdiff reference.css output.css` flattens both sheets into leaf blocks (key = at-rule context + selector, body = declarations in order) and reports
 **total = missing + extra + changed + misordered** (misordered = shared blocks outside the longest common subsequence of the two orders), plus a byte-equal flag (a whitespace-only difference counts 1).

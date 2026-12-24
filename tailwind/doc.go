@@ -24,7 +24,7 @@
 // Releases of version 1 keep what a config and a plugin in Go are written with:
 //
 //   - ResolveConfig, LoadConfigFile, ReadConfigFile and Config;
-//   - the values of a config: Obj, ConfigFunc, FuncArgs, ColorFunc,
+//   - the values of a config: Obj, ConfigFunc, FuncArgs, JSFunc, ColorFunc,
 //     ColorOptions and RegExp, and the functions Breakpoints, Colors,
 //     DefaultConfig, DefaultTheme and Negative that help to write one;
 //   - Plugin, PluginDef, PluginWithOptions, NewPlugin and PluginNames;
