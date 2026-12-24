@@ -60,6 +60,7 @@ With the minify step (`internal/lightningcss.Optimize`), npm's own output for al
 | 53daa82 | configs that compute their values | 537 | 2 | 11 | **548** | 2 | 0 |
 | a5fcea5 | all files scanned when there is no config, on purpose | 534 | 5 | 11 | 545 | 5 | 0 |
 | f16391d | plugins from npm that a compiler has written | 536 | 5 | 9 | 545 | 5 | 0 |
+| e6ee741 | minified as Tailwind 3 does, **here with `--minify` on both sides** | 536 | 5 | 9 | 545 | 5 | 0 |
 
 The nine that `gotw` doesn't build, and the one for version 4, have a plugin that does more than `gotw` can read. Five of the ten are for icons, and three are franken-ui. The two that differ are one project with three stars in its pattern, `domain/***/**/*.templ`. With that, npm's Tailwind finds no file when there is a dot anywhere in the project's path, as there is on this bench, and all files otherwise. `gotw` always finds them, and that is better than the same. In a folder without a dot in its path, both write the same bytes. Three more differ since a5fcea5, on purpose: these projects have no config. Tailwind 3 then finds no class at all, and `gotw` scans all files. So `gotwjs` writes what Tailwind writes for all 1,344 stylesheets of the three tables, but for the six where it does better on purpose.
 
