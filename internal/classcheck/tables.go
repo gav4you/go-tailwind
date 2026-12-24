@@ -1,0 +1,268 @@
+package classcheck
+
+import "strings"
+
+func set(words string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		m[w] = true
+	}
+	return m
+}
+
+// rename is a start of a class name that Tailwind calls something else.
+type rename struct{ from, to string }
+
+func renames(lines string) []rename {
+	var out []rename
+	for _, line := range strings.Split(strings.TrimSpace(lines), "\n") {
+		from, to, _ := strings.Cut(strings.TrimSpace(line), " ")
+		out = append(out, rename{from, to})
+	}
+	return out
+}
+
+// startRenames are names from CSS, Bootstrap and other versions of Tailwind.
+// One that ends in a dash is the start of a class, the others are whole.
+var startRenames = renames(`
+	display-none hidden
+	display-
+	position-
+	d-none hidden
+	d-
+	visibility-hidden invisible
+	visibility-visible visible
+	visually-hidden sr-only
+	justify-content- justify-
+	align-items- items-
+	align-self- self-
+	align-content- content-
+	align- items-
+	align- text-
+	vertical-align- align-
+	item- items-
+	items- justify-
+	justify- items-
+	place- place-items-
+	place- place-content-
+	space- justify-
+	flex-center items-center
+	flex-center justify-center
+	flex- justify-
+	flex-direction- flex-
+	flex-no-shrink shrink-0
+	flex-no-grow grow-0
+	width- w-
+	height- h-
+	min-width- min-w-
+	max-width- max-w-
+	min-height- min-h-
+	max-height- max-h-
+	min-w- max-w-
+	min-h- max-h-
+	w-min- min-w-
+	w-max- max-w-
+	h-min- min-h-
+	h-max- max-h-
+	min-vh-100 min-h-screen
+	vw-100 w-screen
+	vh-100 h-screen
+	margin-top- mt-
+	margin-right- mr-
+	margin-bottom- mb-
+	margin-left- ml-
+	margin-x- mx-
+	margin-y- my-
+	margin- m-
+	padding-top- pt-
+	padding-right- pr-
+	padding-bottom- pb-
+	padding-left- pl-
+	padding-x- px-
+	padding-y- py-
+	padding- p-
+	background-color- bg-
+	background- bg-
+	bg-blur backdrop-blur
+	bg-blur- backdrop-blur-
+	bg-linear- bg-gradient-
+	color- text-
+	text-color- text-
+	border-color- border-
+	border-width- border-
+	border-style- border-
+	border-radius- rounded-
+	border-rounded rounded
+	border-rounded- rounded-
+	border-top border-t
+	border-top- border-t-
+	border-right border-r
+	border-right- border-r-
+	border-bottom border-b
+	border-bottom- border-b-
+	border-left border-l
+	border-left- border-l-
+	border- rounded-
+	rounded-top rounded-t
+	rounded-top- rounded-t-
+	rounded-right rounded-r
+	rounded-right- rounded-r-
+	rounded-bottom rounded-b
+	rounded-bottom- rounded-b-
+	rounded-left rounded-l
+	rounded-left- rounded-l-
+	box-shadow shadow
+	box-shadow- shadow-
+	shadow-outline ring
+	font-size- text-
+	font-weight- font-
+	font-family- font-
+	fw- font-
+	font-100 font-thin
+	font-200 font-extralight
+	font-300 font-light
+	font-400 font-normal
+	font-500 font-medium
+	font-600 font-semibold
+	font-700 font-bold
+	font-800 font-extrabold
+	font-900 font-black
+	font-style-italic italic
+	font- text-
+	text-align- text-
+	text- font-
+	text-monospace font-mono
+	text-break break-words
+	text-decoration-none no-underline
+	line-height- leading-
+	letter-spacing- tracking-
+	white-space- whitespace-
+	no-wrap whitespace-nowrap
+	nowrap whitespace-nowrap
+	wrap-break-word break-words
+	object-fit- object-
+	object-position- object-
+	z-index- z-
+	list-style- list-
+	user-select- select-
+	outline-hidden outline-none
+	grid-template-columns- grid-cols-
+	grid-template-rows- grid-rows-
+	grid-columns- grid-cols-
+	grid-column- grid-cols-
+	grid-col- grid-cols-
+	grid-row- grid-rows-
+	cols- grid-cols-
+	column-span- col-span-
+	cols-span- col-span-
+	colspan- col-span-
+	rowspan- row-span-
+	column-gap- gap-x-
+	row-gap- gap-y-
+	transition-duration- duration-
+	transition-delay- delay-
+	transition-ease- ease-
+	transition-scale transition-transform
+	transition-rotate transition-transform
+	transition-translate transition-transform
+	transition-color transition-colors
+	animation- animate-
+	pointer cursor-pointer
+	hide hidden
+	bold font-bold
+	center text-center
+	column flex-col
+`)
+
+// partRenames are words for a value that Tailwind has another one for. They
+// stand anywhere in a class, after its first word.
+var partRenames = renames(`
+	grey gray
+	centre center
+	centered center
+	middle center
+	large lg
+	big lg
+	small sm
+	medium md
+	tiny xs
+	column col
+	columns cols
+	cols col
+	col cols
+	space-between between
+	space-around around
+	space-evenly evenly
+	flex-start start
+	flex-end end
+	left start
+	right end
+	top start
+	bottom end
+	regular normal
+	semi-bold semibold
+	extra-bold extrabold
+	extra-light extralight
+	no-wrap nowrap
+	100 full
+	100% full
+	50% 1/2
+	100vh screen
+	100vw screen
+	round full
+	circle full
+	pill full
+	bullet disc
+	bullets disc
+	number decimal
+	numbers decimal
+	hand pointer
+	hide hidden
+`)
+
+// textStyles are the classes that people put text- or font- before.
+var textStyles = set(`italic not-italic uppercase lowercase capitalize normal-case underline overline line-through no-underline truncate antialiased`)
+
+// looks are the roots that only say how a thing looks. No project has a class
+// bg-toolbar for something else than a background, so one that no stylesheet
+// has is a mistake.
+var looks = set(`align animate aspect auto-cols auto-rows backdrop basis bg border-b border-l border-r border-t border-x border-y
+	col-end col-span col-start decoration divide drop-shadow duration ease gap grid-cols grid-flow grid-rows hue-rotate hyphens
+	inset-x inset-y justify max-h max-w min-h min-w mix-blend outline-offset overflow-x overflow-y overscroll pointer-events
+	ring-offset rounded row-end row-span row-start saturate skew space-x space-y translate-x translate-y underline-offset
+	whitespace will-change`)
+
+// colored are the roots that take a colour but also start names such as
+// text-field, so only a word from tokens shows that a colour was meant.
+var colored = set(`accent bg border border-b border-e border-l border-r border-s border-t border-x border-y caret decoration divide
+	fill from outline placeholder ring ring-offset shadow stroke text to via`)
+
+var palette = set(`slate gray grey zinc neutral stone red orange amber yellow lime green emerald teal cyan sky blue indigo violet
+	purple fuchsia pink rose`)
+
+var tokens = set(`accent background base black brand danger dark destructive error foreground info light muted negative positive
+	primary secondary success surface tertiary warning white`)
+
+// ordinary are words that people use in class names and that are a letter or
+// two away from one of Tailwind's: order-list is not a slip for order-last.
+// They come from the stylesheets of Bootstrap, Bulma, Semantic UI, UIkit,
+// Primer and others, and from everyday English.
+var ordinary = set(`able action actions alien alt are auth back bake ball based basic bath bearing bed bell bill black blank blind blue blurb bolt
+	bond bot bound bounded bow bread cable cal call camp card cards care cart case cash cause central change chip clean clearing clock
+	clone close cold colon color comment comments connect constant contained content contest contexts counter creative crop crow cup currency
+	cut deep desc disable dish disk divided divider done dot drip education eight event ext fable fast file film fine flat flip flux
+	fold foot force form fort found founded fraction front gay git glow gold grad grey grin grip grounded group hand hard heading
+	heard hearing hero hide hill hold hot hover huge image incline inert insert intent invent inverse invest item items king lamp lane
+	last late law leader life lift light like line link list live loading locale lock lost love low main man map marker menu mid mine
+	mini mixed mode moon more move movie multiple navy negative new news next nine node normal note num object offline old one online
+	option order original over own pad page pager paint pane past pay peace pen per pick pie pill pin plan plane plate plug point pop
+	pound prev print printer pull range read reader reside ride ring role room rope rose round row saint sale sand scan select sell
+	send sense separator shelf side sit site six sizer sizes slack slash slate slide slow snap sort sound space spaced span squared
+	stable stack star start stat state stick sticker stop store strike sun svg swap table tablet tall tap team tent test text time tip
+	to tone town tracked transfer trap turn unset usb vase vine visa visit void wait wall want washed wave way well white wild will
+	win wine wing winner wire word write xing yard zero zone`)
+
+// nouns are the first words of classes that also name things: a tablerow or a
+// listitem need not be Tailwind's table-row or list-item.
+var nouns = set(`block border container content filter fixed flow grid group inline line list list-item order outline ring shadow
+	static table text visible`)

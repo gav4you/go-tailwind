@@ -23,6 +23,9 @@ import (
 // that no flag sets.
 func Main(name string, o gotw.Options) {
 	command = name
+	if len(os.Args) > 1 && os.Args[1] == "check" {
+		os.Exit(runCheck(o, os.Args[2:], os.Stdout, os.Stderr))
+	}
 	version := flag.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: 4 when the input CSS is written for it and there is no -c, otherwise 3)")
 	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities, or @import \"tailwindcss\" for Tailwind 4)")
