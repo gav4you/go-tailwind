@@ -48,6 +48,7 @@ func TestSelectorNamespaces(t *testing.T) {
 		{"parent", "svg|a{.b &{color:red}}", ".b :is(svg|a){color:red}"},
 
 		{"no name", "svg|{color:red}.z{top:0}", ".z{top:0}"},
+		{"no name after &", ".p{&|{color:red}.a:is(&svg|)>&*|{top:0}|{left:0}& |{left:0}}", ".p{color:red}.a.p>.p{top:0}"},
 		{"universal attribute", "[*]{color:red}[svg|*]{color:red}.z{top:0}", ".z{top:0}"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

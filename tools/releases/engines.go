@@ -100,8 +100,8 @@ var engines = []engine{
 		npm:     "reference/tailwind4",
 		data:    []script{{file: "export-data.mjs"}},
 		record: [][]script{
-			// The second reads what the first writes
-			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}},
+			// Each reads what the ones before it write
+			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
 			{{file: "make-cli-fixtures.mjs"}},
 			{{file: "plugins.mjs"}},
@@ -109,7 +109,7 @@ var engines = []engine{
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
 		user:     "@tailwindcss/node",
-		packages: []string{"enhanced-resolve"},
+		packages: []string{"enhanced-resolve", "lightningcss"},
 		crates:   []string{"fast-glob", "globset", "walkdir"},
 		suites: func(testdata string) ([]recorded.Suite, error) {
 			return recorded.Tailwind4(testdata, tailwind4.LoadModule)

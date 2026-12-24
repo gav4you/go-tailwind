@@ -8,7 +8,10 @@
 
 package lightningcss
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // QueryCondition is a MediaCondition, a ContainerCondition, or the StyleQuery
 // or ScrollStateQuery in a container condition's style() or scroll-state().
@@ -163,6 +166,15 @@ func parseStyleFeature(p *Parser) (*QueryCondition, error) {
 	}
 	_ = p.Try(parseImportant) // dropped, as upstream does
 	return &QueryCondition{Kind: condDeclaration, Property: pr}, nil
+}
+
+func (c *QueryCondition) clone() *QueryCondition {
+	d := *c
+	d.Children = slices.Clone(c.Children)
+	for i, child := range d.Children {
+		d.Children[i] = child.clone()
+	}
+	return &d
 }
 
 func (c *QueryCondition) equal(o *QueryCondition) bool {
