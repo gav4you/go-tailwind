@@ -26,7 +26,6 @@ func TestExtractorE2EFixtures(t *testing.T) { runCLIFixtures(t, "extractor-e2e",
 // random stylesheets (random-*).
 func TestLayerFixtures(t *testing.T) { runCLIFixtures(t, "layers", false) }
 
-// TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // TestApplyOutsideRule: these filled the stack, or lost the @apply without a word.
 func TestApplyOutsideRule(t *testing.T) {
 	cfg, err := ResolveConfig(NewObj())
@@ -44,6 +43,7 @@ func TestApplyOutsideRule(t *testing.T) {
 	}
 }
 
+// TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
 func TestPostCSSFixtures(t *testing.T) {
 	for _, dir := range []string{"apply", "autoprefixer", "extractor-e2e", "layers"} {
