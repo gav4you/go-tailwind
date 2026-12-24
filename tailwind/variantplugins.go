@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-var falseVal = false
-
 // removeAlphaVariables (util/removeAlphaVariables.js).
 func removeAlphaVariables(container *Node, toRemove []string) {
 	var decls []*Node
@@ -34,7 +32,7 @@ func fixedFormat(f string) VariantFunc {
 
 func addContentVariant(name, format string) func(api *PluginAPI) {
 	return func(api *PluginAPI) {
-		api.AddVariantFunc(name, nil, func(v *VariantCtx) (string, []string, bool) {
+		api.AddVariantFunc(name, func(v *VariantCtx) (string, []string, bool) {
 			v.api.clone.WalkRules(func(r *Node) {
 				found := false
 				r.WalkDecls(func(d *Node) {
@@ -66,7 +64,7 @@ var variantPlugins = map[string]Plugin{
 	"pseudoElementVariants": func(api *PluginAPI) {
 		api.AddVariant("first-letter", "&::first-letter")
 		api.AddVariant("first-line", "&::first-line")
-		api.AddVariantFunc("marker", nil,
+		api.AddVariantFunc("marker",
 			func(v *VariantCtx) (string, []string, bool) {
 				removeAlphaVariables(v.api.clone, []string{"--tw-text-opacity"})
 				return "& *::marker", nil, false
@@ -115,7 +113,7 @@ var variantPlugins = map[string]Plugin{
 		}, &VariantOptions{Values: themeObjOrEmpty(api, "supports")})
 	},
 	"hasVariants": func(api *PluginAPI) {
-		noPrefix := &VariantOptions{Values: emptyObj(), RespectPrefix: &falseVal}
+		noPrefix := &VariantOptions{Values: emptyObj(), noPrefix: true}
 		api.MatchVariant("has", func(value any, _ any, _ *VariantCtx) (string, []string, bool) {
 			return "&:has(" + normalize(jsString(value), "") + ")", nil, false
 		}, noPrefix)
@@ -127,7 +125,7 @@ var variantPlugins = map[string]Plugin{
 					m = `\/` + jsString(modifier)
 				}
 				return ":merge(" + api.Prefix("."+gp[0]) + m + "):has(" + normalize(jsString(value), "") + ")" + gp[1], nil, false
-			}, &VariantOptions{Values: emptyObj(), RespectPrefix: &falseVal})
+			}, &VariantOptions{Values: emptyObj(), noPrefix: true})
 		}
 	},
 	"ariaVariants": func(api *PluginAPI) { attrVariants(api, "aria") },
@@ -203,7 +201,7 @@ func pseudoClassVariants(api *PluginAPI) {
 	for _, s := range states {
 		s := s
 		values.Set(s.name, s)
-		api.AddVariantFunc(s.name, nil, func(v *VariantCtx) (string, []string, bool) {
+		api.AddVariantFunc(s.name, func(v *VariantCtx) (string, []string, bool) {
 			if s.fn != nil {
 				return s.fn(v), nil, false
 			}
@@ -249,7 +247,7 @@ func pseudoClassVariants(api *PluginAPI) {
 				end = len(result)
 			}
 			return result[:start] + a + result[start+1:end] + b + result[end:], nil, false
-		}, &VariantOptions{Values: values, RespectPrefix: &falseVal})
+		}, &VariantOptions{Values: values, noPrefix: true})
 	}
 }
 
@@ -371,17 +369,17 @@ func screenVariants(api *PluginAPI) {
 			}
 		}
 	}
-	sortFor := func(typ string) func(a, b sortArg) int {
-		return func(a, b sortArg) int { return compareScreens(typ, a.value, b.value) }
+	sortFor := func(typ string) func(a, b VariantValue) int {
+		return func(a, b VariantValue) int { return compareScreens(typ, a.Value, b.Value) }
 	}
 	api.MatchVariant("max", build("max"), &VariantOptions{Values: maxValues, Sort: sortFor("max")})
 	// Screens and min-* are sorted together when they can be.
-	var screenSort func(a, b sortArg) int
+	var screenSort func(a, b VariantValue) int
 	if areSimple && consistent {
 		screenSort = sortFor("min")
 	}
 	for _, s := range screens {
-		api.AddVariantOpts(s.name, &VariantOptions{ID: "min-screens", Value: s, Sort: screenSort}, "@media "+buildMediaQuery([]*screen{s}))
+		api.addVariantOpts(s.name, &VariantOptions{id: "min-screens", value: s, Sort: screenSort}, "@media "+buildMediaQuery([]*screen{s}))
 	}
-	api.MatchVariant("min", build("min"), &VariantOptions{ID: "min-screens", Sort: sortFor("min")})
+	api.MatchVariant("min", build("min"), &VariantOptions{id: "min-screens", Sort: sortFor("min")})
 }

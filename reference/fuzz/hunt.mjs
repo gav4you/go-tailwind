@@ -29,7 +29,7 @@ const HUNTS = {
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
-  minify: { title: 'Crashes: minifier', pkg: 'lightningcss', test: 'FuzzRun' },
+  minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
   check: { title: 'Crashes: gotw check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
   judge: { title: 'Crashes: gotw check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
   has: { title: 'Crashes: gotw check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },

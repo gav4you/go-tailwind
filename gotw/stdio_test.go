@@ -2,11 +2,13 @@ package gotw
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math/rand"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -327,5 +329,52 @@ func TestStdioLibraries(t *testing.T) {
 	}
 	if got := startStdio(t, Options{NoLibraries: true}).ask(req); got.Error != nil || strings.Contains(got.CSS, ".p-7 {") || !strings.Contains(got.CSS, ".m-1 {") {
 		t.Errorf("without libraries: answered %+v", got)
+	}
+}
+
+// TestStdioRelease1: projects keep the PostCSS plugin that an older gotw wrote,
+// so what the one of version 1.0 sends has to get answers that it understands.
+func TestStdioRelease1(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{
+		"tailwind.config.js": `module.exports = { content: ['./*.html'] }`,
+		"a.html":             `<p class="flex">`,
+	})
+	var in, out bytes.Buffer
+	for id, css := range []string{"@tailwind utilities;", "b{} a{@apply flx}"} {
+		b, err := json.Marshal(map[string]any{"css": css, "from": p.path("app.css"), "config": "", "dir": p.dir, "id": id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Write(append(b, '\n'))
+	}
+	if err := Stdio(Options{}, &in, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	files := []any{p.path("tailwind.config.js")}
+	lines := strings.SplitAfter(out.String(), "\n") // one answer in each
+	for i, want := range []map[string]any{
+		{
+			"id": 0.0, "css": ".flex {\n    display: flex\n}", "sources": []any{0.0, 0.0}, "warnings": []any{},
+			"files": files, "globs": []any{map[string]any{"dir": p.dir, "glob": "*.html"}},
+		},
+		{
+			"id": 1.0, "css": "", "sources": []any{}, "warnings": []any{}, "files": files, "globs": []any{},
+			"error": map[string]any{
+				"reason": "The `flx` class does not exist. If `flx` is a custom class, make sure it is defined within a `@layer` directive.",
+				"offset": 6.0,
+			},
+		},
+	} {
+		var got map[string]any
+		if err := json.Unmarshal([]byte(lines[i]), &got); err != nil {
+			t.Fatal(err)
+		}
+		for key, value := range want { // others may be there too
+			if !reflect.DeepEqual(got[key], value) {
+				t.Errorf("answer %d, %s:\n want %v\n got  %v", i, key, value, got[key])
+			}
+		}
 	}
 }

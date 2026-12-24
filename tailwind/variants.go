@@ -215,7 +215,7 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 	isArb := isArbitraryValue(variant)
 	opts := c.variantOptions[variant]
 	respectPrefix := true
-	if isArb || (opts != nil && opts.RespectPrefix != nil && !*opts.RespectPrefix) {
+	if isArb || (opts != nil && opts.noPrefix) {
 		respectPrefix = false
 	}
 	var result []*match
@@ -271,19 +271,19 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 				continue
 			}
 			first := clone.Nodes[0]
-			if first.TW == nil {
-				first.TW = &nodeMeta{}
+			if first.tw == nil {
+				first.tw = &nodeMeta{}
 			}
-			first.TW.ParentLayer = m.layer
+			first.tw.ParentLayer = m.layer
 			vo := &variantOption{value: nil, modifier: args.modifier}
 			if args.hasValue {
 				vo.value = args.value
 			}
 			if opts != nil {
-				vo.id = opts.ID
+				vo.id = opts.id
 				vo.sort = opts.Sort
-				if opts.Value != nil {
-					vo.value = opts.Value
+				if opts.value != nil {
+					vo.value = opts.value
 				}
 			}
 			nm := *m
