@@ -204,6 +204,28 @@ func TestCheckTexts(t *testing.T) {
 	}
 }
 
+// TestCheckRegexps has regular expressions that look for classes.
+func TestCheckRegexps(t *testing.T) {
+	o := writeProject(t, strings.ReplaceAll(`
+-- a.go --
+package a
+
+var (
+	one  = regexp.MustCompile('class="(p-[0-9]+) (m-[0-9]+)"')
+	two  = regexp.MustCompile('class="[^"]*(text-[a-z0-9-]+)[^"]*"')
+	more = regexp.MustCompile('class="btn-[a-z]+ card-[^"]*"')
+)
+-- a.html --
+<script>html.match(/class="(btn-[^"]+)"/); html.replace(/class="(?:bg-[a-z]+|flex)"/g, "")</script>
+<p class="hovr:[&[hidden]+p]:mt-2 hovr:w-[calc((100%-2rem)*0.5)]">
+`, "'", "`"))
+	o.Content = []string{"./*.go", "./*.html"}
+	want(t, problems(t, o, CheckOptions{Forbid: []string{"*[^*", "*]+*"}}), `
+a.html:2:11: unknown variant "hovr" in "hovr:[&[hidden]+p]:mt-2"; did you mean "hover:[&[hidden]+p]:mt-2"?
+a.html:2:35: unknown variant "hovr" in "hovr:w-[calc((100%-2rem)*0.5)]"; did you mean "hover:w-[calc((100%-2rem)*0.5)]"?
+`)
+}
+
 func TestCheckSpaces(t *testing.T) {
 	o := writeProject(t, `
 -- a.html --

@@ -29,6 +29,9 @@ func TestCheckForbid(t *testing.T) {
 		{page + free, "mt-* -mt-[3px]", "", "-mt-[3px]", ""},
 		{page + free, "mt-*", "-mt-*", "", ""},
 		{page + free, "[*]", "", "[color:red]", ""},
+		{page + `<p class="text-[11px] text-sm/[17px] bg-black/[0.35] [color:red] [&_svg]:p-4 md:p-4">`, "*[*", "", "text-[11px] text-sm/[17px] bg-black/[0.35] [color:red]", ""},
+		{page + `<p class="before:content-['\201C'] p-4"></p><script>html.match(/class="([^"]+)"/); html.match(/class="(btn-[^"]+)"/)</script>`, "*[*", "", `before:content-['\201C']`, ""},
+		{page + `<p class="[&amp;_a]:text-[9px] text=[11px] data-side=left:m-[1px] p-4 md:p-4">`, "*[*", "", "[&amp;_a]:text-[9px] text=[11px] data-side=left:m-[1px]", ""},
 		{page + `<p class="bg-(--brand) p-4">`, "*-(*", "", "bg-(--brand)", four},
 
 		// Variants, a !, and a class by its name
@@ -47,6 +50,7 @@ func TestCheckForbid(t *testing.T) {
 		{page + `<p class="w-[calc(100% - 2rem)] bg-brand p-4">`, "*-[* bg-*", "", "w-[calc(100% - 2rem)] bg-brand", ""},
 
 		// In code, where a text is only a list of classes when others are in it
+		{"\n-- a.go --\npackage a\n\nvar bindClass = `[sizeClass, colorClass]`\nvar itemClass = `p-4 [--Size1:2px] [data-side='left'] [data-on='a'][data-b='c:d'] md:[color:red]`\n", "*[*", "", "[--Size1:2px] md:[color:red]", four},
 		{"\n-- a.go --\npackage a\n\nconst cardClass = `text-[11px] p-4`\n\nvar note = `see a-[1] or text-[2]`\n", "*-[*", "", "text-[11px]", four},
 	} {
 		for _, version := range []string{four, three} {

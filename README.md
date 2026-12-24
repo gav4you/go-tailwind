@@ -974,10 +974,10 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
 
 **No free values,** such as `text-[11px]` and `bg-[#0a7]`. `-forbid` names classes to report although they exist, and `-ignore` makes exceptions:
 
-    $ gotw check -i input.css -forbid "*-[*" -ignore "grid-cols-[*"
-    views/home.templ:4:15: "text-[11px]" is forbidden by "*-[*"
+    $ gotw check -i input.css -forbid "*[*" -ignore "grid-cols-[*"
+    views/home.templ:4:15: "text-[11px]" is forbidden by "*[*"
 
-`*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "dark:*"` is for all classes with that variant.
+`*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "text-[*"` is only for sizes and colors of text, and `-forbid "dark:*"` for all classes with that variant.
 
 ### In an editor
 

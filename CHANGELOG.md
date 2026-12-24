@@ -12,7 +12,7 @@
 - Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind. `gotwhttp` has it for the stylesheet that it serves.
 - `gotw check` also says why a class that exists [is not in the stylesheet](README.md#classes-that-tailwind-does-not-see): it is put together at run time, as in `"bg-" + color`, or it is in a page that no content pattern matches.
 - `gotw check` says [what the stylesheet lacks](README.md#check-class-names) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded.
-- `gotw check` reports [class names that daisyUI 5 dropped](README.md#check-class-names), such as `form-control` and `input-bordered`, and says what to write in their place. More than half of the public Go projects with daisyUI 5 still have some.
+- `gotw check` reports [class names that daisyUI 5 dropped](README.md#check-class-names), such as `form-control` and `input-bordered`, and says what to write in their place. More than half of the public Go projects with daisyUI 5 still have some. So if `gotw check` is one of your tests, it can start to fail.
 - `gotw check -forbid "text-[*"` reports classes that exist and that you don't want, for [rules of your own](README.md#rules-of-your-own). The README also says how to allow only the colors of your theme.
 - When `@apply` names a class that doesn't exist, the message also says [what the class needs](README.md#your-own-css): a color in the theme, a plugin, another name, or `@utility` in place of a class of your own.
 - When a plugin isn't there with Tailwind 4, the message names those that `gotw` has itself, as with Tailwind 3.
@@ -49,6 +49,7 @@
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it. So it did with the rules of a page's `<style>` in more template languages, such as pongo2, GoHT, Vugu and Pug.
 - It missed mistakes such as `text-smm` once the stylesheet was built, when a page has a class such as `[&_svg:not([class*='text-'])]:size-4`, as shadcn/ui's components do. Then it took all names with `text-` for the project's own.
 - With `-strict` it called classes unknown that are only in the rule of another class, such as `dropdown-content` of daisyUI 5, which is in the one for `dropdown`.
+- It took pieces of a regular expression that looks for classes, such as `class="(btn-[^"]+)"`, for classes.
 - It missed classes such as `text-lg` when a theme has sizes, corners or shadows of its own in place of Tailwind's.
 - It finds more of the other mistakes too: `font-old`, although that is a word, and one in a string with a single other class. Of 4,701 mistakes that were put into public projects it reports 98%, in place of 95%. And it no longer takes names of your own such as `trow` and `text-pending` for `grow` and `text-heading`.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
