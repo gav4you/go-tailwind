@@ -19,7 +19,14 @@ type entry struct {
 	size, mod int64
 }
 
-func stat(path string) entry {
+// Tests replace these, to save a file at a certain moment and to stop the
+// clock.
+var (
+	stat  = statFile
+	clock = time.Now
+)
+
+func statFile(path string) entry {
 	st, err := os.Stat(path)
 	if err != nil || st.IsDir() {
 		return entry{path: path, size: -1}
@@ -45,7 +52,7 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	if s.read && s.settled && s.entry == e {
 		return nil, false, nil
 	}
-	now := time.Now()
+	now := clock()
 	data, err = os.ReadFile(e.path)
 	if err != nil {
 		changed, s.read = s.read, false
@@ -196,7 +203,7 @@ func (f *found) addFolders(dir string) bool {
 // list returns the folder as it is now, and whether there is anything in it
 // that was not there before.
 func (d *folder) list(path string) (now *folder, isNew bool) {
-	start := time.Now()
+	start := clock()
 	mod := int64(0)
 	if st, err := os.Stat(path); err == nil {
 		mod = st.ModTime().UnixNano()
