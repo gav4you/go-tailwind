@@ -96,10 +96,14 @@ export const EXAMPLES = [
     },
     patterns: ['./work'],
   })),
+  // A full path counts also when the folder that the source is for does not exist
+  ...['/ROOT/src/*.html', '/ROOT/src/../**/*.html', '/ROOT/src/a.html', '/ROOT/src', '/ROOT/x/*.html', 'src/*.html', '../src/*.html'].map((pattern) => ({
+    files: { 'src/a.html': 'a', 'src/b.html': 'b' }, base: 'missing', patterns: [pattern],
+  })),
   // A space at the end of a line, before a carriage return
   { files: { '.gitignore': 'x.html\\ \r\ny.html\\ \r', 'x.html ': 'x', 'y.html ': 'y' }, patterns: ['.'] },
-].map(({ files, links = {}, patterns }) => ({
-  files, folders: [], links, current: '', sources: patterns.map((pattern) => ({ base: '', pattern, negated: false })),
+].map(({ files, links = {}, base = '', patterns }) => ({
+  files, folders: [], links, current: '', sources: patterns.map((pattern) => ({ base, pattern, negated: false })),
 }))
 
 /** Returns count random trees, the same ones each time. */

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func classContext(t *testing.T, change func(*Config)) *Context {
@@ -134,6 +135,47 @@ func TestAmbiguous(t *testing.T) {
 		if instead, ok := c.Ambiguous(class); ok || instead != nil {
 			t.Errorf("Ambiguous(%q) = %q, %v", class, instead, ok)
 		}
+	}
+}
+
+// TestLongVariant has a variant with rules inside each other, each with two `&`, so that
+// its selector gets very long. It took 25 seconds.
+func TestLongVariant(t *testing.T) {
+	c := classContext(t, nil)
+	start := time.Now()
+	class := "[" + strings.Repeat("&_&{", 13) + "&" + strings.Repeat("_a", 10) + strings.Repeat("}", 13) + "]:flex"
+	if !c.HasClass(class) {
+		t.Error("it is a class")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
+	}
+}
+
+// TestVariantBraces has variants with a `}` too many. Tailwind's build ends at one, but
+// a page can have any text, so here only a plugin with that mistake is an error.
+func TestVariantBraces(t *testing.T) {
+	c := classContext(t, func(cfg *Config) {
+		cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) {
+			api.MatchVariant("in", func(value, _ any, _ *VariantCtx) (string, []string, bool) {
+				return "@media (" + value.(string) + ") { & }", nil, false
+			}, nil)
+		})
+	})
+	for class, want := range map[string]bool{
+		"[&_a{&_b}]:flex": true, "[@media_print{&_a}]:flex": true, "group-[.a{b}]:flex": true, "in-[a:b]:flex": true,
+		"[&_a}]:flex": false, "[@media_print{&_a}}]:flex": false, "group-[.a}]:flex": false, "in-[a}:b]:flex": false,
+	} {
+		if got := c.HasClass(class); got != want {
+			t.Errorf("HasClass(%q) = %v", class, got)
+		}
+	}
+	if !throws(func() {
+		classContext(t, func(cfg *Config) {
+			cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) { api.AddVariant("on", "&:hover }") })
+		})
+	}) {
+		t.Error("no error for a plugin with a mistake")
 	}
 }
 

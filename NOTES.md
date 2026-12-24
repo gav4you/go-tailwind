@@ -99,6 +99,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 - **Different from the real tools on purpose:**
   - Endless loops are errors here: some circular `@apply`s in Tailwind, and in postcss-import circular `@import`s whose media queries or layers grow each time around.
   - Where the real tools crash, Go gives an error that says what is wrong (a body-less `@layer components;`, `@apply` directly in a layer) or the CSS: a `data:` URL imported twice, a chain of `@apply`s that ends at a class inside an at-rule, a property to prefix in a class that is applied from inside two nested at-rules.
+  - A class name with a `}` too many in its variant, such as `[&_a}]:flex`, has no CSS. Tailwind's build ends there with "Your { and } are unbalanced", although any page can have such a text.
   - A rule in `@layer base` with an unknown name in `theme()` is dropped, as in Tailwind, but the warning says which rule and where. Tailwind's has no name in it.
   - An `@apply` error names the line where that `@apply` is written. Tailwind names the outer `@apply` when another one brought it in, and the `@tailwind base` line for one in `@layer base`.
 - **Gaps:** `@import ... supports(...)` prints as postcss-import 15.1.0 prints it, which is not valid CSS.

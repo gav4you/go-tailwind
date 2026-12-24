@@ -121,6 +121,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - When no variable of a `@theme` inside a `@layer` is used, the whole layer goes, with any other rules in it.
 - An empty `@keyframes` in `@theme` takes the last node of the stylesheet with it, such as the keyframes of another animation.
 - A declaration outside any rule gets no fallback for `color-mix()`.
+- With a `@custom-variant` that has two `@slot` next to each other, only the first gets the fallback for `color-mix()`.
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 

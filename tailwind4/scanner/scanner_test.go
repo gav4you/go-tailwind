@@ -174,22 +174,29 @@ func (tr *tree) check(t *testing.T, folder string, i int) {
 	found, err := scanner.Find(sources, os.ReadFile)
 	must(t, err)
 	must(t, os.Chdir(filepath.Dir(folder)))
+	extensions := regexp.MustCompile(`\*\.\{[^}]*\}`)
+	patterns := func(folder, pattern string) (list []string) {
+		if len(tr.Links) == 0 {
+			return []string{folder + " " + pattern}
+		}
+		// The recording has no extensions then. Each pattern of the folder counts by itself
+		pattern = extensions.ReplaceAllString(pattern, "*")
+		for _, one := range strings.Split(strings.Trim(pattern, "{}"), ",") {
+			list = append(list, folder+" "+one)
+		}
+		return list
+	}
 	var globs, want []string
+	for _, g := range tr.Found.Globs {
+		want = append(want, patterns(cmp.Or(g[0], "."), g[1])...)
+	}
 	for _, g := range found.Globs() {
 		in, err := filepath.Rel(resolvedRoot, g.Folder)
 		must(t, err)
-		globs = append(globs, filepath.ToSlash(in)+" "+g.Pattern)
-	}
-	for _, g := range tr.Found.Globs {
-		want = append(want, cmp.Or(g[0], ".")+" "+g[1])
+		globs = append(globs, patterns(filepath.ToSlash(in), g.Pattern)...)
 	}
 	if len(tr.Links) > 0 {
-		// The recording has no extensions then, and npm's scanner leaves out the
-		// folders that come after some links
-		extensions := regexp.MustCompile(`\*\.\{[^}]*\}`)
-		for i := range globs {
-			globs[i] = extensions.ReplaceAllString(globs[i], "*")
-		}
+		// npm's scanner leaves out the folders that come after some links
 		globs = slices.DeleteFunc(globs, func(g string) bool { return !slices.Contains(want, g) })
 	}
 	slices.Sort(globs)
