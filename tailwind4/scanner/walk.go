@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -278,7 +279,7 @@ func repository(git string) string {
 
 // firstLine returns the first line of a file, if it has one.
 func firstLine(file string) (line string, ok bool) {
-	content, err := os.ReadFile(file)
+	content, err := osfile.Read(file)
 	line, _, _ = strings.Cut(string(content), "\n")
 	return strings.TrimSuffix(line, "\r"), err == nil && len(content) > 0 && utf8.ValidString(line)
 }

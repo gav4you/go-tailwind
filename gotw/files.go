@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/osfile"
 )
 
 // entry is a file as the file system lists it. Its size is -1 if there is
@@ -54,7 +56,7 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 		return nil, false, nil
 	}
 	now := clock()
-	data, err = os.ReadFile(e.path)
+	data, err = osfile.Read(e.path)
 	if err != nil {
 		changed, s.read, s.entry = s.read, false, e
 		return nil, changed, err

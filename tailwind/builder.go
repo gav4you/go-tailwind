@@ -2,9 +2,10 @@ package tailwind
 
 import (
 	"maps"
-	"os"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/osfile"
 )
 
 // Builder builds one input stylesheet again and again while its candidates
@@ -59,7 +60,7 @@ func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 func (o Options) readingOnce() Options {
 	read := o.ReadFile
 	if read == nil {
-		read = os.ReadFile
+		read = osfile.Read
 	}
 	type file struct {
 		data []byte

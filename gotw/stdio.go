@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -207,7 +207,7 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 
 // project returns the config and content for a request.
 func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
-	at, err := tailwind.AtConfig(req.CSS, req.From, os.ReadFile)
+	at, err := tailwind.AtConfig(req.CSS, req.From, osfile.Read)
 	if err != nil {
 		return nil, err
 	}

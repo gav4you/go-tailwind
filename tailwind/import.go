@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/osfile"
 )
 
 // importStmt is a statement of a stylesheet (parse-statements.js).
@@ -57,7 +58,7 @@ func (c *Context) inlineImports(root *Node) {
 		hashes: map[importScope]bool{},
 	}
 	if im.find.read == nil {
-		im.find.read = os.ReadFile
+		im.find.read = osfile.Read
 	}
 	bundle := im.parseStyles(root, nil, nil)
 	applyImportRaws(bundle)

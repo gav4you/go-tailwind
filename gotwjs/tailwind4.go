@@ -3,12 +3,12 @@ package gotwjs
 // Plugins and configs for Tailwind 4.
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/dop251/goja"
 
+	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -26,7 +26,7 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	}
 	readFile := r.ReadFile
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = osfile.Read
 	}
 	src, err := readFile(path)
 	if err != nil {

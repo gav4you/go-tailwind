@@ -8,11 +8,11 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -278,7 +278,7 @@ func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 	}
 	read := r.ReadFile
 	if read == nil {
-		read = os.ReadFile
+		read = osfile.Read
 	}
 	text, err := read(path)
 	if err != nil || !strings.HasPrefix(string(text), "/** 🌼") || !strings.Contains(string(text), part) {

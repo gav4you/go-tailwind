@@ -2,12 +2,12 @@ package tailwind
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/osfile"
 )
 
 // PluginWithOptions is what plugin.withOptions() makes in JavaScript: a function
@@ -80,7 +80,7 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 func (reader *JSReader) load(name string) (r *jsRun, v any, err error) {
 	readFile := reader.ReadFile
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = osfile.Read
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {

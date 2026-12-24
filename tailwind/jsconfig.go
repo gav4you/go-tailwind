@@ -13,13 +13,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/osfile"
 )
 
 // ConfigFiles are the names a project's config file can have, in the order in
@@ -101,7 +101,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = osfile.Read
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {

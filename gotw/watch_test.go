@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,15 @@ func (p *project) write(name, text string) {
 		}
 	}
 	p.saved[name] = at
+}
+
+// unreadable is a file that nobody can read on Linux, not even root. NetBSD has
+// it too, but with a new time whenever one looks, as if it never came to rest.
+const unreadable = "/proc/self/mem"
+
+func hasUnreadable() bool {
+	_, err := os.Stat(unreadable)
+	return err == nil && runtime.GOOS == "linux"
 }
 
 func (p *project) remove(name string) {
@@ -313,15 +323,16 @@ func TestWatchWaits(t *testing.T) {
 	calm()
 
 	// A new file that cannot be read.
-	if os.Symlink("/proc/self/mem", p.path("c.templ")) == nil {
-		if _, err := os.Stat(p.path("c.templ")); err == nil {
-			none(maxPauses)
-			p.check(look(), "", "c.templ", "p-9")
-			calm()
-			p.remove("c.templ")
-			none(1)
-			p.check(look(), "c.templ", "", "p-9")
+	if hasUnreadable() {
+		if err := os.Symlink(unreadable, p.path("c.templ")); err != nil {
+			t.Fatal(err)
 		}
+		none(maxPauses)
+		p.check(look(), "", "c.templ", "p-9")
+		calm()
+		p.remove("c.templ")
+		none(1)
+		p.check(look(), "c.templ", "", "p-9")
 	}
 
 	// A new import is watched from the same event on. The build found it, so

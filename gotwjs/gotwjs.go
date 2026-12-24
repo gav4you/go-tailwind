@@ -42,6 +42,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -59,7 +60,7 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 		return tailwind.ReadConfigFile(name, readFile)
 	}
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = osfile.Read
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {

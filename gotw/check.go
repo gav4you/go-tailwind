@@ -12,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -118,7 +119,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		return res, err
 	}
 	for _, file := range files {
-		text, err := os.ReadFile(file)
+		text, err := osfile.Read(file)
 		if err != nil {
 			return res, err
 		}
@@ -143,7 +144,7 @@ func (o Options) findInput(version int) (string, error) {
 		if !isStylesheet(file) {
 			return
 		}
-		if css, err := os.ReadFile(file); err == nil {
+		if css, err := osfile.Read(file); err == nil {
 			s, _ := findSign(string(css))
 			inputs[s.kind] = append(inputs[s.kind], file)
 		}
