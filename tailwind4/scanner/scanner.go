@@ -34,8 +34,14 @@ func Sources(c *tailwind4.Compiler, folder string) []tailwind4.Source {
 // Files returns the files that sources name, sorted. It fails when a pattern is
 // not valid. Folders that do not exist have no files, and a source without a
 // folder starts from the current one.
-func Files(sources []tailwind4.Source) ([]string, error) {
-	w, err := newWalk(readSources(sources))
+func Files(sources []tailwind4.Source) ([]string, error) { return FilesUsing(sources, os.ReadFile) }
+
+// FilesUsing is Files with a function that reads the ignore files, such as
+// .gitignore. It is called once for each of them, so what it returned is what
+// the files were found with, even if one is saved meanwhile. It is called too
+// for those that are not there, but would count, in the folders above a source.
+func FilesUsing(sources []tailwind4.Source, read func(name string) ([]byte, error)) ([]string, error) {
+	w, err := newWalk(sources, once(read))
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +74,7 @@ type version struct {
 // New returns a Scanner for the files that Files finds for sources. It fails when
 // a pattern is not valid.
 func New(sources []tailwind4.Source) (*Scanner, error) {
-	w, err := newWalk(readSources(sources))
+	w, err := newWalk(sources, os.ReadFile)
 	if err != nil {
 		return nil, err
 	}

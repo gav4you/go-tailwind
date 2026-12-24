@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file is a port of how Tailwind's scanner finds files: create_walker in
@@ -17,6 +19,7 @@ import (
 type walk struct {
 	entries []entry
 	rules   []sourceRule
+	read    readFile // for the ignore files
 
 	inRepository bool     // only the ignore files of a git repository count
 	open         []string // the folders that the walk is in
@@ -30,9 +33,9 @@ type sourceRule struct {
 }
 
 // newWalk fails when a pattern is not valid.
-func newWalk(entries []entry) (*walk, error) {
-	w := &walk{entries: entries}
-	for _, e := range entries {
+func newWalk(sources []tailwind4.Source, read readFile) (*walk, error) {
+	w := &walk{entries: readSources(sources, read), read: read}
+	for _, e := range w.entries {
 		lines, err := e.rules()
 		if err != nil {
 			return nil, fmt.Errorf("the pattern %q of a source is not valid: %w", e.pattern, err)
@@ -106,8 +109,8 @@ func (w *walk) search(base string) {
 	files := ignoreFiles{count: !w.inRepository}
 	above := slices.Collect(upwards(resolved))[1:]
 	for _, folder := range slices.Backward(above) {
-		has := func(name string) bool { return exists(filepath.Join(folder, name)) }
-		files = w.enter(files, folder, has, base, relative(resolved, folder)+"/")
+		could := func(string) bool { return true } // w.read learns where new ones would count
+		files = w.enter(files, folder, could, base, relative(resolved, folder)+"/")
 	}
 	w.folder(base, files)
 }
@@ -213,7 +216,7 @@ func (w *walk) enter(files ignoreFiles, folder string, has func(name string) boo
 	}
 
 	add := func(list int, name string) {
-		if rules := readRules(name); rules != nil {
+		if rules := readRules(name, w.read); rules != nil {
 			files.lists[list] = &ignoreFile{rules, files.lists[list], from, prefix}
 		}
 	}

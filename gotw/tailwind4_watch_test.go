@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -129,6 +130,81 @@ func TestTailwind4Warnings(t *testing.T) {
 	}
 }
 
+// looks returns a function that checks the event that comes after some looks
+// without one. There is no regular search meanwhile.
+func (p *project) looks(w *watcher) (want func(without int, changed, classes string)) {
+	return func(without int, changed, classes string) {
+		p.t.Helper()
+		for range without {
+			if e, report, _ := w.look(); report {
+				p.t.Fatalf("event for %q", p.names(e))
+			}
+		}
+		e, report, _ := w.look()
+		if !report {
+			p.t.Fatal("no event")
+		}
+		p.check(e, changed, "", classes)
+	}
+}
+
+// TestWatchIgnoreFiles: Watch sees at once that an ignore file is new, says
+// something else, or is gone. It can be in any folder that has content, or
+// above the project.
+func TestWatchIgnoreFiles(t *testing.T) {
+	for _, file := range []string{
+		"app/.gitignore", "app/b/.gitignore", ".gitignore", "app/.ignore", "app/b/.ignore", ".ignore", ".git/info/exclude",
+	} {
+		t.Run(file, func(t *testing.T) {
+			p := newProject(t, map[string]string{
+				".git/HEAD": "", "app/app.css": "@import 'tailwindcss';\n",
+				"app/a.html": "p-1", "app/b/b.html": "p-2", "app/b/c/c.html": "p-3",
+			})
+			self := "" // whether the file is content too, as Tailwind has it
+			if strings.HasSuffix(file, "/.ignore") {
+				self = file + " "
+			}
+			want := p.looks(&watcher{b: NewBuilder(Options{Dir: p.path("app"), Input: p.path("app/app.css")})})
+			want(0, "", "p-1 p-2 p-3")
+			for range 2 { // the second time the file is not new
+				// Watch searches twice before it takes a file away that is still there.
+				p.write(file, "c/\n")
+				want(2, self+"app/b/c/c.html", "p-1 p-2")
+				p.write(file, "b.html\n")
+				want(2, self+"app/b/b.html app/b/c/c.html", "p-1 p-3")
+				p.remove(file)
+				want(1, self+"app/b/b.html", "p-1 p-2 p-3")
+			}
+		})
+	}
+}
+
+// TestWatchIgnoredFile: Watch does not search because of a file that is ignored,
+// however often it comes back, but it does once the file is not ignored.
+func TestWatchIgnoredFile(t *testing.T) {
+	p := newProject(t, map[string]string{"a.html": "p-1", "b.html": "p-2", ".gitignore": "b.html\n"})
+	w := &watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir})}
+	want := p.looks(w)
+	want(0, "", "p-1")
+	for i := range 3 {
+		p.remove("b.html")
+		w.look()
+		w.next = time.Time{}
+		w.search()
+		searched := w.b.found
+		p.write("b.html", "p-2")
+		if _, report, _ := w.look(); report || w.b.found != searched {
+			t.Errorf("time %d: event %v, searched %v", i, report, w.b.found != searched)
+		}
+	}
+	p.remove("b.html")
+	p.write(".gitignore", "c.html\n")
+	p.write("a.html", "p-3")
+	want(1, "a.html", "p-3")
+	p.write("b.html", "p-2")
+	want(1, "b.html", "p-2 p-3")
+}
+
 // The stylesheet that part.css imports is what makes it one for Tailwind 4.
 func TestTailwind4HalfSaves(t *testing.T) {
 	testHalfSaves(t, map[string]string{
@@ -136,6 +212,7 @@ func TestTailwind4HalfSaves(t *testing.T) {
 		"part.css":  "@import './theme.css';\n.part { color: red }\n",
 		"theme.css": "@theme { --spacing: 1px; }\n",
 		"a.templ":   "p-1", "b.templ": "p-2",
+		".gitignore": "ignored.html\n", "ignored.html": "p-9",
 	}, func(p *project) Options {
 		return Options{Dir: p.dir, Input: p.path("input.css")}
 	})
@@ -148,27 +225,33 @@ func TestTailwind4Unreadable(t *testing.T) {
 	if _, err := os.Stat(unreadable); err != nil {
 		t.Skip(err)
 	}
-	p := newProject(t, map[string]string{"a.html": "p-1", "b.html": "p-2"})
-	w := watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir})}
-	want := func(looks int, changed, classes string) {
+	defer func() { stat = statFile }()
+	stat = func(path string) entry {
+		e := statFile(path)
+		if e.size == 0 {
+			e.size = 1 // Watch would wait for an empty file anyway
+		}
+		return e
+	}
+	p := newProject(t, map[string]string{"a.html": "p-1", "b.html": "p-2", "c.html": "p-3", ".gitignore": "c.html"})
+	lock := func(name string) {
 		t.Helper()
-		for range looks {
-			if e, report, _ := w.look(); report {
-				t.Fatalf("event for %s", p.names(e))
-			}
+		p.remove(name)
+		if err := os.Symlink(unreadable, p.path(name)); err != nil {
+			t.Fatal(err)
 		}
-		e, report, _ := w.look()
-		if !report {
-			t.Fatal("no event")
-		}
-		p.check(e, changed, "", classes)
 	}
+	want := p.looks(&watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir})})
 	want(0, "", "p-1 p-2")
-	p.remove("b.html")
-	if err := os.Symlink(unreadable, p.path("b.html")); err != nil {
-		t.Fatal(err)
-	}
+	lock("b.html")
 	want(maxPauses, "b.html", "p-1")
-	p.write("a.html", "p-3")
-	want(1, "a.html", "p-3")
+	p.write("a.html", "p-4")
+	want(1, "a.html", "p-4")
+
+	// Without the ignore file more files are content.
+	lock(".gitignore")
+	want(maxPauses, "c.html", "p-3 p-4")
+	p.remove(".gitignore")
+	p.write(".gitignore", "a.html")
+	want(2, "a.html", "p-3")
 }

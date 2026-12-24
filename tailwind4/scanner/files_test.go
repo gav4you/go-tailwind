@@ -191,6 +191,48 @@ func TestRepositories(t *testing.T) {
 	}
 }
 
+// TestFilesUsing: the function that is given reads the ignore files, each of
+// them once. It hears of those that could be in the folders above too.
+func TestFilesUsing(t *testing.T) {
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	for _, name := range []string{
+		".git/info/exclude", ".gitignore", "app/a.html", "app/b.html",
+		"app/c/.gitignore", "app/c/c.html", "app/c/d.html", "app/lib/.gitignore", "app/lib/e.html",
+	} {
+		write(t, folder, name, "")
+	}
+	rules := map[string]string{
+		".git/info/exclude": "a.html", ".ignore": "b.html", "app/c/.gitignore": "c.html",
+		".gitignore": "lib/", "app/lib/.gitignore": "e.html", // but all of lib is a source
+	}
+	var read []string
+	app := filepath.Join(folder, "app")
+	files, err := scanner.FilesUsing([]tailwind4.Source{
+		{Base: app, Pattern: "**/*"}, {Base: app, Pattern: "./lib"},
+	}, func(name string) ([]byte, error) {
+		rest, ok := strings.CutPrefix(filepath.ToSlash(name), filepath.ToSlash(folder)+"/")
+		if !ok {
+			return nil, os.ErrNotExist
+		}
+		read = append(read, rest)
+		return []byte(rules[rest]), nil
+	})
+	must(t, err)
+	if want := []string{
+		filepath.Join(app, "c", "d.html"), filepath.Join(app, "lib", ".gitignore"), filepath.Join(app, "lib", "e.html"),
+	}; !slices.Equal(files, want) {
+		t.Errorf("found the wrong files\n%s", difference(files, want))
+	}
+	slices.Sort(read)
+	if want := []string{
+		".git/info/exclude", ".gitignore", ".ignore", "app/.git/info/exclude", "app/.gitignore", "app/.ignore",
+		"app/c/.gitignore", "app/lib/.gitignore",
+	}; !slices.Equal(read, want) {
+		t.Errorf("read %q, want %q", read, want)
+	}
+}
+
 func TestLinks(t *testing.T) {
 	link := func(target, name string) {
 		t.Helper()
