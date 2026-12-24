@@ -6,7 +6,7 @@ Goal: take a Tailwind config and the class names used in templates, and write th
 
 - First target: Tailwind 3.4.17 (the version Postiz v2.26.4 ships), using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
 - Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
-- Tailwind 4: the package `tailwind4` is a port of the compiler of Tailwind CSS 4.3.5, and its output is the same as that of npm `tailwindcss`, byte for byte. It does not find the class names in files yet, and `gotw` does not use it yet. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
+- Tailwind 4: the package `tailwind4` is a port of the compiler of Tailwind CSS 4.3.5, and its output is the same as that of npm `tailwindcss`, byte for byte. The package `tailwind4/scanner` finds the class names in the files of a project, the same ones as Tailwind's own scanner. `gotw` does not use them yet. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
 
 Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 

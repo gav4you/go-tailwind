@@ -129,8 +129,15 @@ type KeyframesRule struct {
 
 // Keyframe is one keyframe of @keyframes.
 type Keyframe struct {
-	Selectors []float32 // percentages as unit values; from = 0, to = 1
+	Selectors []KeyframeSelector
 	Decls     DeclarationBlock
+}
+
+// KeyframeSelector is one step of a keyframe: a percentage (Name is empty),
+// from, to, or a percentage of a named timeline range (entry 0%).
+type KeyframeSelector struct {
+	Name string
+	Pct  float32 // as a unit value; unused for from and to
 }
 
 // UnknownAtRule is an at-rule kept as tokens.
@@ -165,6 +172,9 @@ func (*ignoredRule) isRule()            {}
 // Stylesheet is a parsed stylesheet.
 type Stylesheet struct {
 	Rules []Rule
+	// LicenseComments are the /*! ... */ comments before anything else,
+	// without the delimiters.
+	LicenseComments []string
 }
 
 // styleContext is the chain of parent style rules while printing nested rules.
@@ -180,6 +190,16 @@ type styleContext struct {
 func ParseStylesheet(css string) *Stylesheet {
 	p := NewParser(css)
 	s := &Stylesheet{}
+	for {
+		start := p.State()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err == nil && tok.Type == TComment && strings.HasPrefix(tok.Value, "!") {
+			s.LicenseComments = append(s.LicenseComments, tok.Value)
+		} else if err != nil || tok.Type != TWhiteSpace {
+			p.Reset(start)
+			break
+		}
+	}
 	first := true
 	// TopLevelRuleParser's State: @import is valid only before any rule
 	// other than @layer statements (and unknown statements).
@@ -493,7 +513,11 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 		delims |= DelimSemicolon
 	}
 	sel, err := ParseUntilBefore(p, delims, func(p *Parser) (SelectorList, error) {
-		return parseSelectorList(p, 0, nested)
+		parse := selectorParser(parseSelector)
+		if nested {
+			parse = parseRelativeSelector
+		}
+		return parseSelectorList(p, new(uint16), false, parse)
 	})
 	tok, err2 := p.Next()
 	if err2 != nil || tok.Type != TCurlyBracketBlock {
@@ -593,6 +617,25 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 	}
 }
 
+// parseKeyframeSelector is KeyframeSelector::parse.
+func parseKeyframeSelector(p *Parser) (KeyframeSelector, error) {
+	pct := func(p *Parser) (Num, error) { return parseNum(p, vtPercentage) }
+	if n, err := TryParse(p, pct); err == nil {
+		return KeyframeSelector{Pct: n.V}, nil
+	}
+	for _, name := range []string{"from", "to"} {
+		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching(name) }) == nil {
+			return KeyframeSelector{Name: name}, nil
+		}
+	}
+	name, err := parseEnum(p, "TimelineRangeName")
+	if err != nil {
+		return KeyframeSelector{}, err
+	}
+	n, err := pct(p)
+	return KeyframeSelector{Name: name, Pct: n.V}, err
+}
+
 func parseKeyframes(p *Parser) ([]Keyframe, error) {
 	var out []Keyframe
 	for {
@@ -607,22 +650,8 @@ func parseKeyframes(p *Parser) ([]Keyframe, error) {
 			continue
 		}
 		p.Reset(start)
-		sels, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) ([]float32, error) {
-			return ParseCommaSeparated(p, func(p *Parser) (float32, error) {
-				tok, err := p.Next()
-				if err != nil {
-					return 0, err
-				}
-				switch {
-				case tok.Type == TPercentage:
-					return tok.Num, nil
-				case tok.Type == TIdent && strings.EqualFold(tok.Value, "from"):
-					return 0, nil
-				case tok.Type == TIdent && strings.EqualFold(tok.Value, "to"):
-					return 1, nil
-				}
-				return 0, errUnexpected(tok)
-			})
+		sels, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) ([]KeyframeSelector, error) {
+			return ParseCommaSeparated(p, parseKeyframeSelector)
 		})
 		t2, err2 := p.Next()
 		if err2 != nil || t2.Type != TCurlyBracketBlock {
@@ -1171,6 +1200,7 @@ func keyframesEqual(a, b []Keyframe) bool {
 			return false
 		}
 		for j := range a[i].Selectors {
+			// from and 0% are not equal, as upstream.
 			if a[i].Selectors[j] != b[i].Selectors[j] {
 				return false
 			}
@@ -1213,6 +1243,9 @@ func (p *Printer) writePropertiesKey(d *DeclarationBlock) {
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 	p := &Printer{Minify: minify, Targets: t}
+	for _, c := range s.LicenseComments {
+		p.WriteString("/*" + c + "*/\n")
+	}
 	p.writeRules(s.Rules)
 	return p.String()
 }
@@ -1496,12 +1529,24 @@ func (p *Printer) writeKeyframe(k *Keyframe) {
 		if i > 0 {
 			p.Delim(',', false)
 		}
-		switch {
-		case p.Minify && s == 1:
-			p.WriteString("to")
-		default:
-			p.WritePercentage(s)
-		}
+		s.ToCSS(p)
 	}
 	p.writeDeclarationBlock(&k.Decls)
+}
+
+func (s KeyframeSelector) ToCSS(p *Printer) {
+	switch {
+	case s.Name == "to", s.Name == "" && s.Pct == 1 && p.Minify:
+		p.WriteString("to")
+	case s.Name == "from" && p.Minify:
+		p.WriteString("0%")
+	case s.Name == "from":
+		p.WriteString("from")
+	default:
+		if s.Name != "" {
+			p.WriteString(s.Name)
+			p.WriteByte(' ')
+		}
+		p.WritePercentage(s.Pct)
+	}
 }

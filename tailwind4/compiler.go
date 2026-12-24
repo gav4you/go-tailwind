@@ -4,8 +4,9 @@
 //	c, err := tailwind4.Compile(`@import "tailwindcss";`, tailwind4.Options{})
 //	css, err := c.Build([]string{"flex", "md:hover:bg-red-500/50"})
 //
-// It gives the same CSS as the npm package, byte for byte. Finding the class
-// names in files, `@plugin`, `@config` and source maps are not supported yet.
+// It gives the same CSS as the npm package, byte for byte. Package scanner finds
+// the class names in files. `@plugin`, `@config` and source maps are not
+// supported yet.
 package tailwind4
 
 import (
