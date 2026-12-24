@@ -410,12 +410,11 @@ Three kinds of valid CSS were missing from the `next` output, with no error. The
 - The config is always a file. `tailwindcss` can also get an object.
 
 **Checks that stay**
-- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 121 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; only the two messages above differ. Run it after a change to `postcss.cjs` or to `stdio.go`. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 121 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; only the two messages above may differ. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
 - `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
 
 **Checked once, not kept**
 - Vite 8.4.5, Next.js 16.5.3 with Turbopack and with webpack, webpack 5.114.2 with postcss-loader and css-loader, and postcss-cli 12.0.0, each with a `.templ` file next to the front end: the same CSS files as with `tailwindcss`. In the dev servers an edited `.templ` file is on the page after 0.1 to 0.2 s, and an edited config or a mistake in the CSS arrives as well.
-- The Go tests as Windows programs under Wine. The plugin has not run in Node on Windows.
 - Time, for 1,500 `.tsx` files (18 MB) on 4 shared cores:
 
   | | gotw | tailwindcss |
