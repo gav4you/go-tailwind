@@ -95,6 +95,33 @@ func TestRunCheckConfig(t *testing.T) {
 	}
 }
 
+// TestRunCheckFrontend checks the example app that has a front end with the
+// config, and the same with a mistake on each side.
+func TestRunCheckFrontend(t *testing.T) {
+	if status, stdout, stderr := checkWith("-cwd", "../../examples/mixed", "-frontend", "web", "-strict"); status != 0 || stdout != "" || !strings.HasSuffix(stderr, " files\n") {
+		t.Errorf("status %d, stdout\n%s\nstderr\n%s", status, stdout, stderr)
+	}
+
+	dir := t.TempDir()
+	page, form := filepath.Join(dir, "page.gohtml"), filepath.Join(dir, "web", "Form.jsx")
+	if err := os.Mkdir(filepath.Dir(form), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, text := range map[string]string{
+		page: `<p class="flx">`,
+		form: `<p className="grd">`,
+		filepath.Join(dir, "web", "tailwind.config.js"): `export default { content: ["./*.jsx"] }`,
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := page + `:1:11: unknown class "flx"; did you mean "flex"?` + "\n" + form + `:1:15: unknown class "grd"; did you mean "grid"?` + "\n"
+	if status, stdout, stderr := checkWith("-cwd", dir, "-frontend", "web"); status != 1 || stdout != want {
+		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nwant\n%s", status, stdout, stderr, want)
+	}
+}
+
 func TestRunCheckJSON(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.templ")

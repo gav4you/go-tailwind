@@ -4,8 +4,9 @@
 //	c, err := tailwind4.Compile(`@import "tailwindcss";`, tailwind4.Options{})
 //	css, err := c.Build([]string{"flex", "md:hover:bg-red-500/50"})
 //
-// It gives the same CSS as the npm package, byte for byte. Finding the class
-// names in files, `@plugin`, `@config` and source maps are not supported yet.
+// It gives the same CSS as the npm package, byte for byte. Package scanner finds
+// the class names in files, and package gotw builds a stylesheet for a project
+// with both. `@plugin`, `@config` and source maps are not supported yet.
 package tailwind4
 
 import (
@@ -26,8 +27,9 @@ type Options struct {
 	Base string
 
 	// LoadStylesheet reads a stylesheet that another one imports, such as
-	// "./button.css". base is the folder of the other one. The stylesheets of
-	// Tailwind itself are built in: it is not called for those.
+	// "./button.css". base is the folder of the other one. LoadFile finds them as
+	// the Tailwind CLI does. The stylesheets of Tailwind itself are built in: it is
+	// not called for those.
 	LoadStylesheet func(id, base string) (Stylesheet, error)
 }
 

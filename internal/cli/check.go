@@ -31,11 +31,12 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, checkUsage, command)
 		fs.PrintDefaults()
 	}
-	cfgPath := fs.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd)")
+	cfgPath := fs.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	cwd := fs.String("cwd", ".", "directory content globs are relative to")
 	content := fs.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	frontend := fs.String("frontend", "", "comma-separated folders of Node front ends, e.g. \"web\", to check together with the Go files and templates in -cwd")
 	input := fs.String("i", "", "input CSS; the classes in it and in the files it imports are known")
-	css := fs.String("css", "", "comma-separated globs of more stylesheets with classes the project uses (those under -cwd are found without it, except in node_modules)")
+	css := fs.String("css", "", "comma-separated globs of more stylesheets with classes the project uses (those in the project's folders are found without it, except in node_modules)")
 	plugins := fs.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	ignore := fs.String("ignore", "", "comma-separated classes not to report; * stands for any text, e.g. \"js-*\"")
 	strict := fs.Bool("strict", false, "report every class that is in no stylesheet, also those that do not look like Tailwind's")
@@ -52,6 +53,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	if *content != "" {
 		o.Content = SplitGlobs(*content)
+	}
+	if *frontend != "" {
+		o.Frontend = SplitGlobs(*frontend)
 	}
 	co := gotw.CheckOptions{Files: fs.Args(), Strict: *strict}
 	if *css != "" {

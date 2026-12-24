@@ -15,14 +15,15 @@ import (
 
 // FontFaceRule is @font-face: its descriptors in order, not minified.
 type FontFaceRule struct {
-	Props []fontFaceProp
+	Props []descriptor
 }
 
 func (*FontFaceRule) isRule() {}
 
-// fontFaceProp is FontFaceProperty: a typed descriptor, or Custom (name
-// and tokens) when the name is another one or its value does not parse.
-type fontFaceProp struct {
+// descriptor is a declaration of @font-face or @font-palette-values
+// (FontFaceProperty, FontPaletteValuesProperty): typed, or Custom (name and
+// tokens) when its value does not parse.
+type descriptor struct {
 	Name   string
 	Value  Value     // typed
 	Tokens TokenList // Custom
@@ -339,29 +340,29 @@ func parseConcatenatedRange(text string) (unicodeRange, bool) {
 	return unicodeRange{}, false
 }
 
-// parseFontFaceBody is FontFaceDeclarationParser under RuleBodyParser:
+// parseDescriptors is RuleBodyParser over a block of descriptors:
 // declarations only; one that does not parse is dropped.
-func parseFontFaceBody(p *Parser) (*FontFaceRule, error) {
-	r := &FontFaceRule{}
+func parseDescriptors(p *Parser, parseValue func(name string, p *Parser) (descriptor, error)) []descriptor {
+	var props []descriptor
 	for {
 		p.SkipWhitespace()
 		tok, err := p.NextIncludingWhitespaceAndComments()
 		if err != nil {
-			return r, nil
+			return props
 		}
 		switch tok.Type {
 		case TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TIdent:
 			name := tok.Value
-			prop, err := ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (fontFaceProp, error) {
+			prop, err := ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (descriptor, error) {
 				if err := p.ExpectColon(); err != nil {
-					return fontFaceProp{}, err
+					return descriptor{}, err
 				}
-				return ParseEntirely(p, func(p *Parser) (fontFaceProp, error) { return parseFontFaceValue(name, p) })
+				return ParseEntirely(p, func(p *Parser) (descriptor, error) { return parseValue(name, p) })
 			})
 			if err == nil {
-				r.Props = append(r.Props, prop)
+				props = append(props, prop)
 			}
 		default:
 			ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
@@ -369,21 +370,22 @@ func parseFontFaceBody(p *Parser) (*FontFaceRule, error) {
 	}
 }
 
-func parseFontFaceValue(name string, p *Parser) (fontFaceProp, error) {
+// parseFontFaceValue is FontFaceDeclarationParser's parse_value.
+func parseFontFaceValue(name string, p *Parser) (descriptor, error) {
 	st := p.State()
-	typed := func(f func(*Parser) (Value, error)) (fontFaceProp, bool) {
+	typed := func(f func(*Parser) (Value, error)) (descriptor, bool) {
 		v, err := f(p)
 		if err == nil && p.IsExhausted() {
-			return fontFaceProp{Name: strings.ToLower(name), Value: v}, true
+			return descriptor{Name: strings.ToLower(name), Value: v}, true
 		}
-		return fontFaceProp{}, false
+		return descriptor{}, false
 	}
-	var prop fontFaceProp
+	var prop descriptor
 	ok := false
 	switch strings.ToLower(name) {
 	case "src":
 		if l, err := TryParse(p, func(p *Parser) ([]fontFaceSrc, error) { return ParseCommaSeparated(p, parseFontFaceSrc) }); err == nil {
-			prop, ok = fontFaceProp{Name: "src", Value: fontFaceSrcList(l)}, true
+			prop, ok = descriptor{Name: "src", Value: fontFaceSrcList(l)}, true
 		}
 	case "font-family":
 		prop, ok = typed(func(p *Parser) (Value, error) { return parseFontFamily(p) })
@@ -407,17 +409,21 @@ func parseFontFaceValue(name string, p *Parser) (fontFaceProp, error) {
 		return prop, nil
 	}
 	p.Reset(st)
-	// CustomProperty::parse: the tokens up to ! or ;.
-	toks, err := ParseUntilBefore(p, DelimBang|DelimSemicolon, ParseTokenList)
-	return fontFaceProp{Name: name, Tokens: toks}, err
+	return parseCustomDescriptor(name, p)
 }
 
-func (p *Printer) writeFontFace(r *FontFaceRule) {
-	p.WriteString("@font-face")
+// parseCustomDescriptor is CustomProperty::parse: the tokens up to ! or ;.
+func parseCustomDescriptor(name string, p *Parser) (descriptor, error) {
+	toks, err := ParseUntilBefore(p, DelimBang|DelimSemicolon, ParseTokenList)
+	return descriptor{Name: name, Tokens: toks}, err
+}
+
+// writeDescriptors writes the block of @font-face or @font-palette-values.
+func (p *Printer) writeDescriptors(props []descriptor) {
 	p.Whitespace()
 	p.WriteByte('{')
 	p.Indent()
-	for i, pr := range r.Props {
+	for i, pr := range props {
 		p.Newline()
 		p.WriteString(pr.Name)
 		p.Delim(':', false)
@@ -426,7 +432,7 @@ func (p *Printer) writeFontFace(r *FontFaceRule) {
 		} else {
 			p.WriteTokenList(pr.Tokens, true)
 		}
-		if i != len(r.Props)-1 || !p.Minify {
+		if i != len(props)-1 || !p.Minify {
 			p.WriteByte(';')
 		}
 	}

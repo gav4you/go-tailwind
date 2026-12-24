@@ -122,7 +122,9 @@ func TestWatch(t *testing.T) {
 		"a.templ":   `<p class="p-1">`,
 		"empty/x":   "",
 	})
-	events := p.watch(NewBuilder(p.options()))
+	o := p.options()
+	o.InlineImports = true
+	events := p.watch(NewBuilder(o))
 	want := func(changed, errText, classes string) {
 		t.Helper()
 		p.check(next(t, events), changed, errText, classes)
@@ -157,6 +159,18 @@ func TestWatch(t *testing.T) {
 	p.write("tailwind.json", configJSON(t, nil))
 	want("tailwind.json", "", "p-4 p-5")
 
+	// Files that the input CSS imports.
+	p.write("input.css", "@tailwind utilities;\n@import './css/x';\n")
+	want("input.css", "", "p-4 p-5")
+	p.write("input.css", "@import './css/x';\n@tailwind utilities;\n")
+	want("input.css", "Failed to find './css/x'", "p-4 p-5")
+	p.write("css/x.css", "@import './y.css';\n.x { color: red }\n")
+	want("css/x.css", "Failed to find './y.css'", "p-4 p-5")
+	p.write("css/y.css", ".p-1 { color: blue }\n")
+	want("css/y.css", "", "p-1 p-4 p-5")
+	p.write("css/y.css", ".p-2 { color: blue }\n")
+	want("css/y.css", "", "p-2 p-4 p-5")
+
 	// A save that changes nothing is no event.
 	p.write("a.templ", `<p class="p-5">`)
 	quiet(t, events)
@@ -168,7 +182,9 @@ func TestWatchWaits(t *testing.T) {
 	p := newProject(t, map[string]string{
 		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "text",
 	})
-	b := NewBuilder(p.options())
+	o := p.options()
+	o.InlineImports = true
+	b := NewBuilder(o)
 	w := watcher{b: b}
 	look := func() Event {
 		t.Helper()
@@ -292,15 +308,127 @@ func TestWatchWaits(t *testing.T) {
 		}
 	}
 
+	// A new import is watched from the same event on. The build found it, so
+	// it takes one more look to know that nobody was writing it.
+	p.write("theme.css", ".p-1 {}\n.p-5 { color: red }\n")
+	p.write("input.css", "@import './theme.css';\n@tailwind utilities;\n")
+	none(2)
+	p.check(look(), "input.css", "", "p-1 p-5 p-9")
+	calm()
+	p.write("theme.css", ".p-5 { color: red }\n")
+	none(1)
+	p.check(look(), "theme.css", "", "p-5 p-9")
+	calm()
+
 	// Two new files so soon after each other that the folder keeps its time.
-	at := time.Now().Add(90 * time.Millisecond)
+	defer func() { clock, stat = time.Now, statFile }()
+	at := time.Now().Truncate(time.Second).Add(time.Second / 2)
+	clock = func() time.Time { return at.Add(90 * time.Millisecond) }
 	for _, file := range []string{"d.templ", "e.templ"} {
 		p.write(file, "p-1")
 		if err := os.Chtimes(p.dir, at, at); err != nil {
 			t.Fatal(err)
 		}
 		none(1)
-		p.check(look(), file, "", "p-1 p-9")
+		p.check(look(), file, "", "p-1 p-5 p-9")
+	}
+
+	// A look that takes long does not keep the next one waiting for long.
+	stat = func(path string) entry {
+		time.Sleep(10 * time.Millisecond)
+		return statFile(path)
+	}
+	if _, _, wait := w.look(); wait != time.Second {
+		t.Errorf("looks again after %v", wait)
+	}
+}
+
+// TestWatchHalfSaves: a save can begin at any moment, also between two steps
+// of a look. No event shows a file that was emptied and not written yet, or
+// that was half written during the look.
+func TestWatchHalfSaves(t *testing.T) {
+	files := map[string]string{
+		"input.css": "@import './part.css';\n@tailwind utilities;\n", "part.css": ".part { color: red }\n",
+		"tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "p-2",
+	}
+	testHalfSaves(t, files, func(p *project) Options {
+		o := p.options()
+		o.InlineImports = true
+		return o
+	})
+}
+
+func testHalfSaves(t *testing.T, files map[string]string, options func(p *project) Options) {
+	p := newProject(t, files)
+	w := watcher{b: NewBuilder(options(p))}
+	defer func() { stat = statFile }()
+	look := func() (e Event, report bool) {
+		t.Helper()
+		if e, report, _ = w.look(); report {
+			for _, class := range []string{".part", ".p-1", ".p-2"} {
+				if e.Err != nil || !strings.Contains(e.CSS, class) {
+					t.Errorf("changed %q, err %v, no %s in\n%s", p.names(e), e.Err, class, e.CSS)
+				}
+			}
+		}
+		return e, report
+	}
+	look()
+	spaces := ""
+	save := func(name string, age time.Duration) {
+		t.Helper()
+		spaces += " " // so that the file changes
+		p.write(name, files[name]+spaces)
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(p.path(name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// halve goes through a save of the file that begins right after Watch
+	// asked for its size for the step-th time, while b.templ is saved too. It
+	// returns how often Watch asked.
+	halve := func(name string, age time.Duration, half string, step int) (asked int) {
+		t.Helper()
+		save("b.templ", 0)
+		stat = func(path string) entry {
+			e := statFile(path)
+			if path == p.path(name) {
+				if asked++; asked == step {
+					p.write(name, half)
+				}
+			}
+			return e
+		}
+		for range 5 {
+			look()
+			if half != "" && asked >= step {
+				break
+			}
+		}
+		stat = statFile
+		save(name, age)
+		for range maxPauses {
+			if e, report := look(); report && strings.Contains(p.names(e), name) {
+				return asked
+			}
+		}
+		switch filepath.Ext(name) {
+		case ".go", ".mod", ".work": // they only say which libraries there are, and those are the same again
+		default:
+			t.Fatalf("no event for %s, half saved at step %d", name, step)
+		}
+		return asked
+	}
+	for name, text := range files {
+		if name == "b.templ" {
+			continue
+		}
+		for _, half := range []string{"", text[:len(text)/2]} {
+			for _, age := range []time.Duration{0, time.Hour} { // a file saved just now is read again
+				for step := 1; halve(name, age, half, step) >= step; step++ {
+				}
+			}
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package gotw
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -69,8 +70,8 @@ type CheckResult struct {
 // and so are generated Go files.
 //
 // The project's own classes are those in the input CSS, in the stylesheets
-// and <style> elements under Dir, and in the selectors that its scripts look
-// up. A class that is in none of these is reported when it looks like one of
+// and <style> elements under Dir and in the folders of its front ends, and in
+// the selectors that its scripts look up. A class that is in none of these is reported when it looks like one of
 // Tailwind's: it has a variant, a value in brackets, a number or a colour
 // that the config lacks, or it is a letter away from a class that exists. A
 // name like card-title or js-toggle is only reported with Strict.
@@ -83,8 +84,13 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err := o.check(); err != nil {
 		return res, err
 	}
-	if o.Dir == "" {
-		o.Dir = "."
+	o = NewBuilder(o).o // with full paths
+	version, _, err := o.version(deps{})
+	if err != nil {
+		return res, err
+	}
+	if version == 4 {
+		return res, errors.New("gotw: class names can't be checked with Tailwind 4 yet, only with Tailwind 3")
 	}
 	cfg, err := o.loadConfig(os.ReadFile)
 	if err != nil {

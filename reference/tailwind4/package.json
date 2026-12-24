@@ -4,7 +4,9 @@
   "description": "Real Tailwind 4 used as the byte-for-byte reference",
   "type": "module",
   "dependencies": {
+    "@tailwindcss/cli": "4.3.5",
     "@tailwindcss/node": "4.3.5",
+    "@tailwindcss/oxide": "4.3.5",
     "dedent": "1.7.2",
     "esbuild": "0.25.12",
     "lightningcss": "1.33.0",

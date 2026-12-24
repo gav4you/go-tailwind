@@ -1,0 +1,618 @@
+[
+ {
+  "name": "docs",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "card btn-primary md:content-auto hover:filter-none p-4",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n@layer base {\n  h1 {\n    @apply text-2xl;\n  }\n  h2 {\n    @apply text-xl;\n  }\n  @font-face {\n    font-family: Proxima Nova;\n    font-weight: 400;\n    src: url(/fonts/proxima-nova/400-regular.woff) format(\"woff\");\n  }\n}\n\n@layer components {\n  .card {\n    background-color: theme('colors.white');\n    border-radius: theme('borderRadius.lg');\n    padding: theme('spacing.6');\n    box-shadow: theme('boxShadow.xl');\n  }\n  .btn-primary {\n    @apply py-2 px-5 bg-violet-500 text-white font-semibold rounded-full shadow-md hover:bg-violet-700 focus:outline-none focus:ring focus:ring-violet-400 focus:ring-opacity-75;\n  }\n  /* not used */\n  .select2-dropdown {\n    @apply rounded-b-lg shadow-md;\n  }\n}\n\n@layer utilities {\n  .filter-none {\n    filter: none;\n  }\n  .content-auto {\n    content-visibility: auto;\n  }\n}\n"
+ },
+ {
+  "name": "design-tokens",
+  "content": "bg-[hsl(var(--background))] dark:flex",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n@layer base {\n  :root {\n    --background: 0 0% 100%;\n    --radius: 0.5rem;\n  }\n\n  .dark {\n    --background: 222.2 84% 4.9%;\n  }\n}\n\n@layer base {\n  * {\n    @apply border-gray-200;\n  }\n  body {\n    @apply bg-white text-black;\n    font-feature-settings: \"rlig\" 1, \"calt\" 1;\n  }\n}\n",
+  "config": {
+   "darkMode": "class"
+  }
+ },
+ {
+  "name": "unused",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "nothing here",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u { color: red }\n}\n@layer base {\n  a { color: red }\n}\n"
+ },
+ {
+  "name": "order",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "u2 u1 c2 c1 p-4 container md:u1 md:c1 md:p-4 hover:c2 first:c1",
+  "css": "@layer utilities {\n  .u1 { top: 1px }\n  .u2 { top: 2px }\n}\n@layer components {\n  .c1 { top: 3px }\n  .c2 { top: 4px }\n}\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n.plain { color: red }\n@layer components {\n  .c1 { left: 5px }\n}\n"
+ },
+ {
+  "name": "variants",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "md:btn hover:btn group-hover:btn dark:md:hover:btn [&>p]:btn before:btn max-md:btn data-[a=b]:btn supports-[display:grid]:btn print:btn !btn md:!btn peer-focus:tip rtl:tip",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn {\n    color: red;\n    padding: 1px 2px\n  }\n  .btn:hover, .btn.is-active > .icon {\n    color: blue\n  }\n}\n@layer utilities {\n  .tip::after { content: \"?\" }\n}\n"
+ },
+ {
+  "name": "variants-directive",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "md:btn btn",
+  "css": "@tailwind components;\n@tailwind variants;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n.last { color: red }\n"
+ },
+ {
+  "name": "at-rules",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a1 b1 md:b1 spin1 k1",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  @media (min-width: 640px) {\n    .a1 { color: red }\n    .unused { color: red }\n  }\n  @media screen(lg) {\n    .b1 { color: blue }\n  }\n  @screen md {\n    .b1 { color: green }\n  }\n  @supports (display: grid) {\n    @media print {\n      .b1 { display: grid }\n    }\n  }\n  @keyframes k {\n    from { opacity: 0 }\n    to { opacity: 1 }\n  }\n  .k1 { animation: k 1s }\n  @font-face {\n    font-family: X;\n    src: url(x.woff2)\n  }\n}\n"
+ },
+ {
+  "name": "selectors",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a b hover:a c-1/2 x:y md:c-1/2 e",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n@layer components {\n  .a, .b { color: red }\n  .a .b, .a > .b, .a + .b, .a ~ .b { color: blue }\n  .a:not(.b), :is(.a, .q) .z { color: green }\n  .c-1\\/2 { width: 50% }\n  .x\\:y::before { content: \"x\" }\n  #id .a[data-x=\".b\"] { top: 0 }\n  .a:nth-child(2n + 1)::-webkit-scrollbar { width: 1px }\n  a.e:focus-visible { outline: 0 }\n  h1, .e { margin: 0 }\n}\n"
+ },
+ {
+  "name": "apply",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "card md:big",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n.outside {\n  @apply btn hover:card md:u1;\n}\n\n@layer components {\n  .btn {\n    @apply px-4 py-2 u1;\n  }\n  .card {\n    @apply btn font-bold;\n    color: red;\n  }\n  .big {\n    @apply card !important;\n  }\n}\n\n@layer utilities {\n  .u1 {\n    top: 1px;\n  }\n}\n\n@layer base {\n  body {\n    @apply card;\n  }\n}\n"
+ },
+ {
+  "name": "cascade-layers",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "btn",
+  "css": "@layer reset, theme;\n@layer reset {\n  * { margin: 0 }\n}\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer theme {\n  .btn { color: red }\n  @layer components {\n    .btn { color: blue }\n  }\n}\n@layer {\n  .anon { color: red }\n}\n@layer a.b {\n  .deep { @apply p-4 }\n}\n"
+ },
+ {
+  "name": "important",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "important": true
+  },
+  "content": "btn u1 md:u1",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u1 { top: 1px }\n}\n.x { @apply u1 btn }\n"
+ },
+ {
+  "name": "important-escapes",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!x hover:!x",
+  "css": "@tailwind components;\n@layer components {\n  .é .x, .\\31\\30 > .x, .a\\3a b.x, .a\\,b + .x { color: red }\n}\n"
+ },
+ {
+  "name": "important-empty-selector",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!x md:!x",
+  "css": "@tailwind utilities;\n@layer utilities {\n  @media print {\n    .x { color: red }\n    .y { left: 1px }\n    @supports (display: grid) {\n      .x { display: grid }\n    }\n    .y { top: 1px }\n    .z { top: 2px }\n  }\n}\n"
+ },
+ {
+  "name": "important-selector-empty",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "important": "#app"
+  },
+  "content": "!-btn",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .btn::before { @apply p-2 }\n}\n"
+ },
+ {
+  "name": "stray-commas",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "important": "#app"
+  },
+  "content": "btn !btn hover:btn before:btn",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .btn , { @apply p-1 }\n  , .btn { @apply p-2 }\n  .x, , .btn { color: red }\n  .x:is( , .btn) { top: 1px }\n  .x:is(.btn ,) { top: 2px }\n  .btn:not( ) .x { top: 3px }\n}\n"
+ },
+ {
+  "name": "important-selector",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "important": "#app"
+  },
+  "content": "btn u1 md:u1 u2",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u1 { top: 1px }\n  .u2 > .x, .u2::before { top: 2px }\n}\n.x { @apply u1 btn }\n"
+ },
+ {
+  "name": "important-selector-utilities",
+  "config": {
+   "important": "#app"
+  },
+  "content": "group group-hover:p-1 group-focus/x:p-1 group-data-[a=b]:p-1 peer-checked:p-2 *:p-3 space-x-2 divide-y hover:divide-y before:flex hover:before:flex placeholder:p-1 dark:p-4 rtl:p-1 md:hover:p-5 !p-6 [&>a]:p-1 [.x_&]:p-1 container",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+ },
+ {
+  "name": "separator",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   },
+   "separator": "_"
+  },
+  "content": "md_btn hover_u1 btn",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .btn { color: red }\n}\n@layer utilities {\n  .u1 { top: 1px }\n}\n"
+ },
+ {
+  "name": "same-class",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { color: red }\n  .a { color: red }\n  .a { margin: 0 }\n}\n@layer utilities {\n  .a { color: blue }\n}\n.a { color: green }\n"
+ },
+ {
+  "name": "class-twice",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "hover:t0 before:t0 file:t0 group-hover:t0 peer-focus:t0 before:group-hover:t0 [&_&]:t0 [&_&]:group-hover:t0 !t0 hover:t1 before:t1 file:t1 group-hover:t1 peer-focus:t1 before:group-hover:t1 [&_&]:t1 [&_&]:group-hover:t1 !t1 hover:t2 before:t2 file:t2 group-hover:t2 peer-focus:t2 before:group-hover:t2 [&_&]:t2 [&_&]:group-hover:t2 !t2 hover:t3 before:t3 file:t3 group-hover:t3 peer-focus:t3 before:group-hover:t3 [&_&]:t3 [&_&]:group-hover:t3 !t3 hover:t4 before:t4 file:t4 group-hover:t4 peer-focus:t4 before:group-hover:t4 [&_&]:t4 [&_&]:group-hover:t4 !t4 hover:t5 before:t5 file:t5 group-hover:t5 peer-focus:t5 before:group-hover:t5 [&_&]:t5 [&_&]:group-hover:t5 !t5 hover:t6 before:t6 file:t6 group-hover:t6 peer-focus:t6 before:group-hover:t6 [&_&]:t6 [&_&]:group-hover:t6 !t6 hover:t7 before:t7 file:t7 group-hover:t7 peer-focus:t7 before:group-hover:t7 [&_&]:t7 [&_&]:group-hover:t7 !t7 hover:t8 before:t8 file:t8 group-hover:t8 peer-focus:t8 before:group-hover:t8 [&_&]:t8 [&_&]:group-hover:t8 !t8 hover:t9 before:t9 file:t9 group-hover:t9 peer-focus:t9 before:group-hover:t9 [&_&]:t9 [&_&]:group-hover:t9 !t9 hover:t10 before:t10 file:t10 group-hover:t10 peer-focus:t10 before:group-hover:t10 [&_&]:t10 [&_&]:group-hover:t10 !t10 hover:t11 before:t11 file:t11 group-hover:t11 peer-focus:t11 before:group-hover:t11 [&_&]:t11 [&_&]:group-hover:t11 !t11 hover:t12 before:t12 file:t12 group-hover:t12 peer-focus:t12 before:group-hover:t12 [&_&]:t12 [&_&]:group-hover:t12 !t12",
+  "css": "@tailwind components;\n@layer components {\n  .t0.t0 { top: 0px }\n  .t1, .t1 { top: 1px }\n  a:not(.t2), .t2:where(.t2) { top: 2px }\n  .t3:is(.t3).t3 { top: 3px }\n  .t4.t4::after { top: 4px }\n  div.t5.t5:hover > .t5 { top: 5px }\n  :is(.t6, .t6 > a) .y { top: 6px }\n  .t7 .t7 { top: 7px }\n  .t8 + .t8.t8 { top: 8px }\n  .y.t9.t9, .t9 { top: 9px }\n  :where(.t10.t10) a { top: 10px }\n  .t11:has(> .t11) { top: 11px }\n  .t12:not(.y.t12) { top: 12px }\n}\n"
+ },
+ {
+  "name": "overrides-utility",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "flex p-4 md:flex",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer utilities {\n  .flex { display: flex; gap: 1px }\n}\n@layer components {\n  .p-4 { padding: 4px }\n}\n"
+ },
+ {
+  "name": "comments",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a b",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n/* before */\n@layer components {\n  /* first */\n  .a {\n    /* in a */\n    color: red; /* after */\n  }\n  /* last */\n}\n/* between */\n@layer utilities /* odd */ {\n  .b /* sel */ { color: /* v */ red }\n}\n"
+ },
+ {
+  "name": "comments-in-the-way",
+  "autoprefixer": true,
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "md:a hover:b",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a/* s */, .b/* t */:hover/* u */ {\n    display:/* v */flex;\n    user-select: none/* w */\n  }\n  @media /* x */ screen/**/, print {\n    .a::placeholder { color/* y */: red }\n  }\n}\n.c { @apply/* z */ a }\n"
+ },
+ {
+  "name": "minified",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a b md:b",
+  "css": "@tailwind base;@tailwind components;@tailwind utilities;@layer components{.a{color:red;margin:0}.a:hover{color:blue}}@layer utilities{.b{top:0}}.z{color:red}"
+ },
+ {
+  "name": "custom-properties",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a {\n    --empty:;\n    --space: ;\n    --json: { \"a\": [1, 2] };\n    --x:  a  b ;\n  }\n}\n"
+ },
+ {
+  "name": "autoprefixer",
+  "autoprefixer": true,
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "glass md:glass",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer utilities {\n  .glass {\n    backdrop-filter: blur(1px);\n    user-select: none;\n  }\n  .glass::placeholder { color: red }\n}\n"
+ },
+ {
+  "name": "old-directives",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a md:a b hover:b",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@responsive {\n  .a { color: red }\n}\n@layer utilities {\n  @variants hover, focus {\n    .b { color: blue }\n  }\n}\n"
+ },
+ {
+  "name": "tailwind-imports",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a md:a",
+  "css": "@import \"tailwindcss/base\";\n@import 'tailwindcss/components';\n@import \"tailwindcss/screens\";\n@import \"tailwindcss/utilities\";\n@layer components {\n  .a { color: red }\n}\n"
+ },
+ {
+  "name": "empty-layer",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n}\n@layer utilities {}\n@layer base { /* c */ }\n.a { color: red }\n"
+ },
+ {
+  "name": "err-no-components",
+  "content": "a",
+  "css": "@tailwind utilities;\n@layer components {\n  .a { color: red }\n}\n"
+ },
+ {
+  "name": "err-no-utilities",
+  "content": "a",
+  "css": "@tailwind components;\n@variants hover {\n  .a { color: red }\n}\n"
+ },
+ {
+  "name": "err-circular",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { @apply b }\n  .b { @apply a }\n}\n"
+ },
+ {
+  "name": "err-self",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer utilities {\n  .a { @apply hover:a }\n}\n"
+ },
+ {
+  "name": "err-unknown-apply",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { @apply nope }\n}\n"
+ },
+ {
+  "name": "err-nested",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "a",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer components {\n  .a { color: red; .b { color: blue } }\n}\n.x { @apply a }\n"
+ },
+ {
+  "name": "theme-unknown-in-layers",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer base {\n  h1 { color: theme('colors.nope') }\n  h2 { top: 0 }\n}\n@layer components {\n  .a { top: 0; color: theme('colors.red.5000') }\n  .b, .a { left: 0 }\n  @media screen(md) { .a { right: theme(spacing.4) } }\n}\n",
+  "content": "a hover:a b md:b"
+ },
+ {
+  "name": "theme-unknown-applied",
+  "css": "@tailwind utilities;\n@layer utilities {\n  .a { top: theme(spacing.4x) }\n}\n.x {\n  @apply a;\n}\n",
+  "content": ""
+ },
+ {
+  "name": "theme-unknown",
+  "css": "@tailwind utilities;\n\n.x {\n  left: 0;\n  color: theme('colors.nope', );\n  color: theme(colours.red);\n}\n",
+  "content": ""
+ },
+ {
+  "name": "screen-unknown",
+  "css": "@layer utilities {\n  @media screen(tablet) { .a { top: 0 } }\n}\n@tailwind utilities;\n@media screen(phone) {\n  .x { top: 0 }\n}\n",
+  "content": ""
+ },
+ {
+  "name": "random-0",
+  "config": {
+   "darkMode": "class",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "first:md:is-active supports-[display:grid]:[&>p]:btn--lg y-1 btn-primary text-red-500 title focus-within:lg:flex data-[x=y]:title",
+  "css": "@layer utilities {\n  .is-active:where(.x) {\n    width: 10px;\n    color: RED !important;\n    /* note */\n  }\n}\n\n@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n"
+ },
+ {
+  "name": "random-1",
+  "config": {
+   "darkMode": "class",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "is-active max-md:data-[x=y]:title max-md:-x md:hover:!title print:!w-1/2x",
+  "css": "@tailwind base;@tailwind components;@tailwind utilities;\n\na.btn--lg {\n  display: flex;\n}\n#id .btn {\n  color: blue;\n  color: RED !important;\n  -webkit-appearance: none;\n}\na.y-1, .card:not(.btn--lg), .dark .btn--lg {\n  color: RED !important;\n  font-family: \"A B\", serif;\n}\n\n@layer components {\n  .w-1\\/2x:hover {\n    @apply transition !important;\n  }\n}\n\n@layer components{\n  @media (min-width: 640px) {\n    @media screen,print {\n      .btn--lg {\n        color: red;\n        @apply space-x-2 !important;\n        @apply text-red-500/50 dark:text-white;\n      }\n      .w-1\\/2x::before , .title + .x , h1 {\n        width: calc(100% - theme(spacing.4));\n        width: 10px;\n      }\n    }\n    [data-x=\".y\"] .btn {\n      width: calc(100% - theme(spacing.4));\n      @apply sm:hover:font-bold mt-[3px] !p-2;\n    }\n  }\n}\n\n@layer components {\n  @media screen,print {\n    :is(.w-1\\/2x, .p-4) .x {\n      @apply transition px-4 w-1/2;\n      margin:0;\n    }\n  }\n\n  .w-1\\/2x + .x {\n    @apply transition sm:hover:font-bold transition;\n    color: red;\n  }\n\n  .btn--lg , .btn-primary > .btn--lg {\n    -webkit-appearance: none;\n  }\n}\n"
+ },
+ {
+  "name": "random-2",
+  "config": {
+   "important": "#app",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "card !title btn focus-within:odd:y-1 peer-focus:hover:underline",
+  "css": "@import \"tailwindcss/base\";\n@import 'tailwindcss/components';\n.w-1\\/2x   .btn--lg {\n  /* note */\n  background: url(\"a.png\");\n  display: flex;\n  margin:0;\n}\n.card + * {\n  margin:0;\n  margin:0;\n  content: \"a;b\";\n  width: 5%;\n}\n@layer utilities {\n  .dark .link , .p-4:nth-child(2n + 1) {\n    --x: 1;\n    width: 5%;\n    --x: 1;\n    @apply space-x-2 transition text-red-500/50;\n  }\n}\n@import \"tailwindcss/utilities\";\n"
+ },
+ {
+  "name": "random-3",
+  "config": {
+   "important": "#app",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!w-1/2x w-1/2x",
+  "css": "@tailwind base;@tailwind components;@tailwind utilities;\n\n/* top 9 */\n\n@layer utilities{\n  a.underline {\n    color: RED !important;\n    -webkit-appearance: none;\n    --x: 1;\n    @apply space-x-2 !p-2 focus:ring-2;\n  }\n  #id .p-4 {\n    color: theme(\"colors.red.500 / 50%\");\n    color: RED !important;\n    /* note */\n  }\n  .w-1\\/2x::-webkit-scrollbar,[data-x=\".y\"] .btn-primary {\n    width: 5%;\n    @apply card;\n  }\n}\n\n:host(.w-1\\/2x) {\n  display: grid;\n  color: theme(\"colors.red.500 / 50%\");\n  padding: 1px 2px;\n  content: \"a;b\"\n}\n.is-active:focus-visible, .card:focus-visible {\n  transform: translate(1px , 2px);\n  /* note */\n  /* note */\n}"
+ },
+ {
+  "name": "random-4",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "btn title p-4 group-hover:file:foo:bar",
+  "css": "@tailwind components;\n\n@tailwind utilities;\n\n/* top 9 */\n\n@layer utilities {\n  a.btn--lg {\n    display: flex;\n  }\n  :host(.card){@apply group-hover:flex !important;margin: 0;@apply group-hover:flex truncate font-bold;}\n}\n\n@layer utilities {\n  @media (min-width: 640px) {\n    .foo\\:bar:where(.x) {\n      color: red;\n      /* note */\n      color: blue;\n      @apply bg-blue-500 px-4 hover:btn;\n    }\n  }\n\n  @media print{\n    @media (min-width: 640px) {\n      @keyframes spin2 {\n        from { opacity: 0 }\n        12.5% { opacity: .5; color: red }\n        to { opacity: 1 }\n      }\n\n      /* c 2 */\n\n      .dark .card {\n        transform: translate(1px , 2px);\n      }\n    }\n\n    [data-x=\".y\"] .card {\n      @apply md:p-4 font-bold px-4;\n      font-family: \"A B\", serif\n    }\n  }\n}\n"
+ },
+ {
+  "name": "random-5",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!w-1/2x underline",
+  "css": "@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n\n/* top 5 */\n\n@layer utilities{\n  .btn,#id .y-1,.foo\\:bar:hover::after {\n    -webkit-appearance: none;\n    transform: translate(1px , 2px);\n  }\n  .dark .link,.btn--lg:hover {\n    --y:{a:b};\n    background: url(\"a.png\");\n    font-family: \"A B\", serif\n  }\n  :is(.title, .y-1) .x,\n  .btn.title {\n    -webkit-appearance: none;\n  }\n}\n\n@layer utilities {\n  :host(.btn-primary) , .x + * {\n    @apply truncate hover:underline card;\n    transform: translate(1px , 2px);\n  }\n}\n\n@layer components {\n  .link:nth-child(2n + 1), .w-1\\/2x.btn, :is(.p-4, .y-1) .x {\n    background: url(data:image/png;base64,AA==);\n    @apply py-2 group-hover:flex;\n    margin: 0;\n  }\n\n  @font-face {\n    font-family: X;\n    src: url(x.woff2)\n  }\n}\n"
+ },
+ {
+  "name": "random-6",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "btn btn--lg max-md:link md:[&>p]:p-4 -y-1",
+  "css": "@tailwind base;@tailwind components;@tailwind utilities;\n\n@layer components {\n  :is(.w-1\\/2x, .btn--lg) .x {\n    margin: 0;\n    width: calc(100% - theme(spacing.4));\n    @apply hover:underline title !important;\n    padding: 1px 2px;\n  }\n\n  input[data-a=\"b,c\"],.card {\n    @apply mt-[3px] hover:underline !p-2;\n    display: grid;\n    @apply sm:hover:font-bold text-red-500/50 font-bold;\n    @apply font-bold !p-2;\n  }\n\n  .foo\\:bar:hover::after {\n    background: url(\"a.png\");\n    background: url(\"a.png\");\n    color: RED !important;\n    --x: 1;\n  }\n}\n\n@layer utilities{\n  /* c 2 */\n  .title{@apply dark:text-white font-bold;--y:{a:b};}\n}\n"
+ },
+ {
+  "name": "random-7",
+  "config": {
+   "important": true,
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "[&>p]:x text-red-500 !x max-md:underline",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer utilities{\n  @supports (display: grid) {\n    .title {\n      @apply shadow !p-2 focus:ring-2;\n      transform: translate(1px , 2px);\n      color: RED !important;\n      color: theme(\"colors.red.500 / 50%\");\n    }\n\n    *,\n  .p-4:hover::after,\n  .title {\n      @apply py-2 transition !important;\n      border-radius: theme('borderRadius.md');\n      margin:0;\n    }\n  }\n  .p-4:focus-visible {\n    font-family: \"A B\", serif;\n  }\n}\n@layer utilities {\n  .underline   .y-1,#id .x {\n    color: red;\n    color: blue;\n    background: url(\"a.png\");\n    color: blue;\n  }\n}\n@responsive {\n  body {\n    @apply hover:underline font-bold w-1/2;\n    width: 5%;\n    background: url(data:image/png;base64,AA==);\n    margin: 0;\n  }\n  @font-face {\n    font-family: X;\n    src: url(x.woff2)\n  }\n  [data-x=\".y\"] .underline {\n    width: 10px;\n  }\n}\n"
+ },
+ {
+  "name": "random-8",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "before:!btn--lg title print:hover:w-1/2x peer-focus:lg:title link peer-focus:title",
+  "css": "@tailwind base;@tailwind components;@tailwind utilities;\n\n.w-1\\/2x > .x {\n  color: theme(\"colors.red.500 / 50%\");\n}\n\n*, .w-1\\/2x:focus-visible, .btn--lg:hover {\n  background: url(data:image/png;base64,AA==);\n  padding: 1px 2px;\n}\n\n:is(.link, .p-4) .x {\n  margin:0;\n}\n\n@layer components {\n  .card:focus-visible {\n    @apply rounded;\n    color: red;\n    padding: 1px 2px;\n    @apply hover:underline bg-blue-500 hover:underline;\n  }\n  @keyframes fade {\n    from { opacity: 0 }\n    12.5% { opacity: .5; color: red }\n    to { opacity: 1 }\n  }\n  .btn-primary:not(.btn-primary),.card + .x,input[data-a=\"b,c\"] {\n    /* note */\n    margin:0\n  }\n}\n\n@layer utilities {\n  @layer utilities {\n    input[data-a=\"b,c\"] , .y-1:not(.x) , .underline:hover {\n      @apply w-1/2 rounded px-4;\n      color: RED !important;\n    }\n\n    :is(.w-1\\/2x, .card) .x {\n      @apply py-2 space-x-2 !important;\n      color: red;\n      --x: 1\n    }\n\n    /*  pad  */\n  }\n}\n"
+ },
+ {
+  "name": "random-9",
+  "config": {
+   "important": true,
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "y-1 lg:peer-focus:text-red-500 odd:btn first:btn supports-[display:grid]:foo:bar",
+  "css": "@tailwind base;\n\n@tailwind components;\n\n@layer components {\n  .y-1::-webkit-scrollbar {\n    background: url(\"a.png\");\n    width: 10px;\n    --x: 1;\n  }\n\n  #id .y-1 {\n    color: theme(\"colors.red.500 / 50%\");\n    --x: 1;\n  }\n\n  @keyframes fade {\n    from { opacity: 0 }\n    12.5% { opacity: .5; color: red }\n    to { opacity: 1 }\n  }\n}\n\n@layer components {\n  a.y-1 {\n    border-radius: theme('borderRadius.md')\n  }\n}\n\n@layer utilities {\n  .dark .w-1\\/2x {\n    content: \"a;b\";\n    display: flex;\n    color: blue;\n    color: red;\n  }\n  .x::-webkit-scrollbar{@apply shadow}\n  [data-x=\".y\"] .underline {\n    @apply !p-2;\n    color: RED !important;\n  }\n}\n\n@layer a.b {\n  .is-active {\n    @apply hover:btn py-2 shadow;\n    width: 10px;\n  }\n}\n\n@tailwind utilities;\n"
+ },
+ {
+  "name": "random-10",
+  "config": {
+   "important": true,
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "x data-[x=y]:!w-1/2x card p-4 text-red-500 link md:supports-[display:grid]:flex",
+  "css": "/* top 7 */\n\n@tailwind components;\n\n@tailwind screens;\n\n@tailwind utilities;"
+ },
+ {
+  "name": "random-11",
+  "config": {
+   "important": "#app",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "peer-focus:flex btn btn--lg data-[x=y]:odd:!is-active supports-[display:grid]:p-4 lg:is-active data-[x=y]:btn--lg",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer utilities{\n  /* c 2 */\n\n  @supports (display: grid) {\n    /* c1 */\n  }\n\n  .underline::before {\n    border-radius: theme('borderRadius.md');\n    content: \"a;b\";\n  }\n}\n.card {\n  --x: 1;\n}\n\n#id .w-1\\/2x {\n  @apply truncate;\n}\n\n.card.btn--lg , .is-active:not(.underline) , .btn:focus-visible {\n  color: red;\n  width: calc(100% - theme(spacing.4));\n}\n"
+ },
+ {
+  "name": "random-12",
+  "config": {
+   "darkMode": "class",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "supports-[display:grid]:peer-focus:underline title lg:print:x [&>p]:md:title !p-4",
+  "css": ".foo\\:bar:focus-visible, .y-1:focus-visible {\n  width: 10px;\n  @apply font-bold;\n  border-radius: theme('borderRadius.md');\n  -webkit-appearance: none;\n}\n\n@tailwind components;\n\n@tailwind utilities;\n"
+ },
+ {
+  "name": "random-13",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "print:group-hover:!y-1 text-red-500",
+  "css": "@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n\n@layer components {\n  a:not(.is-active) {\n    @apply -mt-2 space-x-2 btn;\n    --y:{a:b};\n    background: url(data:image/png;base64,AA==);\n    @apply card bg-blue-500 !important;\n  }\n\n  .w-1\\/2x,\n  #id .btn,\n  .link:not(.card) {\n    display: flex;\n  }\n}\n\n@layer components{\n  [data-x=\".y\"] .btn-primary {\n    background: url(data:image/png;base64,AA==);\n  }\n\n  .dark .x,.p-4   .w-1\\/2x,.w-1\\/2x   .btn {\n    width: 10px;\n    margin:0;\n  }\n\n  /* c1 */\n}\n\n/* top 9 */\n\na.w-1\\/2x {\n  padding: 1px 2px;\n  color: blue;\n  color: red;\n}\n"
+ },
+ {
+  "name": "random-14",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!btn--lg before:w-1/2x p-2 btn--lg",
+  "css": "@tailwind components;\n@tailwind screens;\n@tailwind utilities;\n@layer components {\n  .btn-primary::before {\n    @apply shadow hover:btn py-2 !important;\n    padding: 1px 2px;\n  }\n}\n.y-1:focus-visible {\n  width: 5%;\n}\n\n.p-4::before {\n  margin: 0;\n  margin: 0;\n}"
+ },
+ {
+  "name": "random-15",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "supports-[display:grid]:underline underline",
+  "css": "@tailwind components;\n@tailwind utilities;\n@layer base {\n  .foo\\:bar {\n    /* note */\n    @apply space-x-2 hover:underline dark:text-white !important;\n    @apply btn btn shadow;\n    color: red\n  }\n}\n@media (min-width: 640px) {\n  /*  pad  */\n\n  body,\n  .card {\n    --y:{a:b};\n    @apply font-bold truncate !p-2;\n    @apply group-hover:flex w-1/2 py-2;\n    margin:0\n  }\n\n  /* c1 */\n}\n\n.is-active {\n  width: 5%;\n}\n\n@screen md {\n  a:not(.is-active){padding: 1px 2px}\n\n  .underline:where(.x) {\n    /* note */\n    color: RED !important;\n    background: url(\"a.png\");\n    font-family: \"A B\", serif\n  }\n\n  .link:nth-child(2n + 1),\n  .link:focus-visible {\n    width: 10px;\n    display: flex;\n    /* note */\n  }\n}\n@media screen(lg) {\n  .title + * {\n    margin:0;\n    border-radius: theme('borderRadius.md');\n    padding: 1px 2px;\n    -webkit-appearance: none\n  }\n\n  input[data-a=\"b,c\"] {\n    background: url(\"a.png\");\n    @apply font-bold;\n  }\n}\n/* top 6 */"
+ },
+ {
+  "name": "random-16",
+  "config": {
+   "important": true,
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "flex title rtl:btn text-red-500 [&>p]:file:y-1 hover:w-1/2x !foo:bar underline",
+  "css": "@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n\n@layer utilities {\n  .p-4::-webkit-scrollbar {\n    transform: translate(1px , 2px);\n    color: theme(\"colors.red.500 / 50%\");\n    width: 5%;\n    padding: 1px 2px;\n  }\n\n  /* c1 */\n\n  [data-x=\".y\"] .y-1, .btn--lg {\n    color: theme(\"colors.red.500 / 50%\");\n  }\n}\n\n@layer components{\n  .x::before {\n    padding: 1px 2px;\n    @apply link sm:hover:font-bold md:p-4;\n    -webkit-appearance: none;\n    @apply mt-[3px] hover:btn;\n  }\n}\n"
+ },
+ {
+  "name": "random-17",
+  "config": {
+   "important": "#app",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "group-hover:hover:-btn-primary first:title peer-focus:y-1 odd:foo:bar flex",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n/* top 7 */\n@media print{\n  .btn {\n    border-radius: theme('borderRadius.md');\n    padding: 1px 2px;\n  }\n\n  :host(.card) , :host(.x) , .card:not(.p-4) {\n    @apply truncate dark:text-white px-4\n  }\n}\n\n:is(.is-active, .btn-primary) .x {\n  display: grid;\n  padding: 1px 2px;\n  border-radius: theme('borderRadius.md');\n}\n"
+ },
+ {
+  "name": "random-18",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "underline peer-focus:first:title md:!flex card p-4 odd:supports-[display:grid]:w-1/2x supports-[display:grid]:y-1",
+  "css": "@tailwind components;\n@tailwind utilities;\n/* top 9 */\n"
+ },
+ {
+  "name": "random-19",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "[&>p]:odd:w-1/2x foo:bar",
+  "css": "@tailwind components;\n\n@tailwind utilities;\n\n@layer components {\n  @media screen(lg) {\n    .dark .is-active {\n      color: red;\n      font-family: \"A B\", serif;\n      @apply hover:underline\n    }\n    .btn {\n      transform: translate(1px , 2px);\n      display: grid;\n    }\n  }\n  @screen md {\n    .btn:focus-visible {\n      width: 10px;\n      color: blue;\n      @apply focus:ring-2\n    }\n  }\n  :host(.is-active),\n  .btn-primary {\n    color: red;\n    border-radius: theme('borderRadius.md');\n  }\n}\n"
+ },
+ {
+  "name": "random-20",
+  "config": {
+   "darkMode": "class",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "-text-red-500 btn-primary link",
+  "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@tailwind variants;\n@layer theme {\n  /*  pad  */\n  a.y-1 {\n    border-radius: theme('borderRadius.md');\n    background: url(data:image/png;base64,AA==);\n    @apply mt-[3px];\n    width: 10px;\n  }\n}\n@layer utilities {\n  [data-x=\".y\"] .title {\n    transform: translate(1px , 2px);\n    @apply -mt-2 bg-blue-500;\n  }\n}\n@layer utilities {\n  @screen md {\n    /* c1 */\n  }\n  .w-1\\/2x:hover {\n    border-radius: theme('borderRadius.md')\n  }\n  #id .btn-primary,.is-active   .x,.btn   .btn--lg {\n    color: blue;\n    margin: 0;\n    padding: 1px 2px;\n    -webkit-appearance: none;\n  }\n}\n@layer components {\n  @media screen,print {\n    .w-1\\/2x:nth-child(2n + 1) {\n      @apply font-bold truncate -mt-2;\n      @apply font-bold text-red-500/50;\n      display: grid;\n      display: flex;\n    }\n\n    @keyframes fade {\n      from { opacity: 0 }\n      12.5% { opacity: .5; color: red }\n      to { opacity: 1 }\n    }\n\n    :root, .btn--lg {\n      content: \"a;b\";\n      border-radius: theme('borderRadius.md');\n    }\n  }\n}\n"
+ },
+ {
+  "name": "random-21",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "group-hover:underline w-1/2x foo:bar peer-focus:[&>p]:link print:y-1",
+  "css": "@import \"tailwindcss/base\";\n@import 'tailwindcss/components';\n@import \"tailwindcss/utilities\";\n.link::-webkit-scrollbar {\n  --x: 1;\n}\n.btn--lg:nth-child(2n + 1) {\n  --x: 1;\n  @apply focus:ring-2;\n  content: \"a;b\"\n}\n/* c1 */\n"
+ },
+ {
+  "name": "random-22",
+  "config": {
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "link peer-focus:[&>p]:link md:md:is-active btn-primary",
+  "css": "@tailwind components;\n@tailwind utilities;\n@layer components{\n  .foo\\:bar:not(.p-4) {\n    @apply dark:text-white bg-blue-500;\n  }\n  a:not(.btn-primary) {\n    color: theme(\"colors.red.500 / 50%\");\n  }\n  .title.btn{display: flex;}\n}\n@layer utilities {\n  .dark .p-4 , .is-active + a{margin:0;width: calc(100% - theme(spacing.4));}\n  .card {\n    width: 10px;\n    @apply truncate px-4 font-bold;\n    /* note */\n  }\n}\n@layer components{\n  @keyframes fade {\n    from { opacity: 0 }\n    12.5% { opacity: .5; color: red }\n    to { opacity: 1 }\n  }\n}"
+ },
+ {
+  "name": "random-23",
+  "config": {
+   "darkMode": "class",
+   "corePlugins": {
+    "preflight": false
+   }
+  },
+  "content": "!btn--lg focus-within:!y-1 underline btn-primary w-1/2x supports-[display:grid]:flex w-1/2x peer-focus:title supports-[display:grid]:focus-within:y-1",
+  "css": "@tailwind components;\n@tailwind screens;\n@tailwind utilities;\n/* c1 */\na:not(.w-1\\/2x) {\n  margin:0;\n  display: flex;\n}\n@media screen,print {\n  a.p-4 {\n    /* note */\n    color: red;\n    width: calc(100% - theme(spacing.4));\n  }\n  @keyframes fade {\n    from { opacity: 0 }\n    12.5% { opacity: .5; color: red }\n    to { opacity: 1 }\n  }\n  /* c 2 */\n}\n@layer utilities{\n  .card {\n    margin:0;\n    border-radius: theme('borderRadius.md');\n    transform: translate(1px , 2px);\n  }\n}\n@layer components {\n  a.foo\\:bar {\n    display: grid;\n    -webkit-appearance: none;\n    @apply mt-[3px] truncate;\n    color: red;\n  }\n}\n"
+ }
+]

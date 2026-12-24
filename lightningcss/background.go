@@ -3,12 +3,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Go port of lightningcss 1.0.0-alpha.72's src/properties/background.rs,
-// src/values/position.rs, src/values/image.rs and the linear/radial parts of
-// src/values/gradient.rs (Postiz uses no conic, image-set or -webkit-gradient).
+// src/values/position.rs, src/values/image.rs and src/values/gradient.rs. Not
+// ported: image-set() and -webkit-gradient().
 
 package lightningcss
 
-import "strings"
+import (
+	"math"
+	"slices"
+	"strings"
+)
 
 // ---- position ----
 
@@ -35,7 +39,8 @@ func (c posComp) isZero() bool { return c.Kind == pcLength && c.N.isZero() }
 func (c posComp) ToCSS(p *Printer) {
 	switch c.Kind {
 	case pcCenter:
-		if p.Minify {
+		// Upstream's equality keeps center and 50% apart.
+		if p.Minify && !p.key {
 			p.WriteString("50%")
 		} else {
 			p.WriteString("center")
@@ -50,8 +55,6 @@ func (c posComp) ToCSS(p *Printer) {
 		}
 	}
 }
-
-func posCompEqual(a, b posComp) bool { return valuesEqual(a, b) && a.Kind == b.Kind }
 
 func parsePosComp(p *Parser, enum string) (posComp, error) {
 	if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("center") }) == nil {
@@ -161,6 +164,10 @@ func sideToLP(side string) Num {
 func (v positionV) ToCSS(p *Printer) {
 	x, y := v.X, v.Y
 	switch {
+	case p.key:
+		x.ToCSS(p)
+		p.WriteByte(' ')
+		y.ToCSS(p)
 	case x.Kind == pcSide && x.Offset != nil && x.Side != "left" && y.Kind == pcLength:
 		x.ToCSS(p)
 		p.WriteString(" top ")
@@ -225,28 +232,12 @@ func (v positionV) ToCSS(p *Printer) {
 
 // ---- images and gradients ----
 
+// gradItem is GradientItem: a colour stop, or an interpolation hint. Its
+// position is a LengthPercentage, or an AnglePercentage in a conic gradient.
 type gradItem struct {
 	Hint  bool
 	Color CssColor
 	Pos   *Num
-	Ang   *angleVal // conic: an angle position (AnglePercentage); Pos holds a percentage
-}
-
-func (it *gradItem) hasPos() bool { return it.Pos != nil || it.Ang != nil }
-
-func (it *gradItem) writePos(p *Printer) {
-	if it.Ang != nil {
-		it.Ang.ToCSS(p)
-		return
-	}
-	p.WriteNum(*it.Pos)
-}
-
-func (it *gradItem) posEqual(o *gradItem) bool {
-	if it.Ang != nil || o.Ang != nil {
-		return it.Ang != nil && o.Ang != nil && *it.Ang == *o.Ang
-	}
-	return *it.Pos == *o.Pos
 }
 
 type gradientV struct {
@@ -294,23 +285,120 @@ func (im imageV) ToCSS(p *Printer) {
 	}
 }
 
+// gradientFeatures are the features of the gradient functions, both in the
+// compatibility data and in the vendor prefix data.
+var gradientFeatures = map[string]string{
+	"linear": "LinearGradient", "repeating-linear": "RepeatingLinearGradient",
+	"radial": "RadialGradient", "repeating-radial": "RepeatingRadialGradient",
+	"conic": "ConicGradient", "repeating-conic": "RepeatingConicGradient",
+}
+
 func (im imageV) compatible(t Targets) bool {
 	if im.Gradient == nil {
 		return true
 	}
-	g := im.Gradient
-	f := map[string]string{"linear": "LinearGradient", "repeating-linear": "RepeatingLinearGradient",
-		"radial": "RadialGradient", "repeating-radial": "RepeatingRadialGradient",
-		"conic": "ConicGradient", "repeating-conic": "RepeatingConicGradient"}[g.Kind]
-	if !t.IsCompatible(f) {
+	if !t.IsCompatible(gradientFeatures[im.Gradient.Kind]) {
 		return false
 	}
-	for _, it := range g.Items {
-		if it.Hint && !t.IsCompatible("GradientInterpolationHints") {
+	for _, it := range im.Gradient.Items {
+		if it.Hint && !t.IsCompatible("GradientInterpolationHints") || !it.Hint && !it.Color.compatible(t) {
 			return false
 		}
 	}
 	return true
+}
+
+func (im imageV) necessaryFallbacks(t Targets) colorFallback {
+	var kinds colorFallback
+	if im.Gradient != nil {
+		for _, it := range im.Gradient.Items {
+			if !it.Hint {
+				kinds |= it.Color.necessaryFallbacks(t)
+			}
+		}
+	}
+	return kinds
+}
+
+func (im imageV) fallback(kind colorFallback) Value {
+	if im.Gradient == nil {
+		return im
+	}
+	g := *im.Gradient
+	g.Items = slices.Clone(g.Items)
+	for i := range g.Items {
+		if it := &g.Items[i]; !it.Hint {
+			it.Color = it.Color.fallback(kind)
+		}
+	}
+	return imageV{Gradient: &g}
+}
+
+// canPrefix: conic gradients never had a vendor prefix.
+func (g *gradientV) canPrefix() bool { return g.Kind != "conic" && g.Kind != "repeating-conic" }
+
+// necessaryPrefixes is Image::get_necessary_prefixes.
+func (im imageV) necessaryPrefixes(t Targets) VendorPrefix {
+	if g := im.Gradient; g != nil && g.canPrefix() {
+		return t.Prefixes(g.VP, gradientFeatures[g.Kind])
+	}
+	return PrefixNone
+}
+
+// prefixed is Image::get_prefixed: a gradient under another vendor prefix.
+// The prefixed syntax counts the direction of a linear gradient differently.
+func (im imageV) prefixed(vp VendorPrefix) imageV {
+	if im.Gradient == nil || !im.Gradient.canPrefix() {
+		return im
+	}
+	g := *im.Gradient
+	if g.VP == PrefixNone && vp != PrefixNone {
+		g.Dir = g.Dir.legacy()
+	}
+	g.VP = vp
+	return imageV{Gradient: &g}
+}
+
+// imageLayer is a value with one image (ImageFallback): the image itself, a
+// layer of background or mask, or a shorthand such as border-image.
+type imageLayer interface {
+	Value
+	layerImage() imageV
+	withImage(im imageV) Value
+}
+
+func (im imageV) layerImage() imageV         { return im }
+func (im imageV) withImage(im2 imageV) Value { return im2 }
+
+// necessaryPrefixes is the vendor prefixes for the gradients of v: only
+// PrefixNone for a value without any.
+func necessaryPrefixes(v Value, t Targets) VendorPrefix {
+	switch v := v.(type) {
+	case listVal:
+		var vp VendorPrefix
+		for _, x := range v {
+			vp |= necessaryPrefixes(x, t)
+		}
+		return vp
+	case imageLayer:
+		return v.layerImage().necessaryPrefixes(t)
+	}
+	return PrefixNone
+}
+
+// withPrefix is v with its gradients under the vendor prefix vp.
+func withPrefix(v Value, vp VendorPrefix) Value {
+	switch v := v.(type) {
+	case listVal:
+		l := make(listVal, len(v))
+		for i, x := range v {
+			l[i] = withPrefix(x, vp)
+		}
+		return l
+	case imageLayer:
+		return v.withImage(v.layerImage().prefixed(vp))
+	}
+	return v
 }
 
 func parseImage(p *Parser) (imageV, error) {
@@ -354,7 +442,7 @@ func parseGradient(p *Parser) (gradientV, error) {
 			} else {
 				g.Dir = lineDir{Kind: 2, V: "bottom"}
 			}
-			items, err := parseGradItems(p)
+			items, err := parseGradItems(p, vtLengthPct)
 			g.Items = items
 			return g, err
 		case "radial-gradient", "repeating-radial-gradient":
@@ -379,7 +467,7 @@ func parseGradient(p *Parser) (gradientV, error) {
 			} else {
 				g.Position = centerPos
 			}
-			items, err := parseGradItems(p)
+			items, err := parseGradItems(p, vtLengthPct)
 			g.Items = items
 			return g, err
 		case "conic-gradient", "repeating-conic-gradient":
@@ -413,7 +501,7 @@ func parseGradient(p *Parser) (gradientV, error) {
 			if posErr == nil {
 				g.Position = pos
 			}
-			items, err := parseGradItemsWith(p, true)
+			items, err := parseGradItems(p, vtAnglePct)
 			g.Items = items
 			return g, err
 		}
@@ -523,35 +611,22 @@ func parseLineDir(p *Parser, prefixed bool) (lineDir, error) {
 	return lineDir{Kind: 2, V: y}, nil
 }
 
-func parseGradItems(p *Parser) ([]gradItem, error) { return parseGradItemsWith(p, false) }
-
-// parseGradItemsWith is parse_items with D = LengthPercentage, or with
-// AnglePercentage for a conic gradient.
-func parseGradItemsWith(p *Parser, conic bool) ([]gradItem, error) {
+// parseGradItems is parse_items; t is the type of the positions.
+func parseGradItems(p *Parser, t vt) ([]gradItem, error) {
 	var items []gradItem
 	seenStop := false
-	tryPos := func(it *gradItem) bool {
-		if !conic {
-			it.Pos = tryLP(p)
-			return it.Pos != nil
+	position := func() *Num {
+		if n, err := TryParse(p, func(p *Parser) (Num, error) { return parseNum(p, t) }); err == nil {
+			return &n
 		}
-		if a, err := TryParse(p, func(p *Parser) (angleVal, error) { return parseAngle(p, false) }); err == nil {
-			it.Ang = &a
-			return true
-		}
-		if v, err := TryParse(p, func(p *Parser) (Num, error) { return parseNum(p, vtPercentage) }); err == nil {
-			it.Pos = &v
-			return true
-		}
-		return false
+		return nil
 	}
 	for {
 		_, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (struct{}, error) {
 			if seenStop {
-				h := gradItem{Hint: true}
-				if tryPos(&h) {
+				if hint := position(); hint != nil {
 					seenStop = false
-					items = append(items, h)
+					items = append(items, gradItem{Hint: true, Pos: hint})
 					return struct{}{}, nil
 				}
 			}
@@ -559,13 +634,9 @@ func parseGradItemsWith(p *Parser, conic bool) ([]gradItem, error) {
 			if err != nil {
 				return struct{}{}, err
 			}
-			stop := gradItem{Color: c}
-			tryPos(&stop)
-			second := gradItem{Color: c}
-			if tryPos(&second) {
-				items = append(items, stop, second)
-			} else {
-				items = append(items, stop)
+			items = append(items, gradItem{Color: c, Pos: position()})
+			if second := position(); second != nil {
+				items = append(items, gradItem{Color: c, Pos: second})
 			}
 			seenStop = true
 			return struct{}{}, nil
@@ -584,12 +655,24 @@ func parseGradItemsWith(p *Parser, conic bool) ([]gradItem, error) {
 	return items, nil
 }
 
+// legacy is convert_to_legacy_direction.
+func (d lineDir) legacy() lineDir {
+	opposite := map[string]string{"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
+	if d.Kind != 0 {
+		d.H, d.V = opposite[d.H], opposite[d.V]
+		return d
+	}
+	deg := mod32(abs32(450-d.Angle.toDeg()), 360)
+	d.Angle = angleVal{V: float32(math.Round(float64(deg*1000))) / 1000, Unit: "deg"}
+	return d
+}
+
 func (d lineDir) ToCSS(p *Printer, prefixed bool) {
 	switch d.Kind {
 	case 0:
 		d.Angle.ToCSS(p)
 	case 1:
-		if p.Minify {
+		if p.Minify && !p.key {
 			if d.H == "left" {
 				p.WriteString("270deg")
 			} else {
@@ -602,7 +685,7 @@ func (d lineDir) ToCSS(p *Printer, prefixed bool) {
 		}
 		p.WriteString(d.H)
 	case 2:
-		if p.Minify {
+		if p.Minify && !p.key {
 			if d.V == "top" {
 				p.WriteString("0deg")
 			} else {
@@ -624,20 +707,18 @@ func (d lineDir) ToCSS(p *Printer, prefixed bool) {
 	}
 }
 
-func colorEqual(a, b CssColor) bool { return a == b }
-
 func (p *Printer) writeGradItems(items []gradItem) {
 	first := true
 	var last *gradItem
 	for i := range items {
 		it := &items[i]
-		if it.Hint && it.Pos != nil && it.Pos.Kind == nPct && it.Pos.V == 0.5 {
+		if it.Hint && it.Pos.Kind == nPct && it.Pos.V == 0.5 {
 			continue
 		}
 		if last != nil && !p.Targets.ShouldCompile("DoublePositionGradients", FeatDoublePositionGradients) {
-			if !last.Hint && last.hasPos() && !it.Hint && it.hasPos() && colorEqual(last.Color, it.Color) {
+			if !last.Hint && last.Pos != nil && !it.Hint && it.Pos != nil && last.Color.equal(it.Color) {
 				p.WriteByte(' ')
-				it.writePos(p)
+				p.WriteNum(*it.Pos)
 				last = nil
 				continue
 			}
@@ -648,19 +729,44 @@ func (p *Printer) writeGradItems(items []gradItem) {
 			p.Delim(',', false)
 		}
 		if it.Hint {
-			it.writePos(p)
+			p.WriteNum(*it.Pos)
 		} else {
 			p.WriteColor(it.Color)
-			if it.hasPos() {
+			if it.Pos != nil {
 				p.WriteByte(' ')
-				it.writePos(p)
+				p.WriteNum(*it.Pos)
 			}
 		}
 		last = it
 	}
 }
 
+// writeKey writes every field, for an equality check: gradients that look the
+// same, such as to top and 0deg, are not equal upstream.
+func (g *gradientV) writeKey(p *Printer) {
+	p.WriteString(g.VP.String() + g.Kind + " " + g.Shape + " from ")
+	g.From.ToCSS(p)
+	p.WriteString(" at ")
+	g.Position.ToCSS(p)
+	p.WriteByte(' ')
+	g.Dir.ToCSS(p, false)
+	for _, it := range g.Items {
+		p.WriteByte(',')
+		if !it.Hint {
+			p.WriteColor(it.Color)
+		}
+		if it.Pos != nil {
+			p.WriteByte(' ')
+			p.WriteNum(*it.Pos)
+		}
+	}
+}
+
 func (g *gradientV) ToCSS(p *Printer) {
+	if p.key {
+		g.writeKey(p)
+		return
+	}
 	p.WriteString(g.VP.String())
 	p.WriteString(g.Kind)
 	p.WriteString("-gradient(")
@@ -846,7 +952,7 @@ func (b background) ToCSS(p *Printer) {
 		}
 		has = true
 	}
-	if b.Color != transparentColor {
+	if !b.Color.equal(transparentColor) {
 		sp()
 		p.WriteColor(b.Color)
 	}
@@ -886,6 +992,22 @@ func (b background) ToCSS(p *Printer) {
 			p.WriteString("none")
 		}
 	}
+}
+
+func (b background) layerImage() imageV { return b.Image }
+
+func (b background) withImage(im imageV) Value {
+	b.Image = im
+	return b
+}
+
+func (b background) necessaryFallbacks(t Targets) colorFallback {
+	return b.Color.necessaryFallbacks(t) | b.Image.necessaryFallbacks(t)
+}
+
+func (b background) fallback(kind colorFallback) Value {
+	b.Color, b.Image = b.Color.fallback(kind), b.Image.fallback(kind).(imageV)
+	return b
 }
 
 func parseBackground(p *Parser) (background, error) {
@@ -1001,6 +1123,22 @@ func (l listVal) compatible(t Targets) bool {
 	return true
 }
 
+func (l listVal) necessaryFallbacks(t Targets) colorFallback {
+	var kinds colorFallback
+	for _, v := range l {
+		kinds |= necessaryFallbacks(v, t)
+	}
+	return kinds
+}
+
+func (l listVal) fallback(kind colorFallback) Value {
+	out := make(listVal, len(l))
+	for i, v := range l {
+		out[i] = withFallback(v, kind)
+	}
+	return out
+}
+
 func parseList[T Value](p *Parser, f func(*Parser) (T, error)) (listVal, error) {
 	items, err := ParseCommaSeparated(p, f)
 	if err != nil {
@@ -1028,14 +1166,17 @@ type backgroundHandler struct {
 	hasImages, hasX, hasY, hasRepeats, hasSizes bool
 	hasAttachments, hasOrigins, hasClips        bool
 	decls                                       []Property
-	flushed                                     map[string]bool
+	flushed                                     uint16 // backgroundBits of the longhands declared so far
 	hasAny                                      bool
 }
 
-var backgroundProps = map[string]bool{
-	"background-color": true, "background-image": true, "background-position": true, "background-position-x": true,
-	"background-position-y": true, "background-repeat": true, "background-size": true, "background-attachment": true,
-	"background-origin": true, "background-clip": true, "background": true,
+// backgroundBits gives each background property its longhands, one bit each
+// (BackgroundProperty).
+var backgroundBits = map[string]uint16{
+	"background-color": 1 << 0, "background-image": 1 << 1, "background-position-x": 1 << 2,
+	"background-position-y": 1 << 3, "background-position": 3 << 2, "background-repeat": 1 << 4,
+	"background-size": 1 << 5, "background-attachment": 1 << 6, "background-origin": 1 << 7,
+	"background-clip": 1 << 8, "background": 1<<9 - 1,
 }
 
 func stringsEqual(a, b []string) bool {
@@ -1064,16 +1205,13 @@ func imagesEqual(a, b []imageV) bool {
 
 func (h *backgroundHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
 	name := pr.propName()
-	if !backgroundProps[name] {
+	if backgroundBits[name] == 0 {
 		return false
-	}
-	if h.flushed == nil {
-		h.flushed = map[string]bool{}
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
-		h.flushed[name] = true
-		*dest = append(*dest, *pr)
+		h.flushed |= backgroundBits[name]
+		*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		h.hasAny = true
 		return true
 	}
@@ -1104,7 +1242,7 @@ func (h *backgroundHandler) handle(pr *Property, dest *[]Property, ctx *handlerC
 	switch name {
 	case "background-color":
 		c := pr.Value.(colorVal).C
-		if h.color != nil && *h.color != c && !valueCompatible(pr.Value, ctx.targets) {
+		if h.color != nil && !h.color.equal(c) && !valueCompatible(pr.Value, ctx.targets) {
 			h.flush(dest, ctx)
 		}
 		h.color = &c
@@ -1175,7 +1313,7 @@ func (h *backgroundHandler) handle(pr *Property, dest *[]Property, ctx *handlerC
 		}
 		backgroundImage(imgs)
 		c := bgs[len(bgs)-1].Color
-		if h.color != nil && *h.color != c && !valueCompatible(colorVal{c}, ctx.targets) {
+		if h.color != nil && !h.color.equal(c) && !valueCompatible(colorVal{c}, ctx.targets) {
 			h.flush(dest, ctx)
 		}
 		clips := make([]string, len(bgs))
@@ -1226,7 +1364,7 @@ func (h *backgroundHandler) finalize(dest *[]Property, ctx *handlerContext) {
 	*dest = append(*dest, h.decls...)
 	h.decls = nil
 	h.flush(dest, ctx)
-	h.flushed = map[string]bool{}
+	h.flushed = 0
 }
 
 func (h *backgroundHandler) reset() {
@@ -1241,12 +1379,13 @@ func (h *backgroundHandler) flush(dest *[]Property, ctx *handlerContext) {
 		return
 	}
 	h.hasAny = false
-	if h.flushed == nil {
-		h.flushed = map[string]bool{}
-	}
 	push := func(name string, v Value) {
-		*dest = append(*dest, newProp(name, v))
-		h.flushed[name] = true
+		pr := newProp(name, v)
+		if h.flushed&backgroundBits[name] == 0 {
+			pr.Value = appendFallbacks(dest, pr.ID, v, ctx.targets)
+		}
+		h.flushed |= backgroundBits[name]
+		*dest = append(*dest, pr)
 	}
 	if h.color != nil && h.hasImages && h.hasX && h.hasY && h.hasRepeats && h.hasSizes && h.hasAttachments && h.hasOrigins && h.hasClips {
 		n := len(h.images)
@@ -1277,7 +1416,7 @@ func (h *backgroundHandler) flush(dest *[]Property, ctx *handlerContext) {
 					clips[i] = kwVal(c)
 				}
 				*dest = append(*dest, newPrefixedProp("background-clip", clips, clipPrefixes))
-				h.flushed["background-clip"] = true
+				h.flushed |= backgroundBits["background-clip"]
 			}
 			h.reset()
 			return
@@ -1351,7 +1490,7 @@ func (h *backgroundHandler) flush(dest *[]Property, ctx *handlerContext) {
 			}
 		}
 		*dest = append(*dest, newPrefixedProp("background-clip", kws(h.clips), prefixes))
-		h.flushed["background-clip"] = true
+		h.flushed |= backgroundBits["background-clip"]
 	}
 	h.reset()
 }

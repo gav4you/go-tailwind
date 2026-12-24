@@ -243,6 +243,76 @@ b.templ:1:11: unknown class "grd"; did you mean "grid"?
 	}
 }
 
+// TestCheckFrontend checks a Go project together with its front ends, one of
+// which is next to it and has the config.
+func TestCheckFrontend(t *testing.T) {
+	o := writeProject(t, `
+-- server/views/home.templ --
+<p class="flx p-4 text-brand admin-card web-card server-card"></p>
+-- server/server.css --
+.server-card { color: red }
+-- server/admin/main.jsx --
+export const A = () => <p className="grd p-4 text-brand" />
+-- server/admin/admin.css --
+.admin-card { color: red }
+-- web/tailwind.config.js --
+module.exports = { content: ["./src/*.vue"], theme: { extend: { colors: { brand: "red" } } } }
+-- web/src/App.vue --
+<template><p class="p-4 text-brnd admin-card web-card server-card unknown" /></template>
+-- web/other/Not.vue --
+<template><p class="flx" /></template>
+-- web/node_modules/x/index.js --
+export const X = () => <p className="flx" />
+-- web/web.css --
+.web-card { color: red }
+`)
+	root := o.Dir
+	o = Options{Dir: filepath.Join(root, "server"), Frontend: []string{"admin", "../web"}}
+	res, err := Check(o, CheckOptions{Strict: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got strings.Builder
+	for _, p := range res.Problems {
+		rel, err := filepath.Rel(root, p.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.File = filepath.ToSlash(rel)
+		got.WriteString(p.String() + "\n")
+	}
+	want(t, got.String(), `
+server/admin/main.jsx:1:38: unknown class "grd"; did you mean "grid"?
+server/views/home.templ:1:11: unknown class "flx"; did you mean "flex"?
+web/src/App.vue:1:25: unknown class "text-brnd"; did you mean "text-brand"?
+web/src/App.vue:1:67: unknown class "unknown"
+`)
+	if len(res.Files) != 3 {
+		t.Errorf("checked %q", res.Files)
+	}
+
+	o.Frontend = []string{"nowhere"}
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), `"nowhere"`) {
+		t.Errorf("a front end that is not there: %v", err)
+	}
+}
+
+// TestCheckTailwind4 is for the version that the check does not know yet.
+func TestCheckTailwind4(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="flex"></p>
+-- input.css --
+@import "tailwindcss";
+`)
+	input := filepath.Join(o.Dir, "input.css")
+	for _, o := range []Options{{Dir: o.Dir, Input: input}, {Dir: o.Dir, Version: 4}} {
+		if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "Tailwind 4") {
+			t.Errorf("%+v: %v", o, err)
+		}
+	}
+}
+
 // TestCheckFixtures checks the templ fixtures, whose classes all exist: among
 // them is every variant that Tailwind has.
 func TestCheckFixtures(t *testing.T) {

@@ -25,17 +25,8 @@ func (t timeVal) ToCSS(p *Printer) { p.WriteTime(t.V, t.Unit) }
 func (t timeVal) isZero() bool     { return t.V == 0 }
 
 func parseTime(p *Parser) (timeVal, error) {
-	tok, err := p.Next()
-	if err != nil {
-		return timeVal{}, err
-	}
-	if tok.Type == TDimension {
-		switch u := strings.ToLower(tok.Unit); u {
-		case "s", "ms":
-			return timeVal{V: tok.Num, Unit: u}, nil
-		}
-	}
-	return timeVal{}, errUnexpected(tok)
+	n, err := parseNum(p, vtTime)
+	return timeVal{V: n.V, Unit: n.Unit}, err
 }
 
 // ---- easing ----

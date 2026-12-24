@@ -1,0 +1,39 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(white, oklch(0.2 0.03 264));
+  --brand: oklch(0.55 0.2 264);
+}
+
+@tailwind utilities;
+
+.card {
+  color: light-dark(oklch(0.2 0.03 264), #f8fafc);
+  background-image: radial-gradient(circle at top, color-mix(in oklch, var(--brand), transparent), oklch(0.95 0.02 264));
+  border-top: 3px solid oklch(0.55 0.2 264);
+  transition: background-color round(148ms, 50ms);
+}
+
+.btn {
+  @apply text-white bg-[oklch(0.55_0.2_264)];
+  border: 1px solid color-mix(in srgb, #2563eb 60%, oklch(0.55 0.2 264));
+
+  &:hover {
+    background: var(--brand, oklch(0.5 0.2 264)) linear-gradient(oklch(0.6 0.2 264), transparent);
+  }
+}
+
+@supports (color: oklch(0 0 0)) {
+  .btn {
+    accent-color: oklch(0.7 0.25 145);
+    background: oklch(0.55 0.25 264);
+  }
+}
+
+@keyframes glow {
+  from { --glow: oklch(0.8 0.1 90); color: oklch(0.8 0.1 90) }
+  to { color: color(display-p3 1 0.5 0) }
+}
+
+@starting-style {
+  .card { background-color: oklch(0.55 0.2 264 / 0) }
+}

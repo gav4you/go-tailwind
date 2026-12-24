@@ -76,17 +76,37 @@ func findOwnClasses(o Options, co CheckOptions, cfg *tailwind.Config) (*ownClass
 	for _, file := range co.Files {
 		own.source(file)
 	}
-	dir, err := filepath.EvalSymlinks(o.Dir)
-	if err != nil {
-		return nil, err
+	folders := []string{o.Dir}
+	for _, f := range o.Frontend {
+		folders = append(folders, o.frontendPath(f))
 	}
-	return own, filepath.WalkDir(dir, func(file string, d fs.DirEntry, err error) error {
+	for i, folder := range folders {
+		var err error
+		if folders[i], err = filepath.EvalSymlinks(folder); err != nil {
+			return nil, err
+		}
+	}
+	for i, folder := range folders {
+		if slices.Contains(folders[:i], folder) {
+			continue
+		}
+		if err := own.folder(folder, folders); err != nil {
+			return nil, err
+		}
+	}
+	return own, nil
+}
+
+// folder adds the classes of the files in a folder of the project, except those
+// in one of the others.
+func (own *ownClasses) folder(folder string, others []string) error {
+	return filepath.WalkDir(folder, func(file string, d fs.DirEntry, err error) error {
 		switch {
-		case err != nil && file == dir:
+		case err != nil && file == folder:
 			return err
 		case err != nil: // a folder that is not ours to read, such as a database's
 			return nil
-		case d.IsDir() && file != dir && (strings.HasPrefix(d.Name(), ".") || isOthers(d.Name())):
+		case d.IsDir() && file != folder && (strings.HasPrefix(d.Name(), ".") || isOthers(d.Name()) || slices.Contains(others, file)):
 			return filepath.SkipDir
 		case d.Type().IsRegular():
 			own.source(file)

@@ -1,16 +1,25 @@
-// Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
+// Command gotw builds a Tailwind CSS 3.4 or 4.3 stylesheet in pure Go.
 //
-//	gotw [-c config] [-cwd dir] [-content globs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next] [-watch]
+//	gotw [-tailwind 3|4] [-c config] [-cwd dir] [-content globs] [-frontend dirs] [-no-libraries] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next] [-inline-imports] [-watch]
 //
-// The config is a tailwind.config.js or .ts file, or JSON with the same keys;
-// it is read in Go, without Node. Without -c it is the one in -cwd. Without
-// -candidates, the content globs (the config's, or -content) are scanned
-// relative to -cwd with the Go port of Tailwind's default extractor. With
-// -watch it keeps running, and builds again each time one of those files, the
-// config, a file that it imports or the input CSS is saved. The library form is
-// package gotw.
+// Input CSS with @import "tailwindcss" is for Tailwind 4. It has the config in
+// it, and the files in -cwd that git does not ignore are scanned, unless it
+// says otherwise.
 //
-//	gotw check [-c config] [-cwd dir] [-content globs] [-i input.css] [-plugins a,b] [-css globs] [-ignore classes] [-strict] [-json] [files]
+// For Tailwind 3, the config is a tailwind.config.js or .ts file, or JSON with
+// the same keys; it is read in Go, without Node. Without -c it is the one in
+// -cwd. Without -candidates, the content globs (the config's, or -content) are
+// scanned relative to -cwd with the Go port of Tailwind's default extractor.
+//
+// With both, -frontend scans a Go project together with the Node front ends in
+// the folders it names. The packages of templ components that the scanned Go and
+// templ files import are scanned too, unless -no-libraries is given.
+//
+// With -watch it keeps running, and builds again each time one of those files,
+// the config, the input CSS or a file that one of these two imports is saved.
+// The library form is package gotw.
+//
+//	gotw check [-c config] [-cwd dir] [-content globs] [-frontend dirs] [-i input.css] [-plugins a,b] [-css globs] [-ignore classes] [-strict] [-json] [files]
 //
 // reports misspelled and unknown classes in those files. gotw check -h says
 // more.

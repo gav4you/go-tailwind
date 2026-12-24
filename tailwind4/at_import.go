@@ -10,6 +10,9 @@ type Stylesheet struct {
 	Content string
 	// Base is the folder that the paths in the stylesheet start from.
 	Base string
+	// Path is the file that it is from, if any. LoadFile sets it, for programs
+	// that watch the files of a project. The compiler does not use it.
+	Path string
 }
 
 type loadStylesheet func(id, base string) (Stylesheet, error)

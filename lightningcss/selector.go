@@ -5,9 +5,9 @@
 // Go port of the selector parser of parcel_selectors 0.28.3 (parser.rs,
 // builder.rs specificity) and of lightningcss 1.0.0-alpha.72's selector.rs
 // (pseudo-class and pseudo-element tables, serialization, is_compatible,
-// get_prefix, downlevel_selectors, is_equivalent). Namespaces, ::part,
-// ::slotted, :host() arguments and CSS-modules features are not ported:
-// Tailwind's output has none.
+// get_prefix, downlevel_selectors, is_equivalent). ::part, ::slotted,
+// :host() arguments and CSS-modules features are not ported: Tailwind's
+// output has none.
 
 package lightningcss
 
@@ -20,6 +20,7 @@ type compKind uint8
 
 const (
 	cCombinator compKind = iota
+	cNamespace           // before a type selector: svg|, *| or |
 	cLocalName
 	cUniversal // ExplicitUniversalType
 	cID
@@ -82,7 +83,8 @@ const (
 type component struct {
 	kind   compKind
 	comb   combinator
-	name   string // local name, class, id, attribute name, pseudo name
+	name   string // local name, class, id, attribute name, pseudo name; namespace prefix as printed
+	ns     string // attribute namespace prefix as printed: svg| or *|
 	value  string // attribute value
 	op     string // attribute operator
 	cs     uint8  // attribute case sensitivity
@@ -138,21 +140,27 @@ const (
 
 var errSelector = errCustom("invalid selector")
 
-// parseSelectorList is SelectorList::parse with DiscardList recovery.
-func parseSelectorList(p *Parser, state uint16, nested bool) (SelectorList, error) {
+// selectorParser is parseSelector or a form of parse_relative_selector.
+type selectorParser func(p *Parser, state *uint16) (Selector, error)
+
+// parseSelectorList is SelectorList::parse_with_state, with parse for each
+// selector. With recovery (ParseErrorRecovery::IgnoreInvalidSelector) an
+// invalid selector is dropped and the rest kept, even none: :is().
+func parseSelectorList(p *Parser, state *uint16, recovery bool, parse selectorParser) (SelectorList, error) {
+	original := *state
 	var list SelectorList
 	for {
 		s, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (Selector, error) {
-			st := state
-			if nested {
-				return parseRelativeSelector(p, &st)
-			}
-			return parseSelector(p, &st, false)
+			st := original
+			s, err := parse(p, &st)
+			*state |= st & stAfterNesting
+			return s, err
 		})
-		if err != nil {
+		if err == nil {
+			list = append(list, s)
+		} else if !recovery {
 			return nil, err
 		}
-		list = append(list, s)
 		for {
 			tok, err := p.Next()
 			if err != nil {
@@ -192,7 +200,7 @@ func parseRelative(p *Parser, state *uint16, implicit bool) (Selector, error) {
 	if !found {
 		p.Reset(st)
 	}
-	sel, err := parseSelector(p, state, implicit)
+	sel, err := parseSelector(p, state)
 	if err != nil {
 		return nil, err
 	}
@@ -203,29 +211,13 @@ func parseRelative(p *Parser, state *uint16, implicit bool) (Selector, error) {
 		}
 		return append(Selector{anchor, {kind: cCombinator, comb: comb}}, sel...), nil
 	}
-	if implicit && !selectorHasNesting(sel) {
+	if implicit && *state&stAfterNesting == 0 {
 		return append(Selector{{kind: cNesting}, {kind: cCombinator, comb: combDescendant}}, sel...), nil
 	}
 	return sel, nil
 }
 
-// selectorHasNesting reports whether & occurs, at top level or in a
-// selector-list argument (parcel's AFTER_NESTING state propagates out).
-func selectorHasNesting(sel Selector) bool {
-	for i := range sel {
-		if sel[i].kind == cNesting {
-			return true
-		}
-		for _, inner := range sel[i].list {
-			if selectorHasNesting(inner) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func parseSelector(p *Parser, state *uint16, nested bool) (Selector, error) {
+func parseSelector(p *Parser, state *uint16) (Selector, error) {
 	var sel Selector
 	for {
 		var empty bool
@@ -278,7 +270,6 @@ func parseSelector(p *Parser, state *uint16, nested bool) (Selector, error) {
 		}
 		sel = append(sel, component{kind: cCombinator, comb: comb})
 	}
-	_ = nested
 	return sel, nil
 }
 
@@ -291,24 +282,23 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 		empty = false
 	}
 	// type selector
-	st := p.State()
-	if tok, err := p.NextIncludingWhitespace(); err == nil {
-		switch {
-		case tok.Type == TIdent:
-			if *state&stAfterPseudo != 0 {
-				return nil, false, errSelector
-			}
-			sel = append(sel, component{kind: cLocalName, name: tok.Value})
-			empty = false
-		case tok.Type == TDelim && tok.Delim == '*':
-			if *state&stAfterPseudo != 0 {
-				return nil, false, errSelector
-			}
-			sel = append(sel, component{kind: cUniversal})
-			empty = false
-		default:
-			p.Reset(st)
+	ns, name, found, err := parseQualifiedName(p, false)
+	if err != nil {
+		return nil, false, err
+	}
+	if found {
+		if *state&stAfterPseudo != 0 {
+			return nil, false, errSelector
 		}
+		if ns != "" {
+			sel = append(sel, component{kind: cNamespace, name: ns})
+		}
+		if name != "" {
+			sel = append(sel, component{kind: cLocalName, name: name})
+		} else {
+			sel = append(sel, component{kind: cUniversal})
+		}
+		empty = false
 	}
 	for {
 		c, ok, pe, err := parseSimple(p, state)
@@ -335,6 +325,51 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 		sel = append(sel, c)
 	}
 	return sel, empty, nil
+}
+
+// parseQualifiedName is parse_qualified_name: a type selector or, with
+// inAttr, an attribute's name. ns is the namespace prefix as it prints, with
+// its bar (svg|, *| or |), empty without one; name is empty for *. found is
+// false when no name starts here.
+func parseQualifiedName(p *Parser, inAttr bool) (ns, name string, found bool, err error) {
+	// next reads a token: kind is 'i' for an identifier, '*', '|' or 0.
+	next := func() (name string, kind rune) {
+		tok, err := p.NextIncludingWhitespace()
+		switch {
+		case err != nil:
+		case tok.Type == TIdent:
+			return tok.Value, 'i'
+		case tok.Type == TDelim && (tok.Delim == '*' || tok.Delim == '|'):
+			return "", tok.Delim
+		}
+		return "", 0
+	}
+	start := p.State()
+	name, kind := next()
+	if kind == 0 {
+		p.Reset(start)
+		return "", "", false, nil
+	}
+	if kind != '|' {
+		after := p.State()
+		if _, bar := next(); bar != '|' {
+			p.Reset(after)
+			if inAttr && kind == '*' {
+				return "", "", false, errSelector
+			}
+			return "", name, true, nil
+		}
+		ns = "*"
+		if kind == 'i' {
+			var b strings.Builder
+			serializeIdentifier(&b, name)
+			ns = b.String()
+		}
+	}
+	if name, kind = next(); kind == 'i' || kind == '*' && !inAttr {
+		return ns + "|", name, true, nil
+	}
+	return "", "", false, errSelector
 }
 
 func isCSS2PseudoElement(name string) bool {
@@ -417,6 +452,9 @@ func parseSimple(p *Parser, state *uint16) (c component, ok, pe bool, err error)
 			pc, err = parseSimplePseudoClass(name, *state)
 		}
 		return pc, err == nil, false, err
+	case tok.Type == TDelim && tok.Delim == '&':
+		*state |= stAfterNesting
+		return component{kind: cNesting}, true, false, nil
 	}
 	p.Reset(start)
 	return c, false, false, nil
@@ -424,13 +462,16 @@ func parseSimple(p *Parser, state *uint16) (c component, ok, pe bool, err error)
 
 func parseAttribute(p *Parser) (component, error) {
 	p.SkipWhitespace()
-	name, err := p.ExpectIdent()
-	if err != nil {
+	ns, name, found, err := parseQualifiedName(p, true)
+	if err != nil || !found {
 		return component{}, errSelector
+	}
+	if ns == "|" { // the same as no prefix, for an attribute
+		ns = ""
 	}
 	tok, err := p.Next()
 	if err != nil {
-		return component{kind: cAttrExists, name: name}, nil
+		return component{kind: cAttrExists, ns: ns, name: name}, nil
 	}
 	var op string
 	switch {
@@ -466,10 +507,10 @@ func parseAttribute(p *Parser) (component, error) {
 		default:
 			return component{}, errSelector
 		}
-	} else if htmlCaseInsensitiveAttrs[strings.ToLower(name)] {
+	} else if ns == "" && htmlCaseInsensitiveAttrs[strings.ToLower(name)] {
 		cs = caseInsensitiveIfHTML
 	}
-	return component{kind: cAttr, name: name, op: op, value: val, cs: cs}, nil
+	return component{kind: cAttr, ns: ns, name: name, op: op, value: val, cs: cs}, nil
 }
 
 var htmlCaseInsensitiveAttrs = func() map[string]bool {
@@ -596,6 +637,18 @@ func parseSimplePseudoClass(name string, state uint16) (component, error) {
 
 func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (component, error) {
 	lower := strings.ToLower(name)
+	// list parses the selectors in the parentheses. An & among them makes
+	// the whole selector a nested one.
+	list := func(kind compKind, flags uint16, recovery bool, parse selectorParser) (component, error) {
+		child := *state | flags
+		l, err := parseSelectorList(p, &child, recovery, parse)
+		if err != nil {
+			return component{}, err
+		}
+		*state |= child & stAfterNesting
+		return component{kind: kind, list: l}, nil
+	}
+	const inner = stSkipDefaultNS | stDisallowPseudos
 	nthTypes := map[string]nthType{"nth-child": nthChild, "nth-of-type": nthOfType, "nth-last-child": nthLastChild, "nth-last-of-type": nthLastOfType, "nth-col": nthCol, "nth-last-col": nthLastCol}
 	if ty, ok := nthTypes[lower]; ok {
 		if *state&stAfterPseudo != 0 {
@@ -612,70 +665,35 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching("of") }) != nil {
 			return c, nil
 		}
-		list, err := parseSelectorList(p, *state|stSkipDefaultNS|stDisallowPseudos, false)
-		if err != nil {
-			return component{}, err
-		}
-		c.kind, c.list = cNthOf, list
-		return c, nil
-	}
-	sub := func(kind compKind, st uint16) (component, error) {
-		child := st
-		list, err := parseSelectorList(p, child, false)
-		if err != nil {
-			return component{}, err
-		}
-		return component{kind: kind, list: list}, nil
-	}
-	// forgiving is parse_is_or_where: ParseErrorRecovery::IgnoreInvalidSelector,
-	// lightningcss's choice, drops an invalid selector and keeps the rest
-	// (even none: :is()).
-	forgiving := func(kind compKind, st uint16, relative bool) component {
-		var list SelectorList
-		for {
-			sel, err := ParseUntilBefore(p, DelimComma, func(p *Parser) (Selector, error) {
-				s := st
-				if relative {
-					return parseRelative(p, &s, false)
-				}
-				return parseSelector(p, &s, false)
-			})
-			if err == nil {
-				list = append(list, sel)
-			}
-			for {
-				tok, err := p.Next()
-				if err != nil {
-					return component{kind: kind, list: list}
-				}
-				if tok.Type == TComma {
-					break
-				}
-			}
-		}
+		// Here an & does not.
+		child := *state | inner
+		c.kind = cNthOf
+		c.list, err = parseSelectorList(p, &child, true, parseSelector)
+		return c, err
 	}
 	switch lower {
 	case "is":
-		return forgiving(cIs, *state|stSkipDefaultNS|stDisallowPseudos, false), nil
+		return list(cIs, inner, true, parseSelector)
 	case "where":
-		return forgiving(cWhere, *state|stSkipDefaultNS|stDisallowPseudos, false), nil
+		return list(cWhere, inner, true, parseSelector)
 	case "not":
-		return sub(cNot, *state|stSkipDefaultNS|stDisallowPseudos)
+		return list(cNot, inner, false, parseSelector)
 	case "host":
 		// :host(<compound-selector>) (parse_inner_compound_selector).
 		st := *state | stDisallowCombinators
-		inner, err := parseSelector(p, &st, false)
+		sel, err := parseSelector(p, &st)
 		if err != nil {
 			return component{}, err
 		}
-		return component{kind: cHost, list: []Selector{inner}}, nil
+		*state |= st & stAfterNesting
+		return component{kind: cHost, list: []Selector{sel}}, nil
 	case "has":
 		// parse_has: a forgiving relative selector list
 		// (NestingRequirement::None); a leading combinator is relative to an
 		// implicit :scope.
-		return forgiving(cHas, *state, true), nil
+		return list(cHas, 0, true, func(p *Parser, state *uint16) (Selector, error) { return parseRelative(p, state, false) })
 	case "-webkit-any", "-moz-any":
-		c, err := forgiving(cAny, *state|stSkipDefaultNS|stDisallowPseudos, false), error(nil)
+		c, err := list(cAny, inner, true, parseSelector)
 		if lower == "-webkit-any" {
 			c.prefix = PrefixWebKit
 		} else {
@@ -880,6 +898,9 @@ func isTypeComp(c *component) bool {
 // first of the rightmost compound.
 func hasTypeSelector(s Selector) bool {
 	lc := lastCompound(s)
+	if len(lc) > 0 && lc[0].kind == cNamespace {
+		lc = lc[1:]
+	}
 	if len(lc) == 0 {
 		return false
 	}
@@ -955,7 +976,7 @@ func selectorSpecificity(s Selector) uint32 {
 // ---- equality ----
 
 func compEqual(a, b *component) bool {
-	if a.kind != b.kind || a.comb != b.comb || a.name != b.name || a.value != b.value || a.op != b.op ||
+	if a.kind != b.kind || a.comb != b.comb || a.ns != b.ns || a.name != b.name || a.value != b.value || a.op != b.op ||
 		a.cs != b.cs || a.nth != b.nth || a.prefix != b.prefix || a.custom != b.custom || len(a.list) != len(b.list) || len(a.args) != len(b.args) {
 		return false
 	}
@@ -1059,6 +1080,8 @@ func selectorsCompatible(list []Selector, t Targets) bool {
 			switch c.kind {
 			case cID, cClass, cLocalName:
 				continue
+			case cNamespace:
+				feature = "Namespaces"
 			case cUniversal, cAttrExists:
 				feature = "Selectors2"
 			case cAttr:
@@ -1459,6 +1482,9 @@ func serializeSelector(p *Printer, s Selector, ctx *styleContext, isRelative boo
 		}
 		first = false
 		canElideNamespace, firstNonNamespace := true, firstIndex
+		if firstIndex < len(compound) && compound[firstIndex].kind == cNamespace {
+			canElideNamespace, firstNonNamespace = false, firstIndex+1
+		}
 		var next *combinator
 		if ci < len(combs) {
 			next = &combs[ci]
@@ -1485,9 +1511,11 @@ func serializeSelector(p *Printer, s Selector, ctx *styleContext, isRelative boo
 		if step2 {
 			comps := compound
 			if hasLeadingNesting && compileNesting && firstNonNamespace < len(compound) && isTypeComp(&compound[firstNonNamespace]) {
-				serializeComponent(p, &compound[1], ctx)
+				for i := firstIndex; i <= firstNonNamespace; i++ {
+					serializeComponent(p, &compound[i], ctx)
+				}
 				serializeComponent(p, &compound[0], ctx)
-				comps = compound[2:]
+				comps = compound[firstNonNamespace+1:]
 			} else if hasLeadingNesting && compileNesting {
 				comps = compound[1:]
 				serializeNesting(p, ctx, true)
@@ -1536,9 +1564,12 @@ func serializeComponent(p *Printer, c *component, ctx *styleContext) {
 	switch c.kind {
 	case cAttr:
 		p.WriteByte('[')
+		p.WriteString(c.ns)
 		serializeIdentifier(&p.Builder, c.name)
 		p.WriteString(c.op)
-		if p.Minify {
+		// AttributeOther, which upstream also uses for a name with capitals,
+		// keeps the quotes.
+		if p.Minify && c.ns == "" && !strings.ContainsAny(c.name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
 			var id, s strings.Builder
 			serializeIdentifier(&id, c.value)
 			serializeString(&s, c.value)
@@ -1559,6 +1590,7 @@ func serializeComponent(p *Printer, c *component, ctx *styleContext) {
 		p.WriteByte(']')
 	case cAttrExists:
 		p.WriteByte('[')
+		p.WriteString(c.ns)
 		serializeIdentifier(&p.Builder, c.name)
 		p.WriteByte(']')
 	case cIs, cWhere, cNot, cAny:
@@ -1626,6 +1658,8 @@ func serializeComponent(p *Printer, c *component, ctx *styleContext) {
 			writeNthAffine(p, c.nth)
 			p.WriteByte(')')
 		}
+	case cNamespace:
+		p.WriteString(c.name)
 	case cLocalName:
 		serializeIdentifier(&p.Builder, c.name)
 	case cUniversal:

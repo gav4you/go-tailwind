@@ -1,0 +1,194 @@
+package tailwind
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+type globTree struct {
+	Name  string
+	Files []string
+	Links map[string]string // link -> target
+	Cases []struct {
+		Dir     string
+		Content []string
+		Files   []string
+	}
+}
+
+// make writes the tree to a temporary folder and returns its real path.
+func (g *globTree) make(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(name string) string {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, f := range g.Files {
+		if err := os.WriteFile(at(f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for l, to := range g.Links {
+		link := at(l)
+		if target := filepath.Join(filepath.Dir(link), filepath.FromSlash(to)); runtime.GOOS == "windows" {
+			// npm and pnpm link folders with junctions there
+			if fi, err := os.Stat(target); err == nil && fi.IsDir() {
+				if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+					t.Fatalf("mklink: %v\n%s", err, out)
+				}
+				continue
+			}
+		}
+		if err := os.Symlink(filepath.FromSlash(to), link); err != nil {
+			if runtime.GOOS == "windows" {
+				t.Skip("links to files need a privilege on Windows:", err)
+			}
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// TestGlobFiles checks GlobFiles against the files Tailwind 3.4.17 itself
+// finds: reference/make-glob-fixtures.cjs made the same folders and recorded
+// them. GLOB_FIXTURE names one more recording, of random folders and globs.
+func TestGlobFiles(t *testing.T) {
+	for _, name := range []string{"../testdata/glob.json", os.Getenv("GLOB_FIXTURE")} {
+		if name == "" {
+			continue
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var trees []globTree
+		if err := json.Unmarshal(b, &trees); err != nil {
+			t.Fatal(err)
+		}
+		for _, tree := range trees {
+			t.Run(tree.Name, func(t *testing.T) {
+				root := tree.make(t)
+				for _, c := range tree.Cases {
+					files, err := GlobFiles(filepath.Join(root, c.Dir), c.Content)
+					if err != nil {
+						t.Errorf("%s %q: %v", c.Dir, c.Content, err)
+						continue
+					}
+					if !slices.IsSorted(files) {
+						t.Errorf("%s %q: not sorted: %q", c.Dir, c.Content, files)
+					}
+					got := []string{}
+					for _, f := range files {
+						got = append(got, strings.TrimPrefix(realPath(f), realPath(root)+"/"))
+					}
+					slices.Sort(got)
+					if want := slices.Sorted(slices.Values(c.Files)); !slices.Equal(got, want) {
+						t.Errorf("%s %q:\n got %q\nwant %q", c.Dir, c.Content, got, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestGlobInfo: a file has the path it was found under, and the size and time
+// of the real file.
+func TestGlobInfo(t *testing.T) {
+	tree := globTree{
+		Files: []string{"ui/Button.tsx", "web/App.tsx"},
+		Links: map[string]string{"web/ui": "../ui", "web/Copy.tsx": "../ui/Button.tsx"},
+	}
+	root := tree.make(t)
+	when := time.Date(2020, 1, 2, 3, 4, 6, 0, time.UTC)
+	button := filepath.Join(root, "ui", "Button.tsx")
+	if err := os.WriteFile(button, []byte("12345"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(button, when, when); err != nil {
+		t.Fatal(err)
+	}
+	files, err := GlobInfo(filepath.Join(root, "web"), []string{"./ui/*.tsx", "./*.tsx"})
+	if err != nil || len(files) != 2 {
+		t.Fatalf("got %v, %v", files, err)
+	}
+	f := files[1]
+	if base := filepath.ToSlash(root) + "/web/"; files[0].Path != base+"App.tsx" || f.Path != base+"Copy.tsx" && f.Path != base+"ui/Button.tsx" {
+		t.Errorf("paths %q and %q", files[0].Path, f.Path)
+	}
+	if f.Size != 5 || !f.ModTime.Equal(when) {
+		t.Errorf("size %d, time %v; want 5, %v", f.Size, f.ModTime, when)
+	}
+}
+
+// TestEscapeGlob finds a file in a folder whose name is full of characters that
+// mean something in globs, by names that EscapeGlob makes and by one with
+// brackets, which is how it escapes on Windows.
+func TestEscapeGlob(t *testing.T) {
+	name, brackets := "!a (b) [c] {d,e} +(f) [g", "./!a [(]b[)] [[]c[]] [{]d,e[}] +[(]f[)] [[]g"
+	if runtime.GOOS != "windows" {
+		name, brackets = name+` (h|i)*?\`, brackets+` [(]h[|]i[)][*][?]\\`
+	}
+	tree := globTree{Files: []string{name + "/a.html", name + "/dist/b.html", "c.html"}}
+	root := tree.make(t)
+	share := root
+	if runtime.GOOS == "windows" { // the same folder as a network share
+		if s := `\\localhost\` + strings.Replace(root, ":", "$", 1); exists(s) {
+			share = s
+		} else {
+			t.Log("not tested with a network share:", s)
+		}
+	}
+	for _, c := range []struct {
+		globs []string
+		want  string
+	}{
+		{[]string{EscapeGlob(name) + "/*.html"}, "a.html"},
+		{[]string{EscapeGlob(filepath.Join(root, name)) + "/*.html"}, "a.html"},
+		{[]string{EscapeGlob(filepath.Join(share, name)) + "/*.html"}, "a.html"},
+		{[]string{EscapeGlob(filepath.Join(name, "a.html"))}, "a.html"},
+		{[]string{brackets + "/*.html"}, "a.html"},
+		{[]string{"./**/*.html", "!" + EscapeGlob(name) + "/dist"}, "a.html c.html"},
+		{[]string{"./**/*.html", "!" + EscapeGlob(name) + "/**"}, "c.html"},
+		{[]string{"./**/*.html", "!" + brackets + "/**"}, "c.html"},
+	} {
+		files, err := GlobFiles(root, c.globs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, path.Base(f))
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%q: got %q, want %s", c.globs, files, c.want)
+		}
+	}
+}
+
+func exists(name string) bool {
+	_, err := os.Stat(name)
+	return err == nil
+}
+
+func TestGlobFilesErrors(t *testing.T) {
+	for _, p := range []string{"./{1..3}/*.tsx", strings.Repeat("a/", 64) + "*.tsx"} {
+		if files, err := GlobFiles(t.TempDir(), []string{p}); err == nil || len(files) > 0 {
+			t.Errorf("%q: got %q, %v; want an error", p, files, err)
+		}
+	}
+}

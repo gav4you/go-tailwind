@@ -63,7 +63,7 @@ func loadPairs(t *testing.T, path string) [][2]string {
 }
 
 // ratchet: the pass counts may only go up. Raise them as the port grows.
-var ratchet = map[string]int{"decls": 3610, "rules": 4928, "heldout": 37, "upstream": 2053, "twfull-decls": 117648}
+var ratchet = map[string]int{"decls": 3610, "rules": 4928, "heldout": 37, "upstream": 2482, "twfull-decls": 117648}
 
 // oracleFiles: decls/rules/heldout come from Postiz's sheet and Tailwind's
 // fixtures (make-lightningcss-fixtures.cjs); upstream from lightningcss's own

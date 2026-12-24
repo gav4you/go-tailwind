@@ -30,62 +30,102 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// TestWatch runs gotw -watch on a small project, edits it, and stops the
-// command as a terminal or a process manager does.
-func TestWatch(t *testing.T) {
+// watched is a small project that gotw -watch runs on.
+type watched struct {
+	t   *testing.T
+	dir string
+	cmd *exec.Cmd
+	log *bufio.Scanner
+}
+
+func newWatched(t *testing.T) *watched {
 	if runtime.GOOS == "windows" {
 		t.Skip("cannot send the signal that stops it")
 	}
+	return &watched{t: t, dir: t.TempDir()}
+}
+
+func (w *watched) save(name, text string) {
+	w.t.Helper()
+	if err := os.WriteFile(filepath.Join(w.dir, name), []byte(text), 0o644); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *watched) start(args ...string) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	w.t.Cleanup(cancel)
+	w.cmd = command(ctx, w.dir, append([]string{"-watch", "-o", "app.css"}, args...)...)
+	stderr, err := w.cmd.StderrPipe()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := w.cmd.Start(); err != nil {
+		w.t.Fatal(err)
+	}
+	w.log = bufio.NewScanner(stderr)
+}
+
+var took = regexp.MustCompile(`\d+m?s`)
+
+// want checks the next line that the command prints, and app.css, unless css is
+// "".
+func (w *watched) want(line, css string) {
+	w.t.Helper()
+	if !w.log.Scan() {
+		w.t.Fatalf("gotw stopped, want %q: %v", line, w.cmd.Wait())
+	}
+	if got := took.ReplaceAllString(w.log.Text(), "TIME"); got != line {
+		w.t.Errorf("printed %q, want %q", got, line)
+	}
+	if css == "" {
+		return // not written yet
+	}
+	got, err := os.ReadFile(filepath.Join(w.dir, "app.css"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if string(got) != css {
+		w.t.Errorf("app.css is %q, want %q", got, css)
+	}
+}
+
+// stop stops the command as a terminal or a process manager does.
+func (w *watched) stop() {
+	w.t.Helper()
+	if err := w.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		w.t.Fatal(err)
+	}
+	for w.log.Scan() {
+		w.t.Errorf("printed %q after the signal", w.log.Text())
+	}
+	if err := w.cmd.Wait(); err != nil {
+		w.t.Errorf("stopped with %v", err)
+	}
+}
+
+// TestWatch runs gotw -watch on a small project, edits it, and stops the
+// command.
+func TestWatch(t *testing.T) {
+	w := newWatched(t)
+	save, want := w.save, w.want
 	config, err := os.ReadFile("../../testdata/default-resolved-config.json")
 	if err != nil {
 		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	save := func(name, text string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	save("tailwind.json", string(config))
 	save("input.css", "@tailwind utilities;")
 	save("a.templ", "p-1")
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cmd := command(ctx, dir, "-watch", "-c", "tailwind.json", "-content", "./*.templ", "-i", "input.css", "-pipeline", "next", "-o", "app.css")
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	log := bufio.NewScanner(stderr)
-	took := regexp.MustCompile(`\d+m?s`)
-	want := func(line, css string) {
-		t.Helper()
-		if !log.Scan() {
-			t.Fatalf("gotw stopped, want %q: %v", line, cmd.Wait())
-		}
-		if got := took.ReplaceAllString(log.Text(), "TIME"); got != line {
-			t.Errorf("printed %q, want %q", got, line)
-		}
-		got, err := os.ReadFile(filepath.Join(dir, "app.css"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != css {
-			t.Errorf("app.css is %q, want %q", got, css)
-		}
-	}
+	w.start("-c", "tailwind.json", "-content", "./*.templ", "-i", "input.css", "-pipeline", "next")
 	want("gotw: 1 files, 1 candidates: wrote app.css in TIME", ".p-1{padding:.25rem}")
 	save("a.templ", "p-2")
 	want("gotw: a.templ: wrote app.css in TIME", ".p-2{padding:.5rem}")
 	save("a.templ", "p-2 text")
 	want("gotw: a.templ: app.css is up to date (TIME)", ".p-2{padding:.5rem}")
 	save("input.css", ".x{@apply nope}")
-	want("gotw: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive.", ".p-2{padding:.5rem}")
+	want("gotw: input.css:1:4: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive.", ".p-2{padding:.5rem}")
 	save("input.css", "@tailwind utilities;")
 	want("gotw: input.css: app.css is up to date (TIME)", ".p-2{padding:.5rem}")
 	save("tailwind.json", "{")
@@ -93,15 +133,13 @@ func TestWatch(t *testing.T) {
 	save("tailwind.json", `{ "important": true }`)
 	want("gotw: tailwind.json: wrote app.css in TIME", ".p-2{padding:.5rem!important}")
 
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	for log.Scan() {
-		t.Errorf("printed %q after the signal", log.Text())
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Errorf("stopped with %v", err)
-	}
+	// A warning is printed when it is new.
+	save("input.css", "@import './x.css';@tailwind utilities;")
+	want("gotw: warning: input.css:1:1: `@import './x.css'` is not inlined, so the output lacks the styles of that file. Set InlineImports (gotw -inline-imports) to include them.", "")
+	want("gotw: input.css: wrote app.css in TIME", "@import \"./x.css\";.p-2{padding:.5rem!important}")
+	save("a.templ", "p-1")
+	want("gotw: a.templ: wrote app.css in TIME", "@import \"./x.css\";.p-1{padding:.25rem!important}")
+	w.stop()
 }
 
 func TestWatchFlags(t *testing.T) {
