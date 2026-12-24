@@ -286,7 +286,8 @@ func (m *mergedTheme) resolve(section any) any {
 	case tailwind.JSFunc:
 		section = f(&tailwind.FuncArgs{Theme: m.fn.get})
 	case tailwind.ConfigFunc:
-		section = f(&tailwind.FuncArgs{Theme: m.fn.get})
+		// written in Go, so that it can give a map, which an Obj has as another one
+		section, _ = tailwind.NewObj("", f(&tailwind.FuncArgs{Theme: m.fn.get})).Get("")
 	case sectionFunc:
 		section = f.make(m.fn.get)
 	}

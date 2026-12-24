@@ -172,7 +172,7 @@ func Colors() *Obj { return cloneDeep(loadDefaults().colors).(*Obj) }
 // helper of a theme function does.
 func Breakpoints(screens any) *Obj {
 	out := NewObj()
-	for _, kv := range forIn(screens) {
+	for _, kv := range forIn(goValue(screens)) {
 		if s, ok := kv.v.(string); ok {
 			out.Set("screen-"+kv.k, s)
 		}
@@ -184,7 +184,7 @@ func Breakpoints(screens any) *Obj {
 // negative() helper of a theme function does.
 func Negative(scale any) *Obj {
 	out := NewObj()
-	for _, kv := range forIn(scale) {
+	for _, kv := range forIn(goValue(scale)) {
 		if kv.v == "0" {
 			continue
 		}
@@ -321,7 +321,7 @@ func mergeThemes(themes []*Obj) *Obj {
 			for i, s := range sources {
 				values[i] = s
 				if f, ok := s.(ConfigFunc); ok {
-					values[i] = f(a)
+					values[i] = goValue(f(a))
 				}
 			}
 			return mergeExtensions(values...)
@@ -361,7 +361,7 @@ func (r *themeResolver) call(f ConfigFunc, path string) any {
 		fail("config: theme('%s') refers to itself", path)
 	}
 	defer func() { r.depth-- }()
-	return f(r.args)
+	return goValue(f(r.args))
 }
 
 // callColor calls a colour that is a function; ok is false for other values.
@@ -579,7 +579,7 @@ func getAllConfigs(config *Obj, depth int) []*Obj {
 	for i := len(presets) - 1; i >= 0; i-- {
 		preset := presets[i]
 		if f, ok := preset.(ConfigFunc); ok {
-			preset = f(&FuncArgs{})
+			preset = goValue(f(&FuncArgs{}))
 		}
 		o, ok := preset.(*Obj)
 		if !ok {
