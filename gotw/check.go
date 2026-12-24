@@ -2,6 +2,7 @@ package gotw
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -31,12 +32,12 @@ type CheckOptions struct {
 	Strict bool
 }
 
-// Problem is a class that has no effect.
+// Problem is a class that has no effect, or none on some pages.
 type Problem struct {
 	File        string   `json:"file"`
 	Line        int      `json:"line"`
 	Column      int      `json:"column"` // counted in characters, from 1
-	Class       string   `json:"class"`
+	Class       string   `json:"class"`  // or "bg-*-500", when a part of it is only known at run time
 	Message     string   `json:"message"`
 	Suggestions []string `json:"suggestions,omitempty"` // classes that exist, the likeliest first
 }
@@ -49,15 +50,16 @@ func (p Problem) String() string {
 // CheckResult is what Check found.
 type CheckResult struct {
 	Problems []Problem // in the order of Files, from the top of each
-	Files    []string  // the files checked
+	Files    []string  // the files checked, and then the pages that no content glob matches
 	Classes  int       // the classes in them
 	// Version and VersionReason are the same as in Result.
 	Version       int
 	VersionReason string
 }
 
-// Check looks for misspelled and unknown classes: ones that Tailwind makes no
-// CSS for and that are not the project's own. In a test:
+// Check looks for misspelled and unknown classes, ones that Tailwind makes no
+// CSS for and that are not the project's own, and for classes that Tailwind does
+// not see. In a test:
 //
 //	res, err := gotw.Check(options, gotw.CheckOptions{})
 //	if err != nil {
@@ -86,6 +88,22 @@ type CheckResult struct {
 // number or a colour that the config or the theme lacks, or it is a letter away
 // from a class that exists. A name like card-title or js-toggle is only reported
 // with Strict.
+//
+// It also says why a class that exists is not in the stylesheet of a build with
+// these options:
+//
+//   - It is put together at run time, as in "bg-" + color, and no file has the
+//     whole class. What the values can be is looked up in the code. If that does
+//     not tell, the class is reported as bg-*, unless it can be a name of the
+//     project's own.
+//   - With Tailwind 4, it touches a ${...} in a template string.
+//   - It is in a page that no content glob or @source matches. That is only
+//     reported if the app uses the page, and if the classes can come from nowhere
+//     else: not for examples, tests and emails, and not in a project with several
+//     stylesheets that load Tailwind.
+//
+// It says nothing about that when the options do not tell which files a build
+// scans, or when the page may be in a file that a build writes and git ignores.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -119,6 +137,7 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	if err != nil {
 		return res, err
 	}
+	var found [][]Problem // in each of the files
 	for _, file := range files {
 		text, err := os.ReadFile(file)
 		if err != nil {
@@ -128,12 +147,25 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 			continue
 		}
 		problems, classes := c.check(file, string(text))
-		res.Problems = append(res.Problems, problems...)
+		found = append(found, problems)
 		res.Classes += classes
 		res.Files = append(res.Files, file)
 	}
 	pages, err := c.missing.pages(c, co.Files)
-	res.Problems = append(res.Problems, pages...)
+	for _, p := range pages {
+		i := -1
+		if len(co.Files) > 0 { // it can be one of them
+			i = slices.IndexFunc(res.Files, func(file string) bool { return realSlashPath(file) == p.name })
+		}
+		if i < 0 {
+			i = len(found)
+			found = append(found, nil)
+			res.Files = append(res.Files, filepath.FromSlash(p.name))
+		}
+		found[i] = append(found[i], p.problem)
+		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
+	}
+	res.Problems = slices.Concat(found...)
 	return res, err
 }
 

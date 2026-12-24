@@ -330,17 +330,13 @@ func (m *missing) rel(name string) (rel string, ok bool) {
 
 // ---- pages that no pattern matches ----
 
-// pages returns a problem for each page that a build does not find although it
-// has classes of Tailwind's that are not in the stylesheet, at the first of
-// them. It only looks in files when they are given.
-func (m *missing) pages(c *checker, files []string) ([]Problem, error) {
+// pages returns the pages that a build does not find although they have classes
+// of Tailwind's that are not in the stylesheet, with the problem at the first of
+// these. It only looks in files when they are given.
+func (m *missing) pages(c *checker, files []string) ([]page, error) {
 	if !m.isKnown() || m.o.Input != "" && m.isSpare(realSlashPath(m.o.Input)) { // which is an example's
 		return nil, nil
 	}
-	return m.unmatched(c, files)
-}
-
-func (m *missing) unmatched(c *checker, files []string) ([]Problem, error) {
 	var pages []page
 	look := func(name string) {
 		if isCode(name) && !m.found[name] && !mailRe.MatchString(name) {
@@ -366,7 +362,8 @@ func (m *missing) unmatched(c *checker, files []string) ([]Problem, error) {
 			return nil, err
 		}
 	}
-	return m.problems(pages), nil
+	m.explain(pages)
+	return pages, nil
 }
 
 var (
@@ -393,6 +390,7 @@ type page struct {
 	classes   []classfind.Word
 	lacks     []string       // those that are not in the stylesheet
 	first     classfind.Word // of these
+	problem   Problem
 }
 
 // page reads a file, and reports whether it has classes of Tailwind's, going by
@@ -570,10 +568,11 @@ func (m *missing) lacking(c *checker) func(pages []page) ([]page, error) {
 	}
 }
 
-// problems returns the problem with each of the pages.
-func (m *missing) problems(pages []page) (out []Problem) {
+// explain sets the problem of each of the pages.
+func (m *missing) explain(pages []page) {
 	fixes := fixes(m.patterns())
-	for _, p := range pages {
+	for i := range pages {
+		p := &pages[i]
 		what := `no pattern in "content" matches this file`
 		if m.version == 4 {
 			what = "no @source has this file"
@@ -587,9 +586,8 @@ func (m *missing) problems(pages []page) (out []Problem) {
 			message += fixes[i].String()
 		}
 		line, column := position(p.src, p.first.Pos)
-		out = append(out, Problem{File: display(p.name), Line: line, Column: column, Class: p.first.Text, Message: message})
+		p.problem = Problem{File: display(p.name), Line: line, Column: column, Class: p.first.Text, Message: message}
 	}
-	return out
 }
 
 // tracked returns the files of the project that git does not ignore.

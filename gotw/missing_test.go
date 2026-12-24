@@ -202,8 +202,26 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 		})
 	}
 
+	// With files named, the problems in each are together, from its top
+	o := Options{Dir: writeProject(t, project+"\n-- tailwind.config.js --\nmodule.exports = { content: ['./web/*.html'] }\n-- static/menu.js --\na.className = 'flx p-4 max-w-4xl max-h-40 mt-8 gap-2 w-full h-full m-4 flx'").Dir}
+	res, err := Check(o, CheckOptions{Files: []string{filepath.Join(o.Dir, "static", "menu.js"), filepath.Join(o.Dir, "web", "index.html")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var classes []string
+	for _, p := range res.Problems {
+		classes = append(classes, p.Class)
+	}
+	if got := strings.Join(classes, " "); got != "flx max-w-4xl flx" || len(res.Files) != 2 {
+		t.Errorf("problems with %s in %q", got, res.Files)
+	}
+	// and otherwise the pages come last
+	if res, err := Check(o, CheckOptions{}); err != nil || len(res.Files) != 3 || len(res.Problems) != 2 {
+		t.Errorf("problems %v in %q, error %v", res.Problems, res.Files, err)
+	}
+
 	// The app does not use the stylesheet of an example
-	o := Options{Dir: writeProject(t, project+"\n-- tailwind.config.js --\nmodule.exports = { content: ['./web/*.html'] }\n-- examples/app.css --\n@tailwind utilities;\n").Dir}
+	o = Options{Dir: writeProject(t, project+"\n-- tailwind.config.js --\nmodule.exports = { content: ['./web/*.html'] }\n-- examples/app.css --\n@tailwind utilities;\n").Dir}
 	o.Input = filepath.Join(o.Dir, "examples", "app.css")
 	want(t, problems(t, o, CheckOptions{}), "")
 }
