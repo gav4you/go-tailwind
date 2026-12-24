@@ -11,6 +11,7 @@ The first release: Tailwind CSS 3.4.17 in pure Go, as a command and a package. I
 - [Tailwind CSS 4](README.md#tailwind-4) as well: from a stylesheet with `@import "tailwindcss"`, `gotw` writes the same file as the npm command of version 4.3.5. Packages `tailwind4` and `tailwind4/scanner` are Go ports of its compiler and its scanner.
 - Three pipelines: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
+- Styles for templ components that an app imports from other Go packages, with [nothing to set up](README.md#component-libraries).
 - Your own CSS: `@layer` blocks, `@apply`, and `@import` of other files and of packages in `node_modules`.
 - Watch mode: `gotw -watch`, or `gotw.Watch` from Go, updates the stylesheet each time a file is saved. It redoes only what changed, and gives the same result as a new build, byte for byte.
 - Go ports of the plugins `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0.

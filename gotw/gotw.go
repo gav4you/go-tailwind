@@ -70,7 +70,8 @@ const (
 
 // TemplContent are content globs for a templ project: templ sources and Go
 // files (which include templ's generated *_templ.go). Tailwind's default
-// extractor reads them as plain text, like any other file.
+// extractor reads them as plain text, like any other file. Packages of templ
+// components that the app imports need no glob: see Options.NoLibraries.
 var TemplContent = []string{"./**/*.templ", "./**/*.go"}
 
 // Options says what to build.
@@ -106,6 +107,12 @@ type Options struct {
 	// `@import "tailwindcss";` for Tailwind 4.
 	// Its @imports are relative to its directory.
 	Input string
+	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
+	// files are among those to scan, the packages of templ components they
+	// import are scanned too, wherever the go command finds them: the module
+	// cache, vendor, a go.work workspace or a replace directive. This needs
+	// the go command. The theme applies to them as to the app.
+	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
 	// Pipeline defaults to CLI.
@@ -122,11 +129,13 @@ type Options struct {
 // Result is a built stylesheet and what went into it.
 type Result struct {
 	CSS        string
-	Files      []string // content files scanned (nil when Candidates were given)
+	Files      []string // files scanned, libraries included (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
+	Libraries  []string // modules of the imported component packages scanned
 	// Warnings are what Tailwind prints about the config and the build, and
 	// problems in the input CSS that did not stop it, as
-	// "file:line:column: message".
+	// "file:line:column: message", and imported packages that could not be
+	// scanned.
 	Warnings []string
 }
 

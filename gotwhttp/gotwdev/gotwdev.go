@@ -97,7 +97,7 @@ func (s *source) concerns(e gotw.Event) (styles, pages bool) {
 	config, _ = filepath.Abs(config)
 	for _, file := range e.Changed {
 		switch filepath.Ext(file) {
-		case ".go", ".templ":
+		case ".go", ".templ", ".mod", ".sum", ".work":
 			// Compiled into the app, so pages change when it restarts. Until
 			// then they are better off with the styles they have: the new ones
 			// may lack a class that they still use.

@@ -34,7 +34,7 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 
     gotw -i input.css -o static/app.css
 
-- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
+- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
 - [Watch mode](#watch-mode), the [Go package](#go-package) and the [web server packages](#serve-it-from-a-go-web-app) work with both versions.
@@ -150,6 +150,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-c` | The [config](#config). Default: the one in the `-cwd` folder. |
 | `-content` | Globs of the files to scan, separated by commas. Default: the config's `content`. |
 | `-cwd` | The folder with the config, where those globs start, or that Tailwind 4 scans. Default: the current folder. |
+| `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-i` | The input CSS. Default: the three `@tailwind` directives. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: 4 if the input CSS is [written for it](#tailwind-4), otherwise 3. |
 | `-o` | The output file. Its folder must exist. Default: standard output. |
@@ -173,6 +174,15 @@ It builds once and exits, unless you add `-watch`.
 The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
 
 It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the `tailwindcss` command does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
+
+## Component libraries
+
+Import a Go package of [templ](https://templ.guide) components, and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` asks the `go` command which packages your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the ones that components come from. Packages you don't import are left out.
+
+- This needs the `go` command and the project's `go.mod`. You get a warning for each package that can't be looked at, because its classes may be missing.
+- Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
+- A module that has class names but no templ components isn't scanned. List its files in `content` or with `@source`.
+- `-no-libraries` (`NoLibraries: true` in Go) turns this off.
 
 ## Go package
 
@@ -216,6 +226,7 @@ With `-watch`, `gotw` keeps running. Each time you save a content file, the conf
     gotw -i input.css -o static/app.css -watch
 
 - A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- It follows [component libraries](#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
 
