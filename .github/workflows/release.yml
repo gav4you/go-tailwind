@@ -99,7 +99,12 @@ jobs:
           path: ${{ runner.temp }}
       - name: Unpack
         working-directory: ${{ runner.temp }}
-        run: if [ -f "programs/$NAME.zip" ]; then unzip -q "programs/$NAME.zip"; else tar -xzf "programs/$NAME.tar.gz"; fi
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            C:/Windows/System32/tar.exe -xf "programs/$NAME.zip" # not every machine has unzip
+          else
+            tar -xzf "programs/$NAME.tar.gz"
+          fi
       - name: Tailwind 3
         working-directory: testdata/config/forms
         run: |
