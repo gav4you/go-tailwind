@@ -32,8 +32,11 @@ func Main(name string, o gotw.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
-		if args[0] == "check" {
+		switch args[0] {
+		case "check":
 			run, args = runCheck, args[1:]
+		case "init":
+			run, args = runInit, args[1:]
 		}
 		for _, c := range more {
 			if args[0] == c.Name {
@@ -91,7 +94,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}

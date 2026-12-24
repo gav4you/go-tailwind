@@ -5,8 +5,10 @@ Tailwind 3 and 4, written in Go, for Go developers.
 `gotw` reads your templates and your Tailwind config, and writes the stylesheet that Tailwind's own command writes, byte for byte. You don't need Node. It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#configs-that-run-code) has an engine for configs that need one.)
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest
+    gotw init
     gotw -i input.css -o static/app.css -watch
 
+- **Quick to start.** [`gotw init`](#start-a-project) writes the files that a project needs for its first build. If your pages load Tailwind with its [script for the browser](#in-place-of-the-browser-script), it takes over the settings that they have for that.
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
@@ -29,6 +31,24 @@ Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wi
 To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
+
+## Start a project
+
+    $ gotw init
+    gotw: Tailwind 4, because nothing in the project is for Tailwind 3
+    gotw: created input.css
+
+    This builds the stylesheet:
+
+        gotw -i input.css -o static/app.css
+
+    This loads it in a page, if the app serves the folder static:
+
+        <link rel="stylesheet" href="/static/app.css">
+
+It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](#config) for Tailwind 3, and never changes a file that is there. If a project has them already, it says what they lack, such as the `content` of a config that is still empty.
+
+`-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
 ## Tailwind 3 or 4
 
@@ -248,35 +268,34 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
 - **Without a config,** `gotw` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
-- **`tailwindcss init`** has no counterpart. Tailwind 4 has none either.
+- **`tailwindcss init`** writes a config that has to be filled in. The one from [`gotw init`](#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
 
 ### In place of the browser script
 
 Many projects start with Tailwind's script, which makes the styles in the browser. Tailwind says that it is [not for production](https://tailwindcss.com/docs/installation/play-cdn): each page has to load it, 75 KB for version 4 and 123 KB for version 3, and shows later. `gotw` makes a stylesheet with the same styles from the files of the project:
 
-| The script in the page | The command |
-|---|---|
-| `https://cdn.tailwindcss.com` | `gotw -tailwind 3 -o static/styles.css -minify` |
-| `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4` | `gotw -o static/styles.css -minify` |
+    $ gotw init
+    gotw: Tailwind 3, because templates/base.html loads it in the browser
+    gotw: created tailwind.config.js with the settings of templates/base.html:7
 
-Without `-tailwind 3` it builds for version 4, with a warning if a page has the script for version 3.
-
-Then put a link in place of the script:
+It finds the pages with the script and the settings that they have for it, writes the files for a build, and prints the command for the stylesheet. Then put a link in place of the script and its settings:
 
 ```diff
 -<script src="https://cdn.tailwindcss.com"></script>
-+<link rel="stylesheet" href="/static/styles.css">
++<link rel="stylesheet" href="/static/app.css">
 ```
 
 The stylesheet has to be built again when the pages change. [`go generate`](#go-package) does that together with your other files, [watch mode](#watch-mode) at each save, and a Go app can [do it by itself](#serve-it-from-a-go-web-app).
 
-Settings that the page has for the script go into files:
+This is where the settings go:
 
 | In the page | In the project |
 |---|---|
 | `tailwind.config = { … }` | A [`tailwind.config.js`](#config) with `module.exports = { content: ['./**/*.{html,templ,go}'], … }`. The `content` is new: it says where your classes are. |
 | `?plugins=forms,typography` in the address | `plugins: [require('@tailwindcss/forms'), require('@tailwindcss/typography')]` in that file. Nothing has to be installed. |
 | `<style type="text/tailwindcss">` | An input CSS for `-i`, with its text after `@import "tailwindcss";`, or for version 3 after `@tailwind base; @tailwind components; @tailwind utilities;` |
+
+All pages share the stylesheet, and so they share the settings. `gotw init` warns about a page with other settings than most, and about settings that your app puts together while it runs, such as a colour from a database.
 
 The script sees all classes that the page has in the end. A build only sees the text of your files, so write out class names that the app puts together, such as `"w-" + size`.
 
