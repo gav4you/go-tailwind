@@ -41,7 +41,10 @@ func TestConfigFiles(t *testing.T) {
 // TestNodeBuild: a Node build whose config runs code is told to watch the files
 // that the config is made of, and gets the CSS of what they are now.
 func TestNodeBuild(t *testing.T) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // as imports are resolved
+	if err != nil {
+		t.Fatal(err)
+	}
 	write := func(name, text string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
@@ -49,6 +52,7 @@ func TestNodeBuild(t *testing.T) {
 	}
 	write("tailwind.config.js", "module.exports = { content: require('./content')(), theme: { colors: require('./colors') } }")
 	write("content.js", "module.exports = () => [{ raw: ['caret', 'brand'].join('-') }]")
+	write("package.json", "{}") // says what kind of module a .js file is
 	in, requests, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +86,7 @@ func TestNodeBuild(t *testing.T) {
 		} else if err := json.Unmarshal(line, &answer); err != nil {
 			t.Fatal(err)
 		}
-		files := []string{filepath.Join(dir, "colors.js"), filepath.Join(dir, "content.js"), filepath.Join(dir, "tailwind.config.js")}
+		files := []string{filepath.Join(dir, "colors.js"), filepath.Join(dir, "content.js"), filepath.Join(dir, "package.json"), filepath.Join(dir, "tailwind.config.js")}
 		if answer.ID != i || !strings.Contains(answer.CSS, "caret-color: "+brand) || !slices.Equal(answer.Files, files) {
 			t.Errorf("%s: answered %+v, want %v", brand, answer, files)
 		}
