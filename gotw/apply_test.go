@@ -113,8 +113,8 @@ func withoutReason(err error) string {
 func TestMissingPlugins(t *testing.T) {
 	names := ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
 	p := newProject(t, map[string]string{
-		"own.js":             "const x = require('lodash')\nmodule.exports = x",
-		"local.js":           "module.exports = require('./lodash')",
+		"own.js":             "const x = require('chroma-js')\nmodule.exports = x",
+		"local.js":           "module.exports = require('./chroma-js')",
 		"tailwind.config.js": "module.exports = {\n  plugins: [require('daisy-ui')] }",
 	})
 	for css, want := range map[string]string{
@@ -123,8 +123,8 @@ func TestMissingPlugins(t *testing.T) {
 		"@config './none.js';":             "css/app.css:2:1: Can't resolve './none.js' in 'css'",
 		"@config 'none';":                  "css/app.css:2:1: Can't resolve 'none' in 'css'",
 		"@import 'none';":                  "css/app.css:2:1: Can't resolve 'none' in 'css'",
-		"@plugin '../own.js';":             "own.js:1:11: cannot find \"lodash\": it is not installed" + names,
-		"@plugin '../local.js';":           "local.js:1:18: cannot find \"./lodash\"",
+		"@plugin '../own.js';":             "own.js:1:11: cannot find \"chroma-js\": it is not installed" + names,
+		"@plugin '../local.js';":           "local.js:1:18: cannot find \"./chroma-js\"",
 		"@config '../tailwind.config.js';": "tailwind.config.js:2:13: cannot find \"daisy-ui\": it is not installed" + names,
 	} {
 		p.write("css/app.css", "@import 'tailwindcss';\n"+css)
@@ -147,7 +147,7 @@ func TestMissingPlugins(t *testing.T) {
 
 // TestNodeBuildErrors: a Node build gets Tailwind's own words.
 func TestNodeBuildErrors(t *testing.T) {
-	p := newProject(t, map[string]string{"own.js": "module.exports = require('lodash')", "tailwind.config.js": "module.exports = {}"})
+	p := newProject(t, map[string]string{"own.js": "module.exports = require('chroma-js')", "tailwind.config.js": "module.exports = {}"})
 	b := startStdio(t, Options{})
 	check := func(req stdioRequest, want string) {
 		t.Helper()
@@ -161,7 +161,7 @@ func TestNodeBuildErrors(t *testing.T) {
 		".a { @apply bg-brand; }": "Cannot apply unknown utility class `bg-brand`",
 		".a { @apply btn; }":      "Cannot apply unknown utility class `btn`",
 		"@plugin 'daisy-ui';":     "Can't resolve 'daisy-ui' in '" + p.dir + "'",
-		"@plugin './own.js';":     p.path("own.js") + ":1:18: cannot find \"lodash\": it is not installed",
+		"@plugin './own.js';":     p.path("own.js") + ":1:18: cannot find \"chroma-js\": it is not installed",
 	} {
 		css = "@import 'tailwindcss';\n.btn { top: 0 }\n" + css
 		check(stdioRequest{Tree: treeOf(t, css, p.path("app.css"))}, want)

@@ -671,8 +671,8 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	case nil, jsread.Null, float64, bool, jsSymbol, jsread.BigInt, ConfigFunc, ColorFunc, *RegExp, *jsMap, *jsIter:
 		return nil
 	case *jsNative:
-		if x.props.Len() == 0 && !x.partly {
-			return m.given(x)
+		if !x.partly && (x.props.Len() == 0 || x.names != nil) {
+			return append(forIn(x.props), m.given(x)...)
 		}
 	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
 		var kvs []keyVal
