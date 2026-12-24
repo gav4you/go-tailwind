@@ -211,6 +211,9 @@ func (c *Context) splitWithSeparator(input string) []string {
 
 func (c *Context) resolveMatches(candidate string) []*match {
 	parts := c.splitWithSeparator(candidate)
+	if len(parts)-1 > maxStackedVariants {
+		return nil
+	}
 	// reverse: [classCandidate, ...variants]
 	classCandidate := parts[len(parts)-1]
 	var variants []string
@@ -315,6 +318,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			}
 			m.node.tw.ClassCandidate = classCandidate
 			m.node.tw.PreserveSource = m.options.preserveSource
+			m.length = int64(len(candidate))
 		}
 		c.applyPrefix(matches)
 		if important {
