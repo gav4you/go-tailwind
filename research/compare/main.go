@@ -17,6 +17,7 @@
 //	go run ./compare emails DIR...
 //	go run ./compare stale DIR
 //	go run ./compare first DIR
+//	go run ./compare programs DIR
 //	go run ./compare sorted DIR
 //	go run ./compare sort lists.txt > sorted.txt
 //	go run ./compare lists DIR > lists.txt
@@ -47,7 +48,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, local, browser, build, diff, speed, size, stray, conflicts, unseen, options, swap, emails, stale, first, sorted, sort, lists or merged")
+		return errors.New("say what to do: fetch, local, browser, build, diff, speed, size, stray, conflicts, unseen, options, swap, emails, stale, first, programs, sorted, sort, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -168,6 +169,13 @@ func run(args []string) error {
 			return err
 		}
 		return first(flags.Arg(0), *show)
+	case "programs":
+		real := flags.Bool("real", false, "build one program of each project and measure what it adds")
+		only := flags.String("only", "", "look only at the projects whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return programs(flags.Arg(0), *real, *only)
 	case "emails":
 		if err := flags.Parse(args); err != nil {
 			return err
