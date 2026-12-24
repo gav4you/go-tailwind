@@ -13,7 +13,10 @@ import (
 // TestLoadModule has what the projects in testdata/tailwind4/projects can't
 // have, because npm knows it in another way or not at all.
 func TestLoadModule(t *testing.T) {
-	folder := t.TempDir()
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range map[string]string{
 		// Plugins by name, in a file that has no functions
 		"named.json": `{

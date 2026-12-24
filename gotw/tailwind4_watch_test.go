@@ -101,7 +101,7 @@ func TestWatchTailwind4Modules(t *testing.T) {
 	p.write("config/sizes.js", "module.exports = { one: '2px' }\n")
 	want("config/sizes.js", "", "padding: 2px;")
 	p.write("plugins/a.js", "module.exports = ({ addUtilities }) => addUtilities({ '.a': { color: 'blue' } }\n")
-	want("plugins/a.js", `plugins/a.js:1:52: this "(" is not closed`, "color: red;")
+	want("plugins/a.js", `a.js:1:52: this "(" is not closed`, "color: red;")
 	p.write("plugins/a.js", "module.exports = ({ addUtilities }) => addUtilities({ '.a': { color: 'blue' } })\n")
 	want("plugins/a.js", "", "color: blue;")
 	if n := len(loaded); n != 3*2 {
