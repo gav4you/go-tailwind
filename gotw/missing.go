@@ -278,8 +278,8 @@ func (m *missing) code() *classfind.Project {
 // walk calls visit with the names of the files that can be a part of the app, as
 // realSlashPath has them.
 func (m *missing) walk(visit func(name string)) error {
-	return m.o.walk(func(file string) { // in the real folders, and without links
-		if name := filepath.ToSlash(file); !m.isSpare(name) {
+	return m.o.walk(func(file string, copied bool) { // in the real folders, and without links
+		if name := filepath.ToSlash(file); !copied && !m.isSpare(name) {
 			visit(name)
 		}
 	})
@@ -299,7 +299,7 @@ func realSlashPath(file string) string {
 }
 
 var (
-	testRe  = lazyregexp.New(`_test\.go$|\.(?:test|spec|stories)\.\w+$|(?:^|/)testdata/`)
+	testRe  = lazyregexp.New(`_test\.go$|\.(?:test|spec|stories)\.\w+$|\.(?:golden|snap)$|(?:^|/)(?:testdata|__tests__)/`)
 	spareRe = lazyregexp.New(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
 )
 

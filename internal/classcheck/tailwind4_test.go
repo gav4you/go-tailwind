@@ -204,6 +204,8 @@ func TestPrefix4(t *testing.T) {
 		group tw:group
 		bg-brand tw:bg-brand
 		flx
+		tw-calendar-grid
+		tw-flx
 	`)
 	for _, class := range []string{"tw:flex", "tw:hover:bg-brand/50", "tw:group", "card"} {
 		if !c.Exists(class) {

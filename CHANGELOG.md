@@ -4,6 +4,8 @@
 
 ### New
 
+- Source maps with Tailwind 4: `gotw -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `gotwdev` can add them too.
+- Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
 - Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind. `gotwhttp` has it for the stylesheet that it serves.
 - `gotw check` also says why a class that exists [is not in the stylesheet](README.md#classes-that-tailwind-does-not-see): it is put together at run time, as in `"bg-" + color`, or it is in a page that no content pattern matches.
 - Builds take less time, for the same output. A small project takes 11 to 15 ms instead of about 20, a large one with Tailwind 3 takes 0.2 s instead of 0.7, and one that scans minified scripts of up to 3.3 MB takes 2 s instead of 8, in half the memory. [The notes](NOTES.md#how-long-a-build-takes) have the details.
@@ -11,7 +13,7 @@
 
 ### Fixed
 
-- `gotw check` stopped with an error at a script that has an expression longer than 64 KB.
+- `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,500 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
@@ -62,7 +64,7 @@ The tests compare its CSS with what the real tools write, byte for byte:
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 
-`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found.
+`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found in these 39. Other projects can have some: on 835 public Go projects, over half of its reports were about classes that a project has from somewhere else, such as a second stylesheet, Tailwind's own script in a page, or a bundled script. `-css` names more stylesheets, and `-ignore` classes not to report.
 
 ### Before you use it
 

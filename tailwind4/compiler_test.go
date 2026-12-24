@@ -59,7 +59,7 @@ func TestLoadStylesheet(t *testing.T) {
 	if got := strings.Join(asked, ", "); got != "./ui.css from /app, ./button.css from /app/ui" {
 		t.Errorf("asked for %s", got)
 	}
-	if got := fmt.Sprint(c.Sources(), *c.Root()); got != "[{/app/ui ./views false}] {false /app ./src}" {
+	if got := fmt.Sprintln(c.Sources(), c.Root().Base, c.Root().Pattern); got != "[{/app/ui ./views false}] /app ./src\n" {
 		t.Errorf("sources and root: %s", got)
 	}
 	if css, err := c.Build(nil); err != nil || !strings.Contains(css, ".btn {\n  display: flex;\n}") {

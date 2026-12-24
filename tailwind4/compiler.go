@@ -10,7 +10,7 @@
 //
 // Plugins and configs for `@plugin` and `@config` can be written in Go
 // (RegisterPlugin), or in JavaScript that is plain enough to read without an
-// engine (LoadModule). There are no source maps yet.
+// engine (LoadModule).
 //
 // # Compatibility
 //
@@ -36,6 +36,10 @@ const Version = "4.3.5"
 type Options struct {
 	// Base is the folder of the stylesheet. The paths in it start from there.
 	Base string
+
+	// From is the file of the stylesheet, or a name for it. With it the messages
+	// about mistakes say where they are, and SourceMap has something to say.
+	From string
 
 	// LoadStylesheet reads a stylesheet that another one imports, such as
 	// "./button.css". base is the folder of the other one. LoadFile finds them as
@@ -65,22 +69,30 @@ type Compiler struct {
 	changed    bool                         // there are class names from the stylesheet
 	rules      int                          // how many rules the last build had for them
 	built      bool
+	tree       []*node // what the last build made, and its CSS
 	css        string
 }
 
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
 	defer catch(&err)
-	load := func(id, base string) (Stylesheet, error) {
-		if css, ok := builtIn(id); ok {
-			return Stylesheet{Content: css, Base: "tailwindcss"}, nil
-		}
-		if options.LoadStylesheet == nil {
+	load := func(id, base string) (sheet Stylesheet, err error) {
+		if css, name, ok := builtIn(id); ok {
+			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
+		} else if options.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
+		} else {
+			sheet, err = options.LoadStylesheet(id, base)
 		}
-		return options.LoadStylesheet(id, base)
+		if options.From == "" {
+			sheet.Path = ""
+		}
+		return sheet, err
 	}
-	return compile(css, options.Base, loaders{load, options.LoadModule}, atPropertyPolyfill|colorMixPolyfill), nil
+	ast := Stylesheet{Content: css, Path: options.From}.parse(nil)
+	c = compile(ast, options.Base, loaders{load, options.LoadModule}, atPropertyPolyfill|colorMixPolyfill)
+	c.input = css
+	return c, nil
 }
 
 // Sources returns the places that the stylesheet names to find class names in.
@@ -102,26 +114,22 @@ func (c *Compiler) Root() *Root {
 //go:embed css
 var packageCSS embed.FS
 
-// builtIn returns a stylesheet of the npm package.
-func builtIn(id string) (string, bool) {
-	switch id {
-	case "tailwindcss", "tailwindcss/index", "tailwindcss/index.css":
-		id = "index"
-	case "tailwindcss/theme", "tailwindcss/theme.css":
-		id = "theme"
-	case "tailwindcss/preflight", "tailwindcss/preflight.css":
-		id = "preflight"
-	case "tailwindcss/utilities", "tailwindcss/utilities.css":
-		id = "utilities"
-	default:
-		return "", false
+// builtIn returns a stylesheet of the npm package, and its name, such as
+// "tailwindcss/theme.css".
+func builtIn(id string) (css, name string, ok bool) {
+	file, ok := strings.CutPrefix(strings.TrimSuffix(id, ".css"), "tailwindcss/")
+	switch {
+	case id == "tailwindcss":
+		file = "index"
+	case !ok || !slices.Contains([]string{"index", "theme", "preflight", "utilities"}, file):
+		return "", "", false
 	}
-	css, err := packageCSS.ReadFile("css/" + id + ".css")
-	return string(css), err == nil
+	text, err := packageCSS.ReadFile("css/" + file + ".css")
+	return string(text), "tailwindcss/" + file + ".css", err == nil
 }
 
-func compile(css, base string, load loaders, polyfills polyfills) *Compiler {
-	c := &Compiler{input: css, stylesheet: readStylesheet(css, base, load, polyfills)}
+func compile(ast []*node, base string, load loaders, polyfills polyfills) *Compiler {
+	c := &Compiler{stylesheet: readStylesheet(ast, base, load, polyfills)}
 	for _, class := range c.inline {
 		if !c.ds.invalid[class] {
 			c.candidates.set(class, struct{}{})
@@ -148,7 +156,8 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 		c.update(classes)
 	}
 	if !c.built {
-		c.css = toCSS(c.ds.optimizeAST(c.ast, c.polyfills))
+		c.tree = c.ds.optimizeAST(c.ast, c.polyfills)
+		c.css = toCSS(c.tree)
 		c.built = true
 	}
 	return c.css, nil
@@ -179,6 +188,9 @@ func (c *Compiler) update(classes []string) {
 		return
 	}
 	c.rules = len(rules)
-	c.utilities.nodes = rules
+	c.utilities.nodes = make([]*node, len(rules))
+	for i, r := range rules {
+		c.utilities.nodes[i] = r.node
+	}
 	c.built = false
 }

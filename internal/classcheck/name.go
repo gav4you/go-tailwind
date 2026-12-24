@@ -93,9 +93,8 @@ func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 		f.Suggestions, _ = c.nearest(c.full(sign, bare[:i-1]), bare[i-1:], true)
 		return f
 	}
-	near, slip := c.nearest(c.full(sign, bare), "", f.Likely)
-	f.Suggestions = near
-	f.Likely = f.Likely || slip
+	f.Suggestions, f.Slip = c.nearest(c.full(sign, bare), "", f.Likely)
+	f.Likely = f.Likely || f.Slip
 	return f
 }
 
@@ -125,7 +124,7 @@ var responsiveRe = lazyregexp.New(`^([a-z]+(?:-[a-z]+)*?)-(sm|md|lg|xl)-(.+)$`)
 // none.
 func (c *Checker) responsive(sign, bare string) string {
 	m := responsiveRe.FindStringSubmatch(bare)
-	if m == nil || !c.hasVariant(m[2]) {
+	if m == nil || !c.IsVariant(m[2]) {
 		return ""
 	}
 	class := c.full(sign, m[1]+"-"+m[3])
@@ -338,6 +337,7 @@ var endings = [...]string{"s", "d", "ed", "r", "er", "y", "ing"}
 
 // resembles reports whether name can be a slip for class: each word that
 // differs has one letter wrong, or two in a long word, and is no word itself.
+// A single word has one at most: concerts are not contents.
 func resembles(name, class string, likely bool) bool {
 	if name[0] == '-' != (class[0] == '-') {
 		return false
@@ -351,7 +351,7 @@ func resembles(name, class string, likely bool) bool {
 			continue
 		}
 		most := 1.0
-		if len(b[i]) >= 7 {
+		if len(b[i]) >= 7 && (likely || len(a) > 1) {
 			most = 2
 		}
 		if Distance(a[i], b[i], most) > most || !likely && len(a) < 3 && (ordinary[a[i]] || inflected(a[i], b[i])) {

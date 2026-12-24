@@ -17,6 +17,7 @@ type designSystem struct {
 	important bool            // make every utility `!important`
 	invalid   map[string]bool // class names that make nothing
 	applying  int             // how deep the utilities of plugins are in others
+	source    *Place          // the `@tailwind utilities`, which is where rules for class names come from
 
 	parsed         map[string][]*candidate
 	parsedVariants orderedMap[string, *variant] // nil when not valid

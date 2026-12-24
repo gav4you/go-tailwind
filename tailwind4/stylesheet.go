@@ -34,6 +34,8 @@ type Root struct {
 	None bool
 	// Base and Pattern are the folder of `source("…")`.
 	Base, Pattern string
+	// Place is where the stylesheet says so, or nil without Options.From.
+	Place *Place
 }
 
 // stylesheet is a stylesheet whose at-rules have been read.
@@ -60,11 +62,12 @@ type stylesheet struct {
 type customVariant struct {
 	register     func(ds *designSystem)
 	dependencies []string // the variants that it uses
+	src          *Place
 }
 
-func readStylesheet(css, base string, load loaders, polyfills polyfills) *stylesheet {
+func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills) *stylesheet {
 	s := &stylesheet{theme: &theme{}, polyfills: polyfills}
-	s.ast = []*node{context(contextValues{base: base, hasBase: true}, parseCSS(css)...)}
+	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
 			s.features |= f
@@ -76,6 +79,9 @@ func readStylesheet(css, base string, load loaders, polyfills polyfills) *styles
 
 	s.ds = newDesignSystem(s.theme)
 	s.ds.important = s.important
+	if s.utilities != nil {
+		s.ds.source = s.utilities.src
+	}
 	for _, class := range s.excluded {
 		s.ds.invalid[class] = true
 	}
@@ -92,7 +98,7 @@ func readStylesheet(css, base string, load loaders, polyfills polyfills) *styles
 
 	// The `@tailwind utilities` prints as what is in it from now on
 	if n := s.utilities; n != nil {
-		*n = *context(contextValues{}, n.nodes...)
+		n.become(context(contextValues{}, n.nodes...))
 	}
 	// The `@apply` rules in these had to be replaced first
 	walk(&s.ast, func(n *node, _ *visit[*node]) nodeAction {
@@ -116,6 +122,7 @@ func (s *stylesheet) readAtRule(n *node, at *visit[*node]) nodeAction {
 	if n.kind != atRuleNode {
 		return nodeAction{}
 	}
+	defer locate(n.src)
 	removed := nodeAction{kind: walkReplaceSkip}
 	switch n.name {
 	case "@tailwind":
@@ -162,6 +169,7 @@ func (s *stylesheet) readAtRule(n *node, at *visit[*node]) nodeAction {
 		// The variables go to the place of the first one
 		if s.themeRule == nil {
 			s.themeRule = styleRule(":root, :host")
+			s.themeRule.src = n.src
 			removed.nodes = []*node{s.themeRule}
 		}
 		return removed
@@ -186,7 +194,7 @@ func (s *stylesheet) readTailwind(n *node, context contextValues) nodeAction {
 		}
 		path = slice(path, 0, len(path)-1)
 		if path == "none" {
-			s.root = &Root{None: true}
+			s.root = &Root{None: true, Place: n.src.ofUser()}
 			continue
 		}
 		if isUnquoted(path) {
@@ -196,7 +204,7 @@ func (s *stylesheet) readTailwind(n *node, context contextValues) nodeAction {
 		if context.hasSource {
 			base = context.sourceBase
 		}
-		s.root = &Root{Base: base, Pattern: slice(path, 1, len(path)-1)}
+		s.root = &Root{Base: base, Pattern: slice(path, 1, len(path)-1), Place: n.src.ofUser()}
 	}
 	s.utilities = n
 	s.features |= usesUtilities
@@ -264,7 +272,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 
 	// @custom-variant hocus { &:hover { @slot; } &:focus { @slot; } }
 	if len(n.nodes) > 0 {
-		v := &customVariant{register: func(ds *designSystem) { ds.variants.fromAST(name, n.nodes, ds) }}
+		v := &customVariant{src: n.src, register: func(ds *designSystem) { ds.variants.fromAST(name, n.nodes, ds) }}
 		walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 			if child.kind == atRuleNode && child.name == "@variant" && !slices.Contains(v.dependencies, child.params) {
 				v.dependencies = append(v.dependencies, child.params)
@@ -291,7 +299,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 			selectors = append(selectors, selector)
 		}
 	}
-	s.customVariants.set(name, &customVariant{register: func(ds *designSystem) {
+	s.customVariants.set(name, &customVariant{src: n.src, register: func(ds *designSystem) {
 		ds.variants.static(name, compoundsForSelectors(slices.Concat(selectors, atRules)), func(n *node) {
 			slot := n.nodes
 			if usesScope {
@@ -406,7 +414,8 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 			return nodeAction{kind: walkSkip}
 		case child.kind == commentNode:
 		case child.kind == declarationNode && strings.HasPrefix(child.property, "--"):
-			s.theme.add(unescape(child.property), child.value, options)
+			defer locate(child.src)
+			s.theme.add(unescape(child.property), child.value, options, child.src)
 		default:
 			lines := strings.Split(toCSS([]*node{atRule(n.name, n.params, child)}), "\n")
 			for i, line := range lines {
@@ -416,6 +425,7 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 				}
 				lines[i] = marker + line
 			}
+			defer locate(child.src)
 			throw("`@theme` blocks must only contain custom properties or `@keyframes`.\n\n%s", strings.Join(lines, "\n"))
 		}
 		return nodeAction{}
@@ -445,6 +455,9 @@ func (s *stylesheet) registerVariants() {
 			}
 			nodes = append(nodes, atRule("@custom-variant", name, atRule("@variant", next)))
 		}
+		if v, ok := s.customVariants.get(start); ok {
+			defer locate(v.src)
+		}
 		css := strings.ReplaceAll(toCSS(nodes), ";", " { … }")
 		opening := "@custom-variant " + start + " {"
 		throw("Circular dependency detected in custom variants:\n\n%s", strings.Replace(css, opening, opening+" /* ← */", 1))
@@ -463,7 +476,9 @@ func (s *stylesheet) addTheme() {
 	variables := context(contextValues{theme: true})
 	for key, v := range s.theme.values.all() {
 		if v.options&themeReference == 0 {
-			variables.nodes = append(variables.nodes, decl(escape(s.theme.prefixKey(key)), v.value))
+			n := decl(escape(s.theme.prefixKey(key)), v.value)
+			n.src = v.src
+			variables.nodes = append(variables.nodes, n)
 		}
 	}
 	s.themeRule.nodes = []*node{variables}
