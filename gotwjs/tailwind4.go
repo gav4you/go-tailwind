@@ -33,7 +33,14 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	if err != nil {
 		return tailwind4.Module{}, err
 	}
-	return newEngine4(readFile).module(path, src, r.Kind)
+	e := newEngine4(readFile)
+	module, err := e.module(path, src, r.Kind)
+	if err != nil && e.missing {
+		if module, err := tailwind4.LoadModule(r); err == nil {
+			return module, nil
+		}
+	}
+	return module, err
 }
 
 func newEngine4(readFile func(string) ([]byte, error)) *engine {

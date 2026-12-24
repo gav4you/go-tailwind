@@ -236,7 +236,11 @@ func forIn(v any) []keyVal {
 			out = append(out, keyVal{fmt.Sprint(i), e})
 		}
 	case *jsList:
-		return forIn(x.items)
+		for i, e := range x.items {
+			if !x.left[i] {
+				out = append(out, keyVal{fmt.Sprint(i), e})
+			}
+		}
 	case string:
 		for i, u := range utf16Encode(x) {
 			out = append(out, keyVal{fmt.Sprint(i), utf16Decode([]uint16{u})})

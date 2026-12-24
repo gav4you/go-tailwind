@@ -102,6 +102,9 @@ func (e *engine) find(from *module, name string, isImport bool) (file string, sr
 	dir := filepath.Dir(from.file)
 	switch {
 	case !e.v4:
+		if file, ok := e.readFile.BaseStyles(dir, name); ok {
+			return file, []byte(tailwind.Preflight())
+		}
 		return e.readFile.Find(dir, name)
 	case from.loader != node:
 		return e.readFile.Find4(dir, name, isImport)
@@ -115,6 +118,7 @@ func (e *engine) notFound(from *module, name string) {
 	msg := "Cannot find module '" + name + "'"
 	if !jsmodule.IsLocal(name) {
 		msg += ": it is not installed, and not one that gotwjs has itself"
+		e.missing = true
 	}
 	err := e.newError(msg)
 	_ = err.Set("code", "MODULE_NOT_FOUND")

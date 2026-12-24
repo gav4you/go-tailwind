@@ -1,0 +1,92 @@
+.shop :where(.tile) {
+  padding: 1rem;
+}
+
+.shop :where(.tile):hover {
+  color: red;
+}
+
+.shop :where(.tile) > p {
+  margin: 0;
+}
+
+.shop :where(.tile-title),.shop :where( .tile h2)::before {
+  font-weight: 700;
+}
+
+.card {
+  padding: 1rem;
+}
+
+.card:hover {
+  color: red;
+}
+
+.card > p {
+  margin: 0;
+}
+
+.card-title, .card h2::before {
+  font-weight: 700;
+}
+
+.z-shop {
+  z-index: 77;
+}
+
+.text-card {
+  --tw-text-opacity: 1;
+  color: rgb(18 52 86 / var(--tw-text-opacity, 1));
+}
+
+.gutter-4 {
+  -moz-column-gap: 1rem;
+       column-gap: 1rem;
+}
+
+.gutter-gutter {
+  -moz-column-gap: 7px;
+       column-gap: 7px;
+}
+
+.gutter-tight {
+  -moz-column-gap: 3px;
+       column-gap: 3px;
+}
+
+.tile .shop-in-tile\:underline {
+  text-decoration-line: underline;
+}
+
+.card .in-card\:underline {
+  text-decoration-line: underline;
+}
+
+.peer~.peer-open\:underline {
+  text-decoration-line: underline;
+}
+
+.peer~.peer-open\:gutter-tight {
+  -moz-column-gap: 3px;
+       column-gap: 3px;
+}
+
+.a .both\:space-x-1 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-x-reverse: 0;
+  margin-right: calc(0.25rem * var(--tw-space-x-reverse));
+  margin-left: calc(0.25rem * calc(1 - var(--tw-space-x-reverse)));
+}
+
+.a .both\:hover\:flex:hover {
+  display: flex;
+}
+
+@media (min-width: 768px) {
+  .peer~.peer-open\:md\:flex {
+    display: flex;
+  }
+
+  .a .md\:both\:p-2 {
+    padding: 0.5rem;
+  }
+}

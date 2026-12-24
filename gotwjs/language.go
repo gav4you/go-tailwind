@@ -29,11 +29,23 @@ func (e *engine) setLanguage() {
 	for name, f := range map[string]func(float64) float64{
 		"cbrt": jsmath.Cbrt, "sin": jsmath.Sin, "cos": jsmath.Cos, "tan": jsmath.Tan,
 		"asin": jsmath.Asin, "acos": jsmath.Acos, "atan": jsmath.Atan,
+		"exp": jsmath.Exp, "log": jsmath.Log, "log2": jsmath.Log2, "log10": jsmath.Log10,
 	} {
 		e.hide(class("Math"), name, e.function(name, func(c goja.FunctionCall) goja.Value {
 			return e.vm.ToValue(f(c.Argument(0).ToFloat()))
 		}))
 	}
+	e.hide(class("Math"), "atan2", e.function("atan2", func(c goja.FunctionCall) goja.Value {
+		y, x := c.Argument(0).ToFloat(), c.Argument(1).ToFloat()
+		return e.vm.ToValue(jsmath.Atan2(y, x))
+	}))
+	e.hide(class("Math"), "hypot", e.function("hypot", func(c goja.FunctionCall) goja.Value {
+		n := make([]float64, len(c.Arguments))
+		for i, a := range c.Arguments {
+			n[i] = a.ToFloat()
+		}
+		return e.vm.ToValue(jsmath.Hypot(n...))
+	}))
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
 

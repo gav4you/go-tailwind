@@ -269,8 +269,8 @@ func (m *jsModule) firstNames(at jsread.Stmt, v any) (names []string) {
 		return slices.Clone(x.js.names.names)
 	case *jsList, []any, string:
 		kvs := m.listed(at, x)
-		if items, ok := listOf(x); ok {
-			kvs = kvs[:len(items)]
+		if items, ok := listOf(x); ok { // and not the properties of the list
+			kvs = slices.DeleteFunc(kvs, func(kv keyVal) bool { i, isIndex := isArrayIndex(kv.k); return !isIndex || i >= uint64(len(items)) })
 		}
 		for _, kv := range kvs {
 			names = append(names, kv.k)
@@ -331,11 +331,12 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		}
 		return nil, 0, false
 	case *jsList, []any:
-		if l, isList := x.(*jsList); isList {
+		l, isList := x.(*jsList)
+		if isList {
 			if l.frozen {
 				attrs = readOnly | permanent
 			}
-			if l.holes {
+			if l.holes && l.left == nil {
 				m.unsupported(at, "this of a list with items left out")
 			}
 			if value, ok = l.props.Get(name); ok {
@@ -346,7 +347,7 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		if name == "length" {
 			return float64(len(items)), attrs | hidden | permanent, true
 		}
-		if i, isIndex := isArrayIndex(name); isIndex && i < uint64(len(items)) {
+		if i, isIndex := isArrayIndex(name); isIndex && i < uint64(len(items)) && !(isList && l.left[int(i)]) {
 			return items[i], attrs, true
 		}
 		return nil, 0, false

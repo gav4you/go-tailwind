@@ -219,9 +219,14 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		x.whole()
 	case *jsMap, *jsIter, *jsArguments:
 		fail("config: a Set, Map or iterator is where Tailwind needs a list or an object")
+	case *jsProxy:
+		fail("config: a Proxy is where Tailwind needs a value or a function")
 	case *jsHost:
 		if x == r.env {
 			fail("config: all of process.env can't be a value, only process.env.NODE_ENV")
+		}
+		if css, ok := x.node.(*jsCSS); ok && api {
+			return css.n
 		}
 	case *jsFunc, *jsNative:
 		if !api {
@@ -469,7 +474,7 @@ func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
 		o.Set(name, r.native(name, f.(JSFunc)))
 	}
 	if r.reader == nil {
-		o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
+		o.Set("postcss", r.postcssModule())
 	}
 	return o
 }
@@ -495,8 +500,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 }
 
 // fromGo is what a config file gets for a value of the plugin API: functions
-// and CSS nodes in it become ones that a config file can use. Working on the
-// nodes themselves needs an engine.
+// and CSS nodes in it become ones that a config file can use.
 func (r *jsRun) fromGo(v any) any {
 	v, _ = r.convertGo("function", v)
 	return v
@@ -516,7 +520,7 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 	case *VariantCtx:
 		return r.fromGo(x.js()), true
 	case *Node:
-		return unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules"), true
+		return cssNode(x), true
 	case []any:
 		list := x
 		for i, e := range x {
@@ -541,17 +545,4 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 		return o, changed
 	}
 	return v, false
-}
-
-// unsupportedObject stands for an object of PostCSS: naming it is fine,
-// calling its methods is not.
-func unsupportedObject(name string, methods ...string) *Obj {
-	o := NewObj()
-	for _, k := range methods {
-		o.Set(k, &jsNative{name: k, call: func(c *jsCall) any {
-			c.m.unsupported(c.at, name+"."+k+"()")
-			return nil
-		}})
-	}
-	return o
 }
