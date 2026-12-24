@@ -17,6 +17,10 @@ go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the
 | [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `import.go` |
 | [resolve](https://github.com/browserify/resolve) | 1.22.14 | James Halliday | `cssResolver` in `import.go` |
+| [fast-glob](https://github.com/mrmlnc/fast-glob) | 3.3.3 | Denis Malinochkin | `glob.go` (which folders to read, "!" patterns) |
+| [picomatch](https://github.com/micromatch/picomatch) | 2.3.2 | Jon Schlinkert | `globseg.go` (matching a name) |
+| [is-glob](https://github.com/micromatch/is-glob) | 4.0.3 | Jon Schlinkert | `startsGlob` in `globseg.go` |
+| [glob-parent](https://github.com/gulpjs/glob-parent) (**ISC**) | 6.0.2 | Elan Shanker, Blaine Bublitz, Eric Schoffstall and other contributors | `startsGlob` in `globseg.go` |
 | [tailwind-scrollbar](https://github.com/adoxography/tailwind-scrollbar) | 3.1.0 | Graham Still | `plugins.go` (ScrollbarPlugin) |
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
 | [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
@@ -42,12 +46,13 @@ Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [t
 
 ## tailwind4/ (MIT)
 
-The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4. The licence texts are in `licenses/`.
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, and `gotw/tailwind4.go` is one of its command. The licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages; `css/` (verbatim), `fixed_utilities.css` and `default_theme.go` (exported data) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.go` (exported data) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
+| [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |
 | [ignore](https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore) (MIT OR Unlicense; used under MIT) | as adapted in tailwindcss 4.3.5 | Andrew Gallant | `scanner/rules.go`, `scanner/walk.go` |
 | [globset](https://github.com/BurntSushi/ripgrep/tree/master/crates/globset) (MIT OR Unlicense; used under MIT) | 0.4.20 | Andrew Gallant | `scanner/glob.go` |
 | [walkdir](https://github.com/BurntSushi/walkdir) (MIT OR Unlicense; used under MIT) | 2.5.0 | Andrew Gallant | `scanner/walk.go` |
@@ -72,6 +77,6 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
-The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`) and parser fixtures (`testdata/parser/`) are self-written or random inputs run through the real Tailwind 3.4.17, postcss-import 15.1.0 and postcss 8.5.26.
+The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`), parser fixtures (`testdata/parser/`), content fixtures (`testdata/glob.json`, `testdata/mixed/`) and the app in `examples/mixed/` are self-written or random inputs run through the real Tailwind 3.4.17, postcss-import 15.1.0 and postcss 8.5.26.
 
 Part of the test data in `testdata/` is made from the Postiz (AGPL-3.0) frontend at tag v2.26.4, see [THIRD-PARTY.md](THIRD-PARTY.md). No Postiz code is copied into the Go code: Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.

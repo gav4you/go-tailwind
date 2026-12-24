@@ -1,11 +1,14 @@
-// Package gotw builds a Tailwind CSS 3.4.17 stylesheet in pure Go, for use
-// from Go code and go:generate.
+// Package gotw builds a Tailwind CSS 3.4.17 or 4.3.5 stylesheet in pure Go, for
+// use from Go code and go:generate.
 //
-// The config is the project's own tailwind.config.js or .ts, or the same
-// thing as JSON or as a Go value. No Node is needed: the file is read in Go
-// (tailwind.LoadConfigFile). There is no JavaScript engine, so a config that
-// needs one is an error that says where. Plugins are written in the config, or
-// are Go ports of those on npm (tailwind.PluginNames lists them).
+// The input CSS says which: with `@import "tailwindcss"` it is for Tailwind 4,
+// which has its config in the CSS and finds the files to scan by itself.
+//
+// For Tailwind 3 the config is the project's own tailwind.config.js or .ts, or
+// the same thing as JSON or as a Go value. No Node is needed: the file is read
+// in Go (tailwind.LoadConfigFile). There is no JavaScript engine, so a config
+// that needs one is an error that says where. Plugins are written in the
+// config, or are Go ports of those on npm (tailwind.PluginNames lists them).
 //
 // From go:generate, either run the command:
 //
@@ -67,14 +70,24 @@ const (
 
 // TemplContent are content globs for a templ project: templ sources and Go
 // files (which include templ's generated *_templ.go). Tailwind's default
-// extractor reads them as plain text, like any other file.
-var TemplContent = []string{"./**/*.templ", "./**/*.go"}
+// extractor reads them as plain text, like any other file. Packages of templ
+// components that the app imports need no glob: see Options.NoLibraries. For a
+// project that also has a Node front end, set Options.Frontend instead.
+var TemplContent = []string{"./**/*.templ", "./**/*.go", "!./**/node_modules"}
 
 // Options says what to build.
 type Options struct {
+	// Version is the version of Tailwind CSS, 3 or 4. 0 means 4 when Input is
+	// written for it and there is no ConfigPath or Config, and 3 otherwise.
+	//
+	// Tailwind 4 has its config in Input. ConfigPath, Config, Plugins and
+	// Content are errors with it, and so is a Pipeline other than CLI. It scans
+	// all files in Dir that git does not ignore, unless Input says otherwise.
+	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
-	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none.
+	// (tailwind.ConfigFiles) or else in a folder that Frontend names, or
+	// Tailwind's defaults when there is none.
 	ConfigPath string
 	// Config is the config as a Go value, instead of a file: what
 	// tailwind.ResolveConfig takes.
@@ -88,13 +101,37 @@ type Options struct {
 	Plugins []string
 	// Content replaces the config's content globs when not nil.
 	Content []string
+	// Frontend names the folders of Node front ends, such as "web", that share
+	// this stylesheet with the Go code. Next to the content globs, it scans the
+	// templ, Go and html/template files in Dir, and the HTML, JavaScript,
+	// TypeScript, JSX, Vue, Svelte, Astro and Markdown files of the front ends.
+	//
+	// If the config file is in one of these folders, its content globs start
+	// from there, where Node runs Tailwind, and they alone say which files of
+	// that front end to scan.
+	//
+	// It leaves out node_modules, the dist, build, out and coverage folders of
+	// a front end, and scripts in its public and static folders. A glob that
+	// starts in one of them, such as ./node_modules/flowbite/**/*.js, still
+	// finds its files.
+	//
+	// With Tailwind 4 it scans all files in Dir and in these folders that git
+	// does not ignore, also when a source(…) in Input names fewer.
+	Frontend []string
 	// Dir is the directory content globs are relative to (Tailwind uses the
 	// process's working directory). Empty means ".".
 	Dir string
 	// Input is the input CSS file. Empty means
-	// "@tailwind base; @tailwind components; @tailwind utilities;".
+	// "@tailwind base; @tailwind components; @tailwind utilities;", or
+	// `@import "tailwindcss";` for Tailwind 4.
 	// Its @imports are relative to its directory.
 	Input string
+	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
+	// files are among those to scan, the packages of templ components they
+	// import are scanned too, wherever the go command finds them: the module
+	// cache, vendor, a go.work workspace or a replace directive. This needs
+	// the go command. The theme applies to them as to the app.
+	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
 	// Pipeline defaults to CLI.
@@ -111,11 +148,13 @@ type Options struct {
 // Result is a built stylesheet and what went into it.
 type Result struct {
 	CSS        string
-	Files      []string // content files scanned (nil when Candidates were given)
+	Files      []string // files scanned, libraries included (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
+	Libraries  []string // modules of the imported component packages scanned
 	// Warnings are what Tailwind prints about the config and the build, and
 	// problems in the input CSS that did not stop it, as
-	// "file:line:column: message".
+	// "file:line:column: message", and imported packages that could not be
+	// scanned.
 	Warnings []string
 }
 
@@ -129,6 +168,18 @@ func Build(o Options) (Result, error) { return NewBuilder(o).Build() }
 
 // check reports an option no edit to a file can put right.
 func (o Options) check() error {
+	switch o.Version {
+	case 0, 3:
+	case 4:
+		if err := o.checkTailwind4(); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("gotw: Version must be 3 or 4, not %d", o.Version)
+	}
+	if err := o.checkFrontends(); err != nil {
+		return err
+	}
 	for _, name := range o.Plugins {
 		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
@@ -144,11 +195,8 @@ func (o Options) check() error {
 // loadConfig reads the config and applies the options that change it.
 func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
 	path := o.ConfigPath
-	for i := 0; path == "" && o.Config == nil && i < len(tailwind.ConfigFiles); i++ {
-		p := filepath.Join(o.Dir, tailwind.ConfigFiles[i])
-		if _, err := readFile(p); err == nil {
-			path = p
-		}
+	if path == "" && o.Config == nil {
+		path = o.findConfig(readFile)
 	}
 	var plugins []any
 	for _, name := range o.Plugins {
@@ -174,10 +222,29 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	if o.Content != nil {
 		cfg.Content, cfg.RawContent = o.Content, nil
 	}
+	cfg.Content = o.addFrontends(cfg.Content, path)
 	if o.Candidates != nil {
 		cfg.RawContent = nil
 	}
 	return cfg, nil
+}
+
+// findConfig returns the config file in Dir or, if it has none, in the folder
+// of a front end. It returns "" when there is none at all.
+func (o Options) findConfig(readFile func(string) ([]byte, error)) string {
+	dirs := []string{o.Dir}
+	for _, f := range o.Frontend {
+		dirs = append(dirs, o.frontendPath(f))
+	}
+	for _, dir := range dirs {
+		for _, name := range tailwind.ConfigFiles {
+			p := filepath.Join(dir, name)
+			if _, err := readFile(p); err == nil {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // loadInput reads the input CSS.

@@ -1,0 +1,1498 @@
+[
+ {
+  "name": "project",
+  "files": [
+   "go.mod",
+   "main.go",
+   "views/home.templ",
+   "views/home_templ.go",
+   "views/layout.gohtml",
+   "views/mail.html.tmpl",
+   "views/list.tpl",
+   "docs/index.html",
+   "vendor/example.com/ui/button.templ",
+   "web/index.html",
+   "web/app.vue",
+   "web/error.vue",
+   "web/package.json",
+   "web/tailwind.config.js",
+   "web/src/App.tsx",
+   "web/src/App.test.tsx",
+   "web/src/main.jsx",
+   "web/src/_draft.tsx",
+   "web/src/.hidden.tsx",
+   "web/src/.cache/x.tsx",
+   "web/src/lib/Card.vue",
+   "web/src/lib/Tabs.svelte",
+   "web/src/lib/Card.ts",
+   "web/src/lib/Card.spec.ts",
+   "web/src/lib/Card.stories.tsx",
+   "web/src/generated/icons.tsx",
+   "web/src/generated/deep/more.tsx",
+   "web/src/mynode_modules/a.tsx",
+   "web/src/routes/(app)/+page.svelte",
+   "web/src/routes/(app)/[slug]/+page.svelte",
+   "web/src/routes/[slug]/+page.svelte",
+   "web/src/routes/[...rest]/+page.svelte",
+   "web/src/routes/s/+page.svelte",
+   "web/app/root.tsx",
+   "web/app/routes/_index.tsx",
+   "web/app/routes/post.$id.tsx",
+   "web/app/.client/chart.tsx",
+   "web/app/.server/db.tsx",
+   "web/app/feature/.client/deep/x.tsx",
+   "web/content/post.md",
+   "web/content/post.mdx",
+   "web/pages/index.astro",
+   "web/pages/a b/space.tsx",
+   "web/pages/café.tsx",
+   "web/pages/😀.tsx",
+   "web/.storybook/preview.tsx",
+   "web/.storybook/x.stories.tsx",
+   "web/.next/server/app.js",
+   "web/dist/index.html",
+   "web/dist/assets/index-1a2b.js",
+   "web/build/index.js",
+   "web/out/index.html",
+   "web/coverage/index.html",
+   "web/public/index.html",
+   "web/public/worker.min.mjs",
+   "web/node_modules/flowbite/lib/a.js",
+   "web/node_modules/flowbite/plugin.js",
+   "web/node_modules/@tremor/react/dist/b.js",
+   "web/node_modules/flatted/golang/pkg/flatted/flatted.go",
+   "web/node_modules/.vite/deps/c.js",
+   "web/node_modules/dep/node_modules/inner/d.js",
+   "packages/ui/src/Button.tsx",
+   "packages/ui/src/Button.stories.tsx",
+   "packages/ui/dist/index.js",
+   "packages/ui/node_modules/dep/e.tsx"
+  ],
+  "links": {},
+  "cases": [
+   {
+    "dir": "web",
+    "content": [
+     "./index.html",
+     "./src/**/*.{js,ts,jsx,tsx}"
+    ],
+    "files": [
+     "web/index.html",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./index.html",
+     "./src/**/*.{vue,js,ts,jsx,tsx}"
+    ],
+    "files": [
+     "web/index.html",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./app/**/*.{js,ts,jsx,tsx,mdx}",
+     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
+     "./components/**/*.{js,ts,jsx,tsx,mdx}",
+     "./src/**/*.{js,ts,jsx,tsx,mdx}"
+    ],
+    "files": [
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx",
+     "web/pages/a b/space.tsx",
+     "web/pages/café.tsx",
+     "web/pages/😀.tsx",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./components/**/*.{js,vue,ts}",
+     "./layouts/**/*.vue",
+     "./pages/**/*.vue",
+     "./plugins/**/*.{js,ts}",
+     "./app.vue",
+     "./error.vue"
+    ],
+    "files": [
+     "web/app.vue",
+     "web/error.vue"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.{html,js,svelte,ts}"
+    ],
+    "files": [
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Tabs.svelte",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./app/**/*.{js,jsx,ts,tsx}"
+    ],
+    "files": [
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./app/**/{**,.client,.server}/**/*.{js,jsx,ts,tsx}"
+    ],
+    "files": [
+     "web/app/.client/chart.tsx",
+     "web/app/.server/db.tsx",
+     "web/app/feature/.client/deep/x.tsx",
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "{src,pages,components,app}/**/*!(*.stories|*.spec).{ts,tsx,html}"
+    ],
+    "files": [
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx",
+     "web/pages/a b/space.tsx",
+     "web/pages/café.tsx",
+     "web/pages/😀.tsx",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "../packages/ui/src/**/*.{js,ts,jsx,tsx}"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "../packages/ui/**/*.{js,ts,jsx,tsx}",
+     "!../packages/ui/node_modules"
+    ],
+    "files": [
+     "packages/ui/dist/index.js",
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/flowbite/**/*.js"
+    ],
+    "files": [
+     "web/node_modules/flowbite/lib/a.js",
+     "web/node_modules/flowbite/plugin.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@tremor/**/*.{js,ts,jsx,tsx}"
+    ],
+    "files": [
+     "web/node_modules/@tremor/react/dist/b.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./.storybook/**/*.tsx"
+    ],
+    "files": [
+     "web/.storybook/preview.tsx",
+     "web/.storybook/x.stories.tsx"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.templ",
+     "./**/*.go"
+    ],
+    "files": [
+     "main.go",
+     "vendor/example.com/ui/button.templ",
+     "views/home.templ",
+     "views/home_templ.go",
+     "web/node_modules/flatted/golang/pkg/flatted/flatted.go"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.templ",
+     "./**/*.go",
+     "!./**/node_modules"
+    ],
+    "files": [
+     "main.go",
+     "vendor/example.com/ui/button.templ",
+     "views/home.templ",
+     "views/home_templ.go"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.templ",
+     "./**/*.go",
+     "!**/node_modules/**",
+     "!vendor"
+    ],
+    "files": [
+     "main.go",
+     "views/home.templ",
+     "views/home_templ.go"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.{templ,go,gohtml,tmpl}",
+     "./web/src/**/*.{tsx,jsx,vue,svelte}"
+    ],
+    "files": [
+     "main.go",
+     "vendor/example.com/ui/button.templ",
+     "views/home.templ",
+     "views/home_templ.go",
+     "views/layout.gohtml",
+     "views/mail.html.tmpl",
+     "web/node_modules/flatted/golang/pkg/flatted/flatted.go",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.{templ,go,gohtml,gotmpl,tmpl,tpl,html}",
+     "!./**/node_modules",
+     "web/**/*.{html,js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,astro,md,mdx}",
+     "!web/{public,static}/**/*.{js,mjs,cjs}",
+     "!web/**/node_modules",
+     "!web/{dist,build,out,coverage}"
+    ],
+    "files": [
+     "docs/index.html",
+     "main.go",
+     "vendor/example.com/ui/button.templ",
+     "views/home.templ",
+     "views/home_templ.go",
+     "views/layout.gohtml",
+     "views/list.tpl",
+     "views/mail.html.tmpl",
+     "web/app.vue",
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx",
+     "web/content/post.md",
+     "web/content/post.mdx",
+     "web/error.vue",
+     "web/index.html",
+     "web/pages/a b/space.tsx",
+     "web/pages/café.tsx",
+     "web/pages/index.astro",
+     "web/pages/😀.tsx",
+     "web/public/index.html",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "web/index.html",
+     "web/src/**/*.{js,ts,jsx,tsx}",
+     "web/node_modules/flowbite/**/*.js",
+     "./**/*.{templ,go,gohtml,gotmpl,tmpl,tpl,html}",
+     "!./**/node_modules",
+     "!web/**/node_modules",
+     "!web/{dist,build,out,coverage}"
+    ],
+    "files": [
+     "docs/index.html",
+     "main.go",
+     "vendor/example.com/ui/button.templ",
+     "views/home.templ",
+     "views/home_templ.go",
+     "views/layout.gohtml",
+     "views/list.tpl",
+     "views/mail.html.tmpl",
+     "web/index.html",
+     "web/node_modules/flowbite/lib/a.js",
+     "web/node_modules/flowbite/plugin.js",
+     "web/public/index.html",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./index.html",
+     "./src/**/*.{js,ts,jsx,tsx}",
+     "../**/*.{templ,go,gohtml,tmpl,html}",
+     "!../**/node_modules",
+     "!./dist"
+    ],
+    "files": [
+     "docs/index.html",
+     "main.go",
+     "vendor/example.com/ui/button.templ",
+     "views/home.templ",
+     "views/home_templ.go",
+     "views/layout.gohtml",
+     "views/mail.html.tmpl",
+     "web/coverage/index.html",
+     "web/index.html",
+     "web/out/index.html",
+     "web/public/index.html",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/generated"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/generated/"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/generated/*"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/generated/**"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!**/generated"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!**/generated/**"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/gen*"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/App.tsx",
+     "!**/*.stories.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.svelte",
+     "!./src/routes/(app)"
+    ],
+    "files": [
+     "web/src/lib/Tabs.svelte",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.svelte",
+     "!./src/routes/(app)/**"
+    ],
+    "files": [
+     "web/src/lib/Tabs.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/*.js"
+    ],
+    "files": [
+     "web/build/index.js",
+     "web/dist/assets/index-1a2b.js",
+     "web/node_modules/@tremor/react/dist/b.js",
+     "web/node_modules/dep/node_modules/inner/d.js",
+     "web/node_modules/flowbite/lib/a.js",
+     "web/node_modules/flowbite/plugin.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/*.js",
+     "!./node_modules"
+    ],
+    "files": [
+     "web/build/index.js",
+     "web/dist/assets/index-1a2b.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/*.js",
+     "./node_modules/flowbite/**/*.js",
+     "!./node_modules"
+    ],
+    "files": [
+     "web/build/index.js",
+     "web/dist/assets/index-1a2b.js",
+     "web/node_modules/flowbite/lib/a.js",
+     "web/node_modules/flowbite/plugin.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/*.js",
+     "./node_modules/flowbite/**/*.js",
+     "!./**/node_modules"
+    ],
+    "files": [
+     "web/build/index.js",
+     "web/dist/assets/index-1a2b.js",
+     "web/node_modules/flowbite/lib/a.js",
+     "web/node_modules/flowbite/plugin.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/*.js",
+     "./node_modules/flowbite/**/*.js",
+     "!./**/node_modules/**"
+    ],
+    "files": [
+     "web/build/index.js",
+     "web/dist/assets/index-1a2b.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./.storybook/**/*.tsx",
+     "!./**/*.stories.tsx"
+    ],
+    "files": [
+     "web/.storybook/preview.tsx"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.js",
+     "!./web/{dist,build,node_modules}"
+    ],
+    "files": [
+     "packages/ui/dist/index.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.js",
+     "!./web/{dist,build,node_modules}/**"
+    ],
+    "files": [
+     "packages/ui/dist/index.js",
+     "web/tailwind.config.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "!(node_modules|dist)/**/*.js"
+    ],
+    "files": [
+     "web/.next/server/app.js",
+     "web/build/index.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./!(node_modules|dist)/**/*.{js,tsx}"
+    ],
+    "files": [
+     "web/.next/server/app.js",
+     "web/.storybook/preview.tsx",
+     "web/.storybook/x.stories.tsx",
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx",
+     "web/build/index.js",
+     "web/pages/a b/space.tsx",
+     "web/pages/café.tsx",
+     "web/pages/😀.tsx",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/!(*.stories|*.spec|*.test).{ts,tsx}"
+    ],
+    "files": [
+     "web/src/.hidden.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.@(ts|tsx)"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.(ts|tsx)"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/+(App|main).{tsx,jsx}"
+    ],
+    "files": [
+     "web/src/App.tsx",
+     "web/src/main.jsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/?(Card|App).{tsx,ts}"
+    ],
+    "files": [
+     "web/src/App.tsx",
+     "web/src/lib/Card.ts"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*(Card|App).{tsx,ts}"
+    ],
+    "files": [
+     "web/src/App.tsx",
+     "web/src/lib/Card.ts"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/Card*(.stories|.spec).{tsx,ts}"
+    ],
+    "files": [
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./@(src/lib|pages)/**/*.{tsx,ts}"
+    ],
+    "files": [
+     "web/pages/a b/space.tsx",
+     "web/pages/café.tsx",
+     "web/pages/😀.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/[!_]*.tsx"
+    ],
+    "files": [
+     "web/src/.hidden.tsx",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/[^_]*.tsx"
+    ],
+    "files": [
+     "web/src/.hidden.tsx",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/routes/**/*.svelte"
+    ],
+    "files": [
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/routes/(app)/**/*.svelte"
+    ],
+    "files": [
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/(app)/*.svelte"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/routes/[slug]/**/*.svelte"
+    ],
+    "files": [
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/routes/[...rest]/*.svelte"
+    ],
+    "files": [
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./app/routes/*.$id.tsx"
+    ],
+    "files": [
+     "web/app/routes/post.$id.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/.storybook/*.tsx"
+    ],
+    "files": [
+     "web/.storybook/preview.tsx",
+     "web/.storybook/x.stories.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./pages/a b/*.tsx"
+    ],
+    "files": [
+     "web/pages/a b/space.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./pages/caf?.tsx",
+     "./pages/?.tsx"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/café.tsx"
+    ],
+    "files": [
+     "web/pages/café.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./**/[à-ü]*.tsx",
+     "./**/*é.tsx"
+    ],
+    "files": [
+     "web/pages/café.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./pages/😀.tsx"
+    ],
+    "files": [
+     "web/pages/😀.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/App.tsx"
+    ],
+    "files": [
+     "web/src/App.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/*"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/main.jsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/*.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/**"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/*/**"
+    ],
+    "files": [
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/**/*"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/**/**/*.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "src/**.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.{tsx}"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/{,lib}/*.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/{,lib}"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./{src,app}/**/*.tsx"
+    ],
+    "files": [
+     "web/app/root.tsx",
+     "web/app/routes/_index.tsx",
+     "web/app/routes/post.$id.tsx",
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/{App,lib/Card}.{ts,tsx}"
+    ],
+    "files": [
+     "web/src/App.tsx",
+     "web/src/lib/Card.ts"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/lib/Card.{vue,t?}"
+    ],
+    "files": [
+     "web/src/lib/Card.vue"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/lib/*.{sve*,vue}"
+    ],
+    "files": [
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/**/!(*.stories)*"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/**/!(lib)/**"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.spec.ts",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/lib/Card.ts",
+     "web/src/lib/Card.vue",
+     "web/src/lib/Tabs.svelte",
+     "web/src/main.jsx",
+     "web/src/mynode_modules/a.tsx",
+     "web/src/routes/(app)/+page.svelte",
+     "web/src/routes/(app)/[slug]/+page.svelte",
+     "web/src/routes/[...rest]/+page.svelte",
+     "web/src/routes/[slug]/+page.svelte",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/*/**/!(*.stories)*"
+    ],
+    "files": [
+     "web/src/lib/Card.stories.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/?pp/**/*.tsx",
+     "./src/lib/Card.?s"
+    ],
+    "files": [
+     "web/src/lib/Card.ts"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./web/src/**/*.tsx",
+     "./web/src/**/*.tsx",
+     "./web/src/App.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "workspace",
+  "files": [
+   "views/home.templ",
+   "web/src/App.tsx",
+   "web/node_modules/.pnpm/flowbite@2.5.2/node_modules/flowbite/lib/a.js",
+   "packages/ui/src/Button.tsx",
+   "packages/ui/src/Button.stories.tsx",
+   "packages/ui/dist/index.js",
+   "packages/ui/node_modules/dep/e.tsx"
+  ],
+  "links": {
+   "web/node_modules/flowbite": ".pnpm/flowbite@2.5.2/node_modules/flowbite",
+   "web/node_modules/@acme/ui": "../../../packages/ui",
+   "web/src/ui": "../../packages/ui/src",
+   "web/src/Linked.tsx": "../../packages/ui/src/Button.tsx",
+   "web/src/broken.tsx": "./missing.tsx",
+   "packages/ui/src/loop": "."
+  },
+  "cases": [
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.{js,ts,jsx,tsx}"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx",
+     "web/src/App.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.{js,ts,jsx,tsx}",
+     "!./src/ui"
+    ],
+    "files": [
+     "packages/ui/src/Button.tsx",
+     "web/src/App.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx",
+     "web/src/App.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*"
+    ],
+    "files": [
+     "packages/ui/src/Button.tsx",
+     "web/src/App.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/flowbite/**/*.js"
+    ],
+    "files": [
+     "web/node_modules/.pnpm/flowbite@2.5.2/node_modules/flowbite/lib/a.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/flowbite/**/*.js",
+     "!./node_modules/.pnpm"
+    ],
+    "files": [
+     "web/node_modules/.pnpm/flowbite@2.5.2/node_modules/flowbite/lib/a.js"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@acme/ui/**/*.{js,tsx}"
+    ],
+    "files": [
+     "packages/ui/dist/index.js",
+     "packages/ui/node_modules/dep/e.tsx",
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@acme/ui/src/**/*.tsx"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@acme/*/src/**/*.tsx"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@acme/**/*.tsx"
+    ],
+    "files": [
+     "packages/ui/node_modules/dep/e.tsx",
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@acme/ui/src/**/*.tsx",
+     "!**/node_modules/**"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./node_modules/@acme/ui/src/**/*.tsx",
+     "!./**/*.stories.tsx"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.templ",
+     "./**/*.tsx",
+     "!./**/node_modules"
+    ],
+    "files": [
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx",
+     "views/home.templ",
+     "web/src/App.tsx"
+    ]
+   },
+   {
+    "dir": ".",
+    "content": [
+     "./**/*.templ",
+     "./**/*.tsx",
+     "./web/node_modules/@acme/ui/dist/*.js",
+     "!./**/node_modules"
+    ],
+    "files": [
+     "packages/ui/dist/index.js",
+     "packages/ui/src/Button.stories.tsx",
+     "packages/ui/src/Button.tsx",
+     "views/home.templ",
+     "web/src/App.tsx"
+    ]
+   }
+  ]
+ }
+]

@@ -1,0 +1,12 @@
+A mistake in a stylesheet that is imported.
+
+input: app.css
+-- app.css --
+@import "tailwindcss";
+@import "./button";
+-- button.css --
+.button {
+  @apply bg-brnad;
+}
+-- error --
+Cannot apply unknown utility class `bg-brnad`

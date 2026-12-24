@@ -1,0 +1,14 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="en" class="h-full{{if .Dark}} dark{{end}}">
+<body class="{{if .Admin}}bg-slate-100{{else}}bg-white{{end}} min-h-full antialiased">
+{{- /* Classes in template actions, with and without spaces around them */ -}}
+{{$tab := "rounded-t-lg px-3 py-2"}}{{$on := `border-b-2 border-emerald-500`}}
+<nav class="flex gap-x-{{.Gap}} overflow-x-auto">
+  {{range $i, $t := .Tabs}}<a href="{{$t.URL}}" class="{{$tab}} {{if eq $i $.Current}}{{$on}} font-semibold{{else}}text-slate-500 hover:text-slate-700{{end}}">{{$t.Name}}</a>{{end}}
+</nav>
+<p class='{{printf "grid-cols-%d" .Columns}} grid lg:grid-cols-[2fr_minmax(0,1fr)]'>{{template "body" .}}</p>
+<button class={{if .Busy}}cursor-wait{{else}}cursor-pointer{{end}} {{with .Tone}}data-tone="{{.}}"{{end}}>Save</button>
+</body>
+</html>
+{{end}}
