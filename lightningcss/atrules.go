@@ -87,28 +87,32 @@ const (
 )
 
 // parseTopLevelAtRule parses an at-rule that is not in another rule.
-func parseTopLevelAtRule(p *Parser, name string, top *topState) (Rule, error) {
+func parseTopLevelAtRule(p *Parser, name string, pos int, top *topState) (Rule, error) {
 	return parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
 		lower := toLower(name)
 		pre, err := parseTopLevelPrelude(p, lower, *top)
 		if pre.statement == nil && err == nil {
-			pre, err = parseNestedPrelude(p, name, false)
+			pre, err = parseNestedPrelude(p, name, pos, false)
 		}
 		if err != nil {
 			return pre, err
 		}
-		state := topBody
-		switch {
-		case lower == "import":
+		state := *top // for @charset, and a statement that upstream does not know
+		switch lower {
+		case "import":
 			state = topImports
-		case lower == "namespace":
+		case "namespace":
 			state = topNamespaces
-		case lower == "layer" && *top <= topLayers:
-			// @layer statements may come before @import, not between two.
-			state = topLayers
-		case lower != "layer":
-			// @charset, or a statement that upstream does not know.
-			state = *top
+		case "layer":
+			// These statements may come before @import, not between two.
+			state = topBody
+			if *top <= topLayers {
+				state = topLayers
+			}
+		case "custom-media":
+			if p.t.flags&flagCustomMedia != 0 {
+				state = topBody
+			}
 		}
 		block, statement := pre.block, pre.statement
 		pre.block = func(p *Parser) (Rule, error) {
@@ -155,15 +159,25 @@ func parseTopLevelPrelude(p *Parser, name string, top topState) (atRulePrelude, 
 		// that were put together.
 		_, err := p.ExpectString()
 		return rule(nil, err)
+	case "custom-media":
+		if p.t.flags&flagCustomMedia == 0 {
+			break
+		}
+		name, err := parseDashedIdent(p)
+		if err != nil {
+			return atRulePrelude{}, err
+		}
+		q, err := parseMediaList(p)
+		return rule(&CustomMediaRule{Name: name, Query: q}, err)
 	}
 	return atRulePrelude{}, nil
 }
 
 // parseNestedAtRule parses an at-rule in another rule; inStyle says that a
 // style rule is among those around it.
-func parseNestedAtRule(p *Parser, name string, inStyle bool) (Rule, error) {
+func parseNestedAtRule(p *Parser, name string, pos int, inStyle bool) (Rule, error) {
 	return parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
-		pre, err := parseNestedPrelude(p, name, inStyle)
+		pre, err := parseNestedPrelude(p, name, pos, inStyle)
 		if err == nil && inStyle && !pre.inStyle {
 			err = errInvalidValue
 		}
@@ -172,7 +186,7 @@ func parseNestedAtRule(p *Parser, name string, inStyle bool) (Rule, error) {
 }
 
 // parseNestedPrelude is NestedRuleParser's parse_prelude.
-func parseNestedPrelude(p *Parser, name string, inStyle bool) (atRulePrelude, error) {
+func parseNestedPrelude(p *Parser, name string, pos int, inStyle bool) (atRulePrelude, error) {
 	// group is a rule that holds the kinds of rules that are around it.
 	group := func(rule func([]Rule) Rule) atRulePrelude {
 		return atRulePrelude{inStyle: true, block: func(p *Parser) (Rule, error) {
@@ -191,7 +205,7 @@ func parseNestedPrelude(p *Parser, name string, inStyle bool) (atRulePrelude, er
 	switch lower := toLower(name); lower {
 	case "media":
 		q, err := parseMediaList(p)
-		return group(func(rules []Rule) Rule { return &MediaRule{Query: q, Rules: rules} }), err
+		return group(func(rules []Rule) Rule { return &MediaRule{Query: q, Rules: rules, pos: pos} }), err
 	case "supports":
 		c, err := parseSupportsCondition(p)
 		return group(func(rules []Rule) Rule { return &SupportsRule{Condition: c, Rules: rules} }), err

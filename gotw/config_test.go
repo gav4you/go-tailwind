@@ -114,7 +114,7 @@ func TestConfigSources(t *testing.T) {
 	}
 }
 
-// TestNoInput builds without an input file. The command tailwindcss writes no
+// TestNoInput builds without an input file. The command of Tailwind 3 writes no
 // new line at the end then.
 func TestNoInput(t *testing.T) {
 	for pipeline, want := range map[Pipeline]string{
@@ -122,7 +122,7 @@ func TestNoInput(t *testing.T) {
 		CLI:     "\n.p-1 {\n  padding: 0.25rem;\n}",
 		PostCSS: "\n.p-1 {\n  padding: 0.25rem;\n}\n",
 	} {
-		res, err := Build(Options{Pipeline: pipeline, Candidates: []string{"p-1"}})
+		res, err := Build(Options{Version: 3, Pipeline: pipeline, Candidates: []string{"p-1"}})
 		if err != nil {
 			t.Fatal(err)
 		}

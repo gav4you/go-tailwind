@@ -180,6 +180,9 @@ func TestAtRules(t *testing.T) {
 		{"import after an unknown rule",
 			`@foo;@import "a.css";`,
 			`@foo;@import "a.css";`},
+		{"custom media before @import", // Next does not have it compiled
+			`@custom-media --x (width>1px);@import "a.css";@media (--x){a{top:0}}`,
+			`@custom-media --x (width>1px);@import "a.css";@media (--x){a{top:0}}`},
 		{"charset",
 			`a{color:red}@charset "utf-8";b{color:red}`,
 			"a,b{color:red}"},
