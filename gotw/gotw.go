@@ -15,11 +15,15 @@
 // The input CSS for Tailwind 4 can name such files too, with @config and
 // @plugin. tailwind4.PluginNames lists the Go ports that it knows.
 //
-// From go:generate, either run the command:
+// From go:generate, either run the command. This puts it into your go.mod:
 //
-//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i styles/input.css -minify -o static/app.css
+//	go get -tool github.com/gav4you/go4wind/cmd/gotw
 //
-// or call Write from a small generator program:
+// And this runs it:
+//
+//	//go:generate go tool gotw -i styles/input.css -minify -o static/app.css
+//
+// Or call Write from a small generator program:
 //
 //	err := gotw.Write(gotw.Options{
 //		Input:  "styles/input.css",
