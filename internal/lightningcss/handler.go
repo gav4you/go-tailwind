@@ -79,8 +79,9 @@ type propertyHandler interface {
 // declarationHandler is DeclarationHandler.
 type declarationHandler struct {
 	handlers    []propertyHandler
-	custom      map[string]int
+	custom      map[string]int // the places of custom properties in decls
 	decls       []Property
+	kept        int // how many custom properties are at the front since the last "all"
 	direction   *Property
 	unicodeBidi *Property
 }
@@ -118,6 +119,23 @@ func newHandlers() []propertyHandler {
 	}
 }
 
+// categories returns those that can matter in the next rule. Handlers for
+// properties without a shorthand that keeps the last category have one too.
+func (h *declarationHandler) categories() (all [6]*lastCategory) {
+	n := 0
+	for _, x := range h.handlers {
+		switch x := x.(type) {
+		case *borderHandler:
+			all[n] = &x.cat
+			n++
+		case *sideHandler:
+			all[n] = &x.cat
+			n++
+		}
+	}
+	return all
+}
+
 func newDeclarationHandler() *declarationHandler {
 	return &declarationHandler{handlers: newHandlers(), custom: map[string]int{}}
 }
@@ -143,30 +161,25 @@ func (h *declarationHandler) handleAll(pr *Property) bool {
 		h.direction = &c
 		return true
 	case pr.ID.All:
-		nh := &declarationHandler{handlers: newHandlers(), custom: map[string]int{}, unicodeBidi: h.unicodeBidi, direction: h.direction}
-		// custom_properties is an IndexMap: insertion order.
-		for _, i := range h.customOrder() {
-			nh.custom[h.decls[i].ID.Name] = len(nh.decls)
-			nh.decls = append(nh.decls, h.decls[i])
+		// It resets everything but custom properties and those two. More than one
+		// is a mistake, so those that stay from the one before are not moved.
+		kept := h.decls[:h.kept]
+		for i := h.kept; i < len(h.decls); i++ {
+			d := h.decls[i]
+			if place, ok := h.custom[d.ID.Name]; ok && place == i {
+				h.custom[d.ID.Name] = len(kept)
+				kept = append(kept, d)
+			}
 		}
-		nh.decls = append(nh.decls, *pr)
-		*h = *nh
+		h.kept = len(kept)
+		h.decls = append(kept, *pr)
+		h.handlers = newHandlers()
+		for _, c := range h.categories() {
+			c.changed = true
+		}
 		return true
 	}
 	return false
-}
-
-func (h *declarationHandler) customOrder() []int {
-	idx := make([]int, 0, len(h.custom))
-	for _, i := range h.custom {
-		idx = append(idx, i)
-	}
-	for a := 1; a < len(idx); a++ {
-		for b := a; b > 0 && idx[b] < idx[b-1]; b-- {
-			idx[b], idx[b-1] = idx[b-1], idx[b]
-		}
-	}
-	return idx
 }
 
 func (h *declarationHandler) handleCustomProperty(pr *Property, ctx *handlerContext) bool {
@@ -203,7 +216,7 @@ func (h *declarationHandler) finalize(ctx *handlerContext) {
 	for _, x := range h.handlers {
 		x.finalize(&h.decls, ctx)
 	}
-	h.custom = map[string]int{}
+	h.custom, h.kept = map[string]int{}, 0
 }
 
 // minifyDeclarations is DeclarationBlock::minify.

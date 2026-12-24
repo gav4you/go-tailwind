@@ -4,7 +4,8 @@
 
 ### New
 
-- Tailwind 4 in [Node builds](README.md#in-a-node-build) with PostCSS, such as Next.js, webpack and Vite. The plugin that `gotw -postcss-plugin` writes now also takes the place of `@tailwindcss/postcss`: the same CSS, source maps and options. Write the file again to get it. One from version 1.0 still works for Tailwind 3.
+- Tailwind 4 in [Node builds](README.md#in-a-node-build) with PostCSS, such as Next.js and webpack. The plugin that `gotw -postcss-plugin` writes now also takes the place of `@tailwindcss/postcss`: the same CSS, source maps and options. Write the file again to get it. One from version 1.0 still works for Tailwind 3.
+- Tailwind 4 in [Vite](README.md#in-a-node-build), and in what is built on it, such as SvelteKit, Astro and Nuxt. `gotw -vite-plugin` writes a plugin that takes the place of `@tailwindcss/vite`, with the same CSS, source maps and options, so the front end needs no npm package of Tailwind. A build with 300 stylesheets of components takes 1.7 s in place of 5.5.
 - Source maps with Tailwind 4: `gotw -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `gotwdev` can add them too.
 - Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
 - Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind. `gotwhttp` has it for the stylesheet that it serves.
@@ -18,15 +19,20 @@
 - Without a config, `gotw -tailwind 3` scans all files that git doesn't ignore, as it does for Tailwind 4. Until now it wrote a stylesheet without classes, as Tailwind 3 does.
 - With Tailwind 4, a long line with many brackets, such as the coordinates of a map, no longer takes the square of its length: 1 MB took minutes, as with Tailwind, and takes 0.2 s.
 - Components made with [gomponents](https://www.gomponents.com) are found when an app imports them from another Go module, [as those made with templ are](README.md#component-libraries).
+- The README has a [Dockerfile and a GitHub workflow](README.md#in-a-dockerfile-or-a-github-workflow) to copy, neither with a step for Node.
+- The packages `gotwhttp`, `gotwdev`, `gotwmerge` and `gotwjs` have examples in their documentation.
+- `gotw.BuildText` builds a stylesheet for Tailwind 4 [inside a running app](README.md#build-it-inside-your-app): when it starts, from the templates in its binary, or from pages in a database. An app that does so needs no generated file, and works after `go install`. It reads no files, and texts that would use up the memory are an error. [`examples/embedded`](examples/embedded) is a small app that uses it.
+- `InputCSS` in `gotw.Options` takes the input CSS as a text, for frameworks that [put it together themselves](README.md#go-package). `gotw -i -` reads it from standard input, as Tailwind's command does.
 
 ### Fixed
 
+- With Tailwind 4, some stylesheets of a few lines used up all memory, and thousands of brackets inside each other could end the program. Both are [an error](README.md#known-limits) now.
+- `-minify` and `-optimize` took minutes for some stylesheets of 200 KB, such as one with thousands of `@media` rules in a row. Now they take half a second at most, for the same output.
 - `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,500 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
-- In a project that keeps its `vendor` folder in git, the class names in go4wind's own source there got into the stylesheet: 69 KB in place of 5 for a page with two classes. The same happened with Go's module cache in the project, as in some CI jobs. Now `gotw` leaves out both.
 
 ## v1.0.0 (not released yet)
 
@@ -41,7 +47,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - The `gotw` command, for Tailwind 3 and 4. It works out [which one](README.md#tailwind-3-or-4) a project uses, and says why. It takes the options of Tailwind's own commands, so a project [only changes the name](README.md#in-place-of-tailwinds-command) in its Makefile or scripts.
 - Package `gotw`, to build the stylesheet from Go or `go:generate`.
 - For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
-- For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself.
+- For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself. Unlike Tailwind, it leaves out [what Go puts into a project](README.md#in-place-of-tailwinds-command), such as compiled programs.
 - `-minify` for production. With Tailwind 4 it gives the same file as that option of Tailwind's own command, and so does `-optimize`.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - It [runs nothing from the project](README.md#projects-you-dont-trust) that it builds, and writes only the stylesheet. So harmful code in a config or a plugin does nothing.

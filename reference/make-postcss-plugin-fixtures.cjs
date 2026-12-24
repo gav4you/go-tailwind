@@ -1,6 +1,6 @@
-// Compares gotw's PostCSS plugin, ../gotw/postcss.cjs, with tailwindcss 3.
+// Compares gotw's PostCSS plugin with tailwindcss 3.
 // Run: cd reference && node make-postcss-plugin-fixtures.cjs
-// (.github/workflows/postcss-plugin.yml does, on Linux and on Windows)
+// (.github/workflows/node-builds.yml does, on Linux and on Windows)
 //   reads  ../testdata/postcss-plugin/cases.json {files, cases}
 //          files: {path: text} of the project that all cases are in
 //          cases: [{name, css, noFile, config, imports}] (css is the text of
@@ -15,11 +15,14 @@
 // stylesheets of ../testdata/layers with both plugins, and prints where the CSS,
 // the source of a node or an error is not the same, or a file to watch is missing.
 // That is a failure. Needs Go.
-const fs = require('fs'), path = require('path'), os = require('os')
-const postcss = require('postcss'), atImport = require('postcss-import'), gotw = require('../gotw/postcss.cjs')
+const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process')
+const postcss = require('postcss'), atImport = require('postcss-import')
 
 const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules')
 const command = ['go', 'run', '-C', top, './cmd/gotw']
+const plugin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-')), 'gotw.cjs')
+execFileSync(command[0], [...command.slice(1), '-postcss-plugin', '-o', plugin], { stdio: 'inherit' })
+const gotw = require(plugin)
 process.env.NODE_PATH = modules // for the configs
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 require('module').Module._initPaths()

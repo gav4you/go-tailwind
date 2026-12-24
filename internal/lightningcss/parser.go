@@ -334,32 +334,64 @@ func ParseNestedBlock[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
 
 // ParseUntilBefore parses up to (not including) one of delimiters.
 func ParseUntilBefore[T any](p *Parser, delims Delimiters, f func(*Parser) (T, error)) (T, error) {
-	delims |= p.stopBefore
-	d := &Parser{t: p.t, atStartOf: p.atStartOf, stopBefore: delims, depth: p.depth}
-	p.atStartOf = blockNone
+	d := p.until(delims)
 	v, err := ParseEntirely(d, f)
-	if d.atStartOf != blockNone {
-		consumeUntilEndOfBlock(d.atStartOf, p.t)
+	d.skipToEnd()
+	return v, err
+}
+
+// until returns a parser for what is before one of delimiters. p goes on where
+// that one stops.
+func (p *Parser) until(delims Delimiters) *Parser {
+	d := &Parser{t: p.t, atStartOf: p.atStartOf, stopBefore: p.stopBefore | delims, depth: p.depth}
+	p.atStartOf = blockNone
+	return d
+}
+
+// skipToEnd goes to the delimiter at which the parser stops.
+func (p *Parser) skipToEnd() {
+	if p.atStartOf != blockNone {
+		consumeUntilEndOfBlock(p.atStartOf, p.t)
+		p.atStartOf = blockNone
 	}
 	for {
 		b, ok := p.t.nextByte()
-		if delims.contains(delimFromByte(b, ok)) {
-			break
+		if p.stopBefore.contains(delimFromByte(b, ok)) {
+			return
 		}
 		tok, ok := p.t.next()
 		if !ok {
-			break
+			return
 		}
 		if bt := openingBlock(tok); bt != blockNone {
 			consumeUntilEndOfBlock(bt, p.t)
 		}
 	}
-	return v, err
 }
 
 // ParseUntilAfter parses up to and including one of delimiters.
 func ParseUntilAfter[T any](p *Parser, delims Delimiters, f func(*Parser) (T, error)) (T, error) {
 	v, err := ParseUntilBefore(p, delims, f)
+	p.skipDelimiter()
+	return v, err
+}
+
+// tryUntilAfter is ParseUntilAfter for a caller that goes back to the start if
+// there is an error, so that nothing has to be skipped then. In a block that has
+// a block in it, and so on, that would be most of the time.
+func tryUntilAfter[T any](p *Parser, delims Delimiters, f func(*Parser) (T, error)) (T, error) {
+	d := p.until(delims)
+	v, err := ParseEntirely(d, f)
+	if err == nil {
+		d.skipToEnd()
+		p.skipDelimiter()
+	}
+	return v, err
+}
+
+// skipDelimiter goes past the delimiter that is next, if it isn't one of those at
+// which the parser stops.
+func (p *Parser) skipDelimiter() {
 	b, ok := p.t.nextByte()
 	if ok && !p.stopBefore.contains(delimFromByte(b, ok)) {
 		p.t.pos++
@@ -367,7 +399,6 @@ func ParseUntilAfter[T any](p *Parser, delims Delimiters, f func(*Parser) (T, er
 			consumeUntilEndOfBlock(blockCurly, p.t)
 		}
 	}
-	return v, err
 }
 
 // ParseCommaSeparated parses a comma separated list.

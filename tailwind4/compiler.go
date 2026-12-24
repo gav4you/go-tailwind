@@ -61,12 +61,19 @@ type Options struct {
 	// NoPropertyFallback leaves out the rules for browsers that do not know
 	// `@property`. They are for all elements, which is an error in a CSS module.
 	NoPropertyFallback bool
+
+	// MaxCSS is about how many bytes of CSS the stylesheet and the class names can
+	// make before Compile and Build stop with an error, besides 100 times their own
+	// length. 0 means 100 MB. A few lines can make more than any computer can hold,
+	// so a program that builds stylesheets from what others write needs less.
+	MaxCSS int
 }
 
 // loaders are what a stylesheet is read with.
 type loaders struct {
 	stylesheet loadStylesheet
 	module     func(ModuleRequest) (Module, error)
+	budget     *budget
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -87,7 +94,7 @@ type Compiler struct {
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
 	defer catch(&err)
-	c = options.compile(Stylesheet{Content: css, Path: options.From}.parse(nil))
+	c = options.compile(Stylesheet{Content: css, Path: options.From}.parse(nil), css)
 	c.input = css
 	return c, nil
 }
@@ -96,12 +103,22 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 // tree.
 func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
 	defer catch(&err)
-	c = options.compile(t.parse())
+	var texts []string
+	for _, file := range t.Files {
+		texts = append(texts, file.Text)
+	}
+	c = options.compile(t.parse(), texts...)
 	c.files = t.Files
 	return c, nil
 }
 
-func (o Options) compile(ast []*node) *Compiler {
+// compile reads a stylesheet that was made from texts.
+func (o Options) compile(ast []*node, texts ...string) *Compiler {
+	budget := newBudget(o.MaxCSS)
+	for _, text := range texts {
+		budget.allow(text)
+	}
+	known := map[string]bool{}
 	load := func(id, base string) (sheet Stylesheet, err error) {
 		if css, name, ok := builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
@@ -116,18 +133,26 @@ func (o Options) compile(ast []*node) *Compiler {
 		if o.From == "" {
 			sheet.Path = ""
 		}
+		if !known[sheet.Content] {
+			known[sheet.Content] = true
+			budget.allow(sheet.Content)
+		}
 		return sheet, err
 	}
 	polyfills := atPropertyPolyfill | colorMixPolyfill
 	if o.NoPropertyFallback {
 		polyfills = colorMixPolyfill
 	}
-	return compile(ast, o.Base, loaders{load, o.LoadModule}, polyfills)
+	return compile(ast, o.Base, loaders{load, o.LoadModule, budget}, polyfills)
 }
 
 // IsEmpty reports whether there is nothing of Tailwind in the stylesheet, so that
 // Build changes nothing.
 func (c *Compiler) IsEmpty() bool { return c.features == 0 }
+
+// IsPlain reports whether there is nothing of Tailwind in the stylesheet but
+// imports and a theme. npm @tailwindcss/vite leaves such a one as it is.
+func (c *Compiler) IsPlain() bool { return c.features&^(usesImport|usesTheme) == 0 }
 
 // HasUtilities reports whether the stylesheet has a place for the rules of class
 // names, a `@tailwind utilities`.
@@ -194,8 +219,11 @@ func (c *Compiler) Build(classes []string) (css string, err error) {
 		c.update(classes)
 	}
 	if !c.built {
-		c.tree = c.ds.optimizeAST(c.ast, c.polyfills)
-		c.css = toCSS(c.tree)
+		most := 2 * c.ds.budget.max // there is as much already, and these steps change all of it
+		c.tree = c.ds.optimizeAST(c.ast, c.polyfills, &budget{max: most})
+		p := printer{most: most}
+		p.print(c.tree)
+		c.css = p.String()
 		c.built = true
 	}
 	return c.css, nil

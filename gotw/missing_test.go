@@ -192,13 +192,21 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 			o := Options{Dir: writeProject(t, files).Dir}
 			got := problems(t, o, CheckOptions{}) // without a word about the stylesheet
 			want(t, got, expected(`no pattern in "content" matches`))
-			o.Input = filepath.Join(o.Dir, "css", "app.css")
-			want(t, problems(t, o, CheckOptions{}), got)
+			withInput := func(result string) {
+				o.Input = filepath.Join(o.Dir, "css", "app.css")
+				want(t, problems(t, o, CheckOptions{}), result)
+				css, err := os.ReadFile(o.Input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				o.InputCSS = string(css) // which stands for the file
+				want(t, problems(t, o, CheckOptions{}), result)
+			}
+			withInput(got)
 
 			files = project + tt.more + "\n-- css/app.css --\n@import \"tailwindcss\" source(none);\n@source \"../web\";\n" + tt.css
 			o = Options{Dir: writeProject(t, files).Dir}
-			o.Input = filepath.Join(o.Dir, "css", "app.css")
-			want(t, problems(t, o, CheckOptions{}), strings.ReplaceAll(expected("no @source has"), `"./internal`, `"../internal`))
+			withInput(strings.ReplaceAll(expected("no @source has"), `"./internal`, `"../internal`))
 		})
 	}
 

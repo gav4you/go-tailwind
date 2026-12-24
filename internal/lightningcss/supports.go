@@ -49,16 +49,18 @@ func parseSupportsCondition(p *Parser) (*SupportsCondition, error) {
 	if p.Try(func(p *Parser) (err error) { operator, err = parseOperator(p); return err }) != nil {
 		return first, nil
 	}
-	c := &SupportsCondition{Kind: scAnd, Children: []*SupportsCondition{first}}
+	c := &SupportsCondition{Kind: scAnd}
 	if operator == "or" {
 		c.Kind = scOr
 	}
+	declared := map[supportsDecl]*SupportsCondition{}
+	c.add(first, declared)
 	for {
 		next, err := parseSupportsInParens(p)
 		if err != nil {
 			return nil, err
 		}
-		c.add(next)
+		c.add(next, declared)
 		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching(operator) }) != nil {
 			break
 		}
@@ -69,20 +71,27 @@ func parseSupportsCondition(p *Parser) (*SupportsCondition, error) {
 	return c, nil
 }
 
+// supportsDecl is a declaration in a condition, whatever its vendor prefix.
+type supportsDecl struct {
+	id  PropertyID
+	raw string
+}
+
 // add appends a condition of an "and" or an "or". Declarations that differ
 // only in the vendor prefix become one, with the prefix of the first; the
 // others lose theirs. The rule gets the prefixes that the targets need when it
 // is minified.
-func (c *SupportsCondition) add(next *SupportsCondition) {
+func (c *SupportsCondition) add(next *SupportsCondition, declared map[supportsDecl]*SupportsCondition) {
 	if next.Kind == scDecl {
-		unprefixed := func(id PropertyID) PropertyID { return propIdVal{id}.withPrefix(PrefixNone).ID }
-		next.ID = unprefixed(next.ID)
-		for _, ch := range c.Children {
-			if ch.Kind == scDecl && ch.Raw == next.Raw && unprefixed(ch.ID).Equal(next.ID) {
-				ch.ID.Prefix |= next.ID.Prefix
-				return
-			}
+		d := supportsDecl{propIdVal{next.ID}.withPrefix(PrefixNone).ID, next.Raw}
+		if len(c.Children) > 0 {
+			next.ID = d.id
 		}
+		if same := declared[d]; same != nil {
+			same.ID.Prefix |= next.ID.Prefix
+			return
+		}
+		declared[d] = next
 	}
 	c.Children = append(c.Children, next)
 }

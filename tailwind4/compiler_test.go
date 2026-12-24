@@ -66,8 +66,9 @@ func TestLoadStylesheet(t *testing.T) {
 		t.Errorf("%v\n%s", err, css)
 	}
 
-	// The error of the function itself comes back
-	if _, err := Compile(`@import "./nope.css";`, Options{LoadStylesheet: load}); err != errors.ErrUnsupported {
+	// The error of the function itself comes back, with the place of the import
+	_, err = Compile("\n"+`@import "./nope.css";`, Options{LoadStylesheet: load, From: "a.css"})
+	if wrong := (*Error)(nil); !errors.Is(err, errors.ErrUnsupported) || err.Error() != errors.ErrUnsupported.Error() || !errors.As(err, &wrong) || wrong.Place.Start != 1 {
 		t.Errorf("error: %v", err)
 	}
 }
@@ -104,7 +105,7 @@ func TestLoadModuleErrors(t *testing.T) {
 		if _, err := Compile(css, Options{LoadModule: nothing}); err == nil || want != "" && err.Error() != want {
 			t.Errorf("%s: %v, want %s", css, err, want)
 		}
-		if _, err := Compile(css, Options{LoadModule: failing}); want != "" && err != errors.ErrUnsupported {
+		if _, err := Compile(css, Options{LoadModule: failing}); want != "" && !errors.Is(err, errors.ErrUnsupported) {
 			t.Errorf("%s: %v", css, err)
 		}
 	}

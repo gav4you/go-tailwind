@@ -41,7 +41,7 @@ const maxImportDepth = 100
 
 // substituteImports replaces the imports in a tree, and those in what they
 // import. It reports whether there were any.
-func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int) (found bool) {
+func substituteImports(ast *[]*node, base string, load loaders, depth int) (found bool) {
 	var imports []func() // so that a mistake in an `@import` shows before any in the files
 
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
@@ -71,11 +71,12 @@ func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int
 			if depth > maxImportDepth {
 				throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.uri, base)
 			}
-			sheet, err := load(i.uri, base)
+			sheet, err := load.stylesheet(i.uri, base)
 			if err != nil {
 				panic(thrown{err})
 			}
 			imported := sheet.parse(n.src)
+			load.budget.spendTree(imported) // the same one can be imported many times
 			substituteImports(&imported, sheet.Base, load, depth+1)
 			place.nodes = []*node{i.wrap(context(contextValues{base: sheet.Base, hasBase: true}, imported...), n.src)}
 		})

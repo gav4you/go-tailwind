@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -63,7 +64,7 @@ Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
 // its exit status. o has what no argument sets.
 func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
-	input := f.String("i, input", "", "input CSS `file` (default: only Tailwind's own styles)")
+	input := f.String("i, input", "", "input CSS `file`, or - for standard input (default: only Tailwind's own styles)")
 	output := f.String("o, output", "", "output `file` (default: standard output)")
 	watching := f.Optional("w, watch", "keep running, and build again each time a file is saved (needs -o)", isAlways)
 	diff := f.Bool("diff", "write nothing, but say how the output file differs from what this command would write, and end with status 1 if it does (needs -o)")
@@ -84,7 +85,8 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	silent := f.Bool("silent", "print only errors")
 	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
-	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how the PostCSS plugin runs this command")
+	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o gotw.js, or gotw.ts in a project with TypeScript")
+	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects
 	purge := f.String("purge", "", "")
@@ -147,8 +149,6 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return status
 	}
 	switch {
-	case *input == "-":
-		return fail(2, errors.New("the input CSS has to be a file, not standard input"))
 	case to.stylesheet != "" && isSameFile(o.Input, to.stylesheet):
 		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", to.stylesheet))
 	case sourceMap.Value == "-":
@@ -168,6 +168,13 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		if o.Candidates, err = readLines(PathIn(*cwd, *candidates)); err != nil {
 			return fail(noBuild, err)
 		}
+	}
+	if *input == "-" {
+		css, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return fail(noBuild, err)
+		}
+		o.Input, o.InputCSS = PathIn(*cwd, "stdin.css"), cmp.Or(string(css), "\n")
 	}
 	if postcss.Given {
 		if usesTailwind3(o) {
@@ -208,6 +215,8 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		err = gotw.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
 		err = save(to.stylesheet, gotw.PostCSSPlugin, stdout)
+	case *vitePlugin:
+		err = save(to.stylesheet, gotw.VitePlugin, stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}

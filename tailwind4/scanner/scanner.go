@@ -71,7 +71,8 @@ func (s *Search) Globs() []Glob { return s.walk.globs() }
 
 // Extract returns what looks like a class name or a CSS variable in a text,
 // sorted. The extension is that of the file the text is from, without a dot. In
-// a stylesheet only the CSS variables that var() reads count.
+// a stylesheet only the CSS variables that var() reads count, and in a compiled
+// program nothing does.
 func Extract(text []byte, extension string) []string {
 	found := map[string]bool{}
 	for name := range names(text, extension) {

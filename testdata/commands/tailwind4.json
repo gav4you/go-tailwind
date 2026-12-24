@@ -393,6 +393,44 @@
 			"failed": true,
 			"stdout": "",
 			"files": {}
+		},
+		{
+			"line": "-i - < in.css",
+			"failed": false,
+			"stdout": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n",
+			"files": {}
+		},
+		{
+			"line": "-i - -o out.css < in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n"
+			}
+		},
+		{
+			"line": "--input=- --output=out.css --minify < in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block{display:block}.flex{display:flex}.grid{display:grid}.box{margin:0}.in .box{-webkit-user-select:none;user-select:none}"
+			}
+		},
+		{
+			"line": "-i - -o out.css --map < in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=data:application/json;base64,{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"stdin.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\"]} */\n"
+			}
+		},
+		{
+			"line": "--cwd web -i - -o out.css < web/in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"web/out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.web {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n"
+			}
 		}
 	]
 }

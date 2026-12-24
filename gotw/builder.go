@@ -48,7 +48,7 @@ type Builder struct {
 	found   *found
 	all     bool                         // Tailwind 3 has no config, so find looks in all files
 	bundled bool                         // the program that asks for the CSS has to know which files it is made from
-	parsed  *parsedSheet                 // the stylesheet for Tailwind 4 when a Node build has it, or nil
+	sheet   *nodeSheet                   // the stylesheet for Tailwind 4 when a Node build has it, or nil
 	loaded  []string                     // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
 	scan    *scanner.Search              // the last search of Tailwind 4's scanner, or nil
 	shared  map[moduleFile]*loadedModule // the plugins and configs of all stylesheets in a Node build, or nil
@@ -256,7 +256,7 @@ func (b *Builder) loadInput() error {
 	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
 		return b.cssErr
 	}
-	at, err := tailwind.AtConfig(b.css, b.o.Input, b.input.read)
+	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.input.read)
 	if err == nil && at != b.at {
 		b.at, b.config = at, nil
 	}
@@ -438,7 +438,7 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.finish(built); err != nil {
+		if css, err = b.o.finish(built, b.version); err != nil {
 			return err
 		}
 	}
@@ -483,16 +483,16 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	return warnings
 }
 
-// finish is what the options do to Tailwind's output.
-func (b *Builder) finish(css string) (string, error) {
+// finish is what the options do to the output of that version of Tailwind.
+func (o Options) finish(css string, version int) (string, error) {
 	small, err := css, error(nil)
 	switch {
-	case b.o.Pipeline == Next:
+	case o.Pipeline == Next:
 		small, err = runLightningCSS(css, lightningcss.NextTargets)
-	case b.version == 3 && b.o.Minify:
+	case version == 3 && o.Minify:
 		small, err = runLightningCSS(css, lightningcss.Targets{})
-	case b.version == 4 && (b.o.Minify || b.o.Optimize):
-		small, err = lightningcss.Optimize(css, b.o.Minify)
+	case version == 4 && (o.Minify || o.Optimize):
+		small, err = lightningcss.Optimize(css, o.Minify)
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
