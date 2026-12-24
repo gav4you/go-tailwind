@@ -371,6 +371,30 @@ func TestLineClamp(t *testing.T) {
 	}
 }
 
+// TestCheck expects the class checker to know what a config and a plugin that
+// run code add.
+func TestCheck(t *testing.T) {
+	inProject(t, map[string]string{
+		"a.html":                      `<p class="bg-brand-dark hover:tile-2"> <p class="bg-brand-drak hover:tiel-2">`,
+		"tailwind.config.js":          "module.exports = {\n  content: ['*.html'],\n  theme: { colors: { brand: Object.fromEntries(['light', 'dark'].map((shade, i) => [shade, `rgb(${i} 0 0)`])) } },\n  plugins: [require('tiles')],\n}",
+		"node_modules/tiles/index.js": "module.exports = ({ addComponents }) => [1, 2, 3].forEach((n) => addComponents({ [`.tile-${n}`]: { order: n } }))",
+	})
+	res, err := gotw.Check(gotw.Options{ReadConfig: ReadConfig}, gotw.CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `a.html:1:50: unknown class "bg-brand-drak"; did you mean "bg-brand-dark"?
+a.html:1:64: unknown class "hover:tiel-2"; did you mean "hover:tile-2"?
+`
+	var got strings.Builder
+	for _, p := range res.Problems {
+		fmt.Fprintln(&got, p)
+	}
+	if got.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", got.String(), want)
+	}
+}
+
 // TestPluginWithoutFunction has a module as a plugin in place of its default
 // export, which Tailwind ignores.
 func TestPluginWithoutFunction(t *testing.T) {
