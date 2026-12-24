@@ -94,6 +94,49 @@ func TestClassValue(t *testing.T) {
 	}
 }
 
+func TestAmbiguous(t *testing.T) {
+	c := classContext(t, func(cfg *Config) {
+		cfg.Prefix = "tw-"
+		cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) {
+			set := func(name string, css func(value string) []*Obj) {
+				api.MatchUtilities([]NamedUtility{{Name: name, Fn: func(value, _ any) []*Obj { return css(value.(string)) }}}, MatchOptions{})
+			}
+			api.AddUtilities(NewObj(".duration", NewObj("color", "red")), nil)
+			set("duration", func(value string) []*Obj { return []*Obj{NewObj("animationDuration", value)} })
+			set("mt", func(value string) []*Obj { return []*Obj{NewObj("top", value)} })
+			set("p", func(value string) []*Obj { return []*Obj{NewObj("padding", value)} })
+			set("m", func(value string) []*Obj { return []*Obj{NewObj("top", value, "color", "red")} })
+			set("w", func(value string) []*Obj { return []*Obj{NewObj("top", value), NewObj("left", value)} })
+			set("z", func(value string) []*Obj { return []*Obj{NewObj("&:hover", NewObj("order", value))} })
+			set("h", func(value string) []*Obj { return []*Obj{NewObj("--height", value)} })
+			set("order", func(value string) []*Obj { return []*Obj{NewObj("zIndex", "calc("+value+" * 2)")} })
+		})
+	})
+	for class, want := range map[string]string{
+		"tw-duration-[1s]":          "[transition-duration:1s] [animation-duration:1s]",
+		"tw-duration-[a;b]":         "",
+		"tw-mt-[calc(1px+2_*_3px)]": "[margin-top:calc(1px+2_*_3px)] [top:calc(1px+2_*_3px)]",
+		"tw-p-[1px]":                "[padding:1px]",
+		"tw-m-[1px]":                "[margin:1px]",
+		"tw-w-[1px]":                "[width:1px]",
+		"tw-z-[1]":                  "[z-index:1]",
+		"tw-h-[1px]":                "[height:1px]",
+		"tw-order-[1]":              "[order:1]",
+	} {
+		if instead, ok := c.Ambiguous(class); !ok || strings.Join(instead, " ") != want {
+			t.Errorf("Ambiguous(%q) = %q, %v, want %q", class, instead, ok, want)
+		}
+	}
+	for _, class := range []string{
+		"tw-duration-200", "tw-duration-201", "tw-duration-[time:1s]", "tw-duration-[}]", "duration-[1s]", "tw-none-[1s]", "[width:1px]", "",
+		"tw-size-[1px]", "tw-size-[a;b]", "tw-truncate-[1px]", "tw-bg-[center]",
+	} {
+		if instead, ok := c.Ambiguous(class); ok || instead != nil {
+			t.Errorf("Ambiguous(%q) = %q, %v", class, instead, ok)
+		}
+	}
+}
+
 // FuzzHasClass looks for classes that the engine fails on, as Tailwind itself
 // does on a url( without its closing bracket.
 func FuzzHasClass(f *testing.F) {
@@ -111,6 +154,7 @@ func FuzzHasClass(f *testing.F) {
 		}
 		for _, c := range contexts {
 			c.HasClass(class)
+			c.Ambiguous(class)
 		}
 	})
 }
