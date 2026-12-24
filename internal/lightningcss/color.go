@@ -27,9 +27,6 @@ const (
 	colorLightDark                  // light-dark()
 )
 
-// systemColors are SystemColor's keywords (#[css(case = lower)], data/enums.json).
-var systemColors = enumTable["SystemColor"]
-
 // CssColor is a CSS colour. Compare two with equal: == does not compile.
 type CssColor struct {
 	_           [0]func()
@@ -181,10 +178,10 @@ func ParseColor(p *Parser) (CssColor, error) {
 		case "transparent":
 			return CssColor{}, nil
 		}
-		if rgb, ok := namedColors[l]; ok {
+		if rgb, ok := enumsFile().NamedColors[l]; ok {
 			return CssColor{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}, nil
 		}
-		if l := keywordIn(tok.Value); systemColors[l] {
+		if l := keywordIn(tok.Value); enumTable()["SystemColor"][l] {
 			return CssColor{Kind: colorSystem, System: l}, nil
 		}
 	case TFunction:
@@ -842,7 +839,7 @@ func (p *Printer) WriteColor(c CssColor) {
 func (p *Printer) writeRGBA(c CssColor) {
 	if c.A == 255 {
 		hex := uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B)
-		if name, ok := shortColorNames[hex]; ok {
+		if name, ok := shortColorNames()[hex]; ok {
 			p.WriteString(name)
 			return
 		}

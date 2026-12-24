@@ -3,8 +3,9 @@ package tailwind
 // Port of tailwindcss src/util/pluginUtils.js.
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 func isArbitraryValue(s string) bool {
@@ -172,7 +173,7 @@ func typeMap(typ, modifier string, opts *UtilOptions, cfg *Config) (any, bool) {
 	return nil, false
 }
 
-var explicitTypeRe = regexp.MustCompile(`^[\w-_]+$`)
+var explicitTypeRe = lazyregexp.New(`^[\w-_]+$`)
 
 // coerceValue returns (value, type, utilityModifier, ok).
 func coerceValue(types []TypeSpec, modifier string, opts *UtilOptions, cfg *Config) (any, string, any, bool) {

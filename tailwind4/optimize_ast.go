@@ -1,9 +1,10 @@
 package tailwind4
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of optimizeAst in ast.ts: the last changes to the tree before it is
@@ -352,7 +353,7 @@ func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
 	splice(list, i, 1, &fallback, supports)
 }
 
-var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+var cssComment = lazyregexp.New(`(?s)/\*.*?\*/`)
 
 // replaceColorMix changes a `color-mix()` to one that Lightning CSS can
 // compute, with the colors of the theme in it, or else to its first color.

@@ -1,10 +1,10 @@
 package tailwind4
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -100,7 +100,7 @@ func (a *pluginAPI) addRule(n *node) {
 
 // ---- utilities ----
 
-var validUtilityName = regexp.MustCompile(`^[a-z@][a-zA-Z0-9/%._-]*$`)
+var validUtilityName = lazyregexp.New(`^[a-z@][a-zA-Z0-9/%._-]*$`)
 
 func (a *pluginAPI) addUtilities(utilities any) {
 	list, ok := utilities.([]any)
@@ -546,7 +546,7 @@ func isLess(a, z any) bool {
 
 // ---- CSS in JavaScript ----
 
-var upperLetter = regexp.MustCompile(`[A-Z]`)
+var upperLetter = lazyregexp.New(`[A-Z]`)
 
 // cssInJS is objectToAst: the nodes for `{ '.btn': { color: 'red' } }`.
 func cssInJS(rules any) []*node {

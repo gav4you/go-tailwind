@@ -11,12 +11,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // importStmt is a statement of a stylesheet (parse-statements.js).
@@ -132,7 +132,7 @@ func absPath(path string) string {
 	return abs
 }
 
-var remoteURIRe = regexp.MustCompile(`(?i)^(?:[a-z]+:)?//`)
+var remoteURIRe = lazyregexp.New(`(?i)^(?:[a-z]+:)?//`)
 
 func (im *importer) parseStyles(styles *Node, media, layer []string) []*importStmt {
 	stmts := im.parseStatements(styles)
@@ -297,7 +297,7 @@ func splitImportMedia(params []*vpNode) []string {
 
 // ---- lib/join-media.js ----
 
-var mediaKeywordRe = regexp.MustCompile(`(?i)^(all|not|only|print|screen)`)
+var mediaKeywordRe = lazyregexp.New(`(?i)^(all|not|only|print|screen)`)
 
 func joinImportMedia(parent, child []string) []string {
 	if len(parent) == 0 {
@@ -323,7 +323,7 @@ func joinImportMedia(parent, child []string) []string {
 
 // ---- loading ----
 
-var dataURIRe = regexp.MustCompile(`(?i)^data:text/css;base64,`)
+var dataURIRe = lazyregexp.New(`(?i)^data:text/css;base64,`)
 
 func (im *importer) resolveImport(s *importStmt) {
 	if dataURIRe.MatchString(s.uri) {
@@ -521,7 +521,7 @@ type cssResolver struct {
 	read func(path string) ([]byte, error)
 }
 
-var relativeIDRe = regexp.MustCompile(`^(?:\.\.?(?:/|$)|/|([A-Za-z]:)?[/\\])`)
+var relativeIDRe = lazyregexp.New(`^(?:\.\.?(?:/|$)|/|([A-Za-z]:)?[/\\])`)
 
 // resolve returns the path and the content of the sheet that @import id names
 // in a sheet of the directory base.

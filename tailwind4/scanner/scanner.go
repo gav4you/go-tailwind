@@ -52,17 +52,20 @@ func FilesUsing(sources []tailwind4.Source, read func(name string) ([]byte, erro
 // sorted. The extension is that of the file the text is from, without a dot. In
 // a stylesheet only the CSS variables that var() reads count.
 func Extract(text []byte, extension string) []string {
-	found := names{}
-	found.addText(text, extension)
+	found := map[string]bool{}
+	for name := range names(text, extension) {
+		found[name] = true
+	}
 	return slices.Sorted(maps.Keys(found))
 }
 
 // A Scanner finds the class names in the files of sources. It must not be used
 // by more than one goroutine at a time.
 type Scanner struct {
-	walk  *walk
-	files map[string]version
-	names names
+	walk    *walk
+	files   map[string]version
+	content *Content
+	names   map[string]bool // with those that no file has any more
 }
 
 // A version tells whether a file has changed.
@@ -78,7 +81,7 @@ func New(sources []tailwind4.Source) (*Scanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Scanner{walk: w, names: names{}}, nil
+	return &Scanner{walk: w, content: NewContent(), names: map[string]bool{}}, nil
 }
 
 // Files returns the files that the last Scan found, sorted.
@@ -91,21 +94,14 @@ func (s *Scanner) Files() []string { return slices.Sorted(maps.Keys(s.files)) }
 func (s *Scanner) Scan() []string {
 	paths := s.walk.find()
 	versions := make([]version, len(paths))
-	found := make([]names, min(runtime.GOMAXPROCS(0), len(paths)))
-
 	var next atomic.Int64
 	var workers sync.WaitGroup
-	for i := range found {
-		found[i] = names{}
+	for range min(runtime.GOMAXPROCS(0), len(paths)) {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			for {
-				n := int(next.Add(1)) - 1
-				if n >= len(paths) {
-					return
-				}
-				versions[n] = found[i].addFile(paths[n], s.files[paths[n]])
+			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
+				versions[i] = s.read(paths[i], s.files[paths[i]])
 			}
 		}()
 	}
@@ -115,15 +111,15 @@ func (s *Scanner) Scan() []string {
 	for i, path := range paths {
 		s.files[path] = versions[i]
 	}
-	for _, f := range found {
-		maps.Copy(s.names, f)
+	for _, name := range s.content.Names() {
+		s.names[name] = true
 	}
 	return slices.Sorted(maps.Keys(s.names))
 }
 
-// addFile adds the names in a file, unless it is still the version that was
-// read before. It returns the version of the file.
-func (n names) addFile(path string, before version) version {
+// read reads a file, unless it is still the version that was read before. It
+// returns the version of the file.
+func (s *Scanner) read(path string, before version) version {
 	info, err := os.Stat(path)
 	if err != nil {
 		return version{}
@@ -137,14 +133,6 @@ func (n names) addFile(path string, before version) version {
 		return version{}
 	}
 	extension, _ := extensionOf(path)
-	n.addText(text, extension)
+	s.content.Set(path, text, extension)
 	return now
-}
-
-func (n names) addText(text []byte, extension string) {
-	if extension == "css" {
-		n.addUsedVariables(text)
-	} else {
-		n.addNames(preprocess(text, extension))
-	}
 }
