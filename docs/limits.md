@@ -10,7 +10,7 @@ With Node, Tailwind runs the config and every package that it loads, and these c
 
 [Tests](../cmd/gotw/untrusted_test.go) with harmful projects keep the promise. If you find a way around it, please [report it in private](../SECURITY.md). This is all that `gotw` does:
 
-- **It writes one file,** the stylesheet, and the source map if you name a file for it. If the project has a link in one of these places, it has to lead to a file with the same extension, so that nobody gets `gotw` to overwrite your `.bashrc`.
+- **It writes one file,** the stylesheet, and the source map if you name a file for it. If the project has a link in one of these places, it has to lead to a file with the same extension, so that nobody gets `gotw` to overwrite your `.bashrc`. [`gotw init`](../README.md#start-a-project) only creates files that aren't there yet, and names them.
 - **It may start one program,** `go list`, to find [component libraries](go.md#component-libraries) in a workspace, in `vendor` or in a module that you don't have yet. That runs nothing from the project either. It downloads what `go.mod` asks for, and in a workspace it notes the checksums in `go.work.sum`. With `-no-libraries`, `gotw` starts nothing and doesn't use the network.
 
 It can't protect you from everything:
