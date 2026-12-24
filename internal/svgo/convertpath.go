@@ -93,10 +93,10 @@ func relativePath(path []command) []*segment {
 
 // simplifier goes through a path, and shortens or drops its commands.
 type simplifier struct {
-	path       []*segment
-	hasMarkers bool // at the points
-	hasCaps    bool // so that a line without a length can be seen
-	canClose   bool // with "z" in place of a line to the start
+	path       []*segment // what is left of it
+	hasMarkers bool       // at the points
+	hasCaps    bool       // so that a line without a length can be seen
+	canClose   bool       // with "z" in place of a line to the start
 
 	prev       *segment // the last one that stays
 	at, start  point    // where the rounded path has got to, and where its last part starts
@@ -114,8 +114,8 @@ func (s *simplifier) get(i int) *segment {
 func (s *simplifier) run() []*segment {
 	var kept []*segment
 	s.prev = new(segment)
-	for i := 0; i < len(s.path); i++ {
-		item := s.path[i]
+	for ; len(s.path) > 0; s.path = s.path[1:] {
+		item := s.path[0]
 		control, hasControl := s.control, s.hasControl
 		s.hasControl = false
 		if item.name|0x20 == 'z' {
@@ -123,7 +123,7 @@ func (s *simplifier) run() []*segment {
 			if s.prev.name|0x20 == 'z' {
 				continue
 			}
-		} else if !s.simplify(i, control) {
+		} else if !s.simplify(item, control) {
 			continue
 		}
 		if item.name|0x20 == 'z' && s.canClose && math.Abs(item.base[0]-item.end[0]) < tolerance/10 && math.Abs(item.base[1]-item.end[1]) < tolerance/10 {
@@ -144,17 +144,17 @@ func (s *simplifier) run() []*segment {
 	return kept
 }
 
-// simplify makes command i shorter. It returns false if the path is the same
-// without it. control is where a "q" before it has its control point.
-func (s *simplifier) simplify(i int, control point) bool {
-	item, prev, next := s.path[i], s.prev, s.get(i+1)
+// simplify makes the next command shorter. It returns false if the path is the
+// same without it. control is where a "q" before it has its control point.
+func (s *simplifier) simplify(item *segment, control point) bool {
+	prev, next := s.prev, s.get(1)
 	curve := item.args
 	if item.name == 's' {
 		curve = smoothCurve(prev.args, item.args)
 	}
 	if (item.name == 'c' || item.name == 's') && isConvex(curve) {
 		if c, ok := findCircle(curve); ok {
-			if next, ok = s.makeArcs(i, curve, c); !ok {
+			if next, ok = s.makeArcs(curve, c); !ok {
 				return false
 			}
 		}
@@ -246,7 +246,6 @@ func (s *simplifier) simplify(i int, control point) bool {
 			prev.args[j] += x
 		}
 		prev.end = item.end
-		s.path[i] = prev
 		return false
 	}
 
@@ -265,7 +264,6 @@ func (s *simplifier) simplify(i int, control point) bool {
 			points = args[5:]
 		}
 		if !slices.ContainsFunc(points, func(x float64) bool { return x != 0 }) {
-			s.path[i] = prev
 			return false
 		}
 	}
@@ -277,11 +275,11 @@ func (s *simplifier) simplify(i int, control point) bool {
 	return true
 }
 
-// makeArcs puts an arc, or two for a full circle, in the place of the curves
-// from command i on, if that is shorter. It also returns the command after the
-// last curve that it looked at, and false if the arc before goes on instead.
-func (s *simplifier) makeArcs(i int, curve []float64, c circle) (next *segment, stays bool) {
-	item, prev := s.path[i], s.prev
+// makeArcs puts an arc, or two for a full circle, in the place of the next curve
+// and those that follow it, if that is shorter. It also returns the command after
+// the last curve that it looked at, and false if the arc before goes on instead.
+func (s *simplifier) makeArcs(curve []float64, c circle) (next *segment, stays bool) {
+	item, prev := s.path[0], s.prev
 	radius := []float64{c.radius}
 	roundPoints(radius)
 	sweep := 0.0
@@ -324,7 +322,7 @@ func (s *simplifier) makeArcs(i int, curve []float64, c circle) (next *segment, 
 
 	c = c.move(-curve[4], -curve[5])
 	first := "" // point of a curve that can't be "s" any more
-	j := i + 1
+	j := 1
 	for ; ; j++ {
 		next = s.get(j)
 		if next == nil || next.name != 'c' && next.name != 's' {
@@ -377,14 +375,15 @@ func (s *simplifier) makeArcs(i int, curve []float64, c circle) (next *segment, 
 		item.base = prev.end
 		arcs = arcs[1:]
 	}
-	var rest []*segment
-	if len(arcs) > 1 {
-		rest = arcs[1:]
-	}
 	if len(curves) == 1 {
 		item.curve = slices.Clone(curve)
 	} else if n := len(curves) - 1 - hasPrev; n > 0 {
-		s.path = slices.Replace(s.path, i+1, i+1+n, rest...)
+		if len(arcs) > 1 {
+			s.path[n] = arcs[1]
+			n--
+		}
+		s.path = s.path[n:]
+		s.path[0] = item
 	}
 	if len(arcs) == 0 {
 		return next, false
@@ -624,7 +623,10 @@ func (n *node) applyTransform() {
 		return
 	}
 	m := multiplyAll(parseTransforms(value))
-	a, b, c, d := at(m, 0), at(m, 1), at(m, 2), at(m, 3)
+	if len(m) < 6 || slices.ContainsFunc(m[:6], func(x float64) bool { return x != x }) {
+		return // It isn't valid. svgo makes a path of NaN here.
+	}
+	a, b, c, d := m[0], m[1], m[2], m[3]
 	if stroke, _ := n.style("stroke"); stroke != "" && stroke != "none" {
 		if (a != d || b != -c) && (a != -d || b != c) {
 			return
@@ -651,11 +653,11 @@ func (n *node) applyTransform() {
 func transformPath(path []command, m []float64) {
 	var start, cursor point
 	move := func(p []float64, relative bool) {
-		x := float64(at(m, 0)*p[0]) + float64(at(m, 2)*p[1])
-		y := float64(at(m, 1)*p[0]) + float64(at(m, 3)*p[1])
+		x := float64(m[0]*p[0]) + float64(m[2]*p[1])
+		y := float64(m[1]*p[0]) + float64(m[3]*p[1])
 		if !relative {
-			x += at(m, 4)
-			y += at(m, 5)
+			x += m[4]
+			y += m[5]
 		}
 		p[0], p[1] = x, y
 	}

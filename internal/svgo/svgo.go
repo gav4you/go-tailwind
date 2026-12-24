@@ -12,10 +12,14 @@ import (
 
 // Limits for what a stylesheet can have in it. An image with more stays as it is.
 const (
-	maxDepth    = 1000       // of the elements
+	maxDepth    = 200 // of the elements
+	maxElements = 20_000
+	maxAttrs    = 1000       // of one element
 	maxInserted = 1000       // entities with markup in them
 	maxSize     = 10_000_000 // bytes that entities stand for
 )
+
+var errTooMuch = errors.New("too much in one image")
 
 // image is what the steps of Optimize work on.
 type image struct {

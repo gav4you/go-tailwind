@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
-	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // removeHiddenElems removes the elements that nobody can see.
@@ -115,8 +114,6 @@ func (n *node) isHidden() bool {
 	return false
 }
 
-var pointNumber = lazyregexp.New(`[-+]?(?:[0-9]*\.[0-9]+|[0-9]+\.?)(?:[eE][-+]?[0-9]+)?`)
-
 // convertShapeToPath writes rectangles without round corners, lines and polygons
 // as paths, which are shorter.
 func (m *image) convertShapeToPath() {
@@ -146,10 +143,7 @@ func (m *image) convertShapeToPath() {
 			if !n.has("points") {
 				return
 			}
-			var numbers []float64
-			for _, at := range pointNumber.FindAllStringIndex(n.attr("points"), -1) {
-				numbers = append(numbers, jsmath.Number(n.attr("points")[at[0]:at[1]]))
-			}
+			numbers := findNumbers(n.attr("points"))
 			if len(numbers) < 4 {
 				n.remove()
 				return

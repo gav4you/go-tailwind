@@ -15,15 +15,15 @@ import (
 // parser reads XML as svgo's parser, sax, does: what is not well-formed is an
 // error, but the source may end anywhere outside of the root element.
 type parser struct {
-	src            string // what is left of it
-	open           *node  // the element that src is in, or the document
-	depth          int
-	text           strings.Builder // is not in the tree yet
-	sawRoot        bool
-	closedRoot     bool
-	sawDoctype     bool
-	entities       map[string]string // from the doctype
-	inserted, size int               // how many of them were put into src, and how long they all are
+	src             string // what is left of it
+	open            *node  // the element that src is in, or the document
+	depth, elements int
+	text            strings.Builder // is not in the tree yet
+	sawRoot         bool
+	closedRoot      bool
+	sawDoctype      bool
+	entities        map[string]string // from the doctype
+	inserted, size  int               // how many of them were put into src, and how long they all are
 }
 
 var errEnd = errors.New("unexpected end")
@@ -185,6 +185,9 @@ func (p *parser) startTag() error {
 		if err := p.attribute(n); err != nil {
 			return err
 		}
+		if len(n.attrs) > maxAttrs {
+			return errTooMuch
+		}
 	}
 	empty := p.take("/")
 	if err := p.expect(">"); err != nil {
@@ -193,8 +196,10 @@ func (p *parser) startTag() error {
 	if !n.bound(n.name) || slices.ContainsFunc(n.attrs, func(a attr) bool { return !n.bound(a.name) }) {
 		return errors.New("unbound namespace prefix")
 	}
-	if p.depth++; p.depth > maxDepth {
-		return errors.New("elements are nested too deeply")
+	p.depth++
+	p.elements++
+	if p.depth > maxDepth || p.elements > maxElements {
+		return errTooMuch
 	}
 	p.flush()
 	p.open.add(n)
@@ -276,7 +281,7 @@ func (p *parser) entity() (name, value string, err error) {
 			p.src = p.src[i+1:]
 			value, err = p.expand(name)
 			if p.size += len(value); p.size > maxSize {
-				err = errors.New("entities stand for too much")
+				err = errTooMuch
 			}
 			return name, value, err
 		}
@@ -320,7 +325,7 @@ func (p *parser) textEntity() error {
 		return nil
 	}
 	if p.inserted++; p.inserted > maxInserted {
-		return errors.New("too many entities with markup")
+		return errTooMuch
 	}
 	p.src = value + p.src
 	return nil

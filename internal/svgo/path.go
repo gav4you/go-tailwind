@@ -84,6 +84,9 @@ func parsePath(d string) []command {
 		c.args = append(c.args, x)
 		canHaveComma, hadComma = true, false
 		i += length
+		if argCount(c.name) == 0 {
+			path[len(path)-1].args = c.args // a mistake that svgo keeps
+		}
 		if len(c.args) == argCount(c.name) {
 			path = append(path, c)
 			c.args = nil

@@ -17,9 +17,10 @@ var errEmptyPath = errors.New("a path without commands")
 // mergePaths joins paths that follow each other and have the same attributes.
 func (m *image) mergePaths() {
 	m.each(func(n *node) {
-		var removed []*node
+		removed := map[*node]bool{}
 		var prev *node
-		joined := false // others with prev
+		var before *outline // of prev and those that have joined it
+		joined := false
 		flush := func() {
 			if joined {
 				if len(prev.path) == 0 {
@@ -35,17 +36,26 @@ func (m *image) mergePaths() {
 				prev = nil
 				continue
 			}
-			if prev != nil && !c.hasMarkers() && sameAttrs(prev, c) && !intersects(prev.commands(), c.commands()) {
-				prev.path = slices.Concat(prev.commands(), c.commands())
-				joined = true
-				removed = append(removed, c)
-				continue
+			if prev != nil && !c.hasMarkers() && sameAttrs(prev, c) {
+				if before == nil {
+					before = outlineOf(prev.commands())
+				}
+				next := outlineOf(c.commands())
+				if !before.overlaps(next) {
+					before.add(next)
+					prev.path = append(prev.path, c.path...)
+					joined = true
+					removed[c] = true
+					continue
+				}
 			}
 			flush()
-			prev = c
+			prev, before = c, nil
 		}
 		flush()
-		n.children = slices.DeleteFunc(n.children, func(c *node) bool { return slices.Contains(removed, c) })
+		if len(removed) > 0 {
+			n.children = slices.DeleteFunc(n.children, func(c *node) bool { return removed[c] })
+		}
 	})
 }
 
@@ -70,10 +80,40 @@ func sameAttrs(a, b *node) bool {
 	})
 }
 
+// outline is the points of a path, with a box around them and (0, 0).
+type outline struct {
+	shapes    []*shape // for each of its parts
+	low, high point
+}
+
+func (o *outline) add(p *outline) {
+	o.shapes = append(o.shapes, p.shapes...)
+	o.low = point{min(o.low[0], p.low[0]), min(o.low[1], p.low[1])}
+	o.high = point{max(o.high[0], p.high[0]), max(o.high[1], p.high[1])}
+}
+
+func (o *outline) overlaps(p *outline) bool {
+	if o.high[0] <= p.low[0] || p.high[0] <= o.low[0] || o.high[1] <= p.low[1] || p.high[1] <= o.low[1] {
+		return false
+	}
+	all := func(f func(s, t *shape) bool) bool {
+		for _, s := range o.shapes {
+			for _, t := range p.shapes {
+				if !f(s, t) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return !all((*shape).isBeside) && !all(func(s, t *shape) bool { return !hullsOverlap(s.outerPoints(), t.outerPoints()) })
+}
+
 // shape is a list of points, with where the outermost ones are in it.
 type shape struct {
 	points                 []point
 	minX, minY, maxX, maxY int
+	hull                   *shape
 }
 
 func (s *shape) add(p point) {
@@ -98,42 +138,10 @@ func (s *shape) isBeside(t *shape) bool {
 		s.points[s.maxY][1] <= t.points[t.minY][1] || t.points[t.maxY][1] <= s.points[s.minY][1]
 }
 
-func intersects(path1, path2 []command) bool {
-	shapes1, shapes2 := shapes(path1), shapes(path2)
-	min1, max1 := bounds(shapes1)
-	min2, max2 := bounds(shapes2)
-	if max1[0] <= min2[0] || max2[0] <= min1[0] || max1[1] <= min2[1] || max2[1] <= min1[1] ||
-		!slices.ContainsFunc(shapes1, func(s *shape) bool {
-			return slices.ContainsFunc(shapes2, func(t *shape) bool { return !s.isBeside(t) })
-		}) {
+func hullsOverlap(a, b *shape) bool {
+	if len(a.points) < 3 || len(b.points) < 3 {
 		return false
 	}
-	for _, s := range shapes1 {
-		s.toHull()
-	}
-	for _, s := range shapes2 {
-		s.toHull()
-	}
-	for _, s := range shapes1 {
-		for _, t := range shapes2 {
-			if len(s.points) >= 3 && len(t.points) >= 3 && hullsOverlap(s, t) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// bounds is the box around all points and (0, 0).
-func bounds(shapes []*shape) (low, high point) {
-	for _, s := range shapes {
-		low = point{min(low[0], s.points[s.minX][0]), min(low[1], s.points[s.minY][1])}
-		high = point{max(high[0], s.points[s.maxX][0]), max(high[1], s.points[s.maxY][1])}
-	}
-	return low, high
-}
-
-func hullsOverlap(a, b *shape) bool {
 	support := func(direction point) point { return minus(a.support(direction), b.support(negative(direction))) }
 	simplex := []point{support(point{1, 0})}
 	direction := negative(simplex[0])
@@ -217,8 +225,13 @@ func normal(p, from point) point {
 	return n
 }
 
-func (s *shape) toHull() {
-	points := s.points
+// outerPoints gives the hull of a shape: the points that a line around all of
+// them goes through.
+func (s *shape) outerPoints() *shape {
+	if s.hull != nil {
+		return s.hull
+	}
+	points := slices.Clone(s.points)
 	slices.SortStableFunc(points, func(p, q point) int { return cmp.Or(cmp.Compare(p[0], q[0]), cmp.Compare(p[1], q[1])) })
 	half := func(order []point, isOuter func(p, outermost point) bool) (line []point, at int) {
 		outermost := order[0]
@@ -237,10 +250,11 @@ func (s *shape) toHull() {
 	lower, bottom := half(points, func(p, q point) bool { return p[1] < q[1] })
 	slices.Reverse(points)
 	upper, top := half(points, func(p, q point) bool { return p[1] > q[1] })
-	*s = shape{points: slices.Concat(lower, upper), maxX: len(lower), minY: bottom}
-	if n := len(s.points); n > 0 {
-		s.maxY = (len(lower) + top) % n
+	s.hull = &shape{points: slices.Concat(lower, upper), maxX: len(lower), minY: bottom}
+	if n := len(s.hull.points); n > 0 {
+		s.hull.maxY = (len(lower) + top) % n
 	}
+	return s.hull
 }
 
 func cross(o, a, b point) float64 {
@@ -249,9 +263,9 @@ func cross(o, a, b point) float64 {
 
 func middle(p, q point) point { return point{0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])} }
 
-// shapes gives points around each part of a path.
-func shapes(path []command) []*shape {
-	var all []*shape
+// outlineOf gives points around each part of a path.
+func outlineOf(path []command) *outline {
+	all := new(outline)
 	var s *shape
 	var control point // how far the last control point is from the end of its curve
 	var before byte
@@ -260,7 +274,7 @@ func shapes(path []command) []*shape {
 		var base point
 		if c.name == 'M' {
 			s = new(shape)
-			all = append(all, s)
+			all.shapes = append(all.shapes, s)
 		} else {
 			base = s.points[len(s.points)-1]
 		}
@@ -312,6 +326,10 @@ func shapes(path []command) []*shape {
 			s.add(p(n - 2))
 		}
 		before = c.name
+	}
+	for _, s := range all.shapes {
+		all.low = point{min(all.low[0], s.points[s.minX][0]), min(all.low[1], s.points[s.minY][1])}
+		all.high = point{max(all.high[0], s.points[s.maxX][0]), max(all.high[1], s.points[s.maxY][1])}
 	}
 	return all
 }

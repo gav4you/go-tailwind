@@ -77,6 +77,7 @@ var cssnanoSteps = []func(m *cssnano, root *Node){
 	(*cssnano).discardComments,
 	(*cssnano).minifyGradients,
 	(*cssnano).reduceInitial,
+	(*cssnano).minifySVGs,
 	(*cssnano).normalizeDisplayValues,
 	(*cssnano).reduceTransforms,
 	(*cssnano).minifyColors,

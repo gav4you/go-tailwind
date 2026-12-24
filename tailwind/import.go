@@ -406,12 +406,21 @@ func (im *importer) load(s *importStmt, file, css string) ([]*importStmt, bool) 
 	return im.parseStyles(styles, s.media, s.layer), true
 }
 
-// decodeBase64 decodes like Node's Buffer: any alphabet, padding optional.
+// decodeBase64 decodes like Node's Buffer: either alphabet, up to the first "=",
+// and without the characters that are not base64.
 func decodeBase64(s string) string {
-	s = strings.NewReplacer("-", "+", "_", "/").Replace(s)
-	if i := strings.IndexByte(s, '='); i >= 0 {
-		s = s[:i]
-	}
+	s, _, _ = strings.Cut(s, "=")
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '-':
+			return '+'
+		case r == '_':
+			return '/'
+		case r == '+' || r == '/' || r >= '0' && r <= '9' || r|0x20 >= 'a' && r|0x20 <= 'z':
+			return r
+		}
+		return -1
+	}, s)
 	b, _ := base64.RawStdEncoding.DecodeString(s)
 	return string(b)
 }

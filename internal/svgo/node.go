@@ -24,7 +24,10 @@ type node struct {
 	attrs    []attr
 	children []*node
 	parent   *node
-	path     []command // see (*node).commands
+	removed  bool
+	path     []command     // see (*node).commands
+	css      []declaration // of the attribute style, when it was styleOf
+	styleOf  string
 }
 
 type attr struct{ name, value string }
@@ -74,17 +77,17 @@ func (n *node) add(child *node) {
 // remove takes n out of its parent. The parent gets a new slice, so a loop over
 // the old one goes on.
 func (n *node) remove() {
-	i := slices.Index(n.parent.children, n)
-	if i >= 0 {
+	if i := slices.Index(n.parent.children, n); i >= 0 {
 		n.parent.children = slices.Concat(n.parent.children[:i], n.parent.children[i+1:])
 	}
+	n.removed = true
 }
 
 // walk calls enter for the elements in n, each before those in it. These are
 // left out if enter returns false, or has removed the element.
 func (n *node) walk(enter func(e *node) bool) {
 	for _, c := range n.children {
-		if c.kind == element && enter(c) && slices.Contains(n.children, c) {
+		if c.kind == element && enter(c) && !c.removed {
 			c.walk(enter)
 		}
 	}

@@ -139,26 +139,25 @@ func (m *image) cleanupEnableBackground() {
 // style is the value of a property for n, from its own style and attributes or
 // from those of an element that it is in.
 func (n *node) style(name string) (string, bool) {
-	for e := n; e != nil && e.kind == element; e = e.parent {
-		if e != n && !inherits(name) {
-			break
-		}
+	isAttr, inherited := isPresentation(name), inherits(name)
+	for e := n; e.kind == element && (e == n || inherited); e = e.parent {
 		if s, ok := e.lookup("style"); ok {
-			style, _ := parseStyle(s)
+			if e.styleOf != s {
+				e.css, _ = parseStyle(s)
+				e.styleOf = s
+			}
 			found := -1
-			for i, d := range style {
-				if d.name == name && (found < 0 || d.important || !style[found].important) {
+			for i, d := range e.css {
+				if d.name == name && (found < 0 || d.important || !e.css[found].important) {
 					found = i
 				}
 			}
 			if found >= 0 {
-				return printValue(style[found].value), true
+				return printValue(e.css[found].value), true
 			}
 		}
-		if isPresentation(name) {
-			if v, ok := e.lookup(name); ok {
-				return v, true
-			}
+		if v, ok := e.lookup(name); ok && isAttr {
+			return v, true
 		}
 	}
 	return "", false
