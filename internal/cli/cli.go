@@ -32,8 +32,11 @@ func Main(name string, o gotw.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
-		if args[0] == "check" {
+		switch args[0] {
+		case "check":
 			run, args = runCheck, args[1:]
+		case "init":
+			run, args = runInit, args[1:]
 		}
 		for _, c := range more {
 			if args[0] == c.Name {
@@ -70,7 +73,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to scan together with the Go files and templates")
-	noLibraries := f.Bool("no-libraries", "do not scan the packages of templ components that the scanned files import")
+	noLibraries := f.Bool("no-libraries", "do not scan the packages with templ or gomponents components that the scanned files import")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use with Tailwind 3 besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := f.Bool("no-autoprefixer", "leave out the vendor prefixes that Tailwind 3's command adds")
 	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the steps around Tailwind 3: cli as in its command (default), postcss as in a bundler's PostCSS config, without vendor prefixes, or next as in a production build of Next 16, which also minifies")
@@ -91,7 +94,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n", command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n       %[1]s init [options]\n", command)
 		for _, c := range others {
 			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
 		}

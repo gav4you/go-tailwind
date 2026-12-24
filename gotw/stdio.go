@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -171,8 +172,8 @@ func (s *stdio) tailwind4At(req stdioRequest) (at int, ok bool) {
 	if o.Version != 0 || o.isForTailwind3() {
 		return -1, o.Version == 4
 	}
-	best, _ := findSign(req.CSS)
-	return best.at, best.kind.version() == 4
+	best, _ := filekind.FindSign(req.CSS)
+	return best.At, best.Kind.Version() == 4
 }
 
 // optionsFor returns the options for the folder and the config of a request.

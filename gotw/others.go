@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -49,22 +50,22 @@ func (ot *others) find() {
 		name := filepath.ToSlash(file)
 		config := configRe.MatchString(path.Base(name))
 		isInput := ot.inputs[name] && !(config && ot.version == 4) // that is only looked at for the version
-		if copied || isInput || ot.isTest(name) || !config && !isStylesheet(name) && !isCode(name) {
+		if copied || isInput || ot.isTest(name) || !config && !filekind.IsStylesheet(name) && !filekind.IsCode(name) {
 			return
 		}
 		text, err := os.ReadFile(file)
 		switch {
 		case err != nil:
-		case config && !hasLongLine(text):
+		case config && !filekind.HasLongLine(text):
 			configs = append(configs, file)
-		case isStylesheet(name):
+		case filekind.IsStylesheet(name):
 			if !bytes.Contains(text, []byte("tailwind")) {
 				return
 			}
-			switch s, _ := findSign(string(text)); s.kind {
-			case loads3:
+			switch s, _ := filekind.FindSign(string(text)); s.Kind {
+			case filekind.Loads3:
 				has3 = true
-			case loads4:
+			case filekind.Loads4:
 				ot.add(func() (*classcheck.Checker, error) { return ot.checker4(string(text), filepath.Dir(file)) })
 			}
 		default:

@@ -366,6 +366,37 @@ func download(t *testing.T, dir string, modules ...string) {
 	t.Setenv("GOFLAGS", flags)
 }
 
+// TestLibrariesGomponents: components can be made with gomponents too, under its
+// new or its old path. Its own packages have none.
+func TestLibrariesGomponents(t *testing.T) {
+	for _, gomponents := range []string{"maragu.dev/gomponents", "github.com/maragudk/gomponents"} {
+		bothWays(t, gomponents, func(t *testing.T, find func(t *testing.T)) {
+			offline(t)
+			dir := realPath(t.TempDir())
+			tree(t, dir, "gomponents", map[string]string{
+				"go.mod":        "module " + gomponents + "\n\ngo 1.24\n",
+				"gomponents.go": "package gomponents\n\ntype Node interface{}\n\nfunc Attr(name, value string) Node { return \"p-9\" }\n",
+				"html/html.go":  "package html\n\nimport g \"" + gomponents + "\"\n\nfunc Class(v string) g.Node { return g.Attr(\"class\", v+\"p-8\") }\n",
+			})
+			tree(t, dir, "kit", map[string]string{
+				"go.mod":           "module example.com/kit\n\ngo 1.24\n\nrequire " + gomponents + " v1.0.0\n",
+				"button/button.go": "package button\n\nimport (\n\t\"example.com/kit/styles\"\n\tg \"" + gomponents + "\"\n\t. \"" + gomponents + "/html\"\n)\n\nfunc Button() g.Node { return Class(\"p-1 \" + styles.Button) }\n",
+				"styles/styles.go": "package styles\n\nconst Button = \"p-2\"\n",
+				"unused/unused.go": "package unused\n\nimport _ \"" + gomponents + "\"\n\nconst Unused = \"p-3\"\n",
+			})
+			tree(t, dir, "app", map[string]string{
+				"go.mod":  "module example.com/app\n\ngo 1.24\n\nrequire (\n\texample.com/kit v1.0.0\n\t" + gomponents + " v1.0.0\n)\n\nreplace example.com/kit => ../kit\n\nreplace " + gomponents + " => ../gomponents\n",
+				"main.go": "package main\n\nimport (\n\t\"example.com/kit/button\"\n\t. \"" + gomponents + "/html\"\n)\n\nfunc main() { println(Class(\"m-1\"), button.Button()) }\n",
+			})
+			find(t)
+			got, res := classes(t, Options{Dir: filepath.Join(dir, "app"), Content: TemplContent})
+			if got != "m-1 p-1 p-2" || strings.Join(res.Libraries, " ") != "example.com/kit" || len(res.Warnings) > 0 {
+				t.Errorf("classes %s, libraries %q, warnings %q", got, res.Libraries, res.Warnings)
+			}
+		})
+	}
+}
+
 // TestLibrariesDownload: on a machine that does not have the modules yet, a build
 // downloads the component libraries and nothing else but the go.mod files that
 // say which modules are some.

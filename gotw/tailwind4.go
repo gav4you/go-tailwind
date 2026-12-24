@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -174,7 +175,7 @@ func (b *Builder) findAll() finder {
 	find := b.findIn([]tailwind4.Source{{Base: b.o.Dir, Pattern: "**/*"}})
 	return func() ([]string, deps, error) {
 		files, ignore, err := find()
-		return slices.DeleteFunc(files, isStylesheet), ignore, err
+		return slices.DeleteFunc(files, filekind.IsStylesheet), ignore, err
 	}
 }
 

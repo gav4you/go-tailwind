@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
@@ -97,10 +98,10 @@ func (c *checker) remarks(compile func() (*tailwind4.Compiler, error)) []string 
 // scanned. It is not for documents, data, tests, plugins, and the scripts that a
 // program wrote.
 func (m *missing) isPage(file string, text []byte) bool {
-	if isStylesheet(file) || strings.Contains(file, "/node_modules/") {
+	if filekind.IsStylesheet(file) || strings.Contains(file, "/node_modules/") {
 		return true
 	}
-	return !isDocument(file) && !m.isTest(file) && !m.inputs[file] && !(isScript(path.Ext(file)) && skipped(file, text))
+	return !filekind.IsDocument(file) && !m.isTest(file) && !m.inputs[file] && !(filekind.IsScript(path.Ext(file)) && filekind.Skip(file, text))
 }
 
 // named returns the files that an @source rule names, and not only a folder or a

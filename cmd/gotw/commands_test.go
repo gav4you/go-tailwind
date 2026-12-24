@@ -161,7 +161,8 @@ func TestMessages(t *testing.T) {
 		{"-i -", "gotw: the input CSS has to be a file, not standard input\n", 2},
 		{"-i in.css -watch", "gotw: -watch needs -o and cannot be used with -candidates\n", 2},
 		{"-i in.css --mimify", "gotw: there is no option --mimify; did you mean -minify?\nRun gotw -h for the options.\n", 2},
-		{"init", "gotw: there is no command init\nRun gotw -h for the options.\n", 2},
+		{"start", "gotw: there is no command start\nRun gotw -h for the options.\n", 2},
+		{"init -p", "gotw: warning: ignoring -postcss, because gotw needs no PostCSS config\n", 0},
 		{"-candidates missing.txt", "gotw: open missing.txt: ", 1},
 	} {
 		cmd := command(context.Background(), dir, strings.Fields(test.line)...)
