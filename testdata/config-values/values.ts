@@ -59,6 +59,10 @@ o.nil ??= 'filled'; o.key1 ||= 'or'; o.added &&= 'and'; o.key1 ||= 'not this'
 delete o.more1
 o.self = o.deep
 o.self.shared = true
+const grown: string[] = ['zero'], few: number[] = []
+const grow = (...more: string[]) => grown.push(...more)
+if (o.deep) { few.push(1); grow('one', 'two') }
+const lengths = [grow(), few.push(2, 3), grow('three')]
 export const named = 'an export'
 
 export default {
@@ -84,6 +88,7 @@ b', '\/\d\a', 'é ß 日本 😀', "\u2028"],
     grade(9), grade(6), grade(1), grade(-1), counter(), counter(), `${noValue()}`, ((x) => ({ x }))(1), (function named(n: number): number { return n > 2 ? n : named(n + 1) })(0), hoisted],
   destructuring: { a, c, cRest, computed, others, first, third, nested, tail, emoji, letter },
   assigning: o,
+  growing: [grown, few, lengths, grown.concat(...[few] as any)],
   asi: asi2,
   imports: [one, second, other, def, everything.one, everything.default, `${(everything as any).nope}`],
   typescript: [o.deep!.key!, <string>'cast', ('x' as unknown) as string, [1, 2] as const, { k: 'v' } satisfies Record<string, string>, 'last' as const, o!['deep'].key, (1 as number) < (2 as number)],

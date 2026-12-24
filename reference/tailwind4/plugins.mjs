@@ -1,14 +1,12 @@
-// Records what npm tailwindcss makes of plugins:
-//   plugins.json.gz    Tailwind's official ones, which package tailwind4 has in Go
-//   packages.json.gz   the packages in gotwjs/testdata, for its JavaScript engine
+// Records what npm tailwindcss makes of Tailwind's official plugins and of
+// tailwindcss-animate, which package tailwind4 has in Go: plugins.json.gz.
 //
 // Run: cd reference/tailwind4 && npm ci && node plugins.mjs
-import Module, { createRequire } from 'node:module'
-import path from 'node:path'
-import { recordCases, root, writeFixture } from './lib.mjs'
+import { createRequire } from 'node:module'
+import { recordCases, writeFixture } from './lib.mjs'
 
-process.env.NODE_PATH = path.dirname(root) // the packages in gotwjs/testdata find tailwindcss there
-Module._initPaths()
+const require = createRequire(import.meta.url)
+const loadModule = async (id, base) => ({ path: id, base, module: require(id) })
 
 const words = (text) => text.trim().split(/\s+/)
 
@@ -31,6 +29,25 @@ const FORMS = words(`form-input form-textarea form-select form-multiselect form-
 const ASPECT = words(`aspect-w-16 aspect-h-9 aspect-w-1 aspect-h-1 aspect-none aspect-w-17 aspect-w-[3] aspect-h-[calc(2+1)]
   md:aspect-none lg:aspect-w-4 hover:aspect-h-3 aspect-w-4/3 aspect-w-4! aspect-video aspect-square aspect-3/2 aspect-[4/3] -aspect-w-4
   aspect-w group-hover:aspect-w-2`)
+const ANIMATE = words(`animate-in animate-out animate-spin fade-in fade-in-0 fade-in-5 fade-in-33 fade-in-50 fade-in-100 fade-in-101 fade-in-[0.33]
+  fade-in-(--o) fade-in-(number:--o) fade-in-50/50 fade-out fade-out-0 fade-out-[var(--o)] zoom-in zoom-in-0 zoom-in-95 zoom-in-97 zoom-in-[.97]
+  zoom-out zoom-out-150 spin-in spin-in-12 spin-in-13 spin-in-[17deg] -spin-in-12 spin-out spin-out-180 slide-in-from-top slide-in-from-top-0
+  slide-in-from-top-2 slide-in-from-top-1/2 slide-in-from-top-5/6 slide-in-from-top-full slide-in-from-top-13 slide-in-from-top-px
+  slide-in-from-top-[48%] slide-in-from-top-[calc(1px+2px)] slide-in-from-top-(--x) -slide-in-from-top-2 slide-in-from-bottom slide-in-from-bottom-10
+  slide-in-from-left-px slide-in-from-left-1/2 slide-in-from-right-0.5 slide-in-from-right-1.25 slide-out-to-top slide-out-to-top-[48%]
+  slide-out-to-bottom slide-out-to-bottom-2/4 slide-out-to-left-1/3 slide-out-to-right-96 slide-out-to-right-97 duration duration-0 duration-150
+  duration-200 duration-1000 duration-1234 duration-[17ms] duration-(--d) duration-initial delay delay-0 delay-75 delay-150 delay-1234 delay-[1s]
+  ease ease-in ease-out ease-in-out ease-linear ease-initial ease-[cubic-bezier(1,2,3,4)] running paused fill-mode-none fill-mode-both
+  fill-mode-forwards fill-mode-backwards fill-mode-[x] fill-mode-x direction-normal direction-reverse direction-alternate-reverse direction-[x]
+  repeat-0 repeat-1 repeat-2 repeat-infinite repeat-[3] md:animate-in hover:fade-in-50 data-[state=open]:animate-in data-[state=closed]:animate-out
+  data-[side=bottom]:slide-in-from-top-2 data-[state=closed]:slide-out-to-left-1/2 group-hover:zoom-in-95 motion-reduce:paused animate-in! !fade-in
+  *:animate-out transition transition-all transition-colors`)
+const CONTAINERS = words(`@container @container/main @container/side-bar @container/[x_y] @container-normal @container-normal/main @container-size
+  @container-size/main @container-[size] @container-[inline-size]/main md:@container hover:@container/main @container! -@container @lg:flex @lg/main:flex
+  @lg/side-bar:underline @xs:flex @sm:flex @md:flex @7xl:flex @3xs:flex @8xl:flex @min-lg:flex @max-lg:flex @max-lg/main:flex @[500px]:flex @[17.5rem]:flex
+  @[17.5rem]/main:flex @[.5em]:flex @[1e3px]:flex @[100]:flex @[abc]:flex @min-[300px]:flex @max-[300px]:flex hover:@lg:flex @lg:hover:flex @sm:@lg:flex
+  md:@lg:flex @lg:md:flex dark:@lg/main:hover:flex group-hover:@lg:flex @lg:-mt-1 @lg:mt-[3px] @lg:before:flex @lg:@container @lg/a:flex @lg/b:flex
+  @lg/a10:flex @lg/a2:flex @lg/B:flex @lg/[x]:flex @lg/(--x):flex not-@lg:flex @lg:flex!`)
 
 const TYPOGRAPHY = '@plugin "@tailwindcss/typography"'
 const cases = [
@@ -63,29 +80,28 @@ const cases = [
   ['aspect-ratio with options', '@import "tailwindcss"; @plugin "@tailwindcss/aspect-ratio" { a: b; }', ASPECT],
   ['aspect-ratio with a prefix', '@import "tailwindcss" prefix(tw); @plugin "@tailwindcss/aspect-ratio";', ASPECT.map((c) => `tw:${c}`)],
 
-  ['all of them', `@import "tailwindcss"; @plugin "@tailwindcss/forms"; ${TYPOGRAPHY}; @plugin "@tailwindcss/aspect-ratio";`, [...prose('prose'), ...FORMS, ...ASPECT]],
+  ['animate', '@import "tailwindcss"; @plugin "tailwindcss-animate";', ANIMATE],
+  ['animate without a theme', '@plugin "tailwindcss-animate"; @tailwind utilities;', ANIMATE],
+  ['animate with another theme', `@import "tailwindcss"; @theme { --opacity-33: 0.33; --scale-97: 97%; --spacing: 1px; --spacing-13: 13rem; --rotate-13: 13deg; --translate-97: 97vw;
+    --transition-duration-1234: 1.234s; --transition-delay-1234: 4s; --ease-in: steps(2); --ease-odd: linear(0, 1); --animate-in: x 1s; --opacity-5: initial; }
+    @plugin "tailwindcss-animate"; @utility paused { color: red; }`, [...ANIMATE, 'ease-odd']],
+  ['animate with a prefix', '@import "tailwindcss" prefix(tw); @plugin "tailwindcss-animate";', ANIMATE.flatMap((c) => [c, `tw:${c}`])],
+  ['animate that is important', '@import "tailwindcss" important; @plugin "tailwindcss-animate";', ANIMATE],
+  ['animate with options', '@import "tailwindcss"; @plugin "tailwindcss-animate" { a: b; }', ANIMATE],
+  ['animate in @apply', `@import "tailwindcss"; @plugin "tailwindcss-animate"; .menu { @apply animate-in fade-in-0 zoom-in-95 duration-200 data-[side=top]:slide-in-from-bottom-2; }
+    .menu[data-state="closed"] { @apply animate-out fade-out-0 hover:paused; }`, []],
+  ['animate as a reference', '@reference "tailwindcss"; @plugin "tailwindcss-animate"; .a { @apply animate-in slide-in-from-left-1/2; }', []],
+  ['theme() with animate', '@import "tailwindcss"; @plugin "tailwindcss-animate"; .a { b: theme(animationTranslate.DEFAULT); c: theme(animationDelay.75); d: theme(animationOpacity.50); e: theme(animationScale.95); f: theme(keyframes.enter.from.opacity) }', []],
+
+  ['container queries', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries";', CONTAINERS],
+  ['container queries with other sizes', '@import "tailwindcss"; @theme { --container-lg: 33rem; --container-8xl: 88rem; --container-odd: big; --container-sm: initial; } @plugin "@tailwindcss/container-queries";', [...CONTAINERS, '@odd:flex']],
+  ['container queries without a theme', '@plugin "@tailwindcss/container-queries"; @tailwind utilities;', CONTAINERS],
+  ['container queries with a prefix', '@import "tailwindcss" prefix(tw); @plugin "@tailwindcss/container-queries";', CONTAINERS.flatMap((c) => [c, `tw:${c}`])],
+  ['container queries with options', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries" { a: b; }', CONTAINERS],
+  ['container queries in @apply', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries"; .card { @apply @container/card flex @lg:hover:flex @sm/main:underline @[3rem]:flex; }', ['@lg:flex']],
+
+  ['all of them', `@import "tailwindcss"; @plugin "@tailwindcss/forms"; ${TYPOGRAPHY}; @plugin "@tailwindcss/aspect-ratio"; @plugin "tailwindcss-animate";`, [...prose('prose'), ...FORMS, ...ASPECT, ...ANIMATE]],
   ['twice', `@import "tailwindcss"; ${TYPOGRAPHY}; ${TYPOGRAPHY} { className: text; } @plugin "@tailwindcss/forms"; @plugin "@tailwindcss/forms";`, ['prose', 'text', 'text-lg', 'prose-lg', 'form-input']],
 ]
 
-const ANIMATE = words(`animate-in animate-out fade-in fade-in-50 fade-in-[.33] fade-out-0 zoom-in zoom-in-95 zoom-out-[2.5] spin-in
-  -spin-in-45 spin-out-[12deg] slide-in-from-top slide-in-from-top-2 slide-in-from-bottom-[48%] slide-in-from-left-1/2 -slide-in-from-left-4
-  slide-out-to-right-full slide-out-to-left-px duration-300 duration-[17ms] delay-150 ease-in ease-out ease-linear direction-reverse
-  direction-alternate fill-mode-forwards fill-mode-none running paused repeat-0 repeat-infinite repeat-[7] data-[state=open]:animate-in
-  data-[state=closed]:fade-out-0! motion-reduce:animate-none md:slide-in-from-top-[10%] animate-spin fade-in/50 zoom-in-foo`)
-const CONTAINER = words(`@container @container/main @container-normal @container-normal/main @xs:flex @lg:underline @lg/main:underline
-  @[17.5rem]:underline @[17.5rem]/main:flex @[40em]:p-1 hover:@md:flex @md:hover:flex @max-md:flex @min-[10px]:flex @foo:flex`)
-const packages = [
-  ['tailwindcss-animate', '@import "tailwindcss"; @plugin "tailwindcss-animate";', ANIMATE],
-  ['tailwindcss-animate with a prefix', '@import "tailwindcss" prefix(tw) important; @plugin "tailwindcss-animate";', ANIMATE.flatMap((c) => [c, `tw:${c}`])],
-  ['tailwindcss-animate with a theme', '@theme { --spacing: 3px; --spacing-2: 5px; --opacity-50: 0.4; --default-transition-duration: 1s; } @plugin "tailwindcss-animate"; @tailwind utilities; .a { @apply animate-in slide-in-from-top-2; }', ANIMATE],
-  ['container queries', '@import "tailwindcss"; @plugin "@tailwindcss/container-queries";', CONTAINER],
-  ['container queries with a theme', '@theme { --container-md: 10px; --container-foo: 20px; } @plugin "@tailwindcss/container-queries"; @tailwind utilities;', CONTAINER],
-  ['both', '@import "tailwindcss"; @plugin "tailwindcss-animate"; @plugin "@tailwindcss/container-queries";', [...ANIMATE, ...CONTAINER, ...ANIMATE.map((c) => `@lg:${c}`)]],
-]
-
-const load = (from) => {
-  const require = createRequire(from)
-  return async (id, base) => ({ path: id, base, module: require(id) })
-}
-writeFixture('plugins', { cases: await recordCases(cases, load(import.meta.url)) })
-writeFixture('packages', { cases: await recordCases(packages, load(new URL('../../gotwjs/testdata/', import.meta.url))) })
+writeFixture('plugins', { cases: await recordCases(cases, loadModule) })

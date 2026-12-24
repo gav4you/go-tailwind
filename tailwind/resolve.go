@@ -42,6 +42,8 @@ type PluginDef struct {
 
 	// warnings, when set, says what is wrong in the resolved config.
 	warnings func(config *Obj) []string
+	// configured, when set, can add to the config when it is resolved.
+	configured func(cfg *Config)
 }
 
 // RegExp is a JavaScript regular expression in a config (safelist patterns).
@@ -532,6 +534,9 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 				for _, w := range p.warnings(resolved) {
 					r.warn("%s", w)
 				}
+			}
+			if p.configured != nil {
+				p.configured(cfg)
 			}
 		}
 	}

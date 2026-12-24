@@ -3,6 +3,8 @@ package gotwjs
 // The config itself, its plugins, and the plugin API.
 
 import (
+	"sync"
+
 	"github.com/dop251/goja"
 
 	"github.com/gav4you/go4wind/internal/jsread"
@@ -342,7 +344,7 @@ func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.V
 			return goja.Undefined()
 		}))
 		if d.Config != nil {
-			e.lazy(o, "config", func() goja.Value { return e.toJS(d.Config) })
+			e.lazy(o, "config", sync.OnceValue(func() goja.Value { return e.toJS(d.Config) }))
 		} else {
 			set(o, "config", e.vm.NewObject())
 		}

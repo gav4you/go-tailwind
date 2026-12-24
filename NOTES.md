@@ -32,7 +32,8 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - 230 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, against npm @tailwindcss/node 4.3.5;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;
-- 32 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms, typography and daisyUI included, through the `tailwindcss` command, and 9 more whose configs run code, for the add-on;
+- 33 sample projects with a `tailwind.config.js`, `.ts` or JSON config, with forms, typography, daisyUI and other plugins, through the `tailwindcss` command, and 9 more whose configs run code, for the add-on;
+- every class of `tailwindcss-animate`, `@tailwindcss/container-queries`, `@tailwindcss/aspect-ratio` and Flowbite, also with variants, values in brackets and other themes;
 - every class of daisyUI 4, with its default settings, with a prefix, without its own look and with variants;
 - every class of daisyUI 5, with and without a prefix, and 70 stylesheets that use its options, its themes and those of a project;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
@@ -41,7 +42,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
 - the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
 - the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 50 are the same, and [Hugo sites](#hugo-sites) says why the others are not;
-- 124 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
+- 125 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
 - new random projects, stylesheets and class names [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
 ## Diff metric (fixed)
@@ -182,7 +183,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 
 **Limits:** no loops, classes, `new`, `async` or regular expression matching, and no methods of arrays, strings or `Object` beyond `join`, `concat` and `Object.assign`. `content.extract`, `content.transform` and the extractors of Tailwind 2's `purge` as JavaScript functions. JavaScript plugins that are not plain themselves.
 
-**Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself and all of forms are ported by hand. Both are MIT, texts in `licenses/`.
+**Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself, forms, `tailwindcss-animate`, `@tailwindcss/container-queries` and `@tailwindcss/aspect-ratio` are ported by hand. All are MIT, texts in `licenses/`. The container queries sort the names of containers as `localeCompare` does in English (`compareEnglish`), for ASCII only.
 
 **`@tailwindcss/line-clamp`** has been a part of Tailwind since 3.3. Tailwind's PostCSS plugin leaves the old plugin out (`validateConfig`), but the command `tailwindcss` does not look for it. So it gives each class twice there, the second time after the other utilities, where it also wins over `hidden`. A class with a value of its own, such as `line-clamp-[7]`, is ambiguous then, and the command writes nothing for it. The pipelines do the same as what they stand for (`LineClamp` in `plugins.go`), and all of them have the warning that Tailwind only has in the PostCSS plugin.
 
@@ -192,8 +193,13 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 - `daisyui/src/theming/themes`, from which configs take themes to change them, is built in too.
 - With the add-on `gotwjs`, a daisyUI that is installed is used in place of the port. `gotwjs migrate` keeps `require('daisyui')`, because `gotw` can read that.
 
+**Flowbite** (`flowbite.go`, MIT) is not ported: `flowbite/plugin.js` is the file of version 2.5.2 as it is, because the reader can read it like a config. It can read that of every version tried from 1.4.7 to 4.0.1, so an installed one goes first, and there is a warning only when a project asks for another major version and has none. It adds 3 ms to a build that uses it. Together with the three plugins that are ported by hand, `gotw` is 117 KB larger (0.7%).
+- The page needs classes that only Flowbite's own scripts name, which is why configs have `./node_modules/flowbite/**/*.js` in `content`. `flowbite/classes.txt` has the 201 classes in them, `primary` colours included, which Flowbite's guide adds to the theme (`node reference/export-flowbite.cjs`). A config with such a pattern gets them.
+- Preline has a plugin for Tailwind 3 as well. It is not here, because newer versions are not under the MIT licence alone.
+
 **Checks that stay** (no Node needed to run them):
-- `testdata/config/`: 31 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography, and two daisyUI.
+- `testdata/config/`: 33 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography, two daisyUI, and one the smaller plugins.
+- `testdata/plugins.json`: every class of the smaller plugins, and cases with variants, values in brackets, other themes, a prefix and `@apply` (`node reference/make-plugin-fixtures.cjs`).
 - `testdata/daisyui-classes.json`: the 461 classes of daisyUI, and the hash of the CSS for all of them in five configs, one with seven variants (`node reference/make-daisyui-fixtures.cjs [folder for the CSS]`). `testdata/daisyui-colors.json`: 252 colours in every notation, some of them wrong, and what daisyUI makes of each.
 - `internal/jsmath/testdata/`: what `**` and `Math.cbrt` give in Node (`node reference/make-math-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
 - `testdata/config-values/`: some 350 values of expressions, imports and exports, as Tailwind's loader gives them (`TestConfigValues`).
@@ -204,6 +210,8 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 - 165,000 random expressions with Node's values: one came out wrong (`parseFloat('Infinity')`) and is fixed; the 49,000 tried after that are all equal. About one in six more was refused, most for turning a list or an object into a number.
 - The Tailwind configs in 2,400 public npm packages that turn up in searches for Tailwind: 168 files, 94 with everything they import. 85 of those are read, and the resolved theme and settings equal real Tailwind's in all 84 that could be compared. The other 9 run code and are refused.
 - 121 public projects with daisyUI 4: real Tailwind builds 115 of them, and `gotw` without any package gives the same CSS for 110, 21 MB in all. The other five also use another plugin that has to be installed. With the add-on and the packages, all 115 are the same.
+- 41 stylesheets in public projects with one of the smaller plugins, 16 of them with Flowbite: `gotw` without any package gives the same CSS for 40, 2.2 MB in all. The other has daisyUI too, and there Tailwind takes words in Flowbite's scripts for classes of daisyUI.
+- 60,000 pairs of random names for containers, sorted as Node does.
 - 425,773 random colours in every notation, 5,773 of them greys, as daisyUI makes a theme of them: no difference.
 - The whole suite as a Windows program under Wine.
 
@@ -267,7 +275,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
-- `TestMigrate`: the 41 sample projects. The core's 32 have to stay as they are. The new configs of the 9 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; four of them differ, in 2, 4, 18 and 19 rules, for the reasons above. Migrating a new config again has to change nothing.
+- `TestMigrate`: the 42 sample projects. The core's 33 have to stay as they are. The new configs of the 9 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; four of them differ, in 2, 4, 18 and 19 rules, for the reasons above. Migrating a new config again has to change nothing.
 - `TestMigrateCases`: 14 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestMigrateErrors`, and the command itself in `gotwjs/cmd/gotwjs`.
 
@@ -550,7 +558,7 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
   | it needs a plugin that `gotw` did not have | 0 | 3 |
   | no stylesheet or no config in the theme | 5 | 6 |
 
-  The three plugins are `@tailwindcss/aspect-ratio`, `tailwindcss-typography` and daisyUI 4, which `gotw` has since then.
+  The three plugins are `@tailwindcss/aspect-ratio` and daisyUI 4, which `gotw` has since then, and `tailwindcss-typography`.
 - **`source(none)`:** Hugo gives a stylesheet to Tailwind through standard input, so an `@source` in it starts at the root of the site. For `gotw`, as for Tailwind's command, it starts at the stylesheet. That shows only in a theme that finds nothing by itself, such as Compost with `source(none)` and `@source "hugo_stats.json"`. The guide has a way that gives those all classes of the site.
 - **Tests:** `examples/hugo/hugo_test.go` follows the guide step by step in temporary copies of the site, with both versions: publishing, editing while `gotw -watch` and `hugo server` run, themes, and build stats. `TestGuide` requires that the files in the guide are those of the site. Without Hugo most of it is skipped; the workflow `hugo.yml` runs it with Hugo 0.146, the oldest that the guide is for, and with 0.173, also on Windows.
 - **Oracle:** `testdata/tailwind3.css` is by the command of Tailwind 3.4.19 (`cd reference && node make-mixed-fixtures.cjs`), and `testdata/tailwind4.css` by npm `@tailwindcss/cli` 4.3.5 (`cd reference/tailwind4 && node make-cli-fixtures.mjs`).
@@ -577,7 +585,7 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - A stylesheet [for Tailwind 4](#tailwind-3-or-4) is an error, unless the plugin's options name a config. `tailwindcss` 3 leaves its rules in the output, where nobody would notice.
 
 **Checks that stay**
-- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 124 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
+- `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 125 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.
 - `TestStdioEdits` edits four projects 80 times each: content, configs, what they import and the text of three stylesheets. After every edit each stylesheet must be that of a clean build, or its error.
 
 **Checked once, not kept**
