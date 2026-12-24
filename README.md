@@ -24,7 +24,7 @@ You need Go 1.24 or later.
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest
 
-Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac and Linux.
+Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac, Linux, FreeBSD, NetBSD and OpenBSD.
 
 To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
 

@@ -1,6 +1,7 @@
 # Compares the engines with the real tools on new random input every night, and
 # looks for input that crashes them: see reference/fuzz/hunt.mjs. What it finds
-# goes into one issue. The run is red only when the hunt itself did not work.
+# goes into one issue. The run is red only when the hunt itself did not work, or
+# when Go's race detector finds something in the tests.
 name: nightly
 
 on:
@@ -66,6 +67,22 @@ jobs:
           name: ${{ matrix.name }}
           path: results
           retention-days: 14
+
+  races:
+    name: Data races
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: go test -race -count=1 -timeout 30m ./...
+      - run: go test -race -count=1 -timeout 30m ./...
+        working-directory: gotwjs
 
   report:
     needs: hunt

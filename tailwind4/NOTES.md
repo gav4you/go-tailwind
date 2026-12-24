@@ -177,7 +177,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
 | `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
-| `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here |
+| `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here. `scanner/memo.go`, which keeps long lines fast, has no counterpart |
 | `scanner/preprocess.go` | `crates/oxide/src/extractor/pre_processors` |
 | `scanner/scanner.go`, `scanner/walk.go` | `crates/oxide/src/scanner/mod.rs`, and what it uses of the crates `ignore` and `walkdir` |
 | `scanner/sources.go`, `scanner/defaults.go` | `sources.rs`, `auto_source_detection.rs` and `fixtures` in `crates/oxide/src/scanner` |

@@ -59,13 +59,13 @@ function compat() {
     let m;
     if (l === '' ) continue;
     if (l === '}' && lines[i].startsWith('    }')) break; // end of match
-    if ((m = l.match(/^((?:Feature::\w+\s*\|?\s*)+)=> return false,$/))) {
+    if ((m = l.match(/^((?:Feature::\w+\s*(?:\|\s*)?)+)=> return false,$/))) {
       // never compatible: every browser is unsupported
       for (const x of m[1].matchAll(/Feature::(\w+)/g)) table[x[1]] = { never: true };
       names = []; cur = null;
       continue;
     }
-    if ((m = l.match(/^\|?\s*((?:Feature::\w+\s*\|?\s*)+)(=>\s*\{)?$/))) {
+    if ((m = l.match(/^\|?\s*((?:Feature::\w+\s*(?:\|\s*)?)+)(=>\s*\{)?$/))) {
       if (cur) { names = []; cur = null; }
       names.push(...[...m[1].matchAll(/Feature::(\w+)/g)].map(x => x[1]));
       if (m[2]) {
@@ -136,7 +136,7 @@ function prefixes() {
     if (l === '') continue;
     if (l === '_ => {}') continue;
     if (l === '}' && lines[i].startsWith('    }')) break;
-    if ((m = l.match(/^\|?\s*((?:Feature::\w+\s*\|?\s*)+)(=>\s*\{)?$/))) {
+    if ((m = l.match(/^\|?\s*((?:Feature::\w+\s*(?:\|\s*)?)+)(=>\s*\{)?$/))) {
       if (cur) { names = []; cur = null; }
       names.push(...[...m[1].matchAll(/Feature::(\w+)/g)].map(x => x[1]));
       if (m[2]) {

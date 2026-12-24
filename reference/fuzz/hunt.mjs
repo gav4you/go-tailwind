@@ -6,7 +6,8 @@
 //
 // <what> is one or more of the names below, with commas between them. The
 // folder gets result.json, which report.mjs reads, and for each round with a
-// difference what the test printed and the recording.
+// difference what the test printed and the recording. It needs Linux, for
+// prlimit.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -55,8 +56,8 @@ fs.mkdirSync(folder, { recursive: true })
  * more would take the machine down, and the results with it.
  */
 function run(program, args, { memory = 1, env, cwd = root } = {}) {
-  const limit = Math.floor((os.totalmem() / 1024) * 0.8 * memory)
-  const { status, error, stdout, stderr } = spawnSync('bash', ['-c', `ulimit -v ${limit}; exec "$0" "$@"`, program, ...args],
+  const limit = Math.floor(os.totalmem() * 0.8 * memory)
+  const { status, error, stdout, stderr } = spawnSync('prlimit', [`--as=${limit}`, program, ...args],
     { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 })
   if (error) throw error
   return { ok: status === 0, output: stdout + stderr }

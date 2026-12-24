@@ -15,6 +15,7 @@ import (
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -171,7 +172,7 @@ func TestValues(t *testing.T) {
 			}
 			t.Chdir(filepath.Dir(abs))
 			got := map[string]string{}
-			e := newEngine(os.ReadFile)
+			e := newEngine(jsmodule.FromDisk)
 			e.run(func() {
 				stringify, _ := goja.AssertFunction(e.vm.Get("JSON").ToObject(e.vm).Get("stringify"))
 				exports := e.defaultExport(e.interop(e.load(abs, src, jiti).exports())).(*goja.Object)
