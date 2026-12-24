@@ -541,7 +541,7 @@ func BenchmarkBuilder(b *testing.B) {
 		plugins []string
 	}{
 		{"small", small, nil},
-		{"large", large, []string{"tailwind-scrollbar", "tailwindcss-rtl", "postiz-child"}},
+		{"large", large, []string{"tailwind-scrollbar", "tailwindcss-rtl"}},
 	} {
 		p := newProject(b, project.files)
 		for _, pipeline := range []Pipeline{CLI, PostCSS, Next} {
