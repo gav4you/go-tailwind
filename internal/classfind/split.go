@@ -23,6 +23,7 @@ type piece struct {
 	kind       pieceKind
 	start, end int
 	block      *block // for opening, middle and closing
+	value      Value  // for filled, when its code is not in the piece
 }
 
 // block is a condition or loop: the indexes of its pieces.
@@ -35,16 +36,57 @@ type block struct {
 // out those with something written against them. gluedBefore and gluedAfter
 // say that the string itself is joined to something.
 func (f *finder) split(start, end int, kind Kind, gluedBefore, gluedAfter bool) {
+	ps := f.glued(start, end, gluedBefore, gluedAfter)
+	f.add(kind, f.words(ps, kind), f.built(ps))
+}
+
+// glued returns the pieces of src[start:end] with an unknown one in front when
+// the string is joined to something before it, and one behind when it is after.
+func (f *finder) glued(start, end int, before, after bool) []piece {
 	var ps []piece
+	if before {
+		ps = append(ps, piece{kind: filled, start: start, end: start})
+	}
+	ps = f.pieces(ps, start, end)
+	if after {
+		ps = append(ps, piece{kind: filled, start: end, end: end})
+	}
+	return ps
+}
+
+// words returns the pieces that are whole words. Expressions among them can add
+// lists of their own.
+func (f *finder) words(ps []piece, kind Kind) []Word {
+	matchBlocks(ps)
+	var words []Word
+	for i, p := range ps {
+		if p.kind != word && p.kind != filled || !apart(ps, i-1, -1, 0) || !apart(ps, i+1, 1, 0) {
+			continue
+		}
+		if p.kind == word {
+			words = append(words, Word{f.src[p.start:p.end], p.start})
+			continue
+		}
+		// ${open ? "block" : "hidden"} has classes of its own
+		for _, open := range [...]string{"${", "{"} {
+			if text := f.src[p.start:p.end]; strings.HasPrefix(text, open) && !strings.HasPrefix(text, "{{") && !strings.HasPrefix(text, "{%") {
+				f.expression(p.start+len(open), kind, []frame{{inherit: true}})
+				break
+			}
+		}
+	}
+	return words
+}
+
+// pieces adds the pieces of src[start:end] to ps.
+func (f *finder) pieces(ps []piece, start, end int) []piece {
+	first := len(ps)
 	add := func(k pieceKind, from, to int) {
-		if n := len(ps); n > 0 && ps[n-1].kind == k && (k == word || k == space) {
+		if n := len(ps); n > first && ps[n-1].kind == k && (k == word || k == space) {
 			ps[n-1].end = to
 			return
 		}
 		ps = append(ps, piece{kind: k, start: from, end: to})
-	}
-	if gluedBefore {
-		add(filled, start, start)
 	}
 	brackets := 0
 	for i := start; i < end; {
@@ -71,29 +113,7 @@ func (f *finder) split(start, end int, kind Kind, gluedBefore, gluedAfter bool) 
 		}
 		i++
 	}
-	if gluedAfter {
-		add(filled, end, end)
-	}
-	matchBlocks(ps)
-
-	var words []Word
-	for i, p := range ps {
-		if p.kind != word && p.kind != filled || !apart(ps, i-1, -1, 0) || !apart(ps, i+1, 1, 0) {
-			continue
-		}
-		if p.kind == word {
-			words = append(words, Word{f.src[p.start:p.end], p.start})
-			continue
-		}
-		// ${open ? "block" : "hidden"} has classes of its own
-		for _, open := range [...]string{"${", "{"} {
-			if text := f.src[p.start:p.end]; strings.HasPrefix(text, open) && !strings.HasPrefix(text, "{{") && !strings.HasPrefix(text, "{%") {
-				f.expression(p.start+len(open), kind, []frame{{inherit: true}})
-				break
-			}
-		}
-	}
-	f.add(kind, words)
+	return ps
 }
 
 func matchBlocks(ps []piece) {
