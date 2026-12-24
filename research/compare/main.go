@@ -8,6 +8,10 @@
 //	go run ./compare speed DIR tailwind gotw
 //	go run ./compare size DIR tailwind
 //	go run ./compare stray DIR
+//	go run ./compare conflicts DIR
+//	go run ./compare unseen DIR
+//	go run ./compare lists DIR > lists.txt
+//	go run ./compare merged lists.txt npm.txt
 //
 // The projects are the rows of a survey (see ../survey) with that version of
 // Tailwind. DIR has a node_modules folder with the npm packages that the
@@ -34,7 +38,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, build, diff, speed, size or stray")
+		return errors.New("say what to do: fetch, build, diff, speed, size, stray, conflicts, unseen, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -90,6 +94,36 @@ func run(args []string) error {
 			return err
 		}
 		return strayAll(flags.Arg(0), *only)
+	case "conflicts":
+		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return conflicts(flags.Arg(0), *only, *show)
+	case "unseen":
+		only := flags.String("only", "", "look only at the jobs whose name matches this regular `expression`")
+		show := flags.Int("n", 0, "how many to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return unseen(flags.Arg(0), *only, *show)
+	case "lists":
+		only := flags.String("only", "", "take only the jobs whose name matches this regular `expression`")
+		n := flags.Int("n", 20000, "how many lists to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return lists(flags.Arg(0), *only, *n)
+	case "merged":
+		show := flags.Int("n", 0, "how many differences to print")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the file with the lists and the one with a merger's results")
+		}
+		return merged(flags.Arg(0), flags.Arg(1), flags.Arg(2), *show)
 	}
 	return fmt.Errorf("unknown command %q", command)
 }

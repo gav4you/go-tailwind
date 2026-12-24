@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,7 +14,6 @@ import (
 	"sync"
 
 	"github.com/gav4you/go4wind/lightningcss"
-	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
@@ -128,37 +128,14 @@ var noClasses = regexp.MustCompile(`(?i)(_test\.go|\.(test|spec)\.[jt]sx?|\.min\
 // stray builds the stylesheet of a job with go4wind, from all files that Tailwind
 // reads and then without the ones that hold no class names, and returns the sizes.
 func stray(root string, j job) (without, all int, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("the minifier stopped: %v", r)
-		}
-	}()
-	dir := filepath.Join(root, j.Dir)
-	input := filepath.Join(dir, j.Input)
-	css, err := os.ReadFile(input)
+	_, files, err := compile(root, j)
 	if err != nil {
 		return 0, 0, err
 	}
-	load := func(id, base string) (tailwind4.Stylesheet, error) {
-		sheet, err := tailwind4.LoadFile(id, base)
-		if err != nil {
-			return sheet, err
-		}
-		content, err := os.ReadFile(sheet.Path)
-		sheet.Content = string(content)
-		return sheet, err
-	}
-	var files []string
 	build := func(use func(file string) bool) (int, error) {
-		c, err := tailwind4.Compile(string(css), tailwind4.Options{Base: filepath.Dir(input), LoadStylesheet: load})
+		c, _, err := compile(root, j) // each compiler is good for one build here
 		if err != nil {
 			return 0, err
-		}
-		if files == nil {
-			sources := append(scanner.Sources(c, dir), tailwind4.Source{Base: filepath.Dir(input), Pattern: filepath.Base(input)})
-			if files, err = scanner.Files(sources); err != nil {
-				return 0, err
-			}
 		}
 		found := map[string]bool{}
 		for _, file := range files {
@@ -173,16 +150,14 @@ func stray(root string, j job) (without, all int, err error) {
 				found[name] = true
 			}
 		}
-		names := make([]string, 0, len(found))
-		for name := range found {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		out, err := c.Build(names)
+		out, err := c.Build(slices.Sorted(maps.Keys(found)))
 		if err != nil {
 			return 0, err
 		}
-		return compressed(lightningcss.Run(out, lightningcss.NextTargets)), nil
+		if out, err = lightningcss.Optimize(out, true); err != nil {
+			return 0, err
+		}
+		return compressed(out), nil
 	}
 	if all, err = build(func(string) bool { return true }); err != nil {
 		return 0, 0, err

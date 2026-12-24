@@ -120,6 +120,9 @@ func reason(r result) string {
 	text := r.Error
 	for line := range strings.Lines(r.Log) {
 		line = strings.Trim(line, " \t\r\n│┌└|")
+		if strings.HasPrefix(line, "gotw: Tailwind ") {
+			continue // it says which version it took, and why
+		}
 		if len(line) > len("Error:") {
 			text = line
 			if strings.Contains(strings.ToLower(line), "error") || strings.Contains(line, ":") {
