@@ -365,7 +365,7 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 				}
 				f.mark(p, next)
 			}
-			spaced = endsInSpace(src[start:end])
+			spaced = endsInSpace(f.src[start:end])
 			p, operand, last = next, true, "string"
 			continue
 		}
@@ -395,7 +395,7 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			frames, operand = append(frames, fr), false
 		case "[":
 			index := operand && last != "map" && !isSpace(src[p-1]) // colors["red"]
-			tested := searchRe.MatchString(src[max(f.closing(p), 0):])
+			tested := searchRe.MatchString(f.src[max(f.closing(p), 0):])
 			frames, operand = append(frames, frame{inherit: !index && !tested}), false
 		case "{":
 			if operand && len(frames) == 0 && isSpace(src[p-1]) {
