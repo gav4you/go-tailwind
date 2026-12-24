@@ -240,7 +240,10 @@ export function scanTree(tree) {
   const names = scanner.scan()
   // A file behind a link is in the list twice, by the path of the link and by its own
   const files = [...new Set(scanner.files.map((file) => path.relative(root, fs.realpathSync(file))))].sort()
-  const globs = scanner.globs.map(({ base, pattern }) => [path.relative(root, base), pattern])
+  // Of a file with a link, the scanner counts the extension of the name that it finds
+  // first. The file system decides which one that is.
+  const hasLinks = Object.keys(tree.links).length > 0
+  const globs = scanner.globs.map(({ base, pattern }) => [path.relative(root, base), hasLinks ? pattern.replace(/\*\.\{[^}]*\}/g, '*') : pattern])
   process.chdir('/')
   fs.rmSync(folder, { recursive: true })
   return { ...tree, found: { files, names, globs } }

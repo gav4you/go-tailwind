@@ -30,8 +30,9 @@ const modules = path.dirname(installed)
 // What gotw's plugin asks gotw for
 let requests = []
 const { spawn } = childProcess
-childProcess.spawn = (...args) => {
-  const child = spawn(...args)
+childProcess.spawn = (file, args, options) => {
+  // Windows removes no folder that a program runs in
+  const child = spawn(file, args, { ...options, cwd: top })
   const write = child.stdin.write.bind(child.stdin)
   child.stdin.write = (line) => {
     requests.push(JSON.parse(line))
@@ -96,7 +97,7 @@ async function run(plugin, folder, { css, from, imports }) {
     out.css = (await postcss([...(imports ? [atImport(imports === true ? {} : imports)] : []), first, plugin, last]).process(css, { from })).css
   } catch (e) {
     // npm has the place of a mistake only in the text, or not at all
-    out.error = (e.reason ?? e.message).replaceAll(folder, 'DIR').replace(/^DIR\/\S+:\d+:\d+: /, '')
+    out.error = (e.reason ?? e.message).replaceAll(folder, 'DIR').replace(/^DIR[\\/]\S+:\d+:\d+: /, '')
     out.at = `${short(e.file)}:${e.line}:${e.column}`
   } finally {
     Object.assign(console, { log, warn, error })

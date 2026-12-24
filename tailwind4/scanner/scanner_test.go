@@ -183,20 +183,17 @@ func (tr *tree) check(t *testing.T, folder string, i int) {
 	for _, g := range tr.Found.Globs {
 		want = append(want, cmp.Or(g[0], ".")+" "+g[1])
 	}
-	slices.Sort(globs)
-	slices.Sort(want)
-	if len(tr.Links) > 0 && !slices.Equal(globs, want) {
-		// npm's scanner leaves out the folders that come after some links, and the
-		// extension of a file that it finds through a link first
+	if len(tr.Links) > 0 {
+		// The recording has no extensions then, and npm's scanner leaves out the
+		// folders that come after some links
 		extensions := regexp.MustCompile(`\*\.\{[^}]*\}`)
-		for i := range want {
-			want[i] = extensions.ReplaceAllString(want[i], "*")
-		}
 		for i := range globs {
 			globs[i] = extensions.ReplaceAllString(globs[i], "*")
 		}
 		globs = slices.DeleteFunc(globs, func(g string) bool { return !slices.Contains(want, g) })
 	}
+	slices.Sort(globs)
+	slices.Sort(want)
 	if !slices.Equal(globs, want) {
 		t.Errorf("%d: %+v\nglobs %s", i, tr, difference(globs, want))
 	}
