@@ -140,8 +140,8 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 		{name: "one class", more: menu + "\n-- internal/views/home.templ --\npackage views\n\n// x\n<p class=\"p-4 mt-8\"></p><p class=\"sm:p-4 md:p-4\"></p>\n-- web/a.html --\n<p class=\"sm:p-4 md:p-4\">", templ: `"mt-8" is not in the CSS`},
 		{name: "a space in the pattern", config: `"./web/*.html", "./internal/**/*.{html, templ}"`, css: `@source "../internal/**/*.{html, templ}";`,
 			templ: `"gap-2" and 3 more of its classes are not in the CSS; write "./internal/**/*.{html,templ}" in place of "./internal/**/*.{html, templ}"`, js: `"max-w-4xl" and 1 more of its classes are not in the CSS`},
-		{name: "patterns that find nothing", config: `"./web/*.html", "./*.html", "./src/**/*.js", "./node_modules/a/*.js", "./internal/view/*.{templ,html}"`,
-			css:   `@source "../*.html"; @source "../src/**/*.js"; @source "../node_modules/a/*.js"; @source "../internal/view/*.{templ,html}";`,
+		{name: "patterns that find nothing", config: `"./web/*.html", "./*.html", "./src/**/*.js", "./node_modules/a/*.js", "./internal/view/*.{templ,html}", "!./public/*.html"`,
+			css:   `@source "../*.html"; @source "../src/**/*.js"; @source "../node_modules/a/*.js"; @source "../internal/view/*.{templ,html}"; @source not "../public/*.html";`,
 			templ: `"gap-2" and 3 more of its classes are not in the CSS`, js: `"max-w-4xl" and 1 more of its classes are not in the CSS`},
 
 		// A build makes a file of them that a pattern matches
@@ -159,6 +159,7 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 
 		// They are left out on purpose, or can have their classes from elsewhere
 		{name: "left out", config: `"./web/*.html", "!./internal/**", "!./static"`, css: "@source not \"../internal\";\n@source not \"../static/*.js\";"},
+		{name: "left out with a space", config: `"./web/*.html", "!./{internal, static}/**/*.{templ, js}"`, css: `@source not "../{internal, static}/**/*.{templ, js}";`},
 		{name: "ignored by git", more: "-- .gitignore --\n/internal/\n/static/menu.js"},
 		{name: "another stylesheet", more: "-- admin/admin.css --\n@import \"tailwindcss\";"},
 		{name: "a page that loads Tailwind", more: "-- admin/admin.html --\n<script src=\"https://cdn.tailwindcss.com\"></script>"},
@@ -166,6 +167,8 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 		// Neither is a page
 		{name: "few classes", more: "-- internal/views/home.templ --\npackage views\n<p class=\"flex gap-2 mt-8\"></p>\n-- static/menu.js --\nel.className = 'max-w-4xl'"},
 		{name: "many other classes", more: "-- internal/views/home.templ --\npackage views\n<p class=\"gap-2 mt-8 mb-8 a b c\"></p>\n-- static/menu.js --\nel.className = 'max-w-4xl max-w-6xl max-w-xl a b c'"},
+		{name: "an email", more: menu + "\n-- internal/views/home.templ --\n\n-- internal/views/welcome_email.templ --\npackage views\n<p class=\"p-4 mt-8 gap-2 max-w-4xl\"></p>"},
+		{name: "a Go file that is not built", more: menu + "\n-- internal/views/home.templ --\n\n-- internal/views/gen.go --\n//go:build ignore\n\npackage main\n\nconst someClass = \"p-4 mt-8 gap-2 max-w-4xl\""},
 		{name: "a bundle", more: "-- internal/views/home.templ --\n\n-- static/menu.js --\nel.className = 'max-w-4xl max-w-6xl max-w-xl';" + strings.Repeat("f();", 1000)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,6 +201,11 @@ el.classList.add("max-w-4xl", "max-h-40", "p-4");
 			want(t, problems(t, o, CheckOptions{}), strings.ReplaceAll(expected("no @source has"), `"./internal`, `"../internal`))
 		})
 	}
+
+	// The app does not use the stylesheet of an example
+	o := Options{Dir: writeProject(t, project+"\n-- tailwind.config.js --\nmodule.exports = { content: ['./web/*.html'] }\n-- examples/app.css --\n@tailwind utilities;\n").Dir}
+	o.Input = filepath.Join(o.Dir, "examples", "app.css")
+	want(t, problems(t, o, CheckOptions{}), "")
 }
 
 // TestCheckOtherBuild has options that do not say which files a build scans, so

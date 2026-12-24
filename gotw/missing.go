@@ -613,23 +613,24 @@ func names(files []string, err error) (map[string]bool, error) {
 	return out, err
 }
 
-// leftOut returns the files that a pattern says not to scan.
+// leftOut returns the files that a pattern says not to scan, or that it would
+// without a slip.
 func (m *missing) leftOut() (map[string]bool, error) {
+	if m.version == 4 {
+		var sources []tailwind4.Source
+		for _, s := range m.sources {
+			if s.Negated {
+				sources = append(sources, tailwind4.Source{Base: s.Base, Pattern: withoutSlip(s.Pattern)})
+			}
+		}
+		return names(scanner.Files(sources))
+	}
 	var globs []string
 	for _, g := range m.content {
 		if isNegated(g) {
-			globs = append(globs, g[1:], g[1:]+"/**/*")
+			g = withoutSlip(g[1:])
+			globs = append(globs, g, g+"/**/*")
 		}
-	}
-	var sources []tailwind4.Source
-	for _, s := range m.sources {
-		if s.Negated {
-			s.Negated = false
-			sources = append(sources, s)
-		}
-	}
-	if m.version == 4 {
-		return names(scanner.Files(sources))
 	}
 	return names(tailwind.GlobFiles(m.o.Dir, globs))
 }
@@ -694,22 +695,26 @@ func (f fix) String() string { return fmt.Sprintf(`; write "%s" in place of "%s"
 
 var bracesRe = regexp.MustCompile(`\{[^{}]*\}`)
 
-// fixes returns the patterns with a space in their braces, which stands for
-// itself, or with one name in them, as in *.{templ}, which do too, if they match
-// files without.
+// withoutSlip returns a pattern as it was meant: a space in its braces stands
+// for itself, and so do the braces if there is one name in them, as in
+// *.{templ}.
+func withoutSlip(pattern string) string {
+	return bracesRe.ReplaceAllStringFunc(pattern, func(braces string) string {
+		names := strings.Split(braces[1:len(braces)-1], ",")
+		for i := range names {
+			names[i] = strings.TrimSpace(names[i])
+		}
+		if len(names) == 1 && !strings.Contains(braces, "..") {
+			return names[0]
+		}
+		return "{" + strings.Join(names, ",") + "}"
+	})
+}
+
+// fixes returns the patterns with a slip that match files without it.
 func fixes(patterns []pattern) (out []fix) {
 	for _, p := range patterns {
-		fixed := p
-		fixed.text = bracesRe.ReplaceAllStringFunc(p.text, func(braces string) string {
-			names := strings.Split(braces[1:len(braces)-1], ",")
-			for i := range names {
-				names[i] = strings.TrimSpace(names[i])
-			}
-			if len(names) == 1 && !strings.Contains(braces, "..") {
-				return names[0]
-			}
-			return "{" + strings.Join(names, ",") + "}"
-		})
+		fixed := pattern{withoutSlip(p.text), p.find}
 		if fixed.text == p.text {
 			continue
 		}
