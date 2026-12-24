@@ -9,8 +9,9 @@ Tailwind 3 and 4, written in Go, for Go developers.
 
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
-- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
+- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
+- **Runs nothing from your project.** To `gotw` a config is data. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
@@ -101,6 +102,8 @@ A config that runs more of a program than that (loops, `.map()`, `Object.entries
     gotw: tailwind.config.js:12:28: .map can't be read without a JavaScript engine
 
 Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values out](#moving-a-project-from-node).
+
+Of the environment a config gets only `process.env.NODE_ENV`. Another name is an error, because it could be a password, and a stylesheet is there for everyone to read.
 
 ### Configs that run code
 
@@ -364,6 +367,51 @@ Good to know:
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
+## Merge conflicting classes
+
+A component has classes of its own and takes more from the page that uses it. When the two contradict each other, such as `px-4` and `p-3`, the order in the stylesheet decides which one counts, not the page. `Merge` leaves out the classes that later ones replace:
+
+```go
+styles.Merge("px-4 py-2 bg-brand", "p-3") // "bg-brand p-3"
+```
+
+`styles` is the one from [the section above](#serve-it-from-a-go-web-app), in a variable of the package. A button in templ:
+
+```templ
+templ Button(class string) {
+	<button class={ styles.Merge("px-4 py-2 bg-brand", class) }>
+		{ children... }
+	</button>
+}
+```
+
+And in html/template:
+
+```html
+<button class="{{.Styles.Merge "px-4 py-2 bg-brand" .Class}}">Send</button>
+```
+
+What a class does is read from your stylesheet. So your theme, your plugins and your own utilities work without any settings, with Tailwind 3 and 4.
+
+If something else serves your stylesheet, use package `gotwmerge` directly. It also takes one that Tailwind's own command made, minified or not:
+
+```go
+var merger = gotwmerge.New(appCSS) // once: it reads the whole stylesheet
+
+merger.Merge("px-4 py-2 bg-brand", "p-3")
+```
+
+In [shadcn-templ](https://github.com/axadrn/shadcn-templ) all components merge through `utils.CN`. There, `return merger.Merge(flattenClasses(classes)...)` is the whole function. In templUI it is `utils.TwMerge`, with `return merger.Merge(classes...)`.
+
+Good to know:
+
+- A class goes when the ones after it set everything it sets, under the same variants. So `px-4 pl-8` stays as it is, and so does `p-2 hover:p-4`. The others keep their order.
+- Classes that aren't in the stylesheet stay. With Tailwind 4, so do your own classes that are no utilities, such as those in `@layer components`.
+- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
+- When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
+- It takes about 2 µs for a button with 25 classes.
+- Version 1.1 is the first that has it.
+
 ## In a Hugo site
 
 `gotw` builds the stylesheet of a [Hugo](https://gohugo.io) site without Node, with Tailwind 3 and 4. Run it beside Hugo's server, and the browser shows each save:
@@ -519,6 +567,23 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
     :set makeprg=gotw\ check\ -i\ input.css
 
+## Projects you don't trust
+
+`gotw` runs nothing from the project that it builds, and writes only the stylesheet. It reads a config and its plugins as data, and stops with an error at code that is [more than that](#what-it-reads-in-a-javascript-or-typescript-config). Go makes the same promise for [fetching and building code](https://go.dev/blog/supply-chain).
+
+With Node, Tailwind runs the config and every package that it loads, and these can do all that you can do. It happens: in April 2026 harmful code was found in [1,951 public repositories](https://github.com/OpenSourceMalware/PolinRider), mostly hidden behind the end of a build config such as `tailwind.config.js`.
+
+[Tests](cmd/gotw/untrusted_test.go) with harmful projects keep the promise. This is all that `gotw` does:
+
+- **It writes one file,** the stylesheet. If the project has a link in that place, it has to lead to a `.css` file, so that nobody gets `gotw` to overwrite your `.bashrc`.
+- **It may start one program,** `go list`, to find [component libraries](#component-libraries) in a workspace, in `vendor` or in a module that you don't have yet. That runs nothing from the project either. It downloads what `go.mod` asks for, and in a workspace it notes the checksums in `go.work.sum`. With `-no-libraries`, `gotw` starts nothing and doesn't use the network.
+
+It can't protect you from everything:
+
+- **What is in the stylesheet.** A config or a stylesheet can name any text file that you can read, also outside of the project, and its text can end up in the stylesheet. On Linux that includes your environment, if a stylesheet for Tailwind 4 imports `/proc/self/environ`. So look at the result before you publish it.
+- **Time and memory.** A project can use up all that there is, as it can with Tailwind. Where that matters, run `gotw` with limits, such as in a container.
+- **Programs that do run code.** [`gotwjs`](#configs-that-run-code) runs the config. Its engine can't write files, start programs or use the network, but the code can read all your files and the whole environment. A [Node build](#in-a-node-build) that gets its stylesheet from `gotw` still runs the project's code itself.
+
 ## Known limits
 
 These stop with an error:
@@ -541,7 +606,7 @@ go4wind has version numbers of its own, which follow [semantic versioning](https
 These stay the same in every release of version 1, apart from additions:
 
 - the commands `gotw` and `gotwjs` with their options, and the file that `gotw -postcss-plugin` writes: one from an older release works with a newer `gotw`;
-- the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev` and `gotwjs`;
+- the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev`, `gotwmerge` and `gotwjs`;
 - what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
 
 These can change in any release:

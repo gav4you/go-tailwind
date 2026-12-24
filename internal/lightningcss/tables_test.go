@@ -36,38 +36,38 @@ func TestEnumsDigest(t *testing.T) {
 		return m
 	}
 	en := set(func(add func(string)) {
-		for k := range enumsFile.Enums {
+		for k := range enumsFile().Enums {
 			add(k)
 		}
 	})
 	for _, k := range keys(en) {
-		b.WriteString(k + "=" + strings.Join(enumsFile.Enums[k], ",") + "\n")
+		b.WriteString(k + "=" + strings.Join(enumsFile().Enums[k], ",") + "\n")
 	}
 	for _, k := range keys(set(func(add func(string)) {
-		for k := range enumsFile.LengthUnits {
+		for k := range enumsFile().LengthUnits {
 			add(k)
 		}
 	})) {
-		b.WriteString("unit:" + k + "=" + enumsFile.LengthUnits[k] + "\n")
+		b.WriteString("unit:" + k + "=" + enumsFile().LengthUnits[k] + "\n")
 	}
 	for _, k := range keys(set(func(add func(string)) {
-		for k := range enumsFile.NamedColors {
+		for k := range enumsFile().NamedColors {
 			add(k)
 		}
 	})) {
-		c := enumsFile.NamedColors[k]
+		c := enumsFile().NamedColors[k]
 		b.WriteString("color:" + k + "=" + strconv.Itoa(int(c[0])) + "," + strconv.Itoa(int(c[1])) + "," + strconv.Itoa(int(c[2])) + "\n")
 	}
 	for _, k := range keys(set(func(add func(string)) {
-		for k := range enumsFile.ShortColors {
+		for k := range enumsFile().ShortColors {
 			add(k)
 		}
 	})) {
-		b.WriteString("short:" + k + "=" + enumsFile.ShortColors[k] + "\n")
+		b.WriteString("short:" + k + "=" + enumsFile().ShortColors[k] + "\n")
 	}
 	sum := sha256.Sum256([]byte(b.String()))
-	if got := hex.EncodeToString(sum[:]); got != enumsFile.Digest {
-		t.Fatalf("data/enums.json lists do not match their digest (%s, recorded %s): regenerate with reference/export-lightningcss-tables.cjs", got, enumsFile.Digest)
+	if got := hex.EncodeToString(sum[:]); got != enumsFile().Digest {
+		t.Fatalf("data/enums.json lists do not match their digest (%s, recorded %s): regenerate with reference/export-lightningcss-tables.cjs", got, enumsFile().Digest)
 	}
 }
 

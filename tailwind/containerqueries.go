@@ -5,8 +5,9 @@ package tailwind
 
 import (
 	"cmp"
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 func containerQueriesPlugin(options *Obj) (*PluginDef, error) {
@@ -22,7 +23,7 @@ func containerQueriesPlugin(options *Obj) (*PluginDef, error) {
 }
 
 // containerSizeRe matches a size with a unit.
-var containerSizeRe = regexp.MustCompile(`^(\d+\.\d+|\d+|\.\d+)\D+`)
+var containerSizeRe = lazyregexp.New(`^(\d+\.\d+|\d+|\.\d+)\D+`)
 
 func containerQueries(api *PluginAPI) {
 	api.MatchUtilities([]NamedUtility{{Name: "@container", Fn: func(value, name any) []*Obj {

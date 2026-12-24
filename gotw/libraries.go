@@ -19,9 +19,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // templModule is the templ runtime. Every package of templ components imports
@@ -80,7 +81,7 @@ func (p *goPackage) hasComponents() bool {
 
 // notApp matches the path, relative to Dir, of a module that content globs can
 // reach but that is no app: in an npm package, test data or the module cache.
-var notApp = regexp.MustCompile(`(^|/)(node_modules|testdata)/|@v\d`)
+var notApp = lazyregexp.New(`(^|/)(node_modules|testdata)/|@v\d`)
 
 // findLibraries looks for the component packages that the Go and templ files
 // among files import. files are the content files of dir. An import that
