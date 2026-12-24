@@ -1,6 +1,9 @@
 // Random configs for Tailwind 3, as the source of a tailwind.config.js. They
 // use what gotw reads without a JavaScript engine: no loops and no methods.
+import { createRequire } from 'node:module'
 import { lines, words } from './random.mjs'
+
+const require = createRequire(import.meta.url)
 
 const LENGTHS = lines(`
   1px
@@ -83,6 +86,31 @@ const ROOTS = {
   backgroundColor: ['bg'], textColor: ['text'], borderColor: ['border'], ringColor: ['ring'], ringWidth: ['ring'], outlineWidth: ['outline'],
   textDecorationThickness: ['decoration'], hueRotate: ['hue-rotate'], divideWidth: ['divide-x'], placeholderColor: ['placeholder'], fill: ['fill'],
 }
+/** The plugins from npm that gotw has in Go: with what options, and the class names that take the values of a section that only the plugin has. */
+const PACKAGES = {
+  'tailwindcss-animate': { options: [''], sections: {
+    animationDelay: ['delay'], animationDuration: ['duration'], animationTimingFunction: ['ease'], animationFillMode: ['fill-mode'], animationDirection: ['direction'],
+    animationOpacity: words('fade-in fade-out'), animationTranslate: words('slide-in-from-top slide-in-from-right slide-out-to-bottom slide-out-to-left'),
+    animationScale: words('zoom-in zoom-out'), animationRotate: words('spin-in spin-out'), animationRepeat: ['repeat'],
+  } },
+  '@tailwindcss/container-queries': { options: [''], sections: { containers: ['@'] } },
+  '@tailwindcss/aspect-ratio': { options: [''], sections: { aspectRatio: words('aspect-w aspect-h aspect') } },
+  '@tailwindcss/forms': { options: ['', "({ strategy: 'class' })", "({ strategy: 'base' })"] },
+  '@tailwindcss/typography': { options: ['', "({ className: 'wysiwyg' })", "({ target: 'legacy' })"] },
+  'flowbite/plugin': { options: ['', '({ charts: true })', '({ datatables: true, wysiwyg: true, forms: false })', '({ tooltips: false })'] },
+  'tailwind-scrollbar': { options: ['', '({ nocompatible: true })', "({ preferredStrategy: 'pseudoelements' })"] },
+  'tailwindcss-rtl': { options: [''] },
+  daisyui: { options: [''] },
+}
+/** The class names and the variants that a plugin adds. */
+const added = {}
+function add(name) {
+  const { createContext } = require('tailwindcss/lib/lib/setupContextUtils')
+  const make = (plugins) => createContext(require('tailwindcss/resolveConfig')({ content: [], corePlugins: [], plugins, daisyui: { logs: false } }))
+  const variants = (context) => context.getVariants().flatMap(({ name, values, hasDash }) => (values.length ? values : ['DEFAULT']).map((value) => (value === 'DEFAULT' ? name : name + (hasDash ? '-' : '') + value)))
+  const context = make([require(name)]), before = variants(make([]))
+  return (added[name] ??= { classes: context.getClassList().filter((c) => typeof c === 'string'), variants: variants(context).filter((v) => !before.includes(v)) })
+}
 const COLOR_SECTIONS = words('colors backgroundColor textColor borderColor ringColor placeholderColor fill')
 /** Tailwind joins a list in place of one of these, and then crashes on the text. */
 const JOINED = words('fontSize fontFamily boxShadow transitionProperty backgroundImage backgroundSize cursor animation')
@@ -93,8 +121,10 @@ const JOINED = words('fontSize fontFamily boxShadow transitionProperty backgroun
  */
 export function config(r) {
   const names = { values: [], variants: [], classes: [], prefix: '', separator: ':' }
+  const packages = r.chance(0.3) ? [...new Set(r.list(1, 2, () => r.pick(Object.keys(PACKAGES))))] : []
   const length = () => quote(r.pick(LENGTHS))
-  const color = () => (r.chance(0.1) ? r.pick(COLOR_FUNCTIONS) : quote(r.pick(COLORS)))
+  // tailwindcss-rtl writes a function in the spacing as its source
+  const color = () => (r.chance(0.1) && !packages.includes('tailwindcss-rtl') ? r.pick(COLOR_FUNCTIONS) : quote(r.pick(COLORS)))
   const entries = (max, value) => {
     const used = new Set(r.list(1, max, () => r.pick(KEYS)))
     return [...used].map((name) => [name, value(name)])
@@ -236,7 +266,7 @@ export function config(r) {
     [1, () => {
       const name = r.pick(['nth', 'tall'])
       names.variants.push(`${name}-1`, `${name}-odd`, `${name}-[7]`, name)
-      return `({ matchVariant }) => { matchVariant('${name}', (value${r.chance(0.3) ? ', { modifier }' : ''}) => ${r.pick(['`&:nth-child(${value})`', '`@media (min-height: ${value})`', '[`&:nth-child(${value})`, `&:nth-last-child(${value})`]'])}, { values: { 1: '1', odd: 'odd'${r.chance(0.3) ? ", DEFAULT: '2n'" : ''} }${r.chance(0.3) ? ', sort: (a, z) => parseInt(a.value) - parseInt(z.value)' : ''} }) }`
+      return `({ matchVariant }) => { matchVariant('${name}', (value${r.chance(0.3) ? ', { modifier }' : ''}) => ${r.pick(['`&:nth-child(${value})`', '`@media (min-height: ${value})`', '[`&:nth-child(${value})`, `&:nth-last-child(${value})`]'])}, { values: { 1: '1', odd: 'odd'${r.chance(0.3) ? ", DEFAULT: '2n'" : ''} }${r.chance(0.3) ? ', sort: (a, z) => (parseInt(a.value) || 0) - (parseInt(z.value) || 0)' : ''} }) }`
     }],
   ])
 
@@ -255,7 +285,26 @@ export function config(r) {
       names.classes.push('container')
       replace.push(['container', container()])
     }
+    for (const [name, value] of Object.entries(settingsOf)) {
+      if (![...replace, ...extend].some(([other]) => other === name)) (r.chance(0.3) ? replace : extend).push([name, value])
+    }
     return object([...replace, ...(extend.length ? [['extend', object(extend)]] : [])])
+  }
+
+  // What the plugins from npm add
+  const settingsOf = {}
+  for (const name of packages) {
+    const { classes, variants } = add(name)
+    names.classes.push(...r.list(5, 25, () => r.pick(classes)))
+    if (variants.length) names.variants.push(...r.list(2, 6, () => r.pick(variants)))
+    for (const [section, roots] of Object.entries(PACKAGES[name].sections ?? {})) {
+      const list = r.chance(0.1)
+      const values = list ? r.list(1, 3, length).map((value, i) => [i, value]) : entries(3, length)
+      if (section === 'containers') names.variants.push('@[30rem]', '@[17px]/x', ...values.map(([k]) => '@' + k), ...values.map(([k]) => `@${k}/main`))
+      else names.values.push([roots, [...values.map(([k]) => k), '[3px]', '[var(--x)]', '[1.5]']])
+      if (r.chance(0.4)) settingsOf[section] = list ? `[${values.map(([, value]) => value).join(', ')}]` : object(values)
+    }
+    if (name === '@tailwindcss/typography' && r.chance(0.5)) settingsOf.typography = `{ ${r.pick(['DEFAULT', 'lg', 'foo'])}: { css: ${r.chance(0.3) ? `[${style()}, ${style()}]` : style()} } }`
   }
 
   const settings = [["content", "['./index.html']"]]
@@ -268,7 +317,9 @@ export function config(r) {
   if (r.chance(0.07)) settings.push(['safelist', r.pick(["['underline', 'md:p-1']", "[{ pattern: /^bg-(red|blue)-(100|200)$/, variants: ['lg', 'hover'] }]", "['p-1 p-2', { pattern: /^-?m[tb]-(1|px)$/ }]"])])
   if (r.chance(0.1)) settings.push(['future', r.pick(["'all'", '{ hoverOnlyWhenSupported: true }', '{ respectDefaultRingColorOpacity: true }', '{ disableColorOpacityUtilitiesByDefault: true }', '{ relativeContentPathsByDefault: true }'])])
   if (r.chance(0.8)) settings.push(['theme', theme()])
-  if (r.chance(0.35)) settings.push(['plugins', `[${r.list(1, 2, plugin).join(', ')}]`])
+  const plugins = [...packages.map((name) => `require('${name}')${r.pick(PACKAGES[name].options)}`), ...(r.chance(0.35) ? r.list(1, 2, plugin) : [])]
+  if (plugins.length) settings.push(['plugins', `[${plugins.join(', ')}]`])
+  if (packages.includes('daisyui')) settings.push(['daisyui', object([['logs', 'false'], ['themes', r.pick(['true', 'false', "['light', 'dark', 'cupcake']", "[{ mine: { primary: '#123456', '--rounded-btn': '3px' } }]"])], ['prefix', r.pick(["''", "'d-'"])]].filter(([name]) => name === 'logs' || r.chance(0.5)))])
   if (r.chance(0.05)) settings.push(['presets', r.pick(['[]', "[{ theme: { extend: { spacing: { foo: '7px' } } }, darkMode: 'class' }]"])])
   names.values = names.values.map(([roots, list]) => [roots, list.map(String)])
   const source = `module.exports = {\n${settings.map(([name, value]) => `  ${key(name)}: ${value},\n`).join('')}}\n`
