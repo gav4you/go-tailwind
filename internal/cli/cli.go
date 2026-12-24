@@ -70,7 +70,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to scan together with the Go files and templates")
-	noLibraries := f.Bool("no-libraries", "do not scan the packages of templ components that the scanned files import")
+	noLibraries := f.Bool("no-libraries", "do not scan the packages with templ or gomponents components that the scanned files import")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use with Tailwind 3 besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := f.Bool("no-autoprefixer", "leave out the vendor prefixes that Tailwind 3's command adds")
 	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the steps around Tailwind 3: cli as in its command (default), postcss as in a bundler's PostCSS config, without vendor prefixes, or next as in a production build of Next 16, which also minifies")
