@@ -153,6 +153,7 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 // language, trees of CSS that are edited, and the core's own files.
 func TestValues(t *testing.T) {
 	t.Setenv("GO4WIND_TEST", "set")
+	t.Setenv("NODE_ENV", "set")
 	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/modules.ts"} {
 		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		t.Run(name, func(t *testing.T) {
@@ -428,6 +429,23 @@ module.exports = {
 				t.Errorf("in Go: warnings %q, CSS:\n%s\nconfig:\n%s", res.Warnings, res.CSS, m.Config)
 			}
 		})
+	}
+}
+
+// TestOtherTailwind has a package that brings Tailwind 4 to a build for Tailwind
+// 3. Only the files of the package get what is in that one, as in Node.
+func TestOtherTailwind(t *testing.T) {
+	inProject(t, map[string]string{
+		"tailwind.config.js":                                       "module.exports = { content: [{ raw: 'p-a p-b' }], theme: { spacing: { a: require('new'), b: require('tailwindcss/colors').black } } }",
+		"node_modules/new/index.js":                                "module.exports = require('tailwindcss/colors').black",
+		"node_modules/new/node_modules/tailwindcss/package.json":   `{ "version": "4.3.5", "exports": { "./package.json": "./package.json", "./colors": "./dist/colors.js" } }`,
+		"node_modules/new/node_modules/tailwindcss/dist/colors.js": "module.exports = { black: '1px' }",
+	})
+	for _, o := range []gotw.Options{{ReadConfig: ReadConfig}, {}} { // with and without an engine
+		res, err := gotw.Build(o)
+		if err != nil || !strings.Contains(res.CSS, "padding: 1px") || !strings.Contains(res.CSS, "padding: #000") {
+			t.Errorf("got %v\n%s", err, res.CSS)
+		}
 	}
 }
 

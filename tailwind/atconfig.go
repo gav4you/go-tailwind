@@ -4,11 +4,12 @@ package tailwind
 
 import (
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-var quotedRe = regexp.MustCompile(`"(.*?)"|'(.*?)'`)
+var quotedRe = lazyregexp.New(`"(.*?)"|'(.*?)'`)
 
 // AtConfig returns the path of the config that the @config rule of a stylesheet
 // names, "" if it has no such rule. It is relative to the directory of from, the

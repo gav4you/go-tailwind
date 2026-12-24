@@ -69,7 +69,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `gotwjs` | the CSS for 230 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `gotwjs` | the CSS for 232 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 66 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |

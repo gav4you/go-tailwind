@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -31,7 +32,8 @@ type jsRegex struct {
 	size  reSize
 	src   string
 	flags reFlags
-	start bool // it can only match at the start: `^` or the y flag
+	start bool      // it can only match at the start: `^` or the y flag
+	free  sync.Pool // states that matchAllUnits can use again
 }
 
 // reFlags are the flags that change what a pattern matches. d and g don't:
@@ -63,7 +65,7 @@ func parseReFlags(flags string) (reFlags, error) {
 }
 
 // reSize is how many of each thing a regex keeps in its state.
-type reSize struct{ groups, loops, needs int }
+type reSize struct{ groups, loops, needs, runs int }
 
 type reState struct {
 	in     []uint16
@@ -72,6 +74,7 @@ type reState struct {
 	starts []int // of the groups that have not ended yet
 	loops  []reLoop
 	needs  []needed
+	runs   []unitRun
 	behind int // where the lookbehind has to end that is being matched
 }
 
@@ -161,7 +164,7 @@ func compileJSRegexFlags(src, flags string) (*jsRegex, error) {
 			return nil, fmt.Errorf("backreferences next to a lookbehind with groups are not supported")
 		}
 	}
-	c := &reCompiler{reSize{groups: p.groups + 1}}
+	c := &reCompiler{size: reSize{groups: p.groups + 1}}
 	m := c.guard(n, anything, func(s *reState, i int) bool { s.end = i; return true })
 	return &jsRegex{m: m, size: c.size, src: src, flags: f, start: f.sticky || startsAtBOL(n)}, nil
 }
@@ -844,7 +847,12 @@ func takes(n *reNode) (all, any asciiSet) {
 	return all, any
 }
 
-type reCompiler struct{ size reSize }
+type reCompiler struct {
+	size reSize
+	// varies says that whether k matches at a place, in the calls of compile,
+	// can change during a search: it depends on a group, a loop or a lookbehind.
+	varies bool
+}
 
 // guarded is a matcher that is only called where a match is possible.
 type guarded struct {
@@ -880,10 +888,13 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 			return i < len(s.in) && u.has(s.in[i]) && k(s, i+1)
 		}
 	case reSeq:
+		outer := c.varies
 		for i := len(n.kids) - 1; i >= 0; i-- {
 			k = c.compile(n.kids[i], next, k)
 			next = firstOf(n.kids[i], next)
+			c.varies = c.varies || hasBackref(n.kids[i])
 		}
+		c.varies = outer
 		return k
 	case reAlt:
 		alts := make([]*guarded, len(n.kids))
@@ -919,12 +930,15 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 			return false
 		}
 	case reLook:
+		outer := c.varies
+		c.varies = n.behind // that has to end at s.behind
 		var inner *guarded
 		if n.behind {
 			inner = &guarded{m: c.lookBehind(n.kids[0]), first: anything}
 		} else {
 			inner = c.guard(n.kids[0], anything, func(*reState, int) bool { return true })
 		}
+		c.varies = outer
 		neg := n.neg
 		return func(s *reState, i int) bool {
 			var buf [16]int
@@ -944,6 +958,9 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 		return func(s *reState, i int) bool {
 			if 2*g+1 >= len(s.caps) || s.caps[2*g] < 0 || s.caps[2*g+1] < 0 {
 				return k(s, i)
+			}
+			if s.caps[2*g] == i {
+				return k(s, s.caps[2*g+1]) // as in (?=(a+))\1
 			}
 			group := s.in[s.caps[2*g]:s.caps[2*g+1]]
 			end := i + len(group)
@@ -971,7 +988,7 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 		}
 	case reRepeat:
 		if n.kids[0].kind == reUnit {
-			return repeatUnit(n, next, k)
+			return c.repeatUnit(n, next, k)
 		}
 		return c.repeat(n, next, k)
 	}
@@ -996,23 +1013,34 @@ func (c *reCompiler) lookBehind(n *reNode) reMatcher {
 	}
 }
 
-func repeatUnit(n *reNode, next ahead, k reMatcher) reMatcher {
+func (c *reCompiler) repeatUnit(n *reNode, next ahead, k reMatcher) reMatcher {
 	u := n.kids[0].unit
-	min, max, lazy := n.min, n.max, n.lazy
+	least, most, lazy := n.min, n.max, n.lazy
+	var long reMatcher
+	if most < 0 && !c.varies {
+		long, most = c.repeatLong(n, next, k), longRun
+	}
 	return func(s *reState, i int) bool {
+		stop := len(s.in)
+		if most >= 0 {
+			stop = min(stop, i+most)
+		}
 		end := i
-		for end < len(s.in) && (max < 0 || end-i < max) && u.has(s.in[end]) {
+		for end < stop && u.has(s.in[end]) {
 			end++
 		}
+		if long != nil && end-i == longRun {
+			return long(s, i)
+		}
 		if lazy {
-			for j := i + min; j <= end; j++ {
+			for j := i + least; j <= end; j++ {
 				if next.at(s.in, j) && k(s, j) {
 					return true
 				}
 			}
 			return false
 		}
-		for j := end; j >= i+min; j-- {
+		for j := end; j >= i+least; j-- {
 			if next.at(s.in, j) && k(s, j) {
 				return true
 			}
@@ -1021,6 +1049,75 @@ func repeatUnit(n *reNode, next ahead, k reMatcher) reMatcher {
 	}
 }
 
+// longRun is how many units a repeat takes before it uses a unitRun: for fewer
+// that takes longer than it saves.
+const longRun = 32
+
+// unitRun is what an unlimited repeat of a unit knows about the text from its
+// earlier calls. With that it looks at each place about once. Else the time
+// can grow with the third power of the length, as for `[a:[a:[a:` in the
+// patterns of the extractor.
+type unitRun struct {
+	start, end int // the units from start to end-1 are in its set, that at end is not
+	lo, hi     int // at the places from lo to hi-1 the rest of the regex fails
+}
+
+// failed adds places at which the rest of the regex fails.
+func (r *unitRun) failed(lo, hi int) {
+	if lo <= r.hi && hi >= r.lo {
+		lo, hi = min(lo, r.lo), max(hi, r.hi)
+	}
+	r.lo, r.hi = lo, hi
+}
+
+// repeatLong is repeatUnit for long runs, when k only depends on the place.
+func (c *reCompiler) repeatLong(n *reNode, next ahead, k reMatcher) reMatcher {
+	u := n.kids[0].unit
+	least, lazy := n.min, n.lazy
+	slot := c.size.runs
+	c.size.runs++
+	return func(s *reState, i int) bool {
+		run := &s.runs[slot]
+		if i < run.start || i >= run.end {
+			end := i
+			for end < len(s.in) && u.has(s.in[end]) {
+				if end++; end == run.start {
+					end = run.end
+					break
+				}
+			}
+			run.start, run.end = i, end
+		}
+		end := run.end
+		if lazy {
+			for j := i + least; j <= end; j++ {
+				if j >= run.lo && j < run.hi {
+					j = run.hi - 1
+				} else if next.at(s.in, j) && k(s, j) {
+					run.failed(i+least, j)
+					return true
+				}
+			}
+		} else {
+			for j := end; j >= i+least; j-- {
+				if j >= run.lo && j < run.hi {
+					j = run.lo
+				} else if next.at(s.in, j) && k(s, j) {
+					run.failed(j+1, end+1)
+					return true
+				}
+			}
+		}
+		run.failed(i+least, end+1)
+		return false
+	}
+}
+
+// maxRounds is how often a group can repeat, more than it has to, without a
+// limit of its own. Each time takes about 1 KB of the stack, and Go ends the
+// process when that has 1 GB. No class name needs as many.
+const maxRounds = 10_000
+
 func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 	kid := n.kids[0]
 	min, max, lazy := n.min, n.max, n.lazy
@@ -1028,9 +1125,13 @@ func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 	c.size.loops++
 	groups := groupsIn(kid)
 	var once *guarded
+	most := max
+	if max < 0 {
+		most = min + maxRounds
+	}
 	more := func(s *reState, i int) bool {
 		loop := s.loops[slot]
-		if max >= 0 && loop.count >= max {
+		if loop.count >= most {
 			return false
 		}
 		s.loops[slot] = reLoop{loop.count + 1, i}
@@ -1059,12 +1160,17 @@ func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 		}
 		return lazy && more(s, i)
 	}
+	// Inside of kid it doesn't matter how often it was repeated, unless that has
+	// to be more than once or has a limit
+	outer := c.varies
+	c.varies = outer || min > 1 || max > 1 || canBeEmpty(kid) || hasBackref(kid)
 	once = c.guard(kid, firstOf(kid, anything).or(next), func(s *reState, i int) bool {
 		if loop := s.loops[slot]; i == loop.start && loop.count > min {
 			return false // an empty iteration that is not needed
 		}
 		return goOn(s, i)
 	})
+	c.varies = outer
 	return func(s *reState, i int) bool {
 		outer := s.loops[slot]
 		s.loops[slot] = reLoop{}
@@ -1091,11 +1197,37 @@ func groupsIn(n *reNode) []int {
 	return out
 }
 
-func (r *jsRegex) newState(in []uint16) *reState {
-	return &reState{
-		in: in, caps: make([]int, 2*r.size.groups), starts: make([]int, r.size.groups),
-		loops: make([]reLoop, r.size.loops), needs: make([]needed, r.size.needs),
+func hasBackref(n *reNode) bool {
+	return n.kind == reBackref || slices.ContainsFunc(n.kids, hasBackref)
+}
+
+// canBeEmpty reports whether n can match without taking a unit.
+func canBeEmpty(n *reNode) bool {
+	switch n.kind {
+	case reUnit:
+		return false
+	case reSeq, reGroup:
+		return !slices.ContainsFunc(n.kids, func(kid *reNode) bool { return !canBeEmpty(kid) })
+	case reAlt:
+		return slices.ContainsFunc(n.kids, canBeEmpty)
+	case reRepeat:
+		return n.min == 0 || canBeEmpty(n.kids[0])
 	}
+	return true
+}
+
+func (r *jsRegex) newState() *reState {
+	return &reState{
+		caps: make([]int, 2*r.size.groups), starts: make([]int, r.size.groups), loops: make([]reLoop, r.size.loops),
+		needs: make([]needed, r.size.needs), runs: make([]unitRun, r.size.runs),
+	}
+}
+
+// begin sets the text to search.
+func (s *reState) begin(in []uint16) {
+	s.in = in
+	clear(s.needs) // these are about the last text
+	clear(s.runs)
 }
 
 // matchAt reports whether the regex matches at start. The match ends at s.end.
@@ -1109,7 +1241,11 @@ func (r *jsRegex) matchAt(s *reState, start int) bool {
 // matchAllUnits is String.prototype.match with a /g regex: all match
 // strings, scanning by UTF-16 code unit.
 func (r *jsRegex) matchAllUnits(in []uint16) [][2]int {
-	s := r.newState(in)
+	s, _ := r.free.Get().(*reState)
+	if s == nil {
+		s = r.newState()
+	}
+	s.begin(in)
 	var out [][2]int
 	pos := 0
 	for pos <= len(in) {
@@ -1130,6 +1266,8 @@ func (r *jsRegex) matchAllUnits(in []uint16) [][2]int {
 			break
 		}
 	}
+	s.in = nil
+	r.free.Put(s)
 	return out
 }
 
@@ -1140,7 +1278,7 @@ func (r *jsRegex) Test(str string) bool { return r.tester()(str) }
 // tester returns Test for many strings. It uses the same memory for all of
 // them, so only one goroutine can call it.
 func (r *jsRegex) tester() func(str string) bool {
-	s := r.newState(nil)
+	s := r.newState()
 	return func(str string) bool {
 		if r.flags.unicode {
 			// With u a character above U+FFFF is one character, and no pattern
@@ -1152,8 +1290,7 @@ func (r *jsRegex) tester() func(str string) bool {
 				return c
 			}, str)
 		}
-		s.in = appendUTF16(s.in[:0], str)
-		clear(s.needs) // they are about the last string
+		s.begin(appendUTF16(s.in[:0], str))
 		for start := 0; start <= len(s.in); start++ {
 			if r.matchAt(s, start) {
 				return true
@@ -1177,17 +1314,26 @@ func (r *jsRegex) MatchAll(str string) []string {
 }
 
 // jsTrim is String.prototype.trim.
-func jsTrim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) })
+func jsTrim(s string) string { return strings.TrimFunc(s, isJSSpaceRune) }
+
+func isJSSpaceRune(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) }
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 func utf16Encode(s string) []uint16 { return appendUTF16(make([]uint16, 0, len(s)), s) }
 
 func appendUTF16(out []uint16, s string) []uint16 {
+	if !isASCII(s) {
+		return append(out, utf16.Encode([]rune(s))...)
+	}
 	for i := range len(s) {
-		if s[i] >= utf8.RuneSelf {
-			return append(out[:len(out)-i], utf16.Encode([]rune(s))...)
-		}
 		out = append(out, uint16(s[i]))
 	}
 	return out

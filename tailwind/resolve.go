@@ -9,12 +9,12 @@ package tailwind
 import (
 	_ "embed"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 //go:embed default_config.json
@@ -405,7 +405,7 @@ func colorFuncs(v any) (out any, changed bool) {
 	return v, false
 }
 
-var themePathAlphaRe = regexp.MustCompile(`^(.*?)\s*/\s*([^/]+)$`)
+var themePathAlphaRe = lazyregexp.New(`^(.*?)\s*/\s*([^/]+)$`)
 
 func (r *themeResolver) resolvePath(key string, def any) any {
 	type themePath struct {
@@ -724,7 +724,7 @@ func configurePlugins(setting any, plugins []string) []string {
 
 // ---- normalizeConfig ----
 
-var bogusBracesRe = regexp.MustCompile(`\{([^,]*?)\}`)
+var bogusBracesRe = lazyregexp.New(`\{([^,]*?)\}`)
 
 // newConfig makes the engine's config of a resolved one (normalizeConfig):
 // everything but the plugins.

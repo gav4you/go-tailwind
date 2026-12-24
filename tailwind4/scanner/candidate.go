@@ -1,9 +1,9 @@
 package scanner
 
 import (
-	"bytes"
+	"iter"
 	"slices"
-	"unicode/utf8"
+	"strings"
 )
 
 // This file is a port of the "extractor" of Tailwind's scanner
@@ -17,52 +17,50 @@ import (
 // A span is a part of a text. Both ends are included.
 type span struct{ start, end int }
 
-// names is a set of the class names and the CSS variables found.
-type names map[string]struct{}
-
-// add adds a name, unless it is not valid UTF-8.
-func (n names) add(name []byte) {
-	if _, ok := n[string(name)]; !ok && utf8.Valid(name) {
-		n[string(name)] = struct{}{}
-	}
-}
-
-// addNames adds what looks like a class name or a CSS variable in a text. No
-// name goes on from one line to the next.
-func (n names) addNames(text []byte) {
-	var spans []span
-	for line := range bytes.SplitSeq(text, []byte{'\n'}) {
-		for s := range variables(line) {
-			n.add(line[s.start : s.end+1])
+// namesIn goes through what looks like a class name or a CSS variable in a
+// text. It comes to a name each time that it is there. No name goes on from one
+// line to the next.
+func namesIn(text string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for s := range variables(text) {
+			if !yield(text[s.start : s.end+1]) {
+				return
+			}
 		}
-		spans = candidates(line, spans[:0])
-		for _, s := range spans {
-			n.add(line[s.start : s.end+1])
-		}
-	}
-}
-
-// addUsedVariables adds the CSS variables that a stylesheet reads with var().
-func (n names) addUsedVariables(css []byte) {
-	for line := range bytes.SplitSeq(css, []byte{'\n'}) {
-		for s := range variables(line) {
-			if bytes.HasSuffix(line[:s.start], []byte("var(")) {
-				n.add(line[s.start : s.end+1])
+		var spans []span
+		for line := range strings.SplitSeq(text, "\n") {
+			spans = candidates(line, spans[:0])
+			for _, s := range spans {
+				if !yield(line[s.start : s.end+1]) {
+					return
+				}
 			}
 		}
 	}
 }
 
-// variables goes through the CSS variables in a line.
-func variables(line []byte) func(yield func(span) bool) {
+// usedVariables goes through the CSS variables that a stylesheet reads with
+// var().
+func usedVariables(css string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for s := range variables(css) {
+			if strings.HasSuffix(css[:s.start], "var(") && !yield(css[s.start:s.end+1]) {
+				return
+			}
+		}
+	}
+}
+
+// variables goes through the CSS variables in a text.
+func variables(text string) iter.Seq[span] {
 	return func(yield func(span) bool) {
-		for pos := 0; pos < len(line); {
-			next := bytes.Index(line[pos:], []byte("--"))
+		for pos := 0; pos < len(text); {
+			next := strings.Index(text[pos:], "--")
 			if next < 0 {
 				return
 			}
 			start := pos + next
-			end, ok := cssVariable(line, start)
+			end, ok := cssVariable(text, start)
 			if ok && !yield(span{start, end}) {
 				return
 			}
@@ -72,20 +70,30 @@ func variables(line []byte) func(yield func(span) bool) {
 }
 
 // candidates appends to spans the parts of a line that look like class names.
-func candidates(line []byte, spans []span) []span {
+func candidates(line string, spans []span) []span {
+	last := len(line) - 1
+	for last >= 0 && !canStandBefore(line[last]) {
+		last--
+	}
+	brackets := strings.IndexByte(line, '[') >= 0
 	for pos := 0; pos < len(line); pos++ {
 		if isSpace(line[pos]) {
 			continue
 		}
 		start := pos
-		found, end, ok := nextCandidate(line, pos)
+		found, end, ok := nextCandidate(line, pos, last)
+		stop := min(end, len(line))
 		if ok {
 			spans = append(spans, found)
-			spans = candidatesInBrackets(line, start, found.start, spans)
-		} else {
-			spans = candidatesInBrackets(line, start, min(end, len(line)), spans)
+			stop = found.start
+		}
+		if brackets {
+			spans = candidatesInBrackets(line, start, stop, last, spans)
 		}
 		pos = end
+	}
+	if !brackets {
+		return spans
 	}
 	return dropCovered(spans)
 }
@@ -93,13 +101,13 @@ func candidates(line []byte, spans []span) []span {
 // candidatesInBrackets looks for class names after each `[` between start and
 // end, where nothing was found from the `[` itself. For example
 // `[ClassPrefix('gap-y-4')]` is not a class name, but it has one inside.
-func candidatesInBrackets(line []byte, start, end int, spans []span) []span {
+func candidatesInBrackets(line string, start, end, last int, spans []span) []span {
 	for i := start; i < end; i++ {
 		if line[i] != '[' {
 			continue
 		}
 		for pos := i + 1; pos < end; pos++ {
-			found, stop, ok := nextCandidate(line, pos)
+			found, stop, ok := nextCandidate(line, pos, last)
 			if ok {
 				spans = append(spans, found)
 			}
@@ -132,36 +140,51 @@ func dropCovered(spans []span) []span {
 }
 
 // nextCandidate finds the next class name, with its variants, from pos on. It
-// also returns the position it stopped at.
-func nextCandidate(in []byte, pos int) (found span, end int, ok bool) {
+// also returns the position it stopped at. last is the position of the last
+// character that can stand before a class name, or -1.
+func nextCandidate(in string, pos, last int) (found span, end int, ok bool) {
 	// Where the class name starts, once one of its variants was read.
 	start := -1
 
 	for pos < len(in) {
-		c := in[pos]
+		var variantEnd, utilityEnd int
+		var isVariant, isUtility bool
 
-		// No class name starts with these.
-		if isSpace(c) || c == ':' || isQuote(c) {
+		switch c := in[pos]; {
+		// Class names mostly start with these.
+		case isLower(c) || isDigit(c):
+			var plain bool
+			if variantEnd, isVariant, isUtility, plain = plainName(in, pos); plain {
+				utilityEnd = variantEnd - 1
+			} else {
+				variantEnd, isVariant = variant(in, pos)
+				utilityEnd, isUtility = utility(in, pos)
+			}
+
+		// They can also start with these.
+		case c == '[' || c == '@' || c == '*' || c == '!' || c == '-' && isLower(at(in, pos+1)):
+			variantEnd, isVariant = variant(in, pos)
+			utilityEnd, isUtility = utility(in, pos)
+
+		// After these the search goes on after the next character that can stand
+		// before a class name. In `<div class="">` that skips `div`, and in
+		// `Some Class` it skips `ome`.
+		case c == '<' || isUpper(c):
+			if pos > last {
+				return span{}, pos, false
+			}
+			for !canStandBefore(in[pos]) {
+				pos++
+			}
+			start = -1
+			pos++
+			continue
+
+		default:
 			start = -1
 			pos++
 			continue
 		}
-
-		// Nor with these, and here the search goes on after the next character
-		// that can stand before a class name. In `<div class="">` that skips
-		// `div`, and in `Some Class` it skips `ome`.
-		if c == '<' || isUpper(c) {
-			offset := slices.IndexFunc(in[pos:], canStandBefore)
-			if offset < 0 {
-				return span{}, pos, false
-			}
-			start = -1
-			pos += offset + 1
-			continue
-		}
-
-		variantEnd, isVariant := variant(in, pos)
-		utilityEnd, isUtility := utility(in, pos)
 
 		switch {
 		case isVariant:
@@ -195,9 +218,49 @@ func nextCandidate(in []byte, pos int) (found span, end int, ok bool) {
 	return span{}, pos, false
 }
 
+// plainName does what variant and utility do from a lower case letter or a digit
+// on, in less time, for most names in a text: those with nothing but letters,
+// digits, dashes and underscores. The variant ends at end, with its colon, and
+// the utility just before. ok is false when variant and utility have to look.
+func plainName(in string, pos int) (end int, isVariant, isUtility, ok bool) {
+	for end = pos + 1; end < len(in) && isPlain[in[end]]; end++ {
+		if c, next := in[end], at(in, end+1); c == '_' && next == '-' || c == '-' && next == '_' {
+			return 0, false, false, false
+		}
+	}
+	before, after := in[end-1], at(in, end)
+	switch after {
+	case '[', '/', '!', '%', '*':
+		return 0, false, false, false
+	case '.':
+		if isDigit(before) && isDigit(at(in, end+1)) {
+			return 0, false, false, false
+		}
+	}
+	switch {
+	case before == '-' || before == '_':
+		return 0, false, false, false
+	case isDigit(in[pos]):
+	case end == pos+1:
+		isUtility = isSpace(after) || isQuote(after) || after == 0
+	case isDigit(before):
+		isUtility = after != '.'
+	default:
+		isUtility = endsUtility(after)
+	}
+	return end, after == ':', isUtility, true
+}
+
+var isPlain = func() (t [256]bool) {
+	for c := range t {
+		t[c] = isAlphanumeric(byte(c)) || c == '-' || c == '_'
+	}
+	return t
+}()
+
 // hasBoundaries reports whether the characters around a class name can stand
 // there.
-func hasBoundaries(in []byte, s span) bool {
+func hasBoundaries(in string, s span) bool {
 	return (s.start == 0 || canStandBefore(in[s.start-1])) && canStandAfter(at(in, s.end+1))
 }
 
@@ -229,7 +292,7 @@ func canStandAfter(c byte) bool {
 
 // utility reads a utility, such as `flex`, `bg-red-500/20`, `[color:red]` or
 // `flex!`. It has no variants.
-func utility(in []byte, pos int) (end int, ok bool) {
+func utility(in string, pos int) (end int, ok bool) {
 	// The old place of the important mark.
 	important := at(in, pos) == '!'
 	if important {
@@ -261,7 +324,7 @@ func utility(in []byte, pos int) (end int, ok bool) {
 
 // namedUtility reads a utility with a name, such as `flex` or `bg-[#0088cc]`,
 // without its modifier.
-func namedUtility(in []byte, pos int) (end int, ok bool) {
+func namedUtility(in string, pos int) (end int, ok bool) {
 	switch c, next := at(in, pos), at(in, pos+1); {
 	case isLower(c):
 		if isSpace(next) || isQuote(next) || next == 0 {
@@ -327,7 +390,7 @@ func endsUtility(c byte) bool {
 
 // variant reads one variant with its colon, such as `hover:`,
 // `group-hover/name:` or `[&:hover]:`.
-func variant(in []byte, pos int) (end int, ok bool) {
+func variant(in string, pos int) (end int, ok bool) {
 	c := at(in, pos)
 	if c == '[' {
 		end, ok = arbitraryValue(in, pos)
@@ -393,7 +456,7 @@ func variant(in []byte, pos int) (end int, ok bool) {
 
 // endOfVariant reads what is left of a variant after pos: an optional modifier
 // and the colon.
-func endOfVariant(in []byte, pos int) (end int, ok bool) {
+func endOfVariant(in string, pos int) (end int, ok bool) {
 	if at(in, pos+1) == '/' {
 		pos, ok = modifier(in, pos+1)
 		if !ok {
@@ -408,7 +471,7 @@ func endOfVariant(in []byte, pos int) (end int, ok bool) {
 
 // modifier reads a modifier with its slash, such as `/20`, `/[20%]` or
 // `/(--my-opacity)`.
-func modifier(in []byte, pos int) (end int, ok bool) {
+func modifier(in string, pos int) (end int, ok bool) {
 	pos++
 	switch c := at(in, pos); {
 	case c == '[':
@@ -428,7 +491,7 @@ func modifier(in []byte, pos int) (end int, ok bool) {
 }
 
 // arbitraryValue reads a value in square brackets, such as `[#0088cc]`.
-func arbitraryValue(in []byte, pos int) (end int, ok bool) {
+func arbitraryValue(in string, pos int) (end int, ok bool) {
 	start := pos
 	var open brackets
 	for pos++; pos < len(in); pos++ {
@@ -468,7 +531,7 @@ func arbitraryValue(in []byte, pos int) (end int, ok bool) {
 
 // arbitraryProperty reads a property with its value in square brackets, such
 // as `[color:red]` or `[--my-color:red]`.
-func arbitraryProperty(in []byte, pos int) (end int, ok bool) {
+func arbitraryProperty(in string, pos int) (end int, ok bool) {
 	start := pos
 	for pos++; ; pos++ {
 		c := at(in, pos)
@@ -537,7 +600,7 @@ func arbitraryProperty(in []byte, pos int) (end int, ok bool) {
 
 // arbitraryVariable reads a CSS variable in parentheses, such as
 // `(--my-color)`, `(--my-color,red)` or `(length:--my-size)`.
-func arbitraryVariable(in []byte, pos int) (end int, ok bool) {
+func arbitraryVariable(in string, pos int) (end int, ok bool) {
 	switch next := at(in, pos+1); {
 	case next == '-':
 		pos++
@@ -606,7 +669,7 @@ func arbitraryVariable(in []byte, pos int) (end int, ok bool) {
 }
 
 // cssVariable reads a CSS variable, such as `--my-color`.
-func cssVariable(in []byte, pos int) (end int, ok bool) {
+func cssVariable(in string, pos int) (end int, ok bool) {
 	if at(in, pos) != '-' || at(in, pos+1) != '-' {
 		return pos, false
 	}
@@ -636,7 +699,7 @@ func isVariableCharacter(c byte) bool {
 }
 
 // quoted reads a string with its quotes. Spaces are not allowed in it.
-func quoted(in []byte, pos int) (end int, ok bool) {
+func quoted(in string, pos int) (end int, ok bool) {
 	quote := in[pos]
 	for pos++; pos < len(in); pos++ {
 		switch c := in[pos]; {
@@ -690,7 +753,7 @@ func (b *brackets) pop(c byte) bool {
 }
 
 // at returns the character at a position, or 0 outside of the text.
-func at(in []byte, pos int) byte {
+func at[T string | []byte](in T, pos int) byte {
 	if uint(pos) < uint(len(in)) {
 		return in[pos]
 	}

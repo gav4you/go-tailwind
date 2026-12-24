@@ -23,6 +23,9 @@
 // or, as Styles is also a templ component, in templ:
 //
 //	<head>@styles</head>
+//
+// Styles also merges classes, for components that take some from the page:
+// see Merge.
 package gotwhttp
 
 import (
@@ -39,7 +42,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/gav4you/go4wind/gotwmerge"
 )
 
 // Styles is a stylesheet served over HTTP: the handler for its address, and
@@ -47,7 +53,8 @@ import (
 type Styles struct {
 	prefix string
 	fixed  sheet
-	live   *live // nil when the stylesheet is fixed
+	live   *live                    // nil when the stylesheet is fixed
+	merger func() *gotwmerge.Merger // for the stylesheet as it is now
 }
 
 // New serves css, a finished stylesheet. The prefix is the path the handler
@@ -66,6 +73,7 @@ func New(prefix, css string) *Styles {
 	s := newStyles(prefix)
 	s.fixed = newSheet(css)
 	s.fixed.compress()
+	s.merger = sync.OnceValue(func() *gotwmerge.Merger { return gotwmerge.New(css) })
 	return s
 }
 
@@ -96,6 +104,23 @@ func (s *Styles) Tags() template.HTML {
 func (s *Styles) Render(_ context.Context, w io.Writer) error {
 	_, err := io.WriteString(w, string(s.Tags()))
 	return err
+}
+
+// Merge joins lists of classes and leaves out those that later ones replace, so
+// that a page can change the look of a component:
+//
+//	styles.Merge("px-4 py-2 bg-brand", "p-3") // "bg-brand p-3"
+//
+// It finds out what a class does from the stylesheet, and in development always
+// from the latest one. Package gotwmerge says more about what goes.
+func (s *Styles) Merge(classes ...string) string {
+	return s.merger().Merge(classes...)
+}
+
+// Explain tells which classes Merge leaves out of the same lists, and which ones
+// replace them.
+func (s *Styles) Explain(classes ...string) []gotwmerge.Replaced {
+	return s.merger().Explain(classes...)
 }
 
 // ServeHTTP serves the stylesheet. It looks only at the last part of the

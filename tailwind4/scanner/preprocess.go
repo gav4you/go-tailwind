@@ -2,9 +2,10 @@ package scanner
 
 import (
 	"bytes"
-	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // This file is a port of the "pre-processors" of Tailwind's scanner
@@ -298,7 +299,7 @@ func twig(text []byte) []byte {
 	return out
 }
 
-var vueTemplate = regexp.MustCompile(`<template lang=['"]([^"']*)['"]>`)
+var vueTemplate = lazyregexp.New(`<template lang=['"]([^"']*)['"]>`)
 
 // vue changes a template in another language, such as
 // `<template lang="pug">`, in the way of that language.
@@ -580,8 +581,8 @@ lines:
 const unicodeSpace = `[\t\n\v\f\r \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]`
 
 var (
-	templateStart = regexp.MustCompile(`(?m)` + unicodeSpace + `*([a-z0-9_-]+)_template` + unicodeSpace + `*<<[-~]?([A-Z]+)$`)
-	templateEnd   = regexp.MustCompile(`(?m)^` + unicodeSpace + `*([A-Z]+)`)
+	templateStart = lazyregexp.New(`(?m)` + unicodeSpace + `*([a-z0-9_-]+)_template` + unicodeSpace + `*<<[-~]?([A-Z]+)$`)
+	templateEnd   = lazyregexp.New(`(?m)^` + unicodeSpace + `*([A-Z]+)`)
 )
 
 // ruby drops comments and the brackets of lists of words, such as
@@ -735,7 +736,11 @@ func isClassDot(in []byte, pos int) bool {
 	if !isDigit(at(in, pos-1)) || !isDigit(at(in, pos+1)) {
 		return true
 	}
-	_, ok := variant(in, pos+1)
+	end := pos + 1
+	for end < len(in) && !isSpace(in[end]) {
+		end++
+	}
+	_, ok := variant(string(in[pos+1:end]), 0)
 	return ok
 }
 

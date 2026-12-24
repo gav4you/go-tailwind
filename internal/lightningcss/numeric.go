@@ -161,7 +161,7 @@ func parseLengthValue(p *Parser) (Num, error) {
 	switch tok.Type {
 	case TDimension:
 		u := toLower(tok.Unit)
-		if lengthUnits[u] {
+		if lengthUnits()[u] {
 			return Num{Kind: nDim, V: tok.Num, Unit: u}, nil
 		}
 	case TNumber:

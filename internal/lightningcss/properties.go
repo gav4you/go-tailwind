@@ -13,6 +13,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"strings"
+	"sync"
 )
 
 //go:embed data/properties.json
@@ -32,9 +33,7 @@ type propInfo struct {
 	allowed      VendorPrefix
 }
 
-var propTable = loadProperties()
-
-func loadProperties() map[string]*propInfo {
+var propTable = sync.OnceValue(func() map[string]*propInfo {
 	var d struct {
 		Properties []*propInfo `json:"properties"`
 	}
@@ -54,7 +53,7 @@ func loadProperties() map[string]*propInfo {
 		}
 	}
 	return t
-}
+})
 
 // PropertyID identifies a property: a known one (Info set) with a vendor
 // prefix set, `all`, or a custom/unknown name.
@@ -79,7 +78,7 @@ func propertyIDFromName(name string) PropertyID {
 	case strings.HasPrefix(lower, "-ms-"):
 		prefix, rest = PrefixMs, lower[4:]
 	}
-	if info, ok := propTable[rest]; ok && info.allowed.Contains(prefix) {
+	if info, ok := propTable()[rest]; ok && info.allowed.Contains(prefix) {
 		if info.Prefixed {
 			return PropertyID{Info: info, Prefix: prefix}
 		}

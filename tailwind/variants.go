@@ -4,9 +4,10 @@ package tailwind
 // (setupContextUtils.js) and util/formatVariantSelector.js + pseudoElements.js.
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 type variantRet struct {
@@ -72,9 +73,9 @@ func (v *VariantCtx) Container() *Node {
 // Modifier returns the variant modifier (nil when absent).
 func (v *VariantCtx) Modifier() any { return v.api.args.modifier }
 
-var atRuleVariantRe = regexp.MustCompile(`@(\S*)( .+|[({].*)?`)
-var newlinesRe = regexp.MustCompile(`\n+`)
-var spacesRe = regexp.MustCompile(`\s+`)
+var atRuleVariantRe = lazyregexp.New(`@(\S*)( .+|[({].*)?`)
+var newlinesRe = lazyregexp.New(`\n+`)
+var spacesRe = lazyregexp.New(`\s+`)
 
 func isValidVariantFormatString(f string) bool {
 	return strings.HasPrefix(f, "@") || strings.Contains(f, "&")
@@ -175,7 +176,7 @@ const (
 	ruleLength = 100
 )
 
-var arbVariantValueRe = regexp.MustCompile(`(.)(-?)\[(.*)\]`)
+var arbVariantValueRe = lazyregexp.New(`(.)(-?)\[(.*)\]`)
 
 func (c *Context) applyVariant(variant string, matches []*match) []*match {
 	if len(matches) == 0 {

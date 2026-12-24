@@ -1,10 +1,10 @@
 package tailwind4
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -280,7 +280,7 @@ func isThemeKey(key string) bool {
 	return key != ""
 }
 
-var camelHump = regexp.MustCompile(`([a-z])([A-Z])`)
+var camelHump = lazyregexp.New(`([a-z])([A-Z])`)
 
 func kebabCase(name string) string {
 	return camelHump.ReplaceAllStringFunc(name, func(hump string) string {

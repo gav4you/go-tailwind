@@ -544,9 +544,6 @@ func init() {
 		"text-decoration-skip-ink": "TextDecorationSkipInk",
 	} {
 		enum := enum
-		if _, ok := propTable[name]; !ok {
-			continue
-		}
 		reg(name, func(p *Parser, _ PropertyID) (Value, error) {
 			s, err := parseEnum(p, enum)
 			return kwVal(s), err
@@ -710,13 +707,12 @@ type appearanceVal string
 func (v appearanceVal) ToCSS(p *Printer) { p.WriteString(string(v)) }
 
 func init() {
-	known := enumTable["Appearance"]
 	reg("appearance", func(p *Parser, _ PropertyID) (Value, error) {
 		id, err := p.ExpectIdent()
 		if err != nil {
 			return nil, err
 		}
-		if l := toLower(id); known[l] {
+		if l := toLower(id); enumTable()["Appearance"][l] {
 			return appearanceVal(l), nil
 		}
 		return appearanceVal(id), nil

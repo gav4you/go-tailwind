@@ -2,10 +2,11 @@ package classcheck
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 type valueKind int
@@ -21,12 +22,12 @@ const (
 )
 
 var (
-	numberRe   = regexp.MustCompile(`^\d*\.?\d+$`)
-	sizeRe     = regexp.MustCompile(`^(\d*)(xs|sm|md|base|lg|xl)$`)
-	fractionRe = regexp.MustCompile(`^(\d+)/(\d+)$`)
-	lengthRe   = regexp.MustCompile(`^\d*\.?\d+(?:%|px|r?em|[sld]?v[hw]|vmin|vmax|ch|ex|fr|cm|mm|in|pt|pc|m?s|deg|g?rad|turn)$`)
-	hexColorRe = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
-	functionRe = regexp.MustCompile(`^(?:calc|min|max|clamp|var|rgba?|hsla?|url|theme|repeat|minmax|fit-content)\(.*\)$`)
+	numberRe   = lazyregexp.New(`^\d*\.?\d+$`)
+	sizeRe     = lazyregexp.New(`^(\d*)(xs|sm|md|base|lg|xl)$`)
+	fractionRe = lazyregexp.New(`^(\d+)/(\d+)$`)
+	lengthRe   = lazyregexp.New(`^\d*\.?\d+(?:%|px|r?em|[sld]?v[hw]|vmin|vmax|ch|ex|fr|cm|mm|in|pt|pc|m?s|deg|g?rad|turn)$`)
+	hexColorRe = lazyregexp.New(`^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
+	functionRe = lazyregexp.New(`^(?:calc|min|max|clamp|var|rgba?|hsla?|url|theme|repeat|minmax|fit-content)\(.*\)$`)
 )
 
 // parseValue tells what a value looks like and, for those that go in order,
@@ -153,7 +154,7 @@ func (c *Checker) nextNumbers(start string, n float64) []string {
 
 func trimFloat(n float64) string { return strconv.FormatFloat(math.Round(n*1e6)/1e6, 'f', -1, 64) }
 
-var amountRe = regexp.MustCompile(`^(-?\d*\.?\d+)([a-z%]*)$`)
+var amountRe = lazyregexp.New(`^(-?\d*\.?\d+)([a-z%]*)$`)
 
 // exact returns root with the value in brackets that its scale comes to at n,
 // "" when the theme's values are not a scale.

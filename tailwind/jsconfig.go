@@ -189,6 +189,7 @@ type jsRun struct {
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	steps    int                  // expressions worked out since something runs
 	process  *jsHost              // see nodeProcess
+	env      *jsHost              // process.env
 	extras   map[any]*Obj         // see interopDefault
 	reader   *JSReader            // nil for a config for Tailwind 3
 	required map[string]bool      // see findFile
@@ -498,9 +499,12 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // need to do without __dirname and require. It has plugins of PostCSS too, which
 // add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
-	module := JSModule
+	module, version := JSModule, "3"
 	if m.run.reader != nil {
-		module = m.run.reader.Module
+		module, version = m.run.reader.Module, "4"
+	}
+	if jsmodule.ReadFile(m.run.readFile).HasOtherTailwind(m.path, name, version) {
+		return nil, false
 	}
 	if v, ok := module(name); ok {
 		return m.run.module(v), true

@@ -198,7 +198,7 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 		}
 		if p.Rest != nil {
 			rest := NewObj()
-			for _, kv := range entries(v) {
+			for _, kv := range m.entries(p.Rest, v) {
 				if !seen[kv.k] {
 					rest.Set(kv.k, kv.v)
 				}
@@ -339,7 +339,7 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 	o := NewObj()
 	for _, p := range x.Props {
 		if p.Spread {
-			for _, kv := range entries(m.eval(s, p.Value)) {
+			for _, kv := range m.entries(p.Value, m.eval(s, p.Value)) {
 				o.Set(kv.k, kv.v)
 			}
 			continue
@@ -775,6 +775,10 @@ func (m *jsModule) evalAssign(s *jsScope, x *jsread.Assign) any {
 			if i, ok := isArrayIndex(name); ok && i < uint64(len(o)) {
 				set = func(v any) { o[i] = v }
 			}
+		case *jsHost:
+			if o == m.run.env {
+				set = func(v any) { o.props.Set(name, m.str(x.Value, v)) }
+			}
 		}
 		if set == nil {
 			m.unsupported(x, "this assignment")
@@ -1022,7 +1026,7 @@ var objectGlobal = &jsNative{
 			c.m.unsupported(c.at, "this Object.assign()")
 		}
 		for _, src := range c.args[1:] {
-			for _, kv := range entries(src) {
+			for _, kv := range c.m.entries(c.at, src) {
 				target.Set(kv.k, kv.v)
 			}
 		}
@@ -1030,11 +1034,18 @@ var objectGlobal = &jsNative{
 	}}),
 }
 
-// nodeProcess is Node's process, with the environment as it is now.
+// nodeProcess is Node's process. Of the environment it only has NODE_ENV, as it is
+// now, and what the config sets itself: what a config reads can end up in the
+// stylesheet, for everybody to see, and other variables can hold secrets.
 func (r *jsRun) nodeProcess() *jsHost {
 	if r.process == nil {
+		var mode any
+		if v, ok := os.LookupEnv("NODE_ENV"); ok {
+			mode = v
+		}
+		r.env = &jsHost{"process.env", NewObj("NODE_ENV", mode)}
 		r.process = &jsHost{"process", NewObj(
-			"env", environment(),
+			"env", r.env,
 			"cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
 				wd, err := os.Getwd()
 				if err != nil {
@@ -1045,16 +1056,6 @@ func (r *jsRun) nodeProcess() *jsHost {
 		)}
 	}
 	return r.process
-}
-
-func environment() *Obj {
-	o := NewObj()
-	for _, kv := range os.Environ() {
-		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
-			o.Set(k, v)
-		}
-	}
-	return o
 }
 
 // catchBuildError turns the errors that the build and the config reader

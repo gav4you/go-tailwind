@@ -6,10 +6,11 @@ import (
 	"bytes"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // ---- escaping (postcss-selector-parser className + cssesc isIdentifier) ----
@@ -205,8 +206,8 @@ var autoVarInjectionExceptions = map[string]bool{
 	"view-timeline": true, "position-try": true,
 }
 
-var urlPartRe = regexp.MustCompile(`url\(.*?\)`)
-var urlWholeRe = regexp.MustCompile(`^url\(.*?\)$`)
+var urlPartRe = lazyregexp.New(`url\(.*?\)`)
+var urlWholeRe = lazyregexp.New(`^url\(.*?\)$`)
 
 // normalize converts an arbitrary value (underscores to spaces, math spacing...).
 // property may be "" when there is no context.
@@ -348,7 +349,7 @@ func addWhitespaceAroundMathOperators(input string) string {
 	return string(result)
 }
 
-var attrEqRe = regexp.MustCompile(`=.*`)
+var attrEqRe = lazyregexp.New(`=.*`)
 
 func normalizeAttributeSelectors(value string) string {
 	if !strings.Contains(value, "=") {
@@ -368,7 +369,7 @@ func normalizeAttributeSelectors(value string) string {
 	})
 }
 
-var cssFnRe = regexp.MustCompile(`^(min|max|clamp|calc)\(.*\)`)
+var cssFnRe = lazyregexp.New(`^(min|max|clamp|calc)\(.*\)`)
 
 func isCSSFunction(v string) bool { return cssFnRe.MatchString(v) }
 
@@ -422,7 +423,7 @@ func isPercentage(v string) bool {
 }
 
 // NB: in the JS source the `\.` is inside a template literal, so it is a plain `.`.
-var lengthRe = regexp.MustCompile(`^[+-]?[0-9]*.?[0-9]+(?:[eE][+-]?[0-9]+)?(?:cm|mm|Q|in|pc|pt|px|em|ex|ch|rem|lh|rlh|vw|vh|vmin|vmax|vb|vi|svw|svh|lvw|lvh|dvw|dvh|cqw|cqh|cqi|cqb|cqmin|cqmax)$`)
+var lengthRe = lazyregexp.New(`^[+-]?[0-9]*.?[0-9]+(?:[eE][+-]?[0-9]+)?(?:cm|mm|Q|in|pc|pt|px|em|ex|ch|rem|lh|rlh|vw|vh|vmin|vmax|vb|vi|svw|svh|lvw|lvh|dvw|dvh|cqw|cqh|cqi|cqb|cqmin|cqmax)$`)
 
 func isLength(v string) bool { return v == "0" || lengthRe.MatchString(v) || isCSSFunction(v) }
 
@@ -504,7 +505,7 @@ func isPosition(v string) bool {
 	return positions > 0
 }
 
-var quotedFamilyRe = regexp.MustCompile(`'[^"']+'|"[^"']+"`)
+var quotedFamilyRe = lazyregexp.New(`'[^"']+'|"[^"']+"`)
 
 func isFamilyName(v string) bool {
 	fonts := 0
@@ -571,7 +572,7 @@ type boxShadow struct {
 	valid                                   bool
 }
 
-var shadowLengthRe = regexp.MustCompile(`^-?(\d+|\.\d+)(.*?)$`)
+var shadowLengthRe = lazyregexp.New(`^-?(\d+|\.\d+)(.*?)$`)
 
 func parseBoxShadowValue(input string) []*boxShadow {
 	var out []*boxShadow
@@ -641,15 +642,15 @@ type parsedColor struct {
 }
 
 var (
-	hexRe      = regexp.MustCompile(`(?i)^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$`)
-	shortHexRe = regexp.MustCompile(`(?i)^#([a-f\d])([a-f\d])([a-f\d])([a-f\d])?$`)
+	hexRe      = lazyregexp.New(`(?i)^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$`)
+	shortHexRe = lazyregexp.New(`(?i)^#([a-f\d])([a-f\d])([a-f\d])([a-f\d])?$`)
 	cValue     = `(?:\d+|\d*\.\d+)%?`
 	cSep       = `(?:\s*,\s*|\s+)`
 	cAlphaSep  = `\s*[,/]\s*`
 	cCustom    = `var\(--(?:[^ )]*?)(?:,(?:[^ )]*?|var\(--[^ )]*?\)))?\)`
-	rgbRe      = regexp.MustCompile(`^(rgba?)\(\s*(` + cValue + `|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`)
-	hslRe      = regexp.MustCompile(`^(hsla?)\(\s*((?:` + cValue + `)(?:deg|rad|grad|turn)?|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`)
-	varOnlyRe  = regexp.MustCompile(`^var\(.*?\)$`)
+	rgbRe      = lazyregexp.New(`^(rgba?)\(\s*(` + cValue + `|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`)
+	hslRe      = lazyregexp.New(`^(hsla?)\(\s*((?:` + cValue + `)(?:deg|rad|grad|turn)?|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`)
+	varOnlyRe  = lazyregexp.New(`^var\(.*?\)$`)
 )
 
 func parseColor(value string, loose bool) *parsedColor {
@@ -814,7 +815,7 @@ func flattenColorPalette(colors any) *Obj {
 	return out
 }
 
-var negNumRe = regexp.MustCompile(`^[+-]?(\d+|\d*\.\d+)(e[+-]?\d+)?(%|\w+)?$`)
+var negNumRe = lazyregexp.New(`^[+-]?(\d+|\d*\.\d+)(e[+-]?\d+)?(%|\w+)?$`)
 
 // negateValue returns the negated value, ok=false for undefined.
 func negateValue(v any) (string, bool) {

@@ -1,13 +1,14 @@
 package tailwind4
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of utils/brace-expansion.ts.
 
-var numericalRange = regexp.MustCompile(`^(-?[0-9]+)\.\.(-?[0-9]+)(?:\.\.(-?[0-9]+))?$`)
+var numericalRange = lazyregexp.New(`^(-?[0-9]+)\.\.(-?[0-9]+)(?:\.\.(-?[0-9]+))?$`)
 
 // expandBraces expands a pattern such as `{hover:,}p-{1..3}` to everything it
 // stands for.

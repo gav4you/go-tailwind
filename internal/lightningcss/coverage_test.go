@@ -15,9 +15,14 @@ import (
 // is: nothing is guessed.
 func TestEveryPropertyTyped(t *testing.T) {
 	var missing []string
-	for name, info := range propTable {
+	for name, info := range propTable() {
 		if typedParsers[name] == nil {
 			missing = append(missing, name+" ("+info.Type+")")
+		}
+	}
+	for name := range typedParsers {
+		if propTable()[name] == nil {
+			t.Error("no property " + name)
 		}
 	}
 	sort.Strings(missing)

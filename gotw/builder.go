@@ -17,15 +17,16 @@ import (
 
 // Builder builds one stylesheet again and again while its files are edited.
 // Each Build looks at the config, the input CSS and the content files, and
-// redoes only what changed since the one before: it reads the lines of a file
-// that are new, generates the classes that are new, and does nothing more
+// redoes only what changed since the one before: it reads the files that are
+// new or changed, generates the classes that are new, and does nothing more
 // when the stylesheet stays the same. The stylesheet is always the one a
 // clean build of the same files gives, byte for byte.
 //
 // A Builder is safe for concurrent use, and there is nothing to close.
 type Builder struct {
-	o  Options
-	mu sync.Mutex
+	o    Options
+	once bool // there is only one build
+	mu   sync.Mutex
 
 	version    int  // of Tailwind
 	versionOf  deps // the files it comes from
@@ -71,6 +72,18 @@ type content interface {
 // engine makes the stylesheet for candidates.
 type engine interface {
 	Build(candidates []string) (css string, err error)
+}
+
+// singleBuild is an engine for Tailwind 3 that does not get ready for another
+// build, as a tailwind.Builder does.
+type singleBuild struct {
+	cfg  *tailwind.Config
+	css  string
+	opts tailwind.Options
+}
+
+func (s singleBuild) Build(candidates []string) (css string, err error) {
+	return tailwind.BuildWith(s.cfg, s.css, candidates, s.opts)
 }
 
 // syntax is what decides how the candidates in a line are found.
@@ -365,7 +378,11 @@ func (b *Builder) build(content []entry) error {
 		opts := b.o.engineOptions()
 		opts.ReadFile = b.input.read
 		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
-		b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
+		if b.once {
+			b.engine = singleBuild{b.cfg, b.css, opts}
+		} else {
+			b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
+		}
 	}
 	b.warnings = nil
 	if b.cfg != nil {

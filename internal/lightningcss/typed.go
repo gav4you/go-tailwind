@@ -12,6 +12,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"strings"
+	"sync"
 )
 
 //go:embed data/enums.json
@@ -27,28 +28,29 @@ type enumsData struct {
 	ShortColors map[string]string   `json:"shortColorNames"`
 }
 
-var enumsFile = func() enumsData {
-	var d enumsData
-	if err := json.Unmarshal(enumsJSON, &d); err != nil {
+// enumsFile returns what is in data/enums.json. Like the other tables in data/, it
+// is read when it is first asked for: programs that minify nothing would wait for
+// it longer than for all else when they start.
+var enumsFile = sync.OnceValue(func() *enumsData {
+	d := &enumsData{}
+	if err := json.Unmarshal(enumsJSON, d); err != nil {
 		panic(err)
 	}
 	return d
-}()
-
-var enumTable = loadEnums()
+})
 
 // enumList is one generated keyword list, in source order.
 func enumList(name string) []string {
-	l, ok := enumsFile.Enums[name]
+	l, ok := enumsFile().Enums[name]
 	if !ok {
 		panic("lightningcss: no list " + name + " in data/enums.json")
 	}
 	return l
 }
 
-func loadEnums() map[string]map[string]bool {
+var enumTable = sync.OnceValue(func() map[string]map[string]bool {
 	t := map[string]map[string]bool{}
-	for k, vs := range enumsFile.Enums {
+	for k, vs := range enumsFile().Enums {
 		m := map[string]bool{}
 		for _, v := range vs {
 			m[v] = true
@@ -56,11 +58,11 @@ func loadEnums() map[string]map[string]bool {
 		t[k] = m
 	}
 	return t
-}
+})
 
 // parseEnum reads one keyword of the enum_property! enum name.
 func parseEnum(p *Parser, name string) (string, error) {
-	set := enumTable[name]
+	set := enumTable()[name]
 	if set == nil {
 		panic("lightningcss: unknown enum " + name)
 	}
@@ -106,7 +108,7 @@ func valueOr[T any](v *T, def T) T {
 	return *v
 }
 
-func isEnum(name, kw string) bool { return enumTable[name][toLower(kw)] }
+func isEnum(name, kw string) bool { return enumTable()[name][toLower(kw)] }
 
 // compatValue is a Value with IsCompatible.
 type compatValue interface {
@@ -157,15 +159,15 @@ func newNumVal(n Num) numVal                   { return numVal{N: n} }
 func (v numVal) withNum(f func(Num) Num) Value { return numVal{N: f(v.N)} }
 
 // unitFeatures: length unit -> the compat feature it needs (define_length_units!).
-var unitFeatures = func() map[string]string {
+var unitFeatures = sync.OnceValue(func() map[string]string {
 	m := map[string]string{}
-	for u, f := range enumsFile.LengthUnits {
+	for u, f := range enumsFile().LengthUnits {
 		if f != "" {
 			m[u] = f
 		}
 	}
 	return m
-}()
+})
 
 func numCompatible(n Num, t Targets) bool {
 	if t.Browsers == nil {
@@ -173,7 +175,7 @@ func numCompatible(n Num, t Targets) bool {
 	}
 	switch n.Kind {
 	case nDim:
-		if f, ok := unitFeatures[n.Unit]; ok {
+		if f, ok := unitFeatures()[n.Unit]; ok {
 			return t.IsCompatible(f)
 		}
 		return true
@@ -511,9 +513,6 @@ func appendFallbacks(dest *[]Property, id PropertyID, v Value, t Targets) Value 
 
 func reg(names string, f func(p *Parser, id PropertyID) (Value, error)) {
 	for _, n := range strings.Fields(names) {
-		if _, ok := propTable[n]; !ok {
-			panic("lightningcss: no property " + n)
-		}
 		typedParsers[n] = f
 	}
 }

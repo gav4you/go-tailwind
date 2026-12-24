@@ -35,7 +35,7 @@ func (pr *Property) unparsedOf(names ...string) bool {
 
 // newProp builds a typed property of the given name.
 func newProp(name string, v Value) Property {
-	info := propTable[name]
+	info := propTable()[name]
 	if info == nil {
 		panic("lightningcss: no property " + name)
 	}
@@ -52,7 +52,7 @@ func newPrefixedProp(name string, v Value, vp VendorPrefix) Property {
 
 // withName is UnparsedProperty::with_property_id.
 func (pr Property) withName(name string) Property {
-	pr.ID = PropertyID{Info: propTable[name], Prefix: PrefixNone}
+	pr.ID = PropertyID{Info: propTable()[name], Prefix: PrefixNone}
 	return pr
 }
 
