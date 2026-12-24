@@ -62,7 +62,7 @@ func write(path, css string) (bool, error) {
 	if b, err := os.ReadFile(path); err == nil && string(b) == css {
 		return false, nil
 	}
-	return true, os.WriteFile(path, []byte(css), 0o644)
+	return true, writeFile(path, css)
 }
 
 func isSameFile(a, b string) bool {

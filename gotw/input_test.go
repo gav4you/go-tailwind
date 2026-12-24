@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestInputImportsAndLayers builds an input with a custom layer and two
@@ -101,5 +102,34 @@ func TestInputImportsAndLayers(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWrite writes a stylesheet into folders that are not there yet, and then
+// leaves the file alone as long as the CSS is the same.
+func TestWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "static", "css", "app.css")
+	long := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, tc := range []struct {
+		class  string
+		writes bool
+	}{{"flex", true}, {"flex", false}, {"grid", true}} {
+		if err := Write(Options{Dir: t.TempDir(), Candidates: []string{tc.class}}, path); err != nil {
+			t.Fatal(err)
+		}
+		css, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(css), "."+tc.class+" {") {
+			t.Fatalf("no .%s in the file, %v", tc.class, err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if wrote := !info.ModTime().Equal(long); wrote != tc.writes {
+			t.Errorf("%s: wrote the file: %v, want %v", tc.class, wrote, tc.writes)
+		}
+		if err := os.Chtimes(path, long, long); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

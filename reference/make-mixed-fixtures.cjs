@@ -12,6 +12,9 @@
 //      nextCss:    css through npm lightningcss 1.33.0 with Turbopack's options
 // 2. examples/mixed/ is an app that can be run. Writes static/app.css, the
 //    stylesheet by the Tailwind CLI, for the theme in web/tailwind.config.js.
+// 3. examples/hugo/ is a site for Hugo, with the two files that differ for
+//    Tailwind 3 in tailwind3/. Writes testdata/tailwind3.css, the stylesheet by
+//    the Tailwind CLI.
 // Run: cd reference && node make-mixed-fixtures.cjs
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
@@ -42,7 +45,8 @@ function cli(cwd, config, input, args) {
   fs.writeFileSync(cfg, config);
   if (input !== undefined) fs.writeFileSync(inp, input), args.push('-i', inp);
   const bin = path.join(__dirname, 'node_modules', 'tailwindcss', 'lib', 'cli.js');
-  const r = spawnSync(process.execPath, [bin, '-c', cfg, '-o', out, ...args], { cwd, stdio: 'inherit' });
+  const env = { ...process.env, NODE_PATH: path.join(__dirname, 'node_modules') }; // the config finds its plugins there
+  const r = spawnSync(process.execPath, [bin, '-c', cfg, '-o', out, ...args], { cwd, env, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('tailwind CLI failed');
   const css = fs.readFileSync(out, 'utf8');
   fs.rmSync(tmp, { recursive: true });
@@ -79,4 +83,12 @@ function example() {
   console.log('example', content, css.length);
 }
 
-files().then(example).catch((e) => { console.error(e); process.exit(1); });
+function hugo() {
+  const dir = path.join(__dirname, '..', 'examples', 'hugo');
+  const read = (file) => fs.readFileSync(path.join(dir, 'tailwind3', file), 'utf8');
+  const css = cli(path.join(dir, 'site'), read('tailwind.config.js'), read('assets/css/main.css'), []);
+  fs.writeFileSync(path.join(dir, 'testdata', 'tailwind3.css'), css);
+  console.log('hugo', css.length);
+}
+
+files().then(example).then(hugo).catch((e) => { console.error(e); process.exit(1); });

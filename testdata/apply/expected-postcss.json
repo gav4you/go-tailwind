@@ -70,5 +70,8 @@
  },
  "bom": {
   "css": "﻿.a { color: red; }\n.p-1 { padding: 0.25rem; }\n"
+ },
+ "windows-line-breaks": {
+  "css": "\r\n  /* Two\r\n     lines */\r\n  .btn {\r\n    padding: 0.25rem;\r\n}\r\n  .btn:hover {\r\n    padding: 0.5rem;\r\n}\r\n  .btn {\r\n    color: red;\r\n  }\r\n.p-1 {\r\n    padding: 0.25rem;\r\n}\r\n.a {\r\n  margin: 0\r\n    1px;\r\n}\r\n"
  }
 }

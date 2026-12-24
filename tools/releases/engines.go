@@ -81,6 +81,7 @@ var engines = []engine{
 			{{file: "make-import-fixtures.cjs"}},
 			{{file: "make-templ-fixtures.cjs"}},
 			{{file: "make-color-fixtures.cjs"}},
+			{{file: "make-browserslist-fixtures.cjs"}},
 			{{file: "make-daisyui-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
