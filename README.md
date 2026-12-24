@@ -453,7 +453,32 @@ The classes that plugins and the config add are known too. When a config for Tai
 
 ### In an editor
 
-**Visual Studio Code:** put this in `.vscode/tasks.json`. The task "Check class names" then lists the problems in the Problems panel.
+**Class names, their CSS and colours while you type** come from Tailwind's own language server. For Visual Studio Code that is the extension [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss). It works for Tailwind 3 and 4 and without npm packages in your project. It only needs these lines in `.vscode/settings.json`:
+
+```json
+{
+	"tailwindCSS.includeLanguages": { "templ": "html", "gotmpl": "html", "go": "javascript" },
+	"tailwindCSS.classFunctions": ["(\\w+\\.)?Class"],
+	"files.associations": { "*.gohtml": "html" }
+}
+```
+
+`templ` is for templ files, and `gotmpl` for templates whose names end in `.tmpl` or `.gotmpl`. `go` and `classFunctions` are for Go code with [gomponents](https://www.gomponents.com), such as `Class("px-4 flex")`.
+
+The extension also warns when two classes set the same property. It doesn't look into other Go strings and doesn't report names that don't exist. `gotw check` does both.
+
+Other editors use the same server. It needs Node there: `npm install -g @tailwindcss/language-server`.
+
+- **Neovim:** `nvim-lspconfig` has the line for templ already.
+- **Zed:** its [page on Go](https://zed.dev/docs/languages/go) has the settings for templ.
+- **Helix** starts only templ's own server for templ files. `tailwindcss-ls` and the line for templ have to be added in `languages.toml`.
+
+The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any other must be in your project for it, even if [`gotw` has it in Go](#plugins):
+
+- **With Tailwind 4** the classes of a missing plugin are unknown in the editor. For daisyUI, put the file [`daisyui.mjs`](https://daisyui.com/docs/install/standalone/) next to the stylesheet and write `@plugin "./daisyui.mjs"`. Then the editor and `gotw` both know them, without Node.
+- **With Tailwind 3** a missing plugin makes the server leave out your whole config, with your own colours, and it doesn't say so. Install the plugins that the config names, only for the editor.
+
+**The problems that `gotw check` finds** can be listed in the editor too. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows them in the Problems panel.
 
 ```json
 {
@@ -470,7 +495,7 @@ The classes that plugins and the config add are known too. When a config for Tai
 }
 ```
 
-**Vim and Neovim:** with this setting, `:make` lists the problems, and `:cnext` goes to the next one.
+In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to the next one.
 
     :set makeprg=gotw\ check\ -i\ input.css
 
