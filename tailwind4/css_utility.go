@@ -110,7 +110,7 @@ func (ds *designSystem) compileCSSUtility(utility *node, c *candidate) []*node {
 			parent.nodes = slices.DeleteFunc(parent.nodes, func(n *node) bool { return declarations[n] })
 		}
 	}
-	return root[0].nodes
+	return orEmpty(root[0].nodes)
 }
 
 // asValue makes a modifier look like the value of a class name.

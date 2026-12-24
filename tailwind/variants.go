@@ -81,7 +81,9 @@ func isValidVariantFormatString(f string) bool {
 	return strings.HasPrefix(f, "@") || strings.Contains(f, "&")
 }
 
-func parseVariantFormatString(input string) []string {
+// parseVariantFormatString splits a format at its braces. ok is false if there is a
+// `}` without a `{`.
+func parseVariantFormatString(input string) (out []string, ok bool) {
 	var parts []string
 	cur := strings.Builder{}
 	depth := 0
@@ -101,7 +103,9 @@ func parseVariantFormatString(input string) []string {
 			parts = append(parts, strings.TrimSpace(cur.String()))
 			cur.Reset()
 		case c == '}':
-			depth--
+			if depth--; depth < 0 {
+				return nil, false
+			}
 			parts = append(parts, strings.TrimSpace(cur.String()))
 			cur.Reset()
 		default:
@@ -111,20 +115,30 @@ func parseVariantFormatString(input string) []string {
 	if cur.Len() > 0 {
 		parts = append(parts, strings.TrimSpace(cur.String()))
 	}
-	var out []string
 	for _, p := range parts {
 		if p != "" {
 			out = append(out, p)
 		}
 	}
-	return out
+	return out, true
 }
 
-// parseVariant turns a format string like "@media print { &:hover }" into a variant function.
-func parseVariant(variant string) variantFn {
+// parseVariant turns a format string like "@media print { &:hover }" into a variant
+// function. A `}` too many ends Tailwind's build, also when it comes from a class name,
+// which can be any text in a page. args are what the class name gives, or nil: if the
+// `}` is in there, the class has no CSS here, and the function is nil.
+func parseVariant(variant string, args *variantArgs) variantFn {
 	variant = newlinesRe.ReplaceAllString(variant, "")
 	variant = strings.TrimSpace(spacesRe.ReplaceAllString(variant, " "))
-	strs := parseVariantFormatString(variant)
+	strs, ok := parseVariantFormatString(variant)
+	if !ok {
+		if args != nil {
+			if modifier, _ := args.modifier.(string); strings.Contains(args.value+modifier, "}") {
+				return nil
+			}
+		}
+		fail("Your { and } are unbalanced.")
+	}
 	type step func(api *variantAPI)
 	var fns []step
 	for _, s := range strs {
@@ -226,7 +240,11 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		}
 		var recs []*variantTuple
 		for i, s := range sels {
-			recs = append(recs, &variantTuple{sort: c.offs.applyParallelOffset(sort, i), fn: parseVariant(strings.TrimSpace(s))})
+			fn := parseVariant(strings.TrimSpace(s), &variantArgs{value: s})
+			if fn == nil {
+				return nil
+			}
+			recs = append(recs, &variantTuple{sort: c.offs.applyParallelOffset(sort, i), fn: fn})
 		}
 		c.variantMap[variant] = recs
 	}
