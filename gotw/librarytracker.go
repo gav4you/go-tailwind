@@ -9,8 +9,8 @@ import (
 // libraryTracker keeps the component libraries of a Builder up to date while
 // files change.
 //
-// The go command takes longer than the rest of a small build. So it runs only
-// when its answer can be another one: when a Go file or template is new or
+// To look for them takes longer than the rest of a small build. So that is done
+// only when the answer can be another one: when a Go file or template is new or
 // gone or imports something else, and when go.mod or a file like it changes.
 // The files that count are the content, and what is in the folders of the
 // packages that the app uses and in the folders right below. A new package
@@ -130,18 +130,18 @@ func byPath(list []entry) []entry {
 	return list
 }
 
-// update searches for the libraries again if need be, and brings the listing
-// up to date. If the answer is another one, it calls note with each file that
-// led to it, and returns the library files that came or went. Otherwise it
-// returns nil.
-func (t *libraryTracker) update(dir string, l *listing, note func(path string)) (moved map[string]bool) {
+// search looks for the libraries again if need be, while the caller goes on.
+// finish waits for the answer and brings the listing up to date. If the answer is
+// another one, it calls note with each file that led to it, and returns the
+// library files that came or went. Otherwise it returns nil.
+func (t *libraryTracker) search(dir string, l *listing) (finish func(note func(path string)) (moved map[string]bool)) {
 	last := t.last
 	var changed []string
 	if last == nil {
 		last = &libraries{}
 		t.folders = map[string]*packageFolder{}
 	} else if changed = t.changed(l.sources); len(changed) == 0 {
-		return nil
+		return func(func(string)) map[string]bool { return nil }
 	}
 	start := clock()
 	var files []string
@@ -149,33 +149,38 @@ func (t *libraryTracker) update(dir string, l *listing, note func(path string)) 
 		files = append(files, e.path)
 	}
 	t.deps = deps{}
-	t.last = findLibraries(dir, files, t.deps.read)
-	t.list(l)
-	sources := map[string]*importer{}
-	for _, e := range l.sources {
-		f := t.sources[e.path]
-		if f == nil {
-			// Saved while the go command ran, it may have changed.
-			f = &importer{entry: e, settled: e.mod < start.UnixNano() && settled(e.mod, start), known: !isImporter(e.path)}
-		}
-		sources[e.path] = f
-	}
-	t.sources = sources
+	answer := make(chan *libraries, 1)
+	go func(read func(string) ([]byte, error)) { answer <- findLibraries(dir, files, read) }(t.deps.read)
 
-	if slices.Equal(last.modules, t.last.modules) && slices.Equal(last.files, t.last.files) && slices.Equal(last.warnings, t.last.warnings) {
-		return nil
+	return func(note func(path string)) (moved map[string]bool) {
+		t.last = <-answer
+		t.list(l)
+		sources := map[string]*importer{}
+		for _, e := range l.sources {
+			f := t.sources[e.path]
+			if f == nil {
+				// Saved during the search, it may have changed.
+				f = &importer{entry: e, settled: e.mod < start.UnixNano() && settled(e.mod, start), known: !isImporter(e.path)}
+			}
+			sources[e.path] = f
+		}
+		t.sources = sources
+
+		if slices.Equal(last.modules, t.last.modules) && slices.Equal(last.files, t.last.files) && slices.Equal(last.warnings, t.last.warnings) {
+			return nil
+		}
+		for _, file := range changed {
+			note(file)
+		}
+		moved = map[string]bool{}
+		for _, file := range last.files {
+			moved[file] = true
+		}
+		for _, file := range t.last.files {
+			moved[file] = !moved[file]
+		}
+		return moved
 	}
-	for _, file := range changed {
-		note(file)
-	}
-	moved = map[string]bool{}
-	for _, file := range last.files {
-		moved[file] = true
-	}
-	for _, file := range t.last.files {
-		moved[file] = !moved[file]
-	}
-	return moved
 }
 
 // changed returns the files whose change since the last search can give

@@ -42,6 +42,8 @@ type PluginDef struct {
 
 	// warnings, when set, says what is wrong in the resolved config.
 	warnings func(config *Obj) []string
+	// configured, when set, can add to the config when it is resolved.
+	configured func(cfg *Config)
 }
 
 // RegExp is a JavaScript regular expression in a config (safelist patterns).
@@ -237,6 +239,15 @@ func forIn(v any) []keyVal {
 		}
 	}
 	return out
+}
+
+// objOf makes an object of what forIn finds in v.
+func objOf(v any) *Obj {
+	o := NewObj()
+	for _, kv := range forIn(v) {
+		o.Set(kv.k, kv.v)
+	}
+	return o
 }
 
 // mergeExtensions is mergeWith({}, ...sources, mergeExtensionCustomizer).
@@ -524,6 +535,9 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 					r.warn("%s", w)
 				}
 			}
+			if p.configured != nil {
+				p.configured(cfg)
+			}
 		}
 	}
 	cfg.Warnings = r.warnings
@@ -669,9 +683,6 @@ func (r *configResolver) namedPlugin(name string, options *Obj) *PluginDef {
 	d, err := NewPlugin(name, options)
 	if err != nil {
 		fail("config: %v", err)
-	}
-	if name == lineClampPlugin {
-		r.warn("As of Tailwind CSS v3.3, the `%s` plugin is now included by default. Remove it from the `plugins` array in your configuration to eliminate this warning.", name)
 	}
 	return d
 }

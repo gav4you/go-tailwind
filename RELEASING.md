@@ -13,21 +13,24 @@ Nothing is tagged or published yet. The first release is v1.0.0. [CHANGELOG.md](
 
 A release has two Go modules with the same version: go4wind itself, and the add-on in `gotwjs/`. Always release both. The add-on uses internal packages of go4wind, so an older one may not build with a newer go4wind.
 
+If `main` already has something that should wait for a later version, make a branch at the last commit that belongs in this one. Do the steps there instead of on `main`, take over only fixes, and merge the branch into `main` at the end. The checks don't run there by themselves: start the workflow `test` for the branch, under Actions.
+
 1. **Date the notes.** In `CHANGELOG.md`, replace "(not released yet)" in the heading with the date, such as `## v1.0.0 (2027-01-04)`. Merge that to `main`, and wait until all its checks have passed.
-2. **Tag that commit:**
+2. **Try the programs.** On GitHub, under Actions, run the workflow `release` on `main` without a tag. It builds the programs for Linux, macOS and Windows, and tries them on each system.
+3. **Tag that commit:**
 
        git fetch origin
        git switch --detach origin/main
        git tag -a v1.0.0 -m v1.0.0
        git push origin v1.0.0
 
-3. **Publish it on GitHub.** The tag starts the workflow `release.yml`, which builds the programs for Linux, macOS and Windows, and makes a draft of the release with the notes. Read the draft under Releases, and publish it.
-4. **Try it** from another folder:
+4. **Publish it on GitHub.** The tag starts the same workflow, which now also makes a draft of the release, with the notes and the programs. Read the draft under Releases, and publish it.
+5. **Try it** from another folder:
 
        go install github.com/gav4you/go4wind/cmd/gotw@v1.0.0
        gotw -version
 
-5. **Tag the add-on,** on a commit that only the tag has. `go install` refuses a module with a `replace` in its `go.mod`, which `main` needs to build the add-on with the code next to it.
+6. **Tag the add-on,** on a commit that only the tag has. `go install` refuses a module with a `replace` in its `go.mod`, which `main` needs to build the add-on with the code next to it.
 
        cd gotwjs
        go mod edit -dropreplace=github.com/gav4you/go4wind -require=github.com/gav4you/go4wind@v1.0.0
@@ -37,8 +40,8 @@ A release has two Go modules with the same version: go4wind itself, and the add-
        git tag -a gotwjs/v1.0.0 -m "gotwjs v1.0.0"
        git push origin gotwjs/v1.0.0
 
-6. **Try that too:** `go install github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@v1.0.0`
-7. **Open the next version** on `main`: a new section in `CHANGELOG.md`, and in `gotwjs/` the version just released with `go mod edit -require=github.com/gav4you/go4wind@v1.0.0`.
+7. **Try that too:** `go install github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@v1.0.0`
+8. **Open the next version** on `main`: a new section in `CHANGELOG.md`, and in `gotwjs/` the version just released with `go mod edit -require=github.com/gav4you/go4wind@v1.0.0`.
 
 ## Licences
 

@@ -17,26 +17,29 @@ Works:
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
 - `@plugin` and `@config`: everything that Tailwind lets plugins and configs do, and finding their files. See [Plugins and configs](#plugins-and-configs) for what can be in them.
 - building with the command, from a stylesheet to a file, and again when a file changes
+- the lists of class names and variants that editors suggest, and whether a class name has CSS (`classes.go`); `gotw check` uses them
 
 Not there yet:
 
 - minified output: Tailwind's command does that with Lightning CSS, after this step
-- source maps, and the class lists for editors
+- source maps
 
 ## Plugins and configs
 
 A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `gotw` uses. It has three ways:
 
-- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
+- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
 - **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`): values, variables, short functions, and `import` or `require` of other files that are like that. For more it returns a `*tailwind.UnsupportedError`.
 - **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
 
-Typography is that of the Tailwind 3 engine, which has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
+All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
 
 **daisyUI 5** (`daisyui.go`, MIT) is mostly data: `daisyui/*.json` has its styles and themes (`node export-daisyui.mjs` in `reference/tailwind4`). What it does to them for each project is done in that script where it is the same for all, such as putting its layers inside the rules, and marks show where the option `prefix` goes. The script checks this with daisyUI's own functions. In Go there are the options and the themes. It adds 360 KB (2.4%) to the program.
 
 - It is one version, 5.8.3, whichever one a project has. daisyUI changes styles in small releases too, so a project with an older one can look a little different.
 - A stylesheet can also name one of the two files that daisyUI has for projects without Node, such as `@plugin "./daisyui.mjs"`. Running them takes a JavaScript engine, so `LoadModule` returns the port. The version is in the file, and there is a warning when it is another one. When there is no such file, the port is used too, with a warning: many projects download it when they build, and git ignores it.
+
+**Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 13 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2 and 4.0.1, and with the themes of the last two, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
 
 The module `gotwjs` has a `LoadModule` with a JavaScript engine (`gotwjs/tailwind4.go`). It runs every file that is not JSON. When a plugin that is here in Go is installed, or a project has the file `daisyui.mjs`, it runs that one, and otherwise it takes the one in Go. The command `gotwjs` uses it. "Configs that run code" in the main `NOTES.md` is about the engine.
 
@@ -65,11 +68,13 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | Test | What it compares |
 |---|---|
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
-| `TestPlugins` | the CSS of the three official plugins, with their options, a prefix, `important` and other themes |
-| `TestPackages` in `gotwjs` | the CSS of two plugins from npm, `tailwindcss-animate` and `@tailwindcss/container-queries` |
+| `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
+| `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `gotwjs` | the CSS for 230 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
+| `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
+| `TestHasClass` | which of the 52,000 unusual class names have CSS |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
 | `TestThemePaths` | 14,807 paths into the theme of Tailwind 3, with five themes |
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
@@ -125,6 +130,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 
 - An error in JavaScript has the words of Go and the place in the file: `config.js:3:9: cannot read "0" of theme() (undefined)`, where Tailwind has "Cannot read properties of undefined (reading '0')".
 - The plugins in Go are used even if another version of the package is installed. `gotwjs` uses the package.
+- With a config that has `screens` or `containers`, `Variants` lists `max-tablet`, `@card` and the like. Tailwind suggests those of the theme as it was before the config, though the ones of the config work as well.
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `gotwjs`.
@@ -158,6 +164,8 @@ Most files are named after the one they are a port of, and the functions are in 
 | `optimize_ast.go`, `nesting.go` | `optimizeAst` in `ast.ts` |
 | `css_utility.go` | `createCssUtility` in `utilities.ts` |
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
+| `classes.go` | `intellisense.ts`, without the modifiers |
+| `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
 | `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |
 | `compat.go` | `compat/apply-compat-hooks.ts` |

@@ -27,7 +27,7 @@
 // -postcss-plugin writes the PostCSS plugin that takes the place of tailwindcss
 // in a Node build, such as Vite's. The plugin runs this command with -stdio.
 //
-//	gotw check [-c config] [-cwd dir] [-content globs] [-frontend dirs] [-i input.css] [-plugins a,b] [-css globs] [-ignore classes] [-strict] [-json] [files]
+//	gotw check [-tailwind 3|4] [-c config] [-cwd dir] [-content globs] [-frontend dirs] [-i input.css] [-plugins a,b] [-css globs] [-ignore classes] [-strict] [-json] [files]
 //
 // reports misspelled and unknown classes in those files. gotw check -h says
 // more.

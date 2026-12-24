@@ -83,6 +83,7 @@ var engines = []engine{
 			{{file: "make-color-fixtures.cjs"}},
 			{{file: "make-browserslist-fixtures.cjs"}},
 			{{file: "make-daisyui-fixtures.cjs"}},
+			{{file: "make-plugin-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
 			// The same random projects as before
@@ -147,4 +148,5 @@ var otherScripts = map[string]string{
 	"reference/make-math-cases.cjs":            "is about numbers in JavaScript",
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
+	"reference/export-flowbite.cjs":            "is about Flowbite",
 }

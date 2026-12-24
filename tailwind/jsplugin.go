@@ -103,13 +103,8 @@ func (a *PluginAPI) matchJS(args jsArgs, layer string, respectImportant bool) {
 		SupportsNegativeValues: opts.flag("supportsNegativeValues", false),
 		NoRespectPrefix:        !opts.flag("respectPrefix", true),
 	}
-	mo.Values, _ = fromJS(opts.lookup("values")).(*Obj)
-	switch m := fromJS(opts.lookup("modifiers")).(type) {
-	case string:
-		mo.Modifiers = m
-	case *Obj:
-		mo.Modifiers = m
-	}
+	mo.Values = a.values(fromJS(opts.lookup("values")))
+	mo.Modifiers = modifiers(fromJS(opts.lookup("modifiers")))
 	a.matchLayer(layer, utils, mo, opts.flag("respectImportant", respectImportant))
 }
 
@@ -195,7 +190,7 @@ func (a *PluginAPI) matchVariantJS(args jsArgs) {
 	}
 	opts := args.options(2)
 	vo := &VariantOptions{}
-	vo.Values, _ = fromJS(opts.lookup("values")).(*Obj)
+	vo.Values = objOf(fromJS(opts.lookup("values")))
 	if sort, ok := opts.lookup("sort").(JSFunc); ok {
 		side := func(a VariantValue) *Obj { return NewObj("value", a.Value, "modifier", nullable(a.Modifier)) }
 		vo.Sort = func(a, b VariantValue) int {
