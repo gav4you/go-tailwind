@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
-type screenValue struct {
-	min, max, raw          string
-	hasMin, hasMax, hasRaw bool
-}
+// A screenValue is a range of widths, or a media query as raw. What is not set
+// is nil.
+type screenValue struct{ min, max, raw any }
 
 type screen struct {
 	name   string
@@ -21,49 +20,43 @@ type screen struct {
 
 func resolveScreenValue(v any) screenValue {
 	o, _ := v.(*Obj)
-	var sv screenValue
-	if o == nil {
-		return sv
+	get := func(key string) any {
+		switch v := o.lookup(key).(type) {
+		case nil, string, float64, bool:
+			return v
+		default:
+			return jsString(v)
+		}
 	}
-	if x, ok := o.Get("min-width"); ok && x != nil {
-		sv.min, sv.hasMin = jsString(x), true
+	min := get("min")
+	if min == nil {
+		min = get("min-width")
 	}
-	if x, ok := o.Get("min"); ok && x != nil {
-		sv.min, sv.hasMin = jsString(x), true
-	}
-	if x, ok := o.Get("max"); ok && x != nil {
-		sv.max, sv.hasMax = jsString(x), true
-	}
-	if x, ok := o.Get("raw"); ok && x != nil {
-		sv.raw, sv.hasRaw = jsString(x), true
-	}
-	return sv
+	return screenValue{min, get("max"), get("raw")}
 }
 
-// normalizeScreens reads theme.screens: an object, or a list of widths that are
-// their own names.
+// normalizeScreens reads the forms that screens have: a list of widths, or an
+// object with a width, a range or a list of ranges for each name.
 func normalizeScreens(v any) []*screen {
 	list, isList := v.([]any)
-	var out []*screen
 	for _, e := range list {
-		switch x := e.(type) {
+		switch e.(type) {
 		case string:
-			out = append(out, &screen{name: x, values: []screenValue{{min: x, hasMin: true}}})
 		case []any:
 			fail("The tuple syntax is not supported for `screens`.")
 		default:
-			fail("A list of `screens` can only have widths in it, such as '640px'.")
+			fail("config: a list of screens can only have widths, such as \"640px\"")
 		}
 	}
-	if isList {
-		return out
-	}
-	o, _ := v.(*Obj)
-	for _, name := range o.keys() {
-		s := &screen{name: name}
-		switch x := o.M[name].(type) {
+	var out []*screen
+	for _, kv := range forIn(v) {
+		s := &screen{name: kv.k}
+		switch x := kv.v.(type) {
 		case string:
-			s.values = []screenValue{{min: x, hasMin: true}}
+			if isList {
+				s.name = x
+			}
+			s.values = []screenValue{{min: x}}
 		case []any:
 			for _, e := range x {
 				s.values = append(s.values, resolveScreenValue(e))
@@ -81,16 +74,16 @@ func buildMediaQuery(screens []*screen) string {
 	for _, s := range screens {
 		var values []string
 		for _, v := range s.values {
-			if v.hasRaw {
-				values = append(values, v.raw)
+			if v.raw != nil {
+				values = append(values, jsString(v.raw))
 				continue
 			}
 			var q []string
-			if v.hasMin && v.min != "" {
-				q = append(q, "(min-width: "+v.min+")")
+			if truthy(v.min) {
+				q = append(q, "(min-width: "+jsString(v.min)+")")
 			}
-			if v.hasMax && v.max != "" {
-				q = append(q, "(max-width: "+v.max+")")
+			if truthy(v.max) {
+				q = append(q, "(max-width: "+jsString(v.max)+")")
 			}
 			values = append(values, strings.Join(q, " and "))
 		}
@@ -108,10 +101,10 @@ func isScreenSortable(s *screen) (bool, string) {
 	if len(s.values) != 1 {
 		return false, "multiple-values"
 	}
-	if s.values[0].hasRaw {
+	if s.values[0].raw != nil {
 		return false, "raw-values"
 	}
-	if s.values[0].hasMin && s.values[0].hasMax {
+	if s.values[0].min != nil && s.values[0].max != nil {
 		return false, "min-and-max"
 	}
 	return true, ""
@@ -131,11 +124,9 @@ func toScreen(value any, typ string) (*screen, bool) {
 	case screen:
 		return &v, true
 	case string:
-		sv := screenValue{}
-		if typ == "min" {
-			sv.min, sv.hasMin = v, true
-		} else {
-			sv.max, sv.hasMax = v, true
+		sv := screenValue{min: v}
+		if typ == "max" {
+			sv = screenValue{max: v}
 		}
 		return &screen{name: "arbitrary-screen", values: []screenValue{sv}}, true
 	}
@@ -154,14 +145,15 @@ func compareScreens(typ string, a, z any) int {
 		v  float64
 		ok bool
 	}
+	boundOf := func(v any) bound {
+		if v == nil {
+			return bound{}
+		}
+		s := jsString(v)
+		return bound{parseFloatJS(s), jsParseFloatOK(s)}
+	}
 	get := func(s *screen) (min, max bound) {
-		v := s.values[0]
-		if v.hasMin {
-			min = bound{parseFloatJS(v.min), jsParseFloatOK(v.min)}
-		}
-		if v.hasMax {
-			max = bound{parseFloatJS(v.max), jsParseFloatOK(v.max)}
-		}
+		min, max = boundOf(s.values[0].min), boundOf(s.values[0].max)
 		// Negating screens flip their behavior: not min-width is max-width.
 		if s.not {
 			min, max = max, min

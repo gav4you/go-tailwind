@@ -5,7 +5,7 @@
 | [`test`](test.yml) | each pull request, and `main` | All Go tests on Linux, on Windows, on ARM and with the oldest Go. |
 | [`PostCSS plugin`](postcss-plugin.yml) | the same | Builds in Node with `tailwindcss` and with gotw's plugin, and compares. |
 | [`Hugo`](hugo.yml) | the same, when an engine or the guide changes | Follows the guide in `examples/hugo` with the real Hugo. |
-| [`Tailwind releases`](tailwind-releases.yml) | each day, and pull requests that touch an engine | Compares the engines with the version of Tailwind that they name, and files an issue about a new one. |
+| [`Tailwind releases`](tailwind-releases.yml) | four times a day, and pull requests that touch an engine | Compares the engines with the version of Tailwind that they name, and files an issue about a new one. |
 | [`speed`](speed.yml) | pull requests that touch an engine, and `main` each week | Red when a benchmark takes 10% longer than before. |
 | [`nightly`](nightly.yml) | each night | Compares the engines with the real tools on random input for an hour, and files an issue about what differs. |
 | [`mac`](mac.yml) | after a merge, and later until it passed | The tests of `test`, on Macs. |

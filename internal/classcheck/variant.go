@@ -72,7 +72,7 @@ func (c *Checker) nearVariants(v string) []string {
 	}
 	var out []string
 	compareTo := func(typed, name, rest string) {
-		d := distance(typed, name, limit)
+		d := Distance(typed, name, limit)
 		if d > limit || !c.hasVariant(name+rest) {
 			return
 		}
@@ -94,7 +94,7 @@ func (c *Checker) nearVariants(v string) []string {
 			continue
 		}
 		for _, name := range c.openVariants() { // dta-open
-			if distance(typed[:i], name, 1) <= 1 {
+			if Distance(typed[:i], name, 1) <= 1 {
 				compareTo(typed[:i], name, typed[i:]+rest)
 			}
 		}

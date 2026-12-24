@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.0 (not released yet)
+
+Nothing yet.
+
 ## v1.0.0 (not released yet)
 
 The first release of go4wind: Tailwind CSS 3.4.19 and 4.3.5, written in Go for Go developers. It needs no Node, JavaScript engine, cgo or wasm, and has no dependencies. The same config, classes and input CSS give the stylesheet that Tailwind itself writes, byte for byte, apart from the [known limits](README.md#known-limits).
@@ -10,10 +14,11 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 
 ### What's in it
 
-- The `gotw` command, for Tailwind 3 and 4. It works out [which one](README.md#tailwind-3-or-4) a project uses, and says why.
+- The `gotw` command, for Tailwind 3 and 4. It works out [which one](README.md#tailwind-3-or-4) a project uses, and says why. It takes the options of Tailwind's own commands, so a project [only changes the name](README.md#in-place-of-tailwinds-command) in its Makefile or scripts.
 - Package `gotw`, to build the stylesheet from Go or `go:generate`.
 - For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
 - For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself.
+- `-minify` for production. With Tailwind 4 it gives the same file as that option of Tailwind's own command, and so does `-optimize`.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
 - Styles for templ components that an app imports from other Go packages, with [nothing to set up](README.md#component-libraries).

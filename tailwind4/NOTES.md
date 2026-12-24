@@ -16,12 +16,11 @@ Works:
 - finding class names in the files that a stylesheet names, or in the whole project without what git ignores, in all languages that Tailwind treats in a way of their own
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
 - `@plugin` and `@config`: everything that Tailwind lets plugins and configs do, and finding their files. See [Plugins and configs](#plugins-and-configs) for what can be in them.
-- building with the command, from a stylesheet to a file, and again when a file changes
+- building with the command, from a stylesheet to a file, minified or not, and again when a file changes
 - the lists of class names and variants that editors suggest, and whether a class name has CSS (`classes.go`); `gotw check` uses them
 
 Not there yet:
 
-- minified output: Tailwind's command does that with Lightning CSS, after this step
 - source maps
 
 ## Plugins and configs
@@ -70,7 +69,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `gotwjs` | the CSS for 230 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `gotwjs` | the CSS for 232 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 66 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
@@ -81,7 +80,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
 | `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `gotw` | the file that the command writes for twelve small projects, or its error. Two are web apps with templ files. |
+| `TestTailwind4Projects` in `gotw` | the file that the command writes for fourteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
 | `TestBuilderEdits` in `gotw` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
@@ -136,12 +135,12 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - An `await` outside of a function is an error in `gotwjs`.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
+- A class name can have 64 variants, 16 compound variants inside each other (`group-has-checked` has two), and selectors of 1,000,000 characters in the stylesheet. With more it makes no CSS. Without these limits one name in a file that is scanned can take all memory: each `[&_&]:` in `[&_&]:[&_&]:flex` makes the selectors twice as long. Tailwind has the same limits on its main branch since 4.3.5.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
 - The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
-- With the command, a path in `-i` starts from the current folder, as for Tailwind 3. In Tailwind's command it starts from `--cwd`.
 - Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.
 - `LoadFile` can read a file with a `#` in its path. Tailwind's error for it is "The argument 'path' must be a string, Uint8Array, or URL without null bytes".
 - When the main stylesheet of a folder is that of another folder, and so on in a circle, `LoadFile` goes on with `index.css`. Tailwind stops with "Recursion in resolving".

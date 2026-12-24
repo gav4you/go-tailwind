@@ -39,6 +39,8 @@ type utilities struct {
 	theme  *theme
 	byName [2]map[string][]utility // by kind
 
+	longest int // the length of the longest name
+
 	suggestions map[string][]func() []suggestion // besides those of Tailwind's own
 }
 
@@ -108,6 +110,7 @@ func (u *utilities) add(name string, kind utilityKind, new utility) {
 		u.byName[kind] = map[string][]utility{}
 	}
 	u.byName[kind][name] = append(u.byName[kind][name], new)
+	u.longest = max(u.longest, len(name))
 }
 
 // static registers a utility without a value.

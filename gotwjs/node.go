@@ -383,28 +383,41 @@ func (e *engine) fsModule() goja.Value {
 		"statSync":  stat("stat", os.Stat),
 		"lstatSync": stat("lstat", os.Lstat),
 		"readdirSync": func(c goja.FunctionCall) goja.Value {
+			recursive, types := false, false
 			if o, ok := c.Argument(1).(*goja.Object); ok {
-				if isTrue(o.Get("recursive")) {
-					e.throw("Node's fs.readdirSync with recursive is not available in go4wind's JavaScript engine")
+				recursive, types = isTrue(o.Get("recursive")), isTrue(o.Get("withFileTypes"))
+			}
+			// Like Node: folder by folder, those in a folder after all of its files,
+			// and links to folders too
+			root := name(c)
+			items := []any{}
+			for dirs := []string{root}; len(dirs) > 0; dirs = dirs[1:] {
+				dir := dirs[0]
+				entries, err := os.ReadDir(dir)
+				if err != nil {
+					fsError(err, "scandir", dir)
 				}
-			}
-			entries, err := os.ReadDir(name(c))
-			if err != nil {
-				fsError(err, "scandir", name(c))
-			}
-			types := false
-			if o, ok := c.Argument(1).(*goja.Object); ok {
-				v := o.Get("withFileTypes")
-				types = isTrue(v)
-			}
-			items := make([]any, len(entries))
-			for i, d := range entries {
-				items[i] = d.Name()
-				if types {
-					entry := e.fileType(d.Type())
-					set(entry, "name", d.Name())
-					set(entry, "parentPath", name(c))
-					items[i] = entry
+				for _, d := range entries {
+					file := jsmodule.Join(dir, d.Name())
+					if types {
+						entry := e.fileType(d.Type())
+						set(entry, "name", d.Name())
+						set(entry, "parentPath", dir)
+						items = append(items, entry)
+					} else if dir == root {
+						items = append(items, d.Name())
+					} else {
+						rel, err := jsmodule.Relative(root, file)
+						if err != nil {
+							e.throw("%v", err)
+						}
+						items = append(items, rel)
+					}
+					if recursive {
+						if i, err := os.Stat(file); err == nil && i.IsDir() {
+							dirs = append(dirs, file)
+						}
+					}
 				}
 			}
 			return e.vm.NewArray(items...)

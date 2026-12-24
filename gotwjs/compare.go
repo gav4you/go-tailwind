@@ -30,7 +30,9 @@ func (g *migration) sameConfig(got, want *tailwind.Obj) bool {
 		case "presets":
 			same = items(g.samePreset)
 		case "content", "purge":
-			same = sameContent
+			same = inContent.same
+		case "darkMode":
+			same = sameDarkMode
 		}
 		if !same(v, w) {
 			return false
@@ -97,22 +99,43 @@ func (g *migration) sameTheme(got, want any, top bool) bool {
 	return true
 }
 
-func sameContent(got, want any) bool {
+// same compares the content setting, or its options, but for the functions that
+// gotw can't call. They are left out.
+func (p place) same(got, want any) bool {
 	v, ok1 := got.(*tailwind.Obj)
 	w, ok2 := want.(*tailwind.Obj)
 	if !ok1 || !ok2 {
 		return sameData(got, want)
 	}
 	for k, w := range w.All() {
-		if _, isReader := readers[k]; isReader {
-			if v.M[k] != nil {
-				return false // gotw can't call it
-			}
-		} else if !sameData(v.M[k], w) {
+		same := sameData
+		switch in := p.in(k); in {
+		case inReaders:
+			same = func(v, _ any) bool { return v == nil }
+		case inOptions:
+			same = in.same
+		}
+		if !same(v.M[k], w) {
 			return false
 		}
 	}
 	return true
+}
+
+// sameDarkMode compares what the dark variant makes.
+func sameDarkMode(got, want any) bool {
+	css := func(darkMode any) string {
+		cfg, err := tailwind.ResolveConfig(tailwind.NewObj("darkMode", darkMode))
+		if err != nil {
+			return err.Error()
+		}
+		css, err := tailwind.Build(cfg, "@tailwind utilities;", []string{"dark:flex", "hover:dark:flex", "dark:divide-x"})
+		if err != nil {
+			return err.Error()
+		}
+		return css
+	}
+	return css(got) == css(want)
 }
 
 // opacities are what Tailwind calls a colour with.

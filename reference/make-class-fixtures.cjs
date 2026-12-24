@@ -38,7 +38,8 @@ const MODIFIERS = words(`0 1 5 25 50 100 101 12.5 foo sm 7 [0.5] [.5] [50%] [12.
 
 // The values of variants, by what the variants do with them
 const SELECTORS = words(`[&:hover] [.is-x] [:hover] [&.a] [&_p] [.a_&] [&>img] [p] [&_p,&_a] [a,b] [&:hover,&:focus] [:is(a,b)] [::before] [&::before] [&>*] [*] [&] [:not(&)]
-  [&:nth-child(3)] [:nth-child(3)] [&[data-x]] [[data-x]] [&[data-x='a_b']] [.a\\_b_&] [&:not(:first-child)] [&:has(>_img)] [+img] [~img] [>img] [div:hover_&] [] [_]`);
+  [&:nth-child(3)] [:nth-child(3)] [&[data-x]] [[data-x]] [&[data-x='a_b']] [.a\\_b_&] [&:not(:first-child)] [&:has(>_img)] [+img] [~img] [>img] [div:hover_&] [] [_]
+  [&_&] [&:hover_&] [&&] [&_&_p] [&:is(.a_&)] [&[data-x='&']_&] ['&_&'] [&_'/*'] ["&_/*"] [:merge(.a)_&] [:merge_&]`);
 const AT_RULES = words(`[@media_print] [@media(width>1px)] [@supports(display:grid)] [@media(min-width:1px){&:hover}] [@media_(min-width:1px)_and_(max-width:2px)] [@supports_not_(display:grid)]`);
 const ATTRIBUTES = words(`[checked] [sort=x] [state=open] [state='open'] [state="open"] [a=b_c] [a='b_c'] [x-y=z] [foo] [foo~='a'] [foo^=a] [size=1_i] [size='1'_i] [n=1] [a=] []`);
 const CONDITIONS = words(`[display:grid] [display:_grid] [grid] [--x] [--x:1] [selector(a:not(.b))] [selector(A_>_B)] [not(foo:bar)] [not_(display:grid)] [(display:grid)] [(foo:bar)and(bar:baz)]

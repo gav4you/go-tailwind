@@ -389,10 +389,15 @@ web/src/old.html:1:11: unknown class "grd"; did you mean "grid"?
 	// Other mistakes in the options and the stylesheet
 	o.Content = TemplContent
 	o.Input = file("css/app.css")
-	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "@source") {
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "name the files") {
 		t.Errorf("content globs: %v", err)
 	}
 	o.Content = nil
+	o.ConfigPath = file("tailwind.config.js")
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "@config") {
+		t.Errorf("a config that the stylesheet does not name: %v", err)
+	}
+	o.ConfigPath = ""
 	if err := os.WriteFile(o.Input, []byte("@import \"tailwindcss\";\n@utility a b {}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
