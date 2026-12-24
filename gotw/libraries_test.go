@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // The modules the tests below build an app with. Each class is in one place

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/gotwhttp"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/gotwhttp"
 )
 
 func write(t *testing.T, path, content string) {

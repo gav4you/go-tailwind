@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gav4you/go-tailwind/lightningcss"
+	"github.com/gav4you/go4wind/lightningcss"
 )
 
 // configJSON is Tailwind's default config with some keys changed.

@@ -3,7 +3,7 @@ package tailwind
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/cssdiff"
 	"os"
 	"strings"
 	"testing"

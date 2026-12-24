@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // A Suite is a set of builds of one kind.

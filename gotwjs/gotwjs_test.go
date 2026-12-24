@@ -12,9 +12,9 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // TestConfigFiles builds the projects in testdata/config, and the core's, which
@@ -151,7 +151,7 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 // (reference/make-config-fixtures.cjs): the functions of Node's modules, the
 // language, trees of CSS that are edited, and the core's own files.
 func TestValues(t *testing.T) {
-	t.Setenv("GO_TAILWIND_TEST", "set")
+	t.Setenv("GO4WIND_TEST", "set")
 	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/modules.ts"} {
 		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		t.Run(name, func(t *testing.T) {
@@ -253,7 +253,7 @@ func TestErrors(t *testing.T) {
 		{"a missing file", map[string]string{config: "\nconst a = require('./tokens')"}, "tailwind.config.js:2:18: Cannot find module './tokens'"},
 		{"a missing package", map[string]string{config: "import animate from 'tailwindcss-animate'\nexport default { plugins: [animate] }"}, "tailwind.config.js:1:21: Cannot find module 'tailwindcss-animate': it is not installed, and not one that gotwjs has itself"},
 		{"in a package", map[string]string{config: "const color = require('color')\n\nmodule.exports = { theme: { colors: { a: color('nothing') } } }", "node_modules/color/index.js": "module.exports = (s) => {\n  throw new RangeError('no colour: ' + s)\n}"}, "node_modules/color/index.js:2:9: RangeError: no colour: nothing (called from tailwind.config.js:3:47)"},
-		{"a function of Node", map[string]string{config: "const { execSync } = require('child_process')\nmodule.exports = { a: execSync('ls') }"}, "tailwind.config.js:2:31: Node's child_process.execSync is not available in go-tailwind's JavaScript engine"},
+		{"a function of Node", map[string]string{config: "const { execSync } = require('child_process')\nmodule.exports = { a: execSync('ls') }"}, "tailwind.config.js:2:31: Node's child_process.execSync is not available in go4wind's JavaScript engine"},
 		{"in a plugin", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [\n    ({ theme }) => theme('a').b,\n  ],\n}"}, "tailwind.config.js:4:31: TypeError: Cannot read property 'b' of undefined"},
 		{"the plugin API", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => {\n    addUtilities('a')\n  }],\n}"}, "tailwind.config.js:4:17: addUtilities() needs an object with styles"},
 		{"in a plugin's utility", map[string]string{config: "module.exports = {\n  content: [{ raw: 'a-b' }],\n  plugins: [({ matchUtilities }) => matchUtilities({\n    a: (value) => value.b.c,\n  }, { values: { b: '1' } })],\n}"}, "tailwind.config.js:4:27: TypeError: Cannot read property 'c' of undefined"},

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Engine is what a Checker asks of Tailwind. *tailwind.Context is one.
