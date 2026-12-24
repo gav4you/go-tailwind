@@ -201,6 +201,7 @@ func TestOwnNames(t *testing.T) {
 		btn
 		btn-primary
 		card-title
+		concerts
 		content
 		image
 		tablet

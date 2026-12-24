@@ -497,7 +497,7 @@ It also says why a class that exists is not in the stylesheet. Tailwind only fin
 
 [Below](#classes-that-tailwind-does-not-see) is what to do about these.
 
-It checks the files that a [build](#command) scans, or those named after the options. With Tailwind 4 that is without documents and data, such as Markdown and JSON. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
+It checks the files that a [build](#command) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 
@@ -515,7 +515,7 @@ func TestClasses(t *testing.T) {
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
-**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
 In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.
 
