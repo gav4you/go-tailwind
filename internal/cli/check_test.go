@@ -97,8 +97,8 @@ func TestRunCheckConfig(t *testing.T) {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nwant\n%s", status, stdout, stderr, want)
 	}
 
-	write(config, `module.exports = { content: ['html'].map((ext) => './*.' + ext) }`)
-	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, ".map can't be read without a JavaScript engine\nThe command gotwjs has one") {
+	write(config, `module.exports = { content: JSON.parse('["./*.html"]') }`)
+	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, "JavaScript's JSON can't be read without a JavaScript engine\nThe command gotwjs has one") {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nfor a config that needs an engine", status, stdout, stderr)
 	}
 }
