@@ -19,6 +19,7 @@ type testSource struct {
 	css     string
 	err     error
 	changes chan bool
+	told    chan struct{} // after changed returned
 }
 
 func (s *testSource) Build() (string, error) {
@@ -32,22 +33,25 @@ func (s *testSource) Watch(ctx context.Context, changed func(pages bool)) {
 		select {
 		case pages := <-s.changes:
 			changed(pages)
+			s.told <- struct{}{}
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
+// set changes what Build returns, and returns once the server knows of it.
 func (s *testSource) set(css string, err error, pages bool) {
 	s.mu.Lock()
 	s.css, s.err = css, err
 	s.mu.Unlock()
 	s.changes <- pages
+	<-s.told
 }
 
 func liveServer(t *testing.T, configure func(*http.Server)) (s *Styles, src *testSource, url string) {
 	t.Helper()
-	src = &testSource{changes: make(chan bool)}
+	src = &testSource{changes: make(chan bool), told: make(chan struct{})}
 	s = Live(t.Context(), "/styles/", src)
 	srv := httptest.NewUnstartedServer(s)
 	if configure != nil {
