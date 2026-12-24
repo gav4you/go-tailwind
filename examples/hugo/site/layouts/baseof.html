@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ .Title }}</title>
+    {{ partial "css.html" . }}
+  </head>
+  <body class="mx-auto max-w-2xl p-6 text-slate-800">
+    <header class="mb-8">
+      <a class="text-leaf hover:underline" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
+    </header>
+    <main>{{ block "main" . }}{{ end }}</main>
+  </body>
+</html>

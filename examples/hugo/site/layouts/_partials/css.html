@@ -1,0 +1,11 @@
+{{ with resources.Get "css/site.css" }}
+  {{ if hugo.IsDevelopment }}
+    <link rel="stylesheet" href="{{ .RelPermalink }}">
+  {{ else }}
+    {{ with . | fingerprint }}
+      <link rel="stylesheet" href="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}" crossorigin="anonymous">
+    {{ end }}
+  {{ end }}
+{{ else }}
+  {{ errorf "assets/css/site.css is missing: run gotw first" }}
+{{ end }}

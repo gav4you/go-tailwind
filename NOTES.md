@@ -482,6 +482,26 @@ Tailwind 4 runs lightningcss by itself: `optimize()` in npm `@tailwindcss/node` 
 - **Connections.** A browser opens six HTTP/1.1 connections to a host, for all its pages together. So hidden tabs close theirs, and with more than four visible pages (windows, or frames in a component gallery) they take turns: the oldest connection ends, and its page connects again two seconds later. Open pages do not hold up `Server.Shutdown`, and the server's `WriteTimeout` does not cut them off. The first 2 KB are padding, because some gzip middleware holds back that much to decide whether to compress; and two headers are there for proxies that held back everything: nginx (`X-Accel-Buffering`), and Node dev servers with the `compression` middleware (`no-transform`).
 - **Checked by hand:** in Chromium, `examples/webapp` and a templ 0.3.1118 app under `templ generate --watch --proxy`; and the stylesheet and the events behind the compression of chi, gorilla, echo, gin, klauspost/compress and NYTimes/gziphandler, behind `http.TimeoutHandler`, and through nginx 1.24 and a Node proxy. Not in Firefox or Safari.
 
+## Hugo sites
+- **What it is:** `examples/hugo/`, a guide with a small site. `gotw` writes the stylesheet into the site's `assets`, and Hugo serves it. Only one thing in `gotw` changed for it: like Tailwind's commands, it now makes the folder of the output file if there is none.
+- **Why not Hugo's own functions** (Hugo's documentation and source, 0.173.0). `css.TailwindCSS` runs npm's `@tailwindcss/cli`, so it is for Tailwind 4 and needs Node. Tailwind's program without Node has not worked in it since 0.161. Since 0.165 `tailwindcss` is not in the default of `security.exec.allow`, and a build stops with `access denied`. `css.PostCSS` needs Node too.
+- **`gotw` first, and `errorf` in the partial.** `resources.Get` gives nothing for a file that is not there, and `hugo server` does not notice when it is made later: the pages stay without a stylesheet. With `errorf`, `hugo` and `hugo server` both stop at once and say what to do.
+- **Why the guide warns of Hugo's `minify`.** Hugo 0.173 has version 2.25.0 of tdewolff/minify. It makes `rotate:0` of the `rotate: 0deg` in Tailwind 4's `rotate-0`, and `1e3` of a whole thousand. The first is never valid, the second is not for a grid line or `order`. These were the only losses in Chromium for 23,286 utilities, variants and unusual classes of Tailwind 4, and there were none for 29,721 of Tailwind 3. Hugo 0.146 does not touch what is in a `@layer`.
+- **Themes, December 2026.** 82 of the 673 themes in Hugo's list use Tailwind, 41 of them version 4 and 31 version 3. The stylesheets of these 72 went through `gotw` and Tailwind's own command (3.4.19 and 4.3.5) with the theme in the `themes` folder of a small site:
+
+  | | Tailwind 4 | Tailwind 3 |
+  |---|---|---|
+  | the same, byte for byte | 28 | 20 |
+  | neither can build it: a Hugo template (3), or a file is not where the stylesheet looks for it (5) | 7 | 1 |
+  | it needs a plugin that `gotw` did not have | 1 | 3 |
+  | another result | 0 | 1 |
+  | no stylesheet or no config in the theme | 5 | 6 |
+
+  The plugins are daisyUI 5, daisyUI 4 (which `gotw` has since then), `@tailwindcss/aspect-ratio` and `tailwindcss-typography`. The one with another result, digital-garden-hugo-theme, has the plugin `@tailwindcss/line-clamp`. Tailwind's PostCSS plugin drops that one with a warning, and so does `gotw`; the `tailwindcss` command uses it, which gives its classes twice.
+- **`source(none)`:** Hugo gives a stylesheet to Tailwind through standard input, so an `@source` in it starts at the root of the site. For `gotw`, as for Tailwind's command, it starts at the stylesheet. That shows only in a theme that finds nothing by itself, such as Compost with `source(none)` and `@source "hugo_stats.json"`. The guide has a way that gives those all classes of the site.
+- **Tests:** `examples/hugo/hugo_test.go` follows the guide step by step in temporary copies of the site, with both versions: publishing, editing while `gotw -watch` and `hugo server` run, themes, and build stats. `TestGuide` requires that the files in the guide are those of the site. Without Hugo most of it is skipped; the workflow `hugo.yml` runs it with Hugo 0.146, the oldest that the guide is for, and with 0.173, also on Windows.
+- **Oracle:** `testdata/tailwind3.css` is by the command of Tailwind 3.4.19 (`cd reference && node make-mixed-fixtures.cjs`), and `testdata/tailwind4.css` by npm `@tailwindcss/cli` 4.3.5 (`cd reference/tailwind4 && node make-cli-fixtures.mjs`).
+
 ## In a Node build
 `gotw -postcss-plugin` writes `gotw/postcss.cjs`, a PostCSS plugin that takes the place of `tailwindcss` in a Node build. The CSS still comes from Go.
 

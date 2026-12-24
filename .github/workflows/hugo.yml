@@ -1,0 +1,52 @@
+name: Hugo
+
+# Follows the guide in examples/hugo with the real Hugo, for Tailwind 3 and 4.
+# Without Hugo, as in the workflow "test", the tests there only build the
+# stylesheets.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/hugo.yml
+      - cmd/gotw/**
+      - examples/hugo/**
+      - go.mod
+      - gotw/**
+      - internal/**
+      - tailwind/**
+      - tailwind4/**
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hugo-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guide:
+    name: Hugo ${{ matrix.hugo }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, hugo: 0.146.0 } # the oldest that the guide is for
+          - { os: ubuntu-latest, hugo: 0.173.0 }
+          - { os: windows-latest, hugo: 0.173.0 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: go install github.com/gohugoio/hugo@v${{ matrix.hugo }}
+        env:
+          CGO_ENABLED: 0
+      - run: hugo version # the tests would be skipped without it
+      - run: go test -v ./examples/hugo

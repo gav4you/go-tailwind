@@ -319,7 +319,8 @@ func (o Options) finish(css string) string {
 
 // Write builds the stylesheet and writes it to path, leaving the file
 // untouched when its content is already the same (so go:generate does not
-// change timestamps needlessly). It prints the warnings to standard error.
+// change timestamps needlessly). Like Tailwind's commands, it creates the
+// file's folder if there is none. It prints the warnings to standard error.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
@@ -330,6 +331,9 @@ func Write(o Options, path string) error {
 	}
 	if b, err := os.ReadFile(path); err == nil && string(b) == res.CSS {
 		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
 	return os.WriteFile(path, []byte(res.CSS), 0o644)
 }
