@@ -36,12 +36,7 @@ func TestConfigPrograms(t *testing.T) {
 	refused := map[string]int{}
 	n := 0
 	for _, c := range data.Cases {
-		read := func(path string) ([]byte, error) {
-			if path != "/p/tailwind.config.js" {
-				return nil, os.ErrNotExist
-			}
-			return []byte(data.Start + "module.exports = { x: " + c.Src + " }"), nil
-		}
+		read := readFiles(map[string]string{"/p/tailwind.config.js": data.Start + "module.exports = { x: " + c.Src + " }"})
 		config, err := ReadConfigFile("/p/tailwind.config.js", read)
 		var unsupported *UnsupportedError
 		if errors.As(err, &unsupported) {
