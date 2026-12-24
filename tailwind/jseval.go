@@ -159,7 +159,7 @@ func (v *jsVars) set(name string, to *jsVar) {
 	if n := len(v.list); v.index != nil {
 		v.index[name] = n - 1
 	} else if n > 8 {
-		v.index = make(map[string]int, 2*n)
+		v.index = make(map[string]int, n)
 		for i, x := range v.list {
 			v.index[x.name] = i
 		}
