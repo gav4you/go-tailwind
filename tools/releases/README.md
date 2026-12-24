@@ -38,7 +38,7 @@ The stylesheets made from Postiz in `testdata/ref/` cannot be recorded without i
 
 - **Tailwind's own tests:** every stylesheet in them that npm can build again, with its config. Error messages count too.
 - **Class names:** for version 3, the values and variants in `reference/make-class-fixtures.cjs`, through every utility that takes any value. For version 4, all that Tailwind lists, and random ones.
-- **The Go tests** of the whole repository, with the new recordings. They have the rest: `@apply`, configs, imports, the scanners, whole projects.
+- **The Go tests** of the whole repository, with the new recordings. They have the rest: `@apply`, configs, imports, the scanners, the minify step of version 4, whole projects.
 
 A script in `reference/` that records something has to be in the lists in `engines.go`; a test checks that. It gets the version from the npm package that is installed, and has to write the same file each time, on any computer.
 

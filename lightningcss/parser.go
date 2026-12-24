@@ -130,6 +130,17 @@ type ParserState struct {
 	atStartOf blockType
 }
 
+// parserFlags is ParserFlags: syntax that is not part of CSS, or not yet.
+type parserFlags uint8
+
+const (
+	// flagCustomMedia reads @custom-media rules.
+	flagCustomMedia parserFlags = 1 << iota
+	// flagDeepCombinator reads >>> and /deep/ in selectors, which Vue and
+	// Angular use.
+	flagDeepCombinator
+)
+
 // Parser is cssparser's Parser: a view on a shared tokenizer that stops at
 // its delimiters and treats blocks as single units.
 type Parser struct {

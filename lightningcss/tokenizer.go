@@ -80,6 +80,7 @@ func (t Token) isParseError() bool {
 type tokenizer struct {
 	input string
 	pos   int
+	flags parserFlags
 	// arbitrary substitution function tracking (var()/env())
 	lookingFor []string
 	seenSubst  bool

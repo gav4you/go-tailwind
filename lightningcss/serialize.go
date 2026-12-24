@@ -339,7 +339,7 @@ type Printer struct {
 	strings.Builder
 	Minify  bool
 	Targets Targets
-	indent  int
+	indent  uint8 // starts again from 0 at 256, as upstream's
 	// context: the parent style rule's selectors, for nesting
 	ctx *styleContext
 	// vendorPrefix of the rule being printed (selectors), 0 if none
@@ -367,14 +367,14 @@ func (p *Printer) Newline() {
 	}
 	p.WriteByte('\n')
 	if p.indent > 0 {
-		p.WriteString(strings.Repeat(" ", p.indent))
+		p.WriteString(strings.Repeat(" ", int(p.indent)))
 	}
 }
 
 func (p *Printer) Indent()        { p.indent += 2 }
 func (p *Printer) Dedent()        { p.indent -= 2 }
-func (p *Printer) IndentBy(n int) { p.indent += n }
-func (p *Printer) DedentBy(n int) { p.indent -= n }
+func (p *Printer) IndentBy(n int) { p.indent += uint8(n) }
+func (p *Printer) DedentBy(n int) { p.indent -= uint8(n) }
 
 func (p *Printer) WriteIdent(s string) { serializeIdentifier(&p.Builder, s) }
 
