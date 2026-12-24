@@ -167,7 +167,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 | `daisyui` | 4.12.24, the one for Tailwind 3 ([Tailwind 4](#tailwind-4) has 5.8.3) |
 | `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-rtl` | 0.9.0 |
-| `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
+| `@tailwindcss/line-clamp` | 0.4.4, but you can take it out of the config: Tailwind has had it built in since 3.3 |
 
 Their options stay where they are: those of daisyUI are in the config under `daisyui`, also in JSON. There is a warning when a project has another major version of a plugin, and when daisyUI leaves out a theme because it doesn't know the name or can't read a colour.
 

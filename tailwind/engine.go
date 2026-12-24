@@ -91,6 +91,7 @@ type Context struct {
 	classCache         map[string]bool
 	classMatches       map[string][]*match
 	opts               Options
+	command            bool // see newContext
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
@@ -107,13 +108,15 @@ type PluginAPI struct {
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context { return newContext(cfg, nil) }
+func NewContext(cfg *Config) *Context { return newContext(cfg, false, nil) }
 
 // newContext is NewContext with the input sheet's @layer rules as the last
-// plugins (createContext with a root).
-func newContext(cfg *Config, layerPlugins []Plugin) *Context {
+// plugins (createContext with a root). command is for a build like that of the
+// command tailwindcss.
+func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
 	ctx := &Context{
 		cfg:                cfg,
+		command:            command,
 		candidateRuleMap:   map[string][]*pluginEntry{},
 		offs:               newOffsets(),
 		variantFns:         map[string][]variantFn{},
