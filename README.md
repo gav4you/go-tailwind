@@ -9,7 +9,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
-- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits.
+- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or get its own [from `gotw`](#in-a-node-build).
 
@@ -187,7 +187,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-i` | The input CSS. Default: the three `@tailwind` directives, or `@import "tailwindcss"` for Tailwind 4. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
-| `-o` | The output file. Its folder must exist. Default: standard output. |
+| `-o` | The output file. Its folder is made if there is none. Default: standard output. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` too, see [Your own CSS](#your-own-css). |
 | `-no-autoprefixer` | Skip autoprefixer in the `cli` pipeline. |
@@ -327,6 +327,15 @@ Good to know:
 - `gotwdev` brings the CSS engine, about 5 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
+
+## In a Hugo site
+
+`gotw` builds the stylesheet of a [Hugo](https://gohugo.io) site without Node, with Tailwind 3 and 4. Run it beside Hugo's server, and the browser shows each save:
+
+    gotw -i assets/css/main.css -o assets/css/site.css -watch
+    hugo server
+
+[`examples/hugo`](examples/hugo) is a guide with a small site. It also says what to do with themes that are made with Tailwind.
 
 ## A Go back end with a Node front end
 

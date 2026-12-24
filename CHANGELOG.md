@@ -25,6 +25,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
+- A guide for [Hugo sites](examples/hugo), with a small site: `gotw` runs beside `hugo server`, so Tailwind 3 and 4 and most themes made with them need no Node.
 - For a front end that is built with Node: a PostCSS plugin that takes the place of `tailwindcss` and gets the CSS from `gotw`, with the same config. `gotw -postcss-plugin` writes it.
 - `twdiff`, a command that compares two stylesheets rule by rule.
 
@@ -48,6 +49,8 @@ The tests compare the output with the real tools' output, byte for byte:
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
 - 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
 - the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
+- the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
+- the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 48 are the same, and [the notes](NOTES.md#hugo-sites) say why the others are not;
 - 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
 - new random projects, stylesheets and class names [every night](NOTES.md#random-input-every-night), for both versions, on x64 and ARM.
 
