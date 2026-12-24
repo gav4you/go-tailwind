@@ -20,14 +20,14 @@ With `go run ./compare unseen -n 12 DIR`, on the published state of public Go pr
 
 | | Version 3 | Version 4 |
 |---|---:|---:|
-| Projects | 525 | 273 |
-| Have a page or component that no stylesheet is built from, with Tailwind classes that are in none | 42 (8%) | 8 (3%) |
-| Put class names together while the app runs, such as `"bg-" + color` | 13 | 18 |
+| Projects | 525 | 311 |
+| Have a page or component that no stylesheet is built from, with Tailwind classes that are in none | 42 (8%) | 10 (3%) |
+| Put class names together while the app runs, such as `"bg-" + color` | 13 | 20 |
 
-- In version 3 it is mostly a content pattern that covers one folder and not the other. In version 4, which looks everywhere, the eight are mostly examples and tests.
+- In version 3 it is mostly a content pattern that covers one folder and not the other. In version 4, which looks everywhere, the ten are mostly examples, drafts and tests.
 - Of the names that are put together, about one in three is Tailwind's (`"bg-" + color + "-200"`), and has no rule unless it is written out elsewhere. The others are the project's own classes.
 - These are finished projects. How often it happens while people work on one can't be measured here.
-- The other way round is rare: at most 0.6% of the rules in a typical version 4 stylesheet are there because of words in tests, notes or data (S89).
+- The other way round is rare: at most 0.5% of the rules in a typical version 4 stylesheet are there because of words in tests, notes or data (S89).
 
 ## Reported
 

@@ -175,7 +175,7 @@ func compile(root string, j job) (*tailwind4.Compiler, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	c, err := tailwind4.Compile(string(css), tailwind4.Options{Base: filepath.Dir(input), LoadStylesheet: load})
+	c, err := tailwind4.Compile(string(css), tailwind4.Options{Base: filepath.Dir(input), LoadStylesheet: load, LoadModule: tailwind4.LoadModule})
 	if err != nil {
 		return nil, nil, err
 	}

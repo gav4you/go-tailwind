@@ -10,22 +10,23 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: wait
-outcome: It is rare. One class list in 850 has two classes that set the same properties, and at least a third of those are meant. It is worth a rule only once gotw check reads version 4 and has everything for it at hand.
+outcome: It is rare. One class list in 900 has two classes that set the same properties, and at least a third of those are meant. It is worth a rule only once gotw check reads version 4 and has everything for it at hand.
 reopen: gotw check works with version 4.
 ---
 
 ## Measured
 
-With `go run ./compare conflicts -n 60 DIR`, on the 273 public projects with version 4 whose stylesheet go4wind builds. It uses the rule of the editor extension: two classes in one attribute set the same properties under the same conditions. Attributes that choose between classes with `{{if}}` are left out.
+With `go run ./compare conflicts -n 60 DIR`, on the 311 public projects with version 4 whose stylesheet go4wind builds. It uses the rule of the editor extension: two classes in one attribute set the same properties under the same conditions. Attributes that choose between classes with `{{if}}` are left out.
 
 | | |
 |---|---:|
-| Class attributes with two classes or more | 127,162 |
-| … with classes that contradict each other | 150 (0.12%) |
-| … with the same class twice | 60 |
-| Projects with at least one of the first kind | 50 of 273 |
+| Class attributes with two classes or more | 144,962 |
+| … with classes that contradict each other | 162 (0.11%) |
+| … the same, in one project's test page that shows every class | 108 |
+| … with the same class twice | 63 |
+| Projects with at least one of the first kind | 56 of 311 |
 
-Of 60 taken at random, 18 have a display class next to `hidden` or `htmx-indicator`, which a script takes away again. 5 are `outline outline-2`, as one writes it in version 3. Most of the others look like slips: `flex inline-flex`, `font-extrabold font-bold`, `px-3 px-2`.
+Of 60 taken at random when there were 150, 18 have a display class next to `hidden` or `htmx-indicator`, which a script takes away again. 5 are `outline outline-2`, as one writes it in version 3. Most of the others look like slips: `flex inline-flex`, `font-extrabold font-bold`, `px-3 px-2`.
 
 ## Reported
 

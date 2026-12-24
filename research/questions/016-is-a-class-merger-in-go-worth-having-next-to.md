@@ -10,44 +10,35 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Yes, and it is small. The package that everybody uses doesn't know a project's theme or plugins, crashes on two classes of daisyUI 5 and returns classes in another order after each start. A trial that reads what each class sets from the stylesheet has 200 lines, none of these problems, and is 25 times faster.
-reopen: tailwind-merge-go learns to read the project's stylesheet, or fixes both faults before this is started.
+outcome: Yes, and it is small. The package that nearly everybody uses is made for version 3 but used with version 4, crashes on classes of daisyUI 5, and doesn't know a project's theme. A trial of 170 lines that reads the app's stylesheet has none of these problems. The idea isn't new, but the one package that has it can't read version 4.
+reopen: One of the two packages gets a release that works with version 4 and with the project's own theme before this is started.
 ---
 
 ## Measured
 
-**Who uses one:** 117 public packages in 101 repositories import `tailwind-merge-go` (S63), and 79 of the 411 templ projects on version 4 use one (S10).
+**Who uses one:** 117 public packages in 101 repositories import `tailwind-merge-go` (S63). 80 of the 411 templ projects on version 4 use a merger, 78 of them this one (S10).
 
-**How good it is:** 19,642 class lists, each made of two real class attributes from templ files, as a component gets them. The reference is npm's tailwind-merge 3.7.3.
+**How good it is,** from [`data/merge-2026-12-24.md`](../data/merge-2026-12-24.md) (S92), on 20,000 class lists, each made of two real class attributes from templ files, as a component gets them:
 
-| tailwind-merge-go 0.2.3 | |
-|---|---:|
-| The same classes left as with npm's | 99.0% |
-| Other classes left | 0.8% |
-| Crashes | 36 lists |
-| Time for one list it hasn't seen | 68 µs, npm's 19 µs |
+- It leaves the same classes as npm's tailwind-merge for Tailwind 3 in 99.8% of the lists, and as npm's for Tailwind 4 in 98.9%.
+- It crashes on `list-row`, `list-col-grow` and `list-col-wrap`, all from daisyUI 5, with a nil pointer.
+- It returns the classes in random order. A list keeps its order while it is in a cache of 1,000, but after each start the page's HTML is another one.
 
-- It crashes on `list-row` and `list-col-grow`, both from daisyUI 5, with a nil pointer.
-- It returns the classes in random order. A list keeps its order while the program runs, thanks to a cache, but the page's HTML is another one after each start.
+**The other way:** `go-tailwind-merge` by tylantz has read the rules from the app's stylesheet since 2024 (S94). Two projects in the survey use it. In a stylesheet of version 4 it finds nothing.
 
-**A trial**, [`merge`](../merge): it reads the stylesheet that the app serves, notes which properties each class sets under which conditions, and drops a class when later ones set all of them. 200 lines, no list of Tailwind's classes.
+**A trial** of the same idea for both versions, [`merge`](../merge): it reads the stylesheet that the app serves, notes which properties each class sets under which conditions, and drops a class when later ones set all of them. It has no list of Tailwind's classes.
 
-| The trial, on the 3,502 lists with only classes of Tailwind 4 | |
-|---|---:|
-| The same classes left as with npm's | 96.8% |
-| Drops a class that npm's keeps for nothing, such as `p-4` before `px-2 py-1` | 1.9% |
-| Keeps a class that npm's drops, mostly `leading-6` before `text-sm` | 1.3% |
-| Time for one list | 2.7 µs |
-
-In version 4 `leading-6` still counts when `text-sm` comes after it, so keeping it is right. npm's also takes `bg-gradient-to-r` for a colour.
+- It leaves the same classes as npm's in 96.8% of the lists with only classes of Tailwind 4. In the others it is mostly right: it drops `p-4` before `px-2 py-1`, which npm's keeps for nothing, and keeps `leading-6` before `text-sm`, which still counts in version 4.
+- It takes 3.5 µs for a list, tailwind-merge-go 42 µs. That hardly matters, because an app has some hundred lists, and they can be kept.
 
 ## Reported
 
 - The longest thread about Tailwind in templ is about this (S5): a component has classes, the page passes others, and they contradict each other. tailwind-merge-go was written because of it.
+- tailwind-merge-go and Tailwind 4: "Not yet. I do plan on adding support but at the moment I am quite busy", wrote its author in April 2025 (S93). There was nothing since.
 - "TwMerge drops class names" (S64): it did what it should, and nobody could tell why.
 
 ## Opinion
 
-- This is the feature that only a Go engine can have and that Go developers already use: a merger that knows `text-tiny` is a size and `text-brand` a colour, because it reads the project's own stylesheet. npm's needs a config for that.
+- It is a feature that Go developers use already, and that is better in Go than in JavaScript: the server has the stylesheet, so a merger can see that `text-tiny` is a size and `text-brand` a colour. npm's needs a config for that.
 - It belongs next to `gotwhttp`, which has the stylesheet in the program already.
 - 7% of all templ projects with Tailwind use a merger today. That is not many, but more than for any other idea on the list about Go only.

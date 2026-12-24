@@ -20,7 +20,7 @@ From [`data/sizes-2026-12-24.md`](../data/sizes-2026-12-24.md) (S89).
 
 - **The files are small.** Compressed, half of the 420 version 4 stylesheets have at most 8.7 KB, and 69% have at most 14 KB, which is what a server sends at once.
 - **Large ones come from plugins**, daisyUI with typography first (half have 23.7 KB), not from pages that need different classes.
-- **Little is there by accident.** Tailwind 4 reads tests, notes and data files too, and takes words in them for classes. Half of the stylesheets have at most 0.6% of such rules, 9 of 10 at most 6.3%.
+- **Little is there by accident.** Tailwind 4 reads tests, notes and data files too, and takes words in them for classes. Half of the stylesheets have at most 0.5% of such rules, 9 of 10 at most 6.1%.
 
 ## Opinion
 

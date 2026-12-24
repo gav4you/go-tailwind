@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gav4you/go4wind/lightningcss"
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
