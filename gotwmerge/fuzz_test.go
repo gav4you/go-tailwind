@@ -16,6 +16,7 @@ func FuzzMerge(f *testing.F) {
 		`.\32xl\:a\/b::before{content:"}";border:1px solid}/* x *//* y`,
 		`.a{margin:var(--tw-x);padding:var(--tw-`,
 		`@layer utilities.x{.a{.c &{--tw-a:var(--tw-b)}@keyframes z{to{left:0}}}}.a{font-size:1px;line-height:2`,
+		`.a{--tw-x:var(--tw-x)}.b{--tw-x:1}`,
 		`.a{--tw-x:1;x:var(--tw-x) var(--tw-y)}.b{--tw-y:1;x:var(--tw-x) var(--tw-y)}.c{x:none}.d{--tw-x:2;--tw-y:2;x:var(--tw-x)}`,
 	} {
 		f.Add(css, "p-2 p-4 a b a", 3)

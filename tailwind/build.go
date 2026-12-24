@@ -53,6 +53,11 @@ type Options struct {
 	// Bundled says that @imports are left for a bundler to read, so that there
 	// is no warning about them.
 	Bundled bool
+	// Minify makes the stylesheet small with a port of cssnano, as the Tailwind
+	// CLI does for --minify. It is for the browsers of the browserslist config,
+	// like Autoprefixer. If From is no file, it is for those that the CLI takes
+	// then: a config in Tailwind's own package says which.
+	Minify bool
 	// Tree, when set, gets the finished stylesheet before it is printed.
 	Tree func(root *Node)
 }
@@ -112,7 +117,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	c.resolveDefaults(root)
 	collapseAdjacentRules(root)
 	collapseDuplicateDeclarations(root)
-	if !c.opts.PostCSS {
+	if !c.opts.PostCSS && !c.opts.Minify {
 		formatNodes(root)
 	}
 	if c.opts.Autoprefixer {
@@ -120,6 +125,9 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 			fail("go4wind: autoprefixer is only supported in the CLI pipeline")
 		}
 		c.autoprefix(root)
+	}
+	if c.opts.Minify {
+		c.minify(root)
 	}
 	if c.opts.Tree != nil {
 		c.opts.Tree(root)

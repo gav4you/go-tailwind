@@ -1,7 +1,9 @@
 package scanner
 
 import (
+	"cmp"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,8 +55,15 @@ func (w *walk) globs() []Glob {
 			for _, folder := range w.whole(e.base, e.base, partial) {
 				add(folder, "**/"+files)
 			}
-		case e.kind == matching && strings.Contains(e.pattern, "*"):
-			add(e.base, e.pattern[1:])
+		case e.kind == matching:
+			folders, pattern := splitPattern(e.pattern)
+			folder := inFolder(e.base, folders)
+			if pattern != "" {
+				add(folder, pattern)
+			} else if file, err := resolve(folder); err == nil {
+				add(filepath.Dir(file), filepath.Base(file))
+				add(file, "")
+			}
 		}
 	}
 
@@ -69,6 +78,33 @@ func (w *walk) globs() []Glob {
 		globs = append(globs, Glob{folder, pattern})
 	}
 	return globs
+}
+
+// splitPattern splits the folders at the start of a pattern off, up to the first
+// `*` or `!`. A pattern without a `*` is all folders, also when it names a file.
+//
+// The base of a source has them already, see locate. They are still there when
+// that folder does not exist, and then the pattern counts if it is a full path.
+// So does the one for a file, with the mistake that Tailwind makes in readSources:
+// it looks for it in the root of the file system.
+func splitPattern(pattern string) (folders, rest string) {
+	if !strings.Contains(pattern, "*") {
+		return pattern, ""
+	}
+	slash := strings.LastIndex(pattern[:strings.IndexAny(pattern, "*!")], "/")
+	return pattern[:max(slash, 0)], pattern[slash+1:]
+}
+
+// inFolder returns the path for one that starts from a folder, or in the root of
+// the file system.
+func inFolder(folder, path string) string {
+	switch {
+	case path == "" || filepath.IsAbs(path):
+		return cmp.Or(path, folder)
+	case os.IsPathSeparator(path[0]):
+		return filepath.VolumeName(folder) + path
+	}
+	return folder + string(filepath.Separator) + path
 }
 
 // addPartial finds the folders with one in them that the walk left out, and

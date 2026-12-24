@@ -4,8 +4,9 @@ package tailwind
 
 import (
 	"math"
-	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsmath"
 )
 
 // A screenValue is a range of widths, or a media query as raw. What is not set
@@ -141,18 +142,13 @@ func compareScreens(typ string, a, z any) int {
 	if !ok1 || !ok2 || len(as.values) == 0 || len(zs.values) == 0 {
 		return sortNaN
 	}
-	type bound struct {
-		v  float64
-		ok bool
-	}
-	boundOf := func(v any) bound {
+	boundOf := func(v any) float64 {
 		if v == nil {
-			return bound{}
+			return math.NaN()
 		}
-		s := jsString(v)
-		return bound{parseFloatJS(s), jsParseFloatOK(s)}
+		return jsmath.ParseFloat(jsString(v))
 	}
-	get := func(s *screen) (min, max bound) {
+	get := func(s *screen) (min, max float64) {
 		min, max = boundOf(s.values[0].min), boundOf(s.values[0].max)
 		// Negating screens flip their behavior: not min-width is max-width.
 		if s.not {
@@ -166,46 +162,18 @@ func compareScreens(typ string, a, z any) int {
 	if typ != "min" {
 		av, zv = zMax, aMax
 	}
-	if !av.ok || !zv.ok {
-		return sortNaN
-	}
-	switch d := av.v - zv.v; {
+	return sortNumbers(av, zv)
+}
+
+// sortNumbers is a - b for a variant sort.
+func sortNumbers(a, b float64) int {
+	switch d := a - b; {
 	case d < 0:
 		return -1
 	case d > 0:
 		return 1
+	case d == 0:
+		return 0
 	}
-	return 0
-}
-
-// jsParseFloatOK reports whether parseFloat(s) is a number (not NaN).
-func jsParseFloatOK(s string) bool {
-	s = strings.TrimLeft(s, " \t\n\r\f\v")
-	if s == "" {
-		return false
-	}
-	c := s[0]
-	if c == '+' || c == '-' {
-		s = s[1:]
-		if s == "" {
-			return false
-		}
-		c = s[0]
-	}
-	return (c >= '0' && c <= '9') || (c == '.' && len(s) > 1 && s[1] >= '0' && s[1] <= '9') || strings.HasPrefix(s, "Infinity")
-}
-
-func parseFloatJS(s string) float64 {
-	// parseFloat: longest numeric prefix
-	end := 0
-	for end < len(s) && (s[end] == '-' || s[end] == '+' || s[end] == '.' || (s[end] >= '0' && s[end] <= '9') || s[end] == 'e' || s[end] == 'E') {
-		end++
-	}
-	for end > 0 {
-		if f, err := strconv.ParseFloat(s[:end], 64); err == nil {
-			return f
-		}
-		end--
-	}
-	return 0
+	return sortNaN
 }

@@ -25,9 +25,14 @@ func (e *engine) setLanguage() {
 	prototype := func(name string) *goja.Object { return class(name).Get("prototype").(*goja.Object) }
 
 	e.hide(class("Math"), "pow", e.function("pow", e.pow))
-	e.hide(class("Math"), "cbrt", e.function("cbrt", func(c goja.FunctionCall) goja.Value {
-		return e.vm.ToValue(jsmath.Cbrt(c.Argument(0).ToFloat()))
-	}))
+	for name, f := range map[string]func(float64) float64{
+		"cbrt": jsmath.Cbrt, "sin": jsmath.Sin, "cos": jsmath.Cos, "tan": jsmath.Tan,
+		"asin": jsmath.Asin, "acos": jsmath.Acos, "atan": jsmath.Atan,
+	} {
+		e.hide(class("Math"), name, e.function(name, func(c goja.FunctionCall) goja.Value {
+			return e.vm.ToValue(f(c.Argument(0).ToFloat()))
+		}))
+	}
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
 

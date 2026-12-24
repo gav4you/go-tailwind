@@ -1682,10 +1682,7 @@ func (m *jsModule) num(at jsread.Node, v any) float64 {
 	case float64:
 		return x
 	case string:
-		if f, ok := jsToNumber(x); ok {
-			return f
-		}
-		return math.NaN()
+		return jsmath.Number(x)
 	case nil:
 		return math.NaN()
 	case jsread.Null:

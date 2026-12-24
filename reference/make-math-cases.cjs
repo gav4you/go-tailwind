@@ -1,6 +1,7 @@
-// Writes what x ** y and Math.cbrt(x) are in Node to pow.txt and cbrt.txt in
-// internal/jsmath/testdata, for the tests there: a line is the arguments and the
-// result, each as the bits of the number.
+// Writes what x ** y, Math.cbrt(x) and other functions give in Node to pow.txt,
+// cbrt.txt and so on in internal/jsmath/testdata, for the tests there: a line is
+// the arguments and the result, each as the bits of the number. In number.txt,
+// parse.txt and format.txt one of them is a text, as JSON.
 //
 // Since Node 24, x ** y is what the C library of the computer gives. Run this on
 // Linux with glibc, on a processor that has FMA:
@@ -29,3 +30,31 @@ write('pow.txt', pow, (x, y) => x ** y)
 const cbrt = special.map((x) => [x])
 for (let i = 0; i < 250; i++) cbrt.push([random()], [(random() - 0.5) * 10 ** Math.round(random() * 600 - 300)])
 write('cbrt.txt', cbrt, Math.cbrt)
+
+// the angles of transforms and arcs, and anything that is no more than a hundred
+// thousand turns
+const angles = special.filter((x) => !(Math.abs(x) > 1e5 && Math.abs(x) < Infinity)).map((x) => [x])
+for (let i = -8; i <= 8; i++) angles.push([(i * Math.PI) / 4], [(i * Math.PI) / 6], [i])
+for (let i = 0; i < 200; i++) angles.push([(Math.round(random() * 7200 - 3600) / 10) * (Math.PI / 180)], [(random() - 0.5) * 10 ** Math.round(random() * 8 - 2)])
+for (const f of ['sin', 'cos', 'tan', 'atan']) write(f + '.txt', angles, Math[f])
+const ratios = special.map((x) => [x])
+for (let i = 0; i < 300; i++) ratios.push([random() * 2 - 1], [Math.round(random() * 2000 - 1000) / 1000], [(random() - 0.5) * 10 ** -Math.round(random() * 20)])
+for (const f of ['asin', 'acos']) write(f + '.txt', ratios, Math[f])
+
+const lengths = special.flatMap((x) => special.map((y) => [x, y]))
+for (let i = 0; i < 300; i++) lengths.push([Math.round(random() * 20000 - 10000) / 100, Math.round(random() * 20000 - 10000) / 100], [random() * 10 ** Math.round(random() * 40 - 20), random()])
+write('hypot.txt', lengths, Math.hypot)
+
+const numbers = special.map((x) => [x])
+for (const x of [1.5, 2.5, 0.49999999999999994, 4503599627370497.5, 1e21, 1e-7, 123456789012345680000]) numbers.push([x], [-x])
+for (let i = 0; i < 300; i++) numbers.push([(random() - 0.5) * 10 ** Math.round(random() * 30 - 8)], [Math.round(random() * 1e5 - 5e4) / 8], [Math.round(random() * 1e7) / 10 ** Math.round(random() * 7)])
+write('round.txt', numbers, Math.round)
+write('fixed.txt', numbers.flatMap(([x]) => [[x, 0], [x, 2], [x, 3], [x, 6]]), (x, digits) => Number(x.toFixed(digits)))
+
+const texts = (file, lines) => fs.writeFileSync(path.join(__dirname, '../internal/jsmath/testdata', file), lines.map((l) => l.join(' ') + '\n').join(''))
+texts('format.txt', numbers.map(([x]) => [bits(x), JSON.stringify(String(x))]))
+const parsed = ['', ' ', '0', '-0', '+1', '1.', '.5', '.', '-.5e3', '1e400', '-1e400', '1e-400', '1e', '1e+', '1_000', '1 2', '12px', '0x10', '0XfF', '-0x10', '0x', '0x+1', '0xg', '0x123456789abcdef0123456789',
+  '0o17', '0O8', '0b101', '0b2', 'Infinity', '-Infinity', '+Infinity', 'infinity', 'inf', 'NaN', 'nan', '\u00a0 7\ufeff', '\u20285\u2029', '\u200b5', '--1', '1-', '007', '0.1e1', '1E5', '123456789012345678901234567890', '0.30000000000000004', '5e-324', '2e-324']
+texts('number.txt', parsed.map((s) => [bits(Number(s)), JSON.stringify(s)]))
+texts('parse.txt', [...parsed, 'a', 'px', '-', '.e1', '1e333px', ' \t-1.5e+3deg', '1.2.3', '+.5%', '1e5e5', '1e-5-5', '-Infinitypx', '+ 1', '\u00a08,9']
+  .map((s) => [bits(parseFloat(s)), JSON.stringify(s)]))

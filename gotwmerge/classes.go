@@ -233,6 +233,9 @@ func (s *sheet) settle(d *draft) {
 		}
 		d.sets = append(d.sets, p.setting)
 	}
+	if d.sets == nil {
+		d.sets, d.vars = d.vars, nil // it only has variables that it reads itself
+	}
 	switch {
 	case hides:
 		// sr-only replaces all that shows an element, except for a border. That is for

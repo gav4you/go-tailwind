@@ -66,8 +66,14 @@ func (ds *designSystem) optimizeAST(ast []*node, p polyfills, b *budget) []*node
 	// A new list: declarations outside any rule get no fallbacks
 	root = atRoot(slices.Concat(root.nodes, o.atRoots)...)
 	for list, declarations := range o.colorMixes.all() {
+		// A variant with two `@slot` puts the same declaration in the list twice.
+		// Tailwind makes the fallback for the first one only.
+		done := map[*node]bool{}
 		for _, n := range declarations {
-			o.addColorMixFallback(list, n)
+			if !done[n] {
+				done[n] = true
+				o.addColorMixFallback(list, n)
+			}
 		}
 	}
 	o.addPropertyFallbacks(root)

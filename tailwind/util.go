@@ -5,11 +5,11 @@ package tailwind
 import (
 	"bytes"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -377,43 +377,8 @@ func isURL(v string) bool { return strings.HasPrefix(v, "url(") }
 
 // jsNumberValid reports whether JS Number(v) is not NaN.
 func jsNumberValid(v string) bool {
-	_, ok := jsToNumber(v)
-	return ok
-}
-
-// jsToNumber converts like JS Number(v).
-func jsToNumber(v string) (float64, bool) {
-	s := strings.Trim(v, " \t\n\r\f\v\u00a0\ufeff")
-	if s == "" {
-		return 0, true
-	}
-	switch s {
-	case "Infinity", "+Infinity":
-		return math.Inf(1), true
-	case "-Infinity":
-		return math.Inf(-1), true
-	}
-	if len(s) > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X' || s[1] == 'o' || s[1] == 'O' || s[1] == 'b' || s[1] == 'B') {
-		base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[s[1]]
-		n, err := strconv.ParseUint(s[2:], base, 64)
-		return float64(n), err == nil
-	}
-	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') {
-			return 0, false
-		}
-	}
-	if strings.ContainsAny(s, "_") {
-		return 0, false
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
-			return f, true
-		}
-		return 0, false
-	}
-	return f, true
+	n := jsmath.Number(v)
+	return n == n
 }
 
 func isNumber(v string) bool { return jsNumberValid(v) || isCSSFunction(v) }
@@ -674,7 +639,7 @@ func parseColor(value string, loose bool) *parsedColor {
 		pc := &parsedColor{mode: "rgb", color: []string{p(m[1]), p(m[2]), p(m[3])}}
 		if m[4] != "" {
 			n, _ := strconv.ParseInt(m[4], 16, 64)
-			pc.alpha = jsNumber(float64(n) / 255)
+			pc.alpha = jsmath.Format(float64(n) / 255)
 			pc.hasAlpha = true
 		}
 		return pc

@@ -97,6 +97,14 @@ export const EXAMPLES = [
     .b { @apply p-2 !important; .c { @apply group-hover:underline; } }
     @tailwind utilities;
   `, 'both md:both'),
+  example('@apply of utilities that are empty: only the first @tailwind utilities stays', `
+    @tailwind utilities;
+    @utility empty { @tailwind utilities; }
+    @utility unset-* { margin: --value(integer) --modifier(integer); }
+    @utility both { @apply focus:empty unset-1; }
+    .a { @apply empty hover:empty!; color: red; }
+    .b { @apply both; color: red; }
+  `, 'empty unset-1 unset-1/2 both flex'),
   example('several builds', '@import "tailwindcss";', 'flex', 'flex p-4', 'nope', 'text-red-500 --color-blue-500', '', 'animate-spin'),
   example('reference', '@reference "tailwindcss"; .a { @apply text-red-500 animate-spin; }', 'flex'),
   example('sources', `
@@ -113,12 +121,19 @@ export const EXAMPLES = [
     @tailwind utilities;
   `, 'animate-foo animate-bar'),
   example('no fallback for color-mix() outside a rule', '@theme { --color-red: red; } @page { color: --alpha(var(--color-red) / 50%); } .a { color: --alpha(var(--color-red) / 50%); }'),
+  example('a fallback for color-mix() only in the first of two slots', `
+    @theme { --color-red: red; }
+    @custom-variant twice { @slot; @slot; }
+    .a { @variant twice { color: --alpha(var(--color-red) / 50%); background: --alpha(var(--color-red) / 20%); margin: 0; } }
+    @tailwind utilities;
+  `, 'twice:text-red/50'),
   example('a body on @tailwind utilities stays until there is a utility', '@tailwind utilities { color: red; }', '', 'nope', 'flex'),
 
   // Mistakes
   ...[
     '.a { color: red', '.a { color: red; } }', '.a { color red; }', '.a { content: "x; }', '@theme { .a { color: red; } }', '@theme { color: red; }',
     '@theme foo { --a: b; }', '@theme { --color-*: red; }', '.a { @apply nope; }', '.a { @apply nope:flex; }', '.a { @apply; }',
+    '@tailwind utilities; @utility empty { @tailwind utilities; } .a { @apply nope:empty; }',
     '@utility a { @apply b; } @utility b { @apply a; } @tailwind utilities;', '@utility A { color: red; }', '@utility a {}', '@utility a-*-b { color: red; }',
     '.a { @utility b { color: red; } }', '@custom-variant a;', '@custom-variant a_ (&:hover);', '@custom-variant a (&:hover) { @slot; }', '.a { @custom-variant b (&:hover); }',
     '@custom-variant a { @variant b { @slot; } } @custom-variant b { @variant a { @slot; } } .c { @variant a { color: red; } }',

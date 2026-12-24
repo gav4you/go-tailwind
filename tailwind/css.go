@@ -1,6 +1,7 @@
 package tailwind
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -25,6 +26,9 @@ type Node struct {
 	Prop      string // declaration
 	Value     string
 	Important bool
+	// ImportantSet says of a declaration without !important that PostCSS has
+	// false for it and not undefined. cssnano takes that for a difference.
+	ImportantSet bool
 	// Between is a parsed declaration's raws.between (the text from the prop
 	// to the value); generated ones (BetweenSet false) take it from the root.
 	Between    string
@@ -252,9 +256,9 @@ func (n *Node) Each(f func(c *Node, i int) bool) bool {
 	return true
 }
 
-// Remove detaches the node from its parent.
+// Remove detaches the node from its parent. An orphan stays, as in postcss.
 func (n *Node) Remove() {
-	if n.Parent != nil {
+	if n.Parent != nil && !n.orphan {
 		n.Parent.removeChild(n)
 	}
 }
@@ -307,7 +311,7 @@ func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
 func (n *Node) Clone() *Node {
 	c := new(Node)
 	*c = *n
-	c.Parent, c.Object, c.loops = nil, nil, nil
+	c.Parent, c.Object, c.loops, c.cache = nil, nil, nil, maps.Clone(n.cache)
 	if n.tw != nil {
 		m := *n.tw
 		c.tw = &m

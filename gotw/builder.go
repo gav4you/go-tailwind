@@ -511,12 +511,8 @@ func (o Options) finish(css string, version int) (string, error) {
 	if version == 4 && o.isOptimized() {
 		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next)
 	}
-	switch {
-	case err != nil:
-	case o.Pipeline == Next:
+	if err == nil && o.Pipeline == Next {
 		small, err = runLightningCSS(small, lightningcss.NextTargets)
-	case version == 3 && o.Minify:
-		small, err = runLightningCSS(css, lightningcss.Targets{})
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
