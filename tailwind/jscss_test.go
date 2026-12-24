@@ -1,0 +1,137 @@
+package tailwind
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+)
+
+// TestPostCSSVersions: PostCSS and the packages around it are in Go, for the versions that
+// work alike. Another one that is installed is read, as any package.
+func TestPostCSSVersions(t *testing.T) {
+	const css, selectors = "postcss", "postcss-selector-parser"
+	for _, c := range []struct {
+		module, version string
+		inGo            bool
+	}{
+		{css, "", true}, {css, "8.5.26", true}, {css, "^8.4.0", true}, {css, "~8.0.0", true}, {css, "8", true},
+		{css, "7.0.39", false}, {css, "^7.0.0", false}, {css, "0.0.0", false}, {css, "80.0.0", false}, {css, ">=8", false},
+		{selectors, "", true}, {selectors, "6.0.10", true}, {selectors, "6.1.2", true}, {selectors, "7.0.0", true}, {selectors, "^7.2.0", true},
+		{selectors, "7.2.0", false}, {selectors, "5.0.0", false}, {selectors, "2.2.3", false}, {selectors, "60.0.0", false},
+		{"picocolors", "1.1.1", true}, {"css-selector-tokenizer", "0.8.0", true}, {"postcss-js", "4.0.1", true},
+	} {
+		read := readFiles(map[string]string{
+			"/p/tailwind.config.js":                         "module.exports = { own: require('" + c.module + "') === 'its own' }",
+			"/p/node_modules/" + c.module + "/package.json": `{ "version": "` + c.version + `" }`,
+			"/p/node_modules/" + c.module + "/index.js":     "module.exports = 'its own'",
+		})
+		if got, err := ReadConfigFile("/p/tailwind.config.js", read); err != nil {
+			t.Errorf("%s %s: %v", c.module, c.version, err)
+		} else if got.lookup("own") == c.inGo {
+			t.Errorf("%s %s is in Go: %v", c.module, c.version, !c.inGo)
+		}
+	}
+}
+
+// TestWalkResult: since 8.5.17, the walk functions of PostCSS don't give what their function
+// gave last.
+func TestWalkResult(t *testing.T) {
+	const config = `const { parse } = require('postcss')
+const root = parse('.a { b: c }')
+module.exports = { got: String([root.walk(() => 5), root.walkRules(() => false), root.walkDecls('b', () => 6), root.walkAtRules(() => 7)]) }`
+	for version, want := range map[string]string{"": ",false,,", "8.5.26": ",false,,", "8.5.17": ",false,,", "8.5.16": "5,false,6,", "8.4.49": "5,false,6,", "8.0.0": "5,false,6,"} {
+		read := readFiles(map[string]string{"/p/tailwind.config.js": config, "/p/node_modules/postcss/package.json": `{ "version": "` + version + `" }`})
+		if got, err := ReadConfigFile("/p/tailwind.config.js", read); err != nil || got.lookup("got") != want {
+			t.Errorf("%s: %v, %v, want %s", version, got, err, want)
+		}
+	}
+}
+
+// TestPostCSSCopies: a node that one copy of PostCSS makes is no instance of the classes of
+// another copy, and the reader has only one.
+func TestPostCSSCopies(t *testing.T) {
+	files := map[string]string{
+		"/p/tailwind.config.js":                "const { Rule } = require('postcss'), make = require('other')\nmodule.exports = { got: make() instanceof Rule }",
+		"/p/node_modules/postcss/package.json": `{ "version": "8.5.26" }`,
+		"/p/node_modules/other/index.js":       "const { rule } = require('postcss')\nmodule.exports = () => rule({ selector: 'a' })",
+	}
+	if got, err := ReadConfigFile("/p/tailwind.config.js", readFiles(files)); err != nil || got.lookup("got") != true {
+		t.Errorf("one copy: %v, %v", got, err)
+	}
+	files["/p/node_modules/other/node_modules/postcss/package.json"] = `{ "version": "8.4.49" }`
+	const want = "the instanceof operator with two copies of postcss"
+	if got, err := ReadConfigFile("/p/tailwind.config.js", readFiles(files)); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("two copies: %v, %v, want %s", got, err, want)
+	}
+}
+
+// TestNodeErrors changes stylesheets, selectors and what is written on the console in ways
+// that need an engine, or that are mistakes, at the place marked with §.
+func TestNodeErrors(t *testing.T) {
+	const (
+		engine = " can't be read without a JavaScript engine"
+		rule   = "const { rule, decl } = require('postcss'), a = rule({ selector: 'a' }), d = decl({ prop: 'b', value: 'c' })\n"
+		css    = "const postcss = require('postcss')\n"
+		parser = "const parser = require('postcss-selector-parser'), a = parser.className({ value: 'a' })\n"
+	)
+	for _, c := range []struct{ src, want string }{
+		{rule + "a§.raws.between = ''", ".raws of a CSS node" + engine},
+		{rule + "module.exports = { x: a§.source }", ".source of a CSS node" + engine},
+		{rule + "a§.type = 'decl'", "this change to a CSS node" + engine},
+		{rule + "a§.selector = 1", "this change to a CSS node" + engine},
+		{rule + "a§.append(5)", ".append() with this for a CSS node" + engine},
+		{rule + "a§.insertBefore(d, [])", ".insertBefore() of a CSS node with one that is not in it" + engine},
+		{rule + "a§.removeChild(d)", ".removeChild() of a CSS node with one that is not in it" + engine},
+		{rule + "a§.after(d)", "after() of a CSS node that is in no other"},
+		{rule + "a§.walk(5)", ".walk() without a function" + engine},
+		{rule + "§decl({ prop: 'b' })", "making a CSS node without its value" + engine},
+		{rule + "a§.append(a)", ".append() that puts this CSS node here" + engine},
+		{rule + "a.append(d)\na.nodes§.push(d)", "changing the list of nodes that a CSS node has" + engine},
+		{rule + "a§.nodes = [a]", "this change to a CSS node" + engine},
+		{rule + "a.append(d)\nrule({ selector: 'b' })§.nodes = a.nodes", "this change to a CSS node" + engine},
+		{css + "postcss§.atRule({ params: 'a' })", "making a CSS node without its name" + engine},
+		{css + "postcss.root()§.append({ type: 'decl' })", "making this CSS node" + engine},
+		{css + "postcss§.Rule({ selector: 'a' })", "Class constructor Rule cannot be invoked without 'new'"},
+		{css + "§new postcss.Document()", "new Document()" + engine},
+		{css + "postcss§.parse('a { b: c')", "parse() of styles that are not valid"},
+		{css + "postcss§.parse(5)", "postcss.parse() of this value" + engine},
+		{css + "postcss§.plugin('a', () => {})", "postcss.plugin()" + engine},
+		{css + "§postcss([]).process('a{}')", "postcss()" + engine},
+		{"require('postcss-js')§.sync([])", "postcss-js.sync()" + engine},
+		{parser + "parser()§.astSync('a|b')", `a selector like "a|b"` + engine},
+		{parser + "parser()§.astSync('a[')", "Cannot read properties of undefined (reading '0')"},
+		{parser + "parser()§.process('a')", ".process of a processor of selectors" + engine},
+		{parser + "§parser(5)", "postcss-selector-parser with this argument" + engine},
+		{parser + "parser§.attribute({ attribute: 'a' })", "postcss-selector-parser.attribute()" + engine},
+		{parser + "a§.type = 'tag'", "this change to a node of a selector" + engine},
+		{parser + "module.exports = { x: a§.raws }", ".raws of a node of a selector" + engine},
+
+		// The console may show a time or a random number, but nothing may keep one.
+		{"console.log([].push(Math§.random()))", "Math.random()" + engine},
+		{"const f = (x) => x\nconsole.log(f(Date§.now()))", "Date.now()" + engine},
+		{"let x\nconsole.log(x = Math§.random())", "Math.random()" + engine},
+		{"const start = Date§.now()\nif (start > 5) console.log(start)", "Date.now()" + engine},
+		{"const start = Math§.random()\nmodule.exports = { x: start }", "Math.random()" + engine},
+
+		{"module.exports = { x: §atob('a') }", "the text is not in base64"},
+		{"module.exports = { x: §btoa('€') }", "btoa() has no code for a character of the text"},
+		{"module.exports = { x: §decodeURIComponent('%') }", "URI malformed"},
+		{"module.exports = { x: §escape('é') }", "escape()" + engine},
+		{"module.exports = { x: Math§.sinh(1) }", "Math.sinh()" + engine},
+		{"module.exports = { x: require('picocolors')§.createColors(true) }", "picocolors.createColors()" + engine},
+	} {
+		before, after, _ := strings.Cut(c.src, "§")
+		read := func(p string) ([]byte, error) {
+			if unixPaths(p) == "/p/tailwind.config.js" {
+				return []byte(before + after), nil
+			}
+			return nil, os.ErrNotExist
+		}
+		_, err := ReadConfigFile("/p/tailwind.config.js", read)
+		want := fmt.Sprintf("/p/tailwind.config.js:%d:%d: %s", strings.Count(before, "\n")+1, len(before)-strings.LastIndexByte(before, '\n'), c.want)
+		if err == nil || unixPaths(err.Error()) != want {
+			t.Errorf("%s\ngot  %v\nwant %s", c.src, err, want)
+		}
+	}
+}

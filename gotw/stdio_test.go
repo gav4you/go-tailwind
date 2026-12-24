@@ -4,16 +4,20 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // nodeBuild asks a Stdio for stylesheets, as the PostCSS plugin does.
@@ -60,14 +64,35 @@ func (b *nodeBuild) askWith(req stdioRequest, find func(fileQuestion) string) (a
 	b.t.Helper()
 	req.ID = rand.Int()
 	b.write(req)
+	if a = b.answer(find); a.ID != req.ID {
+		b.t.Fatalf("answer %d to request %d", a.ID, req.ID)
+	}
+	return a
+}
+
+// askAtOnce asks for all of the stylesheets before it reads the first answer.
+func (b *nodeBuild) askAtOnce(requests []stdioRequest, find func(fileQuestion) string) []stdioAnswer {
+	b.t.Helper()
+	for i, req := range requests {
+		req.ID = i
+		b.write(req)
+	}
+	answers := make([]stdioAnswer, len(requests))
+	for range requests {
+		a := b.answer(find)
+		answers[a.ID] = a
+	}
+	return answers
+}
+
+// answer returns the next answer, after it has answered the questions before that.
+func (b *nodeBuild) answer(find func(fileQuestion) string) (a stdioAnswer) {
+	b.t.Helper()
 	for {
 		line := b.read()
 		var q stdioQuestion
 		if err := json.Unmarshal(line, &q); err != nil {
 			b.t.Fatal(err)
-		}
-		if q.ID != req.ID {
-			b.t.Fatalf("answer %d to request %d", q.ID, req.ID)
 		}
 		if q.Find == (fileQuestion{}) {
 			if err := json.Unmarshal(line, &a); err != nil {
@@ -307,6 +332,57 @@ func TestStdioOptions(t *testing.T) {
 	if err := Stdio(Options{}, strings.NewReader("{\"id\": 1}\nnope"), io.Discard); err == nil {
 		t.Error("no error for a request that is no JSON")
 	}
+	vite := asJSON(stdioRequest{CSS: "@import './b.css'; @tailwind utilities;", Dir: p.dir, Vite: &viteRequest{File: p.path("app.css")}})
+	var out bytes.Buffer
+	if err := Stdio(Options{}, strings.NewReader(vite), &out); err != nil || !strings.Contains(out.String(), "unexpected EOF") {
+		t.Errorf("error %v when the Node build ends before it answers a question, after\n%s", err, &out)
+	}
+	in, full := io.Pipe()
+	in.CloseWithError(errors.New("no more room"))
+	if err := Stdio(Options{}, strings.NewReader(asJSON(req)), full); err == nil || err.Error() != "no more room" {
+		t.Errorf("error %v when an answer can't be written", err)
+	}
+}
+
+// TestStdioFolders: each stylesheet is made in the folder that its request names, also
+// when several are made at the same time.
+func TestStdioFolders(t *testing.T) {
+	p := newProject(t, map[string]string{"a/x": "", "b/x": "", "start/x": ""})
+	t.Chdir(p.path("start"))
+	folder := func() string {
+		dir, err := os.Getwd()
+		if err != nil {
+			t.Error(err)
+		}
+		return filepath.Base(dir)
+	}
+	o := Options{LoadModule: func(tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		return tailwind4.Module{Plugin: &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+			before := folder()
+			time.Sleep(time.Millisecond)
+			api.AddUtilities(tailwind.NewObj(".in-"+before+"-"+folder(), tailwind.NewObj("top", "0")), nil)
+		}}}, nil
+	}}
+	var requests []stdioRequest
+	var classes []string
+	for range 10 {
+		for _, dir := range []string{"a", "b", "start"} {
+			class := "in-" + dir + "-" + dir
+			req := stdioRequest{CSS: "@plugin '@tailwindcss/forms'; .x { @apply " + class + " }", Dir: p.dir, Vite: &viteRequest{File: p.path("app.css")}}
+			if dir != "start" { // where the program is without a name
+				req.Cwd = p.path(dir)
+			}
+			requests, classes = append(requests, req), append(classes, class)
+		}
+	}
+	for i, got := range startStdio(t, o).askAtOnce(requests, nil) {
+		if got.Error != nil {
+			t.Errorf("%s: %s", classes[i], got.Error.Reason)
+		}
+	}
+	if got := folder(); got != "start" {
+		t.Errorf("the program is in %s at the end", got)
+	}
 }
 
 // TestStdioLibraries: a Node build gets the classes of the component libraries
@@ -360,6 +436,7 @@ func TestStdioRelease1(t *testing.T) {
 
 	files := []any{p.path("tailwind.config.js")}
 	lines := strings.SplitAfter(out.String(), "\n") // one answer in each
+	slices.Sort(lines[:2])                          // they start with the ID
 	for i, want := range []map[string]any{
 		{
 			"id": 0.0, "css": ".flex {\n    display: flex\n}", "sources": []any{0.0, 0.0}, "warnings": []any{},

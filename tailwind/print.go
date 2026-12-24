@@ -203,10 +203,12 @@ func (s *stringifier) rawStr(n *Node, own, detect string) string {
 
 // commentSides is postcss's parse of a comment's raws.left/right.
 func commentSides(t string) (string, string) {
-	if strings.TrimSpace(t) == "" {
+	text := jsTrim(t)
+	if text == "" {
 		return t, ""
 	}
-	return t[:len(t)-len(strings.TrimLeft(t, " \t\n\r\f"))], t[len(strings.TrimRight(t, " \t\n\r\f")):]
+	i := strings.Index(t, text)
+	return t[:i], t[i+len(text):]
 }
 
 func (s *stringifier) beforeAfter(n *Node, detect string) string {

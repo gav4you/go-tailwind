@@ -65,29 +65,36 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 	if err != nil {
 		return nil, err
 	}
+	def := func(v any) *PluginDef {
+		d, ok := v.(*PluginDef)
+		if !ok {
+			fail("the file exports no plugin (module.exports = plugin(...) or export default plugin(...))")
+		}
+		return d
+	}
+	var withOptions func(args []any) any
 	switch p := v.(type) {
 	case *jsNamedPlugin:
 		return p.make, nil
 	case *jsPluginWithOptions:
-		return PluginWithOptions(func(options *Obj) (d *PluginDef, err error) {
-			defer inFile(name, &err)
-			defer catchBuildError(&err)
-			var args []any
-			if options != nil {
-				args = []any{ownCopy(r.fromGo(options))}
-			}
-			d, ok := r.plugin(p.make(p.m, p.at, args)).(*PluginDef)
-			if !ok {
-				fail("the plugin is not a function")
-			}
-			return d, nil
-		}), nil
+		withOptions = func(args []any) any { return r.plugin(p.make(p.m, p.at, args)) }
+	default:
+		if isConfigFunction(v) && r.props(v).Has("__isOptionsFunction") { // the file has a plugin.withOptions() of its own
+			withOptions = func(args []any) any { return r.plugin(r.invoke(v, args...)) }
+		}
 	}
-	d, ok := r.plugin(v).(*PluginDef)
-	if !ok {
-		fail("the file exports no plugin (module.exports = plugin(...) or export default plugin(...))")
+	if withOptions == nil {
+		return def(r.plugin(v)), nil
 	}
-	return d, nil
+	return PluginWithOptions(func(options *Obj) (d *PluginDef, err error) {
+		defer inFile(name, &err)
+		defer catchBuildError(&err)
+		var args []any
+		if options != nil {
+			args = []any{ownCopy(r.fromGo(options))}
+		}
+		return def(withOptions(args)), nil
+	}), nil
 }
 
 // configNames are the settings that show that an object is a config.

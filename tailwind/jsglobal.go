@@ -6,10 +6,12 @@ package tailwind
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
@@ -45,11 +47,7 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 	case "process":
 		return m.run.nodeProcess(), true
 	case "console":
-		o := NewObj()
-		for _, k := range []string{"debug", "error", "info", "log", "warn"} {
-			o.Set(k, &jsNative{name: k, call: func(*jsCall) any { return nil }})
-		}
-		return &jsHost{name: "console", props: o}, true
+		return consoleObject, true
 	case "global", "globalThis":
 		return globalThis, true
 	}
@@ -147,6 +145,8 @@ var libraryNames = map[string]string{
 		toPrimitive toStringTag unscopables`,
 	"WeakMap":            "",
 	"WeakSet":            "",
+	"atob":               "",
+	"btoa":               "",
 	"decodeURI":          "",
 	"decodeURIComponent": "",
 	"encodeURI":          "",
@@ -183,6 +183,10 @@ func (m *jsModule) libraryProperty(of, name string, at jsread.Stmt) any {
 		return notHere(of + "." + name)
 	case !known || name == "prototype" || slices.Contains(strings.Fields(newerNames[of]), name):
 		m.unsupported(at, of+"."+name)
+	case m.run.unseen > 0 && of+"."+name == "Date.now":
+		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return float64(time.Now().UnixMilli()) }}
+	case m.run.unseen > 0 && of+"."+name == "Math.random":
+		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return rand.Float64() }}
 	case slices.Contains(strings.Fields(names), name):
 		return notHere(of + "." + name)
 	}
@@ -215,7 +219,7 @@ var globalTypes = func() map[string]string {
 var jsGlobals = strings.Fields(`AbortController AbortSignal Blob BroadcastChannel ByteLengthQueuingStrategy CompressionStream
 	CountQueuingStrategy Crypto CryptoKey CustomEvent DOMException DecompressionStream Event EventTarget File FinalizationRegistry
 	FormData Headers Iterator MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver
-	ReadableStream Request Response SubtleCrypto TransformStream WebSocket WritableStream arguments atob btoa crypto fetch
+	ReadableStream Request Response SubtleCrypto TransformStream WebSocket WritableStream arguments crypto fetch
 	navigator performance structuredClone`)
 
 // nodeProcess is Node's process. Of the environment it only has NODE_ENV, as it is
@@ -267,6 +271,8 @@ func libraryGlobal(name string) any {
 				return newBuffer(text)
 			}
 		})
+	case "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
+		return of(newError, nil)
 	case "JSON":
 		return &jsHost{name: name, library: true, methods: jsonMethod}
 	case "Math":
@@ -314,8 +320,8 @@ func libraryGlobal(name string) any {
 			f.props.Set(k, jsSymbol(symbolStart+k))
 		}
 		return f
-	case "encodeURIComponent":
-		return of(func(c *jsCall) any { return encodeURIComponent(c.str(0)) }, nil)
+	case "atob", "btoa", "decodeURI", "decodeURIComponent", "encodeURI", "encodeURIComponent":
+		return of(func(c *jsCall) any { return c.code(name) }, nil)
 	case "isFinite":
 		return of(func(c *jsCall) any { x := c.m.num(c.at, c.arg(0)); return x-x == 0 }, nil)
 	case "isNaN":
@@ -402,12 +408,43 @@ func jsClass(name string) func(c *jsCall) any {
 	switch name {
 	case "Array":
 		return newArray
+	case "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
+		return newError
 	case "Map", "Set", "WeakMap", "WeakSet":
 		return newMap
+	case "Proxy":
+		return newProxy
 	case "RegExp":
 		return newRegExp
 	case "URL":
 		return newURL
 	}
 	return nil
+}
+
+// jsProxy is new Proxy(f, { get }) for a function f that the config made. esbuild puts
+// that into an ES module that has a require() in it.
+type jsProxy struct {
+	of    *jsFunc
+	traps *Obj
+}
+
+func newProxy(c *jsCall) any {
+	f, _ := c.arg(0).(*jsFunc)
+	traps, _ := c.arg(1).(*Obj)
+	if f == nil || traps == nil {
+		c.m.unsupported(c.at, "new Proxy() of this")
+	}
+	p := &jsProxy{f, traps}
+	p.trap(c.m, c.at)
+	return p
+}
+
+// trap is the function get, which must be all that there is.
+func (p *jsProxy) trap(m *jsModule, at jsread.Stmt) any {
+	get := m.run.get(p.traps, "get")
+	if !isFunction(get) || p.traps.Len() != 1 || p.traps.js != nil && p.traps.js.proto != nil {
+		m.unsupported(at, "new Proxy() with these functions")
+	}
+	return get
 }

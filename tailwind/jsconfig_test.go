@@ -67,7 +67,7 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -320,6 +320,11 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: {} §instanceof function () {} }", "the instanceof operator here" + engine},
 		{"module.exports = { x: String.raw§`a` }", "a tagged template" + engine},
 		{"module.exports = { x: `${(§() => 1)}` }", "the text of a function" + engine},
+		{"module.exports = { x: 1 §+ (() => 1) }", "the text of a function" + engine},
+		{"module.exports = { x: (() => 1) §< 'a' }", "the text of a function" + engine},
+		{"module.exports = { x: Math.max §=== Math.min }", "comparing two functions of JavaScript" + engine},
+		{"module.exports = { x: §new Proxy({}, {}) }", "new Proxy() of this" + engine},
+		{"module.exports = { x: §new Proxy(() => 1, { get: () => 1, has: () => true }) }", "new Proxy() with these functions" + engine},
 		{"module.exports = { x: require('fs')§.writeFileSync('x', '') }", "fs.writeFileSync()" + engine},
 		{"module.exports = { x: require('fs')§.readFileSync('/p/.env', 'utf8') }", "/p/.env, which is neither JSON nor SVG nor a stylesheet," + engine},
 		{"module.exports = { x: require('fs')§.readFileSync('/p/icon.svg', 'latin1') }", "this encoding of a text" + engine},
@@ -342,7 +347,7 @@ func TestConfigErrors(t *testing.T) {
 		{"async function f() { §for await (const x of []) f() }\nf()", "for await" + engine},
 		{"const f = §async function* () { yield 1 }\nf()", "a generator function" + engine},
 		{"const o = { §async *f() { yield /a/ } }\no.f()", "a generator function" + engine},
-		{"const f = async () => 1\nf()§.then(() => {})", "a promise.then" + engine},
+		{"const f = async () => 1\nf()§.then(() => {})", ".then of a promise" + engine},
 		{"const f = async () => 1\nmodule.exports = { x: `${§f()}` }", "the text of f()" + engine},
 		{"const f = async () => 1\nmodule.exports = { x: Object§.getPrototypeOf(f) }", "the prototype of an async function" + engine},
 		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (new Date() at /p/node_modules/fancy/lib/index.js:2)` + engine},
@@ -350,7 +355,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
 		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
 		{"module.exports = { content: { options: { extractors: [{ extractor: §(s) => [], extensions: ['pug'] }] } } }", "content.options.extractors" + engine},
-		{"module.exports = { plugins: [({ postcss }) => postcss§.rule()] }", "postcss.rule()" + engine},
+		{"module.exports = { plugins: [({ postcss }) => §postcss([])] }", "postcss()" + engine},
 
 		// what never ends, or fills the memory
 		{"let s = 'x'; while (true) §s += s", "a text or list of that length" + engine},

@@ -24,7 +24,7 @@ func TestMigrate(t *testing.T) {
 	// How many rules differ where a config does what needs an engine: functions
 	// for the content, and plugins that change nodes of PostCSS. Or a package has a class
 	// for each icon in any file.
-	differ := map[string]int{"content-functions": 4, "icons": 2, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
+	differ := map[string]int{"content-functions": 4, "icons": 2, "tailwind2": 2}
 	migrated, err := filepath.Abs("testdata/migrated")
 	if err != nil {
 		t.Fatal(err)

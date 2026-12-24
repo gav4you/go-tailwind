@@ -43,6 +43,8 @@ func hasChildren(n *tailwind.Node) bool {
 type cssObject struct {
 	e *engine
 	n *tailwind.Node
+	// nodes is the list of its nodes, always the same one, once something has asked for it.
+	nodes *cssList
 }
 
 // nodeObject is the object for n, always the same one for a node.
@@ -53,7 +55,7 @@ func (e *engine) nodeObject(n *tailwind.Node) goja.Value {
 	if o, ok := n.Object.(*goja.Object); ok {
 		return o
 	}
-	o := e.vm.NewDynamicObject(&cssObject{e, n})
+	o := e.vm.NewDynamicObject(&cssObject{e: e, n: n})
 	_ = o.SetPrototype(e.nodeClasses()[n.Type].Get("prototype").(*goja.Object))
 	n.Object = o
 	return o
@@ -86,16 +88,56 @@ func (e *engine) nodeClasses() map[tailwind.NodeType]*goja.Object {
 	return e.nodes
 }
 
-// nodeList is the property nodes. Changing the list would not change the node,
-// so it can't be changed.
-func (e *engine) nodeList(nodes []*tailwind.Node) goja.Value {
-	items := make([]any, len(nodes))
-	for i, n := range nodes {
-		items[i] = e.nodeObject(n)
-	}
-	freeze, _ := goja.AssertFunction(e.vm.Get("Object").(*goja.Object).Get("freeze"))
-	return e.call(freeze, e.vm.NewArray(items...))
+// cssList is the property nodes. As in PostCSS the list changes with the node, also while a
+// loop goes over it. Only the methods of the node can change it here.
+type cssList struct {
+	e     *engine
+	n     *tailwind.Node   // nil when the node has another list now
+	items []*tailwind.Node // what the node had in this one then
+	array *goja.Object
 }
+
+func (e *engine) nodeList(n *tailwind.Node) goja.Value {
+	o := e.nodeObject(n).(*goja.Object).Export().(*cssObject)
+	if o.nodes == nil {
+		o.nodes = &cssList{e: e, n: n}
+		o.nodes.array = e.vm.NewDynamicArray(o.nodes)
+	}
+	return o.nodes.array
+}
+
+// newList gives a node another list of nodes.
+func (e *engine) newList(n *tailwind.Node, nodes []*tailwind.Node) {
+	if o, ok := n.Object.(*goja.Object); ok {
+		if o := o.Export().(*cssObject); o.nodes != nil {
+			o.nodes.items, o.nodes.n, o.nodes = n.Nodes, nil, nil
+		}
+	}
+	n.Nodes = nodes
+}
+
+func (l *cssList) list() []*tailwind.Node {
+	if l.n == nil {
+		return l.items
+	}
+	return l.n.Nodes
+}
+
+func (l *cssList) Len() int { return len(l.list()) }
+
+func (l *cssList) Get(i int) goja.Value {
+	if list := l.list(); i >= 0 && i < len(list) {
+		return l.e.nodeObject(list[i])
+	}
+	return nil
+}
+
+func (l *cssList) Set(int, goja.Value) bool {
+	l.e.throw("the list of a CSS node's nodes can't be changed in go4wind's JavaScript engine, except with the methods of the node")
+	return false
+}
+
+func (l *cssList) SetLen(n int) bool { return n == l.Len() || l.Set(n, nil) }
 
 func (o *cssObject) Keys() []string {
 	keys := []string{"raws", "type"}
@@ -177,7 +219,7 @@ func (o *cssObject) Get(key string) goja.Value {
 	}
 	switch key {
 	case "nodes":
-		return e.nodeList(n.Nodes)
+		return e.nodeList(n)
 	case "first", "last":
 		if len(n.Nodes) == 0 {
 			return goja.Undefined()
@@ -240,12 +282,16 @@ func (o *cssObject) Set(key string, v goja.Value) bool {
 		}
 	}
 	if list, ok := v.(*goja.Object); ok && key == "nodes" && hasChildren(n) && list.ClassName() == "Array" {
+		if v.StrictEquals(e.nodeList(n)) {
+			return true
+		}
 		// The list takes the place of the old one as it is.
 		children := e.cssNodes(list)
 		for _, c := range n.Nodes {
 			c.Parent = nil
 		}
-		n.Nodes, n.HasBody = children, n.Type == tailwind.AtRuleNode
+		e.newList(n, children)
+		n.HasBody = n.Type == tailwind.AtRuleNode
 		for _, c := range children {
 			c.Parent = n
 		}
@@ -413,7 +459,7 @@ func (e *engine) newNode(typ string, o *goja.Object) *tailwind.Node {
 // assign sets the properties of o on a node. The children that it gives are
 // added; those that have a parent are copied.
 func (e *engine) assign(n *tailwind.Node, o *goja.Object) {
-	target := &cssObject{e, n}
+	target := &cssObject{e: e, n: n}
 	for _, k := range o.Keys() {
 		switch v := o.Get(k); {
 		case k == "type" || k == "parent" || k == "raws" || isNullish(v):
@@ -525,7 +571,7 @@ func nodeMethods(e *engine) map[string]func(c goja.FunctionCall) goja.Value {
 	clone := func(c goja.FunctionCall) *tailwind.Node {
 		n := e.this(c).Clone()
 		if o, ok := c.Argument(0).(*goja.Object); ok {
-			target := &cssObject{e, n}
+			target := &cssObject{e: e, n: n}
 			for _, k := range o.Keys() {
 				if k != "type" && k != "parent" {
 					target.Set(k, o.Get(k))
@@ -595,7 +641,7 @@ func nodeMethods(e *engine) map[string]func(c goja.FunctionCall) goja.Value {
 		},
 		"assign": func(c goja.FunctionCall) goja.Value {
 			if o, ok := c.Argument(0).(*goja.Object); ok {
-				target := &cssObject{e, e.this(c)}
+				target := &cssObject{e: e, n: e.this(c)}
 				for _, k := range o.Keys() {
 					target.Set(k, o.Get(k))
 				}
@@ -626,7 +672,7 @@ func (e *engine) cleanRaws(n *tailwind.Node, keepBetween bool) {
 
 // nodeJSON is a node as a plain object, without its parent.
 func (e *engine) nodeJSON(n *tailwind.Node) goja.Value {
-	from, o := &cssObject{e, n}, e.vm.NewObject()
+	from, o := &cssObject{e: e, n: n}, e.vm.NewObject()
 	for _, k := range from.Keys() {
 		switch k {
 		case "parent":
@@ -724,7 +770,7 @@ func containerMethods(e *engine) map[string]func(c goja.FunctionCall) goja.Value
 	list := func(name string) func(c goja.FunctionCall) goja.Value {
 		return func(c goja.FunctionCall) goja.Value {
 			f, _ := goja.AssertFunction(e.vm.NewArray().Get(name))
-			v, err := f(e.nodeList(e.this(c).Nodes), c.Arguments...)
+			v, err := f(e.nodeList(e.this(c)), c.Arguments...)
 			if err != nil {
 				panic(err)
 			}
@@ -777,7 +823,7 @@ func containerMethods(e *engine) map[string]func(c goja.FunctionCall) goja.Value
 			for _, x := range n.Nodes {
 				x.Parent = nil
 			}
-			n.Nodes = nil
+			e.newList(n, nil)
 			return c.This
 		},
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -456,7 +457,7 @@ func TestPluginWords(t *testing.T) {
 // the last ones stay in memory.
 func TestStdioTailwind4Many(t *testing.T) {
 	p := newProject(t, nil)
-	s := stdio{modules: map[moduleFile]*loadedModule{}, said: map[string]bool{}}
+	s := newStdio(Options{}, io.Discard)
 	for i := range 3 * maxSheets {
 		if i%3 == 0 {
 			i = 0

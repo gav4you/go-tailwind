@@ -87,7 +87,7 @@ func (e *engine) closeContainers(n int) {
 // newForeign makes a node of the package postcss that is like n.
 func (e *engine) newForeign(n *tailwind.Node) *goja.Object {
 	f, _ := goja.AssertFunction(e.postcss.Get(typeOf(n.Type).function))
-	from, props := &cssObject{e, n}, e.vm.NewObject()
+	from, props := &cssObject{e: e, n: n}, e.vm.NewObject()
 	for _, k := range from.Keys() {
 		if k != "type" && k != "parent" && k != "raws" && k != "nodes" {
 			set(props, k, from.Get(k))
