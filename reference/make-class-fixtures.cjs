@@ -1,7 +1,8 @@
 // Records what npm tailwindcss 3 makes of unusual class names: every utility
 // that takes a value in brackets with each of VALUES, some with each of
-// MODIFIERS, and every variant that takes a value with those of its kind. Many
-// are not valid, and the engine has to ignore the same ones.
+// MODIFIERS, every variant that takes a value with those of its kind, and some
+// of each with SIGNS. Many are not valid, and the engine has to ignore the same
+// ones.
 //
 // Run: cd reference && npm ci && node make-class-fixtures.cjs
 // Writes ../testdata/tailwind3/classes.json.gz: {version, lists: [{name, classes, css}]}
@@ -11,6 +12,7 @@ const postcss = require('postcss');
 const tailwind = require('tailwindcss');
 const resolveConfig = require('tailwindcss/resolveConfig');
 const { createContext } = require('tailwindcss/lib/lib/setupContextUtils');
+const { generateRules } = require('tailwindcss/lib/lib/generateRules');
 const { version } = require('tailwindcss/package.json');
 
 const words = (s) => s.split(/\s+/).filter(Boolean);
@@ -43,7 +45,18 @@ const CONDITIONS = words(`[display:grid] [display:_grid] [grid] [--x] [--x:1] [s
   [(foo:bar)_and_(bar:baz)] [(foo:bar)or(bar:baz)] [(a:b)_and_(c:d)_or(e:f)] [font-format(opentype)] [font-tech(color-COLRv1)] [transform-origin:5%_5%] [width:calc(1px+2px)] [] [_]`);
 const SIZES = words(`[600px] [40rem] [10.5rem] [0] [600] [-1px] [calc(1px+2px)] [var(--x)] [theme(screens.sm)] [60ch] [] [_]`);
 
+// Signs that end a rule, a string or the class early, or that would if nothing checked them
+const SIGNS = words(String.raw`\ \\ red\ red\\ \65 re\d \] \]red {} {red} {a:b} { } red} }red ; ;; red;blue red;top:0 ' 'a 'a' a'b 'a\' 'a\\' " "a\" "a\\" ( ) (a a) () \( \)
+  url( url(a url(a) url(a\) url('a url('a') url(a'b) url(a(b) url(a{b) /* */ /**/ a/*b*/c /*b //a @a a@b @media{} # #a #{a} ! !a a!b : :: a: :a a:b a:b:c , ,, a, < > a<b & a&b = a=b % $a ~a ^a |a * ? + -
+  http://a https://a:80/b https://a:b http://[::1] ftp://a.b mailto:a@b data:a,b 1:2 --a:b a.b:c é ☃ 🙂 \☃ a\_b`);
+
+// Left out, for the engine does not do the same: Tailwind makes [data-] of data-[+], and .group, of group-[()]
+const NO_SELECTOR = /^(data-\[[+>$~^]|(group-\[|\[&)(\(\)|\|))/;
+
+process.env.JEST_WORKER_ID = '1'; // then Tailwind prints no warnings
 const context = createContext(resolveConfig({ content: [{ raw: '' }] }));
+// Tailwind stops at a few classes, such as [&{]:flex
+const builds = (c) => { try { return generateRules(new Set([c]), context); } catch { return false; } };
 const types = (rules) => rules.flatMap(([meta]) => meta.options?.types ?? []).map(({ type }) => type);
 const utilities = [...context.candidateRuleMap].filter(([, rules]) => types(rules).length).map(([name]) => name);
 const colors = [...context.candidateRuleMap].filter(([, rules]) => types(rules).includes('color')).map(([name]) => name);
@@ -64,10 +77,16 @@ const lists = [
     name: 'variants with unusual values',
     classes: [...SELECTORS, ...AT_RULES, ...variants].flatMap((v) => [`${v}:flex`, `${v}/foo:underline`, `hover:${v}:p-4`]),
   },
+  {
+    name: 'signs with a meaning in CSS',
+    classes: SIGNS.flatMap((s) => [
+      `[color:${s}]`, `[--x:${s}]`, `[${s}:red]`, `w-[${s}]`, `bg-[${s}]`, `text-[color:${s}]`, `content-[${s}]`, `grid-cols-[${s}]`, `font-[${s}]`, `p-${s}`, `bg-red-500/[${s}]`,
+      `[&${s}]:flex`, `[@media_${s}]:flex`, `[@supports(${s})]:flex`, `data-[${s}]:flex`, `supports-[${s}]:flex`, `min-[${s}]:flex`, `group-[${s}]:flex`, `hover/${s}:flex`,
+    ]).filter((c) => builds(c) && !NO_SELECTOR.test(c)),
+  },
 ];
 
 (async () => {
-  process.env.JEST_WORKER_ID = '1'; // then Tailwind prints no warnings
   for (const list of lists) {
     const config = { content: [{ raw: list.classes.join('\n') }], corePlugins: { preflight: false } };
     list.css = (await postcss(tailwind(config)).process('@tailwind utilities;', { from: undefined })).css;

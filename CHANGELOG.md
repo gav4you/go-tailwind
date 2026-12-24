@@ -37,7 +37,7 @@ The tests compare the output with the real tools' output, byte for byte:
 
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
-- 31,889 class names with unusual values, and the stylesheets in Tailwind's own tests: 533 of the 561 are the same, and `internal/recorded/gaps3.go` says why the others are not;
+- 33,722 class names with unusual values, and the stylesheets in Tailwind's own tests: 533 of the 561 are the same, and `internal/recorded/gaps3.go` says why the others are not;
 - 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The other five need a JavaScript engine;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
@@ -48,7 +48,8 @@ The tests compare the output with the real tools' output, byte for byte:
 - every class of daisyUI 4, with its default settings, with a prefix, without its own look and with variants;
 - every class of daisyUI 5, with and without a prefix, and 70 stylesheets that use its options, its themes and those of a project;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
-- 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
+- 152 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
+- 94 lists of browsers, and 27 small projects with a browserslist config, through the Tailwind command;
 - the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
 - the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
 - the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 48 are the same, and [the notes](NOTES.md#hugo-sites) say why the others are not;

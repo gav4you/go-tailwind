@@ -9,9 +9,9 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
 | [postcss-js](https://github.com/postcss/postcss-js) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (object styles to CSS) |
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (nesting) |
-| [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in that tailwindcss, `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go` |
-| [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
-| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents and prefix data) |
+| [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in that tailwindcss, `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go`, `autoprefixer_gradient.go` |
+| [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `browserslist.go`; `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
+| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
 | [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
