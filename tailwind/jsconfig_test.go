@@ -65,9 +65,10 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("GO4WIND_TEST", "set")
-	for _, name := range []string{"values", "modules"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts"} {
+		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
-			got, err := ReadConfigFile("../testdata/config-values/"+name+".ts", nil)
+			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
