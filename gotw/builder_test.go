@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -431,6 +432,31 @@ func TestBuilderSkips(t *testing.T) {
 		res, err := b.Build()
 		if runs != step.runs || (err != nil) != step.fail || !strings.Contains(res.CSS, ".p-1") {
 			t.Errorf("step %d: %d runs, err %v, want %d runs; CSS %s", i, runs, err, step.runs, res.CSS)
+		}
+	}
+}
+
+// TestPrograms: class names in a compiled program don't count. It can be in the
+// folder of its pages, and it is full of words that are class names too.
+func TestPrograms(t *testing.T) {
+	for _, o := range []Options{{Version: 3, Content: []string{"./**/*"}}, {Version: 4}} {
+		p := newProject(t, map[string]string{"page.html": "p-1"})
+		o.Dir = p.dir
+		b := NewBuilder(o)
+		for _, step := range []struct{ app, want string }{
+			{"#!/bin/sh\necho p-2", "p-1 p-2"},
+			{"\x7fELF\x02\x01\x01 p-2 p-3", "p-1"},
+			{"MZ is not enough for a program: p-3", "p-1 p-3"},
+			{"MZ\x90\x00 PE\x00\x00 p-3", "p-1"},
+		} {
+			p.write("app", step.app)
+			res, err := b.Build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(regexp.MustCompile(`p-\d`).FindAllString(res.CSS, -1), " "); got != step.want {
+				t.Errorf("Tailwind %d, %q: got %s, want %s", o.Version, step.app, got, step.want)
+			}
 		}
 	}
 }

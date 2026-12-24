@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
@@ -165,7 +166,12 @@ func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
 }
 
 // transform returns content as the transformer for its extension leaves it.
+// Nothing is left of a compiled program, which is full of words that are class
+// names too.
 func (e *Extractor) transform(ext, content string) string {
+	if filekind.IsProgram(content) {
+		return ""
+	}
 	for _, key := range []string{ext, "DEFAULT"} {
 		if f := e.cfg.Transform[key]; f != nil {
 			return f(content)
