@@ -169,7 +169,7 @@ func nestRule(rule *Node) {
 			}
 			copyDecls = true
 			unwrapped = true
-			child.Selector = joinSelectors(child.Selector, mergeSelectors(rule.Selector, child.Selector))
+			child.Selector = joinSelectors(child.Selector, mergeSelectors(rule, child))
 			after = breakOut(child, after)
 		case AtRuleNode:
 			if len(decls) > 0 {
@@ -239,7 +239,7 @@ func atruleChilds(rule, atrule *Node, bubbling bool) {
 	for _, child := range append([]*Node{}, atrule.Nodes...) {
 		switch {
 		case child.Type == RuleNode && bubbling:
-			child.Selector = joinSelectors(child.Selector, mergeSelectors(rule.Selector, child.Selector))
+			child.Selector = joinSelectors(child.Selector, mergeSelectors(rule, child))
 		case child.Type == AtRuleNode && child.HasBody:
 			if nestedBubble[child.Name] {
 				atruleChilds(rule, child, bubbling)
@@ -260,16 +260,27 @@ func atruleChilds(rule, atrule *Node, bubbling bool) {
 	}
 }
 
+// parseNested reads one of the selectors of n.
+func (n *Node) parseNested(selector string) *selSel {
+	if mistake := selectorMistake(selector); mistake != "" {
+		if strings.Contains(selector, ":") {
+			mistake = "Missed semicolon"
+		}
+		n.fail("%s", mistake)
+	}
+	return parseValidSelector(selector).sels[0]
+}
+
 // mergeSelectors combines parent and child selectors like SCSS.
-func mergeSelectors(parent, child string) []string {
+func mergeSelectors(parent, child *Node) []string {
 	var merged []string
-	for _, ps := range listComma(parent) {
-		for _, cs := range listComma(child) {
+	for _, ps := range parent.Selectors() {
+		parent.parseNested(ps)
+		for _, cs := range child.Selectors() {
 			if cs == "" {
 				continue
 			}
-			r := parseSelector(cs)
-			sel := r.sels[0]
+			sel := child.parseNested(cs)
 			replaced := interpolateAmp(sel, ps)
 			s := sel.String()
 			if !replaced {
@@ -287,7 +298,7 @@ func interpolateAmp(sel *selSel, parent string) bool {
 		if n.kind == selNesting {
 			// postcss-nested replaces the nesting node with a clone of the parent
 			// selector; the nesting node's own whitespace is dropped.
-			pn := parseSelector(parent).sels[0]
+			pn := parseValidSelector(parent).sels[0]
 			n.replaceWith(pn.nodes...)
 			replaced = true
 			continue
