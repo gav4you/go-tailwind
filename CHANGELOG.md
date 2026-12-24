@@ -2,7 +2,7 @@
 
 ## v1.1.0 (not released yet)
 
-Nothing yet.
+- Package `gotwmerge`, which [merges conflicting classes](README.md#merge-conflicting-classes) while the app runs, so that a page's `p-4` replaces a component's `p-2`. It reads the app's own stylesheet, so it knows its theme, plugins and utilities, for both versions of Tailwind. `gotwhttp` has it for the stylesheet that it serves.
 
 ## v1.0.0 (not released yet)
 

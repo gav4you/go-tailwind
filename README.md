@@ -9,7 +9,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
-- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
+- **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
 
@@ -364,6 +364,51 @@ Good to know:
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
+## Merge conflicting classes
+
+A component has classes of its own and takes more from the page that uses it. When the two contradict each other, such as `px-4` and `p-3`, the order in the stylesheet decides which one counts, not the page. `Merge` leaves out the classes that later ones replace:
+
+```go
+styles.Merge("px-4 py-2 bg-brand", "p-3") // "bg-brand p-3"
+```
+
+`styles` is the one from [the section above](#serve-it-from-a-go-web-app), in a variable of the package. A button in templ:
+
+```templ
+templ Button(class string) {
+	<button class={ styles.Merge("px-4 py-2 bg-brand", class) }>
+		{ children... }
+	</button>
+}
+```
+
+And in html/template:
+
+```html
+<button class="{{.Styles.Merge "px-4 py-2 bg-brand" .Class}}">Send</button>
+```
+
+What a class does is read from your stylesheet. So your theme, your plugins and your own utilities work without any settings, with Tailwind 3 and 4.
+
+If something else serves your stylesheet, use package `gotwmerge` directly. It also takes one that Tailwind's own command made, minified or not:
+
+```go
+var merger = gotwmerge.New(appCSS) // once: it reads the whole stylesheet
+
+merger.Merge("px-4 py-2 bg-brand", "p-3")
+```
+
+In [shadcn-templ](https://github.com/axadrn/shadcn-templ) all components merge through `utils.CN`. There, `return merger.Merge(flattenClasses(classes)...)` is the whole function. In templUI it is `utils.TwMerge`, with `return merger.Merge(classes...)`.
+
+Good to know:
+
+- A class goes when the ones after it set everything it sets, under the same variants. So `px-4 pl-8` stays as it is, and so does `p-2 hover:p-4`. The others keep their order.
+- Classes that aren't in the stylesheet stay. With Tailwind 4, so do your own classes that are no utilities, such as those in `@layer components`.
+- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
+- When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
+- It takes about 2 µs for a button with 25 classes.
+- Version 1.1 is the first that has it.
+
 ## In a Hugo site
 
 `gotw` builds the stylesheet of a [Hugo](https://gohugo.io) site without Node, with Tailwind 3 and 4. Run it beside Hugo's server, and the browser shows each save:
@@ -541,7 +586,7 @@ go4wind has version numbers of its own, which follow [semantic versioning](https
 These stay the same in every release of version 1, apart from additions:
 
 - the commands `gotw` and `gotwjs` with their options, and the file that `gotw -postcss-plugin` writes: one from an older release works with a newer `gotw`;
-- the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev` and `gotwjs`;
+- the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev`, `gotwmerge` and `gotwjs`;
 - what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
 
 These can change in any release:
