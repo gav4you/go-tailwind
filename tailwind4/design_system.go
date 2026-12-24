@@ -20,6 +20,8 @@ type designSystem struct {
 
 	parsed         map[string][]*candidate
 	parsedVariants orderedMap[string, *variant] // nil when not valid
+	compounds      int                          // how many compound variants the one that is read is in
+	tooDeep        bool                         // it is in too many
 	compiled       map[compiledKey][]compiledRule
 	order          map[*variant]int
 	orderSize      int // how many variants there were when order was made
