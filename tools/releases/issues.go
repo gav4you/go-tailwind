@@ -144,7 +144,7 @@ func versionOf(body string) string {
 	return ""
 }
 
-// withoutRun leaves out what is another one each day.
+// withoutRun leaves out what is another one in each run.
 func withoutRun(body string) string {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	return regexp.MustCompile(`/actions/runs/\d+`).ReplaceAllString(body, "")

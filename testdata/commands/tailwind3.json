@@ -1,0 +1,339 @@
+{
+	"project": {
+		"in.css": "@tailwind utilities;\n.box { margin: 0px; user-select: none; color: theme(\"colors.brand\", red) }\n",
+		"page.html": "<p class=\"flex\">",
+		"other.html": "<p class=\"grid\">",
+		"tailwind.config.js": "module.exports = { content: ['./page.html'] }",
+		"other.config.js": "module.exports = { content: ['./page.html'], theme: { extend: { colors: { brand: '#663399' } } } }",
+		"web/in.css": "@tailwind utilities;\n.web { margin: 0px; user-select: none; color: theme(\"colors.brand\", red) }\n",
+		"web/page.html": "<p class=\"block\">"
+	},
+	"commands": [
+		{
+			"line": "-i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--input in.css --output out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--input=in.css --output=out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--output ./css/new/out.css --input ./in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"css/new/out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css",
+			"failed": false,
+			"stdout": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n",
+			"files": {}
+		},
+		{
+			"line": "-i in.css -o -",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"-": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "build -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css build",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css build -o out.css -m",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "build -m --input in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "build in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "build -o out.css in.css --minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css -m",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "--minify -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-mi in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i in.css -mo out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --minify --minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-i in.css -i web/in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.web {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --optimize",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --optimize --minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex{display:flex}.box{margin:0;-webkit-user-select:none;-moz-user-select:none;user-select:none;color:red}"
+			}
+		},
+		{
+			"line": "-c other.config.js -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: #663399\n}\n"
+			}
+		},
+		{
+			"line": "--config other.config.js -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: #663399\n}\n"
+			}
+		},
+		{
+			"line": "--config=./other.config.js -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: #663399\n}\n"
+			}
+		},
+		{
+			"line": "--content ./other.html -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".grid {\n  display: grid\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--content=./other.html,./page.html -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.grid {\n  display: grid\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--content ./other.html --content ./page.html -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css --content other.html page.html -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".grid {\n  display: grid\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--purge ./other.html -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".grid {\n  display: grid\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --no-autoprefixer",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --postcss",
+			"failed": true,
+			"stdout": "",
+			"files": {}
+		},
+		{
+			"line": "-i in.css -o out.css --silent",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --poll",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --poll=100",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --clean",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--clean -i in.css -o out.css -v --jit",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--verbose=yes -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--cwd web -i in.css -o out.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i in.css -o in.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"in.css": ".flex {\n  display: flex\n}\n\n.box {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "-i missing.css -o out.css",
+			"failed": true,
+			"stdout": "",
+			"files": {}
+		},
+		{
+			"line": "-o out.css -i",
+			"failed": true,
+			"stdout": "",
+			"files": {}
+		},
+		{
+			"line": "biuld -i in.css -o out.css",
+			"failed": true,
+			"stdout": "",
+			"files": {}
+		}
+	]
+}

@@ -76,6 +76,7 @@ var engines = []engine{
 			{{file: "make-apply-fixtures.cjs"}, {file: "make-variant-fixture.cjs"}, {file: "make-settings-fixtures.cjs"}},
 			// The second reads the projects that the first writes
 			{{file: "make-config-fixtures.cjs"}, {file: "make-postcss-plugin-fixtures.cjs", compares: true}},
+			{{file: "make-command-fixtures.cjs"}},
 			{{file: "make-glob-fixtures.cjs"}},
 			{{file: "make-mixed-fixtures.cjs"}},
 			{{file: "make-import-fixtures.cjs"}},
@@ -110,6 +111,7 @@ var engines = []engine{
 			{{file: "harvest-tests.mjs", source: true}, {file: "make-fixtures.mjs"}, {file: "make-optimize-fixtures.mjs"}},
 			{{file: "make-scanner-fixtures.mjs", source: true}},
 			{{file: "make-cli-fixtures.mjs"}},
+			{{file: "make-command-fixtures.mjs"}},
 			{{file: "plugins.mjs"}},
 			{{file: "daisyui.mjs"}},
 		},

@@ -1,0 +1,97 @@
+// What make-command-fixtures.cjs, and the script of that name in tailwind4/, have
+// in common: they record what Tailwind's own command does with many command lines.
+const { spawnSync } = require('child_process')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+
+// The project that the commands run in. The two versions have different
+// stylesheets.
+const input = {
+  3: '@tailwind utilities;\n.box { margin: 0px; user-select: none; color: theme("colors.brand", red) }\n',
+  4: '@import "tailwindcss/utilities";\n@theme { --color-brand: #663399; }\n.box { margin: 0px; .in & { user-select: none; } }\n',
+}
+const files = (version) => ({
+  'in.css': input[version],
+  'page.html': '<p class="flex">',
+  'other.html': '<p class="grid">',
+  'tailwind.config.js': `module.exports = { content: ['./page.html'] }`,
+  'other.config.js': `module.exports = { content: ['./page.html'], theme: { extend: { colors: { brand: '#663399' } } } }`,
+  'web/in.css': input[version].replaceAll('box', 'web'),
+  'web/page.html': '<p class="block">',
+})
+
+const lines = [
+  '-i in.css -o out.css',
+  '--input in.css --output out.css',
+  '--input=in.css --output=out.css',
+  '--output ./css/new/out.css --input ./in.css',
+  '-i in.css',
+  '-i in.css -o -',
+  'build -i in.css -o out.css',
+  '-i in.css -o out.css build',
+  '-i in.css build -o out.css -m',
+  'build -m --input in.css -o out.css',
+  'build in.css -o out.css',
+  'build -o out.css in.css --minify',
+  'in.css -o out.css',
+  '-i in.css -o out.css -m',
+  '--minify -i in.css -o out.css',
+  '-mi in.css -o out.css',
+  '-i in.css -mo out.css',
+  '-i in.css -o out.css --minify --minify',
+  '-i in.css -i web/in.css -o out.css',
+  '-i in.css -o out.css --optimize',
+  '-i in.css -o out.css --optimize --minify',
+  '-c other.config.js -i in.css -o out.css',
+  '--config other.config.js -i in.css -o out.css',
+  '--config=./other.config.js -i in.css -o out.css',
+  '--content ./other.html -i in.css -o out.css',
+  '--content=./other.html,./page.html -i in.css -o out.css',
+  '--content ./other.html --content ./page.html -i in.css -o out.css',
+  '-i in.css --content other.html page.html -o out.css',
+  '--purge ./other.html -i in.css -o out.css',
+  '-i in.css -o out.css --no-autoprefixer',
+  '-i in.css -o out.css --postcss',
+  '-i in.css -o out.css --silent',
+  '-i in.css -o out.css --poll',
+  '-i in.css -o out.css --poll=100',
+  '-i in.css -o out.css --clean',
+  '--clean -i in.css -o out.css -v --jit',
+  '--verbose=yes -i in.css -o out.css',
+  '--cwd web -i in.css -o out.css',
+  '-i in.css -o in.css',
+  '-i missing.css -o out.css',
+  '-o out.css -i',
+  'biuld -i in.css -o out.css',
+]
+
+/**
+ * Runs each line with the command of one version, and saves what comes out. The
+ * command finds Tailwind's stylesheets in the folder modules.
+ */
+exports.record = (version, command, modules) => {
+  const project = files(version)
+  const commands = lines.map((line) => {
+    const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'command-'))
+    for (const [name, text] of Object.entries(project)) {
+      fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true })
+      fs.writeFileSync(path.join(folder, name), text)
+    }
+    const env = { ...process.env, NODE_PATH: modules }
+    const { status, stdout } = spawnSync(process.execPath, [command, ...line.split(' ')], { cwd: folder, env, encoding: 'utf8' })
+    const written = {}
+    for (const name of fs.readdirSync(folder, { recursive: true }).sort()) {
+      const file = path.join(folder, name)
+      if (!fs.statSync(file).isFile()) continue
+      const text = fs.readFileSync(file, 'utf8')
+      if (text !== project[name]) written[name] = text
+    }
+    fs.rmSync(folder, { recursive: true })
+    return { line, failed: status !== 0, stdout: status === 0 ? stdout : '', files: written }
+  })
+  const fixture = path.join(__dirname, `../testdata/commands/tailwind${version}.json`)
+  fs.mkdirSync(path.dirname(fixture), { recursive: true })
+  fs.writeFileSync(fixture, JSON.stringify({ project, commands }, null, '\t') + '\n')
+  console.log(commands.length, 'command lines')
+}

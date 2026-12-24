@@ -9,7 +9,7 @@
 import fs from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { suggestions } from '../tailwind4/classes.mjs'
-import { VERSION, loadDesignSystem } from '../tailwind4/lib.mjs'
+import { DEFAULT, VERSION, loadDesignSystem } from '../tailwind4/lib.mjs'
 import { runAll } from '../tailwind4/oracle.mjs'
 import { lines, random, words } from './random.mjs'
 import { selector, value } from './values.mjs'
@@ -18,12 +18,40 @@ const system = await loadDesignSystem()
 const SUGGESTED = await suggestions()
 const FUNCTIONAL = [...system.utilities.keys('functional')]
 const STATIC = [...system.utilities.keys('static')]
-const VARIANTS = system.getVariants().flatMap(({ name, values, hasDash }) =>
+const variantsOf = (system) => system.getVariants().flatMap(({ name, values, hasDash }) =>
   values.length ? values.map((v) => name + (hasDash ? '-' : '') + v) : [name])
+const VARIANTS = variantsOf(system)
 // Those that take another variant, such as `not`, and those that take a value
 const kinds = (kind) => [...system.variants.keys()].filter((root) => system.variants.kind(root) === kind)
 const COMPOUND = kinds('compound')
 const WITH_VALUE = kinds('functional')
+
+// Plugins from npm that package tailwind4 has in Go, with what each of them adds
+const without = (known) => (list) => list.filter((name) => !known.has(name))
+const newClasses = without(new Set(SUGGESTED.map(({ name }) => name)))
+const newRoots = without(new Set(FUNCTIONAL))
+const newVariants = without(new Set(VARIANTS))
+const PLUGINS = await Promise.all(lines(`
+  "tailwindcss-animate"
+  "@tailwindcss/container-queries"
+  "@tailwindcss/aspect-ratio"
+  "@tailwindcss/forms"
+  "@tailwindcss/forms" { strategy: class }
+  "@tailwindcss/typography"
+  "@tailwindcss/typography" { className: wysiwyg }
+  "@tailwindcss/typography" { target: legacy }
+  "daisyui" { logs: false }
+  "daisyui" { logs: false; prefix: d- }
+`).map(async (text) => {
+  const css = `@plugin ${text};`
+  const system = await loadDesignSystem(DEFAULT + css)
+  return {
+    css,
+    classes: newClasses(system.getClassList().map(([name]) => name)),
+    roots: newRoots([...system.utilities.keys('functional')]),
+    variants: newVariants(variantsOf(system)),
+  }
+}))
 
 const NAMES = words(`0 1 2 4 5 7 10 12.5 16 50 95 100 110 999 1000 01 +1 -1 0.5 1.25 .5 1.23 1/2 2/3 0/5 1.5/2 16/9 1/2/3 50% 12.5% 10px
   px full auto none screen svh dvw lh min max fit DEFAULT inherit current transparent black white red red-500 red-55 slate-950 primary foo foo-bar foo_bar foo.bar
@@ -56,8 +84,9 @@ const EXTRAS = lines(`
   @custom-variant foo { @media (width > 1px) { &:hover { @slot; } } }
 `)
 
-function classes(r, extras) {
-  const root = () => (extras.includes('tab-*') && r.chance(0.1) ? 'tab' : r.pick(FUNCTIONAL))
+function classes(r, extras, plugins) {
+  const [added, roots, variants] = ['classes', 'roots', 'variants'].map((kind) => plugins.flatMap((plugin) => plugin[kind]))
+  const root = () => (extras.includes('tab-*') && r.chance(0.1) ? 'tab' : r.pick(roots.length && r.chance(0.3) ? roots : FUNCTIONAL))
   const plain = () => r.choose([
     [5, () => { const { name, modifiers } = r.pick(SUGGESTED); return name + (modifiers.length && r.chance(0.2) ? '/' + r.pick(modifiers) : '') }],
     [8, () => `${root()}-${value(r)}`],
@@ -66,6 +95,7 @@ function classes(r, extras) {
     [1, () => r.pick(r.chance(0.7) ? STATIC : FUNCTIONAL)],
     [1, () => `[${r.pick(PROPERTIES)}:${value(r).slice(1)}`],
     [extras.includes('@utility foo') && 1, () => 'foo'],
+    [added.length && 8, () => r.pick(added)],
   ])
   const utility = () => {
     const name = (r.chance(0.06) ? '-' : '') + plain() + (r.chance(0.15) ? '/' + r.pick(MODIFIERS) : '')
@@ -73,6 +103,7 @@ function classes(r, extras) {
   }
   const variant = (depth = 2) => r.choose([
     [6, () => r.pick(VARIANTS)],
+    [variants.length && 6, () => r.pick(variants)],
     [3, () => selector(r)],
     [3, () => { const name = r.pick(WITH_VALUE); return name + (name === '@' ? '' : '-') + r.pick(VARIANT_VALUES) }],
     // Not more than two in one another: there the port needs a lot of memory
@@ -85,8 +116,9 @@ function classes(r, extras) {
 const [, , count, seed, out] = process.argv
 const cases = await runAll(Array.from({ length: +count }, (_, i) => {
   const r = random(+seed, i)
+  const plugins = r.chance(0.3) ? r.list(1, 2, () => r.pick(PLUGINS)) : []
   const extras = r.chance(0.3) ? r.list(1, 2, () => r.pick(EXTRAS)).join('\n') : ''
-  const css = r.choose(SHEETS.map(([weight, sheet]) => [weight, () => `${sheet}\n${extras}`]))
-  return { test: `${seed}-${i}`, css, base: '/base', sheets: [], builds: [{ candidates: classes(r, extras) }] }
+  const css = r.choose(SHEETS.map(([weight, sheet]) => [weight, () => [sheet, ...plugins.map((plugin) => plugin.css), extras].join('\n')]))
+  return { test: `${seed}-${i}`, css, base: '/base', sheets: [], builds: [{ candidates: classes(r, extras, plugins) }], plugins: plugins.length > 0 }
 }))
 fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases })))
