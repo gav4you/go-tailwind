@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/gotwmerge"
@@ -415,6 +416,23 @@ func TestLists(t *testing.T) {
 		if got := m.Merge(tt.lists...); got != tt.want {
 			t.Errorf("Merge(%q) = %q, want %q", tt.lists, got, tt.want)
 		}
+	}
+}
+
+// The classes can come from outside of the app, so a long list may not take long.
+func TestLongList(t *testing.T) {
+	m := gotwmerge.New(".p-2{padding:.5rem}.p-4{padding:1rem}")
+	var list strings.Builder
+	for i := range 100_000 {
+		fmt.Fprintf(&list, "mark-%d p-2 ", i)
+	}
+	start := time.Now()
+	got := m.Merge(list.String(), list.String(), "p-4")
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if want := strings.ReplaceAll(list.String(), "p-2 ", "") + "p-4"; got != want {
+		t.Errorf("%d bytes became %d, want %d", 2*list.Len(), len(got), len(want))
 	}
 }
 

@@ -39,6 +39,12 @@ You need Go 1.24 or later. In a project with a `go.mod`:
 
 The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool gotw` where the documentation has `gotw`.
 
+If your `go.mod` asks for an older Go, `go get` raises it to 1.24. Then your Dockerfile and your workflows need Go 1.24 or later too: an older one stops with `unknown directive: tool`.
+
+To leave `go.mod` as it is, for example in a library, write this in place of `gotw`:
+
+    go run github.com/gav4you/go4wind/cmd/gotw@v1.1.0
+
 To try it out, or for a project without a `go.mod`:
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest

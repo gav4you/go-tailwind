@@ -98,18 +98,39 @@ func Diff(o Options, file string) (res DiffResult, err error) {
 		}
 	}
 	if len(res.Problems) == 0 {
-		at := 0
-		for at < min(len(css), len(old)) && css[at] == old[at] {
-			at++
-		}
-		message := "a build has " + excerpt(css, at) + " here, and not " + excerpt(old, at)
-		if slices.Equal(strings.Fields(css), strings.Fields(old)) {
-			message = "a build has other white space here"
-		}
-		line, column := position(old, at)
-		add(line, column, message)
+		add(firstDifference(css, old))
 	}
 	return res, nil
+}
+
+// firstDifference says where the old stylesheet is not like the new one, and how. White
+// space only counts when nothing else is different: another tool, such as PostCSS or a
+// formatter, puts it elsewhere.
+func firstDifference(css, old string) (line, column int, message string) {
+	const space = " \t\n\r\f"
+	for i, j := 0, 0; i < len(css) || j < len(old); i, j = i+1, j+1 {
+		at, was := i, j // behind the last thing that both have
+		i = len(css) - len(strings.TrimLeft(css[i:], space))
+		j = len(old) - len(strings.TrimLeft(old[j:], space))
+		switch {
+		case i == len(css) && j == len(old):
+			continue
+		case i == len(css) || j == len(old):
+			line, column = position(old, was)
+		case css[i] == old[j]:
+			continue
+		default:
+			line, column = position(old, j)
+		}
+		before := min(at-strings.LastIndexByte(css[:at], '\n'), was-strings.LastIndexByte(old[:was], '\n')) - 1
+		return line, column, "a build has " + excerpt(css, at, before) + " here, and not " + excerpt(old, was, before)
+	}
+	at := 0
+	for at < min(len(css), len(old)) && css[at] == old[at] {
+		at++
+	}
+	line, column = position(old, at)
+	return line, column, "a build has other white space here"
 }
 
 // normalized returns a stylesheet without what is not the same on each computer.
@@ -182,12 +203,13 @@ func are(classes []string) string {
 	return and(classes) + " are"
 }
 
-// excerpt returns what is at a place in a stylesheet, in quotes.
-func excerpt(css string, at int) string {
+// excerpt returns what is at a place in a stylesheet, in quotes, with up to n bytes of
+// the line before it.
+func excerpt(css string, at, n int) string {
 	const most = 40 // on each side
-	start, before := strings.LastIndexByte(css[:at], '\n')+1, ""
-	if at-start > most {
-		start, before = at-most, "…"
+	start, before := at-min(n, most), ""
+	if start > 0 && css[start-1] != '\n' {
+		before = "…"
 	}
 	end, after := len(css), ""
 	if end-at > most {
