@@ -45,7 +45,7 @@ The tests compare its CSS with what the real tools write, byte for byte:
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 
-`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found.
+`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found in these 39. Other projects can have some: on 835 public Go projects, over half of its reports were about classes that a project has from somewhere else, such as a second stylesheet, Tailwind's own script in a page, or a bundled script. `-css` names more stylesheets, and `-ignore` classes not to report.
 
 ### Before you use it
 
