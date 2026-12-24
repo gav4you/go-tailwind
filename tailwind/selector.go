@@ -458,7 +458,10 @@ type selectorError struct{}
 func throwsSelectorError(fn func()) (threw bool) {
 	defer func() {
 		if r := recover(); r != nil {
-			if _, threw = r.(selectorError); !threw {
+			switch r.(type) {
+			case selectorError, *BuildError:
+				threw = true
+			default:
 				panic(r)
 			}
 		}
@@ -467,8 +470,17 @@ func throwsSelectorError(fn func()) (threw bool) {
 	return false
 }
 
+// maxSelectorDepth is how deep the original walks into a selector before it throws.
+// A pseudo-class and the selector in it are a level each.
+const maxSelectorDepth = 256
+
 // walk visits the nodes and those in their arguments. fn returns false to stop.
-func (s *selSel) walk(fn func(n *selNode) bool) bool {
+func (s *selSel) walk(fn func(n *selNode) bool) bool { return s.walkAt(0, fn) }
+
+func (s *selSel) walkAt(depth int, fn func(n *selNode) bool) bool {
+	if depth > maxSelectorDepth && len(s.nodes) > 0 {
+		fail("Cannot walk selector: nesting depth exceeds the maximum of %d.", maxSelectorDepth)
+	}
 	i := 0
 	s.walks = append(s.walks, &i)
 	defer func() { s.walks = s.walks[:len(s.walks)-1] }()
@@ -481,7 +493,7 @@ func (s *selSel) walk(fn func(n *selNode) bool) bool {
 			return false
 		}
 		for _, a := range n.args {
-			if !a.walk(fn) {
+			if !a.walkAt(depth+2, fn) {
 				return false
 			}
 		}
@@ -491,7 +503,7 @@ func (s *selSel) walk(fn func(n *selNode) bool) bool {
 
 func (r *selRoot) walk(fn func(n *selNode) bool) {
 	for _, s := range r.sels {
-		if !s.walk(fn) {
+		if !s.walkAt(1, fn) {
 			return
 		}
 	}
