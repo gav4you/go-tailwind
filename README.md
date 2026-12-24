@@ -450,6 +450,6 @@ These give no error, but the CSS is not what Tailwind 3 writes. `internal/record
 
 ## Licence
 
-Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), except the minifier in `lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](lightningcss/LICENSE) and stays under it.
+Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), except the minifier in `internal/lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](internal/lightningcss/LICENSE) and stays under it.
 
 [CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.

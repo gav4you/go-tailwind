@@ -16,7 +16,7 @@ A Go release can't be taken back. Once someone has fetched a version, the [Go mo
 
 ## Licences
 
-- The project's own code is under the [Apache License 2.0](LICENSE). `lightningcss/` stays under [MPL-2.0](lightningcss/LICENSE).
+- The project's own code is under the [Apache License 2.0](LICENSE). `internal/lightningcss/` stays under [MPL-2.0](internal/lightningcss/LICENSE).
 - Test data under other licences, such as the AGPL-3.0 files made from Postiz, is listed in [THIRD-PARTY.md](THIRD-PARTY.md). The licence texts are kept with the data.
 - `testdata/` has its own `go.mod`, so the released Go module leaves it out. The source archive that GitHub adds to a release still contains it, licence texts included.
 
