@@ -12,8 +12,8 @@ const path = require('path')
 
 module.exports = plugin(({ matchComponents }) => {
   const dir = path.join(__dirname, 'icons')
-  const values = Object.fromEntries(fs.readdirSync(dir).map((file) => [path.basename(file, '.svg'), path.join(dir, file)]))
-  matchComponents({ icon: (file) => ({ '--icon': fs.readFileSync(file, 'utf8').trim() }) }, { values })
+  const values = Object.fromEntries(fs.readdirSync(dir).map((file) => [path.basename(file, '.svg'), file]))
+  matchComponents({ icon: (file) => ({ '--icon': fs.readFileSync(path.join(dir, file), 'utf8').trim() }) }, { values })
 })
 `
 

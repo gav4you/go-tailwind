@@ -53,7 +53,8 @@ module.exports = {
   parsedFile: JSON.parse(fs.readFileSync(here('data.json'))),
   byURL: JSON.parse(fs.readFileSync(url.pathToFileURL(here('data.json')), 'utf8')),
   buffers: ['', 'a', 'é😀'].map((text) => [Buffer.from(text).toString('base64'), Buffer.from(text).length, Buffer.from(text).toString()]),
-  noFile: [() => fs.readFileSync(here('nope.json')), () => fs.readFileSync(here('dir')), () => fs.readFileSync(here('data.json/x')), () => fs.readFileSync(), () => fs.readdirSync(here('nope')), () => fs.readdirSync(here('data.json')), () => fs.statSync(here('nope')), () => fs.lstatSync(here('nope'))].map(attempt),
+  noFolder: ['ENOTDIR', 'ENOENT'].includes(attempt(() => fs.readFileSync(here('data.json/x')))[1]), // the second one on Windows
+  noFile: [() => fs.readFileSync(here('nope.json')), () => fs.readFileSync(here('dir')), () => fs.readFileSync(), () => fs.readdirSync(here('nope')), () => fs.readdirSync(here('data.json')), () => fs.statSync(here('nope')), () => fs.lstatSync(here('nope'))].map(attempt),
   folder: ['dir', 'node_modules', 'node_modules/@scope/kit/dist'].map((name) => fs.readdirSync(here(name))),
   folderKinds: fs.readdirSync(here('node_modules/@scope/kit'), { withFileTypes: true }).map((entry) => [entry.name, ...kinds(entry)]),
   stats: ['data.json', 'dir'].map((name) => [...kinds(fs.statSync(here(name))), ...kinds(fs.lstatSync(here(name)))]),

@@ -767,6 +767,7 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 
 **How it works**
 - Both files end with `gotw/program.js`. It starts `gotw -stdio` (`gotw/stdio.go`; from Go, `gotw.Stdio`) once in each Node process and asks it for every stylesheet: one line of JSON with the CSS, the file that it is from and the folder, and one line back. The program ends when Node does, because its input ends then.
+- The program works in the folder where Node does. That is `process.cwd()` in a config, where `path.resolve()` and the paths for `fs` start. The option `command` can start it in another one, as `go -C ../backend tool gotw` does, so each request names the folder.
 - **Which version** a stylesheet of a PostCSS build is for (`versionOfSheet`): its own signs come first, as everywhere, then the front end's `package.json`, then the `tailwindcss` in `node_modules`. If all of these say nothing, it is for 3 when there is a config for that, and for 4 without one or when Tailwind 3 would stop at its layers. The signs are not enough here. Many stylesheets of components have none, and one in which postcss-import has replaced the imports has lost it.
 - **Older copies of a plugin** work with a newer `gotw`: they get the same answers as before, and an error that says what to do for a stylesheet for Tailwind 4 (`TestStdioOldPlugin`). So fields can be added to what the two send each other, but none changed.
 

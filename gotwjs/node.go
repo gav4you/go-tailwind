@@ -707,11 +707,11 @@ func (e *engine) process() *goja.Object {
 	nothing := func(c goja.FunctionCall) goja.Value { return goja.Undefined() }
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
 		"cwd": func(goja.FunctionCall) goja.Value {
-			wd, err := os.Getwd()
+			wd, err := jsmodule.Cwd()
 			if err != nil {
 				e.throw("%v", err)
 			}
-			return e.vm.ToValue(filepath.ToSlash(wd))
+			return e.vm.ToValue(wd)
 		},
 		"on": nothing, "once": nothing, "off": nothing, "removeListener": nothing,
 		"hrtime": func(c goja.FunctionCall) goja.Value {

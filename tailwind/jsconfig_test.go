@@ -76,7 +76,7 @@ func TestConfigValues(t *testing.T) {
 			}
 			want := jsonFile(t, "../testdata/config-values/expected-"+name+".json")
 			for k, v := range want.All() {
-				if g, w := toJSON(t, got.lookup(k)), toJSON(t, v); g != w {
+				if g, w := withoutDrive(toJSON(t, got.lookup(k))), toJSON(t, v); g != w {
 					t.Errorf("%s\ngot  %s\nwant %s", k, g, w)
 				}
 			}
@@ -409,6 +409,15 @@ func TestConfigJSONErrors(t *testing.T) {
 			t.Errorf("%s\ngot  %v\nwant %s", c.src, err, want)
 		}
 	}
+}
+
+// withoutDrive takes the drive out of s that Windows adds to /a and file:///a.
+func withoutDrive(s string) string {
+	wd, _ := os.Getwd()
+	if drive := filepath.VolumeName(wd); drive != "" {
+		s = strings.NewReplacer("/"+drive+"/", "/", drive+"/", "/").Replace(s)
+	}
+	return s
 }
 
 // unixPaths writes the paths in s without the drive and the backslashes that

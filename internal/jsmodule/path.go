@@ -34,13 +34,25 @@ func Normalize(p string) string {
 	return out
 }
 
-// Resolve is path.resolve.
-func Resolve(parts ...string) (string, error) {
+// Cwd is process.cwd(). The path has no links in it, while os.Getwd can give the one
+// by which the shell came to the folder.
+func Cwd() (string, error) {
 	wd, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
-	p := filepath.ToSlash(wd)
+	if runtime.GOOS != "windows" {
+		wd = RealPath(wd)
+	}
+	return filepath.ToSlash(wd), nil
+}
+
+// Resolve is path.resolve.
+func Resolve(parts ...string) (string, error) {
+	p, err := Cwd()
+	if err != nil {
+		return "", err
+	}
 	for _, a := range parts {
 		a = filepath.ToSlash(a)
 		switch {

@@ -48,6 +48,7 @@
 - With Tailwind 4 and mistakes in several imported stylesheets, the error is about the same one as in Tailwind.
 - With Tailwind 4, a config or plugin that imports a file which passes on what others export, as `export * from "./colors.cjs"` does, got other values than in Node. So did `import * as colors from "tailwindcss/colors"`.
 - `null` in a JSON file that a config imports was read as `undefined`.
+- `process.cwd()` and `path.resolve()` in a config give the folder where a Node build runs, also when its `command` starts `gotw` in another one, such as `go -C ../backend tool gotw`. And the path has no symbolic links in it, as in Node.
 - A plugin that is an `async` function was refused. Now `gotw` runs it like any other, unless it gets to an `await`.
 - A config that computes a lot was refused after 20 million steps. Now it can take five times as many, and one that never ends needs less memory.
 - `require('x')` of a package that has its plugin as `exports.default` gave that plugin. In Node it gives all exports, and Tailwind adds nothing for those until the config says `require('x').default`. Now `gotw` does the same, with a warning.

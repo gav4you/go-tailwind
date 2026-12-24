@@ -231,11 +231,11 @@ func (r *jsRun) nodeProcess() *jsHost {
 		r.process = &jsHost{name: "process", props: NewObj(
 			"env", r.env,
 			"cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
-				wd, err := os.Getwd()
+				wd, err := jsmodule.Cwd()
 				if err != nil {
 					c.m.fail(c.at, "%v", err)
 				}
-				return filepath.ToSlash(wd)
+				return wd
 			}},
 		)}
 	}

@@ -84,9 +84,15 @@ func (c *jsCall) lookUp(given, abs string) (data []byte, isFolder bool, err erro
 		return nil, true, nil
 	case err == nil && strings.HasSuffix(filepath.ToSlash(given), "/"):
 		err = syscall.ENOTDIR
+	case err != nil && os.IsPathSeparator(abs[len(abs)-1]): // Windows has several errors for a file in this place
+		if _, e := c.m.run.readFile(filepath.Clean(abs)); e == nil {
+			err = errNoFolder
+		}
 	}
 	return data, false, err
 }
+
+var errNoFolder = errors.New("this is no folder")
 
 // mustLookUp is lookUp for a place where something has to be.
 func (c *jsCall) mustLookUp(given, abs string) (data []byte, isFolder bool) {
@@ -99,7 +105,7 @@ func (c *jsCall) mustLookUp(given, abs string) (data []byte, isFolder bool) {
 	case errors.Is(err, fs.ErrNotExist):
 		e.msg = c.m.mistake(c.at, "fs.%s(): there is no %q", c.name, given).msg
 		e.code = "ENOENT"
-	case errors.Is(err, syscall.ENOTDIR):
+	case err == errNoFolder, errors.Is(err, syscall.ENOTDIR):
 		e.code = "ENOTDIR"
 	case errors.Is(err, fs.ErrPermission) && strings.HasPrefix(c.name, "read"):
 		e.code = "EACCES"

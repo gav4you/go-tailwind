@@ -56,7 +56,10 @@ func TestReadFileSync(t *testing.T) {
 
 // readIn reads the text of a config as if it was in this folder.
 func readIn(dir, src string) (*Obj, error) {
-	config := filepath.Join(dir, "tailwind.config.js")
+	config, err := filepath.Abs(filepath.Join(dir, "tailwind.config.js"))
+	if err != nil {
+		return nil, err
+	}
 	return ReadConfigFile(config, func(name string) ([]byte, error) {
 		if name == config {
 			return []byte(src), nil

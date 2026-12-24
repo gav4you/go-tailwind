@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,7 +43,8 @@ var (
 // so o.Pipeline changes nothing.
 //
 // The command gotw has it as -stdio. A program of your own can call it to give
-// the Node build a config or plugins that are written in Go.
+// the Node build a config or plugins that are written in Go. Its working directory
+// changes to that of the Node build, where the paths in a config can start.
 func Stdio(o Options, in io.Reader, out io.Writer) error {
 	o.Pipeline = ""
 	if err := o.check(); err != nil {
@@ -105,8 +107,12 @@ type stdioRequest struct {
 	ID     int    `json:"id"`
 	CSS    string `json:"css"`
 	From   string `json:"from"`   // the file CSS is from
-	Dir    string `json:"dir"`    // where the Node build runs
+	Dir    string `json:"dir"`    // the folder of the project
 	Config string `json:"config"` // "" for the one in Dir
+
+	// Cwd is process.cwd() in the Node build. The program can run in another folder:
+	// `go -C tools tool gotw` starts it in tools.
+	Cwd string `json:"cwd,omitempty"`
 
 	// Tailwind4 says that the plugin can also build with Tailwind 4. If the
 	// stylesheet is for that, the answer has only the version, and the plugin asks
@@ -190,6 +196,7 @@ type stdio struct {
 	out     *json.Encoder
 	waiting []stdioRequest // those that came before the answer to a question
 
+	cwd      string                       // of the last request that says it
 	projects map[projectKey]*stdioProject // for Tailwind 3
 	sheets   []sheetBuilder               // for Tailwind 4, the one that was used last at the end
 	modules  map[moduleFile]*loadedModule // of these
@@ -234,6 +241,12 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 }
 
 func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
+	if req.Cwd != "" && req.Cwd != s.cwd {
+		if err := os.Chdir(req.Cwd); err != nil {
+			return err
+		}
+		s.cwd = req.Cwd
+	}
 	switch {
 	case req.Tree != nil:
 		return s.buildTree(req, a)
