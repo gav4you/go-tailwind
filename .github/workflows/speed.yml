@@ -11,7 +11,6 @@ on:
       - go.mod
       - gotw/**
       - internal/**
-      - lightningcss/**
       - tailwind/**
       - tailwind4/**
       - tools/speed/**

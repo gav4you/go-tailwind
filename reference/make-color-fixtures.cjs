@@ -1,5 +1,5 @@
 // Test data for modern colours in the Go port of lightningcss (package
-// lightningcss/; "Modern colours" in NOTES.md). The oracle and its options
+// internal/lightningcss/; "Modern colours" in NOTES.md). The oracle and its options
 // are those of make-lightningcss-fixtures.cjs: npm lightningcss 1.33.0, as
 // Next 16.4.6's Turbopack runs it.
 // Run: node make-color-fixtures.cjs

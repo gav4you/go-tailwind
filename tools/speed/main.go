@@ -34,7 +34,7 @@ var packages = []struct {
 		{"^BenchmarkBuilder$/^large$/^next$/^clean$", "1x"},
 		{"^BenchmarkBuilder$/^large$/^next$/^new", "10x"}, // the first few take longer
 	}},
-	{"lightningcss", []selection{{".", "300ms"}}},
+	{"internal/lightningcss", []selection{{".", "300ms"}}},
 	{"tailwind4", []selection{{".", "300ms"}}},
 	{"tailwind4/scanner", []selection{{".", "300ms"}}},
 }

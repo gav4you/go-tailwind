@@ -8,7 +8,7 @@ import "testing"
 
 // BenchmarkRun minifies the sheet of a large app.
 func BenchmarkRun(b *testing.B) {
-	css := string(readData(b, "../testdata/ref/postiz-pipeline.min.css"))
+	css := string(readData(b, "../../testdata/ref/postiz-pipeline.min.css"))
 	b.SetBytes(int64(len(css)))
 	for b.Loop() {
 		Run(css, NextTargets)

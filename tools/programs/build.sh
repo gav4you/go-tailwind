@@ -19,7 +19,7 @@ licences=$work/licences
 mkdir "$licences"
 cp LICENSE CREDITS.md "$licences"
 cp -r licenses "$licences/ported"
-cp lightningcss/LICENSE "$licences/lightningcss.txt"
+cp internal/lightningcss/LICENSE "$licences/lightningcss.txt"
 cp "$(go env GOROOT)/LICENSE" "$licences/go.txt"
 go -C gotwjs list -deps -f '{{with .Module}}{{if not (or .Main .Replace)}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/gotwjs | sort -u |
 	while read -r module dir; do

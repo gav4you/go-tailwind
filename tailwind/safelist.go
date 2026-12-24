@@ -90,13 +90,13 @@ func (c *Context) classesOf(entry classEntry, withImportant bool) []string {
 		return []string{entry.name}
 	}
 	var classes []string
-	if entry.opts.Values != nil {
-		for _, k := range entry.opts.Values.Keys {
+	if entry.opts.values != nil {
+		for _, k := range entry.opts.values.Keys {
 			classes = append(classes, formatClass(entry.name, k))
 		}
 	}
 	// Each loop below adds to the classes there were when it started.
-	if entry.opts.SupportsNegativeValues {
+	if entry.opts.supportsNegativeValues {
 		for _, cl := range classes {
 			classes = append(classes, "-"+cl) // "-inset-1" or "-tw-inset-1"
 		}
@@ -105,7 +105,7 @@ func (c *Context) classesOf(entry classEntry, withImportant bool) []string {
 			classes = append(classes, cl[:n]+"-"+cl[n:]) // "tw--inset-1"
 		}
 	}
-	for _, t := range entry.opts.Types {
+	for _, t := range entry.opts.types {
 		if t.Type != "color" {
 			continue
 		}
