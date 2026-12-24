@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // entry is a file as the file system lists it. Its size is -1 if there is
@@ -54,7 +56,7 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 		return nil, false, nil
 	}
 	now := clock()
-	data, err = os.ReadFile(e.path)
+	data, err = jsmodule.FromDisk(e.path)
 	if err != nil {
 		changed, s.read, s.entry = s.read, false, e
 		return nil, changed, err
@@ -80,7 +82,7 @@ func settled(mod int64, now time.Time) bool {
 // deps are the files that something was read from, by path.
 type deps map[string]*source
 
-// read is os.ReadFile, and remembers the file, also if it cannot be read.
+// read reads a file, and remembers it, also if it cannot be read.
 func (d deps) read(path string) ([]byte, error) {
 	s := &source{}
 	d[path] = s

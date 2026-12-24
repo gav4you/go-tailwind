@@ -2,7 +2,6 @@ package tailwind
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -80,7 +79,7 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 func (reader *JSReader) load(name string) (r *jsRun, v any, err error) {
 	readFile := reader.ReadFile
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {

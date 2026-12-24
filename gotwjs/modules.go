@@ -212,6 +212,8 @@ func (e *engine) compile(m *module, id, src string) goja.Value {
 			if v, err := e.runAST(program); err == nil {
 				return v
 			}
+		} else if at := m.syntaxError(err); at != nil && strings.HasSuffix(at.Msg, "nesting depth exceeded") {
+			panic(at) // esbuild would run out of stack, as below
 		}
 		m.shift = 0
 		// Syntax that goja does not have, or an ES module by the name .cjs.
@@ -236,6 +238,11 @@ func (e *engine) runAST(program *ast.Program) (goja.Value, error) {
 }
 
 func (e *engine) compileES(m *module, id, src string) goja.Value {
+	// esbuild has no limit for brackets in each other. Go ends the process when they
+	// take all of the stack, and nothing can recover from that.
+	if err := jsread.TooDeep(m.name, src); err != nil {
+		panic(err)
+	}
 	banner, footer, loader := wrapper, "})", api.LoaderJS
 	define := map[string]string{"import.meta": "__importMeta"}
 	if m.compiled {
@@ -301,15 +308,25 @@ func (e *engine) compileES(m *module, id, src string) goja.Value {
 			return v
 		}
 	}
-	var syntax *goja.CompilerSyntaxError
-	if errors.As(err, &syntax) && syntax.File != nil {
-		if at := m.place(syntax.File.Position(syntax.Offset)); at != nil {
-			at.Msg = "SyntaxError: " + syntax.Message
-			panic(at)
-		}
+	if at := m.syntaxError(err); at != nil {
+		panic(at)
 	}
 	fail("%s: %v", m.name, err)
 	return nil
+}
+
+// syntaxError is the engine's error for the syntax of the file, or nil for one that
+// does not say where it is.
+func (m *module) syntaxError(err error) *jsread.Error {
+	var syntax *goja.CompilerSyntaxError
+	if !errors.As(err, &syntax) || syntax.File == nil {
+		return nil
+	}
+	at := m.place(syntax.File.Position(syntax.Offset))
+	if at != nil {
+		at.Msg = "SyntaxError: " + syntax.Message
+	}
+	return at
 }
 
 // ---- the order of exports ----

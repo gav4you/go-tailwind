@@ -59,7 +59,7 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 		return tailwind.ReadConfigFile(name, readFile)
 	}
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
@@ -119,6 +119,7 @@ type engine struct {
 	collators map[string]*collate.Collator
 	console   func(text string)
 	start     time.Time
+	depth     int // see deeper
 
 	// For Migrate (migrate.go):
 	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed
