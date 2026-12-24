@@ -50,7 +50,7 @@ Without an input CSS it is 3 if there is a [config](#config), or a `package.json
 
 - To choose the version yourself, use `-tailwind 3` or `-tailwind 4` (`Version` in Go).
 - [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions, and choose in the same way. When you move a project to Tailwind 4 while `gotw -watch` runs, it changes over when you save the stylesheet.
-- Tailwind 4 doesn't use a `tailwind.config.js` that is still there from Tailwind 3. `gotw` warns about that.
+- Tailwind 4 uses a `tailwind.config.js` only if the stylesheet names it, with `@config "./tailwind.config.js";`. `gotw` warns about one that is still there from Tailwind 3 and not used.
 
 ## Tailwind 4
 
@@ -69,11 +69,13 @@ A stylesheet for Tailwind 4 has its config in it:
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- Plugins and configs in JavaScript (`@plugin`, `@config`), minified output and [`gotw check`](#check-class-names) are not there yet.
+- `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
+- `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error: [`gotwjs`](#configs-that-run-code) does not run them for Tailwind 4 yet.
+- Minified output and [`gotw check`](#check-class-names) are not there yet.
 
 ## Config
 
-This is for Tailwind 3; version 4 has its config [in the stylesheet](#tailwind-4).
+This is for Tailwind 3. Version 4 has its config [in the stylesheet](#tailwind-4), and can read these files too, with `@config`.
 
 No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
@@ -446,7 +448,7 @@ The classes of the config's plugins are known too. When the config needs [`gotwj
 
 These stop with an error:
 
-- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, `gotw check`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: plugins and configs that run code, with `gotwjs` as well, the pipelines `postcss` and `next`, `gotw check`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
@@ -466,12 +468,12 @@ These stay the same in every release of version 1, apart from additions:
 
 - the commands `gotw` and `gotwjs` with their flags, and the file that `gotw -postcss-plugin` writes: one from an older release works with a newer `gotw`;
 - the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev` and `gotwjs`;
-- what a config or a plugin in Go is written with in package `tailwind`. [Its documentation](tailwind/doc.go) has the list.
+- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
 
 These can change in any release:
 
 - the CSS, because it follows Tailwind;
-- the rest of package `tailwind`, and the packages `tailwind4` and `tailwind4/scanner`, which `gotw` is built on;
+- the rest of these two packages, and `tailwind4/scanner`, which `gotw` is built on;
 - what the commands print to standard error.
 
 The add-on `gotwjs` always needs the same version of go4wind. Update both at once, with the `go get` line [above](#configs-that-run-code).

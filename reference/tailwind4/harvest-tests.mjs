@@ -1,6 +1,7 @@
 // Runs Tailwind 4's own test files with a stand-in for vitest and records
 // every stylesheet they compile, every candidate list they build, and what
 // npm tailwindcss gives for each: the oracle for tailwind4's upstream test.
+// Of the plugins and configs in the tests it records the source text.
 //
 // Run: cd reference/tailwind4 && npm ci && node harvest-tests.mjs <checkout>
 //   <checkout>: a git checkout of tailwindlabs/tailwindcss at tag v4.3.5
@@ -11,6 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { VERSION, random, writeFixture } from './lib.mjs'
+import { compileAgain, sourceOf } from './modules.mjs'
 
 Math.random = random(1) // some tests shuffle their class names
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -105,6 +107,13 @@ const shims = {
   // The optimise step is lightningcss's work; the records hold what the
   // compiler itself gives.
   optimize: `export const optimize = (code) => ({ code })`,
+  // plugin.withOptions() that shows what it was made with
+  plugin: `
+    import createPlugin from 'tailwindcss/plugin'
+    export default Object.assign((handler, config) => createPlugin(handler, config), {
+      withOptions: (...made) => Object.assign(createPlugin.withOptions(...made), { made }),
+    })
+  `,
   recorder: `
     import * as tw from 'tailwindcss'
     export * from 'tailwindcss'
@@ -124,9 +133,11 @@ const shims = {
         }
       }
       if (options.loadModule) {
-        wrapped.loadModule = (...args) => {
-          record.js = true
-          return options.loadModule(...args)
+        wrapped.loadModule = async (id, base, kind) => {
+          const loaded = await options.loadModule(id, base, kind)
+          record.modules ??= []
+          record.modules.push({ id, from: base, kind, base: loaded.base, source: globalThis.__sourceOf(loaded.module) })
+          return loaded
         }
       }
       globalThis.__records.push(record)
@@ -163,7 +174,10 @@ const plugin = {
   setup(build) {
     build.onResolve({ filter: /^vitest$/ }, () => ({ path: 'vitest', namespace: 'shim' }))
     build.onResolve({ filter: /@tailwindcss-node\/src\/optimize$/ }, () => ({ path: 'optimize', namespace: 'shim' }))
-    build.onResolve({ filter: /^(tailwindcss|dedent)$/ }, ({ path: id }) => ({ path: pathToFileURL(resolveESM(id)).href, external: true }))
+    build.onResolve({ filter: /^(tailwindcss|tailwindcss\/plugin|dedent)$/ }, ({ path: id }) => ({ path: pathToFileURL(resolveESM(id)).href, external: true }))
+    build.onResolve({ filter: /^\.\.?\/plugin$/ }, ({ importer }) => {
+      if (/\.test\.ts$/.test(importer)) return { path: 'plugin', namespace: 'shim' }
+    })
     build.onResolve({ filter: /^\.\.?(\/|$)/ }, ({ path: id, resolveDir, importer }) => {
       const target = path.resolve(resolveDir, id)
       const isEntry = target === src || target === path.join(src, 'index')
@@ -178,6 +192,7 @@ function resolveESM(id) {
   return fileURLToPath(import.meta.resolve(id))
 }
 
+globalThis.__sourceOf = sourceOf
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tw4-harvest-'))
 const files = {}
 let count = 0
@@ -209,6 +224,15 @@ for (const name of FILES) {
   count += globalThis.__records.length
   console.log(name, state.tests.length, 'tests,', globalThis.__records.length, 'compiles,',
     globalThis.__records.reduce((n, r) => n + r.builds.length, 0), 'builds')
+  // The source of a module is of no use when it needs something of its test
+  for (const record of globalThis.__records) {
+    if (!record.modules) continue
+    const problem = await compileAgain(record)
+    if (!problem) continue
+    record.js = true
+    delete record.modules
+    console.log('  without its module:', record.test, '-', problem)
+  }
 }
 fs.rmSync(work, { recursive: true })
 console.log(count, 'records')

@@ -27,7 +27,7 @@
 //   - the values of a config: Obj, ConfigFunc, FuncArgs, ColorFunc,
 //     ColorOptions and RegExp, and the functions Breakpoints, Colors,
 //     DefaultConfig, DefaultTheme and Negative that help to write one;
-//   - Plugin, PluginDef, NewPlugin and PluginNames;
+//   - Plugin, PluginDef, PluginWithOptions, NewPlugin and PluginNames;
 //   - PluginAPI and the types that its methods take, except JS and Node.
 //
 // The rest is for package gotw and the module gotwjs, and any release can

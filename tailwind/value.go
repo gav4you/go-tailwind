@@ -269,6 +269,8 @@ func jsString(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "undefined"
+	case Null:
+		return "null"
 	case string:
 		return x
 	case float64:

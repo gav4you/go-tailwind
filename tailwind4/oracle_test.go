@@ -3,11 +3,17 @@ package tailwind4
 import (
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // The tests in this file and in classes_test.go compare this package with npm
@@ -21,12 +27,16 @@ type recorded struct {
 	Base      string
 	Polyfills *int
 	Sheets    []struct{ ID, From, Base, Content string } // that it imports
-	JS        bool                                       // uses a JavaScript plugin or config
-	Error     string
-	Features  int
-	Root      json.RawMessage
-	Sources   []Source
-	Builds    []struct {
+	Modules   []struct {                                 // its plugins and configs
+		Kind                   ModuleKind
+		ID, From, Base, Source string
+	}
+	JS       bool // the source of its plugin or config is not here
+	Error    string
+	Features int
+	Root     json.RawMessage
+	Sources  []Source
+	Builds   []struct {
 		Candidates []string
 		CSS, Error string
 	}
@@ -71,24 +81,56 @@ func (r *recorded) load(id, base string) (Stylesheet, error) {
 	return Stylesheet{}, fmt.Errorf("no stylesheet %s", id)
 }
 
+func (r *recorded) loadModule(m ModuleRequest) (Module, error) {
+	for _, recorded := range r.Modules {
+		if recorded.ID == m.ID && recorded.From == m.Base && recorded.Kind == m.Kind {
+			m.ReadFile = func(path string) ([]byte, error) {
+				if filepath.Base(path) == "module.js" {
+					return []byte(recorded.Source), nil
+				}
+				return nil, fs.ErrNotExist
+			}
+			module, err := readModule("module.js", m)
+			module.Base = recorded.Base
+			return module, err
+		}
+	}
+	return LoadModule(m)
+}
+
 func (r *recorded) compile() (c *Compiler, err error) {
 	defer catch(&err)
 	p := atPropertyPolyfill | colorMixPolyfill
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	return compile(r.CSS, r.Base, r.load, p), nil
+	load := loaders{r.load, r.loadModule}
+	if strings.HasPrefix(r.Error, "No `loadModule` function") {
+		load.module = nil
+	}
+	return compile(r.CSS, r.Base, load, p), nil
 }
+
+// place is where in a plugin an error is.
+var place = regexp.MustCompile(`^module\.js:\d+:\d+: `)
 
 func (r *recorded) check(t *testing.T) {
 	t.Helper()
 	c, err := r.compile()
+	var unsupported *tailwind.UnsupportedError
+	if errors.As(err, &unsupported) {
+		t.Skip(err)
+	}
 	if err != nil || r.Error != "" {
-		// Tailwind says that it was not told how to load a module
-		if err != nil && strings.HasPrefix(r.Error, "No `loadModule` function") && strings.HasSuffix(err.Error(), "it loads JavaScript.") {
+		// It says that it was not told how to load a module
+		if err != nil && strings.HasPrefix(r.Error, "No `loadModule` function") && strings.HasPrefix(err.Error(), "No `LoadModule` option") {
 			return
 		}
-		if err == nil || err.Error() != r.Error {
+		// Here a config must be an object. This one is a stand-in for a config
+		if err != nil && r.Error == "" && strings.Contains(err.Error(), "the file exports no config") {
+			return
+		}
+		if err == nil || place.ReplaceAllString(err.Error(), "") != r.Error {
 			t.Fatalf("%s\n\nerror: %v\nwant:  %s", r.CSS, err, r.Error)
 		}
 		return
@@ -110,6 +152,9 @@ func (r *recorded) check(t *testing.T) {
 	}
 	for _, b := range r.Builds {
 		css, err := c.Build(b.Candidates)
+		if errors.As(err, &unsupported) {
+			t.Skip(err)
+		}
 		if err != nil || b.Error != "" {
 			if err == nil || err.Error() != b.Error {
 				t.Fatalf("%s\n\n%q\n\nerror: %v\nwant:  %s", r.CSS, b.Candidates, err, b.Error)

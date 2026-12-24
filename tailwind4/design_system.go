@@ -13,9 +13,10 @@ type designSystem struct {
 	theme     *theme
 	utilities *utilities
 	variants  *variants
-	legacy    legacyTheme     // for paths of Tailwind 3, such as `colors.red.500`
+	legacy    *themeFunction  // for paths of Tailwind 3, such as `colors.red.500`; nil until there is one
 	important bool            // make every utility `!important`
 	invalid   map[string]bool // class names that make nothing
+	applying  int             // how deep the utilities of plugins are in others
 
 	parsed         map[string][]*candidate
 	parsedVariants orderedMap[string, *variant] // nil when not valid
@@ -35,7 +36,6 @@ func newDesignSystem(t *theme) *designSystem {
 		theme:     t,
 		utilities: newUtilities(t),
 		variants:  newVariants(t),
-		legacy:    legacyTheme{theme: t},
 		invalid:   map[string]bool{},
 		parsed:    map[string][]*candidate{},
 		compiled:  map[compiledKey][]compiledRule{},
@@ -67,7 +67,12 @@ func (ds *designSystem) variantOrder() map[*variant]int {
 			sorted = append(sorted, v)
 		}
 	}
-	slices.SortStableFunc(sorted, ds.variants.compare)
+	slices.SortStableFunc(sorted, func(a, z *variant) int {
+		if order := ds.variants.compare(a, z); order != notComparable {
+			return order
+		}
+		return 0
+	})
 
 	order := make(map[*variant]int, len(sorted))
 	n := 0
@@ -84,6 +89,9 @@ func (ds *designSystem) variantOrder() map[*variant]int {
 // resolveThemeValue finds the value for `--theme(--color-red-500 / 50%)`.
 func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (string, bool) {
 	if !strings.HasPrefix(path, "--") {
+		if ds.legacy == nil {
+			ds.useConfigs(nil)
+		}
 		return ds.legacy.resolve(path)
 	}
 	opacity := ""
