@@ -1,0 +1,22 @@
+# What GitHub runs
+
+| Workflow | When | What it does |
+|---|---|---|
+| [`test`](test.yml) | each pull request, and `main` | All Go tests on Linux, on Windows, on ARM and with the oldest Go. |
+| [`PostCSS plugin`](postcss-plugin.yml) | the same | Builds in Node with `tailwindcss` and with gotw's plugin, and compares. |
+| [`Tailwind releases`](tailwind-releases.yml) | each day, and pull requests that touch an engine | Compares the engines with the version of Tailwind that they name, and files an issue about a new one. |
+| [`speed`](speed.yml) | pull requests that touch an engine, and `main` each week | Red when a benchmark takes 10% longer than before. |
+| [`nightly`](nightly.yml) | each night | Compares the engines with the real tools on random input for an hour, and files an issue about what differs. |
+| [`mac`](mac.yml) | after a merge, and later until it passed | The tests of `test`, on Macs. |
+| [`security`](security.yml) | `main`, each week, and pull requests that change dependencies or workflows | CodeQL, known problems in Go modules, and new dependencies. |
+| [`release`](release.yml) | a tag such as `v1.0.0` | Builds `gotw` for each system, tries it there and puts it into a draft of the release. |
+
+[`dependabot.yml`](../dependabot.yml) opens a pull request a week with new versions of the actions and of the Go modules.
+
+## What to keep in mind
+
+- **Machines.** GitHub's standard machines are free for a public repository, but only 20 jobs run at once, and 5 of them on Macs. So a pull request runs no more than what can go wrong with it, and nothing waits for a Mac.
+- **Strangers.** Anyone's pull request can run the workflows in it. So they only may read (`permissions: contents: read`), a job that has to write says so itself, there are no secrets, and none uses `pull_request_target`.
+- **Actions** are pinned to a commit, since a tag can be moved. Dependabot updates the commit and the comment beside it.
+- **To try a workflow** that is not on `main` yet, add your branch to its `push` trigger, and take it out again before the merge.
+- [`actionlint`](https://github.com/rhysd/actionlint) and [`zizmor`](https://docs.zizmor.sh) find mistakes and unsafe settings: run both after a change.

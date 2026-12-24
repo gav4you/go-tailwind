@@ -1,0 +1,48 @@
+# Compares the speed of the engines with that before a pull request, and each
+# week with that of the week before, since many small steps make a large one.
+# Both run on the same machine, in turns. It is red when a benchmark takes more
+# than 10% longer; the run's page has the numbers.
+name: speed
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/speed.yml
+      - go.mod
+      - gotw/**
+      - internal/**
+      - lightningcss/**
+      - tailwind/**
+      - tailwind4/**
+      - tools/speed/**
+  schedule:
+    - cron: "11 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  speed:
+    name: Compare the speed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          before=HEAD^1 # GitHub merged the pull request into this
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            before=$(git rev-list --max-count=1 --before='7 days ago' HEAD)
+          fi
+          go run ./tools/speed -o "$GITHUB_STEP_SUMMARY" "${before:-HEAD}"

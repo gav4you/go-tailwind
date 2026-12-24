@@ -186,6 +186,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
+| `-version` | Print the version of `gotw`, and those of Tailwind that it is a port of. |
 
 | Pipeline | Output |
 |---|---|
