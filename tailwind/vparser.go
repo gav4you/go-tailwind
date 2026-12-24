@@ -2,6 +2,7 @@ package tailwind
 
 // Port of postcss-value-parser (MIT, Bogdan Chadkin) parse.js + stringify.js,
 // and postcss 8.4.47's list.js (MIT, Andrey Sitnik), as autoprefixer uses them.
+// Tailwind has a copy of the first, in src/value-parser, with one change.
 
 import "strings"
 
@@ -17,6 +18,12 @@ type vpNode struct {
 }
 
 func vpParse(input string) []*vpNode {
+	return vpParseMath(input, func(function string) bool { return function == "calc" })
+}
+
+// vpParseMath is vpParse with other functions that have / and * as operators
+// in them. In Tailwind's copy that is each one.
+func vpParseMath(input string, isMath func(function string) bool) []*vpNode {
 	var tokens []*vpNode
 	value := input
 	pos := 0
@@ -33,7 +40,7 @@ func vpParse(input string) []*vpNode {
 	balanced := 0
 	var parent *vpNode
 	name, before, after := "", "", ""
-	isCalc := func() bool { return parent != nil && parent.typ == "function" && parent.value == "calc" }
+	inMath := func() bool { return parent != nil && parent.typ == "function" && isMath(parent.value) }
 	for pos < max {
 		if code <= 32 && code >= 0 {
 			next := pos
@@ -53,7 +60,7 @@ func vpParse(input string) []*vpNode {
 				after = token
 			} else if prev != nil && prev.typ == "div" {
 				prev.after = token
-			} else if code == ',' || code == ':' || (code == '/' && at(next+1) != '*' && (parent == nil || (parent.typ == "function" && parent.value != "calc"))) {
+			} else if code == ',' || code == ':' || (code == '/' && at(next+1) != '*' && (parent == nil || (parent.typ == "function" && !inMath()))) {
 				before = token
 			} else {
 				tokens = append(tokens, &vpNode{typ: "space", value: token})
@@ -98,11 +105,11 @@ func vpParse(input string) []*vpNode {
 			} else {
 				next += pos
 			}
-			tok.value = value[pos+2 : next]
+			tok.value = value[min(pos+2, next):next] // of "/*/" too, which is closed here
 			tokens = append(tokens, tok)
 			pos = next + 2
 			code = at(pos)
-		} else if (code == '/' || code == '*') && isCalc() {
+		} else if (code == '/' || code == '*') && inMath() {
 			tokens = append(tokens, &vpNode{typ: "word", value: value[pos : pos+1]})
 			pos++
 			code = at(pos)
@@ -203,7 +210,7 @@ func vpParse(input string) []*vpNode {
 				next++
 				code = at(next)
 				if !(next < max && !((code <= 32 && code >= 0) || code == '\'' || code == '"' || code == ',' || code == ':' || code == '/' || code == '(' ||
-					(code == '*' && isCalc()) || (code == '/' && isCalc()) || (code == ')' && balanced > 0))) {
+					(code == '*' && inMath()) || (code == '/' && inMath()) || (code == ')' && balanced > 0))) {
 					break
 				}
 			}

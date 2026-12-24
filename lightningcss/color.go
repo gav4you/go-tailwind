@@ -845,6 +845,11 @@ func (p *Printer) WriteColor(c CssColor) {
 }
 
 func (p *Printer) writeRGBA(c CssColor) {
+	if p.key {
+		// Not a name: in a custom property a name is no colour but a word.
+		fmt.Fprintf(p, "#%02x%02x%02x%02x", c.R, c.G, c.B, c.A)
+		return
+	}
 	if c.A == 255 {
 		hex := uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B)
 		if name, ok := shortColorNames[hex]; ok {

@@ -36,6 +36,7 @@ The tests compare the output with the real tools' output, byte for byte:
 - 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
 - 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin.
+- new random projects, stylesheets and class names [every night](NOTES.md#random-input-every-night), for both versions, on x64 and ARM.
 
 ### Before you use it
 

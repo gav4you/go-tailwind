@@ -21,13 +21,22 @@ func (n animName) ToCSS(p *Printer) {
 	case "ident":
 		p.WriteIdent(n.S)
 	default:
-		switch strings.ToLower(n.S) {
-		case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
+		if keepsQuotes(n.S) {
 			serializeString(&p.Builder, n.S)
-		default:
+		} else {
 			p.WriteIdent(n.S)
 		}
 	}
+}
+
+// keepsQuotes reports whether an animation of this name can't be written
+// without quotes.
+func keepsQuotes(name string) bool {
+	switch strings.ToLower(name) {
+	case "none", "initial", "inherit", "unset", "default", "revert", "revert-layer":
+		return true
+	}
+	return false
 }
 
 func parseAnimName(p *Parser) (animName, error) {
@@ -237,11 +246,18 @@ func (h *animationHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 		return false
 	}
 	if pr.Unparsed {
+		np := *pr
 		if name == "animation" {
 			h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds = nil, nil, false, false
+			// Any string in it is the name of an animation.
+			np.Tokens = append(TokenList{}, pr.Tokens...)
+			for i := range np.Tokens {
+				if t := &np.Tokens[i]; t.Kind == tovToken && t.Tok.Type == TQuotedString && !keepsQuotes(t.Tok.Value) {
+					t.Tok = Token{Type: TIdent, Value: t.Tok.Value}
+				}
+			}
 		}
 		h.flush(dest, ctx)
-		np := *pr
 		if np.ID.Info != nil && np.ID.Info.Prefixed {
 			vp := np.ID.Prefix
 			if vp == 0 {

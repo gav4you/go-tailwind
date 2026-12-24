@@ -96,45 +96,21 @@ func looksLikeURI(decl string) bool {
 	return host != ""
 }
 
-// isParsableCssValue approximates postcss.parse(`a{prop:value}`) not throwing.
-func isParsableCssValue(prop, value string) bool {
+// isParsableCssValue reports whether postcss reads the declaration.
+func isParsableCssValue(prop, value string) (ok bool) {
 	if looksLikeURI(prop + ":" + value) {
 		return false
 	}
-	depth := 0
-	var quote byte
-	for i := 0; i < len(value); i++ {
-		c := value[i]
-		if quote != 0 {
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			} else if c == '\n' {
-				return false
+	defer func() {
+		if r := recover(); r != nil {
+			if _, syntax := r.(*BuildError); !syntax {
+				panic(r)
 			}
-			continue
+			ok = false
 		}
-		switch c {
-		case '\\':
-			i++
-		case '"', '\'':
-			quote = c
-		case '(', '[':
-			depth++
-		case ')', ']':
-			depth--
-		case ';', '{', '}':
-			if depth <= 0 {
-				return false
-			}
-		case '/':
-			if i+1 < len(value) && value[i+1] == '*' && !strings.Contains(value[i+2:], "*/") {
-				return false
-			}
-		}
-	}
-	return quote == 0 && depth <= 0
+	}()
+	ParseCSS("a{" + prop + ":" + value + "}")
+	return true
 }
 
 func isParsableNode(n *Node) bool {

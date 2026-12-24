@@ -1,0 +1,119 @@
+// Compares the Go engines with the real tools on random input until the time
+// is over, with new input in each round. GitHub runs this every night, see
+// .github/workflows/nightly.yml.
+//
+//   node hunt.mjs <what> <minutes> <seed> <folder>
+//
+// <what> is one or more of the names below, with commas between them. The
+// folder gets result.json, which report.mjs reads, and for each round with a
+// difference what the test printed and the recording.
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.join(here, '../..')
+
+// A comparison is a script that records what the real tool gives for count
+// random cases, and the Go test that reads the recording named by a variable.
+// The others are Go fuzz tests, which look for crashes.
+const HUNTS = {
+  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'gotw', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
+  classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
+  stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
+  texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
+  trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
+  patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
+  build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
+  config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
+  minify: { title: 'Crashes: minifier', pkg: 'lightningcss', test: 'FuzzRun' },
+  compile: { title: 'Crashes: Tailwind 4', pkg: 'tailwind4', test: 'FuzzCompile' },
+  extract: { title: 'Crashes: Tailwind 4 scanner', pkg: 'tailwind4/scanner', test: 'FuzzExtract' },
+  pattern: { title: 'Crashes: Tailwind 4 file patterns', pkg: 'tailwind4/scanner', test: 'FuzzPattern' },
+}
+const ENOUGH = 3 // rounds with a difference: more would mostly show the same again
+
+const [, , what, minutes, seed, folder] = process.argv
+const end = Date.now() + minutes * 60e3
+const results = what.split(',').map((name) => ({ name, title: HUNTS[name].title, compared: 0, differences: [] }))
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hunt-'))
+fs.mkdirSync(folder, { recursive: true })
+
+/**
+ * Runs a program and returns {ok, output}. memory is the most that it may use,
+ * as a part of what the machine has: without a limit, input that needs ever
+ * more would take the machine down, and the results with it.
+ */
+function run(program, args, { memory = 1, env, cwd = root } = {}) {
+  const limit = Math.floor((os.totalmem() / 1024) * 0.8 * memory)
+  const { status, error, stdout, stderr } = spawnSync('bash', ['-c', `ulimit -v ${limit}; exec "$0" "$@"`, program, ...args],
+    { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 })
+  if (error) throw error
+  return { ok: status === 0, output: stdout + stderr }
+}
+
+/** Runs a program that has to work. */
+function must(program, args) {
+  const { ok, output } = run(program, args)
+  if (!ok) throw new Error(`${program} ${args.join(' ')}\n${output}`)
+}
+
+const binaries = {}
+/** Returns the test program of a package, which is built once. */
+function binary(pkg) {
+  if (!binaries[pkg]) {
+    binaries[pkg] = path.join(temp, pkg.replace('/', '-') + '.test')
+    must('go', ['test', '-c', '-o', binaries[pkg], './' + pkg])
+  }
+  return binaries[pkg]
+}
+
+/** One round of a comparison. */
+function compare(result, seed) {
+  const { script, count, cases, pkg, test, variable } = HUNTS[result.name]
+  const recording = path.resolve(folder, `${result.name}-${seed}.json.gz`)
+  const recorder = path.relative(root, path.join(here, script))
+  must('node', [recorder, count, seed, recording])
+  result.compared += JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases].length
+  const { ok, output } = run(binary(pkg), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, pkg), env: { [variable]: recording } })
+  if (ok) return fs.rmSync(recording)
+  fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
+  const different = output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length ?? 1
+  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz go test -run ${test} ./${pkg}`
+  result.differences.push({ different, repeat, output: output.slice(0, 5000) })
+}
+
+/** Has Go look for input that crashes a program, for some milliseconds. */
+function fuzz(result, time) {
+  const { pkg, test } = HUNTS[result.name]
+  const { ok, output } = run('go', ['test', '-run', '^$', '-fuzz', `^${test}$`, '-fuzztime', `${Math.ceil(time / 1000)}s`, './' + pkg], { memory: 1 / 3 })
+  result.compared = Math.max(0, ...Array.from(output.matchAll(/execs: (\d+)/g), (m) => +m[1]))
+  const input = /Failing input written to (\S+)/.exec(output)?.[1]
+  if (ok || (!input && /^ +context deadline exceeded$/m.test(output))) return // Go says that at times when the time is over
+  fs.writeFileSync(path.join(folder, `${result.name}.txt`), output)
+  const found = output.slice(Math.max(0, output.indexOf('--- FAIL'))).slice(0, 5000)
+  if (!input) return result.differences.push({ different: 1, repeat: `go test -run ${test} ./${pkg}`, output: found })
+  const text = fs.readFileSync(path.join(root, pkg, input), 'utf8')
+  result.differences.push({ different: 1, repeat: `go test -run ${test}/${path.basename(input)} ./${pkg}`, output: `${pkg}/${input}:\n${text}\n${found}` })
+}
+
+const comparisons = results.filter(({ name }) => HUNTS[name].script)
+const fuzzers = results.filter(({ name }) => !HUNTS[name].script)
+fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
+
+for (let round = 0, longest = 0; Date.now() + longest < end; round++) {
+  const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
+  if (!open.length) break
+  const start = Date.now()
+  compare(open[round % open.length], +seed + round)
+  longest = Math.max(longest, Date.now() - start)
+}
+
+fs.writeFileSync(path.join(folder, 'result.json'), JSON.stringify(results, null, 2))
+for (const { title, compared, differences } of results) {
+  console.log(`${title}: ${compared}, ${differences.reduce((sum, d) => sum + d.different, 0)} different`)
+  for (const { repeat, output } of differences) console.log(`\n${repeat}\n${output}`)
+}

@@ -181,6 +181,35 @@ func (p *selParser) readWS() string {
 	return p.s[start:p.i]
 }
 
+// readParens reads from "(" to the ")" that closes it.
+func (p *selParser) readParens() string {
+	start, depth := p.i, 0
+	var quote byte
+	for p.i < len(p.s) {
+		c := p.s[p.i]
+		if c == '\\' {
+			p.i = consumeEscape(p.s, p.i)
+			continue
+		}
+		p.i++
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth--; depth == 0 {
+				return p.s[start:p.i]
+			}
+		}
+	}
+	return p.s[start:]
+}
+
 // parseList parses comma-separated selectors until end or ")" when inParens.
 func (p *selParser) parseList(inParens bool) []*selSel {
 	var sels []*selSel
@@ -286,6 +315,22 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 					p.i++
 				}
 			}
+		case c == '(':
+			// Only a pseudo-class can have these. They stay as they are, and
+			// belong to what is in front of them.
+			text := p.readParens()
+			if len(cur.nodes) == 0 {
+				addNode(&selNode{kind: selTag, value: text})
+				continue
+			}
+			last := cur.nodes[len(cur.nodes)-1]
+			if last.kind == selAttr {
+				continue // the original loses them
+			}
+			if last.raw != "" {
+				last.raw += text
+			}
+			last.value += text
 		case c == '&':
 			p.i++
 			addNode(&selNode{kind: selNesting, value: "&"})

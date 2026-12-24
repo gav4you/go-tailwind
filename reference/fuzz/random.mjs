@@ -1,0 +1,79 @@
+// What the scripts in this folder share: a seeded generator, and a way to run
+// real tools on many cases at once.
+import { fork } from 'node:child_process'
+import { availableParallelism } from 'node:os'
+
+/** Splits a text into words, and into lines. */
+export const words = (s) => s.trim().split(/\s+/)
+export const lines = (s) => s.trim().split('\n').map((l) => l.trim())
+
+/**
+ * A small generator (mulberry32) and the choices that are made with it. Each
+ * case has one of its own, so that it can be made again without the others.
+ */
+export function random(seed, index = 0) {
+  let state = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(index + 1, 0xc2b2ae35)
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const r = {
+    chance: (p) => next() < p,
+    /** A whole number from 0 to max. */
+    upTo: (max) => Math.floor(next() * (max + 1)),
+    pick: (list) => list[Math.floor(next() * list.length)],
+    /** A list of min to max results of make. */
+    list: (min, max, make) => Array.from({ length: min + r.upTo(max - min) }, (_, i) => make(i)),
+    /** Calls one of the functions in [[weight, function], ...]. */
+    choose: (choices) => {
+      let at = next() * choices.reduce((sum, [weight]) => sum + weight, 0)
+      for (const [weight, make] of choices) if ((at -= weight) < 0) return make()
+      return choices[0][1]()
+    },
+  }
+  return r
+}
+
+const LIMIT = 5000 // milliseconds for one case
+
+/**
+ * Runs the calling script again in several processes, which answer to the
+ * numbers 0 to count - 1 (see answer). Returns the answers in order, without
+ * those that are null and those that a process gave no answer to: some input
+ * makes the real tools run forever, or crashes them.
+ */
+export async function runAll(script, args, count) {
+  const results = new Array(count)
+  let next = 0
+  const work = () =>
+    new Promise((resolve) => {
+      if (next >= count) return resolve()
+      const child = fork(script, ['answer', ...args], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced' })
+      let at, timer
+      const give = () => {
+        clearTimeout(timer)
+        if (next >= count) return child.disconnect()
+        at = next++
+        timer = setTimeout(() => child.kill('SIGKILL'), LIMIT)
+        child.send(at)
+      }
+      child.on('message', (result) => {
+        results[at] = result
+        give()
+      })
+      child.on('exit', () => {
+        clearTimeout(timer)
+        resolve(work()) // goes on with a new one
+      })
+      give()
+    })
+  await Promise.all(Array.from({ length: availableParallelism() }, work))
+  return results.filter((result) => result != null)
+}
+
+/** The other side of runAll: answers each number with what make returns. */
+export function answer(make) {
+  process.on('message', async (i) => process.send((await make(i)) ?? null))
+}

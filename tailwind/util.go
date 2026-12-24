@@ -123,7 +123,9 @@ func splitAtTopLevelOnly(input, sep string) []string {
 		c := input[i]
 		if len(stack) == 0 && c == sep[0] && !escaped {
 			if len(sep) == 1 || strings.HasPrefix(input[i:], sep) {
-				parts = append(parts, input[last:i])
+				// Of "---", split at "--", Tailwind makes two separators that
+				// share a character: last is behind i then.
+				parts = append(parts, input[min(last, i):i])
 				last = i + len(sep)
 			}
 		}

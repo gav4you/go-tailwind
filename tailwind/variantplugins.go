@@ -297,10 +297,10 @@ func darkVariants(api *PluginAPI) {
 var trailingNonDigitRe = regexp.MustCompile(`(\D+)$`)
 
 func screenVariants(api *PluginAPI) {
-	raw := api.ThemeObj("screens")
+	raw := api.Theme("screens")
 	areSimple := true
-	for _, k := range raw.keys() {
-		if _, ok := raw.M[k].(string); !ok {
+	for _, kv := range forIn(raw) {
+		if _, ok := kv.v.(string); !ok {
 			areSimple = false
 		}
 	}
