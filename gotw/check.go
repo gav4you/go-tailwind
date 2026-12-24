@@ -190,7 +190,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		}
 		if files = b.ownFiles(scanned); len(files) == 0 {
 			instead := ""
-			if fixes := b.o.fixes(b.cfg.Content); len(fixes) > 0 {
+			if fixes := fixes(b.o.patterns(b.cfg.Content)); len(fixes) > 0 {
 				instead = fixes[0].String()
 			}
 			return nil, nil, fmt.Errorf("gotw: no files to check: %q matches none in %s%s", b.cfg.Content, b.o.Dir, instead)

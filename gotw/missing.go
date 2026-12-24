@@ -41,6 +41,7 @@ type missing struct {
 	css     map[string]bool // the classes in the stylesheet
 	tried   map[string]bool // what added found out
 	project *classfind.Project
+	inGit   map[string]bool // the project's files that git does not ignore
 }
 
 // newMissing returns what there is to know before a build. loaded are the files
@@ -359,7 +360,7 @@ func (m *missing) unmatched(c *checker, files []string) ([]Problem, error) {
 		}
 	}
 	// The quickest way to rule them all out comes first
-	for _, rule := range []func([]page) ([]page, error){m.notIgnored, m.used, m.lacking(c)} {
+	for _, rule := range []func([]page) ([]page, error){m.notIgnored, m.notBuilt, m.used, m.lacking(c)} {
 		var err error
 		if pages, err = rule(pages); err != nil || len(pages) == 0 {
 			return nil, err
@@ -435,6 +436,81 @@ func (m *missing) notIgnored(pages []page) ([]page, error) {
 	return slices.DeleteFunc(pages, func(p page) bool { return !tracked[p.name] || leftOut[p.name] }), err
 }
 
+var (
+	// Patterns for what no build makes of the project's pages
+	notBuiltRe = regexp.MustCompile(`^(?:\.{0,2}/)*src/|(?:^|/)(?:node_modules|vendor|pkg/mod)/`)
+	// Patterns that name no folder or file, such as ./*.html
+	namelessRe = regexp.MustCompile(`^(?:\.{0,2}/)*[^/]*[*?\[]`)
+)
+
+// notBuilt returns the pages that Tailwind does not see in another form either,
+// one that a build gives them: home.templ is in home_templ.go too, app.ts in a
+// script, and any page can be in the HTML or the list of classes that a program
+// writes. Git often ignores these files, so they need not be there.
+func (m *missing) notBuilt(pages []page) ([]page, error) {
+	tracked, err := m.tracked()
+	if err != nil {
+		return nil, err
+	}
+	seen, scripts := map[string]bool{}, false
+	for _, p := range m.patterns() {
+		files, err := p.files()
+		if err != nil {
+			return nil, err
+		}
+		written, list, forScripts := false, false, false
+		for _, one := range p.alternatives() {
+			switch ext := path.Ext(one); {
+			case ext == ".go":
+				written = true
+				templ := strings.TrimSuffix(strings.TrimSuffix(one, ".go"), "_templ") + ".templ"
+				more, err := pattern{templ, p.find}.files()
+				if err != nil {
+					return nil, err
+				}
+				maps.Copy(seen, more)
+			case isScript(ext):
+				forScripts = true
+			case ext == ".html" || ext == ".htm":
+			case ext == ".json" || ext == ".txt":
+				list = true
+			case ext == "" || strings.ContainsAny(ext, "*?[]{}()@+!|"): // it can be any
+				for file := range files {
+					forScripts = forScripts || isScript(path.Ext(file))
+				}
+			default: // .templ, .tsx and so on, which people write
+				written = true
+			}
+		}
+		if notBuiltRe.MatchString(filepath.ToSlash(p.text)) {
+			continue
+		}
+		scripts = scripts || forScripts
+		if written || namelessRe.MatchString(filepath.ToSlash(p.text)) {
+			continue
+		}
+		for file := range files {
+			if _, ok := m.rel(file); ok && !tracked[file] && !notBuiltRe.MatchString(file) {
+				list = true
+			}
+		}
+		if list || len(files) == 0 {
+			return nil, nil
+		}
+	}
+	return slices.DeleteFunc(pages, func(p page) bool {
+		switch path.Ext(p.name) {
+		case ".templ":
+			return seen[p.name]
+		case ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro":
+			return scripts
+		}
+		return scripts && isScript(path.Ext(p.name))
+	}), nil
+}
+
+func isScript(ext string) bool { return ext == ".js" || ext == ".mjs" || ext == ".cjs" }
+
 // used returns the pages that the app uses, if they can only have their classes
 // from the stylesheet.
 func (m *missing) used(pages []page) ([]page, error) {
@@ -496,7 +572,7 @@ func (m *missing) lacking(c *checker) func(pages []page) ([]page, error) {
 
 // problems returns the problem with each of the pages.
 func (m *missing) problems(pages []page) (out []Problem) {
-	fixes := m.fixes()
+	fixes := fixes(m.patterns())
 	for _, p := range pages {
 		what := `no pattern in "content" matches this file`
 		if m.version == 4 {
@@ -517,12 +593,16 @@ func (m *missing) problems(pages []page) (out []Problem) {
 }
 
 // tracked returns the files of the project that git does not ignore.
-func (m *missing) tracked() (map[string]bool, error) {
+func (m *missing) tracked() (files map[string]bool, err error) {
+	if m.inGit != nil {
+		return m.inGit, nil
+	}
 	sources := []tailwind4.Source{{Base: m.o.Dir, Pattern: "**/*"}}
 	for _, f := range m.o.Frontend {
 		sources = append(sources, tailwind4.Source{Base: m.o.frontendPath(f), Pattern: "**/*"})
 	}
-	return names(scanner.Files(sources))
+	m.inGit, err = names(scanner.Files(sources))
+	return m.inGit, err
 }
 
 func names(files []string, err error) (map[string]bool, error) {
@@ -537,8 +617,8 @@ func names(files []string, err error) (map[string]bool, error) {
 func (m *missing) leftOut() (map[string]bool, error) {
 	var globs []string
 	for _, g := range m.content {
-		if g, ok := strings.CutPrefix(g, "!"); ok && !strings.HasPrefix(g, "(") {
-			globs = append(globs, g, g+"/**/*")
+		if isNegated(g) {
+			globs = append(globs, g[1:], g[1:]+"/**/*")
 		}
 	}
 	var sources []tailwind4.Source
@@ -554,6 +634,56 @@ func (m *missing) leftOut() (map[string]bool, error) {
 	return names(tailwind.GlobFiles(m.o.Dir, globs))
 }
 
+// pattern is one that says what to scan.
+type pattern struct {
+	text string
+	find func(text string) ([]string, error)
+}
+
+func (p pattern) files() (map[string]bool, error) { return names(p.find(p.text)) }
+
+var lastBracesRe = regexp.MustCompile(`^(.*)[{(]([^{}()]*)[})]$`)
+
+// alternatives returns the pattern once for each of the names in the braces that
+// it ends with, or as it is.
+func (p pattern) alternatives() []string {
+	m := lastBracesRe.FindStringSubmatch(p.text)
+	if m == nil {
+		return []string{p.text}
+	}
+	out := strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' || r == '|' })
+	for i := range out {
+		out[i] = m[1] + out[i]
+	}
+	return out
+}
+
+func (m *missing) patterns() (out []pattern) {
+	for _, s := range m.sources {
+		if !s.Negated {
+			out = append(out, pattern{s.Pattern, func(text string) ([]string, error) {
+				return scanner.Files([]tailwind4.Source{{Base: s.Base, Pattern: text}})
+			}})
+		}
+	}
+	return append(out, m.o.patterns(m.content)...)
+}
+
+// patterns is for those of Tailwind 3.
+func (o Options) patterns(content []string) (out []pattern) {
+	for _, text := range content {
+		if !isNegated(text) {
+			out = append(out, pattern{text, func(text string) ([]string, error) { return tailwind.GlobFiles(o.Dir, []string{text}) }})
+		}
+	}
+	return out
+}
+
+// isNegated reports whether a pattern of Tailwind 3 says what not to scan.
+func isNegated(pattern string) bool {
+	return strings.HasPrefix(pattern, "!") && !strings.HasPrefix(pattern, "!(")
+}
+
 // fix is a pattern that is not written as it was meant.
 type fix struct {
 	from, to string
@@ -562,28 +692,15 @@ type fix struct {
 
 func (f fix) String() string { return fmt.Sprintf(`; write "%s" in place of "%s"`, f.to, f.from) }
 
-func (m *missing) fixes() (out []fix) {
-	for _, s := range m.sources {
-		out = append(out, fixes([]string{s.Pattern}, func(pattern string) ([]string, error) {
-			return scanner.Files([]tailwind4.Source{{Base: s.Base, Pattern: pattern}})
-		})...)
-	}
-	return append(out, m.o.fixes(m.content)...)
-}
-
-// fixes is for the patterns of Tailwind 3.
-func (o Options) fixes(content []string) []fix {
-	return fixes(content, func(pattern string) ([]string, error) { return tailwind.GlobFiles(o.Dir, []string{pattern}) })
-}
-
 var bracesRe = regexp.MustCompile(`\{[^{}]*\}`)
 
 // fixes returns the patterns with a space in their braces, which stands for
 // itself, or with one name in them, as in *.{templ}, which do too, if they match
 // files without.
-func fixes(patterns []string, find func(pattern string) ([]string, error)) (out []fix) {
-	for _, pattern := range patterns {
-		fixed := bracesRe.ReplaceAllStringFunc(pattern, func(braces string) string {
+func fixes(patterns []pattern) (out []fix) {
+	for _, p := range patterns {
+		fixed := p
+		fixed.text = bracesRe.ReplaceAllStringFunc(p.text, func(braces string) string {
 			names := strings.Split(braces[1:len(braces)-1], ",")
 			for i := range names {
 				names[i] = strings.TrimSpace(names[i])
@@ -593,11 +710,11 @@ func fixes(patterns []string, find func(pattern string) ([]string, error)) (out 
 			}
 			return "{" + strings.Join(names, ",") + "}"
 		})
-		if fixed == pattern {
+		if fixed.text == p.text {
 			continue
 		}
-		if files, err := names(find(fixed)); err == nil && len(files) > 0 {
-			out = append(out, fix{pattern, fixed, files})
+		if files, err := fixed.files(); err == nil && len(files) > 0 {
+			out = append(out, fix{p.text, fixed.text, files})
 		}
 	}
 	return out
