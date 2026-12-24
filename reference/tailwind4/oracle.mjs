@@ -4,6 +4,7 @@
 //
 // A case is {css, base, sheets: [{id, from, base, content}], builds: [{candidates}]}.
 // It gets `error`, or `features`, `root`, `sources` and the `css` of each build.
+// The last build has an `error` instead when Tailwind throws one there.
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
@@ -13,18 +14,25 @@ import { loadStylesheet } from './lib.mjs'
 const LIMIT = 4000 // milliseconds for one case
 
 async function run(c) {
-  const load = async (id, base) => {
+  // Not async, or a sheet that is missing would fail later than one with a
+  // mistake, and Tailwind gives the error that comes first.
+  const load = (id, base) => {
     const sheet = c.sheets?.find((s) => s.id === id && s.from === base)
-    return sheet ? { path: id, ...sheet } : loadStylesheet(id)
+    return sheet ? Promise.resolve({ path: id, ...sheet }) : loadStylesheet(id)
   }
+  let last
   try {
     const compiled = await compile(c.css, { base: c.base, loadStylesheet: load })
     c.features = compiled.features
     c.root = compiled.root
     c.sources = compiled.sources
-    for (const b of c.builds) b.css = compiled.build(b.candidates)
+    for (const b of c.builds) {
+      last = b
+      b.css = compiled.build(b.candidates)
+    }
   } catch (e) {
-    c.error = e.message
+    if (last) c.builds.length = c.builds.indexOf(last) + 1
+    ;(last ?? c).error = e.message
     // Not an answer but a crash, for example "Cannot read properties of undefined"
     if (/^(Type|Range|Reference|Syntax)Error$/.test(e.constructor.name)) c.crash = true
   }

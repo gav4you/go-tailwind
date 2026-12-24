@@ -140,15 +140,21 @@ func hasLayer(n *Node) bool {
 	return false
 }
 
-// nestedClone copies the rule with copies of just its ancestors (no siblings).
+// nestedClone wraps the rule in copies of its ancestors, without its siblings.
+// The rule is no copy, as in Tailwind: @apply changes it, if it has some in
+// nested rules, and those who apply it later get it that way.
 // In Tailwind the at-rules inside another one get no parent there, so postcss
 // works out the spacing inside them without the rest of the sheet.
 func nestedClone(rule *Node) *Node {
-	node := rule.Clone()
+	node := rule
 	for p := rule.Parent; p != nil && p.Type != RootNode; p = p.Parent {
 		c := shallowCloneNode(p)
-		c.Append(node)
-		node.orphan = node.Type == AtRuleNode
+		if node == rule {
+			c.Nodes = []*Node{rule} // whose parent stays p
+		} else {
+			c.Append(node)
+			node.orphan = node.Type == AtRuleNode
+		}
 		node = c
 	}
 	return node

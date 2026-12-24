@@ -210,6 +210,37 @@ func (p *selParser) readParens() string {
 	return p.s[start:]
 }
 
+// readNamespace reads what is in front of a name, such as "svg|", and returns
+// it the way the original prints it.
+func (p *selParser) readNamespace() string {
+	end := p.i
+	if p.s[end] == '*' || p.s[end] == '&' {
+		end++
+	} else {
+		for end < len(p.s) && (p.s[end] == '.' || p.s[end] == '#' || !isSelWordEnd(p.s[end])) {
+			if end++; p.s[end-1] == '\\' {
+				end = consumeEscape(p.s, end-1)
+			}
+		}
+	}
+	if end == p.i || end+1 >= len(p.s) || p.s[end] != '|' {
+		return ""
+	}
+	if next := p.s[end+1]; next != '*' && next != '.' && next != '#' && isSelWordEnd(next) {
+		return ""
+	}
+	ns := p.s[p.i:end]
+	p.i = end + 1
+	if ns == "*" || ns == "&" {
+		return ns + "|"
+	}
+	name := unesc(ns)
+	if esc := cssescIdentifier(name); esc != name {
+		ns = esc
+	}
+	return ns + "|"
+}
+
 // parseList parses comma-separated selectors until end or ")" when inParens.
 func (p *selParser) parseList(inParens bool) []*selSel {
 	var sels []*selSel
@@ -221,6 +252,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 		cur.push(n)
 	}
 	for p.i < len(p.s) {
+		namespace := p.readNamespace() // which the original loses in front of a class or an id
 		c := p.s[p.i]
 		switch {
 		case c == ')' && inParens:
@@ -300,8 +332,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			addNode(&selNode{kind: selAttr, value: p.s[start:p.i]})
 		case c == ':':
 			start := p.i
-			p.i++
-			if p.i < len(p.s) && p.s[p.i] == ':' {
+			for p.i < len(p.s) && p.s[p.i] == ':' {
 				p.i++
 			}
 			p.readWord()
@@ -336,7 +367,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			addNode(&selNode{kind: selNesting, value: "&"})
 		case c == '*':
 			p.i++
-			addNode(&selNode{kind: selUniversal, value: "*"})
+			addNode(&selNode{kind: selUniversal, value: namespace + "*"})
 		case c == '/' && strings.HasPrefix(p.s[p.i:], "/*"):
 			end := strings.Index(p.s[p.i+2:], "*/")
 			if end < 0 {
@@ -351,7 +382,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				w = p.s[p.i : p.i+1]
 				p.i++
 			}
-			addNode(&selNode{kind: selTag, value: w})
+			addNode(&selNode{kind: selTag, value: namespace + w})
 		}
 	}
 	sels = append(sels, cur)

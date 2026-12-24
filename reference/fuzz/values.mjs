@@ -113,7 +113,7 @@ export function value(r) {
 const PSEUDOS = words(`:hover :focus-visible :first-child ::before ::after ::file-selector-button ::-webkit-scrollbar-thumb :nth-child(2n+1) :nth-child(2n_+_1)
   :nth-child(odd) :nth-last-child(-n+3) :nth-of-type(3) :lang(en) :dir(rtl) :root :host ::part(x) :empty :nth-child(2_of_.x) ::slotted(p) :focus:hover`)
 const ATTRIBUTES = words(`[data-x] [data-x=y] [data-x='a_b'] [data-x="a_b"] [aria-sort=ascending] [open] [href^='http'] [class*="x_y"] [type='button'_i] [lang|=en] [data-size=1.5]`)
-const TYPES = words('p a svg h1 .x .dark .a\\_b .a\\:b .group .peer #id * .w-1\\/2 custom-element')
+const TYPES = words('p a svg h1 .x .dark .a\\_b .a\\:b .group .peer #id * .w-1\\/2 custom-element svg|a *|a')
 const AT_RULES = words(`@media_print @media(min-width:100px) @media_(min-width:100px)_and_(max-width:200px) @media_screen,print @media(width>=600px) @media(400px<=width<=700px)
   @supports(display:grid) @supports_not_(display:grid) @supports_(display:grid)_or_(gap:1px) @container(min-width:100px) @container_side_(width>400px) @container_style(--x:1)
   @layer_x @page @starting-style @media_(hover:hover)_and_(pointer:fine) @scope_(.x) @media(prefers-color-scheme:dark)`)
@@ -133,9 +133,14 @@ function complex(r, depth) {
     .reduce((all, next) => all + r.pick(['_', '_', '>', '_>_', '+', '~', '_~_']) + next)
 }
 
+// A broken attribute, or a | in a wrong place, stays as it is in gotw. The
+// original finds a new meaning for most, such as [*|class] in [class*\"x y"].
+const intact = (text) => (text.match(/\[.*?(\]|$)/g) ?? []).every((a) => ATTRIBUTES.includes(a)) &&
+  !text.replace(/\[.*?\]|(svg|\*)\|a/g, '').includes('|')
+
 /** The selector or at-rule of an arbitrary variant, with its brackets. */
 export function selector(r) {
-  return `[${scratch(r, r.choose([
+  const text = r.choose([
     [6, () => '&' + compound(r, 1)],
     [3, () => `&${r.pick(['_', '>', '_>_', '+', '~', '_+_'])}${complex(r, 1)}`],
     [3, () => `${complex(r, 1)}${r.pick(['_', '>', '_+_', '~'])}&${compound(r, 0)}`],
@@ -144,5 +149,7 @@ export function selector(r) {
     [1, () => `${r.pick(AT_RULES)}{&${compound(r, 0)}}`],
     [1, () => complex(r, 1)],
     [0.7, () => `:is(${complex(r, 1)})_&`],
-  ]), 0.08)}]`
+  ])
+  const damaged = scratch(r, text, 0.08)
+  return `[${intact(damaged) ? damaged : text}]`
 }

@@ -75,6 +75,7 @@ const known = new RegExp([
   /@(property|counter-style|namespace|charset|scope|position-try|view-transition|font-feature-values|viewport)\b/,
   /::(part|cue|slotted)\(|image-set\(/,
   /\((min-|max-)?(width|height): ?([\d.]+|2n|\d+\*\w+)\)/, // not a length
+  /@media[^{]*\\/, // an escape in a query
 ].map((r) => r.source).join('|'))
 
 let targets
