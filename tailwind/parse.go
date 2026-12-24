@@ -241,9 +241,15 @@ func (t *cssTokenizer) next() cssToken {
 
 // ---- lib/parser.js ----
 
+// maxBlocks is how many blocks can be in each other. The Tailwind CLI gives up
+// between 2,000 and 3,000. It indents them, so what it writes grows with the square
+// of their number.
+const maxBlocks = 5_000
+
 type cssParser struct {
 	t         cssTokenizer
 	current   *Node
+	depth     int // the number of blocks around the next token
 	spaces    string
 	semicolon bool
 	tokens    []cssToken // reused by other
@@ -271,7 +277,7 @@ func (p *cssParser) parse() {
 		case '{':
 			n := &Node{Type: RuleNode, OpenSet: true}
 			p.init(n, tok)
-			p.current = n
+			p.open(n)
 		default:
 			p.other(tok)
 		}
@@ -294,6 +300,14 @@ func (p *cssParser) init(n *Node, tok cssToken) {
 	}
 }
 
+// open goes into the block of n.
+func (p *cssParser) open(n *Node) {
+	if p.depth++; p.depth > maxBlocks {
+		p.fail(n.pos, "Too many nested blocks")
+	}
+	p.current = n
+}
+
 // close sets the raws at the end of the current block.
 func (p *cssParser) close() {
 	if len(p.current.Nodes) > 0 {
@@ -310,6 +324,7 @@ func (p *cssParser) end(tok cssToken) {
 		p.fail(tok.pos, "Unexpected }")
 	}
 	p.current = p.current.Parent
+	p.depth--
 }
 
 func (p *cssParser) freeSemicolon(tok cssToken) {
@@ -370,7 +385,7 @@ loop:
 		}
 	}
 	if n.HasBody {
-		p.current = n
+		p.open(n)
 	}
 }
 
@@ -440,7 +455,7 @@ func (p *cssParser) rule(tokens []cssToken) {
 	p.init(n, tokens[0])
 	tokens, n.Open = cutBlankEnd(tokens[:len(tokens)-1])
 	n.Selector = p.raw(n, tokens, false)
-	p.current = n
+	p.open(n)
 }
 
 func (p *cssParser) decl(tokens []cssToken, custom bool) {

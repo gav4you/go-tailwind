@@ -1,6 +1,7 @@
 package tailwind
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -38,5 +39,51 @@ func TestLimits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestNesting: what is too deep is an error before it takes all of the stack, which
+// would end the process.
+func TestNesting(t *testing.T) {
+	cfg, err := ResolveConfig(NewObj())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested := func(open, inner, end string, times int) string {
+		return strings.Repeat(open, times) + inner + strings.Repeat(end, times)
+	}
+	css := func(open string, times int) error {
+		_, err := BuildWith(cfg, nested(open, "a{color:red}", "}", times), nil, Options{PostCSS: true})
+		return err
+	}
+	config := func(name, text string) error {
+		_, err := LoadConfigFile(name, func(string) ([]byte, error) { return []byte(text), nil })
+		return err
+	}
+	resolved := func(text string) error {
+		_, err := LoadResolvedConfig([]byte(text))
+		return err
+	}
+	const itself = "config: a preset or a plugin includes itself"
+	for name, c := range map[string]struct {
+		err  error
+		want string // "" for none
+	}{
+		"blocks":              {css("a{", maxBlocks-1), ""},
+		"too many blocks":     {css("a{", maxBlocks), "<css input>:1:10001: Too many nested blocks"},
+		"far too many":        {css("a{", 1_000_000), "<css input>:1:10001: Too many nested blocks"},
+		"media queries":       {css("@media print{", 1_000_000), "Too many nested blocks"},
+		"a JSON config":       {config("a.json", nested("[", "", "]", 1_000_000)), "exceeded max depth"},
+		"a resolved config":   {resolved(nested("[", "", "]", 1_000_000)), "exceeded max depth"},
+		"its objects":         {resolved(nested(`{"a":`, "1", "}", 1_000_000)), "exceeded max depth"},
+		"a config":            {config("a.js", "module.exports = { a: "+nested("[", "", "]", 1_000_000)+" }"), "a.js:1:5020: this is nested too deeply"},
+		"a value in itself":   {config("a.js", "const a = {}\na.a = a\nmodule.exports = { theme: { extend: { spacing: () => a } } }"), "config: a value contains itself"},
+		"a preset in itself":  {config("a.js", "const a = {}\na.presets = [a]\nmodule.exports = a"), itself},
+		"a plugin in itself":  {config("a.js", "const a = { handler() {}, config: {} }\na.config.plugins = [a]\nmodule.exports = { plugins: [a] }"), itself},
+		"a config of plugins": {config("a.js", "const a = {}\na.config = { plugins: [a] }\nmodule.exports = { plugins: [a] }"), itself},
+	} {
+		if got := fmt.Sprint(c.err); c.want == "" && c.err != nil || !strings.HasSuffix(got, c.want) {
+			t.Errorf("%s: got %.200s, want %q", name, got, c.want)
+		}
 	}
 }
