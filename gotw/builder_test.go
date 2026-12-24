@@ -39,10 +39,10 @@ func configJSON(t testing.TB, change map[string]any) string {
 	return string(b)
 }
 
-// TestBuilderEdits: after every edit of a project, a Builder gives what a
-// clean build of the files gives, byte for byte, or the same error. The
-// edits follow each other faster than file times change.
-func TestBuilderEdits(t *testing.T) {
+// testEdits runs test for some projects. The function edit changes something
+// at random, and says what. The edits follow each other faster than file times
+// change. With both they make a project for Tailwind 4 of one for 3, and back.
+func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit func() string)) {
 	variants, err := os.ReadFile("../testdata/templ-variants/variants.templ")
 	if err != nil {
 		t.Fatal(err)
@@ -93,13 +93,14 @@ func TestBuilderEdits(t *testing.T) {
 	for seed, run := range []struct {
 		name          string
 		pipeline      Pipeline
+		both          bool
 		inputs, parts []string
 	}{
-		{"cli", CLI, inputs, parts},
-		{"postcss", PostCSS, inputs, parts},
-		{"next", Next, inputs, parts},
-		{"tailwind 4", CLI, inputs4, parts4},
-		{"no input CSS", CLI, inputs4, parts4},
+		{"cli", CLI, false, inputs, parts},
+		{"postcss", PostCSS, false, inputs, parts},
+		{"next", Next, false, inputs, parts},
+		{"tailwind 4", CLI, true, inputs4, parts4},
+		{"no input CSS", CLI, true, inputs4, parts4},
 	} {
 		t.Run(run.name, func(t *testing.T) {
 			t.Parallel()
@@ -147,10 +148,11 @@ func TestBuilderEdits(t *testing.T) {
 				slices.Sort(names)
 				return pick(names)
 			}
-			edits := []struct {
+			type edit struct {
 				name string
 				edit func() string
-			}{
+			}
+			edits := []edit{
 				{"create", create},
 				{"add a line", func() string {
 					name := existing()
@@ -235,10 +237,6 @@ func TestBuilderEdits(t *testing.T) {
 					p.write(name, pick([]string{"", `{"dependencies": {"tailwindcss": "^3.4"}}`}))
 					return name
 				}},
-				{".gitignore", func() string {
-					p.write(".gitignore", pick([]string{"", "skip/\n", "*.go\n", "/views/*\n!/views/deep\n"}))
-					return ""
-				}},
 				{"required file", func() string {
 					p.write("brand.js", pick([]string{"module.exports = 'red'", "module.exports = '#abcdef'", "module.exports = '#fedcba'", "module.exports = nope()"}))
 					return "brand.js"
@@ -257,41 +255,114 @@ func TestBuilderEdits(t *testing.T) {
 				}},
 			}
 
-			b := NewBuilder(o)
-			var last Result
-			var lastErr error
-			versions := map[int]int{}
-			did := "the start"
-			for i := range 200 {
-				rev := b.rev
-				got, gotErr := b.Build()
-				want, wantErr := Build(o)
-				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
-					t.Fatalf("after edit %d (%s): error %v, want %v", i, did, gotErr, wantErr)
-				}
-				if got.Version != want.Version || got.VersionReason != want.VersionReason {
-					t.Fatalf("after edit %d (%s): Tailwind %d (%s), want %d (%s)", i, did, got.Version, got.VersionReason, want.Version, want.VersionReason)
-				}
-				versions[got.Version]++
-				if wantErr != nil {
-					want = last // the last one that built
-				}
-				if got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || got.Candidates != want.Candidates || !slices.Equal(got.Warnings, want.Warnings) {
-					t.Fatalf("after edit %d (%s): %d candidates in %v, want %d in %v; warnings %q, want %q; CSS\n%s\nwant\n%s",
-						i, did, got.Candidates, got.Files, want.Candidates, want.Files, got.Warnings, want.Warnings, got.CSS, want.CSS)
-				}
-				if i > 0 && got.CSS != last.CSS && fmt.Sprint(gotErr) == fmt.Sprint(lastErr) && len(b.changedSince(rev)) == 0 {
-					t.Fatalf("after edit %d (%s): new CSS, but no file that Watch can report", i, did)
-				}
-				last, lastErr = got, gotErr
+			if run.both { // Tailwind 3 reads no ignore files
+				ignore := edit{"ignore file", func() string {
+					name := pick([]string{".gitignore", ".gitignore", "views/.gitignore", ".ignore"})
+					if rnd.Intn(4) == 0 {
+						os.Remove(p.path(name))
+						return "remove " + name
+					}
+					p.write(name, pick([]string{"", "skip/\n", "*.go\n", "/views/*\n!/views/deep\n", "a.*\nb.*\n", "deep\n"}))
+					return name
+				}}
+				edits = append(edits, ignore, ignore, ignore)
+			}
+			test(t, o, run.both, func() string {
 				e := edits[rnd.Intn(len(edits))]
-				did = e.name + " " + e.edit()
-			}
-			if run.name != "cli" && run.pipeline == CLI && (versions[3] < 10 || versions[4] < 10) {
-				t.Errorf("builds for each version: %v", versions)
-			}
+				return e.name + " " + e.edit()
+			})
 		})
 	}
+}
+
+// buildDiff says how a build differs from a clean one, or "".
+func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
+	switch {
+	case fmt.Sprint(gotErr) != fmt.Sprint(wantErr):
+		return fmt.Sprintf("error %v, want %v", gotErr, wantErr)
+	case got.Version != want.Version || got.VersionReason != want.VersionReason:
+		return fmt.Sprintf("Tailwind %d (%s), want %d (%s)", got.Version, got.VersionReason, want.Version, want.VersionReason)
+	case wantErr != nil: // the rest is from the last one that built
+	case got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || got.Candidates != want.Candidates || !slices.Equal(got.Warnings, want.Warnings):
+		return fmt.Sprintf("%d candidates in %v, want %d in %v; warnings %q, want %q; CSS\n%s\nwant\n%s",
+			got.Candidates, got.Files, want.Candidates, want.Files, got.Warnings, want.Warnings, got.CSS, want.CSS)
+	}
+	return ""
+}
+
+// TestBuilderEdits: after every edit of a project, a Builder gives what a
+// clean build of the files gives, byte for byte, or the same error.
+func TestBuilderEdits(t *testing.T) {
+	testEdits(t, func(t *testing.T, o Options, both bool, edit func() string) {
+		b := NewBuilder(o)
+		var last Result
+		var lastErr error
+		versions := map[int]int{}
+		did := "the start"
+		for i := range 200 {
+			rev := b.rev
+			got, gotErr := b.Build()
+			want, wantErr := Build(o)
+			if diff := buildDiff(got, gotErr, want, wantErr); diff != "" {
+				t.Fatalf("after edit %d (%s): %s", i, did, diff)
+			}
+			if gotErr != nil && (got.CSS != last.CSS || !slices.Equal(got.Files, last.Files)) {
+				t.Fatalf("after edit %d (%s): not the last result that built", i, did)
+			}
+			versions[got.Version]++
+			if i > 0 && got.CSS != last.CSS && fmt.Sprint(gotErr) == fmt.Sprint(lastErr) && len(b.changedSince(rev)) == 0 {
+				t.Fatalf("after edit %d (%s): new CSS, but no file that Watch can report", i, did)
+			}
+			last, lastErr = got, gotErr
+			did = edit()
+		}
+		if both && (versions[3] < 10 || versions[4] < 10) {
+			t.Errorf("builds for each version: %v", versions)
+		}
+	})
+}
+
+// TestWatchEdits: soon after every edit, Watch reports what a clean build gives.
+// Only a new file far from the others needs one of the regular searches.
+func TestWatchEdits(t *testing.T) {
+	testEdits(t, func(t *testing.T, o Options, both bool, edit func() string) {
+		w := watcher{b: NewBuilder(o)}
+		var last Event
+		diff := func(want Result, wantErr error) string {
+			for calm := 0; calm < 2; calm++ {
+				e, report, wait := w.look()
+				if report {
+					last = e
+				}
+				if report || wait == pause {
+					calm = -1
+				}
+			}
+			want.VersionReason = last.VersionReason // no news
+			return buildDiff(last.Result, last.Err, want, wantErr)
+		}
+		var files []string
+		did, ignored := "the start", 0
+		for i := range 100 {
+			want, wantErr := Build(o)
+			d := diff(want, wantErr)
+			if d != "" && strings.Contains(did, " views/deep/") {
+				w.next = time.Time{}
+				w.search()
+				d = diff(want, wantErr)
+			}
+			if d != "" {
+				t.Fatalf("after edit %d (%s): %s", i, did, d)
+			}
+			if strings.HasPrefix(did, "ignore file ") && !slices.Equal(files, want.Files) {
+				ignored++
+			}
+			files, did = want.Files, edit()
+		}
+		if both && ignored < 2 {
+			t.Errorf("%d edits of an ignore file made a difference", ignored)
+		}
+	})
 }
 
 // TestBuilderSameTime: a save that leaves the size and the time of a file as
