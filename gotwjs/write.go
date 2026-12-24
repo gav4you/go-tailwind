@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/dop251/goja"
@@ -66,7 +67,7 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 		l := list{}
 		for i := range o.Get("length").ToInteger() {
 			v := o.GetIdx(i)
-			x := g.value(v, p.in(""), depth+1)
+			x := g.value(v, p.in(strconv.FormatInt(i, 10)), depth+1)
 			if o, ok := v.(*goja.Object); ok && g.e.cssNode(o) != nil {
 				if sheet, ok := x.(list); ok {
 					l = append(l, sheet...)
@@ -108,8 +109,10 @@ func (g *migration) value(v goja.Value, p place, depth int) any {
 
 // readers are the functions for the content. gotw has no way to call them.
 var readers = map[string]string{
-	"extract":   "gotw can't use content.extract, so it is left out",
-	"transform": "gotw can't use content.transform, so it is left out",
+	"extract":          "gotw can't use content.extract, so it is left out",
+	"transform":        "gotw can't use content.transform, so it is left out",
+	"defaultExtractor": "gotw can't use defaultExtractor, so it is left out",
+	"extractors":       "gotw can't use extractors, so they are left out",
 }
 
 // string is a string, as a path from the file when it is one in its directory.
@@ -145,6 +148,10 @@ func (g *migration) function(o *goja.Object, p place) any {
 			func() any { return g.value(g.e.call(f, args...), inColors, 0) })
 	case inColors:
 		return g.color(o, f)
+	case inDark:
+		return g.first(o, p, "the function in darkMode changes rules in a way that gotw can't, so dark: gives other CSS",
+			func() any { return g.source(o) },
+			func() any { return g.darkVariant(o) })
 	case elsewhere: // Tailwind doesn't call it
 		return g.first(o, p, "", func() any { return g.source(o) }, func() any { return code("undefined") })
 	}

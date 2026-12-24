@@ -48,7 +48,11 @@ func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
 // Those without @layer rules share the work that depends only on the config,
 // so don't use the two at the same time.
 func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
-	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), plain: b.plain}
+	plain := b.plain
+	if opts.PostCSS != b.opts.PostCSS {
+		plain = &kept{}
+	}
+	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), plain: plain}
 }
 
 // readingOnce returns the options with a ReadFile that reads a file only once.

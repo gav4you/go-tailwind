@@ -313,7 +313,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				nested := false
 				r.node.WalkRules(func(*Node) { nested = true })
 				if nested {
-					apply.fail("The `%s` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.", cd)
+					apply.fail("The `%s` class cannot be used with `@apply` because `@apply` does not currently support nested CSS.\nRewrite the selector without nesting or configure the `tailwindcss/nesting` plugin:\nhttps://tailwindcss.com/docs/using-with-preprocessors#nesting", cd)
 				}
 			}
 			perParent[parent] = append(perParent[parent], applyCand{cd, important, rules})

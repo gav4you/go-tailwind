@@ -13,20 +13,20 @@ import (
 )
 
 // watch builds the stylesheet into output, and again after each save, until
-// ctx is done. It prints a line about every build, and the version of Tailwind
-// CSS and the warnings if the one before did not have them. After an error it
-// goes on.
-func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) error {
+// ctx is done. It prints a line about every build to news, and the version of
+// Tailwind CSS and the warnings if the one before did not have them. After an
+// error it goes on.
+func watch(ctx context.Context, o gotw.Options, output string, news, stderr io.Writer) error {
 	version := 0
 	var warnings []string
 	return gotw.Watch(ctx, o, func(e gotw.Event) {
 		if e.Version != version {
-			fmt.Fprintln(log, chosen(e.Result))
+			fmt.Fprintln(news, chosen(e.Result))
 			version = e.Version
 		}
 		for _, w := range e.Warnings {
 			if !slices.Contains(warnings, w) {
-				fmt.Fprintln(log, warning(w))
+				fmt.Fprintln(news, warning(w))
 			}
 		}
 		warnings = e.Warnings
@@ -45,24 +45,15 @@ func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) er
 		}
 		switch took := max(e.Took.Round(time.Millisecond), time.Millisecond); {
 		case err != nil:
-			fmt.Fprintln(log, message(err))
+			fmt.Fprintln(stderr, message(err))
 			return
 		case wrote:
 			about += fmt.Sprintf(": wrote %s in %v", output, took)
 		default:
 			about += fmt.Sprintf(": %s is up to date (%v)", output, took)
 		}
-		fmt.Fprintf(log, "%s: %s\n", command, about)
+		fmt.Fprintf(news, "%s: %s\n", command, about)
 	})
-}
-
-// write writes the stylesheet unless the file holds it already, so that what
-// watches the file does not reload for nothing.
-func write(path, css string) (bool, error) {
-	if b, err := os.ReadFile(path); err == nil && string(b) == css {
-		return false, nil
-	}
-	return true, writeFile(path, css)
 }
 
 func isSameFile(a, b string) bool {

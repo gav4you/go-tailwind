@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -43,7 +46,7 @@ type Builder struct {
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
-	unused  string             // a config that no @config names for Tailwind 4, or ""
+	unused  string             // a config that no @config names, for Tailwind 4, or ""
 
 	stale    bool     // something changed since the last build
 	engine   engine   // for cfg and css, nil when either changed
@@ -369,9 +372,7 @@ func (b *Builder) build(content []entry) error {
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
-	if b.unused != "" {
-		b.warnings = append(b.warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
-	}
+	b.warnings = append(b.warnings, b.withoutEffect()...)
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules
@@ -396,7 +397,9 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		css = b.o.finish(built)
+		if css, err = b.finish(built); err != nil {
+			return err
+		}
 	}
 	b.built = built
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
@@ -404,6 +407,44 @@ func (b *Builder) build(content []entry) error {
 }
 
 const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
+
+// withoutEffect says which options do nothing with this version of Tailwind CSS.
+// They are no errors, because its own command takes them without a word.
+func (b *Builder) withoutEffect() (warnings []string) {
+	if b.unused != "" {
+		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+	}
+	if b.version == 4 && b.o.Content != nil {
+		warnings = append(warnings, "the content globs are not used, because Tailwind 4 needs @source in the input CSS for files that it does not find by itself")
+	}
+	if b.version == 4 && b.o.NoAutoprefixer {
+		warnings = append(warnings, "there is no autoprefixer to leave out, because only Tailwind 3 has one")
+	}
+	if b.version == 3 && b.o.Optimize {
+		warnings = append(warnings, "the option to optimize without minifying has no effect, because only Tailwind 4 has it")
+	}
+	return warnings
+}
+
+// finish is what the options do to Tailwind's output.
+func (b *Builder) finish(css string) (string, error) {
+	switch {
+	case b.o.Pipeline == Next:
+		return runLightningCSS(css, lightningcss.NextTargets), nil
+	case b.version == 3 && b.o.Minify:
+		return runLightningCSS(css, lightningcss.Targets{}), nil
+	case b.version == 4 && (b.o.Minify || b.o.Optimize):
+		small, err := lightningcss.Optimize(css, b.o.Minify)
+		var wrong *lightningcss.Error
+		if errors.As(err, &wrong) {
+			// Nobody sees these lines, so the place is what is on it
+			line := regexp.MustCompile("\r\n|[\r\n\f]").Split(css, -1)[wrong.Line-1]
+			return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, strings.TrimSpace(line))
+		}
+		return small, err
+	}
+	return css, nil
+}
 
 // note records that a file changed.
 func (b *Builder) note(path string) {

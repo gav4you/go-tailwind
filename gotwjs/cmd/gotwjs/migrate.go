@@ -16,33 +16,40 @@ import (
 	"github.com/gav4you/go4wind/tailwind"
 )
 
+const usage = `Usage: gotwjs migrate [options]
+
+Runs a Tailwind config and writes one that gotw can read: what needed a
+JavaScript engine, or a package from npm, is replaced by what it gave. Then it
+builds the project with both and compares the CSS.
+
+`
+
 // migrate is the command "gotwjs migrate". It returns the exit status.
 func migrate(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("gotwjs migrate", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = func() {
-		fmt.Fprint(stderr, "Usage: gotwjs migrate [flags]\n\nRuns a Tailwind config and writes one that gotw can read: what needed a\nJavaScript engine, or a package from npm, is replaced by what it gave. Then it\nbuilds the project with both and compares the CSS.\n\n")
-		flags.PrintDefaults()
+	f := cli.NewFlags()
+	config := f.String("c, config", "", "config `file` (default: the one in -cwd)")
+	input := f.String("i, input", "", "input CSS `file` of the project, to compare the CSS that it gives")
+	content := f.String("content", "", "comma-separated `globs` of the files to scan, in place of the config's")
+	output := f.String("o, output", "", "`file` for the new config, next to the old one or in its place (default: standard output)")
+	dir := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
+	words, err := f.Parse(args)
+	if len(words) > 0 && err == nil {
+		err = fmt.Errorf("a config needs -c before it: %s", words[0])
 	}
-	config := flags.String("c", "", "the `config` (default: the one in -cwd)")
-	dir := flags.String("cwd", ".", "`directory` that content globs are relative to")
-	input := flags.String("i", "", "input `CSS` of the project, to compare the CSS that it gives")
-	content := flags.String("content", "", "comma-separated content `globs` replacing the config's")
-	output := flags.String("o", "", "`file` for the new config, next to the old one or in its place (default stdout)")
-	if err := flags.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		return 2
+	if err == flag.ErrHelp {
+		fmt.Fprint(stdout, usage)
+		f.List(stdout)
+		return 0
+	}
+	if err != nil {
+		return cli.Misused(stderr, "gotwjs migrate", err)
 	}
 	say := func(format string, a ...any) { fmt.Fprintf(stderr, "gotwjs: "+format+"\n", a...) }
 	fail := func(format string, a ...any) int {
 		say(format, a...)
 		return 1
 	}
-	if flags.NArg() > 0 {
-		return fail("migrate has no argument %q", flags.Arg(0))
-	}
+	*config, *input, *output = cli.PathIn(*dir, *config), cli.PathIn(*dir, *input), cli.PathIn(*dir, *output)
 	o := gotw.Options{ConfigPath: *config, Dir: *dir, Input: *input, ReadConfig: gotwjs.ReadConfig}
 	if *content != "" {
 		o.Content = cli.SplitGlobs(*content)

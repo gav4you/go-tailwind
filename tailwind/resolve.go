@@ -42,6 +42,8 @@ type PluginDef struct {
 
 	// warnings, when set, says what is wrong in the resolved config.
 	warnings func(config *Obj) []string
+	// configured, when set, can add to the config when it is resolved.
+	configured func(cfg *Config)
 }
 
 // RegExp is a JavaScript regular expression in a config (safelist patterns).
@@ -533,6 +535,9 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 					r.warn("%s", w)
 				}
 			}
+			if p.configured != nil {
+				p.configured(cfg)
+			}
 		}
 	}
 	cfg.Warnings = r.warnings
@@ -757,10 +762,26 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	if d := o.M["darkMode"]; d != nil {
 		c.DarkMode = d
 	}
+	switch mode, selector := c.darkMode(); mode {
+	case false:
+		r.warn("The `darkMode` option in your Tailwind CSS configuration is set to `false`, which now behaves the same as `media`. Change `darkMode` to `media` or remove it entirely.")
+	case "variant":
+		formats, ok := selector.([]any)
+		if !ok {
+			formats = []any{selector}
+		}
+		for _, f := range formats {
+			if f == ".dark" {
+				r.warn("When using `variant` for `darkMode`, you must provide a selector. Example: `darkMode: [\"variant\", \".your-selector &\"]`")
+			} else if s, ok := f.(string); ok && !strings.Contains(s, "&") {
+				r.warn("When using `variant` for `darkMode`, your selector must contain `&`. Example `darkMode: [\"variant\", \".your-selector &\"]`")
+			}
+		}
+	}
 	c.Future, c.FutureAll = flags(o.M["future"])
 	c.Experiment, c.ExpAll = flags(o.M["experimental"])
-	if c.flagEnabled("optimizeUniversalDefaults") {
-		r.warn("experimental.optimizeUniversalDefaults is not supported by go4wind: the defaults are written for every element, as they are without it.")
+	if on := experimentalFlags(o.M["experimental"]); len(on) > 0 {
+		r.warn("You have enabled experimental features: %s. Experimental features in Tailwind CSS are not covered by semver, may introduce breaking changes, and can change at any time.", strings.Join(on, ", "))
 	}
 	if list, ok := o.M["corePlugins"].([]any); ok {
 		c.CorePlugins = configurePlugins(list, nil)
@@ -806,18 +827,24 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 			}
 		}
 	}
-	for _, name := range []string{"extract", "transform"} {
-		v := purge.lookup(name)
-		if v == nil {
-			v = content.lookup(name)
+	firstOf := func(vs ...any) any {
+		for _, v := range vs {
+			if truthy(v) {
+				return v
+			}
 		}
-		c.addContentFuncs(name, v)
+		return nil
 	}
+	contentOptions, _ := content.lookup("options").(*Obj)
+	c.addContentFuncs("extract", firstOf(purgeOptions.lookup("defaultExtractor"), contentOptions.lookup("defaultExtractor")))
+	c.addContentFuncs("extract", firstOf(purge.lookup("extract"), content.lookup("extract"), purgeOptions.lookup("extractors"), contentOptions.lookup("extractors")))
+	c.addContentFuncs("transform", firstOf(purge.lookup("transform"), content.lookup("transform")))
 	return c
 }
 
-// addContentFuncs reads content.extract and content.transform: a function,
-// or an object of functions by file extension.
+// addContentFuncs reads content.extract and content.transform: a function, or
+// an object of functions by file extension. The extractors of Tailwind 2 are a
+// list of { extractor, extensions }.
 func (c *Config) addContentFuncs(name string, v any) {
 	add := func(ext string, f any) {
 		if isNullish(f) {
@@ -843,13 +870,24 @@ func (c *Config) addContentFuncs(name string, v any) {
 		}
 		fail("config: content.%s is not a function go4wind can call", name)
 	}
+	list, isList := v.([]any)
+	for _, e := range list {
+		o, _ := e.(*Obj)
+		extensions, ok := o.lookup("extensions").([]any)
+		if !ok {
+			fail("config: an extractor in a list needs extensions, such as ['html']")
+		}
+		for _, ext := range extensions {
+			add(jsString(ext), o.lookup("extractor"))
+		}
+	}
 	if o, ok := v.(*Obj); ok {
 		for ext, f := range o.All() {
 			add(ext, f)
 		}
-		return
+	} else if !isList {
+		add("DEFAULT", v)
 	}
-	add("DEFAULT", v)
 }
 
 func (r *configResolver) addSafelist(c *Config, list []any) {

@@ -3,6 +3,7 @@ package tailwind
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
@@ -17,7 +18,7 @@ type Config struct {
 	Prefix     string
 	Important  any // false, true or a selector string
 	Separator  string
-	DarkMode   any // "media", "class", "selector", []any{"class", ".dark"} ...
+	DarkMode   any // "media", "class", "selector", "variant" or a list: ["class", ".dark"], ["variant", ...] with formats or a JSFunc
 	Content    []string
 	RawContent []RawContent
 	Future     map[string]bool
@@ -88,6 +89,8 @@ func LoadResolvedConfig(data []byte) (cfg *Config, err error) {
 	return cfg, nil
 }
 
+// flags reads the settings future and experimental: which flags are on or off,
+// or whether all of them are on.
 func flags(v any) (map[string]bool, bool) {
 	if s, ok := v.(string); ok && s == "all" {
 		return nil, true
@@ -95,8 +98,8 @@ func flags(v any) (map[string]bool, bool) {
 	m := map[string]bool{}
 	if o, ok := v.(*Obj); ok {
 		for _, k := range o.Keys {
-			if b, ok := o.M[k].(bool); ok {
-				m[k] = b
+			if v := o.M[k]; v != nil {
+				m[k] = truthy(v)
 			}
 		}
 	}
@@ -108,6 +111,22 @@ var flagDefaults = map[string]bool{
 	"generalizedModifiers":                  true,
 	"disableColorOpacityUtilitiesByDefault": false,
 	"relativeContentPathsByDefault":         false,
+}
+
+// experimentalFlags returns the names of the experimental flags that the config
+// turns on (experimentalFlagsEnabled).
+func experimentalFlags(v any) []string {
+	known := []string{"optimizeUniversalDefaults", "generalizedModifiers"}
+	if v == "all" {
+		return known
+	}
+	var on []string
+	for _, kv := range forIn(v) {
+		if slices.Contains(known, kv.k) && truthy(kv.v) {
+			on = append(on, kv.k)
+		}
+	}
+	return on
 }
 
 // flagEnabled mirrors featureFlags.flagEnabled.
