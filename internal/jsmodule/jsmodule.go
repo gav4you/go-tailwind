@@ -173,11 +173,39 @@ func (r ReadFile) index(dir string) (string, []byte) {
 	return "", nil
 }
 
+// Version returns the version of a package that the files of the directory dir
+// find in node_modules. If it is not installed, it returns what the nearest
+// package.json asks for, such as "^4.12.0", or "".
+func (r ReadFile) Version(dir, pkg string) string {
+	asked := ""
+	for ; ; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) != "node_modules" {
+			if p := r.packageJSON(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))); p != nil {
+				v, _ := p.Version.(string)
+				return v
+			}
+		}
+		if asked == "" {
+			if p := r.packageJSON(dir); p != nil {
+				for _, d := range []any{p.Dependencies, p.DevDependencies} {
+					d, _ := d.(map[string]any)
+					if v, ok := d[pkg].(string); ok {
+						asked = v
+					}
+				}
+			}
+		}
+		if dir == filepath.Dir(dir) {
+			return asked
+		}
+	}
+}
+
 // packageJSON is what matters here of the package.json of a package.
 type packageJSON struct {
-	Name    any
-	Main    any
-	Exports value
+	Name, Main, Version           any
+	Dependencies, DevDependencies any
+	Exports                       value
 }
 
 func (r ReadFile) packageJSON(dir string) *packageJSON {

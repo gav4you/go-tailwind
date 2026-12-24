@@ -501,7 +501,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		}, props: NewObj("postcss", true)}, true
 	}
 	if _, ok := namedPlugins[name]; ok {
-		return &jsNamedPlugin{name}, true
+		return &jsNamedPlugin{name, jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name)}, true
 	}
 	return nil, false
 }

@@ -156,9 +156,16 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 
 **Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself and all of forms are ported by hand. Both are MIT, texts in `licenses/`.
 
+**daisyUI 4** (`daisyui.go`, MIT) is the plugin for Tailwind 3. `daisyui/*.json` has its styles and themes as data (`node reference/export-daisyui.cjs`), with marks where the option `prefix` goes. It adds 344 KB to `gotw`, 2.4%.
+- A theme sets some colours, and daisyUI works out the rest with the package culori: darker shades, and text that can be read on each. `daisyuicolors.go` is the part of culori for that, with every notation of CSS. It lacks the colour spaces that only culori has, such as `color(--hsv 120 50% 50%)`.
+- daisyUI drops a theme with a colour that it can't read, and passes over the name of a theme that it doesn't have. So does the port, with a warning.
+- `daisyui/src/theming/themes`, from which configs take themes to change them, is built in too.
+- With the add-on `gotwjs`, a daisyUI that is installed is used in place of the port. `gotwjs migrate` keeps `require('daisyui')`, because `gotw` can read that.
+
 **Checks that stay** (no Node needed to run them):
-- `testdata/config/`: 28 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography.
-- `internal/jsmath/testdata/pow.txt`: what `**` gives in Node (`node reference/make-pow-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not.
+- `testdata/config/`: 30 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `gotw/` the CSS byte for byte. Four of them use forms and typography, and two daisyUI.
+- `testdata/daisyui-classes.json`: the 461 classes of daisyUI, and the hash of the CSS for all of them in five configs, one with seven variants (`node reference/make-daisyui-fixtures.cjs [folder for the CSS]`). `testdata/daisyui-colors.json`: 252 colours in every notation, some of them wrong, and what daisyUI makes of each.
+- `internal/jsmath/testdata/`: what `**` and `Math.cbrt` give in Node (`node reference/make-math-cases.cjs`). `math.Pow` differs from V8 in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
 - `testdata/config-values/`: some 350 values of expressions, imports and exports, as Tailwind's loader gives them (`TestConfigValues`).
 - `TestConfigErrors`: the message and the place for some 65 mistakes and unsupported things.
 
@@ -166,6 +173,8 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 - The 16 configurations in the typography plugin's own tests, and the two example pages of the forms repository: byte-identical CSS.
 - 165,000 random expressions with Node's values: one came out wrong (`parseFloat('Infinity')`) and is fixed; the 49,000 tried after that are all equal. About one in six more was refused, most for turning a list or an object into a number.
 - The Tailwind configs in 2,400 public npm packages that turn up in searches for Tailwind: 168 files, 94 with everything they import. 85 of those are read, and the resolved theme and settings equal real Tailwind's in all 84 that could be compared. The other 9 run code and are refused.
+- 121 public projects with daisyUI 4: real Tailwind builds 115 of them, and `gotw` without any package gives the same CSS for 110, 21 MB in all. The other five also use another plugin that has to be installed. With the add-on and the packages, all 115 are the same.
+- 425,773 random colours in every notation, 5,773 of them greys, as daisyUI makes a theme of them: no difference.
 - The whole suite as a Windows program under Wine.
 
 ## Configs that run code
@@ -178,7 +187,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
 
 **What differs from Node**
-- `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2`, `log10` and `cbrt` differ in the last digit for some numbers. `**` and `Math.pow` do not (`internal/jsmath`).
+- `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2` and `log10` differ in the last digit for some numbers. `**`, `Math.pow` and `Math.cbrt` do not (`internal/jsmath`).
 - `toString(radix)` of fractions and of integers above 2^53, and `Date.toLocaleDateString()`. `toLocaleString()` of numbers and `localeCompare()` are there for what configs do with them, and an error beyond that.
 - No `Intl`, `URLSearchParams`, `WeakRef`, `FinalizationRegistry`, `Atomics` or `SharedArrayBuffer`.
 - Timers never fire. Tailwind doesn't wait for them either, nor for a promise.
@@ -186,7 +195,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - A tree of CSS nodes that is printed, changed and printed again can get other spaces than PostCSS, which remembers the first ones.
 
 **Checks that stay** (no Node needed to run them):
-- `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 28 of the core once more (`TestConfigFiles`).
+- `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 30 of the core once more (`TestConfigFiles`).
 - `gotwjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
 - `TestErrors`: the message and the place for 34 mistakes, in compiled files too.
 
@@ -225,7 +234,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
-- `TestMigrate`: the 36 sample projects. The core's 28 have to stay as they are. The new configs of the 8 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; three of them differ, in 4, 19 and 18 rules, for the reasons above. Migrating a new config again has to change nothing.
+- `TestMigrate`: the 38 sample projects. The core's 30 have to stay as they are. The new configs of the 8 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; three of them differ, in 4, 19 and 18 rules, for the reasons above. Migrating a new config again has to change nothing.
 - `TestMigrateCases`: 12 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestMigrateErrors`, and the command itself in `gotwjs/cmd/gotwjs`.
 

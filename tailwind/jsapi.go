@@ -4,11 +4,17 @@ package tailwind
 // theme() and the helpers of a theme section. Also the conversion of what a
 // config file evaluates to into the values ResolveConfig takes.
 
-import "github.com/gav4you/go4wind/internal/jsread"
+import (
+	"fmt"
+	"regexp"
+
+	"github.com/gav4you/go4wind/internal/jsread"
+)
 
 type (
-	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
-	jsNamedPlugin struct{ name string }
+	// jsNamedPlugin is a plugin ported to Go, as its module exports it. version
+	// is the one that the project has or asks for, if that is known.
+	jsNamedPlugin struct{ name, version string }
 	// jsPluginWithOptions is what plugin.withOptions() returns.
 	jsPluginWithOptions struct {
 		plugin, config any
@@ -59,24 +65,47 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 	return m.run.pluginDef(m, at, m.call(at, p.plugin, args), config)
 }
 
-func (m *jsModule) namedPlugin(at jsread.Node, name string, args []any) any {
-	if name == lineClampPlugin {
-		return name // ResolveConfig has a warning for it
+func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
+	if p.name == lineClampPlugin {
+		return p.name // ResolveConfig has a warning for it
 	}
 	var options *Obj
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
 		if !ok {
-			m.fail(at, "the options of %s are not an object", name)
+			m.fail(at, "the options of %s are not an object", p.name)
 		}
 		options = o
 	}
-	d, err := NewPlugin(name, options)
+	d, err := p.make(options)
 	if err != nil {
-		m.fail(at, "%s: %v", name, err)
+		m.fail(at, "%s: %v", p.name, err)
 	}
 	return d
 }
+
+// make also warns if the project has a version of the plugin that can differ
+// from the one in Go: another major version, or for 0.x another minor one.
+func (p *jsNamedPlugin) make(options *Obj) (*PluginDef, error) {
+	d, err := NewPlugin(p.name, options)
+	if err != nil {
+		return nil, err
+	}
+	have, want := versionRe.FindStringSubmatch(pluginVersions[p.name]), versionRe.FindStringSubmatch(p.version)
+	if have != nil && want != nil && (have[1] != want[1] || have[1] == "0" && have[2] != want[2] && want[2] != "") {
+		warnings := d.warnings
+		d.warnings = func(config *Obj) []string {
+			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. The add-on gotwjs runs the plugin that is installed.", p.name, p.version, pluginVersions[p.name])}
+			if warnings != nil {
+				out = append(out, warnings(config)...)
+			}
+			return out
+		}
+	}
+	return d, nil
+}
+
+var versionRe = regexp.MustCompile(`(\d+)(?:\.(\d+))?`)
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
@@ -267,7 +296,7 @@ func (r *jsRun) plugin(v any) any {
 		if p.name == lineClampPlugin {
 			return p.name
 		}
-		d, err := NewPlugin(p.name, nil)
+		d, err := p.make(nil)
 		if err != nil {
 			fail("config: %v", err)
 		}
