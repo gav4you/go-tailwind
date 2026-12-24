@@ -578,7 +578,8 @@ These can change in any release:
 
 - the CSS, because it follows Tailwind;
 - the rest of these two packages, and `tailwind4/scanner`, which `gotw` is built on;
-- what the commands print to standard error.
+- what the commands print to standard error;
+- the oldest version of Go that works.
 
 The add-on `gotwjs` always needs the same version of go4wind. Update both at once, with the `go get` line [above](#configs-that-run-code).
 
