@@ -146,7 +146,7 @@ func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
 	}
 	for _, name := range corePluginList {
 		if enabled[name] {
-			if p := corePlugins[name]; p != nil {
+			if p := corePlugins()[name]; p != nil {
 				p(api)
 			}
 		}

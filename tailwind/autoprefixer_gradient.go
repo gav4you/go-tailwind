@@ -5,16 +5,17 @@ package tailwind
 
 import (
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 var (
-	directionRe = regexp.MustCompile(`(?i)top|left|right|bottom`)
-	gradRe      = regexp.MustCompile(`\d(.\d+)?grad`)
-	radRe       = regexp.MustCompile(`\d(.\d+)?rad`)
-	turnRe      = regexp.MustCompile(`\d(.\d+)?turn`)
+	directionRe = lazyregexp.New(`(?i)top|left|right|bottom`)
+	gradRe      = lazyregexp.New(`\d(.\d+)?grad`)
+	radRe       = lazyregexp.New(`\d(.\d+)?rad`)
+	turnRe      = lazyregexp.New(`\d(.\d+)?turn`)
 )
 
 var oppositeDirections = map[string]string{"bottom": "top", "left": "right", "right": "left", "top": "bottom"}

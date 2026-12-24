@@ -7,10 +7,13 @@ package tailwind
 
 import (
 	_ "embed"
-	"regexp"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 //go:embed preflight.css
@@ -50,22 +53,20 @@ var corePluginList = []string{
 	"transitionTimingFunction", "willChange", "contain", "content", "forcedColorAdjust",
 }
 
-var corePlugins = map[string]Plugin{}
-
-func init() {
+var corePlugins = sync.OnceValue(func() map[string]Plugin {
 	v, err := ParseJSON(staticPluginsJSON)
 	if err != nil {
 		panic("static_plugins.json: " + err.Error())
 	}
+	plugins := map[string]Plugin{}
 	static := v.(*Obj).M["static"].(*Obj)
 	for _, name := range static.Keys {
 		calls := static.M[name].([]any)
-		corePlugins[name] = staticPlugin(calls)
+		plugins[name] = staticPlugin(calls)
 	}
-	for name, p := range dynamicPlugins() {
-		corePlugins[name] = p
-	}
-}
+	maps.Copy(plugins, dynamicPlugins())
+	return plugins
+})
 
 func staticPlugin(calls []any) Plugin {
 	return func(api *PluginAPI) {
@@ -710,7 +711,7 @@ func containerPlugin(api *PluginAPI) {
 	api.AddComponents(objs, nil)
 }
 
-var leadingIntRe = regexp.MustCompile(`^\s*[+-]?\d+`)
+var leadingIntRe = lazyregexp.New(`^\s*[+-]?\d+`)
 
 func parseIntJS(s string) (int, bool) {
 	m := leadingIntRe.FindString(s)
@@ -755,8 +756,8 @@ type animation struct {
 	hasName     bool
 }
 
-var animTimeRe = regexp.MustCompile(`^(-?[\d.]+m?s)$`)
-var animDigitRe = regexp.MustCompile(`^(\d+)$`)
+var animTimeRe = lazyregexp.New(`^(-?[\d.]+m?s)$`)
+var animDigitRe = lazyregexp.New(`^(\d+)$`)
 
 // splitOutsideParens splits on sep when not followed by `[^(]*\)` (JS lookahead).
 func splitOutsideParens(input string, sep byte, run bool) []string {

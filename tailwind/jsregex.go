@@ -1177,17 +1177,26 @@ func (r *jsRegex) MatchAll(str string) []string {
 }
 
 // jsTrim is String.prototype.trim.
-func jsTrim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) })
+func jsTrim(s string) string { return strings.TrimFunc(s, isJSSpaceRune) }
+
+func isJSSpaceRune(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) }
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 func utf16Encode(s string) []uint16 { return appendUTF16(make([]uint16, 0, len(s)), s) }
 
 func appendUTF16(out []uint16, s string) []uint16 {
+	if !isASCII(s) {
+		return append(out, utf16.Encode([]rune(s))...)
+	}
 	for i := range len(s) {
-		if s[i] >= utf8.RuneSelf {
-			return append(out[:len(out)-i], utf16.Encode([]rune(s))...)
-		}
 		out = append(out, uint16(s[i]))
 	}
 	return out

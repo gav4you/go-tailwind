@@ -2,9 +2,9 @@ package gotw
 
 import (
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
@@ -88,7 +88,7 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 }
 
 // packageWith3 matches a package.json with Tailwind 3 or older.
-var packageWith3 = regexp.MustCompile(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
+var packageWith3 = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
 
 // sign is what tells the version of Tailwind CSS that a stylesheet is written
 // for.

@@ -5,8 +5,9 @@ package tailwind
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // formsRule is styles for elements (base) and for classes; class is empty
@@ -303,7 +304,7 @@ func svgToDataURI(svg string) string {
 	return b.String()
 }
 
-var hexWordRe = regexp.MustCompile(`#\w+`)
+var hexWordRe = lazyregexp.New(`#\w+`)
 
 // shortColorNames are the colours whose name is shorter than their hex code
 // with %23 for the #.

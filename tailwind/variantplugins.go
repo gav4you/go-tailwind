@@ -3,8 +3,9 @@ package tailwind
 // Port of variantPlugins in tailwindcss src/corePlugins.js (MIT).
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // removeAlphaVariables (util/removeAlphaVariables.js).
@@ -56,8 +57,8 @@ type pseudoState struct {
 	fn     func(v *VariantCtx) string
 }
 
-var supportsRawRe = regexp.MustCompile(`^[\w-]*\s*\(`)
-var supportsOpRe = regexp.MustCompile(`\b(and|or|not)\b`)
+var supportsRawRe = lazyregexp.New(`^[\w-]*\s*\(`)
+var supportsOpRe = lazyregexp.New(`\b(and|or|not)\b`)
 
 var variantPlugins = map[string]Plugin{
 	"childVariant": func(api *PluginAPI) { api.AddVariant("*", "& > *") },
@@ -295,7 +296,7 @@ func darkVariants(api *PluginAPI) {
 	}
 }
 
-var trailingNonDigitRe = regexp.MustCompile(`(\D+)$`)
+var trailingNonDigitRe = lazyregexp.New(`(\D+)$`)
 
 func screenVariants(api *PluginAPI) {
 	raw := api.Theme("screens")

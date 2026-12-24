@@ -4,10 +4,11 @@ package tailwind
 
 import (
 	"net/netip"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 type permutation struct{ prefix, modifier string }
@@ -64,10 +65,10 @@ func candidatePermutations(candidate string) []permutation {
 	return out
 }
 
-var arbitraryPropRe = regexp.MustCompile(`^\[([a-zA-Z0-9-_]+):(\S+)\]$`)
-var validPropNameRe = regexp.MustCompile(`^[a-z_-]`)
+var arbitraryPropRe = lazyregexp.New(`^\[([a-zA-Z0-9-_]+):(\S+)\]$`)
+var validPropNameRe = lazyregexp.New(`^[a-z_-]`)
 
-var uriSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*$`)
+var uriSchemeRe = lazyregexp.New(`^[a-zA-Z][a-zA-Z0-9+.-]*$`)
 
 // looksLikeURI reports whether new URL(decl) is a URL with a host, such as
 // that of [https://example.com], which isn't a declaration (looksLikeUri).
@@ -169,13 +170,26 @@ type matchedPlugins struct {
 	modifier string
 }
 
+// mayMatch reports whether resolveMatchedPlugins can find something for a
+// candidate. It finds nothing for most of the names in scripts.
+func (c *Context) mayMatch(candidate string) bool {
+	parts := c.splitWithSeparator(candidate)
+	class := strings.TrimPrefix(parts[len(parts)-1], "!")
+	return strings.HasPrefix(class, "[") || len(c.registeredPlugins(class)) > 0
+}
+
 func (c *Context) resolveMatchedPlugins(classCandidate string) []matchedPlugins {
+	out := c.registeredPlugins(classCandidate)
+	if ap := c.extractArbitraryProperty(classCandidate); ap != nil {
+		out = append(out, matchedPlugins{ap, "DEFAULT"})
+	}
+	return out
+}
+
+func (c *Context) registeredPlugins(classCandidate string) []matchedPlugins {
 	var out []matchedPlugins
 	if p, ok := c.candidateRuleMap[classCandidate]; ok {
 		out = append(out, matchedPlugins{p, "DEFAULT"})
-	}
-	if ap := c.extractArbitraryProperty(classCandidate); ap != nil {
-		out = append(out, matchedPlugins{ap, "DEFAULT"})
 	}
 	candidatePrefix := classCandidate
 	negative := false

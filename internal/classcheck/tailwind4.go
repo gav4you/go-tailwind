@@ -1,18 +1,19 @@
 package classcheck
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // The classes of Tailwind 3 that Tailwind 4 does not have, or reads in another
 // way. A project that moved from one to the other can still have them.
 
 var (
-	variableRe = regexp.MustCompile(`^-?([a-z][a-z-]*)-\[((?:[a-z-]+:)?--[\w-]+(?:,.*)?)\](/.*)?$`)
-	commasRe   = regexp.MustCompile(`^(?:grid-cols|grid-rows|object)-\[(.*)\]$`)
-	opacityRe  = regexp.MustCompile(`^(bg|text|border|divide|ring|placeholder)-opacity-(\[.+\]|[\w.]+)$`)
+	variableRe = lazyregexp.New(`^-?([a-z][a-z-]*)-\[((?:[a-z-]+:)?--[\w-]+(?:,.*)?)\](/.*)?$`)
+	commasRe   = lazyregexp.New(`^(?:grid-cols|grid-rows|object)-\[(.*)\]$`)
+	opacityRe  = lazyregexp.New(`^(bg|text|border|divide|ring|placeholder)-opacity-(\[.+\]|[\w.]+)$`)
 )
 
 // unlisted returns classes that Tailwind 4 may have, but does not list any more.

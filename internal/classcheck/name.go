@@ -2,10 +2,11 @@ package classcheck
 
 import (
 	"math/bits"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // judgeName judges a class without its variants and !. likely says that they
@@ -117,7 +118,7 @@ func cutModifier(class string) (base, modifier string) {
 	return class, ""
 }
 
-var responsiveRe = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)*?)-(sm|md|lg|xl)-(.+)$`)
+var responsiveRe = lazyregexp.New(`^([a-z]+(?:-[a-z]+)*?)-(sm|md|lg|xl)-(.+)$`)
 
 // responsive returns the class for one that names its breakpoint in the
 // middle, as Bootstrap does: md:flex-row for flex-md-row. "" when there is
@@ -139,9 +140,9 @@ func (c *Checker) responsive(sign, bare string) string {
 }
 
 var (
-	shadeRe     = regexp.MustCompile(`^[a-z][a-z-]*-\d{2,4}$`)
-	pixelsRe    = regexp.MustCompile(`^(?:text|rounded|font|leading)-\d+$`)
-	looksSizeRe = regexp.MustCompile(`^(?:p|m|px|py|pt|pr|pb|pl|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|space-x|space-y)-\d*(?:xs|sm|md|lg|xl)$`)
+	shadeRe     = lazyregexp.New(`^[a-z][a-z-]*-\d{2,4}$`)
+	pixelsRe    = lazyregexp.New(`^(?:text|rounded|font|leading)-\d+$`)
+	looksSizeRe = lazyregexp.New(`^(?:p|m|px|py|pt|pr|pb|pl|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|space-x|space-y)-\d*(?:xs|sm|md|lg|xl)$`)
 )
 
 // looksLikeTailwind reports whether a class that does not exist was still

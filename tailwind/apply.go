@@ -6,8 +6,9 @@ package tailwind
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // BuildError is an error Tailwind would throw while processing the CSS.
@@ -176,7 +177,7 @@ func nestedClone(rule *Node) *Node {
 	return node
 }
 
-var applySplitRe = regexp.MustCompile(`[\s\t\n]+`)
+var applySplitRe = lazyregexp.New(`[\s\t\n]+`)
 
 func extractApplyCandidates(params string) ([]string, bool) {
 	c := applySplitRe.Split(params, -1)

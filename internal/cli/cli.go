@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -93,7 +94,12 @@ func Main(name string, o gotw.Options) {
 		save(*output, gotw.PostCSSPlugin)
 		return
 	}
+	// The garbage collector runs each time the memory in use has doubled, which
+	// is often in a program that has just started. It counts these 32 MB too,
+	// although the system provides no memory for them, as nothing writes there.
+	head := make([]byte, 32<<20)
 	res, err := gotw.Build(o)
+	runtime.KeepAlive(head)
 	if res.Version != 0 {
 		fmt.Fprintln(os.Stderr, chosen(res))
 	}

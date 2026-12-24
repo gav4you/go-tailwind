@@ -7,15 +7,17 @@
 
 package lightningcss
 
+import "sync"
+
 // predefinedCounterStyles: keyword -> variant name (counter_styles!, data/enums.json).
-var predefinedCounterStyles = func() map[string]string {
+var predefinedCounterStyles = sync.OnceValue(func() map[string]string {
 	m := map[string]string{}
 	ids := enumList("PredefinedCounterStyleIds")
 	for i, k := range enumList("PredefinedCounterStyle") {
 		m[k] = ids[i]
 	}
 	return m
-}()
+})
 
 // listStyleTypeVal is ListStyleType: none | <string> | <counter-style>.
 type listStyleTypeVal struct {
@@ -81,7 +83,7 @@ func (v listStyleTypeVal) ToCSS(p *Printer) {
 func (v listStyleTypeVal) compatible(t Targets) bool {
 	switch v.Kind {
 	case "predefined":
-		return t.IsCompatible(predefinedCounterStyles[v.S] + "ListStyleType")
+		return t.IsCompatible(predefinedCounterStyles()[v.S] + "ListStyleType")
 	case "string":
 		return t.IsCompatible("StringListStyleType")
 	case "symbols":
@@ -106,7 +108,7 @@ func parseListStyleType(p *Parser) (listStyleTypeVal, error) {
 		return listStyleTypeVal{}, err
 	}
 	l := toLower(id)
-	if _, ok := predefinedCounterStyles[l]; ok {
+	if _, ok := predefinedCounterStyles()[l]; ok {
 		return listStyleTypeVal{Kind: "predefined", S: l}, nil
 	}
 	switch l {

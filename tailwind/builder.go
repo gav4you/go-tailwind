@@ -24,7 +24,7 @@ type Builder struct {
 	ctx   *Context        // the last to generate rules
 	last  *Context        // the Context that generated the last good build's rules
 	rules map[string]bool // the candidates seen since then: whether they generate rules
-	used  []string        // those the last build generated rules for
+	used  []string        // those of the last good build: all, or the ones that generate rules
 	out   string
 	said  []string // what the last good build warned about
 }
@@ -85,6 +85,7 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 	if b.last == nil {
 		b.rules = map[string]bool{}
 	} else {
+		b.used = b.generating(b.used) // the first build leaves this to the second
 		candidates = b.generating(candidates)
 		if slices.Equal(candidates, b.used) {
 			for _, message := range b.said {
@@ -109,7 +110,7 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 	// Without a @tailwind directive no Context generated rules. Then there is
 	// none to ask about new candidates, and the next build is another first.
 	if b.last = b.ctx; b.last != nil {
-		b.used, b.out, b.said = b.generating(candidates), out, said
+		b.used, b.out, b.said = slices.Clone(candidates), out, said
 	}
 	return out, nil
 }
