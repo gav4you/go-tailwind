@@ -45,6 +45,7 @@ The input CSS tells it, or a stylesheet that it imports. The first of these that
 | `@import "tailwindcss"`, or its `theme` or `preflight` | 4 |
 | `@tailwind base`, or `@import "tailwindcss/base"` | 3 |
 | Something else that only Tailwind 4 has, such as `@theme`, `@utility` or `@import "tailwindcss/utilities" layer(utilities)` | 4 |
+| `@layer base`, `@layer components` or `@layer utilities`, but nothing that loads Tailwind: Tailwind 3 stops there | 4 |
 | None of these | 3 |
 
 Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use an option that is only for Tailwind 3, such as `-content`. Otherwise it is 4.
