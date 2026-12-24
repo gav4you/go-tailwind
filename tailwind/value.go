@@ -21,7 +21,8 @@ import (
 type Obj struct {
 	Keys []string
 	M    map[string]any
-	own  bool // a config file made it, and can change it
+	own  bool     // a config file made it, and can change it
+	js   *jsShape // what else a config file gave it, or nil
 }
 
 // NewObj makes an object from alternating key, value pairs.
@@ -63,22 +64,29 @@ func (o *Obj) Set(k string, v any) {
 	}
 	if _, ok := o.M[k]; !ok {
 		o.insertKey(k)
+		if o.js != nil {
+			o.js.names.Set(k, nil)
+		}
 	}
 	o.M[k] = v
 }
 
 // Delete removes a key.
 func (o *Obj) Delete(k string) {
+	if o.remove(k) && o.js != nil {
+		o.js.names.Delete(k)
+	}
+}
+
+func (o *Obj) remove(k string) bool {
 	if _, ok := o.M[k]; !ok {
-		return
+		return false
 	}
 	delete(o.M, k)
-	for i, x := range o.Keys {
-		if x == k {
-			o.Keys = append(o.Keys[:i], o.Keys[i+1:]...)
-			return
-		}
+	if i := slices.Index(o.Keys, k); i >= 0 {
+		o.Keys = slices.Delete(o.Keys, i, i+1)
 	}
+	return true
 }
 
 // isArrayIndex reports whether k is a canonical array index ("0", "12", not "01").

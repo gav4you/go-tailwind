@@ -1,7 +1,7 @@
 // Makes random programs of the kind that config files have, and records what
 // Node gives for each: expressions with JavaScript's own functions
-// (expressions.mjs), statements inside each other, and regular expressions on
-// longer texts. The same count and seed give the same programs.
+// (expressions.mjs), statements inside each other, properties of objects
+// (objects.mjs), and regular expressions on longer texts. The same count and seed give the same programs.
 //
 // To compare the reader of configs on other ones than those in the fixture:
 //   node programs.mjs <count> <seed> /tmp/programs.json.gz
@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import { expressions, START } from './expressions.mjs'
+import { objects, OBJECTS } from './objects.mjs'
 import { random, words } from './random.mjs'
 
 /**
@@ -219,18 +220,20 @@ function search(r) {
 }
 
 const [, , count, seed, out] = process.argv
+const start = START + RUN + OBJECTS
 const cases = []
 for (let i = 0; cases.length < count; i++) {
   const r = random(+seed, i)
   const src = r.choose([
     [55, () => `show(${expressions(r)(1 + r.upTo(3))})`],
     [35, () => `run(${statements(r)})`],
+    [30, () => `run(${objects(r)})`],
     [10, () => `show(${search(r)})`],
   ])
   if (src.length > 2000) continue
   let script
   try {
-    script = new vm.Script(START + RUN + src)
+    script = new vm.Script(start + src)
   } catch {
     continue // -1 ** 2, for example, is not allowed
   }
@@ -244,4 +247,4 @@ for (let i = 0; cases.length < count; i++) {
   }
   cases.push(c)
 }
-fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: START + RUN, cases }), { level: 9 }))
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start, cases }), { level: 9 }))

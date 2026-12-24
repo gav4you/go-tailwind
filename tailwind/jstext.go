@@ -159,7 +159,7 @@ func stringMethod(name string) func(c *jsCall) any {
 					if i++; i < len(all) {
 						return s.result(all[i]), true
 					}
-					i = math.MaxInt32
+					i = pastEnd
 					return nil, false
 				}}
 			}
@@ -737,7 +737,7 @@ func toInt32(x float64) int32 {
 	return int32(uint32(x))
 }
 
-var mathObject = &jsHost{name: "Math", methods: mathFunction, props: NewObj(
+var mathObject = &jsHost{name: "Math", library: true, methods: mathFunction, props: NewObj(
 	"E", math.E, "LN10", math.Ln10, "LN2", math.Ln2, "LOG10E", math.Log10E, "LOG2E", math.Log2E,
 	"PI", math.Pi, "SQRT1_2", math.Sqrt2/2, "SQRT2", math.Sqrt2,
 )}

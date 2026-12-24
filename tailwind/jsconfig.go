@@ -5,9 +5,9 @@ package tailwind
 // parses them, jseval.go works out the values, and jslib.go and jstext.go have
 // the functions of lists, objects, texts and numbers. That covers what a config
 // normally holds: data, variables, operators, functions, loops and imports of
-// other files. Anything else (classes, async functions, most of Node, and what
-// can't be done exactly as Node does it) is an UnsupportedError that says where
-// it is, never a guess.
+// other files, and what compilers make of those for npm (jsobject.go). Anything
+// else (classes, async functions, most of Node, and what can't be done exactly as
+// Node does it) is an UnsupportedError that says where it is, never a guess.
 
 import (
 	"encoding/json"
@@ -132,8 +132,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		}
 		return o, nil
 	}
-	m := r.load(jsmodule.RealPath(abs), name, src)
-	v := m.value()
+	v := r.start(jsmodule.RealPath(abs), name, src)
 	if v == nil {
 		return nil, fmt.Errorf("%s: the file exports no config (module.exports = {...} or export default {...})", name)
 	}
@@ -191,11 +190,17 @@ type jsRun struct {
 	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
 	env      *jsHost              // process.env
-	extras   map[any]*Obj         // see interopDefault
-	reader   *JSReader            // nil for a config for Tailwind 3
-	required map[string]bool      // see findFile
+	extras   map[any]*Obj         // the properties of functions and other values, see props
+	parsed   map[string]*jsread.File
+	trying   int             // the calls of tryNode that run
+	symbols  int             // how many were made with Symbol()
+	reader   *JSReader       // nil for a config for Tailwind 3
+	nodeOnly bool            // Node runs all files, see JSReader.load
+	loaded   bool            // all files that it needs at once have run
+	required map[string]bool // see findFile
 
 	globals   map[string]any  // see global
+	made      map[string]any  // the global variables that the config made
 	builtins  map[string]any  // see tailwindModule
 	colors    *Obj            // tailwindcss/colors, which functions in the theme get too
 	lastIndex map[*RegExp]int // where exec() and test() go on with the flag g
@@ -203,22 +208,121 @@ type jsRun struct {
 
 // jsModule is one file.
 type jsModule struct {
-	run    *jsRun
-	file   *jsread.File
-	path   string // absolute
-	module *Obj   // CommonJS's `module`
-	// esm is set when the file has export statements, whose values are in
-	// exports ("default" for the default one).
-	esm     bool
-	exports *Obj
+	run     *jsRun
+	file    *jsread.File
+	path    string // absolute
+	module  *Obj   // CommonJS's `module`
+	exports *Obj   // what module.exports is unless the file replaces it
+	esm     bool   // it has export statements
+	names   int    // how many properties of exports are from those
 	json    any
 	scope   *jsScope
+
+	byNode     bool // Node runs it, see start
+	isES       bool // and as an ES module, see howInNode
+	strictFile bool // all of it is in strict mode
+	done       bool // it has run
+}
+
+// Tailwind 3 hands a config to Node's require(). That fails if Node can't run the
+// config or a file that it requires, because it is an ES module or has types, or does
+// not find one, because the name lacks the extension .ts. Then Tailwind's loader, jiti,
+// runs the config. It compiles the files that need it, and still leaves the others to
+// Node.
+//
+// It matters which of the two runs a file: Node gives it what the others export, but jiti
+// their default export, if they have one. So `plugins: [require('x')]` for a package that
+// exports { default: plugin } is a mistake that Node does not report in a CommonJS
+// config, and works in all others.
+//
+// This is so in the versions of Node that can't require() an ES module: before 20.19 and
+// 22.12. Later ones run most configs that are ES modules themselves, and there
+// `import x from 'x'` is the same mistake for such a package.
+
+// start runs the config file and returns the config.
+func (r *jsRun) start(abs, shown string, src []byte) any {
+	m := r.tryNode(abs, shown, src)
+	if m == nil {
+		m = r.load(abs, shown, src, false)
+		return m.interop(jsread.At(0), m.exported())
+	}
+	v := m.exported()
+	if o, ok := v.(*Obj); ok {
+		if def := r.get(o, "default"); !isNullish(def) {
+			return def
+		}
+	}
+	return v
+}
+
+// open loads a file for one that jiti runs.
+func (r *jsRun) open(abs, shown string, src []byte) *jsModule {
+	if m, ok := r.modules[abs]; ok {
+		return m // with what it exports so far, when files import each other
+	}
+	if jsmodule.ReadFile(r.readFile).IsForNode(abs, src) {
+		if m := r.tryNode(abs, shown, src); m != nil {
+			return m
+		}
+	}
+	return r.load(abs, shown, src, false)
+}
+
+// tryNode lets Node run a file, with all that it requires. It returns nil if Node
+// can't.
+func (r *jsRun) tryNode(abs, shown string, src []byte) (m *jsModule) {
+	if !r.isForNode(abs, shown, src) {
+		return nil
+	}
+	level := r.level
+	r.trying++
+	defer func() {
+		r.trying--
+		if e := recover(); e != nil {
+			if _, ok := e.(*posError); !ok {
+				panic(e)
+			}
+			m, r.level = nil, level
+		}
+	}()
+	return r.load(abs, shown, src, true)
+}
+
+// isForNode reports whether Node can run a file.
+func (r *jsRun) isForNode(abs, shown string, src []byte) bool {
+	switch strings.ToLower(filepath.Ext(abs)) {
+	case ".json":
+		return true
+	case ".mjs":
+		return false
+	case ".js":
+		if jsmodule.ReadFile(r.readFile).PackageType(abs) == "module" {
+			return false
+		}
+	}
+	f := r.parse(abs, shown, src)
+	return !f.Types && !f.Modules
+}
+
+func (r *jsRun) parse(abs, shown string, src []byte) *jsread.File {
+	f := r.parsed[abs]
+	if f == nil {
+		var err error
+		if f, err = jsread.Parse(shown, string(src)); err != nil {
+			panic(err)
+		}
+		if r.parsed == nil {
+			r.parsed = map[string]*jsread.File{}
+		}
+		r.parsed[abs] = f
+	}
+	return f
 }
 
 // load evaluates a file. shown is its name in errors.
-func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
+func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	if m, ok := r.modules[abs]; ok {
-		return m // with what it exports so far, when files import each other
+		return m
 	}
 	r.depth++
 	done := false
@@ -228,7 +332,8 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 			delete(r.modules, abs) // the next require() runs it again
 		}
 	}()
-	m := &jsModule{run: r, path: abs, module: ownObj("exports", ownObj()), exports: NewObj()}
+	exports := ownObj()
+	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode}
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		v, err := parseJSONFile(shown, src)
@@ -238,46 +343,46 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 		m.json, done = ownCopy(v), true
 		return m
 	}
-	f, err := jsread.Parse(shown, string(src))
-	if err != nil {
-		panic(err)
-	}
+	f := r.parse(abs, shown, src)
 	m.file = f
-	m.scope = &jsScope{vars: map[string]*jsVar{}}
+	for _, k := range []string{"children", "constructor", "filename", "id", "isPreloading", "loaded", "parent", "path", "paths", "require"} {
+		m.module.put(k, &jsGetter{m: m, no: "module." + k}, hidden)
+	}
+	m.isES = r.nodeOnly && f.Modules
+	m.strictFile = f.Strict || !byNode || m.isES
+	m.scope = &jsScope{call: &jsFrame{}, vars: map[string]*jsVar{}}
+	if !m.isES {
+		m.scope.vars["exports"], m.scope.vars["module"] = &jsVar{value: exports}, &jsVar{value: m.module}
+	}
+	if byNode && !m.isES {
+		m.scope.call.this = exports
+	}
 	m.scope.declareVars(f.Vars)
+	m.esm = slices.ContainsFunc(f.Body, isExport)
+	if m.esm {
+		exports.put("__esModule", true, hidden|readOnly|permanent)
+		m.declareExports(f.Body)
+	}
+	m.names = exports.Len()
 	m.run.exec(m, m.scope, f.Body)
-	imported := map[string]bool{}
-	for i, s := range f.Body {
-		if from := importedFile(s); from != "" && !imported[from] {
-			imported[from] = true
-			for _, d := range exportsFrom(from, f.Body[i:]) {
-				m.exportNames(d)
-			}
-		}
-		switch d := s.(type) {
-		case *jsread.ExportNames:
-			m.esm = true
-			if d.From == "" {
-				m.exportNames(d)
-			}
-		case *jsread.ExportDefault:
-			m.esm = true
-		case *jsread.VarDecl:
-			m.esm = m.esm || d.Export
-			if d.Export {
-				for _, n := range d.Target.Names() {
-					m.exports.Set(n, m.scope.vars[n].value)
-				}
-			}
-		case *jsread.FuncDecl:
-			m.esm = m.esm || d.Export
-			if d.Export {
-				m.exports.Set(d.Func.Name, m.scope.vars[d.Func.Name].value)
-			}
+	m.done, done = true, true
+	if m.esm && !m.mixed() {
+		for range r.all(exports) { // finds names that are not defined
 		}
 	}
-	done = true
 	return m
+}
+
+func isExport(s jsread.Stmt) bool {
+	switch d := s.(type) {
+	case *jsread.ExportNames, *jsread.ExportDefault:
+		return true
+	case *jsread.VarDecl:
+		return d.Export
+	case *jsread.FuncDecl:
+		return d.Export
+	}
+	return false
 }
 
 // importedFile is the file that a statement imports, or exports from.
@@ -291,15 +396,11 @@ func importedFile(s jsread.Stmt) string {
 	return ""
 }
 
-// exportsFrom finds what the statements export from a file. Tailwind's loader
-// does all of it where the file is first imported: names, then "* as name",
-// then "*".
-func exportsFrom(file string, body []jsread.Stmt) (found []*jsread.ExportNames) {
-	for _, s := range body {
-		if d, ok := s.(*jsread.ExportNames); ok && d.From == file {
-			found = append(found, d)
-		}
-	}
+// declareExports gives the exports of a file their names. A value is that of the
+// variable when somebody reads it, as in Node. For what a file passes on, Tailwind's
+// loader takes the place where the file it is from is first imported: names, then
+// "* as name", then "*".
+func (m *jsModule) declareExports(body []jsread.Stmt) {
 	rank := func(d *jsread.ExportNames) int {
 		switch {
 		case len(d.Names) != 1 || d.Names[0].Name != "*":
@@ -309,89 +410,136 @@ func exportsFrom(file string, body []jsread.Stmt) (found []*jsread.ExportNames) 
 		}
 		return 2
 	}
-	slices.SortStableFunc(found, func(a, b *jsread.ExportNames) int { return rank(a) - rank(b) })
-	return found
-}
-
-func (m *jsModule) exportNames(d *jsread.ExportNames) {
-	if d.From == "" {
-		for _, n := range d.Names {
-			m.exports.Set(n.Local, m.lookup(m.scope, &jsread.Ident{At: d.At, Name: n.Name}))
-		}
-		return
-	}
-	from := m.importModule(d.From, d)
-	for _, n := range d.Names {
-		if n.Name == "*" && n.Local != "*" {
-			m.exports.Set(n.Local, from.namespace(m))
-			continue
-		}
-		if n.Name == "*" {
-			all, ok := from.namespace(m).(*Obj)
-			if from.names != nil {
-				all, ok = from.names, true
-			}
-			if !ok {
-				m.unsupported(d, "passing on "+d.From)
-			}
-			for k, v := range all.All() {
-				if k != "default" && k != "__esModule" && !m.exports.Has(k) {
-					m.exports.Set(k, v)
+	imported := map[string]bool{}
+	for i, s := range body {
+		if from := importedFile(s); from != "" && !imported[from] {
+			imported[from] = true
+			var found []*jsread.ExportNames
+			for _, s := range body[i:] {
+				if d, ok := s.(*jsread.ExportNames); ok && d.From == from {
+					found = append(found, d)
 				}
 			}
+			slices.SortStableFunc(found, func(a, b *jsread.ExportNames) int { return rank(a) - rank(b) })
+			for _, d := range found {
+				m.passOn(d)
+			}
+		}
+		switch d := s.(type) {
+		case *jsread.ExportNames:
+			if d.From == "" {
+				for _, n := range d.Names {
+					m.export(n.Local, n.Name, d.At)
+				}
+			}
+		case *jsread.VarDecl:
+			if d.Export {
+				for _, n := range d.Target.Names() {
+					m.export(n, n, d.At)
+				}
+			}
+		case *jsread.FuncDecl:
+			if d.Export {
+				m.export(d.Func.Name, d.Func.Name, d.At)
+			}
+		case *jsread.ExportDefault:
+			m.exports.Set("default", nil)
+		}
+	}
+}
+
+// export makes a variable of the file an export.
+func (m *jsModule) export(name, variable string, at jsread.At) {
+	m.exports.put(name, &jsGetter{of: func() any {
+		if !m.done && m.scope.find(variable) == nil {
+			return nil // not yet, for files that import each other
+		}
+		return m.lookup(m.scope, &jsread.Ident{At: at, Name: variable})
+	}}, 0)
+}
+
+// passOn is `export ... from`.
+func (m *jsModule) passOn(d *jsread.ExportNames) {
+	r, from := m.run, m.importModule(d.From, d)
+	for _, n := range d.Names {
+		if n.Name != "*" {
+			from.find(m, n.Name, d)
+		}
+		switch {
+		case n.Name != "*":
+			m.exports.put(n.Local, &jsGetter{of: func() any { return from.member(m, n.Name, d) }}, 0)
+			continue
+		case n.Local != "*":
+			m.exports.Set(n.Local, from.namespace(m, d))
 			continue
 		}
-		m.exports.Set(n.Local, from.member(m, n.Name, d))
-	}
-}
-
-// value is what require(file) returns.
-func (m *jsModule) value() any {
-	switch {
-	case m.file == nil:
-		return m.json
-	case m.esm:
-		return m.run.interopDefault(m.exports)
-	}
-	return m.run.interopDefault(m.module.M["exports"])
-}
-
-// interopDefault is what Tailwind's loader (jiti 1) makes of a module with a
-// default export: that export, to which it adds the other exports and, as a
-// property that listing it does not show, "default".
-func (r *jsRun) interopDefault(exports any) any {
-	o, _ := exports.(*Obj)
-	def := o.lookup("default")
-	if isNullish(def) {
-		return exports
-	}
-	if d, ok := def.(*Obj); ok {
-		for k, v := range o.All() {
-			if k != "default" && !d.Has(k) {
-				d.Set(k, v)
+		all, ok := from.namespace(m, d).(*Obj)
+		if from.names != nil {
+			all, ok = from.names, true
+		}
+		if !ok {
+			m.unsupported(d, "passing on "+d.From)
+		}
+		for _, k := range slices.Clone(all.Keys) {
+			if k != "default" && k != "__esModule" && !m.exports.Has(k) {
+				m.exports.put(k, &jsGetter{of: func() any { return r.get(all, k) }}, 0)
 			}
 		}
 	}
-	if key := identity(def); key != nil {
-		if r.extras == nil {
-			r.extras = map[any]*Obj{}
-		}
-		r.extras[key] = o
-	}
-	return def
 }
 
-// identity is a key for the object, list or function that v is, or nil.
-func identity(v any) any {
-	switch x := v.(type) {
-	case *Obj, *jsList, *jsFunc:
-		return x
-	case []any:
-		if len(x) > 0 {
-			return &x[0]
-		}
+// exported is what the file exports, without anything that jiti makes of it.
+func (m *jsModule) exported() any {
+	if m.file == nil {
+		return m.json
 	}
-	return nil
+	exports := m.module.M["exports"]
+	if m.esm && exports == any(m.exports) && m.mixed() {
+		m.unsupported(jsread.At(0), "a file with exports of two kinds")
+	}
+	return exports
+}
+
+// mixed reports whether a file with export statements also gave exports.x a value, or
+// replaced module.exports.
+func (m *jsModule) mixed() bool {
+	return m.module.M["exports"] != any(m.exports) || m.exports.Len() != m.names
+}
+
+// interop is what jiti makes of the exports of a module with a default export: that
+// export, which gets the others as properties too, and itself as one that is not
+// listed.
+func (m *jsModule) interop(at jsread.Node, exports any) any {
+	r := m.run
+	o, ok := exports.(*Obj)
+	if !ok {
+		return exports
+	}
+	def := r.get(o, "default")
+	switch def.(type) {
+	case nil, jsread.Null:
+		return exports
+	case string, float64, bool, jsSymbol:
+		return def
+	}
+	if d, ok := def.(*Obj); ok && d.js != nil && d.js.frozen {
+		return def
+	}
+	for _, k := range o.keys() {
+		if _, _, ok := m.own(at, def, k); ok || m.inherits(at, def, k) {
+			continue
+		}
+		props := r.addProps(def)
+		if d, ok := def.(*Obj); props == nil || ok && !d.own {
+			m.unsupported(at, "the default export of a file, which is not its own object,")
+		}
+		attrs := readOnly
+		if k == "default" {
+			attrs |= hidden | permanent
+		}
+		props.put(k, &jsGetter{of: func() any { return r.get(o, k) }}, attrs)
+	}
+	return def
 }
 
 // jsImported is a module as an import statement sees it. Tailwind's loader
@@ -407,31 +555,59 @@ type jsImported struct {
 	all   any
 }
 
+// isES reports whether v says that it is what an ES module exports.
+func (r *jsRun) isES(v any) bool {
+	p, _ := r.props(v).prop("__esModule")
+	return truthy(r.read(v, p))
+}
+
+// find stops if Node does not find a name before it runs a file. That is a mistake for
+// all versions, or depends on the version.
+func (i *jsImported) find(m *jsModule, name string, at jsread.Stmt) {
+	if m.run.nodeOnly && i.names != nil && !i.names.Has(name) {
+		m.notInNode(at, name)
+	}
+}
+
 // namespace is the value of x in `import * as x`.
-func (i *jsImported) namespace(m *jsModule) any {
+func (i *jsImported) namespace(m *jsModule, at jsread.Stmt) any {
 	if i.names != nil {
+		if i.all == nil {
+			m.notInNode(at, "*")
+		}
 		return i.all
 	}
-	props := m.run.extras[identity(i.value)]
-	switch x := i.value.(type) {
-	case *Obj:
-		if x == i.esm || x.Has("__esModule") {
-			return x
-		}
-		props = x
-	case *jsNative:
-		props = x.props
-	case *jsHost:
-		props = x.props
+	if m.run.isES(i.value) {
+		return i.value
 	}
 	out := NewObj()
-	for k, v := range props.All() {
-		out.Set(k, v)
+	switch x := i.value.(type) {
+	case *jsHost:
+		for k, v := range x.props.All() {
+			out.Set(k, v)
+		}
+		out.Set("default", x)
+		host := &jsHost{name: x.name, props: out, methods: x.methods}
+		if x.names != nil {
+			host.names = append(slices.Clip(x.names), "default")
+		}
+		return host
+	case *jsNative:
+		for k, v := range x.props.All() {
+			out.Set(k, v)
+		}
+		for k, v := range m.run.all(m.run.props(x)) {
+			out.Set(k, v)
+		}
+	default:
+		for _, kv := range m.listed(at, x) {
+			if g, ok := kv.v.(*jsGetter); !ok || g.no == "" {
+				kv.v = m.run.read(x, kv.v)
+			}
+			out.Set(kv.k, kv.v)
+		}
 	}
 	out.Set("default", i.value)
-	if h, ok := i.value.(*jsHost); ok {
-		return &jsHost{name: h.name, props: out, methods: h.methods}
-	}
 	return out
 }
 
@@ -441,22 +617,17 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 		return i.value
 	}
 	if i.names != nil {
-		v, ok := i.names.Get(name)
-		if !ok {
+		if !i.names.Has(name) {
 			m.unsupported(at, fmt.Sprintf("an import of %q from a file that does not export it", name))
 		}
-		return v
+		return m.run.get(i.names, name)
 	}
-	o, isObj := i.value.(*Obj)
-	if name == "default" && !(isObj && (o == i.esm || o.Has("__esModule"))) {
+	if name == "default" && !m.run.isES(i.value) {
 		return i.value
 	}
 	v := m.property(i.value, name, at)
-	if v == nil && i.esm != nil {
-		ok := false
-		if v, ok = i.esm.Get(name); !ok {
-			m.reject(at, "the imported file has no export %q", name)
-		}
+	if v == nil && i.esm != nil && !i.esm.Has(name) {
+		m.reject(at, "the imported file has no export %q", name)
 	}
 	return v
 }
@@ -464,7 +635,17 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 // importModule finds a module by the name in require() or import.
 func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	if v, ok := m.builtin(name); ok {
-		return &jsImported{value: v}
+		if !m.byNode && m.run.reader == nil {
+			v = m.interop(at, v)
+		}
+		i := &jsImported{value: v}
+		if m.run.nodeOnly && !isRequire(at) && !jsmodule.IsNode(name) {
+			i.names = NewObj("default", v) // the other names are for the loader
+			if strings.HasSuffix(name, ".json") {
+				m.notInNode(at, name)
+			}
+		}
+		return i
 	}
 	if jsmodule.IsNode(name) {
 		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")
@@ -497,16 +678,52 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 				}
 			}()
 		}
-		return m.run.load(file, jsmodule.RelPath(file), src)
+		return m.run.loadFor(m, name, at, file, src)
 	}()
+	if m.run.nodeOnly {
+		return m.importedInNode(name, at, loaded)
+	}
 	if m.run.reader != nil {
 		return m.imported(name, at, loaded)
 	}
-	i := &jsImported{value: loaded.value()}
+	i := &jsImported{value: loaded.exported()}
 	if loaded.esm {
 		i.esm = loaded.exports
 	}
+	if o, ok := i.value.(*Obj); ok && loaded.file == nil && !m.byNode {
+		if _, ok := o.prop("default"); !ok {
+			o.put("default", o, hidden|readOnly|permanent) // jiti does that for a JSON file
+		}
+	} else if !m.byNode {
+		i.value = m.interop(at, i.value)
+	}
 	return i
+}
+
+// loadFor loads a file that the file m needs under this name.
+func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, src []byte) *jsModule {
+	shown := jsmodule.RelPath(file)
+	switch {
+	case r.nodeOnly:
+		isES, ok := r.howInNode(file, shown, src)
+		if isRequire(at) {
+			ok = r.isForNode(file, shown, src)
+		}
+		if other := r.modules[file]; !ok || isES && other != nil && !other.done {
+			m.notInNode(at, name)
+		}
+		return r.load(file, shown, src, true)
+	case r.reader != nil:
+		return r.load(file, shown, src, r.isForNode(file, shown, src))
+	case !m.byNode:
+		return r.open(file, shown, src)
+	case r.modules[file] == nil && !r.isForNode(file, shown, src):
+		if r.trying == 0 {
+			m.unsupported(at, "require() of a file that is an ES module or has types")
+		}
+		m.reject(at, "Node can't run %q", name)
+	}
+	return r.load(file, shown, src, true)
 }
 
 // builtin returns the modules go4wind has itself: Tailwind's own, the
@@ -532,7 +749,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		if m.run.reader != nil {
 			return nil, false // Tailwind 4 has it no longer
 		}
-		return &jsNative{name: "resolveConfig", call: func(c *jsCall) any {
+		return &jsNative{name: "resolveConfig", names: strictFunction, call: func(c *jsCall) any {
 			o, ok := c.arg(0).(*Obj)
 			if !ok {
 				c.m.fail(c.at, "resolveConfig() needs a config")
@@ -553,7 +770,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return m.run.nodeProcess(), true
 	}
 	if jsmodule.IsPostCSSPlugin(name) {
-		return &jsNative{name: name, call: func(*jsCall) any {
+		return &jsNative{name: name, names: strictFunction, call: func(*jsCall) any {
 			return NewObj("postcssPlugin", name)
 		}, props: NewObj("postcss", true)}, true
 	}
@@ -586,7 +803,7 @@ func (r *jsRun) tailwindModule(name string) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	v := r.module(exports)
+	v := r.module(name, exports)
 	switch name {
 	case "tailwindcss/colors":
 		r.colors, _ = v.(*Obj)
@@ -606,17 +823,39 @@ func (r *jsRun) tailwindModule(name string) (any, bool) {
 }
 
 // module is a module of Tailwind for a config file. One with a function as its
-// default export is that function, with the exports as properties.
-func (r *jsRun) module(exports any) any {
+// default export is that function, with the exports as properties. For Tailwind 3 it
+// is what Node gives.
+func (r *jsRun) module(name string, exports any) any {
 	v := r.fromGo(exports)
-	if o, ok := exports.(*Obj); ok {
-		if f, ok := o.M["default"].(JSFunc); ok {
-			def := r.native("default", f)
-			def.props, _ = v.(*Obj)
-			return def
-		}
+	o, ok := exports.(*Obj)
+	if !ok {
+		return v
 	}
-	return v
+	f, ok := o.M["default"].(JSFunc)
+	if ok && (r.reader != nil || name == "mini-svg-data-uri") {
+		def := r.native("default", f)
+		def.props, _ = v.(*Obj)
+		if r.reader == nil {
+			def.names, def.props = sloppyFunction, NewObj("toSrcset", def.props.lookup("toSrcset"))
+		}
+		return def
+	}
+	if r.reader != nil || !strings.HasPrefix(name, "tailwindcss/lib/") {
+		return v
+	}
+	es := NewObj()
+	es.put("__esModule", true, hidden|readOnly|permanent)
+	for k, e := range v.(*Obj).All() {
+		if f, ok := e.(*jsNative); ok {
+			f.names = strictFunction
+		}
+		es.Set(k, e)
+	}
+	if name == "tailwindcss/lib/public/colors" {
+		colors, _ := r.tailwindModule("tailwindcss/colors")
+		es.Set("default", colors)
+	}
+	return es
 }
 
 // pathModule is the part of Node's path module that configs use to build
@@ -652,20 +891,26 @@ var pathModule = func() *jsHost {
 			return jsmodule.Dirname(args[0])
 		}),
 	)
-	host := &jsHost{name: "path", props: o}
+	host := &jsHost{name: "path", props: o, names: strings.Fields(`resolve normalize isAbsolute join relative toNamespacedPath
+		dirname basename extname format parse matchesGlob sep delimiter win32 posix _makeLong`)}
 	o.Set("posix", host)
 	return host
 }()
 
 // urlModule is what ES modules use of Node's url module to get their own path.
-var urlModule = &jsHost{name: "url", props: NewObj("fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
-	s, _ := c.arg(0).(string)
-	p, ok := jsmodule.FilePath(s)
-	if !ok {
-		c.m.fail(c.at, "fileURLToPath needs the URL of a file")
-	}
-	return p
-}})}
+var urlModule = &jsHost{
+	name: "url",
+	names: strings.Fields(`Url parse resolve resolveObject format URL URLSearchParams domainToASCII domainToUnicode pathToFileURL
+		fileURLToPath fileURLToPathBuffer urlToHttpOptions`),
+	props: NewObj("fileURLToPath", &jsNative{name: "fileURLToPath", call: func(c *jsCall) any {
+		s, _ := c.arg(0).(string)
+		p, ok := jsmodule.FilePath(s)
+		if !ok {
+			c.m.fail(c.at, "fileURLToPath needs the URL of a file")
+		}
+		return p
+	}}),
+}
 
 // moduleModule is Node's module for ES modules that make a require() of their
 // own.

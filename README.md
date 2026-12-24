@@ -100,7 +100,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@import` finds files of the project, and packages in `node_modules`.
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
-- `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code, like most plugins on npm, stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
+- `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting. Both match the same options of Tailwind's own command.
 
 ## Config
@@ -127,9 +127,10 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 
 - values, variables, spreads, template strings, conditions, TypeScript types, and functions, for theme sections, colours and plugins written in the config;
 - what makes values out of others: loops, regular expressions, `Map` and `Set`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
-- presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`.
+- presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
+- what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code that reads files or uses other parts of Node, `JSON.parse()`, classes, dates, and most plugins and libraries from npm:
+Anything else stops with an error that says where, never with wrong CSS. That is code that reads files or uses other parts of Node, `JSON.parse()`, objects of your own classes, dates, and large libraries such as lodash:
 
     gotw: tailwind.config.js:1:26: Node's fs module can't be read without a JavaScript engine
 
@@ -238,7 +239,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins need `gotwjs`. From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 60 of the 109 for Tailwind 3 that we tried. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 
@@ -778,6 +779,13 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
 
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
+
+Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
+
+    views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
+    views/card.templ:9:15: unknown class "animate-in": it is in the plugin tailwindcss-animate, which input.css doesn't load
+
+With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }` and `@plugin "tailwindcss-animate";`. With Tailwind 3 both go into the config. [These plugins](#plugins) are part of go4wind, so there is nothing to install.
 
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 

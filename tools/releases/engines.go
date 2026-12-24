@@ -78,6 +78,7 @@ var engines = []engine{
 			// The second reads the projects that the first writes
 			{{file: "make-config-fixtures.cjs"}, {file: "make-postcss-plugin-fixtures.cjs", compares: true}},
 			{{file: "make-command-fixtures.cjs"}},
+			{{file: "make-loading-fixtures.cjs"}},
 			{{file: "make-glob-fixtures.cjs"}},
 			{{file: "make-mixed-fixtures.cjs"}},
 			{{file: "make-import-fixtures.cjs"}},

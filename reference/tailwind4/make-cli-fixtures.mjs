@@ -66,7 +66,7 @@ for (const name of fs.readdirSync(projects)) {
   console.log(name)
 }
 
-writeFixture('loading', await loading.record([...loading.EXAMPLES, ...loading.randomProjects(200, 1)]))
+writeFixture('loading', await loading.record([...loading.EXAMPLES, ...loading.TABLE, ...loading.randomProjects(200, 1)]))
 
 const hugo = path.join(here, '../../examples/hugo'), site = path.join(hugo, 'site')
 const args = [command, '--input', path.join(site, 'assets/css/main.css'), '--output', path.join(hugo, 'testdata/tailwind4.css'), '--cwd', site]

@@ -10,7 +10,8 @@
 // the same thing as JSON or as a Go value. No Node is needed: the file is read
 // in Go (tailwind.LoadConfigFile). There is no JavaScript engine, so a config
 // that needs one is an error that says where. Plugins are written in the
-// config, or are Go ports of those on npm (tailwind.PluginNames lists them).
+// config, are Go ports of those on npm (tailwind.PluginNames lists them), or are
+// installed packages that are as easy to read as a config.
 //
 // The input CSS for Tailwind 4 can name such files too, with @config and
 // @plugin. tailwind4.PluginNames lists the Go ports that it knows.

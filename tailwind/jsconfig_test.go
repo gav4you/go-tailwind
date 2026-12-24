@@ -1,9 +1,11 @@
 package tailwind
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -82,6 +84,51 @@ func TestConfigValues(t *testing.T) {
 				if !want.Has(k) && hasJSON(v) {
 					t.Errorf("%s is not in Node's result", k)
 				}
+			}
+		})
+	}
+}
+
+// TestLoading builds with a plugin from every kind of package, in every kind of
+// config, and expects what Tailwind finds there: the plugin, another one, or none
+// (reference/make-loading-fixtures.cjs).
+func TestLoading(t *testing.T) {
+	text, err := os.ReadFile("../testdata/tailwind3/loading.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data struct {
+		Packages map[string]map[string]string
+		Cases    []struct {
+			Package, Config, Text, Error string
+			Classes                      []string
+		}
+	}
+	if err := json.Unmarshal(text, &data); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range data.Cases {
+		files := map[string]string{"/p/" + c.Config: c.Text}
+		for name, text := range data.Packages[c.Package] {
+			files["/p/node_modules/"+c.Package+"/"+name] = text
+		}
+		line, _, _ := strings.Cut(c.Text, "\n")
+		t.Run(c.Config+": "+line, func(t *testing.T) {
+			var classes []string
+			cfg, err := LoadConfigFile("/p/"+c.Config, readFiles(files))
+			if err == nil {
+				css, err := BuildWith(cfg, "@tailwind utilities", []string{"right", "wrong"}, Options{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, class := range []string{"right", "wrong"} {
+					if strings.Contains(css, "."+class) {
+						classes = append(classes, class)
+					}
+				}
+			}
+			if (err != nil) != (c.Error != "") || !slices.Equal(classes, c.Classes) {
+				t.Errorf("finds %s, error %v\nwant %s, error %s", classes, err, c.Classes, c.Error)
 			}
 		})
 	}
@@ -190,18 +237,19 @@ func TestConfigErrors(t *testing.T) {
 	for _, c := range []struct{ src, want string }{
 		// what needs an engine
 		{"§for await (const x of /[)]/) y()", "for await" + engine},
-		{"let x; §for (x of []) {}", "a for loop without const or let" + engine},
 		{"§outer: for (const x of []) { for (;;) continue outer }", "a label" + engine},
-		{"§class A<T = {}> extends B<{}> implements C { x = /[}\"']/; m() { return `}${1}` } }", "a class" + engine},
+		{"§class A<T = {}> extends B<{}> implements C { x = /[}\"']/; static m() { return `}${1}` } }", "a class" + engine},
+		{"class A { x = 1 }\nmodule.exports = { x: §new A() }", "new A()" + engine},
 		{"§enum Size { S, M }", "TypeScript's enum" + engine},
 		{"const f = §function* () { const a = yield 1; yield* a; yield }\nf()", "a generator function" + engine},
-		{"module.exports = { a: §this }", "this" + engine},
-		{"let a; (§{ a } = { a: 1 })", "assigning to several variables at once" + engine},
-		{"module.exports = { §get x() { return 1 } }", "a getter" + engine},
+		{"function f() { return §this }\nmodule.exports = { x: f.call(1) }", "this" + engine},
+		{"'use strict'; [§a] = [1]", "a is not defined"},
+		{"const o = Object§.create({})", "an object that inherits from another one" + engine},
 		{"module.exports = { x: §new Date() }", "new Date()" + engine},
-		{"module.exports = { x: §JSON.stringify({}) }", "JavaScript's JSON" + engine},
-		{"module.exports = { x: Math§.random() }", "Math.random" + engine},
-		{"module.exports = { §'__proto__': { x: 1 } }", "the prototype of an object (__proto__)" + engine},
+		{"module.exports = { x: JSON§.stringify({}) }", "JSON.stringify()" + engine},
+		{"module.exports = { x: Math§.random() }", "Math.random()" + engine},
+		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
+		{"module.exports = { '__proto__': §{ x: 1 } }", "the prototype of an object (__proto__)" + engine},
 		{"const c = {}\nc§.__proto__ = { x: 1 }", "the prototype of an object (__proto__)" + engine},
 		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b)) }", ".localeCompare" + engine},
 		{"module.exports = { x: Array(100).fill(1).map((x, i) => i)§.sort((a, b) => a % 3 > b % 3) }", "sorting so many items with a function that is no order" + engine},
@@ -218,10 +266,10 @@ func TestConfigErrors(t *testing.T) {
 		{"const { NODE_ENV, ...§rest } = process.env", "all of process.env" + engine},
 		{"module.exports = { x: { ...process§.env } }", "all of process.env" + engine},
 		{"module.exports = { x: Object§.assign({}, process.env) }", "all of process.env" + engine},
-		{"module.exports = { x: Number§.MAX_VALUE }", "Number.MAX_VALUE" + engine},
+		{"module.exports = { x: Object§.groupBy }", "Object.groupBy" + engine},
 		{"module.exports = { x: (() => 1)§.name }", ".name" + engine},
-		{"module.exports = { x: {}§.constructor }", ".constructor" + engine},
-		{"module.exports = { x: 1 §instanceof Number }", "the instanceof operator here" + engine},
+		{"module.exports = { x: (() => 1)§.constructor }", ".constructor" + engine},
+		{"module.exports = { x: {} §instanceof function () {} }", "the instanceof operator here" + engine},
 		{"module.exports = { x: String.raw§`a` }", "a tagged template" + engine},
 		{"module.exports = { x: `${(§() => 1)}` }", "the text of a function" + engine},
 		{"module.exports = { x: §require('fs').readFileSync('x') }", "Node's fs module" + engine},
@@ -232,7 +280,7 @@ func TestConfigErrors(t *testing.T) {
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
 		{"const f = () => { try { §f() } catch { f() } }\nf()", "a function that keeps calling itself" + engine},
 		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
-		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (JavaScript's JSON at /p/node_modules/fancy/lib/index.js:2)` + engine},
+		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (JSON.stringify() at /p/node_modules/fancy/lib/index.js:2)` + engine},
 		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},
 		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
 		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
@@ -249,7 +297,7 @@ func TestConfigErrors(t *testing.T) {
 		{"const colors = require('tailwindcss/colors')\n§delete colors.gray[500]", "changing this object (it is Tailwind's own, or frozen)" + engine},
 		{"module.exports = { theme: { margin: ({ theme }) => { const s = theme('spacing'); s§.x = '1px'; return s } } }", "changing this object (it is Tailwind's own, or frozen)" + engine},
 		{"module.exports = { theme: { margin: ({ colors }) => { colors§.red = {}; return {} } } }", "changing a color that Tailwind's own theme uses" + engine},
-		{"const o = Object.freeze({ a: 1 })\no§.a = 2", "changing this object (it is Tailwind's own, or frozen)" + engine},
+		{"const l = Object.freeze([1])\nl§.push(2)", "changing this object (it is Tailwind's own, or frozen)" + engine},
 
 		// a try statement does not hide what Node may see differently
 		{"try { §new Date() } catch {}", "new Date()" + engine},
@@ -267,6 +315,9 @@ func TestConfigErrors(t *testing.T) {
 		{"const a = { b: 1 }\nmodule.exports = { x: a.c§.d }", `cannot read "d" of a.c (undefined)`},
 		{"const a = null\nmodule.exports = { x: a§['d'] }", `cannot read "d" of a (null)`},
 		{"const a = 1\n§a = 2", "a is a constant"},
+		{"'use strict'\nconst o = Object.freeze({ a: 1 })\no§.a = 2", `"a" can't be changed`},
+		{"const o = Object§.defineProperty(Object.freeze({}), 'a', {})", `"a" can't be added to a frozen object`},
+		{"module.exports = { x: { a = §1 } }", "unexpected = in an object"},
 		{"const a = 1\nmodule.exports = { x: §a() }", "a is not a function"},
 		{"module.exports = { x: §require('./missing') }", `cannot find "./missing"`},
 		{"\n§import x from './missing'\nexport default { x }", `cannot find "./missing"`},
@@ -287,7 +338,7 @@ func TestConfigErrors(t *testing.T) {
 		{"const §class = 1", `unexpected "class"`},
 		{"module.exports = { x: 1, §; }", `expected the name of a property, found ";"`},
 		{"module.exports = { x: §010 }", "invalid number 010"},
-		{"module.exports = { x: §10n }", "invalid number 10n"},
+		{"module.exports = { x: §10nm }", "invalid number 10nm"},
 		{"module.exports = { x: '§\\u00' }", "invalid escape"},
 		{"module.exports = { x: '§\\u{110000}' }", "invalid escape"},
 	} {
