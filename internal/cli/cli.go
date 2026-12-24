@@ -21,6 +21,7 @@ import (
 	"syscall"
 
 	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -304,21 +305,8 @@ func save(path, text string, stdout io.Writer) error {
 		_, err := io.WriteString(stdout, text)
 		return err
 	}
-	_, err := write(path, text)
+	_, err := outfile.Write(path, text)
 	return err
-}
-
-// write writes a file unless it has this text already, so that what watches it
-// has nothing to do then. It creates the file's folder if there is none, as
-// Tailwind's commands do.
-func write(path, text string) (wrote bool, err error) {
-	if b, err := os.ReadFile(path); err == nil && string(b) == text {
-		return false, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return false, err
-	}
-	return true, os.WriteFile(path, []byte(text), 0o644)
 }
 
 // scanned says what a stylesheet was built from.
