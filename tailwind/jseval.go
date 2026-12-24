@@ -67,6 +67,7 @@ type (
 		names   []string // all that it has, or nil if that is not known
 		library bool     // it is JavaScript's own: libraryNames has the names of all
 		text    *string  // what String() makes of it, or nil if that is not known
+		chain   *jsChain // for what lodash gives: _(value)
 	}
 	// jsCall is one call of a jsNative.
 	jsCall struct {
@@ -1751,6 +1752,9 @@ func (m *jsModule) str(at jsread.Node, v any) string {
 			if _, ok := x.prop(k); ok {
 				m.unsupported(at, "an object with a text of its own")
 			}
+		}
+		if x.js != nil && x.js.proto == (jsread.Null{}) {
+			m.fail(at, "an object without a prototype has no text")
 		}
 	case *PluginDef, *jsNamedPlugin:
 		return "[object Object]"

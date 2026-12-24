@@ -49,6 +49,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [daisyUI](https://github.com/saadeghi/daisyui) | 4.12.24 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/export-daisyui.cjs`) |
 | [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
+| [lodash](https://github.com/lodash/lodash) | 4.18.1 | OpenJS Foundation and other contributors; Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors | `lodash.go` (the functions that plugins use) |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |
 | [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence) | the angle functions of 5.3, as V8 has them | Sun Microsystems, Inc. | `internal/jsmath/angles.go` |
 | [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines) (MIT OR Apache-2.0 WITH LLVM-exception; used under MIT), which glibc has | 25.01 (`pow.c`) | Arm Limited | `internal/jsmath/pow.go`, `powtables.go` |

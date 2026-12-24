@@ -627,7 +627,7 @@ func numberMethod(name string) func(c *jsCall) any {
 			switch {
 			case base < 2 || base > 36:
 				c.m.fail(c.at, "toString() needs a base from 2 to 36")
-			case base == 10:
+			case base == 10 || x-x != 0:
 				return jsmath.Format(x)
 			case x != math.Trunc(x) || math.Abs(x) > 1<<53:
 				c.m.unsupported(c.at, "."+name+" of such a number with a base")

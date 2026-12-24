@@ -197,6 +197,7 @@ type jsRun struct {
 	process  *jsHost              // see nodeProcess
 	env      *jsHost              // process.env
 	fs       *jsHost              // see fsModule
+	lodash   *jsNative            // see lodashModule
 	extras   map[any]*Obj         // the properties of functions and other values, see props
 	parsed   map[string]*jsread.File
 	trying   int             // the calls of tryNode that run
@@ -749,9 +750,9 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 }
 
 // builtin returns the modules go4wind has itself: Tailwind's own, the plugins ported to
-// Go, mini-svg-data-uri, and of Node path, what fs has for reading files, and what ES
-// modules need to do without __dirname and require. It has plugins of PostCSS too, which
-// add nothing to a config.
+// Go, mini-svg-data-uri, lodash, and of Node path, what fs has for reading files, and
+// what ES modules need to do without __dirname and require. It has plugins of PostCSS
+// too, which add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
 	version := "3"
 	if m.run.reader != nil {
@@ -792,6 +793,9 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return m.moduleModule(), true
 	case "process":
 		return m.run.nodeProcess(), true
+	}
+	if v, ok := m.lodash(name); ok {
+		return v, true
 	}
 	if jsmodule.IsPostCSSPlugin(name) {
 		return &jsNative{name: name, names: strictFunction, call: func(*jsCall) any {

@@ -37,8 +37,5 @@ gotwjs differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static
 # one.
 gotw stops github.com_42core-team_website_relaunch@frontend_styles_globals.css
 gotw stops github.com_Alieksieiev0_feed-templ@static_css_input.css
-gotw stops github.com_VladanT3_IT_Ticketing_Platform@internal_css_app.css
 gotw stops github.com_grindlemire_gothem-stack@web_tailwind.css
-gotw stops github.com_leomorpho_goship_v2@styles_styles.css
-gotw stops github.com_open-uem_openuem-console@internal_views_tailwind_base.css
 gotw stops github.com_ppp3ppj_wywy@src_main.css

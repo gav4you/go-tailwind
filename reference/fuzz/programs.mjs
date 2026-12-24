@@ -1,7 +1,8 @@
 // Makes random programs of the kind that config files have, and records what
 // Node gives for each: expressions with JavaScript's own functions
-// (expressions.mjs), statements inside each other, properties of objects
-// (objects.mjs), and regular expressions on longer texts. The same count and seed give the same programs.
+// (expressions.mjs) and lodash's (lodash.mjs), statements inside each other,
+// properties of objects (objects.mjs), and regular expressions on longer texts.
+// The same count and seed give the same programs.
 //
 // To compare the reader of configs on other ones than those in the fixture:
 //   node programs.mjs <count> <seed> /tmp/programs.json.gz
@@ -9,7 +10,9 @@
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
+import _ from 'lodash'
 import { expressions, START } from './expressions.mjs'
+import { lodash, LODASH } from './lodash.mjs'
 import { objects, OBJECTS } from './objects.mjs'
 import { random, words } from './random.mjs'
 
@@ -220,7 +223,7 @@ function search(r) {
 }
 
 const [, , count, seed, out] = process.argv
-const start = START + RUN + OBJECTS
+const start = START + RUN + OBJECTS + LODASH
 const cases = []
 for (let i = 0; cases.length < count; i++) {
   const r = random(+seed, i)
@@ -229,6 +232,7 @@ for (let i = 0; cases.length < count; i++) {
     [35, () => `run(${statements(r)})`],
     [30, () => `run(${objects(r)})`],
     [10, () => `show(${search(r)})`],
+    [30, () => `noted(${lodash(r)})`],
   ])
   if (src.length > 2000) continue
   let script
@@ -239,7 +243,7 @@ for (let i = 0; cases.length < count; i++) {
   }
   const c = { name: `${seed}-${i}`, src }
   try {
-    c.want = script.runInNewContext({}, { timeout: 1000 })
+    c.want = script.runInNewContext({ _ }, { timeout: 1000 })
     if (c.want.length > 10000) continue
   } catch (e) {
     if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') continue
@@ -247,4 +251,4 @@ for (let i = 0; cases.length < count; i++) {
   }
   cases.push(c)
 }
-fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start, cases }), { level: 9 }))
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: `const _ = require('lodash')\n` + start, cases }), { level: 9 }))

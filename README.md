@@ -129,9 +129,10 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - what makes values out of others: loops, regular expressions, `Map`, `Set` and `JSON`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
+- what plugins use of [lodash](https://lodash.com) 4, such as `merge`, `mapValues` and `kebabCase`. These functions are in `gotw`, so lodash doesn't have to be installed;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, objects of your own classes, dates, and large libraries such as lodash:
+Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, objects of your own classes, dates, and libraries that are made of these, such as [color](https://github.com/Qix-/color):
 
     gotw: tailwind.config.js:7:19: new Date() can't be read without a JavaScript engine
 
