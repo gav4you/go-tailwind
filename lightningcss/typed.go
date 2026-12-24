@@ -75,6 +75,37 @@ func parseEnum(p *Parser, name string) (string, error) {
 	return "", errInvalidValue
 }
 
+// enumParser is parseEnum as a parser of the enum.
+func enumParser(name string) func(*Parser) (string, error) {
+	return func(p *Parser) (string, error) { return parseEnum(p, name) }
+}
+
+// parseEitherOrder reads two optional values, in either order. A value that is
+// not there is nil.
+func parseEitherOrder[A, B any](p *Parser, parseA func(*Parser) (A, error), parseB func(*Parser) (B, error)) (a *A, b *B) {
+	readA := func() {
+		if v, err := TryParse(p, parseA); err == nil {
+			a = &v
+		}
+	}
+	readA()
+	if v, err := TryParse(p, parseB); err == nil {
+		b = &v
+		if a == nil {
+			readA()
+		}
+	}
+	return a, b
+}
+
+// valueOr is *v, or def without a value.
+func valueOr[T any](v *T, def T) T {
+	if v == nil {
+		return def
+	}
+	return *v
+}
+
 func isEnum(name, kw string) bool { return enumTable[name][strings.ToLower(kw)] }
 
 // compatValue is a Value with IsCompatible.
@@ -99,17 +130,6 @@ func valueKey(v Value) string {
 	p := &Printer{Minify: true}
 	v.ToCSS(p)
 	return p.String()
-}
-
-// valuesEqual compares two values of the same type; nil is no value.
-func valuesEqual(a, b Value) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	pa, pb := keyPrinter(), keyPrinter()
-	a.ToCSS(pa)
-	b.ToCSS(pb)
-	return pa.equalKey(pb)
 }
 
 // ---- simple value types ----

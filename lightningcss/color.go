@@ -816,11 +816,7 @@ func (p *Printer) WriteColor(c CssColor) {
 	case colorSystem:
 		p.WriteString(c.System)
 	case colorInSpace:
-		if p.key {
-			p.writeSpaceKey(c.Space)
-		} else {
-			p.writeSpaceColor(c.Space)
-		}
+		p.writeSpaceColor(c.Space)
 	case colorLightDark:
 		if p.Targets.ShouldCompile("LightDark", FeatLightDark) {
 			p.WriteString("var(--lightningcss-light")
@@ -937,16 +933,6 @@ func (p *Printer) writeSpaceColor(c spaceColor) {
 	if isNaN32(c.Alpha) || abs32(c.Alpha-1) > epsilon32 {
 		p.Delim('/', true)
 		component(c.Alpha, false)
-	}
-	p.WriteByte(')')
-}
-
-// writeSpaceKey prints a colour for an equality check: its exact components,
-// where CSS shows six digits.
-func (p *Printer) writeSpaceKey(c spaceColor) {
-	fmt.Fprintf(&p.Builder, "color(%d", c.Space)
-	for _, v := range [4]float32{c.C[0], c.C[1], c.C[2], c.Alpha} {
-		p.writeExact(v)
 	}
 	p.WriteByte(')')
 }

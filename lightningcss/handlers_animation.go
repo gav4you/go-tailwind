@@ -7,7 +7,10 @@
 
 package lightningcss
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type animName struct {
 	Kind string // none, ident, string
@@ -61,18 +64,83 @@ func parseIterationCount(p *Parser) (Value, error) {
 	return kwVal("infinite"), nil
 }
 
+// parseTimeline is AnimationTimeline::parse.
 func parseTimeline(p *Parser) (Value, error) {
-	id, err := p.ExpectIdent()
+	tok, err := p.Next()
 	if err != nil {
 		return nil, err
 	}
-	switch l := strings.ToLower(id); {
-	case l == "auto" || l == "none":
-		return kwVal(l), nil
-	case strings.HasPrefix(id, "--"):
-		return identVal(id), nil
+	name := strings.ToLower(tok.Value)
+	switch {
+	case tok.Type == TIdent && (name == "auto" || name == "none"):
+		return kwVal(name), nil
+	case tok.Type == TIdent && strings.HasPrefix(name, "--"):
+		return identVal(tok.Value), nil
+	case tok.Type == TFunction && name == "scroll":
+		return ParseNestedBlock(p, parseScrollTimeline)
+	case tok.Type == TFunction && name == "view":
+		return ParseNestedBlock(p, parseViewTimeline)
 	}
-	return nil, errInvalidValue
+	return nil, errUnexpected(tok)
+}
+
+// scrollTimeline is ScrollTimeline.
+type scrollTimeline struct{ Scroller, Axis string }
+
+func parseScrollTimeline(p *Parser) (Value, error) {
+	scroller, axis := parseEitherOrder(p, enumParser("Scroller"), enumParser("ScrollAxis"))
+	return scrollTimeline{valueOr(scroller, "nearest"), valueOr(axis, "block")}, nil
+}
+
+func (v scrollTimeline) ToCSS(p *Printer) {
+	p.WriteString("scroll(")
+	if v.Scroller != "nearest" {
+		p.WriteString(v.Scroller)
+		if v.Axis != "block" {
+			p.WriteByte(' ')
+		}
+	}
+	if v.Axis != "block" {
+		p.WriteString(v.Axis)
+	}
+	p.WriteByte(')')
+}
+
+// viewTimeline is ViewTimeline.
+type viewTimeline struct {
+	Axis  string
+	Inset pairVal
+}
+
+func parseViewTimeline(p *Parser) (Value, error) {
+	axis, inset := parseEitherOrder(p, enumParser("ScrollAxis"), func(p *Parser) (pairVal, error) {
+		start, err := parseLPA(p)
+		if err != nil {
+			return pairVal{}, err
+		}
+		end, err := TryParse(p, parseLPA)
+		if err != nil {
+			end = start
+		}
+		return pairVal{start, end}, nil
+	})
+	return viewTimeline{valueOr(axis, "block"), valueOr(inset, pairVal{lpaVal{Auto: true}, lpaVal{Auto: true}})}, nil
+}
+
+func (v viewTimeline) ToCSS(p *Printer) {
+	auto := lpaVal{Auto: true}
+	hasInset := v.Inset != pairVal{auto, auto}
+	p.WriteString("view(")
+	if v.Axis != "block" {
+		p.WriteString(v.Axis)
+		if hasInset {
+			p.WriteByte(' ')
+		}
+	}
+	if hasInset {
+		v.Inset.ToCSS(p)
+	}
+	p.WriteByte(')')
 }
 
 type animationVal struct {
@@ -133,9 +201,6 @@ func parseAnimation(p *Parser) (animationVal, error) {
 	a := animationVal{Name: animName{Kind: "none"}, Dur: timeVal{0, "s"}, Delay: timeVal{0, "s"}, Easing: easingVal{Kind: "ease"},
 		Count: numberVal(1), Direction: "normal", PlayState: "running", FillMode: "none", Timeline: kwVal("auto")}
 	var hasDur, hasEasing, hasDelay, hasCount, hasDir, hasFill, hasPlay, hasName, hasTimeline bool
-	enum := func(e string) func(*Parser) (string, error) {
-		return func(p *Parser) (string, error) { return parseEnum(p, e) }
-	}
 	for {
 		if !hasDur {
 			if v, err := TryParse(p, parseTime); err == nil {
@@ -162,19 +227,19 @@ func parseAnimation(p *Parser) (animationVal, error) {
 			}
 		}
 		if !hasDir {
-			if v, err := TryParse(p, enum("AnimationDirection")); err == nil {
+			if v, err := TryParse(p, enumParser("AnimationDirection")); err == nil {
 				a.Direction, hasDir = v, true
 				continue
 			}
 		}
 		if !hasFill {
-			if v, err := TryParse(p, enum("AnimationFillMode")); err == nil {
+			if v, err := TryParse(p, enumParser("AnimationFillMode")); err == nil {
 				a.FillMode, hasFill = v, true
 				continue
 			}
 		}
 		if !hasPlay {
-			if v, err := TryParse(p, enum("AnimationPlayState")); err == nil {
+			if v, err := TryParse(p, enumParser("AnimationPlayState")); err == nil {
 				a.PlayState, hasPlay = v, true
 				continue
 			}
@@ -237,11 +302,17 @@ func (h *animationHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 		return false
 	}
 	if pr.Unparsed {
+		np := *pr
 		if name == "animation" {
+			np.Tokens = slices.Clone(np.Tokens)
+			for i, t := range np.Tokens {
+				if t.Kind == tovToken && t.Tok.Type == TQuotedString {
+					np.Tokens[i] = TokenOrValue{Kind: tovAnimationName, Name: t.Tok.Value}
+				}
+			}
 			h.rangeStarts, h.rangeEnds, h.hasStarts, h.hasEnds = nil, nil, false, false
 		}
 		h.flush(dest, ctx)
-		np := *pr
 		if np.ID.Info != nil && np.ID.Info.Prefixed {
 			vp := np.ID.Prefix
 			if vp == 0 {
@@ -398,9 +469,8 @@ func (h *animationHandler) flush(dest *[]Property, ctx *handlerContext) {
 			}
 			*dest = append(*dest, newPrefixedProp("animation", anims, ctx.targets.Prefixes(inter, "Animation")))
 			for _, k := range animSlots {
-				x := s[k]
-				x.vp &^= inter
-				s[k] = x
+				// Upstream empties the list, even if another prefix still needs it.
+				s[k] = animSlot{vp: s[k].vp &^ inter, set: true}
 			}
 			if timelineProp != nil {
 				*dest = append(*dest, *timelineProp)

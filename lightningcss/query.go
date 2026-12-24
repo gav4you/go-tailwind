@@ -689,7 +689,7 @@ type ratioVal [2]Num
 
 func (r ratioVal) ToCSS(p *Printer) {
 	p.WriteNum(r[0])
-	if r[1].V != 1 || p.key {
+	if r[1].V != 1 {
 		p.Delim('/', true)
 		p.WriteNum(r[1])
 	}

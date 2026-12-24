@@ -20,10 +20,51 @@ var predefinedCounterStyles = func() map[string]string {
 }()
 
 // listStyleTypeVal is ListStyleType: none | <string> | <counter-style>.
-// symbols() is not ported.
 type listStyleTypeVal struct {
-	Kind string // none, string, predefined, name
-	S    string
+	Kind    string // none, string, predefined, name, symbols
+	S       string
+	Symbols *symbolsVal
+}
+
+// symbolsVal is CounterStyle::Symbols: strings and images.
+type symbolsVal struct {
+	System  string
+	Symbols []Value
+}
+
+func parseSymbols(p *Parser) (*symbolsVal, error) {
+	system, err := TryParse(p, enumParser("SymbolsType"))
+	if err != nil {
+		system = "symbolic"
+	}
+	v := &symbolsVal{System: system}
+	for {
+		s, err := TryParse(p, func(p *Parser) (Value, error) {
+			if s, err := TryParse(p, (*Parser).ExpectString); err == nil {
+				return stringVal(s), nil
+			}
+			return parseImage(p)
+		})
+		if err != nil {
+			return v, nil
+		}
+		v.Symbols = append(v.Symbols, s)
+	}
+}
+
+func (v *symbolsVal) ToCSS(p *Printer) {
+	p.WriteString("symbols(")
+	sep := ""
+	if v.System != "symbolic" {
+		p.WriteString(v.System)
+		sep = " "
+	}
+	for _, s := range v.Symbols {
+		p.WriteString(sep)
+		s.ToCSS(p)
+		sep = " "
+	}
+	p.WriteByte(')')
 }
 
 func (v listStyleTypeVal) ToCSS(p *Printer) {
@@ -32,6 +73,8 @@ func (v listStyleTypeVal) ToCSS(p *Printer) {
 		p.WriteString("none")
 	case "string":
 		serializeString(&p.Builder, v.S)
+	case "symbols":
+		v.Symbols.ToCSS(p)
 	default:
 		p.WriteIdent(v.S)
 	}
@@ -43,6 +86,8 @@ func (v listStyleTypeVal) compatible(t Targets) bool {
 		return t.IsCompatible(predefinedCounterStyles[v.S] + "ListStyleType")
 	case "string":
 		return t.IsCompatible("StringListStyleType")
+	case "symbols":
+		return t.IsCompatible("SymbolsListStyleType")
 	}
 	return true
 }
@@ -53,6 +98,10 @@ func parseListStyleType(p *Parser) (listStyleTypeVal, error) {
 	}
 	if s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() }); err == nil {
 		return listStyleTypeVal{Kind: "string", S: s}, nil
+	}
+	if p.Try(func(p *Parser) error { return p.ExpectFunctionMatching("symbols") }) == nil {
+		s, err := ParseNestedBlock(p, parseSymbols)
+		return listStyleTypeVal{Kind: "symbols", Symbols: s}, err
 	}
 	id, err := p.ExpectIdent()
 	if err != nil {

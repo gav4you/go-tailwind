@@ -27,6 +27,7 @@ const (
 	tovTime
 	tovResolution
 	tovDashedIdent
+	tovAnimationName // a string that names an animation
 )
 
 // TokenOrValue is one element of a TokenList.
@@ -37,7 +38,7 @@ type TokenOrValue struct {
 	Num     float32 // dimension value
 	Unit    string  // canonical unit
 	C       [3]float32
-	Name    string     // url, var name, function name, env name, dashed ident
+	Name    string     // url, var name, function name, env name, dashed ident, animation name
 	Args    *TokenList // function arguments, unresolved colour alpha, var/env fallback, light side
 	Dark    *TokenList // dark side of an unresolved light-dark()
 	HasArgs bool       // var/env has a fallback
@@ -491,12 +492,10 @@ func (p *Printer) WriteTokenList(t TokenList, isCustom bool) {
 			p.WriteResolution(v.Num, v.Unit)
 		case tovDashedIdent:
 			p.WriteDashedIdent(v.Name)
+		case tovAnimationName:
+			animName{Kind: "string", S: v.Name}.ToCSS(p)
 		case tovToken:
 			t := v.Tok
-			if p.key && (t.Type == TNumber || t.Type == TPercentage || t.Type == TDimension) {
-				p.writeNumericKey(t)
-				continue
-			}
 			switch t.Type {
 			case TDimension:
 				p.WriteDimension(t.Num, t.Unit)

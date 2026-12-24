@@ -228,26 +228,6 @@ func (h *declarationHandler) finalize(ctx *handlerContext) {
 	h.custom = map[string]int{}
 }
 
-func propertyEqual(a, b *Property) bool {
-	if !a.ID.Equal(b.ID) || a.Unparsed != b.Unparsed {
-		return false
-	}
-	pa, pb := keyPrinter(), keyPrinter()
-	pa.writeValueKey(a)
-	pb.writeValueKey(b)
-	return pa.equalKey(pb)
-}
-
-// writeValueKey prints a value for equality checks.
-func (p *Printer) writeValueKey(pr *Property) {
-	if pr.Value != nil {
-		p.WriteByte('T')
-		pr.Value.ToCSS(p)
-		return
-	}
-	p.WriteTokenList(pr.Tokens, pr.Custom())
-}
-
 // minifyDeclarations is DeclarationBlock::minify.
 func minifyDeclarations(d *DeclarationBlock, mctx *minifyContext, dctx declContext) {
 	ctx := &handlerContext{targets: mctx.targets, context: dctx, mctx: mctx}

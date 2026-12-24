@@ -1116,7 +1116,7 @@ func (p *Printer) WriteNum(n Num) {
 			p.WriteAngle(n.V, n.Unit)
 			return
 		}
-		if !p.inCalc && n.V == 0 && !p.key {
+		if !p.inCalc && n.V == 0 {
 			p.WriteByte('0')
 			return
 		}

@@ -1009,30 +1009,8 @@ func keyframesEqual(a, b []Keyframe) bool {
 	return true
 }
 
-// declarationBlocksEqual compares two blocks by their printed form, which
-// is equal exactly when the parsed values are (lightningcss compares the
-// values structurally).
 func declarationBlocksEqual(a, b *DeclarationBlock) bool {
-	if len(a.Normal) != len(b.Normal) || len(a.Important) != len(b.Important) {
-		return false
-	}
-	pa, pb := keyPrinter(), keyPrinter()
-	pa.writePropertiesKey(a)
-	pb.writePropertiesKey(b)
-	return pa.equalKey(pb)
-}
-
-// writePropertiesKey prints a block for equality checks.
-func (p *Printer) writePropertiesKey(d *DeclarationBlock) {
-	for _, list := range [][]Property{d.Normal, d.Important} {
-		for i := range list {
-			p.WriteString(list[i].ID.key())
-			p.WriteByte(0)
-			p.writeValueKey(&list[i])
-			p.WriteByte(0)
-		}
-		p.WriteByte(1)
-	}
+	return propertiesEqual(a.Normal, b.Normal) && propertiesEqual(a.Important, b.Important)
 }
 
 // ---- printing ----

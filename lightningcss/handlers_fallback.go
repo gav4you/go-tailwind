@@ -726,97 +726,6 @@ func init() {
 	})
 }
 
-// clipPathVal is ClipPath (src/properties/masking.rs) with the polygon()
-// basic shape (src/values/shape.rs). inset(), circle() and ellipse() are
-// not ported; they stay unparsed.
-type clipPathVal struct {
-	Kind     string // none, url, shape, box
-	URL      string
-	FillRule string
-	Points   [][2]Num
-	Box      string
-}
-
-func (v clipPathVal) ToCSS(p *Printer) {
-	switch v.Kind {
-	case "none":
-		p.WriteString("none")
-	case "url":
-		p.WriteURL(v.URL)
-	case "box":
-		p.WriteString(v.Box)
-	default:
-		p.WriteString("polygon(")
-		if v.FillRule != "nonzero" {
-			p.WriteString(v.FillRule)
-			p.Delim(',', false)
-		}
-		for i, pt := range v.Points {
-			if i > 0 {
-				p.Delim(',', false)
-			}
-			p.WriteNum(pt[0])
-			p.WriteByte(' ')
-			p.WriteNum(pt[1])
-		}
-		p.WriteByte(')')
-		if v.Box != "border-box" {
-			p.WriteByte(' ')
-			p.WriteString(v.Box)
-		}
-	}
-}
-
-func parsePolygon(p *Parser) (clipPathVal, error) {
-	if err := p.ExpectFunctionMatching("polygon"); err != nil {
-		return clipPathVal{}, err
-	}
-	return ParseNestedBlock(p, func(p *Parser) (clipPathVal, error) {
-		v := clipPathVal{Kind: "shape", FillRule: "nonzero"}
-		if fr, err := TryParse(p, func(p *Parser) (string, error) { return parseEnum(p, "FillRule") }); err == nil {
-			v.FillRule = fr
-			if err := p.ExpectComma(); err != nil {
-				return v, err
-			}
-		}
-		pts, err := ParseCommaSeparated(p, func(p *Parser) ([2]Num, error) {
-			x, err := parseNum(p, vtLengthPct)
-			if err != nil {
-				return [2]Num{}, err
-			}
-			y, err := parseNum(p, vtLengthPct)
-			return [2]Num{x, y}, err
-		})
-		v.Points = pts
-		return v, err
-	})
-}
-
-func parseClipPath(p *Parser) (clipPathVal, error) {
-	geom := func(p *Parser) (string, error) { return parseEnum(p, "GeometryBox") }
-	if u, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectURL() }); err == nil {
-		return clipPathVal{Kind: "url", URL: u}, nil
-	}
-	if v, err := TryParse(p, parsePolygon); err == nil {
-		v.Box = "border-box"
-		if b, err := TryParse(p, geom); err == nil {
-			v.Box = b
-		}
-		return v, nil
-	}
-	if b, err := TryParse(p, geom); err == nil {
-		if v, err := TryParse(p, parsePolygon); err == nil {
-			v.Box = b
-			return v, nil
-		}
-		return clipPathVal{Kind: "box", Box: b}, nil
-	}
-	if err := p.ExpectIdentMatching("none"); err != nil {
-		return clipPathVal{}, err
-	}
-	return clipPathVal{Kind: "none"}, nil
-}
-
 // lengthOrNumber is LengthOrNumber (tab-size): a number first, then a length.
 func parseLengthOrNumber(p *Parser) (Value, error) {
 	if n, err := TryParse(p, parseCSSNumber); err == nil {
@@ -827,7 +736,6 @@ func parseLengthOrNumber(p *Parser) (Value, error) {
 }
 
 func init() {
-	reg("clip-path", func(p *Parser, _ PropertyID) (Value, error) { return parseClipPath(p) })
 	reg("tab-size", func(p *Parser, _ PropertyID) (Value, error) { return parseLengthOrNumber(p) })
 }
 
