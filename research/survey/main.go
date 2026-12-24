@@ -27,6 +27,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/gav4you/go-tailwind/research/modules"
 )
 
 func main() {
@@ -71,7 +73,7 @@ func importers(args []string) error {
 			if token != "" {
 				query.Set("token", token)
 			}
-			data, err := get("https://pkg.go.dev/v1/imported-by/" + pkg + "?" + query.Encode())
+			data, err := modules.Get("https://pkg.go.dev/v1/imported-by/" + pkg + "?" + query.Encode())
 			if err != nil {
 				return err
 			}

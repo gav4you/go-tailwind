@@ -2,3 +2,7 @@
 module github.com/gav4you/go-tailwind/research
 
 go 1.26
+
+require github.com/gav4you/go-tailwind v0.0.0-00010101000000-000000000000
+
+replace github.com/gav4you/go-tailwind => ../

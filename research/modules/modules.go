@@ -1,4 +1,6 @@
-package main
+// Package modules reads public Go modules from pkg.go.dev and the Go module
+// proxy: the list of their files, and only those files that are asked for.
+package modules
 
 import (
 	"archive/zip"
@@ -18,7 +20,8 @@ var client = &http.Client{Timeout: time.Minute}
 
 var errNotFound = errors.New("not found")
 
-func get(address string) ([]byte, error) {
+// Get reads an address, and tries again when the server is busy.
+func Get(address string) ([]byte, error) {
 	var data []byte
 	err := retry(func() error {
 		response, err := client.Get(address)
@@ -59,19 +62,24 @@ func retry(try func() error) error {
 	return err
 }
 
-// A module is a version of a Go module, as the module proxy has it.
-type module struct {
+// A Module is a version of a Go module, as the module proxy has it.
+type Module struct {
 	Path    string
 	Version string
 	Time    time.Time
-	files   []*zip.File
+	Files   []*zip.File
+}
+
+// Name gives the path of a file inside the module.
+func (m *Module) Name(file *zip.File) string {
+	return strings.TrimPrefix(file.Name, m.Path+"@"+m.Version+"/")
 }
 
 const proxy = "https://proxy.golang.org/"
 
-// open finds the module of a package and reads the list of its files.
-func open(packagePath string) (*module, error) {
-	data, err := get("https://pkg.go.dev/v1/package/" + packagePath)
+// Open finds the module of a package and reads the list of its files.
+func Open(packagePath string) (*Module, error) {
+	data, err := Get("https://pkg.go.dev/v1/package/" + packagePath)
 	if err != nil {
 		return nil, err
 	}
@@ -79,14 +87,14 @@ func open(packagePath string) (*module, error) {
 	if err := json.Unmarshal(data, &found); err != nil {
 		return nil, err
 	}
-	return load(found.ModulePath, found.Version)
+	return Load(found.ModulePath, found.Version)
 }
 
-// load reads the list of the files in a version of a module.
-func load(path, version string) (*module, error) {
-	m := &module{Path: path, Version: version}
+// Load reads the list of the files in a version of a module.
+func Load(path, version string) (*Module, error) {
+	m := &Module{Path: path, Version: version}
 	address := proxy + escape(m.Path) + "/@v/" + escape(m.Version)
-	data, err := get(address + ".info")
+	data, err := Get(address + ".info")
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +109,7 @@ func load(path, version string) (*module, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.files = reader.File
+	m.Files = reader.File
 	return m, nil
 }
 
@@ -202,8 +210,8 @@ func (f *remoteFile) fetch(part string) (data []byte, size int64, err error) {
 	return data, size, err
 }
 
-// read gives the first bytes of a file, limit at most.
-func read(file *zip.File, limit int64) string {
+// Read gives the first bytes of a file, limit at most.
+func Read(file *zip.File, limit int64) string {
 	r, err := file.Open()
 	if err != nil {
 		return ""

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go-tailwind/research/modules"
 )
 
 // The facts of a project are the parts of its files that tell how it is set up
@@ -63,26 +65,26 @@ func evidence(file string) error {
 
 func lookUp(module, version string) *facts {
 	found := &facts{Module: module, Version: version}
-	m, err := load(module, version)
+	m, err := modules.Load(module, version)
 	if err != nil {
 		found.Problem = err.Error()
 		return found
 	}
 	found.Time = m.Time.UTC().Format("2006-01-02")
 	pages := 0
-	for _, file := range m.files {
-		name := strings.TrimPrefix(file.Name, m.Path+"@"+m.Version+"/")
+	for _, file := range m.Files {
+		name := m.Name(file)
 		if strings.Contains(name, "node_modules/") || strings.Contains(name, "vendor/") {
 			continue
 		}
 		base, size := path.Base(name), int64(file.UncompressedSize64)
 		switch ext := path.Ext(base); {
 		case slices.Contains([]string{".css", ".pcss", ".scss", ".postcss", ".less"}, ext):
-			start := read(file, 4<<10)
+			start := modules.Read(file, 4<<10)
 			if match := banner.FindStringSubmatch(start); match != nil {
 				found.Built = append(found.Built, text{name, match[1]})
 			} else if size < 200<<10 {
-				if all := read(file, size); readsTailwind.MatchString(all) {
+				if all := modules.Read(file, size); readsTailwind.MatchString(all) {
 					found.Stylesheets = append(found.Stylesheets, text{name, all[:min(len(all), 32<<10)]})
 				}
 			}
@@ -90,7 +92,7 @@ func lookUp(module, version string) *facts {
 			found.Configs = append(found.Configs, name)
 		case base == "package.json" && size < 200<<10:
 			var list struct{ Dependencies, DevDependencies map[string]string }
-			if json.Unmarshal([]byte(read(file, size)), &list) != nil {
+			if json.Unmarshal([]byte(modules.Read(file, size)), &list) != nil {
 				break
 			}
 			for _, dependencies := range []map[string]string{list.Dependencies, list.DevDependencies} {
@@ -101,7 +103,7 @@ func lookUp(module, version string) *facts {
 				}
 			}
 		case slices.Contains([]string{"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "npm-shrinkwrap.json"}, base) && size < 8<<20:
-			all := read(file, size)
+			all := modules.Read(file, size)
 			for _, pattern := range lockedVersion {
 				if match := pattern.FindStringSubmatch(all); match != nil {
 					found.Versions = append(found.Versions, text{name, match[1]})
@@ -109,14 +111,14 @@ func lookUp(module, version string) *facts {
 				}
 			}
 		case (buildFile.MatchString(file.Name) || ext == ".go" && strings.Contains(base, "tailwind") || strings.HasPrefix(strings.ToLower(base), "readme")) && size < 200<<10:
-			for line := range strings.Lines(read(file, size)) {
+			for line := range strings.Lines(modules.Read(file, size)) {
 				if strings.Contains(strings.ToLower(line), "tailwind") {
 					found.Commands = append(found.Commands, text{name, strings.TrimRight(line[:min(len(line), 500)], "\r\n")})
 				}
 			}
 		case slices.Contains([]string{".templ", ".html", ".tmpl", ".gohtml", ".tpl", ".htm"}, ext) && pages < 200:
 			pages++
-			for line := range strings.Lines(read(file, 64<<10)) {
+			for line := range strings.Lines(modules.Read(file, 64<<10)) {
 				if browserScript.MatchString(line) {
 					found.Pages = append(found.Pages, text{name, strings.TrimSpace(line[:min(len(line), 500)])})
 					break

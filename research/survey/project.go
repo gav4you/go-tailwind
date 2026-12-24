@@ -10,11 +10,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go-tailwind/research/modules"
 )
 
 // A project is what the survey knows about one module.
 type project struct {
-	module
+	modules.Module
 	Problem string // why it could not be read
 
 	Templ int // templ files
@@ -49,8 +51,9 @@ func (p *project) row() []string {
 
 var (
 	banner        = regexp.MustCompile(`tailwindcss v(\d+\.\d+\.\d+[-.\w]*) \| MIT`)
-	importsV4     = regexp.MustCompile(`@import\s+(url\()?["']tailwindcss(/[\w.]+)?["']|@(plugin|source|theme|custom-variant|utility)\b`)
+	importsV4     = regexp.MustCompile(`@import\s+(url\()?["']tailwindcss(/(theme|preflight|utilities|index)(\.css)?)?["']|@(plugin|source|theme|custom-variant|utility)\b`)
 	directivesV3  = regexp.MustCompile(`@tailwind\s+(base|components|utilities)`)
+	importsV3     = regexp.MustCompile(`@import\s+(url\()?["']tailwindcss/(base|components)\b`)
 	cssPlugin     = regexp.MustCompile(`@plugin\s+["']([^"']+)["']`)
 	jsPackage     = regexp.MustCompile(`(?:require\(|from\s+|import\s+)["']([^"'.][^"']*)["']`)
 	jsPurge       = regexp.MustCompile(`(?m)^\s*purge\s*:`)
@@ -71,12 +74,11 @@ var buildFile = regexp.MustCompile(`(?i)(^|/)(gnumakefile|makefile[^/]*|[^/]+\.m
 
 // examine reads what a module says about its styles.
 func examine(packagePath string) *project {
-	m, err := open(packagePath)
+	m, err := modules.Open(packagePath)
 	if err != nil {
-		return &project{module: module{Path: packagePath}, Problem: strings.ReplaceAll(err.Error(), "\n", " ")}
+		return &project{Module: modules.Module{Path: packagePath}, Problem: strings.ReplaceAll(err.Error(), "\n", " ")}
 	}
-	p := &project{module: *m}
-	prefix := m.Path + "@" + m.Version + "/"
+	p := &project{Module: *m}
 	add := func(way string) {
 		if !slices.Contains(p.Install, way) {
 			p.Install = append(p.Install, way)
@@ -96,8 +98,8 @@ func examine(packagePath string) *project {
 	var pages []*zip.File
 	var build strings.Builder
 	mentioned := false
-	for _, file := range m.files {
-		name := strings.TrimPrefix(file.Name, prefix)
+	for _, file := range m.Files {
+		name := m.Name(file)
 		if strings.Contains(name, "node_modules/") || strings.Contains(name, "vendor/") {
 			continue
 		}
@@ -112,9 +114,9 @@ func examine(packagePath string) *project {
 		case slices.Contains([]string{".jsx", ".tsx", ".vue", ".svelte", ".astro"}, ext):
 			p.Front++
 		case base == "package.json" && size < 200<<10:
-			p.packageJSON(read(file, size), add, major)
+			p.packageJSON(modules.Read(file, size), add, major)
 		case strings.HasPrefix(base, "tailwind.config."):
-			text := read(file, 100<<10)
+			text := modules.Read(file, 100<<10)
 			p.Config = strings.TrimPrefix(ext, ".")
 			mentioned = true
 			if jsPurge.MatchString(text) {
@@ -126,27 +128,27 @@ func examine(packagePath string) *project {
 				plugin(match[1])
 			}
 		case strings.HasPrefix(base, "postcss.config.") || base == ".postcssrc" || base == ".postcssrc.json":
-			if strings.Contains(read(file, 20<<10), "tailwindcss") {
+			if strings.Contains(modules.Read(file, 20<<10), "tailwindcss") {
 				add("postcss")
 			}
 		case ext == ".css" || ext == ".pcss" || ext == ".scss" || ext == ".postcss":
 			// What Tailwind wrote starts with its name, what it reads is short.
-			text := read(file, 4<<10)
+			text := modules.Read(file, 4<<10)
 			if match := banner.FindStringSubmatch(text); match != nil {
 				p.Exact, p.Built = max(p.Exact, match[1]), true
 				major(match[1][:1])
 				break
 			}
 			if size < 200<<10 {
-				text = read(file, size)
+				text = modules.Read(file, size)
 			}
-			if directivesV3.MatchString(text) {
+			if directivesV3.MatchString(text) || importsV3.MatchString(text) {
 				mentioned = true
 				if p.Tailwind == "" {
 					major("?")
 				}
 			}
-			if importsV4.MatchString(text) && strings.Contains(text, "tailwind") {
+			if importsV4.MatchString(text) && !importsV3.MatchString(text) && strings.Contains(text, "tailwind") {
 				major("4")
 				p.Config = cmp.Or(p.Config, "css")
 			}
@@ -154,7 +156,7 @@ func examine(packagePath string) *project {
 				plugin(match[1])
 			}
 		case name == "go.mod":
-			text := read(file, 100<<10)
+			text := modules.Read(file, 100<<10)
 			if match := wrapperModule.FindStringSubmatch(text); match != nil && !strings.HasPrefix(match[1], m.Path) {
 				add("wrapper")
 				mentioned = true
@@ -163,7 +165,7 @@ func examine(packagePath string) *project {
 				p.Merge = match[1]
 			}
 		case buildFile.MatchString(file.Name) && size < 200<<10:
-			build.WriteString(read(file, size) + "\n")
+			build.WriteString(modules.Read(file, size) + "\n")
 		}
 	}
 
@@ -196,7 +198,7 @@ func examine(packagePath string) *project {
 	// A page that loads Tailwind in the browser is most likely the layout.
 	slices.SortStableFunc(pages, func(a, b *zip.File) int { return cmp.Compare(layout(b.Name), layout(a.Name)) })
 	for _, page := range pages[:min(len(pages), 40)] {
-		if match := browserScript.FindStringSubmatch(read(page, 64<<10)); match != nil {
+		if match := browserScript.FindStringSubmatch(modules.Read(page, 64<<10)); match != nil {
 			add("cdn")
 			if p.Tailwind == "" || p.Tailwind == "?" {
 				major(cmp.Or(match[2], strings.TrimPrefix(match[1], "@"), "3"))
@@ -208,7 +210,7 @@ func examine(packagePath string) *project {
 		p.Tailwind = "?"
 	}
 	slices.SortFunc(p.Install, func(a, b string) int { return slices.Index(installs, a) - slices.Index(installs, b) })
-	p.files = nil
+	p.Files = nil
 	return p
 }
 

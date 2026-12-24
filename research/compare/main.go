@@ -1,0 +1,68 @@
+// Command compare builds many projects with real Tailwind and with other
+// programs, and compares the stylesheets.
+//
+//	go run ./compare fetch -tailwind 3 projects.csv DIR
+//	go run ./compare build -tool tailwind DIR
+//	go run ./compare build -tool gotw DIR
+//	go run ./compare diff -got gotw DIR
+//
+// The projects are the rows of a survey (see ../survey) with that version of
+// Tailwind. DIR has a node_modules folder with the npm packages that the
+// projects need: tailwindcss, for version 4 also @tailwindcss/cli, and plugins.
+//
+// Configs are programs of people nobody here knows. Real Tailwind runs them, so
+// run "compare build" where they can do no harm: without network, and as a user
+// that can write to DIR/out only.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "compare:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New("say what to do: fetch, build or diff")
+	}
+	command, args := args[0], args[1:]
+	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
+	switch command {
+	case "fetch":
+		version := flags.String("tailwind", "4", "the `version` of Tailwind to take projects with")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the survey's file and the folder for the projects")
+		}
+		return fetch(flags.Args()[:flags.NArg()-1], flags.Arg(flags.NArg()-1), *version)
+	case "build":
+		tool := flags.String("tool", "tailwind", "the program to build with")
+		program := flags.String("program", "", "the `command` to run, if it is not the tool's name")
+		parallel := flags.Int("j", 3, "how many builds at once")
+		only := flags.String("only", "", "build only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only)
+	case "diff":
+		ref := flags.String("ref", "tailwind", "the build to compare with")
+		got := flags.String("got", "gotw", "the build to check")
+		show := flags.Int("n", 0, "how many differences to print for each stylesheet")
+		only := flags.String("only", "", "compare only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		return diffAll(flags.Arg(0), *ref, *got, *show, *only)
+	}
+	return fmt.Errorf("unknown command %q", command)
+}
