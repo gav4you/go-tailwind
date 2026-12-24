@@ -129,6 +129,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - An `await` outside of a function is an error in `gotwjs`.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
+- A class name can have 64 variants, 16 compound variants inside each other (`group-has-checked` has two), and selectors of 1,000,000 characters in the stylesheet. With more it makes no CSS. Without these limits one name in a file that is scanned can take all memory: each `[&_&]:` in `[&_&]:[&_&]:flex` makes the selectors twice as long. Tailwind has the same limits on its main branch since 4.3.5.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.

@@ -31,8 +31,9 @@ type variantDefinition struct {
 }
 
 type variants struct {
-	theme  *theme
-	byName map[string]*variantDefinition
+	theme   *theme
+	byName  map[string]*variantDefinition
+	longest int // the length of the longest name
 
 	// Variants of a group have the same order and compare with a function of
 	// their own.
@@ -61,6 +62,7 @@ func (vs *variants) set(name string, d variantDefinition) {
 		d.order = vs.lastOrder
 	}
 	vs.byName[name] = &d
+	vs.longest = max(vs.longest, len(name))
 }
 
 func (vs *variants) static(name string, compounds compounds, apply func(n *node)) {

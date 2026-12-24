@@ -38,6 +38,8 @@ func (u *utility) isFallback() bool { return len(u.types) > 1 && slices.Contains
 type utilities struct {
 	theme  *theme
 	byName [2]map[string][]utility // by kind
+
+	longest int // the length of the longest name
 }
 
 //go:embed fixed_utilities.css
@@ -106,6 +108,7 @@ func (u *utilities) add(name string, kind utilityKind, new utility) {
 		u.byName[kind] = map[string][]utility{}
 	}
 	u.byName[kind][name] = append(u.byName[kind][name], new)
+	u.longest = max(u.longest, len(name))
 }
 
 // static registers a utility without a value.
