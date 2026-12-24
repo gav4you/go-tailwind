@@ -7,6 +7,7 @@
 package scanner
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"runtime"
@@ -36,20 +37,37 @@ func Sources(c *tailwind4.Compiler, folder string) []tailwind4.Source {
 // not valid. Folders that do not exist have no files, and a source without a
 // folder starts from the current one.
 func Files(sources []tailwind4.Source) ([]string, error) {
-	return FilesUsing(sources, jsmodule.FromDisk)
+	s, err := Find(sources, jsmodule.FromDisk)
+	if err != nil {
+		return nil, err
+	}
+	return s.Files, nil
 }
 
-// FilesUsing is Files with a function that reads the ignore files, such as
-// .gitignore. It is called once for each of them, so what it returned is what
-// the files were found with, even if one is saved meanwhile. It is called too
-// for those that are not there, but would count, in the folders above a source.
-func FilesUsing(sources []tailwind4.Source, read func(name string) ([]byte, error)) ([]string, error) {
+// A Search is what sources name in the folders as they are at one time.
+type Search struct {
+	Files []string // sorted
+	walk  *walk
+}
+
+// Find is Files with a function that reads the ignore files, such as .gitignore.
+// It is called once for each of them, so what it returned is what the files were
+// found with, even if one is saved meanwhile. It is called too for those that are
+// not there, but would count, in the folders above a source.
+func Find(sources []tailwind4.Source, read func(name string) ([]byte, error)) (*Search, error) {
 	w, err := newWalk(sources, once(read))
 	if err != nil {
 		return nil, err
 	}
-	return w.find(), nil
+	return &Search{w.find(), w}, nil
 }
+
+// RealPath returns the path of one of the files without links.
+func (s *Search) RealPath(file string) string { return cmp.Or(s.walk.links[file], file) }
+
+// Globs say where new files can come to the others, sorted by folder. They are for
+// programs that watch files: not everything that they match is one of them.
+func (s *Search) Globs() []Glob { return s.walk.globs() }
 
 // Extract returns what looks like a class name or a CSS variable in a text,
 // sorted. The extension is that of the file the text is from, without a dot. In

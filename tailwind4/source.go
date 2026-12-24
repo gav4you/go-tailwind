@@ -11,8 +11,8 @@ import (
 
 // File is a stylesheet: the one that is built, or one that it imports.
 type File struct {
-	Path string
-	Text string
+	Path string `json:"path"`
+	Text string `json:"text"`
 
 	// imported is where another stylesheet imports it. Only those of Tailwind
 	// itself have it: a mistake cannot be in them, but in their import.

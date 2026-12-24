@@ -12,6 +12,7 @@ import (
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // PostCSSPlugin is the source of the PostCSS plugin that lets a Node build use
@@ -24,16 +25,17 @@ var PostCSSPlugin string
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
 // what PostCSSPlugin starts and talks to, over standard input and output:
 // requests and answers are lines of JSON. The requests say which stylesheet and
-// config to use; the rest is as in o, with the PostCSS pipeline.
+// config to use; the rest is as in o. The stylesheets are what tailwindcss 3 or
+// @tailwindcss/postcss makes in such a build, so o.Pipeline changes nothing.
 //
 // The command gotw has it as -stdio. A program of your own can call it to give
 // the Node build a config or plugins that are written in Go.
 func Stdio(o Options, in io.Reader, out io.Writer) error {
-	o.Pipeline = PostCSS
+	o.Pipeline = ""
 	if err := o.check(); err != nil {
 		return err
 	}
-	s := stdio{o: o, projects: map[projectKey]*stdioProject{}}
+	s := stdio{o: o, projects: map[projectKey]*stdioProject{}, modules: map[moduleFile]*loadedModule{}, said: map[string]bool{}}
 	dec, enc := json.NewDecoder(in), json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	for {
@@ -57,6 +59,17 @@ type stdioRequest struct {
 	From   string `json:"from"`   // the file CSS is from
 	Dir    string `json:"dir"`    // where the Node build runs
 	Config string `json:"config"` // "" for the one in Dir
+
+	// Tailwind4 says that the plugin can also build with Tailwind 4. If the
+	// stylesheet is for that, the answer has only the version, and the plugin asks
+	// again with the tree of the stylesheet in place of the CSS.
+	Tailwind4 bool            `json:"tailwind4"`
+	Tree      json.RawMessage `json:"tree,omitempty"` // a tailwind4.Tree
+	// These are the options of npm @tailwindcss/postcss. RebaseURLs is its
+	// transformAssetUrls.
+	Optimize   bool `json:"optimize"`
+	Minify     bool `json:"minify"`
+	RebaseURLs bool `json:"rebaseUrls"`
 }
 
 type stdioAnswer struct {
@@ -69,6 +82,12 @@ type stdioAnswer struct {
 	Files []string    `json:"files"`
 	Globs []stdioGlob `json:"globs"`
 	Error *stdioError `json:"error,omitempty"`
+
+	Version   int  `json:"version,omitempty"`   // 4, or not there
+	Unchanged bool `json:"unchanged,omitempty"` // there is nothing of Tailwind 4 in the stylesheet
+	// Tree takes the place of CSS for Tailwind 4, unless that is optimized. Its
+	// files come after those of the request.
+	Tree *tailwind4.Tree `json:"tree,omitempty"`
 }
 
 type stdioGlob struct {
@@ -78,12 +97,16 @@ type stdioGlob struct {
 
 type stdioError struct {
 	Reason string `json:"reason"`
-	Offset int    `json:"offset"` // where in the request's CSS, or -1
+	Offset int    `json:"offset"`          // where in the request's CSS, or -1
+	Place  []int  `json:"place,omitempty"` // where in the files of the trees, as in tailwind4.TreeNode
 }
 
 type stdio struct {
 	o        Options
-	projects map[projectKey]*stdioProject
+	projects map[projectKey]*stdioProject // for Tailwind 3
+	trees    []treeBuilder                // for Tailwind 4, the one that was used last at the end
+	modules  map[moduleFile]*loadedModule // of these
+	said     map[string]bool              // the warnings about libraries that an answer for Tailwind 4 had
 }
 
 // projectKey is what decides which config a stylesheet gets.
@@ -107,12 +130,10 @@ type stdioSheet struct {
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
 	a := stdioAnswer{ID: req.ID, Sources: []int{}, Warnings: []string{}, Files: []string{}, Globs: []stdioGlob{}}
-	if at := s.tailwind4At(req); at >= 0 {
-		a.Error = &stdioError{isTailwind4, at}
-		return a
-	}
-	if err := guard(func() error { return s.build(req, &a) }); err != nil {
-		a.Error = &stdioError{Reason: err.Error(), Offset: -1}
+	if err := guard(func() error { return s.fill(req, &a) }); err != nil {
+		if a.Error == nil {
+			a.Error = &stdioError{Reason: err.Error(), Offset: -1}
+		}
 		var place *tailwind.BuildError
 		if errors.As(err, &place) {
 			a.Error.Reason, a.Error.Offset = place.Place()
@@ -125,18 +146,47 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 	return a
 }
 
-const isTailwind4 = "This is for Tailwind CSS 4, which the PostCSS plugin can't build yet. The command gotw can: https://github.com/gav4you/go4wind#tailwind-4\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
+func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
+	switch {
+	case req.Tree != nil:
+		return s.buildTree(req, a)
+	case !req.Tailwind4:
+		if at, ok := s.tailwind4At(req); ok {
+			a.Error = &stdioError{Reason: needsNewPlugin, Offset: at}
+			return nil
+		}
+	case s.optionsFor(req).versionOfSheet(req.CSS, req.From) == 4:
+		a.Version, a.Unchanged = 4, !tailwind4.MayHaveTailwind(req.CSS)
+		return nil
+	}
+	return s.build(req, a)
+}
 
-// tailwind4At returns where a stylesheet for Tailwind 4 says that it is one, or
-// -1. With a named config it is always for Tailwind 3.
-func (s *stdio) tailwind4At(req stdioRequest) int {
-	if s.o.Version != 0 || s.o.ConfigPath != "" || s.o.Config != nil || req.Config != "" {
-		return -1
+const needsNewPlugin = "This is for Tailwind CSS 4, which this file with the PostCSS plugin is too old for. Write it again with `gotw -postcss-plugin`: https://github.com/gav4you/go4wind#in-a-node-build\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
+
+// tailwind4At is for the plugin of version 1.0, which could not build with
+// Tailwind 4. It reports whether a stylesheet is for that, and where it says so,
+// or -1. With a named config it is always for Tailwind 3.
+func (s *stdio) tailwind4At(req stdioRequest) (at int, ok bool) {
+	o := s.optionsFor(req)
+	if o.Version != 0 || o.isForTailwind3() {
+		return -1, o.Version == 4
 	}
-	if best, _ := filekind.FindSign(req.CSS); best.Kind.Version() == 4 {
-		return best.At
+	best, _ := filekind.FindSign(req.CSS)
+	return best.At, best.Kind.Version() == 4
+}
+
+// optionsFor returns the options for the folder and the config of a request.
+func (s *stdio) optionsFor(req stdioRequest) Options {
+	o := s.o
+	o.Dir = req.Dir
+	if req.Config != "" {
+		o.ConfigPath, o.Config = req.Config, nil
 	}
-	return -1
+	if o.ConfigPath != "" && !filepath.IsAbs(o.ConfigPath) {
+		o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
+	}
+	return o
 }
 
 func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
@@ -215,15 +265,7 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 	key := projectKey{req.Dir, req.Config, at}
 	p := s.projects[key]
 	if p == nil {
-		o := s.o
-		o.Dir = req.Dir
-		if req.Config != "" {
-			o.ConfigPath, o.Config = req.Config, nil
-		}
-		if o.ConfigPath != "" && !filepath.IsAbs(o.ConfigPath) {
-			o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
-		}
-		p = &stdioProject{Builder: NewBuilder(o)}
+		p = &stdioProject{Builder: NewBuilder(s.optionsFor(req))}
 		p.at, p.bundled = at, true
 		s.projects[key] = p
 	}

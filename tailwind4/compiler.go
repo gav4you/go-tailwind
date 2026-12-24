@@ -51,6 +51,16 @@ type Options struct {
 	// The function LoadModule finds them as the Tailwind CLI does, and reads those
 	// that need no JavaScript engine. The one in package gotwjs has an engine.
 	LoadModule func(ModuleRequest) (Module, error)
+
+	// RebaseURLs makes the relative addresses in url(…) start from Base also in
+	// the stylesheets that this one imports, for programs that look there for the
+	// images and fonts. npm @tailwindcss/postcss and @tailwindcss/vite do so, but
+	// not the Tailwind CLI.
+	RebaseURLs bool
+
+	// NoPropertyFallback leaves out the rules for browsers that do not know
+	// `@property`. They are for all elements, which is an error in a CSS module.
+	NoPropertyFallback bool
 }
 
 // loaders are what a stylesheet is read with.
@@ -62,7 +72,8 @@ type loaders struct {
 // Compiler makes the CSS for class names. It must not be used by more than one
 // goroutine at a time.
 type Compiler struct {
-	input string // the stylesheet as it was given
+	input string  // the stylesheet as it was given to Compile
+	files []*File // those of the tree that was given to CompileTree
 	*stylesheet
 
 	candidates orderedMap[string, struct{}] // the class names so far
@@ -76,24 +87,51 @@ type Compiler struct {
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
 	defer catch(&err)
+	c = options.compile(Stylesheet{Content: css, Path: options.From}.parse(nil))
+	c.input = css
+	return c, nil
+}
+
+// CompileTree reads a stylesheet that PostCSS has parsed. It does not change the
+// tree.
+func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
+	defer catch(&err)
+	c = options.compile(t.parse())
+	c.files = t.Files
+	return c, nil
+}
+
+func (o Options) compile(ast []*node) *Compiler {
 	load := func(id, base string) (sheet Stylesheet, err error) {
 		if css, name, ok := builtIn(id); ok {
 			sheet = Stylesheet{Content: css, Base: "tailwindcss", Path: name, isBuiltIn: true}
-		} else if options.LoadStylesheet == nil {
+		} else if o.LoadStylesheet == nil {
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
-			sheet, err = options.LoadStylesheet(id, base)
+			sheet, err = o.LoadStylesheet(id, base)
+			if o.RebaseURLs {
+				sheet.rebaseTo = o.Base
+			}
 		}
-		if options.From == "" {
+		if o.From == "" {
 			sheet.Path = ""
 		}
 		return sheet, err
 	}
-	ast := Stylesheet{Content: css, Path: options.From}.parse(nil)
-	c = compile(ast, options.Base, loaders{load, options.LoadModule}, atPropertyPolyfill|colorMixPolyfill)
-	c.input = css
-	return c, nil
+	polyfills := atPropertyPolyfill | colorMixPolyfill
+	if o.NoPropertyFallback {
+		polyfills = colorMixPolyfill
+	}
+	return compile(ast, o.Base, loaders{load, o.LoadModule}, polyfills)
 }
+
+// IsEmpty reports whether there is nothing of Tailwind in the stylesheet, so that
+// Build changes nothing.
+func (c *Compiler) IsEmpty() bool { return c.features == 0 }
+
+// HasUtilities reports whether the stylesheet has a place for the rules of class
+// names, a `@tailwind utilities`.
+func (c *Compiler) HasUtilities() bool { return c.features&usesUtilities != 0 }
 
 // Sources returns the places that the stylesheet names to find class names in.
 func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }

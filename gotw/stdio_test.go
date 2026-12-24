@@ -244,34 +244,6 @@ func TestStdioWarnings(t *testing.T) {
 	ask("@tailwind utilities;", noContent)
 }
 
-// TestStdioTailwind4: a stylesheet for Tailwind 4 is an error that says so and
-// where, unless the config is named.
-func TestStdioTailwind4(t *testing.T) {
-	p := newProject(t, map[string]string{"tailwind.config.js": "module.exports = { content: ['./*.html'] }"})
-	b := startStdio(t, Options{})
-	for css, at := range map[string]int{
-		"@import 'tailwindcss';\n":                                       0,
-		"/* é, not @source */\n@theme { --color-brand: red }":            22,
-		"@layer theme, base;\n@tailwind utilities source(none);":         20,
-		"/* @theme */ @import 'tailwindcss/base';\n@tailwind utilities;": -1,
-		"a { content: '@theme' }":                                        -1,
-		"@tailwind base;\n@custom-variant dark (&:where(.dark));":        -1,
-	} {
-		req := stdioRequest{CSS: css, From: p.path("app.css"), Dir: p.dir}
-		got := b.ask(req)
-		if isError := got.Error != nil; isError != (at >= 0) || isError && (*got.Error != stdioError{isTailwind4, at}) {
-			t.Errorf("%s: error %+v, want one at %d", css, got.Error, at)
-		}
-		req.Config = "tailwind.config.js"
-		if got := b.ask(req); got.Error != nil {
-			t.Errorf("%s with a named config: error %+v", css, got.Error)
-		}
-	}
-	if err := Stdio(Options{Version: 4}, strings.NewReader(""), io.Discard); err == nil {
-		t.Error("no error for Version 4")
-	}
-}
-
 // TestStdioOptions: a program can give a Node build what it wrote in Go, and a
 // config that needs a JavaScript engine is an error that says what has one.
 func TestStdioOptions(t *testing.T) {
