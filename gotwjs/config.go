@@ -3,6 +3,8 @@ package gotwjs
 // The config itself, its plugins, and the plugin API.
 
 import (
+	"sync"
+
 	"github.com/dop251/goja"
 
 	"github.com/gav4you/go4wind/internal/jsread"
@@ -46,6 +48,9 @@ func (e *engine) value(key string, v goja.Value) (g any, ok bool) {
 			g, ok = nil, false
 		}
 	}()
+	if key == "darkMode" { // a function in it is one for addVariant()
+		return e.argument(v), true
+	}
 	return e.toGo(v), true
 }
 
@@ -81,8 +86,8 @@ func (e *engine) preset(v goja.Value) any {
 	return e.config(o)
 }
 
-// content converts the content setting: extract and transform are functions of
-// text.
+// content converts the content setting, or its options. Extractors and
+// transform are functions of text.
 func (e *engine) content(v goja.Value) any {
 	o, ok := v.(*goja.Object)
 	if !ok || o.ClassName() == "Array" {
@@ -91,27 +96,41 @@ func (e *engine) content(v goja.Value) any {
 	out := tailwind.NewObj()
 	for _, k := range o.Keys() {
 		v := o.Get(k)
-		var convert func(o *goja.Object) any
 		switch k {
-		case "extract":
-			convert = e.extractor
+		case "extract", "extractors", "defaultExtractor":
+			out.Set(k, e.contentFuncs(v, e.extractor))
 		case "transform":
-			convert = e.transformer
+			out.Set(k, e.contentFuncs(v, e.transformer))
+		case "options":
+			out.Set(k, e.content(v))
 		default:
 			out.Set(k, e.toGo(v))
-			continue
 		}
-		f, _ := v.(*goja.Object)
-		if f == nil || isFunction(f) {
-			out.Set(k, convert(f))
-			continue
-		}
-		byExtension := tailwind.NewObj()
-		for _, ext := range f.Keys() {
-			f, _ := f.Get(ext).(*goja.Object)
-			byExtension.Set(ext, convert(f))
-		}
-		out.Set(k, byExtension)
+	}
+	return out
+}
+
+// contentFuncs converts a function of text, an object of them by file
+// extension, or a list of { extractor, extensions }.
+func (e *engine) contentFuncs(v goja.Value, convert func(o *goja.Object) any) any {
+	o, _ := v.(*goja.Object)
+	if o == nil || isFunction(o) {
+		return convert(o)
+	}
+	if o.ClassName() == "Array" {
+		return e.list(v, func(v goja.Value) any {
+			o, ok := v.(*goja.Object)
+			if !ok {
+				return e.toGo(v)
+			}
+			f, _ := o.Get("extractor").(*goja.Object)
+			return tailwind.NewObj("extensions", e.toGo(o.Get("extensions")), "extractor", convert(f))
+		})
+	}
+	out := tailwind.NewObj()
+	for _, ext := range o.Keys() {
+		f, _ := o.Get(ext).(*goja.Object)
+		out.Set(ext, convert(f))
 	}
 	return out
 }
@@ -325,7 +344,7 @@ func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.V
 			return goja.Undefined()
 		}))
 		if d.Config != nil {
-			e.lazy(o, "config", func() goja.Value { return e.toJS(d.Config) })
+			e.lazy(o, "config", sync.OnceValue(func() goja.Value { return e.toJS(d.Config) }))
 		} else {
 			set(o, "config", e.vm.NewObject())
 		}

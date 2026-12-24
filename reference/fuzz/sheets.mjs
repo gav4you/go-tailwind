@@ -58,6 +58,7 @@ const VALUES = lines(`
   color: theme(colors.red.500)
   color: theme('colors.red.500')
   color: theme("colors.red.500 / 50%")
+  color: theme('colors.red.500' / 50%)
   color: theme(colors.red.500/0.5)
   color: theme(colors.red.500 / var(--o))
   color: theme(colors.nothing, blue)

@@ -16,28 +16,29 @@ Works:
 - finding class names in the files that a stylesheet names, or in the whole project without what git ignores, in all languages that Tailwind treats in a way of their own
 - finding the stylesheets that `@import` names, in the project and in the packages in `node_modules`
 - `@plugin` and `@config`: everything that Tailwind lets plugins and configs do, and finding their files. See [Plugins and configs](#plugins-and-configs) for what can be in them.
-- building with the command, from a stylesheet to a file, and again when a file changes
+- building with the command, from a stylesheet to a file, minified or not, and again when a file changes
 - the lists of class names and variants that editors suggest, and whether a class name has CSS (`classes.go`); `gotw check` uses them
 
 Not there yet:
 
-- minified output: Tailwind's command does that with Lightning CSS, after this step
 - source maps
 
 ## Plugins and configs
 
 A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `gotw` uses. It has three ways:
 
-- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
+- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
 - **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`): values, variables, short functions, and `import` or `require` of other files that are like that. For more it returns a `*tailwind.UnsupportedError`.
 - **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
 
-Typography is that of the Tailwind 3 engine, which has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
+All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
 
 **daisyUI 5** (`daisyui.go`, MIT) is mostly data: `daisyui/*.json` has its styles and themes (`node export-daisyui.mjs` in `reference/tailwind4`). What it does to them for each project is done in that script where it is the same for all, such as putting its layers inside the rules, and marks show where the option `prefix` goes. The script checks this with daisyUI's own functions. In Go there are the options and the themes. It adds 360 KB (2.4%) to the program.
 
 - It is one version, 5.8.3, whichever one a project has. daisyUI changes styles in small releases too, so a project with an older one can look a little different.
 - A stylesheet can also name one of the two files that daisyUI has for projects without Node, such as `@plugin "./daisyui.mjs"`. Running them takes a JavaScript engine, so `LoadModule` returns the port. The version is in the file, and there is a warning when it is another one. When there is no such file, the port is used too, with a warning: many projects download it when they build, and git ignores it.
+
+**Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 13 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2 and 4.0.1, and with the themes of the last two, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
 
 The module `gotwjs` has a `LoadModule` with a JavaScript engine (`gotwjs/tailwind4.go`). It runs every file that is not JSON. When a plugin that is here in Go is installed, or a project has the file `daisyui.mjs`, it runs that one, and otherwise it takes the one in Go. The command `gotwjs` uses it. "Configs that run code" in the main `NOTES.md` is about the engine.
 
@@ -66,8 +67,8 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | Test | What it compares |
 |---|---|
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
-| `TestPlugins` | the CSS of the three official plugins, with their options, a prefix, `important` and other themes |
-| `TestPackages` in `gotwjs` | the CSS of two plugins from npm, `tailwindcss-animate` and `@tailwindcss/container-queries` |
+| `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
+| `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `gotwjs` | the CSS for 230 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
@@ -79,7 +80,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
 | `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `gotw` | the file that the command writes for twelve small projects, or its error. Two are web apps with templ files. |
+| `TestTailwind4Projects` in `gotw` | the file that the command writes for fourteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
 | `TestBuilderEdits` in `gotw` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
@@ -134,6 +135,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - An `await` outside of a function is an error in `gotwjs`.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
+- A class name can have 64 variants, 16 compound variants inside each other (`group-has-checked` has two), and selectors of 1,000,000 characters in the stylesheet. With more it makes no CSS. Without these limits one name in a file that is scanned can take all memory: each `[&_&]:` in `[&_&]:[&_&]:flex` makes the selectors twice as long. Tailwind has the same limits on its main branch since 4.3.5.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.

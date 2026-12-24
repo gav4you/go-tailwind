@@ -81,13 +81,9 @@ func Flatten(src string) []Block {
 			buf.WriteByte(c)
 			i++
 		case c == '/' && i+1 < n && src[i+1] == '*':
-			end := strings.Index(src[i+2:], "*/")
-			if end < 0 {
-				end = n - i - 2
-			}
-			com := src[i : i+2+end+2]
-			if i+2+end+2 > n {
-				com = src[i:]
+			com := src[i:]
+			if end := strings.Index(com[2:], "*/"); end >= 0 {
+				com = com[:2+end+2]
 			}
 			line += strings.Count(com, "\n")
 			if strings.TrimSpace(buf.String()) == "" {
@@ -126,6 +122,16 @@ func Flatten(src string) []Block {
 			}
 			buf.WriteString(src[i:j])
 			i = j
+		case strings.HasPrefix(src[i:], "url("):
+			// An address without quotes can have a /* in it
+			end := i + len("url(")
+			if !strings.HasPrefix(src[end:], `"`) && !strings.HasPrefix(src[end:], "'") {
+				if j := strings.IndexByte(src[end:], ')'); j >= 0 {
+					end += j + 1
+				}
+			}
+			buf.WriteString(src[i:end])
+			i = end
 		case c == '{':
 			head := normSpace(buf.String())
 			buf.Reset()

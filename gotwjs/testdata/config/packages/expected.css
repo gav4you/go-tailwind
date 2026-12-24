@@ -554,6 +554,24 @@ video {
   display: none;
 }
 
+@media (prefers-reduced-motion) {
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+::view-transition-old(root),::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-old(main) {
+  animation-duration: 0.2s;
+}
+
+::view-transition-new(main) {
+  mix-blend-mode: normal;
+}
+
 :root {
   --deep-sea-50: 204 221 238;
   --deep-sea: 0 17 51;
@@ -1497,6 +1515,10 @@ video {
   container-name: main;
 }
 
+.x-vt-name-\[main\] {
+  view-transition-name: main;
+}
+
 @media (prefers-color-scheme: dark) {
   .dark\:x-article-invert {
     --tw-prose-body: var(--tw-prose-invert-body);
@@ -1545,6 +1567,10 @@ video {
 }
 
 @media (min-width: 768px) {
+  .md\:x-vt-name-none {
+    view-transition-name: none;
+  }
+
   @container (min-width: 24rem) {
     .md\:\@sm\:x-block {
       display: block;

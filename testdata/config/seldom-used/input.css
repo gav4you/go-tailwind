@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.card {
+  @apply shadow;
+  color: theme('colors.red.500' / 50%);
+  border-color: theme("colors.blue.500" / var(--opacity));
+}
+#main > .tile:hover::before,
+input::-webkit-search-cancel-button,
+[data-open]:first-child > * + * {
+  @apply rotate-3 ring-2 dark:blur;
+}
+.grid:has(> img) {
+  @apply blur-sm;
+}

@@ -117,6 +117,9 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 				return nil
 			}
 		}
+		if len(c.variants) > 1 && n.tooLong() {
+			return nil
+		}
 		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
 	}
 

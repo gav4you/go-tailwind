@@ -14,6 +14,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - Package `gotw`, to build the stylesheet from Go or `go:generate`.
 - For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
 - For [Tailwind 4](README.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself.
+- For Tailwind 4, `-minify` and `-optimize` as in Tailwind's own command.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
 - Styles for templ components that an app imports from other Go packages, with [nothing to set up](README.md#component-libraries).
@@ -21,7 +22,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - Your own CSS: `@layer` blocks, `@apply`, and `@import` of other files and of packages in `node_modules`.
 - Watch mode: `gotw -watch`, or `gotw.Watch` from Go, updates the stylesheet each time a file is saved. It redoes only what changed, and gives the same result as a new build, byte for byte.
 - `gotw check`, and `gotw.Check` for your tests: they find misspelled and unknown classes in your templates and code, and [suggest the right one](README.md#check-class-names).
-- Go ports of the plugins `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 for both versions of Tailwind, `daisyui` 4.12.24, `tailwind-scrollbar` 3.1.0, `tailwindcss-rtl` 0.9.0 and `@tailwindcss/line-clamp` 0.4.4 for version 3, and `@tailwindcss/aspect-ratio` 0.4.2 and `daisyui` 5.8.3 for version 4.
+- [Common plugins](README.md#plugins), without installing them. For both versions of Tailwind: `@tailwindcss/forms` 0.5.11, `@tailwindcss/typography` 0.5.20, `@tailwindcss/aspect-ratio` 0.4.2, `@tailwindcss/container-queries` 0.1.1, `tailwindcss-animate` 1.0.7, and `daisyui`, 4.12.24 for version 3 and 5.8.3 for version 4. For version 3 also `flowbite/plugin` 2.5.2, `tailwind-scrollbar` 3.1.0, `tailwindcss-rtl` 0.9.0 and `@tailwindcss/line-clamp` 0.4.4.
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins, for both versions of Tailwind. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config for Tailwind 3 once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.

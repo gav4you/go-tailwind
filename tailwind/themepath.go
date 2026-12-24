@@ -67,8 +67,9 @@ func (c *Context) themePathError(path string) string {
 		if s := closestName(parts[0], theme.keys()); s != "" {
 			return msg + " Did you mean '" + s + "'?"
 		}
+		return msg
 	}
-	return msg
+	return msg + " Your theme has the following top-level keys: " + quotedList(theme.Keys)
 }
 
 func isThemeValue(v any) bool {
