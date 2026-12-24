@@ -44,10 +44,13 @@ type source struct {
 
 var seed = maphash.MakeSeed()
 
+// same reports whether the file cannot have changed since the last time.
+func (s *source) same(e entry) bool { return s.read && s.settled && s.entry == e }
+
 // refresh reads the file again if it may have changed since the last time,
 // and reports whether its content did.
 func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
-	if s.read && s.settled && s.entry == e {
+	if s.same(e) {
 		return nil, false, nil
 	}
 	now := clock()
