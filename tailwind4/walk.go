@@ -1,5 +1,7 @@
 package tailwind4
 
+import "slices"
+
 // Port of walk.ts: a depth-first walk over a tree that may change while it is
 // being walked.
 
@@ -39,10 +41,72 @@ type treeNode[T any] interface {
 	children() *[]T
 }
 
+// walkFrame is a list of nodes that the walk is in.
 type walkFrame[T any] struct {
-	nodes  *[]T
-	offset int
-	parent T // nil at the top level
+	nodes   *[]T
+	offset  int  // the next node
+	entered bool // whether the walk is in that node
+	parent  T    // nil at the top level
+
+	// Once nodes were replaced: the new list up to here, and the nodes that the walk
+	// visits before it goes on with the old list, the first one last
+	replaced bool
+	done     []T
+	added    []T
+}
+
+// next is the node to visit, and false at the end of the list.
+func (f *walkFrame[T]) next() (n T, ok bool) {
+	if len(f.added) > 0 {
+		return f.added[len(f.added)-1], true
+	}
+	if f.offset < len(*f.nodes) {
+		return (*f.nodes)[f.offset], true
+	}
+	return n, false
+}
+
+// leave goes on to the node after this one.
+func (f *walkFrame[T]) leave() {
+	if !f.replaced {
+		f.offset++
+		return
+	}
+	n, _ := f.next()
+	f.remove()
+	f.done = append(f.done, n)
+}
+
+// remove takes the node out of the list. The old list stays as it is, because nodes
+// can share it.
+func (f *walkFrame[T]) remove() {
+	if !f.replaced {
+		f.replaced = true
+		f.done = append(make([]T, 0, len(*f.nodes)), (*f.nodes)[:f.offset]...)
+	}
+	if len(f.added) > 0 {
+		f.added = f.added[:len(f.added)-1]
+	} else {
+		f.offset++
+	}
+}
+
+// after lists the nodes after this one.
+func (f *walkFrame[T]) after() []T {
+	if len(f.added) == 0 {
+		return (*f.nodes)[f.offset+1:]
+	}
+	nodes := slices.Clone(f.added[:len(f.added)-1])
+	slices.Reverse(nodes)
+	return append(nodes, (*f.nodes)[f.offset:]...)
+}
+
+// finish puts the new nodes in the list.
+func (f *walkFrame[T]) finish() {
+	if f.replaced {
+		slices.Reverse(f.added)
+		*f.nodes = slices.Concat(f.done, f.added, (*f.nodes)[f.offset:])
+	}
 }
 
 // visit says where in the tree the walk is.
@@ -50,11 +114,11 @@ type visit[T any] struct {
 	parent T // nil at the top level
 	depth  int
 	index  int
-	list   *[]T
 	stack  []walkFrame[T]
 }
 
-func (v *visit[T]) siblings() []T { return *v.list }
+// after lists the node's siblings that come after it.
+func (v *visit[T]) after() []T { return v.stack[len(v.stack)-1].after() }
 
 // path lists the node's ancestors, outermost first.
 func (v *visit[T]) path() []T {
@@ -65,74 +129,89 @@ func (v *visit[T]) path() []T {
 	return path
 }
 
-// walk visits every node of the tree. Either function may be nil.
+// walk visits every node of the tree. Either function may be nil. A list where
+// nodes are replaced only changes when the walk is through with it, so that many of
+// them don't take the square of their number.
 func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T]) {
-	at := &visit[T]{list: ast, stack: make([]walkFrame[T], 1, 8)}
+	at := &visit[T]{stack: make([]walkFrame[T], 1, 8)}
 	at.stack[0] = walkFrame[T]{nodes: ast}
 
+	stop := func() {
+		for i := range at.stack {
+			at.stack[i].finish()
+		}
+	}
 	for len(at.stack) > 0 {
 		frame := &at.stack[len(at.stack)-1]
-		list, offset := frame.nodes, frame.offset
+		n, ok := frame.next()
 
 		// Done with this level
-		if offset >= len(*list) {
+		if !ok {
+			frame.finish()
 			at.stack = at.stack[:len(at.stack)-1]
 			at.depth--
 			continue
 		}
 
 		at.parent = frame.parent
-		at.list = list
+		at.index = frame.offset
+		if frame.replaced {
+			at.index = len(frame.done)
+		}
 
-		// Enter phase: offsets are positive
-		if offset >= 0 {
-			at.index = offset
-			n := (*list)[offset]
-			var result walkAction[T]
+		var result walkAction[T]
+		if !frame.entered {
 			if enter != nil {
 				result = enter(n, at)
 			}
 			switch result.kind {
 			case walkContinue:
-				frame.offset = ^offset // the exit phase is next, for the same node
+				frame.entered = true
 				if children := n.children(); children != nil && len(*children) > 0 {
+					if len(at.stack) == maxTreeDepth {
+						throw(tooDeep)
+					}
 					at.depth++
 					at.stack = append(at.stack, walkFrame[T]{nodes: children, parent: n})
 				}
 			case walkSkip:
-				frame.offset = ^offset
+				frame.entered = true
 			case walkStop:
+				stop()
 				return
-			case walkReplace:
-				splice(list, offset, 1, result.nodes...)
-			case walkReplaceStop:
-				splice(list, offset, 1, result.nodes...)
-				return
+			case walkReplace, walkReplaceStop:
+				frame.remove()
+				for _, n := range slices.Backward(result.nodes) {
+					frame.added = append(frame.added, n)
+				}
+				if result.kind == walkReplaceStop {
+					stop()
+					return
+				}
 			case walkReplaceSkip:
-				splice(list, offset, 1, result.nodes...)
-				frame.offset += len(result.nodes)
+				frame.remove()
+				frame.done = append(frame.done, result.nodes...)
 			}
 			continue
 		}
 
-		// Exit phase
-		index := ^offset
-		at.index = index
-		var result walkAction[T]
 		if exit != nil {
-			result = exit((*list)[index], at)
+			result = exit(n, at)
 		}
+		frame.entered = false
 		switch result.kind {
 		case walkContinue, walkSkip:
-			frame.offset = index + 1
+			frame.leave()
 		case walkStop:
+			stop()
 			return
-		case walkReplaceStop:
-			splice(list, index, 1, result.nodes...)
-			return
-		case walkReplace, walkReplaceSkip:
-			splice(list, index, 1, result.nodes...)
-			frame.offset = index + len(result.nodes)
+		case walkReplace, walkReplaceSkip, walkReplaceStop:
+			frame.remove()
+			frame.done = append(frame.done, result.nodes...)
+			if result.kind == walkReplaceStop {
+				stop()
+				return
+			}
 		}
 	}
 }

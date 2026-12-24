@@ -1864,7 +1864,7 @@ func shadowAlpha(c *candidate) (string, bool) {
 	case m == nil:
 		return "", true
 	case m.arbitrary:
-		return m.value, true
+		return m.value, len(m.value) <= maxOpacityLength
 	case isValidOpacityValue(m.value):
 		return m.value + "%", true
 	}

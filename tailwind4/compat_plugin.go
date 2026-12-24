@@ -85,7 +85,7 @@ func (a *pluginAPI) addBase(css any) {
 	if a.reference {
 		return
 	}
-	nodes := cssInJS(css)
+	nodes := a.css(css)
 	if a.ds.substituteFunctions(&nodes) {
 		*a.features |= usesThemeFunction
 	}
@@ -115,14 +115,14 @@ func (a *pluginAPI) addUtilities(utilities any) {
 				name = trim(name)
 				if strings.HasPrefix(name, "@keyframes ") {
 					if !a.reference {
-						a.addRule(rule(name, cssInJS(css)...))
+						a.addRule(rule(name, a.css(css)...))
 					}
 					continue
 				}
 				found := false
 				eachClass(name, func(class, selector string) {
 					found = true
-					nodes := cssInJS(css)
+					nodes := a.css(css)
 					if selector != "&" {
 						nodes = []*node{rule(selector, nodes...)}
 					}
@@ -242,7 +242,7 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 				case prefix != "":
 					value = "calc(" + jsString(value) + " * -1)"
 				}
-				return a.finish(cssInJS(call(f, value, tailwind.NewObj("modifier", modifier))), name, c)
+				return a.finish(a.css(call(f, value, tailwind.NewObj("modifier", modifier))), name, c)
 			}})
 		}
 		negative := truthy(option("supportsNegativeValues"))
@@ -364,7 +364,7 @@ func (a *pluginAPI) addVariant(name string, variant any) {
 	}
 	if css, ok := variant.(*tailwind.Obj); ok {
 		if !hasMerge(css) {
-			a.ds.variants.fromAST(name, cssInJS(css), a.ds)
+			a.ds.variants.fromAST(name, a.css(css), a.ds)
 		}
 		return
 	}
@@ -376,7 +376,7 @@ func (a *pluginAPI) addVariant(name string, variant any) {
 		return
 	}
 	a.ds.variants.static(name, compoundsForSelectors(selectors), func(n *node) {
-		n.nodes = variantNodes(selectors, n.nodes)
+		n.nodes = a.variantNodes(selectors, n.nodes)
 	})
 }
 
@@ -413,16 +413,16 @@ func variantSelectors(v any) []string {
 }
 
 // variantNodes puts nodes inside the rules of a variant.
-func variantNodes(selectors []string, nodes []*node) []*node {
+func (a *pluginAPI) variantNodes(selectors []string, nodes []*node) []*node {
 	var out []*node
 	for _, selector := range selectors {
 		if strings.HasSuffix(trim(selector), "}") {
 			body := parseCSS(strings.Replace(selector, "}", "{@slot}}", 1))
 			if strings.Contains(selector, "@scope") {
-				substituteSlots(&body, []*node{context(contextValues{source: "user"}, shared(nodes)...)})
+				a.ds.substituteSlots(&body, []*node{context(contextValues{source: "user"}, shared(nodes)...)})
 				body = []*node{context(contextValues{source: "variant"}, body...)}
 			} else {
-				substituteSlots(&body, nodes)
+				a.ds.substituteSlots(&body, nodes)
 			}
 			out = append(out, body...)
 			continue
@@ -439,7 +439,7 @@ func variantNodes(selectors []string, nodes []*node) []*node {
 
 func (a *pluginAPI) matchVariant(name string, f, options any) {
 	apply := func(n *node, value any, m *modifier) bool {
-		n.nodes = variantNodes(variantSelectors(call(f, value, variantExtra(m))), n.nodes)
+		n.nodes = a.variantNodes(variantSelectors(call(f, value, variantExtra(m))), n.nodes)
 		return true
 	}
 	if isMergeVariant(f) {
@@ -545,6 +545,13 @@ func isLess(a, z any) bool {
 }
 
 // ---- CSS in JavaScript ----
+
+// css returns the nodes for what a plugin adds.
+func (a *pluginAPI) css(rules any) []*node {
+	nodes := cssInJS(rules)
+	a.ds.budget.spendTree(nodes)
+	return nodes
+}
 
 var upperLetter = lazyregexp.New(`[A-Z]`)
 

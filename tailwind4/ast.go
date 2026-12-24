@@ -175,6 +175,7 @@ func toCSS(ast []*node) string {
 type printer struct {
 	strings.Builder
 	depth int
+	most  int64 // how long the CSS can get, when it is not 0
 
 	// places are where the nodes are in the CSS, in bytes. It is nil when nobody
 	// asks for them. A node that is there twice has the last place, like in
@@ -197,6 +198,9 @@ func (p *printer) print(nodes []*node) {
 		}
 		p.indent()
 		start := p.Len()
+		if p.most > 0 && int64(start) > p.most {
+			throw(tooLarge)
+		}
 		// At-rules without children print as `@layer base, utilities;`
 		isBlock := n.kind == ruleNode || n.kind == atRuleNode && len(n.nodes) > 0
 

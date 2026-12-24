@@ -52,10 +52,14 @@ type flattener struct {
 	duplicates map[*[]*node]bool
 
 	selectors map[string][]*selectorNode // parsed
+	parsed    int                        // how long they are
+
+	budget *budget
 }
 
-func flattenNesting(ast []*node) []*node {
+func flattenNesting(ast []*node, b *budget) []*node {
 	f := flattener{
+		budget:     b,
 		hidden:     map[*node][]openRule{},
 		hasScope:   map[*node]bool{},
 		entered:    map[*node]bool{},
@@ -107,6 +111,10 @@ func removeDuplicates(list *[]*node) {
 func (f *flattener) parse(selector string) []*selectorNode {
 	ast, ok := f.selectors[selector]
 	if !ok {
+		if f.parsed += len(selector); f.parsed > maxSelectorLength { // they take much more memory
+			clear(f.selectors)
+			f.parsed = len(selector)
+		}
 		ast = parseSelector(selector)
 		f.selectors[selector] = ast
 	}
@@ -447,6 +455,9 @@ func (f *flattener) emit(n *node) {
 // nest combines a selector with that of the rule around it, as `:is()` does.
 // Most selectors do not need the `:is()` itself.
 func (f *flattener) nest(selector, parent string) string {
+	parents := max(strings.Count(selector, "&"), 1)
+	f.budget.spend(parsedSize * (int64(len(selector)) + int64(parents)*int64(len(parent))))
+
 	outer := &selectorNode{kind: compoundSelector} // for a rule without a selector
 	if ast := f.parse(parent); len(ast) > 0 {
 		outer = ast[0]
@@ -468,10 +479,10 @@ func (f *flattener) nest(selector, parent string) string {
 			return selectorAction{}
 		}, func(n *selectorNode, at *visit[*selectorNode]) selectorAction {
 			// `*:hover` is `:hover`, but the `*` in `*|a` is a namespace
-			if siblings := at.siblings(); at.index == 0 && len(siblings) > 1 &&
-				at.parent != nil && at.parent.kind == compoundSelector && n.isUniversal() &&
-				!siblings[1].startsWith('|') {
-				return selectorAction{kind: walkReplaceSkip}
+			if at.index == 0 && at.parent != nil && at.parent.kind == compoundSelector && n.isUniversal() {
+				if after := at.after(); len(after) > 0 && !after[0].startsWith('|') {
+					return selectorAction{kind: walkReplaceSkip}
+				}
 			}
 			return selectorAction{}
 		})
@@ -507,7 +518,7 @@ func isPlainNesting(outer *selectorNode, at *visit[*selectorNode]) bool {
 			}
 		}
 		// `&div` is not valid, and should not become so
-		for _, n := range at.siblings()[at.index+1:] {
+		for _, n := range at.after() {
 			if n.isUniversal() || n.isType() {
 				return false
 			}

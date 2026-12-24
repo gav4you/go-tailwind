@@ -100,6 +100,9 @@ func topologicalSort(graph *orderedMap[string, []string], onCircle func(path []s
 		if wip[key] {
 			onCircle(path, key)
 		}
+		if len(path) > maxChain {
+			throw("`%s` is used by more than %d others in a row", key, maxChain)
+		}
 		wip[key] = true
 		for _, dependency := range dependencies {
 			path = append(path, key)

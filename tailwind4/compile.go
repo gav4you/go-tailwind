@@ -2,6 +2,7 @@ package tailwind4
 
 import (
 	"cmp"
+	"math"
 	"slices"
 )
 
@@ -102,18 +103,24 @@ func (ds *designSystem) compile(c *candidate, respectImportant bool) []compiledR
 
 func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (rules []compiledRule) {
 	selector := "." + escape(c.raw)
+	sizes := int64(0)
 	for _, nodes := range ds.utilities.compile(c) {
+		size := treeSize(nodes, math.MaxInt64)
+		sizes += size
+		ds.budget.spend(max(size-maxUtilitySize, 0))
 		properties, count := propertySort(nodes)
 		if c.important || ds.important && respectImportant {
 			applyImportant(nodes)
 		}
 		n := styleRule(selector, nodes...)
+		// One variant only makes too much when it is a long one, such as `[&,&,&,…]`
+		isLimited := len(c.variants) > 1 || len(c.variants) == 1 && len(c.raw) > maxShortClass
 		for _, v := range c.variants {
-			if !ds.variants.applyVariant(n, v, 0) {
+			if !ds.variants.applyVariant(n, v, 0) || isLimited && n.isTooLarge(size+int64(len(c.raw))) {
 				return nil
 			}
 		}
-		if len(c.variants) > 1 && n.tooLong() {
+		if isLimited && (n.tooLong(len(c.raw)) || n.isTooNested(maxRuleNesting)) {
 			return nil
 		}
 		rules = append(rules, compiledRule{node: n, properties: properties, count: count})
@@ -121,17 +128,22 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 
 	// The class name can call functions with arguments that are not valid, such
 	// as `text-[theme(--nope)]`. It is not a mistake in the stylesheet then.
+	nodes := make([]*node, len(rules))
+	for i, r := range rules {
+		nodes[i] = r.node
+	}
+	ds.budget.max += sizes // only what the variants add counts now
+	ds.budget.spendTree(nodes)
 	var err error
 	func() {
 		defer catch(&err)
-		nodes := make([]*node, len(rules))
-		for i, r := range rules {
-			nodes[i] = r.node
-		}
 		ds.substituteFunctions(&nodes)
 		ds.substituteVariants(&nodes)
 	}()
 	if err != nil {
+		if ds.budget.isSpent() {
+			panic(thrown{err})
+		}
 		return nil
 	}
 	for _, r := range rules {

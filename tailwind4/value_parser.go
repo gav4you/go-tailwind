@@ -61,6 +61,7 @@ func isValueSeparator(c byte) bool {
 }
 
 func parseValue(input string) []*valueNode {
+	checkNesting(input)
 	input = strings.ReplaceAll(input, "\r\n", "\n")
 
 	var ast []*valueNode

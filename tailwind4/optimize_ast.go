@@ -30,6 +30,7 @@ func addDeclaration(m *declarationsIn, list *[]*node, n *node) {
 type optimizer struct {
 	ds        *designSystem
 	polyfills polyfills
+	budget    *budget
 
 	atRoots        []*node
 	seenProperties map[string]bool // names of `@property`
@@ -40,19 +41,20 @@ type optimizer struct {
 	usedKeyframes  map[string]bool
 
 	// The variables that use a variable, by its name
-	dependents map[string][]string
+	dependents map[string]*orderedMap[string, struct{}]
 
 	// Fallbacks for `@property`: of those that are inherited, and the others
 	inherited, notInherited []*node
 }
 
-func (ds *designSystem) optimizeAST(ast []*node, p polyfills) []*node {
+func (ds *designSystem) optimizeAST(ast []*node, p polyfills, b *budget) []*node {
 	o := optimizer{
 		ds:             ds,
 		polyfills:      p,
+		budget:         b,
 		seenProperties: map[string]bool{},
 		usedKeyframes:  map[string]bool{},
-		dependents:     map[string][]string{},
+		dependents:     map[string]*orderedMap[string, struct{}]{},
 	}
 	root := atRoot()
 	for _, n := range ast {
@@ -69,11 +71,13 @@ func (ds *designSystem) optimizeAST(ast []*node, p polyfills) []*node {
 		}
 	}
 	o.addPropertyFallbacks(root)
-	return flattenNesting(root.nodes)
+	return flattenNesting(root.nodes, b)
 }
 
 // transform adds what is left of a node to the new list of its parent.
 func (o *optimizer) transform(n *node, parent *[]*node, context contextValues, depth int) {
+	o.budget.spend(n.size())
+
 	// The children of a node, in a copy of it
 	transformed := func(context contextValues, depth int) *node {
 		c := *n
@@ -167,9 +171,10 @@ func (o *optimizer) transformDeclaration(n *node, parent *[]*node, context conte
 		// A variable that is used by one that is not used is not used either
 		if isThemeVariable {
 			for _, used := range extractUsedVariables(n.value) {
-				if !slices.Contains(o.dependents[used], n.property) {
-					o.dependents[used] = append(o.dependents[used], n.property)
+				if o.dependents[used] == nil {
+					o.dependents[used] = &orderedMap[string, struct{}]{}
 				}
+				o.dependents[used].set(n.property, struct{}{})
 			}
 		} else {
 			o.ds.trackUsedVariables(n.value)
@@ -200,6 +205,7 @@ func (o *optimizer) removeUnusedKeyframes() {
 			continue
 		}
 		// Empty ones are gone already. Tailwind removes the last node then.
+		o.budget.spend(int64(len(o.atRoots)))
 		i := slices.Index(o.atRoots, keyframes)
 		if i < 0 {
 			i = len(o.atRoots) - 1
@@ -215,40 +221,48 @@ func (o *optimizer) removeUnusedKeyframes() {
 func (o *optimizer) removeUnusedVariables(root *node) {
 	animations := o.ds.theme.prefixKey("--animate-")
 	for list, declarations := range o.themeVariables.all() {
+		unused := map[*node]bool{}
 		for _, n := range declarations {
-			if o.isVariableUsed(n.property, map[string]bool{}) {
-				if strings.HasPrefix(n.property, animations) {
-					o.useKeyframes(n.value)
-				}
-				continue
+			if !o.isVariableUsed(n.property) {
+				unused[n] = true
+			} else if strings.HasPrefix(n.property, animations) {
+				o.useKeyframes(n.value)
 			}
-			splice(list, slices.Index(*list, n), 1)
+		}
+		if len(unused) > 0 {
+			*list = slices.DeleteFunc(*list, func(n *node) bool { return unused[n] })
 			if len(*list) == 0 {
-				removeEmptyRule(root, list)
-				break
+				o.removeEmptyRule(root, list)
 			}
 		}
 	}
 }
 
-func (o *optimizer) isVariableUsed(variable string, seen map[string]bool) bool {
-	if seen[variable] {
-		return true
+// isVariableUsed reports whether something uses a theme variable, or one of those
+// that use it. One that is found in two ways counts as used, as in Tailwind.
+func (o *optimizer) isVariableUsed(variable string) bool {
+	seen := map[string]bool{}
+	todo := []string{variable}
+	for len(todo) > 0 {
+		variable, todo = todo[len(todo)-1], todo[:len(todo)-1]
+		if seen[variable] || o.ds.theme.options(variable)&(themeStatic|themeUsed) != 0 {
+			return true
+		}
+		seen[variable] = true
+		o.budget.spend(stepSize)
+		if dependents := o.dependents[variable]; dependents != nil {
+			todo = append(todo, dependents.keys()...)
+		}
 	}
-	seen[variable] = true
-	if o.ds.theme.options(variable)&(themeStatic|themeUsed) != 0 {
-		return true
-	}
-	return slices.ContainsFunc(o.dependents[variable], func(dependent string) bool {
-		return o.isVariableUsed(dependent, seen)
-	})
+	return false
 }
 
 // removeEmptyRule removes the rule with an empty list of children, and the
 // at-rules around it. Tailwind does not look at what else is in those.
-func removeEmptyRule(root *node, list *[]*node) {
+func (o *optimizer) removeEmptyRule(root *node, list *[]*node) {
 	var path []*node
 	walk(&root.nodes, func(n *node, at *visit[*node]) nodeAction {
+		o.budget.spend(stepSize)
 		if n.kind == ruleNode && &n.nodes == list {
 			path = append([]*node{root}, append(at.path(), n)...)
 			return nodeAction{kind: walkStop}
@@ -331,6 +345,7 @@ func (o *optimizer) addPropertyFallbacks(root *node) {
 // addColorMixFallback puts a declaration that uses `color-mix()` in a
 // `@supports` rule, after one that does without when the colors are known.
 func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
+	o.budget.spend(int64(len(*list)))
 	i := slices.Index(*list, n)
 	if i < 0 {
 		return
@@ -391,13 +406,14 @@ func (o *optimizer) replaceColorMix(fn *valueNode, needed *bool) valueAction {
 			seen[variable] = true
 			*needed = true
 			color, _ = o.ds.theme.resolveKeyValue(variable)
+			o.budget.spend(nodeSize + int64(len(color)))
 			if color == "" || asciiLower(color) == "currentcolor" {
 				unknown = true
 				return valueAction{}
 			}
 			n = nil
 			if strings.HasPrefix(color, "var(") {
-				n = parseValue(color)[0]
+				n = o.budget.parseValue(color)[0]
 			}
 		}
 		return valueAction{kind: walkReplace, nodes: []*valueNode{word(color)}}
