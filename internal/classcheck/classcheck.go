@@ -30,9 +30,10 @@ type Checker struct {
 	classes []string        // the same, once it is needed
 	letters []uint64        // letterSet of each
 	roots   map[string]*root
-	open    []string           // openVariants
-	made    map[string]bool    // has, by class
-	judged  map[string]Finding // Judge, by class
+	open    []string                           // openVariants
+	made    map[string]bool                    // has, by class
+	judged  map[string]Finding                 // Judge, by class
+	plugins map[string]func(class string) bool // withPlugin, by name
 }
 
 // root is the part of a class before its value: p in p-4, bg-red in
@@ -74,7 +75,7 @@ func (c *Checker) prepare() {
 	if c.roots != nil {
 		return
 	}
-	c.roots, c.judged = map[string]*root{}, map[string]Finding{}
+	c.roots, c.judged, c.plugins = map[string]*root{}, map[string]Finding{}, map[string]func(string) bool{}
 	c.classes = c.list()
 	if c.version == 4 {
 		for _, class := range c.unlisted() {
@@ -205,6 +206,10 @@ type Finding struct {
 	Variant string
 	// Reason says why a class does nothing that is not simply unknown.
 	Reason string
+	// Lacks is what the theme would have to have for an unknown class: `color
+	// "muted"`. Plugin is the plugin that has the class, or its variant, and that
+	// is not loaded. Both are "" when they are not the reason.
+	Lacks, Plugin string
 	// Suggestions are classes that exist and are close, the closest first.
 	Suggestions []string
 }
@@ -291,7 +296,13 @@ func (c *Checker) judge(class string) Finding {
 		return Finding{Likely: true, Reason: "does nothing in Tailwind 4", Suggestions: []string{fixed}}
 	}
 	if c.version == 3 && strings.HasPrefix(class, "@") { // @container and @lg:flex, which need a plugin
-		return Finding{Likely: true}
+		f := Finding{Likely: true}
+		if variant, name, ok := strings.Cut(class, c.separator); !ok {
+			f.Plugin = c.plugin(class)
+		} else if c.exists(name) {
+			f.Variant, f.Plugin = variant, c.variantPlugin(variant)
+		}
+		return f
 	}
 	if f := c.repair(class); len(f.Suggestions) > 0 {
 		return f
@@ -311,10 +322,13 @@ func (c *Checker) judge(class string) Finding {
 		f = c.judgeName(name, f.Likely)
 	}
 	if bad := slices.IndexFunc(variants, func(v string) bool { return !c.IsVariant(v) }); bad >= 0 {
-		fixes := c.nearVariants(variants[bad])
-		f.Likely = len(fixes) > 0 && f.Likely || c.has(name)
+		fixes, plugin := c.nearVariants(variants[bad]), c.variantPlugin(variants[bad])
+		if plugin != "" {
+			fixes = nil
+		}
+		f.Likely = (len(fixes) > 0 || plugin != "") && f.Likely || c.has(name)
 		if exists {
-			f.Variant = variants[bad]
+			f.Variant, f.Plugin = variants[bad], plugin
 		}
 		if len(fixes) == 0 {
 			f.Suggestions = nil

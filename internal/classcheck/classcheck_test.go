@@ -106,6 +106,7 @@ func TestMistakes(t *testing.T) {
 		focus:shadow-outline focus:ring
 		shadow-xs shadow-sm
 		bg-linear-to-r bg-gradient-to-r
+		easing-[ease] ease-[ease]
 
 		flex, flex
 		mt4 mt-4
@@ -157,6 +158,138 @@ func TestConfig(t *testing.T) {
 	if !c.Exists("wide:bg-primary") {
 		t.Error("wide:bg-primary does not exist")
 	}
+}
+
+// reasons judges the first word of each line, which has to be found to lack the
+// rest of the line. "-" stands for nothing that is known.
+func reasons(t *testing.T, c *Checker, lines string) {
+	t.Helper()
+	for _, line := range strings.Split(strings.TrimSpace(lines), "\n") {
+		class, want, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if class == "" {
+			continue
+		}
+		if c.Exists(class) {
+			t.Errorf("%s exists", class)
+			continue
+		}
+		f := c.Judge(class)
+		got := f.Lacks + f.Plugin
+		if got == "" {
+			got = "-"
+		}
+		if f.Variant != "" {
+			got = f.Variant + " of " + got
+			if f.Plugin != "" && !f.Likely {
+				t.Errorf("%s has a plugin's variant and is not likely", class)
+			}
+		}
+		if len(f.Suggestions) > 0 {
+			got += ", or " + strings.Join(f.Suggestions, " ")
+		}
+		if got != want {
+			t.Errorf("%s: lacks %s, want %s", class, got, want)
+		}
+	}
+}
+
+// TestReasons3 has classes that only need a colour in the theme, or a plugin.
+func TestReasons3(t *testing.T) {
+	set := func(cfg *tailwind.Config, section, key, value string) {
+		v, _ := cfg.Theme.Get(section)
+		v.(*tailwind.Obj).Set(key, value)
+	}
+	c := newChecker(t, func(cfg *tailwind.Config) {
+		for _, section := range strings.Fields("backgroundColor borderColor divideColor fill gradientColorStops ringColor textColor") {
+			set(cfg, section, "brand", "#123456")
+			set(cfg, section, "brand-dark", "#123456")
+		}
+		set(cfg, "backgroundColor", "surface-300", "#123456")
+	}, "card")
+	reasons(t, c, `
+		bg-muted color "muted"
+		text-muted-foreground color "muted-foreground"
+		dark:hover:bg-muted/50 color "muted"
+		border-t-surface-100 color "surface-100"
+		ring-offset-background color "background"
+		divide-border color "border"
+		from-bg-dark color "bg-dark"
+		bg-base color "base"
+		bg-tahiti-500 color "tahiti-500"
+		bg-card color "card"
+		border-lavender color "lavender"
+		bg-lavender color or image "lavender"
+		bg-grid color or image "grid"
+		text-heading color or size "heading"
+		shadow-primary-2 shadow or color "primary-2"
+		animate-fade-in animation "fade-in"
+		font-heading font "heading"
+
+		text-brand-600 color "brand-600", or text-brand
+		hover:bg-brand-600/50 color "brand-600", or hover:bg-brand/50
+		text-gray-500-500 color "gray-500-500", or text-gray-500
+		text-brand-light color "brand-light"
+
+		text-surface-300 -
+		bg-200 -
+		text-none -
+		text-500 -
+		bg-blend-brand -
+		divide-x-brand -, or divide-brand
+		rounded-badge -
+		btn-primary -
+		text-md -, or text-base
+		bg-blakc -, or bg-black
+
+		animate-in tailwindcss-animate
+		data-[state=open]:slide-in-from-top-[48%] tailwindcss-animate
+		fill-mode-forwards tailwindcss-animate
+		fade-in-33 -
+		prose @tailwindcss/typography
+		dark:prose-invert @tailwindcss/typography
+		prose-headings:underline prose-headings of @tailwindcss/typography
+		dark:prose-a:card prose-a of @tailwindcss/typography
+		prose-headings:bg-muted color "muted"
+		prose-dark -
+		aspect-w-16 @tailwindcss/aspect-ratio
+		aspect-w-17 -
+		@container @tailwindcss/container-queries
+		@container/main @tailwindcss/container-queries
+		@lg:flex @lg of @tailwindcss/container-queries
+		md:@lg:flex @lg of @tailwindcss/container-queries
+		@lg:flx -
+		prose-a:flx -
+		@lgg:flex @lgg of -
+	`)
+
+	// With a prefix
+	reasons(t, newChecker(t, func(cfg *tailwind.Config) { cfg.Prefix, cfg.Separator = "tw-", "_" }), `
+		tw-bg-muted color "muted"
+		hover_tw-bg-red-500-500 color "red-500-500", or hover_tw-bg-red-500
+		tw-animate-in tailwindcss-animate
+		prose-headings_tw-flex prose-headings of @tailwindcss/typography
+		@lg_tw-flex @lg of @tailwindcss/container-queries
+		tw-@container @tailwindcss/container-queries
+	`)
+
+	// The plugins are loaded, and what is missing is something else.
+	with := func(options *tailwind.Obj, plugins ...any) *Checker {
+		cfg, err := tailwind.ResolveConfig(options, plugins...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Tailwind3(cfg, func(string) bool { return false })
+	}
+	few := tailwind.NewObj("theme", tailwind.NewObj("aspectRatio", tailwind.NewObj("1", "1"), "opacity", tailwind.NewObj("0", "0")))
+	reasons(t, with(few, "tailwindcss-animate", "@tailwindcss/aspect-ratio", "@tailwindcss/container-queries"), `
+		fade-in-50 -, or fade-in-0
+		aspect-w-16 -, or aspect-w-1
+		@containr -
+	`)
+	reasons(t, with(nil, []any{"@tailwindcss/typography", tailwind.NewObj("className", "article")}), `
+		prose -
+		prose-lg -
+	`)
 }
 
 func TestVariants(t *testing.T) {

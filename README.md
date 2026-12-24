@@ -717,6 +717,13 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
 
+Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
+
+    views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
+    views/card.templ:9:15: unknown class "animate-in": it is in the plugin tailwindcss-animate, which input.css doesn't load
+
+With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }` and `@plugin "tailwindcss-animate";`. With Tailwind 3 both go into the config. [These plugins](#plugins) are part of go4wind, so there is nothing to install.
+
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 
     views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
