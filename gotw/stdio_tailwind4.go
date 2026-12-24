@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
@@ -32,6 +33,10 @@ type nodeSheet struct {
 	// findFile asks Vite for a file that the stylesheet names. It returns "" when
 	// that finds none. It is nil for PostCSS.
 	findFile func(kind, name, base string) (string, error)
+
+	shared  *sharedModules
+	hasLock bool                         // of these, during a build
+	modules map[moduleFile]*loadedModule // those of this stylesheet
 }
 
 func (s *nodeSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
@@ -67,38 +72,72 @@ type sheetKey struct {
 // @tailwindcss/postcss.
 const maxSheets = 50
 
-func (s *stdio) builderFor(req stdioRequest) *Builder {
+// builderFor returns the builder for a stylesheet, for one build. done has to be
+// called after it.
+func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 	key := sheetKey{dir: req.Dir, from: req.From, optimize: req.Optimize, minify: req.Minify, rebaseURLs: req.RebaseURLs}
 	if req.Vite != nil {
 		key.vite = *req.Vite
 	}
-	i := slices.IndexFunc(s.sheets, func(b sheetBuilder) bool { return b.sheetKey == key })
-	var b sheetBuilder
-	if i >= 0 {
-		b = s.sheets[i]
+	isSame := func(b sheetBuilder) bool { return b.sheetKey == key }
+
+	s.mu.Lock()
+	if i := slices.IndexFunc(s.sheets, isSame); i >= 0 {
+		b = s.sheets[i].Builder
 		s.sheets = slices.Delete(s.sheets, i, i+1)
-	} else {
+	}
+	s.mu.Unlock()
+	if b == nil {
 		o := s.o
 		o.Version, o.Dir = 4, req.Dir
 		o.Optimize, o.Minify = o.Optimize || req.Optimize, o.Minify || req.Minify
 		o.SourceMap = key.vite.SourceMap && !o.isOptimized() // Vite has none in a build anyway
-		b = sheetBuilder{key, NewBuilder(o)}
-		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs}
+		b = NewBuilder(o)
+		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs, shared: &s.modules, modules: map[moduleFile]*loadedModule{}}
 		if req.Vite != nil {
 			b.sheet.file, b.sheet.rebaseURLs = filepath.FromSlash(req.Vite.File), true
 		}
-		b.shared, b.modules = s.modules, map[moduleFile]*loadedModule{}
 	}
-	if len(s.sheets) == maxSheets {
-		s.sheets = slices.Delete(s.sheets, 0, 1)
+	if len(b.sheet.modules) > 0 {
+		b.sheet.lockModules()
 	}
-	s.sheets = append(s.sheets, b)
-	return b.Builder
+	return b, func() {
+		b.sheet.unlockModules()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.sheets = append(slices.DeleteFunc(s.sheets, isSame), sheetBuilder{key, b}) // there can be one from a build at the same time
+		if len(s.sheets) > maxSheets {
+			s.sheets = slices.Delete(s.sheets, 0, 1)
+		}
+	}
+}
+
+// sharedModules are the plugins and configs of all stylesheets, because loading one
+// can take seconds. A build that uses any has them until its end: JavaScript does one
+// thing after the other.
+type sharedModules struct {
+	sync.Mutex
+	loaded map[moduleFile]*loadedModule
+}
+
+func (s *nodeSheet) lockModules() {
+	if !s.hasLock {
+		s.shared.Lock()
+		s.hasLock = true
+	}
+}
+
+func (s *nodeSheet) unlockModules() {
+	if s.hasLock {
+		s.hasLock = false
+		s.shared.Unlock()
+	}
 }
 
 // buildTree is for a stylesheet that PostCSS has parsed.
 func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
-	b := s.builderFor(req)
+	b, done := s.builderFor(req)
+	defer done()
 	if !bytes.Equal(b.sheet.given, req.Tree) {
 		tree := &tailwind4.Tree{}
 		if err := json.Unmarshal(req.Tree, tree); err != nil {
@@ -141,7 +180,8 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 		a.Unchanged = true
 		return nil
 	}
-	b := s.builderFor(req)
+	b, done := s.builderFor(req)
+	defer done()
 	if css := []byte(req.CSS); !bytes.Equal(b.sheet.given, css) {
 		b.give(css, nil)
 	}
@@ -191,10 +231,13 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 	for _, w := range res.Warnings {
 		if b.libs.last != nil && slices.Contains(b.libs.last.warnings, w) {
 			// It is about the project, not about this stylesheet
-			if s.said[w] {
+			s.mu.Lock()
+			wasSaid := s.said[w]
+			s.said[w] = true
+			s.mu.Unlock()
+			if wasSaid {
 				continue
 			}
-			s.said[w] = true
 		}
 		a.Warnings = append(a.Warnings, w)
 	}

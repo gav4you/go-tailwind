@@ -10,7 +10,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -158,7 +160,7 @@ func TestStdioVite(t *testing.T) {
 }
 
 // TestStdioViteQuestions: Vite says where the files are that a stylesheet names. It
-// can ask for the next stylesheet before that.
+// gets another stylesheet meanwhile.
 func TestStdioViteQuestions(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, map[string]string{"theme.css": "@theme { --spacing: 1px }", "own/b.css": ".b { top: 0 }"})
@@ -169,20 +171,20 @@ func TestStdioViteQuestions(t *testing.T) {
 	first, second := request("a.css", "@import '#theme';\n@tailwind utilities;\n.a { @apply p-1 }"), request("c.css", "@tailwind utilities;\n.c { top: 0 }")
 	first.ID, second.ID = 1, 2
 	b.write(first)
-	b.write(second)
 	if got, want := string(b.read()), `{"id":1,"find":{"kind":"css","name":"#theme","base":`+asJSON(p.dir)+"}}\n"; got != want {
 		t.Errorf("asked %s\nwant  %s", got, want)
 	}
-	b.write(stdioRequest{ID: 1, Found: p.path("theme.css")})
-	wants := map[int]string{1: "padding: var(--spacing)", 2: ".c {"}
-	for range 2 {
+	answered := func(id int, css string) {
+		t.Helper()
 		var got stdioAnswer
-		err := json.Unmarshal(b.read(), &got)
-		if want := wants[got.ID]; err != nil || got.Error != nil || want == "" || !strings.Contains(got.CSS, want) {
+		if err := json.Unmarshal(b.read(), &got); err != nil || got.ID != id || got.Error != nil || !strings.Contains(got.CSS, css) {
 			t.Errorf("%v, answered %s", err, asJSON(got))
 		}
-		delete(wants, got.ID)
 	}
+	b.write(second)
+	answered(2, ".c {")
+	b.write(stdioRequest{ID: 1, Found: p.path("theme.css")})
+	answered(1, "padding: var(--spacing)")
 
 	// It can fail to look
 	first.ID = 3
@@ -212,6 +214,81 @@ func TestStdioViteQuestions(t *testing.T) {
 	asked = 0
 	if got := b.askWith(request("e.css", "@import 'tailwindcss';\n@plugin '@tailwindcss/typography';\n.e { @apply prose }"), find); got.Error != nil || asked != 0 {
 		t.Errorf("with a plugin in Go: %+v, after %d questions", got.Error, asked)
+	}
+}
+
+// TestStdioAtOnce: a Node build can ask for many stylesheets at once, and gets the
+// same as one after the other. A plugin that needs a JavaScript engine is loaded
+// once, and only one build at a time uses it.
+func TestStdioAtOnce(t *testing.T) {
+	t.Parallel()
+	const app = "@import 'tailwindcss';\n@import '@/theme/colors.css';\n@plugin '@/plugin.js';"
+	p := newProject(t, map[string]string{
+		"src/theme/colors.css": "@theme { --color-brand: #663399 }",
+		"src/plugin.js": `let n = 0
+module.exports = ({ addUtilities, matchUtilities }) => {
+  n++
+  addUtilities({ '.of-plugin': { top: '1px' } })
+  matchUtilities({ num: (value) => { n++; return { order: value } } }, { values: { one: '1' } })
+}`,
+		"src/app.css":        app,
+		"src/page.html":      "of-plugin num-one text-brand",
+		"tailwind.config.js": "module.exports = { content: ['./src/*.html'], theme: { colors: { brand: '#639' } } }",
+	})
+	find := func(q fileQuestion) string {
+		if name, ok := strings.CutPrefix(q.Name, "@/"); ok {
+			return p.path("src/" + name)
+		}
+		return ""
+	}
+	var requests []stdioRequest
+	for i := range 30 {
+		name := p.path(fmt.Sprintf("src/%d.module.css", i))
+		css := fmt.Sprintf("@reference './app.css';\n.a%d { @apply of-plugin num-one md:text-brand }", i)
+		if i%10 == 0 {
+			css = app
+		}
+		requests = append(requests,
+			stdioRequest{CSS: css, From: name, Dir: p.dir, Vite: &viteRequest{File: name, Environment: "client"}},
+			stdioRequest{Tree: treeOf(t, strings.ReplaceAll(css, "./app.css", "./theme/colors.css")+"\n@plugin './plugin.js';", name), From: name, Dir: p.dir},
+			stdioRequest{CSS: "@tailwind utilities; .b { @apply text-brand }", From: name, Dir: p.dir})
+	}
+	requests = append(requests, requests[:12]...) // while the first ones are being built
+
+	one, wants := startStdio(t, Options{}), []stdioAnswer{}
+	for _, req := range requests {
+		wants = append(wants, one.askWith(req, find))
+	}
+	loaded, isUsed := atomic.Int32{}, atomic.Bool{}
+	withEngine := Options{LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		loaded.Add(1)
+		m, err := tailwind4.LoadModule(r)
+		if err != nil {
+			return m, err
+		}
+		run := m.Plugin.Handler
+		m.Plugin = &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+			if isUsed.Swap(true) {
+				t.Error("two builds use the plugin at the same time")
+			}
+			time.Sleep(time.Millisecond)
+			run(api)
+			isUsed.Store(false)
+		}}
+		return m, nil
+	}}
+	for name, o := range map[string]Options{"gotw": {}, "engine": withEngine} {
+		t.Run(name, func(t *testing.T) {
+			for i, got := range startStdio(t, o).askAtOnce(requests, find) {
+				want := wants[i]
+				if got.ID, want.ID = 0, 0; !reflect.DeepEqual(got, want) {
+					t.Errorf("%s\nanswered %s\nwant     %s", asJSON(requests[i]), asJSON(got), asJSON(want))
+				}
+			}
+		})
+	}
+	if n := loaded.Load(); n != 1 {
+		t.Errorf("the plugin was loaded %d times", n)
 	}
 }
 
