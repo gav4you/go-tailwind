@@ -196,4 +196,5 @@ func classes(css string, names []string) map[string]bool {
 	return out
 }
 
-var classSelector = regexp.MustCompile(`\.(\\.|[\w-])+`)
+// A class that starts with a digit has it as a number: .\32 xl\:flex.
+var classSelector = regexp.MustCompile(`\.(\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|[^\x00-\x7f])+`)

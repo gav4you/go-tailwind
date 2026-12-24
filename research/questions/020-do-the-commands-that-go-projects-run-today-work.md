@@ -18,10 +18,10 @@ reopen: gotw takes all of Tailwind's options, and people still have to change th
 
 [data/commands-2026-12-24.md](../data/commands-2026-12-24.md) (S95), on the published state of 798 public Go projects that run Tailwind's command:
 
-- `gotw` knows all options in 206 of 481 projects with version 3 and in 105 of 317 with version 4.
-- 437 projects (55%) minify with `--minify` or `-m`. `gotw` stops: "flag provided but not defined: -minify". In 372 of them nothing else is in the way, so this option alone would take it from 39% to 86%.
+- `gotw` knows all options in 208 of 481 projects with version 3 and in 105 of 317 with version 4.
+- 436 projects (55%) minify with `--minify` or `-m`. `gotw` stops: "flag provided but not defined: -minify". This option alone would take it from 39% to 85%, and all names of Tailwind's options together to 96%.
 - 57 write `tailwindcss build …`. `gotw build …` ignores the options behind the word, prints a stylesheet to the terminal and ends without an error.
-- 20 write `--input` or `--output` in full, 20 `--watch=always`, 12 `--config`. All stop.
+- 20 write `--input` or `--output` in full, 19 `--watch=always`, 12 `--config`. All stop.
 - 9 give `--clean`, which Tailwind never had. It ignores options that it doesn't know, in both versions.
 - For version 4 the minifier already writes the same bytes as `--minify`. For version 3, where Tailwind uses cssnano, it makes files that are 3% smaller after gzip.
 

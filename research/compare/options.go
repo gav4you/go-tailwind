@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 var (
@@ -19,6 +20,7 @@ var (
 	starts = regexp.MustCompile(`(?i)^(gnu)?makefile|\.(mk|sh|bash|ps1|bat|cmd|nix|ya?ml|toml|go)$|^(\.?justfile|procfile|dockerfile|containerfile)|\.(just|dockerfile)$|^package\.json$`)
 	// Tailwind's command, as a word, a path or a variable named for it.
 	tailwindCommand = regexp.MustCompile(`(?i)(@tailwindcss/cli(@[\w.^~-]+)?|\btailwind(css)?(-?cli)?(-(extra-)?(linux|macos|windows)[\w.-]*)?(\.exe)?(@[\w.^~-]+)?|\$[({]?\w*(tailwind|\btw)\w*[)}]?|\{\{[^}]*(tailwind|\btw)\w*[^}]*\}\})["'` + "`" + `]?(\s|,|$)`)
+	downloads       = regexp.MustCompile(`(?i)\b(curl|wget|iwr|invoke-webrequest|aria2c)\b|://\S*$`)
 	continued       = regexp.MustCompile(`(\\|\^|` + "`" + `)\r?\n\s*`)
 	commandEnd      = regexp.MustCompile(`&&|\|\||;|\s\|\s|\s&(\s|$)|\s#\s|\s\d?>|["'` + "`" + `]\s*(,|\]|\}|\)|$)`)
 	listEnd         = regexp.MustCompile(`["'` + "`" + `\w.]\s*,?\s*[\])]`)
@@ -31,12 +33,20 @@ var (
 var longOption = map[string]string{"-i": "--input", "-o": "--output", "-w": "--watch", "-m": "--minify", "-c": "--config"}
 
 // tailwindCommands returns the words after Tailwind's command, for each place
-// in a file that runs it to build a stylesheet.
-func tailwindCommands(src string) [][]string {
+// in a file that runs it to build a stylesheet, or with all, that seems to run
+// it for anything.
+func tailwindCommands(src string, all bool) [][]string {
 	var out [][]string
 	src = continued.ReplaceAllString(src, " ")
 	for _, m := range tailwindCommand.FindAllStringIndex(src, -1) {
 		rest := src[m[1]:]
+		line := src[strings.LastIndexByte(src[:m[0]], '\n')+1 : m[0]]
+		if starts := commandEnd.FindAllStringIndex(line, -1); len(starts) > 0 {
+			line = line[starts[len(starts)-1][1]:]
+		}
+		if downloads.MatchString(line) {
+			continue
+		}
 		var words []string
 		if last := strings.TrimSpace(src[m[0]:m[1]]); strings.HasSuffix(last, ",") {
 			// A list of quoted words, over one or more lines
@@ -55,16 +65,46 @@ func tailwindCommands(src string) [][]string {
 			if end := commandEnd.FindStringIndex(rest); end != nil {
 				rest = rest[:end[0]]
 			}
-			words = strings.Fields(strings.NewReplacer(`\"`, "", `"`, "", "'", "").Replace(rest))
+			words = shellWords(strings.ReplaceAll(rest, `\"`, `"`))
 		}
-		if slices.ContainsFunc(words, func(w string) bool {
+		builds := slices.ContainsFunc(words, func(w string) bool {
 			w, _, _ = strings.Cut(w, "=")
 			return w == "-i" || w == "--input" || w == "-o" || w == "--output"
-		}) {
+		})
+		if builds || all && len(words) > 0 && (option.MatchString(words[0]) || slices.Contains([]string{"build", "init", "canonicalize"}, words[0])) {
 			out = append(out, words)
 		}
 	}
 	return out
+}
+
+// shellWords splits a command as a shell does, as far as these need it: words
+// in quotes stay together.
+func shellWords(command string) []string {
+	var words []string
+	var word strings.Builder
+	quote, started := rune(0), false
+	for _, r := range command {
+		switch {
+		case r == quote:
+			quote = 0
+		case quote == 0 && (r == '"' || r == '\''):
+			quote, started = r, true
+		case quote == 0 && unicode.IsSpace(r):
+			if started {
+				words = append(words, word.String())
+				word.Reset()
+				started = false
+			}
+		default:
+			word.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		words = append(words, word.String())
+	}
+	return words
 }
 
 // options counts what the projects of each folder give to Tailwind's command,
@@ -88,7 +128,7 @@ func options(program string, roots []string, show int) error {
 			return err
 		}
 		for _, dir := range dirs {
-			found, err := projectCommands(filepath.Join(root, "p", dir.Name()))
+			found, err := projectCommands(filepath.Join(root, "p", dir.Name()), false)
 			if err != nil {
 				return err
 			}
@@ -98,8 +138,8 @@ func options(program string, roots []string, show int) error {
 			projects[i]++
 			commands[i] += len(found)
 			given := map[string]bool{}
-			for _, words := range found {
-				for n, w := range words {
+			for _, run := range found {
+				for n, w := range run.words {
 					if n == 0 && w == "build" || option.MatchString(w) {
 						if name, _, _ := strings.Cut(w, "="); name != "--watch" && name != "--poll" {
 							w = name
@@ -134,7 +174,9 @@ func options(program string, roots []string, show int) error {
 				work[i]++
 			} else if show > 0 {
 				show--
-				fmt.Println(dir.Name(), found)
+				for _, run := range found {
+					fmt.Printf("%s\t%s\n", dir.Name(), run)
+				}
 			}
 		}
 	}
@@ -169,9 +211,48 @@ func options(program string, roots []string, show int) error {
 	return nil
 }
 
+// listCommands prints the commands of all projects, one in a line: the
+// project's folder, the file, and the words after Tailwind's command.
+func listCommands(root string) error {
+	dirs, err := os.ReadDir(filepath.Join(root, "p"))
+	if err != nil {
+		return err
+	}
+	for _, dir := range dirs {
+		found, err := projectCommands(filepath.Join(root, "p", dir.Name()), true)
+		if err != nil {
+			return err
+		}
+		for _, run := range found {
+			fmt.Printf("%s\t%s\n", dir.Name(), run)
+		}
+	}
+	return nil
+}
+
+// tailwindRun is one place that runs Tailwind's command.
+type tailwindRun struct {
+	file  string
+	words []string
+}
+
+func (r tailwindRun) String() string {
+	out := r.file + "\t"
+	for i, w := range r.words {
+		if i > 0 {
+			out += " "
+		}
+		if strings.ContainsAny(w, " \t") || w == "" {
+			w = "'" + w + "'"
+		}
+		out += w
+	}
+	return out
+}
+
 // projectCommands returns the commands in the files of one project.
-func projectCommands(dir string) ([][]string, error) {
-	var out [][]string
+func projectCommands(dir string, all bool) ([]tailwindRun, error) {
+	var out []tailwindRun
 	return out, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -190,7 +271,10 @@ func projectCommands(dir string) ([][]string, error) {
 		}
 		text, err := os.ReadFile(path)
 		if err == nil && bytes.Contains(bytes.ToLower(text), []byte("tailwind")) {
-			out = append(out, tailwindCommands(string(text))...)
+			file, _ := filepath.Rel(dir, path)
+			for _, words := range tailwindCommands(string(text), all) {
+				out = append(out, tailwindRun{filepath.ToSlash(file), words})
+			}
 		}
 		return err
 	})

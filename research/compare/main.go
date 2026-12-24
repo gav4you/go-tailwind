@@ -114,8 +114,12 @@ func run(args []string) error {
 	case "options":
 		program := flags.String("program", "", "the `command` that would take the place of Tailwind's")
 		show := flags.Int("n", 0, "how many projects to show in which it can't")
+		list := flags.Bool("list", false, "print the commands of the projects in one folder, also those that build nothing")
 		if err := flags.Parse(args); err != nil {
 			return err
+		}
+		if *list {
+			return listCommands(flags.Arg(0))
 		}
 		return options(*program, flags.Args(), *show)
 	case "sorted":
