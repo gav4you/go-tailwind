@@ -6,12 +6,13 @@ This folder is where go4wind decides what to build. It holds questions, their an
 
 Three larger ideas were on the table: more speed, features that only a tool for Go can have, and moving projects from version 3 to 4 in pure Go. This is the order that the answers below lead to, as of 24 December 2026.
 
-1. **Promise that `gotw` runs nothing from a project, and keep it with a test.** Tailwind gives a project's code every right on the computer, and in 2026 attackers made use of that. `gotw` already runs none of it, and says so nowhere. Four crashes have to go, and an option that keeps reading inside one folder is missing (Q19).
-2. **A way out of the browser script.** 18% of the Go projects with Tailwind have no build at all and load Tailwind in the browser. For 3 in 4 of them one command of `gotw` gives the same CSS as Tailwind. That needs a section in the README, and later a `gotw init` that takes over the settings in the page (Q15).
-3. **Say why a class is missing.** 8% of the version 3 projects have pages whose classes never reach a stylesheet, and Tailwind doesn't say so. It is also what beginners ask about: no styles, and no hint why (Q17).
-4. **A class merger that reads the stylesheet.** Go projects use one already, but it is made for version 3, doesn't know their theme, and crashes on classes of daisyUI 5. One that reads the stylesheet gets the page right more often than npm's own (Q16).
-5. **A function that builds a stylesheet from texts,** for apps whose pages come from a database or an AI. Eight Go projects start Tailwind's program for that while they run, with hundreds of lines around it. go4wind's engine does it inside the app in a tenth of the time (Q14).
-6. **Small things that others leave out:** programs to download for FreeBSD, RISC-V and other systems (Q11), and a few functions of JavaScript in the reader for configs (Q4).
+1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21).
+2. **Promise that `gotw` runs nothing from a project, and keep it with a test.** Tailwind gives a project's code every right on the computer, and in 2026 attackers made use of that. `gotw` already runs none of it, and says so nowhere. Four crashes have to go, and an option that keeps reading inside one folder is missing (Q19).
+3. **A way out of the browser script.** 18% of the Go projects with Tailwind have no build at all and load Tailwind in the browser. For 3 in 4 of them one command of `gotw` gives the same CSS as Tailwind. That needs a section in the README, and later a `gotw init` that takes over the settings in the page (Q15).
+4. **Say why a class is missing.** 8% of the version 3 projects have pages whose classes never reach a stylesheet, and Tailwind doesn't say so. It is also what beginners ask about: no styles, and no hint why (Q17).
+5. **A class merger that reads the stylesheet.** Go projects use one already, but it is made for version 3, doesn't know their theme, and crashes on classes of daisyUI 5. One that reads the stylesheet gets the page right more often than npm's own (Q16).
+6. **A stylesheet from a text in place of a file,** for apps whose pages come from a database or an AI, and for frameworks that put the input together themselves. Eight Go projects start Tailwind's program while they run, with hundreds of lines around it. go4wind's engine does it inside the app in a tenth of the time (Q14, Q21).
+7. **Small things that others leave out:** programs to download for FreeBSD, RISC-V and other systems (Q11), and a few functions of JavaScript in the reader for configs (Q4).
 
 Done since the first list:
 
@@ -51,6 +52,7 @@ What the answers speak against:
 | Q18 | [Do Go programs need values of the theme, such as colours for emails and charts?](questions/018-do-go-programs-need-values-of-the-theme-such-as.md) | Some do. 6% of the public projects have three or more of Tailwind's colours as numbers in Go files. They change so rarely that copying them works, and nobody in Go asks for more. | **wait** |
 | Q19 | [What must hold so that go4wind can build a project that nobody trusts?](questions/019-what-must-hold-so-that-go4wind-can-build-a.md) | The most important part holds already. gotw runs nothing of a project, while Tailwind gives a project's code every right on the computer. What is left is small. Promise it and keep it with a test, end the four crashes, and add an option that keeps reading inside one folder. That a build ends can't be promised, with Tailwind neither. | **build** |
 | Q20 | [Do the commands that Go projects run today work when gotw takes the place of tailwindcss?](questions/020-do-the-commands-that-go-projects-run-today-work.md) | No. gotw takes all options in 39% of 798 projects. The rest stop, nine in ten because of --minify, and "gotw build -i in.css -o out.css" writes no file without saying so. The minifier is there and only needs its option. | **build** |
+| Q21 | [What do Go frameworks and generators that start Tailwind's program need to use go4wind's package in its place?](questions/021-what-do-go-frameworks-and-generators-that-start.md) | Very little. Four of them build with go4wind's package after 110 new lines in place of 590, give the same CSS, and have the first stylesheet after 5 to 45 ms. What stops them is that go4wind has no release, so nobody can put it in a go.mod. After that comes an input that is a text in place of a file. Only a handful of these frameworks have users, so it is worth no more than that. | **build** |
 <!-- /closed -->
 
 ## Next, best first
@@ -58,7 +60,6 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q21 | [What do Go frameworks and generators that start Tailwind's program need to use go4wind's package in its place?](questions/021-what-do-go-frameworks-and-generators-that-start.md) | 5.3 | 4 | 4 | 3 | Q14: 49 of 179 repositories that start Tailwind from Go |
 | Q12 | [Do people need several stylesheets from one gotw command?](questions/012-do-people-need-several-stylesheets-from-one-gotw.md) | 2.0 | 2 | 2 | 2 | Tailwind discussion 7698, 31 votes |
 <!-- /open -->
 

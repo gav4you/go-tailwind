@@ -270,6 +270,17 @@ func sameURL(address string) string {
 	same := host + path
 	if host == "github.com" {
 		same = strings.ToLower(same) // GitHub doesn't tell Owner/Repo from owner/repo
+		// It shows a file under every branch, tag and commit, and a pull
+		// request under issues too.
+		if parts := strings.Split(same, "/"); len(parts) > 4 {
+			switch parts[3] {
+			case "blob", "tree", "raw", "blame":
+				parts = slices.Delete(parts, 3, 5)
+			case "pull":
+				parts[3] = "issues"
+			}
+			same = strings.Join(parts, "/")
+		}
 	}
 	if len(query) > 0 {
 		same += "?" + query.Encode()
