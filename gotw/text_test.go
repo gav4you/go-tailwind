@@ -174,8 +174,8 @@ func TestBuildTextImports(t *testing.T) {
 	for _, minify := range []bool{false, true} {
 		want, err := gotw.Build(gotw.Options{Dir: filepath.Join(folder, "web"), Input: filepath.Join(folder, "web/css/app.css"), Minify: minify})
 		must(t, err)
-		for _, part := range []string{".button{", ".button-like", "tab-size:3", "attr(href)", ".more", "--color-blue-500"} {
-			if minify && part != ".button-like" && !strings.Contains(want.CSS, part) {
+		for _, part := range []string{".button", "underline", "tab-size", "attr(href)", ".more", "--color-blue-500"} {
+			if !strings.Contains(want.CSS, part) {
 				t.Errorf("no %s in the CSS from files:\n%s", part, want.CSS)
 			}
 		}
