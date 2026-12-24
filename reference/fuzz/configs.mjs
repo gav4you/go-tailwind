@@ -66,7 +66,7 @@ const COLOR_FUNCTIONS = lines(`
 const KEYS = words(`DEFAULT foo foo foo-bar foo-bar big sm xl 1 2 4 13 72 0 2.5 2.75 0.3 1/3 5/7 a/b x_y a.b 50% px full A item-2 é -1 [x] 'q' a:b`)
 
 /** Text for a value in JavaScript. */
-const quote = (text) => (text.includes("'") || text.includes('\\') ? JSON.stringify(text) : `'${text}'`)
+const quote = (text) => (text.includes("'") || text.includes('\\') ? `"${text.replace(/["\\]/g, '\\$&')}"` : `'${text}'`)
 const key = (name) => (/^[a-zA-Z_$][\w$]*$|^(0|[1-9]\d*)$/.test(name) ? name : quote(name))
 const object = (entries) => (entries.length ? `{ ${entries.map(([name, value]) => (value === undefined ? name : `${key(name)}: ${value}`)).join(', ')} }` : '{}')
 
