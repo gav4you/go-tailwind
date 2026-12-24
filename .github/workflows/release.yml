@@ -29,7 +29,9 @@ on:
 permissions:
   contents: read
 
-concurrency: release-${{ inputs.tag || github.ref }}
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
