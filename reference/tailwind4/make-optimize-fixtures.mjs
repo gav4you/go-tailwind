@@ -3,16 +3,14 @@
 //   the examples below,
 //   the stylesheets that Tailwind makes in the other recordings,
 //   and the stylesheets in lightningcss's own tests.
-// Of the long lists of class names it only has the hashes.
+// Of the long lists of class names it only has the hashes, for older browsers too.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-optimize-fixtures.mjs
 //   (after make-fixtures.mjs, which writes what it reads)
 import fs from 'node:fs'
-import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { readFixture, writeFixture } from './lib.mjs'
-import { optimized, stylesheetsIn } from './optimize.mjs'
+import { recorded, stylesheetsIn } from './optimize.mjs'
 
 const EXAMPLES = [
   // Nesting is compiled, and rules that come together are merged
@@ -82,48 +80,20 @@ const EXAMPLES = [
   '.a { mask-size: rem(5vw, 3px) } .b { mask: url(a.png) 0 0 / round(5vw, 3px) } .c { mask-size: 1rcap auto; mask-size: contain }',
 ]
 
-/** All results, from a process of its own. */
-function results() {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--child'], { stdio: ['ignore', 'pipe', 'inherit'] })
-    const parts = []
-    child.stdout.on('data', (part) => parts.push(part))
-    child.on('error', reject)
-    child.on('close', (code) => (code ? reject(new Error(`exit status ${code}`)) : resolve(JSON.parse(Buffer.concat(parts)))))
-  })
-}
+const compiled = [...Object.values(readFixture('upstream').files).flat(), ...readFixture('stylesheets').cases]
+const own = JSON.parse(fs.readFileSync(new URL('../../testdata/lightningcss/upstream.json', import.meta.url)))
+const sheets = [...new Set([...EXAMPLES, ...stylesheetsIn(compiled), ...own.map(([css]) => css)])]
+const { lists } = readFixture('classes')
+// Older browsers for these, down to the first ones with cascade layers
+const older = [['chrome 109'], ['chrome 99', 'firefox 97', 'safari 15.4', 'ios_saf 15.4']]
 
+const all = await recorded([...sheets.map((css) => ({ css })), ...lists.map(({ css }) => ({ css, older }))])
+if (all.includes(undefined)) throw new Error('optimize crashed')
 const sha256 = (s) => createHash('sha256').update(s).digest('hex')
-
-if (process.argv[2] === '--child') {
-  console.warn = () => {}
-  const compiled = [...Object.values(readFixture('upstream').files).flat(), ...readFixture('stylesheets').cases]
-  const css = new Set([...EXAMPLES, ...stylesheetsIn(compiled)])
-  const own = JSON.parse(fs.readFileSync(new URL('../../testdata/lightningcss/upstream.json', import.meta.url)))
-  for (const [input] of own) css.add(input)
-  const cases = [...css].map(optimized)
-  for (const { name, css } of readFixture('classes').lists) {
-    const { minified, pretty } = optimized(css)
-    cases.push({ classes: name, minified: sha256(minified), pretty: sha256(pretty) })
-  }
-  process.stdout.write(JSON.stringify(cases))
-} else {
-  // lightningcss loses a rule now and then: when it looks for an earlier rule that
-  // the new one replaces, about one time in 120 it takes the new one itself for
-  // that, if the rules before were merged in a certain way. This depends on random
-  // numbers that a process gets when it starts, so the result that most processes
-  // give is the right one. NOTES.md says more.
-  const all = await Promise.all(Array.from({ length: 9 }, results))
-  let lost = 0
-  const cases = all[0].map((_, i) => {
-    const count = new Map()
-    for (const cases of all) {
-      const key = JSON.stringify(cases[i])
-      count.set(key, (count.get(key) ?? 0) + 1)
-    }
-    if (count.size > 1) lost++
-    return JSON.parse([...count].sort((a, b) => b[1] - a[1])[0][0])
-  })
-  console.log(`${lost} of ${cases.length} stylesheets came out differently now and then`)
-  writeFixture('optimize', { cases })
+const cases = all.slice(0, sheets.length)
+for (const [i, { name }] of lists.entries()) {
+  const { minified, pretty, older } = all[sheets.length + i]
+  const hashes = older.map(({ browsers, minified }) => ({ browsers, minified: sha256(minified) }))
+  cases.push({ classes: name, minified: sha256(minified), pretty: sha256(pretty), older: hashes })
 }
+writeFixture('optimize', { cases })

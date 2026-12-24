@@ -38,10 +38,24 @@ func (c *Context) browsers(from string) []string {
 }
 
 // browsersOr returns the browsers that the environment names, or those of a
-// config.
+// config, and those of Options.Browsers.
 func (c *Context) browsersOr(findConfig func() map[string][]string) []string {
+	queries, ok := c.browserQueries(findConfig)
+	switch {
+	case ok:
+	case len(c.opts.Browsers) == 0:
+		return loadAPData().selected
+	default:
+		queries = []string{"defaults"}
+	}
+	return selectBrowsers(slices.Concat(queries, c.opts.Browsers))
+}
+
+// browserQueries returns the queries of the environment or of a config, if there
+// are any.
+func (c *Context) browserQueries(findConfig func() map[string][]string) (queries []string, ok bool) {
 	if queries := os.Getenv("BROWSERSLIST"); queries != "" {
-		return selectBrowsers([]string{queries})
+		return []string{queries}, true
 	}
 	var config map[string][]string
 	if path := os.Getenv("BROWSERSLIST_CONFIG"); path != "" {
@@ -55,10 +69,10 @@ func (c *Context) browsersOr(findConfig func() map[string][]string) []string {
 	env := cmp.Or(os.Getenv("BROWSERSLIST_ENV"), os.Getenv("NODE_ENV"), "production")
 	for _, section := range []string{env, "defaults"} {
 		if queries, ok := config[section]; ok {
-			return selectBrowsers(queries)
+			return queries, true
 		}
 	}
-	return loadAPData().selected
+	return nil, false
 }
 
 // browserslistConfig returns the queries of each section of the config that is

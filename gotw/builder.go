@@ -496,6 +496,12 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	if b.version == 3 && b.o.Optimize {
 		warnings = append(warnings, "the option to optimize without minifying has no effect, because only Tailwind 4 has it")
 	}
+	if b.version == 4 {
+		warnings = append(warnings, b.o.withoutLayers()...)
+	}
+	if opts := b.o.engineOptions(); b.version == 3 && len(b.o.Browsers) > 0 && !opts.Autoprefixer && !opts.Minify {
+		warnings = append(warnings, "the browsers change nothing, because Tailwind 3 has them only for vendor prefixes and to minify")
+	}
 	if b.version == 3 && b.o.SourceMap {
 		warnings = append(warnings, "there is no source map, because only Tailwind 4 has them")
 	}
@@ -505,11 +511,26 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	return warnings
 }
 
+// withoutLayers returns a warning if there are browsers in which Tailwind 4 can't
+// work.
+func (o Options) withoutLayers() []string {
+	older, _ := o.olderBrowsers()
+	none := older.Before(lightningcss.CascadeLayers)
+	if len(none) == 0 {
+		return nil
+	}
+	return []string{"the stylesheet does nothing in " + enumerate(none) + ", because Tailwind 4 needs cascade layers. Tailwind 3 is for browsers without them"}
+}
+
 // finish is what the options do to the output of that version of Tailwind.
 func (o Options) finish(css string, version int) (string, error) {
-	small, err := css, error(nil)
+	older, err := o.olderBrowsers()
+	if err != nil {
+		return "", err
+	}
+	small := css
 	if version == 4 && o.isOptimized() {
-		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next)
+		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
 		small, err = runLightningCSS(small, lightningcss.NextTargets)

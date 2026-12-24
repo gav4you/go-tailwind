@@ -813,7 +813,7 @@ func (a gridTemplateAreas) writeString(p *Printer, i int) int {
 
 // padGridTemplateAreas fills missing rows with null cells.
 func padGridTemplateAreas(rows trackSizing, a gridTemplateAreas) gridTemplateAreas {
-	if rows.None || a.None || a.Columns == 0 {
+	if rows.None || a.None {
 		return a
 	}
 	have := len(a.Areas) / a.Columns
@@ -998,9 +998,10 @@ func (t gridTemplate) write(p *Printer, indent int) {
 	}
 }
 
-// gridTemplateIsValid is GridTemplate::is_valid.
+// gridTemplateIsValid is GridTemplate::is_valid. Upstream also allows areas without
+// a row, and crashes when it writes them.
 func gridTemplateIsValid(rows, columns trackSizing, areas gridTemplateAreas) bool {
-	return areas.None || (!rows.None && rows.isExplicit() && columns.isExplicit())
+	return areas.None || (areas.Columns > 0 && !rows.None && rows.isExplicit() && columns.isExplicit())
 }
 
 // ---- grid ----

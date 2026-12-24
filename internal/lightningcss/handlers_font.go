@@ -444,13 +444,7 @@ func (h *fontHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
-		if name == "font" {
-			for _, n := range fontLonghands {
-				h.flushed[n] = true
-			}
-		} else {
-			h.flushed[name] = true
-		}
+		h.markFlushed(name)
 		*dest = append(*dest, *pr)
 		return true
 	}
@@ -478,6 +472,17 @@ func (h *fontHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 	}
 	h.hasAny = true
 	return true
+}
+
+// markFlushed remembers that a property is in the output.
+func (h *fontHandler) markFlushed(name string) {
+	if name != "font" {
+		h.flushed[name] = true
+		return
+	}
+	for _, n := range fontLonghands {
+		h.flushed[n] = true
+	}
 }
 
 func (h *fontHandler) finalize(dest *[]Property, ctx *handlerContext) {
@@ -521,7 +526,7 @@ func (h *fontHandler) flush(dest *[]Property, ctx *handlerContext) {
 	}
 	push := func(n string, v Value) {
 		*dest = append(*dest, newProp(n, v))
-		h.flushed[n] = true
+		h.markFlushed(n)
 	}
 	all := true
 	for _, n := range fontLonghands {

@@ -32,12 +32,18 @@ var Tailwind4Targets = Targets{
 // it when they build for production. Invalid CSS is left out, as browsers do. An
 // error is an *Error. It comes from @custom-media rules, or the style sheet is
 // over one of the limits, which are far above what real ones need.
-func Optimize(css string, minify bool) (string, error) {
+//
+// The result also works in the browsers in older, as far as lightningcss can see to
+// that. Tailwind itself has no such option.
+func Optimize(css string, minify bool, older Browsers) (string, error) {
+	targets := Tailwind4Targets
+	browsers := targets.Browsers.With(older)
+	targets.Browsers = &browsers
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
 	for range 2 {
 		var err error
-		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, Tailwind4Targets, minify); err != nil {
+		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, targets, minify); err != nil {
 			return "", err
 		}
 	}

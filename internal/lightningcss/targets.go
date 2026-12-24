@@ -77,35 +77,6 @@ func prefixFromName(s string) VendorPrefix {
 	panic("lightningcss: unknown prefix " + s)
 }
 
-// Browsers holds target versions (major<<16 | minor<<8 | patch); 0 = not a target.
-type Browsers struct {
-	Android, Chrome, Edge, Firefox, IE, IOSSaf, Opera, Safari, Samsung uint32
-}
-
-func (b Browsers) get(name string) uint32 {
-	switch name {
-	case "android":
-		return b.Android
-	case "chrome":
-		return b.Chrome
-	case "edge":
-		return b.Edge
-	case "firefox":
-		return b.Firefox
-	case "ie":
-		return b.IE
-	case "ios_saf":
-		return b.IOSSaf
-	case "opera":
-		return b.Opera
-	case "safari":
-		return b.Safari
-	case "samsung":
-		return b.Samsung
-	}
-	panic("lightningcss: unknown browser " + name)
-}
-
 // Features is lightningcss's targets::Features bitflags.
 type Features uint32
 
