@@ -105,7 +105,7 @@ func looksLikeURI(decl string) bool {
 	return host != "" && !strings.ContainsAny(host, forbidden)
 }
 
-// isParsableCssValue reports whether postcss can parse `a{prop:value}`.
+// isParsableCssValue reports whether postcss reads the declaration.
 func isParsableCssValue(prop, value string) (ok bool) {
 	if looksLikeURI(prop + ":" + value) {
 		return false

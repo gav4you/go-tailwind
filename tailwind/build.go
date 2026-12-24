@@ -243,65 +243,46 @@ func (c *Context) evaluateFunctions(root *Node) {
 
 var quoteTrimRe = regexp.MustCompile(`^['"]+|['"]+$`)
 
+// resolveFunctions puts the values of theme() and screen() in their place.
 func (c *Context) resolveFunctions(n *Node, input string) string {
 	if !strings.Contains(input, "theme(") && !strings.Contains(input, "screen(") {
 		return input
 	}
-	var b strings.Builder
-	i := 0
-	for i < len(input) {
-		fn := ""
-		if strings.HasPrefix(input[i:], "theme(") && (i == 0 || !isIdentChar(input[i-1])) {
-			fn = "theme"
-		} else if strings.HasPrefix(input[i:], "screen(") && (i == 0 || !isIdentChar(input[i-1])) {
-			fn = "screen"
-		}
-		if fn == "" {
-			b.WriteByte(input[i])
-			i++
-			continue
-		}
-		start := i + len(fn) + 1
-		depth := 1
-		j := start
-		var q byte
-		for j < len(input) && depth > 0 {
-			ch := input[j]
-			if q != 0 {
-				if ch == '\\' {
-					j++
-				} else if ch == q {
-					q = 0
-				}
-			} else if ch == '"' || ch == '\'' {
-				q = ch
-			} else if ch == '(' {
-				depth++
-			} else if ch == ')' {
-				depth--
-				if depth == 0 {
-					break
-				}
+	nodes := vpParseMath(input, func(string) bool { return true })
+	var walk func(nodes []*vpNode)
+	walk = func(nodes []*vpNode) {
+		for _, v := range nodes {
+			c.resolveCall(n, v)
+			if v.typ == "function" {
+				walk(v.nodes)
 			}
-			j++
 		}
-		inner := c.resolveFunctions(n, input[start:j])
-		var args []string
-		for _, a := range splitAtTopLevelOnly(inner, ",") {
-			args = append(args, strings.TrimSpace(a))
-		}
-		if fn == "theme" {
-			b.WriteString(c.themeFn(n, args))
-		} else {
-			b.WriteString(c.screenFn(n, args[0]))
-		}
-		i = j + 1
 	}
-	return b.String()
+	walk(nodes)
+	return vpStringify(nodes)
 }
 
-func isIdentChar(ch byte) bool {
-	return ch == '-' || ch == '_' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+// resolveCall makes a word of v when it is a call of theme() or screen(). An
+// argument can be one too.
+func (c *Context) resolveCall(n *Node, v *vpNode) {
+	if v.typ != "function" || v.value != "theme" && v.value != "screen" {
+		return
+	}
+	args := []string{""}
+	for _, a := range v.nodes {
+		c.resolveCall(n, a)
+		if a.typ == "div" && a.value == "," {
+			args = append(args, "")
+		} else {
+			args[len(args)-1] += vpStringifyNode(a)
+		}
+	}
+	if v.value == "theme" {
+		v.value = c.themeFn(n, args)
+	} else {
+		v.value = c.screenFn(n, args[0])
+	}
+	v.typ = "word"
 }
 
 var themeAlphaRe = regexp.MustCompile(`^(\S+)(?:\s*/\s*([^/\s]+))$`)

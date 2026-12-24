@@ -20,12 +20,6 @@ var gaps3 = func() map[string]string {
 			"resolve-defaults-at-rules: apply to rule in base layer puts defaults first with optimizeUniversalDefaults",
 			"resolve-defaults-at-rules: optimize universal defaults groups :has separately",
 		},
-		"theme.container.screens is ignored when it is a list": {
-			"containerPlugin: screens can be passed explicitly",
-			"containerPlugin: screens are ordered ascending by min-width",
-			"containerPlugin: setting all options at once",
-			"containerPlugin: container can use variants",
-		},
 		"the extractors of Tailwind 2's purge option are ignored": {
 			"custom-extractors: legacy > defaultExtractor",
 			"custom-extractors: legacy > extractors array",

@@ -276,6 +276,9 @@ func (o Options) configDirs() []string {
 // loadInput reads the input CSS.
 func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error) {
 	css := "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+	if o.Pipeline == "" || o.Pipeline == CLI {
+		css = "@tailwind base; @tailwind components; @tailwind utilities" // as the command tailwindcss has it
+	}
 	if o.Input != "" {
 		b, err := readFile(o.Input)
 		if err != nil {

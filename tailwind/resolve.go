@@ -39,6 +39,9 @@ type FuncArgs struct {
 type PluginDef struct {
 	Handler Plugin
 	Config  *Obj
+
+	// warnings, when set, says what is wrong in the resolved config.
+	warnings func(config *Obj) []string
 }
 
 // RegExp is a JavaScript regular expression in a config (safelist patterns).
@@ -515,6 +518,11 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 		for _, p := range r.pluginsOf(configs[i]) {
 			if p.Handler != nil {
 				cfg.Plugins = append(cfg.Plugins, p.Handler)
+			}
+			if p.warnings != nil {
+				for _, w := range p.warnings(resolved) {
+					r.warn("%s", w)
+				}
 			}
 		}
 	}

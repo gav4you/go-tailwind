@@ -417,7 +417,7 @@ func (m *jsModule) call(at jsread.Node, fn any, args []any) any {
 	case *jsNative:
 		return f.call(&jsCall{f.name, m, at, args})
 	case *jsNamedPlugin:
-		return m.namedPlugin(at, f.name, args)
+		return m.namedPlugin(at, f, args)
 	case *jsPluginWithOptions:
 		return f.make(m, at, args)
 	case ConfigFunc:

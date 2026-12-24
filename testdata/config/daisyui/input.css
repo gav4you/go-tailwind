@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .save { @apply btn btn-primary hover:btn-secondary; }
+  .panel { @apply card bg-base-200 rounded-box shadow-xl; }
+}
+
+.plain {
+  @apply badge badge-outline;
+  color: theme(colors.primary);
+  border-radius: theme(borderRadius.box);
+}

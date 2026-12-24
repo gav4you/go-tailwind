@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -369,6 +370,58 @@ func TestLineClamp(t *testing.T) {
 			}
 			if warned := len(res.Warnings) > 0; warned != c.dropped || strings.Contains(res.CSS, "a: b") == c.dropped {
 				t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
+			}
+		})
+	}
+}
+
+// TestDaisyUI runs the daisyUI that is installed, and the one in Go where it is
+// not. A migrated config keeps to the one in Go.
+func TestDaisyUI(t *testing.T) {
+	const config = `const themes = require('daisyui/src/theming/themes')
+module.exports = {
+  content: [{ raw: 'btn' }],
+  corePlugins: { preflight: false },
+  daisyui: { themes: [{ mine: { primary: themes.dim['primary'], neutral: ['#123', '#456'].map((c) => c)[0] } }] },
+  plugins: [require('daisyui')],
+}
+`
+	installed := map[string]string{
+		"node_modules/daisyui/package.json":          `{ "version": "5.0.0" }`,
+		"node_modules/daisyui/index.js":              "module.exports = ({ addComponents, config }) => addComponents({ '.btn': { color: config('daisyui.themes')[0].mine.primary } })",
+		"node_modules/daisyui/src/theming/themes.js": "module.exports = { dim: { primary: 'tomato' } }",
+	}
+	const goButton, goPrimary = "--animation-btn", "--p: 86.1335% 0.141656 139.549991"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+	}{{"not installed", nil}, {"installed", installed}} {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{"tailwind.config.js": config}
+			maps.Copy(files, c.files)
+			inProject(t, files)
+			res, err := gotw.Build(gotw.Options{ReadConfig: ReadConfig})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if inGo := c.files == nil; res.Warnings != nil || strings.Contains(res.CSS, goButton) != inGo || strings.Contains(res.CSS, goPrimary) != inGo || strings.Contains(res.CSS, "color: tomato") == inGo {
+				t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
+			}
+			m, err := Migrate("tailwind.config.js")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(m.Config, "require('daisyui')") || !strings.Contains(m.Config, "'#123'") || m.Notes != nil {
+				t.Errorf("migrated to\n%s\nwith the notes %q", m.Config, m.Notes)
+			}
+			if err := os.WriteFile("tailwind.config.js", []byte(m.Config), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if res, err = gotw.Build(gotw.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(res.CSS, goButton) || !strings.Contains(res.CSS, goPrimary) || (res.Warnings != nil) != (c.files != nil) {
+				t.Errorf("in Go: warnings %q, CSS:\n%s\nconfig:\n%s", res.Warnings, res.CSS, m.Config)
 			}
 		})
 	}
