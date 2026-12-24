@@ -34,10 +34,24 @@ import (
 // project's browserslist config selects, or else browserslist's defaults. It
 // looks for the config from a stylesheet or a folder on.
 func (c *Context) browsers(from string) []string {
+	return c.browsersOr(func() map[string][]string { return c.browserslistConfig(from) })
+}
+
+// browsersOr returns the browsers that the environment names, or those of a
+// config.
+func (c *Context) browsersOr(findConfig func() map[string][]string) []string {
 	if queries := os.Getenv("BROWSERSLIST"); queries != "" {
 		return selectBrowsers([]string{queries})
 	}
-	config := c.browserslistConfig(from)
+	var config map[string][]string
+	if path := os.Getenv("BROWSERSLIST_CONFIG"); path != "" {
+		path = absPath(path)
+		if config = c.readBrowserslist(path); config == nil {
+			fail("browserslist: Can't read %s config", path)
+		}
+	} else {
+		config = findConfig()
+	}
 	env := cmp.Or(os.Getenv("BROWSERSLIST_ENV"), os.Getenv("NODE_ENV"), "production")
 	for _, section := range []string{env, "defaults"} {
 		if queries, ok := config[section]; ok {
@@ -51,14 +65,6 @@ func (c *Context) browsers(from string) []string {
 // nearest to a stylesheet or a folder, from there up. It is nil if there is
 // none.
 func (c *Context) browserslistConfig(from string) map[string][]string {
-	if path := os.Getenv("BROWSERSLIST_CONFIG"); path != "" {
-		path = absPath(path)
-		config := c.readBrowserslist(path)
-		if config == nil {
-			fail("browserslist: Can't read %s config", path)
-		}
-		return config
-	}
 	dir := absPath(from)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir = filepath.Dir(dir)
@@ -273,7 +279,7 @@ func (d *apDataT) query(query, original string) []string {
 		if err != nil {
 			return nil
 		}
-		return since(float64(now().UnixMilli())/1000 - years*365.259641*24*60*60)
+		return since(float64(now().UnixMilli())/1000 - float64(years*365.259641*24*60*60))
 	case is(`(?i)^since (\d+)(?:-(\d+))?(?:-(\d+))?$`):
 		part := func(i int) int {
 			n, _ := strconv.Atoi(cmp.Or(m[i], "1"))

@@ -348,6 +348,7 @@ func (o Options) engineOptions() tailwind.Options {
 	case PostCSS, Next:
 		opts.PostCSS = true
 	}
+	opts.Minify = o.Minify && o.Pipeline != Next // which has its own way
 	return opts
 }
 

@@ -283,16 +283,16 @@ func importURI(params []*vpNode) string {
 
 func splitImportMedia(params []*vpNode) []string {
 	var list []string
-	item := ""
+	var item strings.Builder
 	for _, v := range params {
 		if v.typ == "div" && v.value == "," {
-			list = append(list, item)
-			item = ""
+			list = append(list, item.String())
+			item.Reset()
 			continue
 		}
-		item += vpStringifyNode(v)
+		item.WriteString(vpStringifyNode(v))
 	}
-	return append(list, item)
+	return append(list, item.String())
 }
 
 // ---- lib/join-media.js ----

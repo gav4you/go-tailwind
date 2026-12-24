@@ -134,14 +134,14 @@ func colordFromHSL(h, s, l, a float64) colord {
 	if l >= 50 {
 		from = 100 - l
 	}
-	s *= from / 100
+	s = float64(s * (from / 100))
 	v := l + s
 	if s > 0 {
 		s = 2 * s / v * 100
 	} else {
 		s = 0
 	}
-	h = h / 360 * 6
+	h = float64(h / 360 * 6)
 	s /= 100
 	v /= 100
 	sector := math.Floor(h)

@@ -482,8 +482,6 @@ func (b *Builder) finish(css string) (string, error) {
 	switch {
 	case b.o.Pipeline == Next:
 		small, err = runLightningCSS(css, lightningcss.NextTargets)
-	case b.version == 3 && b.o.Minify:
-		small, err = runLightningCSS(css, lightningcss.Targets{})
 	case b.version == 4 && (b.o.Minify || b.o.Optimize):
 		small, err = lightningcss.Optimize(css, b.o.Minify)
 	}

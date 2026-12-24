@@ -400,8 +400,8 @@ func arcToCurves(from point, args []float64) []point {
 	if large == sweep {
 		k = -k
 	}
-	cx := float64(float64(k*rx)*y)/ry + (from[0]+to[0])/2
-	cy := float64(float64(k*-ry)*x)/rx + (from[1]+to[1])/2
+	cx := float64(float64(k*rx)*y)/ry + float64((from[0]+to[0])/2)
+	cy := float64(float64(k*-ry)*x)/rx + float64((from[1]+to[1])/2)
 	angle := func(p point) float64 {
 		a := jsmath.Asin(jsmath.Fixed((p[1]-cy)/ry, 9))
 		if p[0] < cx {

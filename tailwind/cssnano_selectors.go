@@ -35,13 +35,14 @@ func minifiedSelector(selector string) string {
 		return selector
 	}
 	seen := map[string]bool{}
+	removed := 0
 	root.walk(func(n *spNode) bool {
 		n.before, n.after = "", ""
 		switch n.kind {
 		case spSelector:
 			if n.parent == root {
 				if text := n.String(); seen[text] {
-					n.remove()
+					n.parent = nil
 				} else {
 					seen[text] = true
 				}
@@ -54,7 +55,7 @@ func minifiedSelector(selector string) string {
 				n.value = " "
 			}
 		case spPseudo:
-			n.minifyPseudo()
+			n.minifyPseudo(&removed)
 		case spTag:
 			if len(n.parent.nodes) == 1 {
 				switch strings.ToLower(n.value) {
@@ -71,9 +72,11 @@ func minifiedSelector(selector string) string {
 		}
 		return true
 	})
-	list := make([]string, len(root.nodes))
-	for i, n := range root.nodes {
-		list[i] = n.String()
+	var list []string
+	for _, n := range root.nodes {
+		if n.parent == root { // the others are there twice
+			list = append(list, n.String())
+		}
 	}
 	slices.SortStableFunc(list, compareUTF16)
 	short := strings.Join(list, ",")
@@ -126,7 +129,11 @@ var firstAndLast = map[string]string{
 	":nth-last-of-type": ":last-of-type",
 }
 
-func (n *spNode) minifyPseudo() {
+// minifyPseudo also takes selectors out of lists that have them twice, and
+// counts them in removed. The original goes through all lists in a pseudo-class
+// again for each one in it. That only changes something if one of the selectors
+// got shorter in the meantime.
+func (n *spNode) minifyPseudo(removed *int) {
 	name := strings.ToLower(n.value)
 	if one := firstAndLast[name]; one != "" && len(n.nodes) == 1 {
 		switch arg := n.nodes[0].nodes; len(arg) {
@@ -146,16 +153,18 @@ func (n *spNode) minifyPseudo() {
 		return
 	}
 	n.walk(func(c *spNode) bool {
-		if c.kind == spSelector && c.parent != nil {
+		if list := c.parent; c.kind == spSelector && list != nil && len(list.nodes) > 1 && list.distinctAt != *removed+1 {
 			seen := map[string]bool{}
-			c.parent.each(func(c *spNode) bool {
+			list.each(func(c *spNode) bool {
 				if text := c.String(); seen[text] {
 					c.remove()
+					*removed++
 				} else {
 					seen[text] = true
 				}
 				return true
 			})
+			list.distinctAt = *removed + 1
 		}
 		return true
 	})

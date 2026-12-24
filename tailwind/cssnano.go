@@ -12,10 +12,12 @@ package tailwind
 // stop with a TypeError. Here they leave it as it is.
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"maps"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,9 +67,9 @@ func newBrowserSupport(browsers []string) *browserSupport {
 // cssnano minifies a stylesheet for some browsers.
 type cssnano struct {
 	*browserSupport
-	// supportHere is that of the browsers that a config in the current folder
-	// selects. For one question the original forgets the others.
-	supportHere func() *browserSupport
+	// projectSupport is for the browsers of the project, if they are not the
+	// same. The original asks about them in one place.
+	projectSupport *browserSupport
 	// What the plugins ask about the browsers when they start.
 	hasInitial, hasAlphaHex, hasTransparent bool
 	hasIE11, hasAllBug, hasUnicodeBug       bool
@@ -104,8 +106,7 @@ var cssnanoSteps = []func(m *cssnano, root *Node){
 	(*cssnano).rawCache,
 }
 
-// minify runs cssnano on a stylesheet, for the browsers that Autoprefixer
-// writes its prefixes for.
+// minify runs cssnano on a stylesheet.
 func (c *Context) minify(root *Node) {
 	m := c.newCSSNano()
 	for _, step := range cssnanoSteps {
@@ -114,13 +115,15 @@ func (c *Context) minify(root *Node) {
 }
 
 func (c *Context) newCSSNano() *cssnano {
-	m := &cssnano{browserSupport: newBrowserSupport(c.browsers(c.opts.From))}
-	m.supportHere = sync.OnceValue(func() *browserSupport {
-		if here := c.browsers("."); !slices.Equal(here, m.browsers) {
-			return newBrowserSupport(here)
-		}
-		return m.browserSupport
-	})
+	project := newBrowserSupport(c.browsers(c.opts.From))
+	m := &cssnano{browserSupport: project, projectSupport: project}
+	if st, err := os.Stat(cmp.Or(c.opts.From, ".")); err == nil && st.IsDir() {
+		// Without the name of a stylesheet, cssnano looks for a config from its
+		// own folder up, and finds the one of the package tailwindcss.
+		m.browserSupport = newBrowserSupport(c.browsersOr(func() map[string][]string {
+			return map[string][]string{"defaults": {"> 1%", "not edge <= 18", "not ie 11", "not op_mini all"}}
+		}))
+	}
 	m.hasInitial = m.supports("css-initial-value")
 	m.hasAlphaHex = m.supports("css-rrggbbaa")
 	m.hasTransparent = !m.hasBrowser("ie 8", "ie 9")
@@ -483,38 +486,56 @@ func reduceSpaces(value string) string {
 func (m *cssnano) discardDuplicates(root *Node) { dedupe(root) }
 
 func dedupe(root *Node) {
-	for i := len(root.Nodes) - 1; i >= 0; i-- {
-		if i >= len(root.Nodes) {
+	// Rules and at-rules can be many. So for each one, those are at hand that
+	// have the same selector, or the same name and params.
+	type head struct {
+		kind       NodeType
+		name, text string
+	}
+	headOf := func(n *Node) head { return head{n.Type, n.Name, n.Selector + n.Params} }
+	alike := map[head][]*Node{}
+	nodes := slices.Clone(root.Nodes)
+	for _, n := range nodes {
+		if n.Type == RuleNode || n.Type == AtRuleNode {
+			alike[headOf(n)] = append(alike[headOf(n)], n)
+		}
+	}
+	for _, last := range slices.Backward(nodes) {
+		var before []*Node
+		if list := alike[headOf(last)]; len(list) > 0 {
+			before = list[:len(list)-1]
+			alike[headOf(last)] = before
+		}
+		if last.Parent != root { // a later one made it superfluous
 			continue
 		}
-		last := root.Nodes[i]
 		dedupe(last)
-		switch last.Type {
-		case RuleNode:
-			dedupeRule(last, root)
-		case AtRuleNode, DeclNode:
+		if last.Type == DeclNode {
 			dedupeNode(last, root, root.Index(last)-1)
+		}
+		for _, n := range slices.Backward(before) {
+			switch {
+			case n.Parent != root:
+			case n.Type == RuleNode:
+				dedupeRule(last, n)
+			case sameNodes(n, last):
+				n.Remove()
+			}
 		}
 	}
 }
 
-// dedupeRule takes the declarations of a rule out of those before it that have
-// the same selector.
-func dedupeRule(last, parent *Node) {
-	for i := parent.Index(last) - 1; i >= 0; i-- {
-		n := parent.Nodes[i]
-		if n.Type != RuleNode || n.Selector != last.Selector {
-			continue
+// dedupeRule takes the declarations of a rule out of one before it that has the
+// same selector.
+func dedupeRule(last, n *Node) {
+	last.Each(func(c *Node, _ int) bool {
+		if c.Type == DeclNode {
+			dedupeNode(c, n, len(n.Nodes)-1)
 		}
-		last.Each(func(c *Node, _ int) bool {
-			if c.Type == DeclNode {
-				dedupeNode(c, n, len(n.Nodes)-1)
-			}
-			return true
-		})
-		if !slices.ContainsFunc(n.Nodes, func(c *Node) bool { return c.Type != CommentNode }) {
-			n.Remove()
-		}
+		return true
+	})
+	if !slices.ContainsFunc(n.Nodes, func(c *Node) bool { return c.Type != CommentNode }) {
+		n.Remove()
 	}
 }
 

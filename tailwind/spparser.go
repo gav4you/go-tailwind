@@ -51,6 +51,8 @@ type spNode struct {
 	parent *spNode
 	loops  []*int // where the loops over nodes are that are running
 	comma  bool   // of a root: a comma at the end, which doesn't start a selector
+
+	distinctAt int // for minifyPseudo: 1 + removed when no two nodes were the same
 }
 
 // spAttr is what only an attribute selector has. The value is in the node.
@@ -278,10 +280,12 @@ func (n *spNode) walk(f func(c *spNode) bool) bool {
 // ---- the parser ----
 
 type spParser struct {
+	source  string
 	tokens  []selToken
 	i       int
 	current *spNode // the selector that is being read
 	spaces  string  // for the next node
+	depth   int     // of the brackets around it
 }
 
 // spParse parses a list of selectors. ok is false where the original throws.
@@ -290,7 +294,7 @@ func spParse(selector string) (root *spNode, ok bool) {
 	if !ok {
 		return nil, false
 	}
-	p := &spParser{tokens: tokens, current: &spNode{kind: spSelector}}
+	p := &spParser{source: selector, tokens: tokens, current: &spNode{kind: spSelector}}
 	root = &spNode{kind: spRoot}
 	root.append(p.current)
 	threw := throwsSelectorError(func() {
@@ -518,6 +522,9 @@ func (p *spParser) parentheses(root *spNode) {
 	}
 	if last != nil && last.kind == spPseudo {
 		around := p.current
+		if p.depth++; p.depth > maxBrackets {
+			tooManyBrackets(p.source)
+		}
 		p.current = &spNode{kind: spSelector}
 		last.append(p.current)
 		for p.i < len(p.tokens) && open > 0 {
@@ -528,6 +535,7 @@ func (p *spParser) parentheses(root *spNode) {
 			}
 		}
 		p.current = around
+		p.depth--
 	} else {
 		text := "("
 		for p.i < len(p.tokens) && open > 0 {

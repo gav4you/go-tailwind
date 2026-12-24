@@ -727,13 +727,13 @@ func transformArc(from point, arc, m []float64) {
 	e := multiply(m, []float64{a * cos, a * sin, -b * sin, b * cos, 0, 0})
 	last := float64(e[2]*e[2]) + float64(e[3]*e[3])
 	sum := float64(e[0]*e[0]) + float64(e[1]*e[1]) + last
-	root := jsmath.Hypot(e[0]-e[3], e[1]+e[2]) * jsmath.Hypot(e[0]+e[3], e[1]-e[2])
+	root := float64(jsmath.Hypot(e[0]-e[3], e[1]+e[2]) * jsmath.Hypot(e[0]+e[3], e[1]-e[2]))
 	if !isSet(root) { // a circle
 		arc[0] = math.Sqrt(sum / 2)
 		arc[1] = arc[0]
 		arc[2] = 0
 	} else {
-		major, minor := (sum+root)/2, (sum-root)/2
+		major, minor := float64((sum+root)/2), float64((sum-root)/2)
 		isMajor := math.Abs(major-last) > 1e-6
 		off := minor - last
 		if isMajor {

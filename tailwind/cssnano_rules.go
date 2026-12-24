@@ -242,7 +242,7 @@ func (m *cssnano) mergePartly(first, second *Node) *Node {
 			next = parent.Nodes[0]
 		}
 	}
-	if next != nil && next.Type == RuleNode && m.canMerge(second, next, m.supportHere()) {
+	if next != nil && next.Type == RuleNode && m.canMerge(second, next, m.projectSupport) {
 		if more := sharedDecls(second, next); len(more) > len(shared) {
 			putBehind(second, next)
 			first, second, shared = second, next, more
