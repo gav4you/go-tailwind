@@ -4,23 +4,28 @@ This folder is where go4wind decides what to build. It holds questions, their an
 
 ## What to build next
 
-Three larger ideas were on the table: more speed, features that only a tool for Go can have, and moving projects from version 3 to 4 in pure Go. This is the order that the answers below lead to, as of 24 December 2026.
+This is the order that the answers below lead to, as of 24 December 2026. Everything on the first list is done but the release, see further down.
 
 1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21). The guide of the largest component library for templ installs every tool with Go but one, and that is Tailwind (Q28).
-2. **A stylesheet from a text in place of a file, and from the templates inside an app.** An app that builds its own stylesheet when it starts has no generated file. Of 318 projects that don't publish theirs, 28 can't be compiled after `go install` and 78 come out with no styles (Q26). Pages from a database or an AI, and frameworks that put the input together themselves, need the same function (Q14, Q21).
-3. **Say when a published stylesheet is out of date.** 28 of 381 lack classes that their pages use. `gotw` should build, write nothing, and name the missing classes, for a test or CI (Q26).
-4. **A way out of the browser script.** 18% of the Go projects with Tailwind have no build at all and load Tailwind in the browser. For 3 in 4 of them one command of `gotw` gives the same CSS as Tailwind. That needs a section in the README, and later a `gotw init` that takes over the settings in the page (Q15).
-5. **Small things:** find imported components that are made with gomponents (Q29), name the one file that makes most of a stylesheet and is no page (Q24), an option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
+2. **Let `gotw check` say what is missing.** 216 of 217 of its reports in public projects are right. But more than half of them need a line in the stylesheet, a color or a plugin, and the message says only "unknown class" (Q32).
+3. **`gotw init` in projects that have Tailwind already.** One in five has its setup in a folder such as `web/`. There it writes a second config at the top, which gives another stylesheet (Q37). Pull request 90 does it.
+4. **Three pages for the README:** one line that serves an embedded stylesheet once in place of again for each page (Q33), what takes the place of the other things that Node did (Q34), and a text about `gotw` for the instructions that half of the active projects have for AI assistants (Q35). Pull request 92 has the first two.
+5. **Small things:** pipes for the input and the output, as Tailwind has them (Q38, pull request 93), a line when `gotw` replaces a file that an older Tailwind wrote (Q30), an option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
 
 Done since the first list:
 
-- **The same CSS as Tailwind.** `gotwjs` writes the same bytes for all 1,344 stylesheets of public Go projects, and `gotw`, which has no JavaScript engine, for 1,325 ([progress](data/progress.md)). For 13 [popular projects outside Go](data/popular-2026-12-24.md), such as shadcn/ui and Supabase, it is 75 and 60 of 75 (Q4).
+- **The same CSS as Tailwind.** `gotwjs` writes the same bytes for all 1,344 stylesheets of public Go projects but six, where it does better on purpose. `gotw`, which has no JavaScript engine, does so for 1,317 ([progress](data/progress.md)). For 13 [popular projects outside Go](data/popular-2026-12-24.md), such as shadcn/ui and Supabase, it is 75 and 60 of 75 (Q4).
 - **The options of Tailwind's own command.** Of 674 projects whose own build command works with Tailwind, 653 get the same stylesheet when only the name of the program changes (Q20).
 - **Speed.** Half of the version 4 projects build in 13 ms, which took 27, and Tailwind's own program needs 119. A project with 2,713 files takes 0.24 seconds, which took 1.0, and Tailwind's program 0.51. Each of 160 projects taken at random is at least twice as fast as with Tailwind (Q3, Q5).
+- **A stylesheet inside a running app,** from the templates in its binary or from pages in a database, with no generated file (Q14, Q21, Q26).
+- **`gotw -diff` says when a published stylesheet is out of date,** and which classes it lacks (Q26).
+- **A way out of the browser script,** with `gotw init`, which takes over the settings in the pages (Q15).
 - **A promise that `gotw` runs nothing from a project,** [kept with tests](../README.md#projects-you-dont-trust), and no more crashes from projects made to do harm (Q19).
-- **`gotw check` says why a class is missing** (Q17), and a [class merger](../README.md#merge-conflicting-classes) reads the project's own stylesheet (Q16).
+- **`gotw check` says why a class is missing** (Q17), and names a file that is no page and makes the stylesheet large (Q24). A [class merger](../README.md#merge-conflicting-classes) reads the project's own stylesheet (Q16).
+- **What Go puts into a project is left out:** `vendor`, its caches and compiled programs (Q25, Q36).
+- **Imported components made with gomponents are found,** as those made with templ are (Q29).
 - **Programs for FreeBSD, NetBSD, OpenBSD and more processors** (Q11).
-- **The [guide for Hugo sites](../README.md#in-a-hugo-site)** (Q10), and one for [class names in editors](../README.md#in-an-editor) (Q7).
+- **Guides** for [Hugo sites](../README.md#in-a-hugo-site) (Q10), for [class names in editors](../README.md#in-an-editor) (Q7), and for [Docker and GitHub workflows](../README.md#in-a-dockerfile-or-a-github-workflow) (Q25), and examples in the documentation of the packages (Q27).
 
 What the answers speak against:
 
