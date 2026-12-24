@@ -25,8 +25,10 @@ func TestCommands(t *testing.T) {
 		"3 -i in.css -o in.css":                                  "an error, as for version 4: it would be the end of the input file",
 		"3 --cwd web -i in.css -o out.css":                       "only version 4 has this option of its own",
 		"3 --cwd web -i in.css -o css/out.css --map out.css.map": "the same",
+		"3 --cwd web -i - -o out.css < web/in.css":               "the same",
 		"3 -i in.css -o out.css --map -":                         "an error, as for version 4",
 		"4 -i in.css -o out.css --map --minify":                  "no source map of a minified stylesheet yet",
+		"4 -i - -o out.css --map < in.css":                       "the name of the input in the source map has its folder, as for a file",
 		"4 in.css -o out.css":                                    "the input file can come without -i, as for version 3",
 		"4 build in.css -o out.css":                              "the same",
 		"4 build -o out.css in.css --minify":                     "the same",
@@ -73,8 +75,9 @@ func (c commandLine) run(t *testing.T, version int, project map[string]string) (
 		save(t, filepath.Join(dir, name), text)
 	}
 	var stdout, stderr strings.Builder
-	cmd := command(context.Background(), dir, strings.Fields(c.Line)...)
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	line, stdin, _ := strings.Cut(c.Line, " < ")
+	cmd := command(context.Background(), dir, strings.Fields(line)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(project[stdin]), &stdout, &stderr
 	failed := cmd.Run() != nil
 	files := map[string]string{}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -138,6 +141,7 @@ func TestMessages(t *testing.T) {
 	dir := t.TempDir()
 	save(t, filepath.Join(dir, "in.css"), "@tailwind components; .a { b: c }")
 	save(t, filepath.Join(dir, "v4.css"), "@import 'tailwindcss/utilities'; @theme {}")
+	save(t, filepath.Join(dir, "wrong.css"), "@import 'tailwindcss/utilities';\n@utility a { @apply b; }")
 	save(t, filepath.Join(dir, "a.html"), "flex")
 	save(t, filepath.Join(dir, "tailwind.config.js"), "module.exports = { content: ['*.html'] }")
 	const built = "gotw: Tailwind 3, because in.css has @tailwind components\ngotw: 1 files, 1 candidates\n"
@@ -158,14 +162,25 @@ func TestMessages(t *testing.T) {
 		{"-i v4.css -o out.css --postcss ./postcss.config.js -c tailwind.config.js -silent", "", 0},
 		{"-i in.css -o out.css --postcss", "gotw: the plugins of a PostCSS config are written in JavaScript, which gotw does not run. Without -postcss it inlines imports and adds vendor prefixes by itself\n", 2},
 		{"-i in.css -o ./in.css -silent", "gotw: the input CSS and the output are the same file, ./in.css\n", 2},
-		{"-i -", "gotw: the input CSS has to be a file, not standard input\n", 2},
+		{"-i - < in.css", "gotw: Tailwind 3, because stdin.css has @tailwind components\ngotw: 1 files, 1 candidates\n", 0},
+		{"-i -", "gotw: Tailwind 3, because nothing in stdin.css is only for Tailwind 4\ngotw: 1 files, 1 candidates\n", 0},
+		{"-i - -silent < wrong.css", "gotw: stdin.css:2:21: Cannot apply unknown utility class `b`", 1},
 		{"-i in.css -watch", "gotw: -watch needs -o and cannot be used with -candidates\n", 2},
 		{"-i in.css --mimify", "gotw: there is no option --mimify; did you mean -minify?\nRun gotw -h for the options.\n", 2},
 		{"start", "gotw: there is no command start\nRun gotw -h for the options.\n", 2},
 		{"init -p", "gotw: warning: ignoring -postcss, because gotw needs no PostCSS config\n", 0},
 		{"-candidates missing.txt", "gotw: open missing.txt: ", 1},
 	} {
-		cmd := command(context.Background(), dir, strings.Fields(test.line)...)
+		line, stdin, _ := strings.Cut(test.line, " < ")
+		cmd := command(context.Background(), dir, strings.Fields(line)...)
+		if stdin != "" {
+			file, err := os.Open(filepath.Join(dir, stdin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			cmd.Stdin = file
+		}
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		cmd.Run()

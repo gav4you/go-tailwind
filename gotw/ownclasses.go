@@ -59,6 +59,12 @@ func (own *ownClasses) addVariants(c *checker) error {
 func findOwnClasses(o Options, co CheckOptions, prefix string, sheets []string) (*ownClasses, error) {
 	own := &ownClasses{names: map[string]bool{}, prefix: prefix}
 	own.add(classfind.Styles{Patterns: co.Ignore})
+	if o.InputCSS != "" {
+		file := filepath.Join(o.inputDir(), filepath.Base(o.inputName()))
+		if err := own.styles(file, o.InputCSS, map[string]bool{}); err != nil {
+			return nil, err
+		}
+	}
 	for _, sheet := range sheets {
 		if err := own.stylesheet(sheet, map[string]bool{}); err != nil {
 			return nil, err
@@ -168,12 +174,17 @@ func (own *ownClasses) stylesheet(file string, seen map[string]bool) error {
 	if seen[file] {
 		return nil
 	}
-	seen[file] = true
-	b, err := jsmodule.FromDisk(file)
+	css, err := jsmodule.FromDisk(file)
 	if err != nil {
 		return err
 	}
-	s := classfind.Styled(file, string(b))
+	return own.styles(file, string(css), seen)
+}
+
+// styles is stylesheet with the text of the file.
+func (own *ownClasses) styles(file, css string, seen map[string]bool) error {
+	seen[file] = true
+	s := classfind.Styled(file, css)
 	own.add(s)
 	for _, name := range s.Imports {
 		if imported := findImport(filepath.Dir(file), name); imported != "" {

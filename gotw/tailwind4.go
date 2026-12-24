@@ -50,7 +50,9 @@ func (b *Builder) loadTailwind4(l *listing) error {
 		return l.err
 	}
 	if b.content == nil {
-		b.content = foundNames{scanner.NewContent()}
+		names := scanner.NewContent()
+		names.Set("", []byte(b.o.InputCSS), "css") // it uses variables of the theme
+		b.content = foundNames{names}
 	}
 	return b.loadContent(l)
 }
@@ -139,7 +141,7 @@ func (b *Builder) compile() error {
 	}
 	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
 	// The stylesheet uses variables of the theme
-	if b.o.Input != "" {
+	if b.o.Input != "" && b.o.InputCSS == "" {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
 	b.find = b.findIn(sources)
@@ -234,18 +236,16 @@ func (b *Builder) uses(name string, s source) {
 // stylesheet returns the function that compiles the stylesheet, and the options
 // for it that say where it is from.
 func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Compiler, error), options tailwind4.Options, err error) {
-	css := `@import "tailwindcss";`
-	options.Base, options.From = b.o.Dir, "stdin.css"
-	switch {
-	case b.parsed != nil:
+	if b.parsed != nil {
 		return b.parsed.compile, b.parsed.options(b.o.Dir), nil
-	case b.o.Input != "":
-		content, err := b.input.read(b.o.Input)
-		if err != nil {
+	}
+	css := `@import "tailwindcss";`
+	options.Base, options.From = b.o.inputDir(), "stdin.css"
+	if b.o.hasInput() {
+		if css, err = b.o.readInput(b.input.read); err != nil {
 			return nil, options, err
 		}
-		css = string(content)
-		options.Base, options.From = filepath.Dir(b.o.Input), b.o.Input
+		options.From = b.o.inputName()
 	}
 	return func(o tailwind4.Options) (*tailwind4.Compiler, error) { return tailwind4.Compile(css, o) }, options, nil
 }

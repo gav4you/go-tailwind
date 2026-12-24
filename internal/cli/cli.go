@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -63,7 +64,7 @@ Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
 // its exit status. o has what no argument sets.
 func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
-	input := f.String("i, input", "", "input CSS `file` (default: only Tailwind's own styles)")
+	input := f.String("i, input", "", "input CSS `file`, or - for standard input (default: only Tailwind's own styles)")
 	output := f.String("o, output", "", "output `file` (default: standard output)")
 	watching := f.Optional("w, watch", "keep running, and build again each time a file is saved (needs -o)", isAlways)
 	diff := f.Bool("diff", "write nothing, but say how the output file differs from what this command would write, and end with status 1 if it does (needs -o)")
@@ -147,8 +148,6 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return status
 	}
 	switch {
-	case *input == "-":
-		return fail(2, errors.New("the input CSS has to be a file, not standard input"))
 	case to.stylesheet != "" && isSameFile(o.Input, to.stylesheet):
 		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", to.stylesheet))
 	case sourceMap.Value == "-":
@@ -168,6 +167,13 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		if o.Candidates, err = readLines(PathIn(*cwd, *candidates)); err != nil {
 			return fail(noBuild, err)
 		}
+	}
+	if *input == "-" {
+		css, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return fail(noBuild, err)
+		}
+		o.Input, o.InputCSS = PathIn(*cwd, "stdin.css"), cmp.Or(string(css), "\n")
 	}
 	if postcss.Given {
 		if usesTailwind3(o) {
