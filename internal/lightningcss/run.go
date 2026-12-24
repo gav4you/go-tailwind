@@ -11,11 +11,11 @@ import (
 
 // Run is the whole lightningcss step of Next's Turbopack build: parse with
 // error recovery, minify for the targets t and print minified. With
-// NextTargets it is what Next 16 does to a CSS module's output.
-func Run(css string, t Targets) string {
-	s := ParseStylesheet(strings.TrimPrefix(css, "\ufeff"))
-	s.Minify(t) // no error without @custom-media, which Next does not have compiled
-	return s.ToCSS(true, t)
+// NextTargets it is what Next 16 does to a CSS module's output. Invalid CSS is
+// left out, as browsers do. An error is an *Error: the style sheet is over one
+// of the limits, which are far above what real ones need.
+func Run(css string, t Targets) (string, error) {
+	return transform(strings.TrimPrefix(css, "\ufeff"), 0, t, true)
 }
 
 // Tailwind4Targets are the browsers that Tailwind CSS 4 is made for, with what
@@ -30,16 +30,16 @@ var Tailwind4Targets = Targets{
 // optimize() in npm @tailwindcss/node. Tailwind's command does it with --minify,
 // or without minifying with --optimize, and its plugins for Vite and PostCSS do
 // it when they build for production. Invalid CSS is left out, as browsers do. An
-// error is an *Error, and only comes from @custom-media rules.
+// error is an *Error. It comes from @custom-media rules, or the style sheet is
+// over one of the limits, which are far above what real ones need.
 func Optimize(css string, minify bool) (string, error) {
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
 	for range 2 {
-		s := parseStylesheet(css, flagCustomMedia|flagDeepCombinator)
-		if err := s.Minify(Tailwind4Targets); err != nil {
+		var err error
+		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, Tailwind4Targets, minify); err != nil {
 			return "", err
 		}
-		css = s.ToCSS(minify, Tailwind4Targets)
 	}
 	// For browsers that only know the media queries of level 3
 	return strings.ReplaceAll(css, "@media not (", "@media not all and ("), nil
@@ -47,13 +47,26 @@ func Optimize(css string, minify bool) (string, error) {
 
 // Error is an error in a style sheet that has no output because of it.
 type Error struct {
-	Message string // as lightningcss words it
+	Message string // as lightningcss words it, if it has this error
 	// Where the rule with the error starts. Both count from 1, and a column
-	// is a UTF-16 unit, as in JavaScript.
+	// is a UTF-16 unit, as in JavaScript. An error of the second time that
+	// Optimize runs is somewhere in the output of the first time.
 	Line, Column int
+	Text         string // of the line
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%d:%d: %s", e.Line, e.Column, e.Message) }
+
+// errorAt is an error at a position in css.
+func errorAt(css string, pos int, message string) *Error {
+	line, column := location(css, pos)
+	start := strings.LastIndexAny(css[:pos], "\r\n\f") + 1
+	text := css[start:]
+	if end := strings.IndexAny(text, "\r\n\f"); end >= 0 {
+		text = text[:end]
+	}
+	return &Error{message, line, column, strings.TrimSpace(text)}
+}
 
 // location returns the line and the column of a position in css.
 func location(css string, pos int) (line, column int) {
