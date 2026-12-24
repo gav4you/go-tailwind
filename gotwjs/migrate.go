@@ -167,7 +167,7 @@ func (g *migration) run() error {
 	})
 	return catch(func() {
 		g.e.run(func() {
-			m := g.e.load(nil, g.file, []byte(src))
+			m := g.e.load(g.file, []byte(src), jiti)
 			for _, s := range g.sites {
 				if s.first != nil && !equalValues(s.first, s.value) {
 					s.value = s.first // later statements change it again

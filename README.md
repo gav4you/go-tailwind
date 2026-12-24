@@ -23,6 +23,8 @@ You need Go 1.24 or later.
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest
 
+Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac and Linux.
+
 To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
 
     go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
@@ -41,7 +43,7 @@ The input CSS tells it, or a stylesheet that it imports. The first of these that
 |---|---|
 | `@import "tailwindcss"`, or its `theme` or `preflight` | 4 |
 | `@tailwind base`, or `@import "tailwindcss/base"` | 3 |
-| A rule that only Tailwind 4 has, such as `@theme` or `@utility` | 4 |
+| Something else that only Tailwind 4 has, such as `@theme`, `@utility` or `@import "tailwindcss/utilities" layer(utilities)` | 4 |
 | None of these | 3 |
 
 Without an input CSS it is 3 if there is a [config](#config), or a `package.json` that asks for `tailwindcss` 3, or if you use a flag that is only for Tailwind 3, such as `-content`. Otherwise it is 4.
@@ -69,7 +71,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@import` finds files of the project, and packages in `node_modules`.
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms` and `@tailwindcss/aspect-ratio`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version.
-- `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error: [`gotwjs`](#configs-that-run-code) does not run them for Tailwind 4 yet.
+- `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
 - Minified output is not there yet.
 
 ## Config
@@ -102,15 +104,16 @@ Build it with [`gotwjs`](#configs-that-run-code), or have it [write those values
 
 ### Configs that run code
 
-`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same flags, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports.
+`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same flags, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
 
     go get github.com/gav4you/go4wind@latest github.com/gav4you/go4wind/gotwjs@latest
     go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs -i input.css -o static/app.css
 
-From Go, it is one option:
+From Go, it is one option for each version of Tailwind:
 
     res, err := gotw.Build(gotw.Options{
-        ReadConfig: gotwjs.ReadConfig,
+        ReadConfig: gotwjs.ReadConfig, // for Tailwind 3
+        LoadModule: gotwjs.LoadModule, // for Tailwind 4
         Input:      "input.css",
     })
 
@@ -118,11 +121,12 @@ It is a module of its own, so that go4wind itself has no dependencies. It needs 
 
 - **Packages** come from `node_modules`, however they got there; npm is not needed to build. `tailwindcss` and the plugins below don't have to be installed.
 - **What a config can use of Node:** files, paths, URLs, the environment, `Buffer`, `events`, `assert` and hashes. Other parts of Node, such as starting programs or the network, are an error when they are used.
-- **Checked against real Tailwind:** the CSS is the same, byte for byte, for every class of 43 popular plugins and for the configs of 143 public npm packages. How, and what differs from Node, is in [NOTES.md](NOTES.md#configs-that-run-code).
+- **Checked against real Tailwind 3:** the CSS is the same, byte for byte, for every class of 43 popular plugins and for the configs of 143 public npm packages.
+- **Checked against real Tailwind 4:** it is the same for every class of 52 plugins from npm, daisyUI 5, flowbite and iconify among them. 26 more stop with an error in both, because they are only for Tailwind 3. How all this was checked, and what differs from Node, is in [NOTES.md](NOTES.md#configs-that-run-code).
 
 ### Moving a project from Node
 
-A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config once, so that `gotw` can read it:
+A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config for Tailwind 3 once, so that `gotw` can read it:
 
     go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs migrate -i input.css -o tailwind.config.js
 
@@ -196,6 +200,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
+| `-version` | Print the version of `gotw`, and those of Tailwind that it is a port of. |
 
 | Pipeline | Output |
 |---|---|
@@ -465,7 +470,7 @@ The classes that plugins and the config add are known too. When a config for Tai
 
 These stop with an error:
 
-- With Tailwind 4: plugins and configs that run code, with `gotwjs` as well, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
