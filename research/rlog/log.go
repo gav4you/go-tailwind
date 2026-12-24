@@ -392,7 +392,7 @@ func (l *researchLog) check() []error {
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 
 	sources := map[int]*source{}
-	addresses := map[string]int{}
+	addresses, titles := map[string]int{}, map[string]int{}
 	for _, s := range l.sources {
 		if sources[s.ID] != nil {
 			fail("S%d is there twice", s.ID)
@@ -402,6 +402,12 @@ func (l *researchLog) check() []error {
 			fail("S%d and S%d are the same source: %s", first, s.ID, s.URL)
 		} else {
 			addresses[sameURL(s.URL)] = s.ID
+		}
+		// An article can be on a site and in the repository that the site is made of.
+		if first, ok := titles[strings.ToLower(s.Title)]; ok {
+			fail("S%d and S%d have the same title, so they are the same source, or one of them needs another title: %s", first, s.ID, s.Title)
+		} else {
+			titles[strings.ToLower(s.Title)] = s.ID
 		}
 		if !slices.Contains(sourceKinds, s.Kind) {
 			fail("S%d: the kind %q is none of %s", s.ID, s.Kind, strings.Join(sourceKinds, ", "))

@@ -4,12 +4,13 @@ This folder is where go4wind decides what to build. It holds questions, their an
 
 ## What to build next
 
-This is the order that the answers below lead to, as of the evening of 24 December 2026. What the earlier lists had is done, but for the release, see further down.
+This is the order that the answers below lead to, as of the night of 24 December 2026. What the earlier lists had is done, but for the release, see further down.
 
 1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21). The guide of the largest component library for templ installs every tool with Go but one, and that is Tailwind (Q28). Before the version is out, two fields of `tailwind.Obj` and the plugin of a single app should leave the public part, because afterwards they have to stay (Q62).
-2. **Names of daisyUI 4 in `gotw check`.** 39 of 72 projects with daisyUI 5 still use class names that it dropped, such as `form-control`, in 1,729 places. They do nothing any more, and the check says "0 problems". With `-strict` it doubts names that daisyUI 5 does have (Q68).
-3. **Let people check the main claim by themselves.** Two commands build a stylesheet with Tailwind's own program and let `gotw -diff` compare it. They belong near the top of the README (Q66). When 1.0.0 is out, a page can do the same in the browser, where nobody has to install anything (Q67).
-4. **Small things:** how to allow only the colors of the theme, which works today and only has to be said, and an option that forbids classes such as `text-[*` (Q63). An option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
+2. **What strangers need on the day of the release.** All of it is small. A form for a wrong stylesheet, because nothing says today what to send (Q73). A `SECURITY.md` and GitHub's private reports, which 144 of the 200 most popular Go projects have in some form, and a sentence on what happens if go4wind is given up: Tailwind's own command writes the same stylesheet from the same files (Q74).
+3. **A shorter README.** It has 11,362 words, and half of the 200 most popular Go projects have fewer than 784. Its first 66 lines are what a visitor needs. The rest is a good manual, and fits on seven pages in a folder `docs` (Q70).
+4. **A page that shows go4wind in the browser,** when 1.0.0 is out. It runs there without a change, and nobody has to install anything (Q67).
+5. **Small things:** a sentence on the 26 Tailwind plugins that were made for fake job interviews in 2026. They show what the README's section on projects that you don't trust is about (Q76). A command that writes the report of a wrong stylesheet by itself, without the text of the pages (Q73). An option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
 
 Done since the first list:
 
@@ -25,6 +26,9 @@ Done since the first list:
 - **gotw works in a pipe,** as Tailwind does (Q38).
 - **`gotw` says why a stylesheet has no classes** (Q39), and `gotw check` names the color, the plugin or the line that is missing (Q32). So does a build that stops at `@apply` (Q40).
 - **`gotw check` finds 98 of 100 mistakes,** where it found 95 (Q45), and reads the styles in the pages of twelve more template languages (Q42).
+- **`gotw check` knows the names that daisyUI 5 dropped.** 39 of 72 projects with daisyUI 5 still used some, in 1,764 places where they do nothing (Q68). It can also hold a team to its own rules, such as no `text-[11px]` (Q63). No project has a rule for any of the classes in its 1,797 new remarks.
+- **Everybody can check the main claim** with two commands that are near the top of the README (Q66).
+- **What version 1 promises to keep** is a list, with a test that fails when something in it changes (Q62).
 - **An option for older browsers,** because before Chrome 111 Tailwind 4 loses every color of its theme (Q47).
 - **A file called `NOTICE`,** so that apps with the builder inside can pass on the notices of the projects that go4wind is ported from (Q50).
 - **A line when `gotw` replaces a file that an older Tailwind wrote** (Q30).
@@ -118,6 +122,15 @@ What the answers speak against:
 | Q66 | [Which claims about go4wind can be shown to anybody in a minute, and which are wrong or out of date?](questions/066-which-claims-about-go4wind-can-be-shown-to.md) | The main claim can be shown to anybody: build with Tailwind's own command, and let gotw -diff compare. For 950 of 969 real stylesheets it says that they are the same. The README doesn't say how. One claim is out of date, because the engine now makes a program 9 to 14 MB larger, not 7 to 10. | **build** |
 | Q67 | [Could go4wind run in the browser, for a page where people try it?](questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md) | Yes, it does already, without a change. It starts in a tenth of a second and makes the same rules as Tailwind's own script. But it is 3 MB to download, so it is only good for a page that shows go4wind to people. That page makes sense when 1.0.0 can be installed. | **wait** |
 | Q68 | [Which mistakes with daisyUI does daisyui-lint find in real projects that gotw check doesn't?](questions/068-which-mistakes-with-daisyui-does-daisyui-lint.md) | Names of daisyUI 4 in a project with daisyUI 5. 39 of 72 projects have them, in 1,729 places, and gotw check says nothing. The rest of what daisyui-lint reports is mostly wrong or a matter of taste. On the way: gotw check -strict doubts names that daisyUI 5 does have. | **build** |
+| Q69 | [Do all commands and code examples in the README work as they stand?](questions/069-do-all-commands-and-code-examples-in-the-readme.md) | Yes, all 62. Each was taken out of the README by a program and run in a new project, from go install to templ, Docker, Hugo, Vite and Vim. The lines for the routers work too, and all links inside the documentation lead somewhere. Tests run 12 of the 62 with every change. | **drop** |
+| Q70 | [Is the README too long, and what should move to pages of its own?](questions/070-is-the-readme-too-long-and-what-should-move-to.md) | Yes. It has 11,362 words, and half of the 200 most popular Go projects have fewer than 784. Only five have more. The first 66 lines are what a visitor needs, and the rest is a manual, which can move to seven pages in a folder docs as it is. | **build** |
+| Q71 | [What is coming in Tailwind's next release, and what will go4wind need for it?](questions/071-what-is-coming-in-tailwind-s-next-release-and.md) | 51 fixes since 4.3.5, and nothing new. 22 of them touch the CSS. For 420 real stylesheets of Go projects the main branch writes the same bytes as 4.3.5, and only 8 of Tailwind's own tests differ from go4wind. So the port can wait for the release, and is small. | **wait** |
+| Q72 | [Do the newest releases of the plugins that Go projects use give the same CSS with gotw?](questions/072-do-the-newest-releases-of-the-plugins-that-go.md) | Yes. 19 plugins in versions up to this month, Flowbite 5, Basecoat 1.5, daisyUI 5.8 and Nuxt UI 4 among them, give the same bytes as with Tailwind, with every class and variant that they add. gotw alone builds 18 of them, and gotwjs all 19. | **drop** |
+| Q73 | [What does somebody need to report a wrong stylesheet so that it can be repeated?](questions/073-what-does-somebody-need-to-report-a-wrong.md) | Sent to the coordinator on 24 December 2026: a form for reports and three lines in the README before 1.0.0 is announced, and later a command that writes the report | **build** |
+| Q74 | [What do companies check before they add a Go module, and how does go4wind do in it?](questions/074-what-do-companies-check-before-they-add-a-go.md) | Code, tests, licence and dependencies pass every written rule. What is missing is small: a way to report a weakness in private, a sentence on what happens if go4wind is given up, and two files for the scorecard. One maintainer, no users and an age of four days only change with time. | **build** |
+| Q75 | [Which numbers show whether people use go4wind, without asking their computers?](questions/075-which-numbers-show-whether-people-use-go4wind.md) | A search for its name in all public files on GitHub. It finds each public project by name and shows how it calls gotw. The other numbers mislead. pkg.go.dev counts no commands, and clones count the project's own machines. There is nothing to build, and nothing to see before 1.0.0 is out. | **wait** |
+| Q76 | [How many harmful npm packages pose as something for Tailwind, and what does that mean for go4wind?](questions/076-how-many-harmful-npm-packages-pose-as-something.md) | 421 packages in the list of harmful ones have tailwind in their name. 26 were plugins for fake job interviews, published between July and October 2026. The harmful part was in two private packages, and npm has removed both. gotw would have run nothing of it. The README can say that in one sentence, as an example of what a strange project's config can do. | **build** |
+| Q79 | [How safe is the future of Tailwind itself, and what would go4wind do without it?](questions/079-how-safe-is-the-future-of-tailwind-itself-and.md) | Safer than at the start of the year. Shopify bought the company in September, keeps the MIT License and the team, and changes go into Tailwind as before. New releases have become rarer, 11 this year after 39 last year, which makes it easier to follow. If Tailwind stopped, go4wind would go on working as it is. | **drop** |
 <!-- /closed -->
 
 ## Next, best first
@@ -125,6 +138,11 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
+| Q78 | [Does go4wind work with the next release of Go, and does it gain anything from it?](questions/078-does-go4wind-work-with-the-next-release-of-go-and.md) | 15.0 | 5 | 3 | 1 | Go releases a new version each February, and the first of its test versions come in December |
+| Q80 | [Is the number of Go projects with Tailwind growing, and with which version do new ones start?](questions/080-is-the-number-of-go-projects-with-tailwind.md) | 12.0 | 4 | 3 | 1 | Q75: nobody has looked if the number of people who could use go4wind grows |
+| Q82 | [What stands in the way of somebody who moves a real project to gotw with nothing but the README?](questions/082-what-stands-in-the-way-of-somebody-who-moves-a.md) | 6.7 | 5 | 4 | 3 | Q69: every command of the README works, but nobody has followed it from start to end on a stranger's project |
+| Q77 | [Do the weaknesses that were reported in the packages go4wind is ported from exist in go4wind too?](questions/077-do-the-weaknesses-that-were-reported-in-the.md) | 6.0 | 3 | 4 | 2 | Q74: some npm packages that the tests compare with have known weaknesses, and go4wind is ported from them |
+| Q81 | [Can a save show up as fast as with Tailwind's own command in a project with thousands of files?](questions/081-can-a-save-show-up-as-fast-as-with-tailwind-s-own.md) | 2.0 | 2 | 3 | 3 | Q55: the README names large projects in watch mode as a case where Tailwind's own command is better |
 <!-- /open -->
 
 The score is reach × impact ÷ effort. Reach is how many Go developers a question is about, impact is how much the answer can change what gets built, and effort is the work to answer it, each from 1 to 5. They are estimates, and only there to put the questions in an order.
@@ -140,7 +158,7 @@ The score is reach × impact ÷ effort. Reach is how many Go developers a questi
 
 **The rules**, which `go run ./rlog check` and the tests enforce:
 
-1. No question twice, not in other words either, and no source twice, however its address is written.
+1. No question twice, not in other words either, and no source twice, however its address is written, nor under two addresses with the same title. Names find more than topics: `find Shopify` shows what `find future` misses.
 2. A question closes for one of two reasons: it is *answered*, with sources for the answer, or it is *exhausted*, when the last five sources added nothing new.
 3. A closed question ends in a decision: **build** it, **drop** it, or **wait**. It names the new evidence that would open it again. Without that, it stays closed.
 4. When a question closes, the one with the highest score is next. Whatever turns up along the way goes into the list as a question of its own, with where it came from.
