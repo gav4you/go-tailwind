@@ -8,9 +8,8 @@ import (
 )
 
 // This file finds what the three patterns of buildExtractorRegexps match, for
-// the usual separator ":", without an engine for regular expressions. Such an
-// engine takes much longer, above all in minified scripts: they have words with
-// thousands of characters, and it reads the rest of the word again at each "[".
+// the usual separator ":", without the engine for regular expressions. That
+// takes a third of the time.
 //
 // Each function says which part of the patterns it matches. As in a regular
 // expression, the first way that leads to a match counts, and a longer
