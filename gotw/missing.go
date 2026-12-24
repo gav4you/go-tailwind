@@ -13,6 +13,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -260,7 +261,7 @@ func (m *missing) code() *classfind.Project {
 			return
 		}
 		seen[name] = true
-		if text, err := os.ReadFile(filepath.FromSlash(name)); err == nil && len(text) < maxSource && !skipped(name, text) {
+		if text, err := os.ReadFile(filepath.FromSlash(name)); err == nil && len(text) < maxSource && !filekind.Skip(name, text) {
 			m.project.Add(name, string(text))
 		}
 	}
@@ -268,7 +269,7 @@ func (m *missing) code() *classfind.Project {
 		add(name)
 	}
 	m.walk(func(name string) {
-		if isCode(name) {
+		if filekind.IsCode(name) {
 			add(name)
 		}
 	})
@@ -298,24 +299,21 @@ func realSlashPath(file string) string {
 	return filepath.ToSlash(file)
 }
 
-var (
-	testRe  = lazyregexp.New(`_test\.go$|\.(?:test|spec|stories)\.\w+$|\.(?:golden|snap)$|(?:^|/)(?:testdata|__tests__)/`)
-	spareRe = lazyregexp.New(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
-)
+var spareRe = lazyregexp.New(`(?i)(?:^|/)(?:[._][^/]*|tests?|e2e|fixtures?|examples?|samples?|demos?|docs?|documentation|design|mock-?ups?|mocks?|prototypes?|drafts?|archived?|old|backup|legacy|deprecated|planning|storybook|stories|dist|build|out|output|target|coverage|te?mp|e?mails?|newsletters?|third_party|vendor|node_modules|skills|handoff|scaffold(?:s|ing)?|boilerplate|skeletons?|gen|generated|generators?|codegen)/`)
 
 // isTest reports whether a file is a part of the tests.
 func (m *missing) isTest(name string) bool {
 	if rel, ok := m.rel(name); ok {
 		name = rel
 	}
-	return testRe.MatchString(name)
+	return filekind.IsTest(name)
 }
 
 // isSpare reports whether a file is not a part of the app but of the tests, or
 // in a folder for other things, such as examples, going by its name.
 func (m *missing) isSpare(name string) bool {
 	rel, ok := m.rel(name)
-	return !ok || testRe.MatchString(rel) || spareRe.MatchString(rel)
+	return !ok || filekind.IsTest(rel) || spareRe.MatchString(rel)
 }
 
 // rel returns the path of a file or folder in the project.
@@ -339,7 +337,7 @@ func (m *missing) pages(c *checker, files []string) ([]page, error) {
 	}
 	var pages []page
 	look := func(name string) {
-		if isCode(name) && !m.found[name] && !mailRe.MatchString(name) {
+		if filekind.IsCode(name) && !m.found[name] && !mailRe.MatchString(name) {
 			if p, ok := c.page(name); ok {
 				pages = append(pages, p)
 			}
@@ -373,17 +371,6 @@ var (
 
 var ignoredRe = lazyregexp.New(`(?m)^//go:build ignore\b`)
 
-const maxLine = 3000 // a longer one is in code that a bundler wrote
-
-func hasLongLine(text []byte) bool {
-	for line := range bytes.Lines(text) {
-		if len(line) > maxLine {
-			return true
-		}
-	}
-	return false
-}
-
 // page is a file that no pattern matches, with classes of Tailwind's.
 type page struct {
 	name, src string
@@ -397,7 +384,7 @@ type page struct {
 // those that can be nothing else, and hardly any other words where classes are.
 func (c *checker) page(name string) (p page, ok bool) {
 	text, err := os.ReadFile(filepath.FromSlash(name))
-	if err != nil || len(text) > maxSource || !bytes.Contains(text, []byte("lass")) || skipped(name, text) || ignoredRe.Match(text) || hasLongLine(text) {
+	if err != nil || len(text) > maxSource || !bytes.Contains(text, []byte("lass")) || filekind.Skip(name, text) || ignoredRe.Match(text) || filekind.HasLongLine(text) {
 		return p, false
 	}
 	p = page{name: name, src: string(text)}
@@ -467,14 +454,14 @@ func (m *missing) notBuilt(pages []page) ([]page, error) {
 					return nil, err
 				}
 				maps.Copy(seen, more)
-			case isScript(ext):
+			case filekind.IsScript(ext):
 				forScripts = true
 			case ext == ".html" || ext == ".htm":
 			case ext == ".json" || ext == ".txt":
 				list = true
 			case ext == "" || strings.ContainsAny(ext, "*?[]{}()@+!|"): // it can be any
 				for file := range files {
-					forScripts = forScripts || isScript(path.Ext(file))
+					forScripts = forScripts || filekind.IsScript(path.Ext(file))
 				}
 			default: // .templ, .tsx and so on, which people write
 				written = true
@@ -503,11 +490,9 @@ func (m *missing) notBuilt(pages []page) ([]page, error) {
 		case ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro":
 			return scripts
 		}
-		return scripts && isScript(path.Ext(p.name))
+		return scripts && filekind.IsScript(path.Ext(p.name))
 	}), nil
 }
-
-func isScript(ext string) bool { return ext == ".js" || ext == ".mjs" || ext == ".cjs" }
 
 // used returns the pages that the app uses, if they can only have their classes
 // from the stylesheet.
@@ -742,15 +727,15 @@ func (m *missing) hasOther() bool {
 			other = m.version == 3 // with Tailwind 4 it is often one that is left over
 			return
 		}
-		if !isStylesheet(name) && !isCode(name) {
+		if !filekind.IsStylesheet(name) && !filekind.IsCode(name) {
 			return
 		}
 		text, err := os.ReadFile(filepath.FromSlash(name))
 		if err != nil || !bytes.Contains(text, []byte("tailwind")) {
 			return
 		}
-		if isStylesheet(name) {
-			if s, _ := findSign(string(text)); s.kind == loads3 || s.kind == loads4 {
+		if filekind.IsStylesheet(name) {
+			if s, _ := filekind.FindSign(string(text)); s.Kind == filekind.Loads3 || s.Kind == filekind.Loads4 {
 				sheets++
 			}
 			other = sheets > 0

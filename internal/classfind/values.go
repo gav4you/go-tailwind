@@ -46,7 +46,7 @@ func (s *source) read() *source {
 	}
 	s.isRead = true
 	left := 1<<20 + 8*len(s.raw)
-	s.src, s.left = blankComments(s.raw), &left
+	s.src, s.left = WithoutComments(s.raw), &left
 	switch path.Ext(s.name) {
 	case ".go", ".templ":
 		s.tops = lineStarts(s.src, "func", "templ", "css", "script", "var", "const", "type")

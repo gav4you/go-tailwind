@@ -20,14 +20,16 @@ func TestDepth(t *testing.T) {
 		{"x = ", "a[", "]"},
 		{"x = ", "`${", "}`"},
 		{"x = ", "function(){return ", "}"},
+		{"x = ", "function*(){yield ", "}"},
 		{"x = ", "{a(){return ", "}}"},
 		{"x = ", "()=>{return ", "}"},
 		{"x = ", "(a=", ")"},
 		{"x = ", "a=>", ""},
 		{"x = ", "!", ""},
-		{"x = ", "-", ""},
+		{"x = ", "- ", ""},
 		{"x = ", "typeof ", ""},
 		{"x = ", "new ", ""},
+		{"x = new ", "", ".a"},
 		{"x = ", "await ", ""},
 		{"x = ", "a=", ""},
 		{"x = ", "a?b:", ""},
@@ -48,9 +50,17 @@ func TestDepth(t *testing.T) {
 		{"", "if(a)", ""},
 		{"", "if(a);else ", ""},
 		{"", "for(;;)", ""},
+		{"", "for(a of b)", ""},
+		{"", "for(let a in b)", ""},
+		{"", "for(let [a=()=>{", "}] of b);"},
+		{"", "for(let [a=()=>{", "}]=b;;);"},
+		{"", "while(a)", ""},
+		{"", "a:", ""},
 		{"", "do ", ";while(a)"},
 		{"", "try{", "}finally{}"},
+		{"", "try{}catch(a){", "}"},
 		{"", "switch(a){case b:", "}"},
+		{"", "switch(a){default:", "}"},
 		{"", "function f(){", "}"},
 		{"var ", "[", "]"},
 		{"var ", "{a:", "}"},
@@ -72,7 +82,7 @@ func TestDepth(t *testing.T) {
 				return c[0] + strings.Repeat(c[1], n) + "a" + strings.Repeat(c[2], n) + end
 			}
 			some := 3_300
-			if strings.Contains(c[1], "return") {
+			if strings.Contains(c[1], "return") || strings.Contains(c[1], "yield") {
 				some = 1_000
 			} else if slices.Contains(slow, c[1]) {
 				some = 300

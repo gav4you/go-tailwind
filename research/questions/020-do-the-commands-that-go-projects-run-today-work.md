@@ -10,8 +10,8 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: No. gotw takes all options in 39% of 798 projects. The rest stop, nine in ten because of --minify, and "gotw build -i in.css -o out.css" writes no file without saying so. The minifier is there and only needs its option.
-reopen: gotw takes all of Tailwind's options, and people still have to change their commands.
+outcome: Now they do. At first gotw took all options in 39% of 798 projects, and stopped in the rest, nine in ten because of --minify. It has the options since, and 97% of 674 projects get the same stylesheet when only the program's name changes.
+reopen: Someone has to change more than the name, and not because of a plugin that is a program.
 ---
 
 ## Measured
@@ -24,6 +24,9 @@ reopen: gotw takes all of Tailwind's options, and people still have to change th
 - 20 write `--input` or `--output` in full, 19 `--watch=always`, 12 `--config`. All stop.
 - 9 give `--clean`, which Tailwind never had. It ignores options that it doesn't know, in both versions.
 - For version 4 the minifier already writes the same bytes as `--minify`. For version 3, where Tailwind uses cssnano, it makes files that are 3% smaller after gzip.
+
+- Again with main at f9d4d78, which has all these options and a minifier for both versions: 653 of 674 projects get the same stylesheet from their own command with `gotw` in it. 463 files are the same bytes, 190 are version 3 files that are minified in another way, 8% smaller in the middle.
+- 15 of the 21 others have a plugin or a config that is a program, which `gotwjs` runs. Five have an older daisyUI of their own. One has a stylesheet that `gotw` takes for the wrong version.
 
 ## Reported
 

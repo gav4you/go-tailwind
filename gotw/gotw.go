@@ -124,7 +124,10 @@ type Options struct {
 	// Plugins are Go plugins to enable besides the config's own, by name
 	// (tailwind.PluginNames).
 	Plugins []string
-	// Content replaces the config's content globs when not nil.
+	// Content replaces the config's content globs when not nil. If it is nil and
+	// there is no config, a build for Tailwind 3 scans all files in Dir that git
+	// does not ignore, as one for Tailwind 4 does. Tailwind 3 itself would find
+	// no classes.
 	Content []string
 	// Frontend names the folders of Node front ends, such as "web", that share
 	// this stylesheet with the Go code. Next to the content globs, it scans the
@@ -152,11 +155,12 @@ type Options struct {
 	// Its @imports are relative to its directory.
 	Input string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
-	// files are among those to scan, the packages of templ components they
-	// import are scanned too, wherever they are: in the module cache, vendor,
-	// a go.work workspace or the directory of a replace directive. The theme
-	// applies to them as to the app. For vendor and workspaces, and to download
-	// a library that is not in the module cache yet, this needs the go command.
+	// files are among those to scan, the packages they import that have
+	// components made with templ or gomponents are scanned too, wherever they
+	// are: in the module cache, vendor, a go.work workspace or the directory of
+	// a replace directive. The theme applies to them as to the app. For vendor
+	// and workspaces, and to download a library that is not in the module cache
+	// yet, this needs the go command.
 	NoLibraries bool
 	// Candidates, when not nil, are used instead of scanning content.
 	Candidates []string
@@ -250,12 +254,11 @@ func (o Options) check() error {
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
 }
 
-// loadConfig reads the config and applies the options that change it. at is
-// the config that the input CSS names, or "".
-func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	cfg, path, err := o.readConfig(at, readFile)
+// loadConfig is readConfig with the options that change the config.
+func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
+	cfg, path, err = o.readConfig(at, readFile)
 	if err != nil {
-		return nil, err
+		return nil, path, err
 	}
 	if o.Content != nil {
 		cfg.Content, cfg.RawContent = o.Content, nil
@@ -264,11 +267,11 @@ func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*
 	if o.Candidates != nil {
 		cfg.RawContent = nil
 	}
-	return cfg, nil
+	return cfg, path, nil
 }
 
-// readConfig reads the config, with its own content globs. path is "" when it
-// is in no file.
+// readConfig reads the config, with its own content globs. at is the file that
+// the input CSS names, or "". path is "" when the config is in no file.
 func (o Options) readConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
 	if path = at; path == "" && o.Config == nil {
 		if path = o.ConfigPath; path == "" {

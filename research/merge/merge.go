@@ -22,8 +22,10 @@ import (
 type Merger struct {
 	classes map[string]*class
 	ids     map[string]int
-	helper  map[int]bool // the properties that are variables, such as --tw-bg-opacity
-	names   map[int]int  // of these without the condition
+	helper  map[int]bool   // the properties that are variables, such as --tw-bg-opacity
+	names   map[int]int    // of these without the condition
+	places  map[int]int    // of a side by the direction of writing, its place on the page
+	others  map[int][2]int // of a side, the two that together cover it for each direction
 }
 
 // class is what the rules for a class say. Properties are numbers, see id. One
@@ -47,12 +49,26 @@ func (d declaration) wins(e declaration) bool {
 }
 
 // New reads a stylesheet that Tailwind or go4wind wrote, version 3 or 4.
-func New(css string) *Merger {
-	m := &Merger{classes: map[string]*class{}, ids: map[string]int{}, helper: map[int]bool{}, names: map[int]int{}}
-	for place, b := range cssdiff.Flatten(css) {
+//
+// That of version 3 has no layers in it. What comes before the first of the
+// utilities, which the caller names, is taken for a component.
+func New(css string, utilities ...string) *Merger {
+	m := &Merger{classes: map[string]*class{}, ids: map[string]int{}, helper: map[int]bool{}, names: map[int]int{}, places: map[int]int{}, others: map[int][2]int{}}
+	blocks := cssdiff.Flatten(css)
+	first := 0 // rule of a utility
+	if len(utilities) > 0 {
+		first = max(0, slices.IndexFunc(blocks, func(b cssdiff.Block) bool {
+			name, _, _ := split(b.Key)
+			return slices.Contains(utilities, name)
+		}))
+	}
+	for place, b := range blocks {
 		name, condition, layer := split(b.Key)
 		if name == "" {
 			continue
+		}
+		if place < first {
+			layer = layers["components"] // 0 is above it, and is what the utilities have here
 		}
 		c := m.classes[name]
 		if c == nil {
@@ -81,6 +97,12 @@ func New(css string) *Merger {
 				id := m.id(when + " " + longhand)
 				c.sets = append(c.sets, id)
 				c.declarations = append(c.declarations, declaration{id, layer, place, value})
+				if p := physical(longhand); p != longhand {
+					m.places[id] = m.id(when + " " + p)
+				}
+				if a, b := others(longhand); a != "" {
+					m.others[id] = [2]int{m.id(when + " " + a), m.id(when + " " + b)}
+				}
 			}
 		}
 	}
@@ -109,7 +131,7 @@ var layers = map[string]int{"theme": -4, "base": -3, "components": -2, "utilitie
 // is left as the condition under which the rule applies.
 func split(key string) (name, condition string, layer int) {
 	steps := strings.Split(key, " > ")
-	if n := strings.LastIndexByte(key, '#'); n > 0 && !strings.ContainsAny(key[n:], " )") {
+	if n := strings.LastIndexByte(key, '#'); n > 0 && n+1 < len(key) && strings.Trim(key[n+1:], "0123456789") == "" {
 		steps = strings.Split(key[:n], " > ") // the rule's number, from cssdiff
 	}
 	var left []string
@@ -169,6 +191,16 @@ func (m *Merger) Merge(lists ...string) string {
 		properties, replaced, hides, helps := 0, 0, 0, false
 		for _, d := range c.declarations {
 			other, ok := meant[d.property]
+			if pair, has := m.others[d.property]; !ok && has {
+				a, covers := meant[pair[0]]
+				b, both := meant[pair[1]]
+				if ok = covers && both; ok {
+					other = a
+					if b.layer < a.layer {
+						other = b
+					}
+				}
+			}
 			ok = ok && other.layer >= d.layer
 			if ok && d.wins(other) && d.value != other.value {
 				hides++
@@ -246,6 +278,41 @@ var shorthands = func() map[string][]string {
 	return out
 }()
 
+// physical returns the property for a side by its place, where the text runs from
+// left to right and from top to bottom.
+func physical(property string) string {
+	for _, r := range [][2]string{
+		{"inset-inline-start", "left"}, {"inset-inline-end", "right"}, {"inset-block-start", "top"}, {"inset-block-end", "bottom"},
+		{"inline-start", "left"}, {"inline-end", "right"}, {"block-start", "top"}, {"block-end", "bottom"},
+		{"start-start-radius", "top-left-radius"}, {"start-end-radius", "top-right-radius"},
+		{"end-end-radius", "bottom-right-radius"}, {"end-start-radius", "bottom-left-radius"},
+	} {
+		if strings.Contains(property, r[0]) {
+			return strings.Replace(property, r[0], r[1], 1)
+		}
+	}
+	return property
+}
+
+// others returns the two sides by the other way to name them that together cover
+// one side, whatever the direction of writing: "px-8" is gone after "pl-2 pr-4".
+func others(property string) (string, string) {
+	for _, axis := range [][4]string{{"inline-start", "inline-end", "left", "right"}, {"block-start", "block-end", "top", "bottom"}} {
+		for i, side := range axis {
+			// Not the corners, which have two sides in their names
+			if strings.Contains(property, side) && !strings.HasSuffix(property, "-radius") {
+				a, b := axis[(i/2*2+2)%4], axis[(i/2*2+2)%4+1]
+				inset := func(s string) string { return strings.TrimPrefix(s, "inset-") }
+				if property == side {
+					return "inset-" + a, "inset-" + b
+				}
+				return inset(strings.Replace(property, side, a, 1)), inset(strings.Replace(property, side, b, 1))
+			}
+		}
+	}
+	return "", ""
+}
+
 // Known reports whether the stylesheet has rules for a class.
 func (m *Merger) Known(name string) bool { return m.classes[name] != nil }
 
@@ -270,6 +337,9 @@ func (m *Merger) values(list string, wins func(d, e declaration) bool) map[int]s
 		}
 		own := map[int]declaration{} // a class can set a property twice
 		for _, d := range c.declarations {
+			if p, ok := m.places[d.property]; ok {
+				d.property = p
+			}
 			if e, ok := own[d.property]; !ok || !e.wins(d) {
 				own[d.property] = d
 			}

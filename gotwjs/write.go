@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -191,7 +192,8 @@ func (g *migration) source(o *goja.Object) any {
 		return nil
 	}
 	lines := strings.Split(s, "\n")
-	if len(lines) > 1 && !strings.Contains(s, "`") { // whose text can have lines
+	template := func(l string) bool { return strings.Count(l, "`")%2 == 1 } // that goes on in the next line
+	if len(lines) > 1 && !slices.ContainsFunc(lines, template) {
 		common := -1
 		for _, l := range lines[1:] {
 			if n := len(l) - len(strings.TrimLeft(l, " \t")); strings.TrimSpace(l) != "" && (common < 0 || n < common) {

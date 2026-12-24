@@ -63,7 +63,7 @@ func (l List) pos() int {
 // name; its extension says how backquotes and Svelte's directives are read.
 func Find(name, src string) []List {
 	ext := path.Ext(name)
-	src = blankComments(src)
+	src = WithoutComments(src)
 	left := 1<<20 + 8*len(src)
 	f := &finder{
 		src:    src,
@@ -116,11 +116,11 @@ func (f *finder) mark(start, end int) {
 
 var htmlCommentRe = lazyregexp.New(`(?s)<!--.*?-->`)
 
-// blankComments replaces comments with spaces: classes in them are not found,
+// WithoutComments replaces comments with spaces: classes in them are not found,
 // and every offset stays the same. A // or /* only starts a comment where one
 // can be, at the start of a line or after a space or an opening bracket, not
 // in https:// or "./**/*.go".
-func blankComments(src string) string {
+func WithoutComments(src string) string {
 	b := []byte(src)
 	blank := func(start, end int) {
 		for i := start; i < end; i++ {

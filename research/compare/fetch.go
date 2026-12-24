@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -73,13 +74,63 @@ func fetch(surveys []string, dir, version string) error {
 	}
 	close(work)
 	done.Wait()
+	return writeJobs(dir, len(list), jobs)
+}
+
+func writeJobs(dir string, projects int, jobs []job) error {
 	slices.SortFunc(jobs, func(a, b job) int { return cmp.Compare(a.Name, b.Name) })
 	data, err := json.MarshalIndent(jobs, "", " ")
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d projects, %d stylesheets\n", len(list), len(jobs))
+	fmt.Printf("%d projects, %d stylesheets\n", projects, len(jobs))
 	return os.WriteFile(filepath.Join(dir, "jobs.json"), append(data, '\n'), 0o644)
+}
+
+// local writes the list of stylesheets of the projects that are in DIR/p
+// already, such as copies of repositories that aren't Go modules.
+func local(dir, version string) error {
+	dirs, err := os.ReadDir(filepath.Join(dir, "p"))
+	if err != nil {
+		return err
+	}
+	var jobs []job
+	for _, d := range dirs {
+		root := filepath.Join(dir, "p", d.Name())
+		var found finder
+		err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			name, err := filepath.Rel(root, file)
+			if err != nil {
+				return err
+			}
+			switch {
+			case d.IsDir() && d.Name() == "node_modules":
+				return filepath.SkipDir
+			case d.Type().IsRegular() && !media.MatchString(name):
+				if info, err := d.Info(); err != nil || info.Size() > largestFile {
+					return err
+				}
+				text, err := os.ReadFile(file)
+				if err != nil {
+					return err
+				}
+				found.add(filepath.ToSlash(name), string(text), version)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		more, err := found.jobs(d.Name(), row{module: d.Name()}, version)
+		if err != nil {
+			return err
+		}
+		jobs = append(jobs, more...)
+	}
+	return writeJobs(dir, len(dirs), jobs)
 }
 
 type row struct{ module, version string }
@@ -118,11 +169,7 @@ func download(r row, dir, version string) ([]job, error) {
 	}
 	name := strings.ReplaceAll(r.module, "/", "_")
 	root := filepath.Join(dir, "p", name)
-	entry := entry4
-	if version == "3" {
-		entry = entry3
-	}
-	var sheets, configs, packages []string
+	var found finder
 	size := uint64(0)
 	for _, file := range m.Files {
 		name := m.Name(file)
@@ -136,17 +183,34 @@ func download(r row, dir, version string) ([]job, error) {
 		if err != nil {
 			return nil, err
 		}
-		switch base := path.Base(name); {
-		case slices.Contains([]string{".css", ".pcss", ".postcss"}, path.Ext(name)):
-			if entry.MatchString(comment.ReplaceAllString(text, "")) && !banner.MatchString(text[:min(len(text), 4<<10)]) {
-				sheets = append(sheets, name)
-			}
-		case config.MatchString(name):
-			configs = append(configs, name)
-		case base == "package.json":
-			packages = append(packages, path.Dir(name))
-		}
+		found.add(name, text, version)
 	}
+	return found.jobs(name, r, version)
+}
+
+// finder collects the files of a project that say where its stylesheets are.
+type finder struct{ sheets, configs, packages []string }
+
+func (f *finder) add(name, text, version string) {
+	entry := entry4
+	if version == "3" {
+		entry = entry3
+	}
+	switch base := path.Base(name); {
+	case slices.Contains([]string{".css", ".pcss", ".postcss"}, path.Ext(name)):
+		if entry.MatchString(comment.ReplaceAllString(text, "")) && !banner.MatchString(text[:min(len(text), 4<<10)]) {
+			f.sheets = append(f.sheets, name)
+		}
+	case config.MatchString(name):
+		f.configs = append(f.configs, name)
+	case base == "package.json":
+		f.packages = append(f.packages, path.Dir(name))
+	}
+}
+
+// jobs returns the builds of the project in p/NAME.
+func (f *finder) jobs(name string, r row, version string) ([]job, error) {
+	sheets, configs, packages := f.sheets, f.configs, f.packages
 	slices.SortFunc(configs, func(a, b string) int {
 		return cmp.Or(cmp.Compare(strings.Count(a, "/"), strings.Count(b, "/")), cmp.Compare(a, b))
 	})
@@ -184,9 +248,11 @@ func download(r row, dir, version string) ([]job, error) {
 			}
 		}
 		j.Dir = path.Join("p", name, in)
-		if j.Input, err = filepath.Rel(in, sheet); err != nil {
+		input, err := filepath.Rel(in, sheet)
+		if err != nil {
 			return nil, err
 		}
+		j.Input = input
 		jobs = append(jobs, j)
 	}
 	return jobs, nil

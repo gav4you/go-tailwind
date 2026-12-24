@@ -222,7 +222,10 @@ export function writeTree(folder, tree) {
   return root
 }
 
-/** Returns a tree with the files and names that Tailwind finds in it. */
+/**
+ * Returns a tree with the files and names that Tailwind finds in it, and with the
+ * globs for new files, which are a folder and a pattern.
+ */
 export function scanTree(tree) {
   const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-tree-'))
   const root = writeTree(folder, tree)
@@ -237,9 +240,13 @@ export function scanTree(tree) {
   const names = scanner.scan()
   // A file behind a link is in the list twice, by the path of the link and by its own
   const files = [...new Set(scanner.files.map((file) => path.relative(root, fs.realpathSync(file))))].sort()
+  // Of a file with a link, the scanner counts the extension of the name that it finds
+  // first. The file system decides which one that is.
+  const hasLinks = Object.keys(tree.links).length > 0
+  const globs = scanner.globs.map(({ base, pattern }) => [path.relative(root, base), hasLinks ? pattern.replace(/\*\.\{[^}]*\}/g, '*') : pattern])
   process.chdir('/')
   fs.rmSync(folder, { recursive: true })
-  return { ...tree, found: { files, names } }
+  return { ...tree, found: { files, names, globs } }
 }
 
 if (process.argv[1]?.endsWith('trees.mjs')) {

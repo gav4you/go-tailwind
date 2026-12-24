@@ -54,6 +54,11 @@ func TestMerge(t *testing.T) {
 		{"p-4 card", "p-4 card"},
 		{"card p-4", "card p-4"},
 		{"plain p-4 text-brand", "plain p-4 text-brand"},
+		{"px-8 pl-2 pr-4", "pl-2 pr-4"},
+		{"px-8 pl-2", "px-8 pl-2"},
+		{"ps-2 pl-4", "ps-2 pl-4"},
+		{"p-2 px-8 pt-6 pb-8", "px-8 pt-6 pb-8"},
+		{"text-brand text-[#abc123]", "text-[#abc123]"},
 	}
 	var names []string
 	for _, test := range tests {
@@ -72,6 +77,31 @@ func TestMerge(t *testing.T) {
 	for _, test := range tests {
 		if got := m.Merge(test.in); got != test.want {
 			t.Errorf("%s: %s, want %s", test.in, got, test.want)
+		}
+	}
+}
+
+func TestSides(t *testing.T) {
+	for property, want := range map[string][2]string{
+		"padding-inline-start":      {"padding-left", "padding-right"},
+		"padding-left":              {"padding-inline-start", "padding-inline-end"},
+		"border-top-width":          {"border-block-start-width", "border-block-end-width"},
+		"left":                      {"inset-inline-start", "inset-inline-end"},
+		"inset-inline-end":          {"left", "right"},
+		"inset-block-start":         {"top", "bottom"},
+		"color":                     {"", ""},
+		"border-start-start-radius": {"", ""},
+	} {
+		if a, b := others(property); a != want[0] || b != want[1] {
+			t.Errorf("others(%q) = %q, %q", property, a, b)
+		}
+	}
+	for property, want := range map[string]string{
+		"padding-inline-start": "padding-left", "border-block-end-color": "border-bottom-color",
+		"inset-inline-start": "left", "border-start-end-radius": "border-top-right-radius", "color": "color",
+	} {
+		if got := physical(property); got != want {
+			t.Errorf("physical(%q) = %q", property, got)
 		}
 	}
 }

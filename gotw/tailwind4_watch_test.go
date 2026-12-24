@@ -1,6 +1,7 @@
 package gotw
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -50,13 +51,15 @@ func TestWatchTailwind4(t *testing.T) {
 	p.write("app.css", "@import 'tailwindcss';\n.x { @apply nope; }\n")
 	want("app.css", "Cannot apply unknown utility class `nope`", "p-2")
 	p.write("app.css", "@tailwind utilities;\n.p-4 { color: red }\n") // for Tailwind 3
-	want("app.css", "", "p-4")
+	want("app.css", "", "p-2 p-4 p-9")
 	p.write("app.css", "@import './p.css';\n@tailwind utilities;\n")
-	want("app.css", "Failed to find './p.css'", "p-4")
+	want("app.css", "Failed to find './p.css'", "p-2 p-4 p-9")
 	p.write("p.css", "@theme { --spacing: 1px; }\n")
 	want("p.css", "", "p-2 p-9")
 	p.write("p.css", "")
-	want("p.css", "", "")
+	if css := want("p.css", "", "p-2 p-9"); !strings.Contains(css, "padding: 0.5rem") {
+		t.Errorf("this is not Tailwind 3:\n%s", css)
+	}
 	p.write("app.css", "@import 'tailwindcss';\n")
 	want("app.css", "", "p-2 p-9")
 	p.write("other.html", "p-9")
@@ -177,32 +180,33 @@ func (p *project) looks(w *watcher) (want func(without int, changed, classes str
 
 // TestWatchIgnoreFiles: Watch sees at once that an ignore file is new, says
 // something else, or is gone. It can be in any folder that has content, or
-// above the project.
+// above the project. Tailwind 3 has no config here, so it goes by them too.
 func TestWatchIgnoreFiles(t *testing.T) {
-	for _, file := range []string{
-		"app/.gitignore", "app/b/.gitignore", ".gitignore", "app/.ignore", "app/b/.ignore", ".ignore", ".git/info/exclude",
-	} {
-		t.Run(file, func(t *testing.T) {
-			p := newProject(t, map[string]string{
-				".git/HEAD": "", "app/app.css": "@import 'tailwindcss';\n",
-				"app/a.html": "p-1", "app/b/b.html": "p-2", "app/b/c/c.html": "p-3",
+	for _, version := range []int{3, 4} {
+		for _, file := range []string{
+			"app/.gitignore", "app/b/.gitignore", ".gitignore", "app/.ignore", "app/b/.ignore", ".ignore", ".git/info/exclude",
+		} {
+			t.Run(fmt.Sprintf("%d %s", version, file), func(t *testing.T) {
+				p := newProject(t, map[string]string{
+					".git/HEAD": "", "app/a.html": "p-1", "app/b/b.html": "p-2", "app/b/c/c.html": "p-3",
+				})
+				self := "" // whether the file is content too, as Tailwind has it
+				if strings.HasSuffix(file, "/.ignore") {
+					self = file + " "
+				}
+				want := p.looks(&watcher{b: NewBuilder(Options{Version: version, Dir: p.path("app")})})
+				want(0, "", "p-1 p-2 p-3")
+				for range 2 { // the second time the file is not new
+					// Watch searches twice before it takes a file away that is still there.
+					p.write(file, "c/\n")
+					want(2, self+"app/b/c/c.html", "p-1 p-2")
+					p.write(file, "b.html\n")
+					want(2, self+"app/b/b.html app/b/c/c.html", "p-1 p-3")
+					p.remove(file)
+					want(1, self+"app/b/b.html", "p-1 p-2 p-3")
+				}
 			})
-			self := "" // whether the file is content too, as Tailwind has it
-			if strings.HasSuffix(file, "/.ignore") {
-				self = file + " "
-			}
-			want := p.looks(&watcher{b: NewBuilder(Options{Dir: p.path("app"), Input: p.path("app/app.css")})})
-			want(0, "", "p-1 p-2 p-3")
-			for range 2 { // the second time the file is not new
-				// Watch searches twice before it takes a file away that is still there.
-				p.write(file, "c/\n")
-				want(2, self+"app/b/c/c.html", "p-1 p-2")
-				p.write(file, "b.html\n")
-				want(2, self+"app/b/b.html app/b/c/c.html", "p-1 p-3")
-				p.remove(file)
-				want(1, self+"app/b/b.html", "p-1 p-2 p-3")
-			}
-		})
+		}
 	}
 }
 
@@ -245,9 +249,9 @@ func TestTailwind4HalfSaves(t *testing.T) {
 	})
 }
 
-// TestTailwind4Unreadable: a file that cannot be read is skipped. Watch waits for
-// it first, because the program that saves it may have locked it.
-func TestTailwind4Unreadable(t *testing.T) {
+// TestUnreadable: with all files as content, one that cannot be read is skipped.
+// Watch waits for it first, because the program that saves it may have locked it.
+func TestUnreadable(t *testing.T) {
 	if !hasUnreadable() {
 		t.Skip("everything can be read here")
 	}
@@ -259,25 +263,27 @@ func TestTailwind4Unreadable(t *testing.T) {
 		}
 		return e
 	}
-	p := newProject(t, map[string]string{"a.html": "p-1", "b.html": "p-2", "c.html": "p-3", ".gitignore": "c.html"})
-	lock := func(name string) {
-		t.Helper()
-		p.remove(name)
-		if err := os.Symlink(unreadable, p.path(name)); err != nil {
-			t.Fatal(err)
+	for _, version := range []int{3, 4} {
+		p := newProject(t, map[string]string{"a.html": "p-1", "b.html": "p-2", "c.html": "p-3", ".gitignore": "c.html"})
+		lock := func(name string) {
+			t.Helper()
+			p.remove(name)
+			if err := os.Symlink(unreadable, p.path(name)); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	want := p.looks(&watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir})})
-	want(0, "", "p-1 p-2")
-	lock("b.html")
-	want(maxPauses, "b.html", "p-1")
-	p.write("a.html", "p-4")
-	want(1, "a.html", "p-4")
+		want := p.looks(&watcher{b: NewBuilder(Options{Version: version, Dir: p.dir})})
+		want(0, "", "p-1 p-2")
+		lock("b.html")
+		want(maxPauses, "b.html", "p-1")
+		p.write("a.html", "p-4")
+		want(1, "a.html", "p-4")
 
-	// Without the ignore file more files are content.
-	lock(".gitignore")
-	want(maxPauses, "c.html", "p-3 p-4")
-	p.remove(".gitignore")
-	p.write(".gitignore", "a.html")
-	want(2, "a.html", "p-3")
+		// Without the ignore file more files are content.
+		lock(".gitignore")
+		want(maxPauses, "c.html", "p-3 p-4")
+		p.remove(".gitignore")
+		p.write(".gitignore", "a.html")
+		want(2, "a.html", "p-3")
+	}
 }

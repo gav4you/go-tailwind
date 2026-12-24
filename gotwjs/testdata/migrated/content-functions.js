@@ -13,6 +13,6 @@ module.exports = {
       { raw: 'title: underline' },
     ],
   },
-  safelist: ['p-px', { pattern: /^bg-(red|blue)-[12]00$/, variants: ['hover'] }],
+  safelist: ['p-px', { pattern: new RegExp(`^bg-(${['red', 'blue'].join('|')})-[12]00$`), variants: ['hover'] }],
   blocklist: ['m-1'],
 }

@@ -107,7 +107,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 // the go command: it downloads that, or says what is wrong.
 func (a *goApp) packages(files []string) map[string]*goPackage {
 	pkgs := map[string]*goPackage{}
-	if a.modules[templModule] == nil && !slices.ContainsFunc(files, isTemplate) {
+	if !slices.ContainsFunc(runtimes, func(path string) bool { return a.modules[path] != nil }) && !slices.ContainsFunc(files, isTemplate) {
 		return pkgs
 	}
 	a.rate()
@@ -136,7 +136,7 @@ func (a *goApp) packages(files []string) map[string]*goPackage {
 		for len(todo) > 0 {
 			path := todo[len(todo)-1]
 			todo = todo[:len(todo)-1]
-			if pkgs[path] != nil || isTempl(path) {
+			if pkgs[path] != nil || ofRuntime(path) {
 				continue
 			}
 			m := a.moduleOf(path)
@@ -226,7 +226,7 @@ func (a *goApp) rate() {
 				continue
 			}
 			has := func(m *module) bool { return m != nil && m.components == yes }
-			if slices.ContainsFunc(m.needs, func(path string) bool { return path == templModule || has(a.modules[path]) }) ||
+			if slices.ContainsFunc(m.needs, func(path string) bool { return slices.Contains(runtimes, path) || has(a.modules[path]) }) ||
 				has(a.moduleOf(slash.Dir(m.Path))) {
 				m.components, again = yes, true
 			}

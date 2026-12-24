@@ -1,0 +1,100 @@
+package scanner
+
+import (
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// This file says which files a dev server has to watch for new ones. It is a port
+// of crates/oxide/src/scanner/detect_sources.rs, and of optimize_patterns in
+// crates/oxide/src/glob.rs.
+
+// A Glob is a pattern for files in a folder, such as `**/*.{html,js}`.
+type Glob struct{ Folder, Pattern string }
+
+// templates are the extensions of the files that Tailwind expects class names in,
+// from crates/oxide/src/scanner/fixtures/template-extensions.txt.
+var templates = strings.Fields(`
+	html pug gjs gts astro cjs cts jade js jsx mjs mts svelte ts tsx vue md mdx aspx razor handlebars hbs mustache
+	php twig erb haml liquid rb rhtml slim eex heex njk nunjucks py tpl rs`)
+
+// globs returns patterns for the files of the sources, by folder. A pattern that
+// goes through all of a folder is only for one that nothing is left out of.
+func (w *walk) globs() []Glob {
+	patterns := map[string][]string{} // by folder
+	add := func(folder, pattern string) {
+		folder, err := resolve(folder)
+		if err == nil && !slices.Contains(patterns[folder], pattern) {
+			patterns[folder] = append(patterns[folder], pattern)
+		}
+	}
+
+	found := slices.Clone(templates)
+	for _, file := range w.files {
+		extension, _ := extensionOf(file)
+		found = append(found, extension)
+	}
+	slices.Sort(found)
+	files := "*.{" + strings.Join(slices.Compact(found), ",") + "}"
+
+	for _, e := range w.entries {
+		switch {
+		case e.kind == automatic || e.kind == external:
+			add(e.base, "*") // for new folders
+			partial := map[string]bool{}
+			w.addPartial(e.base, partial)
+			for folder := range partial {
+				if folder != e.base {
+					add(folder, "*/"+files)
+				}
+			}
+			for _, folder := range w.whole(e.base, e.base, partial) {
+				add(folder, "**/"+files)
+			}
+		case e.kind == matching && strings.Contains(e.pattern, "*"):
+			add(e.base, e.pattern[1:])
+		}
+	}
+
+	var globs []Glob
+	for _, folder := range slices.Sorted(maps.Keys(patterns)) {
+		list := patterns[folder]
+		pattern := list[0]
+		if len(list) > 1 {
+			slices.Sort(list)
+			pattern = "{" + strings.Join(list, ",") + "}"
+		}
+		globs = append(globs, Glob{folder, pattern})
+	}
+	return globs
+}
+
+// addPartial finds the folders with one in them that the walk left out, and
+// reports whether this is one.
+func (w *walk) addPartial(folder string, partial map[string]bool) bool {
+	for _, f := range w.folders[folder] {
+		_, searched := w.folders[f.path]
+		if !searched || !f.isLink && w.addPartial(f.path, partial) {
+			partial[folder] = true
+		}
+	}
+	return partial[folder]
+}
+
+// whole returns the folders in a folder that the walk left nothing out of.
+func (w *walk) whole(base, folder string, partial map[string]bool) (whole []string) {
+	for _, f := range w.folders[folder] {
+		_, searched := w.folders[f.path]
+		switch {
+		case !searched || ignoredFolders[filepath.Base(f.path)]:
+		case partial[f.path]:
+			whole = append(whole, w.whole(base, f.path, partial)...)
+		case f.path == filepath.Join(base, "public"): // builds often write to it
+		default:
+			whole = append(whole, f.path)
+		}
+	}
+	return whole
+}

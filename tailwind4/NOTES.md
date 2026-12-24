@@ -66,7 +66,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `gotwjs` | the CSS for 232 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 66 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `gotwjs` | the CSS for 238 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
@@ -78,7 +78,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
 | `TestPatterns` in `scanner` | the files that 4,000 random patterns name in one folder, in `@source` and in `.gitignore` files, valid or not |
 | `TestFindFiles` | the files that 7,329 imports and 2,529 plugins find in 452 projects, most of them random, with packages and links; or the error |
-| `TestTailwind4Projects` in `gotw` | the file that the command writes for fourteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
+| `TestTailwind4Projects` in `gotw` | the file that the command writes for fifteen small projects, or its error. Two are web apps with templ files, and two have the options `--minify` and `--optimize`. |
 | `TestBuilderEdits` in `gotw` | what watch mode has after each of 200 random edits of a project, next to a new build |
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
@@ -133,6 +133,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `gotwjs`.
+- A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so does `gotwjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
 - A class name can have 64 variants, 16 compound variants inside each other (`group-has-checked` has two), and selectors of 1,000,000 characters in the stylesheet. With more it makes no CSS. Without these limits one name in a file that is scanned can take all memory: each `[&_&]:` in `[&_&]:[&_&]:flex` makes the selectors twice as long. Tailwind has the same limits on its main branch since 4.3.5.
@@ -151,7 +152,8 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - `Files` lists each file by the path at which it was found. For one behind a link, Tailwind lists the path without the link too.
 - `Scan` reads a file again when its time or its size is another one. Tailwind looks only at the time.
 - The scanner skips pipes and devices. Tailwind waits for something to read in them.
-- What Tailwind's scanner has only for tools such as Vite is not there: patterns for the files to watch (`globs`, `normalizedSources`), and reading only the files that a tool names (`scanFiles`).
+- The patterns for the files to watch are the same, but if a link leads to a folder, there are some for its real path too.
+- What Tailwind's scanner has only for its Vite plugin is not there: reading only the files that a tool names (`scanFiles`).
 
 ## Reading the code
 
@@ -175,11 +177,15 @@ Most files are named after the one they are a port of, and the functions are in 
 | `modules.go`, `plugins.go` | what plugins and configs import from `tailwindcss`, and the official plugins |
 | `daisyui.go`, `daisyui/` | `index.js`, `theme/index.js` and `functions/pluginOptionsHandler.js` of daisyUI, and its data |
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
+| `tree.go` | `ast.ts` and `postcss-fix-relative-paths/index.ts` in `packages/@tailwindcss-postcss/src` |
+| `urls.go` | `packages/@tailwindcss-node/src/urls.ts` |
+| `../gotw/stdio_tailwind4.go`, `../gotw/postcss.cjs` | `packages/@tailwindcss-postcss/src/index.ts` |
 | `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
 | `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here. `scanner/memo.go`, which keeps long lines fast, has no counterpart |
 | `scanner/preprocess.go` | `crates/oxide/src/extractor/pre_processors` |
 | `scanner/scanner.go`, `scanner/walk.go` | `crates/oxide/src/scanner/mod.rs`, and what it uses of the crates `ignore` and `walkdir` |
+| `scanner/globs.go` | `detect_sources.rs` in `crates/oxide/src/scanner`, and `optimize_patterns` in `crates/oxide/src/glob.rs` |
 | `scanner/sources.go`, `scanner/defaults.go` | `sources.rs`, `auto_source_detection.rs` and `fixtures` in `crates/oxide/src/scanner` |
 | `scanner/rules.go`, `scanner/glob.go` | the crates `ignore` (as changed in `crates/ignore`) and `globset`: the lines of ignore files |
 | `scanner/match.go` | the crate `fast-glob`: the patterns of `@source` |
