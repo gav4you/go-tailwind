@@ -32,29 +32,38 @@ type Options struct {
 
 // Result is what a project has for its first build.
 type Result struct {
+	Dir      string // where to build it: the folder of the project, or one below that has the setup
 	Version  int
 	Reason   string   // what told the version, or ""
 	Config   string   // the config file for Tailwind 3
 	Input    string   // the input CSS, "" if the build needs none
 	Output   string   // a place for the stylesheet
+	Address  string   // that of the stylesheet in a page, if the app serves its folder
 	Done     []string // which files are new and which were there, in words
 	Warnings []string // what they lack
 	Pages    []string // the files with something for the script, and the lines
 }
 
-// Init writes the files that are not there yet. It never changes one.
+// Init writes the files that are not there yet. It never changes one. If the project
+// has its setup in a folder, that is what it takes, and it writes nothing.
 func Init(o Options) (*Result, error) {
 	p, err := look(o.Dir)
 	if err != nil {
 		return nil, err
 	}
-	r := &Result{Version: o.Version, Config: o.Config, Input: o.Input, Output: p.output()}
+	r := &Result{Dir: o.Dir, Version: o.Version, Config: o.Config, Input: o.Input}
 	if r.Version == 0 {
 		r.Version, r.Reason = p.version(o)
 	}
+	isBelow := r.Version == 3 && r.Config == "" && p.config == "" && len(p.below) > 0
 	switch {
 	case r.Version == 4:
 		// It has none, and a build says so if there is one all the same
+	case isBelow:
+		if r.Config, err = p.onlyBelow(); err != nil {
+			return nil, err
+		}
+		r.Dir = p.runsIn(r.Config)
 	case r.Config == "" && p.config != "":
 		r.Config = p.config
 	case r.Config == "":
@@ -81,15 +90,24 @@ func Init(o Options) (*Result, error) {
 			if c, err := tailwind.LoadConfigFile(r.Config, nil); err == nil && len(c.Content) == 0 {
 				r.Warnings = append(r.Warnings, fmt.Sprintf("%s has no patterns for the files to look for classes in. These fit the project: content: %s", r.Config, listOf(p.content())))
 			}
-		case p.below != "" && p.below != r.Config:
-			r.Warnings = append(r.Warnings, fmt.Sprintf("there is %s too. If the project uses that, set it up in that folder, with -cwd", p.below))
+		case len(p.below) > 0:
+			r.Warnings = append(r.Warnings, fmt.Sprintf("there is %s too. If the project uses that, set it up in that folder, with -cwd", p.below[0]))
 		}
 	}
 
 	if inputs := p.inputs[r.Version]; r.Input == "" && len(inputs) > 0 {
 		r.Input = inputs[0]
+		if i := slices.IndexFunc(inputs, func(file string) bool { return isBelow && isIn(file, filepath.Dir(r.Config)) }); i > 0 {
+			r.Input = inputs[i]
+		}
 	}
-	if r.Input == "" && (r.Version == 4 || len(s.styles) > 0) {
+	if r.Version == 4 {
+		r.Dir = p.folderOf(r.Input)
+	}
+	r.Output, r.Address = p.output(r.Dir)
+	if r.Input == "" && len(s.styles) > 0 && isBelow {
+		r.Warnings = append(r.Warnings, "the styles of "+listed(s.styled)+" are in no stylesheet yet")
+	} else if r.Input == "" && (r.Version == 4 || len(s.styles) > 0) {
 		r.Input = filepath.Join(o.Dir, "input.css")
 	}
 	if r.Input == "" {
@@ -148,6 +166,10 @@ func listed(pages []*page) string {
 	for _, p := range pages {
 		names = append(names, p.String())
 	}
+	return inWords(names)
+}
+
+func inWords(names []string) string {
 	if n := len(names) - 3; n > 0 {
 		names = append(names[:3], fmt.Sprintf("%d more", n))
 	}
@@ -174,7 +196,7 @@ type project struct {
 	dir     string
 	config  string           // the config for Tailwind 3, or ""
 	inputs  map[int][]string // the stylesheets that load Tailwind, by its version
-	below   string           // a config in a folder of the project, or ""
+	below   []string         // the configs in folders of the project
 	needs3  string           // a package.json that asks for Tailwind 3, or ""
 	copied3 string           // a copy of the script for version 3, or ""
 	node    bool             // it has a package.json somewhere
@@ -186,6 +208,7 @@ type project struct {
 var (
 	classRe    = lazyregexp.New(`\bclass(?:Name)?\s*=|\bclassList\b`)
 	package3Re = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
+	packageRe  = lazyregexp.New(`"(?:tailwindcss|@tailwindcss/\w+)"\s*:`)
 	moduleRe   = lazyregexp.New(`"type"\s*:\s*"module"`)
 )
 
@@ -224,7 +247,7 @@ func look(dir string) (*project, error) {
 		}
 		path := filepath.ToSlash(rel)
 		p.node = p.node || filepath.Base(file) == "package.json"
-		if filekind.IsTest(path) || slices.ContainsFunc(strings.Split(path, "/"), filekind.IsOthers) || filekind.IsDocument(path) {
+		if filekind.IsTest(path) || strings.Contains("/"+path, "/.") || slices.ContainsFunc(strings.Split(path, "/"), filekind.IsOthers) || filekind.IsDocument(path) {
 			continue
 		}
 		text, err := jsmodule.FromDisk(file)
@@ -247,8 +270,8 @@ func look(dir string) (*project, error) {
 		}
 		if page := readPage(file, string(text)); page != nil {
 			p.pages = append(p.pages, page)
-		} else if name := filepath.Base(file); p.below == "" && name != path && slices.Contains(tailwind.ConfigFiles, name) {
-			p.below = file
+		} else if name := filepath.Base(file); name != path && slices.Contains(tailwind.ConfigFiles, name) {
+			p.below = append(p.below, file)
 		}
 		if ext := filepath.Ext(file); ext != "" && ext != ".svg" && ext != ".xml" && classRe.Match(text) {
 			exts[ext[1:]] = true
@@ -284,6 +307,8 @@ func (p *project) version(o Options) (version int, reason string) {
 		return 4, p.inputs[4][0] + " loads it"
 	case p.config != "":
 		return 3, "there is " + p.config
+	case len(p.below) > 0:
+		return 3, "there is " + p.below[0]
 	case len(p.inputs[3]) > 0:
 		return 3, p.inputs[3][0] + " loads it"
 	case p.needs3 != "":
@@ -311,6 +336,94 @@ func (p *project) version(o Options) (version int, reason string) {
 	return 4, "nothing in the project is for Tailwind 3"
 }
 
+// onlyBelow returns the config of the folder that has one. If several have, it is not
+// known which of them somebody wants to build.
+func (p *project) onlyBelow() (config string, err error) {
+	folders := map[string]string{}
+	for _, name := range tailwind.ConfigFiles {
+		for _, file := range p.below {
+			if dir := filepath.Dir(file); filepath.Base(file) == name && folders[dir] == "" {
+				folders[dir] = file
+			}
+		}
+	}
+	configs := slices.Sorted(maps.Values(folders))
+	if len(configs) > 1 {
+		return "", fmt.Errorf("there are several setups: %s. Name the folder of one with -cwd, or a new config with -c", inWords(configs))
+	}
+	return configs[0], nil
+}
+
+// starRe finds the patterns in the text of a config.
+var starRe = lazyregexp.New("[\"'`]([^\"'`\\s]*\\*[^\"'`\\s]*)[\"'`]")
+
+// runsIn returns the folder from which a config below is meant to be used: its own,
+// or that of the project, as with
+//
+//	tailwindcss -c web/tailwind.config.js -i web/input.css
+//
+// The patterns for the files with classes start there. So it is the one from which
+// those that name a folder find files.
+func (p *project) runsIn(config string) string {
+	var patterns, not []string
+	if c, err := tailwind.LoadConfigFile(config, nil); err == nil {
+		patterns = c.Content
+	} else if text, err := jsmodule.FromDisk(config); err == nil {
+		for _, m := range starRe.FindAllStringSubmatch(string(text), -1) {
+			patterns = append(patterns, m[1])
+		}
+	}
+	for _, pattern := range patterns {
+		if strings.HasPrefix(pattern, "!") {
+			not = append(not, pattern)
+		}
+	}
+	fits := func(dir string) (any, named int) {
+		for _, pattern := range patterns {
+			if strings.HasPrefix(pattern, "!") {
+				continue
+			}
+			if files, _ := tailwind.GlobFiles(dir, append([]string{pattern}, not...)); len(files) > 0 {
+				any++
+				if !strings.HasPrefix(strings.TrimPrefix(pattern, "./"), "*") {
+					named++
+				}
+			}
+		}
+		return any, named
+	}
+	any, named := fits(filepath.Dir(config))
+	if all, more := fits(p.dir); any == 0 && all > 0 || more > named {
+		return p.dir
+	}
+	return filepath.Dir(config)
+}
+
+// folderOf returns the folder from which Tailwind 4 is meant to run for a stylesheet.
+// That matters because it looks for classes in all of that folder. It is the one
+// with the package.json that has Tailwind, or that of the project.
+func (p *project) folderOf(input string) string {
+	hasTailwind := func(dir string) bool {
+		text, err := jsmodule.FromDisk(filepath.Join(dir, "package.json"))
+		return err == nil && packageRe.Match(text)
+	}
+	if hasTailwind(p.dir) {
+		return p.dir
+	}
+	for dir := filepath.Dir(input); isIn(dir, p.dir); dir = filepath.Dir(dir) {
+		if hasTailwind(dir) {
+			return dir
+		}
+	}
+	return p.dir
+}
+
+// isIn reports whether a path is in a folder.
+func isIn(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // content returns patterns for the files of the project that can have classes.
 func (p *project) content() []string {
 	patterns := []string{"./**/*.{" + strings.Join(p.exts, ",") + "}"}
@@ -335,20 +448,26 @@ func (p *project) isModule(config string) bool {
 }
 
 // output returns a place for the stylesheet: in the folder for such files, if one
-// has a usual name. It is not that of a file that somebody wrote.
-func (p *project) output() string {
-	folder := filepath.Join(p.dir, "static")
-	for _, name := range []string{"static/css", "static", "public/css", "public", "assets/css", "assets"} {
-		if path := filepath.Join(p.dir, filepath.FromSlash(name)); exists(path) {
-			folder = path
+// has a usual name in the folder dir or in that of the project. It is not that of a
+// file that somebody wrote. The address is the path from the folder where it is.
+func (p *project) output(dir string) (file, address string) {
+	folder := "static/"
+search:
+	for _, in := range []string{dir, p.dir} {
+		for _, name := range []string{"static/css", "static", "public/css", "public", "assets/css", "assets"} {
+			if exists(filepath.Join(in, filepath.FromSlash(name))) {
+				dir, folder = in, name+"/"
+				break search
+			}
+		}
+	}
+	for _, name := range []string{"app.css", "styles.css", "tailwind.css", "app.tailwind.css"} {
+		address = folder + name
+		file = filepath.Join(dir, filepath.FromSlash(address))
+		text, err := jsmodule.FromDisk(file)
+		if err != nil || bytes.Contains(text, []byte("! tailwindcss v")) {
 			break
 		}
 	}
-	for _, name := range []string{"app.css", "styles.css", "tailwind.css"} {
-		text, err := jsmodule.FromDisk(filepath.Join(folder, name))
-		if err != nil || bytes.Contains(text, []byte("! tailwindcss v")) {
-			return filepath.Join(folder, name)
-		}
-	}
-	return filepath.Join(folder, "app.tailwind.css")
+	return file, address
 }

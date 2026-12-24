@@ -16,6 +16,8 @@ const (
 	base3   = "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
 	base4   = "@import \"tailwindcss\";\n"
 	head    = "/** @type {import('tailwindcss').Config} */\nmodule.exports = {\n"
+	below   = "module.exports = {content: ['./**/*.html']}"
+	forAll  = "module.exports = {content: ['./**/*.html', 'web/*.html']}"
 	plain   = head + "  content: ['./**/*.{html,templ,go}'],\n  theme: {\n    extend: {},\n  },\n  plugins: [],\n}\n"
 )
 
@@ -47,9 +49,9 @@ func TestInit(t *testing.T) {
 		{"a stylesheet for 3", files{"css/a.css": base3}, Options{},
 			files{"tailwind.config.js": plain},
 			"3: css/a.css loads it | created tailwind.config.js, css/a.css already exists"},
-		{"a config in a folder", files{"web/tailwind.config.js": "module.exports = {}"}, Options{Version: 3},
+		{"another config than that in a folder", files{"web/tailwind.config.js": "module.exports = {}"}, Options{Config: "tailwind.config.js"},
 			files{"tailwind.config.js": plain},
-			"3: | created tailwind.config.js | there is web/tailwind.config.js too. If the project uses that, set it up in that folder, with -cwd"},
+			"3: tailwind.config.js is a config for it | created tailwind.config.js | there is web/tailwind.config.js too. If the project uses that, set it up in that folder, with -cwd"},
 		{"that config", files{"web/tailwind.config.js": "module.exports = {}"}, Options{Version: 3, Config: "web/tailwind.config.js"}, nil,
 			"3: | web/tailwind.config.js already exists | web/tailwind.config.js has no patterns for the files to look for classes in. These fit the project: content: ['./**/*.{html,templ,go}']"},
 		{"an input that tells the version", files{"a.css": base4, "b.css": "@tailwind base;", "tailwind.config.js": "module.exports = {content: ['*.html']}"}, Options{Input: "b.css"}, nil,
@@ -78,6 +80,29 @@ func TestInit(t *testing.T) {
 			"f_test.go": script3, "g.tmpl": "class", "vendor/modules.txt": "", "vendor/a/a.php": "<a class='b'>"}, Options{Version: 3},
 			files{"tailwind.config.js": strings.Replace(plain, "go}'", "go,js,vue}', '!./vendor/**'", 1)},
 			"3: | created tailwind.config.js"},
+
+		// Projects that have it in a folder
+		{"a config in a folder", files{"css/a.css": base3, "web/tailwind.config.js": below, "web/tailwind.config.ts": "", "web/src/a.css": base3, "web/a.html": ""}, Options{}, nil,
+			"3 in web: there is web/tailwind.config.js | web/tailwind.config.js already exists, web/src/a.css already exists"},
+		{"a config in a folder, and the stylesheet elsewhere", files{"css/a.css": base3, "ts/tailwind.config.js": below}, Options{Version: 3}, nil,
+			"3 in ts: | ts/tailwind.config.js already exists, css/a.css already exists"},
+		{"a config in a folder that is for all", files{"conf/tailwind.config.js": forAll, "conf/a.html": "", "web/a.html": ""}, Options{}, nil,
+			"3: there is conf/tailwind.config.js | conf/tailwind.config.js already exists"},
+		{"a config in a folder that is for all, and can't be read", files{"conf/tailwind.config.js": strings.Replace(forAll, "}", ", plugins: [require('a')]}", 1), "conf/a.html": "", "web/a.html": ""}, Options{}, nil,
+			"3: there is conf/tailwind.config.js | conf/tailwind.config.js already exists"},
+		{"a config in a folder that finds nothing there", files{"conf/tailwind.config.js": "module.exports = {content: ['**/*.html', '!web/b.html']}", "web/a.html": ""}, Options{}, nil,
+			"3: there is conf/tailwind.config.js | conf/tailwind.config.js already exists"},
+		{"a config in a folder that finds more elsewhere", files{"web/tailwind.config.js": "module.exports = {content: ['**/*.html', '**/*.go']}", "web/a.html": "", "a.go": ""}, Options{}, nil,
+			"3 in web: there is web/tailwind.config.js | web/tailwind.config.js already exists"},
+		{"styles, and a config in a folder", files{"web/tailwind.config.js": below, "a.html": script3 + "<script>tailwind.config = {prefix: 'a-'}</script><style type=\"text/tailwindcss\">a {}</style>"}, Options{}, nil,
+			"3: there is web/tailwind.config.js | web/tailwind.config.js already exists | the settings of a.html:1 are not in web/tailwind.config.js, the styles of a.html:1 are in no stylesheet yet | a.html:1"},
+		{"a hidden folder", files{".a/tailwind.config.js": below, ".b/a.css": base3}, Options{},
+			files{"input.css": base4},
+			"4: nothing in the project is for Tailwind 3 | created input.css"},
+		{"a stylesheet for 4 in a folder", files{"package.json": "{}", "web/package.json": `{"devDependencies": {"@tailwindcss/vite": "^4.1.0"}}`, "web/src/package.json": "{}", "web/src/a.css": base4, "web/tailwind.config.js": below}, Options{}, nil,
+			"4 in web: web/src/a.css loads it | web/src/a.css already exists"},
+		{"a stylesheet for 4 in a folder of a project with Tailwind", files{"package.json": `{"dependencies": {"tailwindcss": "^4"}}`, "web/package.json": `{"dependencies": {"tailwindcss": "^4"}}`, "web/a.css": base4}, Options{}, nil,
+			"4: web/a.css loads it | web/a.css already exists"},
 
 		// Pages with the script
 		{"a script", files{"a.html": "<head>\n  " + script3}, Options{},
@@ -237,6 +262,52 @@ func TestInit(t *testing.T) {
 	}
 }
 
+// TestSeveral: nobody but the user knows which of several setups to build.
+func TestSeveral(t *testing.T) {
+	dir := write(t, files{"a/tailwind.config.js": below, "a/tailwind.config.ts": "", "b/c/tailwind.config.mjs": strings.Replace(below, "module.exports =", "export default", 1), "b/testdata/tailwind.config.js": ""})
+	before := read(t, dir)
+	_, err := Init(Options{Dir: dir})
+	want := "there are several setups: a/tailwind.config.js and b/c/tailwind.config.mjs. Name the folder of one with -cwd, or a new config with -c"
+	if err == nil || filepath.ToSlash(strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), "")) != want {
+		t.Errorf("error %v\nwant %s", err, want)
+	}
+	if !maps.Equal(read(t, dir), before) {
+		t.Error("it changed the files")
+	}
+	r, err := Init(Options{Dir: filepath.Join(dir, "b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := saying(r, dir), "3 in b/c: there is b/c/tailwind.config.mjs | b/c/tailwind.config.mjs already exists"; got != want {
+		t.Errorf("says %s\nwant %s", got, want)
+	}
+}
+
+// TestOutput: the stylesheet goes where the app has such files.
+func TestOutput(t *testing.T) {
+	for _, tt := range []struct {
+		project       files
+		file, address string
+	}{
+		{files{}, "static/app.css", "static/app.css"},
+		{files{"public/a.svg": ""}, "public/app.css", "public/app.css"},
+		{files{"public/a.svg": "", "static/css/app.css": "a {}", "static/css/styles.css": "/*! tailwindcss v4.1.0 */"}, "static/css/styles.css", "static/css/styles.css"},
+		{files{"web/tailwind.config.js": below}, "web/static/app.css", "static/app.css"},
+		{files{"web/tailwind.config.js": below, "web/public/a.svg": "", "static/a.svg": ""}, "web/public/app.css", "public/app.css"},
+		{files{"web/tailwind.config.js": below, "static/a.svg": ""}, "static/app.css", "static/app.css"},
+		{files{"assets/tailwind.config.js": below}, "assets/app.css", "assets/app.css"},
+	} {
+		dir := write(t, tt.project)
+		r, err := Init(Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if file, _ := filepath.Rel(dir, r.Output); filepath.ToSlash(file) != tt.file || r.Address != tt.address {
+			t.Errorf("%s: %s and %s, want %s and %s", slices.Sorted(maps.Keys(tt.project)), file, r.Address, tt.file, tt.address)
+		}
+	}
+}
+
 func write(t *testing.T, project files) (dir string) {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -275,7 +346,11 @@ func read(t *testing.T, dir string) files {
 
 // saying returns what a result says, with paths that begin in dir.
 func saying(r *Result, dir string) string {
-	parts := []string{string(rune('0'+r.Version)) + ": " + r.Reason, strings.Join(r.Done, ", "), strings.Join(r.Warnings, ", "), strings.Join(r.Pages, ", ")}
+	version := string(rune('0' + r.Version))
+	if r.Dir != dir {
+		version += " in " + r.Dir
+	}
+	parts := []string{version + ": " + r.Reason, strings.Join(r.Done, ", "), strings.Join(r.Warnings, ", "), strings.Join(r.Pages, ", ")}
 	for len(parts) > 0 && parts[len(parts)-1] == "" {
 		parts = parts[:len(parts)-1]
 	}
