@@ -76,6 +76,20 @@ const colorCSS = colorNames.map((n) => [n, n === 'nested' ? 'nested.DEFAULT' : n
 }
 `).join('');
 
+// ---- lists in the theme, whose values have their numbers as names ----
+
+const lists = {
+  spacing: ['0', '4px', 8], colors: ['red', '#00f', 'rgb(1 2 3)', { DEFAULT: 'lime', dark: ['green'] }], opacity: ['0', '.5'],
+  lineHeight: ['1', '1.5'], fontWeight: [300, '450'], borderRadius: ['0', '3px'], borderWidth: ['0', '3px'], zIndex: ['0', '10'],
+  blur: ['0', '3px'], dropShadow: ['0 0 1px red', ['0 1px red', '0 2px blue']], rotate: ['0deg', '7deg'], lineClamp: ['1', '9'],
+  gridTemplateColumns: ['1fr', '1fr 2fr'], transitionDuration: ['1s', '2s'], gradientColorStopPositions: ['0%', '7%'],
+  supports: ['a: b', 'display: grid'], data: ['a', 'b="c"'], aria: ['a="b"', 'c="d"'],
+};
+const listClasses = `p-0 p-1 p-2 p-3 -m-1 gap-1 w-1 -inset-2 space-x-1 border-spacing-1 text-1 text-1/50 text-2/1 border-t-1 from-1 to-2 ring-1 fill-3
+  fill-3-dark-0 text-3-dark bg-0 bg-1 leading-1 text-sm/1 opacity-1 bg-opacity-1 border-1/1 font-0 font-1 rounded-1 rounded-t-1 border-1 divide-x-1 z-1 -z-1
+  blur-1 backdrop-blur-1 drop-shadow-0 drop-shadow-1 rotate-1 -rotate-1 line-clamp-1 grid-cols-1 duration-1 via-1 supports-1:p-1 data-1:p-1 group-aria-1:p-1`;
+const listCSS = css + 'a {\n  margin: theme(spacing.1) theme("spacing[2]");\n  color: theme(colors.1 / 50%);\n  @apply p-1 text-2;\n}\n';
+
 const cases = [
   { name: 'prefix', config: { prefix: 'tw-', content: raw(mixed('tw-')) } },
   { name: 'prefix-without-dash', config: { prefix: 'x', content: raw(mixed('x')) } },
@@ -125,6 +139,14 @@ const cases = [
     config: { content: raw('ring border'), corePlugins: ['preflight', 'ringWidth', 'borderWidth'], theme: { colors: {}, opacity, ringColor: { DEFAULT: color }, ringOffsetColor: { DEFAULT: color }, borderColor: { DEFAULT: color } } } })),
   { name: 'color-default-respected', css: '@tailwind base;\n@tailwind utilities;\n',
     config: { content: raw('ring'), corePlugins: ['ringWidth'], future: { respectDefaultRingColorOpacity: true }, theme: { colors: {}, ringColor: { DEFAULT: colors.docs } } } },
+
+  { name: 'theme-lists', css: listCSS, config: { content: raw(listClasses), theme: lists } },
+  { name: 'theme-lists-extend', css: listCSS, config: { content: raw(listClasses + ' p-4 bg-red-500 shadow-1 animate-1'), theme: { extend: { ...lists, boxShadow: ['none', '0 1px red'], animation: ['none', 'a 1s'] } } } },
+  { name: 'theme-lists-safelist', config: { content: raw(''), theme: { spacing: lists.spacing, colors: lists.colors }, safelist: [{ pattern: /^-?m-|^fill-/ }] } },
+  { name: 'theme-list-without-key', css: 'a {\n  margin: theme(spacing.9);\n}\n', config: { content: raw(''), theme: { spacing: lists.spacing } } },
+  { name: 'theme-list-as-text', config: { content: raw('shadow-1'), theme: { boxShadow: ['none', '0 1px red'] } } },
+  { name: 'theme-text', config: { content: raw('rounded'), theme: { borderRadius: '4px' } } },
+  { name: 'variant-ends-with-backslash', config: { content: raw('[&\\]:flex hover:[&.a\\]:flex [@media_x\\]:flex [&\\\\]:flex') } },
 ];
 
 // ---- regular expressions ----

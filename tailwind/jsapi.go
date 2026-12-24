@@ -68,10 +68,6 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 }
 
 func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
-	name := p.name
-	if name == lineClampPlugin {
-		return name // ResolveConfig has a warning for it
-	}
 	var options *Obj
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
@@ -315,9 +311,6 @@ func (r *jsRun) plugin(v any) any {
 	case *jsFunc:
 		return r.pluginDef(p.m, p.fn, p, nil)
 	case *jsNamedPlugin:
-		if p.name == lineClampPlugin {
-			return p.name
-		}
 		d, err := p.make(nil)
 		if err != nil {
 			fail("config: %v", err)

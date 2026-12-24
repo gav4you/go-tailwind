@@ -299,16 +299,13 @@ func apInsertBefore(parent, exist, add *Node) { parent.InsertBefore(exist, add) 
 // apWalk is postcss Container#walk: children inserted before the current
 // node are not visited, and removing the current node continues with the next.
 func apWalk(n *Node, fn func(c *Node)) {
-	for i := 0; i < len(n.Nodes); {
-		c := n.Nodes[i]
+	n.Each(func(c *Node, _ int) bool {
 		fn(c)
 		if len(c.Nodes) > 0 {
 			apWalk(c, fn)
 		}
-		if j := n.Index(c); j >= 0 {
-			i = j + 1
-		}
-	}
+		return true
+	})
 }
 
 func someChild(n *Node, fn func(c *Node) bool) bool {

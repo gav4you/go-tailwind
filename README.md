@@ -11,7 +11,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
-- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or get its own [from `gotw`](#in-a-node-build).
+- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
 
@@ -73,7 +73,6 @@ A stylesheet for Tailwind 4 has its config in it:
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version.
 - `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). One that runs more code, like most plugins on npm, stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting. Both match the same options of Tailwind's own command.
-- [`gotw check`](#check-class-names) is not there yet.
 
 ## Config
 
@@ -172,7 +171,7 @@ These are part of go4wind and don't have to be installed. They are used when the
 | `daisyui` | 4.12.24, the one for Tailwind 3 ([Tailwind 4](#tailwind-4) has 5.8.3) |
 | `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-rtl` | 0.9.0 |
-| `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
+| `@tailwindcss/line-clamp` | 0.4.4, but you can take it out of the config: Tailwind has had it built in since 3.3 |
 
 Their options stay where they are: those of daisyUI are in the config under `daisyui`, also in JSON. There is a warning when a project has another major version of a plugin, and when daisyUI leaves out a theme because it doesn't know the name or can't read a colour.
 
@@ -223,9 +222,9 @@ It can also `@import` other CSS files, and packages from `node_modules`. `cli` p
 
 ## Component libraries
 
-Import a Go package of [templ](https://templ.guide) components, and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` asks the `go` command which packages your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the ones that components come from. Packages you don't import are left out.
+Import a Go package of [templ](https://templ.guide) components, and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` follows what your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the packages that components come from. Packages you don't import are left out.
 
-- This needs the `go` command and the project's `go.mod`. You get a warning for each package that can't be looked at, because its classes may be missing.
+- This needs the project's `go.mod`. It also needs the `go` command if you use `vendor` or a workspace, or if a library has yet to be downloaded. You get a warning for each package that can't be looked at, because its classes may be missing.
 - Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
 - A module that has class names but no templ components isn't scanned. List its files in `content` or with `@source`.
 - `-no-libraries` (`NoLibraries: true` in Go) turns this off.
@@ -404,12 +403,18 @@ It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](
 `gotw check` finds misspelled and unknown classes in your templates and code, and suggests the right one:
 
     $ gotw check -i input.css
+    gotw: Tailwind 3, because input.css has @tailwind base
     views/home.templ:4:15: unknown class "flx"; did you mean "flex"?
     views/home.templ:4:25: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
     views/home.templ:5:15: unknown variant "hovr" in "hovr:underline"; did you mean "hover:underline"?
     gotw: 3 problems in 2 files
 
-It checks the files that the config's `content` names, or those named after the flags. `-c`, `-content`, `-cwd`, `-frontend`, `-i` and `-plugins` work as they do for a [build](#command). The exit status is 1 when there are problems and 2 when it could not check.
+With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any more:
+
+    views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
+    views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
+
+It checks the files that a [build](#command) scans, or those named after the flags. With Tailwind 4 that is without documents and data, such as Markdown and JSON. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 
@@ -427,9 +432,11 @@ func TestClasses(t *testing.T) {
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
-**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `mb-22`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
-The classes of the config's plugins are known too. When the config needs [`gotwjs`](#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
+In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.
+
+The classes that plugins and the config add are known too. When a config for Tailwind 3 needs [`gotwjs`](#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
 
 | Flag | In Go | Meaning |
 |---|---|---|
@@ -465,7 +472,7 @@ The classes of the config's plugins are known too. When the config needs [`gotwj
 
 These stop with an error:
 
-- With Tailwind 4: the pipelines `postcss` and `next`, `gotw check`, and the plugin for [Node builds](#in-a-node-build).
+- With Tailwind 4: the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".

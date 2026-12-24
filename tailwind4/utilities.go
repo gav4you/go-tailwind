@@ -40,6 +40,8 @@ type utilities struct {
 	byName [2]map[string][]utility // by kind
 
 	longest int // the length of the longest name
+
+	suggestions map[string][]func() []suggestion // besides those of Tailwind's own
 }
 
 //go:embed fixed_utilities.css

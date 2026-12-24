@@ -72,7 +72,11 @@ func TestSettings(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			got, err := BuildWith(settingsConfig(t, c.Config), c.CSS, nil, Options{PostCSS: true})
 			if c.Error != "" {
-				if err == nil || !strings.Contains(c.Error, err.Error()) {
+				if err == nil {
+					t.Fatalf("want error %q, got none", c.Error)
+				}
+				message, _, _ := strings.Cut(err.Error(), "\n") // a second line is advice of ours
+				if !strings.Contains(c.Error, message) {
 					t.Fatalf("want error %q, got %v", c.Error, err)
 				}
 				return

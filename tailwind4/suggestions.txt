@@ -1,0 +1,113 @@
+fractions: 1/2 1/3 2/3 1/4 2/4 3/4 1/5 2/5 3/5 4/5 1/6 2/6 3/6 4/6 5/6 1/12 2/12 3/12 4/12 5/12 6/12 7/12 8/12 9/12 10/12 11/12
+spacing: 0 0.5 1 1.5 2 2.5 3 3.5 4 5 6 7 8 9 10 11 12 14 16 20 24 28 32 36 40 44 48 52 56 60 64 72 80 96
+inset inset-x inset-y inset-s inset-e inset-bs inset-be top right bottom left: ±--inset-* ±--spacing-* ±fractions ±spacing
+z: ±--z-index-* auto ±0 ±10 ±20 ±30 ±40 ±50
+order: ±--order-* first last ±1 ±2 ±3 ±4 ±5 ±6 ±7 ±8 ±9 ±10 ±11 ±12
+col: ±--grid-column-* auto
+col-span row-span: full 1 2 3 4 5 6 7 8 9 10 11 12
+col-start: ±--grid-column-start-* auto ±1 ±2 ±3 ±4 ±5 ±6 ±7 ±8 ±9 ±10 ±11 ±12 ±13
+col-end: ±--grid-column-end-* auto ±1 ±2 ±3 ±4 ±5 ±6 ±7 ±8 ±9 ±10 ±11 ±12 ±13
+row: ±--grid-row-* auto
+row-start: ±--grid-row-start-* auto ±1 ±2 ±3 ±4 ±5 ±6 ±7 ±8 ±9 ±10 ±11 ±12 ±13
+row-end: ±--grid-row-end-* auto ±1 ±2 ±3 ±4 ±5 ±6 ±7 ±8 ±9 ±10 ±11 ±12 ±13
+m mx my ms me mbs mbe mt mr mb ml: ±--margin-* ±--spacing-* ±spacing
+line-clamp: --line-clamp-* none 1 2 3 4 5 6
+block min-block max-block: --spacing-* fractions spacing
+inline min-inline max-inline: --spacing-* --container-* fractions spacing
+flex: fractions 1 2 3 4 5 6 7 8 9 10 11 12
+aspect: --aspect-* auto square
+size: --size-* --spacing-* fractions spacing
+w: --width-* --spacing-* --container-* fractions spacing
+min-w: --min-width-* --spacing-* --container-* fractions spacing
+max-w: --max-width-* --spacing-* --container-* fractions spacing
+h: --height-* --spacing-* fractions spacing
+min-h: --min-height-* --height-* --spacing-* fractions spacing
+max-h: --max-height-* --height-* --spacing-* fractions spacing
+shrink grow: DEFAULT 0
+basis: --flex-basis-* --spacing-* --container-* fractions spacing
+border-spacing border-spacing-x border-spacing-y: --border-spacing-* --spacing-* spacing
+origin: --transform-origin-* center top top-right right bottom-right bottom bottom-left left top-left
+perspective-origin: --perspective-origin-* center top top-right right bottom-right bottom bottom-left left top-left
+perspective: --perspective-* none
+translate translate-x translate-y: ±--translate-* ±--spacing-* ±fractions ±spacing
+translate-z: ±--translate-* ±--spacing-* ±spacing
+scale: ±0 ±50 ±75 ±90 ±95 ±100 ±105 ±110 ±125 ±150 ±200 ±--scale-*
+scale-x scale-y scale-z: ±--scale-* ±0 ±50 ±75 ±90 ±95 ±100 ±105 ±110 ±125 ±150 ±200
+rotate: ±0 ±1 ±2 ±3 ±6 ±12 ±45 ±90 ±180 ±--rotate-*
+rotate-x rotate-y rotate-z: ±--rotate-* ±0 ±1 ±2 ±3 ±6 ±12 ±45 ±90 ±180
+skew skew-x skew-y: ±--skew-* ±0 ±1 ±2 ±3 ±6 ±12
+transform bg-radial: DEFAULT
+zoom: 50 75 90 95 100 105 110 125 150 200
+cursor: --cursor-*
+scroll-m scroll-mx scroll-my scroll-ms scroll-me scroll-mbs scroll-mbe scroll-mt scroll-mr scroll-mb scroll-ml: ±--scroll-margin-* ±--spacing-* ±spacing
+scroll-p scroll-px scroll-py scroll-ps scroll-pe scroll-pbs scroll-pbe scroll-pt scroll-pr scroll-pb scroll-pl: --scroll-padding-* --spacing-* spacing
+list: --list-style-type-* none disc decimal
+list-image: --list-style-image-* none
+columns: --columns-* --container-* auto 1 2 3 4 5 6 7 8 9 10 11 12
+auto-cols: --grid-auto-columns-* auto min max fr
+auto-rows: --grid-auto-rows-* auto min max fr
+grid-cols: --grid-template-columns-* none subgrid 1 2 3 4 5 6 7 8 9 10 11 12
+grid-rows: --grid-template-rows-* none subgrid 1 2 3 4 5 6 7 8 9 10 11 12
+gap gap-x gap-y: --gap-* --spacing-* spacing
+space-x space-y: ±--space-* ±--spacing-* ±spacing
+accent: current inherit transparent --accent-color-* --color-*
+caret: current inherit transparent --caret-color-* --color-*
+divide: current inherit transparent --divide-color-* --border-color-* --color-*
+scrollbar-thumb scrollbar-track: current inherit transparent --color-*
+tab: 2 4 8
+rounded rounded-s rounded-e rounded-t rounded-r rounded-b rounded-l rounded-ss rounded-se rounded-ee rounded-es rounded-tl rounded-tr rounded-br rounded-bl: --radius-* none full
+border border-x border-y border-s border-e border-bs border-be border-t border-r border-b border-l: DEFAULT current inherit transparent --border-color-* --color-* 0 2 4 8 --border-width-*
+divide-x divide-y: DEFAULT --divide-width-* --border-width-* 0 2 4 8
+bg-linear: to-t to-tr to-r to-br to-b to-bl to-l to-tl ±0 ±30 ±60 ±90 ±120 ±150 ±180 ±210 ±240 ±270 ±300 ±330
+bg-conic: DEFAULT ±0 ±30 ±60 ±90 ±120 ±150 ±180 ±210 ±240 ±270 ±300 ±330
+bg: current inherit transparent --background-color-* --color-* --background-image-*
+from via to: current inherit transparent --background-color-* --color-* 0% 5% 10% 15% 20% 25% 30% 35% 40% 45% 50% 55% 60% 65% 70% 75% 80% 85% 90% 95% 100% --gradient-color-stop-positions-*
+mask-x-from mask-x-to mask-y-from mask-y-to mask-t-from mask-t-to mask-r-from mask-r-to mask-b-from mask-b-to mask-l-from mask-l-to mask-linear-from mask-linear-to mask-radial-from mask-radial-to mask-conic-from mask-conic-to: current inherit transparent --background-color-* --color-* 0% 5% 10% 15% 20% 25% 30% 35% 40% 45% 50% 55% 60% 65% 70% 75% 80% 85% 90% 95% 100% --gradient-color-stop-positions-* spacing
+mask-linear mask-conic: ±0 ±1 ±2 ±3 ±6 ±12 ±45 ±90 ±180
+fill: current inherit transparent --fill-* --color-*
+stroke: current inherit transparent --stroke-* --color-* 0 1 2 3 --stroke-width-*
+object: --object-position-* top top-left top-right bottom bottom-left bottom-right left right center
+p px py ps pe pbs pbe pt pr pb pl: --padding-* --spacing-* spacing
+indent: ±--text-indent-* ±--spacing-* ±spacing
+font: --font-* --font-weight-*
+font-stretch: 50% 75% 90% 95% 100% 105% 110% 125% 150% 200%
+placeholder: current inherit transparent --placeholder-color-* --color-*
+decoration: current inherit transparent --text-decoration-color-* --color-* 0 1 2 --text-decoration-thickness-*
+animate: --animate-* none
+blur: --blur-* none
+backdrop-blur: --backdrop-blur-* --blur-* none
+brightness: --brightness-* 0 50 75 90 95 100 105 110 125 150 200
+backdrop-brightness: --backdrop-brightness-* --brightness-* 0 50 75 90 95 100 105 110 125 150 200
+contrast: --contrast-* 0 50 75 100 125 150 200
+backdrop-contrast: --backdrop-contrast-* --contrast-* 0 50 75 100 125 150 200
+grayscale: DEFAULT --grayscale-* 0 25 50 75 100
+backdrop-grayscale: DEFAULT --backdrop-grayscale-* --grayscale-* 0 25 50 75 100
+hue-rotate: ±--hue-rotate-* 0 15 30 60 90 180 --hue-rotate-*
+backdrop-hue-rotate: ±--backdrop-hue-rotate-* ±--hue-rotate-* 0 15 30 60 90 180 --backdrop-hue-rotate-* --hue-rotate-*
+invert: DEFAULT --invert-* 0 25 50 75 100
+backdrop-invert: DEFAULT --backdrop-invert-* --invert-* 0 25 50 75 100
+saturate: --saturate-* 0 50 100 150 200
+backdrop-saturate: --backdrop-saturate-* --saturate-* 0 50 100 150 200
+sepia: DEFAULT --sepia-* 0 50 100
+backdrop-sepia: DEFAULT --backdrop-sepia-* --sepia-* 0 50 100
+drop-shadow: current inherit transparent --drop-shadow-color-* --color-* --drop-shadow-*
+backdrop-opacity: --backdrop-opacity-* --opacity-* 0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100
+transition: DEFAULT --transition-property-* none all colors opacity shadow transform
+delay: --transition-delay-* 75 100 150 200 300 500 700 1000
+duration: 75 100 150 200 300 500 700 1000 --transition-duration-*
+ease: --ease-* initial linear
+content: --content-*
+leading: --leading-* --spacing-* none spacing
+tracking: ±--tracking-*
+outline: DEFAULT current inherit transparent --outline-color-* --color-* 0 1 2 4 8 --outline-width-*
+outline-offset: ±--outline-offset-* ±0 ±1 ±2 ±4 ±8
+opacity: --opacity-* 0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100
+underline-offset: ±--text-underline-offset-* auto ±0 ±1 ±2 ±4 ±8
+text: current inherit transparent --text-color-* --color-* --text-*
+text-shadow: current inherit transparent --text-shadow-color-* --color-* none --text-shadow-* --text-shadow
+shadow: current inherit transparent --box-shadow-color-* --color-* none --shadow-* --shadow
+inset-shadow: current inherit transparent --box-shadow-color-* --color-* none --inset-shadow-* --inset-shadow
+ring inset-ring: current inherit transparent --ring-color-* --color-* DEFAULT 0 1 2 4 8 --ring-width-*
+ring-offset: current inherit transparent --ring-offset-color-* --color-* 0 1 2 4 8 --ring-offset-width-*
+@container: DEFAULT normal
+deprecated: max-w-screen bg-gradient-to-t bg-gradient-to-tr bg-gradient-to-r bg-gradient-to-br bg-gradient-to-b bg-gradient-to-bl bg-gradient-to-l bg-gradient-to-tl bg-left-top bg-right-top bg-left-bottom bg-right-bottom object-left-top object-right-top object-left-bottom object-right-bottom overflow-ellipsis decoration-slice decoration-clone order-none break-words

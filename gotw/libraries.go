@@ -5,17 +5,15 @@ package gotw
 //
 // Such a package is outside the app's content globs, and where it lies depends
 // on its version and on the machine: the module cache, vendor, a go.work
-// workspace or the directory of a replace directive. The go command knows, so
-// it is asked what the app imports (go list -deps), and the packages that
-// components come from are scanned like the app's own files. The library and
-// the config need nothing for this.
+// workspace or the directory of a replace directive. So a build follows what the
+// app imports (see gomod.go), and scans the packages that components come from
+// like the app's own files. The library and the config need nothing for this.
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"go/parser"
-	"go/token"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -23,7 +21,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -49,7 +46,11 @@ type goModule struct {
 	Path, Dir string
 	Version   string // empty for a module being worked on
 	Replace   *goModule
+	GoMod     string // its go.mod file, if it is there
+	Error     *goError
 }
+
+type goError struct{ Err string }
 
 // fixed reports whether the module is a version in the module cache, which
 // does not change.
@@ -66,10 +67,11 @@ type goPackage struct {
 	Module     *goModule
 	Standard   bool
 	Imports    []string
-	Error      *struct{ Err string }
+	Error      *goError
 
-	templates bool   // has .templ files
-	missing   string // the folder it would be in, if it is not there
+	sources   []string // the names of its files that isSource, in order, if they are listed
+	templates bool     // has .templ files
+	missing   string   // the folder it would be in, if it is not there
 }
 
 func (p *goPackage) hasComponents() bool {
@@ -175,30 +177,31 @@ func readUpwards(dir, name string, readFile func(string) ([]byte, error)) string
 
 // addFor adds what the content files of the module at root import.
 func (l *libraries) addFor(dir, root string, files []string, readFile func(string) ([]byte, error)) {
-	for _, name := range []string{"go.mod", "go.sum", "vendor/modules.txt"} {
-		readFile(filepath.Join(root, filepath.FromSlash(name)))
-	}
-	if work := readUpwards(root, "go.work", readFile); work != "" {
-		readFile(filepath.Join(work, "go.work.sum"))
-		readFile(filepath.Join(work, "vendor", "modules.txt"))
-	}
-
 	// The app is what is below dir, so that one app of a repository does not
 	// get the libraries of another, unless its code is elsewhere.
 	app := root
 	if within(root, dir) && slices.ContainsFunc(files, func(f string) bool { return within(dir, f) }) {
 		app = dir
 	}
-	home, pkgs, err := importedPackages(app, files)
+	var home string
+	var pkgs map[string]*goPackage
+	var err error
+	if a := newGoApp(app, root, readFile); a != nil {
+		home = a.home.Path
+		pkgs = a.packages(files)
+	} else {
+		home, pkgs, err = importedPackages(app, files)
+	}
 	if err != nil {
 		l.warnings = append(l.warnings, notScanned("packages imported in "+app, err.Error()))
 	}
 	hasComponents := map[string]bool{} // by module
 	local := map[string]bool{}         // the folders of modules that can change
+	missing := map[string][]string{}   // packages, by the reason
 	for path, p := range pkgs {
 		if p.Dir == "" || p.Module == nil {
 			if p.Error != nil {
-				l.warnings = append(l.warnings, notScanned(path, p.Error.Err))
+				missing[p.Error.Err] = append(missing[p.Error.Err], path)
 			}
 			if p.missing != "" {
 				l.folders = append(l.folders, p.missing)
@@ -213,6 +216,9 @@ func (l *libraries) addFor(dir, root string, files []string, readFile func(strin
 		if p.Module.Path != home && p.hasComponents() {
 			hasComponents[p.Module.Path] = true
 		}
+	}
+	for why, paths := range missing {
+		l.warnings = append(l.warnings, notScanned(enumerate(sorted(paths)), why))
 	}
 	for dir := range local {
 		if dir != "" && dir != root {
@@ -232,7 +238,7 @@ func (l *libraries) addFor(dir, root string, files []string, readFile func(strin
 		}
 		picked[p] = true
 		l.modules = append(l.modules, p.Module.Path)
-		l.files = append(l.files, packageFiles(p.Dir)...)
+		l.files = append(l.files, p.toScan()...)
 		for _, path := range p.Imports {
 			if q := pkgs[path]; q != nil && q.Module.Path == p.Module.Path {
 				pick(q)
@@ -246,9 +252,9 @@ func (l *libraries) addFor(dir, root string, files []string, readFile func(strin
 	}
 }
 
-// importedPackages lists the packages below app and all they import, by import
-// path, without the standard library and templ. home is the path of app's
-// module. files are the app's content files.
+// importedPackages asks the go command for the packages below app and all they
+// import, by import path, without the standard library and templ. home is the
+// path of app's module. files are the app's content files.
 //
 // The go command does not read templates, and does not see a package at all
 // while templ generate has yet to write its Go files. So the imports of the
@@ -337,6 +343,9 @@ func locate(app string, pkgs []*goPackage) {
 				continue
 			}
 			dir := filepath.Join(m.Dir, filepath.FromSlash(rest))
+			if !m.fixed() && inOtherModule(dir, m.Dir) {
+				continue
+			}
 			if len(templatesIn(dir)) > 0 {
 				p.Dir, p.Module = dir, m
 			} else if !m.fixed() {
@@ -368,34 +377,24 @@ func goList[T goModule | goPackage](dir string, args ...string) (list []*T, err 
 	}
 }
 
-// importsOf returns the import paths of a Go file or a template, which starts
-// like a Go file.
-func importsOf(file string) []string {
-	f, _ := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
-	if f == nil {
-		return nil
+// toScan returns the files of the package to scan. Of a file and one generated
+// from it, the source is enough.
+func (p *goPackage) toScan() []string {
+	names := p.sources
+	if names == nil {
+		names = sourcesIn(p.Dir)
 	}
-	var out []string
-	for _, s := range f.Imports {
-		if path, err := strconv.Unquote(s.Path.Value); err == nil && path != "C" {
-			out = append(out, path)
-		}
-	}
-	return out
-}
-
-// packageFiles returns the files in a package's directory to scan. Of a file
-// and one generated from it, the source is enough.
-func packageFiles(dir string) []string {
-	names := sourcesIn(dir)
 	generated := func(name, suffix, source string) bool {
 		base, ok := strings.CutSuffix(name, suffix)
-		return ok && slices.Contains(names, base+source)
+		if ok {
+			_, ok = slices.BinarySearch(names, base+source)
+		}
+		return ok
 	}
 	var out []string
 	for _, name := range names {
 		if !generated(name, "_templ.go", ".templ") && !generated(name, ".min.js", ".js") {
-			out = append(out, filepath.ToSlash(filepath.Join(dir, name)))
+			out = append(out, filepath.ToSlash(filepath.Join(p.Dir, name)))
 		}
 	}
 	return out
@@ -413,6 +412,10 @@ func templatesIn(dir string) []string {
 
 func sourcesIn(dir string) []string {
 	entries, _ := os.ReadDir(dir)
+	return sourcesAmong(entries)
+}
+
+func sourcesAmong(entries []os.DirEntry) []string {
 	var out []string
 	for _, e := range entries {
 		if !e.IsDir() && isSource(e.Name()) {
@@ -450,6 +453,18 @@ func realPath(path string) string {
 func sorted(s []string) []string {
 	slices.Sort(s)
 	return slices.Compact(s)
+}
+
+// enumerate joins names for a message, up to three.
+func enumerate(names []string) string {
+	last := len(names) - 1
+	switch {
+	case last < 1:
+		return strings.Join(names, "")
+	case last > 2:
+		names, last = append(names[:2:2], fmt.Sprint(last-1, " more")), 2
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
 // notScanned is the warning for packages that could not be looked at.

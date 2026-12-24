@@ -28,9 +28,9 @@ func (ds *designSystem) addCSSUtility(n *node) {
 		return
 	}
 	normalizeValueFunctions(n)
-	ds.utilities.typed(strings.TrimSuffix(name, "-*"), func(c *candidate) []*node {
-		return ds.compileCSSUtility(n, c)
-	})
+	name = strings.TrimSuffix(name, "-*")
+	ds.utilities.typed(name, func(c *candidate) []*node { return ds.compileCSSUtility(n, c) })
+	ds.utilities.suggestValues(name, n)
 }
 
 // compileCSSUtility makes the contents of a rule from a `@utility` with a
