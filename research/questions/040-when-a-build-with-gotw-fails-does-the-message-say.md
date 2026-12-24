@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Mostly, and more often than Tailwind's own. Of 40 typical mistakes gotw explains the misspelled option, the config that nothing loads and the wrong version, where Tailwind is silent. But it repeats Tailwind's words when @apply names an unknown class, which people quote a lot, without saying that a color is missing or how to write a class of one's own.
+outcome: Mostly, and more often than Tailwind's own. Of 40 typical mistakes gotw explains the misspelled option, the config that nothing loads and the wrong version, where Tailwind is silent. But it repeats Tailwind's words when @apply names an unknown class, which people quote a lot, without saying that a color is missing or how to write a class of one's own. Built in PR 111.
 reopen: People quote a message of gotw and ask what it means.
 ---
 

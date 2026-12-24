@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: 5 of 100. It finds 4,589 of 4,817 mistakes that were put into real projects. Two looser rules and one mended mistake bring that to 98%, and all 38 reports that they add in real projects are right. The mistake is in gotw: a stylesheet that Tailwind built, lying in the project, can hide all wrong classes that start with text- or size-.
+outcome: 5 of 100. It finds 4,589 of 4,817 mistakes that were put into real projects. Two looser rules and one mended mistake bring that to 98%, and all 38 reports that they add in real projects are right. The mistake is in gotw: a stylesheet that Tailwind built, lying in the project, can hide all wrong classes that start with text- or size-. Built in PR 109.
 reopen: Somebody shows a wrong class that the check doesn't report, in a kind of place that isn't on the page of this answer.
 ---
 

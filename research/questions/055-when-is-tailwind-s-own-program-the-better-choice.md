@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: In six cases, and the README names none of them as such. The strongest are a config that reads files or fetches something, thousands of files in watch mode, and a front end that is built with Node anyway. A short section that says so would cost nothing and make the rest of the page easier to believe.
+outcome: In six cases, and the README names none of them as such. The strongest are a config that reads files or fetches something, thousands of files in watch mode, and a front end that is built with Node anyway. A short section that says so would cost nothing and make the rest of the page easier to believe. Built in PR 110.
 reopen: One of the six is no longer true.
 ---
 

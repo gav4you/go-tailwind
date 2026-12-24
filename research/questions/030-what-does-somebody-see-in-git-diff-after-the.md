@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Nothing, if the newest Tailwind wrote the file before. All 10 stylesheets of that kind stay the same, byte for byte. But 95% come from an older version, and then hundreds of lines change, because the build is also a step to the newest Tailwind. Nobody can tell that from what gotw prints. One line would do, when it replaces a file that names another version.
+outcome: Nothing, if the newest Tailwind wrote the file before. All 10 stylesheets of that kind stay the same, byte for byte. But 95% come from an older version, and then hundreds of lines change, because the build is also a step to the newest Tailwind. Nobody can tell that from what gotw prints. One line would do, when it replaces a file that names another version. Built in PR 105.
 reopen: gotw says it, and people still ask.
 ---
 
