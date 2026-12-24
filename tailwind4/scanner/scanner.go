@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -53,7 +54,8 @@ func FilesUsing(sources []tailwind4.Source, read func(name string) ([]byte, erro
 
 // Extract returns what looks like a class name or a CSS variable in a text,
 // sorted. The extension is that of the file the text is from, without a dot. In
-// a stylesheet only the CSS variables that var() reads count.
+// a stylesheet only the CSS variables that var() reads count, and in a compiled
+// program nothing does.
 func Extract(text []byte, extension string) []string {
 	found := names{}
 	found.addText(text, extension)
@@ -145,9 +147,11 @@ func (n names) addFile(path string, before version) version {
 }
 
 func (n names) addText(text []byte, extension string) {
-	if extension == "css" {
+	switch {
+	case filekind.IsProgram(text):
+	case extension == "css":
 		n.addUsedVariables(text)
-	} else {
+	default:
 		n.addNames(preprocess(text, extension))
 	}
 }

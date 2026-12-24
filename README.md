@@ -70,7 +70,7 @@ A stylesheet for Tailwind 4 has its config in it:
 
     gotw -i input.css -o static/app.css
 
-- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`. What Go puts into a project is left out anyway: go4wind's own source in `vendor`, which has the names of all classes, and Go's caches, which a CI job can have there.
+- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`. What Go puts into a project is left out anyway: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
@@ -242,7 +242,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 - **`--minify` with Tailwind 3** gives another file with the same styles. `gotw` only takes out white space and comments there, so the file is often 5% to 20% larger. Compressed with gzip, the two are usually about the same size. With Tailwind 4 the file is the same.
 - **`--map`** gives a warning. There are no source maps yet.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
-- **What Go puts into a project** isn't scanned: go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
+- **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
 - **`tailwindcss init`** has no counterpart. Tailwind 4 has none either.
@@ -370,7 +370,6 @@ Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` is out of date.
 - If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
-- The same goes for the program that `go build` makes in the project's folder: add it to `.gitignore`. One with `gotwdev` in it has the names of all classes, and Tailwind 4 would write 78 KB of CSS in place of 5.
 - `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.

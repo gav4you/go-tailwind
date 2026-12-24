@@ -263,6 +263,21 @@ func TestFoldersToSkip(t *testing.T) {
 	}
 }
 
+// TestPrograms: compiled programs without an ending in their name don't count.
+func TestPrograms(t *testing.T) {
+	folder := t.TempDir()
+	for name, text := range map[string]string{
+		"page.html": "page",
+		"run":       "#!/bin/sh\nscript",
+		"linux":     "\x7fELF\x02\x01\x01 elf",
+		"mac":       "\xcf\xfa\xed\xfe\x07\x00 mach-o",
+		"mac-both":  "\xca\xfe\xba\xbe\x00\x00 universal",
+	} {
+		write(t, folder, name, text)
+	}
+	expect(t, open(t, folder, `@source ".";`), "page script")
+}
+
 func TestLinks(t *testing.T) {
 	link := func(target, name string) {
 		t.Helper()
