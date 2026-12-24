@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 )
 
 // libraryTracker keeps the component libraries of a Builder up to date while
@@ -44,7 +43,7 @@ func (f *importer) changed(e entry) bool {
 	if f.entry == e && f.settled {
 		return false
 	}
-	now := time.Now()
+	now := clock()
 	imports := importsOf(e.path)
 	// The first save of a file counts as a change: to read what every file
 	// imports in case it is saved later would slow the first build down.
@@ -144,7 +143,7 @@ func (t *libraryTracker) update(dir string, l *listing, note func(path string)) 
 	} else if changed = t.changed(l.sources); len(changed) == 0 {
 		return nil
 	}
-	start := time.Now()
+	start := clock()
 	var files []string
 	for _, e := range l.globbed {
 		files = append(files, e.path)

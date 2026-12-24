@@ -573,25 +573,51 @@ func TestWatchLibraries(t *testing.T) {
 	want("app/views/home.templ", "p-1 p-3 p-4 p-5", "example.com/ui", "")
 	p.write("app/main.go", "package main\n\nimport _ \"example.com/ui/icon\"\n") // not content
 	want("app/main.go", "p-1 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	p.write("app/new/new.go", "package new\n\nimport _ \"example.com/ui/theme\"\n")
+	want("app/new/new.go", "p-1 p-3 p-4 p-5 p-6 p-7", "example.com/ui", "")
 	p.write("ui/button/button.templ", strings.Replace(ui["button/button.templ"], "p-1", "p-2", 1))
-	want("ui/button/button.templ", "p-2 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	want("ui/button/button.templ", "p-2 p-3 p-4 p-5 p-6 p-7", "example.com/ui", "")
 	p.write("ui/button/more.go", "package button\n\nconst more = \"p-8\"\n")
-	want("ui/button/more.go", "p-2 p-3 p-4 p-5 p-7 p-8", "example.com/ui", "")
+	want("ui/button/more.go", "p-2 p-3 p-4 p-5 p-6 p-7 p-8", "example.com/ui", "")
 	p.remove("ui/button/more.go")
-	want("ui/button/more.go", "p-2 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	want("ui/button/more.go", "p-2 p-3 p-4 p-5 p-6 p-7", "example.com/ui", "")
 	p.write("app/go.mod", goMod)
 	want("app/go.mod", "p-4", "", "classes from example.com/ui/button may be missing: ")
 	p.write("app/go.mod", goMod+replaceUI)
-	want("app/go.mod", "p-2 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	want("app/go.mod", "p-2 p-3 p-4 p-5 p-6 p-7", "example.com/ui", "")
 
 	path := os.Getenv("PATH")
 	t.Setenv("PATH", "")
-	p.write("app/views/home.templ", page("p-6", "button"))
-	want("app/views/home.templ", "p-2 p-3 p-5 p-6 p-7", "example.com/ui", "")
-	p.write("app/views/home.templ", page("p-6"))
-	want("app/views/home.templ", "p-6", "", "classes from packages imported in ")
+	p.write("app/views/home.templ", page("p-1", "button"))
+	want("app/views/home.templ", "p-1 p-2 p-3 p-5 p-6 p-7", "example.com/ui", "")
+	p.write("app/views/home.templ", page("p-1"))
+	want("app/views/home.templ", "p-1", "", "classes from packages imported in ")
 	t.Setenv("PATH", path)
 	p.write("app/views/home.templ", page("p-9"))
-	want("app/views/home.templ", "p-7 p-9", "example.com/ui", "")
+	want("app/views/home.templ", "p-6 p-7 p-9", "example.com/ui", "")
 	quiet(t, events)
+}
+
+// TestLibrariesSameTime: a Go file can import something else and still have the
+// time and size it had.
+func TestLibrariesSameTime(t *testing.T) {
+	offline(t)
+	dir := realPath(t.TempDir())
+	tree(t, dir, "ui", ui)
+	tree(t, dir, "templ", templStub)
+	tree(t, dir, "app", map[string]string{"go.mod": app["go.mod"] + replaceUI + replaceTempl, "a.templ": "p-9"})
+	b := NewBuilder(Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: filepath.Join(dir, "app"), Content: []string{"./*.templ"}, Pipeline: PostCSS})
+	at := time.Now().Truncate(time.Second).Add(time.Second / 2)
+	clock = func() time.Time { return at.Add(90 * time.Millisecond) }
+	defer func() { clock = time.Now }()
+	for _, path := range []string{"icon", "button", "icon"} {
+		tree(t, dir, "app", map[string]string{"main.go": fmt.Sprintf("package main\n\nimport _ \"example.com/ui/%s\"%*s\n", path, 9-len(path), "")})
+		if err := os.Chtimes(filepath.Join(dir, "app", "main.go"), at, at); err != nil {
+			t.Fatal(err)
+		}
+		res, err := b.Build()
+		if err != nil || strings.Contains(res.CSS, ".p-7 {") != (path == "icon") || strings.Contains(res.CSS, ".p-1 {") != (path == "button") {
+			t.Fatalf("importing %s: err %v, files %q", path, err, res.Files)
+		}
+	}
 }
