@@ -66,7 +66,7 @@ export function lodash(r) {
   const all = (d = 2) => pick([object, object, list, list, list, () => pick(words('users theme theme.colors theme.spacing theme.colors.red same null undefined 5'))])(d)
   const f = () => pick(FUNCTIONS)
   const path = () => pick(PATHS)
-  const text = () => `'${r.list(0, 6, () => pick(TEXTS)).join(chance(0.3) ? pick(['', ' ', '-']) : '').replace(/'/g, "\\'")}'`
+  const text = () => `'${r.list(0, 6, () => pick(TEXTS)).join(chance(0.3) ? pick(['', ' ', '-']) : '').replace(/[\\']/g, '\\$&')}'`
 
   // Each group is the names of functions, and what they are called with
   const call = (names, ...args) => () => `_.${pick(words(names))}(${args.map((arg) => arg()).join(', ')})`
