@@ -48,6 +48,9 @@ func TestStdioVite(t *testing.T) {
 			p := newProject(t, c.Files)
 			dir := filepath.ToSlash(p.dir) // as in Vite
 			short := func(name string) string {
+				if runtime.GOOS == "windows" && strings.Contains(name, `\`) {
+					t.Errorf("Vite has slashes in the names of files, not as in %s", name)
+				}
 				if name, err := filepath.Rel(p.dir, name); err == nil {
 					return filepath.ToSlash(name)
 				}
@@ -96,7 +99,7 @@ func TestStdioVite(t *testing.T) {
 
 				reason, at := "", ""
 				if e := got.Error; e != nil {
-					if reason = filepath.ToSlash(strings.ReplaceAll(e.Reason, p.dir, "DIR")); e.Line > 0 {
+					if reason = strings.ReplaceAll(filepath.ToSlash(e.Reason), dir, "DIR"); e.Line > 0 {
 						file := e.File
 						if file == requests[i].From {
 							file = requests[i].Vite.File

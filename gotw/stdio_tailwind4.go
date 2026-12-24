@@ -242,5 +242,14 @@ func (b *Builder) watchedFiles() (files []string, globs []stdioGlob) {
 	}
 	itself := realPath(b.sheet.file)
 	files = slices.DeleteFunc(files, func(file string) bool { return file == itself || file == b.sheet.file })
+	if b.isForVite() {
+		for i, file := range files {
+			files[i] = filepath.ToSlash(file)
+		}
+	}
 	return sorted(files), globs
 }
+
+// isForVite reports whether Vite gets the names of files. It has slashes in them on
+// Windows too, and so do source maps.
+func (b *Builder) isForVite() bool { return b.sheet != nil && b.sheet.tree == nil }

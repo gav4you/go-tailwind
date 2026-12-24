@@ -66,7 +66,7 @@ export default (options = {}) => {
 
         for (const file of answer.files) this.addWatchFile(file)
         for (const { dir, glob } of answer.globs) {
-          this.addWatchFile(path.posix.join(path.relative(config.root, dir).replaceAll(path.sep, '/'), glob))
+          this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
         for (const warning of answer.warnings) this.warn(warning)
         if (answer.error) throw mistake(answer.error, id, config)
@@ -80,12 +80,14 @@ export default (options = {}) => {
 // Vite.
 const plugin = (hooks) => hooks
 
+const relativeTo = (folder, file) => path.relative(folder, file).replaceAll(path.sep, '/')
+
 // mistake returns the error for a mistake in a stylesheet, or in one that it
 // imports. Vite counts columns from 0.
 function mistake({ reason, file, line, column }, id, { root, command }) {
   if (!line) return new Error(reason)
   if (file === id) return Object.assign(new Error(reason), { loc: { line, column: column - 1 } })
-  const error = new Error(`${path.relative(root, file)}:${line}:${column}: ${reason}`)
+  const error = new Error(`${relativeTo(root, file)}:${line}:${column}: ${reason}`)
   // A build would show the line as one of the first stylesheet
   if (command === 'serve') error.loc = { file, line, column: column - 1 }
   return error

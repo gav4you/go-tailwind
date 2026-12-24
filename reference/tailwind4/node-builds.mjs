@@ -75,9 +75,16 @@ export function shortener(folder) {
   const own = [fs.realpathSync(modules), process.cwd()].map((folder) => path.join(folder, 'tailwindcss') + path.sep)
   return (file) => {
     if (!file) return '<no file>'
+    file = path.normalize(file) // Vite has slashes in it on Windows too
     const start = own.find((start) => file.startsWith(start))
     return (start ? `tailwindcss/${file.slice(start.length)}` : path.relative(folder, file) || '.').replaceAll(path.sep, '/')
   }
+}
+
+/** Returns a message with a short name for the folder of a project, and slashes after that. */
+export function shortMessage(text, folder) {
+  for (const name of [folder, folder.replaceAll(path.sep, '/')]) text = text.replaceAll(name, 'DIR')
+  return text.replace(/DIR[\w\\/.-]+/g, (name) => name.replaceAll(path.sep, '/'))
 }
 
 /** The same as JSON, with names for the folders of a project. */

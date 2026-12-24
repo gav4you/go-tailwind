@@ -233,12 +233,20 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 
 // findStylesheet finds a stylesheet that another one imports. The content is for
 // b.input to read.
-func (b *Builder) findStylesheet(id, base string) (tailwind4.Stylesheet, error) {
+func (b *Builder) findStylesheet(id, base string) (sheet tailwind4.Stylesheet, err error) {
 	path, err := b.findFile("css", id, base)
-	if err != nil || path != "" {
-		return tailwind4.Stylesheet{Base: filepath.Dir(path), Path: path}, err
+	if err != nil {
+		return sheet, err
 	}
-	return tailwind4.LoadFile(id, base)
+	if path != "" {
+		sheet = tailwind4.Stylesheet{Base: filepath.Dir(path), Path: path}
+	} else if sheet, err = tailwind4.LoadFile(id, base); err != nil {
+		return sheet, err
+	}
+	if b.isForVite() {
+		sheet.Path = filepath.ToSlash(sheet.Path)
+	}
+	return sheet, nil
 }
 
 // findFile asks the Node build for a file, if it can answer. The path is "" when

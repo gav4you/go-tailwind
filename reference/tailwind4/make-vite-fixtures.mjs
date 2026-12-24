@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import * as vite from 'vite'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, finish, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write, writeFiles } from './node-builds.mjs'
+import { buildProgram, check, finish, projects, recorded, runParts, shortener, shortMessage, talk, top, UNKNOWN, withoutFolders, write, writeFiles } from './node-builds.mjs'
 import { SITES, VITE_CASES } from './vite-cases.mjs'
 
 /** The config of a case for Vite, which must not look for other configs. */
@@ -64,12 +64,12 @@ async function run(plugin, folder, { from = 'src/app.css', id = from, text, root
       }
     } catch (e) {
       // npm says for some mistakes where they are, if there are to be source maps
-      const [, place, message] = e.message.replaceAll(folder, 'DIR').match(/^(?:(?:DIR[\\/])?(\S+\.css:\d+:\d+): )?(.*)$/s)
+      const [, place, message] = shortMessage(e.message, folder).match(/^(?:(?:DIR\/)?(\S+\.css:\d+:\d+): )?(.*)$/s)
       step.error = message
-      step.at = e.loc?.line ? `${short(e.loc.file ?? file)}:${e.loc.line}:${e.loc.column + 1}` : place?.replaceAll('\\', '/')
+      step.at = e.loc?.line ? `${short(e.loc.file ?? file)}:${e.loc.line}:${e.loc.column + 1}` : place
     }
     // npm's adds files several times, and Tailwind's own stylesheets, which are in gotw
-    step.files = [...watched].filter(path.isAbsolute).map(short).filter((name) => !name.startsWith('tailwindcss/')).sort()
+    step.files = [...new Set([...watched].filter(path.isAbsolute).map(short))].filter((name) => !name.startsWith('tailwindcss/')).sort()
     step.globs = [...watched].filter((name) => !path.isAbsolute(name)).sort()
     steps.push(step)
   }
