@@ -160,10 +160,10 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return fail(2, errors.New("-map needs the name of a file, or nothing for a source map in the stylesheet"))
 	case isStylesheet(sourceMap.Value):
 		return fail(2, fmt.Errorf("-map=%[1]s would write the source map in place of the stylesheet. Write -map=%[1]s.map, or only -map to have it at the end of the output", sourceMap.Value))
-	case watching.Given && (to.stylesheet == "" || *candidates != ""):
-		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates"))
-	case *diff && (to.stylesheet == "" || watching.Given || *stdio || *postcssPlugin):
-		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin"))
+	case watching.Given && (to.stylesheet == "" || *candidates != "" || *postcssPlugin || *vitePlugin):
+		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates, -postcss-plugin or -vite-plugin"))
+	case *diff && (to.stylesheet == "" || watching.Given || *stdio || *postcssPlugin || *vitePlugin):
+		return fail(2, errors.New("-diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin or -vite-plugin"))
 	}
 	noBuild := 1
 	if *diff {
