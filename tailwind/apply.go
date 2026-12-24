@@ -379,7 +379,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 							rule.Selector = applyImportantSelector(rule.Selector, importantSel)
 						}
 						imp := entry.important || ac.important
-						rule.WalkDecls(func(d *Node) { d.Important = imp })
+						rule.WalkDecls(func(d *Node) { d.Important, d.ImportantSet = imp, true })
 						ast := parseSelector(rule.Selector)
 						for _, s := range ast.sels {
 							movePseudos(s)

@@ -66,6 +66,7 @@ var engines = []engine{
 			{file: "export-static-plugins.cjs"},
 			{file: "export-default-config.cjs"},
 			{file: "export-autoprefixer.cjs"},
+			{file: "export-cssnano.cjs"},
 			{file: "export-typography.cjs"},
 		},
 		record: [][]script{

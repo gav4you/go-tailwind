@@ -29,12 +29,13 @@ import (
 // ---------------------------------------------------------------- config
 
 // browsers returns the browsers to write prefixes for: those that the
-// project's browserslist config selects, or else browserslist's defaults.
-func (c *Context) browsers() []string {
+// project's browserslist config selects, or else browserslist's defaults. It
+// looks for the config from a stylesheet or a folder on.
+func (c *Context) browsers(from string) []string {
 	if queries := os.Getenv("BROWSERSLIST"); queries != "" {
 		return selectBrowsers([]string{queries})
 	}
-	config := c.browserslistConfig()
+	config := c.browserslistConfig(from)
 	env := cmp.Or(os.Getenv("BROWSERSLIST_ENV"), os.Getenv("NODE_ENV"), "production")
 	for _, section := range []string{env, "defaults"} {
 		if queries, ok := config[section]; ok {
@@ -45,9 +46,9 @@ func (c *Context) browsers() []string {
 }
 
 // browserslistConfig returns the queries of each section of the config that is
-// nearest to the input stylesheet, from its folder up. It is nil if there is
+// nearest to a stylesheet or a folder, from there up. It is nil if there is
 // none.
-func (c *Context) browserslistConfig() map[string][]string {
+func (c *Context) browserslistConfig(from string) map[string][]string {
 	if path := os.Getenv("BROWSERSLIST_CONFIG"); path != "" {
 		path = absPath(path)
 		config := c.readBrowserslist(path)
@@ -56,7 +57,7 @@ func (c *Context) browserslistConfig() map[string][]string {
 		}
 		return config
 	}
-	dir := absPath(c.opts.From)
+	dir := absPath(from)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir = filepath.Dir(dir)
 	}
