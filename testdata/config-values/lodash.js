@@ -1,8 +1,10 @@
-// What plugins and configs do with lodash 4, whose functions the reader has in Go. One
-// property per case, as in values.ts. Random calls are in ../random/programs.json.gz.
+// What plugins and configs do with lodash 4, whose functions the reader has in Go, and with
+// the package debug. One property per case, as in values.ts. Random calls of lodash are in
+// ../random/programs.json.gz.
 const _ = require('lodash')
 const merge = require('lodash/merge'), get = require('lodash/get.js')
 const mergePackage = require('lodash.merge'), kebabPackage = require('lodash.kebabcase')
+const createDebug = require('debug'), debug = createDebug('config')
 const colors = { red: { 50: '#fee', 500: '#f00', DEFAULT: 'red' }, blue: '#00f', none: null }
 const users = [{ name: 'ann', age: 3, at: { x: 1 } }, { name: 'bob', age: 1, at: { x: 2 } }, { name: 'cy', age: 3, at: null }]
 const shared = { list: [1, { two: 2 }] }, fn = () => 'called', pattern = /x/g
@@ -52,4 +54,6 @@ module.exports = {
   cloned: ((r) => [r, r.shared === shared, r.shared === r.again, r.fn === fn])(_.cloneDeep({ shared, again: shared, fn, m: [1, [2]] })),
   others: [_.defaultTo(NaN, 1), _.defaultTo(0, 1), _.includes([1, NaN], NaN), _.includes('abc', 'bc'), _.includes({ a: 1 }, 1), _.join(['a', null, 'b'], '~'), _.over(Math.max, [Math.min])(1, 3), _.constant(1)(), _.identity(2, 3), _.noop(1), _.thru(1, (x) => x + 1), _.tap([1], (l) => { l.push(2) })],
   mistakes: [caught(() => _.fromPairs([null])), caught(() => _.map([1], (x) => x.y.z)), caught(() => _.keyBy([Object.create(null)], _.identity))],
+
+  debug: [debug('a message', 1), createDebug.debug('a').extend('b')('%o', {}), createDebug.default === createDebug, createDebug.__esModule, typeof debug, Object.getOwnPropertyNames(createDebug)],
 }

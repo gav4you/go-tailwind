@@ -818,7 +818,7 @@ func (m *jsModule) arguments(s *jsScope, at jsread.Node) any {
 	}
 	for i, p := range f.fn.Params {
 		// Without strict mode, the parameters and arguments[i] are the same.
-		if v := own.vars.get(p.Name); v != nil && i < len(f.args) && !sameValue(v.value, f.args[i]) {
+		if v := own.vars.get(p.Name); v != nil && i < len(f.args) && (v.get != nil || !sameValue(v.value, f.args[i])) {
 			m.unsupported(at, "arguments after a parameter was changed")
 		}
 	}

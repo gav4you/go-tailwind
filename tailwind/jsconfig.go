@@ -750,8 +750,8 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 }
 
 // builtin returns the modules go4wind has itself: Tailwind's own, the plugins ported to
-// Go, mini-svg-data-uri, lodash, and of Node path, what fs has for reading files, and
-// what ES modules need to do without __dirname and require. It has plugins of PostCSS
+// Go, mini-svg-data-uri, lodash, debug, and of Node path, what fs has for reading files,
+// and what ES modules need to do without __dirname and require. It has plugins of PostCSS
 // too, which add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
 	version := "3"
@@ -793,6 +793,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return m.moduleModule(), true
 	case "process":
 		return m.run.nodeProcess(), true
+	case "debug":
+		return debugModule, true
 	}
 	if v, ok := m.lodash(name); ok {
 		return v, true
@@ -1027,6 +1029,28 @@ func newURL(c *jsCall) any {
 	}
 	return fileURL(from.ResolveReference(&url.URL{Path: ref}).String())
 }
+
+// debugModule is the package debug. With it a program tells what it does on the terminal,
+// when the environment variable DEBUG asks for that. Here it never does, like
+// console.log().
+var debugModule = func() *jsNative {
+	var logger func(*jsCall) any
+	logger = func(*jsCall) any {
+		return &jsNative{name: "debug", partly: true, call: func(*jsCall) any { return nil },
+			props: NewObj("extend", &jsNative{name: "extend", names: strictFunction, call: logger})}
+	}
+	create := &jsNative{name: "createDebug", names: sloppyFunction, call: logger}
+	create.props = NewObj("debug", create, "default", create)
+	for _, name := range strings.Fields("coerce disable enable enabled humanize destroy init log formatArgs save load useColors") {
+		create.props.Set(name, notHere("debug."+name))
+	}
+	for _, name := range strings.Fields("colors inspectOpts names skips formatters") {
+		create.props.Set(name, &jsHost{name: "debug." + name})
+	}
+	create.props.Set("selectColor", notHere("debug.selectColor"))
+	create.props.Set("namespaces", nil)
+	return create
+}()
 
 // moduleModule is Node's module for ES modules that make a require() of their
 // own.

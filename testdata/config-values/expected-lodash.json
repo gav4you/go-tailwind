@@ -34,5 +34,6 @@
  "kinds": ["isArray isEmpty isObject isObjectLike","isEmpty isObject isObjectLike isPlainObject","isEmpty isFunction isObject","isEmpty isNil isNull","isEmpty isNil isUndefined","isEmpty isNaN isNumber","isEmpty isFinite isInteger isNumber","isEmpty isFinite isNumber","isString","isEmpty isString","isEmpty isObject isObjectLike isRegExp","isEmpty isObject isObjectLike","isEmpty isObject isObjectLike isPlainObject","isEmpty isObject isObjectLike"],
  "cloned": [{"shared":{"list":[1,{"two":2}]},"again":{"list":[1,{"two":2}]},"m":[1,[2]]},false,true,true],
  "others": [1,0,true,true,true,"a~~b",[3,1],1,2,null,2,[1,2]],
- "mistakes": ["caught","caught","caught"]
+ "mistakes": ["caught","caught","caught"],
+ "debug": [null,null,true,null,"function",["length","name","arguments","caller","prototype","debug","default","coerce","disable","enable","enabled","humanize","destroy","init","log","formatArgs","save","load","useColors","colors","inspectOpts","names","skips","formatters","selectColor","namespaces"]]
 }
