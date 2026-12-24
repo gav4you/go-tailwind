@@ -263,7 +263,7 @@ Import a Go package of [templ](https://templ.guide) components, and the classes 
 
     go get github.com/gav4you/go4wind@latest
 
-Package `gotw` does the same from Go. For example, `internal/gencss/main.go`:
+Package `gotw` does the same from Go, for Tailwind 3 and 4. For example, `internal/gencss/main.go`:
 
 ```go
 package main
@@ -276,9 +276,8 @@ import (
 
 func main() {
 	err := gotw.Write(gotw.Options{
-		Content:  gotw.TemplContent, // ./**/*.templ and ./**/*.go, instead of the config's content
-		Input:    "input.css",
-		Pipeline: gotw.Next, // or gotw.CLI, gotw.PostCSS
+		Input:  "input.css",
+		Minify: true,
 	}, "static/app.css")
 	if err != nil {
 		log.Fatal(err)
@@ -292,7 +291,7 @@ Run it with `go generate` by adding this line to a Go file in the project's root
 //go:generate go run ./internal/gencss
 ```
 
-It uses the config in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. With Tailwind 4, `Input` and `Minify: true` are enough, because the stylesheet says the rest. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
+For Tailwind 3 it uses the [config](#config) in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. Without a config, say which files to scan: `Content: gotw.TemplContent` for all `.templ` and `.go` files. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it.
 
 ## Watch mode
 
@@ -326,7 +325,7 @@ Package `gotwhttp` serves the stylesheet from your own app. In production it is 
 ```go
 import _ "embed"
 
-//go:generate go run github.com/gav4you/go4wind/cmd/gotw -content templates/*.html -i input.css -pipeline next -o app.css
+//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i input.css -minify -o app.css
 
 //go:embed app.css
 var appCSS string
@@ -345,13 +344,12 @@ In development, `gotwdev.New` takes the place of `gotwhttp.New`:
 
 ```go
 styles := gotwdev.New(ctx, "/styles/", gotw.Options{
-	Content:  []string{"templates/*.html"},
-	Input:    "input.css",
-	Pipeline: gotw.Next,
+	Input:  "input.css",
+	Minify: true,
 })
 ```
 
-Both use your [config](#config) if there is one in the folder they run in. If it lists the templates in `content`, leave out `-content` and `Content`. With Tailwind 4, use `-minify` and `Minify: true` instead of the content and the pipeline.
+This is the same for Tailwind 3 and 4. Version 4 scans the folder that the app runs in. Version 3 scans the files that the `content` of your [config](#config) names; without a config, add `-content templates/*.html` and `Content: []string{"templates/*.html"}`.
 
 `gotwdev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
 
@@ -359,12 +357,13 @@ Both use your [config](#config) if there is one in the folder they run in. If it
 - the page loads again when a template changes or the app restarts;
 - an error in the CSS or in a template shows in the page until it is fixed.
 
-[`examples/webapp`](examples/webapp) does both. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
+[`examples/webapp`](examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` is out of date.
-- `gotwdev` brings the CSS engine, about 5 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
+- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 

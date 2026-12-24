@@ -1,7 +1,7 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source("./templates");
 
-.card {
-  @apply rounded-xl bg-white p-6 shadow;
+@layer components {
+  .card {
+    @apply rounded-xl bg-white p-6 shadow;
+  }
 }

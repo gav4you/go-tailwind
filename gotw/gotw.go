@@ -17,13 +17,13 @@
 //
 // From go:generate, either run the command:
 //
-//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
+//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i styles/input.css -minify -o static/app.css
 //
 // or call Write from a small generator program:
 //
 //	err := gotw.Write(gotw.Options{
-//		Input:    "styles/input.css",
-//		Pipeline: gotw.Next,
+//		Input:  "styles/input.css",
+//		Minify: true,
 //	}, "static/app.css")
 //
 // While you work on a project, Watch builds again each time a file is saved,
