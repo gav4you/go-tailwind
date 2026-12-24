@@ -21,7 +21,7 @@ reopen: gotw says it, and people still ask.
 - 17 of them are from Tailwind 4.3.5 or 3.4.19. All 10 from 4.3.5 stay the same.
 - From 3.4.15 to 3.4.17, half of the diffs show only the version's name.
 - From 3.4.13 and older, each diff has at least 220 changed lines, half have 284. From 4.0 to 4.2, half have 710.
-- The minified files of version 3 change also when 3.4.19 wrote them, because `gotw` minifies those in another way.
+- The minified files of version 3 changed also when 3.4.19 wrote them, because `gotw` minified those in another way. Since main at e6ee741 it doesn't, and 6 of these 7 stay as they are. The other one is out of date.
 
 ## Opinion
 

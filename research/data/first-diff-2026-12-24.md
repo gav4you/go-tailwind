@@ -23,7 +23,7 @@ The new stylesheet is minified if the old one is. The first line of the old one 
 154 are minified to one line or a few. There the diff only says that the file is another one, unless nothing changes:
 
 - **All 8 that Tailwind 4.3.5 wrote stay as they are, byte for byte.** So for all 10 stylesheets of strangers from that version, minified or not, the first build with `gotw` changes nothing.
-- The 7 that Tailwind 3.4.19 wrote change, because `gotw` minifies for version 3 in another way than Tailwind's own command.
+- **6 of the 7 that Tailwind 3.4.19 wrote stay as they are too**, since main at e6ee741, where `gotw` minifies for version 3 as Tailwind's own command does. The seventh is out of date: its pages have other classes than when it was built, and Tailwind's own command changes it in the same way, byte for byte.
 
 **Only 17 of 384 come from the newest version.** For all others the first build with `gotw` is also a step to a newer Tailwind, and that is what changes the file. For version 3 it is at least 220 lines from 3.4.13 or older, because the variables at the beginning and the way to write colours are different. The same diff comes from Tailwind's own command in its newest version, and `gotw` doesn't say so.
 

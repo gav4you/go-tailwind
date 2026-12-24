@@ -23,6 +23,22 @@ Minifying hardly matters for the visitor, because servers send CSS compressed. T
 
 Only 6 of the 109 tell people in their README to use `go install` or `go run`.
 
+## When two people change the pages at the same time
+
+Both build the stylesheet, and git has to merge the two files. I tried that with the class names of 150 public projects with Tailwind 4: one person adds some classes that the project doesn't have yet, another person adds others, both build with `gotw`, and `git merge-file` puts the two stylesheets together. The classes are common ones, taken from the other projects.
+
+| Each of the two adds | Merged without a conflict, as it is or with `-optimize` | With `-minify` |
+|---|---:|---:|
+| 1 class | 146 of 150 | 0 |
+| 3 classes | 111 | 0 |
+| 10 classes | 31 | 0 |
+
+- **Whatever git merges without a conflict is right.** In all 288 cases the file has the same bytes as a new build from both people's pages.
+- `merge=union` in `.gitattributes`, which takes the lines of both sides, isn't a way out. For 3 classes each it settles 39 conflicts, and in 29 of these a closing bracket is missing afterwards, so rules are broken. Git says nothing.
+- After a conflict, building again is all it takes. Nothing in the file has to be read.
+
+In one public Go project with templ, six pull requests of one week had a conflict in the minified stylesheet, and it was built again each time "rather than hand-merging" ([one of them](https://github.com/Koopa0/yomihon/pull/425)). AI assistants wrote these side by side, and that makes such conflicts common. In another project one merge brought ten open pull requests into conflict, until the stylesheets [were taken out of git](https://github.com/COx-ORG-H/UIx/pull/100).
+
 ## What this doesn't show
 
 - Whether the 7% are looked at by anyone. Most of these projects are small.

@@ -48,3 +48,27 @@ All nine lack the same thing: `-webkit-min-device-pixel-ratio` beside `min-resol
 The fallbacks add 516 bytes to the zipped stylesheet in the median (5.5%), and 1.5 KB or more in 1 of 10.
 
 Taking the layers away as well helps the oldest browsers. But it changes which rule wins wherever a project's own CSS relies on layers, and daisyUI 5 does. Tailwind 3 works there as it is.
+
+## Stylesheets that nobody minified
+
+Tailwind 4 writes nested rules, and only `--minify` and `--optimize` take them apart. The oldest browsers that Tailwind supports, Chrome 111 and Safari 16.4, don't know nesting: Chrome does from 112 on, Safari from 16.5, Firefox from 117. There, classes such as `hover:underline` and `md:flex` do nothing in a stylesheet that is neither minified nor optimized. Most browsers without nesting lack the colors or the layers too. Those that only stumble over the nesting have 0.5% of page views.
+
+Of 405 Go projects with Tailwind 4, 212 have the built stylesheet in their repository:
+
+| | Projects |
+|---|---:|
+| minified | 112 |
+| **nested, as Tailwind writes it without an option** | **83** |
+| without nested rules | 17 |
+
+68 of the 83 have no command with `--minify` in any script, Makefile or README, so the nested one is what they publish.
+
+What the two options make of these 83, in the median:
+
+| | Size | Zipped | Lines |
+|---|---:|---:|---:|
+| as it is | 64.8 KB | 9.6 KB | 2,218 |
+| `-optimize` | the same | the same (21 bytes less) | 2,672 |
+| `-minify` | 50.8 KB | 8.6 KB | 1 or 2 |
+
+`-optimize` takes all nested rules apart and keeps the lines, so git can still merge the changes of two people. It was tried on 80 of the 83. The other three have a class with `&amp;` in its name, and can't be read again as a stylesheet.

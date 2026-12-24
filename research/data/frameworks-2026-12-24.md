@@ -44,3 +44,18 @@ From their code and their issues:
 ## Starters
 
 go-blueprint and Andurel write a Makefile or a list of tools into a new project. For them go4wind is a command: `go get -tool` puts it into `go.mod`, with a checksum, for every system, and `go tool gotw` takes the options they pass already. The download has 1.6 MB instead of 109. The first start compiles for 13.5 seconds, later ones take 0.08. A release is all that is missing.
+
+## Desktop apps with Wails
+
+[Wails](https://github.com/wailsapp/wails) makes desktop apps with a window for the page and Go behind it. GitHub's code search finds 5,848 files `wails.json`. I looked at 300 repositories taken at random from the 549 that it shows, and 264 of them are apps with a `go.mod` beside that file.
+
+| | Apps |
+|---|---:|
+| All | 264 |
+| with Tailwind in the front end's `package.json` | 88 (33%) |
+| … and React (51), Vue (18), Svelte (13), Solid (2) or Preact (2) | 86 |
+| … and no framework | 2 |
+
+Version 4 has 53 of the 88. 219 of the 264 build with Vite.
+
+So these developers have Node for their front end in any case, and Tailwind's plugin for Vite is one line there. `gotw` would replace nothing.
