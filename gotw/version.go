@@ -108,8 +108,59 @@ func (b *Builder) otherVersion() (warnings []string) {
 	return nil
 }
 
-// packageWith3 matches a package.json with Tailwind 3 or older.
-var packageWith3 = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
+// versionOfSheet returns the version of Tailwind CSS for one of the stylesheets
+// in a Node build. Many have no sign of it: those of components and CSS modules
+// only use what the main one has, and a plugin such as postcss-import can have
+// replaced the imports. So the packages of the project tell it too.
+func (o Options) versionOfSheet(css, file string) int {
+	if o.Version != 0 {
+		return o.Version
+	}
+	if o.isForTailwind3() {
+		return 3
+	}
+	files, folder := deps{}, o.Dir
+	if file != "" {
+		folder = filepath.Dir(file)
+	}
+	s, _ := files.findSign(css, file, folder)
+	if version := s.Kind.Version(); version != 0 {
+		return version
+	}
+	if text, err := files.read(filepath.Join(o.Dir, "package.json")); err == nil {
+		is3, is4 := packageWith3.Match(text), packageWith4.Match(text)
+		if is3 && !is4 {
+			return 3
+		}
+		if is4 && !is3 {
+			return 4
+		}
+	}
+	for dir := o.Dir; ; dir = filepath.Dir(dir) {
+		text, err := files.read(filepath.Join(dir, "node_modules", "tailwindcss", "package.json"))
+		if err == nil && versionBefore4.Match(text) {
+			return 3
+		}
+		if err == nil {
+			return 4
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	if s.Kind != filekind.Stops3 && (strings.Contains(css, "@config") || o.findConfig(files.read) != "") {
+		return 3
+	}
+	return 4
+}
+
+// These match a package.json: one that asks for Tailwind 3 or older, one that
+// asks for 4, and that of Tailwind 3 or older itself.
+var (
+	packageWith3   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
+	packageWith4   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*([4-9]|\d\d)|"@tailwindcss/(postcss|vite|cli|webpack|node)"\s*:`)
+	versionBefore4 = lazyregexp.New(`"version"\s*:\s*"[0-3]\.`)
+)
 
 // findSign returns the sign that counts in a stylesheet and in those that it
 // imports. missing says that one of those is not there. It skips stylesheets

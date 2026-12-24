@@ -55,13 +55,14 @@ Its tests use three npm packages, unchanged in `gotwjs/testdata/node_modules/`: 
 
 ## tailwind4/ (MIT)
 
-The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, and `gotw/tailwind4.go` is one of its command. The licence texts are in `licenses/`.
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `gotw/tailwind4.go` is one of its command, and `gotw/stdio_tailwind4.go` with `gotw/postcss.cjs` one of its PostCSS plugin. The licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`, `gotw/stdio_tailwind4.go`, `gotw/postcss.cjs`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
+| [Vite](https://github.com/vitejs/vite) | as adapted in tailwindcss 4.3.5 | VoidZero Inc. and Vite contributors | `urls.go` |
 | [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |
 | [ignore](https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore) (MIT OR Unlicense; used under MIT) | as adapted in tailwindcss 4.3.5 | Andrew Gallant | `scanner/rules.go`, `scanner/walk.go` |
 | [globset](https://github.com/BurntSushi/ripgrep/tree/master/crates/globset) (MIT OR Unlicense; used under MIT) | 0.4.20 | Andrew Gallant | `scanner/glob.go` |
