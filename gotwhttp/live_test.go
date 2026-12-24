@@ -220,6 +220,32 @@ func TestLiveWithoutStylesheet(t *testing.T) {
 
 // A browser has few connections. Pages beyond the first few take turns, so
 // that it can still load others.
+// Merging goes by the stylesheet as it is now.
+func TestLiveMerge(t *testing.T) {
+	const two, four = ".p-2{padding:.5rem}", ".p-4{padding:1rem}"
+	src := &testSource{css: two + four, changes: make(chan bool), told: make(chan struct{})}
+	s := Live(t.Context(), "/styles/", src)
+	check := func(when, want string) {
+		t.Helper()
+		if got := s.Merge("p-2 p-4"); got != want {
+			t.Errorf("%s, Merge = %q, want %q", when, got, want)
+		}
+	}
+	check("before Watch says anything", "p-4")
+	src.set(two, nil, false)
+	check("without p-4 in the stylesheet", "p-2 p-4")
+	src.set(two+four, nil, false)
+	check("with p-4 again", "p-4")
+	src.set(two+four, errors.New("unclosed block"), false)
+	check("after a failed build", "p-4")
+
+	s, src, _ = liveServer(t, nil)
+	src.set("", errors.New("no such file"), false)
+	check("without a stylesheet", "p-2 p-4")
+	src.set(two+four, nil, false)
+	check("after the first good build", "p-4")
+}
+
 func TestLiveManyPages(t *testing.T) {
 	_, src, url := liveServer(t, nil)
 	var pages []<-chan state
