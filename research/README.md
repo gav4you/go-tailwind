@@ -1,18 +1,22 @@
 # Research
 
-This branch is where go4wind decides what to build. It holds questions, their answers, measurements and small experiments. Nothing here ships: an idea that proves itself becomes a normal pull request to `main`, and one that doesn't keeps a note that says why.
+This folder is where go4wind decides what to build. It holds questions, their answers, measurements and small experiments. Nothing here ships: it is a Go module of its own. An idea that proves itself becomes a normal change to go4wind, and one that doesn't keeps a note that says why.
 
 ## What to build next
 
 Three larger ideas were on the table: more speed, features that only a tool for Go can have, and moving projects from version 3 to 4 in pure Go. This is the order that the answers below lead to, as of 24 December 2026.
 
 1. **Take the options of Tailwind's own command.** Of 798 projects that run it, only 39% could write `gotw` in its place. Most of the others need nothing but `--minify`, and `gotw build -i … -o …` writes no file without saying so (Q20).
-2. **Speed, three fixes.** Most projects are fast enough. Large ones wait for files that are read one after another, for the `go` command, and for a slow search in the step for prefixes (Q5).
+2. **A way out of the browser script.** 18% of the Go projects with Tailwind have no build at all and load Tailwind in the browser. For 3 in 4 of them one command of `gotw` gives the same CSS as Tailwind. That needs a section in the README, and later a `gotw init` that takes over the settings in the page (Q15).
 3. **Say why a class is missing.** 8% of the version 3 projects have pages whose classes never reach a stylesheet, and Tailwind doesn't say so. It is also what beginners ask about: no styles, and no hint why (Q17).
-4. **A class merger that reads the stylesheet.** Go projects use one already, but it is made for version 3, doesn't know their theme, and crashes on classes of daisyUI 5. A trial that reads the stylesheet gets the page right more often than npm's own (Q16).
-5. **Small things that others leave out:** programs to download for FreeBSD, RISC-V and other systems (Q11), and a page about class names in editors, where one setting is all that is missing (Q7).
+4. **A class merger that reads the stylesheet.** Go projects use one already, but it is made for version 3, doesn't know their theme, and crashes on classes of daisyUI 5. One that reads the stylesheet gets the page right more often than npm's own (Q16).
+5. **Small things that others leave out:** programs to download for FreeBSD, RISC-V and other systems (Q11), a page about class names in editors, where one setting is all that is missing (Q7), and a few functions of JavaScript in the reader for configs (Q4).
 
-Done since the first list: version 4 without gaps. `gotwjs` writes the same bytes as npm's Tailwind for all 794 stylesheets of real projects with version 4, and `gotw`, which has no JavaScript engine, for 776 of them ([progress](data/progress.md)). The [guide for Hugo sites](../README.md#in-a-hugo-site) is written too (Q10).
+Done since the first list:
+
+- **The same CSS as Tailwind.** `gotwjs` writes the same bytes for 1,342 of 1,344 stylesheets of public Go projects, and `gotw`, which has no JavaScript engine, for 1,311 ([progress](data/progress.md)). For 13 [popular projects outside Go](data/popular-2026-12-24.md), such as shadcn/ui and Supabase, it is 74 and 58 of 75. No stylesheet of these differs, the others don't build (Q4).
+- **Speed.** Large projects build in a third of the time they took (Q5).
+- **The [guide for Hugo sites](../README.md#in-a-hugo-site)** (Q10).
 
 What the answers speak against:
 
@@ -38,6 +42,7 @@ What the answers speak against:
 | Q10 | [Can go4wind give Hugo sites a way to build Tailwind without Node again?](questions/010-can-go4wind-give-hugo-sites-a-way-to-build.md) | Yes. gotw beside Hugo builds such a site today without Node, and our engine inside a copy of Hugo wrote the same CSS in 43 ms in place of 192. Write a guide for Hugo sites now; typography for version 4 has to be on main first for half of the themes. Offering the engine to Hugo's maintainers is a choice of the project's owner. | **build** |
 | Q11 | [Which systems can't run the official standalone program, and are people stuck there?](questions/011-which-systems-can-t-run-the-official-standalone.md) | All but Linux, macOS and Windows x64. FreeBSD's users have been stuck for four years. go4wind builds for all 25 systems tried and writes the same stylesheets on six other kinds of processors. What is left to do is to add those systems to the release's list of files. | **build** |
 | Q13 | [Should gotw check also find classes that contradict each other, as IntelliSense does?](questions/013-should-gotw-check-also-find-classes-that.md) | It is rare. One class list in 900 has two classes that set the same properties, and at least a third of those are meant. It is worth a rule only once gotw check reads version 4 and has everything for it at hand. | **wait** |
+| Q15 | [How could a project that loads Tailwind in the browser get a real build in one step?](questions/015-how-could-a-project-that-loads-tailwind-in-the.md) | With gotw it already can, and nobody says so. One command gives the same bytes as Tailwind for all 180 projects that have no settings, and for the rest a small program can take the settings out of the page. A section in the README comes first, then gotw init. | **build** |
 | Q16 | [Is a class merger in Go worth having next to tailwind-merge-go?](questions/016-is-a-class-merger-in-go-worth-having-next-to.md) | Yes, and it is small. The package that nearly everybody uses is made for version 3 but used with version 4, crashes on classes of daisyUI 5, and doesn't know a project's theme. A trial that reads the app's stylesheet knows it, and gets the page right more often than npm's own merger. The idea isn't new, but the one package that has it can't read version 4. | **build** |
 | Q17 | [How can someone find out why a class is missing from the stylesheet, or why it is there?](questions/017-how-can-someone-find-out-why-a-class-is-missing.md) | Today by guessing. 8% of the version 3 projects have pages with Tailwind classes that are in none of their stylesheets, because no content pattern covers the page, and Tailwind never says so. gotw check should name such pages, and names that are put together while the app runs. | **build** |
 | Q18 | [Do Go programs need values of the theme, such as colours for emails and charts?](questions/018-do-go-programs-need-values-of-the-theme-such-as.md) | Some do. 6% of the public projects have three or more of Tailwind's colours as numbers in Go files. They change so rarely that copying them works, and nobody in Go asks for more. | **wait** |
@@ -49,7 +54,6 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q15 | [How could a project that loads Tailwind in the browser get a real build in one step?](questions/015-how-could-a-project-that-loads-tailwind-in-the.md) | 4.5 | 3 | 3 | 2 | Q2: one in five projects has no build at all |
 | Q19 | [What must hold so that go4wind can build a project that nobody trusts?](questions/019-what-must-hold-so-that-go4wind-can-build-a.md) | 4.0 | 2 | 4 | 2 | Q10: Hugo's four advisories |
 | Q14 | [Do Go apps need stylesheets that are built while the app runs, for each account or theme?](questions/014-do-go-apps-need-stylesheets-that-are-built-while.md) | 3.0 | 2 | 3 | 2 | Q3: it is Rocketwind's main reason to exist |
 | Q12 | [Do people need several stylesheets from one gotw command?](questions/012-do-people-need-several-stylesheets-from-one-gotw.md) | 2.0 | 2 | 2 | 2 | Tailwind discussion 7698, 31 votes |
