@@ -78,8 +78,8 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	noLibraries := f.Bool("no-libraries", "do not scan the packages with templ or gomponents components that the scanned files import")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use with Tailwind 3 besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := f.Bool("no-autoprefixer", "leave out the vendor prefixes that Tailwind 3's command adds")
-	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the steps around Tailwind 3: cli as in its command (default), postcss as in a bundler's PostCSS config, without vendor prefixes, or next as in a production build of Next 16, which also minifies")
-	inlineImports := f.Bool("inline-imports", "put the CSS files that the input imports in the output of the pipelines postcss and next too")
+	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the tool whose output to write: cli for Tailwind's command (default), postcss for its plugin in a bundler's PostCSS config, without vendor prefixes, or next for a production build of Next 16, which also minifies")
+	inlineImports := f.Bool("inline-imports", "put the CSS files that the input imports in the output of the pipelines postcss and next too, as Tailwind 4 always does")
 	candidates := f.String("candidates", "", "`file` with a class name on each line, to use in place of scanning files")
 	sourceMap := f.Optional("map", "add a source map for the developer tools of a browser, with Tailwind 4 (-map=`file`: in a file of its own)", isAnything)
 	silent := f.Bool("silent", "print only errors")
@@ -149,7 +149,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return status
 	}
 	switch {
-	case to.stylesheet != "" && isSameFile(o.Input, to.stylesheet):
+	case overwrites(*cwd, *input, to.stylesheet):
 		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", to.stylesheet))
 	case sourceMap.Value == "-":
 		return fail(2, errors.New("-map needs the name of a file, or nothing for a source map in the stylesheet"))
@@ -170,11 +170,9 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if *input == "-" {
-		css, err := io.ReadAll(os.Stdin)
-		if err != nil {
+		if err := readStandardInput(&o); err != nil {
 			return fail(noBuild, err)
 		}
-		o.Input, o.InputCSS = PathIn(*cwd, "stdin.css"), cmp.Or(string(css), "\n")
 	}
 	if postcss.Given {
 		if usesTailwind3(o) {
@@ -224,6 +222,26 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return fail(noBuild, err)
 	}
 	return 0
+}
+
+// readStandardInput has a build take its input CSS from standard input, for "-i -".
+// Imports start in the current folder then, also with -cwd, as with Tailwind's own
+// commands.
+func readStandardInput(o *gotw.Options) error {
+	css, err := io.ReadAll(os.Stdin)
+	o.Input, o.InputCSS = "stdin.css", cmp.Or(string(css), "\n")
+	return err
+}
+
+// overwrites reports whether the output goes to the file that the input CSS comes
+// from, so that this would be lost.
+func overwrites(cwd, input, output string) bool {
+	from, err := os.Stat(PathIn(cwd, input))
+	if input == "-" {
+		from, err = os.Stdin.Stat()
+	}
+	to, missing := os.Stat(output)
+	return err == nil && missing == nil && to.Mode().IsRegular() && os.SameFile(from, to)
 }
 
 // build builds the stylesheet once and saves it. It prints what it was made of

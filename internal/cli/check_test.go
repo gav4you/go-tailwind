@@ -65,7 +65,7 @@ func TestRunCheck(t *testing.T) {
 
 func TestCheckHelp(t *testing.T) {
 	status, stdout, stderr := checkWith("-h")
-	if status != 0 || !strings.HasPrefix(stdout, "Usage: gotw check [options] [files]\n") || !strings.Contains(stdout, "\n  -i, -input file\n      input CSS file; ") || stderr != "" {
+	if status != 0 || !strings.HasPrefix(stdout, "Usage: gotw check [options] [files]\n") || !strings.Contains(stdout, "\n  -i, -input file\n      input CSS file, or - for standard input; ") || stderr != "" {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s", status, stdout, stderr)
 	}
 }

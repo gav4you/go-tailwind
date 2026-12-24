@@ -6,7 +6,8 @@
 		"tailwind.config.js": "module.exports = { content: ['./page.html'] }",
 		"other.config.js": "module.exports = { content: ['./page.html'], theme: { extend: { colors: { brand: '#663399' } } } }",
 		"web/in.css": "@tailwind utilities;\n.web { margin: 0px; user-select: none; color: theme(\"colors.brand\", red) }\n",
-		"web/page.html": "<p class=\"block\">"
+		"web/page.html": "<p class=\"block\">",
+		"imports.css": "@import \"./web/in.css\";\n.own { margin: 0px }\n"
 	},
 	"commands": [
 		{
@@ -431,6 +432,14 @@
 			"stdout": "",
 			"files": {
 				"out.css": ".flex {\n  display: flex\n}\n\n.web {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n"
+			}
+		},
+		{
+			"line": "--cwd web -i - -o out.css < imports.css",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": ".flex {\n  display: flex\n}\n\n.web {\n  margin: 0px;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n  color: red\n}\n\n.own {\n  margin: 0px\n}\n"
 			}
 		}
 	]

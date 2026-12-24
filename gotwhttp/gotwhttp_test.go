@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gav4you/go4wind/gotwmerge"
 )
@@ -67,7 +68,7 @@ func TestStylesheet(t *testing.T) {
 // stylesheet. A cache that kept the answer would keep the wrong styles.
 func TestOtherVersion(t *testing.T) {
 	s := New("/styles/", testCSS)
-	for _, path := range []string{"/styles/app.0123456789ab.css", "/styles/app.css"} {
+	for _, path := range []string{"/styles/app.0123456789ab.css", "/styles/app.css", "/styles/other.css"} {
 		res := get(s, "GET", path)
 		if got := body(t, res); res.StatusCode != 200 || got != testCSS {
 			t.Errorf("GET %s = %d, %d bytes; want 200 and the stylesheet", path, res.StatusCode, len(got))
@@ -154,7 +155,6 @@ func TestRequests(t *testing.T) {
 		{"GET", s.Href(), []string{"Range", "bytes=0-9"}, 206},
 		{"POST", s.Href(), nil, 405},
 		{"GET", "/styles/", nil, 404},
-		{"GET", "/styles/other.css", nil, 404},
 		{"GET", "/styles/app.css.map", nil, 404},
 		// These exist only in development.
 		{"GET", "/styles/live", nil, 404},
@@ -185,6 +185,37 @@ func TestMounts(t *testing.T) {
 	}
 	if s := New("https://cdn.example.com/styles/", testCSS); !strings.HasPrefix(s.Href(), "https://cdn.example.com/styles/app.") {
 		t.Errorf("Href = %s", s.Href())
+	}
+}
+
+// TestOwnAddress: an app that has a folder with its files can put the handler at
+// the address of the stylesheet in it, whatever its name is.
+func TestOwnAddress(t *testing.T) {
+	files := fstest.MapFS{
+		"static/css/output.css": {Data: []byte(testCSS)},
+		"static/print.css":      {Data: []byte("@page{}")},
+	}
+	app := func(css string) http.Handler {
+		mux := http.NewServeMux()
+		mux.Handle("/static/", http.FileServerFS(files))
+		mux.Handle("GET /static/css/output.css", New("/static/css/", css))
+		return mux
+	}
+	const address = "/static/css/output.css"
+	mux := app(testCSS)
+	first := get(mux, "GET", address, "Accept-Encoding", "gzip")
+	if first.StatusCode != 200 || first.Header.Get("Content-Encoding") != "gzip" || first.Header.Get("Cache-Control") != "no-cache" {
+		t.Errorf("GET %s = %d %v; want it compressed, and not to be kept without asking", address, first.StatusCode, first.Header)
+	}
+	asks := []string{"Accept-Encoding", "gzip", "If-None-Match", first.Header.Get("ETag")}
+	if again := get(mux, "GET", address, asks...); again.StatusCode != 304 || body(t, again) != "" {
+		t.Errorf("GET %s again = %d; want 304 and nothing more", address, again.StatusCode)
+	}
+	if later := get(app(testCSS+"a{}"), "GET", address, asks...); later.StatusCode != 200 {
+		t.Errorf("GET %s after a deploy = %d; want the new stylesheet", address, later.StatusCode)
+	}
+	if got := body(t, get(mux, "GET", "/static/print.css")); got != "@page{}" {
+		t.Errorf("another stylesheet in the folder is now %.40q", got)
 	}
 }
 

@@ -1,10 +1,36 @@
 ---
 id: 35
 question: What do projects tell AI assistants about Tailwind, and would these build with gotw?
-status: open
-reach: 4
+status: closed
+reach: 5
 impact: 2
-effort: 2
+effort: 1
 from: Q27: what places ask about AI, and Q24: daisyUI's text for AI assistants in projects
 opened: 2026-12-24
+closed: 2026-12-24
+because: answered
+decision: build
+outcome: Half of the projects that are worked on today have a file with instructions for AI assistants, and a third name Tailwind in it. They give the command that builds the stylesheet, and rules about mistakes that gotw check and gotw -diff find. gotw writes the same bytes in 75 of 81. The README should have a short text about gotw to copy into such a file, because no assistant knows gotw yet.
+reopen: Users say that assistants still use another command, or a common place for such instructions of a Go module appears.
 ---
+
+## Measured
+
+[data/assistants-2026-12-24.md](../data/assistants-2026-12-24.md) (S192):
+
+- 327 of 1,303 projects have a version since July 2026. 168 of these (51%) have a file such as `AGENTS.md` or `CLAUDE.md`, and 100 (31%) name Tailwind in it. In the first half of 2025 it was 1%.
+- 142 projects name Tailwind. 81 give the command that builds the stylesheet, about 30 of them also how to get the program for it, and 27 say when to run it.
+- In 75 of the 81, `gotw` writes the same bytes as Tailwind for all stylesheets.
+- The instructions are scanned for class names with Tailwind 4. That matters only when daisyUI's text for assistants is in the project, in 3 of 200 stylesheets. `gotw check` finds that already.
+
+## Reported
+
+The rules in these files are what went wrong before: a stylesheet that nobody built again, class names that are put together from parts, conflicts in the stylesheet between two branches, and the right program for each system.
+
+## Opinion
+
+**Build, documentation only.** A section "For AI assistants" in the README, with the text at the end of the page: the command, `gotw check`, `gotw -diff`, and that class names have to be whole. It is eight lines, tried as they stand. This is also the cheapest way to make `gotw check` known, because an assistant runs it each time, and people seldom do.
+
+**Drop:** an `llms.txt` or a skill for assistants. 15 of the 1,303 projects have an `llms.txt`, and a third of these are component libraries, which have much more to explain. go4wind has one command with few options.
+
+**Drop:** that `gotw init` writes such a file. It is the project's own text, and most projects have one already.

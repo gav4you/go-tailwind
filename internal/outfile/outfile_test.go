@@ -1,6 +1,8 @@
 package outfile
 
 import (
+	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -68,6 +70,29 @@ func TestWrite(t *testing.T) {
 				t.Errorf("the files are %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestWritePipe writes to a pipe, as /dev/stdout can be. Reading what is there
+// already would take what it writes, or wait for that.
+func TestWritePipe(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	path := fmt.Sprint("/dev/fd/", w.Fd())
+	if _, err := os.Stat(path); err != nil {
+		t.Skip("pipes have no path here: ", err)
+	}
+	for _, text := range []string{"p{}", "p{}"} {
+		if wrote, err := Write(path, text); !wrote || err != nil {
+			t.Errorf("wrote %v, err %v", wrote, err)
+		}
+	}
+	w.Close()
+	if got, err := io.ReadAll(r); err != nil || string(got) != "p{}p{}" {
+		t.Errorf("the pipe has %q, %v", got, err)
 	}
 }
 
