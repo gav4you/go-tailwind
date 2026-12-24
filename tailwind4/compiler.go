@@ -32,16 +32,16 @@ type Options struct {
 	// not called for those.
 	LoadStylesheet func(id, base string) (Stylesheet, error)
 
-	// LoadModule loads what a `@plugin` or `@config` names, such as
-	// "@tailwindcss/typography" or "./tailwind.config.js". base is the folder of
-	// the stylesheet with the rule.
-	LoadModule func(id, base string, kind ModuleKind) (Module, error)
+	// LoadModule loads the plugin or config that a `@plugin` or `@config` names.
+	// The function LoadModule finds them as the Tailwind CLI does, and reads those
+	// that need no JavaScript engine. The one in package gotwjs has an engine.
+	LoadModule func(ModuleRequest) (Module, error)
 }
 
 // loaders are what a stylesheet is read with.
 type loaders struct {
 	stylesheet loadStylesheet
-	module     func(id, base string, kind ModuleKind) (Module, error)
+	module     func(ModuleRequest) (Module, error)
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one

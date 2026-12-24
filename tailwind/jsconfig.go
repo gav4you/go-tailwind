@@ -108,11 +108,7 @@ var globEscaper = func() *strings.Replacer {
 // ReadConfigFile reads a config file without resolving it: the value for
 // ResolveConfig. readFile is as for LoadConfigFile.
 func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *Obj, err error) {
-	defer func() {
-		if b, ok := err.(*BuildError); ok {
-			err = atFile(name, b)
-		}
-	}()
+	defer inFile(name, &err)
 	defer catchBuildError(&err)
 	if readFile == nil {
 		readFile = os.ReadFile
@@ -159,6 +155,13 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 	return r.config(o), nil
 }
 
+// inFile, deferred, puts the file name in front of what the build reports.
+func inFile(name string, err *error) {
+	if b, ok := (*err).(*BuildError); ok {
+		*err = atFile(jsmodule.RelPath(name), b)
+	}
+}
+
 // atFile puts the file name in front of an error that has no position.
 func atFile(name string, err error) error {
 	var u *UnsupportedError
@@ -197,6 +200,7 @@ type jsRun struct {
 	steps    int                  // expressions worked out so far
 	process  *jsHost              // see nodeProcess
 	extras   map[any]*Obj         // see interopDefault
+	reader   *JSReader            // nil for a config for Tailwind 3
 }
 
 // jsModule is one file.
@@ -446,6 +450,9 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		if local {
 			m.fail(at, "cannot find %q", name)
 		}
+		if m.run.reader != nil {
+			m.fail(at, "cannot find %q: it is not installed", name)
+		}
 		m.fail(at, "cannot find %q: it is not installed, and not one of the plugins that go-tailwind has (%s)", name, strings.Join(PluginNames(), ", "))
 	}
 	loaded := func() *jsModule {
@@ -475,7 +482,11 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // builtin returns the modules go-tailwind has itself: Tailwind's own, the
 // plugins ported to Go, mini-svg-data-uri and Node's path.
 func (m *jsModule) builtin(name string) (any, bool) {
-	if v, ok := JSModule(name); ok {
+	module := JSModule
+	if m.run.reader != nil {
+		module = m.run.reader.Module
+	}
+	if v, ok := module(name); ok {
 		return m.run.module(v), true
 	}
 	name = strings.TrimSuffix(strings.TrimPrefix(name, "node:"), ".js")
@@ -483,6 +494,9 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	case "tailwindcss/plugin":
 		return pluginModule(), true
 	case "tailwindcss/resolveConfig":
+		if m.run.reader != nil {
+			return nil, false // Tailwind 4 has it no longer
+		}
 		return &jsNative{name: "resolveConfig", call: func(c *jsCall) any {
 			o, ok := c.arg(0).(*Obj)
 			if !ok {
@@ -499,8 +513,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	case "process":
 		return m.run.nodeProcess(), true
 	}
-	if _, ok := namedPlugins[name]; ok {
-		return &jsNamedPlugin{name}, true
+	if make, ok := namedPlugins[name]; ok && m.run.reader == nil {
+		return &jsNamedPlugin{name, make}, true
 	}
 	return nil, false
 }

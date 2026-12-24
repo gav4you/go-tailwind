@@ -109,12 +109,14 @@ func asPlugin(entry any) *tailwind.PluginDef {
 		return &tailwind.PluginDef{Handler: p}
 	case func(*tailwind.PluginAPI):
 		return &tailwind.PluginDef{Handler: p}
-	case string: // the name of a plugin that exists in Go
-		d, err := tailwind.NewPlugin(p, nil)
-		if err != nil {
-			throw("%s: %v", p, err)
+	case string: // in a JSON file, the name of a plugin that is written in Go
+		return namedPlugin(p, nil)
+	case []any: // or that and its options
+		name, _ := arguments(p).at(0).(string)
+		options, ok := arguments(p).at(1).(*tailwind.Obj)
+		if ok && name != "" {
+			return namedPlugin(name, options)
 		}
-		return d
 	}
 	throw("Error in the config file/plugin/preset. The `plugins` key contains something that is not a plugin: %s", jsString(entry))
 	return nil
@@ -369,21 +371,22 @@ var defaults = sync.OnceValue(func() (d struct{ theme, colors *tailwind.Obj }) {
 			d.theme.Set(name, copySection(values))
 		}
 	}
-	d.theme.Set("colors", tailwind.ConfigFunc(func(*tailwind.FuncArgs) any { return d.colors.Clone() }))
+	d.theme.Set("colors", tailwind.JSFunc(func(...any) any { return d.colors.Clone() }))
 	return d
 })
 
 // copySection makes the function for a section that has the values of another
 // one, which `...` names, in between its own.
-func copySection(values *tailwind.Obj) tailwind.ConfigFunc {
-	return func(a *tailwind.FuncArgs) any {
+func copySection(values *tailwind.Obj) tailwind.JSFunc {
+	return func(args ...any) any {
+		theme := themeArgument(arguments(args).at(0))
 		section := tailwind.NewObj()
 		for key, value := range values.All() {
 			if key != "..." {
 				section.Set(key, value)
 				continue
 			}
-			for key, value := range entries(a.Theme(value.(string), nil)) {
+			for key, value := range entries(theme(value.(string), nil)) {
 				section.Set(key, value)
 			}
 		}
@@ -391,14 +394,24 @@ func copySection(values *tailwind.Obj) tailwind.ConfigFunc {
 	}
 }
 
+// themeArgument finds theme() in what a section of a theme is called with. A
+// config in JavaScript can call one itself, with the function or with an object
+// that has it.
+func themeArgument(v any) func(path string, def any) any {
+	switch args := v.(type) {
+	case *tailwind.FuncArgs:
+		return args.Theme
+	case *tailwind.Obj:
+		v, _ = args.Get("theme")
+	}
+	return func(path string, def any) any { return call(v, path, def) }
+}
+
 // bareValue makes the function for the values that a section does not have, such
 // as the 10 in `z-10`. The `#` in the format stands for the value.
 func bareValue(format string) tailwind.JSFunc {
 	return func(args ...any) any {
-		var value *tailwind.Obj
-		if len(args) > 0 {
-			value, _ = args[0].(*tailwind.Obj)
-		}
+		value, _ := arguments(args).at(0).(*tailwind.Obj)
 		named, _ := value.Get("value")
 		name := jsString(named)
 		switch {
@@ -427,7 +440,7 @@ func bareValue(format string) tailwind.JSFunc {
 func compatConfig(t *theme) *tailwind.Obj {
 	sections := defaults().theme.Clone()
 	for name, section := range sections.All() {
-		if f, ok := section.(tailwind.ConfigFunc); ok {
+		if f, ok := section.(tailwind.JSFunc); ok {
 			sections.Set(name, sectionFunc{lazy: true, make: func(theme func(string, any) any) any {
 				return f(&tailwind.FuncArgs{Theme: theme})
 			}})

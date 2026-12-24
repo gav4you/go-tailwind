@@ -8,7 +8,10 @@ import "github.com/gav4you/go-tailwind/internal/jsread"
 
 type (
 	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
-	jsNamedPlugin struct{ name string }
+	jsNamedPlugin struct {
+		name string
+		make PluginWithOptions
+	}
 	// jsPluginWithOptions is what plugin.withOptions() returns.
 	jsPluginWithOptions struct {
 		plugin, config any
@@ -59,7 +62,8 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 	return m.run.pluginDef(m, at, m.call(at, p.plugin, args), config)
 }
 
-func (m *jsModule) namedPlugin(at jsread.Node, name string, args []any) any {
+func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
+	name := p.name
 	if name == lineClampPlugin {
 		return name // ResolveConfig has a warning for it
 	}
@@ -71,7 +75,7 @@ func (m *jsModule) namedPlugin(at jsread.Node, name string, args []any) any {
 		}
 		options = o
 	}
-	d, err := NewPlugin(name, options)
+	d, err := p.make(options)
 	if err != nil {
 		m.fail(at, "%s: %v", name, err)
 	}
@@ -113,29 +117,48 @@ const maxConfigDepth = 200
 
 // value converts what a config file evaluates to into config values:
 // functions become ConfigFunc, null becomes nil.
-func (r *jsRun) value(v any) any { return r.convert(v, 0) }
+func (r *jsRun) value(v any) any { return r.convert(v, r.reader != nil, 0) }
 
-func (r *jsRun) convert(v any, depth int) any {
+// toGo makes a value of a config file one for the plugin API: its functions
+// become JSFunc.
+func (r *jsRun) toGo(v any) any { return r.convert(v, true, 0) }
+
+func (r *jsRun) convert(v any, api bool, depth int) any {
 	if depth > maxConfigDepth {
 		fail("config: a value contains itself")
 	}
 	switch x := v.(type) {
 	case jsread.Null:
+		if api {
+			return x
+		}
 		return nil
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = r.convert(e, depth+1)
+			out[i] = r.convert(e, api, depth+1)
 		}
 		return out
 	case *Obj:
 		out := NewObj()
 		for k, e := range x.All() {
-			out.Set(k, r.convert(e, depth+1))
+			out.Set(k, r.convert(e, api, depth+1))
 		}
 		return out
 	case *jsFunc, *jsNative:
-		return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+		if !api {
+			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+		}
+		if n, ok := x.(*jsNative); ok && n.f != nil {
+			return n.f
+		}
+		return JSFunc(func(args ...any) any {
+			js := make([]any, len(args))
+			for i, a := range args {
+				js[i] = r.fromGo(a)
+			}
+			return r.toGo(r.invoke(x, js...))
+		})
 	}
 	return v
 }
@@ -168,6 +191,9 @@ func (r *jsRun) config(o *Obj) *Obj {
 				case *Obj:
 					presets[i] = r.config(p)
 				case *jsFunc:
+					if r.reader != nil {
+						break // only Tailwind 3 calls it
+					}
 					presets[i] = ConfigFunc(func(*FuncArgs) any {
 						if o, ok := r.invoke(p).(*Obj); ok {
 							return r.config(o)
@@ -181,7 +207,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 			out.Set(k, presets)
 			continue
 		case "content", "purge":
-			if c, ok := v.(*Obj); ok {
+			if c, ok := v.(*Obj); ok && r.reader == nil {
 				for _, name := range []string{"extract", "transform"} {
 					fns := []any{c.lookup(name)}
 					for _, kv := range forIn(c.lookup(name)) {
@@ -252,7 +278,7 @@ func (r *jsRun) plugin(v any) any {
 		if p.name == lineClampPlugin {
 			return p.name
 		}
-		d, err := NewPlugin(p.name, nil)
+		d, err := p.make(nil)
 		if err != nil {
 			fail("config: %v", err)
 		}
@@ -300,13 +326,15 @@ func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
 	for name, f := range api.JS().All() {
 		o.Set(name, r.native(name, f.(JSFunc)))
 	}
-	o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
+	if r.reader == nil {
+		o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
+	}
 	return o
 }
 
 // native makes a function of Go callable in a config file.
 func (r *jsRun) native(name string, f JSFunc) *jsNative {
-	return &jsNative{name: name, call: func(c *jsCall) any {
+	return &jsNative{name: name, f: f, call: func(c *jsCall) any {
 		defer func() {
 			switch e := recover().(type) {
 			case nil:
@@ -316,7 +344,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
-		if name == "addVariant" && len(forIn(c.arg(2))) > 0 {
+		if name == "addVariant" && r.reader == nil && len(forIn(c.arg(2))) > 0 {
 			c.m.unsupported(c.at, "addVariant with options")
 		}
 		args := make([]any, len(c.args))
@@ -325,33 +353,6 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 		}
 		return r.fromGo(f(args...))
 	}}
-}
-
-// toGo makes a value of a config file one for the plugin API: its functions
-// become JSFunc.
-func (r *jsRun) toGo(v any) any {
-	switch x := v.(type) {
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = r.toGo(e)
-		}
-		return out
-	case *Obj:
-		out := NewObj()
-		for k, e := range x.All() {
-			out.Set(k, r.toGo(e))
-		}
-		return out
-	case *jsFunc, *jsNative:
-		return JSFunc(func(args ...any) any {
-			for i, a := range args {
-				args[i] = r.fromGo(a)
-			}
-			return r.toGo(r.invoke(x, args...))
-		})
-	}
-	return v
 }
 
 // fromGo is what a config file gets for a value of the plugin API: functions
@@ -369,6 +370,10 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 	case JSLazy:
 		v, _ = r.convertGo(name, x())
 		return v, true
+	case *FuncArgs:
+		return r.reader.theme(r, x), true
+	case PluginWithOptions:
+		return &jsNamedPlugin{name, x}, true
 	case *VariantCtx:
 		return r.fromGo(x.js()), true
 	case *Node:

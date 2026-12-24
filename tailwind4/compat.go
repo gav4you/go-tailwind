@@ -18,19 +18,30 @@ const (
 	ConfigModule ModuleKind = "config" // `@config "…"`
 )
 
-// Module is a plugin or a config that a stylesheet names.
+// ModuleRequest is what a `@plugin` or `@config` asks for.
+type ModuleRequest struct {
+	Kind ModuleKind
+	ID   string // such as "@tailwindcss/typography" or "./tailwind.config.js"
+	Base string // the folder of the stylesheet with the rule
+
+	// ReadFile is what the files of the module are read with, by their absolute
+	// path. nil means os.ReadFile.
+	ReadFile func(string) ([]byte, error)
+}
+
+// Module is a plugin or a config.
 type Module struct {
 	// Base is the folder that the paths in the module start from.
 	Base string
 
 	// Config is the config, for a ConfigModule. Its values are those that
-	// tailwind.ParseJSON returns, with functions as tailwind.JSFunc or
-	// tailwind.ConfigFunc.
+	// tailwind.ParseJSON returns. A function in it is a tailwind.JSFunc, and a
+	// plugin a *tailwind.PluginDef.
 	Config *tailwind.Obj
 
-	// Plugin makes the plugin, for a PluginModule. options are those in the body
-	// of the `@plugin`, nil when it has none.
-	Plugin func(options *tailwind.Obj) (*tailwind.PluginDef, error)
+	// Plugin or PluginWithOptions is the plugin, for a PluginModule.
+	Plugin            *tailwind.PluginDef
+	PluginWithOptions tailwind.PluginWithOptions
 }
 
 // moduleRule is a `@plugin` or `@config` in a stylesheet.
@@ -43,7 +54,7 @@ type moduleRule struct {
 }
 
 // loadModules replaces the `@plugin` and `@config` rules by what they add.
-func (s *stylesheet) loadModules(load func(id, base string, kind ModuleKind) (Module, error)) {
+func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 	var plugins, configs []moduleRule
 	walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
 		if n.kind != atRuleNode {
@@ -87,7 +98,7 @@ func (s *stylesheet) loadModules(load func(id, base string, kind ModuleKind) (Mo
 			if load == nil {
 				throw("No `LoadModule` option to load `@%s \"%s\"` with", rule.kind, rule.id)
 			}
-			module, err := load(rule.id, rule.base, rule.kind)
+			module, err := load(ModuleRequest{Kind: rule.kind, ID: rule.id, Base: rule.base})
 			if err != nil {
 				panic(thrown{err})
 			}
@@ -99,9 +110,15 @@ func (s *stylesheet) loadModules(load func(id, base string, kind ModuleKind) (Mo
 	for i := range plugins {
 		rule := &plugins[i]
 		module := loaded[rule]
-		plugin, err := module.Plugin(rule.options)
-		if err != nil {
-			panic(thrown{err})
+		plugin := module.Plugin
+		switch {
+		case module.PluginWithOptions != nil:
+			var err error
+			if plugin, err = module.PluginWithOptions(rule.options); err != nil {
+				panic(thrown{err})
+			}
+		case rule.options != nil:
+			throw("The plugin \"%s\" does not accept options", rule.id)
 		}
 		config := tailwind.NewObj("plugins", []any{plugin})
 		files = append(files, configFile{config, module.Base, rule.reference})
