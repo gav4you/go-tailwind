@@ -27,6 +27,11 @@
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
 - In a project that keeps its `vendor` folder in git, the class names in go4wind's own source there got into the stylesheet: 69 KB in place of 5 for a page with two classes. The same happened with Go's module cache in the project, as in some CI jobs. Now `gotw` leaves out both.
+- In minified stylesheets, the last digit of a calculated colour, such as one from `oklch()`, could be another than Tailwind's. Now it is the one that Tailwind gives on a current Linux, on every system.
+- With Tailwind 3, a mistyped selector in a `@layer` or a plugin, such as `.card:hover:`, went into the stylesheet without a word. Now it is the error that Tailwind gives, and the message says where.
+- With Tailwind 3, rules with several variants such as `@lg:max-md:` could be in another order than Tailwind's.
+- With Tailwind 4 and mistakes in several imported stylesheets, the error is about the same one as in Tailwind.
+- With Tailwind 4, a config or plugin that imports a file which passes on what others export, as `export * from "./colors.cjs"` does, got other values than in Node. So did `import * as colors from "tailwindcss/colors"`.
 
 ## v1.0.0 (not released yet)
 

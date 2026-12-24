@@ -1,3 +1,11 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Go port of sinf, cosf, powf, logf and expf of Arm's Optimized Routines 25.01,
+// under the MIT License, see licenses/arm-optimized-routines.txt: Copyright (c)
+// 1999-2022, Arm Limited.
+
 package lightningcss
 
 import (
@@ -8,8 +16,7 @@ import (
 // lightningcss leaves sines, powers and the like to the C library. Most of its
 // functions round correctly, as those of package math do once their result is a
 // float32. The five here don't always: they are a bit off for up to one number
-// in 70, and the last digit of a colour shows it. They are ports of those in
-// Arm's Optimized Routines 25.01, which glibc has.
+// in 70, and the last digit of a colour shows it. glibc has them from Arm.
 //
 // The conversions to float64 keep a processor from joining a multiplication and
 // an addition, so that every system has the same results. C joins them where the

@@ -50,7 +50,8 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
 | the default of an ES module without one | an error | all of its exports |
 | the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it |
-| `require()` of an ES module | its exports, and `__esModule` | the same, and what its default export has |
+| `require()` of an ES module | its exports, and `__esModule`. If it has the export `module.exports`: that one. All of a CommonJS module has this name since Node 23, and `export * from` passes it on | its exports, `__esModule`, and what its default export has |
+| `export *` from two modules with the same name in both | leaves the name out, unless both have it from the same module | an error |
 | TypeScript in `node_modules`, or with an `enum` | an error | works |
 
 `gotwjs/modules4.go` goes the same two ways. The second one leaves to the first what needs no compiler, as jiti does. `internal/jsmodule` finds the files, for all three.
@@ -66,7 +67,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `gotwjs` | the CSS for 238 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `gotwjs` | the CSS for 256 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 78 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
@@ -135,10 +136,10 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - An `await` outside of a function is an error in `gotwjs`.
 - A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so does `gotwjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
+- `export * from` two modules that have the same name is an error in jiti, and with Node 23 or newer always for two CommonJS modules. `gotwjs` takes what the first one has.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
 - A class name can have 64 variants, 16 compound variants inside each other (`group-has-checked` has two), and selectors of 1,000,000 characters in the stylesheet. With more it makes no CSS. Without these limits one name in a file that is scanned can take all memory: each `[&_&]:` in `[&_&]:[&_&]:flex` makes the selectors twice as long. Tailwind has the same limits on its main branch since 4.3.5.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
-- With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
 - The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
