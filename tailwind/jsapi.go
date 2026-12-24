@@ -28,7 +28,8 @@ type (
 // pluginModule is require('tailwindcss/plugin').
 func pluginModule() *jsNative {
 	return &jsNative{
-		name: "plugin",
+		name:  "plugin",
+		names: strictFunction,
 		call: func(c *jsCall) any {
 			return c.m.run.pluginDef(c.m, c.at, c.arg(0), c.arg(1))
 		},
@@ -44,10 +45,11 @@ func (r *jsRun) pluginDef(m *jsModule, at jsread.Node, handler, config any) *Plu
 	case nil:
 	case Plugin:
 		d.Handler = h
-	case *jsFunc:
-		d.Handler = func(api *PluginAPI) { r.invoke(h, r.pluginAPI(api)) }
 	default:
-		m.reject(at, "the plugin is not a function")
+		if !isConfigFunction(h) {
+			m.reject(at, "the plugin is not a function")
+		}
+		d.Handler = func(api *PluginAPI) { r.invoke(h, r.pluginAPI(api)) }
 	}
 	if !isNullish(config) {
 		o, ok := config.(*Obj)
@@ -57,6 +59,17 @@ func (r *jsRun) pluginDef(m *jsModule, at jsread.Node, handler, config any) *Plu
 		d.Config = r.config(o)
 	}
 	return d
+}
+
+// isConfigFunction reports whether v is a function that a config file made.
+func isConfigFunction(v any) bool {
+	switch f := v.(type) {
+	case *jsFunc:
+		return true
+	case *jsNative:
+		return f.m != nil
+	}
+	return false
 }
 
 func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any {
@@ -123,10 +136,14 @@ func (r *jsRun) invoke(f any, args ...any) any {
 	switch f := f.(type) {
 	case *jsFunc:
 		return f.m.call(f.fn, f, args)
+	case *jsNative:
+		if f.m != nil {
+			return f.m.call(f.at, f, args)
+		}
 	case ConfigFunc, ColorFunc:
 		var o ColorOptions
 		if len(args) > 0 {
-			o = colorOptions(args[0])
+			o = r.colorOptions(args[0])
 		}
 		v, _ := callColor(f, o)
 		return v
@@ -136,12 +153,12 @@ func (r *jsRun) invoke(f any, args ...any) any {
 }
 
 // colorOptions reads what a config file calls a colour with.
-func colorOptions(v any) (c ColorOptions) {
+func (r *jsRun) colorOptions(v any) (c ColorOptions) {
 	o, _ := v.(*Obj)
-	if v := o.lookup("opacityValue"); !isNullish(v) {
+	if v := r.get(o, "opacityValue"); !isNullish(v) {
 		c.OpacityValue = v
 	}
-	if v := o.lookup("opacityVariable"); !isNullish(v) {
+	if v := r.get(o, "opacityVariable"); !isNullish(v) {
 		c.OpacityVariable = jsToString(v)
 	}
 	return c
@@ -177,14 +194,22 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		}
 		return out
 	case *Obj:
+		if x.js != nil && x.js.odd != nil {
+			panic(x.js.odd)
+		}
 		out := NewObj()
-		for k, e := range x.All() {
+		for k, e := range r.all(x) {
 			out.Set(k, r.convert(e, api, depth+1))
 		}
 		return out
+	case jsSymbol, jsread.BigInt:
+		fail("config: a %s is where Tailwind needs a value", jsTypeof(x))
 	case *jsExports:
+		if f := function(x); f != any(x) {
+			return r.convert(f, api, depth)
+		}
 		x.whole()
-	case *jsMap, *jsIter:
+	case *jsMap, *jsIter, *jsArguments:
 		fail("config: a Set, Map or iterator is where Tailwind needs a list or an object")
 	case *jsHost:
 		if x == r.env {
@@ -217,7 +242,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 	r.configs++
 	defer func() { r.configs-- }()
 	out := NewObj()
-	for k, v := range o.All() {
+	for k, v := range r.all(o) {
 		switch k {
 		case "plugins":
 			list, ok := listOf(v)
@@ -257,7 +282,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 			out.Set(k, presets)
 			continue
 		}
-		if containsItself(v, map[any]bool{identity(o): true}) {
+		if r.containsItself(v, map[any]bool{identity(o): true}) {
 			if configKeys[k] {
 				fail("config: %s contains itself, which Tailwind can't read either (an object that a file exports by name and also as its default gets a property with that name: itself)", k)
 			}
@@ -271,11 +296,11 @@ func (r *jsRun) config(o *Obj) *Obj {
 				break // Tailwind 4 has no use for them
 			}
 			c, _ := v.(*Obj)
-			options, _ := c.lookup("options").(*Obj)
-			noFunctions(k+".extract", c.lookup("extract"))
-			noFunctions(k+".transform", c.lookup("transform"))
-			noFunctions(k+".options.defaultExtractor", options.lookup("defaultExtractor"))
-			noFunctions(k+".options.extractors", options.lookup("extractors"))
+			options, _ := r.get(c, "options").(*Obj)
+			r.noFunctions(k+".extract", r.get(c, "extract"))
+			r.noFunctions(k+".transform", r.get(c, "transform"))
+			r.noFunctions(k+".options.defaultExtractor", r.get(options, "defaultExtractor"))
+			r.noFunctions(k+".options.extractors", r.get(options, "extractors"))
 		case "darkMode": // a function in it is one for addVariant()
 			out.Set(k, r.toGo(v))
 			continue
@@ -286,13 +311,17 @@ func (r *jsRun) config(o *Obj) *Obj {
 }
 
 // noFunctions refuses functions in v, which work on the text of the content.
-func noFunctions(name string, v any) {
-	switch v := v.(type) {
+func (r *jsRun) noFunctions(name string, v any) {
+	switch f := v.(type) {
 	case *jsFunc:
-		v.m.unsupported(v.fn, name)
+		f.m.unsupported(f.fn, name)
+	case *jsNative:
+		if f.m != nil {
+			f.m.unsupported(f.at, name)
+		}
 	case *Obj, *jsList, []any:
 		for _, kv := range forIn(v) {
-			noFunctions(name, kv.v)
+			r.noFunctions(name, r.read(v, kv.v))
 		}
 	}
 }
@@ -307,7 +336,7 @@ var configKeys = map[string]bool{
 
 // containsItself reports whether v holds one of the objects around it, or is so
 // deep that it might as well.
-func containsItself(v any, around map[any]bool) bool {
+func (r *jsRun) containsItself(v any, around map[any]bool) bool {
 	key := identity(v)
 	if key == nil {
 		return false
@@ -320,7 +349,7 @@ func containsItself(v any, around map[any]bool) bool {
 	switch v.(type) {
 	case *Obj, *jsList, []any:
 		for _, kv := range forIn(v) {
-			if containsItself(kv.v, around) {
+			if r.containsItself(r.read(v, kv.v), around) {
 				return true
 			}
 		}
@@ -332,9 +361,21 @@ func containsItself(v any, around map[any]bool) bool {
 // object has as its handler. Anything else adds nothing there, the name of a
 // package too, but undefined and null are errors.
 func (r *jsRun) plugin(v any) any {
+	v = function(v)
+	own := func(name string) any { return r.get(r.props(v), name) }
+	if truthy(own("__isOptionsFunction")) { // from a plugin.withOptions() that is not go4wind's
+		if !isConfigFunction(v) {
+			fail("config: a plugin has __isOptionsFunction, but is not a function")
+		}
+		v = r.invoke(v)
+	}
+	var config any // Tailwind 3 takes that of a function too
+	if r.reader == nil {
+		config = own("config")
+	}
 	switch p := v.(type) {
 	case *jsFunc:
-		return r.pluginDef(p.m, p.fn, p, nil)
+		return r.pluginDef(p.m, p.fn, p, config)
 	case *jsNamedPlugin:
 		d, err := p.make(nil)
 		if err != nil {
@@ -343,9 +384,18 @@ func (r *jsRun) plugin(v any) any {
 		return d
 	case *jsPluginWithOptions:
 		return p.make(p.m, p.at, nil)
+	case *jsNative:
+		if p.m != nil {
+			return r.pluginDef(p.m, p.at, p, config)
+		}
 	case *Obj:
-		if h, ok := p.lookup("handler").(*jsFunc); ok {
-			return r.pluginDef(h.m, h.fn, h, p.lookup("config"))
+		switch h := own("handler").(type) {
+		case *jsFunc:
+			return r.pluginDef(h.m, h.fn, h, own("config"))
+		case *jsNative:
+			if h.m != nil {
+				return r.pluginDef(h.m, h.at, h, own("config"))
+			}
 		}
 	}
 	if r.reader != nil {
@@ -365,10 +415,11 @@ func (r *jsRun) plugin(v any) any {
 			return &PluginDef{Handler: func(*PluginAPI) {}}
 		}
 	case *Obj:
-		if config, ok := p.lookup("config").(*Obj); ok && !p.Has("handler") {
+		_, hasHandler := p.prop("handler")
+		if config, ok := r.get(p, "config").(*Obj); ok && !hasHandler {
 			return &PluginDef{Config: r.config(config)}
 		}
-		if p.lookup("handler") != nil {
+		if r.get(p, "handler") != nil {
 			return r.value(v)
 		}
 	}

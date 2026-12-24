@@ -348,7 +348,7 @@ func TestPluginError(t *testing.T) {
 	for plugin, want := range map[string]string{
 		"({ addVariant }) => addVariant('a', ':b')":                                                   "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
 		"({ addUtilities }) => addUtilities({ '.a': { color: () => 'red' } })":                        "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
-		"({ addUtilities }) => addUtilities(JSON.parse('{}'))":                                        "tailwind.config.js:3:48: JavaScript's JSON can't be read without a JavaScript engine",
+		"({ addUtilities }) => addUtilities(eval('({})'))":                                            "tailwind.config.js:3:48: eval() can't be read without a JavaScript engine",
 		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .normalize can't be read without a JavaScript engine",
 	} {
 		_, err := Build(config(plugin))

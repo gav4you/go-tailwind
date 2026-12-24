@@ -21,7 +21,7 @@ const (
 
 type token struct {
 	kind       tokenKind
-	text       string // the name, the punctuator or the string's value
+	text       string // the name, the punctuator, the string's value or the digits of a BigInt
 	num        float64
 	start, end int
 	newline    bool // a line break comes before it
@@ -171,9 +171,13 @@ func (l *lexer) readNumber() float64 {
 	bad := func() { l.fail(start, "invalid number "+l.src[start:l.pos]) }
 	if base := map[string]int{"0x": 16, "0o": 8, "0b": 2}[strings.ToLower(l.src[start:min(start+2, len(l.src))])]; base != 0 {
 		word()
-		n, ok := new(big.Int).SetString(strings.ReplaceAll(l.src[start+2:l.pos], "_", ""), base)
+		digits, isBig := strings.CutSuffix(l.src[start+2:l.pos], "n")
+		n, ok := new(big.Int).SetString(strings.ReplaceAll(digits, "_", ""), base)
 		if !ok {
 			bad()
+		}
+		if isBig {
+			l.tok.text = n.String()
 		}
 		f, _ := new(big.Float).SetInt(n).Float64()
 		return f
@@ -184,6 +188,13 @@ func (l *lexer) readNumber() float64 {
 		}
 	}
 	digits()
+	if whole := l.pos; whole < len(l.src) && l.src[whole] == 'n' {
+		l.tok.text = strings.ReplaceAll(l.src[start:whole], "_", "") // 10n
+		if word(); l.pos > whole+1 || len(l.tok.text) > 1 && l.tok.text[0] == '0' {
+			bad()
+		}
+		return 0
+	}
 	if l.pos < len(l.src) && l.src[l.pos] == '.' {
 		l.pos++
 		digits()
@@ -197,7 +208,7 @@ func (l *lexer) readNumber() float64 {
 	}
 	end := l.pos
 	if word(); l.pos > end {
-		bad() // 10n, 3px
+		bad() // 3px
 	}
 	text := l.src[start:end]
 	if len(text) > 1 && text[0] == '0' && isDigit(text[1]) {
