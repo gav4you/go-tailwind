@@ -183,6 +183,10 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		return out
 	case *jsExports:
 		x.whole()
+	case *jsHost:
+		if x == r.env {
+			fail("config: all of process.env can't be a value, only process.env.NODE_ENV")
+		}
 	case *jsFunc, *jsNative:
 		if !api {
 			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })

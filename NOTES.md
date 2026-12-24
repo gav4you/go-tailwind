@@ -489,6 +489,20 @@ Tailwind 4 runs lightningcss by itself: `optimize()` in npm `@tailwindcss/node` 
 - **Oracle for classes and CSS:** `node make-mixed-fixtures.cjs` runs Tailwind on `testdata/mixed/` (17 small files: templ, Go, `.gohtml`, `.html.tmpl`, HTML, JSX, TSX, Vue, Svelte, Astro, Markdown, MDX and each JavaScript and TypeScript extension) and records what it looked up in each file and the PostCSS, CLI and lightningcss output. `TestMixedContent` requires all of it to be identical. The extractor needed no change.
 - **Example:** `examples/mixed/` (Go's `html/template`, React and Vite). The same script writes its `static/app.css` with the Tailwind CLI; the example's test runs its `go:generate` line and requires the same bytes.
 
+## Projects that nobody trusts
+
+The README promises that `gotw` runs nothing from a project and writes only the stylesheet. `cmd/gotw/untrusted_test.go` keeps that promise in three ways:
+
+- **Harmful projects:** 20 of them, with code in a config, in its functions, in plugins, in packages and behind 100 spaces. The test requires that no file is there afterwards other than the stylesheet, that a password from the environment is neither in it nor in what `gotw` prints, and that no program was started. On 2026-12-24 npm tailwindcss 3.4.19 and 4.3.5 built the same projects: they ran the code of 18, and the other two only have code for other programs.
+- **`go list`:** a Go project that would run something if its code was compiled, generated or tested. Stand-ins for `go`, `git`, `gcc` and other programs write down who starts them. With Go 1.24.0 and 1.27.5, `go list` starts none of them. In a workspace it writes the checksums of what it downloads into `go.work.sum`, the only other file that a build can change in a project. `go build` in the same project does start `git`, and `go generate` starts what the project says.
+- **The code itself:** for Linux, Windows and macOS, the command has nothing in it but Go's standard library, without `net` and `plugin`, and `exec.Command` is there once.
+
+A stylesheet that is a link to a file with another extension is an error (`internal/outfile`). Tailwind writes through such a link, so a project could put text of its own into a shell script of the person who builds it. A linked folder is followed, because deployments use them.
+
+`process.env` has only `NODE_ENV`. None of 1,045 configs from public projects uses another name.
+
+Still open: a project can read any text file of the person who builds it, with `@import`, a JSON file in the config, `content`, `@source` or a link, and Tailwind 4 also reads `/proc/self/environ`. An option that keeps reading inside one folder is planned for v1.1.0.
+
 ## Tailwind 3 or 4
 - **What it is:** `gotw/version.go` works out which version a project uses, unless `Options.Version` names one. The command, `gotw.Build`, watch mode and `gotwdev` all go through it, and the plugin for Node builds, which has only version 3 so far, uses it to say that a stylesheet is for 4. `Result` has the version and what it was chosen by, and the command prints both, because a wrong guess would otherwise be hard to explain.
 - **The input CSS decides.** That comes from a survey of 1,361 public Go projects (December 2026). In 958 of their 963 input stylesheets there is something that only one version has. For 824 of them something else shows for certain which version they are built with: the first line of the built file, what the build downloads, or `package.json`. The rule is right for 817 of those. Six more have Tailwind 4 in `package.json`, but a stylesheet for 3, see below. The last one has no Tailwind in it.
