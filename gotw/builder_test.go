@@ -48,13 +48,21 @@ func TestBuilderEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(string(variants), "\n")
-	own := []string{"text-brand md:bg-brand", "p-[theme(spacing.nope)]"} // for the configs, and one that is wrong
+	own := []string{"btn md:btn", "part hover:part", "u-1 group-hover:u-1", "text-brand", "p-[theme(spacing.nope)]"} // classes of the inputs, parts and configs
 	inputs := []string{
 		"@tailwind base;\n@tailwind components;\n@tailwind utilities;\n",
 		"@tailwind utilities;\n.card { @apply p-2 hover:underline [color:red]; }\n",
 		"@tailwind utilities;\n.card { @apply nope; }\n",
 		".plain { color: theme('colors.red.500') }\n",
-		"@tailwind utilities;\n.btn { @apply p-3 hover:underline; color: theme('colors.brand', red) }\n",
+		"@import './part.css';\n@tailwind components;\n@tailwind utilities;\n@layer components { .btn { @apply p-3 hover:underline; color: theme('colors.brand', red) } }\n",
+		"@tailwind utilities;\n@layer utilities { .u-1 { top: 0 } }\n@variants hover { .v { left: 0 } }\n",
+	}
+	parts := []string{
+		".part { color: red }\n",
+		"@layer components { .part { @apply m-1 } }\n",
+		"@import './more.css';\n@layer utilities { .part { left: 0 } .u-1 { top: 1px } }\n",
+		"",
+		".part {",
 	}
 	// Without a ConfigPath the config is the first of these files there is.
 	configs := []struct{ name, text string }{
@@ -77,7 +85,8 @@ func TestBuilderEdits(t *testing.T) {
 				return pick(lines)
 			}
 			p := newProject(t, map[string]string{
-				"input.css": inputs[0], configs[0].name: configs[0].text, "brand.js": "module.exports = '#123456'",
+				"input.css": inputs[4], "part.css": parts[2], "more.css": ".more { top: 0 }\n",
+				configs[0].name: configs[0].text, "brand.js": "module.exports = '#123456'",
 			})
 			files := map[string][]string{}
 			save := func(name string) { p.write(name, strings.Join(files[name], "\n")) }
@@ -160,6 +169,15 @@ func TestBuilderEdits(t *testing.T) {
 				}},
 				{"touch", func() string { name := existing(); save(name); return name }},
 				{"input", func() string { p.write("input.css", pick(inputs)); return "input.css" }},
+				{"imported CSS", func() string {
+					if rnd.Intn(6) == 0 {
+						os.Remove(p.path("part.css"))
+						return "remove part.css"
+					}
+					name := pick([]string{"part.css", "part.css", "more.css"})
+					p.write(name, pick(parts))
+					return name
+				}},
 				{"config", func() string {
 					if rnd.Intn(4) == 0 {
 						os.Remove(p.path("tailwind.config.js"))
@@ -176,7 +194,7 @@ func TestBuilderEdits(t *testing.T) {
 			}
 
 			o := p.options()
-			o.Pipeline, o.Content, o.ConfigPath = pipeline, nil, ""
+			o.Pipeline, o.Content, o.ConfigPath, o.InlineImports = pipeline, nil, "", rnd.Intn(2) == 0
 			b := NewBuilder(o)
 			var last Result
 			did := "the start"

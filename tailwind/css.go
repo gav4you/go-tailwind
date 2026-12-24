@@ -16,7 +16,7 @@ const (
 	CommentNode
 )
 
-// Node is a CSS node. Only the raws Tailwind's CLI output depends on are kept.
+// Node is a CSS node, with the raws postcss keeps on it.
 type Node struct {
 	Type      NodeType
 	Selector  string // rule
@@ -25,8 +25,11 @@ type Node struct {
 	Prop      string // declaration
 	Value     string
 	Important bool
-	Between   string // declaration raw between prop and value; "" (generated) means inferred from the root
-	Text      string // comment text, raw between /* and */
+	// Between is a parsed declaration's raws.between (the text from the prop
+	// to the value); generated ones (BetweenSet false) take it from the root.
+	Between    string
+	BetweenSet bool
+	Text       string // comment text, raw between /* and */
 	// NoRaws marks a comment built in code (postcss infers its spacing
 	// from the first parsed comment of the root).
 	NoRaws  bool
@@ -60,6 +63,10 @@ type Node struct {
 	HasBOM bool
 	// OwnSemicolon is a rule's raws.ownSemicolon (a free ";" after it).
 	OwnSemicolon string
+	// RawText is the source text of the selector, params or value when the
+	// parser took comments or a last space out of it (raws.selector,
+	// raws.params, raws.value). It is printed while the text is still RawOf.
+	RawText, RawOf string
 
 	// Object is for a package that gives plugins in another language access to
 	// nodes: what stands for this node there. A clone doesn't have it.
@@ -68,6 +75,10 @@ type Node struct {
 	loops []*int
 
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
+	src    *cssSource
+	pos    int            // offset of a parsed node in src
+	cache  map[string]any // rawCache of a root or orphan: raws inferred by Format
+	orphan bool           // postcss has no parent for it: see nestedClone
 	Parent *Node
 
 	TW *nodeMeta // tailwind bookkeeping (raws.tailwind)
@@ -75,6 +86,14 @@ type Node struct {
 	// had before (raws.originalSelector), and the root a mark that rules do.
 	originalSelector string
 	neededBackup     bool
+}
+
+// source is text as the source has it, comments included (rawValue).
+func (n *Node) source(text string) string {
+	if n.RawText != "" && n.RawOf == text {
+		return n.RawText
+	}
+	return text
 }
 
 type nodeMeta struct {
@@ -159,7 +178,7 @@ func (n *Node) normalize(nodes []*Node, sample *Node, prepend bool) []*Node {
 		if n.Type != RootNode && !c.BeforeSet && sample != nil && sample.BeforeSet {
 			c.Before, c.BeforeSet = stripNonSpace(sample.Before), true
 		}
-		c.Parent = n
+		c.Parent, c.orphan = n, false
 	}
 	if n.Type == RootNode && sample != nil {
 		if prepend {
@@ -299,7 +318,8 @@ func (n *Node) Clone() *Node {
 // ClearRaws takes away what the node has in raws in PostCSS: the space around
 // it, and what the build remembers about it.
 func (n *Node) ClearRaws() {
-	n.Between, n.Before, n.BeforeSet, n.After, n.AfterSet = "", "", false, "", false
+	n.Before, n.BeforeSet, n.After, n.AfterSet = "", false, "", false
+	n.Between, n.BetweenSet, n.RawText, n.RawOf = "", false, "", ""
 	n.AfterName, n.AfterNameSet, n.Open, n.OpenSet = "", false, "", false
 	n.Semi, n.SemiSet, n.OwnSemicolon = false, false, ""
 	n.ImportantRaw, n.ImportantRawSet = "", false
@@ -366,48 +386,11 @@ func (n *Node) WalkAtRules(fn func(*Node)) {
 
 // Selectors splits a rule selector at top-level commas (like postcss rule.selectors).
 func (n *Node) Selectors() []string {
-	return splitSelectorList(n.Selector)
+	return listComma(n.Selector)
 }
 
 // SetSelectors sets the selector to a list the way postcss does (", ", or what
 // the selector had between its first two).
 func (n *Node) SetSelectors(sels []string) {
 	n.Selector = joinSelectors(n.Selector, sels)
-}
-
-// splitSelectorList splits on commas outside of brackets, parens and strings,
-// trimming each part (postcss list.comma).
-func splitSelectorList(s string) []string {
-	var out []string
-	depth := 0
-	var quote byte
-	start := 0
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if quote != 0 {
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-			continue
-		}
-		switch c {
-		case '\\':
-			i++
-		case '"', '\'':
-			quote = c
-		case '(', '[':
-			depth++
-		case ')', ']':
-			depth--
-		case ',':
-			if depth == 0 {
-				out = append(out, strings.TrimSpace(s[start:i]))
-				start = i + 1
-			}
-		}
-	}
-	out = append(out, strings.TrimSpace(s[start:]))
-	return out
 }

@@ -265,6 +265,24 @@ func (t Targets) IsCompatible(feature string) bool {
 	return t.Browsers == nil || compatible(feature, *t.Browsers)
 }
 
+// isPartiallyCompatible reports whether at least one of the target browsers
+// supports a feature. It is false without browser targets.
+func (t Targets) isPartiallyCompatible(feature string) bool {
+	if t.Browsers == nil {
+		return false
+	}
+	b := *t.Browsers
+	for _, one := range []Browsers{
+		{Android: b.Android}, {Chrome: b.Chrome}, {Edge: b.Edge}, {Firefox: b.Firefox}, {IE: b.IE},
+		{IOSSaf: b.IOSSaf}, {Opera: b.Opera}, {Safari: b.Safari}, {Samsung: b.Samsung},
+	} {
+		if one != (Browsers{}) && compatible(feature, one) {
+			return true
+		}
+	}
+	return false
+}
+
 // ShouldCompile is Targets::should_compile.
 func (t Targets) ShouldCompile(feature string, flag Features) bool {
 	return t.Include&flag == flag || (t.Exclude&flag != flag && !t.IsCompatible(feature))

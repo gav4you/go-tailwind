@@ -7,6 +7,8 @@
 
 package lightningcss
 
+import "slices"
+
 type declContext uint8
 
 const (
@@ -25,9 +27,47 @@ type handlerContext struct {
 
 // addDarkRule is PropertyHandlerContext::add_dark_rule.
 func (c *handlerContext) addDarkRule(pr Property) {
-	if c.mctx != nil {
-		c.mctx.dark = append(c.mctx.dark, pr)
+	c.mctx.extra.dark = append(c.mctx.extra.dark, pr)
+}
+
+// addConditionalProperty is PropertyHandlerContext::add_conditional_property:
+// pr goes in a copy of the rule for the browsers that meet the condition.
+func (c *handlerContext) addConditionalProperty(condition *SupportsCondition, pr Property) {
+	if c.context != contextStyleRule {
+		return
 	}
+	extra := &c.mctx.extra
+	i := slices.IndexFunc(extra.supports, func(e supportsEntry) bool { return e.Condition.equal(condition) })
+	if i < 0 {
+		i = len(extra.supports)
+		extra.supports = append(extra.supports, supportsEntry{Condition: condition})
+	}
+	decls := &extra.supports[i].Decls
+	if c.isImportant {
+		decls.Important = append(decls.Important, pr)
+	} else {
+		decls.Normal = append(decls.Normal, pr)
+	}
+}
+
+// addUnparsedFallbacks is PropertyHandlerContext::add_unparsed_fallbacks: pr,
+// an unparsed declaration, with its colours in the oldest syntax the targets
+// need. The newer ones become conditional properties.
+func (c *handlerContext) addUnparsedFallbacks(pr Property) Property {
+	if c.context != contextStyleRule {
+		return pr
+	}
+	return c.addTokenFallbacks(pr)
+}
+
+func (c *handlerContext) addTokenFallbacks(pr Property) Property {
+	lowest, newer := pr.Tokens.fallbacks(c.targets)
+	for _, f := range newer {
+		pr.Tokens = f.Tokens
+		c.addConditionalProperty(f.Condition, pr)
+	}
+	pr.Tokens = lowest
+	return pr
 }
 
 // propertyHandler is one of the DeclarationHandler's member handlers.
@@ -110,7 +150,7 @@ func (h *declarationHandler) handleProperty(pr *Property, ctx *handlerContext) b
 			return true
 		}
 	}
-	return h.handleAll(pr) || h.handleCustomProperty(pr)
+	return h.handleAll(pr) || h.handleCustomProperty(pr, ctx)
 }
 
 // handleAll is DeclarationHandler::handle_all.
@@ -151,18 +191,24 @@ func (h *declarationHandler) customOrder() []int {
 	return idx
 }
 
-func (h *declarationHandler) handleCustomProperty(pr *Property) bool {
+func (h *declarationHandler) handleCustomProperty(pr *Property, ctx *handlerContext) bool {
 	if !pr.Custom() || !pr.ID.isCustomDashed() {
 		return false
 	}
-	if i, ok := h.custom[pr.ID.Name]; ok {
-		if propertyEqual(&h.decls[i], pr) {
-			return true
-		}
-		h.decls[i] = *pr
+	i, seen := h.custom[pr.ID.Name]
+	if seen && propertyEqual(&h.decls[i], pr) {
+		return true
+	}
+	np := *pr
+	if ctx.context != contextKeyframes {
+		// KeyframesRule adds its own.
+		np = ctx.addTokenFallbacks(np)
+	}
+	if seen {
+		h.decls[i] = np
 	} else {
-		h.custom[pr.ID.Name] = len(h.decls)
-		h.decls = append(h.decls, *pr)
+		h.custom[np.ID.Name] = len(h.decls)
+		h.decls = append(h.decls, np)
 	}
 	return true
 }
@@ -186,10 +232,10 @@ func propertyEqual(a, b *Property) bool {
 	if !a.ID.Equal(b.ID) || a.Unparsed != b.Unparsed {
 		return false
 	}
-	pa, pb := &Printer{Minify: true, key: true}, &Printer{Minify: true, key: true}
+	pa, pb := keyPrinter(), keyPrinter()
 	pa.writeValueKey(a)
 	pb.writeValueKey(b)
-	return pa.String() == pb.String()
+	return pa.equalKey(pb)
 }
 
 // writeValueKey prints a value for equality checks.

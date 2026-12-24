@@ -1,6 +1,6 @@
 // Command gotw builds a Tailwind CSS 3.4 stylesheet in pure Go.
 //
-//	gotw [-c config] [-cwd dir] [-content globs] [-frontend dirs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next] [-watch]
+//	gotw [-c config] [-cwd dir] [-content globs] [-frontend dirs] [-i input.css] [-o out.css] [-candidates file] [-plugins a,b] [-pipeline cli|postcss|next] [-inline-imports] [-watch]
 //
 // The config is a tailwind.config.js or .ts file, or JSON with the same keys;
 // it is read in Go, without Node. Without -c it is the one in -cwd. Without
@@ -8,8 +8,8 @@
 // relative to -cwd with the Go port of Tailwind's default extractor.
 // -frontend adds the files of a Go project with Node front ends in the folders
 // it names. With -watch it keeps running, and builds again each time one of
-// those files, the config, a file that it imports or the input CSS is saved.
-// The library form is package gotw.
+// those files, the config, the input CSS or a file that one of these two
+// imports is saved. The library form is package gotw.
 package main
 
 import (

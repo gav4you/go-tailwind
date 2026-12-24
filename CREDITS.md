@@ -14,8 +14,9 @@ go-tailwind is a Go port. The code in `tailwind/` and `internal/` translates the
 | [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
-| [postcss](https://github.com/postcss/postcss) | 8.5.26 (Stringifier, parser raws, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`apListComma`, `apListSpace`) |
-| [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 (bundled) | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `postcssImport` in `build.go` |
+| [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
+| [postcss-import](https://github.com/postcss/postcss-import) | 15.1.0 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `import.go` |
+| [resolve](https://github.com/browserify/resolve) | 1.22.14 | James Halliday | `cssResolver` in `import.go` |
 | [fast-glob](https://github.com/mrmlnc/fast-glob) | 3.3.3 | Denis Malinochkin | `glob.go` (which folders to read, "!" patterns) |
 | [picomatch](https://github.com/micromatch/picomatch) | 2.3.2 | Jon Schlinkert | `globseg.go` (matching a name) |
 | [is-glob](https://github.com/micromatch/is-glob) | 4.0.3 | Jon Schlinkert | `startsGlob` in `globseg.go` |
@@ -58,17 +59,17 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 | Crate | Version | Copyright | Ported into |
 |---|---|---|---|
-| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
+| [lightningcss](https://github.com/parcel-bundler/lightningcss) | 1.0.0-alpha.72 (npm 1.33.0, git tag v1.33.0) | Devon Govett | the minifier, the property handlers and typed values (`handlers_*.go`, `background.go`, `color.go`, `colorspace.go`, `values.go`, `numeric.go`, `typed.go`, ...) and the printer; `data/compat.json`, `data/prefixes.json`, `data/properties.json`, `data/enums.json` (exported by `reference/export-lightningcss-tables.cjs`) |
 | [cssparser](https://github.com/servo/rust-cssparser) | 0.37.0 | Simon Sapin and the Servo Project Developers | `tokenizer.go`, `parser.go`, `serialize.go` |
-| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing |
+| [cssparser-color](https://github.com/servo/rust-cssparser) | 0.5.0 | Emilio Cobos Álvarez and the Servo Project Developers | colour parsing in `color.go` |
 | [parcel_selectors](https://github.com/parcel-bundler/lightningcss/tree/master/selectors) | 0.28.3 | The Servo Project Developers (fork maintained by Devon Govett) | selector parsing and printing |
 | [dtoa-short](https://github.com/upsuper/dtoa-short) | 0.3.5 | Xidorn Quan | number printing in `serialize.go` |
 | [dtoa](https://github.com/dtolnay/dtoa) (MIT OR Apache-2.0; used under MIT) | 1.0.9 | David Tolnay | number layout in `serialize.go` |
 
-`testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
+`testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `testdata/lightningcss/colors.json` holds cases written for this port, some with colour values from those tests, and the same oracle's output. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs`, `reference/make-color-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 
 `reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
-The autoprefixer fixtures (`testdata/autoprefixer/`), the @apply fixtures (`testdata/apply/`), the content fixtures (`testdata/glob.json`, `testdata/mixed/`) and the app in `examples/mixed/` are self-written inputs run through the real Tailwind 3.4.17.
+The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`), parser fixtures (`testdata/parser/`), content fixtures (`testdata/glob.json`, `testdata/mixed/`) and the app in `examples/mixed/` are self-written or random inputs run through the real Tailwind 3.4.17, postcss-import 15.1.0 and postcss 8.5.26.
 
 Part of the test data in `testdata/` is made from the Postiz (AGPL-3.0) frontend at tag v2.26.4, see [THIRD-PARTY.md](THIRD-PARTY.md). No Postiz code is copied into the Go code: Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.
