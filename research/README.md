@@ -110,6 +110,7 @@ What the answers speak against:
 | Q63 | [Do teams have rules about which classes to use, and should gotw check hold them to it?](questions/063-do-teams-have-rules-about-which-classes-to-use.md) | Yes, but few: 35 of 950 projects. Where nothing checks a rule it isn't kept. For colors one line in the theme and gotw check are enough, and the README should say so. For free values a small option is missing, with the same patterns as -ignore. | **build** |
 | Q64 | [How long does gotw check take, and does it end in all real projects?](questions/064-how-long-does-gotw-check-take-and-does-it-end-in.md) | Yes, it ends in all 934 real projects where it can run. Half take under a fifth of a second, 99 of 100 under three seconds, and the longest takes nine. That is about as quick as a build with Tailwind's own command, so nothing needs to be built. | **drop** |
 | Q66 | [Which claims about go4wind can be shown to anybody in a minute, and which are wrong or out of date?](questions/066-which-claims-about-go4wind-can-be-shown-to.md) | The main claim can be shown to anybody: build with Tailwind's own command, and let gotw -diff compare. For 950 of 969 real stylesheets it says that they are the same. The README doesn't say how. One claim is out of date, because the engine now makes a program 9 to 14 MB larger, not 7 to 10. | **build** |
+| Q68 | [Which mistakes with daisyUI does daisyui-lint find in real projects that gotw check doesn't?](questions/068-which-mistakes-with-daisyui-does-daisyui-lint.md) | Names of daisyUI 4 in a project with daisyUI 5. 39 of 72 projects have them, in 1,729 places, and gotw check says nothing. The rest of what daisyui-lint reports is mostly wrong or a matter of taste. On the way: gotw check -strict doubts names that daisyUI 5 does have. | **build** |
 <!-- /closed -->
 
 ## Next, best first
@@ -117,7 +118,6 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q68 | [Which mistakes with daisyUI does daisyui-lint find in real projects that gotw check doesn't?](questions/068-which-mistakes-with-daisyui-does-daisyui-lint.md) | 4.5 | 3 | 3 | 2 | Q63: daisyui-lint, a Go program from October, checks daisyUI classes in templ files |
 | Q65 | [How many pages have text that is too faint to read, and could gotw check say so?](questions/065-how-many-pages-have-text-that-is-too-faint-to.md) | 3.0 | 3 | 3 | 3 | gotw check knows the theme's colors, so it could compare a text with its background |
 | Q67 | [Could go4wind run in the browser, for a page where people try it?](questions/067-could-go4wind-run-in-the-browser-for-a-page-where.md) | 2.0 | 3 | 2 | 3 | Tailwind has a page to try it in the browser, and go4wind is pure Go |
 <!-- /open -->
