@@ -107,7 +107,7 @@ func (h *containerHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 	}
 	if pr.Unparsed {
 		h.flush(dest)
-		*dest = append(*dest, *pr)
+		*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		return true
 	}
 	if pr.Value == nil {
