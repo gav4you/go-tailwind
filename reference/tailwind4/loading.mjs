@@ -368,6 +368,14 @@ export function randomProjects(count, seed) {
     if (es) lines.push(pick([`export default ${value}`, `const it = ${value}\nexport { it as default }`, `export default ${value}\nexport const other = 1`]))
     else lines.push(pick([`module.exports = ${value}`, `module.exports = ${value}`, `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = ${value}`]))
     files['main' + extension] = lines.join('\n') + '\n'
+
+    // Node crashes when a file requires an ES module that is part of an import which
+    // failed, and jiti gives the file another module then
+    const twice = ['ui', '@org/ui'].filter((name) => {
+      const users = Object.values(files).filter((text) => text.includes(`'${name}'`))
+      return users.length > 1 && files[`node_modules/${name}/package.json`].includes('module-sync')
+    })
+    if (twice.length > 0) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
   return Array.from({ length: count }, project)
