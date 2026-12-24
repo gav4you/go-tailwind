@@ -2,6 +2,10 @@
 # there, and puts them into a draft of the release. Nobody else sees them before
 # someone publishes that draft. RELEASING.md has the other steps.
 #
+# The programs for the BSDs are not tried: that needs an action that others than
+# GitHub wrote, and it could change the programs. systems.yml runs the tests on
+# these systems.
+#
 # Each week it does the same without a draft, so that nothing is broken when the
 # day of a release comes. A pull request that changes these files only builds.
 name: release
@@ -25,7 +29,9 @@ on:
 permissions:
   contents: read
 
-concurrency: release-${{ inputs.tag || github.ref }}
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
@@ -67,7 +73,7 @@ jobs:
           retention-days: 7
 
   try:
-    name: Try on ${{ matrix.os }}
+    name: Try ${{ matrix.name }}
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ${{ matrix.os }}
@@ -82,6 +88,12 @@ jobs:
           - { os: windows-11-arm, name: gotw-windows-arm64 }
           - { os: macos-latest, name: gotw-macos-arm64 }
           - { os: macos-15-intel, name: gotw-macos-x64 }
+          - { os: ubuntu-latest, name: gotw-linux-x86 }
+          # GitHub has no machines for these
+          - { os: ubuntu-latest, name: gotw-linux-arm, emulated: true }
+          - { os: ubuntu-latest, name: gotw-linux-ppc64le, emulated: true }
+          - { os: ubuntu-latest, name: gotw-linux-riscv64, emulated: true }
+          - { os: ubuntu-latest, name: gotw-linux-s390x, emulated: true }
     defaults:
       run:
         shell: bash
@@ -96,6 +108,9 @@ jobs:
         with:
           name: programs
           path: ${{ runner.temp }}
+      - name: Install the emulator
+        if: matrix.emulated
+        run: sudo apt-get update && sudo apt-get install --yes qemu-user-binfmt
       - name: Unpack
         working-directory: ${{ runner.temp }}
         run: |

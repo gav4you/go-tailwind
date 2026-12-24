@@ -40,6 +40,7 @@ func TestFind(t *testing.T) {
 		{"function literal", "a.templ", `<p class={ func() string { switch k { case "a": return "flex" }; if k == "b" { return "grid" }; return "block" }() }>`, "attr: flex | attr: grid | attr: block"},
 		{"attributes in go", "a.templ", `Attrs: templ.Attributes{":class": "{ 'flex': on, '" + cls + "': bad }", "x-bind:class": "on ? 'p-2' : ''", "class": "m-2"}`, "code: flex | code: p-2 | code: m-2"},
 		{"bound expression", "a.templ", `<p :class={ "{ 'flex gap-2': " + p.Expr + " }" }>`, "attr: flex gap-2"},
+		{"expression in a string", "a.templ", `<p data-class={ open + " ? 'p-2 flex' : ''", "{'m-2 grid': " + open + "}", "w-['a b']" }>`, "attr: p-2 flex | attr: m-2 grid | attr: } | attr: w-['a b']"},
 		{"component", "a.templ", `@Button(ButtonProps{Variant: "primary", Class: "w-full mt-2"})`, "code: w-full mt-2"},
 
 		// Go
@@ -68,6 +69,8 @@ func TestFind(t *testing.T) {
 		{"jinja and erb", "a.html", `<p class="flex {% if on %}p-2{% endif %}"><b class="<%= cls %> m-2 <% if on %>p-1<% end %>">`, "attr: flex p-2 | attr: m-2 p-1"},
 		{"html comment", "a.html", "<!-- <p class=\"flex\"> -->\n<p class='p-2'>", "attr: p-2"},
 		{"text with quotes", "a.html", `<p class="p-2">Don't use class: it's 5" wide</p>`, "attr: p-2"},
+		{"quotes in an action", "a.html", `<p class="{% if on == 'a b' %}p-2{% endif %} flex">`, "attr: p-2 flex"},
+		{"expression", "a.html", `<p x-class="ok ? 'p-2 flex' : 'grid'"><p data-class="!ok && 'hidden'"><p class="a' 'b">`, "attr: p-2 flex | attr: grid | attr: hidden | attr: a' 'b"},
 
 		// JavaScript
 		{"jsx", "a.tsx", "<p className=\"flex\"/><p className={'grid'}/><p className={`p-2 ${on ? \"m-1\" : 'm-2'} w-${n} h-2`}/>", "attr: flex | attr: grid | attr: p-2 h-2 | attr: m-1 | attr: m-2"},
@@ -76,6 +79,7 @@ func TestFind(t *testing.T) {
 		{"cva", "a.ts", `const button = cva("flex", {variants: {size: {"sm": "h-8", lg: "h-10"}}, defaultVariants: {size: "sm"}})`, "code: flex | code: h-8 | code: h-10"},
 		{"dom", "a.js", `el.classList.add("flex", "p-2"); el.className = "m-2"; list.add("grid")`, "code: flex | code: p-2 | code: m-2"},
 		{"types", "a.ts", `interface P { className?: string; class: "a" | "b" }`, "code: a | code: b"},
+		{"string over lines", "a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "attr: flex p-2"},
 		{"tagged", "a.jsx", "const A = tw`flex p-2`", "code: flex p-2"},
 
 		// Vue, Alpine, Angular, Svelte, Astro
@@ -158,6 +162,7 @@ func TestBuilt(t *testing.T) {
 		{"a.svelte", `<p class="flex bg-{color}-500 w-{on ? 'full' : 'auto'}">`, "bg-<color>-500 | w-<on ? 'full' : 'auto'>"},
 		{"a.js", `el.classList.add("grid-cols-" + n, 'flex')`, "grid-cols-<n>"},
 		{"a.js", `x.innerHTML = '<p class="flex bg-' + (on ? 'red' : 'blue') + '-500">'`, "bg-<(on ? 'red' : 'blue')>-500"},
+		{"a.js", "x.innerHTML = '<p class=\"flex ' +\n\t'p-2 m-' + '2 ' + \"w-[\" + n + ']\">'", "m-2 | w-[<n>]"},
 	}
 	for _, tt := range tests {
 		var got []string
@@ -172,14 +177,19 @@ func TestBuilt(t *testing.T) {
 	}
 }
 
-// TestFindBroken has 60 KB of code in which nothing is ever closed. Without
-// limits on what is read, each takes a minute or more.
+// TestFindBroken has 60 KB of code in which nothing is ever closed. That takes
+// some 60 times as long as closed code, on any machine. Without limits on what
+// is read it takes over a minute, 3,000 times as long, or all memory.
 func TestFindBroken(t *testing.T) {
-	start := time.Now()
-	Find("a.tsx", strings.Repeat("{{tw`", 12_000))
-	Styled("a.scss", strings.Repeat("&-x{.a .b,", 6_000))
-	if d := time.Since(start); d > 20*time.Second {
-		t.Errorf("took %v", d)
+	took := func(template, rule string) time.Duration {
+		start := time.Now()
+		Find("a.tsx", strings.Repeat(template, 12_000))
+		Styled("a.scss", strings.Repeat(rule, 6_000))
+		return time.Since(start)
+	}
+	closed := took("{{tw`a`}}", "&-x{.a .b,}")
+	if broken := took("{{tw`", "&-x{.a .b,"); broken > 1000*closed {
+		t.Errorf("took %v, and only %v when it was closed", broken, closed)
 	}
 }
 

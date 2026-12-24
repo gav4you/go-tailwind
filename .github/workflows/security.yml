@@ -18,9 +18,9 @@ on:
 permissions:
   contents: read
 
-concurrency: # only the newest commit of a branch counts
+concurrency: # only the newest commit of a branch counts; main has to finish one now and then
   group: security-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   codeql:

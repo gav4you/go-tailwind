@@ -6,13 +6,13 @@ package tailwind
 
 import (
 	"iter"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -356,7 +356,7 @@ func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) 
 	e := NewExtractor(cfg)
 	set = map[string]bool{}
 	for _, f := range files {
-		b, err := os.ReadFile(f)
+		b, err := jsmodule.FromDisk(f)
 		if err != nil {
 			return nil, err
 		}

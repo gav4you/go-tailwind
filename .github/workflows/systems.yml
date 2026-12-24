@@ -1,0 +1,95 @@
+# Tests on what GitHub has no machines for: Linux on other processors runs in an
+# emulator, and the BSDs run in virtual machines. That takes long, and little of
+# the code depends on the system, so it happens once a week.
+name: systems
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/systems.yml
+  schedule:
+    - cron: "26 4 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: systems-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  processor:
+    name: Linux, ${{ matrix.processor }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        processor: ["386", arm, ppc64le, riscv64, s390x]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Install the emulator
+        run: sudo apt-get update && sudo apt-get install --yes qemu-user-binfmt
+      - name: Test
+        env:
+          CGO_ENABLED: 0
+          GOARCH: ${{ matrix.processor }}
+        run: |
+          failed=0
+          go test -count=1 -timeout 60m $(go list ./... | grep -v /tools/) || failed=1 # tools/ is only for this repository
+          go -C gotwjs test -count=1 -timeout 60m ./... || failed=1
+          exit $failed
+
+  bsd:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: FreeBSD, system: freebsd, version: "15.2" }
+          - { name: NetBSD, system: netbsd, version: "11.1" }
+          - { name: OpenBSD, system: openbsd, version: "8.0" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Download the same version of Go for ${{ matrix.name }}
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          file=$(go env GOVERSION).$SYSTEM-amd64.tar.gz
+          curl --fail --silent --show-error --location --output go.tar.gz "https://go.dev/dl/$file"
+          curl --fail --silent --show-error --location "https://go.dev/dl/?mode=json&include=all" |
+            jq --raw-output --arg file "$file" '.[].files[] | select(.filename == $file) | "\(.sha256)  go.tar.gz"' |
+            sha256sum --check --strict
+      # Others than GitHub wrote this action. That's fine here, where nothing is
+      # made that anyone uses, but not in release.yml.
+      - uses: cross-platform-actions/action@db61eca8a6cb4d8310b1822dc596b86eac820d4e # v1.9.0
+        with:
+          operating_system: ${{ matrix.system }}
+          version: ${{ matrix.version }}
+          cpu_count: 4
+          memory: 12G
+      - name: Test
+        shell: cpa.sh {0} --sync-files runner-to-vm
+        run: |
+          mkdir "$HOME/sdk" && tar -xzf go.tar.gz -C "$HOME/sdk" || exit
+          export PATH="$HOME/sdk/go/bin:$PATH"
+          export GOMEMLIMIT=1GiB # OpenBSD gives a program no more than 1.5 GB
+          failed=0
+          go test -count=1 -timeout 60m $(go list ./... | grep -v /tools/) || failed=1
+          go -C gotwjs test -count=1 -timeout 60m ./... || failed=1
+          exit $failed

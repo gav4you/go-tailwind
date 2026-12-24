@@ -48,13 +48,6 @@ func (b *Builder) loadTailwind4(l *listing) error {
 	if l.err != nil {
 		return l.err
 	}
-	if b.found != nil {
-		for _, s := range b.found.ignore {
-			if !s.read && s.size >= 0 {
-				b.unread++ // so what it ignores was found
-			}
-		}
-	}
 	if b.content == nil {
 		b.content = foundNames{scanner.NewContent()}
 	}
@@ -144,15 +137,23 @@ func (b *Builder) compile() error {
 	}
 
 	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
-	// The program itself can be in the folder
-	if program, err := os.Executable(); err == nil {
-		sources = append(sources, tailwind4.Source{Base: filepath.Dir(program), Pattern: filepath.Base(program), Negated: true})
-	}
 	// The stylesheet uses variables of the theme
 	if b.o.Input != "" {
 		sources = append(sources, tailwind4.Source{Base: base, Pattern: filepath.Base(b.o.Input)})
 	}
-	b.find = func() ([]string, deps, error) {
+	b.find = findIn(sources)
+	engine.compiled = c
+	b.engine = engine
+	return nil
+}
+
+// findIn returns a finder for the files that sources name.
+func findIn(sources []tailwind4.Source) finder {
+	// The program itself can be in the folder
+	if program, err := os.Executable(); err == nil {
+		sources = append(sources, tailwind4.Source{Base: filepath.Dir(program), Pattern: filepath.Base(program), Negated: true})
+	}
+	return func() ([]string, deps, error) {
 		ignore := deps{}
 		files, err := scanner.FilesUsing(sources, ignore.read)
 		for i, file := range files {
@@ -161,9 +162,17 @@ func (b *Builder) compile() error {
 		slices.Sort(files) // on Windows the order can be another one now
 		return files, ignore, err
 	}
-	engine.compiled = c
-	b.engine = engine
-	return nil
+}
+
+// findAll returns a finder for Tailwind 3 without a config, which would find no
+// file by itself. It finds those that Tailwind 4 does, but no stylesheets: the
+// one that is built has the class names of the last time.
+func (o Options) findAll() finder {
+	find := findIn([]tailwind4.Source{{Base: o.Dir, Pattern: "**/*"}})
+	return func() ([]string, deps, error) {
+		files, ignore, err := find()
+		return slices.DeleteFunc(files, isStylesheet), ignore, err
+	}
 }
 
 // checkRoot returns an error when the folder that the stylesheet names with
@@ -217,10 +226,14 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 type foundNames struct{ *scanner.Content }
 
 func (f foundNames) Set(file, text string) error {
-	// The dot at the start of `.name` does not start an extension
-	extension := path.Ext(strings.TrimPrefix(path.Base(file), "."))
-	f.Content.Set(file, []byte(text), strings.TrimPrefix(extension, "."))
+	f.Content.Set(file, []byte(text), extension(file))
 	return nil
+}
+
+// extension returns what the scanner takes for the extension of a file. The dot
+// at the start of `.name` does not start one.
+func extension(file string) string {
+	return strings.TrimPrefix(path.Ext(strings.TrimPrefix(path.Base(file), ".")), ".")
 }
 
 // Candidates returns the names in all files, sorted.

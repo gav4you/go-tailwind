@@ -2,10 +2,10 @@ package tailwind
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -59,7 +59,7 @@ type Plugin func(api *PluginAPI)
 // LoadResolvedConfigFile reads a JSON export of a resolved config
 // (see reference/export-config.cjs).
 func LoadResolvedConfigFile(path string) (*Config, error) {
-	data, err := os.ReadFile(path)
+	data, err := jsmodule.FromDisk(path)
 	if err != nil {
 		return nil, err
 	}

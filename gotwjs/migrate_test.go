@@ -143,8 +143,8 @@ func TestMigrateErrors(t *testing.T) {
 	for _, c := range []struct{ name, text, want string }{
 		{"a mistake in it", "module.exports = {\n  theme: a.b,\n}", "tailwind.config.js:2:10: ReferenceError: a is not defined"},
 		{"what is not data", "module.exports = { theme: { extend: { spacing: { a: new Date(0) } } } }", "tailwind.config.js: the config has something that is not data and that a config has no place for"},
-		{"a plugin with something else", "module.exports = { plugins: [[1].map(() => ({ addUtilities }) => addUtilities({ '.a': { color: () => {} } }))[0]] }", "tailwind.config.js: the plugin does something that needs a JavaScript engine"},
-		{"a plugin of a package with something else", "module.exports = { plugins: [require('tw-odd')] }", "tailwind.config.js: the plugin tw-odd does something that needs a JavaScript engine"},
+		{"a plugin with a function as a value", "module.exports = { plugins: [Reflect.get([({ addUtilities }) => addUtilities({ '.a': { color: () => {} } })], 0)] }", "tailwind.config.js:1:157: a plugin has a function where Tailwind needs a plain value"},
+		{"a plugin of a package with one", "module.exports = { plugins: [require('tw-odd')] }", "tailwind.config.js: node_modules/tw-odd/index.js:1:42: a plugin has a function where Tailwind needs a plain value"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inProject(t, map[string]string{
@@ -152,7 +152,7 @@ func TestMigrateErrors(t *testing.T) {
 				"node_modules/tw-odd/package.json": `{ "name": "tw-odd" }`,
 				"node_modules/tw-odd/index.js":     "module.exports = ({ addBase }) => addBase({ a: { color: () => {} } })",
 			})
-			if _, err := Migrate(config); err == nil || err.Error() != c.want {
+			if _, err := Migrate(config); err == nil || filepath.ToSlash(err.Error()) != c.want {
 				t.Errorf("error %v, want %s", err, c.want)
 			}
 		})
@@ -165,7 +165,7 @@ func TestMigrateErrors(t *testing.T) {
 // TestMigrateLineEnds expects the line ends of the old file in the new one.
 func TestMigrateLineEnds(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "// a\r\nconst a = [1].map(String)\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    [({ addBase }) => addBase({ a: { top: 0 } })].map((f) => f)[0],\r\n  ],\r\n}\r\n",
+		"tailwind.config.js": "// a\r\nconst a = JSON.parse('[\"1\"]')\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    Reflect.get([({ addBase }) => addBase({ a: { top: 0 } })], 0),\r\n  ],\r\n}\r\n",
 	})
 	m, err := Migrate("tailwind.config.js")
 	if err != nil {

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,8 +98,8 @@ func TestRunCheckConfig(t *testing.T) {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nwant\n%s", status, stdout, stderr, want)
 	}
 
-	write(config, `module.exports = { content: ['html'].map((ext) => './*.' + ext) }`)
-	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, ".map can't be read without a JavaScript engine\nThe command gotwjs has one") {
+	write(config, `module.exports = { content: JSON.parse('["./*.html"]') }`)
+	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, "JavaScript's JSON can't be read without a JavaScript engine\nThe command gotwjs has one") {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nfor a config that needs an engine", status, stdout, stderr)
 	}
 }
@@ -113,27 +114,56 @@ func TestRunCheckTailwind4(t *testing.T) {
 	input, home := filepath.Join(dir, "app.css"), filepath.Join(dir, "home.html")
 	for file, text := range map[string]string{
 		input:                                    `@import "tailwindcss"; @theme { --color-brand: red; }`,
-		home:                                     `<p class="text-brand text-brnd p-13">`,
+		home:                                     `<p class="text-brand text-brnd p-13 bg-opacity-50">`,
 		filepath.Join(dir, "tailwind.config.js"): `module.exports = { content: ["./*.html"] }`,
 	} {
 		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	brnd := home + `:1:22: unknown class "text-brnd"; did you mean "text-brand"?` + "\n"
+	brnd := home + `:1:22: unknown class "text-brnd"; did you mean "text-brand"?` + "\n" + home + `:1:37: "bg-opacity-50" is not in Tailwind 4, where opacities are written as in "bg-black/50"` + "\n"
 	for _, tt := range []struct {
 		args           []string
 		stdout, stderr string
 	}{
-		{[]string{"-i", input}, brnd, "gotw: Tailwind 4, because " + input + ` has @import "tailwindcss"` + "\ngotw: 1 problem in 2 files\n"},
-		{[]string{"-tailwind", "4"}, brnd, "gotw: Tailwind 4\ngotw: 1 problem in 2 files\n"},
-		{[]string{"-tailwind", "3", home}, home + `:1:11: unknown class "text-brand"
-` + home + `:1:32: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
-`, "gotw: Tailwind 3\ngotw: 2 problems in 1 file\n"},
+		{[]string{"-i", input}, brnd, "gotw: Tailwind 4, because " + input + ` has @import "tailwindcss"` + "\ngotw: 2 problems in 2 files\n"},
+		{[]string{"-tailwind", "4"}, brnd, "gotw: Tailwind 4\ngotw: 2 problems in 2 files\n"},
+		{[]string{"-tailwind", "3", home}, "", "gotw: Tailwind 3\ngotw: 0 problems in 1 file\n"}, // app.css has the others
 	} {
 		status, stdout, stderr := checkWith(append([]string{"-cwd", dir}, tt.args...)...)
-		if status != 1 || stdout != tt.stdout || stderr != tt.stderr {
+		if status != min(1, len(tt.stdout)) || stdout != tt.stdout || stderr != tt.stderr {
 			t.Errorf("%q: status %d, stdout\n%s\nstderr\n%s\nwant\n%s\nand\n%s", tt.args, status, stdout, stderr, tt.stdout, tt.stderr)
+		}
+	}
+}
+
+// TestRunCheckRemark checks a project without mistakes, in which most of the
+// stylesheet is for the notes.
+func TestRunCheckRemark(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list strings.Builder
+	for i := range 800 {
+		fmt.Fprintf(&list, "p-%d\n", i+1)
+	}
+	input, notes := filepath.Join(dir, "app.css"), filepath.Join(dir, "notes.md")
+	for file, text := range map[string]string{
+		input:                           `@import "tailwindcss";`,
+		notes:                           list.String(),
+		filepath.Join(dir, "home.html"): `<p class="flex">`,
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remark := " KB of CSS are only for class names in " + notes + ". If your app does not use them, add this at the end of " + input + `: @source not "./notes.md";` + "\ngotw: 0 problems in 1 file\n"
+	for _, tt := range []struct {
+		option, stdout string
+	}{{"-tailwind=4", ""}, {"-json", "[]\n"}} {
+		if status, stdout, stderr := checkWith("-cwd", dir, "-i", input, tt.option); status != 0 || stdout != tt.stdout || !strings.HasSuffix(stderr, remark) {
+			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s\nwant 0,\n%s\nand\n%s", tt.option, status, stdout, stderr, tt.stdout, remark)
 		}
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -19,6 +21,7 @@ import (
 type Obj struct {
 	Keys []string
 	M    map[string]any
+	own  bool // a config file made it, and can change it
 }
 
 // NewObj makes an object from alternating key, value pairs.
@@ -100,17 +103,11 @@ func (o *Obj) insertKey(k string) {
 		return
 	}
 	// integer keys go before all string keys, ascending
-	pos := 0
-	for pos < len(o.Keys) {
-		m, ok2 := isArrayIndex(o.Keys[pos])
-		if !ok2 || m > n {
-			break
-		}
-		pos++
-	}
-	o.Keys = append(o.Keys, "")
-	copy(o.Keys[pos+1:], o.Keys[pos:])
-	o.Keys[pos] = k
+	pos := sort.Search(len(o.Keys), func(i int) bool {
+		m, ok := isArrayIndex(o.Keys[i])
+		return !ok || m > n
+	})
+	o.Keys = slices.Insert(o.Keys, pos, k)
 }
 
 // All iterates over the keys and values in order. The object must not gain
@@ -300,6 +297,8 @@ func jsString(v any) string {
 		return "[object Object]"
 	case ColorFunc: // JavaScript would write the function's source code
 		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
+	case ConfigFunc, JSFunc:
+		fail("a plugin has a function where Tailwind needs a plain value")
 	}
 	return fmt.Sprint(v)
 }

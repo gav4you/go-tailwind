@@ -6,7 +6,8 @@
 //
 // <what> is one or more of the names below, with commas between them. The
 // folder gets result.json, which report.mjs reads, and for each round with a
-// difference what the test printed and the recording.
+// difference what the test printed and the recording. It needs Linux, for
+// prlimit.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -29,6 +30,7 @@ const HUNTS = {
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
   loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'gotwjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
+  programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -54,8 +56,8 @@ fs.mkdirSync(folder, { recursive: true })
  * more would take the machine down, and the results with it.
  */
 function run(program, args, { memory = 1, env, cwd = root } = {}) {
-  const limit = Math.floor((os.totalmem() / 1024) * 0.8 * memory)
-  const { status, error, stdout, stderr } = spawnSync('bash', ['-c', `ulimit -v ${limit}; exec "$0" "$@"`, program, ...args],
+  const limit = Math.floor(os.totalmem() * 0.8 * memory)
+  const { status, error, stdout, stderr } = spawnSync('prlimit', [`--as=${limit}`, program, ...args],
     { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 30 })
   if (error) throw error
   return { ok: status === 0, output: stdout + stderr }
