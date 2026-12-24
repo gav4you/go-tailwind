@@ -4,7 +4,10 @@
 
 package lightningcss
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // TestEqual: two rules next to each other are joined when their values are equal,
 // which is not when they print the same. The expected output is npm lightningcss
@@ -77,5 +80,43 @@ func TestEqual(t *testing.T) {
 				t.Errorf("\n in:   %s\n want: %s\n got:  %s", c.in, c.want, got)
 			}
 		})
+	}
+}
+
+// TestTokensEqual: tokens are compared field by field without reflection when
+// they are a declaration's whole value, and with it inside of other values.
+// Both have to come to the same result.
+func TestTokensEqual(t *testing.T) {
+	values := []string{
+		"a", "b", "--a", "--b", `"a"`, "'b'", "1", "1.0", "+1", "2", "1%", "1px", "1em", "1x", "2x", "1s", "1000ms", "1foo", "1bar",
+		"180deg", ".5turn", "200grad", "90deg", "#abc", "#aabbcc", "#abcg", "red", "rgb(1 2 3)", "rgb(1,2,3)", "lab(1% 2 3)", "lab(1% 2 none)",
+		"rgb(1 2 3/var(--a))", "rgb(1 2 3/var(--b))", "rgb(1 2 4/var(--a))", "hsl(1 2% 3%/var(--a))",
+		"light-dark(red,blue)", "light-dark(var(--a),blue)", "light-dark(var(--a),red)", "light-dark(blue,var(--a))",
+		"url(a)", "url(b)", "var(--a)", "var(--b)", "var(--a,)", "var(--a,b)", "var(--a,180deg)", "var(--a,.5turn)",
+		"env(a)", "env(a 1)", "env(a 1 2)", "env(a,b)", "f()", "f(a)", "f(b)", "g(a)", "f(180deg)", "f(.5turn)", "f(1s)", "f(1000ms)",
+		"a b", "a,b", "a b c", "(a)", "[a]", "{a}", "+", "-", "/", "!", "",
+	}
+	lists := make([]TokenList, len(values))
+	for i, v := range values {
+		l, err := ParseTokenList(NewParser(v))
+		if err != nil {
+			t.Fatal(v, err)
+		}
+		lists[i] = l
+	}
+	equal := 0
+	for i, a := range lists {
+		for j, b := range lists {
+			got, want := tokensEqual(a, b), fieldsEqual(reflect.ValueOf(a), reflect.ValueOf(b))
+			if got != want {
+				t.Errorf("%q and %q are equal: %v, want %v", values[i], values[j], got, want)
+			}
+			if got && i < j {
+				equal++
+			}
+		}
+	}
+	if equal != 7 { // the angles, the colours, and what has such angles in it
+		t.Errorf("%d pairs are equal, want 7", equal)
 	}
 }
