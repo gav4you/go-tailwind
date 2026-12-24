@@ -119,6 +119,7 @@ func TestWatch(t *testing.T) {
 	save("a.templ", "p-1")
 
 	w.start("-c", "tailwind.json", "-content", "./*.templ", "-i", "input.css", "-pipeline", "next")
+	want("gotw: Tailwind 3, because nothing in input.css is only for Tailwind 4", "")
 	want("gotw: 1 files, 1 candidates: wrote app.css in TIME", ".p-1{padding:.25rem}")
 	save("a.templ", "p-2")
 	want("gotw: a.templ: wrote app.css in TIME", ".p-2{padding:.5rem}")

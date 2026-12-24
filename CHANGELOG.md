@@ -9,6 +9,7 @@ The first release: Tailwind CSS 3.4.19 in pure Go, as a command and a package. I
 - The `gotw` command, and package `gotw` for calling it from Go or `go:generate`. The [README](README.md#install) shows how to use both.
 - It reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
 - [Tailwind CSS 4](README.md#tailwind-4) as well: from a stylesheet with `@import "tailwindcss"`, `gotw` writes the same file as the npm command of version 4.3.5. Packages `tailwind4` and `tailwind4/scanner` are Go ports of its compiler and its scanner.
+- One command for both versions: it works out [which one](README.md#tailwind-3-or-4) a project uses, and says why.
 - Three pipelines: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.
 - Styles for templ components that an app imports from other Go packages, with [nothing to set up](README.md#component-libraries).
@@ -36,6 +37,7 @@ The tests compare the output with the real tools' output, byte for byte:
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s in 326 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
 - 8 projects with a stylesheet for Tailwind 4, one of them a web app with templ files, against the command of npm @tailwindcss/cli 4.3.5;
+- the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, through `Optimize` in package `lightningcss`, against npm @tailwindcss/node 4.3.5;
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;
 - 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;

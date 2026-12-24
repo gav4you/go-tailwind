@@ -27,6 +27,7 @@ type StyleRule struct {
 type MediaRule struct {
 	Query MediaList
 	Rules []Rule
+	pos   int // where the rule starts
 }
 
 // ContainerRule is @container (rules/container.rs): an optional name and
@@ -160,6 +161,9 @@ type Stylesheet struct {
 	// LicenseComments are the /*! ... */ comments before anything else,
 	// without the delimiters.
 	LicenseComments []string
+
+	source string
+	flags  parserFlags
 }
 
 // styleContext is the chain of parent style rules while printing nested rules.
@@ -172,9 +176,12 @@ type styleContext struct {
 
 // ParseStylesheet parses css with error recovery (invalid rules and
 // declarations are dropped), as StyleSheet::parse with error_recovery.
-func ParseStylesheet(css string) *Stylesheet {
+func ParseStylesheet(css string) *Stylesheet { return parseStylesheet(css, 0) }
+
+func parseStylesheet(css string, flags parserFlags) *Stylesheet {
 	p := NewParser(css)
-	s := &Stylesheet{}
+	p.t.flags = flags
+	s := &Stylesheet{source: css, flags: flags}
 	for {
 		start := p.State()
 		tok, err := p.NextIncludingWhitespaceAndComments()
@@ -197,7 +204,7 @@ func ParseStylesheet(css string) *Stylesheet {
 			if tok, err := p.NextIncludingWhitespaceAndComments(); err == nil && tok.Type == TAtKeyword {
 				if first && equalFold(tok.Value, "charset") {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-				} else if r, err := parseTopLevelAtRule(p, tok.Value, &top); err == nil && r != nil {
+				} else if r, err := parseTopLevelAtRule(p, tok.Value, start.pos, &top); err == nil && r != nil {
 					s.Rules = append(s.Rules, r)
 				}
 				continue
@@ -244,7 +251,7 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseNestedAtRule(p, tok.Value, nested); err == nil && r != nil {
+			if r, err := parseNestedAtRule(p, tok.Value, start.pos, nested); err == nil && r != nil {
 				rules = append(rules, r)
 			}
 			continue
@@ -328,7 +335,7 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseNestedAtRule(p, tok.Value, true); err == nil {
+			if r, err := parseNestedAtRule(p, tok.Value, start.pos, true); err == nil {
 				if r != nil {
 					*rules = append(*rules, r)
 				}
@@ -485,6 +492,10 @@ type minifyContext struct {
 	// carries over from one rule to the next there too.
 	normal, important *declarationHandler
 	extra             extraDecls
+	customMedia       map[string]*CustomMediaRule // nil if they are not compiled
+	// err is the first error, of the rule at errPos.
+	err    *Error
+	errPos int
 }
 
 // extraDecls are PropertyHandlerContext's lists: declarations of the current
@@ -528,10 +539,18 @@ func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
 	return rules
 }
 
-// Minify is StyleSheet::minify.
-func (s *Stylesheet) Minify(t Targets) {
+// Minify is StyleSheet::minify. Only @custom-media rules can give an error.
+func (s *Stylesheet) Minify(t Targets) error {
 	ctx := &minifyContext{targets: t}
+	if s.flags&flagCustomMedia != 0 && t.ShouldCompile("CustomMediaQueries", FeatCustomMediaQueries) {
+		ctx.customMedia = customMediaRules(s.Rules)
+	}
 	s.Rules = minifyRules(s.Rules, ctx, false)
+	if ctx.err != nil {
+		ctx.err.Line, ctx.err.Column = location(s.source, ctx.errPos)
+		return ctx.err
+	}
+	return nil
 }
 
 // optimizeLayers is the end of CssRuleList::minify: every @layer block is
@@ -669,12 +688,16 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			if len(rules) > 0 {
 				if last, ok := rules[len(rules)-1].(*MediaRule); ok && last.Query.equal(r.Query) {
 					last.Rules = append(last.Rules, r.Rules...)
-					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
+					last.minify(ctx, parentIsUnused)
 					continue
 				}
 			}
-			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			r.minify(ctx, parentIsUnused)
 			if len(r.Rules) == 0 || r.Query.neverMatches() {
+				continue
+			}
+		case *CustomMediaRule:
+			if ctx.customMedia != nil {
 				continue
 			}
 		case *SupportsRule:
@@ -849,6 +872,18 @@ func (r *SupportsRule) minify(ctx *minifyContext, parentIsUnused bool) {
 	ctx.targets = outer
 }
 
+// minify is MediaRule::minify, without transform_resolution: only browsers
+// older than all targets need a prefix there.
+func (r *MediaRule) minify(ctx *minifyContext, parentIsUnused bool) {
+	r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+	if ctx.customMedia == nil || ctx.err != nil {
+		return
+	}
+	if err := r.Query.applyCustomMedia(ctx.customMedia); err != nil {
+		ctx.err, ctx.errPos = err, r.pos
+	}
+}
+
 func (r *StyleRule) updatePrefix(ctx *minifyContext) {
 	r.VendorPrefix = getPrefix(r.Selectors)
 	if r.VendorPrefix.Contains(PrefixNone) && ctx.targets.ShouldCompileSelectors() {
@@ -1014,19 +1049,28 @@ func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 		p.WriteString("/*" + c + "*/\n")
 	}
 	p.writeRules(s.Rules)
+	p.Newline()
 	return p.String()
 }
 
 func (p *Printer) writeRules(rules []Rule) {
 	first := true
+	statement := false // whether the rule before is an @import or the like
 	for i, r := range rules {
 		if _, ok := r.(*ignoredRule); ok {
 			continue
 		}
+		before := statement
+		switch r.(type) {
+		case *ImportRule, *NamespaceRule, *LayerStatementRule:
+			statement = true
+		default:
+			statement = false
+		}
 		if first {
 			first = false
 		} else {
-			if !p.Minify {
+			if !p.Minify && !(before && statement) {
 				p.WriteByte('\n')
 			}
 			p.Newline()
@@ -1061,6 +1105,12 @@ func (p *Printer) writeRule(r Rule) {
 			p.writeStyleRuleBase(r)
 		})
 		p.vendorPrefix = 0
+	case *CustomMediaRule:
+		p.WriteString("@custom-media ")
+		p.WriteDashedIdent(r.Name)
+		p.WriteByte(' ')
+		p.writeMediaList(r.Query)
+		p.WriteByte(';')
 	case *MediaRule:
 		if p.Minify && r.Query.alwaysMatches() {
 			p.writeRules(r.Rules)

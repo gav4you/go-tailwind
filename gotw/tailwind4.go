@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,105 +16,6 @@ import (
 
 // This file builds a stylesheet for Tailwind 4 the way the Tailwind CLI 4.3.5
 // does. The config is in the input CSS, and a scanner finds the content files.
-
-// loadVersion finds out which version of Tailwind CSS to build with.
-func (b *Builder) loadVersion() error {
-	last, changed := b.versionOf, []string{}
-	note := func(path string) { changed = append(changed, path) }
-	if last != nil && !last.changed(note) && !b.missing {
-		return b.versionErr
-	}
-	b.versionOf = deps{}
-	version, missing, err := b.o.version(b.versionOf)
-	b.versionErr = err
-	if err == nil && version == b.version {
-		if version == 3 {
-			b.missing = missing
-		}
-		return nil
-	}
-	for path := range b.versionOf {
-		if last != nil && last[path] == nil {
-			note(path)
-		}
-	}
-	for _, path := range changed {
-		b.note(path)
-	}
-	if err == nil {
-		// Nothing of the other version is of use
-		b.version, b.missing, b.stale = version, missing, true
-		b.config, b.cfg, b.input, b.engine = nil, nil, nil, nil
-		b.find, b.found, b.files, b.content = nil, nil, nil, nil
-	}
-	return err
-}
-
-// version returns the version of Tailwind CSS that the options ask for, or the
-// one that the input CSS is written for. It reads that with files. missing says
-// that a stylesheet which could change the answer is not there.
-func (o Options) version(files deps) (version int, missing bool, err error) {
-	switch {
-	case o.Version != 0:
-		return o.Version, false, nil
-	case o.ConfigPath != "" || o.Config != nil || o.Input == "":
-		return 3, false, nil
-	}
-	css, err := files.read(o.Input)
-	if err != nil {
-		return 0, false, err
-	}
-	is4, missing := files.isTailwind4(string(css), filepath.Dir(o.Input))
-	if is4 {
-		return 4, false, nil
-	}
-	return 3, missing, nil
-}
-
-var (
-	cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	cssImport  = regexp.MustCompile(`@import\s+["']([^"':]+)["']`) // not of a URL
-
-	// What only a stylesheet for Tailwind 4 has. `@import "tailwindcss/utilities"`
-	// and `@config` are in Tailwind 3 too.
-	tailwind4Rule = regexp.MustCompile(`@(?:theme|source|utility|variant|custom-variant|plugin|reference)\b|` +
-		`@import\s+["']tailwindcss(?:/(?:index|theme|preflight)(?:\.css)?)?["']|` +
-		`@(?:import|tailwind)\s[^;{}]*\b(?:source|prefix)\(`)
-)
-
-// isTailwind4 tells whether a stylesheet in the folder base, or one that it
-// imports, is written for Tailwind 4, and whether an import is missing. It skips
-// those that d has already.
-func (d deps) isTailwind4(css, base string) (is4, missing bool) {
-	css = cssComment.ReplaceAllString(css, "")
-	if tailwind4Rule.MatchString(css) {
-		return true, false
-	}
-	for _, match := range cssImport.FindAllStringSubmatch(css, -1) {
-		if strings.HasPrefix(match[1], "tailwindcss/") {
-			continue // those for Tailwind 4 are in tailwind4Rule
-		}
-		sheet, err := tailwind4.LoadFile(match[1], base)
-		if err != nil {
-			missing = true
-			continue
-		}
-		if d[sheet.Path] != nil {
-			continue
-		}
-		css, err := d.read(sheet.Path)
-		if err != nil {
-			missing = true
-			continue
-		}
-		is4, more := d.isTailwind4(string(css), sheet.Base)
-		if is4 {
-			return true, false
-		}
-		missing = missing || more
-	}
-	return false, missing
-}
 
 // checkTailwind4 reports an option that is only for Tailwind 3.
 func (o Options) checkTailwind4() error {
@@ -193,6 +93,9 @@ func (b *Builder) compile() error {
 		b.missing = true
 		return err
 	}
+	// Many projects still have the config of Tailwind 3. Once `@config` works, a
+	// stylesheet that has it needs no warning.
+	b.unused = b.o.findConfig(b.input.read)
 
 	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
 	// The program itself can be in the folder

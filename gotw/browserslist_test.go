@@ -20,7 +20,7 @@ func TestBrowserslist(t *testing.T) {
 	} {
 		p.write("package.json", step.config)
 		for _, input := range []string{"", p.path("input.css")} {
-			o := Options{Dir: p.dir, Input: input, Candidates: []string{"select-none"}}
+			o := Options{Version: 3, Dir: p.dir, Input: input, Candidates: []string{"select-none"}}
 			res, err := Build(o)
 			if err != nil {
 				t.Fatal(err)
@@ -35,7 +35,7 @@ func TestBrowserslist(t *testing.T) {
 		}
 	}
 	p.write("package.json", `{ "browserslist": "last 2 netscape versions" }`)
-	if _, err := Build(Options{Dir: p.dir, Candidates: []string{"flex"}}); err == nil || !strings.Contains(err.Error(), "Unknown browser netscape") {
+	if _, err := Build(Options{Version: 3, Dir: p.dir, Candidates: []string{"flex"}}); err == nil || !strings.Contains(err.Error(), "Unknown browser netscape") {
 		t.Errorf("error %v", err)
 	}
 }

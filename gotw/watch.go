@@ -11,7 +11,7 @@ import (
 // Event is one build of Watch.
 type Event struct {
 	// Result is the current stylesheet. When Err is set it is the last one
-	// that built, empty if none has yet.
+	// that built, with an empty CSS if none has yet.
 	Result
 	// Err is why this build failed. Watch goes on, and builds again at the
 	// next save.
