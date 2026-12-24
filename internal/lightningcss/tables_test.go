@@ -83,7 +83,7 @@ func TestTablesFresh(t *testing.T) {
 	if err != nil {
 		t.Skip("node not found")
 	}
-	out, err := exec.Command(node, filepath.Join("..", "reference", "export-lightningcss-tables.cjs"), "--check", lc, cp).CombinedOutput()
+	out, err := exec.Command(node, filepath.Join("..", "..", "reference", "export-lightningcss-tables.cjs"), "--check", lc, cp).CombinedOutput()
 	if err != nil {
 		t.Fatalf("data/ is stale:\n%s", out)
 	}

@@ -149,7 +149,7 @@ func extractBaseCandidates(cands []string, sep string) []string {
 
 func hasLayer(n *Node) bool {
 	for p := n; p != nil; p = p.Parent {
-		if p.TW != nil && p.TW.Layer != "" {
+		if p.tw != nil && p.tw.Layer != "" {
 			return true
 		}
 	}
@@ -365,7 +365,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 							rule.Remove()
 							continue
 						}
-						isGenerated := parent.TW != nil
+						isGenerated := parent.tw != nil
 						parentSelector := parent.Selector
 						if isGenerated && importantSel != "" && strings.HasPrefix(parent.Selector, importantSel) {
 							parentSelector = parent.Selector[len(importantSel):]

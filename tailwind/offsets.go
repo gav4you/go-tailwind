@@ -26,15 +26,10 @@ type ruleOffset struct {
 
 type variantOption struct {
 	id       any
-	sort     func(a, b sortArg) int
+	sort     func(a, b VariantValue) int
 	value    any
 	modifier any
 	variant  *big.Int
-}
-
-type sortArg struct {
-	value    any
-	modifier any
 }
 
 type offsets struct {
@@ -151,7 +146,7 @@ func (o *offsets) compare(a, b ruleOffset) int {
 			if av.Cmp(bv) != 0 {
 				continue
 			}
-			if r := ao.sort(sortArg{ao.value, ao.modifier}, sortArg{bo.value, bo.modifier}); r != 0 {
+			if r := ao.sort(VariantValue{ao.value, ao.modifier}, VariantValue{bo.value, bo.modifier}); r != 0 {
 				if r == sortNaN {
 					return 0
 				}

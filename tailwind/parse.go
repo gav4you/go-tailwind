@@ -97,7 +97,7 @@ func (n *Node) comeFrom(o *Node) {
 // takePlace is comeFrom for a copy of a generated node. What comes from a @layer
 // for classes keeps its own place, also in a variant's rule (cloneNodes.js).
 func (n *Node) takePlace(o *Node) {
-	if n.TW != nil && n.TW.PreserveSource && n.src != nil {
+	if n.tw != nil && n.tw.PreserveSource && n.src != nil {
 		return
 	}
 	n.from = o
