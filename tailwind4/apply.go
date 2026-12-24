@@ -3,6 +3,7 @@ package tailwind4
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Port of apply.ts: `@apply` puts the contents of utilities in a rule.
@@ -12,12 +13,13 @@ import (
 type applier struct {
 	ds *designSystem
 
-	parents      []*node                // the nodes with an `@apply` in them
-	dependencies map[*node][]string     // the utilities that a parent applies
-	definitions  map[string][]*node     // the `@utility` rules, by name
-	state        map[*node]applierState // of the parents while they are sorted
-	sorted       []*node
+	parents     orderedMap[*node, *utilityNames] // the nodes with an `@apply` in them, and what they apply
+	definitions map[string][]*node               // the `@utility` rules, by name
+	state       map[*node]applierState           // of the parents while they are sorted
+	sorted      []*node
 }
+
+type utilityNames = orderedMap[string, struct{}]
 
 type applierState uint8
 
@@ -30,14 +32,13 @@ const (
 // was any.
 func (ds *designSystem) substituteApply(ast *[]*node) bool {
 	a := applier{
-		ds:           ds,
-		dependencies: map[*node][]string{},
-		definitions:  map[string][]*node{},
-		state:        map[*node]applierState{},
+		ds:          ds,
+		definitions: map[string][]*node{},
+		state:       map[*node]applierState{},
 	}
 	root := styleRule("&", *ast...) // so that every `@apply` has a parent
 	found := a.collect(root)
-	for _, parent := range slices.Clone(a.parents) {
+	for parent := range a.parents.all() {
 		a.visit(parent, nil)
 	}
 	for _, parent := range a.sorted {
@@ -56,10 +57,14 @@ func isApply(n *node) bool { return n.kind == atRuleNode && n.name == "@apply" }
 
 func utilityName(utility *node) string { return strings.TrimSuffix(utility.params, "-*") }
 
-func (a *applier) addParent(n *node) {
-	if !slices.Contains(a.parents, n) {
-		a.parents = append(a.parents, n)
+// addParent notes that a node has an `@apply` in it, and returns what it applies.
+func (a *applier) addParent(n *node) *utilityNames {
+	names, ok := a.parents.get(n)
+	if !ok {
+		names = &utilityNames{}
+		a.parents.set(n, names)
 	}
+	return names
 }
 
 // collect finds the `@apply` and `@utility` rules, and what depends on what.
@@ -85,8 +90,10 @@ func (a *applier) collect(root *node) (found bool) {
 			a.definitions[name] = append(a.definitions[name], n)
 			walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 				if isApply(child) {
-					a.addParent(n)
-					a.dependencies[n] = append(a.dependencies[n], a.utilitiesIn(child)...)
+					names := a.addParent(n)
+					for _, name := range a.utilitiesIn(child) {
+						names.set(name, struct{}{})
+					}
 				}
 				return nodeAction{}
 			}, nil)
@@ -94,10 +101,13 @@ func (a *applier) collect(root *node) (found bool) {
 		case "@apply":
 			found = true
 			a.addParent(at.parent)
-			utilities := a.utilitiesIn(n)
-			for _, parent := range at.path() {
-				if slices.Contains(a.parents, parent) {
-					a.dependencies[parent] = append(a.dependencies[parent], utilities...)
+			utilities, path := a.utilitiesIn(n), at.path()
+			a.ds.budget.spend(int64(len(path) * len(utilities)))
+			for _, parent := range path {
+				if names, ok := a.parents.get(parent); ok {
+					for _, name := range utilities {
+						names.set(name, struct{}{})
+					}
 				}
 			}
 		}
@@ -127,11 +137,17 @@ func (a *applier) visit(n *node, path []*node) {
 	case applierBusy:
 		a.throwCircular(n, path)
 	}
+	if len(path) > maxChain {
+		defer locate(n.src)
+		throw("More than %d utilities apply each other in a row", maxChain)
+	}
 	a.state[n] = applierBusy
 	path = append(path, n)
-	for _, name := range a.dependencies[n] {
-		for _, utility := range a.definitions[name] {
-			a.visit(utility, path)
+	if names, ok := a.parents.get(n); ok {
+		for name := range names.all() {
+			for _, utility := range a.definitions[name] {
+				a.visit(utility, path)
+			}
 		}
 	}
 	a.state[n] = applierDone
@@ -181,13 +197,14 @@ func (ds *designSystem) apply(n *node) nodeAction {
 		throw("The rule `@apply %s` must not have a body.", strings.Join(classes, " "))
 	}
 
+	places := classPlaces(n)
 	var nodes []*node
 	for _, r := range ds.compileCandidates(classes, false, func(class string) {
 		defer locate(n.src.word(class))
 		ds.throwCannotApply(class)
 	}) {
-		rule := r.node.clone()
-		setSource([]*node{rule}, classSource(n, r.class))
+		rule := ds.budget.clone([]*node{r.node})[0]
+		setSource([]*node{rule}, places[r.class])
 		if rule.kind == ruleNode {
 			nodes = append(nodes, rule.nodes...)
 		} else {
@@ -197,26 +214,27 @@ func (ds *designSystem) apply(n *node) nodeAction {
 	return nodeAction{kind: walkReplace, nodes: nodes}
 }
 
-// classSource returns the place of a class name in an `@apply` rule: that of the
-// last one, when the name is there twice.
-func classSource(apply *node, class string) *Place {
+// classPlaces returns the places of the class names in an `@apply` rule: that of the
+// last one, when a name is there twice. It is nil when nobody asks for places.
+func classPlaces(apply *node) map[string]*Place {
 	if apply.src == nil {
 		return nil
 	}
-	found := 0
-	for rest := apply.params; rest != ""; {
-		rest = strings.TrimLeftFunc(rest, isJSSpace)
+	places := map[string]*Place{}
+	rest, start := apply.params, apply.src.Start+len("@apply ")
+	for rest != "" {
 		end := strings.IndexFunc(rest, isJSSpace)
-		if end < 0 {
+		switch end {
+		case -1:
 			end = len(rest)
+		case 0: // the space itself
+			_, end = utf8.DecodeRuneInString(rest)
 		}
-		if rest[:end] == class {
-			found = len(apply.params) - len(rest)
-		}
-		rest = rest[end:]
+		p := &Place{apply.src.File, start, start + utf16Len(rest[:end])}
+		places[rest[:end]] = p
+		rest, start = rest[end:], p.End
 	}
-	start := apply.src.Start + utf16Len("@apply "+apply.params[:found])
-	return &Place{apply.src.File, start, start + utf16Len(class)}
+	return places
 }
 
 // throwCannotApply explains why a class name cannot be used with `@apply`.

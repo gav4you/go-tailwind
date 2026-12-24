@@ -32,6 +32,11 @@ func (o Options) isForTailwind3() bool {
 	return o.checkTailwind4() != nil || o.ConfigPath != "" || o.Content != nil
 }
 
+// scansInput reports whether the input CSS is one of the texts that are scanned,
+// because it uses variables of the theme. Tailwind's command looks for them there,
+// but not its plugins.
+func (o Options) scansInput() bool { return !o.isForBundler() }
+
 // loadTailwind4 is load for Tailwind 4.
 func (b *Builder) loadTailwind4(l *listing) error {
 	if b.input == nil || b.input.changed(b.note) || b.missing {
@@ -48,7 +53,11 @@ func (b *Builder) loadTailwind4(l *listing) error {
 		return l.err
 	}
 	if b.content == nil {
-		b.content = foundNames{scanner.NewContent()}
+		names := scanner.NewContent()
+		if b.o.scansInput() {
+			names.Set("", []byte(b.o.InputCSS), "css")
+		}
+		b.content = foundNames{names}
 	}
 	return b.loadContent(l)
 }
@@ -136,9 +145,7 @@ func (b *Builder) compile() error {
 		return nil // there is no use for class names
 	}
 	sources := append(scanner.Sources(c, b.o.Dir), b.o.frontendSources()...)
-	// The stylesheet uses variables of the theme. Tailwind's command looks for them
-	// there, but not its plugins.
-	if b.o.Input != "" && !b.o.isForBundler() {
+	if b.o.Input != "" && b.o.InputCSS == "" && b.o.scansInput() {
 		sources = append(sources, tailwind4.Source{Base: options.Base, Pattern: filepath.Base(b.o.Input)})
 	}
 	b.find = b.findIn(sources)
@@ -267,20 +274,18 @@ func (b *Builder) uses(name string, s source) {
 // stylesheet returns the function that compiles the stylesheet, and the options
 // for it that say where it is from.
 func (b *Builder) stylesheet() (compile func(tailwind4.Options) (*tailwind4.Compiler, error), options tailwind4.Options, err error) {
-	css := `@import "tailwindcss";`
-	options.Base, options.From = b.o.Dir, "stdin.css"
-	switch {
-	case b.sheet != nil:
+	if b.sheet != nil {
 		return b.sheet.compile, b.sheet.options(b.o.Dir), nil
-	case b.o.Input != "":
-		content, err := b.input.read(b.o.Input)
-		if err != nil {
+	}
+	css := `@import "tailwindcss";`
+	options.Base, options.From = b.o.inputDir(), "stdin.css"
+	if b.o.hasInput() {
+		if css, err = b.o.readInput(b.input.read); err != nil {
 			return nil, options, err
 		}
-		css = string(content)
-		options.Base, options.From = filepath.Dir(b.o.Input), b.o.Input
+		options.From = b.o.inputName()
 		if b.o.isForBundler() {
-			options.RebaseURLs, options.NoPropertyFallback = true, strings.HasSuffix(b.o.Input, ".module.css")
+			options.RebaseURLs, options.NoPropertyFallback = true, strings.HasSuffix(options.From, ".module.css")
 		}
 	}
 	return func(o tailwind4.Options) (*tailwind4.Compiler, error) { return tailwind4.Compile(css, o) }, options, nil

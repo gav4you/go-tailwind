@@ -166,6 +166,7 @@ func (p *selectorParser) finish() {
 }
 
 func parseSelector(input string) []*selectorNode {
+	checkNesting(input)
 	input = strings.ReplaceAll(input, "\r\n", "\n")
 
 	var ast []*selectorNode

@@ -60,12 +60,12 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 	case o.Version != 0:
 		return o.Version, "", false, nil
 
-	case o.Input != "":
-		css, err := files.read(o.Input)
+	case o.hasInput():
+		css, err := o.readInput(files.read)
 		if err != nil {
 			return 0, "", false, err
 		}
-		s, missing := files.findSign(string(css), o.Input, filepath.Dir(o.Input))
+		s, missing := files.findSign(css, o.inputName(), o.inputDir())
 		if version := s.Kind.Version(); version != 0 {
 			return version, s.String(), false, nil
 		}
@@ -73,7 +73,7 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 			return 4, s.String(), missing, nil // Tailwind 3 could only stop
 		}
 		// Tailwind 4 makes no use of a stylesheet that has nothing of it
-		return 3, "nothing in " + o.Input + " is only for Tailwind 4", missing, nil
+		return 3, "nothing in " + o.inputName() + " is only for Tailwind 4", missing, nil
 
 	case o.isForTailwind3():
 		return 3, "there are options that are only for Tailwind 3", false, nil
@@ -95,7 +95,7 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 }
 
 // isGuess reports whether nothing in the project told version.
-func (b *Builder) isGuess() bool { return b.version == 4 && b.o.Version == 0 && b.o.Input == "" }
+func (b *Builder) isGuess() bool { return b.version == 4 && b.o.Version == 0 && !b.o.hasInput() }
 
 // otherVersion warns when it was the wrong guess, going by a page with
 // Tailwind's script for the browser. That does not decide on the version,

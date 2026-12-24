@@ -256,7 +256,7 @@ func (b *Builder) loadInput() error {
 	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
 		return b.cssErr
 	}
-	at, err := tailwind.AtConfig(b.css, b.o.Input, b.input.read)
+	at, err := tailwind.AtConfig(b.css, b.o.engineOptions().From, b.input.read)
 	if err == nil && at != b.at {
 		b.at, b.config = at, nil
 	}
@@ -438,7 +438,7 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.finish(built); err != nil {
+		if css, err = b.o.finish(built, b.version); err != nil {
 			return err
 		}
 	}
@@ -483,17 +483,17 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	return warnings
 }
 
-// finish is what the options do to Tailwind's output.
-func (b *Builder) finish(css string) (string, error) {
+// finish is what the options do to the output of that version of Tailwind.
+func (o Options) finish(css string, version int) (string, error) {
 	small, err := css, error(nil)
-	if b.version == 4 && b.o.isOptimized() {
-		small, err = lightningcss.Optimize(css, b.o.Minify || b.o.Pipeline == Next)
+	if version == 4 && o.isOptimized() {
+		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next)
 	}
 	switch {
 	case err != nil:
-	case b.o.Pipeline == Next:
+	case o.Pipeline == Next:
 		small, err = runLightningCSS(small, lightningcss.NextTargets)
-	case b.version == 3 && b.o.Minify:
+	case version == 3 && o.Minify:
 		small, err = runLightningCSS(css, lightningcss.Targets{})
 	}
 	var wrong *lightningcss.Error

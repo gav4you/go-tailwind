@@ -142,13 +142,17 @@ func TestTailwind4Pipelines(t *testing.T) {
 		t.Run(strings.TrimSuffix(want.Project, ".txtar"), func(t *testing.T) {
 			_, options, _ := readProject(t, "../testdata/tailwind4/projects/"+want.Project)
 			options.Minify, options.Optimize = false, false
+			input, err := os.ReadFile(options.Input)
+			must(t, err)
 			for pipeline, css := range map[gotw.Pipeline]string{gotw.PostCSS: want.PostCSS, gotw.Next: want.Next} {
 				options.Pipeline = pipeline
-				res, err := gotw.Build(options)
-				must(t, err)
-				// PostCSS keeps the empty lines at the end of the input CSS
-				if strings.TrimSpace(res.CSS) != strings.TrimSpace(css) {
-					t.Errorf("wrong CSS for %s:\n%s\nwant\n%s", pipeline, res.CSS, css)
+				for _, options.InputCSS = range []string{"", string(input)} {
+					res, err := gotw.Build(options)
+					must(t, err)
+					// PostCSS keeps the empty lines at the end of the input CSS
+					if strings.TrimSpace(res.CSS) != strings.TrimSpace(css) {
+						t.Errorf("wrong CSS for %s:\n%s\nwant\n%s", pipeline, res.CSS, css)
+					}
 				}
 			}
 		})

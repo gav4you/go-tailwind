@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -32,6 +33,22 @@ func LoadModule(r ModuleRequest) (Module, error) {
 		return Module{}, err
 	}
 	return readModule(path, r)
+}
+
+// LoadGoPlugin is LoadModule without the disk: it has only the plugins that are
+// written in Go, also for the files with daisyUI. ok is false for any other plugin
+// and for configs.
+func LoadGoPlugin(r ModuleRequest) (module Module, ok bool) {
+	if r.Kind != PluginModule {
+		return Module{}, false
+	}
+	if plugin := goPlugin(r.ID); plugin != nil {
+		return Module{Base: r.Base, PluginWithOptions: plugin}, true
+	}
+	if module, ok = daisyUIFile(r, ""); ok {
+		module.Warnings = []string{fmt.Sprintf("go4wind uses its own port of daisyUI %s in place of %s.", daisyUIVersion, r.ID)}
+	}
+	return module, ok
 }
 
 func readModule(path string, r ModuleRequest) (module Module, err error) {
