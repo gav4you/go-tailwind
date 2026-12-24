@@ -1,12 +1,14 @@
 // Writes the fixtures that hold what npm tailwindcss gives, so that the Go
 // tests need no Node:
 //   classes.json.gz       lists of class names, with the default stylesheet
+//   class-lists.json.gz   what editors suggest for unusual stylesheets
 //   stylesheets.json.gz   examples and unusual stylesheets
 //   theme-paths.json.gz   every path that `theme(…)` can have
 // upstream.json.gz comes from harvest-tests.mjs, and has to be there first.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-fixtures.mjs
 import { createHash } from 'node:crypto'
+import { classLists } from './class-lists.mjs'
 import { suggestedVariants, suggestions, utilities, variants } from './classes.mjs'
 import { EXAMPLES } from './examples.mjs'
 import { load, random, writeFixture } from './lib.mjs'
@@ -70,5 +72,6 @@ async function paths() {
 }
 
 writeFixture('classes', await classes())
+writeFixture('class-lists', { lists: await classLists() })
 writeFixture('stylesheets', await stylesheets())
 writeFixture('theme-paths', await paths())

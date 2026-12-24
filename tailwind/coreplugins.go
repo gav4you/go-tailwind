@@ -147,8 +147,9 @@ func createUtilityPlugin(themeKey string, groups [][]cupItem, o cupOpts) Plugin 
 				}})
 			}
 			values := api.ThemeObj(themeKey)
-			if o.filterDefault && values != nil {
-				values = withoutKey(values, "DEFAULT")
+			if o.filterDefault {
+				values = objOf(api.Theme(themeKey))
+				values.Delete("DEFAULT")
 			}
 			api.MatchUtilities(utils, MatchOptions{Types: o.types, Values: values, SupportsNegativeValues: o.supportsNegativeValues})
 		}
@@ -481,7 +482,7 @@ func dynamicPlugins() map[string]Plugin {
 				out.Set("line-height", options)
 			}
 			return []*Obj{out}
-		}}}, MatchOptions{Values: api.ThemeObj("fontSize"), Modifiers: api.ThemeObj("lineHeight"), Types: t("absolute-size", "relative-size", "length", "percentage")})
+		}}}, MatchOptions{Values: api.ThemeObj("fontSize"), Modifiers: modifiers(api.Theme("lineHeight")), Types: t("absolute-size", "relative-size", "length", "percentage")})
 	}
 	p["fontWeight"] = createUtilityPlugin("fontWeight", one("font", "fontWeight"), cupOpts{types: t("lookup", "number", "any")})
 	p["lineHeight"] = createUtilityPlugin("lineHeight", one("leading", "lineHeight"), cupOpts{})

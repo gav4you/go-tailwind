@@ -84,6 +84,8 @@ const ROOTS = {
   textDecorationThickness: ['decoration'], hueRotate: ['hue-rotate'], divideWidth: ['divide-x'], placeholderColor: ['placeholder'], fill: ['fill'],
 }
 const COLOR_SECTIONS = words('colors backgroundColor textColor borderColor ringColor placeholderColor fill')
+/** Tailwind joins a list in place of one of these, and then crashes on the text. */
+const JOINED = words('fontSize fontFamily boxShadow transitionProperty backgroundImage backgroundSize cursor animation')
 
 /**
  * Returns a config and what it adds, for classNames:
@@ -100,7 +102,8 @@ export function config(r) {
 
   // Functions in an object as the DEFAULT colour would end up in the CSS as JavaScript
   const colors = () => entries(3, (name) =>
-    r.chance(0.3) && name !== 'DEFAULT' ? object(entries(3, () => (r.chance(0.1) ? object([['deep', color()]]) : color()))) : color())
+    r.chance(0.3) && name !== 'DEFAULT' ? object(entries(3, () => (r.chance(0.1) ? object([['deep', color()]]) : color())))
+      : r.chance(0.08) ? r.pick(['colors.zinc', 'colors.sky[500]', 'colors.white', '{ ...colors.rose, DEFAULT: colors.rose[500] }', 'defaultTheme.colors.black']) : color())
   const VALUE = {
     fontSize: () => r.choose([
       [2, length],
@@ -108,7 +111,7 @@ export function config(r) {
       [2, () => `[${length()}, ${object([['lineHeight', "'1.1'"], ['letterSpacing', "'-.01em'"], ['fontWeight', r.pick(["'500'", '700'])]].filter(() => r.chance(0.6)))}]`],
       [0.5, () => `[${length()}]`],
     ]),
-    fontFamily: () => r.pick(["['Inter', 'sans-serif']", "'Inter, sans-serif'", `['"Open Sans"', 'serif']`, "['Inter', { fontFeatureSettings: '\"cv11\"' }]", "['Inter, x', { fontVariationSettings: '\"opsz\" 32' }]", "['var(--font)']"]),
+    fontFamily: () => r.pick(["['Inter', 'sans-serif']", "'Inter, sans-serif'", `['"Open Sans"', 'serif']`, "['Inter', { fontFeatureSettings: '\"cv11\"' }]", "['Inter, x', { fontVariationSettings: '\"opsz\" 32' }]", "['var(--font)']", "['Inter', ...defaultTheme.fontFamily.sans]", "['Fira Code', ...defaultTheme.fontFamily.mono].join(', ')"]),
     fontWeight: () => r.pick(["'450'", '650', "'bolder'", "'var(--w)'"]),
     boxShadow: () => r.pick(["'0 1px 2px red'", "'0 1px 2px 0 rgb(0 0 0 / 0.05)'", "['0 1px 2px red', 'inset 0 0 1px var(--c)']", "'none'", "'0 0 #0000'", "'var(--s)'", "'0 0 0 1px rgba(0,0,0,.1), 0 2px 4px #000'"]),
     dropShadow: () => r.pick(["'0 1px 1px red'", "['0 1px 1px red', '0 2px 2px blue']", "'0 0 #0000'"]),
@@ -140,8 +143,13 @@ export function config(r) {
   }
 
   // A section of the theme: the text of its value
-  const section = (name) => {
-    let list = COLOR_SECTIONS.includes(name) ? colors() : entries(3, VALUE[name] ?? length)
+  const section = (name, extend) => {
+    if (r.chance(0.04) && (extend || !JOINED.includes(name))) {
+      const list = r.list(1, 4, COLOR_SECTIONS.includes(name) ? color : VALUE[name] ?? length)
+      names.values.push([ROOTS[name], [...list.keys()]])
+      return `[${list.join(', ')}]`
+    }
+    const list = COLOR_SECTIONS.includes(name) ? colors() : entries(3, VALUE[name] ?? length)
     const flat = list.flatMap(([k, v]) => (v?.startsWith?.('{ ') && COLOR_SECTIONS.includes(name)
       ? [...v.matchAll(/(?:^\{|,) (\w+|'[^']+'|"[^"]+"): /g)].map((m) => m[1].replace(/^['"]|['"]$/g, '')).map((k2) => (k2 === 'DEFAULT' ? k : `${k}-${k2}`))
       : [k]))
@@ -154,6 +162,7 @@ export function config(r) {
       [1, () => `({ theme }) => (${object([[`...theme('${other}')`], ...list])})`],
       [1, () => `(theme) => (${object([...list, ['more', `theme('${r.pick(['spacing.4', 'spacing[2.5]', 'colors.red.500', 'colors.red.500 / 50%', 'width.1/2', 'nothing'])}'${r.chance(0.4) ? ", '9px'" : ''})`]])})`],
       [0.5, () => `({ colors }) => (${object([['mine', 'colors.lime[300]'], ['all', 'colors.sky'], ...list])})`],
+      [0.7, () => object([[`...defaultTheme.${name}`], ...list])],
       [0.5, () => `(theme, { negative }) => (${object([...list, ["...negative(theme('spacing'))"]])})`],
       [0.5, () => `({ theme, breakpoints }) => (${object([...list, ["...breakpoints(theme('screens'))"]])})`],
     ])
@@ -162,14 +171,14 @@ export function config(r) {
   const screens = () => {
     const list = [...new Set(r.list(1, 3, () => r.pick(['tablet', 'desk', 'xs', 'sm', 'md', 'lg', '3xl', 'tall', 'a-b', '1200'])))]
     names.variants.push(...list, ...list.map((name) => 'max-' + name))
-    return object(list.map((name) => [name, r.choose([
+    return object((r.chance(0.15) ? [['...defaultTheme.screens']] : []).concat(list.map((name) => [name, r.choose([
       [6, () => quote(r.pick(['420px', '600px', '900px', '50em', '80rem', '1200.5px']))],
       [1, () => `{ min: '${r.pick(['500px', '700px'])}' }`],
       [1, () => `{ max: '${r.pick(['1023px', '639px'])}' }`],
       [1, () => "{ min: '640px', max: '767px' }"],
       [0.7, () => "{ raw: '(orientation: portrait)' }"],
       [0.7, () => "[{ min: '668px', max: '767px' }, { min: '868px' }]"],
-    ])]))
+    ])])))
   }
 
   const container = () => object([
@@ -233,7 +242,7 @@ export function config(r) {
 
   const theme = () => {
     const sections = Object.keys(ROOTS)
-    const extend = [...new Set(r.list(0, 4, () => r.choose([[2, () => 'spacing'], [3, () => 'colors'], [8, () => r.pick(sections)]])))].map((name) => [name, section(name)])
+    const extend = [...new Set(r.list(0, 4, () => r.choose([[2, () => 'spacing'], [3, () => 'colors'], [8, () => r.pick(sections)]])))].map((name) => [name, section(name, true)])
     if (r.chance(0.25)) extend.push(['screens', screens()])
     if (r.chance(0.12)) {
       names.variants.push('supports-grid', 'data-open', 'aria-asc')
@@ -264,5 +273,7 @@ export function config(r) {
   if (r.chance(0.35)) settings.push(['plugins', `[${r.list(1, 2, plugin).join(', ')}]`])
   if (r.chance(0.05)) settings.push(['presets', r.pick(['[]', "[{ theme: { extend: { spacing: { foo: '7px' } } }, darkMode: 'class' }]"])])
   names.values = names.values.map(([roots, list]) => [roots, list.map(String)])
-  return { source: `module.exports = {\n${settings.map(([name, value]) => `  ${key(name)}: ${value},\n`).join('')}}\n`, names }
+  const source = `module.exports = {\n${settings.map(([name, value]) => `  ${key(name)}: ${value},\n`).join('')}}\n`
+  const modules = [['defaultTheme', /\bdefaultTheme\./], ['colors', /(?<!')\bcolors\./]].filter(([, use]) => use.test(source))
+  return { source: modules.map(([name]) => `const ${name} = require('tailwindcss/${name}')\n`).join('') + source, names }
 }

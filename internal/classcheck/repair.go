@@ -20,7 +20,7 @@ var (
 func (c *Checker) repair(class string) Finding {
 	f := Finding{Likely: true}
 	try := func(s string) {
-		if s != class && s != "" && c.Exists(s) && !slices.Contains(f.Suggestions, s) && len(f.Suggestions) < maxSuggestions {
+		if s != class && s != "" && c.exists(s) && !slices.Contains(f.Suggestions, s) && len(f.Suggestions) < maxSuggestions {
 			f.Suggestions = append(f.Suggestions, s)
 		}
 	}
@@ -29,10 +29,14 @@ func (c *Checker) repair(class string) Finding {
 		return f
 	}
 
-	// ! goes after the variants
+	// ! goes after the variants, or with Tailwind 4 behind the class
 	if bare := strings.TrimSuffix(strings.Trim(class, "!"), "!important"); strings.Contains(class, "!") {
 		variants, name := c.cut(bare)
-		try(c.join(variants, "!"+strings.Trim(name, "!")))
+		if name = strings.Trim(name, "!"); c.version == 4 {
+			try(c.join(variants, name+"!"))
+		} else {
+			try(c.join(variants, "!"+name))
+		}
 		return f
 	}
 
@@ -70,7 +74,9 @@ func (c *Checker) repair(class string) Finding {
 	} else if i > 0 && strings.HasSuffix(name, "]") {
 		try(c.join(variants, name[:i+1]+"["+name[i+1:]))
 	}
-	if m := openRe.FindStringSubmatch(name); m != nil {
+	if m := openRe.FindStringSubmatch(name); m != nil && c.version == 4 && (m[2] == "(" || strings.HasPrefix(m[3], "--")) {
+		try(c.join(variants, m[1]+"(--"+strings.TrimLeft(m[3], "-")+")")) // bg-(brand), bg-{--brand}
+	} else if m != nil {
 		try(c.join(variants, m[1]+"["+m[3]+"]"))
 	}
 	try(c.join(variants, emptyRe.ReplaceAllString(name, "$1-["))) // content['']

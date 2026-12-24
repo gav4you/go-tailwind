@@ -73,6 +73,7 @@ type Node struct {
 	Object any
 	// loops are the positions of the loops over Nodes that are running (Each).
 	loops []*int
+	near  int // where Index found a child last
 
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
 	src    *cssSource
@@ -258,11 +259,20 @@ func (n *Node) Remove() {
 	}
 }
 
-// Index returns the position of c among n's children, or -1.
+// Index returns the position of c among n's children, or -1. It is mostly asked
+// for one child after the other, so it starts from the one that it found last.
 func (n *Node) Index(c *Node) int {
-	for i, x := range n.Nodes {
-		if x == c {
-			return i
+	before := min(n.near, len(n.Nodes))
+	for after := before; before > 0 || after < len(n.Nodes); after++ {
+		if after < len(n.Nodes) && n.Nodes[after] == c {
+			n.near = after
+			return after
+		}
+		if before > 0 {
+			if before--; n.Nodes[before] == c {
+				n.near = before
+				return before
+			}
 		}
 	}
 	return -1
@@ -276,8 +286,7 @@ func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
 	}
 	nodes = n.normalize(nodes, ref, false)
 	i := n.Index(ref)
-	rest := append([]*Node{}, n.Nodes[i+1:]...)
-	n.Nodes = append(append(n.Nodes[:i+1], nodes...), rest...)
+	n.Nodes = slices.Insert(n.Nodes, i+1, nodes...)
 	n.moveLoops(i+1, len(nodes))
 }
 
@@ -290,8 +299,7 @@ func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
 	}
 	nodes = n.normalize(nodes, ref, i == 0)
 	i = n.Index(ref)
-	rest := append([]*Node{}, n.Nodes[i:]...)
-	n.Nodes = append(append(n.Nodes[:i], nodes...), rest...)
+	n.Nodes = slices.Insert(n.Nodes, i, nodes...)
 	n.moveLoops(i, len(nodes))
 }
 

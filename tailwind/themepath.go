@@ -44,8 +44,11 @@ func (c *Context) themePathError(path string) string {
 		if v == nil {
 			continue
 		}
-		keys := themeValueKeys(v)
 		o, isObj := v.(*Obj)
+		if list, ok := v.([]any); ok {
+			o, isObj = objOf(list), true
+		}
+		keys := themeValueKeys(o)
 		switch {
 		case !isObj:
 			return msg + " '" + pathString(parent) + "' is not an object."

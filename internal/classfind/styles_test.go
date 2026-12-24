@@ -16,6 +16,7 @@ func TestStyled(t *testing.T) {
 		{"scss names filled in", "a.scss", ".col-#{$n} { x: y } .#{$name}-#{$n} { x: y } .m-#{$side}-auto { width: #{$w}; }", "col-* m-*-auto"},
 		{"less", "a.less", ".row-@{n} { .mixin(); .cell; }", "row-*"},
 		{"sass", "a.sass", ".menu\n  .item\n    color: red", "menu item"},
+		{"variants and scopes", "a.css", "@custom-variant dark (&:where(.dark, .dark *));\n@scope (.card) to (.content) { img { x: y } }\n@import url(a.css);", "dark card content"},
 		{"unfinished", "a.css", ".a { .b { .c", "a b"},
 	}
 	for _, tt := range tests {

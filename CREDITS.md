@@ -25,6 +25,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [tailwindcss-rtl](https://github.com/20lives/tailwindcss-rtl) | 0.9.0 | 20lives | `plugins.go` (RTLPlugin) |
 | [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
 | [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
+| [@tailwindcss/line-clamp](https://github.com/tailwindlabs/tailwindcss-line-clamp) | 0.4.4 | Tailwind Labs | `lineClampPlugin` in `plugins.go` |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 4.12.24 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/export-daisyui.cjs`) |
 | [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |

@@ -1,0 +1,129 @@
+package tailwind4
+
+import (
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Port of intellisense.ts: the class names and variants that there are, for
+// tools that check or complete them. The names are without the prefix that a
+// stylesheet can set.
+
+// Prefix returns the prefix that the stylesheet sets, "tw" for tw:flex, or "".
+func (c *Compiler) Prefix() string { return c.ds.theme.prefix }
+
+// HasClass reports whether a class name, with its variants and the prefix, is
+// one that Tailwind makes CSS for. It says so too for those that the stylesheet
+// excludes with `@source not inline(…)`.
+func (c *Compiler) HasClass(class string) bool {
+	has, err := false, error(nil)
+	func() {
+		defer catch(&err)
+		has = slices.ContainsFunc(c.ds.parse(class), func(candidate *candidate) bool {
+			return slices.ContainsFunc(c.ds.compile(candidate, true), func(r compiledRule) bool { return r.count > 0 })
+		})
+	}()
+	return has && err == nil
+}
+
+// ClassList returns the class names that Tailwind suggests in editors: those
+// without variants, modifiers and brackets. Of the numbers and fractions that a
+// class name can have, it has only the common ones.
+func (c *Compiler) ClassList() []string {
+	type class struct {
+		name, utility string
+		fraction      bool
+	}
+	classes := map[string]*class{}
+	add := func(name, utility string, fraction bool) {
+		if classes[name] == nil {
+			classes[name] = &class{name: name}
+		}
+		classes[name].utility = utility
+		classes[name].fraction = classes[name].fraction || fraction
+	}
+
+	u := c.ds.utilities
+	static := append(slices.Collect(maps.Keys(fixedUtilities())), slices.Collect(maps.Keys(u.byName[staticUtility]))...)
+	for _, name := range static {
+		if !slices.Contains(suggestions()["deprecated"], name) {
+			add(name, name, false)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(u.byName[functionalUtility])) {
+		for _, s := range u.suggested(name) {
+			class, fraction := name, suggestedFraction.MatchString(s.value)
+			if s.value != "" {
+				class += "-" + s.value
+			}
+			add(class, name, fraction)
+			if s.negative {
+				add("-"+class, "-"+name, fraction)
+			}
+		}
+	}
+
+	// The fractions of a utility come after its other class names
+	var groups [][]string
+	last := map[string]int{} // the last group of a utility
+	fractions := map[string][]string{}
+	utility := ""
+	for _, class := range slices.SortedFunc(maps.Values(classes), func(a, z *class) int { return compare(a.name, z.name) }) {
+		if groups == nil || class.utility != utility {
+			utility = class.utility
+			last[utility] = len(groups)
+			groups = append(groups, nil)
+		}
+		if class.fraction {
+			fractions[utility] = append(fractions[utility], class.name)
+		} else {
+			groups[last[utility]] = append(groups[last[utility]], class.name)
+		}
+	}
+	for utility, names := range fractions {
+		groups[last[utility]] = append(groups[last[utility]], names...)
+	}
+	return slices.Concat(groups...)
+}
+
+var suggestedFraction = regexp.MustCompile(`^\d+/\d+$`)
+
+// Variants returns the variants that Tailwind suggests in editors, such as
+// `hover`, `group-hover` and `@max-lg`. Those without a value to suggest are in
+// it by their names, which can be of no use without one: `data`. Of `@max-*` and
+// the like it has the values of a config too, which Tailwind leaves out.
+func (c *Compiler) Variants() []string {
+	vs := c.ds.variants
+	named := func(namespace string) []string {
+		return slices.DeleteFunc(vs.theme.namespace(namespace).keys(), func(name string) bool { return name == "" })
+	}
+	var all []string
+	for _, name := range vs.names {
+		values, ok := vs.suggested[name]
+		switch {
+		case ok:
+		case vs.get(name).kind == compoundVariant:
+			with := vs.get(name).compoundsWith
+			values = slices.DeleteFunc(slices.Clone(vs.names), func(name string) bool { return vs.get(name).compounds&with == 0 })
+		case name == "aria":
+			values = strings.Fields("busy checked disabled expanded hidden pressed readonly required selected")
+		case name == "min" || name == "max":
+			values = named("--breakpoint")
+		case name == "@" || name == "@min" || name == "@max":
+			values = named("--container")
+		}
+		if len(values) == 0 {
+			all = append(all, name)
+		}
+		dash := "-"
+		if name == "@" {
+			dash = ""
+		}
+		for _, value := range values {
+			all = append(all, name+dash+value)
+		}
+	}
+	return all
+}

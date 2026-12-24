@@ -48,6 +48,37 @@ func TestConfigFiles(t *testing.T) {
 	}
 }
 
+// TestLineClamp expects that the plugin @tailwindcss/line-clamp is left out
+// where Tailwind runs as a PostCSS plugin. TestConfigFiles has what the command
+// makes of it.
+func TestLineClamp(t *testing.T) {
+	for _, pipeline := range []Pipeline{PostCSS, Next} {
+		var css [2]string
+		for i, plugins := range []string{"", "plugins: [require('@tailwindcss/line-clamp')]"} {
+			dir := t.TempDir()
+			for name, text := range map[string]string{
+				"tailwind.config.js": "module.exports = { content: ['./index.html'], " + plugins + " }",
+				"index.html":         `<p class="line-clamp-2 line-clamp-[7] line-clamp-none">`,
+			} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			res, err := Build(Options{Dir: dir, Pipeline: pipeline})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Warnings) != i {
+				t.Errorf("%s: warnings %q", pipeline, res.Warnings)
+			}
+			css[i] = res.CSS
+		}
+		if css[0] != css[1] || !strings.Contains(css[0], `.line-clamp-\[7\]`) {
+			t.Errorf("%s: the CSS is not the same without the plugin:\n%s", pipeline, css[1])
+		}
+	}
+}
+
 // TestConfigSources gives Build its config in the other ways it takes one.
 func TestConfigSources(t *testing.T) {
 	const js = `module.exports = { content: ['./index.html'], theme: { extend: { spacing: { js: '1px' } } } }`
