@@ -1161,17 +1161,16 @@ func stringMethod(name string) func(c *jsCall) any {
 		return func(c *jsCall) any {
 			s := c.this.(string)
 			for _, r := range s {
-				// Some letters become two, or another one at the end of a word.
-				// Letters in newer versions of Unicode can differ between Go and Node.
-				if r >= 0x80 && (r > 0x058f || strings.ContainsRune("ßŉǰΐΰևİΣ", r)) && unicode.IsLetter(r) &&
-					(unicode.ToUpper(r) != r || unicode.ToLower(r) != r) || r >= 0x1e96 && r <= 0x1e9a || r >= 0xfb00 && r <= 0xfb17 {
+				// Some letters become two, or another one at the end of a word, and
+				// Go and Node can know different versions of Unicode.
+				if strings.ContainsRune("ŉǰΐΰİΣ", r) || r > 0x0530 && unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt) {
 					c.m.unsupported(c.at, "."+name+" of "+strconv.Quote(string(r)))
 				}
 			}
 			if name == "toLowerCase" {
 				return strings.ToLower(s)
 			}
-			return strings.ToUpper(s)
+			return strings.ToUpper(strings.ReplaceAll(s, "ß", "ss"))
 		}
 	case "trim":
 		return func(c *jsCall) any { return jsTrim(c.this.(string)) }
