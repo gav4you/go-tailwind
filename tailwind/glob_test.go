@@ -135,6 +135,41 @@ func TestGlobInfo(t *testing.T) {
 	}
 }
 
+// TestFoldersToSkip: this module in a vendor folder and what the go command keeps
+// can be in the folder of a project, and are found only by a glob that starts in
+// there.
+func TestFoldersToSkip(t *testing.T) {
+	const own = "vendor/github.com/gav4you/go4wind/"
+	tree := globTree{Files: []string{
+		"page.go", "vendor/example.com/ui/button.go", own + "gotw/own1.go", "app/" + own + "own2.go",
+		"go/pkg/mod/example.com/ui@v1.0.0/card.go", "go-build/00/compiled.go",
+	}}
+	root := tree.make(t)
+	t.Setenv("GOMODCACHE", filepath.Join(root, "go", "pkg", "mod"))
+	t.Setenv("GOCACHE", filepath.Join(root, "go-build"))
+	for _, c := range []struct{ glob, want string }{
+		{"./**/*.go", "page.go button.go"},
+		{"./vendor/**/*.go", "button.go"},
+		{"./*/github.com/gav4you/go4wind/**/*.go", ""},
+		{"./" + own + "**/*.go", "own1.go"},
+		{"./app/" + own + "*.go", "own2.go"},
+		{"./go/pkg/mod/example.com/ui@v1.0.0/*.go", "card.go"},
+		{"./go-build/*/*.go", "compiled.go"},
+	} {
+		files, err := GlobFiles(root, []string{c.glob})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, path.Base(f))
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: got %q, want %s", c.glob, files, c.want)
+		}
+	}
+}
+
 // TestEscapeGlob finds a file in a folder whose name is full of characters that
 // mean something in globs, by names that EscapeGlob makes and by one with
 // brackets, which is how it escapes on Windows.

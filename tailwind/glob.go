@@ -14,6 +14,8 @@ package tailwind
 // back to a folder above it is not followed round and round. One from
 // Tailwind: except on Windows, a backslash escapes the next character
 // (Tailwind turns it into a slash). EscapeGlob writes what works everywhere.
+//
+// And one that keeps class names out: see filekind.FoldersToSkip.
 
 import (
 	"errors"
@@ -26,6 +28,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/filekind"
 )
 
 // expandBraces expands {a,b} alternatives (nested allowed).
@@ -305,11 +309,12 @@ type globWalk struct {
 	pruneFrom   int
 	files       map[string]FileInfo // by real path
 	visited     map[string]bool     // linked folders, with the states they were walked in
+	skips       func(folder string) bool
 }
 
 // walkGlobs adds the files that a glob in want matches and none in skip does.
 func walkGlobs(want, skip, prune []*glob, files map[string]FileInfo) {
-	w := &globWalk{want: want, files: files, visited: map[string]bool{}, pruneFrom: len(want) + len(skip)}
+	w := &globWalk{want: want, files: files, visited: map[string]bool{}, pruneFrom: len(want) + len(skip), skips: filekind.FoldersToSkip()}
 	w.globs = append(append(append(w.globs, want...), skip...), prune...)
 	done := map[string]bool{}
 	for _, g := range want {
@@ -396,7 +401,7 @@ func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []u
 			w.files[real] = FileInfo{path, fi.Size(), fi.ModTime()}
 		}
 	case e.IsDir() && open:
-		if w.leftOut(next, w.pruneFrom, len(w.globs)) {
+		if w.skips(path) || w.leftOut(next, w.pruneFrom, len(w.globs)) {
 			// Only patterns that started above this folder lose it: one that
 			// names it, or a folder in it, still gets there.
 			open = false

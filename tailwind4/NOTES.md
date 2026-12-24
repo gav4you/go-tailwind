@@ -152,6 +152,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - `Files` lists each file by the path at which it was found. For one behind a link, Tailwind lists the path without the link too.
 - `Scan` reads a file again when its time or its size is another one. Tailwind looks only at the time.
 - The scanner skips pipes and devices. Tailwind waits for something to read in them.
+- The scanner does not go into this module in a `vendor` folder, or into the caches of the go command, unless a source starts there. They are full of class names that a project does not use, see "What Go puts into a project" in the main `NOTES.md`.
 - What Tailwind's scanner has only for tools such as Vite is not there: patterns for the files to watch (`globs`, `normalizedSources`), and reading only the files that a tool names (`scanFiles`).
 
 ## Reading the code
