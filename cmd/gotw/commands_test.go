@@ -160,7 +160,7 @@ func TestMessages(t *testing.T) {
 		{"-i - < in.css", "gotw: Tailwind 3, because stdin.css has @tailwind components\ngotw: 1 files, 1 candidates\n", 0},
 		{"-i -", "gotw: Tailwind 3, because nothing in stdin.css is only for Tailwind 4\ngotw: 1 files, 1 candidates\n", 0},
 		{"-i - -silent < wrong.css", "gotw: stdin.css:2:21: Cannot apply unknown utility class `b`", 1},
-		{"-i in.css -watch", "gotw: -watch needs -o and cannot be used with -candidates\n", 2},
+		{"-i in.css -watch", "gotw: -watch needs -o and cannot be used with -candidates, -postcss-plugin or -vite-plugin\n", 2},
 		{"-i in.css --mimify", "gotw: there is no option --mimify; did you mean -minify?\nRun gotw -h for the options.\n", 2},
 		{"start", "gotw: there is no command start\nRun gotw -h for the options.\n", 2},
 		{"init -p", "gotw: warning: ignoring -postcss, because gotw needs no PostCSS config\n", 0},
