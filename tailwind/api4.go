@@ -1,10 +1,22 @@
 package tailwind
 
 // NewPluginAPI makes the API for plugins from functions with the names that they
-// have in JavaScript, such as addUtilities and theme, each a JSFunc. Package
-// tailwind4 calls plugins with it, so that the same ones work with both versions
-// of Tailwind.
-func NewPluginAPI(functions *Obj) *PluginAPI { return &PluginAPI{functions: functions} }
+// have in JavaScript, such as addUtilities and theme, each a JSFunc, and from the
+// colors that tailwindcss/colors has. Package tailwind4 calls plugins with it, so
+// that the same ones work with both versions of Tailwind.
+func NewPluginAPI(functions, colors *Obj) *PluginAPI {
+	return &PluginAPI{functions: functions, colors: colors}
+}
+
+// color returns a colour of tailwindcss/colors.
+func (a *PluginAPI) color(name, shade string) string {
+	colors := a.colors
+	if colors == nil {
+		colors = loadDefaults().colors
+	}
+	shades, _ := colors.lookup(name).(*Obj)
+	return jsString(shades.lookup(shade))
+}
 
 // call calls one of the functions of another engine.
 func (a *PluginAPI) call(name string, args ...any) any {

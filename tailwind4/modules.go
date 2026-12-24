@@ -2,7 +2,6 @@ package tailwind4
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/gav4you/go-tailwind/tailwind"
@@ -19,7 +18,7 @@ import (
 // The plugins in PluginNames are written in Go. It takes those when a stylesheet
 // or a config names them, even if they are installed.
 func LoadModule(r ModuleRequest) (Module, error) {
-	if plugin, ok := plugins[r.ID]; ok && r.Kind == PluginModule {
+	if plugin := goPlugin(r.ID); plugin != nil && r.Kind == PluginModule {
 		return Module{Base: r.Base, PluginWithOptions: plugin}, nil
 	}
 	path, err := FindModule(r.ID, r.Base)
@@ -42,31 +41,6 @@ func readModule(path string, r ModuleRequest) (module Module, err error) {
 	return module, err
 }
 
-// plugins are those that are written in Go, by their names in npm.
-var plugins = map[string]tailwind.PluginWithOptions{}
-
-// PluginNames returns the names of the plugins that LoadModule has in Go.
-func PluginNames() []string {
-	names := make([]string, 0, len(plugins))
-	for name := range plugins {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
-}
-
-func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
-	plugin, ok := plugins[name]
-	if !ok {
-		throw("The plugin %q is not one that exists in Go: %s", name, strings.Join(PluginNames(), ", "))
-	}
-	d, err := plugin(options)
-	if err != nil {
-		throw("%s: %v", name, err)
-	}
-	return d
-}
-
 // JSModule returns what a module of Tailwind 4 exports, for plugins and configs
 // in JavaScript that import it: tailwindcss/colors, /defaultTheme and
 // /lib/util/flattenColorPalette. It has the plugins in PluginNames too, as a
@@ -75,7 +49,7 @@ func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
 // tailwindcss/plugin is not here: the function in it takes other functions, which
 // is the business of a JavaScript engine.
 func JSModule(name string) (exports any, ok bool) {
-	if plugin, ok := plugins[name]; ok {
+	if plugin := goPlugin(name); plugin != nil {
 		return plugin, true
 	}
 	switch strings.TrimSuffix(name, ".js") {

@@ -84,8 +84,10 @@ type Context struct {
 
 // PluginAPI is what plugins receive.
 type PluginAPI struct {
-	ctx       *Context
-	functions *Obj // those of another engine, from NewPluginAPI
+	ctx *Context
+	// Those of another engine, from NewPluginAPI
+	functions *Obj
+	colors    *Obj
 }
 
 // NewContext registers core plugins, variants and the config's plugins.

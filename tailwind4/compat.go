@@ -179,7 +179,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	for _, p := range config.plugins {
 		if p.Handler != nil {
 			api := pluginAPI{ds, &s.ast, config, &s.features, p.reference}
-			p.Handler(tailwind.NewPluginAPI(api.functions()))
+			p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
 		}
 	}
 	warn := func(text string) { s.warnings = append(s.warnings, text) }

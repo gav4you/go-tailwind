@@ -95,7 +95,7 @@ func (r *recorded) loadModule(m ModuleRequest) (Module, error) {
 			return module, err
 		}
 	}
-	return Module{}, fmt.Errorf("no module %s", m.ID)
+	return LoadModule(m)
 }
 
 func (r *recorded) compile() (c *Compiler, err error) {
@@ -104,9 +104,9 @@ func (r *recorded) compile() (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	load := loaders{stylesheet: r.load}
-	if r.Modules != nil {
-		load.module = r.loadModule
+	load := loaders{r.load, r.loadModule}
+	if strings.HasPrefix(r.Error, "No `loadModule` function") {
+		load.module = nil
 	}
 	return compile(r.CSS, r.Base, load, p), nil
 }
