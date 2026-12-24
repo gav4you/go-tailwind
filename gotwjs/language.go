@@ -25,6 +25,9 @@ func (e *engine) setLanguage() {
 	prototype := func(name string) *goja.Object { return class(name).Get("prototype").(*goja.Object) }
 
 	e.hide(class("Math"), "pow", e.function("pow", e.pow))
+	e.hide(class("Math"), "cbrt", e.function("cbrt", func(c goja.FunctionCall) goja.Value {
+		return e.vm.ToValue(jsmath.Cbrt(c.Argument(0).ToFloat()))
+	}))
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
 

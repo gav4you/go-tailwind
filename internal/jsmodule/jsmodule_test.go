@@ -58,3 +58,29 @@ func TestFind(t *testing.T) {
 		}
 	}
 }
+
+func TestVersion(t *testing.T) {
+	files := map[string]string{
+		"/p/package.json":                       `{ "dependencies": { "a": "^1.2.0", "b": "~2" }, "devDependencies": { "c": "latest", "@d/e": "file:../e" } }`,
+		"/p/node_modules/a/package.json":        `{ "version": "1.9.3" }`,
+		"/p/node_modules/nothing/package.json":  `{}`,
+		"/p/app/package.json":                   `{ "devDependencies": { "b": "3.x" } }`,
+		"/p/app/node_modules/@d/e/package.json": `{ "version": "4.0.0-beta.1" }`,
+	}
+	read := ReadFile(func(name string) ([]byte, error) {
+		if s, ok := files[filepath.ToSlash(name)]; ok {
+			return []byte(s), nil
+		}
+		return nil, os.ErrNotExist
+	})
+	for _, c := range [][3]string{
+		{"/p", "a", "1.9.3"}, {"/p/app/src", "a", "1.9.3"}, {"/p/node_modules/a", "a", "1.9.3"}, {"/", "a", ""},
+		{"/p", "b", "~2"}, {"/p/app/src", "b", "3.x"}, {"/p/app", "c", "latest"},
+		{"/p", "@d/e", "file:../e"}, {"/p/app", "@d/e", "4.0.0-beta.1"},
+		{"/p", "nothing", ""}, {"/p/app", "none", ""},
+	} {
+		if got := read.Version(filepath.FromSlash(c[0]), c[1]); got != c[2] {
+			t.Errorf("in %s, %s has the version %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}

@@ -2,6 +2,7 @@ package gotw
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -110,6 +111,73 @@ func TestConfigSources(t *testing.T) {
 				t.Errorf("warnings %q, want %q", res.Warnings, c.warnings)
 			}
 		})
+	}
+}
+
+// TestNoInput builds without an input file. The command of Tailwind 3 writes no
+// new line at the end then.
+func TestNoInput(t *testing.T) {
+	for pipeline, want := range map[Pipeline]string{
+		"":      "\n.p-1 {\n  padding: 0.25rem;\n}",
+		CLI:     "\n.p-1 {\n  padding: 0.25rem;\n}",
+		PostCSS: "\n.p-1 {\n  padding: 0.25rem;\n}\n",
+	} {
+		res, err := Build(Options{Version: 3, Pipeline: pipeline, Candidates: []string{"p-1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end := res.CSS[max(0, len(res.CSS)-len(want)):]; end != want {
+			t.Errorf("%q: the CSS ends in %q, want %q", pipeline, end, want)
+		}
+	}
+}
+
+// TestPluginVersion: there is a warning when the project has a plugin that Go
+// has too in a version that differs from Go's.
+func TestPluginVersion(t *testing.T) {
+	const (
+		config    = "module.exports = { content: [{ raw: 'btn' }], plugins: [require('@tailwindcss/forms'), require('daisyui')], daisyui: { themes: ['none'] } }"
+		installed = "node_modules/daisyui/package.json"
+		noTheme   = `daisyUI has no theme "none", so it is left out.`
+	)
+	other := func(name, has, uses string) string {
+		return "This project has " + name + " " + has + ", but go4wind uses its own port of " + uses + ", so some styles can differ. The add-on gotwjs runs the plugin that is installed."
+	}
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"unknown", nil, nil},
+		{"the same major version", map[string]string{"package.json": `{ "devDependencies": { "daisyui": "^4.0.0", "@tailwindcss/forms": "~0.5" } }`}, nil},
+		{"no number", map[string]string{"package.json": `{ "dependencies": { "daisyui": "latest", "@tailwindcss/forms": "workspace:*" } }`}, nil},
+		{"asked for", map[string]string{"package.json": `{ "dependencies": { "daisyui": "^3.9.4", "@tailwindcss/forms": "^0.4.1" } }`},
+			[]string{other("@tailwindcss/forms", "^0.4.1", "0.5.11"), other("daisyui", "^3.9.4", "4.12.24")}},
+		{"installed", map[string]string{installed: `{ "version": "5.0.1" }`, "package.json": `{ "dependencies": { "daisyui": "^4.0.0" } }`}, []string{other("daisyui", "5.0.1", "4.12.24")}},
+		{"installed, the same", map[string]string{installed: `{ "version": "4.4.0" }`, "package.json": `{ "dependencies": { "daisyui": ">=3" } }`}, nil},
+	} {
+		dir := t.TempDir()
+		c.files = maps.Clone(c.files)
+		if c.files == nil {
+			c.files = map[string]string{}
+		}
+		c.files["tailwind.config.js"] = config
+		for name, s := range c.files {
+			name = filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := Build(Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := append(c.want, noTheme); !slices.Equal(res.Warnings, want) {
+			t.Errorf("%s:\ngot  %q\nwant %q", c.name, res.Warnings, want)
+		}
 	}
 }
 

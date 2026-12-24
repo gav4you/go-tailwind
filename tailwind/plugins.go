@@ -20,10 +20,20 @@ import (
 var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"@tailwindcss/forms":      formsPlugin,
 	"@tailwindcss/typography": typographyPlugin,
+	"daisyui":                 daisyuiPlugin,
 	"tailwind-scrollbar":      scrollbarPlugin,
 	"tailwindcss-rtl":         handlerOnly(RTLPlugin),
 	"postiz-child":            handlerOnly(ChildVariantsPlugin),
 	lineClampPlugin:           handlerOnly(func(*PluginAPI) {}),
+}
+
+// pluginVersions are the versions on npm of the Go plugins.
+var pluginVersions = map[string]string{
+	"@tailwindcss/forms":      "0.5.11",
+	"@tailwindcss/typography": "0.5.20",
+	"daisyui":                 "4.12.24",
+	"tailwind-scrollbar":      "3.1.0",
+	"tailwindcss-rtl":         "0.9.0",
 }
 
 // lineClampPlugin is part of Tailwind since 3.3, which drops it from the

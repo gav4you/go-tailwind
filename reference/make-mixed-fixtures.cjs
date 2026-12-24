@@ -35,13 +35,14 @@ const frontend = (own) => [...own.map((g) => g.replace(/^(!?)(\.\/)?/, '$1web/')
   ...(own.length ? [] : ['web/**/*.{html,js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,astro,md,mdx}', '!web/{public,static}/**/*.{js,mjs,cjs}']),
   '!web/**/node_modules', '!web/{dist,build,out,coverage}'];
 
+// cli runs the Tailwind CLI, without an input file if input is undefined.
 function cli(cwd, config, input, args) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mixed-fixtures-'));
   const cfg = path.join(tmp, 'tailwind.config.cjs'), inp = path.join(tmp, 'input.css'), out = path.join(tmp, 'out.css');
   fs.writeFileSync(cfg, config);
-  fs.writeFileSync(inp, input);
+  if (input !== undefined) fs.writeFileSync(inp, input), args.push('-i', inp);
   const bin = path.join(__dirname, 'node_modules', 'tailwindcss', 'lib', 'cli.js');
-  const r = spawnSync(process.execPath, [bin, '-c', cfg, '-i', inp, '-o', out, ...args], { cwd, stdio: 'inherit' });
+  const r = spawnSync(process.execPath, [bin, '-c', cfg, '-o', out, ...args], { cwd, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('tailwind CLI failed');
   const css = fs.readFileSync(out, 'utf8');
   fs.rmSync(tmp, { recursive: true });
@@ -73,7 +74,7 @@ function example() {
   const dir = path.join(__dirname, '..', 'examples', 'mixed'), file = path.join(dir, 'web', 'tailwind.config.js');
   const config = require('tailwindcss/loadConfig')(file);
   const content = frontend(config.content);
-  const css = cli(dir, 'module.exports = ' + JSON.stringify({ ...config, content }), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n', []);
+  const css = cli(dir, 'module.exports = ' + JSON.stringify({ ...config, content }), undefined, []);
   fs.writeFileSync(path.join(dir, 'static', 'app.css'), css);
   console.log('example', content, css.length);
 }

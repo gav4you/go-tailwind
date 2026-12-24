@@ -81,6 +81,7 @@ var engines = []engine{
 			{{file: "make-import-fixtures.cjs"}},
 			{{file: "make-templ-fixtures.cjs"}},
 			{{file: "make-color-fixtures.cjs"}},
+			{{file: "make-daisyui-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
 			// The same random projects as before
@@ -138,5 +139,6 @@ var otherScripts = map[string]string{
 	"reference/make-parser-fixtures.cjs":       "is about PostCSS",
 	"reference/make-module-cases.cjs":          "is about how Node finds modules",
 	"reference/make-path-cases.cjs":            "is about Node's paths",
-	"reference/make-pow-cases.cjs":             "is about numbers in JavaScript",
+	"reference/make-math-cases.cjs":            "is about numbers in JavaScript",
+	"reference/export-daisyui.cjs":             "is about daisyUI",
 }
