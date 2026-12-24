@@ -126,12 +126,8 @@ func (o Options) walk(visit func(file string)) error {
 // up. It passes over one that cannot be read.
 func (own *ownClasses) source(file string) {
 	style := isStylesheet(file)
-	switch filepath.Ext(file) {
-	case ".templ", ".go", ".html", ".htm", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro":
-	default:
-		if !style {
-			return
-		}
+	if !style && !isCode(file) {
+		return
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -143,6 +139,15 @@ func (own *ownClasses) source(file string) {
 	}
 	own.add(classfind.InlineStyles(string(b)))
 	own.add(classfind.Styles{Classes: classfind.Selected(string(b))})
+}
+
+// isCode reports whether a file is a template or a program.
+func isCode(file string) bool {
+	switch filepath.Ext(file) {
+	case ".templ", ".go", ".html", ".htm", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro":
+		return true
+	}
+	return false
 }
 
 // stylesheet adds the classes of a stylesheet and of those it imports.
