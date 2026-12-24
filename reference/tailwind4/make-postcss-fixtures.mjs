@@ -109,6 +109,20 @@ async function run(plugin, folder, { css, from, imports }) {
   return out
 }
 
+/**
+ * Compares two outputs. npm's minifier computes colors with functions of the
+ * system, so on others than Linux the last digit can be another one, or there is
+ * one more, which moves what comes after it.
+ */
+function isSame(a, b) {
+  if (a === b || process.platform === 'linux') return a === b
+  const number = /\d*\.\d+/g
+  const column = /:\d+\(\d+\)/g
+  const [x, y] = [a, b].map((text) => text.match(number) ?? [])
+  const [p, q] = [a, b].map((text) => text.replace(number, '#').replace(column, ''))
+  return p === q && x.every((n, i) => Math.abs(n - y[i]) <= 1e-5 * n)
+}
+
 const UNKNOWN = 'nobody knows where'
 let count = 0
 const differing = []
@@ -129,7 +143,7 @@ async function compare(command, { name, files, css, dir = '.', imports, options 
   const problems = []
   for (const key of ['error', 'at', 'unchanged', 'css', 'nodes', 'files', 'globs', 'warnings']) {
     const [w, g] = [want[key], got[key]].map((v) => (Array.isArray(v) ? v.join('\n') : String(v)))
-    if (w === g) continue
+    if (isSame(w, g)) continue
     let i = 0
     while (i < w.length && w[i] === g[i]) i++
     problems.push(`${key}, character ${i}\n    want ${JSON.stringify(w.slice(Math.max(0, i - 60), i + 120))}\n    got  ${JSON.stringify(g.slice(Math.max(0, i - 60), i + 120))}`)
