@@ -1,0 +1,569 @@
+package tailwind4
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/gav4you/go4wind/tailwind"
+)
+
+// Port of compat/plugin-api.ts: the functions that a plugin is called with.
+
+// pluginAPI is what the functions of a plugin work on.
+type pluginAPI struct {
+	ds        *designSystem
+	ast       *[]*node // the stylesheet
+	config    *resolvedConfig
+	features  *features
+	reference bool // the plugin is from a `@reference`: it adds no CSS of its own
+}
+
+// functions returns the API by the names that it has in JavaScript.
+func (a *pluginAPI) functions() *tailwind.Obj {
+	api := tailwind.NewObj()
+	add := func(name string, f func(args arguments) any) {
+		api.Set(name, tailwind.JSFunc(func(args ...any) any {
+			// To JavaScript an error is an exception, which it can catch
+			defer func() {
+				switch r := recover().(type) {
+				case nil:
+				case thrown:
+					panic(&tailwind.BuildError{Msg: r.err.Error()})
+				default:
+					panic(r)
+				}
+			}()
+			return f(args)
+		}))
+	}
+	add("addBase", func(args arguments) any { a.addBase(args.at(0)); return nil })
+	add("addVariant", func(args arguments) any { a.addVariant(jsString(args.at(0)), args.at(1)); return nil })
+	add("matchVariant", func(args arguments) any {
+		a.matchVariant(jsString(args.at(0)), args.at(1), args.at(2))
+		return nil
+	})
+	for _, name := range []string{"addUtilities", "addComponents"} {
+		add(name, func(args arguments) any { a.addUtilities(args.at(0)); return nil })
+	}
+	for _, name := range []string{"matchUtilities", "matchComponents"} {
+		add(name, func(args arguments) any { a.matchUtilities(args.at(0), args.at(1)); return nil })
+	}
+	add("theme", func(args arguments) any { return a.ds.legacy.get(jsString(args.at(0)), args.at(1)) })
+	add("prefix", func(args arguments) any { return args.at(0) })
+	add("config", func(args arguments) any {
+		config := a.config.values()
+		if !truthy(args.at(0)) {
+			return config
+		}
+		value := any(config)
+		for _, key := range keyPath(jsString(args.at(0))) {
+			if value, _ = own(value, key); value == nil {
+				return args.at(1)
+			}
+		}
+		if isNullish(value) {
+			return args.at(1)
+		}
+		return value
+	})
+	return api
+}
+
+// arguments are those of a call from JavaScript.
+type arguments []any
+
+func (a arguments) at(i int) any {
+	if i < len(a) {
+		return a[i]
+	}
+	return nil
+}
+
+func (a *pluginAPI) addBase(css any) {
+	if a.reference {
+		return
+	}
+	nodes := cssInJS(css)
+	if a.ds.substituteFunctions(&nodes) {
+		*a.features |= usesThemeFunction
+	}
+	*a.ast = append(*a.ast, atRule("@layer", "base", nodes...))
+}
+
+// ---- utilities ----
+
+var validUtilityName = regexp.MustCompile(`^[a-z@][a-zA-Z0-9/%._-]*$`)
+
+func (a *pluginAPI) addUtilities(utilities any) {
+	list, ok := utilities.([]any)
+	if !ok {
+		list = []any{utilities}
+	}
+
+	classes := orderedMap[string, []*node]{}
+	for _, utilities := range list {
+		for names, css := range entries(utilities) {
+			for _, name := range segment(names, ',') {
+				name = trim(name)
+				if strings.HasPrefix(name, "@keyframes ") {
+					if !a.reference {
+						*a.ast = append(*a.ast, rule(name, cssInJS(css)...))
+					}
+					continue
+				}
+				found := false
+				eachClass(name, func(class, selector string) {
+					found = true
+					nodes := cssInJS(css)
+					if selector != "&" {
+						nodes = []*node{rule(selector, nodes...)}
+					}
+					others, _ := classes.get(class)
+					classes.set(class, append(others, nodes...))
+				})
+				if !found {
+					throw("`addUtilities({ '%s' : … })` defines an invalid utility selector. Utilities must be a single class name and start with a lowercase letter, eg. `.scrollbar-none`.", name)
+				}
+			}
+		}
+	}
+
+	for class, nodes := range classes.all() {
+		// All class names in the selectors have the prefix of the theme
+		if prefix := a.ds.theme.prefix; prefix != "" {
+			replaceClasses(nodes, func(class string) string { return "." + prefix + `\:` + class[1:] })
+		}
+		a.ds.utilities.add(class, staticUtility, utility{compile: func(c *candidate) []*node {
+			return a.finish(cloneNodes(nodes), class, c)
+		}})
+	}
+}
+
+// eachClass calls f for each class name in a selector that can be a utility,
+// with the selector that has `&` in its place.
+func eachClass(name string, f func(class, selector string)) {
+	ast := parseSelector(name)
+	walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
+		if n.startsWith('.') && validUtilityName.MatchString(n.value[1:]) {
+			class := n.value
+			n.value = "&"
+			f(class[1:], selectorToCSS(ast))
+			n.value = class
+			return selectorAction{}
+		}
+		if n.kind == functionSelector {
+			switch n.value {
+			// A class in `:nth-child(… of <selector>)` is a condition, not one
+			// that is defined
+			case ":not", ":nth-child", ":nth-last-child":
+				return selectorAction{kind: walkSkip}
+			}
+		}
+		return selectorAction{}
+	}, nil)
+}
+
+// replaceClasses changes the class names in the selectors of all rules. They
+// have their dot.
+func replaceClasses(nodes []*node, replace func(class string) string) {
+	walk(&nodes, func(n *node, _ *visit[*node]) nodeAction {
+		if n.kind == ruleNode {
+			ast := parseSelector(n.selector)
+			walk(&ast, func(n *selectorNode, _ *visit[*selectorNode]) selectorAction {
+				if n.startsWith('.') {
+					n.value = replace(n.value)
+				}
+				return selectorAction{}
+			}, nil)
+			n.selector = selectorToCSS(ast)
+		}
+		return nodeAction{}
+	}, nil)
+}
+
+// finish completes what a utility makes: where its selectors have the name of
+// the utility they get that of the class.
+func (a *pluginAPI) finish(nodes []*node, name string, c *candidate) []*node {
+	replaceClasses(nodes, func(class string) string {
+		if class == "."+name {
+			return "." + escape(c.raw)
+		}
+		return class
+	})
+	if a.ds.applying++; a.ds.applying > 100 {
+		throw("Maximum call stack size exceeded: the utility `%s` applies itself", c.raw)
+	}
+	defer func() { a.ds.applying-- }()
+	if a.ds.substituteApply(&nodes) {
+		*a.features |= usesApply
+	}
+	if nodes == nil {
+		nodes = []*node{} // the class is known, but there is nothing in it
+	}
+	return nodes
+}
+
+func (a *pluginAPI) matchUtilities(utilities, options any) {
+	option := func(key string) any { v, _ := own(options, key); return orNil(v) }
+	types := []string{"any"}
+	switch t := option("type").(type) {
+	case string:
+		if t != "" {
+			types = []string{t}
+		}
+	case []any:
+		types = make([]string, len(t))
+		for i, name := range t {
+			types[i] = jsString(name)
+		}
+	}
+
+	for name, f := range entries(utilities) {
+		if !validUtilityName.MatchString(name) {
+			throw("`matchUtilities({ '%s' : … })` defines an invalid utility name. Utilities should be alphanumeric and start with a lowercase letter, eg. `scrollbar`.", name)
+		}
+		m := matchedUtility{types: types, values: option("values"), modifiers: option("modifiers")}
+		add := func(prefix string) {
+			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, compile: func(c *candidate) []*node {
+				value, modifier, ok := m.resolve(c)
+				switch {
+				case !ok && c.value != nil && c.value.arbitrary && value != nil:
+					return nothing
+				case !ok:
+					return nil
+				case prefix != "":
+					value = "calc(" + jsString(value) + " * -1)"
+				}
+				return a.finish(cssInJS(call(f, value, tailwind.NewObj("modifier", modifier))), name, c)
+			}})
+		}
+		if truthy(option("supportsNegativeValues")) {
+			add("-")
+		}
+		add("")
+	}
+}
+
+// matchedUtility is how matchUtilities() reads the values of class names.
+type matchedUtility struct {
+	types     []string
+	values    any
+	modifiers any
+}
+
+// resolve returns the value and the modifier for a class name. A value that is
+// returned with ok false is one with a modifier that is not valid.
+func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
+	// The type of the value has to be one of those that the utility takes
+	if v := c.value; v != nil && v.arbitrary && len(m.types) > 0 && !slices.Contains(m.types, "any") {
+		if v.dataType != "" {
+			if !slices.Contains(m.types, v.dataType) {
+				return nil, nil, false
+			}
+		} else if inferDataType(v.value, m.types...) == "" {
+			return nil, nil, false
+		}
+	}
+
+	isColor := slices.Contains(m.types, "color")
+	ignoreModifier := false
+	switch v := c.value; {
+	case v == nil:
+		value, _ = m.value("DEFAULT", isColor)
+	case v.arbitrary:
+		value = v.value
+	default:
+		if v.fraction != "" {
+			value, ignoreModifier = m.value(v.fraction, isColor)
+		}
+		if !ignoreModifier {
+			if value, ok = m.value(v.value, isColor); ok {
+				break
+			}
+			bare, _ := own(m.values, "__BARE_VALUE__")
+			if !truthy(bare) {
+				return nil, nil, false
+			}
+			fraction := any(tailwind.Null{})
+			if v.fraction != "" {
+				fraction = v.fraction
+			}
+			value = call(bare, tailwind.NewObj("kind", "named", "value", v.value, "fraction", fraction))
+			ignoreModifier = v.fraction != "" && strings.Contains(jsString(value), "/")
+		}
+	}
+	if isNullish(value) {
+		return nil, nil, false
+	}
+
+	modifier = tailwind.Null{}
+	if c.modifier != nil {
+		known, isKnown := own(m.modifiers, c.modifier.value)
+		switch {
+		case m.modifiers == "any" || c.modifier.arbitrary:
+			modifier = c.modifier.value
+		case isKnown:
+			modifier = known
+		case isColor && toNumber(c.modifier.value) == toNumber(c.modifier.value):
+			modifier = c.modifier.value + "%"
+		}
+		if isNullish(modifier) && !ignoreModifier {
+			return value, nil, false
+		}
+	}
+	if isColor && !isNullish(modifier) {
+		value = withAlpha(jsString(value), jsString(modifier))
+	}
+	return value, modifier, true
+}
+
+// value finds a value by its name.
+func (m *matchedUtility) value(name string, isColor bool) (any, bool) {
+	if value, ok := own(m.values, name); ok {
+		return value, true
+	}
+	// Tailwind 3 had these for all colors
+	if isColor {
+		switch name {
+		case "inherit", "transparent":
+			return name, true
+		case "current":
+			return "currentcolor", true
+		}
+	}
+	return nil, false
+}
+
+// ---- variants ----
+
+func (a *pluginAPI) addVariant(name string, variant any) {
+	if !validVariantName.MatchString(name) {
+		throw("`addVariant('%s')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.", name)
+	}
+	if css, ok := variant.(*tailwind.Obj); ok {
+		if !hasMerge(css) {
+			a.ds.variants.fromAST(name, cssInJS(css), a.ds)
+		}
+		return
+	}
+	if _, isFunction := variant.(tailwind.JSFunc); isFunction {
+		return // Tailwind 4 has no such variants, and says nothing
+	}
+	selectors := variantSelectors(variant)
+	if slices.ContainsFunc(selectors, isMerge) {
+		return
+	}
+	a.ds.variants.static(name, compoundsForSelectors(selectors), func(n *node) {
+		n.nodes = variantNodes(selectors, n.nodes)
+	})
+}
+
+// isMerge reports whether a selector is one of Tailwind 3 for `group-*` and
+// `peer-*`. Those variants work without it now.
+func isMerge(selector string) bool { return strings.Contains(selector, ":merge(") }
+
+func hasMerge(css any) bool {
+	for key, value := range entries(css) {
+		if isMerge(key) || hasMerge(value) {
+			return true
+		}
+	}
+	return false
+}
+
+// variantSelectors reads what a plugin gives for a variant: a selector, or a
+// list of them.
+func variantSelectors(v any) []string {
+	if s, ok := v.(string); ok {
+		return []string{s}
+	}
+	list, ok := v.([]any)
+	if !ok {
+		throw("A plugin defines a variant with something that is not a selector: %s", jsString(v))
+	}
+	selectors := make([]string, len(list))
+	for i, v := range list {
+		if selectors[i], ok = v.(string); !ok {
+			throw("A plugin defines a variant with something that is not a selector: %s", jsString(v))
+		}
+	}
+	return selectors
+}
+
+// variantNodes puts nodes inside the rules of a variant.
+func variantNodes(selectors []string, nodes []*node) []*node {
+	var out []*node
+	for _, selector := range selectors {
+		if strings.HasSuffix(trim(selector), "}") {
+			body := parseCSS(strings.Replace(selector, "}", "{@slot}}", 1))
+			if strings.Contains(selector, "@scope") {
+				substituteSlots(&body, []*node{context(contextValues{source: "user"}, shared(nodes)...)})
+				body = []*node{context(contextValues{source: "variant"}, body...)}
+			} else {
+				substituteSlots(&body, nodes)
+			}
+			out = append(out, body...)
+			continue
+		}
+		n := rule(selector, shared(nodes)...)
+		if n.kind == atRuleNode && n.name == "@scope" {
+			n.nodes = []*node{context(contextValues{source: "user"}, n.nodes...)}
+			n = context(contextValues{source: "variant"}, n)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func (a *pluginAPI) matchVariant(name string, f, options any) {
+	apply := func(n *node, value any, m *modifier) bool {
+		n.nodes = variantNodes(variantSelectors(call(f, value, variantExtra(m))), n.nodes)
+		return true
+	}
+	if isMergeVariant(f) {
+		return
+	}
+
+	values, _ := own(options, "values")
+	var names []string
+	for name := range entries(values) {
+		names = append(names, name)
+	}
+	sort, _ := own(options, "sort")
+
+	// value is what a variant is sorted by
+	value := func(v *variant) (name string, value any) {
+		name = "DEFAULT"
+		if v.value != nil {
+			name = v.value.value
+		}
+		if value, _ = own(values, name); isNullish(value) {
+			value = name
+		}
+		return name, value
+	}
+	compare := func(a, z *variant) int {
+		if a.kind != functionalVariant || z.kind != functionalVariant {
+			return 0
+		}
+		aName, aValue := value(a)
+		zName, zValue := value(z)
+		if _, ok := sort.(tailwind.JSFunc); ok {
+			extra := func(value any, m *modifier) *tailwind.Obj {
+				o := variantExtra(m)
+				o.Set("value", value)
+				return o
+			}
+			order, _ := number(call(sort, extra(aValue, a.modifier), extra(zValue, z.modifier)))
+			switch {
+			case order < 0:
+				return -1
+			case order > 0:
+				return 1
+			case order == 0:
+				return 0
+			}
+			return notComparable
+		}
+		// Values that are not in the list come last
+		position := func(name string) int {
+			if i := slices.Index(names, name); i >= 0 {
+				return i
+			}
+			return len(names)
+		}
+		if order := position(aName) - position(zName); order != 0 {
+			return order
+		}
+		if isLess(aValue, zValue) {
+			return -1
+		}
+		return 1
+	}
+
+	a.ds.variants.group(compare, func() {
+		a.ds.variants.functional(name, compoundsStyleRules, func(n *node, v *variant) bool {
+			if v.value == nil {
+				value, ok := own(values, "DEFAULT")
+				return ok && apply(n, value, v.modifier)
+			}
+			if v.value.arbitrary {
+				return apply(n, v.value.value, v.modifier)
+			}
+			value, _ := own(values, v.value.value)
+			_, ok := value.(string)
+			return ok && apply(n, value, v.modifier)
+		})
+	})
+}
+
+func variantExtra(m *modifier) *tailwind.Obj {
+	if m == nil {
+		return tailwind.NewObj("modifier", tailwind.Null{})
+	}
+	return tailwind.NewObj("modifier", m.value)
+}
+
+// isMergeVariant finds out whether the function of a variant makes selectors of
+// Tailwind 3, by calling it.
+func isMergeVariant(f any) (merge bool) {
+	defer func() { _ = recover() }() // the value may not be one that it takes
+	return slices.ContainsFunc(variantSelectors(call(f, "a", variantExtra(nil))), isMerge)
+}
+
+// isLess is `a < z`.
+func isLess(a, z any) bool {
+	aText, aIsText := a.(string)
+	zText, zIsText := z.(string)
+	if aIsText && zIsText {
+		return compareUnits(aText, zText) < 0
+	}
+	return toNumber(jsString(a)) < toNumber(jsString(z))
+}
+
+// ---- CSS in JavaScript ----
+
+var upperLetter = regexp.MustCompile(`[A-Z]`)
+
+// cssInJS is objectToAst: the nodes for `{ '.btn': { color: 'red' } }`.
+func cssInJS(rules any) []*node {
+	list, ok := rules.([]any)
+	if !ok {
+		list = []any{rules}
+	}
+	nodes := []*node{}
+	for _, rules := range list {
+		if isNullish(rules) {
+			throw("Cannot convert undefined or null to object")
+		}
+		for name, value := range entries(rules) {
+			switch value := value.(type) {
+			case nil, tailwind.Null:
+			case []any:
+				for _, item := range value {
+					if s, ok := item.(string); ok {
+						nodes = append(nodes, decl(name, s))
+					} else {
+						nodes = append(nodes, rule(name, cssInJS(item)...))
+					}
+				}
+			case *tailwind.Obj:
+				nodes = append(nodes, rule(name, cssInJS(value)...))
+			default:
+				if value == false {
+					continue
+				}
+				if !strings.HasPrefix(name, "--") {
+					if value == "@slot" {
+						nodes = append(nodes, rule(name, atRule("@slot", "")))
+						continue
+					}
+					name = strings.ToLower(upperLetter.ReplaceAllString(name, "-$0"))
+				}
+				nodes = append(nodes, decl(name, jsString(value)))
+			}
+		}
+	}
+	return nodes
+}

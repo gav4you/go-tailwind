@@ -101,6 +101,9 @@ type Context struct {
 // PluginAPI is what plugins receive.
 type PluginAPI struct {
 	ctx *Context
+	// Those of another engine, from NewPluginAPI
+	functions *Obj
+	colors    *Obj
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
@@ -191,6 +194,9 @@ func (a *PluginAPI) Theme(path string, def ...any) any {
 	if len(def) > 0 {
 		d = def[0]
 	}
+	if a.functions != nil {
+		return a.call("theme", path, d)
+	}
 	return a.theme(toPath(path), d)
 }
 
@@ -213,13 +219,22 @@ func (a *PluginAPI) ThemeObj(path string) *Obj {
 	return o
 }
 
-// Config returns the config.
-func (a *PluginAPI) Config() *Config { return a.ctx.cfg }
+// Config returns the config of Tailwind 3. With Tailwind 4 it is empty:
+// ConfigValue works with both.
+func (a *PluginAPI) Config() *Config {
+	if a.functions != nil {
+		return &Config{}
+	}
+	return a.ctx.cfg
+}
 
 // ConfigValue returns config(path), or def when it does not exist: a value of
 // the resolved config, keys Tailwind does not know included. The empty path
 // is the whole config.
 func (a *PluginAPI) ConfigValue(path string, def any) any {
+	if a.functions != nil {
+		return a.call("config", path, def)
+	}
 	if path == "" {
 		return a.configValue(nil, def)
 	}
@@ -235,6 +250,9 @@ func (a *PluginAPI) configValue(path []string, def any) any {
 
 // Prefix applies the configured prefix to a selector.
 func (a *PluginAPI) Prefix(sel string) string {
+	if a.functions != nil {
+		return jsString(a.call("prefix", sel))
+	}
 	if a.ctx.cfg.Prefix == "" {
 		return sel
 	}
@@ -323,6 +341,12 @@ func (c *Context) prefixIdentifier(id string, respect bool) string {
 
 // AddBase registers base styles (*Obj, []*Obj or *Node values).
 func (a *PluginAPI) AddBase(styles ...any) {
+	if a.functions != nil {
+		for _, s := range styles {
+			a.call("addBase", styleValue(s))
+		}
+		return
+	}
 	for _, p := range withIdentifiers(toNodes(styles)) {
 		id := a.ctx.prefixIdentifier(p[0].(string), false)
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("base"), layer: "base", options: &UtilOptions{}, static: p[1].(*Node)})
@@ -331,6 +355,9 @@ func (a *PluginAPI) AddBase(styles ...any) {
 
 // AddDefaults registers @defaults declarations.
 func (a *PluginAPI) AddDefaults(group string, decls *Obj) {
+	if a.functions != nil {
+		a.call("addDefaults")
+	}
 	for _, p := range withIdentifiers(toNodes([]any{NewObj("@defaults "+group, decls)})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), false)
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("defaults"), layer: "defaults", options: &UtilOptions{}, static: p[1].(*Node)})
@@ -340,6 +367,10 @@ func (a *PluginAPI) AddDefaults(group string, decls *Obj) {
 // AddComponents registers component styles. Without opts the config's prefix is
 // put before their classes, and its important setting does not apply to them.
 func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
+	if a.functions != nil {
+		a.call("addComponents", styleValue(styles))
+		return
+	}
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true}
 	}
@@ -353,6 +384,10 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 // AddUtilities registers static utilities. Without opts the config's prefix is
 // put before their classes, and its important setting applies to them.
 func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
+	if a.functions != nil {
+		a.call("addUtilities", styleValue(styles))
+		return
+	}
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true, RespectImportant: true}
 	}
@@ -400,6 +435,10 @@ func (a *PluginAPI) MatchComponents(utils []NamedUtility, mo MatchOptions) {
 }
 
 func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptions, respectImportant bool) {
+	if a.functions != nil {
+		a.callMatch(layer, utils, mo)
+		return
+	}
 	types := mo.Types
 	if len(types) == 0 {
 		types = []TypeSpec{{Type: "any"}}
@@ -453,6 +492,10 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 
 // AddVariant registers a variant made of format strings.
 func (a *PluginAPI) AddVariant(name string, formats ...string) {
+	if a.functions != nil {
+		a.callVariant(name, formats)
+		return
+	}
 	var fns []variantFn
 	for _, f := range formats {
 		fns = append(fns, parseVariant(f))
@@ -467,6 +510,9 @@ type VariantFunc func(v *VariantCtx) (format string, list []string, skip bool)
 // AddVariantFunc registers a variant computed by functions (one per entry,
 // like addVariant(name, [fn1, fn2])).
 func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
+	if a.functions != nil {
+		fail("The variant %s is a function, which Tailwind 4 has no support for", name)
+	}
 	var vf []variantFn
 	for _, f := range fns {
 		vf = append(vf, wrapUserVariant(f))
@@ -476,6 +522,10 @@ func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
 
 // addVariantOpts is AddVariant for variants that are sorted together.
 func (a *PluginAPI) addVariantOpts(name string, opts *VariantOptions, formats ...string) {
+	if a.functions != nil {
+		a.callVariant(name, formats)
+		return
+	}
 	var fns []variantFn
 	for _, f := range formats {
 		fns = append(fns, parseVariant(f))
@@ -517,6 +567,10 @@ func (a *PluginAPI) addVariantFns(name string, fns []variantFn, opts *VariantOpt
 func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v *VariantCtx) (string, []string, bool), opts *VariantOptions) {
 	if opts == nil {
 		opts = &VariantOptions{}
+	}
+	if a.functions != nil {
+		a.callMatchVariant(name, fn, opts)
+		return
 	}
 	id := opts.id
 	if id == nil {

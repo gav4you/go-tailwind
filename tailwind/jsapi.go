@@ -12,9 +12,11 @@ import (
 )
 
 type (
-	// jsNamedPlugin is a plugin ported to Go, as its module exports it. version
-	// is the one that the project has or asks for, if that is known.
-	jsNamedPlugin struct{ name, version string }
+	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
+	jsNamedPlugin struct {
+		name string
+		make PluginWithOptions
+	}
 	// jsPluginWithOptions is what plugin.withOptions() returns.
 	jsPluginWithOptions struct {
 		plugin, config any
@@ -66,8 +68,9 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 }
 
 func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
-	if p.name == lineClampPlugin {
-		return p.name // ResolveConfig has a warning for it
+	name := p.name
+	if name == lineClampPlugin {
+		return name // ResolveConfig has a warning for it
 	}
 	var options *Obj
 	if len(args) > 0 && !isNullish(args[0]) {
@@ -84,31 +87,38 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 	return d
 }
 
-// make also warns if the project has a version of the plugin that can differ
-// from the one in Go: another major version, or for 0.x another minor one.
-func (p *jsNamedPlugin) make(options *Obj) (*PluginDef, error) {
-	d, err := NewPlugin(p.name, options)
-	if err != nil {
-		return nil, err
+// warnOfVersion makes a plugin in Go warn if the project has a version of it that
+// can differ: another major version, or for 0.x another minor one.
+func warnOfVersion(name, version string, plugin PluginWithOptions) PluginWithOptions {
+	own := pluginVersions[name]
+	have, want := versionRe.FindStringSubmatch(own), versionRe.FindStringSubmatch(version)
+	if have == nil || want == nil || have[1] == want[1] && (have[1] != "0" || have[2] == want[2] || want[2] == "") {
+		return plugin
 	}
-	have, want := versionRe.FindStringSubmatch(pluginVersions[p.name]), versionRe.FindStringSubmatch(p.version)
-	if have != nil && want != nil && (have[1] != want[1] || have[1] == "0" && have[2] != want[2] && want[2] != "") {
+	return func(options *Obj) (*PluginDef, error) {
+		d, err := plugin(options)
+		if err != nil {
+			return nil, err
+		}
 		warnings := d.warnings
 		d.warnings = func(config *Obj) []string {
-			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. The add-on gotwjs runs the plugin that is installed.", p.name, p.version, pluginVersions[p.name])}
+			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. The add-on gotwjs runs the plugin that is installed.", name, version, own)}
 			if warnings != nil {
 				out = append(out, warnings(config)...)
 			}
 			return out
 		}
+		return d, nil
 	}
-	return d, nil
 }
 
 var versionRe = regexp.MustCompile(`(\d+)(?:\.(\d+))?`)
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
+	if r.depth == 0 {
+		r.steps = 0 // the limit is for one call: Watch calls them for hours
+	}
 	switch f := f.(type) {
 	case *jsFunc:
 		return f.m.call(f.fn, f, args)
@@ -142,29 +152,48 @@ const maxConfigDepth = 200
 
 // value converts what a config file evaluates to into config values:
 // functions become ConfigFunc, null becomes nil.
-func (r *jsRun) value(v any) any { return r.convert(v, 0) }
+func (r *jsRun) value(v any) any { return r.convert(v, r.reader != nil, 0) }
 
-func (r *jsRun) convert(v any, depth int) any {
+// toGo makes a value of a config file one for the plugin API: its functions
+// become JSFunc.
+func (r *jsRun) toGo(v any) any { return r.convert(v, true, 0) }
+
+func (r *jsRun) convert(v any, api bool, depth int) any {
 	if depth > maxConfigDepth {
 		fail("config: a value contains itself")
 	}
 	switch x := v.(type) {
 	case jsread.Null:
+		if api {
+			return x
+		}
 		return nil
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = r.convert(e, depth+1)
+			out[i] = r.convert(e, api, depth+1)
 		}
 		return out
 	case *Obj:
 		out := NewObj()
 		for k, e := range x.All() {
-			out.Set(k, r.convert(e, depth+1))
+			out.Set(k, r.convert(e, api, depth+1))
 		}
 		return out
 	case *jsFunc, *jsNative:
-		return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+		if !api {
+			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+		}
+		if n, ok := x.(*jsNative); ok && n.f != nil {
+			return n.f
+		}
+		return JSFunc(func(args ...any) any {
+			js := make([]any, len(args))
+			for i, a := range args {
+				js[i] = r.fromGo(a)
+			}
+			return r.toGo(r.invoke(x, js...))
+		})
 	}
 	return v
 }
@@ -197,6 +226,9 @@ func (r *jsRun) config(o *Obj) *Obj {
 				case *Obj:
 					presets[i] = r.config(p)
 				case *jsFunc:
+					if r.reader != nil {
+						break // only Tailwind 3 calls it
+					}
 					presets[i] = ConfigFunc(func(*FuncArgs) any {
 						if o, ok := r.invoke(p).(*Obj); ok {
 							return r.config(o)
@@ -210,7 +242,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 			out.Set(k, presets)
 			continue
 		case "content", "purge":
-			if c, ok := v.(*Obj); ok {
+			if c, ok := v.(*Obj); ok && r.reader == nil {
 				for _, name := range []string{"extract", "transform"} {
 					fns := []any{c.lookup(name)}
 					for _, kv := range forIn(c.lookup(name)) {
@@ -273,23 +305,11 @@ func containsItself(v any, around map[any]bool) bool {
 	return false
 }
 
-// plugin converts an entry of plugins. Tailwind calls a function and what an
-// object has as its handler. Anything else adds nothing, the name of a package
-// too, but undefined and null are errors.
+// plugin converts an entry of plugins. Tailwind 3 calls a function and what an
+// object has as its handler. Anything else adds nothing there, the name of a
+// package too, but undefined and null are errors.
 func (r *jsRun) plugin(v any) any {
 	switch p := v.(type) {
-	case nil, jsread.Null, *PluginDef:
-		return r.value(v)
-	case bool:
-		if !p { // `condition && plugin`
-			return p
-		}
-	case string:
-		return jsread.PluginName(p)
-	case *jsNative:
-		if p.props.lookup("postcss") == true {
-			return &PluginDef{Handler: func(*PluginAPI) {}}
-		}
 	case *jsFunc:
 		return r.pluginDef(p.m, p.fn, p, nil)
 	case *jsNamedPlugin:
@@ -307,6 +327,24 @@ func (r *jsRun) plugin(v any) any {
 		if h, ok := p.lookup("handler").(*jsFunc); ok {
 			return r.pluginDef(h.m, h.fn, h, p.lookup("config"))
 		}
+	}
+	if r.reader != nil {
+		return r.value(v)
+	}
+	switch p := v.(type) {
+	case nil, jsread.Null, *PluginDef:
+		return r.value(v)
+	case bool:
+		if !p { // `condition && plugin`
+			return p
+		}
+	case string:
+		return jsread.PluginName(p)
+	case *jsNative:
+		if p.props.lookup("postcss") == true {
+			return &PluginDef{Handler: func(*PluginAPI) {}}
+		}
+	case *Obj:
 		if config, ok := p.lookup("config").(*Obj); ok && !p.Has("handler") {
 			return &PluginDef{Config: r.config(config)}
 		}
@@ -350,13 +388,15 @@ func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
 	for name, f := range api.JS().All() {
 		o.Set(name, r.native(name, f.(JSFunc)))
 	}
-	o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
+	if r.reader == nil {
+		o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
+	}
 	return o
 }
 
 // native makes a function of Go callable in a config file.
 func (r *jsRun) native(name string, f JSFunc) *jsNative {
-	return &jsNative{name: name, call: func(c *jsCall) any {
+	return &jsNative{name: name, f: f, call: func(c *jsCall) any {
 		defer func() {
 			switch e := recover().(type) {
 			case nil:
@@ -366,7 +406,7 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
-		if name == "addVariant" && len(forIn(c.arg(2))) > 0 {
+		if name == "addVariant" && r.reader == nil && len(forIn(c.arg(2))) > 0 {
 			c.m.unsupported(c.at, "addVariant with options")
 		}
 		args := make([]any, len(c.args))
@@ -375,33 +415,6 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 		}
 		return r.fromGo(f(args...))
 	}}
-}
-
-// toGo makes a value of a config file one for the plugin API: its functions
-// become JSFunc.
-func (r *jsRun) toGo(v any) any {
-	switch x := v.(type) {
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = r.toGo(e)
-		}
-		return out
-	case *Obj:
-		out := NewObj()
-		for k, e := range x.All() {
-			out.Set(k, r.toGo(e))
-		}
-		return out
-	case *jsFunc, *jsNative:
-		return JSFunc(func(args ...any) any {
-			for i, a := range args {
-				args[i] = r.fromGo(a)
-			}
-			return r.toGo(r.invoke(x, args...))
-		})
-	}
-	return v
 }
 
 // fromGo is what a config file gets for a value of the plugin API: functions
@@ -419,6 +432,10 @@ func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
 	case JSLazy:
 		v, _ = r.convertGo(name, x())
 		return v, true
+	case *FuncArgs:
+		return r.reader.theme(r, x), true
+	case PluginWithOptions:
+		return &jsNamedPlugin{name, x}, true
 	case *VariantCtx:
 		return r.fromGo(x.js()), true
 	case *Node:

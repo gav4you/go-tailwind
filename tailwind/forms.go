@@ -41,8 +41,8 @@ func formsPlugin(options *Obj) (*PluginDef, error) {
 }
 
 func formsRules(api *PluginAPI) []formsRule {
-	const grayPath, gray = "colors.gray.500", "#6b7280"
-	const bluePath, blue = "colors.blue.600", "#2563eb"
+	const grayPath, bluePath = "colors.gray.500", "colors.blue.600"
+	gray, blue := api.color("gray", "500"), api.color("blue", "600")
 	theme := func(path, def string) string {
 		s, ok := api.Theme(path, def).(string)
 		if !ok {

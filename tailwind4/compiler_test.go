@@ -79,14 +79,33 @@ func TestErrors(t *testing.T) {
 		`@theme { --color-a: theme(--color-a); }`:                           "Cannot resolve `theme(--color-a)`, because it refers to itself in the theme.",
 		`@theme { --color-a: --theme(--color-a inline); }`:                  "Cannot resolve `--theme(--color-a inline)`, because it refers to itself in the theme.",
 		`@theme inline { --spacing: --spacing(2); } .a { b: --spacing(1) }`: "Cannot resolve `--spacing(2)`, because it refers to itself in the theme.",
-		`@plugin "@tailwindcss/typography";`:                                "`@plugin \"@tailwindcss/typography\"` is not supported: it loads JavaScript.",
-		`@config "./tailwind.config.js";`:                                   "`@config \"./tailwind.config.js\"` is not supported: it loads JavaScript.",
+		`@plugin "@tailwindcss/typography";`:                                "No `LoadModule` option to load `@plugin \"@tailwindcss/typography\"` with",
+		`@config "./tailwind.config.js";`:                                   "No `LoadModule` option to load `@config \"./tailwind.config.js\"` with",
 		`@import "./a.css";`:                                                "No `LoadStylesheet` option to import `./a.css` with",
 	} {
 		_, err := Compile(css, Options{})
 		var mistake *Error
 		if !errors.As(err, &mistake) || mistake.Message != want {
 			t.Errorf("%s\ngot  %v\nwant %s", css, err, want)
+		}
+	}
+}
+
+// A LoadModule function can make mistakes.
+func TestLoadModuleErrors(t *testing.T) {
+	nothing := func(ModuleRequest) (Module, error) { return Module{}, nil }
+	failing := func(ModuleRequest) (Module, error) { return Module{}, errors.ErrUnsupported }
+	for css, want := range map[string]string{
+		`@plugin "a";`:           `The module "a" is not a plugin`,
+		`@plugin "a" { b: c; }`:  `The module "a" is not a plugin`,
+		`@config "a";`:           `The module "a" is not a config`,
+		`@plugin "a" { b: {}; }`: "", // not only an error of the module
+	} {
+		if _, err := Compile(css, Options{LoadModule: nothing}); err == nil || want != "" && err.Error() != want {
+			t.Errorf("%s: %v, want %s", css, err, want)
+		}
+		if _, err := Compile(css, Options{LoadModule: failing}); want != "" && err != errors.ErrUnsupported {
+			t.Errorf("%s: %v", css, err)
 		}
 	}
 }

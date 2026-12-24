@@ -43,7 +43,7 @@ type Builder struct {
 	files   map[string]*source // the content files, libraries included
 	content content            // their candidates
 	syntax  syntax             // what content was read with
-	unused  string             // a config that Tailwind 4 leaves aside, or ""
+	unused  string             // a config that no @config names for Tailwind 4, or ""
 
 	stale    bool     // something changed since the last build
 	engine   engine   // for cfg and css, nil when either changed
@@ -319,7 +319,7 @@ func (b *Builder) build(content []entry) error {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
 	if b.unused != "" {
-		b.warnings = append(b.warnings, b.unused+" is not used, because Tailwind 4 has its config in the input CSS")
+		b.warnings = append(b.warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
 	}
 	var libs []string
 	if b.libs.last != nil {

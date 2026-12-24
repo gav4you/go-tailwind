@@ -1,6 +1,9 @@
 package tailwind4
 
-import "fmt"
+import (
+	"fmt"
+	"runtime"
+)
 
 // Error is a mistake in the stylesheet, worded as Tailwind words it.
 type Error struct{ Message string }
@@ -23,6 +26,10 @@ func catch(err *error) {
 	case nil:
 	case thrown:
 		*err = r.err
+	case runtime.Error:
+		panic(r)
+	case error: // of a function in a config or a plugin
+		*err = r
 	default:
 		panic(r)
 	}

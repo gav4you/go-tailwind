@@ -32,7 +32,7 @@ func TestTailwind4(t *testing.T) {
 
 	const theme = ":root, :host {\n  --color-brand: red;\n}\n"
 	const chosen = "gotw: Tailwind 4, because css/app.css has @theme\n"
-	const unused = "gotw: warning: tailwind.config.js is not used, because Tailwind 4 has its config in the input CSS\n"
+	const unused = "gotw: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that\n"
 	for _, test := range []struct{ args, stdout, stderr string }{
 		{"-i css/app.css -cwd web", banner + ".text-brand {\n  color: var(--color-brand);\n}\n" + theme, chosen + "gotw: 2 files, 1 candidates\n"},
 		{"-i css/app.css -candidates names.txt", banner + ".grid {\n  display: grid;\n}\n", chosen + unused},
