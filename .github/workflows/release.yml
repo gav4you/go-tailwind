@@ -109,7 +109,7 @@ jobs:
         working-directory: testdata/config/forms
         run: |
           "$RUNNER_TEMP/$NAME/gotw" -version | tee version.txt
-          "$RUNNER_TEMP/$NAME/gotwjs" -version | tee --append version.txt
+          "$RUNNER_TEMP/$NAME/gotwjs" -version | tee -a version.txt
           grep --fixed-strings "gotw $TAG" version.txt
           grep --fixed-strings "gotwjs $TAG" version.txt
           "$RUNNER_TEMP/$NAME/gotw" -i input.css -o out.css
@@ -118,6 +118,7 @@ jobs:
         working-directory: gotwjs/testdata/config/program
         run: |
           "$RUNNER_TEMP/$NAME/gotwjs" -o out.css
+          echo >> out.css # the stylesheet that expected.css was made of ends with a line end
           cmp out.css expected.css
       - name: Tailwind 4
         working-directory: ${{ runner.temp }}
