@@ -64,7 +64,7 @@ func (g *globTree) make(t *testing.T) string {
 	return root
 }
 
-// TestGlobFiles checks GlobFiles against the files Tailwind 3.4.17 itself
+// TestGlobFiles checks GlobFiles against the files Tailwind 3 itself
 // finds: reference/make-glob-fixtures.cjs made the same folders and recorded
 // them. GLOB_FIXTURE names one more recording, of random folders and globs.
 func TestGlobFiles(t *testing.T) {

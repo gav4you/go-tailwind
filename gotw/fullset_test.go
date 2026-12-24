@@ -42,7 +42,7 @@ func unescape(s string) string {
 }
 
 // TestEngineFullSet (PM decision 10c, advisor point 6): every class of
-// Tailwind 3.4.17's full utility set (testdata/lightningcss/twfull.css, made
+// Tailwind 3's full utility set (testdata/lightningcss/twfull.css, made
 // by reference/make-tailwind-full.cjs with safelist /.*/), taken from its
 // selectors and given to the Go engine as candidates with the default
 // config, builds to Tailwind's own output byte for byte, and through the

@@ -1,4 +1,4 @@
-// Code generated from tailwindcss 3.4.17 src/util/colorNames.js (MIT). DO NOT EDIT.
+// Code generated from tailwindcss 3 src/util/colorNames.js (MIT). DO NOT EDIT.
 
 package tailwind
 

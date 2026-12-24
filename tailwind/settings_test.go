@@ -16,7 +16,7 @@ import (
 // Tests for config settings that change every rule or bring classes of their
 // own: prefix, important as a selector, safelist patterns, colours written as
 // functions and raw content. reference/make-settings-fixtures.cjs wrote
-// testdata/settings with real Tailwind 3.4.17.
+// testdata/settings with real Tailwind 3.
 
 // settingsConfig loads a fixture's config, an export without the theme
 // sections of the default one.

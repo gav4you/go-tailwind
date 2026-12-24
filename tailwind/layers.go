@@ -1,6 +1,6 @@
 package tailwind
 
-// Custom @layer blocks: ports of tailwindcss 3.4.17 (MIT)
+// Custom @layer blocks: ports of tailwindcss 3 (MIT)
 // src/lib/normalizeTailwindDirectives.js and of collectLayerPlugins and
 // extractVariantAtRules in src/lib/setupContextUtils.js.
 

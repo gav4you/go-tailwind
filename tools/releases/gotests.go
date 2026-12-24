@@ -35,6 +35,9 @@ func goTests(ctx context.Context, log io.Writer, folder string) (failed []failur
 		return nil, 0, err
 	}
 	for _, p := range packages {
+		if strings.HasSuffix(p.path, "/tools/releases") {
+			continue // the tests of this program say nothing about an engine
+		}
 		skip := []string{"TestRecorded"}
 		for len(p.stopped) > 0 {
 			// The program has ended there, so the rest of the package is still to do

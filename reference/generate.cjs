@@ -1,4 +1,4 @@
-// Generates real Tailwind 3.4.17 output for the Postiz config. Run: node generate.cjs
+// Generates real Tailwind 3 output for the Postiz config. Run: node generate.cjs
 // Needs reference/postiz-src (sparse clone of postiz-app v2.26.4: apps/frontend + libraries).
 // Writes out/postiz.css (CLI defaults, autoprefixer ON: the official reference)
 // and out/postiz-noprefix.css (--no-autoprefixer: Tailwind alone, which is what

@@ -1,4 +1,4 @@
-// Compares gotw's PostCSS plugin, ../gotw/postcss.cjs, with tailwindcss 3.4.17.
+// Compares gotw's PostCSS plugin, ../gotw/postcss.cjs, with tailwindcss 3.
 // Run: cd reference && node make-postcss-plugin-fixtures.cjs
 // (.github/workflows/postcss-plugin.yml does, on Linux and on Windows)
 //   reads  ../testdata/postcss-plugin/cases.json {files, cases}

@@ -11,7 +11,7 @@ import (
 )
 
 // TestStylesheet runs the command in main.go's go:generate line. It must write
-// static/app.css byte for byte as Tailwind 3.4.17 itself does with the same
+// static/app.css byte for byte as Tailwind 3 itself does with the same
 // theme and files (reference/make-mixed-fixtures.cjs).
 func TestStylesheet(t *testing.T) {
 	src, err := os.ReadFile("main.go")
