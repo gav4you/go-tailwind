@@ -66,10 +66,15 @@ func TestLoadStylesheet(t *testing.T) {
 		t.Errorf("%v\n%s", err, css)
 	}
 
-	// The error of the function itself comes back, with the place of the import
-	_, err = Compile("\n"+`@import "./nope.css";`, Options{LoadStylesheet: load, From: "a.css"})
-	if wrong := (*Error)(nil); !errors.Is(err, errors.ErrUnsupported) || err.Error() != errors.ErrUnsupported.Error() || !errors.As(err, &wrong) || wrong.Place.Start != 1 {
+	// The error of the function itself comes back, with the place of the import. It is
+	// asked once for each stylesheet.
+	asked = nil
+	_, err = Compile("@import './ui.css';\n@import './nope.css';", Options{LoadStylesheet: load, From: "a.css"})
+	if wrong := (*Error)(nil); !errors.Is(err, errors.ErrUnsupported) || err.Error() != errors.ErrUnsupported.Error() || !errors.As(err, &wrong) || wrong.Place.Start != 20 {
 		t.Errorf("error: %v", err)
+	}
+	if got := strings.Join(asked, ", "); got != "./ui.css from , ./button.css from /app/ui, ./nope.css from " {
+		t.Errorf("before the error it asked for %s", got)
 	}
 }
 

@@ -36,6 +36,24 @@ func (s Stylesheet) parse(imported *Place) []*node {
 
 type loadStylesheet func(id, base string) (Stylesheet, error)
 
+// once keeps what load returns, as throwNearest goes through the stylesheets again.
+func (load loadStylesheet) once() loadStylesheet {
+	type result struct {
+		sheet Stylesheet
+		err   error
+	}
+	results := map[[2]string]result{}
+	return func(id, base string) (Stylesheet, error) {
+		key := [2]string{id, base}
+		r, ok := results[key]
+		if !ok {
+			r.sheet, r.err = load(id, base)
+			results[key] = r
+		}
+		return r.sheet, r.err
+	}
+}
+
 // maxImportDepth ends stylesheets that import each other.
 const maxImportDepth = 100
 
@@ -43,6 +61,7 @@ const maxImportDepth = 100
 // import. It reports whether there were any.
 func substituteImports(ast *[]*node, base string, load loadStylesheet) (found bool) {
 	imports, found := findImports(ast, base)
+	load = load.once()
 	defer func() {
 		r := recover()
 		if _, ok := r.(thrown); ok {
