@@ -1,0 +1,89 @@
+package jsread
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// TestDepth: what is deep inside of itself is an error before it takes all of the
+// stack, which would end the process. Node gives up at 3,264 brackets or 912
+// functions.
+func TestDepth(t *testing.T) {
+	slow := []string{"(a=", "a?(b):c=>", "a<"} // these are read again from each place
+	for _, c := range [][3]string{             // the second is repeated, and so is the third
+		{"x = ", "[", "]"},
+		{"x = ", "(", ")"},
+		{"x = ", "{a:", "}"},
+		{"x = ", "[...", "]"},
+		{"x = ", "f(", ")"},
+		{"x = ", "a[", "]"},
+		{"x = ", "`${", "}`"},
+		{"x = ", "function(){return ", "}"},
+		{"x = ", "{a(){return ", "}}"},
+		{"x = ", "()=>{return ", "}"},
+		{"x = ", "(a=", ")"},
+		{"x = ", "a=>", ""},
+		{"x = ", "!", ""},
+		{"x = ", "-", ""},
+		{"x = ", "typeof ", ""},
+		{"x = ", "new ", ""},
+		{"x = ", "await ", ""},
+		{"x = ", "a=", ""},
+		{"x = ", "a?b:", ""},
+		{"x = ", "a?", ":b"},
+		{"x = ", "a?(b):c=>", ""},
+		{"x = ", "2**", ""},
+		{"x = ", "a,", ""},
+		{"x = ", "", ".a"},
+		{"x = ", "", "?.a"},
+		{"x = ", "", "()"},
+		{"x = ", "", "[0]"},
+		{"x = ", "", "``"},
+		{"x = ", "", "+a"},
+		{"x = ", "a<", ""},
+		{"x = ", "class extends ", "{}"},
+		{"x = class{a=", "[", "]}"},
+		{"", "{", "}"},
+		{"", "if(a)", ""},
+		{"", "if(a);else ", ""},
+		{"", "for(;;)", ""},
+		{"", "do ", ";while(a)"},
+		{"", "try{", "}finally{}"},
+		{"", "switch(a){case b:", "}"},
+		{"", "function f(){", "}"},
+		{"var ", "[", "]"},
+		{"var ", "{a:", "}"},
+		{"var ", "[...", "]"},
+		{"type A = ", "keyof ", ""},
+		{"type A = ", "A<", ">"},
+		{"type A = ", "a is ", ""},
+		{"type A = ", "()=>", ""},
+		{"type A = ", "`${", "}`"},
+		{"type A = ", "B extends C?D:", ""},
+	} {
+		t.Run(strings.TrimSpace(c[0]+c[1]+c[2]), func(t *testing.T) {
+			t.Parallel()
+			text := func(n int) string {
+				end := " = 1"
+				if !strings.HasPrefix(c[0], "var") {
+					end = ""
+				}
+				return c[0] + strings.Repeat(c[1], n) + "a" + strings.Repeat(c[2], n) + end
+			}
+			some := 3_300
+			if strings.Contains(c[1], "return") {
+				some = 1_000
+			} else if slices.Contains(slow, c[1]) {
+				some = 300
+			}
+			if _, err := Parse("x.js", text(some)); err != nil {
+				t.Errorf("%d times: %v", some, err)
+			}
+			_, err := Parse("x.js", text(1_000_000))
+			if err == nil || !strings.HasSuffix(err.Error(), "this is nested too deeply") {
+				t.Errorf("1,000,000 times: %v", err)
+			}
+		})
+	}
+}

@@ -10,7 +10,6 @@ package gotwjs
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -47,7 +46,7 @@ func Migrate(name string) (m *Migration, err error) {
 		return nil, err
 	}
 	g.file = jsmodule.RealPath(abs) // which the config itself sees
-	src, err := os.ReadFile(g.file)
+	src, err := jsmodule.FromDisk(g.file)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +193,7 @@ func (g *migration) read(name string) ([]byte, error) {
 	b, ok := g.files[name]
 	if !ok {
 		var err error
-		if b, err = os.ReadFile(name); err != nil {
+		if b, err = jsmodule.FromDisk(name); err != nil {
 			b = nil // a directory
 		}
 		g.files[name] = b
@@ -934,7 +933,7 @@ func (g *migration) withConfig(text string, p place) func(string) ([]byte, error
 // is empty.
 func withoutPackages(file, config string, readFile func(string) ([]byte, error)) func(string) ([]byte, error) {
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	return func(name string) ([]byte, error) {
 		if name == file {

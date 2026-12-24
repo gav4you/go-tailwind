@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,7 +100,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
 	if readFile == nil {
-		readFile = os.ReadFile
+		readFile = jsmodule.FromDisk
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
@@ -188,6 +187,7 @@ type jsRun struct {
 	modules  map[string]*jsModule // by absolute path
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	steps    int                  // expressions worked out since something runs
+	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
 	env      *jsHost              // process.env
 	extras   map[any]*Obj         // see interopDefault

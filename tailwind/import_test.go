@@ -203,6 +203,26 @@ func TestImportFolder(t *testing.T) {
 	}
 }
 
+// TestImportDevice: a device is not a file, as for postcss-import. /dev/zero has no
+// end.
+func TestImportDevice(t *testing.T) {
+	const zero = "/dev/zero"
+	if _, err := os.Stat(zero); err != nil {
+		t.Skip("no devices here:", err)
+	}
+	cfg := fixtureConfig{}.load(t)
+	dir := writeSheets(t, nil)
+	if err := os.Symlink(zero, filepath.Join(dir, "zero.css")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{zero, "./zero.css", "./zero"} {
+		_, err := BuildWith(cfg, "@import \""+name+"\";\n", nil, Options{From: filepath.Join(dir, "in.css")})
+		if want := "Failed to find '" + name + "'"; err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("got %v, want %s", err, want)
+		}
+	}
+}
+
 // TestImportAbsolute: an @import can give the whole path of a file. postcss-import
 // looks for it in the folder of the sheet first.
 func TestImportAbsolute(t *testing.T) {
