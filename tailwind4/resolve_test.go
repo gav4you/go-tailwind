@@ -15,6 +15,7 @@ import (
 type project struct {
 	Files   map[string]string // by path
 	Links   map[string]string
+	Plugins bool // it has `@plugin` rules instead
 	Imports []struct {
 		ID, From string
 		Path     *string
@@ -22,9 +23,10 @@ type project struct {
 	}
 }
 
-// TestLoadFile looks for what stylesheets import, in random projects. What the
-// npm package finds is recorded by reference/tailwind4/imports.mjs.
-func TestLoadFile(t *testing.T) {
+// TestFindFiles looks for the stylesheets and plugins that stylesheets name, in
+// random projects. What the npm package finds is recorded by
+// reference/tailwind4/imports.mjs.
+func TestFindFiles(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("some names are not possible, or the same as others")
 	}
@@ -52,8 +54,12 @@ func (p *project) check(t *testing.T, folder string, i int) {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755))
 		must(t, os.Symlink(real(target), filepath.Join(root, name)))
 	}
+	find, rule := LoadFile, "@import"
+	if p.Plugins {
+		find, rule = findPlugin, "@plugin"
+	}
 	for _, r := range p.Imports {
-		sheet, err := LoadFile(real(r.ID), filepath.Join(root, r.From))
+		sheet, err := find(real(r.ID), filepath.Join(root, r.From))
 		got, want := "", r.Error
 		switch {
 		case err != nil:
@@ -62,14 +68,16 @@ func (p *project) check(t *testing.T, folder string, i int) {
 			got = "read " + sheet.Content + " from " + strings.TrimPrefix(sheet.Path, root) + " in " + strings.TrimPrefix(sheet.Base, root)
 		}
 		if r.Path != nil {
-			file := filepath.Join(root, *r.Path)
+			file := filepath.Join(root, strings.ReplaceAll(*r.Path, "\x00#", "#")) // it does not get rid of its escapes
 			content, err := os.ReadFile(file)
-			must(t, err)
+			if !p.Plugins { // npm looked for the plugin, but did not read it
+				must(t, err)
+			}
 			want = "read " + string(content) + " from " + strings.TrimPrefix(file, root) + " in " + strings.TrimPrefix(filepath.Dir(file), root)
 		}
 		switch {
 		case got == want:
-		case strings.HasPrefix(want, "ENOENT: ") && errors.Is(err, fs.ErrNotExist):
+		case strings.HasPrefix(want, "ENOENT: ") && (errors.Is(err, fs.ErrNotExist) || err == nil && !exists(sheet.Path)):
 		// The npm package cannot read files with a `#` in their path
 		case strings.HasPrefix(want, "The argument 'path' must be a string, Uint8Array, or URL without null bytes") && (err == nil || errors.Is(err, fs.ErrNotExist)):
 		// It has more to say about some mistakes
@@ -77,9 +85,25 @@ func (p *project) check(t *testing.T, folder string, i int) {
 		// It gives up where the main stylesheets of folders lead in a circle
 		case strings.HasPrefix(want, "Recursion in resolving"):
 		default:
-			t.Errorf("%d: @import %q in %q\ngot:  %s\nwant: %s", i, r.ID, r.From, got, want)
+			t.Errorf("%d: %s %q in %q\ngot:  %s\nwant: %s", i, rule, r.ID, r.From, got, want)
 		}
 	}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// findPlugin is LoadFile for a plugin. The file may be missing when there is a `?`
+// in the name.
+func findPlugin(id, base string) (Stylesheet, error) {
+	path, err := FindModule(id, base)
+	if err != nil {
+		return Stylesheet{}, err
+	}
+	content, _ := os.ReadFile(path)
+	return Stylesheet{Content: string(content), Base: filepath.Dir(path), Path: path}, nil
 }
 
 // TestLoadFileFolders is about where it looks for packages, what it says about a

@@ -4,12 +4,14 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // TestRecorded builds what is recorded of Tailwind 4. Package tailwind4 has
 // tests for the same recordings; this one is for Tailwind4 and Check.
 func TestRecorded(t *testing.T) {
-	suites, err := Tailwind4("../../testdata")
+	suites, err := Tailwind4("../../testdata", tailwind4.LoadModule)
 	if err != nil {
 		t.Fatal(err)
 	}

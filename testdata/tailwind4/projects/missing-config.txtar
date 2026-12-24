@@ -1,0 +1,10 @@
+A config that is not there.
+
+input: css/app.css
+-- css/app.css --
+@import "tailwindcss";
+@config "./tailwind.config.js";
+-- tailwind.config.js --
+module.exports = {}
+-- error --
+Can't resolve './tailwind.config.js' in '/ROOT/css'

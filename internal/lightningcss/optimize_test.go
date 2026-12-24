@@ -29,7 +29,7 @@ func TestOptimize(t *testing.T) {
 		Lists []struct{ Name, CSS string }
 	}
 	for name, v := range map[string]any{"optimize": &recorded, "classes": &classes} {
-		if err := json.Unmarshal(readData(t, "../testdata/tailwind4/"+name+".json.gz"), v); err != nil {
+		if err := json.Unmarshal(readData(t, "../../testdata/tailwind4/"+name+".json.gz"), v); err != nil {
 			t.Fatal(err)
 		}
 	}

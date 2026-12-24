@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"math"
 	"slices"
 	"strings"
 )
@@ -55,8 +56,10 @@ func (vs *variants) set(name string, d variantDefinition) {
 		existing.kind, existing.apply, existing.compounds = d.kind, d.apply, d.compounds
 		return
 	}
-	vs.lastOrder = vs.nextOrder()
-	d.order = vs.lastOrder
+	if d.order == 0 {
+		vs.lastOrder = vs.nextOrder()
+		d.order = vs.lastOrder
+	}
 	vs.byName[name] = &d
 }
 
@@ -153,6 +156,10 @@ func compoundsForSelectors(selectors []string) compounds {
 	}
 	return c
 }
+
+// notComparable is what compare returns when the function of a plugin does not
+// return a number. Such variants are neither the same nor in an order.
+const notComparable = math.MinInt
 
 // compare orders variants. A nil variant is one that is not valid.
 func (vs *variants) compare(a, z *variant) int {

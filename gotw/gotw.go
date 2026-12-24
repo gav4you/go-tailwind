@@ -12,6 +12,9 @@
 // that needs one is an error that says where. Plugins are written in the
 // config, or are Go ports of those on npm (tailwind.PluginNames lists them).
 //
+// The input CSS for Tailwind 4 can name such files too, with @config and
+// @plugin. tailwind4.PluginNames lists the Go ports that it knows.
+//
 // From go:generate, either run the command:
 //
 //	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
@@ -43,10 +46,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/lightningcss"
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // Pipeline is what runs around Tailwind.
@@ -90,9 +95,10 @@ type Options struct {
 	//     tailwindcss 3, or if there are options that are only for 3. Otherwise
 	//     it is 4.
 	//
-	// Tailwind 4 has its config in Input. ConfigPath, Config, Plugins and
-	// Content are errors with it, and so is a Pipeline other than CLI. It scans
-	// all files in Dir that git does not ignore, unless Input says otherwise.
+	// Tailwind 4 has its config in Input, which can name a config file with
+	// @config and plugins with @plugin. ConfigPath, Config, Plugins and Content
+	// are errors with it, and so is a Pipeline other than CLI. It scans all files
+	// in Dir that git does not ignore, unless Input says otherwise.
 	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
@@ -107,6 +113,9 @@ type Options struct {
 	// gotwjs.ReadConfig, in the module github.com/gav4you/go4wind/gotwjs,
 	// runs it in a JavaScript engine.
 	ReadConfig func(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error)
+	// LoadModule loads the plugins and configs that Input names with @plugin and
+	// @config, for Tailwind 4, instead of tailwind4.LoadModule.
+	LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
 	// Plugins are Go plugins to enable besides the config's own, by name
 	// (tailwind.PluginNames).
 	Plugins []string
@@ -198,7 +207,7 @@ func (o Options) check() error {
 		return err
 	}
 	for _, name := range o.Plugins {
-		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
+		if !slices.Contains(tailwind.PluginNames(), strings.TrimSpace(name)) {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
 		}
 	}

@@ -28,6 +28,9 @@ type Null = jsread.Null
 // ...) for a plugin that runs in a JavaScript engine. Each value is a JSFunc.
 // A wrong call panics with a *BuildError.
 func (a *PluginAPI) JS() *Obj {
+	if a.functions != nil {
+		return a.functions
+	}
 	o := NewObj()
 	add := func(name string, f func(args jsArgs) any) {
 		o.Set(name, JSFunc(func(args ...any) any { return f(jsArgs{name, args}) }))
@@ -80,7 +83,7 @@ func (a *PluginAPI) addStyles(args jsArgs, add func(any, *UtilOptions), respectI
 		add(s, &UtilOptions{
 			RespectPrefix:    opts.flag("respectPrefix", true),
 			RespectImportant: opts.flag("respectImportant", respectImportant),
-			PreserveSource:   opts.flag("preserveSource", false),
+			preserveSource:   opts.flag("preserveSource", false),
 		})
 	}
 }
@@ -181,7 +184,7 @@ func (a *PluginAPI) addVariantJS(args jsArgs) {
 			fail("the variant %q is neither a string nor a function", name)
 		}
 	}
-	a.AddVariantFunc(name, nil, fns...)
+	a.AddVariantFunc(name, fns...)
 }
 
 func (a *PluginAPI) matchVariantJS(args jsArgs) {
@@ -194,8 +197,8 @@ func (a *PluginAPI) matchVariantJS(args jsArgs) {
 	vo := &VariantOptions{}
 	vo.Values, _ = fromJS(opts.lookup("values")).(*Obj)
 	if sort, ok := opts.lookup("sort").(JSFunc); ok {
-		side := func(a sortArg) *Obj { return NewObj("value", a.value, "modifier", nullable(a.modifier)) }
-		vo.Sort = func(a, b sortArg) int {
+		side := func(a VariantValue) *Obj { return NewObj("value", a.Value, "modifier", nullable(a.Modifier)) }
+		vo.Sort = func(a, b VariantValue) int {
 			d, ok := sort(side(a), side(b)).(float64)
 			switch {
 			case ok && d < 0:
