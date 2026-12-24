@@ -1,5 +1,5 @@
-// Plugins from npm (testdata/node_modules has two), options that are functions,
-// and Tailwind's own helpers.
+// Plugins from npm (testdata/node_modules has three, and gotw has two of these),
+// options that are functions, and Tailwind's own helpers.
 const plugin = require('tailwindcss/plugin')
 const resolveConfig = require('tailwindcss/resolveConfig')
 const { default: flattenColorPalette } = require('tailwindcss/lib/util/flattenColorPalette')
@@ -34,6 +34,7 @@ module.exports = {
   plugins: [
     require('tailwindcss-animate'),
     require('@tailwindcss/container-queries'),
+    require('tailwindcss-view-transitions')({ disableAllReduceMotion: true, styles: { root: { animation: 'none' }, main: { old: { animationDuration: '0.2s' }, new: { 'mix-blend-mode': 'normal' } } } }),
     require('@tailwindcss/forms')({ strategy: 'class' }),
     require('@tailwindcss/typography')({ className: 'article' }),
     plugin(({ addBase }) => addBase({ ':root': Object.fromEntries(channels.map(([k, v]) => [`--deep-${k}`, v])) })),

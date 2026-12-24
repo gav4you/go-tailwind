@@ -26,6 +26,10 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [@tailwindcss/forms](https://github.com/tailwindlabs/tailwindcss-forms) | 0.5.11 | Tailwind Labs, Inc. | `forms.go` |
 | [@tailwindcss/typography](https://github.com/tailwindlabs/tailwindcss-typography) | 0.5.20 | Tailwind Labs, Inc. | `typography.go`; `typography.json` (its styles, exported by `reference/export-typography.cjs`) |
 | [@tailwindcss/line-clamp](https://github.com/tailwindlabs/tailwindcss-line-clamp) | 0.4.4 | Tailwind Labs | `lineClampPlugin` in `plugins.go` |
+| [@tailwindcss/aspect-ratio](https://github.com/tailwindlabs/tailwindcss-aspect-ratio) | 0.4.2 | Tailwind Labs | `aspectratio.go` |
+| [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) (the package has no licence file; the text is that of `tailwindcss-forms.txt`) | 0.1.1 | Tailwind Labs, Inc. | `containerqueries.go` |
+| [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) | 1.0.7 | Jamie Kyle | `animate.go` |
+| [Flowbite](https://github.com/themesberg/flowbite) | 2.5.2 | Bergside Inc. | `flowbite/plugin.js` (verbatim), `flowbite/classes.txt` (the classes in its scripts, listed by `reference/export-flowbite.cjs`) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 4.12.24 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/export-daisyui.cjs`) |
 | [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
@@ -47,7 +51,7 @@ The module `gotwjs/` uses these Go modules. None of their code is in this reposi
 | [pprof](https://github.com/google/pprof) | Apache-2.0 | Google Inc. | used by goja |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | BSD-3-Clause | The Go Authors | used by esbuild |
 
-Its tests use two npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle) and [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`). What `gotwjs migrate` makes of both is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+Its tests use three npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle), [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs, Inc.; the package has no licence file, the text is the one in `licenses/tailwindcss-forms.txt`) and [tailwindcss-view-transitions](https://github.com/ekafyi/tailwindcss-view-transitions) 0.1.1 (MIT, Eka). What `gotwjs migrate` makes of the last one is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
 
 ## tailwind4/ (MIT)
 
@@ -56,7 +60,6 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
 | [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
-| [@tailwindcss/aspect-ratio](https://github.com/tailwindlabs/tailwindcss-aspect-ratio) | 0.4.2 | Tailwind Labs | `aspectRatio` in `plugins.go` |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 | [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |
@@ -65,7 +68,7 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 | [walkdir](https://github.com/BurntSushi/walkdir) (MIT OR Unlicense; used under MIT) | 2.5.0 | Andrew Gallant | `scanner/walk.go` |
 | [fast-glob](https://github.com/shulaoda/fast-glob) (the Rust library; `fast-glob-rust.txt`) | 0.4.3 | Devon Govett, shulaoda | `scanner/match.go` |
 
-Its `@tailwindcss/forms` and `@tailwindcss/typography` are those in `tailwind/`, see above.
+Its other plugins are those in `tailwind/`, see above.
 
 Tailwind's scanner also uses the Rust library [bexpand](https://crates.io/crates/bexpand) (MPL-2.0) for patterns with braces. No code of it was read for this port: `scanner/braces.go` was written from what the scanner returns for such patterns.
 

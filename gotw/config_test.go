@@ -212,6 +212,57 @@ func TestPluginVersion(t *testing.T) {
 	}
 }
 
+// TestFlowbite builds a project that has Flowbite's plugin, and its scripts in
+// the content, with and without the package.
+func TestFlowbite(t *testing.T) {
+	const (
+		config = "module.exports = { content: ['./index.html', './node_modules/flowbite/**/*.js'], corePlugins: { preflight: false }, plugins: [require('flowbite/plugin')] }"
+		other  = "This project has flowbite ^3.1.2, but go4wind uses its own port of 2.5.2, so some styles can differ. It uses the plugin itself if that is installed."
+	)
+	for _, c := range []struct {
+		name        string
+		files       map[string]string
+		has, hasNot string
+		warnings    []string
+	}{
+		{"not installed", nil, ".tooltip-arrow .bg-gray-900\\/50", ".mine", nil},
+		{"another version, not installed", map[string]string{"package.json": `{ "devDependencies": { "flowbite": "^3.1.2" } }`}, ".tooltip-arrow .bg-gray-900\\/50", ".mine", []string{other}},
+		{"installed", map[string]string{
+			"package.json":                       `{ "devDependencies": { "flowbite": "^3.1.2" } }`,
+			"node_modules/flowbite/package.json": `{ "version": "3.1.2" }`,
+			"node_modules/flowbite/plugin.js":    "module.exports = require('tailwindcss/plugin').withOptions(() => ({ addUtilities }) => addUtilities({ '.mine': { zoom: 1 } }))",
+			"node_modules/flowbite/lib/a.js":     "el.className = 'mine p-7'",
+		}, ".mine .p-7", ".tooltip-arrow .bg-gray-900\\/50", nil},
+	} {
+		dir := t.TempDir()
+		files := map[string]string{"tailwind.config.js": config, "index.html": `<p class="p-1">`}
+		maps.Copy(files, c.files)
+		for name, s := range files {
+			name = filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := Build(Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, classes := range []string{c.has + " .p-1", c.hasNot} {
+			for _, class := range strings.Fields(classes) {
+				if strings.Contains(res.CSS, class) != (i == 0) {
+					t.Errorf("%s: %s is in the CSS: %v", c.name, class, i != 0)
+				}
+			}
+		}
+		if !slices.Equal(res.Warnings, c.warnings) {
+			t.Errorf("%s: warnings %q, want %q", c.name, res.Warnings, c.warnings)
+		}
+	}
+}
+
 // TestWrongPlugin: these entries of plugins are errors.
 func TestWrongPlugin(t *testing.T) {
 	for config, want := range map[string]string{

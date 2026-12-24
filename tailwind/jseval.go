@@ -60,6 +60,10 @@ type (
 	jsVar struct {
 		value    any
 		constant bool
+		// own says that value is a list that nothing else has: the variable was
+		// declared with [...], and not read since. Only then push works, because
+		// the others would not see the list grow.
+		own bool
 		// get makes the value of an import when it is first used: imports of
 		// types have no value and are never used.
 		get func() any
@@ -117,6 +121,9 @@ func (r *jsRun) exec(m *jsModule, s *jsScope, body []jsread.Stmt) (result any, r
 				v = m.eval(s, d.Init)
 			}
 			m.bind(s, d.Target, v, d.Kind)
+			if _, ok := d.Init.(*jsread.Array); ok && d.Target.Kind == jsread.NamePattern {
+				s.find(d.Target.Name).own = true
+			}
 		case *jsread.ExprStmt:
 			m.eval(s, d.X)
 		case *jsread.Return:
@@ -279,6 +286,7 @@ func (m *jsModule) lookup(s *jsScope, id *jsread.Ident) any {
 		if v.get != nil {
 			v.value, v.get = v.get(), nil
 		}
+		v.own = false
 		return v.value
 	}
 	if v, ok := m.global(id); ok {
@@ -364,6 +372,9 @@ func (m *jsModule) evalChain(s *jsScope, n jsread.Node) (v any, short bool) {
 		}
 		return m.property(obj, name, x), false
 	case *jsread.Call:
+		if length, ok := m.push(s, x); ok {
+			return length, false
+		}
 		fn, short := m.evalChain(s, x.Fn)
 		if short || x.Optional && isNullish(fn) {
 			return nil, true
@@ -374,6 +385,29 @@ func (m *jsModule) evalChain(s *jsScope, n jsread.Node) (v any, short bool) {
 		return m.call(x, fn, m.evalList(s, x.Args)), false
 	}
 	return m.eval(s, n), false
+}
+
+// push does x if it is NAME.push(...) for a variable with a list of its own.
+func (m *jsModule) push(s *jsScope, x *jsread.Call) (length any, ok bool) {
+	f, ok := x.Fn.(*jsread.Member)
+	if !ok || f.Name != "push" {
+		return nil, false
+	}
+	id, ok := f.X.(*jsread.Ident)
+	if !ok {
+		return nil, false
+	}
+	v := s.find(id.Name)
+	if v == nil || !v.own {
+		return nil, false
+	}
+	more := m.evalList(s, x.Args)
+	if !v.own {
+		m.unsupported(f, "."+f.Name)
+	}
+	list := append(v.value.([]any), more...)
+	v.value = list
+	return float64(len(list)), true
 }
 
 func (m *jsModule) require(s *jsScope, x *jsread.Call) any {
@@ -727,7 +761,7 @@ func (m *jsModule) evalAssign(s *jsScope, x *jsread.Assign) any {
 		if v.constant {
 			m.fail(t, "%s is a constant", t.Name)
 		}
-		get, set = func() any { return v.value }, func(n any) { v.value = n }
+		get, set = func() any { return v.value }, func(n any) { v.value, v.own = n, false }
 	case *jsread.Member:
 		obj, name := m.target(s, t)
 		get = func() any { return m.property(obj, name, t) }
