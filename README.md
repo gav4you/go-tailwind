@@ -523,7 +523,7 @@ Without Go, take the program from a [release](https://github.com/gav4you/go4wind
 
 ## Build it inside your app
 
-`gotw.BuildText` makes a stylesheet for Tailwind 4 from texts, in a running app. It reads no files, and nothing in the texts is run.
+`gotw.BuildText` makes a stylesheet for Tailwind 4 from texts, in a running app. It reads nothing from the disk, and nothing in the texts is run.
 
 ### When the app starts
 
@@ -557,8 +557,23 @@ Call it once, and serve the result with [`gotwhttp.New`](#serve-it-from-a-go-web
 
     go run github.com/gav4you/go4wind/examples/embedded@latest
 
+If your input CSS imports other stylesheets of yours, embed all of them, and give them to `BuildText` as `FS`. In `CSS`, paths then start from the root of `FS`, and in an imported stylesheet from its own folder:
+
+```go
+//go:embed css
+var styles embed.FS
+
+res, err := gotw.BuildText(gotw.TextOptions{
+	CSS:     `@import "./css/input.css";`,
+	FS:      styles,
+	Content: pages,
+	Minify:  true,
+})
+```
+
 - Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
-- `@import` can only name Tailwind's own stylesheets, such as `tailwindcss/theme`, and `@plugin` only the [plugins that are part of go4wind](#tailwind-4). Another file is an error. Put your other stylesheets into the same text instead.
+- `//go:embed css` leaves out files whose names start with `_` or `.`. If you have some, write `//go:embed all:css`.
+- `@plugin` can only name the [plugins that are part of go4wind](#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package.
 - Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
 - While you work on the app, `gotwdev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
 
@@ -570,9 +585,10 @@ To give each customer other colours you don't need a stylesheet for each. The cl
 
 ### For texts of people you don't know
 
-A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Two things are up to you:
+A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Three things are up to you:
 
 - **Limit the length of the texts, and how many builds run at once.** A harmful text of 100 KB can still take two seconds and 600 MB.
+- **Put only files into `FS` that they may see,** if they write the stylesheet too. An `@import` can show them each one.
 - **Decide who may change your pages.** A class name can hold any CSS, such as `bg-[url(https://example.com/a.png)]`. So a page with the stylesheet can look different, and load pictures from anywhere. The CSS can't end the `<style>` element that you put it in.
 
 ## Merge conflicting classes

@@ -3,6 +3,7 @@ package gotw_test
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gav4you/go4wind/gotw"
 	"github.com/gav4you/go4wind/tailwind"
@@ -48,6 +50,40 @@ func ExampleBuildText() {
 	//     color: var(--color-brand);
 	//   }
 	// }
+}
+
+// The input CSS and what it imports can be files in the program.
+func ExampleBuildText_embedded() {
+	styles := filesIn(map[string]string{ // or an embed.FS, with //go:embed css
+		"css/input.css":   `@import "tailwindcss/utilities"; @import "./buttons.css";`,
+		"css/buttons.css": `.button { @apply underline; }`,
+	})
+
+	res, err := gotw.BuildText(gotw.TextOptions{
+		CSS:     `@import "./css/input.css";`,
+		FS:      styles,
+		Content: []string{`<p class="flex">`},
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(res.CSS)
+	// Output:
+	// /*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+	// .flex {
+	//   display: flex;
+	// }
+	// .button {
+	//   text-decoration-line: underline;
+	// }
+}
+
+func filesIn(texts map[string]string) fstest.MapFS {
+	files := fstest.MapFS{}
+	for name, text := range texts {
+		files[name] = &fstest.MapFile{Data: []byte(text)}
+	}
+	return files
 }
 
 // textCSS has some of everything that a stylesheet for BuildText can have.
@@ -110,8 +146,107 @@ func TestBuildText(t *testing.T) {
 	}
 }
 
+// TestBuildTextImports compares imports from an FS with those from files.
+func TestBuildTextImports(t *testing.T) {
+	texts := map[string]string{
+		"web/css/app.css": `@import "tailwindcss";
+			@import "./parts/buttons.css" layer(components);
+			@import "../theme" theme(static);
+			@import './print.css' print;
+			@import "./parts";
+			.own { background: url(./own.png); @apply button-like tab-3; }`,
+		"web/css/parts/buttons.css": `@import "../../more.css"; .button { @apply px-4 text-brand; }`,
+		"web/css/parts/index.css":   `@reference "./none.css"; @utility button-like { @apply underline; }`,
+		"web/css/parts/none.css":    `.none { color: red; }`,
+		"web/css/print.css":         `a::after { content: attr(href); }`,
+		"web/more.css":              `.more { color: var(--color-more); } /* var(--color-blue-500) */`,
+		"web/theme.css":             `@theme { --color-brand: var(--color-red-500); --color-more: red; } @utility tab-* { tab-size: --value(integer); }`,
+		"web/other.css":             `.other { color: red; }`,
+	}
+	const page = `<p class="text-brand button flex mt-[3px]">`
+	folder := t.TempDir()
+	for name, text := range texts {
+		must(t, os.MkdirAll(filepath.Dir(filepath.Join(folder, name)), 0o755))
+		must(t, os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644))
+	}
+	must(t, os.WriteFile(filepath.Join(folder, "web/page.html"), []byte(page), 0o644))
+
+	for _, minify := range []bool{false, true} {
+		want, err := gotw.Build(gotw.Options{Dir: filepath.Join(folder, "web"), Input: filepath.Join(folder, "web/css/app.css"), Minify: minify})
+		must(t, err)
+		for _, part := range []string{".button{", ".button-like", "tab-size:3", "attr(href)", ".more", "--color-blue-500"} {
+			if minify && part != ".button-like" && !strings.Contains(want.CSS, part) {
+				t.Errorf("no %s in the CSS from files:\n%s", part, want.CSS)
+			}
+		}
+
+		log := &openLog{FS: filesIn(texts)}
+		res, err := gotw.BuildText(gotw.TextOptions{CSS: `@import "./web/css/app.css";`, FS: log, Content: []string{page}, Minify: minify})
+		must(t, err)
+		if res.CSS != want.CSS || res.Warnings != nil {
+			t.Errorf("minify %t:\n%s\nwant\n%s\nwarnings %q", minify, res.CSS, want.CSS, res.Warnings)
+		}
+		slices.Sort(log.names)
+		if got, want := strings.Join(log.names, " "), "web/css/app.css web/css/parts web/css/parts.css web/css/parts/buttons.css "+
+			"web/css/parts/index.css web/css/parts/none.css web/css/print.css web/more.css web/theme web/theme.css"; got != want {
+			t.Errorf("it opened %s, want %s", got, want)
+		}
+	}
+}
+
+// openLog records the files that somebody opens.
+type openLog struct {
+	fs.FS
+	names []string
+}
+
+func (l *openLog) Open(name string) (fs.File, error) {
+	l.names = append(l.names, name)
+	return l.FS.Open(name)
+}
+
+func TestBuildTextImportErrors(t *testing.T) {
+	files := filesIn(map[string]string{
+		"css/apply.css":   "a {\n  @apply nothing; }",
+		"css/open.css":    "a {",
+		"css/round.css":   "@import './round2';",
+		"css/round2.css":  "@import '../css/round.css';",
+		"css/old.css":     "@tailwind base;",
+		"css/config.css":  "@config './a.js';",
+		"css/sources.css": "@source './*.html';",
+		"css/deep.css":    "\n@import './missing.css';",
+		"a.js":            "module.exports = {}",
+	})
+	for _, test := range []struct{ css, err, warnings string }{
+		{css: "@import './css/apply.css';", err: "css/apply.css:2:10: Cannot apply unknown utility class `nothing`. Are you using CSS modules or similar and missing `@reference`? https://tailwindcss.com/docs/functions-and-directives#reference-directive"},
+		{css: "@import './css/open.css';", err: "css/open.css:1:1: Missing closing } at a"},
+		{css: "@import './css/round.css';", err: "css/round.css:1:1: Exceeded maximum recursion depth while resolving `./round2` in `css`)"},
+		{css: "@import './css/old';", err: `input.css:1:1: Cannot import "./css/old", because it is for Tailwind 3: it has @tailwind base`},
+		{css: "@import './css/config.css';", err: `css/config.css:1:1: Cannot load the config "./a.js", because BuildText reads no JavaScript`},
+		{css: "@import './css/sources.css';", warnings: `@source "./*.html" has no effect, because BuildText looks for class names only in Content`},
+		{css: "@import './css/deep.css';", err: `css/deep.css:2:1: Cannot import "./missing.css": open css/missing.css: file does not exist`},
+		{css: "@import './css';", err: `input.css:1:1: Cannot import "./css": read css: invalid argument`},
+		{css: "@import './';", err: `input.css:1:1: Cannot import "./": read .: invalid argument`},
+		{css: "@import '../a.css';", err: `input.css:1:1: Cannot import "../a.css", because it is outside of TextOptions.FS`},
+		{css: "@import './css/../../css/apply.css';", err: `input.css:1:1: Cannot import "./css/../../css/apply.css", because it is outside of TextOptions.FS`},
+		{css: "@import 'css/apply.css';", err: `input.css:1:1: Cannot import "css/apply.css", because BuildText has no packages. The name of a file starts with ./ or ../`},
+		{css: "@import '/css/apply.css';", err: `input.css:1:1: Cannot import "/css/apply.css", because BuildText has no packages. The name of a file starts with ./ or ../`},
+	} {
+		res, err := gotw.BuildText(gotw.TextOptions{CSS: test.css, FS: files})
+		if got := fmt.Sprint(err); err == nil && test.err != "" || err != nil && got != test.err {
+			t.Errorf("%s\nerror %v, want %s", test.css, err, test.err)
+		}
+		if got := strings.Join(res.Warnings, "|"); got != test.warnings {
+			t.Errorf("%s\nwarnings %s, want %s", test.css, got, test.warnings)
+		}
+	}
+}
+
 func TestBuildTextErrors(t *testing.T) {
-	const noFiles = ", because BuildText reads no files"
+	const noFiles = ", because TextOptions.FS is not set"
+	const noPackage = ", because BuildText has no packages. The name of a file starts with ./ or ../"
+	const noScript = ", because BuildText reads no JavaScript"
+	const noSearch = ", because BuildText looks for class names only in Content"
 	plugins := ". The plugins that are written in Go are " + strings.Join(tailwind4.PluginNames(), ", ")
 	for _, test := range []struct{ css, err, warnings string }{
 		{css: ""},
@@ -123,16 +258,16 @@ func TestBuildTextErrors(t *testing.T) {
 		{css: ".a { b: c", err: "input.css:1:1: Missing closing } at .a"},
 
 		{css: "\n@import './a.css';", err: `input.css:2:1: Cannot import "./a.css"` + noFiles},
-		{css: "@reference 'tailwindcss/a';", err: `input.css:1:1: Cannot import "tailwindcss/a"` + noFiles},
-		{css: "@import 'file:///a.css';", err: `input.css:1:1: Cannot import "file:///a.css"` + noFiles},
+		{css: "@reference 'tailwindcss/a';", err: `input.css:1:1: Cannot import "tailwindcss/a"` + noPackage},
+		{css: "@import 'file:///a.css';", err: `input.css:1:1: Cannot import "file:///a.css"` + noPackage},
 		{css: "@import 'https://a.b/c.css'; @import url(a.css); @reference 'tailwindcss/theme.css';"}, // the browser does the first two
-		{css: "@config './a.js';", err: `input.css:1:1: Cannot load the config "./a.js"` + noFiles},
-		{css: "@plugin './a.js';", err: `input.css:1:1: Cannot load the plugin "./a.js"` + noFiles + plugins},
-		{css: "@plugin 'flowbite/plugin';", err: `input.css:1:1: Cannot load the plugin "flowbite/plugin"` + noFiles + plugins},
+		{css: "@config './a.js';", err: `input.css:1:1: Cannot load the config "./a.js"` + noScript},
+		{css: "@plugin './a.js';", err: `input.css:1:1: Cannot load the plugin "./a.js"` + noScript + plugins},
+		{css: "@plugin 'flowbite/plugin';", err: `input.css:1:1: Cannot load the plugin "flowbite/plugin"` + noScript + plugins},
 		{css: "@plugin './daisyui.mjs';", warnings: "go4wind uses its own port of daisyUI 5.8.3 in place of ./daisyui.mjs."},
 
 		{css: "@import 'tailwindcss' source('./a'); @source '../b/*.html'; @source not './c'; @source inline('p-1');",
-			warnings: `source("./a") has no effect` + noFiles + `|@source "../b/*.html" has no effect` + noFiles},
+			warnings: `source("./a") has no effect` + noSearch + `|@source "../b/*.html" has no effect` + noSearch},
 	} {
 		res, err := gotw.BuildText(gotw.TextOptions{CSS: test.css, Content: []string{"flex"}})
 		if got := fmt.Sprint(err); err == nil && test.err != "" || err != nil && got != test.err {
@@ -159,7 +294,9 @@ func TestBuildTextReadsNoFiles(t *testing.T) {
 				if strings.HasPrefix(rule, "@import") {
 					css = fmt.Sprintf(rule, filepath.ToSlash(name)) + textCSS
 				}
-				gotw.BuildText(gotw.TextOptions{CSS: css, Content: append(textPages, "b"), Minify: true})
+				for _, files := range []fs.FS{nil, filesIn(map[string]string{"b.css": "a {}", "b/a.css": "a {}"})} {
+					gotw.BuildText(gotw.TextOptions{CSS: css, FS: files, Content: append(textPages, "b"), Minify: true})
+				}
 			}
 		}
 		return
@@ -205,11 +342,19 @@ func TestBuildTextLimits(t *testing.T) {
 		return css.String()
 	}
 	const deep = 1_000_000
+	files := filesIn(map[string]string{
+		"many.css":     strings.Repeat("a { b: c }", 10_000),
+		"comments.css": "/*" + strings.Repeat("a b ", 250_000) + "*/",
+		"deep.css":     strings.Repeat("a{", deep),
+	})
 	for name, test := range map[string]struct{ css, page, err string }{
 		"rules":     {css: strings.Repeat("a{", deep), err: "nested more than 1000 levels deep"},
 		"value":     {css: "a { b: " + strings.Repeat("(", deep) + strings.Repeat(")", deep) + " }", err: "nested more than 1000 levels deep"},
 		"selector":  {css: strings.Repeat(":is(", deep) + "a" + strings.Repeat(")", deep) + " { b: c }", err: "nested more than 1000 levels deep"},
 		"utilities": {css: double(40), page: "u40", err: "too large"},
+		"imports":   {css: strings.Repeat("@import './many.css';", 5000), err: "too large"},
+		"comments":  {css: strings.Repeat("@import './comments.css';", 5000), err: "too large"},
+		"import":    {css: "@import './deep.css';", err: "nested more than 1000 levels deep"},
 		"sizes":     {css: "@tailwind utilities; @utility a-* {" + strings.Repeat("b: --value(integer);", 3000) + "}", page: numbered("a-%d ", 3000), err: "too large"},
 
 		"class":          {page: "[&" + strings.Repeat(":not(", deep) + "a" + strings.Repeat(")", deep) + "]:flex"},
@@ -228,7 +373,7 @@ func TestBuildTextLimits(t *testing.T) {
 				css = "@tailwind utilities;"
 			}
 			for _, minify := range []bool{false, true} {
-				res, err := gotw.BuildText(gotw.TextOptions{CSS: css, Content: []string{test.page, "flex"}, Minify: minify})
+				res, err := gotw.BuildText(gotw.TextOptions{CSS: css, FS: files, Content: []string{test.page, "flex"}, Minify: minify})
 				if (err != nil) != (test.err != "") || err != nil && !strings.Contains(err.Error(), test.err) {
 					t.Errorf("minify %t: error %.300v, want %q", minify, err, test.err)
 				}
