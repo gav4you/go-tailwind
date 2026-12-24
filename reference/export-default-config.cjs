@@ -1,4 +1,4 @@
-// Exports Tailwind 3.4.17's default config (stubs/config.full.js) and colour
+// Exports Tailwind's default config (stubs/config.full.js) and colour
 // palette (lib/public/colors.js) as data for the Go config resolver.
 // Run: cd reference && node export-default-config.cjs
 //   writes ../tailwind/default_config.json
@@ -15,7 +15,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto')
 const assert = require('assert')
 const root = path.join(__dirname, 'node_modules', 'tailwindcss')
-if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('need tailwindcss 3.4.17')
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first')
 const full = require('tailwindcss/stubs/config.full.js')
 const colors = require('tailwindcss/colors')
 const resolveConfig = require('tailwindcss/resolveConfig')
@@ -66,7 +66,7 @@ const rest = Object.fromEntries(Object.entries(full).filter(([k]) => k !== 'them
 if (JSON.stringify(rest) !== '{"content":[],"presets":[],"darkMode":"media","plugins":[]}') throw new Error('unexpected default config ' + JSON.stringify(rest))
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex')
 const out = {
-  source: 'tailwindcss 3.4.17 (MIT, Tailwind Labs, Inc.)',
+  source: `tailwindcss ${require('tailwindcss/package.json').version} (MIT, Tailwind Labs, Inc.)`,
   files: { 'stubs/config.full.js': sha('stubs/config.full.js'), 'lib/public/colors.js': sha('lib/public/colors.js') },
   config: rest, colors: palette, colorAliases: aliases, theme,
 }

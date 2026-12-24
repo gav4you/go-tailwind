@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of the utility plugins in tailwindcss src/corePlugins.js (v3.4.17, MIT).
+// Port of the utility plugins in tailwindcss src/corePlugins.js (MIT).
 // Plugins whose output does not depend on the config are embedded as data in
 // static_plugins.json (exported by reference/export-static-plugins.cjs); the
 // rest are ported by hand below.

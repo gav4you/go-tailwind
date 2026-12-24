@@ -1,4 +1,4 @@
-// PM decision 9b: what Tailwind 3.4.17 itself extracts from templ and Go
+// PM decision 9b: what Tailwind 3 itself extracts from templ and Go
 // sources, as the oracle for the Go extractor (TestTemplContent in gotw/).
 // Runs Tailwind as a PostCSS plugin over the hand-written fixtures in
 // testdata/templ/ (no templ toolchain needed) with the default theme and
@@ -27,7 +27,7 @@ if (JSON.parse(fs.readFileSync(path.join(__dirname, 'node_modules', 'lightningcs
 const next = (css) => transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true,
   targets: browserslistToTargets(browserslist('chrome 111, edge 111, firefox 111, safari 16.4')),
   include: Features.MediaRangeSyntax | Features.Nesting }).code.toString();
-if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 const dir = path.join(__dirname, '..', 'testdata', 'templ');
 const content = ['./**/*.{templ,go}'];
 process.chdir(dir);

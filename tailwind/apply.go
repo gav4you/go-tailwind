@@ -1,6 +1,6 @@
 package tailwind
 
-// Ports of tailwindcss 3.4.17 (MIT) src/lib/partitionApplyAtRules.js,
+// Ports of tailwindcss 3 (MIT) src/lib/partitionApplyAtRules.js,
 // src/lib/expandApplyAtRules.js, src/lib/substituteScreenAtRules.js and
 // src/util/applyImportantSelector.js.
 

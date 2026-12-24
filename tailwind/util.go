@@ -1,6 +1,6 @@
 package tailwind
 
-// Ports of tailwindcss 3.4.17 src/util/* helpers (MIT, see LICENSE.tailwindcss).
+// Ports of tailwindcss 3 src/util/* helpers (MIT, see LICENSE.tailwindcss).
 
 import (
 	"bytes"

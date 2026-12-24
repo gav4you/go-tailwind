@@ -36,7 +36,7 @@ func postizConfig(t *testing.T) *Config {
 	return cfg
 }
 
-// TestPostizGenerator feeds every candidate Tailwind 3.4.17 extracted from
+// TestPostizGenerator feeds every candidate Tailwind 3 extracted from
 // the Postiz sources (the ones it used and the ones it rejected) and expects
 // the reference stylesheets byte for byte, with and without autoprefixer.
 func TestPostizGenerator(t *testing.T) {

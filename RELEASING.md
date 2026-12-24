@@ -4,7 +4,7 @@ Nothing is tagged or published yet. The release notes are in [CHANGELOG.md](CHAN
 
 ## Why v0.1.0
 
-It is the first release, and in Go a v0 version makes no promise that the API stays the same. That fits while the [known limits](README.md#known-limits) are being closed. The Tailwind version (3.4.17) is in the release notes, not in the version number.
+It is the first release, and in Go a v0 version makes no promise that the API stays the same. That fits while the [known limits](README.md#known-limits) are being closed. The Tailwind version (3.4.19) is in the release notes, not in the version number.
 
 ## Settle first
 

@@ -2,7 +2,7 @@
 // (only addBase/addDefaults/addComponents/addUtilities with literal styles)
 // to JSON, so the Go port can embed them as data. Plugins that call theme(),
 // config(), matchUtilities or variant APIs are reported as "dynamic" and are
-// ported by hand. Data is from tailwindcss 3.4.17 (MIT).
+// ported by hand. Data is from tailwindcss (MIT).
 const fs = require('fs')
 const path = require('path')
 const { corePlugins } = require('tailwindcss/lib/corePlugins')

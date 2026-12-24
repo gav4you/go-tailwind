@@ -29,7 +29,7 @@ func digest(list []string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// TestClassList and TestVariants hold the lists against Tailwind 3.4.17's own,
+// TestClassList and TestVariants hold the lists against Tailwind 3's own,
 // as reference/class-list.cjs printed them.
 func TestClassList(t *testing.T) {
 	for _, tt := range []struct {

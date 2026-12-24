@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of tailwindcss 3.4.17 (MIT) src/util/resolveConfig.js,
+// Port of tailwindcss 3 (MIT) src/util/resolveConfig.js,
 // src/util/getAllConfigs.js, src/util/configurePlugins.js and
 // src/util/normalizeConfig.js: from a config as a project writes it to the
 // resolved config the engine runs on. The default config is Tailwind's own

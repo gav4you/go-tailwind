@@ -2,7 +2,7 @@ package tailwind
 
 // @import: a port of postcss-import 15.1.0 (MIT) index.js and lib/, of the
 // parts of resolve 1.22.14 (MIT) lib/async.js that its resolve-id.js uses, and
-// of how the Tailwind 3.4.17 CLI runs it (src/cli/build/plugin.js).
+// of how the Tailwind 3 CLI runs it (src/cli/build/plugin.js).
 
 import (
 	"encoding/base64"

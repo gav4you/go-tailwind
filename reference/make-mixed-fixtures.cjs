@@ -1,4 +1,4 @@
-// What Tailwind 3.4.17 makes of a project with a Go back end and a Node front
+// What Tailwind 3 makes of a project with a Go back end and a Node front
 // end, as the oracle for TestMixedContent (gotw/) and examples/mixed.
 //
 // 1. testdata/mixed/ has a small file of every type that such a project has
@@ -21,7 +21,7 @@ const shared = require('tailwindcss/lib/lib/sharedState');
 const fg = require('fast-glob');
 const { transform, browserslistToTargets, Features } = require('lightningcss');
 const browserslist = require('browserslist');
-if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 if (JSON.parse(fs.readFileSync(path.join(__dirname, 'node_modules', 'lightningcss', 'package.json'), 'utf8')).version !== '1.33.0') throw new Error('lightningcss must be 1.33.0');
 
 const next = (css) => transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true,

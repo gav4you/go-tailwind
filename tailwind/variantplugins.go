@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of variantPlugins in tailwindcss src/corePlugins.js (v3.4.17, MIT).
+// Port of variantPlugins in tailwindcss src/corePlugins.js (MIT).
 
 import (
 	"regexp"

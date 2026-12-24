@@ -1,6 +1,6 @@
 // Builds the @apply reference: Postiz's apps/frontend/src/app/global.scss
 // compiled with sass 1.97.3 (style "expanded"; @uppy styles from the
-// lockfile versions in node_modules), then run through the Tailwind 3.4.17
+// lockfile versions in node_modules), then run through the Tailwind 3
 // CLI with the Postiz config, like generate.cjs. All outputs contain Postiz
 // (AGPL) CSS, so they stay in the ignored out/ directory (global.css alone is
 // also committed as testdata/ref/global.css, PM decision 7; see THIRD-PARTY.md):

@@ -1,4 +1,4 @@
-// The files Tailwind 3.4.17 itself finds for content globs, as the oracle for
+// The files Tailwind 3 itself finds for content globs, as the oracle for
 // tailwind/glob.go (TestGlobFiles). Each tree below is made in the OS temp dir
 // and searched the way Tailwind does it: parseCandidateFiles (src/lib/content.js),
 // then fast-glob. Writes ../testdata/glob.json: a list of
@@ -12,7 +12,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { parseCandidateFiles } = require('tailwindcss/lib/lib/content');
 const fg = require('fast-glob');
-if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 
 function makeTree(root, { files, links }) {
   const at = (p) => { p = path.join(root, p); fs.mkdirSync(path.dirname(p), { recursive: true }); return p; };
