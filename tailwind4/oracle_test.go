@@ -77,15 +77,15 @@ func (r *recorded) compile() (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	return compile(r.CSS, r.Base, r.load, p), nil
+	return compile(r.CSS, r.Base, loaders{stylesheet: r.load}, p), nil
 }
 
 func (r *recorded) check(t *testing.T) {
 	t.Helper()
 	c, err := r.compile()
 	if err != nil || r.Error != "" {
-		// Tailwind says that it was not told how to load a module
-		if err != nil && strings.HasPrefix(r.Error, "No `loadModule` function") && strings.HasSuffix(err.Error(), "it loads JavaScript.") {
+		// It says that it was not told how to load a module
+		if err != nil && strings.HasPrefix(r.Error, "No `loadModule` function") && strings.HasPrefix(err.Error(), "No `LoadModule` option") {
 			return
 		}
 		if err == nil || err.Error() != r.Error {

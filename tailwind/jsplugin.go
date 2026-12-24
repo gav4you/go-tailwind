@@ -28,6 +28,9 @@ type Null = jsread.Null
 // ...) for a plugin that runs in a JavaScript engine. Each value is a JSFunc.
 // A wrong call panics with a *BuildError.
 func (a *PluginAPI) JS() *Obj {
+	if a.functions != nil {
+		return a.functions
+	}
 	o := NewObj()
 	add := func(name string, f func(args jsArgs) any) {
 		o.Set(name, JSFunc(func(args ...any) any { return f(jsArgs{name, args}) }))

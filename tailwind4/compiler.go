@@ -31,6 +31,17 @@ type Options struct {
 	// the Tailwind CLI does. The stylesheets of Tailwind itself are built in: it is
 	// not called for those.
 	LoadStylesheet func(id, base string) (Stylesheet, error)
+
+	// LoadModule loads what a `@plugin` or `@config` names, such as
+	// "@tailwindcss/typography" or "./tailwind.config.js". base is the folder of
+	// the stylesheet with the rule.
+	LoadModule func(id, base string, kind ModuleKind) (Module, error)
+}
+
+// loaders are what a stylesheet is read with.
+type loaders struct {
+	stylesheet loadStylesheet
+	module     func(id, base string, kind ModuleKind) (Module, error)
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -58,11 +69,14 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 		}
 		return options.LoadStylesheet(id, base)
 	}
-	return compile(css, options.Base, load, atPropertyPolyfill|colorMixPolyfill), nil
+	return compile(css, options.Base, loaders{load, options.LoadModule}, atPropertyPolyfill|colorMixPolyfill), nil
 }
 
 // Sources returns the places that the stylesheet names to find class names in.
 func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
+
+// Warnings returns what Tailwind says about the configs and plugins.
+func (c *Compiler) Warnings() []string { return slices.Clone(c.warnings) }
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.
@@ -95,7 +109,7 @@ func builtIn(id string) (string, bool) {
 	return string(css), err == nil
 }
 
-func compile(css, base string, load loadStylesheet, polyfills polyfills) *Compiler {
+func compile(css, base string, load loaders, polyfills polyfills) *Compiler {
 	c := &Compiler{input: css, stylesheet: readStylesheet(css, base, load, polyfills)}
 	for _, class := range c.inline {
 		if !c.ds.invalid[class] {

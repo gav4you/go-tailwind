@@ -53,6 +53,7 @@ type stylesheet struct {
 	important       bool
 	customUtilities []*node
 	customVariants  orderedMap[string, *customVariant]
+	warnings        []string
 }
 
 type customVariant struct {
@@ -60,7 +61,7 @@ type customVariant struct {
 	dependencies []string // the variants that it uses
 }
 
-func readStylesheet(css, base string, load loadStylesheet, polyfills polyfills) *stylesheet {
+func readStylesheet(css, base string, load loaders, polyfills polyfills) *stylesheet {
 	s := &stylesheet{theme: &theme{}, polyfills: polyfills}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, parseCSS(css)...)}
 	use := func(f features, used bool) {
@@ -69,7 +70,7 @@ func readStylesheet(css, base string, load loadStylesheet, polyfills polyfills) 
 		}
 	}
 
-	use(usesImport, substituteImports(&s.ast, base, load, 0))
+	use(usesImport, substituteImports(&s.ast, base, load.stylesheet, 0))
 	walk(&s.ast, s.readAtRule, nil)
 
 	s.ds = newDesignSystem(s.theme)
@@ -77,7 +78,7 @@ func readStylesheet(css, base string, load loadStylesheet, polyfills polyfills) 
 	for _, class := range s.excluded {
 		s.ds.invalid[class] = true
 	}
-	rejectPlugins(&s.ast)
+	s.loadModules(load.module)
 	s.registerVariants()
 	for _, n := range s.customUtilities {
 		s.ds.addCSSUtility(n)
@@ -393,9 +394,7 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 		options |= themeReference
 	}
 	if prefix != "" {
-		if strings.ContainsFunc(prefix, func(r rune) bool { return r < 'a' || r > 'z' }) {
-			throw(`The prefix "%s" is invalid. Prefixes must be lowercase ASCII letters (a-z) only.`, prefix)
-		}
+		checkPrefix(prefix)
 		s.theme.prefix = prefix
 	}
 
@@ -422,47 +421,9 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 	}, nil)
 }
 
-// rejectPlugins returns an error for the at-rules that load JavaScript.
-func rejectPlugins(ast *[]*node) {
-	var first *node
-	walk(ast, func(n *node, at *visit[*node]) nodeAction {
-		if n.kind != atRuleNode || n.name != "@plugin" && n.name != "@config" {
-			return nodeAction{}
-		}
-		if n.name == "@config" && len(n.nodes) > 0 {
-			throw("`@config` cannot have a body.")
-		}
-		if cssParent(at) != nil {
-			throw("`%s` cannot be nested.", n.name)
-		}
-		if n.name == "@plugin" {
-			checkPlugin(n)
-		}
-		if first == nil {
-			first = n
-		}
-		return nodeAction{}
-	}, nil)
-	if first != nil {
-		throw("`%s %s` is not supported: it loads JavaScript.", first.name, first.params)
-	}
-}
-
-// checkPlugin returns an error for an `@plugin` that is not written well.
-func checkPlugin(n *node) {
-	if len(n.params) <= 2 {
-		throw("`@plugin` must have a path.")
-	}
-	for _, option := range n.nodes {
-		css := toCSS([]*node{option})
-		if option.kind != declarationNode {
-			throw("Unexpected `@plugin` option:\n\n%s\n\n`@plugin` options must be a flat list of declarations.", css)
-		}
-		for _, value := range segment(option.value, ',') {
-			if value = trim(value); strings.HasPrefix(value, "{") && strings.HasSuffix(value, "}") {
-				throw("Unexpected `@plugin` option: Value of declaration `%s` is not supported.\n\nUsing an object as a plugin option is currently only supported in JavaScript configuration files.", trim(css))
-			}
-		}
+func checkPrefix(prefix string) {
+	if prefix == "" || strings.ContainsFunc(prefix, func(r rune) bool { return r < 'a' || r > 'z' }) {
+		throw(`The prefix "%s" is invalid. Prefixes must be lowercase ASCII letters (a-z) only.`, prefix)
 	}
 }
 

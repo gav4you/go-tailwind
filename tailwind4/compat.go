@@ -1,0 +1,234 @@
+package tailwind4
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+
+	"github.com/gav4you/go-tailwind/tailwind"
+)
+
+// Port of compat/apply-compat-hooks.ts: `@plugin` and `@config`.
+
+// ModuleKind says what a module is loaded for.
+type ModuleKind string
+
+const (
+	PluginModule ModuleKind = "plugin" // `@plugin "…"`
+	ConfigModule ModuleKind = "config" // `@config "…"`
+)
+
+// Module is a plugin or a config that a stylesheet names.
+type Module struct {
+	// Base is the folder that the paths in the module start from.
+	Base string
+
+	// Config is the config, for a ConfigModule. Its values are those that
+	// tailwind.ParseJSON returns, with functions as tailwind.JSFunc or
+	// tailwind.ConfigFunc.
+	Config *tailwind.Obj
+
+	// Plugin makes the plugin, for a PluginModule. options are those in the body
+	// of the `@plugin`, nil when it has none.
+	Plugin func(options *tailwind.Obj) (*tailwind.PluginDef, error)
+}
+
+// moduleRule is a `@plugin` or `@config` in a stylesheet.
+type moduleRule struct {
+	kind      ModuleKind
+	id        string
+	base      string
+	reference bool
+	options   *tailwind.Obj // nil when there are none
+}
+
+// loadModules replaces the `@plugin` and `@config` rules by what they add.
+func (s *stylesheet) loadModules(load func(id, base string, kind ModuleKind) (Module, error)) {
+	var plugins, configs []moduleRule
+	walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
+		if n.kind != atRuleNode {
+			return nodeAction{}
+		}
+		switch n.name {
+		case "@plugin":
+			if cssParent(at) != nil {
+				throw("`@plugin` cannot be nested.")
+			}
+			path := slice(n.params, 1, len(n.params)-1)
+			if path == "" {
+				throw("`@plugin` must have a path.")
+			}
+			context := cssContext(at)
+			plugins = append(plugins, moduleRule{PluginModule, path, context.base, context.reference, pluginOptions(n)})
+			return nodeAction{kind: walkReplace}
+
+		case "@config":
+			if len(n.nodes) > 0 {
+				throw("`@config` cannot have a body.")
+			}
+			if cssParent(at) != nil {
+				throw("`@config` cannot be nested.")
+			}
+			path, context := slice(n.params, 1, len(n.params)-1), cssContext(at)
+			configs = append(configs, moduleRule{ConfigModule, path, context.base, context.reference, nil})
+			return nodeAction{kind: walkReplace}
+		}
+		return nodeAction{}
+	}, nil)
+	if len(plugins)+len(configs) == 0 {
+		return
+	}
+	s.features |= usesPlugins
+
+	loaded := map[*moduleRule]Module{}
+	for _, rules := range [][]moduleRule{configs, plugins} {
+		for i := range rules {
+			rule := &rules[i]
+			if load == nil {
+				throw("No `LoadModule` option to load `@%s \"%s\"` with", rule.kind, rule.id)
+			}
+			module, err := load(rule.id, rule.base, rule.kind)
+			if err != nil {
+				panic(thrown{err})
+			}
+			loaded[rule] = module
+		}
+	}
+
+	var files []configFile
+	for i := range plugins {
+		rule := &plugins[i]
+		module := loaded[rule]
+		plugin, err := module.Plugin(rule.options)
+		if err != nil {
+			panic(thrown{err})
+		}
+		config := tailwind.NewObj("plugins", []any{plugin})
+		files = append(files, configFile{config, module.Base, rule.reference})
+	}
+	for i := range configs {
+		rule := &configs[i]
+		module := loaded[rule]
+		files = append(files, configFile{module.Config, module.Base, rule.reference})
+	}
+	s.applyConfigs(files)
+}
+
+// pluginOptions reads the options in the body of a `@plugin`.
+func pluginOptions(n *node) *tailwind.Obj {
+	options := tailwind.NewObj()
+	for _, option := range n.nodes {
+		css := toCSS([]*node{option})
+		if option.kind != declarationNode {
+			throw("Unexpected `@plugin` option:\n\n%s\n\n`@plugin` options must be a flat list of declarations.", css)
+		}
+		var values []any
+		for _, value := range segment(option.value, ',') {
+			value = trim(value)
+			quoted := !isUnquoted(value)
+			switch {
+			case value == "null":
+				values = append(values, tailwind.Null{})
+			case value == "true", value == "false":
+				values = append(values, value == "true")
+			case toNumber(value) == toNumber(value):
+				values = append(values, toNumber(value))
+			case quoted:
+				values = append(values, slice(value, 1, len(value)-1))
+			case strings.HasPrefix(value, "{") && strings.HasSuffix(value, "}"):
+				throw("Unexpected `@plugin` option: Value of declaration `%s` is not supported.\n\nUsing an object as a plugin option is currently only supported in JavaScript configuration files.", trim(css))
+			default:
+				values = append(values, value)
+			}
+		}
+		if len(values) == 1 {
+			options.Set(option.property, values[0])
+		} else {
+			options.Set(option.property, values)
+		}
+	}
+	if options.Len() == 0 {
+		return nil
+	}
+	return options
+}
+
+// applyConfigs adds plugins and configs to the design system.
+func (s *stylesheet) applyConfigs(files []configFile) {
+	ds := s.ds
+	user := resolveConfig(ds.theme, files...)
+	config := ds.useConfigs(files)
+
+	for _, p := range config.plugins {
+		if p.Handler != nil {
+			api := pluginAPI{ds, &s.ast, config, &s.features, p.reference}
+			p.Handler(tailwind.NewPluginAPI(api.functions()))
+		}
+	}
+	warn := func(text string) { s.warnings = append(s.warnings, text) }
+	dark := pluginAPI{ds: ds, config: config}
+	dark.addDarkVariant(warn)
+
+	// Of the theme only what the project has itself: the core utilities would
+	// read namespaces of Tailwind 3 such as `--background-color`
+	ds.theme.applyConfig(user.theme)
+	section := func(name string) any { v, _ := user.theme.section(name); return v }
+	for name, steps := range entries(section("keyframes")) {
+		ds.theme.addKeyframes(atRule("@keyframes", name, cssInJS(steps)...))
+	}
+	ds.applyVariantValues(user.theme)
+	ds.applyScreens(section("screens"))
+	ds.applyContainer(section("container"))
+
+	if prefix := config.setting("prefix"); ds.theme.prefix == "" && truthy(prefix) {
+		name := jsString(prefix)
+		if fixed, ok := strings.CutSuffix(name, "-"); ok {
+			name = fixed
+			warn("The prefix \"" + name + "\" is invalid. Prefixes must be lowercase ASCII letters (a-z) only and is written as a variant before all utilities. We have fixed up the prefix for you. Remove the trailing `-` to silence this warning.")
+		}
+		checkPrefix(name)
+		ds.theme.prefix = name
+	}
+
+	switch important := config.setting("important").(type) {
+	case bool:
+		ds.important = ds.important || important
+	case string:
+		walk(&s.ast, func(n *node, at *visit[*node]) nodeAction {
+			if n.kind != atRuleNode || n.name != "@tailwind" || n.params != "utilities" {
+				return nodeAction{}
+			}
+			if parent := cssParent(at); parent != nil && parent.kind == ruleNode && parent.selector == important {
+				return nodeAction{kind: walkStop}
+			}
+			return nodeAction{kind: walkReplaceStop, nodes: []*node{styleRule(important, n)}}
+		}, nil)
+	}
+
+	blocklist, _ := config.setting("blocklist").([]any)
+	for _, class := range blocklist {
+		if class, ok := class.(string); ok {
+			ds.invalid[class] = true
+		}
+	}
+
+	for _, file := range config.content {
+		if file.raw != nil {
+			var b bytes.Buffer
+			text, _ := file.raw.MarshalJSON()
+			_ = json.Indent(&b, text, "", "  ")
+			throw("Error in the config file/plugin/preset. The `content` key contains a `raw` entry:\n\n%s\n\nThis feature is not currently supported.", b.String())
+		}
+		pattern, negated := strings.CutPrefix(file.pattern, "!")
+		s.sources = append(s.sources, Source{Base: file.base, Pattern: pattern, Negated: negated})
+	}
+}
+
+// useConfigs makes theme() read configs, besides the theme of Tailwind 3 and
+// the stylesheet.
+func (ds *designSystem) useConfigs(files []configFile) *resolvedConfig {
+	theme := ds.theme.clone() // a config sees the theme as it is before configs change it
+	config := resolveConfig(theme, append([]configFile{{config: compatConfig(theme)}}, files...)...)
+	ds.legacy = &themeFunction{theme: ds.theme, config: config.theme}
+	return config
+}

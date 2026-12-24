@@ -79,8 +79,8 @@ func TestErrors(t *testing.T) {
 		`@theme { --color-a: theme(--color-a); }`:                           "Cannot resolve `theme(--color-a)`, because it refers to itself in the theme.",
 		`@theme { --color-a: --theme(--color-a inline); }`:                  "Cannot resolve `--theme(--color-a inline)`, because it refers to itself in the theme.",
 		`@theme inline { --spacing: --spacing(2); } .a { b: --spacing(1) }`: "Cannot resolve `--spacing(2)`, because it refers to itself in the theme.",
-		`@plugin "@tailwindcss/typography";`:                                "`@plugin \"@tailwindcss/typography\"` is not supported: it loads JavaScript.",
-		`@config "./tailwind.config.js";`:                                   "`@config \"./tailwind.config.js\"` is not supported: it loads JavaScript.",
+		`@plugin "@tailwindcss/typography";`:                                "No `LoadModule` option to load `@plugin \"@tailwindcss/typography\"` with",
+		`@config "./tailwind.config.js";`:                                   "No `LoadModule` option to load `@config \"./tailwind.config.js\"` with",
 		`@import "./a.css";`:                                                "No `LoadStylesheet` option to import `./a.css` with",
 	} {
 		_, err := Compile(css, Options{})
