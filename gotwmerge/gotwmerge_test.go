@@ -39,7 +39,7 @@ func stylesheet(t testing.TB, input string, classes ...string) string {
 // minified returns a stylesheet as Tailwind 4 minifies it, and Next.js.
 func minified(t testing.TB, css string) string {
 	t.Helper()
-	css, err := lightningcss.Optimize(css, true)
+	css, err := lightningcss.Optimize(css, true, lightningcss.Browsers{})
 	if err != nil {
 		t.Fatal(err)
 	}

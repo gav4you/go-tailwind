@@ -26,9 +26,6 @@ func TestTargetsClaims(t *testing.T) {
 				t.Errorf("%s: %s's targets do not support it, but the port skips its lowering", f, name)
 			}
 		}
-		if p := targets.Prefixes(PrefixNone, "AtResolution"); p != PrefixNone {
-			t.Errorf("%s's targets need %s in front of the query for a resolution, but the port does not write it", name, p)
-		}
 		if isWebkitGradient(*targets.Browsers) {
 			t.Errorf("%s's targets need -webkit-gradient(), but the port does not write it", name)
 		}

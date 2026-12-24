@@ -362,6 +362,9 @@ func TestStdioTailwind4Options(t *testing.T) {
 	if got := ask(Options{Minify: true}, css); got.Tree != nil || !strings.HasSuffix(got.CSS, "\n.p-\\[1px\\]{padding:1px}") {
 		t.Errorf("with Minify: %s", asJSON(got))
 	}
+	if got := ask(Options{Browsers: []string{"chrome 99"}}, css+"@theme { --color-a: oklch(60% .2 250) } .a { color: var(--color-a) }"); got.Tree != nil || !strings.Contains(got.CSS, "--color-a: #0083e3;") {
+		t.Errorf("with Browsers: %s", asJSON(got))
+	}
 	if got := ask(Options{}, "@plugin './plugin.js';"+css); got.Error == nil || !strings.Contains(got.Error.Reason, "plugin.js:1:") || !strings.Contains(got.Error.Reason, "The command gotwjs") {
 		t.Errorf("with a plugin that needs a JavaScript engine: %s", asJSON(got))
 	}

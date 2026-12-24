@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { nextMinify } from './next.mjs'
 import { minify, mistaken } from './peers.mjs'
 import { answer, random, runAll } from './random.mjs'
 
@@ -57,7 +58,7 @@ async function build(p) {
   try {
     let built = await run(p.css, tailwindcss(config))
     p.postcss = built.css
-    p.next = nextMinify(built.css)
+    p.next = nextMinify(require('lightningcss'), built.css)
     const imported = await run(p.css, loadPostcssImport())
     if (imported.css !== p.css) built = await run(imported.root, tailwindcss(config))
     p.cli = (await run(built.root.clone(), formatNodes, loadAutoprefixer())).css
@@ -81,15 +82,6 @@ function unprinted(root) {
   const copy = root.clone({ rawCache: undefined })
   copy.walk((node) => { delete node.rawCache })
   return copy
-}
-
-let targets
-/** What Next does after Tailwind, see make-shipped.cjs. */
-function nextMinify(css) {
-  const { transform, browserslistToTargets, Features } = require('lightningcss')
-  targets ??= browserslistToTargets(require('browserslist')('chrome 111, edge 111, firefox 111, safari 16.4'))
-  return transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true, targets,
-    include: Features.MediaRangeSyntax | Features.Nesting }).code.toString()
 }
 
 const [, script, first, ...rest] = process.argv

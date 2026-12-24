@@ -211,6 +211,37 @@ func (c *QueryCondition) equal(o *QueryCondition) bool {
 	return true
 }
 
+// hasResolution reports whether a media query tests the resolution.
+func (c *QueryCondition) hasResolution() bool {
+	return c.Kind == condFeature && c.Feature.isResolution() || slices.ContainsFunc(c.Children, (*QueryCondition).hasResolution)
+}
+
+// prefixResolution is MediaCondition::transform_resolution.
+func (c *QueryCondition) prefixResolution(vp VendorPrefix) {
+	for _, child := range c.Children {
+		child.prefixResolution(vp)
+	}
+	if c.Kind != condFeature || !c.Feature.isResolution() || vp != PrefixWebKit && vp != PrefixMoz {
+		return
+	}
+	r, ok := c.Feature.value.v.(resolutionVal)
+	if !ok {
+		return
+	}
+	ratio := r.V
+	switch r.Unit {
+	case "dpi":
+		ratio /= 96
+	case "dpcm":
+		ratio = ratio * 2.54 / 96
+	}
+	c.Feature = &queryFeature{
+		name:  featureName{vp.String() + "device-pixel-ratio", featureNumber},
+		op:    c.Feature.op,
+		value: &featureValue{featureNumber, numVal{Num{V: ratio}}},
+	}
+}
+
 // negate is MediaCondition::negate: the condition without a "not" before it,
 // or nil if it needs one.
 func (c *QueryCondition) negate() *QueryCondition {
@@ -309,6 +340,11 @@ type queryFeature struct {
 	value   *featureValue // nil without one
 	start   *featureValue // of an interval: start startOp name op value
 	startOp comparison
+}
+
+// isResolution reports whether f compares the resolution with one value.
+func (f *queryFeature) isResolution() bool {
+	return f.name == featureName{"resolution", featureResolution} && f.op != "" && f.start == nil
 }
 
 type comparison string

@@ -17,7 +17,7 @@ func TestSums(t *testing.T) {
 		"calc((1 + 2px) + (3 + 4px))":                         "calc(4 + 6px)",
 		"calc((2px + max(1em, 2vw)) - (2px + min(1px, 1vw)))": "calc(max(1em,2vw) - min(1px,1vw))",
 	} {
-		got, err := Optimize(".a { width: "+value+" }", true)
+		got, err := Optimize(".a { width: "+value+" }", true, Browsers{})
 		if err != nil {
 			t.Fatal(err)
 		}

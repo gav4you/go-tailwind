@@ -58,6 +58,7 @@ package gotw
 import (
 	"cmp"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -207,8 +208,22 @@ type Options struct {
 	// nesting and other new CSS for the browsers that it supports. Optimize only
 	// does the latter, like the option --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
+	// Browsers are older browsers in which the stylesheet has to work as well, each
+	// with its oldest version, such as "chrome 99" and "safari 15.4". Their names are
+	// android, chrome, edge, firefox, ie, ios_saf, opera, safari and samsung.
+	//
+	// Tailwind 4 is made for Chrome 111, Safari 16.4 and Firefox 128. Chrome 110 and
+	// Firefox 112, for example, don't know the colours of its theme. For Browsers the
+	// stylesheet also gets colours that they know, and vendor prefixes, and what
+	// Optimize does. Nothing helps where a browser has no cascade layers, such as
+	// Chrome 98: Tailwind 4 does nothing there. For those there is a warning.
+	//
+	// With Tailwind 3 these browsers count besides those of the project's browserslist
+	// config, for autoprefixer and Minify. With the pipeline Next, which is for the
+	// browsers of Next 16, they are an error.
+	Browsers []string
 	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it, and not yet
-	// together with Minify, Optimize or the pipeline Next.
+	// together with Minify, Optimize, Browsers or the pipeline Next.
 	SourceMap bool
 }
 
@@ -276,11 +291,28 @@ func (o Options) check() error {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
 		}
 	}
+	if _, err := o.olderBrowsers(); err != nil {
+		return err
+	}
 	switch o.Pipeline {
-	case "", CLI, PostCSS, Next:
+	case "", CLI, PostCSS:
+		return nil
+	case Next:
+		if len(o.Browsers) > 0 {
+			return errors.New("gotw: the pipeline next is for the browsers of Next 16, so it cannot have older ones")
+		}
 		return nil
 	}
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
+}
+
+// olderBrowsers reads Browsers.
+func (o Options) olderBrowsers() (lightningcss.Browsers, error) {
+	b, err := lightningcss.ParseBrowsers(o.Browsers)
+	if err != nil {
+		return b, fmt.Errorf("gotw: %w", err)
+	}
+	return b, nil
 }
 
 // loadConfig is readConfig with the options that change the config.
@@ -388,7 +420,9 @@ func (o Options) loadInput(readFile func(string) ([]byte, error)) (string, error
 func (o Options) isForBundler() bool { return o.Pipeline == PostCSS || o.Pipeline == Next }
 
 // isOptimized reports whether there is a second step after Tailwind 4 itself.
-func (o Options) isOptimized() bool { return o.Minify || o.Optimize || o.Pipeline == Next }
+func (o Options) isOptimized() bool {
+	return o.Minify || o.Optimize || len(o.Browsers) > 0 || o.Pipeline == Next
+}
 
 // engineOptions are Tailwind's options for the pipeline.
 func (o Options) engineOptions() tailwind.Options {
@@ -403,6 +437,13 @@ func (o Options) engineOptions() tailwind.Options {
 		opts.PostCSS = true
 	}
 	opts.Minify = o.Minify && o.Pipeline != Next // which has its own way
+	// check has read them before
+	older, _ := o.olderBrowsers()
+	for _, browser := range older.Before(lightningcss.Browsers{}) {
+		name, version, _ := strings.Cut(browser, " ")
+		// The last one stands for a version that browserslist's data doesn't have yet
+		opts.Browsers = append(opts.Browsers, name+" >= "+version, "last 1 "+name+" version")
+	}
 	return opts
 }
 
