@@ -272,6 +272,7 @@ func (o *optimizer) collectPropertyFallback(n *node) {
 		return
 	}
 	fallback := decl(n.params, "initial")
+	fallback.src = n.src
 	inherits := false
 	for _, child := range n.nodes {
 		if child.kind == declarationNode {
@@ -296,12 +297,15 @@ const noPropertySupport = "((-webkit-hyphens: none) and (not (margin-trim: block
 
 func (o *optimizer) addPropertyFallbacks(root *node) {
 	var fallbacks []*node
-	if len(o.inherited) > 0 {
-		fallbacks = append(fallbacks, styleRule(":root, :host", o.inherited...))
+	add := func(selector string, declarations []*node) {
+		if len(declarations) > 0 {
+			n := styleRule(selector, declarations...)
+			n.src = declarations[0].src
+			fallbacks = append(fallbacks, n)
+		}
 	}
-	if len(o.notInherited) > 0 {
-		fallbacks = append(fallbacks, styleRule("*, ::before, ::after, ::backdrop", o.notInherited...))
-	}
+	add(":root, :host", o.inherited)
+	add("*, ::before, ::after, ::backdrop", o.notInherited)
 	if len(fallbacks) == 0 {
 		return
 	}
@@ -314,8 +318,14 @@ func (o *optimizer) addPropertyFallbacks(root *node) {
 	if first < 0 {
 		first = len(root.nodes)
 	}
-	splice(&root.nodes, first, 0, atRule("@layer", "properties"))
-	root.nodes = append(root.nodes, atRule("@layer", "properties", atRule("@supports", noPropertySupport, fallbacks...)))
+	order := atRule("@layer", "properties")
+	supports := atRule("@supports", noPropertySupport, fallbacks...)
+	layer := atRule("@layer", "properties", supports)
+	for _, n := range []*node{order, supports, layer} {
+		n.src = fallbacks[0].src
+	}
+	splice(&root.nodes, first, 0, order)
+	root.nodes = append(root.nodes, layer)
 }
 
 // addColorMixFallback puts a declaration that uses `color-mix()` in a
@@ -338,7 +348,9 @@ func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
 	}
 	fallback := *n
 	fallback.value = valueToCSS(ast)
-	splice(list, i, 1, &fallback, atRule("@supports", "(color: color-mix(in lab, red, red))", n))
+	supports := atRule("@supports", "(color: color-mix(in lab, red, red))", n)
+	supports.src = n.src
+	splice(list, i, 1, &fallback, supports)
 }
 
 var cssComment = lazyregexp.New(`(?s)/\*.*?\*/`)

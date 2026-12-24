@@ -52,7 +52,7 @@ type source struct {
 
 func (s *source) Build() (css string, err error) {
 	res, err := s.b.Build()
-	return res.CSS, err
+	return res.WithSourceMap(), err
 }
 
 func (s *source) Watch(ctx context.Context, changed func(pages bool)) {

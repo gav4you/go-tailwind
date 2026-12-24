@@ -76,7 +76,7 @@ func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
 func withoutOptions(name string) tailwind.PluginWithOptions {
 	return func(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 		if options != nil {
-			return nil, &Error{fmt.Sprintf("The plugin %q does not accept options", name)}
+			return nil, &Error{Message: fmt.Sprintf("The plugin %q does not accept options", name)}
 		}
 		return tailwind.NewPlugin(name, nil)
 	}

@@ -36,6 +36,8 @@ type node struct {
 
 	context contextValues // context
 	nodes   []*node       // rule, at-rule, context, at-root
+
+	src *Place // where it comes from, nil when that is not known
 }
 
 // contextValues are the values a context node gives its children.
@@ -126,6 +128,16 @@ func cloneNodes(nodes []*node) []*node {
 	return out
 }
 
+// become turns a node into another one. It keeps its place, unless the other one
+// has a place too.
+func (n *node) become(other *node) {
+	src := n.src
+	*n = *other
+	if n.src == nil {
+		n.src = src
+	}
+}
+
 // shared returns a list of children for one more parent. Appending to it does
 // not reach the other parents.
 func shared(nodes []*node) []*node { return slices.Clip(nodes) }
@@ -152,71 +164,81 @@ func cssParent(at *visit[*node]) *node {
 	return nil
 }
 
-// toCSS prints a tree. Context and at-root nodes print nothing: optimizeAst
-// has replaced them by then.
+// toCSS prints a tree.
 func toCSS(ast []*node) string {
-	var b strings.Builder
-	for _, n := range ast {
-		n.print(&b, 0)
-	}
-	return b.String()
+	var p printer
+	p.print(ast)
+	return p.String()
 }
 
-func indent(b *strings.Builder, depth int) {
-	for range depth {
-		b.WriteString("  ")
+// printer writes a tree as CSS.
+type printer struct {
+	strings.Builder
+	depth int
+
+	// places are where the nodes are in the CSS, in bytes. It is nil when nobody
+	// asks for them. A node that is there twice has the last place, like in
+	// Tailwind.
+	places map[*node][2]int
+}
+
+func (p *printer) indent() {
+	for range p.depth {
+		p.WriteString("  ")
 	}
 }
 
-func (n *node) print(b *strings.Builder, depth int) {
-	switch n.kind {
-	case declarationNode:
-		indent(b, depth)
-		b.WriteString(n.property)
-		b.WriteString(": ")
-		b.WriteString(n.value)
-		if n.important {
-			b.WriteString(" !important")
+// print writes nodes. Context and at-root nodes print nothing: optimizeAST has
+// replaced them by then.
+func (p *printer) print(nodes []*node) {
+	for _, n := range nodes {
+		if n.kind == contextNode || n.kind == atRootNode {
+			continue
 		}
-		b.WriteString(";\n")
-		return
-
-	case commentNode:
-		indent(b, depth)
-		b.WriteString("/*")
-		b.WriteString(n.value)
-		b.WriteString("*/\n")
-		return
-
-	case ruleNode:
-		indent(b, depth)
-		b.WriteString(n.selector)
-		b.WriteByte(' ')
-
-	case atRuleNode:
-		indent(b, depth)
-		b.WriteString(n.name)
+		p.indent()
+		start := p.Len()
 		// At-rules without children print as `@layer base, utilities;`
-		if len(n.nodes) == 0 {
-			b.WriteByte(' ')
-			b.WriteString(n.params)
-			b.WriteString(";\n")
-			return
+		isBlock := n.kind == ruleNode || n.kind == atRuleNode && len(n.nodes) > 0
+
+		switch n.kind {
+		case declarationNode:
+			p.WriteString(n.property)
+			p.WriteString(": ")
+			p.WriteString(n.value)
+			if n.important {
+				p.WriteString(" !important")
+			}
+		case commentNode:
+			p.WriteString("/*")
+			p.WriteString(n.value)
+			p.WriteString("*/")
+		case ruleNode:
+			p.WriteString(n.selector)
+			p.WriteByte(' ')
+		case atRuleNode:
+			p.WriteString(n.name)
+			p.WriteByte(' ')
+			p.WriteString(n.params)
+			if isBlock && n.params != "" {
+				p.WriteByte(' ')
+			}
 		}
-		b.WriteByte(' ')
-		if n.params != "" {
-			b.WriteString(n.params)
-			b.WriteByte(' ')
+		if p.places != nil {
+			p.places[n] = [2]int{start, p.Len()}
 		}
 
-	default:
-		return
+		switch {
+		case isBlock:
+			p.WriteString("{\n")
+			p.depth++
+			p.print(n.nodes)
+			p.depth--
+			p.indent()
+			p.WriteString("}\n")
+		case n.kind == commentNode:
+			p.WriteByte('\n')
+		default:
+			p.WriteString(";\n")
+		}
 	}
-
-	b.WriteString("{\n")
-	for _, child := range n.nodes {
-		child.print(b, depth+1)
-	}
-	indent(b, depth)
-	b.WriteString("}\n")
 }

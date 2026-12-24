@@ -24,6 +24,7 @@ func (ds *designSystem) substituteFunctions(ast *[]*node) (found bool) {
 		switch n.kind {
 		case declarationNode:
 			if callsFunction(n.value) {
+				defer locate(n.src)
 				found = true
 				n.value = ds.substituteFunctionsInValue(n.value, false)
 			}
@@ -31,6 +32,7 @@ func (ds *designSystem) substituteFunctions(ast *[]*node) (found bool) {
 			switch n.name {
 			case "@media", "@custom-media", "@container", "@supports":
 				if callsFunction(n.params) {
+					defer locate(n.src)
 					found = true
 					n.params = ds.substituteFunctionsInValue(n.params, true)
 				}

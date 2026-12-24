@@ -17,11 +17,13 @@ type configFile struct {
 	config    *tailwind.Obj
 	base      string // the folder that the paths in it start from
 	reference bool   // from a `@reference`: it adds no CSS of its own
+	src       *Place // the rule in the stylesheet that names it, or the plugin with it
 }
 
 type configPlugin struct {
 	*tailwind.PluginDef
 	reference bool
+	src       *Place
 }
 
 // contentFile is an entry of the `content` of a config: a pattern, or an object
@@ -55,7 +57,7 @@ func (c *resolvedConfig) extract(file configFile) {
 	var plugins []configPlugin
 	list, _ := get("plugins").([]any)
 	for _, p := range list {
-		plugins = append(plugins, configPlugin{asPlugin(p), file.reference})
+		plugins = append(plugins, configPlugin{asPlugin(p), file.reference, file.src})
 	}
 
 	presets, ok := get("presets").([]any)
@@ -64,13 +66,13 @@ func (c *resolvedConfig) extract(file configFile) {
 	}
 	for _, preset := range presets {
 		config, _ := preset.(*tailwind.Obj)
-		c.extract(configFile{config, file.base, file.reference})
+		c.extract(configFile{config, file.base, file.reference, file.src})
 	}
 
 	for _, p := range plugins {
 		c.plugins = append(c.plugins, p)
 		if p.Config != nil {
-			c.extract(configFile{p.Config, file.base, file.reference})
+			c.extract(configFile{p.Config, file.base, file.reference, file.src})
 		}
 	}
 

@@ -1,6 +1,7 @@
 package gotw_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -66,7 +67,8 @@ func readProject(t *testing.T, path string) (folder string, options gotw.Options
 	must(t, err)
 	text := strings.ReplaceAll(string(content), "\r\n", "\n")
 	starts := regexp.MustCompile(`(?m)^-- (.+) --\n`).FindAllStringSubmatchIndex(text, -1)
-	folder = t.TempDir()
+	folder, err = filepath.EvalSymlinks(t.TempDir()) // messages have it like this
+	must(t, err)
 	want = map[string]string{}
 	for i, at := range starts {
 		end := len(text)
@@ -112,7 +114,9 @@ func TestTailwind4Projects(t *testing.T) {
 			res, err := gotw.Build(options)
 			if err != nil {
 				got := filepath.ToSlash(strings.ReplaceAll(err.Error(), folder, "/ROOT")) + "\n"
-				if got != want["error"] {
+				// npm's command says only for a mistake in the syntax where it is
+				place := regexp.MustCompile(`^/ROOT/\S+\.css:\d+:\d+: `).FindString(got)
+				if place == "" || got != want["error"] && got != place+want["error"] {
 					t.Errorf("error: %swant:  %s", got, want["error"])
 				}
 				return
@@ -121,6 +125,37 @@ func TestTailwind4Projects(t *testing.T) {
 				t.Errorf("wrong CSS:\n%s\n%s", res.CSS, want["error"])
 			}
 		})
+	}
+}
+
+// The comparison of whole maps with npm's is in package tailwind4.
+func TestSourceMap(t *testing.T) {
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	input, output := filepath.Join(folder, "app.css"), filepath.Join(folder, "out.css")
+	must(t, os.WriteFile(input, []byte("@import 'tailwindcss/utilities';\n@import './b.css';"), 0o644))
+	must(t, os.WriteFile(filepath.Join(folder, "b.css"), []byte("\n.b { color: red; }"), 0o644))
+	o := gotw.Options{Version: 4, Input: input, SourceMap: true, Candidates: []string{"flex"}}
+	res, err := gotw.Build(o)
+	must(t, err)
+	var sourceMap struct {
+		Sources  []string
+		Mappings string
+	}
+	must(t, json.Unmarshal([]byte(res.SourceMap), &sourceMap))
+	if want := []string{"tailwindcss/utilities.css", filepath.Join(folder, "b.css")}; !slices.Equal(sourceMap.Sources, want) || sourceMap.Mappings != ";AAAA,MAAmB;EAAnB,aAAmB;;ACCnB,GAAG;EAAE,UAAU" {
+		t.Errorf("%s\nwant files %s", res.SourceMap, want)
+	}
+	must(t, gotw.Write(o, output))
+	css, err := os.ReadFile(output)
+	must(t, err)
+	if want := res.CSS + "\n/*# sourceMappingURL=data:application/json;base64,"; string(css) != res.WithSourceMap() || !strings.HasPrefix(string(css), want) {
+		t.Errorf("Write: %s", css)
+	}
+	for _, o := range []gotw.Options{{Version: 4, Input: input}, {Version: 4, Input: input, SourceMap: true, Minify: true}, {Version: 3, SourceMap: true}} {
+		if res, err := gotw.Build(o); err != nil || res.SourceMap != "" || res.WithSourceMap() != res.CSS {
+			t.Errorf("%+v: %v, %s", o, err, res.SourceMap)
+		}
 	}
 }
 
@@ -147,7 +182,7 @@ func TestSourceFolder(t *testing.T) {
 		_, err := gotw.Build(gotw.Options{Input: input})
 		want := ""
 		if !exists {
-			want = "The `source(" + source + ")` does not exist or is not a directory."
+			want = input + ":1:1: The `source(" + source + ")` does not exist or is not a directory."
 		}
 		if got := fmt.Sprint(err); exists != (err == nil) || !exists && got != want {
 			t.Errorf("%s: %s, want %s", source, got, want)
@@ -186,6 +221,9 @@ func TestTailwind4Options(t *testing.T) {
 		{"", "content globs are not used", gotw.Options{Input: input, Content: gotw.TemplContent}},
 		{"", "no autoprefixer", gotw.Options{Input: input, NoAutoprefixer: true}},
 		{"", "only Tailwind 4 has it", gotw.Options{Input: input3, ConfigPath: config, Optimize: true}},
+		{"", "only Tailwind 4 has them", gotw.Options{Input: input3, ConfigPath: config, SourceMap: true}},
+		{"", "minifying and optimizing cannot keep one", gotw.Options{Input: input, SourceMap: true, Minify: true}},
+		{"", "", gotw.Options{Input: input, SourceMap: true}},
 	} {
 		res, err := gotw.Build(test.options)
 		if test.err == "" {

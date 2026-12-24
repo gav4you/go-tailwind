@@ -96,7 +96,7 @@ func TestClassList(t *testing.T) {
 	for i, want := range append(unusual.Lists, byDefault) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			c, err := want.compile()
+			c, err := want.compile("")
 			if err != nil {
 				t.Fatal(err)
 			}
