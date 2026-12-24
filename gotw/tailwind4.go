@@ -322,10 +322,7 @@ func checkRoot(root *tailwind4.Root) error {
 	if i := strings.IndexAny(folder, "*{"); i >= 0 {
 		folder = folder[:strings.LastIndexByte(folder[:i], '/')+1]
 	}
-	if !filepath.IsAbs(folder) {
-		folder = filepath.Join(root.Base, folder)
-	}
-	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+	if info, err := os.Stat(jsmodule.From(root.Base, folder)); err != nil || !info.IsDir() {
 		return &tailwind4.Error{Message: fmt.Sprintf("The `source(%s)` does not exist or is not a directory.", root.Pattern), Place: root.Place}
 	}
 	return nil

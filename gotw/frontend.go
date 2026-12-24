@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -109,7 +110,7 @@ func rebase(glob, dir string) string {
 	if strings.HasPrefix(glob, "!") && !strings.HasPrefix(glob, "!(") {
 		not, glob = "!", glob[1:]
 	}
-	if dir == "" || filepath.IsAbs(filepath.FromSlash(glob)) {
+	if dir == "" || jsmodule.IsAbs(glob) {
 		return not + glob
 	}
 	return not + filepath.ToSlash(filepath.Join(tailwind.EscapeGlob(dir), glob))
