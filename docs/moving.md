@@ -4,13 +4,15 @@
 
 ## In place of Tailwind's command
 
-In a Makefile, a script or the config of a tool such as air, write `gotw` where it says `tailwindcss`. The options stay as they are, for Tailwind 3 and 4:
+In a Makefile, a script or the config of a tool such as air, write `gotw` in place of all that is before the first option, such as `npx tailwindcss`, `npx @tailwindcss/cli` or `./bin/tailwindcss`. The options stay as they are, for Tailwind 3 and 4:
 
 ```diff
  css:
 -	npx tailwindcss -i ./input.css -o ./static/app.css --minify
 +	gotw -i ./input.css -o ./static/app.css --minify
 ```
+
+If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, the command is `gotw -i input.css -o static/app.css`, with `--minify` if cssnano is in the PostCSS config. `gotw` also does what `postcss-import` and `autoprefixer` do there. With other plugins, keep PostCSS and let it [get its CSS from `gotw`](front-ends.md#in-a-node-build).
 
 `gotw` [was tried](../NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
@@ -33,13 +35,15 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 Tailwind's command writes the stylesheet into another file, and `gotw` compares it with its own. If they differ, it names the classes that only one of them has, or the first place that is different. When that is none of the [known limits](limits.md#known-limits), please [report it](https://github.com/gav4you/go4wind/issues/new?template=wrong-stylesheet.yml).
 
 - **Tailwind has to be at 3.4.19 or 4.3.5,** like `gotw`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
+- **If the project has Tailwind 3.4.19 installed, and `autoprefixer` or `cssnano` too,** Tailwind's command takes these in place of its own. Newer ones leave out prefixes such as `-webkit-backdrop-filter`, or put more rules together. `npm uninstall --no-save autoprefixer cssnano` takes them out until the next `npm install`.
+- **If Tailwind's file lacks a rule, run its command again.** The minifier of version 4 [loses one now and then](../NOTES.md#tailwind-4s-own-minify-step), with some stylesheets in about one of 100 runs.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](go.md#component-libraries).
 
-The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 939 are the same, byte for byte. 7 have a plugin that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
+The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte. 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
 
 ## If your Tailwind was older
 
-`gotw` is at Tailwind 3.4.19 and 4.3.5, so your first build is also an update to that version. From 3.4 and 4.1 on, pages look the same after it, apart from classes that the older version didn't know. This was tried in a browser with 24,000 elements from public Go projects. Two things can change:
+`gotw` is at Tailwind 3.4.19 and 4.3.5, so your first build is also an update to that version. From 3.4 and 4.0 on, pages look the same after it, apart from classes that the older version didn't know. This was tried in a browser with 24,000 elements from public Go projects. Two things can change:
 
 **The default font** is another one since Tailwind 4.3.3. It looks the same on macOS, and on Windows in most languages, but not on Linux. If your pages set no font of their own, these lines in the input CSS keep the old one:
 

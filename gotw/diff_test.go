@@ -254,6 +254,7 @@ func TestDiffOther(t *testing.T) {
 	}
 	add := func(end string) func(string) string { return func(css string) string { return css + end } }
 	version := func(css string) string { return "/*! tailwindcss v3.4.1 | MIT License */\n" + css }
+	inOneLine := func(css string) string { return strings.ReplaceAll(strings.Join(strings.Fields(css), " "), " }", "}") }
 	const sourceMap = "\n/*# sourceMappingURL=out.css.map */\n"
 	red := strings.Replace(plain3, "{ content", "{ theme: { extend: { colors: { mine: 'red' } } }, content", 1)
 	for _, tt := range []struct {
@@ -308,6 +309,12 @@ views/home.templ:1:16: "p-4" is not in out.css
 		{"more line ends", plain4 + home, nil, add("\n\n"), "", ""},
 		{"a space", plain4 + home, nil, replace("{\n", "{ \n"), "", `
 out.css:3:15: a build has other white space here
+`},
+		{"another layout", plain3 + home, nil, inOneLine, "", `
+out.css:1:8: a build has other white space here
+`},
+		{"another layout and a value", plain3 + home, nil, func(css string) string { return strings.Replace(inOneLine(css), "1rem", "2rem", 1) }, "", `
+out.css:1:40: a build has "padding: 1rem }" here, and not "…{ padding: 2rem}"
 `},
 		{"a source map that it should not have", plain4 + home, nil, add(sourceMap), "", `
 out.css:170:2: a build has "}" here, and not "} /*# sourceMappingURL=… */"
