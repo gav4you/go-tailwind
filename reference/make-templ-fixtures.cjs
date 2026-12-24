@@ -27,7 +27,7 @@ if (JSON.parse(fs.readFileSync(path.join(__dirname, 'node_modules', 'lightningcs
 const next = (css) => transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true,
   targets: browserslistToTargets(browserslist('chrome 111, edge 111, firefox 111, safari 16.4')),
   include: Features.MediaRangeSyntax | Features.Nesting }).code.toString();
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17');
 const dir = path.join(__dirname, '..', 'testdata', 'templ');
 const content = ['./**/*.{templ,go}'];
 process.chdir(dir);

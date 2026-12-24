@@ -12,7 +12,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { parseCandidateFiles } = require('tailwindcss/lib/lib/content');
 const fg = require('fast-glob');
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17');
 
 function makeTree(root, { files, links }) {
   const at = (p) => { p = path.join(root, p); fs.mkdirSync(path.dirname(p), { recursive: true }); return p; };

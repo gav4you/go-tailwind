@@ -21,7 +21,7 @@ const shared = require('tailwindcss/lib/lib/sharedState');
 const fg = require('fast-glob');
 const { transform, browserslistToTargets, Features } = require('lightningcss');
 const browserslist = require('browserslist');
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17');
 if (JSON.parse(fs.readFileSync(path.join(__dirname, 'node_modules', 'lightningcss', 'package.json'), 'utf8')).version !== '1.33.0') throw new Error('lightningcss must be 1.33.0');
 
 const next = (css) => transform({ filename: 'input.css', code: Buffer.from(css), minify: true, errorRecovery: true,

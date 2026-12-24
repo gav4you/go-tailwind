@@ -14,7 +14,7 @@ const postcss = require('postcss'), tailwind = require('tailwindcss');
 const { transform, browserslistToTargets, Features } = require('lightningcss');
 const browserslist = require('browserslist');
 const ver = (p) => JSON.parse(fs.readFileSync(path.join(__dirname, 'node_modules', p, 'package.json'), 'utf8')).version;
-if (ver('lightningcss') !== '1.33.0' || ver('tailwindcss') !== '3.4.17') throw new Error('need lightningcss 1.33.0 and tailwindcss 3.4.17');
+if (ver('lightningcss') !== '1.33.0' || ver('tailwindcss') !== '3.4.19') throw new Error('need lightningcss 1.33.0 and tailwindcss 3.4.17');
 const targets = browserslistToTargets(browserslist('chrome 111, edge 111, firefox 111, safari 16.4'));
 const run = (css) => {
   try {

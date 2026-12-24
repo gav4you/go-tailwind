@@ -4,7 +4,7 @@
 // Run: cd reference && node export-typography.cjs
 //   writes ../tailwind/typography.json
 const fs = require('fs'), path = require('path'), assert = require('assert')
-for (const [name, version] of [['tailwindcss', '3.4.17'], ['@tailwindcss/typography', '0.5.20']]) {
+for (const [name, version] of [['tailwindcss', '3.4.19'], ['@tailwindcss/typography', '0.5.20']]) {
   if (require(name + '/package.json').version !== version) throw new Error(`need ${name} ${version}`)
 }
 const styles = require('@tailwindcss/typography/src/styles.js')

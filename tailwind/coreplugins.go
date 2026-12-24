@@ -19,7 +19,7 @@ var preflightCSS string
 //go:embed static_plugins.json
 var staticPluginsJSON []byte
 
-const tailwindVersion = "3.4.17"
+const tailwindVersion = "3.4.19"
 
 var corePluginList = []string{
 	"preflight", "container", "accessibility", "pointerEvents", "visibility", "position", "inset", "isolation",

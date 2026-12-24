@@ -15,7 +15,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto')
 const assert = require('assert')
 const root = path.join(__dirname, 'node_modules', 'tailwindcss')
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('need tailwindcss 3.4.17')
+if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('need tailwindcss 3.4.17')
 const full = require('tailwindcss/stubs/config.full.js')
 const colors = require('tailwindcss/colors')
 const resolveConfig = require('tailwindcss/resolveConfig')

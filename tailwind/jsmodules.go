@@ -32,7 +32,7 @@ func JSModule(name string) (exports any, ok bool) {
 	case "defaultConfig":
 		return DefaultConfig(), true
 	case "package.json":
-		return NewObj("name", "tailwindcss", "version", "3.4.17"), true
+		return NewObj("name", "tailwindcss", "version", "3.4.19"), true
 	case "lib/public/colors":
 		return NewObj("default", Colors()), true
 	}

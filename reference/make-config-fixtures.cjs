@@ -18,7 +18,7 @@ const modules = path.join(__dirname, 'node_modules')
 process.env.NODE_PATH = modules // the projects have no node_modules of their own
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 require('module').Module._initPaths()
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('tailwindcss must be 3.4.17')
+if (require('tailwindcss/package.json').version !== '3.4.19') throw new Error('tailwindcss must be 3.4.17')
 const { loadConfig } = require('tailwindcss/lib/lib/load-config')
 const resolveConfig = require('tailwindcss/resolveConfig')
 
