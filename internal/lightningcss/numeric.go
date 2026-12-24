@@ -1056,8 +1056,16 @@ func (c *Calc) add(o *Calc, t vt) (*Calc, error) {
 		return &Calc{Kind: cSum, A: c, B: o}, nil
 	case !t.holdsCalc():
 		return nil, errInvalidValue
+	case c.Kind == cSum && o.Kind == cSum:
+		if sum, ok := addRecursive(numOf(c), numOf(o)); ok {
+			return sum.toCalc(), nil
+		}
+		// Version 1.33.0 never ends here. The versions after it add one part
+		// after the other.
+		sum, _ := c.add(o.A, t)
+		return sum.add(o.B, t)
 	}
-	// (Value, b), (a, Value), (Sum, Sum): V::try_from(calc) then add.
+	// (Value, b), (a, Value): V::try_from(calc) then add.
 	return addInternal(numOf(c), numOf(o)).toCalc(), nil
 }
 
