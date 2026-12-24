@@ -7,6 +7,7 @@ This branch is where go4wind decides what to build. It holds questions, their an
 <!-- closed -->
 | | Question | Answer | Decision |
 |---|---|---|---|
+| Q1 | [What do Go web developers complain about when they use Tailwind?](questions/001-what-do-go-web-developers-complain-about-when.md) | Node only for Tailwind, watchers that miss changes or get in each other's way, a standalone program that behaves differently on each platform, and classes that are missing without a word. go4wind solves the first three by what it is. The fourth needs a way to ask why a class is there or not, which is the next question. | **build** |
 | Q2 | [How are Go projects with Tailwind set up today: which version, installed how, with which plugins?](questions/002-how-are-go-projects-with-tailwind-set-up-today.md) | Projects have moved to version 4, and one in three has Node only for Tailwind. Version 4 has to work in the gotw command with typography, forms and daisyUI and without Node; other plugins matter to 1 in 20. | **build** |
 | Q3 | [How does go4wind compare with the other ways to build Tailwind, on correctness, speed and size?](questions/003-how-does-go4wind-compare-with-the-other-ways-to.md) | go4wind is the most correct engine that isn't Tailwind's own, and the smallest step from npm. It is not the fastest, and for version 4 not the most complete, Rocketwind is both. Finish typography, forms, daisyUI and @config for version 4, and the speed fixes of Q5, before anything new. | **build** |
 | Q5 | [Where does the time go in large builds, and what can be cached or run in parallel?](questions/005-where-does-the-time-go-in-large-builds-and-what.md) | Small and middle-sized projects are fast enough, 27 to 38 ms. Large ones lose their time in three places that are easy to fix, reading files one after another, asking Go for component libraries, and a slow search in the step for prefixes. A cache is not needed. | **build** |
@@ -19,12 +20,14 @@ This branch is where go4wind decides what to build. It holds questions, their an
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q1 | [What do Go web developers complain about when they use Tailwind?](questions/001-what-do-go-web-developers-complain-about-when.md) | 8.3 | 5 | 5 | 3 | first list |
 | Q4 | [Which differences from real Tailwind show up when popular open-source projects are built with go4wind?](questions/004-which-differences-from-real-tailwind-show-up-when.md) | 6.2 | 5 | 5 | 4 | first list |
 | Q11 | [Which systems can't run the official standalone program, and are people stuck there?](questions/011-which-systems-can-t-run-the-official-standalone.md) | 6.0 | 2 | 3 | 1 | S34, a FreeBSD thread with 52 comments |
+| Q17 | [How can someone find out why a class is missing from the stylesheet, or why it is there?](questions/017-how-can-someone-find-out-why-a-class-is-missing.md) | 6.0 | 4 | 3 | 2 | Q1: three threads where nothing said that no file was found |
 | Q7 | [What is missing in editors for class names in templ and Go files?](questions/007-what-is-missing-in-editors-for-class-names-in.md) | 5.3 | 4 | 4 | 3 | first list |
 | Q13 | [Should gotw check also find classes that contradict each other, as IntelliSense does?](questions/013-should-gotw-check-also-find-classes-that.md) | 4.5 | 3 | 3 | 2 | Tailwind discussion 5698, 37 votes |
 | Q15 | [How could a project that loads Tailwind in the browser get a real build in one step?](questions/015-how-could-a-project-that-loads-tailwind-in-the.md) | 4.5 | 3 | 3 | 2 | Q2: one in five projects has no build at all |
+| Q18 | [Do Go programs need values of the theme, such as colours for emails and charts?](questions/018-do-go-programs-need-values-of-the-theme-such-as.md) | 4.0 | 2 | 2 | 1 | Q1: Tailwind discussion 14764, 55 votes |
+| Q19 | [What must hold so that go4wind can build a project that nobody trusts?](questions/019-what-must-hold-so-that-go4wind-can-build-a.md) | 4.0 | 2 | 4 | 2 | Q10: Hugo's four advisories |
 | Q9 | [Which changes from version 3 to 4 can be automated safely without Node?](questions/009-which-changes-from-version-3-to-4-can-be.md) | 3.0 | 3 | 4 | 4 | first list |
 | Q14 | [Do Go apps need stylesheets that are built while the app runs, for each account or theme?](questions/014-do-go-apps-need-stylesheets-that-are-built-while.md) | 3.0 | 2 | 3 | 2 | Q3: it is Rocketwind's main reason to exist |
 | Q16 | [Is a class merger in Go worth having next to tailwind-merge-go?](questions/016-is-a-class-merger-in-go-worth-having-next-to.md) | 3.0 | 3 | 2 | 2 | Q2: 19% of the templ projects on version 4 use a class merger |
