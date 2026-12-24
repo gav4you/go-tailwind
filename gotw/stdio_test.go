@@ -223,7 +223,7 @@ func TestStdioEdits(t *testing.T) {
 					}
 					got := b.ask(stdioRequest{CSS: string(css), From: p.path(sheet), Dir: p.dir})
 					want, err := Build(Options{Dir: p.dir, Input: p.path(sheet), Pipeline: PostCSS})
-					if (got.Error != nil) != (err != nil) || err != nil && !strings.HasSuffix(err.Error(), got.Error.Reason) || got.CSS != want.CSS {
+					if (got.Error != nil) != (err != nil) || err != nil && !strings.HasSuffix(withoutReason(err), got.Error.Reason) || got.CSS != want.CSS {
 						t.Fatalf("after edit %d (%s), %s: error %+v, want %v; CSS\n%s\nwant\n%s", i, did, sheet, got.Error, err, got.CSS, want.CSS)
 					}
 					for _, w := range got.Warnings {

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -122,7 +123,7 @@ func (b *Builder) compile() error {
 	}
 	c, err := engine.compile()
 	if err != nil {
-		return err
+		return b.explain4(err, options)
 	}
 	if err := checkRoot(c.Root()); err != nil {
 		b.missing = true
@@ -210,8 +211,8 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 		}
 		r.ID = cmp.Or(file, r.ID)
 	}
-	path, err := tailwind4.FindModule(r.ID, r.Base)
-	file, isFile := moduleFile{r.Kind, path}, err == nil
+	path, notFound := tailwind4.FindModule(r.ID, r.Base)
+	file, isFile := moduleFile{r.Kind, path}, notFound == nil
 	if m := b.shared[file]; m != nil && isFile && m != b.modules[file] && !m.files.isOld() {
 		for path, s := range m.files {
 			b.uses(path, *s)
@@ -220,7 +221,7 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 		return m, nil
 	}
 
-	m := &loadedModule{files: deps{}, user: b}
+	m, err := &loadedModule{files: deps{}, user: b}, error(nil)
 	r.ReadFile = func(name string) ([]byte, error) {
 		text, err := m.files.read(name)
 		m.user.uses(name, *m.files[name])
@@ -230,10 +231,30 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 	if load == nil {
 		load = tailwind4.LoadModule
 	}
-	if m.Module, err = load(r); err == nil && isFile && b.shared != nil {
-		b.shared[file], b.modules[file] = m, m
+	m.Module, err = load(r)
+	switch {
+	case err == nil:
+		if isFile && b.shared != nil {
+			b.shared[file], b.modules[file] = m, m
+		}
+	case b.sheet != nil: // Tailwind's own words
+	case notFound != nil && err.Error() == notFound.Error():
+		if r.Kind == tailwind4.PluginModule && !jsmodule.IsLocal(r.ID) {
+			err = &tailwind4.Error{Message: err.Error() + notInstalled + notOurs()}
+		}
+	case strings.HasSuffix(err.Error(), notInstalled):
+		err = fmt.Errorf("%w%s", err, notOurs())
 	}
 	return m, err
+}
+
+// notInstalled is how the error ends for a config that needs a package which isn't
+// there.
+const notInstalled = ": it is not installed"
+
+// notOurs is what comes after it, as with Tailwind 3.
+func notOurs() string {
+	return ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
 }
 
 // findStylesheet finds a stylesheet that another one imports. The content is for
