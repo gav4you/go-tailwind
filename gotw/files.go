@@ -88,6 +88,24 @@ func (d deps) read(path string) ([]byte, error) {
 	return data, err
 }
 
+// has reports whether a file is one of these, also when they have it by another
+// path: Tailwind 4 finds files by their real paths.
+func (d deps) has(path string) bool {
+	if d[path] != nil {
+		return true
+	}
+	file, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	for other := range d {
+		if info, err := os.Stat(other); err == nil && os.SameFile(info, file) {
+			return true
+		}
+	}
+	return false
+}
+
 // changed calls note for each file that is no longer as it was read, and
 // reports whether there is one.
 func (d deps) changed(note func(path string)) bool {

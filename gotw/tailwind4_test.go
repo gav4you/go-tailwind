@@ -197,6 +197,14 @@ func TestTailwind4Options(t *testing.T) {
 			t.Errorf("%+v: warnings %q, want %q", test.options, got, test.warning)
 		}
 	}
+	// The stylesheet names the config, and has it by its real path
+	if link := filepath.Join(t.TempDir(), "link"); os.Symlink(folder, link) == nil {
+		res, err := gotw.Build(gotw.Options{Input: filepath.Join(link, "config.css"), ConfigPath: filepath.Join(link, "tailwind.config.js")})
+		must(t, err)
+		if len(res.Warnings) > 0 {
+			t.Errorf("a linked folder: %s", res.Warnings)
+		}
+	}
 	res, err := gotw.Build(gotw.Options{Version: 4, Pipeline: gotw.CLI, Candidates: []string{"flex", "nope"}})
 	must(t, err)
 	if !strings.Contains(res.CSS, ".flex {") || res.Files != nil || res.Candidates != 2 {

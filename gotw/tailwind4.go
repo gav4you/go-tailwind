@@ -137,7 +137,7 @@ func (b *Builder) compile() error {
 	b.unused = ""
 	switch {
 	case b.o.ConfigPath != "":
-		if b.input[b.o.ConfigPath] == nil {
+		if !b.input.has(b.o.ConfigPath) {
 			b.unused = b.o.ConfigPath
 		}
 	case !hasConfig: // many projects still have the one of Tailwind 3
