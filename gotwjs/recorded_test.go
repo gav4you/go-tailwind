@@ -3,9 +3,9 @@ package gotwjs_test
 import (
 	"testing"
 
-	"github.com/gav4you/go-tailwind/gotwjs"
-	"github.com/gav4you/go-tailwind/internal/recorded"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/gotwjs"
+	"github.com/gav4you/go4wind/internal/recorded"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // TestRecorded builds the stylesheets in Tailwind's own tests whose configs

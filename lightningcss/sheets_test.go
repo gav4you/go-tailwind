@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/cssdiff"
 )
 
 // The wider differential corpus of PM decision 10c (testdata/sheets, from

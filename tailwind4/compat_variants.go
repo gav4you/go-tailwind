@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Port of compat/screens-config.ts, compat/theme-variants.ts,

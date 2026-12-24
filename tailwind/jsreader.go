@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // PluginWithOptions is what plugin.withOptions() makes in JavaScript: a function

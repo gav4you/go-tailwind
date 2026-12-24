@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Port of compat/config and compat/default-theme.ts: what all configs together

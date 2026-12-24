@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
-	"github.com/gav4you/go-tailwind/tailwind4/scanner"
+	"github.com/gav4you/go4wind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // The tests in this file are about what a single scan of a folder does not

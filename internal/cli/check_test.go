@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/gotw"
+	"github.com/gav4you/go4wind/gotw"
 )
 
 const checkConfig = "../../testdata/default-resolved-config.json"

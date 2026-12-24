@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // This file has the plugins that are written in Go.

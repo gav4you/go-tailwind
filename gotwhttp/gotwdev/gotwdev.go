@@ -30,8 +30,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/gotwhttp"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/gotwhttp"
 )
 
 // New builds and serves the stylesheet that o describes, and follows its

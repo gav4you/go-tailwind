@@ -15,7 +15,7 @@
 //
 // From go:generate, either run the command:
 //
-//	//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
+//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i styles/input.css -pipeline next -o static/app.css
 //
 // or call Write from a small generator program:
 //
@@ -46,9 +46,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/lightningcss"
-	"github.com/gav4you/go-tailwind/tailwind"
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/lightningcss"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // Pipeline is what runs around Tailwind.
@@ -104,7 +104,7 @@ type Options struct {
 	// tailwind.ResolveConfig takes.
 	Config *tailwind.Obj
 	// ReadConfig reads the config file instead of tailwind.ReadConfigFile.
-	// gotwjs.ReadConfig, in the module github.com/gav4you/go-tailwind/gotwjs,
+	// gotwjs.ReadConfig, in the module github.com/gav4you/go4wind/gotwjs,
 	// runs it in a JavaScript engine.
 	ReadConfig func(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error)
 	// LoadModule loads the plugins and configs that Input names with @plugin and

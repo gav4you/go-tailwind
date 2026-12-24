@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind"
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // LoadModule loads a plugin or a config, as tailwind4.LoadModule does.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/cssdiff"
 )
 
 // templVariantsRatchet is how many blocks of the variant fixture may still

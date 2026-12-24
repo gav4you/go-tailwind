@@ -3,7 +3,7 @@ package tailwind4
 import (
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // TestPlugins compares the official plugins with those of npm.

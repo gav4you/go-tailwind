@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/recorded"
+	"github.com/gav4you/go4wind/internal/recorded"
 )
 
 // A group is a set of class names in a list that are not the same as Tailwind's

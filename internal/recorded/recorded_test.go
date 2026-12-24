@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // TestRecorded builds what is recorded of Tailwind 4. Package tailwind4 has

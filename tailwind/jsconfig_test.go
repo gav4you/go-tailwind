@@ -64,7 +64,7 @@ func TestConfigFiles(t *testing.T) {
 // TestConfigValues evaluates expressions, imports and exports as config files
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
-	t.Setenv("GO_TAILWIND_TEST", "set")
+	t.Setenv("GO4WIND_TEST", "set")
 	for _, name := range []string{"values", "modules"} {
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+name+".ts", nil)
@@ -148,7 +148,7 @@ func TestConfigErrors(t *testing.T) {
 		{"const a = 1\nmodule.exports = { x: §a() }", "a is not a function"},
 		{"module.exports = { x: §require('./missing') }", `cannot find "./missing"`},
 		{"\n§import x from './missing'\nexport default { x }", `cannot find "./missing"`},
-		{"module.exports = { plugins: [§require('daisyui')] }", `cannot find "daisyui": it is not installed, and not one of the plugins that go-tailwind has (`},
+		{"module.exports = { plugins: [§require('daisyui')] }", `cannot find "daisyui": it is not installed, and not one of the plugins that go4wind has (`},
 		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
 		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ preferredStrategy: 'x' })] }", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', ':b')] }", "Your custom variant `a` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."},

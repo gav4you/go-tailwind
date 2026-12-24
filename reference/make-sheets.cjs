@@ -57,7 +57,7 @@ if (twVersion !== '3.4.17') throw new Error('tailwindcss clone is ' + twVersion 
 
 const out = path.join(__dirname, '..', 'testdata', 'sheets');
 fs.mkdirSync(path.join(out, 'licenses'), { recursive: true });
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'go-tailwind-sheets-'));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-sheets-'));
 const sources = [];
 const sheets = {};
 

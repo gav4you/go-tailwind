@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // TestWatchTailwind4: with Tailwind 4, Watch follows the input CSS, the
