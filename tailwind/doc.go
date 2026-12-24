@@ -6,7 +6,7 @@
 // config or a plugin in Go:
 //
 //	cfg := tailwind.NewObj(
-//		"content", []any{"./views/**/*.templ"},
+//		"content", []string{"./views/**/*.templ"},
 //		"theme", tailwind.NewObj("extend", tailwind.NewObj(
 //			"colors", tailwind.NewObj("brand", "#0f766e"),
 //		)),

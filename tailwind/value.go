@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -18,6 +20,11 @@ import (
 // Obj is an ordered object, like a JavaScript object: keys keep the order in
 // which JavaScript would iterate them (integer-like keys first, ascending, then
 // the rest in insertion order). Values are string, float64, bool, nil, []any or *Obj.
+//
+// NewObj and Set also take the other numbers, lists and maps of Go, and keep them
+// as these: a []string is a []any then, and a map[string]string an *Obj with its
+// keys sorted. Where their order counts, as that of the declarations in a rule
+// does, use NewObj instead of a map.
 type Obj struct {
 	names  []string // the keys, in that order
 	values map[string]any
@@ -58,7 +65,10 @@ func (o *Obj) Has(k string) bool {
 }
 
 // Set sets key to v, inserting it in JavaScript property order if new.
-func (o *Obj) Set(k string, v any) {
+func (o *Obj) Set(k string, v any) { o.set(k, goValue(v)) }
+
+// set is Set for what is one of the values of an Obj already.
+func (o *Obj) set(k string, v any) {
 	if o.values == nil {
 		o.values = map[string]any{}
 	}
@@ -87,6 +97,88 @@ func (o *Obj) remove(k string) bool {
 		o.names = slices.Delete(o.names, i, i+1)
 	}
 	return true
+}
+
+// ownPath is what the import paths of this module start with. Its own types, such as
+// jsread.PluginName, are not for goValue to change.
+var ownPath = strings.TrimSuffix(reflect.TypeFor[Obj]().PkgPath(), "tailwind")
+
+// goValue returns v as one of the values of an Obj, if it is another type of Go
+// that stands for one. The rest stays as it is, such as a plugin.
+func goValue(v any) any {
+	switch v.(type) {
+	case nil, string, float64, bool, *Obj: // most of them, and quicker
+		return v
+	}
+	budget := 10_000
+	v, _ = convert(v, &budget)
+	return v
+}
+
+// convert is goValue, and reports whether there is a new value. It looks at as many
+// elements of []any as budget says, because a config file can have a list that is in
+// itself, or in others so often that this would not end. Those need nothing here.
+func convert(v any, budget *int) (any, bool) {
+	switch x := v.(type) {
+	case nil, string, float64, bool, *Obj, fmt.Stringer:
+		return v, false
+	case []any:
+		changed := false
+		for i, e := range x {
+			if *budget--; *budget < 0 {
+				break
+			}
+			if n, ok := convert(e, budget); ok {
+				if !changed {
+					x, changed = slices.Clone(x), true
+				}
+				x[i] = n
+			}
+		}
+		return x, changed
+	case []byte:
+		return string(x), true
+	case func(*FuncArgs) any:
+		return ConfigFunc(x), true
+	case func(ColorOptions) (any, error):
+		return ColorFunc(x), true
+	}
+	r := reflect.ValueOf(v)
+	if strings.HasPrefix(r.Type().PkgPath(), ownPath) {
+		return v, false
+	}
+	switch {
+	case r.CanInt():
+		return float64(r.Int()), true
+	case r.CanUint():
+		return float64(r.Uint()), true
+	case r.Kind() == reflect.Float32: // 1.1 is 1.1 then, and not 1.100000023841858
+		f, _ := strconv.ParseFloat(strconv.FormatFloat(r.Float(), 'g', -1, 32), 64)
+		return f, true
+	case r.CanFloat():
+		return r.Float(), true
+	case r.Kind() == reflect.String:
+		return r.String(), true
+	case r.Kind() == reflect.Bool:
+		return r.Bool(), true
+	case r.Kind() == reflect.Slice || r.Kind() == reflect.Array:
+		list := make([]any, r.Len())
+		for i := range list {
+			list[i], _ = convert(r.Index(i).Interface(), budget)
+		}
+		return list, true
+	case r.Kind() == reflect.Map:
+		values := map[string]any{}
+		for e := r.MapRange(); e.Next(); {
+			values[fmt.Sprint(e.Key())] = e.Value().Interface()
+		}
+		o := NewObj()
+		for _, k := range slices.Sorted(maps.Keys(values)) {
+			o.Set(k, values[k])
+		}
+		return o, true
+	}
+	return v, false
 }
 
 // isArrayIndex reports whether k is a canonical array index ("0", "12", not "01").

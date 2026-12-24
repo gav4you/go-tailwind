@@ -60,6 +60,68 @@ func TestRegisterPlugin(t *testing.T) {
 	}
 }
 
+// TestGoValues has plugins with the types that come to mind in Go, and expects what
+// the values of a tailwind.Obj give.
+func TestGoValues(t *testing.T) {
+	type list = []any
+	obj := tailwind.NewObj
+	section := func(section any) *tailwind.PluginDef {
+		return &tailwind.PluginDef{Config: obj("theme", obj("extend", obj("fontFamily", section)))}
+	}
+	styles := func(styles any) *tailwind.PluginDef {
+		return &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) { api.AddUtilities(styles, nil) }}
+	}
+	for title, c := range map[string]struct {
+		plugin, same *tailwind.PluginDef
+		class, css   string // what to build, and a part of the result
+	}{
+		"list": {
+			section(obj("x", []string{"Inter", "serif"})),
+			section(obj("x", list{"Inter", "serif"})),
+			"font-x", "font-family: Inter, serif;",
+		},
+		"map": {
+			section(map[string][]string{"x": {"Inter", "serif"}}),
+			section(obj("x", list{"Inter", "serif"})),
+			"font-x", "font-family: Inter, serif;",
+		},
+		"function without a type": {
+			section(func(*tailwind.FuncArgs) any { return map[string]string{"x": "serif"} }),
+			section(tailwind.ConfigFunc(func(*tailwind.FuncArgs) any { return obj("x", "serif") })),
+			"font-x", "font-family: serif;",
+		},
+		"styles": {
+			styles(map[string]any{".x": map[string]int{"width": 4}}),
+			styles(obj(".x", obj("width", 4.0))),
+			"x", "width: 4;",
+		},
+		"list of styles": {
+			styles([]map[string]any{{".x": map[string]int{"width": 4}}}),
+			styles([]*tailwind.Obj{obj(".x", obj("width", 4.0))}),
+			"x", "width: 4;",
+		},
+	} {
+		t.Run(title, func(t *testing.T) {
+			build := func(plugin *tailwind.PluginDef) string {
+				load := func(ModuleRequest) (Module, error) { return Module{Plugin: plugin}, nil }
+				compiler, err := Compile(`@plugin "x"; @tailwind utilities;`, Options{LoadModule: load})
+				if err != nil {
+					t.Fatal(err)
+				}
+				css, err := compiler.Build([]string{c.class})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return css
+			}
+			got, want := build(c.plugin), build(c.same)
+			if got != want || !strings.Contains(got, c.css) {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
 // TestDaisyUI compares daisyUI with that of npm.
 func TestDaisyUI(t *testing.T) {
 	var data struct{ Cases []recorded }
