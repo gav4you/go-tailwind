@@ -137,6 +137,8 @@ func TestConfigSources(t *testing.T) {
 		{"a value", map[string]string{"tailwind.config.js": js}, Options{Config: goConfig}, []string{"p-1", "p-go"}, nil},
 		{"plugins", map[string]string{"tailwind.config.js": js}, Options{Plugins: []string{"@tailwindcss/typography"}}, []string{"p-1", "p-js", "prose"}, nil},
 		{"candidates", nil, Options{Candidates: []string{"p-2", "p-js"}}, []string{"p-2"}, nil},
+		{"a class that two plugins have", nil, Options{Plugins: []string{"tailwindcss-animate"}, Candidates: []string{"p-2", "duration-[1s]"}}, []string{"p-2"},
+			[]string{"The class `duration-[1s]` is ambiguous and matches multiple utilities, so it has no CSS. If this is content and not a class, replace it with `duration-&lsqb;1s&rsqb;` to silence this warning."}},
 		{"a plugin without a function", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: [{ config: {} }, {}], theme", 1)}, Options{}, []string{"p-1", "p-js"},
 			[]string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}},
 		{"darkMode and experimental", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "darkMode: false, experimental: { optimizeUniversalDefaults: true, generalizedModifiers: false }, theme", 1)}, Options{}, []string{"p-1", "p-js"},

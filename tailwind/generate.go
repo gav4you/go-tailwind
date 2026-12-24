@@ -308,7 +308,8 @@ func (c *Context) resolveMatches(candidate string) []*match {
 					fb = findFallback(withAny)
 				}
 				if fb < 0 {
-					continue // ambiguous: Tailwind warns and generates nothing
+					c.ambiguous[candidate] = true
+					continue
 				}
 				groups = [][]*match{groups[fb]}
 			}
@@ -489,6 +490,11 @@ func (c *Context) generateRules(candidates []string) {
 		matches := c.matchesOf(cand)
 		if len(matches) == 0 {
 			c.notClassCache[cand] = true
+			if c.ambiguous[cand] {
+				text := strings.Replace(strings.Replace(cand, "[", "&lsqb;", 1), "]", "&rsqb;", 1)
+				c.warn("The class `" + cand + "` is ambiguous and matches multiple utilities, so it has no CSS. " +
+					"If this is content and not a class, replace it with `" + text + "` to silence this warning.")
+			}
 			continue
 		}
 		c.classCache[cand] = true
