@@ -1,0 +1,144 @@
+package gotwjs_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/gotwjs"
+	"github.com/gav4you/go4wind/internal/recorded"
+)
+
+// TestPackages builds stylesheets for Tailwind 4 with npm packages of plugins.
+func TestPackages(t *testing.T) {
+	cases, err := recorded.Packages("../testdata", "testdata", gotwjs.LoadModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) { c.Test(t) })
+	}
+}
+
+// TestLoading builds projects for Tailwind 4 whose plugin or config imports
+// other files. Tailwind loads them with Node, or with jiti if that fails.
+func TestLoading(t *testing.T) {
+	cases, err := recorded.Loading("../testdata", gotwjs.LoadModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			css, err := c.Build()
+			if css != c.Want || (err != nil) != (c.Error != "") {
+				t.Errorf("got %v:\n%s\nwant %s:\n%s", err, css, c.Error, c.Want)
+			}
+		})
+	}
+}
+
+// TestLoadErrors builds stylesheets for Tailwind 4 whose plugins or configs fail,
+// and expects an error that says where.
+func TestLoadErrors(t *testing.T) {
+	for _, c := range []struct {
+		files map[string]string // the stylesheet names plugin.* or config.*
+		want  string
+	}{
+		{map[string]string{"plugin.js": "export default ({ addUtilities }) => {\n  addUtilities({ a: missing })\n}"}, "plugin.js:2:21: ReferenceError: missing is not defined"},
+		{map[string]string{"plugin.ts": "type A = string\nexport default ({ matchUtilities }) => matchUtilities({\n  a: (value: A) => { throw new Error('no ' + value) },\n}, { values: { b: 'c' } })"}, "plugin.ts:3:28: no c"},
+		{map[string]string{"plugin.js": "import plugin from 'tailwindcss/plugin'\nexport default plugin.withOptions(\n  () => () => {},\n  () => { throw new TypeError('no') },\n)"}, "plugin.js:4:17: TypeError: no"},
+		{map[string]string{"plugin.js": "export default ({ addVariant }) => addVariant('a b', '&:hover')"}, "plugin.js:1:36: `addVariant('a b')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number."},
+		{map[string]string{"plugin.js": "export default 5"}, "plugin.js: the file exports no plugin (module.exports = plugin(...) or export default plugin(...))"},
+		{map[string]string{"config.js": "module.exports = {\n  a: 1\n  b: 2\n}"}, "config.js:3:3: Expected \"}\" but found \"b\""},
+		{map[string]string{"config.mjs": "import a from './a.js'\nexport default a.b.c"}, "config.mjs:1:15: Cannot find module './a.js'"},
+		{map[string]string{"config.mjs": "import a from './a.js'\nexport default a.b.c", "a.js": "module.exports = {}"}, "config.mjs:2:20: TypeError: Cannot read property 'c' of undefined"},
+		{map[string]string{"config.js": "export default 5"}, "config.js: the file exports no config (module.exports = {...} or export default {...})"},
+		{map[string]string{"config.js": "export default { theme: { spacing: ({ theme }) => theme('a').b } }"}, "config.js:1:62: TypeError: Cannot read property 'b' of undefined"},
+		{map[string]string{"config.json": "{\n  \"theme\": 1,\n}"}, "config.json:3:1: invalid character '}' looking for beginning of object key string"},
+	} {
+		rule := ""
+		for file := range c.files {
+			if kind, _, _ := strings.Cut(file, "."); kind == "plugin" || kind == "config" {
+				rule = fmt.Sprintf("@%s './%s'; @tailwind utilities; @theme {}", kind, file)
+			}
+		}
+		folder := write(t, map[string]string{"app.css": rule, "index.html": "a-b p-1"}, c.files)
+		_, err := gotw.Build(gotw.Options{Dir: folder, Input: filepath.Join(folder, "app.css"), LoadModule: gotwjs.LoadModule})
+		got := ""
+		if err != nil {
+			got = filepath.ToSlash(strings.ReplaceAll(err.Error(), folder+string(filepath.Separator), ""))
+		}
+		if got != c.want {
+			t.Errorf("%v\ngot  %s\nwant %s", c.files, got, c.want)
+		}
+	}
+}
+
+// TestBuilder4 edits the files behind a plugin and a config for Tailwind 4. Each
+// time, it expects a Builder to give what a new build gives.
+func TestBuilder4(t *testing.T) {
+	const plugin = "node_modules/shades/index.js"
+	folder := write(t, map[string]string{
+		"app.css":    "@plugin 'shades'; @config './config.ts'; @tailwind utilities;",
+		"index.html": "shade shade-dark p-one",
+		"config.ts":  "import { sizes } from './sizes'\nexport default { theme: { spacing: Object.fromEntries(Object.entries(sizes)) } }",
+		"sizes.ts":   "export const sizes: Record<string, string> = { one: '1px' }",
+		plugin:       "module.exports = ({ matchUtilities }) => matchUtilities({ shade: (fill) => ({ fill }) }, { values: { DEFAULT: 'red' } })",
+	})
+	o := gotw.Options{Dir: folder, Input: filepath.Join(folder, "app.css"), LoadModule: gotwjs.LoadModule}
+	b := gotw.NewBuilder(o)
+	for _, edit := range []struct{ file, text, want string }{
+		{want: "padding: 1px"},
+		{"index.html", "shade shade-dark p-one p-two", "fill: red"}, // the plugin runs again
+		{"sizes.ts", "export const sizes = { one: '1px', two: '2px' }", "padding: 2px"},
+		{"sizes.ts", "export const sizes = {", "sizes.ts:1:23: "},
+		{"sizes.ts", "export const sizes = { two: '3px' }", "padding: 3px"},
+		{plugin, "module.exports = () => { throw new Error('no shades') }", "node_modules/shades/index.js:1:32: no shades"},
+		{plugin, "module.exports = ({ addUtilities }) => addUtilities({ '.shade-dark': { stroke: 'red' } })", "stroke: red"},
+		{"app.css", "@plugin 'shades'; @config './other.js'; @tailwind utilities;", "Can't resolve './other.js' in "},
+		{"other.js", "export default { theme: { spacing: { one: '4px' } } }", "padding: 4px"},
+	} {
+		if edit.file != "" {
+			if err := os.WriteFile(filepath.Join(folder, edit.file), []byte(edit.text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, gotErr := b.Build()
+		want, wantErr := gotw.Build(o)
+		message := ""
+		if gotErr != nil {
+			message = filepath.ToSlash(strings.ReplaceAll(gotErr.Error(), folder+string(filepath.Separator), ""))
+		}
+		switch {
+		case fmt.Sprint(gotErr) != fmt.Sprint(wantErr) || gotErr == nil && got.CSS != want.CSS:
+			t.Errorf("%s: got %v\n%s\nwant %v\n%s", edit.want, gotErr, got.CSS, wantErr, want.CSS)
+		case gotErr != nil && !strings.HasPrefix(message, edit.want), gotErr == nil && !strings.Contains(got.CSS, edit.want):
+			t.Errorf("got %s\n%s\nwant %s", message, got.CSS, edit.want)
+		}
+	}
+}
+
+// write makes a folder with these files.
+func write(t *testing.T, files ...map[string]string) string {
+	t.Helper()
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, files := range files {
+		for name, text := range files {
+			name = filepath.Join(folder, name)
+			if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return folder
+}

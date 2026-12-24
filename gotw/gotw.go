@@ -114,7 +114,8 @@ type Options struct {
 	// runs it in a JavaScript engine.
 	ReadConfig func(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error)
 	// LoadModule loads the plugins and configs that Input names with @plugin and
-	// @config, for Tailwind 4, instead of tailwind4.LoadModule.
+	// @config, for Tailwind 4, instead of tailwind4.LoadModule. gotwjs.LoadModule
+	// runs them in a JavaScript engine.
 	LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
 	// Plugins are Go plugins to enable besides the config's own, by name
 	// (tailwind.PluginNames).

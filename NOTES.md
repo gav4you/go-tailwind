@@ -186,6 +186,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - Values and functions become the core's (`values.go`, `config.go`). A function runs in the engine whenever the build calls it. The plugin API is `(*tailwind.PluginAPI).JS`, the same code that plugins in a plain config use.
 - `postcss.go` gives plugins the core's CSS nodes with PostCSS's methods. Where the project has the package `postcss`, a variant function gets nodes of that package instead, which are read back afterwards (`installed.go`): plugins put nodes that they made with it into the same tree.
 - `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
+- For Tailwind 4, `gotwjs.LoadModule` runs what a stylesheet names with `@plugin` and `@config`, through `gotw.Options.LoadModule`. It is the same engine with other rules for imports (`modules4.go`), and the modules of Tailwind 4 (`tailwind4.go`). [`tailwind4/NOTES.md`](tailwind4/NOTES.md#files-that-import-others) has these rules.
 
 **What differs from Node**
 - `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log`, `log2` and `log10` differ in the last digit for some numbers. `**`, `Math.pow` and `Math.cbrt` do not (`internal/jsmath`).
@@ -199,10 +200,12 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 - `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 30 of the core once more (`TestConfigFiles`).
 - `gotwjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
 - `TestErrors`: the message and the place for 34 mistakes, in compiled files too.
+- For Tailwind 4: `TestRecorded4`, `TestPackages`, `TestLoading`, `TestLoadErrors` and `TestBuilder4`.
 
 **Checked once, not kept:**
 - 43 plugins from npm, each with every class that it has and with variants on them: 16.1 MB of CSS, byte-identical.
 - The configs of 143 public npm packages, with the plugins they use: 12.5 MB of CSS, byte-identical. The plain reader reads 105 of them and refuses the 38 that run code.
+- 78 plugins from npm with Tailwind 4, each with every class and variant that Tailwind lists for it, and these with modifiers, other values and more variants. 52 of them gave 24.4 MB of CSS, byte-identical. The other 26 are for Tailwind 3 only, and stop with an error in both.
 - 95,000 results of JavaScript's own functions, which gave the list above.
 - 7,500 random series of edits to CSS trees against PostCSS 8.5.26: one differs, in spaces (the last item above).
 - 48 packages that configs import (colours, merging, finding files, tokens): the same results.

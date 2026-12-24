@@ -1,6 +1,7 @@
 // Records what npm @tailwindcss/cli does, so that the Go tests need no Node:
 //   projects/*.txtar   the stylesheets that it makes of these projects
 //   imports.json.gz    the files that `@import` and `@plugin` find in many projects
+//   loading.json.gz    the CSS for projects whose plugin or config imports files
 //
 // A project is a text with files: a line `-- src/app.css --` comes before each.
 // The text above them can have two lines with options for the command, such as
@@ -15,6 +16,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import * as imports from './imports.mjs'
 import { root as tailwindcss, writeFixture } from './lib.mjs'
+import * as loading from './loading.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const modules = path.dirname(tailwindcss)
@@ -59,6 +61,8 @@ for (const name of fs.readdirSync(projects)) {
   fs.writeFileSync(file, build(fs.readFileSync(file, 'utf8')))
   console.log(name)
 }
+
+writeFixture('loading', await loading.record([...loading.EXAMPLES, ...loading.randomProjects(200, 1)]))
 
 const found = []
 const all = [...imports.EXAMPLES, ...imports.randomProjects(300, 1), ...imports.withPlugins([...imports.EXAMPLES, ...imports.randomProjects(100, 2)], 1)]
