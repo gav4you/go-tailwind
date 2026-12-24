@@ -235,7 +235,7 @@ func (c *Checker) nearest(name string, likely bool) (classes []string, slip bool
 		if kind != word && !strings.HasSuffix(class, name[strings.LastIndexByte(name, '-')+1:]) {
 			continue // the value is no slip, whatever is wrong with the rest
 		}
-		d := distance(name, class, limit)
+		d := Distance(name, class, limit)
 		if d > limit || !resembles(name, class, likely) {
 			continue
 		}
@@ -274,7 +274,7 @@ func resembles(name, class string, likely bool) bool {
 	}
 	a, b := strings.Split(name, "-"), strings.Split(class, "-")
 	if len(a) != len(b) {
-		return len(b[0]) > 1 && distance(strings.Join(a, ""), strings.Join(b, ""), 1) <= 1
+		return len(b[0]) > 1 && Distance(strings.Join(a, ""), strings.Join(b, ""), 1) <= 1
 	}
 	for i := range a {
 		if a[i] == b[i] {
@@ -284,7 +284,7 @@ func resembles(name, class string, likely bool) bool {
 		if len(b[i]) >= 7 {
 			most = 2
 		}
-		if distance(a[i], b[i], most) > most || !likely && len(a) < 3 && (ordinary[a[i]] || inflected(a[i], b[i])) {
+		if Distance(a[i], b[i], most) > most || !likely && len(a) < 3 && (ordinary[a[i]] || inflected(a[i], b[i])) {
 			return false
 		}
 	}

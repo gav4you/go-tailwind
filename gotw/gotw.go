@@ -43,11 +43,9 @@
 package gotw
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -99,9 +97,10 @@ type Options struct {
 	//     it is 4.
 	//
 	// Tailwind 4 has its config in Input, which can name a config file with
-	// @config and plugins with @plugin. ConfigPath, Config, Plugins and Content
-	// are errors with it, and so is a Pipeline other than CLI. It scans all files
-	// in Dir that git does not ignore, unless Input says otherwise.
+	// @config and plugins with @plugin. It scans all files in Dir that git does
+	// not ignore, unless Input says otherwise. Config and Plugins are errors with
+	// it, and so is a Pipeline other than CLI. ConfigPath and Content have no
+	// effect but a warning, as in Tailwind's own command.
 	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
@@ -167,10 +166,10 @@ type Options struct {
 	InlineImports bool
 	// NoAutoprefixer skips autoprefixer in the CLI pipeline.
 	NoAutoprefixer bool
-	// Minify makes the stylesheet as small as the option --minify of Tailwind's
-	// command does, for production. That also compiles nesting and other new CSS
-	// for the browsers that Tailwind supports. Optimize only does the latter, like
-	// the option --optimize. Both are for Tailwind 4; for 3 there is Next.
+	// Minify makes the stylesheet small, for production, like the option --minify
+	// of Tailwind's command. For Tailwind 4 that also compiles nesting and other
+	// new CSS for the browsers that it supports. Optimize only does the latter,
+	// like the option --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
 }
 
@@ -204,11 +203,7 @@ func Build(o Options) (Result, error) { return NewBuilder(o).Build() }
 // check reports an option no edit to a file can put right.
 func (o Options) check() error {
 	switch o.Version {
-	case 0:
-	case 3:
-		if err := o.checkTailwind3(); err != nil {
-			return err
-		}
+	case 0, 3:
 	case 4:
 		if err := o.checkTailwind4(); err != nil {
 			return err
@@ -323,32 +318,6 @@ func (o Options) engineOptions() tailwind.Options {
 		opts.PostCSS = true
 	}
 	return opts
-}
-
-// checkTailwind3 reports an option that is only for Tailwind 4.
-func (o Options) checkTailwind3() error {
-	if o.Minify || o.Optimize {
-		return errors.New("gotw: Minify and Optimize are only for Tailwind 4. For Tailwind 3, the pipeline next minifies")
-	}
-	return nil
-}
-
-// finish is what the options do to Tailwind's output.
-func (o Options) finish(css string) (string, error) {
-	switch {
-	case o.Minify || o.Optimize:
-		small, err := lightningcss.Optimize(css, o.Minify)
-		var wrong *lightningcss.Error
-		if errors.As(err, &wrong) {
-			// Nobody sees these lines, so the place is what is on it
-			line := regexp.MustCompile("\r\n|[\r\n\f]").Split(css, -1)[wrong.Line-1]
-			return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, strings.TrimSpace(line))
-		}
-		return small, err
-	case o.Pipeline == Next:
-		return runLightningCSS(css, lightningcss.NextTargets), nil
-	}
-	return css, nil
 }
 
 // Write builds the stylesheet and writes it to path, leaving the file

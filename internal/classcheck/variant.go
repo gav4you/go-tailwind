@@ -53,7 +53,7 @@ func (c *Checker) nearVariants(v string) []string {
 	}
 	var out []string
 	for _, name := range c.variants {
-		d := distance(v, name, limit)
+		d := Distance(v, name, limit)
 		if d > limit || !c.hasVariant(name) {
 			continue
 		}

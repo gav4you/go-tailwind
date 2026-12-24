@@ -160,30 +160,44 @@ func TestSourceFolder(t *testing.T) {
 	}
 }
 
-// Options that are for the other version of Tailwind must not go unnoticed.
+// Options that are for the other version of Tailwind must not go unnoticed. Those
+// that its own command takes without a word give only a warning.
 func TestTailwind4Options(t *testing.T) {
 	folder := t.TempDir()
-	input, input3 := filepath.Join(folder, "app.css"), filepath.Join(folder, "app3.css")
-	must(t, os.WriteFile(input, []byte(`@import "tailwindcss";`), 0o644))
-	must(t, os.WriteFile(input3, []byte(`@tailwind base;`), 0o644))
+	file := func(name, content string) string {
+		path := filepath.Join(folder, name)
+		must(t, os.WriteFile(path, []byte(content), 0o644))
+		return path
+	}
+	input, input3 := file("app.css", `@import "tailwindcss";`), file("app3.css", `@tailwind base;`)
+	config := file("tailwind.config.js", `module.exports = { content: ["*.html"] }`)
+	withConfig := file("config.css", `@import "tailwindcss"; @config "./tailwind.config.js";`)
 	for _, test := range []struct {
-		want    string
-		options gotw.Options
+		err, warning string
+		options      gotw.Options
 	}{
-		{"ConfigPath", gotw.Options{Version: 4, ConfigPath: "tailwind.config.js"}},
-		{"Config", gotw.Options{Version: 4, Config: tailwind.NewObj()}},
-		{"Plugins", gotw.Options{Input: input, Plugins: []string{"@tailwindcss/typography"}}},
-		{"Content", gotw.Options{Input: input, Content: gotw.TemplContent}},
-		{"pipeline next", gotw.Options{Input: input, Pipeline: gotw.Next}},
-		{"pipeline postcss", gotw.Options{Version: 4, Pipeline: gotw.PostCSS}},
-		{"Minify", gotw.Options{Version: 3, Minify: true}},
-		{"Optimize", gotw.Options{Input: input3, Optimize: true}},
+		{"Config", "", gotw.Options{Version: 4, Config: tailwind.NewObj()}},
+		{"Plugins", "", gotw.Options{Input: input, Plugins: []string{"@tailwindcss/typography"}}},
+		{"pipeline next", "", gotw.Options{Input: input, Pipeline: gotw.Next}},
+		{"pipeline postcss", "", gotw.Options{Version: 4, Pipeline: gotw.PostCSS}},
+		{"", config + " is not used", gotw.Options{Input: input, ConfigPath: config}},
+		{"", "nowhere.js is not used", gotw.Options{Input: withConfig, ConfigPath: "nowhere.js"}},
+		{"", "", gotw.Options{Input: withConfig, ConfigPath: config}},
+		{"", "content globs are not used", gotw.Options{Input: input, Content: gotw.TemplContent}},
+		{"", "no autoprefixer", gotw.Options{Input: input, NoAutoprefixer: true}},
+		{"", "only Tailwind 4 has it", gotw.Options{Input: input3, ConfigPath: config, Optimize: true}},
 	} {
-		if _, err := gotw.Build(test.options); err == nil || !strings.Contains(err.Error(), test.want) {
+		res, err := gotw.Build(test.options)
+		if test.err == "" {
+			must(t, err)
+		} else if err == nil || !strings.Contains(err.Error(), test.err) {
 			t.Errorf("%+v: %v", test.options, err)
 		}
+		if got := strings.Join(res.Warnings, "\n"); (got == "") != (test.warning == "") || !strings.Contains(got, test.warning) {
+			t.Errorf("%+v: warnings %q, want %q", test.options, got, test.warning)
+		}
 	}
-	res, err := gotw.Build(gotw.Options{Version: 4, Pipeline: gotw.CLI, NoAutoprefixer: true, Candidates: []string{"flex", "nope"}})
+	res, err := gotw.Build(gotw.Options{Version: 4, Pipeline: gotw.CLI, Candidates: []string{"flex", "nope"}})
 	must(t, err)
 	if !strings.Contains(res.CSS, ".flex {") || res.Files != nil || res.Candidates != 2 {
 		t.Errorf("%d candidates and files %v", res.Candidates, res.Files)

@@ -11,7 +11,7 @@ import (
 	"github.com/gav4you/go4wind/tailwind"
 )
 
-const checkUsage = `Usage: %s check [flags] [files]
+const checkUsage = `Usage: %s check [options] [files]
 
 Reports misspelled and unknown classes in the files, or in those that the
 content globs match, one a line:
@@ -25,29 +25,27 @@ It exits with status 1 when there are any and 2 when it could not check.
 // runCheck runs the command's check and returns its exit status. o has the
 // options that no flag sets.
 func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet(command+" check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() {
-		fmt.Fprintf(stderr, checkUsage, command)
-		fs.PrintDefaults()
+	f := NewFlags()
+	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known")
+	config := f.String("c, config", "", "config `file` (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
+	content := f.String("content", "", "comma-separated `globs` of the files to check, in place of the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
+	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to check together with the Go files and templates")
+	css := f.String("css", "", "comma-separated `globs` of more stylesheets with classes the project uses (those in the project's folders are found without it, except in node_modules)")
+	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
+	ignore := f.String("ignore", "", "comma-separated `classes` not to report; * stands for any text, e.g. \"js-*\"")
+	strict := f.Bool("strict", "report every class that is in no stylesheet, also those that do not look like Tailwind's")
+	asJSON := f.Bool("json", "print the problems as a JSON array")
+	files, err := f.Parse(args)
+	if err == flag.ErrHelp {
+		fmt.Fprintf(stdout, checkUsage, command)
+		f.List(stdout)
+		return 0
 	}
-	cfgPath := fs.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
-	cwd := fs.String("cwd", ".", "directory content globs are relative to")
-	content := fs.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
-	frontend := fs.String("frontend", "", "comma-separated folders of Node front ends, e.g. \"web\", to check together with the Go files and templates in -cwd")
-	input := fs.String("i", "", "input CSS; the classes in it and in the files it imports are known")
-	css := fs.String("css", "", "comma-separated globs of more stylesheets with classes the project uses (those in the project's folders are found without it, except in node_modules)")
-	plugins := fs.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
-	ignore := fs.String("ignore", "", "comma-separated classes not to report; * stands for any text, e.g. \"js-*\"")
-	strict := fs.Bool("strict", false, "report every class that is in no stylesheet, also those that do not look like Tailwind's")
-	asJSON := fs.Bool("json", false, "print the problems as a JSON array")
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		return 2
+	if err != nil {
+		return misused(stderr, command+" check", err)
 	}
-	o.ConfigPath, o.Dir, o.Input = *cfgPath, *cwd, *input
+	o.ConfigPath, o.Dir, o.Input = pathIn(*cwd, *config), *cwd, pathIn(*cwd, *input)
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
@@ -57,7 +55,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	if *frontend != "" {
 		o.Frontend = SplitGlobs(*frontend)
 	}
-	co := gotw.CheckOptions{Files: fs.Args(), Strict: *strict}
+	co := gotw.CheckOptions{Files: files, Strict: *strict}
 	if *css != "" {
 		co.CSS = SplitGlobs(*css)
 	}
