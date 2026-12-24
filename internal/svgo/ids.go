@@ -48,13 +48,17 @@ func (m *image) references(a attr) []string {
 func isHref(name string) bool { return name == "href" || strings.HasSuffix(name, ":href") }
 
 // hasScripts says whether n runs scripts, which could do anything with the ids.
+// It protects nobody from a script. A data: link doesn't count, as in SVGO,
+// because it opens another document, whose scripts don't reach the ids.
 func (n *node) hasScripts() bool {
 	if n.name == "script" && len(n.children) > 0 {
 		return true
 	}
 	return slices.ContainsFunc(n.attrs, func(a attr) bool {
-		if n.name == "a" && isHref(a.name) && strings.HasPrefix(trim(a.value), "javascript:") {
-			return true
+		if n.name == "a" && isHref(a.name) {
+			if scheme, _, ok := strings.Cut(trim(a.value), ":"); ok && scheme == "javascript" {
+				return true
+			}
 		}
 		for _, group := range []string{"animationEvent", "documentEvent", "documentElementEvent", "globalEvent", "graphicalEvent"} {
 			if data().AttrsGroups[group][a.name] {
