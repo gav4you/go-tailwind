@@ -23,11 +23,11 @@ type finds struct {
 	Output    string `json:"output"`
 }
 
-// report compares the builds of gotw and gotwjs with Tailwind's, as they are and
+// report compares what the tools built with what Tailwind built, as it is and
 // minified, and prints the numbers as Markdown. What is not on the list of known
 // differences goes into two files in the folder: result.json for the issue of
 // the nightly run, and differences.txt with the rules.
-func report(dirs []string, knownFile, folder string, least int) error {
+func report(dirs, tools []string, knownFile, folder string, least int) error {
 	known, err := readKnown(knownFile)
 	if err != nil {
 		return err
@@ -42,7 +42,7 @@ func report(dirs []string, knownFile, folder string, least int) error {
 		if err != nil {
 			return err
 		}
-		for _, tool := range []string{"gotw", "gotwjs"} {
+		for _, tool := range tools {
 			e := entry{Title: fmt.Sprintf("Public projects, Tailwind %s: %s", version, tool), Differences: []finds{}}
 			var found []string
 			for _, minified := range []string{"", ".min"} {
@@ -74,7 +74,7 @@ func report(dirs []string, knownFile, folder string, least int) error {
 					}
 				}
 				e.Compared += c.total()
-				if tool == "gotw" && minified == "" {
+				if tool == tools[0] && minified == "" {
 					built += c.total()
 				}
 				fmt.Printf("| %s | `%s%s` | %d | %d | %d | %d | %d |\n", version, tool, option, c.total(), c.same, len(c.differ), c.notBuilt(), len(found)-before)
@@ -89,9 +89,14 @@ func report(dirs []string, knownFile, folder string, least int) error {
 			entries = append(entries, e)
 		}
 	}
+	for _, e := range entries {
+		for _, d := range e.Differences {
+			fmt.Printf("\nNew in %s:\n\n~~~~~~\n%s\n~~~~~~\n", e.Title, d.Output)
+		}
+	}
 	var gone []string
 	for _, line := range slices.Sorted(maps.Keys(known)) {
-		if !still[line] {
+		if tool, _, _ := strings.Cut(line, " "); !still[line] && slices.Contains(tools, tool) {
 			gone = append(gone, "`"+line+"`")
 		}
 	}

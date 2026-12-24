@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -64,7 +63,19 @@ func readJobs(root, only string) ([]job, error) {
 	return slices.DeleteFunc(jobs, func(j job) bool { return !pattern.MatchString(j.Name) }), nil
 }
 
-func buildAll(root, tool, program string, parallel int, only string) error {
+// unlike returns the jobs for which two tools wrote different stylesheets, or only one
+// of them wrote one.
+func unlike(root string, jobs []job, a, b string) []job {
+	return slices.DeleteFunc(jobs, func(j job) bool {
+		one, err1 := readBuilt(root, filepath.Join(a, j.Name))
+		other, err2 := readBuilt(root, filepath.Join(b, j.Name))
+		return (err1 == nil) == (err2 == nil) && bytes.Equal(one, other)
+	})
+}
+
+// buildAll builds the stylesheets with a tool: all of them, or those whose name matches
+// only, or those that the tool other has built in another way.
+func buildAll(root, tool, program string, parallel int, only, other string) error {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return err
@@ -72,6 +83,9 @@ func buildAll(root, tool, program string, parallel int, only string) error {
 	jobs, err := readJobs(root, only)
 	if err != nil {
 		return err
+	}
+	if other != "" {
+		jobs = unlike(root, jobs, tool, other)
 	}
 	out := filepath.Join(root, "out", tool)
 	if err := os.MkdirAll(out, 0o755); err != nil {
@@ -106,7 +120,7 @@ func buildAll(root, tool, program string, parallel int, only string) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if only == "" || all == nil {
+	if only == "" && other == "" || all == nil {
 		all = map[string]result{}
 	}
 	for _, r := range results {
@@ -131,17 +145,13 @@ func build(root, tool, program string, j job, output string) result {
 	cmd.Dir = filepath.Join(root, j.Dir)
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &log, &log
-	// Also stop what the program started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	ownGroup(cmd)
 	cmd.WaitDelay = time.Second
 	start := time.Now()
 	err := cmd.Run()
 	r.Took = time.Since(start)
 	if cmd.ProcessState != nil { // it is nil when the program could not be started
-		if usage, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
-			r.Memory = usage.Maxrss
-		}
+		r.Memory = mostMemory(cmd.ProcessState)
 	}
 	text := log.String()
 	r.Log = text[:min(len(text), 2000)]
