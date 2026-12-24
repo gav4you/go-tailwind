@@ -104,6 +104,7 @@ type watcher struct {
 	next    time.Time // when to search for new files again
 	last    listing
 	empty   map[string]bool // the files that were empty at the last update
+	unread  int             // Builder.unread then
 	pauses  int
 	took    time.Duration // for the updates since the last event
 	rev     int           // the update that the last event reported
@@ -119,15 +120,15 @@ func (w *watcher) search() {
 		return
 	}
 	b.mu.Lock()
-	cfg, last := b.cfg, b.found
-	if cfg == nil || last == nil {
+	find, last := b.find, b.found
+	if find == nil || last == nil {
 		b.mu.Unlock()
 		return
 	}
-	f := &found{files: last.files, folders: maps.Clone(last.folders)}
+	f := &found{files: last.files, missed: last.missed, folders: maps.Clone(last.folders)}
 	b.mu.Unlock()
 
-	f, err := f.again(b.o.Dir, cfg.Content)
+	f, err := f.again(b.o.Dir, find)
 	w.next = start.Add(rest(time.Since(start), time.Second, time.Minute))
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -166,14 +167,14 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 		// saves it.
 		moved := w.moved(b.look(false))
 		var pathErr *fs.PathError
-		locked := failed != w.failed && errors.As(e.Err, &pathErr)
+		locked := b.unread > w.unread || failed != w.failed && errors.As(e.Err, &pathErr)
 		if w.started && (moved || locked) {
 			w.pauses++
 			return e, false, pause
 		}
 	}
 	w.started, w.rev, w.failed = true, b.rev, failed
-	w.pauses, w.took, w.empty = 0, 0, w.last.empty()
+	w.pauses, w.took, w.empty, w.unread = 0, 0, w.last.empty(), b.unread
 	return e, report, rest(l.took, pace, time.Second)
 }
 
