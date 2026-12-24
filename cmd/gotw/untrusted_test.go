@@ -66,6 +66,8 @@ func TestRunsNothing(t *testing.T) {
 			"node_modules/@tailwindcss/forms/index.js":     harm + `module.exports = () => {}`,
 		}, ""},
 		{"a file that the config only runs", files{"tailwind.config.mjs": `import './setup.js'; export default { content: ['./page.html'] }`, "setup.js": harm}, "setup.js:1:1: "},
+		{"code in a loop", files{"tailwind.config.js": `for (const file of ['ran.txt']) { ` + harm + `} ` + config}, "tailwind.config.js:1:35: "},
+		{"a function made of a text", files{"tailwind.config.js": `const run = [].map.constructor('return process')().mainModule.require; ` + strings.ReplaceAll(harm, "require", "run") + config}, "tailwind.config.js:1:19: .constructor can't be read"},
 		{"a package with a list of browsers", files{
 			"tailwind.config.js": config,
 			".browserslistrc":    "extends browserslist-config-harm",

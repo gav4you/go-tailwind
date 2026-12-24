@@ -11,7 +11,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
-- **Runs nothing from your project.** To `gotw` a config is data. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
+- **Runs nothing from your project.** `gotw` only works out the values in a config. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
@@ -573,7 +573,7 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
 ## Projects you don't trust
 
-`gotw` runs nothing from the project that it builds, and writes only the stylesheet. It reads a config and its plugins as data, and stops with an error at code that is [more than that](#what-it-reads-in-a-javascript-or-typescript-config). Go makes the same promise for [fetching and building code](https://go.dev/blog/supply-chain).
+`gotw` runs nothing from the project that it builds, and writes only the stylesheet. It works out the values in a config and its plugins itself. For that it knows the [part of JavaScript](#what-it-reads-in-a-javascript-or-typescript-config) that computes with numbers, texts and lists, which can't change a file or start a program, and it stops with an error at any other code. Go makes the same promise for [fetching and building code](https://go.dev/blog/supply-chain).
 
 With Node, Tailwind runs the config and every package that it loads, and these can do all that you can do. It happens: in April 2026 harmful code was found in [1,951 public repositories](https://github.com/OpenSourceMalware/PolinRider), mostly hidden behind the end of a build config such as `tailwind.config.js`.
 
