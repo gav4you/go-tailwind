@@ -7,10 +7,10 @@ This folder is where go4wind decides what to build. It holds questions, their an
 This is the order that the answers below lead to, as of 24 December 2026. Everything on the first list is done but the release, see further down.
 
 1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21). The guide of the largest component library for templ installs every tool with Go but one, and that is Tailwind (Q28).
-2. **Let `gotw check` say what is missing.** 216 of 217 of its reports in public projects are right. But more than half of them need a line in the stylesheet, a color or a plugin, and the message says only "unknown class" (Q32).
-3. **`gotw init` in projects that have Tailwind already.** One in five has its setup in a folder such as `web/`. There it writes a second config at the top, which gives another stylesheet (Q37). Pull request 90 does it.
-4. **Three pages for the README:** one line that serves an embedded stylesheet once in place of again for each page (Q33), what takes the place of the other things that Node did (Q34), and a text about `gotw` for the instructions that half of the active projects have for AI assistants (Q35). Pull request 92 has the first two.
-5. **Small things:** pipes for the input and the output, as Tailwind has them (Q38, pull request 93), a line when `gotw` replaces a file that an older Tailwind wrote (Q30), an option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
+2. **Let `gotw check` say what is missing.** 216 of 217 of its reports in public projects are right. But more than half of them need a line in the stylesheet, a color or a plugin, and the message says only "unknown class" (Q32). A build that stops at `@apply` needs the same reason: after one about PostCSS it is the message that people quote most on GitHub, and in 3 of 5 cases it is about a color or a class of their own (Q40).
+3. **Warn when a stylesheet gets no classes.** Tailwind 3 does, and gotw says only `0 files, 0 candidates`. In 32 of 534 projects no pattern for the pages matches a file (Q39).
+4. **A text about `gotw` for AI assistants.** Half of the active projects have instructions for them (Q35). Pull request 96 has it.
+5. **Small things:** a line when `gotw` replaces a file that an older Tailwind wrote (Q30), an option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
 
 Done since the first list:
 
@@ -22,10 +22,12 @@ Done since the first list:
 - **A way out of the browser script,** with `gotw init`, which takes over the settings in the pages (Q15).
 - **A promise that `gotw` runs nothing from a project,** [kept with tests](../README.md#projects-you-dont-trust), and no more crashes from projects made to do harm (Q19).
 - **`gotw check` says why a class is missing** (Q17), and names a file that is no page and makes the stylesheet large (Q24). A [class merger](../README.md#merge-conflicting-classes) reads the project's own stylesheet (Q16).
+- **`gotw init` uses the setup that a project has,** also in a folder such as `web/`, as in one project in five (Q37).
+- **gotw works in a pipe,** as Tailwind does (Q38).
 - **What Go puts into a project is left out:** `vendor`, its caches and compiled programs (Q25, Q36).
 - **Imported components made with gomponents are found,** as those made with templ are (Q29).
 - **Programs for FreeBSD, NetBSD, OpenBSD and more processors** (Q11).
-- **Guides** for [Hugo sites](../README.md#in-a-hugo-site) (Q10), for [class names in editors](../README.md#in-an-editor) (Q7), and for [Docker and GitHub workflows](../README.md#in-a-dockerfile-or-a-github-workflow) (Q25), and examples in the documentation of the packages (Q27).
+- **Guides** for [Hugo sites](../README.md#in-a-hugo-site) (Q10), for [class names in editors](../README.md#in-an-editor) (Q7), for [Docker and GitHub workflows](../README.md#in-a-dockerfile-or-a-github-workflow) (Q25), for [serving the stylesheet](../README.md#serve-it-from-a-go-web-app) (Q33) and for [what else Node did](../README.md#what-else-node-did) (Q34), and examples in the documentation of the packages (Q27).
 
 What the answers speak against:
 
@@ -77,6 +79,8 @@ What the answers speak against:
 | Q36 | [What does a compiled Go program in the project folder do to the stylesheet, and how often is one there?](questions/036-what-does-a-compiled-go-program-in-the-project.md) | Tailwind 4 reads it like a page. After a plain go build that happens in 6 of 10 projects, and after 1 in 7 of their own build commands. Without daisyUI it adds next to nothing, with daisyUI 19 to 163 KB, because its class names are ordinary words. Each MB takes 10 ms, and a class that is gone from the pages stays for good if the stylesheet is part of the program. gotw should leave compiled programs out. | **build** |
 | Q37 | [What does gotw init do in projects that have Tailwind already?](questions/037-what-does-gotw-init-do-in-projects-that-have.md) | With the setup in the project's top folder it is right in nearly all. One project in five has it in a folder below, such as web/. There gotw init writes a second config at the top, and its command gives another stylesheet in 82 of 112 projects and an error in 23. It should use the config that is there. | **build** |
 | Q38 | [Does gotw work in a pipe, as Tailwind 4 does?](questions/038-does-gotw-work-in-a-pipe-as-tailwind-4-does.md) | Only with -o -. With -o /dev/stdout it never ends, and with the stylesheet from a pipe it writes an empty one and says nothing. Tailwind 4 does all of this right. None of the surveyed Go projects does it, but each is a small fix. | **build** |
+| Q39 | [How often does a content pattern or @source match no file, and is that a mistake?](questions/039-how-often-does-a-content-pattern-or-source-match.md) | Often, in 30% of the version 3 projects, and next to other patterns it does no harm. It is a line left over from Tailwind's documentation. Only when no pattern matches are all classes missing, in 6% of them, and then gotw says nothing where Tailwind 3 warns. So one warning for that, and none for single patterns. | **build** |
+| Q40 | [When a build with gotw fails, does the message say what to do?](questions/040-when-a-build-with-gotw-fails-does-the-message-say.md) | Mostly, and more often than Tailwind's own. Of 40 typical mistakes gotw explains the misspelled option, the config that nothing loads and the wrong version, where Tailwind is silent. But it repeats Tailwind's words when @apply names an unknown class, which people quote a lot, without saying that a color is missing or how to write a class of one's own. | **build** |
 <!-- /closed -->
 
 ## Next, best first
@@ -84,6 +88,10 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
+| Q41 | [What do go4wind's packages add to a program: size, start time and memory?](questions/041-what-do-go4wind-s-packages-add-to-a-program-size.md) | 6.0 | 3 | 2 | 1 | Q14 and Q33: apps import gotwhttp and BuildText |
+| Q42 | [Which other template languages do Go projects write classes in, and does go4wind read them all?](questions/042-which-other-template-languages-do-go-projects.md) | 6.0 | 4 | 3 | 2 | Q29: gomponents was missed at first |
+| Q43 | [Do pages look the same after the step from a project's own Tailwind version to that of gotw?](questions/043-do-pages-look-the-same-after-the-step-from-a.md) | 5.0 | 5 | 3 | 3 | Q30: the first build is also a step to the newest Tailwind |
+| Q44 | [How much of their own CSS do projects ship that no page uses any more?](questions/044-how-much-of-their-own-css-do-projects-ship-that.md) | 3.0 | 3 | 2 | 2 | Q35: a project has a test of its own for styles that no page uses |
 <!-- /open -->
 
 The score is reach × impact ÷ effort. Reach is how many Go developers a question is about, impact is how much the answer can change what gets built, and effort is the work to answer it, each from 1 to 5. They are estimates, and only there to put the questions in an order.
