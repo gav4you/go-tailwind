@@ -1,0 +1,318 @@
+# In a Go app
+
+[All pages](../README.md#documentation)
+
+## Go package
+
+    go get github.com/gav4you/go4wind@latest
+
+Package `gotw` does the same as [the command](command.md), for Tailwind 3 and 4. For example, `internal/gencss/main.go`:
+
+```go
+package main
+
+import (
+	"log"
+
+	"github.com/gav4you/go4wind/gotw"
+)
+
+func main() {
+	err := gotw.Write(gotw.Options{
+		Input:  "input.css",
+		Minify: true,
+	}, "static/app.css")
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Run it with `go generate` by adding this line to a Go file in the project's root folder:
+
+```go
+//go:generate go run ./internal/gencss
+```
+
+For Tailwind 3 it uses the [config](config.md#config-for-tailwind-3) in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it, and [`gotw.Diff`](#publish-the-stylesheet-or-not) compares it with the file that is there.
+
+A framework can put the input CSS together itself, from the project's stylesheet and rules of its own, and give it as a text in `InputCSS`. The paths in it start from the folder of `Input`, which then only stands for a file, or from `Dir` if there is no `Input`. Such a build still reads the files that the stylesheet names. [`gotw.BuildText`](#build-it-inside-your-app) reads none.
+
+## Serve it from a Go web app
+
+`http.FileServer` sends an embedded stylesheet uncompressed, and with nothing that lets a browser keep it, so every page loads all of it again. Package `gotwhttp` compresses it, and browsers load it once. This gets the package, and the command `gotw`:
+
+    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
+
+**If your app serves a folder with its files already,** the stylesheet gets a line of its own, and the pages stay as they are:
+
+```go
+//go:embed static/app.css
+var css string
+
+mux.Handle("GET /static/", http.FileServerFS(files)) // as before
+mux.Handle("GET /static/app.css", gotwhttp.New("/static/", css))
+```
+
+With each page, a browser then only asks whether the stylesheet has changed. The file can also have another name than `app.css`. With chi the line is the same, and with other routers:
+
+| Router | The line |
+|---|---|
+| echo | `e.GET("/static/app.css", echo.WrapHandler(gotwhttp.New("/static/", css)))` |
+| fiber 2 | `app.Get("/static/app.css", adaptor.HTTPHandler(gotwhttp.New("/static/", css)))`, above the line for the folder |
+| fiber 3 | `app.Get("/static/app.css", gotwhttp.New("/static/", css))`, above the line for the folder |
+| gorilla/mux | `r.Handle("/static/app.css", gotwhttp.New("/static/", css))`, above the line for the folder |
+| gin | `r.GET("/app.css", gin.WrapH(gotwhttp.New("/", css)))`, and `/app.css` in your pages. gin takes no address inside a folder that it serves |
+
+**In a new app,** `gotwhttp` can choose the address too. Then browsers don't even ask:
+
+```go
+import _ "embed"
+
+//go:generate go tool gotw -i input.css -minify -o app.css
+
+//go:embed app.css
+var appCSS string
+
+func main() {
+	styles := gotwhttp.New("/styles/", appCSS)
+	mux := http.NewServeMux()
+	mux.Handle("GET /styles/", styles)
+	// ...
+}
+```
+
+Pages link to it with `<head>{{.Styles.Tags}}</head>` in html/template, or `<head>@styles</head>` in templ. The address contains a hash of the CSS (`/styles/app.cd34492492f8.css`), so browsers keep the file for good and still get the new one after a deploy. It is sent gzipped, unless middleware around it compresses.
+
+In development, `gotwdev.New` takes the place of `gotwhttp.New`:
+
+```go
+styles := gotwdev.New(ctx, "/styles/", gotw.Options{
+	Input:  "input.css",
+	Minify: true,
+})
+```
+
+This is the same for Tailwind 3 and 4. All files in the folder that the app runs in are scanned, or for version 3 those that the `content` of your [config](config.md#config-for-tailwind-3) names. In development, `SourceMap: true` in place of `Minify` lets the developer tools of the browser show which line of your CSS a style comes from.
+
+`gotwdev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
+
+- new styles show without loading the page again;
+- the page loads again when a template changes or the app restarts;
+- an error in the CSS or in a template shows in the page until it is fixed.
+
+[`examples/webapp`](../examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
+
+Good to know:
+
+- Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
+- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- `gotwdev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), each in a function that returns a `*gotwhttp.Styles`. Then develop with `go run -tags dev .`.
+- With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
+- The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
+- If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `gotwdev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
+
+## Component libraries
+
+Import a Go package of components made with [templ](https://templ.guide) or [gomponents](https://www.gomponents.com), and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` follows what your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the packages that components come from. Packages you don't import are left out.
+
+- This needs the project's `go.mod`. It also needs the `go` command if you use `vendor` or a workspace, or if a library has yet to be downloaded. You get a warning for each package that can't be looked at, because its classes may be missing.
+- Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
+- A module that has class names but no such components isn't scanned. List its files in `content` or with `@source`.
+- [templUI's guide](https://github.com/templui/templui/blob/v1.13.4/internal/service/content/docs/how-to-use.md) has a step for imported components that asks Go for the folder of the module and puts it into a stylesheet. With `gotw` you don't need that step.
+- `-no-libraries` (`NoLibraries: true` in Go) turns this off.
+
+## Publish the stylesheet or not?
+
+A finished stylesheet, such as `static/app.css`, can be in your repository, or be made again for each build of the program.
+
+**Publish it if people get your project with `go install`, or import it.** Go runs no other command then, so the file has to be there. But nothing says that it is out of date: of 381 public Go projects that publish theirs, 28 do so without classes that their pages use. So check it in CI. Take the command that builds it, and add `-diff`:
+
+    $ gotw -i input.css -o static/app.css -optimize -diff
+    views/device.templ:95:58: "text-xl" is not in static/app.css
+    static/app.css:1:1: "mt-3" and "text-lg" are not needed any more
+    gotw: static/app.css is out of date; without -diff, this command writes it again
+
+It writes nothing. The exit status is 1 when the file is not what the command would write, and 2 when it could not build.
+
+- With Tailwind 4, take `-optimize` in place of `-minify`. A minified stylesheet is one long line, so git can't merge the changes of two people. It usually saves less than 2 KB once the server compresses the file, as [`gotwhttp`](#serve-it-from-a-go-web-app) does. But don't leave out both: some styles then don't work in the older browsers that Tailwind supports. In Chrome before 120, for example, text with a gradient (`bg-clip-text`) is a coloured box. With Tailwind 3 you need neither.
+- If git can't merge the stylesheet, merge the other files first. Then run the command again, and add the file that it writes.
+- If CI finds a difference and your computer doesn't, CI has another version of `gotw`, or not all files: new ones that are not in git yet, or those that `templ generate` makes. `go tool gotw` takes the version [from `go.mod`](../README.md#install).
+
+It can also be one of your tests:
+
+```go
+func TestStylesheet(t *testing.T) {
+	res, err := gotw.Diff(gotw.Options{Input: "input.css", Optimize: true}, "static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Problems {
+		t.Error(p)
+	}
+}
+```
+
+**Otherwise leave it out:** put it in `.gitignore`, and build it before `go build`, [also in Docker and on GitHub](#in-a-dockerfile-or-a-github-workflow). Then name the file itself in the code, `//go:embed static/app.css`, so that a build without it stops. With `//go:embed static` such a build goes through when the folder has other files, and the pages have no styles.
+
+## In a Dockerfile or a GitHub workflow
+
+`gotw` comes with the project's Go modules, so there is no stage and no step for Node. These examples are for a project that has it [in `go.mod`](../README.md#install) and its stylesheet [not in git](#publish-the-stylesheet-or-not).
+
+A `Dockerfile` for an app that has its stylesheet in the binary:
+
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download && go tool gotw -version
+COPY . .
+RUN go tool gotw -i input.css -o static/app.css -minify
+RUN CGO_ENABLED=0 go build -o /app .
+
+FROM scratch
+COPY --from=build /app /app
+ENTRYPOINT ["/app"]
+```
+
+`go tool gotw -version` compiles `gotw` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](moving.md#what-else-node-did), can be compiled there too.
+
+A workflow, such as `.github/workflows/test.yml`:
+
+```yaml
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go tool gotw -i input.css -o static/app.css -minify
+      - run: go tool gotw check -i input.css
+      - run: go test ./...
+```
+
+`setup-go` keeps what Go compiles for the next run, so `gotw` too. The step with `check` fails when a class name [is wrong](check.md).
+
+Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
+
+    curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/gotw-linux-x64.tar.gz | tar -xz --strip-components=1 gotw-linux-x64/gotw
+
+**Or have no such file at all:** the app can [build the stylesheet when it starts](#build-it-inside-your-app), from the templates in its binary. That works with `go install` too, and nothing can be out of date.
+
+## Build it inside your app
+
+`gotw.BuildText` makes a stylesheet for Tailwind 4 from texts, in a running app. It reads nothing from the disk, and nothing in the texts is run.
+
+### When the app starts
+
+```go
+//go:embed input.css
+var inputCSS string
+
+//go:embed templates
+var templates embed.FS
+
+// stylesheet builds the CSS for the classes in the templates.
+func stylesheet() (string, error) {
+	var pages []string
+	err := fs.WalkDir(templates, ".", func(path string, file fs.DirEntry, err error) error {
+		if err != nil || file.IsDir() {
+			return err
+		}
+		page, err := templates.ReadFile(path)
+		pages = append(pages, string(page))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	res, err := gotw.BuildText(gotw.TextOptions{CSS: inputCSS, Content: pages, Minify: true})
+	return res.CSS, err
+}
+```
+
+Call it once, and serve the result with [`gotwhttp.New`](#serve-it-from-a-go-web-app). That takes 10 to 100 ms at each start, and makes the binary 8 to 11 MB larger. [`examples/embedded`](../examples/embedded) is a small app that does it:
+
+    go run github.com/gav4you/go4wind/examples/embedded@latest
+
+If your input CSS imports other stylesheets of yours, embed all of them, and give them to `BuildText` as `FS`. In `CSS`, paths then start from the root of `FS`, and in an imported stylesheet from its own folder:
+
+```go
+//go:embed css
+var styles embed.FS
+
+res, err := gotw.BuildText(gotw.TextOptions{
+	CSS:     `@import "./css/input.css";`,
+	FS:      styles,
+	Content: pages,
+	Minify:  true,
+})
+```
+
+- Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
+- `//go:embed css` leaves out files whose names start with `_` or `.`. If you have some, write `//go:embed all:css`.
+- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package.
+- Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
+- While you work on the app, `gotwdev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
+
+### For pages from a database
+
+No command can find the classes in the pages of a CMS, because they are in no file. Build the stylesheet again when somebody saves a page, with the texts of all pages as `Content`. If there is an error, keep the stylesheet that you have.
+
+To give each customer other colours you don't need a stylesheet for each. The classes use the variables of the theme, so each page can set its own: `<style>:root { --color-brand: #0f766e }</style>`.
+
+### For texts of people you don't know
+
+A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Three things are up to you:
+
+- **Limit the length of the texts, and how many builds run at once.** A harmful text of 100 KB can still take two seconds and 600 MB.
+- **Put only files into `FS` that they may see,** if they write the stylesheet too. An `@import` can show them each one.
+- **Decide who may change your pages.** A class name can hold any CSS, such as `bg-[url(https://example.com/a.png)]`. So a page with the stylesheet can look different, and load pictures from anywhere. The CSS can't end the `<style>` element that you put it in.
+
+## Merge conflicting classes
+
+A component has classes of its own and takes more from the page that uses it. When the two contradict each other, such as `px-4` and `p-3`, the order in the stylesheet decides which one counts, not the page. `Merge` leaves out the classes that later ones replace:
+
+```go
+styles.Merge("px-4 py-2 bg-brand", "p-3") // "bg-brand p-3"
+```
+
+`styles` is the one from [the web app above](#serve-it-from-a-go-web-app), in a variable of the package. A button in templ:
+
+```templ
+templ Button(class string) {
+	<button class={ styles.Merge("px-4 py-2 bg-brand", class) }>
+		{ children... }
+	</button>
+}
+```
+
+And in html/template:
+
+```html
+<button class="{{.Styles.Merge "px-4 py-2 bg-brand" .Class}}">Send</button>
+```
+
+What a class does is read from your stylesheet. So your theme, your plugins and your own utilities work without any settings, with Tailwind 3 and 4.
+
+If something else serves your stylesheet, use package `gotwmerge` directly. It also takes one that Tailwind's own command made, minified or not:
+
+```go
+var merger = gotwmerge.New(appCSS) // once: it reads the whole stylesheet
+
+merger.Merge("px-4 py-2 bg-brand", "p-3")
+```
+
+In [shadcn-templ](https://github.com/axadrn/shadcn-templ) all components merge through `utils.CN`. There, `return merger.Merge(flattenClasses(classes)...)` is the whole function. In templUI it is `utils.TwMerge`, with `return merger.Merge(classes...)`.
+
+Good to know:
+
+- A class goes when the ones after it set everything it sets, under the same variants. So `px-4 pl-8` stays as it is, and so does `p-2 hover:p-4`. The others keep their order.
+- Classes that aren't in the stylesheet stay. With Tailwind 4, so do your own classes that are no utilities, such as those in `@layer components`.
+- daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
+- When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
+- It takes about 2 µs for a button with 25 classes.
+- Version 1.1 is the first that has it.

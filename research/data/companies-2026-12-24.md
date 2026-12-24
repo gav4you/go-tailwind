@@ -30,7 +30,7 @@ Google's [capslock](https://github.com/google/capslock) follows all calls and li
 | `tailwind`, `tailwind4` | no | no | yes | no |
 | `gotw` and the command | no | `go list` | yes | no |
 
-This agrees with what the README promises about [projects that you don't trust](../../README.md#projects-you-dont-trust).
+This agrees with what the documentation promises about [projects that you don't trust](../../docs/limits.md#projects-you-dont-trust).
 
 ## Missing, and small
 

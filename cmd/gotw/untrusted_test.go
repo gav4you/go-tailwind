@@ -19,7 +19,7 @@ import (
 	"testing"
 )
 
-// The README promises that gotw runs nothing from the project that it builds,
+// docs/limits.md promises that gotw runs nothing from the project that it builds,
 // and writes only the stylesheet. The tests in this file keep that promise.
 
 type files map[string]string

@@ -124,7 +124,7 @@ The rest depends on the theme:
       @import "../../themes/NAME/assets/css/main.css";
       @source "../..";
 
-A stylesheet can't be built this way if it is itself a template, which the theme passes to `resources.ExecuteAsTemplate`, or if it imports files from other Hugo modules. Some themes also need a [plugin](../../README.md#plugins) that `gotw` doesn't have.
+A stylesheet can't be built this way if it is itself a template, which the theme passes to `resources.ExecuteAsTemplate`, or if it imports files from other Hugo modules. Some themes also need a [plugin](../../docs/config.md#plugins) that `gotw` doesn't have.
 
 ## Classes that a template puts together
 

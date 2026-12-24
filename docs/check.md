@@ -1,0 +1,202 @@
+# Check class names
+
+[All pages](../README.md#documentation)
+
+`gotw check` finds misspelled and unknown classes in your templates and code, and suggests the right one:
+
+    $ gotw check -i input.css
+    gotw: Tailwind 3, because input.css has @tailwind base
+    views/home.templ:4:15: unknown class "flx"; did you mean "flex"?
+    views/home.templ:4:25: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
+    views/home.templ:5:15: unknown variant "hovr" in "hovr:underline"; did you mean "hover:underline"?
+    gotw: 3 problems in 2 files
+
+With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any more:
+
+    views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
+    views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
+
+The same goes for class names that daisyUI 5 dropped:
+
+    views/form.templ:4:16: "form-control" is not in daisyUI 5, which has "fieldset" in its place
+    views/form.templ:5:23: "input-bordered" is not in daisyUI 5, where "input" has a border without it
+    views/form.templ:9:19: "card-compact" is not in daisyUI 5; did you mean "card-sm"?
+
+Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
+
+    views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
+    views/card.templ:9:15: unknown class "animate-in": it is in the plugin tailwindcss-animate, which input.css doesn't load
+
+With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }` and `@plugin "tailwindcss-animate";`. With Tailwind 3 both go into the config. [These plugins](config.md#plugins) are part of go4wind, so there is nothing to install.
+
+It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
+
+    views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
+    views/status.templ:12:32: "grid-cols-*" is put together at run time, so Tailwind does not see it; write out each class in full
+    admin/users.templ:4:16: no pattern in "content" matches this file, so "mt-8" and 3 more of its classes are not in the CSS
+
+[Below](#classes-that-tailwind-does-not-see) is what to do about these.
+
+It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
+
+Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:
+
+    gotw: 304 of the 369 KB of CSS are only for class names in .github/instructions/daisyui.instructions.md. If your app does not use them, add this at the end of input.css: @source not "./.github/instructions/daisyui.instructions.md";
+
+Some projects do that on purpose, so it does not count as a problem. In Go it is in `res.Remarks`.
+
+It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
+
+```go
+func TestClasses(t *testing.T) {
+	res, err := gotw.Check(gotw.Options{Input: "input.css"}, gotw.CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Problems {
+		t.Error(p)
+	}
+}
+```
+
+It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
+
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+
+In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.
+
+The classes that plugins and the config add are known too. When a config for Tailwind 3 needs [`gotwjs`](config.md#configs-that-run-code), check with `gotwjs check`, or set `ReadConfig` in the test.
+
+| Option | In Go | Meaning |
+|---|---|---|
+| `-css` | `CSS` | Globs of more stylesheets with classes you use, such as one in `node_modules`. |
+| `-ignore` | `Ignore` | Classes not to report. `*` stands for any text: `-ignore "js-*,grid-cols-*"`. |
+| `-forbid` | `Forbid` | Classes to report although they exist: `-forbid "text-[*"`. It is for [rules of your own](#rules-of-your-own). |
+| `-strict` | `Strict` | Report every class that has no rule, `card-title` too. |
+| `-json` | | Print the problems as JSON. |
+
+## Classes that Tailwind does not see
+
+**Put together at run time.** In `"text-" + color(ok) + "-700"` no file has the class `text-green-700`, so it gets no CSS. Write whole classes, for example in the function that chooses one:
+
+```go
+func color(ok bool) string {
+	if ok {
+		return "text-green-700"
+	}
+	return "text-red-700"
+}
+```
+
+Or list them for Tailwind: in `safelist` for version 3, and with `@source inline("text-{green,red}-700");` for version 4.
+
+The checker follows the values through variables, function calls, structs and maps in templ, Go and JavaScript code. Where it can't tell them, it writes a `*`.
+
+**In a file that Tailwind doesn't scan.** Add a pattern for it to `content`, or an `@source` for version 4. If the file is left out on purpose, say so with `"!./admin/**"` or `@source not "./admin";`. A common slip is a space in the braces: `*.{templ, go}` matches no Go files, `*.{templ,go}` does. The checker points that out.
+
+**A class that touches a value**, as in `` `p-4${more}` ``. Only Tailwind 4 doesn't see it. Put a space between them.
+
+The checker leaves out what it can't be sure of:
+
+- names that can be your own, such as `"tab-" + n`;
+- tests, examples, emails and files that nothing in the app uses;
+- all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
+- pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
+
+## Rules of your own
+
+**Only the colors of your theme.** Take Tailwind's own colors out of it. Then `bg-red-500` has no CSS any more, and `gotw check` says where it is used:
+
+```css
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-brand: #0a7;
+}
+```
+
+    views/home.templ:4:15: unknown class "bg-red-500": the theme has no color "red-500"
+
+With Tailwind 3, name your colors in `theme.colors` of the config and not in `theme.extend.colors`. If you use `transparent` and `current`, name them too.
+
+This also works for sizes of text, corners, shadows and fonts. In `@theme` they are `--text-*`, `--radius-*`, `--shadow-*` and `--font-*`, and in a config `fontSize`, `borderRadius`, `boxShadow` and `fontFamily`.
+
+**No free values,** such as `text-[11px]` and `bg-[#0a7]`. `-forbid` names classes to report although they exist, and `-ignore` makes exceptions:
+
+    $ gotw check -i input.css -forbid "*[*" -ignore "grid-cols-[*"
+    views/home.templ:4:15: "text-[11px]" is forbidden by "*[*"
+
+`*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "text-[*"` is only for sizes and colors of text, and `-forbid "dark:*"` for all classes with that variant.
+
+## In an editor
+
+**Class names, their CSS and colours while you type** come from Tailwind's own language server. For Visual Studio Code that is the extension [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss). It works for Tailwind 3 and 4 and without npm packages in your project. It only needs these lines in `.vscode/settings.json`:
+
+```json
+{
+	"tailwindCSS.includeLanguages": { "templ": "html", "gotmpl": "html", "go": "javascript" },
+	"tailwindCSS.classFunctions": ["(\\w+\\.)?Class"],
+	"files.associations": { "*.gohtml": "html" }
+}
+```
+
+`templ` is for templ files, and `gotmpl` for templates whose names end in `.tmpl` or `.gotmpl`. `go` and `classFunctions` are for Go code with [gomponents](https://www.gomponents.com), such as `Class("px-4 flex")`.
+
+The extension also warns when two classes set the same property. It doesn't look into other Go strings and doesn't report names that don't exist. `gotw check` does both.
+
+Other editors use the same server. It needs Node there: `npm install -g @tailwindcss/language-server`.
+
+- **Neovim:** `nvim-lspconfig` has the line for templ already.
+- **Zed:** its [page on Go](https://zed.dev/docs/languages/go) has the settings for templ.
+- **Helix** starts only templ's own server for templ files. `tailwindcss-ls` and the line for templ have to be added in `languages.toml`.
+
+The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any other must be in your project for it, even if [`gotw` has it in Go](config.md#plugins):
+
+- **With Tailwind 4** the classes of a missing plugin are unknown in the editor. For daisyUI, put the file [`daisyui.mjs`](https://daisyui.com/docs/install/standalone/) next to the stylesheet and write `@plugin "./daisyui.mjs";` and `@source not "./daisyui.mjs";`. Then the editor and `gotw` both know them, without Node. The second line keeps `gotw` from taking every class name in the file for one that you use.
+- **With Tailwind 3** a missing plugin makes the server leave out your whole config, with your own colours, and it doesn't say so. Install the plugins that the config names, only for the editor.
+
+**The problems that `gotw check` finds** can be listed in the editor too. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows them in the Problems panel.
+
+```json
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Check class names",
+			"type": "process",
+			"command": "gotw",
+			"args": ["check", "-i", "input.css"],
+			"problemMatcher": { "base": "$go", "owner": "gotw", "source": "gotw" }
+		}
+	]
+}
+```
+
+In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to the next one.
+
+    :set makeprg=gotw\ check\ -i\ input.css
+
+## For AI assistants
+
+An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
+
+```md
+## Stylesheet
+
+`go tool gotw` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
+
+    go tool gotw -i input.css -o static/app.css -optimize
+    go tool gotw check -i input.css
+
+The second command names classes that have no CSS, such as misspelled ones. `gotw` is in `go.mod`, so there is nothing to install, and it needs no Node.
+
+- Write class names in full. `"text-" + color` gives no CSS.
+- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, solve those in the pages, then run the first command again.
+- `go tool gotw -i input.css -o static/app.css -optimize -diff` writes nothing, and says whether the file is out of date.
+```
+
+It is for a project that has `gotw` [in `go.mod`](../README.md#install). The names of the files are those that [`gotw init`](../README.md#start-a-project) uses, so change them if yours are others. With Tailwind 3, leave out `-optimize`. If the stylesheet is [not in git](go.md#publish-the-stylesheet-or-not), leave out the last two lines.
+
+Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `gotw check` [says so](#check-class-names).
