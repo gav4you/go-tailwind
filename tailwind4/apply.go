@@ -273,8 +273,11 @@ func (ds *designSystem) throwCannotApply(class string) {
 // isValidClass reports whether a class name makes any CSS.
 func (ds *designSystem) isValidClass(class string) bool {
 	valid := true
-	nodes := ds.compileCandidates([]string{class}, true, func(string) { valid = false })
-	return valid && len(nodes) > 0
+	var nodes []*node
+	for _, r := range ds.compileCandidates([]string{class}, true, func(string) { valid = false }) {
+		nodes = append(nodes, r.node)
+	}
+	return valid && len(ds.optimizeAST(nodes, 0, ds.budget)) > 0
 }
 
 // splitSpace is split(/\s+/): a string without words is one empty word.

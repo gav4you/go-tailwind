@@ -538,7 +538,7 @@ func (a *PluginAPI) AddVariant(name string, formats ...string) {
 	}
 	var fns []variantFn
 	for _, f := range formats {
-		fns = append(fns, parseVariant(f))
+		fns = append(fns, parseVariant(f, nil))
 	}
 	a.addVariantFns(name, fns, &VariantOptions{})
 }
@@ -572,7 +572,7 @@ func (a *PluginAPI) addVariantOpts(name string, opts *VariantOptions, formats ..
 	}
 	var fns []variantFn
 	for _, f := range formats {
-		fns = append(fns, parseVariant(f))
+		fns = append(fns, parseVariant(f, nil))
 	}
 	a.addVariantFns(name, fns, opts)
 }
@@ -586,12 +586,20 @@ func wrapUserVariant(fn VariantFunc) variantFn {
 		if list != nil {
 			var ps []variantFn
 			for _, l := range list {
-				ps = append(ps, parseVariant(l))
+				p := parseVariant(l, api.args)
+				if p == nil {
+					return variantRet{null: true}
+				}
+				ps = append(ps, p)
 			}
 			return variantRet{list: ps, isList: true}
 		}
 		if format != "" {
-			return parseVariant(format)(api)
+			p := parseVariant(format, api.args)
+			if p == nil {
+				return variantRet{null: true}
+			}
+			return p(api)
 		}
 		return variantRet{}
 	}
