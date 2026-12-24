@@ -4,7 +4,12 @@ package tailwind
 // theme() and the helpers of a theme section. Also the conversion of what a
 // config file evaluates to into the values ResolveConfig takes.
 
-import "github.com/gav4you/go4wind/internal/jsread"
+import (
+	"fmt"
+	"regexp"
+
+	"github.com/gav4you/go4wind/internal/jsread"
+)
 
 type (
 	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
@@ -71,16 +76,43 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
 		if !ok {
-			m.fail(at, "the options of %s are not an object", name)
+			m.fail(at, "the options of %s are not an object", p.name)
 		}
 		options = o
 	}
 	d, err := p.make(options)
 	if err != nil {
-		m.fail(at, "%s: %v", name, err)
+		m.fail(at, "%s: %v", p.name, err)
 	}
 	return d
 }
+
+// warnOfVersion makes a plugin in Go warn if the project has a version of it that
+// can differ: another major version, or for 0.x another minor one.
+func warnOfVersion(name, version string, plugin PluginWithOptions) PluginWithOptions {
+	own := pluginVersions[name]
+	have, want := versionRe.FindStringSubmatch(own), versionRe.FindStringSubmatch(version)
+	if have == nil || want == nil || have[1] == want[1] && (have[1] != "0" || have[2] == want[2] || want[2] == "") {
+		return plugin
+	}
+	return func(options *Obj) (*PluginDef, error) {
+		d, err := plugin(options)
+		if err != nil {
+			return nil, err
+		}
+		warnings := d.warnings
+		d.warnings = func(config *Obj) []string {
+			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. The add-on gotwjs runs the plugin that is installed.", name, version, own)}
+			if warnings != nil {
+				out = append(out, warnings(config)...)
+			}
+			return out
+		}
+		return d, nil
+	}
+}
+
+var versionRe = regexp.MustCompile(`(\d+)(?:\.(\d+))?`)
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {

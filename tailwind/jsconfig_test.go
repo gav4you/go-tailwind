@@ -148,7 +148,7 @@ func TestConfigErrors(t *testing.T) {
 		{"const a = 1\nmodule.exports = { x: §a() }", "a is not a function"},
 		{"module.exports = { x: §require('./missing') }", `cannot find "./missing"`},
 		{"\n§import x from './missing'\nexport default { x }", `cannot find "./missing"`},
-		{"module.exports = { plugins: [§require('daisyui')] }", `cannot find "daisyui": it is not installed, and not one of the plugins that go4wind has (`},
+		{"module.exports = { plugins: [§require('left-pad')] }", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`},
 		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
 		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ preferredStrategy: 'x' })] }", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', ':b')] }", "Your custom variant `a` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."},

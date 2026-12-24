@@ -428,7 +428,7 @@ func (h *alignHandler) flush(dest *[]Property, ctx *handlerContext) {
 	}
 	r, c := s["row-gap"], s["column-gap"]
 	if r.set && c.set {
-		*dest = append(*dest, newProp("gap", gapPair{r.v, c.v}))
+		*dest = append(*dest, newProp("gap", pairVal{r.v, c.v}))
 	} else {
 		if r.set {
 			push("row-gap", r.v, PrefixNone)
@@ -436,17 +436,6 @@ func (h *alignHandler) flush(dest *[]Property, ctx *handlerContext) {
 		if c.set {
 			push("column-gap", c.v, PrefixNone)
 		}
-	}
-}
-
-// gapPair is Gap {row, column}: the column is omitted when equal.
-type gapPair [2]Value
-
-func (g gapPair) ToCSS(p *Printer) {
-	g[0].ToCSS(p)
-	if !valuesEqual(g[0], g[1]) {
-		p.WriteByte(' ')
-		g[1].ToCSS(p)
 	}
 }
 

@@ -159,9 +159,12 @@ These are part of go4wind and don't have to be installed. They are used when the
 |---|---|
 | `@tailwindcss/forms` | 0.5.11 |
 | `@tailwindcss/typography` | 0.5.20 |
+| `daisyui` | 4.12.24, the one for Tailwind 3 |
 | `tailwind-scrollbar` | 3.1.0 |
 | `tailwindcss-rtl` | 0.9.0 |
 | `@tailwindcss/line-clamp` | nothing to do: Tailwind has had it built in since 3.3 |
+
+Their options stay where they are: those of daisyUI are in the config under `daisyui`, also in JSON. There is a warning when a project has another major version of a plugin, and when daisyUI leaves out a theme because it doesn't know the name or can't read a colour.
 
 Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins need `gotwjs`. From Go, a plugin is a `tailwind.Plugin`.
 
@@ -446,8 +449,7 @@ These stop with an error:
 
 These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
 
-- `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
-- Values that are only braces, such as `w-[{}]`, give no CSS.
+- `experimental.optimizeUniversalDefaults`, a function in `darkMode` and the extractors of Tailwind 2's `purge` option are ignored.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
