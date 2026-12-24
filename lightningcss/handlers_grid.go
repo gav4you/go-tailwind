@@ -22,7 +22,7 @@ func parseCustomIdentStr(p *Parser) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "initial", "inherit", "unset", "default", "revert", "revert-layer":
 		return "", errInvalidValue
 	}
@@ -58,7 +58,7 @@ func parseTrackBreadth(p *Parser, allowFlex bool) (trackBreadth, error) {
 			if err != nil {
 				return 0, err
 			}
-			if t.Type == TDimension && strings.EqualFold(t.Unit, "fr") && !math.Signbit(float64(t.Num)) {
+			if t.Type == TDimension && equalFold(t.Unit, "fr") && !math.Signbit(float64(t.Num)) {
 				return t.Num, nil
 			}
 			return 0, errUnexpected(t)
@@ -662,7 +662,7 @@ func parseGridAutoFlow(p *Parser) (gridAutoFlow, error) {
 	if err != nil {
 		return 0, err
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "row":
 		dense()
 	case "column":
@@ -674,7 +674,7 @@ func parseGridAutoFlow(p *Parser) (gridAutoFlow, error) {
 			if err != nil {
 				return err
 			}
-			switch strings.ToLower(id) {
+			switch toLower(id) {
 			case "row":
 			case "column":
 				f = gafColumn

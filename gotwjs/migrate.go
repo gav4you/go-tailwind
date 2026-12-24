@@ -18,6 +18,7 @@ import (
 
 	"github.com/dop251/goja"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/jsread"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -41,9 +42,11 @@ type Migration struct {
 // is written out as what it adds for this project.
 func Migrate(name string) (m *Migration, err error) {
 	g := &migration{name: name, files: map[string][]byte{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
-	if g.file, err = filepath.Abs(name); err != nil {
+	abs, err := filepath.Abs(name)
+	if err != nil {
 		return nil, err
 	}
+	g.file = jsmodule.RealPath(abs) // which the config itself sees
 	src, err := os.ReadFile(g.file)
 	if err != nil {
 		return nil, err
@@ -540,6 +543,10 @@ func (g *migration) fixStatements() bool {
 	exports := false
 	for i, st := range g.stmts {
 		g.at = i
+		if g.isOwnPath(st) && slices.ContainsFunc(st.values, func(s *site) bool { return !g.readable(s.alone(g.text(s.Start, s.End))) }) {
+			g.remove(st) // gotw has these names itself
+			continue
+		}
 		exports = exports || st.kind == export || st.kind == other && len(st.values) > 0
 		for _, s := range st.values {
 			if g.fix(s) {
@@ -559,6 +566,41 @@ func (g *migration) fixStatements() bool {
 		}
 	}
 	return exports
+}
+
+// isOwnPath reports whether a statement declares __filename or __dirname as what
+// they are without it in a config: ES modules do that for Node, which has these
+// names in other files only.
+func (g *migration) isOwnPath(st *statement) bool {
+	if len(st.names) == 0 || len(st.names) != len(st.values) {
+		return false
+	}
+	for i, name := range st.names {
+		var path string
+		switch name {
+		case "__filename":
+			path = g.file
+		case "__dirname":
+			path = filepath.Dir(g.file)
+		default:
+			return false
+		}
+		if v := st.values[i].value; v == nil || !goja.IsString(v) || filepath.ToSlash(v.String()) != filepath.ToSlash(path) {
+			return false
+		}
+	}
+	return true
+}
+
+// hasDir reports whether __dirname is the directory of the file in the present
+// statement.
+func (g *migration) hasDir() bool {
+	for i, st := range g.stmts {
+		if !st.removed && slices.Contains(st.names, "__dirname") {
+			return i < g.at && g.isOwnPath(st)
+		}
+	}
+	return true
 }
 
 // fix changes as little as possible of a site for gotw to read it, and reports

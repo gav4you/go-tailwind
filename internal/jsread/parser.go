@@ -984,7 +984,7 @@ func (p *parser) primary() Node {
 			p.next()
 			if p.eat(".") {
 				p.name()
-				return &Unsupported{at, "import.meta"}
+				return &Ident{at, "import.meta"}
 			}
 			p.arguments()
 			return &Unsupported{at, "a dynamic import"}

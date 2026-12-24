@@ -7,10 +7,6 @@
 
 package lightningcss
 
-import (
-	"strings"
-)
-
 // FontPaletteValuesRule is @font-palette-values: its descriptors in order.
 type FontPaletteValuesRule struct {
 	Name  string
@@ -91,7 +87,7 @@ func parseBasePalette(p *Parser) (Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch id = strings.ToLower(id); id {
+	switch id = toLower(id); id {
 	case "light", "dark":
 		return kwVal(id), nil
 	}
@@ -101,7 +97,7 @@ func parseBasePalette(p *Parser) (Value, error) {
 // parseFontPaletteValue is FontPaletteValuesDeclarationParser's parse_value.
 func parseFontPaletteValue(name string, p *Parser) (descriptor, error) {
 	st := p.State()
-	lower := strings.ToLower(name)
+	lower := toLower(name)
 	var v Value
 	var err error
 	switch lower {

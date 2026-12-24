@@ -114,7 +114,7 @@ func (t *tokenizer) consumeNewline() {
 func (t *tokenizer) seeFunction(name string) {
 	if t.looking {
 		for _, f := range t.lookingFor {
-			if strings.EqualFold(f, name) {
+			if equalFold(f, name) {
 				t.seenSubst = true
 			}
 		}
@@ -454,7 +454,7 @@ func (t *tokenizer) consumeIdentLike() Token {
 	value := t.consumeName()
 	if !t.eof() && t.input[t.pos] == '(' {
 		t.pos++
-		if strings.EqualFold(value, "url") {
+		if equalFold(value, "url") {
 			if tok, ok := t.consumeUnquotedURL(); ok {
 				return tok
 			}

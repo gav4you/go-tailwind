@@ -7,8 +7,6 @@
 
 package lightningcss
 
-import "strings"
-
 // displayVal is Display: a DisplayKeyword (Kw set) or a DisplayPair.
 type displayVal struct {
 	Kw       string
@@ -94,9 +92,9 @@ func parseDisplayInside(p *Parser) (string, VendorPrefix, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "flow", "flow-root", "table", "grid", "ruby":
-		return strings.ToLower(id), 0, nil
+		return toLower(id), 0, nil
 	case "flex":
 		return "flex", PrefixNone, nil
 	case "-webkit-flex":
@@ -166,7 +164,7 @@ func parseDisplay(p *Parser) (displayVal, error) {
 	in := func(inside string, vp VendorPrefix) (displayVal, error) {
 		return displayVal{Outside: "inline", Inside: inside, InsideVP: vp}, nil
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "inline-block":
 		return in("flow-root", 0)
 	case "inline-table":
@@ -276,7 +274,7 @@ func parsePosition(p *Parser) (positionVal, error) {
 	if err != nil {
 		return positionVal{}, err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "static", "relative", "absolute", "fixed":
 		return positionVal{Kw: l}, nil
 	case "sticky":

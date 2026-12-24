@@ -244,8 +244,23 @@ func containsItself(v any, around map[any]bool) bool {
 	return false
 }
 
+// plugin converts an entry of plugins. Tailwind calls a function and what an
+// object has as its handler. Anything else adds nothing, the name of a package
+// too, but undefined and null are errors.
 func (r *jsRun) plugin(v any) any {
 	switch p := v.(type) {
+	case nil, jsread.Null, *PluginDef:
+		return r.value(v)
+	case bool:
+		if !p { // `condition && plugin`
+			return p
+		}
+	case string:
+		return jsread.PluginName(p)
+	case *jsNative:
+		if p.props.lookup("postcss") == true {
+			return &PluginDef{Handler: func(*PluginAPI) {}}
+		}
 	case *jsFunc:
 		return r.pluginDef(p.m, p.fn, p, nil)
 	case *jsNamedPlugin:
@@ -263,8 +278,14 @@ func (r *jsRun) plugin(v any) any {
 		if h, ok := p.lookup("handler").(*jsFunc); ok {
 			return r.pluginDef(h.m, h.fn, h, p.lookup("config"))
 		}
+		if config, ok := p.lookup("config").(*Obj); ok && !p.Has("handler") {
+			return &PluginDef{Config: r.config(config)}
+		}
+		if p.lookup("handler") != nil {
+			return r.value(v)
+		}
 	}
-	return r.value(v)
+	return &PluginDef{}
 }
 
 // ---- what functions receive ----
