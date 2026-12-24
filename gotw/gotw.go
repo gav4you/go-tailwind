@@ -1,11 +1,14 @@
-// Package gotw builds a Tailwind CSS 3.4.17 stylesheet in pure Go, for use
-// from Go code and go:generate.
+// Package gotw builds a Tailwind CSS 3.4.17 or 4.3.5 stylesheet in pure Go, for
+// use from Go code and go:generate.
 //
-// The config is the project's own tailwind.config.js or .ts, or the same
-// thing as JSON or as a Go value. No Node is needed: the file is read in Go
-// (tailwind.LoadConfigFile). There is no JavaScript engine, so a config that
-// needs one is an error that says where. Plugins are written in the config, or
-// are Go ports of those on npm (tailwind.PluginNames lists them).
+// The input CSS says which: with `@import "tailwindcss"` it is for Tailwind 4,
+// which has its config in the CSS and finds the files to scan by itself.
+//
+// For Tailwind 3 the config is the project's own tailwind.config.js or .ts, or
+// the same thing as JSON or as a Go value. No Node is needed: the file is read
+// in Go (tailwind.LoadConfigFile). There is no JavaScript engine, so a config
+// that needs one is an error that says where. Plugins are written in the
+// config, or are Go ports of those on npm (tailwind.PluginNames lists them).
 //
 // From go:generate, either run the command:
 //
@@ -75,6 +78,13 @@ var TemplContent = []string{"./**/*.templ", "./**/*.go"}
 
 // Options says what to build.
 type Options struct {
+	// Version is the version of Tailwind CSS, 3 or 4. 0 means 4 when Input is
+	// written for it and there is no ConfigPath or Config, and 3 otherwise.
+	//
+	// Tailwind 4 has its config in Input. ConfigPath, Config, Plugins and
+	// Content are errors with it, and so is a Pipeline other than CLI. It scans
+	// all files in Dir that git does not ignore, unless Input says otherwise.
+	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
 	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none. A config
@@ -96,7 +106,8 @@ type Options struct {
 	// process's working directory). Empty means ".".
 	Dir string
 	// Input is the input CSS file. Empty means
-	// "@tailwind base; @tailwind components; @tailwind utilities;".
+	// "@tailwind base; @tailwind components; @tailwind utilities;", or
+	// `@import "tailwindcss";` for Tailwind 4.
 	// Its @imports are relative to its directory.
 	Input string
 	// Candidates, when not nil, are used instead of scanning content.
@@ -133,6 +144,15 @@ func Build(o Options) (Result, error) { return NewBuilder(o).Build() }
 
 // check reports an option no edit to a file can put right.
 func (o Options) check() error {
+	switch o.Version {
+	case 0, 3:
+	case 4:
+		if err := o.checkTailwind4(); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("gotw: Version must be 3 or 4, not %d", o.Version)
+	}
 	for _, name := range o.Plugins {
 		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))

@@ -1,0 +1,13 @@
+A stylesheet that is not there.
+
+input: css/app.css
+-- css/app.css --
+@import "tailwindcss";
+@import "./button.css";
+@import "missing/theme.css";
+-- css/button.css --
+.a {
+  color: red;
+}
+-- error --
+Can't resolve 'missing/theme.css' in '/ROOT/css'

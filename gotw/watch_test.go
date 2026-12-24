@@ -351,10 +351,16 @@ func TestWatchHalfSaves(t *testing.T) {
 		"input.css": "@import './part.css';\n@tailwind utilities;\n", "part.css": ".part { color: red }\n",
 		"tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "p-2",
 	}
+	testHalfSaves(t, files, func(p *project) Options {
+		o := p.options()
+		o.InlineImports = true
+		return o
+	})
+}
+
+func testHalfSaves(t *testing.T, files map[string]string, options func(p *project) Options) {
 	p := newProject(t, files)
-	o := p.options()
-	o.InlineImports = true
-	w := watcher{b: NewBuilder(o)}
+	w := watcher{b: NewBuilder(options(p))}
 	defer func() { stat = statFile }()
 	look := func() (e Event, report bool) {
 		t.Helper()
@@ -409,8 +415,11 @@ func TestWatchHalfSaves(t *testing.T) {
 		t.Fatalf("no event for %s, half saved at step %d", name, step)
 		return 0
 	}
-	for _, name := range []string{"input.css", "part.css", "tailwind.json", "a.templ"} {
-		for _, half := range []string{"", files[name][:len(files[name])/2]} {
+	for name, text := range files {
+		if name == "b.templ" {
+			continue
+		}
+		for _, half := range []string{"", text[:len(text)/2]} {
 			for _, age := range []time.Duration{0, time.Hour} { // a file saved just now is read again
 				for step := 1; halve(name, age, half, step) >= step; step++ {
 				}

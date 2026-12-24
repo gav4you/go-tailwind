@@ -408,6 +408,7 @@ Three kinds of valid CSS were missing from the `next` output, with no error. The
 - More files are watched: all that the config imports, where Tailwind looks for them with a regular expression.
 - The error for `@apply` in nested CSS has no hint about `tailwindcss/nesting`, and the one for an unknown section of the theme has no list of all sections.
 - The config is always a file. `tailwindcss` can also get an object.
+- A stylesheet with something that only Tailwind 4 has is an error, unless the plugin's options name a config. `tailwindcss` 3 leaves it in the output, where nobody would notice.
 
 **Checks that stay**
 - `reference/make-postcss-plugin-fixtures.cjs` runs both plugins in Node on 121 stylesheets: its own cases, the projects in `testdata/config` and the stylesheets in `testdata/layers`. It compares the CSS, the source of every node, the errors and the files to watch; only the two messages above may differ. `.github/workflows/postcss-plugin.yml` runs it on Linux and on Windows for each change. It also writes `testdata/postcss-plugin/expected.json`, what `tailwindcss` does in its own cases, which `TestStdio` compares without Node.

@@ -28,6 +28,7 @@ var PostCSSPlugin string
 // The command gotw has it as -stdio. A program of your own can call it to give
 // the Node build a config or plugins that are written in Go.
 func Stdio(o Options, in io.Reader, out io.Writer) error {
+	o.Pipeline = PostCSS
 	if err := o.check(); err != nil {
 		return err
 	}
@@ -103,6 +104,10 @@ type stdioSheet struct {
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
 	a := stdioAnswer{ID: req.ID, Sources: []int{}, Warnings: []string{}, Files: []string{}, Globs: []stdioGlob{}}
+	if at := s.tailwind4At(req); at >= 0 {
+		a.Error = &stdioError{isTailwind4, at}
+		return a
+	}
 	if err := guard(func() error { return s.build(req, &a) }); err != nil {
 		a.Error = &stdioError{Reason: err.Error(), Offset: -1}
 		var place *tailwind.BuildError
@@ -115,6 +120,21 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 		}
 	}
 	return a
+}
+
+const isTailwind4 = "This is for Tailwind CSS 4, which the PostCSS plugin can't build yet. The command gotw can: https://github.com/gav4you/go-tailwind#tailwind-4\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
+
+// tailwind4At returns where a stylesheet has something that is only for
+// Tailwind 4, or -1. As for the command, one with a named config has nothing.
+func (s *stdio) tailwind4At(req stdioRequest) int {
+	if s.o.Version != 0 || s.o.ConfigPath != "" || s.o.Config != nil || req.Config != "" {
+		return -1
+	}
+	css := cssComment.ReplaceAllStringFunc(req.CSS, func(comment string) string { return strings.Repeat(" ", len(comment)) })
+	if rule := tailwind4Rule.FindStringIndex(css); rule != nil {
+		return rule[0]
+	}
+	return -1
 }
 
 func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
