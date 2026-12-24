@@ -368,7 +368,11 @@ The script sees all classes that the page has in the end. A build only sees the 
 
 ## Your own CSS
 
-The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
+The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. With Tailwind 3, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out. With Tailwind 4, that takes `@utility btn { … }`, and all that is in a `@layer` comes out.
+
+When `@apply` names a class that doesn't exist, the message says what the class needs: a color in the theme, a plugin, another name, or `@utility`:
+
+    input.css:7:10: Cannot apply unknown utility class `btn`. In Tailwind 4 `@apply` only takes utilities: write `.btn { … }` as `@utility btn { … }`
 
 It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
 
