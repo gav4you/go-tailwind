@@ -25,26 +25,49 @@ type Difference struct {
 	Want, Got string
 }
 
-// String shows the difference in a few lines, without the end of long values.
-func (d Difference) String() string {
-	show := func(s string) string {
-		if s == "" {
+// Moved reports whether the rule is the same, but in another place.
+func (d Difference) Moved() bool { return d.Rule != "" && d.Want == d.Got }
+
+// Short returns Want and Got on one line each. Of long ones it is the part
+// around the first thing that differs.
+func (d Difference) Short() (want, got string) {
+	const before, most = 60, 300
+	w, g := []rune(strings.Join(strings.Fields(d.Want), " ")), []rune(strings.Join(strings.Fields(d.Got), " "))
+	at := 0
+	for at < min(len(w), len(g)) && w[at] == g[at] {
+		at++
+	}
+	show := func(s []rune) string {
+		if len(s) == 0 {
 			return "no such rule"
 		}
-		s = strings.Join(strings.Fields(s), " ")
-		if r := []rune(s); len(r) > 300 {
-			return string(r[:300]) + "…"
+		from := 0
+		if len(s) > most && !d.Moved() {
+			from = min(max(at-before, 0), len(s)-1)
 		}
-		return s
+		text := string(s[from:min(from+most, len(s))])
+		if from > 0 {
+			text = "…" + text
+		}
+		if from+most < len(s) {
+			text += "…"
+		}
+		return text
 	}
-	where := d.Rule
-	if where != "" {
-		where += "\n"
+	return show(w), show(g)
+}
+
+// String shows the difference in a few lines.
+func (d Difference) String() string {
+	where := ""
+	if d.Rule != "" {
+		where = d.Rule + "\n"
 	}
-	if d.Rule != "" && d.Want == d.Got {
+	if d.Moved() {
 		return where + "  the same, but in another place"
 	}
-	return fmt.Sprintf("%s  Tailwind: %s\n  engine:   %s", where, show(d.Want), show(d.Got))
+	want, got := d.Short()
+	return fmt.Sprintf("%s  Tailwind: %s\n  engine:   %s", where, want, got)
 }
 
 // compare lists the differences between two stylesheets, which are not the same.
