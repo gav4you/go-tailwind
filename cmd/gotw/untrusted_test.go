@@ -347,7 +347,8 @@ func readUses(t *testing.T, path, call string) (calls int) {
 			switch use := x.Name + "." + s.Sel.Name; {
 			case use == "exec.Command":
 				commands++
-			case x.Name == "exec" && use != "exec.ExitError", x.Name == "syscall" && use != "syscall.ENOTDIR" && use != "syscall.SIGTERM", use == "os.StartProcess":
+			case x.Name == "exec" && use != "exec.ExitError", use == "os.StartProcess",
+				x.Name == "syscall" && s.Sel.Name != strings.ToUpper(s.Sel.Name): // but its constants are fine, such as errors
 				t.Errorf("%s: %s", places.Position(s.Pos()), use)
 			}
 		}
