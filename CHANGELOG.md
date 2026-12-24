@@ -30,6 +30,7 @@ With the add-on, this updates both:
 - `-browsers "chrome 99, safari 15.4"` makes the stylesheet work in [older browsers](docs/command.md#older-browsers) as well. With Tailwind 4 the colours of the theme are missing in Chrome before 111, and Tailwind's own command has no option for that.
 - Source maps with Tailwind 4: `gotw -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `gotwdev` can add them too.
 - Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
+- With Tailwind 4, `gotw` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
 - When `gotw` replaces a stylesheet that another version of Tailwind wrote, it says so. Then lines change that nobody touched, because each version writes some CSS in another way.
 
 #### Configs and plugins

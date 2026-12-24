@@ -120,6 +120,7 @@ func (b *Builder) compile() error {
 		warn:     func(message string) { b.warnings = append(b.warnings, message) },
 		withMap:  b.o.SourceMap && !b.o.isOptimized(),
 		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.isOptimized(),
+		forNode:  b.sheet != nil,
 	}
 	c, err := engine.compile()
 	if err != nil {
@@ -336,6 +337,7 @@ type tailwind4Engine struct {
 	warn     func(message string)
 	withMap  bool
 	withTree bool
+	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 
 	// Of the last build
 	sourceMap string
@@ -358,6 +360,11 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		return "", err
 	}
 	e.last = c
+	if !e.forNode {
+		for _, message := range lateImports(c) {
+			e.warn(message)
+		}
+	}
 	if e.withMap {
 		e.sourceMap = c.SourceMap().String()
 	}
@@ -365,6 +372,16 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.tree = c.Tree()
 	}
 	return css, nil
+}
+
+// lateImports returns a warning for each `@import` that has no effect, such as that of
+// a font after `@import "tailwindcss"`.
+func lateImports(c *tailwind4.Compiler) (warnings []string) {
+	for _, place := range c.LateImports() {
+		late := tailwind4.Error{Message: "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS", Place: place}
+		warnings = append(warnings, late.Error())
+	}
+	return warnings
 }
 
 // sources returns where to look for the class names of a stylesheet for Tailwind 4.

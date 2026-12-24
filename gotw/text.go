@@ -116,7 +116,7 @@ func (o TextOptions) build(res *Result) error {
 		CSS:        styleEnd.ReplaceAllString(css, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   slices.Concat(c.Warnings(), unusedSources(c), last.withoutLayers()),
+		Warnings:   slices.Concat(c.Warnings(), lateImports(c), unusedSources(c), last.withoutLayers()),
 	}
 	return nil
 }
