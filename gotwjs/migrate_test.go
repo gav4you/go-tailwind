@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/internal/cssdiff"
 )
 
 var update = goflag.Bool("update", false, "write the configs in testdata/migrated anew")

@@ -1,3 +1,3 @@
-module github.com/gav4you/go-tailwind
+module github.com/gav4you/go4wind
 
 go 1.24

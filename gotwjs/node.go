@@ -21,8 +21,8 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // setGlobals defines Node's global names that goja does not have.
@@ -164,7 +164,7 @@ func (e *engine) functions(o *goja.Object, fns map[string]func(c goja.FunctionCa
 // with what they need for other things than a config. Using it is an error.
 func (e *engine) unavailable(name string) goja.Value {
 	use := func() goja.Value {
-		e.throw("Node's %s is not available in go-tailwind's JavaScript engine", name)
+		e.throw("Node's %s is not available in go4wind's JavaScript engine", name)
 		return nil
 	}
 	target := e.vm.ToValue(func(goja.ConstructorCall) *goja.Object { use(); return nil }).(*goja.Object)
@@ -366,7 +366,7 @@ func (e *engine) fsModule() goja.Value {
 		"readdirSync": func(c goja.FunctionCall) goja.Value {
 			if o, ok := c.Argument(1).(*goja.Object); ok {
 				if isTrue(o.Get("recursive")) {
-					e.throw("Node's fs.readdirSync with recursive is not available in go-tailwind's JavaScript engine")
+					e.throw("Node's fs.readdirSync with recursive is not available in go4wind's JavaScript engine")
 				}
 			}
 			entries, err := os.ReadDir(name(c))
@@ -791,7 +791,7 @@ func (e *engine) clone(v goja.Value) goja.Value {
 			}
 			return c
 		default:
-			e.throw("go-tailwind's JavaScript engine can't clone a %s", class)
+			e.throw("go4wind's JavaScript engine can't clone a %s", class)
 		}
 		seen[o] = c
 		for _, k := range o.Keys() {
@@ -809,7 +809,7 @@ func (e *engine) clone(v goja.Value) goja.Value {
 func (e *engine) bufferClass() goja.Value {
 	bytes := e.vm.Get("Uint8Array").(*goja.Object)
 	class := e.function("Buffer", func(goja.FunctionCall) goja.Value {
-		e.throw("Node's Buffer() is not available in go-tailwind's JavaScript engine: use Buffer.from()")
+		e.throw("Node's Buffer() is not available in go4wind's JavaScript engine: use Buffer.from()")
 		return nil
 	})
 	proto := e.vm.CreateObject(bytes.Get("prototype").(*goja.Object))
@@ -886,7 +886,7 @@ func (e *engine) decode(b []byte, encoding string) string {
 	case "latin1", "binary", "ascii":
 		return latin1(b)
 	}
-	e.throw("go-tailwind's JavaScript engine does not have the encoding %q", encoding)
+	e.throw("go4wind's JavaScript engine does not have the encoding %q", encoding)
 	return ""
 }
 
@@ -903,7 +903,7 @@ func (e *engine) encode(s, encoding string) (b []byte) {
 	case "latin1", "binary", "ascii":
 		b, _ = fromLatin1(s)
 	default:
-		e.throw("go-tailwind's JavaScript engine does not have the encoding %q", encoding)
+		e.throw("go4wind's JavaScript engine does not have the encoding %q", encoding)
 	}
 	if err != nil {
 		e.throw("%v", err)

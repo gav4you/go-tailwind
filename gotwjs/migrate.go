@@ -18,9 +18,9 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
-	"github.com/gav4you/go-tailwind/internal/jsread"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Migration is a config that gotw reads without an engine.

@@ -18,8 +18,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
-	"github.com/gav4you/go-tailwind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 // ConfigFiles are the names a project's config file can have, in the order in
@@ -436,7 +436,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		if local {
 			m.fail(at, "cannot find %q", name)
 		}
-		m.fail(at, "cannot find %q: it is not installed, and not one of the plugins that go-tailwind has (%s)", name, strings.Join(PluginNames(), ", "))
+		m.fail(at, "cannot find %q: it is not installed, and not one of the plugins that go4wind has (%s)", name, strings.Join(PluginNames(), ", "))
 	}
 	loaded := func() *jsModule {
 		if !local {
@@ -462,7 +462,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	return i
 }
 
-// builtin returns the modules go-tailwind has itself: Tailwind's own, the
+// builtin returns the modules go4wind has itself: Tailwind's own, the
 // plugins ported to Go, mini-svg-data-uri, and of Node path and what ES modules
 // need to do without __dirname and require. It has plugins of PostCSS too, which
 // add nothing to a config.

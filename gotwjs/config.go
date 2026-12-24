@@ -5,8 +5,8 @@ package gotwjs
 import (
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/internal/jsread"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // config converts a config object, whose plugins, presets and content hold
@@ -300,7 +300,7 @@ type goPluginName string
 
 const lineClamp goPluginName = "@tailwindcss/line-clamp"
 
-// goPlugin is a plugin from npm that go-tailwind has in Go, as its module
+// goPlugin is a plugin from npm that go4wind has in Go, as its module
 // exports it: a function of its options.
 func (e *engine) goPlugin(name string) goja.Value {
 	if name == string(lineClamp) {

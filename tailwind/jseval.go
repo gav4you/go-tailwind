@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/jsmath"
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
-	"github.com/gav4you/go-tailwind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 // posError is an error in a config file whose message starts with the place.

@@ -18,9 +18,9 @@ import (
 	"github.com/dop251/goja/parser"
 	"github.com/evanw/esbuild/pkg/api"
 
-	"github.com/gav4you/go-tailwind/internal/jsmodule"
-	"github.com/gav4you/go-tailwind/internal/jsread"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // module is a file that was imported.
@@ -523,7 +523,7 @@ func (e *engine) builtin(from *module, name string) *builtin {
 
 // replaceable reports whether a built-in module only stands in for a package
 // that is not installed. Tailwind's own modules are always the built-in ones,
-// because those are of the version that go-tailwind is.
+// because those are of the version that go4wind is.
 func (e *engine) replaceable(name string) bool {
 	if e.ownPlugins && strings.HasPrefix(name, "@tailwindcss/") {
 		return false

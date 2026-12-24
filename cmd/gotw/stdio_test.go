@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/gotw"
+	"github.com/gav4you/go4wind/gotw"
 )
 
 // TestNodeBuild: the command writes the PostCSS plugin and answers what the

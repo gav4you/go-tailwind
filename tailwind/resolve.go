@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gav4you/go-tailwind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 //go:embed default_config.json
@@ -746,7 +746,7 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	c.Future, c.FutureAll = flags(o.M["future"])
 	c.Experiment, c.ExpAll = flags(o.M["experimental"])
 	if c.flagEnabled("optimizeUniversalDefaults") {
-		r.warn("experimental.optimizeUniversalDefaults is not supported by go-tailwind: the defaults are written for every element, as they are without it.")
+		r.warn("experimental.optimizeUniversalDefaults is not supported by go4wind: the defaults are written for every element, as they are without it.")
 	}
 	if list, ok := o.M["corePlugins"].([]any); ok {
 		c.CorePlugins = configurePlugins(list, nil)
@@ -827,7 +827,7 @@ func (c *Config) addContentFuncs(name string, v any) {
 				return
 			}
 		}
-		fail("config: content.%s is not a function go-tailwind can call", name)
+		fail("config: content.%s is not a function go4wind can call", name)
 	}
 	if o, ok := v.(*Obj); ok {
 		for ext, f := range o.All() {
