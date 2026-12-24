@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -45,6 +46,15 @@ func (e *engine) setLanguage() {
 			n[i] = a.ToFloat()
 		}
 		return e.vm.ToValue(jsmath.Hypot(n...))
+	}))
+	stringify, _ := goja.AssertFunction(class("JSON").Get("stringify"))
+	e.hide(class("JSON"), "stringify", e.function("stringify", func(c goja.FunctionCall) goja.Value {
+		space := c.Argument(2)
+		if space.ExportType() == reflect.TypeFor[float64]() {
+			// What goja takes NaN and Infinity for depends on the processor
+			space = e.vm.ToValue(max(0, min(space.ToInteger(), 10)))
+		}
+		return e.call(stringify, c.Argument(0), c.Argument(1), space)
 	}))
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
