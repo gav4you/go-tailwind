@@ -10,7 +10,7 @@ It is the first release, and in Go a v0 version makes no promise that the API st
 
 A Go release can't be taken back. Once someone has fetched a version, the [Go module proxy](https://proxy.golang.org) can keep serving it after the tag, or the whole repository, is deleted. So settle these before tagging:
 
-1. **Decide on the name.** Tailwind Labs' [brand page](https://tailwindcss.com/brand) asks other products not to lead with the Tailwind name, and suggests "X for Tailwind CSS" instead. The name is part of the import path, so changing it after a release breaks every import.
+1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name.
 
 2. **Decide whether the working notes belong in a release:** `PM-DECISIONS.md` and `NOTES.md`.
 
