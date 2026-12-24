@@ -8,8 +8,6 @@
 
 package lightningcss
 
-import "strings"
-
 // transformFn is one Transform. Lengths/percentages are Num; Ns holds
 // numbers (scale factors, rotate3d axis, matrix entries).
 type transformFn struct {
@@ -220,7 +218,7 @@ func parseTransformFn(p *Parser) (transformFn, error) {
 	if err != nil {
 		return transformFn{}, err
 	}
-	name := strings.ToLower(f)
+	name := toLower(f)
 	return ParseNestedBlock(p, func(p *Parser) (transformFn, error) {
 		t := transformFn{Name: name}
 		lp := func() (Num, error) { return parseNum(p, vtLengthPct) }

@@ -1,6 +1,8 @@
 # go4wind
 
-Tailwind CSS in pure standard Go (no cgo, no JS engine, no wasm; [an add-on](#configs-that-run-code) has an engine for configs that need one).
+Tailwind 3 and 4, written in Go, for Go developers.
+
+It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#configs-that-run-code) has an engine for configs that need one.)
 
 Goal: take a Tailwind config and the class names used in templates, and write the same stylesheet real Tailwind writes.
 
@@ -424,7 +426,7 @@ These give no error, but the CSS is not what Tailwind 3 writes. `internal/record
 - `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
 - Values that are only braces, such as `w-[{}]`, give no CSS.
 
-`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
+`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
 ## Licence
 
