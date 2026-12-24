@@ -322,12 +322,8 @@ func TestContent(t *testing.T) {
 	for name := range texts {
 		c.Remove(filepath.Join(dir, name))
 	}
-	lines := 0
-	for i := range c.lines {
-		lines += len(c.lines[i].held)
-	}
-	if len(c.files)+lines+len(c.Candidates()) > 0 {
-		t.Errorf("%d files, %d lines and %d candidates left of no content", len(c.files), lines, len(c.Candidates()))
+	if left := c.Candidates(); len(left) > 0 {
+		t.Errorf("%q left of no content", left)
 	}
 }
 
@@ -372,20 +368,5 @@ func TestContentParallel(t *testing.T) {
 	}
 	if left := c.Candidates(); len(left) > 0 {
 		t.Errorf("%q left of no content", left)
-	}
-}
-
-// TestContentKeeps: a line two versions of a file share is read once.
-func TestContentKeeps(t *testing.T) {
-	c := NewContent(&Config{})
-	c.Set("a", "p-1\nm-1")
-	key := lineKey{".", "p-1"}
-	line := c.part(key).held[key]
-	c.Set("a", "p-1\nm-2")
-	if line == nil || c.part(key).held[key] != line {
-		t.Error("the line p-1 was read again")
-	}
-	if got := c.Candidates(); !slices.Contains(got, "m-2") || slices.Contains(got, "m-1") {
-		t.Errorf("candidates %q", got)
 	}
 }

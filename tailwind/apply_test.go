@@ -96,7 +96,7 @@ func (f fixtureConfig) load(t *testing.T) *Config {
 		cfg.DarkMode = f.DarkMode
 	}
 	if f.CorePlugins != nil {
-		for name := range corePlugins {
+		for name := range corePlugins() {
 			if on, ok := f.CorePlugins[name]; on || !ok {
 				cfg.CorePlugins = append(cfg.CorePlugins, name)
 			}

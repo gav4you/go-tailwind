@@ -1,9 +1,10 @@
 package tailwind4
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of parseCss in index.ts: what the at-rules of Tailwind define.
@@ -247,7 +248,7 @@ func hasSlot(n *node) bool {
 	return n.kind == atRuleNode && n.name == "@slot" || slices.ContainsFunc(n.nodes, hasSlot)
 }
 
-var validVariantName = regexp.MustCompile(`^@?[a-z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$`)
+var validVariantName = lazyregexp.New(`^@?[a-z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$`)
 
 func (s *stylesheet) readCustomVariant(n *node) {
 	params := append(segment(n.params, ' '), "")

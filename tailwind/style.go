@@ -4,8 +4,9 @@ package tailwind
 // (bubble: ['screen']), as in tailwindcss src/util/parseObjectStyles.js.
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 var unitless = map[string]bool{
@@ -34,7 +35,7 @@ func dashify(s string) string {
 	return out
 }
 
-var importantRe = regexp.MustCompile(`(?i)\s*!important\s*$`)
+var importantRe = lazyregexp.New(`(?i)\s*!important\s*$`)
 
 func jsDecl(parent *Node, name string, value any) {
 	if value == nil {
@@ -75,7 +76,7 @@ func jsDecl(parent *Node, name string, value any) {
 	parent.Append(d)
 }
 
-var atNameRe = regexp.MustCompile(`^@(\S+)(\s+([\s\S]*)\s*)?`)
+var atNameRe = lazyregexp.New(`^@(\S+)(\s+([\s\S]*)\s*)?`)
 
 func jsParse(obj *Obj, parent *Node) {
 	for _, name := range obj.Keys {
@@ -309,4 +310,4 @@ func joinSelectors(existing string, sels []string) string {
 	return strings.Join(sels, sep)
 }
 
-var commaSepRe = regexp.MustCompile(`,\s*`)
+var commaSepRe = lazyregexp.New(`,\s*`)

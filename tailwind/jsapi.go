@@ -6,9 +6,9 @@ package tailwind
 
 import (
 	"fmt"
-	"regexp"
 
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 type (
@@ -113,7 +113,7 @@ func warnOfVersion(pkg, name, version string, plugin PluginWithOptions) PluginWi
 	}
 }
 
-var versionRe = regexp.MustCompile(`(\d+)(?:\.(\d+))?`)
+var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {

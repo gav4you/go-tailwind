@@ -6,12 +6,12 @@ package tailwind
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // culoriColor is a colour in one of culori's colour spaces. A channel that it
@@ -120,8 +120,8 @@ var (
 	culoriHSLRe        = culoriRegexp(`^hsla?\( *N(deg|grad|rad|turn)? *, *N% *, *N% *(?:, *N%? *)?\)$`)
 )
 
-func culoriRegexp(s string) *regexp.Regexp {
-	return regexp.MustCompile(strings.NewReplacer(" ", jsWS, "N", `([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)`).Replace(s))
+func culoriRegexp(s string) *lazyregexp.Regexp {
+	return lazyregexp.New(strings.NewReplacer(" ", jsWS, "N", `([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)`).Replace(s))
 }
 
 func atof(s string) float64 {
@@ -188,8 +188,8 @@ func (p *culoriParser) skip(prefix string) (ok bool) {
 func (p *culoriParser) space() { p.s = strings.TrimLeft(p.s, " \n\t") }
 
 var (
-	culoriIdentRe  = regexp.MustCompile(`^(?:--|-?[a-zA-Z_\x{80}-\x{10ffff}])[-\w\x{80}-\x{10ffff}]*`)
-	culoriNumberRe = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?`)
+	culoriIdentRe  = lazyregexp.New(`^(?:--|-?[a-zA-Z_\x{80}-\x{10ffff}])[-\w\x{80}-\x{10ffff}]*`)
+	culoriNumberRe = lazyregexp.New(`^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?`)
 )
 
 // ident takes the identifier that comes next, or "".

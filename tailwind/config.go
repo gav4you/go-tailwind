@@ -2,10 +2,10 @@ package tailwind
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/osfile"
 )
 
@@ -152,7 +152,7 @@ func (c *Config) flagEnabled(flag string) bool {
 	return false
 }
 
-var toPathRe = regexp.MustCompile(`\.|[\[\]]`)
+var toPathRe = lazyregexp.New(`\.|[\[\]]`)
 
 // toPath splits "a.b[1].c" or "spacing[2.5]" into parts.
 func toPath(path string) []string {

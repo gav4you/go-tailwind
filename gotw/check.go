@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/osfile"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -270,7 +270,7 @@ func isDocument(file string) bool {
 	return false
 }
 
-var generatedRe = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.\r?$`)
+var generatedRe = lazyregexp.New(`(?m)^// Code generated .* DO NOT EDIT\.\r?$`)
 
 // skipped reports whether a file is not one that classes are written in. The
 // Go files that templ generates repeat the classes of the .templ files.
@@ -401,11 +401,11 @@ func (c *checker) hasFamily(l list, class string) bool {
 
 // The classes that start with a bracket are [color:red] and [&_svg]:flex.
 var (
-	bracketRe   = regexp.MustCompile(`^!?[\[\]]`)
-	bracketedRe = regexp.MustCompile(`^!?\[(?:[a-z-]+:|.*\]:[-!\[a-z*@])`)
+	bracketRe   = lazyregexp.New(`^!?[\[\]]`)
+	bracketedRe = lazyregexp.New(`^!?\[(?:[a-z-]+:|.*\]:[-!\[a-z*@])`)
 )
 
-var functionRe = regexp.MustCompile(`(?:^|[-:!])(?:calc|min|max|clamp|minmax|repeat|rgba?|hsla?|url|var)\(`)
+var functionRe = lazyregexp.New(`(?:^|[-:!])(?:calc|min|max|clamp|minmax|repeat|rgba?|hsla?|url|var)\(`)
 
 // spaced puts together a class that is written with spaces in it, which HTML
 // takes for several: w-[calc(100% - 2rem)] or hover: underline. ok is false
@@ -453,10 +453,10 @@ func (c *checker) spaced(src string, words []classfind.Word) (class string, f cl
 }
 
 var (
-	letterRe    = regexp.MustCompile(`\pL`)
-	entityRe    = regexp.MustCompile(`&#?\w+;`)
-	directiveRe = regexp.MustCompile(`^@[\w.]*(?:\(|$)`)
-	selectorRe  = regexp.MustCompile(`^[.#]|^\[[^:]*\]$`)
+	letterRe    = lazyregexp.New(`\pL`)
+	entityRe    = lazyregexp.New(`&#?\w+;`)
+	directiveRe = lazyregexp.New(`^@[\w.]*(?:\(|$)`)
+	selectorRe  = lazyregexp.New(`^[.#]|^\[[^:]*\]$`)
 )
 
 // couldBeClass reports whether a word is a class as it is written: not a sign

@@ -1,8 +1,9 @@
 package classfind
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // pieceKind is what a part of a string of classes is.
@@ -162,10 +163,10 @@ func apart(ps []piece, i, dir, depth int) bool {
 }
 
 var (
-	concatRe = regexp.MustCompile("^\\\\?[\"'`]\\s*\\+[^;\n]*?\\+\\s*\\\\?[\"'`]")
-	verbRe   = regexp.MustCompile(`^%(?:\[\d+\]|\.?\d+)?[sdvqxft]`)
-	actionRe = regexp.MustCompile(`^[-~=\s#]*(/?\s*[\w$]*)`)
-	assignRe = regexp.MustCompile(`^-?\s*\$\w+(?:\s*,\s*\$\w+)?\s*:?=[^=]`)
+	concatRe = lazyregexp.New("^\\\\?[\"'`]\\s*\\+[^;\n]*?\\+\\s*\\\\?[\"'`]")
+	verbRe   = lazyregexp.New(`^%(?:\[\d+\]|\.?\d+)?[sdvqxft]`)
+	actionRe = lazyregexp.New(`^[-~=\s#]*(/?\s*[\w$]*)`)
+	assignRe = lazyregexp.New(`^-?\s*\$\w+(?:\s*,\s*\$\w+)?\s*:?=[^=]`)
 )
 
 // filledIn returns what is at p if it is filled in at run time, and where it

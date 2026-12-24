@@ -5,8 +5,9 @@ package tailwind
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Build processes an input stylesheet (with @tailwind directives) using the
@@ -141,7 +142,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 	set := map[string]bool{notOnDemand: true}
 	all := []string{notOnDemand}
 	for _, cd := range candidates {
-		if !set[cd] {
+		if c.mayMatch(cd) && !set[cd] {
 			set[cd] = true
 			all = append(all, cd)
 		}
@@ -241,7 +242,7 @@ func (c *Context) evaluateFunctions(root *Node) {
 	})
 }
 
-var quoteTrimRe = regexp.MustCompile(`^['"]+|['"]+$`)
+var quoteTrimRe = lazyregexp.New(`^['"]+|['"]+$`)
 
 // resolveFunctions puts the values of theme() and screen() in their place.
 func (c *Context) resolveFunctions(n *Node, input string) string {
@@ -285,7 +286,7 @@ func (c *Context) resolveCall(n *Node, v *vpNode) {
 	v.typ = "word"
 }
 
-var themeAlphaRe = regexp.MustCompile(`^(\S+)(?:\s*/\s*([^/\s]+))$`)
+var themeAlphaRe = lazyregexp.New(`^(\S+)(?:\s*/\s*([^/\s]+))$`)
 
 func (c *Context) themeFn(n *Node, args []string) string {
 	path := quoteTrimRe.ReplaceAllString(args[0], "")
@@ -384,11 +385,11 @@ func collapseAdjacentRules(root *Node) {
 	}
 }
 
-var wsRunRe = regexp.MustCompile(`\s+`)
+var wsRunRe = lazyregexp.New(`\s+`)
 
 func normWS(s string) string { return wsRunRe.ReplaceAllString(s, " ") }
 
-var unitRe = regexp.MustCompile(`^-?\d*.?\d+([\w%]+)?$`)
+var unitRe = lazyregexp.New(`^-?\d*.?\d+([\w%]+)?$`)
 
 func collapseDuplicateDeclarations(root *Node) {
 	root.WalkRules(func(rule *Node) {

@@ -9,16 +9,16 @@
 
 package lightningcss
 
-import "strconv"
-
-// namedColors: cssparser 0.37.0's named colours (data/enums.json).
-var namedColors = enumsFile.NamedColors
+import (
+	"strconv"
+	"sync"
+)
 
 // shortColorNames: rgb -> the colour name lightningcss prints instead of a
 // longer hex code (short_color_name, data/enums.json).
-var shortColorNames = func() map[uint32]string {
+var shortColorNames = sync.OnceValue(func() map[uint32]string {
 	m := map[uint32]string{}
-	for k, v := range enumsFile.ShortColors {
+	for k, v := range enumsFile().ShortColors {
 		n, err := strconv.ParseUint(k, 16, 32)
 		if err != nil {
 			panic(err)
@@ -26,4 +26,4 @@ var shortColorNames = func() map[uint32]string {
 		m[uint32(n)] = v
 	}
 	return m
-}()
+})

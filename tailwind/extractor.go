@@ -5,10 +5,14 @@ package tailwind
 // The regex sources are kept verbatim and run on jsregex.go.
 
 import (
+	"iter"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/internal/osfile"
 )
 
@@ -92,10 +96,11 @@ func reEscapeIfSpecial(s string) string {
 
 // Extractor finds class candidates in content, like Tailwind's default extractor.
 type Extractor struct {
-	cfg      *Config
-	patterns []*jsRegex
-	seen     map[string]bool
-	cache    map[string][]string
+	cfg       *Config
+	separator string            // a part of a regular expression
+	patterns  func() []*jsRegex // for ExtractLine
+	inWords   bool              // the patterns match no white space
+	seen      map[string]bool
 }
 
 // NewExtractor builds the default extractor for a config.
@@ -107,7 +112,13 @@ func NewExtractor(cfg *Config) *Extractor {
 	if _, err := compileJSRegex("a?" + sep); err != nil {
 		sep = reEscape(sep) // Tailwind throws, for "(" for example
 	}
-	return &Extractor{cfg: cfg, patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
+	return &Extractor{
+		cfg:       cfg,
+		separator: sep,
+		patterns:  sync.OnceValue(func() []*jsRegex { return buildExtractorRegexps(sep, cfg.Prefix) }),
+		inWords:   regexp.QuoteMeta(sep) == sep && !strings.ContainsFunc(sep+cfg.Prefix, isJSSpaceRune),
+		seen:      map[string]bool{},
+	}
 }
 
 // ExtractLine returns the candidates of one (already trimmed) line, in the
@@ -115,8 +126,8 @@ func NewExtractor(cfg *Config) *Extractor {
 func (e *Extractor) ExtractLine(line string) []string {
 	var results []string
 	in := utf16Encode(line)
-	ascii := len(in) == len(line)
-	for _, p := range e.patterns {
+	ascii := isASCII(line)
+	for _, p := range e.patterns() {
 		for _, m := range p.matchAllUnits(in) {
 			var match string
 			if ascii {
@@ -129,30 +140,38 @@ func (e *Extractor) ExtractLine(line string) []string {
 	}
 	n := len(results)
 	for _, result := range results[:n] {
-		if !strings.Contains(result, ".") {
+		if strings.Contains(result, ".") {
+			results = append(results, dotParts(result)...)
+		} else {
 			results = append(results, result)
-			continue
-		}
-		segs := splitAtTopLevelOnly(result, ".")
-		for idx := 0; idx < len(segs); idx++ {
-			if idx >= len(segs)-1 {
-				results = append(results, segs[idx])
-				continue
-			}
-			if _, isNum := jsToNumber(segs[idx+1]); !isNum {
-				results = append(results, segs[idx])
-			} else {
-				idx++
-			}
 		}
 	}
 	return results
 }
 
+// dotParts returns the parts of a candidate between its dots, without a number
+// and the part in front of it.
+func dotParts(candidate string) []string {
+	var parts []string
+	segs := splitAtTopLevelOnly(candidate, ".")
+	for idx := 0; idx < len(segs); idx++ {
+		if idx >= len(segs)-1 {
+			parts = append(parts, segs[idx])
+			continue
+		}
+		if _, isNum := jsToNumber(segs[idx+1]); !isNum {
+			parts = append(parts, segs[idx])
+		} else {
+			idx++
+		}
+	}
+	return parts
+}
+
 // AddContent extracts candidates from file content into set
 // (getClassCandidates: per line, trimmed, each distinct line once).
 func (e *Extractor) AddContent(content string, set map[string]bool) {
-	e.addContent(content, e.ExtractLine, set)
+	e.addContent(content, e.candidates, set)
 }
 
 // AddFile is AddContent for a file with the given extension ("html"), with
@@ -160,8 +179,8 @@ func (e *Extractor) AddContent(content string, set map[string]bool) {
 // transformers change only Svelte's, where a class can be written
 // class:p-4={big}.
 func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
-	extract, _ := e.extractor(ext)
-	e.addContent(e.transform(ext, content), extract, set)
+	candidates, _ := e.extractor(ext)
+	e.addContent(e.transform(ext, content), candidates, set)
 }
 
 // transform returns content as the transformer for its extension leaves it.
@@ -178,32 +197,76 @@ func (e *Extractor) transform(ext, content string) string {
 }
 
 // extractor returns the function that finds the candidates in the lines of
-// files with the extension, and its key in the config: "." for ExtractLine,
-// which no extension is.
-func (e *Extractor) extractor(ext string) (extract func(line string) []string, key string) {
+// files with the extension, and its key in the config: "." for the default
+// extractor, which no extension is.
+func (e *Extractor) extractor(ext string) (candidates func(line string) iter.Seq[string], key string) {
 	for _, key := range []string{ext, "DEFAULT"} {
 		if f := e.cfg.Extract[key]; f != nil {
-			return f, key
+			return func(line string) iter.Seq[string] { return withoutBareStar(f(line)) }, key
 		}
 	}
-	return e.ExtractLine, "."
+	return e.candidates, "."
 }
 
 func extension(file string) string { return strings.TrimPrefix(filepath.Ext(file), ".") }
 
-func (e *Extractor) addContent(content string, extract func(string) []string, set map[string]bool) {
-	for _, line := range strings.Split(content, "\n") {
-		line = jsTrim(line)
+func (e *Extractor) addContent(content string, candidates func(line string) iter.Seq[string], set map[string]bool) {
+	for line := range jsLines(content) {
 		if e.seen[line] {
 			continue
 		}
 		e.seen[line] = true
-		for _, m := range extract(line) {
-			if m != "!*" {
-				set[m] = true
+		for candidate := range candidates(line) {
+			set[candidate] = true
+		}
+	}
+}
+
+// jsLines goes through the lines of a text, trimmed.
+func jsLines(text string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range strings.SplitSeq(text, "\n") {
+			if !yield(jsTrim(line)) {
+				return
 			}
 		}
 	}
+}
+
+// jsWords goes through the parts of a text between white space.
+func jsWords(text string) iter.Seq[string] { return strings.FieldsFuncSeq(text, isJSSpaceRune) }
+
+// candidates goes through what ExtractLine finds, without "!*". It can come to
+// the same candidate more than once.
+func (e *Extractor) candidates(line string) iter.Seq[string] {
+	if e.separator != ":" || !e.inWords {
+		return withoutBareStar(e.ExtractLine(line))
+	}
+	return func(yield func(string) bool) {
+		search := wordSearches.Get().(*wordSearch)
+		defer wordSearches.Put(search)
+		for word := range jsWords(line) {
+			for match := range search.matches(word, e.cfg.Prefix) {
+				match = clipAtBalancedParens(match)
+				if match != "!*" && !yield(match) {
+					return
+				}
+				if !strings.Contains(match, ".") {
+					continue
+				}
+				for _, part := range dotParts(match) {
+					if part != "!*" && !yield(part) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+// withoutBareStar leaves out "!*", as Tailwind does.
+func withoutBareStar(candidates []string) iter.Seq[string] {
+	return slices.Values(slices.DeleteFunc(candidates, func(c string) bool { return c == "!*" }))
 }
 
 // clipAtBalancedParens clips an arbitrary-value candidate where its brackets
@@ -283,7 +346,7 @@ func allowedClassChar(ch string) bool {
 	return false
 }
 
-var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
+var svelteClassRe = lazyregexp.New(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
 // collect from them. Content keeps such a set up to date while files are
