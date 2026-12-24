@@ -1034,4 +1034,10 @@ The add-on `gotwjs` always needs the same version of go4wind. Update both at onc
 
 Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), except the minifier in `internal/lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](internal/lightningcss/LICENSE) and stays under it.
 
+What of it comes into your app depends on what you use:
+
+- the command `gotw`, to build a stylesheet: nothing;
+- the packages `gotwhttp` and `gotwmerge`: only code under the Apache License;
+- the packages that build one, such as `gotw` and `gotwdev`: the minifier too, and code ported from some 60 other projects, most of them under the MIT License. If you pass on a program with one of these packages in it, pass on [NOTICE](NOTICE) as well. It has the licences of all of them, and tools such as [go-licenses](https://github.com/google/go-licenses) find it.
+
 [CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.

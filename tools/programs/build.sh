@@ -17,8 +17,7 @@ trap 'rm -rf "$work"' EXIT
 # from, Go, and the modules that gotwjs uses.
 licences=$work/licences
 mkdir "$licences"
-cp LICENSE CREDITS.md "$licences"
-cp -r licenses "$licences/ported"
+cp LICENSE NOTICE CREDITS.md "$licences"
 cp internal/lightningcss/LICENSE "$licences/lightningcss.txt"
 cp "$(go env GOROOT)/LICENSE" "$licences/go.txt"
 go -C gotwjs list -deps -f '{{with .Module}}{{if not (or .Main .Replace)}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/gotwjs | sort -u |
