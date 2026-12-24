@@ -8,7 +8,7 @@
 | [`Tailwind releases`](tailwind-releases.yml) | `main`, four times a day, with `nightly`, and pull requests that touch an engine | Compares the engines with the version of Tailwind that they name, and files an issue about a new one. |
 | [`speed`](speed.yml) | pull requests that touch an engine, and `main` each week | Red when a benchmark takes 10% longer than before. |
 | [`nightly`](nightly.yml) | each night | Compares the engines with the real tools on random input for an hour, and files an issue about what differs. Runs the tests with Go's race detector. |
-| [`mac`](mac.yml) | after a merge, and later until it passed | The tests of `test`, on Macs. |
+| [`mac`](mac.yml) | four times a day, until the newest commit passed | The tests of `test`, on Macs. |
 | [`systems`](systems.yml) | each week | The same tests on Linux with other processors, and on FreeBSD, NetBSD and OpenBSD. |
 | [`security`](security.yml) | `main`, each week, and pull requests that change Go modules or workflows | CodeQL, and known problems in Go and in the modules of `gotwjs`. |
 | [`release`](release.yml) | a tag such as `v1.0.0`, and each week as a trial | Builds `gotw` and `gotwjs` for each system and tries them there. For a tag it also makes a draft of the release with them. |
