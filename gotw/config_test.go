@@ -73,6 +73,12 @@ func TestConfigSources(t *testing.T) {
 		{"candidates", nil, Options{Candidates: []string{"p-2", "p-js"}}, []string{"p-2"}, nil},
 		{"a plugin without a function", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: [{ config: {} }, {}], theme", 1)}, Options{}, []string{"p-1", "p-js"},
 			[]string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}},
+		{"names as plugins", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: ['a', '@tailwindcss/typography', ['b'], require('autoprefixer')], theme", 1)}, Options{}, []string{"p-1", "p-js"},
+			[]string{
+				`plugins[0] in your Tailwind CSS configuration is the text "a" and not a plugin, so it adds nothing.`,
+				`plugins[1] in your Tailwind CSS configuration is the text "@tailwindcss/typography" and not a plugin, so it adds nothing. The plugin itself is require("@tailwindcss/typography").`,
+				"plugins[2] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.",
+			}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -104,6 +110,32 @@ func TestConfigSources(t *testing.T) {
 				t.Errorf("warnings %q, want %q", res.Warnings, c.warnings)
 			}
 		})
+	}
+}
+
+// TestWrongPlugin: these entries of plugins are errors.
+func TestWrongPlugin(t *testing.T) {
+	for config, want := range map[string]string{
+		`{ "plugins": ["a"] }`:                           `config: plugin "a" is not available in Go (available: `,
+		`{ "plugins": [[]] }`:                            "config: plugins[0] is not a plugin",
+		`{ "plugins": [1] }`:                             "config: plugins[0] is not a plugin",
+		`{ "plugins": [["@tailwindcss/forms", "a"]] }`:   `config: the options of plugin "@tailwindcss/forms" are not an object`,
+		"module.exports = { plugins: [false, null] }":    "config: plugins[1] is not a plugin",
+		"module.exports = { plugins: [{}, undefined] }":  "config: plugins[1] is not a plugin",
+		"module.exports = { plugins: require('path') }":  "config: plugins is not a list",
+		"module.exports = { plugins: 'tailwind-forms' }": "config: plugins is not a list",
+	} {
+		file := filepath.Join(t.TempDir(), "tailwind.config.js")
+		if strings.HasPrefix(config, "{") {
+			file += "on"
+		}
+		if err := os.WriteFile(file, []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Build(Options{ConfigPath: file})
+		if err == nil || !strings.HasPrefix(err.Error(), filepath.ToSlash(file)+": "+want) && !strings.HasPrefix(err.Error(), file+": "+want) {
+			t.Errorf("%s\ngot  %v\nwant %s", config, err, want)
+		}
 	}
 }
 

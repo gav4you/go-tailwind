@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go-tailwind/internal/jsmath"
+	"github.com/gav4you/go-tailwind/internal/jsmodule"
 	"github.com/gav4you/go-tailwind/internal/jsread"
 )
 
@@ -901,6 +902,8 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		return filepath.ToSlash(m.path), true
 	case "__dirname":
 		return filepath.ToSlash(filepath.Dir(m.path)), true
+	case "import.meta":
+		return &jsHost{"import.meta", NewObj("url", jsmodule.FileURL(m.path))}, true
 	case "process":
 		return m.run.nodeProcess(), true
 	case "console":

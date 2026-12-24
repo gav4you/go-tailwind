@@ -450,7 +450,7 @@ func (e *engine) urlModule() goja.Value {
 			if err != nil {
 				e.throw("%v", err)
 			}
-			return e.newURL(fileURL(p))
+			return e.newURL(jsmodule.FileURL(p))
 		},
 	})
 	e.lacks(o, "url", "parse format resolve domainToASCII domainToUnicode urlToHttpOptions")

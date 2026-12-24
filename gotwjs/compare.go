@@ -13,6 +13,7 @@ import (
 	"github.com/dop251/goja"
 
 	"github.com/gav4you/go-tailwind/internal/cssdiff"
+	"github.com/gav4you/go-tailwind/internal/jsread"
 	"github.com/gav4you/go-tailwind/tailwind"
 )
 
@@ -180,7 +181,7 @@ func equal(got, want any, function func(got, want any) bool) bool {
 	case float64:
 		v, ok := got.(float64)
 		return ok && (v == w || v != v && w != w)
-	case string, bool, nil:
+	case string, bool, nil, jsread.PluginName:
 		return got == w
 	}
 	return false

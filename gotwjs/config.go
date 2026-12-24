@@ -5,6 +5,7 @@ package gotwjs
 import (
 	"github.com/dop251/goja"
 
+	"github.com/gav4you/go-tailwind/internal/jsread"
 	"github.com/gav4you/go-tailwind/tailwind"
 )
 
@@ -149,11 +150,18 @@ func (e *engine) transformer(o *goja.Object) any {
 // ---- plugins ----
 
 // plugin converts an entry of plugins: a function, what plugin() returns, or
-// what plugin.withOptions() returns, called or not.
+// what plugin.withOptions() returns, called or not. Tailwind passes over
+// anything else, the name of a package too, but undefined and null are errors.
 func (e *engine) plugin(v goja.Value) any {
 	o, ok := v.(*goja.Object)
 	if !ok {
-		return e.toGo(v)
+		if isNullish(v) || v.StrictEquals(e.vm.ToValue(false)) { // `condition && plugin`
+			return e.toGo(v)
+		}
+		if s, ok := v.Export().(string); ok {
+			return jsread.PluginName(s)
+		}
+		return &tailwind.PluginDef{}
 	}
 	switch g := e.goValueOf(o).(type) {
 	case *tailwind.PluginDef:
@@ -173,8 +181,6 @@ func (e *engine) plugin(v goja.Value) any {
 				return d
 			}
 		}
-	} else if o.ClassName() == "Array" {
-		return e.toGo(o)
 	}
 	d := &tailwind.PluginDef{}
 	if c, ok := o.Get("config").(*goja.Object); ok && !isFunction(c) {
@@ -336,6 +342,22 @@ func (e *engine) goPlugin(name string) goja.Value {
 		return o
 	})
 	set(f, "__isOptionsFunction", true)
+	return f
+}
+
+// postcssPlugin stands in for a plugin of PostCSS. Tailwind calls it when a
+// project has it in the plugins of its config, and what it returns is not used.
+func (e *engine) postcssPlugin(name string) goja.Value {
+	f := e.function(name, func(goja.FunctionCall) goja.Value {
+		o := e.vm.NewObject()
+		set(o, "postcssPlugin", name)
+		set(o, "Once", e.function("Once", func(goja.FunctionCall) goja.Value {
+			e.throw("%s can't run in gotwjs", name)
+			return nil
+		}))
+		return o
+	})
+	set(f, "postcss", true)
 	return f
 }
 

@@ -247,6 +247,7 @@ func TestErrors(t *testing.T) {
 		{"the first line", map[string]string{config: "module.exports = { a: b }"}, "tailwind.config.js:1:23: ReferenceError: b is not defined"},
 		{"the first line of an ES module", map[string]string{config: "export default { a: b }"}, "tailwind.config.js:1:21: ReferenceError: b is not defined"},
 		{"syntax", map[string]string{config: "module.exports = {\n  a: 1\n  b: 2\n}"}, "tailwind.config.js:3:3: Expected \"}\" but found \"b\""},
+		{"a name of Node's", map[string]string{config: "const a = 1\nconst __dirname = 'a'\nmodule.exports = {}"}, "tailwind.config.js:2:7: SyntaxError: Identifier '__dirname' has already been declared"},
 		{"TypeScript syntax", map[string]string{"tailwind.config.ts": "export default {\n  a: 1\n  b: 2\n}"}, "tailwind.config.ts:3:3: Expected \"}\" but found \"b\""},
 		{"JSON", map[string]string{config: "module.exports = require('./tokens.json')", "tokens.json": "{ \"a\": }"}, "tailwind.config.js:1:25: tokens.json:1:8: invalid character '}' looking for beginning of value"},
 		{"a function", map[string]string{config: "module.exports = () => ({})"}, "tailwind.config.js: the file exports no config (module.exports = {...} or export default {...})"},
@@ -270,6 +271,8 @@ func TestErrors(t *testing.T) {
 		{"waiting", map[string]string{"tailwind.config.mjs": "const a = await import('./b.mjs')\nexport default a"}, "tailwind.config.mjs:1:11: await outside of a function can't be used, as in Tailwind's own loader"},
 		{"CSS syntax", map[string]string{config: "const postcss = require('postcss')\nmodule.exports = {\n  content: [{ raw: 'a' }],\n  plugins: [({ addUtilities }) => {\n    addUtilities(postcss.parse('.a { color: red').nodes)\n  }],\n}"}, "tailwind.config.js:5:31: <css input>:1:1: Unclosed block"},
 		{"a plugin in Go", map[string]string{config: "module.exports = { plugins: [require('@tailwindcss/forms')('class')] }"}, "tailwind.config.js:1:59: the options of @tailwindcss/forms are not an object"},
+		{"no plugin", map[string]string{config: "module.exports = { plugins: [false, null] }"}, "tailwind.config.js: config: plugins[1] is not a plugin"},
+		{"a plugin of PostCSS that is used", map[string]string{config: "const css = require('tailwindcss')().Once()"}, "tailwind.config.js:1:42: tailwindcss can't run in gotwjs"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inProject(t, c.files)
@@ -395,18 +398,24 @@ a.html:1:64: unknown class "hover:tiel-2"; did you mean "hover:tile-2"?
 	}
 }
 
-// TestPluginWithoutFunction has a module as a plugin in place of its default
-// export, which Tailwind ignores.
+// TestPluginWithoutFunction has things as plugins that Tailwind ignores: a
+// module in place of its default export, the name of a package and plugins of
+// PostCSS.
 func TestPluginWithoutFunction(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }] }",
+		"tailwind.config.js": "module.exports = { content: [{ raw: 'p-1' }], plugins: [{ handler: () => {} }, { default: () => {} }, 'a', require('tailwindcss'), require('autoprefixer'), require('cssnano')] }",
+		// The package that is installed is used.
+		"node_modules/cssnano/index.js": "module.exports = ({ addUtilities }) => addUtilities({ '.p-1': { color: 'red' } })",
 	})
 	res, err := gotw.Build(gotw.Options{ReadConfig: ReadConfig})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}
-	if !slices.Equal(res.Warnings, want) || !strings.Contains(res.CSS, ".p-1") {
+	want := []string{
+		"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.",
+		`plugins[2] in your Tailwind CSS configuration is the text "a" and not a plugin, so it adds nothing.`,
+	}
+	if !slices.Equal(res.Warnings, want) || !strings.Contains(res.CSS, ".p-1") || !strings.Contains(res.CSS, "color: red") {
 		t.Errorf("warnings %q, CSS:\n%s", res.Warnings, res.CSS)
 	}
 }

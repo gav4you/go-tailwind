@@ -116,7 +116,7 @@ var readers = map[string]string{
 func (g *migration) string(s string) any {
 	dir := filepath.ToSlash(filepath.Dir(g.file))
 	path := strings.TrimPrefix(s, "!")
-	if rest, ok := strings.CutPrefix(path, dir); ok && len(dir) > 1 && (rest == "" || rest[0] == '/') {
+	if rest, ok := strings.CutPrefix(path, dir); ok && len(dir) > 1 && (rest == "" || rest[0] == '/') && g.hasDir() {
 		return pattern{s[:len(s)-len(path)], "__dirname", rest}
 	}
 	return str(s)
