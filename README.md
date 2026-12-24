@@ -172,6 +172,8 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `postcss` | Plain Tailwind output, for a bundler to finish. |
 | `next` | `postcss`, then the minify step of a Next 16 production build (Chrome, Edge and Firefox 111, Safari 16.4). |
 
+`cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
+
 It builds once and exits, unless you add `-watch`.
 
 ## Your own CSS
@@ -419,12 +421,12 @@ These stop with an error:
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
+- In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 
 These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
 
 - `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
-- Values that are only braces, such as `w-[{}]`, give no CSS.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 

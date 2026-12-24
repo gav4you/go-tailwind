@@ -52,7 +52,8 @@ type Pipeline string
 
 const (
 	// CLI is the Tailwind CLI: postcss-import, formatting, autoprefixer
-	// (unless NoAutoprefixer).
+	// (unless NoAutoprefixer) for the browsers in the project's browserslist
+	// config.
 	CLI Pipeline = "cli"
 	// PostCSS is postcss([tailwindcss]) as a bundler's PostCSS config runs
 	// it (Next.js, Postiz): no formatting, no autoprefixer.

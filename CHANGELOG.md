@@ -31,7 +31,7 @@ The tests compare the output with the real tools' output, byte for byte:
 
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
-- 31,889 class names with unusual values, and the stylesheets in Tailwind's own tests: 527 of the 560 are the same, and `internal/recorded/gaps3.go` says why the others are not;
+- 33,722 class names with unusual values, and the stylesheets in Tailwind's own tests: 528 of the 560 are the same, and `internal/recorded/gaps3.go` says why the others are not;
 - 336,085 class names, and the 2,022 stylesheets in Tailwind's own tests that need no JavaScript, through package `tailwind4`, against npm tailwindcss 4.3.5;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s in 326 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
@@ -39,7 +39,8 @@ The tests compare the output with the real tools' output, byte for byte:
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, of which 4 differ in the last digit of a colour, through the minifier, against npm lightningcss 1.33.0;
 - 28 sample projects with a `tailwind.config.js`, `.ts` or JSON config, forms and typography included, through the `tailwindcss` command, and 8 more whose configs run code, for the add-on;
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
-- 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
+- 152 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
+- 94 lists of browsers, and 27 small projects with a browserslist config, through the Tailwind command;
 - the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
 - 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch.
 

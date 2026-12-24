@@ -6,8 +6,8 @@ package tailwind
 // The versions of the browsers, their release dates and shares of use are in
 // autoprefixer_data.json.
 //
-// A query that needs other data is an error: the bundle has no shares of use
-// by country, no features and no shared configs either, and Electron's versions
+// A query that needs other data is an error. The bundle has no shares of use by
+// country and no features either; Electron's versions and configs in packages
 // are left out here. Versions of Node.js select nothing, for they have no
 // prefixes.
 
@@ -258,7 +258,7 @@ func (d *apDataT) query(query, original string) []string {
 	case is(`(?i)^last\s+(\d+)\s+versions?$`):
 		return all(func(a *apAgent) []string { return d.last(a, m[1], false) })
 	case is(`(?i)^(?:(?:last\s+\d+\s+)?electron\s.*|electron\s*[<>].*|(?:[<>]=?\s*|cover\s+)[\d.]+%\s+in\s.*|(?:(?:fully|partially)\s+)?supports\s.*|extends\s.*|browserslist config)$`):
-		fail("browserslist: the query `%s` is not supported: Tailwind CSS does not come with the data for it", original)
+		fail("browserslist: the query `%s` is not supported here: name the browsers and their versions instead", original)
 	case is(`(?i)^last\s+(\d+)\s+(\w+)\s+(major\s+)?versions?$`):
 		return d.last(browser(m[2]), m[1], m[3] != "")
 	case is(`(?i)^unreleased\s+versions$`):
