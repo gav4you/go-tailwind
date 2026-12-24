@@ -1,0 +1,111 @@
+name: Tailwind releases
+
+# Each day, compares the engines with the new releases of Tailwind CSS and files
+# what differs as an issue. In a pull request that touches an engine or its
+# recordings, checks that both are the same as the version that they name.
+# tools/releases/README.md says more.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A version to compare with, such as 3.4.19 or insiders. Empty for the new releases.
+  pull_request:
+    paths:
+      - .github/workflows/tailwind-releases.yml
+      - go.mod
+      - internal/**
+      - reference/**
+      - tailwind/**
+      - tailwind4/**
+      - testdata/**
+      - tools/releases/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tailwind-releases-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  versions:
+    name: Find the versions
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - id: versions
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo 'versions=["3","4"]' >> "$GITHUB_OUTPUT" # those that the engines match
+          elif [ -n "$VERSION" ]; then
+            jq --null-input --raw-output --arg version "$VERSION" '"versions=" + ([$version] | tojson)' >> "$GITHUB_OUTPUT"
+          else
+            go run ./tools/releases check
+          fi
+
+  compare:
+    name: Compare with Tailwind ${{ matrix.version }}
+    needs: versions
+    if: needs.versions.outputs.versions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # the npm packages that run here get no token
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: go run ./tools/releases compare -o "$GITHUB_STEP_SUMMARY" -json "reports/$VERSION.json" "$VERSION"
+        env:
+          VERSION: ${{ matrix.version }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-${{ matrix.version }}
+          path: reports
+          if-no-files-found: ignore # it failed before it had one
+
+  issues:
+    name: File the reports
+    needs: [versions, compare]
+    if: ${{ !cancelled() && needs.versions.result == 'success' && github.event_name != 'pull_request' && !inputs.version }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/download-artifact@v8
+        if: needs.compare.result != 'skipped'
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
+      - run: go run ./tools/releases issues reports
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

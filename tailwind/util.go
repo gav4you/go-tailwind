@@ -216,9 +216,13 @@ func normalizeR(value, property string, isRoot bool) string {
 		return "var(" + value + ")"
 	}
 	if strings.Contains(value, "url(") {
+		urls := urlPartRe.FindAllStringIndex(value, -1)
+		if urls == nil {
+			return value // a url( without its ), which Tailwind recurses on until it fails
+		}
 		var b strings.Builder
 		last := 0
-		for _, m := range urlPartRe.FindAllStringIndex(value, -1) {
+		for _, m := range urls {
 			if m[0] > last {
 				b.WriteString(normalizeR(value[last:m[0]], property, false))
 			}
