@@ -29,7 +29,7 @@ func TestMigrate(t *testing.T) {
 		{"to stdout", map[string]string{"tailwind.config.js": loops}, "", 0, migrated, "gotwjs: the new config " + same, nil},
 		{"in place", map[string]string{"tailwind.config.js": loops}, "-o tailwind.config.js", 0, "", "gotwjs: the new config " + same, map[string]string{"tailwind.config.js": migrated}},
 		{"next to the old one", map[string]string{"tailwind.config.cjs": loops}, "-c tailwind.config.cjs -o new.js", 0, "", same, map[string]string{"tailwind.config.cjs": loops, "new.js": migrated}},
-		{"in another directory", map[string]string{"web/tailwind.config.js": loops, "web/a.html": page}, "-cwd web -o web/tailwind.config.js", 0, "", same, map[string]string{"web/tailwind.config.js": migrated}},
+		{"in another directory", map[string]string{"web/tailwind.config.js": loops, "web/a.html": page}, "-cwd web -o tailwind.config.js", 0, "", same, map[string]string{"web/tailwind.config.js": migrated}},
 		{"other content", map[string]string{"tailwind.config.js": loops, "pages/b.html": page}, "-content pages/{a,b}.html,*.html", 0, migrated, "(2 files, 6 candidates)", nil},
 		{"with the CSS of the project", map[string]string{"tailwind.config.js": loops, "in.css": ".a { @apply p-a1; }"}, "-i in.css", 0, migrated, same, nil},
 		{"nothing to change", map[string]string{"tailwind.config.js": migrated}, "", 0, migrated, "gotwjs: gotw can read tailwind.config.js as it is\ngotwjs: gotw " + same, nil},
@@ -43,9 +43,8 @@ func TestMigrate(t *testing.T) {
 		{"an output elsewhere", map[string]string{"tailwind.config.js": loops, "web/a.html": page}, "-o web/tailwind.config.js", 1, "", "gotwjs: -o web/tailwind.config.js: the new config has to be next to the old one", nil},
 		{"TypeScript as JavaScript", map[string]string{"tailwind.config.ts": "export default { content: [] }"}, "-o tailwind.config.js", 1, "", "gotwjs: -o tailwind.config.js: the new config is TypeScript", nil},
 		{"an output that is no config", map[string]string{"tailwind.config.js": loops}, "-o tailwind.config.json", 1, "", "gotwjs: -o tailwind.config.json: the new config is JavaScript", nil},
-		{"an argument", nil, "tailwind.config.js", 1, "", `gotwjs: migrate has no argument "tailwind.config.js"`, nil},
-		{"an unknown flag", nil, "-watch", 2, "", "flag provided but not defined: -watch", nil},
-		{"help", nil, "-h", 0, "", "Usage: gotwjs migrate [flags]", nil},
+		{"no option", nil, "tailwind.config.js", 2, "", "gotwjs migrate: a config needs -c before it: tailwind.config.js\nRun gotwjs migrate -h for the options.\n", nil},
+		{"an unknown option", nil, "-watch", 2, "", "gotwjs migrate: there is no option -watch\n", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())

@@ -24,21 +24,32 @@ import (
 	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// Main runs the command name with the arguments of this process. o has the
-// options that no flag sets.
-func Main(name string, o gotw.Options) {
-	command = name
+// Main runs the program name with the arguments of this process. o has the
+// options that no flag sets, and more the commands that only this program has.
+func Main(name string, o gotw.Options, more ...Command) {
+	command, others = name, more
 	run, args := runBuild, os.Args[1:]
-	if len(args) > 0 && args[0] == "check" {
-		run, args = runCheck, args[1:]
+	if len(args) > 0 {
+		if args[0] == "check" {
+			run, args = runCheck, args[1:]
+		}
+		for _, c := range more {
+			if args[0] == c.Name {
+				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
+			}
+		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
 }
 
-const buildUsage = `Usage: %[1]s [build] -i input.css -o output.css [options]
-       %[1]s check [options] [files]
+// Command is a command of a program, such as "migrate". Run returns its exit
+// status.
+type Command struct {
+	Name string
+	Run  func(args []string, stdout, stderr io.Writer) int
+}
 
-Builds a project's stylesheet with Tailwind CSS 3 or 4. It takes the options of
+const buildUsage = `Builds a project's stylesheet with Tailwind CSS 3 or 4. It takes the options of
 Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
 
 `
@@ -78,18 +89,22 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	words, err := f.Parse(args)
 	switch {
 	case err == flag.ErrHelp, len(args) == 0 && isTerminal(stdout), len(args) > 0 && args[0] == "help":
-		fmt.Fprintf(stdout, buildUsage, command)
+		fmt.Fprintf(stdout, "Usage: %[1]s [build] -i input.css -o output.css [options]\n       %[1]s check [options] [files]\n", command)
+		for _, c := range others {
+			fmt.Fprintf(stdout, "       %s %s [options]\n", command, c.Name)
+		}
+		fmt.Fprintf(stdout, "\n"+buildUsage, command)
 		f.List(stdout)
 		return 0
 	case err != nil:
-		return misused(stderr, command, err)
+		return Misused(stderr, command, err)
 	case *printVersion:
 		fmt.Fprintln(stdout, versions())
 		return 0
 	case len(words) > 0 && words[0] == "build":
 		words = words[1:]
 	case len(args) > 0 && !isOption(args[0]) && !isStylesheet(args[0]):
-		return misused(stderr, command, fmt.Errorf("there is no command %s", args[0]))
+		return Misused(stderr, command, fmt.Errorf("there is no command %s", args[0]))
 	}
 
 	if i := slices.IndexFunc(words, isStylesheet); i >= 0 && *input == "" {
@@ -108,7 +123,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		*content = *purge
 	}
 
-	o.Version, o.Input, o.ConfigPath, o.Dir = *version, pathIn(*cwd, *input), pathIn(*cwd, *config), *cwd
+	o.Version, o.Input, o.ConfigPath, o.Dir = *version, PathIn(*cwd, *input), PathIn(*cwd, *config), *cwd
 	o.Minify, o.Optimize, o.NoLibraries = *minify, *optimize, *noLibraries
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
@@ -122,7 +137,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	target := ""
 	if *output != "-" { // which is standard output for Tailwind 4
-		target = pathIn(*cwd, *output)
+		target = PathIn(*cwd, *output)
 	}
 	fail := func(status int, err error) int {
 		fmt.Fprintln(stderr, message(err))
@@ -137,7 +152,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates"))
 	}
 	if *candidates != "" {
-		if o.Candidates, err = readLines(pathIn(*cwd, *candidates)); err != nil {
+		if o.Candidates, err = readLines(PathIn(*cwd, *candidates)); err != nil {
 			return fail(1, err)
 		}
 	}
@@ -201,15 +216,15 @@ func usesTailwind3(o gotw.Options) bool {
 	return res.Version == 3
 }
 
-// misused prints what is wrong with the options of a command such as "gotw
+// Misused prints what is wrong with the options of a command such as "gotw
 // check", and returns the exit status for that.
-func misused(stderr io.Writer, name string, err error) int {
-	fmt.Fprintf(stderr, "%s\nRun %s -h for the options.\n", message(err), name)
+func Misused(stderr io.Writer, name string, err error) int {
+	fmt.Fprintf(stderr, "%[1]s: %[2]v\nRun %[1]s -h for the options.\n", name, err)
 	return 2
 }
 
-// pathIn returns the path of an option when the others start in the folder dir.
-func pathIn(dir, path string) string {
+// PathIn returns a path that starts in the folder dir.
+func PathIn(dir, path string) string {
 	if path == "" || dir == "." || filepath.IsAbs(path) {
 		return path
 	}
@@ -339,7 +354,10 @@ func SplitGlobs(s string) []string {
 	return append(out, strings.TrimSpace(s[start:]))
 }
 
-var command string // the name in messages
+var (
+	command string    // the name in messages
+	others  []Command // of this program alone
+)
 
 func message(err error) string {
 	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "gotw: "))

@@ -43,9 +43,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if err != nil {
-		return misused(stderr, command+" check", err)
+		return Misused(stderr, command+" check", err)
 	}
-	o.ConfigPath, o.Dir, o.Input = pathIn(*cwd, *config), *cwd, pathIn(*cwd, *input)
+	o.ConfigPath, o.Dir, o.Input = PathIn(*cwd, *config), *cwd, PathIn(*cwd, *input)
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}

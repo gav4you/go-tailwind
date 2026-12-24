@@ -49,7 +49,7 @@ func TestRunCheck(t *testing.T) {
 		{"no files", append(base, "-content", "./*.none"), 2, "", `gotw: no files to check: ["./*.none"] matches none in `},
 		{"no such file", append(base, filepath.Join(dir, "none.templ")), 2, "", "none.templ"},
 		{"no such plugin", append(base, "-plugins", "flowbite"), 2, "", "flowbite"},
-		{"no such option", append(base, "-nothing"), 2, "", "gotw: there is no option -nothing\nRun gotw check -h for the options.\n"},
+		{"no such option", append(base, "-nothing"), 2, "", "gotw check: there is no option -nothing\nRun gotw check -h for the options.\n"},
 		{"options after a file", append(base, home, "-ignore", "flx", "--strict"), 1, home + `:1:15: unknown class "js-menu"` + "\n" + home + `:1:27: unknown class "card"` + "\n", "gotw: 2 problems in 1 file\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
