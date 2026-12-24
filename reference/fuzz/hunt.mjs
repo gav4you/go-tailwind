@@ -7,7 +7,8 @@
 // <what> is one or more of the names below, with commas between them. The
 // folder gets result.json, which report.mjs reads, and for each round with a
 // difference what the test printed and the recording. It needs Linux, for
-// prlimit.
+// prlimit, and glibc 2.41 or newer (Ubuntu 25.04, Debian 13): with an older one
+// the real minifier has another last digit in 1 of 1,000 calculated colours.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -25,6 +26,7 @@ const HUNTS = {
   projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'gotw', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
+  optimize: { title: 'Tailwind 4: minified', script: '../tailwind4/optimize.mjs', count: 3000, cases: 'cases', pkg: 'internal/lightningcss', test: 'TestOptimize', variable: 'TAILWIND4_OPTIMIZE' },
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
@@ -105,7 +107,9 @@ function compare(result, seed) {
 /** Has Go look for input that crashes a program, for some milliseconds. */
 function fuzz(result, time) {
   const { pkg, test } = HUNTS[result.name]
-  const { ok, output } = run('go', ['test', '-run', '^$', '-fuzz', `^${test}$`, '-fuzztime', `${Math.ceil(time / 1000)}s`, './' + pkg], { memory: 1 / 3 })
+  const { ok, output } = run('go', ['test', '-run', '^$', '-fuzz', `^${test}$`, '-fuzztime', `${Math.ceil(time / 1000)}s`,
+    '-fuzzminimizetime', '1000x', // or Go spends up to a minute on making each new input shorter
+    './' + pkg], { memory: 1 / 3 })
   result.compared = Math.max(0, ...Array.from(output.matchAll(/execs: (\d+)/g), (m) => +m[1]))
   const input = /Failing input written to (\S+)/.exec(output)?.[1]
   if (ok || (!input && /^ +context deadline exceeded$/m.test(output))) return // Go says that at times when the time is over
@@ -120,11 +124,18 @@ const comparisons = results.filter(({ name }) => HUNTS[name].script)
 const fuzzers = results.filter(({ name }) => !HUNTS[name].script)
 fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
 
-for (let round = 0, longest = 0; Date.now() + longest < end; round++) {
+for (let round = 0, longest = 0, failed = 0; failed < ENOUGH && Date.now() + longest < end; round++) {
   const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
   if (!open.length) break
   const start = Date.now()
-  compare(open[round % open.length], +seed + round)
+  try {
+    compare(open[round % open.length], +seed + round)
+  } catch (error) {
+    // The other rounds count, and the job is red in the end
+    console.error(error.message)
+    process.exitCode = 1
+    failed++
+  }
   longest = Math.max(longest, Date.now() - start)
 }
 

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // writeProject writes files to a new folder and returns options for it. The
@@ -99,7 +101,7 @@ views/home.templ:4:25: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[
 views/home.templ:5:15: unknown variant "hovr" in "hovr:underline"; did you mean "hover:underline"?
 views/home.templ:5:42: unknown class "bg-gren-500"; did you mean "bg-green-500"?
 views/home.templ:6:47: "w-[calc(100% - 2rem)]" has a space in it; did you mean "w-[calc(100%_-_2rem)]"?
-views/home.templ:6:69: unknown class "bg-primary"
+views/home.templ:6:69: unknown class "bg-primary": the theme has no color "primary"
 views/size.go:5:12: unknown class "text-md"; did you mean "text-base"?
 views/size.go:10:36: unknown class "mb-22"; did you mean "mb-20", "mb-24" or "mb-[5.5rem]"?
 `)
@@ -215,7 +217,7 @@ templ A() {
 @import 'ui/theme.css';
 @import url("~ui/more");
 @import "ui/parts/part", "https://example.com/x.css";
-@tailwind utilities;
+@tailwind components; @tailwind utilities;
 @layer components { .card, .card > .card-title { @apply p-4; } }
 -- more.css --
 .from-import { color: red }
@@ -284,8 +286,11 @@ a_test.go:3:17: unknown class "flx"; did you mean "flex"?
 		t.Error("no error for a file that is not there")
 	}
 	o.Content = []string{"./views/*.templ"}
-	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no files to check") {
+	if _, err := Check(o, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no classes to check") {
 		t.Errorf("globs that match nothing: %v", err)
+	}
+	if res, err := Check(o, CheckOptions{Files: []string{file("a_templ.go")}}); err != nil || res.Classes > 0 {
+		t.Errorf("a file without classes: %d classes, %v", res.Classes, err)
 	}
 	o.Content = []string{"./*.{html, templ}"}
 	if _, err := Check(o, CheckOptions{}); err == nil || !strings.HasSuffix(err.Error(), `; write "./*.{html,templ}" in place of "./*.{html, templ}"`) {
@@ -504,7 +509,7 @@ func TestCheckTailwind4Defaults(t *testing.T) {
 `)
 	const reported = `
 a.html:1:11: unknown class "flx"; did you mean "flex"?
-a.html:1:20: unknown class "bg-brand"
+a.html:1:20: unknown class "bg-brand": the theme has no color "brand"
 `
 	for _, o := range []Options{{Dir: o.Dir}, {Dir: o.Dir, Version: 4}} {
 		want(t, problems(t, o, CheckOptions{}), reported)
@@ -512,7 +517,7 @@ a.html:1:20: unknown class "bg-brand"
 	if err := os.Remove(filepath.Join(o.Dir, "a.html")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Check(Options{Dir: o.Dir}, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no files to check") {
+	if _, err := Check(Options{Dir: o.Dir}, CheckOptions{}); err == nil || !strings.Contains(err.Error(), "no classes to check") {
 		t.Errorf("a project of documents: %v", err)
 	}
 
@@ -606,6 +611,52 @@ module.exports = { content: ["./*.html"], plugins: [require("tailwindcss-animate
 	}
 }
 
+// TestCheckReasons has a page that was copied without the colours and plugins
+// that it needs.
+func TestCheckReasons(t *testing.T) {
+	const page = `
+-- a.html --
+<div class="prose prose-lg max-w-none bg-muted animate-in fade-in">Add the class <code class="prose">prose</code>.</div>
+<p class="text-brand-600 prose-headings:underline hover:bg-muted/50"></p>
+`
+	o := writeProject(t, `
+-- a.html --
+<div class="prose p-4"> The plugin has a class of another name here.
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], plugins: [require("@tailwindcss/typography")({ className: "article" })] }
+`)
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), "")
+
+	brand := tailwind.NewObj("extend", tailwind.NewObj("colors", tailwind.NewObj("brand", "#123456")))
+	for _, tt := range []struct {
+		files, which string
+		config       *tailwind.Obj
+	}{
+		{page + `
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], theme: { extend: { colors: { brand: "#123456" } } } }
+`, "tailwind.config.js doesn't load", nil},
+		{page + `
+-- input.css --
+@import "tailwindcss"; @import "./theme.css";
+-- theme.css --
+@theme { --color-brand: #123456; }
+`, "input.css doesn't load", nil},
+		{page, "is not loaded", tailwind.NewObj("content", []any{"./*.html"}, "theme", brand)},
+	} {
+		o := writeProject(t, tt.files)
+		t.Chdir(o.Dir)
+		want(t, problems(t, Options{Config: tt.config}, CheckOptions{}), strings.ReplaceAll(`
+a.html:1:13: unknown class "prose": it is in the plugin @tailwindcss/typography, which IT
+a.html:1:39: unknown class "bg-muted": the theme has no color "muted"
+a.html:1:48: unknown class "animate-in": it is in the plugin tailwindcss-animate, which IT
+a.html:2:11: unknown class "text-brand-600": the theme has no color "brand-600"; did you mean "text-brand"?
+a.html:2:26: unknown variant "prose-headings" in "prose-headings:underline": it is in the plugin @tailwindcss/typography, which IT
+a.html:2:51: unknown class "hover:bg-muted/50": the theme has no color "muted"
+`, "IT", tt.which))
+	}
+}
+
 // TestCheckParts has classes that daisyUI only looks for inside others.
 func TestCheckParts(t *testing.T) {
 	o := writeProject(t, `
@@ -671,5 +722,48 @@ func TestDisplay(t *testing.T) {
 	t.Chdir(link)
 	if got := display(file); got != "a.templ" {
 		t.Errorf("a file here, in a folder with another name, is %s", got)
+	}
+}
+
+// TestCheckStops: Check has the error of a stylesheet that does not build, unless a
+// bundler could build it.
+func TestCheckStops(t *testing.T) {
+	for name, input := range map[string]string{
+		"Tailwind 3":                   "@tailwind utilities; .a { @apply bg-blu-500 }",
+		"Tailwind 3, in another file":  "@import './b.css'; @tailwind utilities;",
+		"Tailwind 3, and no such file": "@import './c.css'; @tailwind utilities;",
+		"Tailwind 4":                   "@import 'tailwindcss'; .a { @apply bg-blu-500 }",
+		"Tailwind 4, in another file":  "@import 'tailwindcss'; @import './b.css';",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t, map[string]string{"input.css": input, "b.css": ".a { @apply bg-blu-500 }", "a.html": `<p class="flex p-4"></p>`})
+			for _, files := range [][]string{nil, {p.path("a.html")}} {
+				o := Options{Dir: p.dir, Input: p.path("input.css")}
+				_, want := Build(o)
+				if _, err := Check(o, CheckOptions{Files: files}); err == nil || fmt.Sprint(err) != fmt.Sprint(want) {
+					t.Errorf("%v, want the build's error %v", err, want)
+				}
+			}
+		})
+	}
+	const wrong = "The `bg-blu-500` class does not exist."
+	for _, tt := range []struct {
+		file, input string
+		o           Options
+		want        string
+	}{
+		{"a.css", "@import '~ui/a.css'; @import 'ui/b.css'; @import '@/c.css'; @tailwind utilities;", Options{}, ""},
+		{"a.css", "@import '~ui/a.css'; @tailwind utilities; .a { @apply bg-blu-500 }", Options{}, wrong},
+		{"a.css", "@import './none.css'; @tailwind utilities;", Options{Pipeline: PostCSS}, ""},
+		{"a.css", "@import 'none.css'; @tailwind utilities;", Options{Pipeline: PostCSS, InlineImports: true}, "Failed to find 'none.css'"},
+		{"a.scss", "$a: red; // red\n@tailwind utilities; .a { @apply bg-#{$a} }", Options{}, ""},
+		{"a.pcss", "@tailwind utilities; .a { @apply bg-blu-500 }", Options{}, wrong},
+	} {
+		p := newProject(t, map[string]string{tt.file: tt.input, "a.html": `<p class="flex p-4 flx"></p>`, "tailwind.config.js": "module.exports = { content: ['./*.html'] }"})
+		tt.o.Dir, tt.o.Input = p.dir, p.path(tt.file)
+		res, err := Check(tt.o, CheckOptions{})
+		if tt.want == "" && (err != nil || len(res.Problems) != 1) || tt.want != "" && !strings.Contains(fmt.Sprint(err), tt.want) {
+			t.Errorf("%s: %d problems, error %v, want %q", tt.input, len(res.Problems), err, tt.want)
+		}
 	}
 }

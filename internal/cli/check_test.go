@@ -46,8 +46,8 @@ func TestRunCheck(t *testing.T) {
 		{"two globs", append(base, "-content", "./*.{html,htm},./*.templ"), 1, flx + filepath.Join(dir, "more.html") + `:1:16: unknown class "mb-22"; did you mean "mb-20", "mb-24" or "mb-[5.5rem]"?` + "\n", "gotw: 2 problems in 3 files\n"},
 		{"files", append(base, filepath.Join(dir, "good.templ")), 0, "", "gotw: 0 problems in 1 file\n"},
 		{"strict", append(base, "-strict", "-ignore", "js-*, flx", home), 1, home + `:1:27: unknown class "card"` + "\n", "gotw: 1 problem in 1 file\n"},
-		{"no content", base, 2, "", "gotw: no files to check: neither the config nor the options have content globs"},
-		{"no files", append(base, "-content", "./*.none"), 2, "", `gotw: no files to check: ["./*.none"] matches none in `},
+		{"no content", base, 2, "", "gotw: no classes to check, because there are no content patterns\n"},
+		{"no files", append(base, "-content", "./*.none"), 2, "", `gotw: no classes to check, because the content patterns match no file: "./*.none"` + "\n"},
 		{"no such file", append(base, filepath.Join(dir, "none.templ")), 2, "", "none.templ"},
 		{"no such plugin", append(base, "-plugins", "flowbite"), 2, "", "flowbite"},
 		{"no such version", []string{"-cwd", dir, "-tailwind", "5"}, 2, "", "gotw: Version must be 3 or 4, not 5"},
@@ -98,8 +98,8 @@ func TestRunCheckConfig(t *testing.T) {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nwant\n%s", status, stdout, stderr, want)
 	}
 
-	write(config, `module.exports = { content: JSON.parse('["./*.html"]') }`)
-	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, "JavaScript's JSON can't be read without a JavaScript engine\nThe command gotwjs has one") {
+	write(config, `module.exports = { content: eval('["./*.html"]') }`)
+	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, "eval() can't be read without a JavaScript engine\nThe command gotwjs has one") {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nfor a config that needs an engine", status, stdout, stderr)
 	}
 }

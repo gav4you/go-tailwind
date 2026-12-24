@@ -72,6 +72,9 @@ func runInit(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	// there. It looks at the project itself, because it can take long to find the
 	// libraries that it imports.
 	o.Dir, o.Version, o.Input, o.ConfigPath, o.NoLibraries = r.Dir, r.Version, r.Input, r.Config, true
+	if !r.Classes {
+		o.Candidates = []string{} // or it warns that there are none
+	}
 	res, err := gotw.Build(o)
 	for _, w := range res.Warnings {
 		fmt.Fprintln(stderr, warning(w))

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path"
 	"strconv"
 	"strings"
 
@@ -17,6 +19,14 @@ import (
 type TextOptions struct {
 	// CSS is the input CSS. Empty means `@import "tailwindcss";`.
 	CSS string
+	// FS has the stylesheets that CSS can import, for example an embed.FS with those
+	// of the app. The names start from its root, and in an imported stylesheet from the
+	// folder of that one. So the input CSS can be in FS too: CSS is then only
+	// `@import "./css/input.css";`. Without FS, importing a file is an error.
+	//
+	// Whoever writes the CSS can get each file in FS into the stylesheet, so it should
+	// only have those that they may see.
+	FS fs.FS
 	// Content are the texts to find class names in, such as pages, templates or
 	// only the names with spaces between them. They are read as Tailwind reads an
 	// HTML file.
@@ -31,12 +41,13 @@ type TextOptions struct {
 //	res, err := gotw.BuildText(gotw.TextOptions{CSS: css, Content: pages, Minify: true})
 //
 // The CSS is the same that Build makes from files. Unlike Build, also with
-// Options.InputCSS, it reads no file, starts no program and runs no JavaScript,
-// so that the texts can be from people whom you don't trust with that. In CSS,
-// @import can name Tailwind's own stylesheets, such as "tailwindcss/theme", and
-// addresses on the web, which are left to the browser, and @plugin the plugins that
-// are written in Go, which tailwind4.PluginNames lists. Any other name is an error,
-// and so is @config. A folder in source(…) or @source gives a warning.
+// Options.InputCSS, it reads no file but the imports in FS, starts no program and
+// runs no JavaScript, so that the texts can be from people whom you don't trust with
+// that. In CSS, @import can name files of FS, Tailwind's own stylesheets, such as
+// "tailwindcss/theme", and addresses on the web, which are left to the browser, and
+// @plugin the plugins that are written in Go, which tailwind4.PluginNames lists. Any
+// other name is an error, and so is @config. A folder in source(…) or @source gives a
+// warning.
 //
 // A few lines of CSS can ask for more than a computer can hold. That is an error too:
 // when brackets are nested more than 1,000 levels deep, or when the CSS gets larger
@@ -67,17 +78,23 @@ func (o TextOptions) build(res *Result) error {
 	if s, _ := filekind.FindSign(css); s.Kind == filekind.Loads3 {
 		return fmt.Errorf("gotw: the stylesheet is for Tailwind 3, because it has %s, and BuildText is only for Tailwind 4", s.Text)
 	}
+	content := foundNames{scanner.NewContent()}
+	content.Set("input.css", css) // it uses variables of the theme
 	c, err := tailwind4.Compile(css, tailwind4.Options{
-		From:           "input.css",
-		LoadStylesheet: noStylesheet,
-		LoadModule:     loadGoPlugin,
-		MaxCSS:         maxTextCSS,
+		From: "input.css",
+		LoadStylesheet: func(id, folder string) (tailwind4.Stylesheet, error) {
+			sheet, err := o.findStylesheet(id, folder)
+			if path.Ext(sheet.Path) == ".css" {
+				content.Set("FS/"+sheet.Path, sheet.Content)
+			}
+			return sheet, err
+		},
+		LoadModule: loadGoPlugin,
+		MaxCSS:     maxTextCSS,
 	})
 	if err != nil {
 		return err
 	}
-	content := foundNames{scanner.NewContent()}
-	content.Set("input.css", css) // it uses variables of the theme
 	errs := make([]error, len(o.Content))
 	parallel(len(o.Content), func(i int) {
 		errs[i] = guard(func() error { return content.Set(strconv.Itoa(i)+".html", o.Content[i]) })
@@ -105,10 +122,36 @@ func (o TextOptions) build(res *Result) error {
 // is only a slash.
 var styleEnd = lazyregexp.New(`(?i)</(style)`)
 
-// noStylesheet is for imports of anything but Tailwind's own stylesheets, which are
-// built in.
-func noStylesheet(id, _ string) (tailwind4.Stylesheet, error) {
-	return tailwind4.Stylesheet{}, &tailwind4.Error{Message: fmt.Sprintf("Cannot import %q, because BuildText reads no files", id)}
+// findStylesheet reads a file of FS that a stylesheet in that folder imports. It is
+// not called for Tailwind's own stylesheets, which are built in.
+func (o TextOptions) findStylesheet(id, folder string) (sheet tailwind4.Stylesheet, err error) {
+	fail := func(why string) (tailwind4.Stylesheet, error) {
+		return sheet, &tailwind4.Error{Message: fmt.Sprintf("Cannot import %q%s", id, why)}
+	}
+	name := path.Join(folder, id)
+	switch {
+	case !strings.HasPrefix(id, "./") && !strings.HasPrefix(id, "../"):
+		return fail(", because BuildText has no packages. The name of a file starts with ./ or ../")
+	case o.FS == nil:
+		return fail(", because TextOptions.FS is not set")
+	case !fs.ValidPath(name):
+		return fail(", because it is outside of TextOptions.FS")
+	}
+	for _, name := range []string{name, name + ".css", path.Join(name, "index.css")} { // as for files
+		text, readErr := fs.ReadFile(o.FS, name)
+		if readErr != nil {
+			if err == nil {
+				err = readErr
+			}
+			continue
+		}
+		sheet = tailwind4.Stylesheet{Content: string(text), Base: path.Dir(name), Path: name}
+		if s, _ := filekind.FindSign(sheet.Content); s.Kind == filekind.Loads3 {
+			return fail(", because it is for Tailwind 3: it has " + s.Text)
+		}
+		return sheet, nil
+	}
+	return fail(": " + err.Error())
 }
 
 // loadGoPlugin loads a plugin that is written in Go.
@@ -117,7 +160,7 @@ func loadGoPlugin(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	if ok {
 		return module, nil
 	}
-	message := fmt.Sprintf("Cannot load the %s %q, because BuildText reads no files", r.Kind, r.ID)
+	message := fmt.Sprintf("Cannot load the %s %q, because BuildText reads no JavaScript", r.Kind, r.ID)
 	if r.Kind == tailwind4.PluginModule {
 		message += ". The plugins that are written in Go are " + strings.Join(tailwind4.PluginNames(), ", ")
 	}
@@ -127,7 +170,7 @@ func loadGoPlugin(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 // unusedSources returns warnings for the places in a stylesheet where Tailwind would
 // look for files.
 func unusedSources(c *tailwind4.Compiler) (warnings []string) {
-	const why = " has no effect, because BuildText reads no files"
+	const why = " has no effect, because BuildText looks for class names only in Content"
 	if root := c.Root(); root != nil && !root.None {
 		warnings = append(warnings, fmt.Sprintf("source(%q)", root.Pattern)+why)
 	}

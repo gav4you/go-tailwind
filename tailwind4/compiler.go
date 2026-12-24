@@ -158,6 +158,9 @@ func (c *Compiler) IsPlain() bool { return c.features&^(usesImport|usesTheme) ==
 // names, a `@tailwind utilities`.
 func (c *Compiler) HasUtilities() bool { return c.features&usesUtilities != 0 }
 
+// HasClasses reports whether the last build has a rule for one of its class names.
+func (c *Compiler) HasClasses() bool { return c.rules > 0 }
+
 // Sources returns the places that the stylesheet names to find class names in.
 func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
 

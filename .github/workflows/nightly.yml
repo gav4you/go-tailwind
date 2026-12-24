@@ -28,10 +28,11 @@ jobs:
       matrix:
         include:
           - { name: tailwind3-x64, what: projects, os: ubuntu-latest }
-          # Floating-point results can differ on ARM
-          - { name: tailwind3-arm64, what: projects, os: ubuntu-24.04-arm }
-          - { name: tailwind4-x64, what: "classes,stylesheets", os: ubuntu-latest }
-          - { name: tailwind4-arm64, what: "classes,stylesheets", os: ubuntu-24.04-arm }
+          # Floating-point results can differ on ARM. They do with the C library of
+          # ubuntu-24.04, see "Modern colours" in NOTES.md
+          - { name: tailwind3-arm64, what: projects, os: ubuntu-26.04-arm }
+          - { name: tailwind4-x64, what: "classes,stylesheets,optimize", os: ubuntu-latest }
+          - { name: tailwind4-arm64, what: "classes,stylesheets,optimize", os: ubuntu-26.04-arm }
           - { name: scanner, what: "texts,trees,patterns", os: ubuntu-latest }
           - { name: loading, what: "loading,reading,programs", os: ubuntu-latest }
           - { name: crashes, what: "build,config,minify,check,judge,has,merge,compile,extract,pattern", os: ubuntu-latest }
@@ -63,6 +64,7 @@ jobs:
           MINUTES: ${{ inputs.minutes || '50' }}
           JOB: ${{ strategy.job-index }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: ${{ matrix.name }}
           path: results

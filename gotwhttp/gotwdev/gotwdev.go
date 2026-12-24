@@ -14,10 +14,14 @@
 //		Input:  "input.css",
 //		Minify: true,
 //	})
-//	mux.Handle("/styles/", styles)
+//	mux.Handle("GET /styles/", styles)
 //
 // Give go generate the same options, so that production gets the styles seen
 // in development.
+//
+// If the app sends a Content-Security-Policy, that has to allow 'self' for
+// scripts, styles and connections. Nonces alone are not enough, because Tags
+// adds none.
 //
 // An app that chooses between the two as it starts, by a flag or an
 // environment variable, has the CSS engine in its production binary, about
@@ -80,9 +84,6 @@ func (s *source) follow(changed func(pages bool)) func(gotw.Event) {
 		warnings = e.Warnings
 		if e.Err != nil {
 			slog.Error("gotwdev: the stylesheet did not build", "err", e.Err)
-		} else if e.Candidates == 0 && s.o.Candidates == nil {
-			dir, _ := filepath.Abs(s.o.Dir)
-			slog.Warn("gotwdev: no files match the content globs, so there are no utility classes", "dir", dir)
 		}
 		styles, pages := s.concerns(e)
 		if styles || pages || failed {

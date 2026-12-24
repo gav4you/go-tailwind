@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // ReadFile reads a file by its absolute path.
@@ -134,6 +136,19 @@ func (r ReadFile) Import(dir, name string) (string, []byte) {
 		name = u.Path
 	}
 	return r.find(dir, name, forImport)
+}
+
+// DependsOnNode reports whether versions of Node find different files. From 22.10 on it
+// knows the condition "module-sync" for the "exports" of a package.
+func (r ReadFile) DependsOnNode(dir, name string, isRequire bool) bool {
+	how := forImport
+	if isRequire {
+		how = forRequire
+	}
+	file, _ := r.find(dir, name, how)
+	how.conditions = [][]string{how.conditions[0][:2]}
+	older, _ := r.find(dir, name, how)
+	return file != older
 }
 
 func (r ReadFile) find(dir, name string, how rules) (string, []byte) {
@@ -381,9 +396,42 @@ func (r ReadFile) HasOtherTailwind(file, name, major string) bool {
 	return v != "" && !strings.HasPrefix(v, major+".")
 }
 
+// moduleSyntax is what the loader of Tailwind 3 takes for the syntax of an ES module.
+var moduleSyntax = lazyregexp.New(`(?m)([\s;]|^)(import[\s\w*,{}]*from|import\s*["'*{]|export\b\s*(?:[*{]|default|class|type|function|const|var|let|async function)|import\.meta\b)`)
+
+// HasModuleSyntax reports whether a file looks like an ES module to the loader of
+// Tailwind 3.
+func HasModuleSyntax(src []byte) bool { return moduleSyntax.Match(src) }
+
+// IsForNode reports whether the loader of Tailwind 3 lets Node run a file, and
+// compiles it only if that fails.
+func (r ReadFile) IsForNode(file string, src []byte) bool {
+	switch filepath.Ext(file) {
+	case ".cjs", ".json":
+		return true
+	case ".js":
+		return !HasModuleSyntax(src) && r.PackageType(file) != "module"
+	}
+	return false
+}
+
+// PackageType is the "type" in the nearest package.json: "module" when files with the
+// extension .js are ES modules.
+func (r ReadFile) PackageType(file string) string {
+	for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
+		if p := r.packageJSON(dir); p != nil {
+			s, _ := p.Type.(string)
+			return s
+		}
+		if dir == filepath.Dir(dir) {
+			return ""
+		}
+	}
+}
+
 // packageJSON is what matters here of the package.json of a package.
 type packageJSON struct {
-	Name, Main, Version           any
+	Name, Main, Version, Type     any
 	Dependencies, DevDependencies any
 	Exports, Imports              value
 }

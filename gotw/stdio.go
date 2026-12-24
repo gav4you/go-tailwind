@@ -332,6 +332,12 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		return err
 	}
 	a.Sources = append(a.Sources, sheet.sources...)
+	if i := slices.Index(sheet.warnings, tailwind.NoUtilities); i >= 0 { // Tailwind gives one of the two, once
+		sheet.warnings = slices.Delete(sheet.warnings, i, i+1)
+		if !slices.Contains(about, noContent) {
+			about = append(slices.Clip(about), tailwind.NoUtilities)
+		}
+	}
 	for _, w := range about {
 		if !p.said[w] {
 			p.said[w] = true

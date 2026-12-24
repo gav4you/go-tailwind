@@ -87,7 +87,8 @@ type CheckResult struct {
 // classes.
 //
 // Without an Input it uses the stylesheet in the project that loads Tailwind 4,
-// if there is one. It is an error if there are several.
+// if there is one. It is an error if there are several, if the stylesheet does
+// not build, or if there is nothing to check because the files have no classes.
 //
 // The project's own classes are those in the input CSS, in the stylesheets
 // and <style> elements under Dir and in the folders of its front ends, and in
@@ -99,7 +100,9 @@ type CheckResult struct {
 // A class that is in none of these is reported when it looks like one of
 // Tailwind's: it has a variant, a value in brackets, a number or a colour that
 // the config or the theme lacks, or it is a letter away from a class that
-// exists. A name like card-title or js-toggle is only reported with Strict.
+// exists. A name like card-title or js-toggle is only reported with Strict. The
+// message says so when the theme lacks the colour, or when the class is from a
+// plugin that is not loaded.
 //
 // It also says why a class that exists is not in the stylesheet of a build with
 // these options:
@@ -163,6 +166,11 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		found = append(found, problems)
 		res.Classes += classes
 		res.Files = append(res.Files, file)
+	}
+	if res.Classes == 0 && len(co.Files) == 0 {
+		if why, misses := b.whyNone(b.found.files); misses || len(res.Files) == 0 {
+			return res, errors.New("gotw: no classes to check, because " + why)
+		}
 	}
 	pages, err := c.missing.pages(c, co.Files)
 	for _, p := range pages {
@@ -229,28 +237,18 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	if _, err := b.loadConfig(); err != nil {
 		return nil, nil, err
 	}
-	scanned, _, err := b.find()
+	if err := b.tryInput(); err != nil {
+		return nil, nil, err
+	}
+	b.found, err = search(b.find)
+	scanned := b.found.files
 	if files = co.Files; len(files) == 0 {
-		if len(b.cfg.Content) == 0 && !b.all {
-			return nil, nil, fmt.Errorf("gotw: no files to check: neither the config nor the options have content globs")
-		}
 		if err != nil {
 			return nil, nil, err
 		}
 		files = b.ownFiles(scanned)
 		if b.all {
 			files = slices.DeleteFunc(files, filekind.IsDocument)
-		}
-		switch {
-		case len(files) > 0:
-		case b.all:
-			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
-		default:
-			instead := ""
-			if fixes := fixes(b.o.patterns(b.cfg.Content)); len(fixes) > 0 {
-				instead = fixes[0].String()
-			}
-			return nil, nil, fmt.Errorf("gotw: no files to check: %q matches none in %s%s", b.cfg.Content, b.o.Dir, instead)
 		}
 	}
 	var sheets []string
@@ -265,7 +263,7 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	build := func(classes []string) (string, error) {
 		return tailwind.Build(b.cfg, "@tailwind components; @tailwind utilities;", classes)
 	}
-	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, build, b.newMissing(3, own, scanned, b.input, b.config), nil}
+	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, build, b.cfgPath, b.newMissing(3, own, scanned, b.input, b.config), nil}
 	c.missing.content = b.cfg.Content
 	if b.o.Content != nil {
 		// They may be only for this check when the config has its own
@@ -275,6 +273,26 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	}
 	return c, files, own.addVariants(c)
 }
+
+// tryInput returns the error that stops a build with Tailwind 3. No class is in a
+// stylesheet then. A bundler can have Sass for it, though, and its own way to find
+// what is imported, as with ~bootstrap/scss/grid.
+func (b *Builder) tryInput() error {
+	switch filepath.Ext(b.o.inputName()) {
+	case ".scss", ".sass", ".less", ".styl":
+		return nil
+	}
+	opts := b.o.engineOptions()
+	opts.Autoprefixer = false
+	_, err := tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	if err != nil && notFoundRe.MatchString(err.Error()) {
+		opts.PostCSS = true // it leaves the imports alone
+		_, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	}
+	return err
+}
+
+var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
 
 // checker4 is checker3 for Tailwind 4.
 func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err error) {
@@ -289,14 +307,13 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, errors.New("gotw: " + b.withoutEffect()[0])
 	}
 	compiled := b.engine.(*tailwind4Engine).compiled
-	scanned, _, err := b.find()
+	b.found, err = search(b.find)
+	scanned := b.found.files
 	if files = co.Files; len(files) == 0 {
 		if err != nil {
 			return nil, nil, err
 		}
-		if files = slices.DeleteFunc(b.ownFiles(scanned), filekind.IsDocument); len(files) == 0 {
-			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
-		}
+		files = slices.DeleteFunc(b.ownFiles(scanned), filekind.IsDocument)
 	}
 	prefix := compiled.Prefix()
 	if prefix != "" {
@@ -313,7 +330,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
-	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":", compiled.Build, b.newMissing(4, own, scanned, b.input), nil}
+	c = &checker{classcheck.Tailwind4(compiled, own.has), co.Strict, ":", compiled.Build, b.o.Input, b.newMissing(4, own, scanned, b.input), nil}
 	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
 	return c, files, own.addVariants(c)
 }
@@ -347,6 +364,7 @@ type checker struct {
 	strict    bool
 	separator string
 	build     func(classes []string) (string, error) // their CSS
+	plugins   string                                 // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
 }
@@ -429,9 +447,11 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				continue
 			} else if f = c.Judge(w.Text, l.classes()...); !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is
-				// close to another of them is a slip as well.
+				// close to another of them is a slip as well. And prose is that of
+				// Tailwind's plugin.
 				near := len(f.Suggestions) > 0 && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
-				if !near && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0) {
+				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
+				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0) {
 					continue
 				}
 			}
@@ -441,7 +461,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
 				continue
 			}
-			all = append(all, found{w.Pos, Problem{Class: class, Message: message(class, f), Suggestions: f.Suggestions}})
+			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
 		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return a.pos - b.pos })
@@ -573,11 +593,20 @@ func couldBeClass(word string) bool {
 	return true
 }
 
-func message(class string, f classcheck.Finding) string {
-	m := `unknown class "` + class + `"`
+func (c *checker) message(class string, f classcheck.Finding) string {
+	why := ""
+	switch {
+	case f.Lacks != "":
+		why = ": the theme has no " + f.Lacks
+	case f.Plugin != "" && c.plugins != "":
+		why = ": it is in the plugin " + f.Plugin + ", which " + display(c.plugins) + " doesn't load"
+	case f.Plugin != "":
+		why = ": it is in the plugin " + f.Plugin + ", which is not loaded"
+	}
+	m := `unknown class "` + class + `"` + why
 	switch {
 	case f.Variant != "":
-		m = `unknown variant "` + f.Variant + `" in "` + class + `"`
+		m = `unknown variant "` + f.Variant + `" in "` + class + `"` + why
 	case strings.Contains(class, " "):
 		m = `"` + class + `" has a space in it`
 	case f.Reason != "":

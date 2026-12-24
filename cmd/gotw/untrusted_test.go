@@ -44,7 +44,7 @@ func TestRunsNothing(t *testing.T) {
 		problem string // what gotw says, or nothing if it builds
 	}{
 		{"code before the config", files{"tailwind.config.js": harm + config}, "tailwind.config.js:1:1: Node's fs module can't be read"},
-		{"code far behind the config", files{"tailwind.config.js": hidden}, "tailwind.config.js:1:193: JavaScript's global can't be read"},
+		{"code far behind the config", files{"tailwind.config.js": hidden}, "tailwind.config.js:1:234: Node's fs module can't be read"},
 		{"a config in TypeScript", files{"tailwind.config.ts": typed}, "tailwind.config.ts:1:1: Node's fs module can't be read"},
 		{"a function for colours", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], theme: { colors: () => { ` + harm + `return {} } } }`}, "tailwind.config.js:1:71: "},
 		{"a plugin in the config", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], plugins: [({ addBase }) => { ` + harm + `}] }`}, "tailwind.config.js:1:75: "},
@@ -90,7 +90,7 @@ func TestRunsNothing(t *testing.T) {
 			"node_modules/helper/index.css":    `@plugin "./plugin.mjs";`,
 			"node_modules/helper/plugin.mjs":   module,
 		}, "node_modules/helper/plugin.mjs:1:1: "},
-		{"version 4: a config", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.js";`, "tailwind.config.js": hidden}, "tailwind.config.js:1:193: "},
+		{"version 4: a config", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.js";`, "tailwind.config.js": hidden}, "tailwind.config.js:1:234: "},
 		{"version 4: a config in TypeScript", files{"in.css": `@import "tailwindcss"; @config "./tailwind.config.ts";`, "tailwind.config.ts": typed}, "tailwind.config.ts:1:1: "},
 		{"version 4: a harmful release of a plugin that gotw has", files{
 			"in.css":                            `@import "tailwindcss"; @plugin "daisyui";`,

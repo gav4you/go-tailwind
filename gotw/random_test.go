@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -81,6 +79,9 @@ func (p *randomProject) check(t *testing.T) {
 		if errors.As(err, &unsupported) {
 			t.Skip(err)
 		}
+		if err != nil && strings.Contains(err.Error(), "a function where Tailwind needs a plain value") && (c.want == nil || strings.Contains(*c.want, "=>")) {
+			t.Skip(err) // Tailwind writes the JavaScript into the CSS
+		}
 		switch {
 		case err != nil && p.Error == "":
 			t.Fatalf("%s: %v\n%s", c.pipeline, err, p)
@@ -91,32 +92,12 @@ func (p *randomProject) check(t *testing.T) {
 				t.Fatalf("%s: %s\nwant %s\n%s", c.pipeline, got, want, p)
 			}
 		default:
-			if res.CSS != *c.want && !(c.pipeline == Next && sameButLastDigits(res.CSS, *c.want)) {
+			if res.CSS != *c.want {
 				r := cssdiff.Compare(*c.want, res.CSS)
 				t.Fatalf("%s: %s\n%s\n%s", c.pipeline, r.Summary(), r.Report(3), p)
 			}
 		}
 	}
-}
-
-var fraction = regexp.MustCompile(`\d*\.\d+`)
-
-// sameButLastDigits reports whether two stylesheets differ only in the last
-// digits of numbers. In the colours that lightningcss calculates, these depend on
-// the C library that it runs with.
-func sameButLastDigits(a, b string) bool {
-	if fraction.ReplaceAllString(a, "") != fraction.ReplaceAllString(b, "") {
-		return false
-	}
-	others := fraction.FindAllString(b, -1)
-	for i, number := range fraction.FindAllString(a, -1) {
-		x, _ := strconv.ParseFloat(number, 64)
-		y, _ := strconv.ParseFloat(others[i], 64)
-		if math.Abs(x-y) > 1e-5*max(1, x) {
-			return false
-		}
-	}
-	return true
 }
 
 var (

@@ -129,7 +129,7 @@ func TestVersion(t *testing.T) {
 // Tailwind 3's script for the browser.
 func TestOtherVersion(t *testing.T) {
 	const script = `<script src="https://cdn.tailwindcss.com?plugins=forms"></script>`
-	p := newProject(t, map[string]string{"README.md": script, "b.templ": script, "c.html": script, "app.css": "@import 'tailwindcss';"})
+	p := newProject(t, map[string]string{"README.md": script, "a.html": "p-1", "b.templ": script, "c.html": script, "app.css": "@import 'tailwindcss';"})
 	b := NewBuilder(Options{Dir: p.dir})
 	check := func(b *Builder, version int, page string) {
 		t.Helper()

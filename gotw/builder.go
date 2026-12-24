@@ -40,6 +40,7 @@ type Builder struct {
 	at      string           // the config that the input CSS names with @config
 	config  deps             // the files cfg comes from
 	cfg     *tailwind.Config // nil for Tailwind 4
+	cfgPath string           // the config file, or "" when there is none
 	cfgErr  error
 	input   deps   // the files css comes from, with those it imports
 	css     string // only for Tailwind 3
@@ -59,13 +60,14 @@ type Builder struct {
 	syntax  syntax                       // what content was read with
 	unused  string                       // a config that no @config names, for Tailwind 4, or ""
 
-	stale    bool     // something changed since the last build
-	engine   engine   // for cfg and css, nil when either changed
-	warnings []string // of the engine's last build
-	built    string   // what the engine built for res
-	res      Result   // the last good build
-	loadErr  error    // why the files could not be read
-	buildErr error    // why the last build failed
+	stale     bool     // something changed since the last build
+	engine    engine   // for cfg and css, nil when either changed
+	warnings  []string // of the engine's last build
+	noClasses bool     // it has a place for classes and got none
+	built     string   // what the engine built for res
+	res       Result   // the last good build
+	loadErr   error    // why the files could not be read
+	buildErr  error    // why the last build failed
 
 	rev      int            // counts the updates
 	unread   int            // how many files the last update could not find or read, without a PathError
@@ -279,7 +281,7 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 		if b.content == nil || syn != b.syntax || syn.functions {
 			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
 		}
-		b.cfg = cfg
+		b.cfg, b.cfgPath = cfg, path
 		b.find = func() ([]string, deps, error) {
 			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
 			return files, nil, err
@@ -402,14 +404,20 @@ func (b *Builder) build(content []entry) error {
 	if first {
 		opts := b.o.engineOptions()
 		opts.ReadFile = b.input.read
-		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
+		opts.Warn = func(message string) {
+			if message == tailwind.NoUtilities {
+				b.noClasses = true
+			} else {
+				b.warnings = append(b.warnings, message)
+			}
+		}
 		if b.once {
 			b.engine = singleBuild{b.cfg, b.css, opts}
 		} else {
 			b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
 		}
 	}
-	b.warnings = nil
+	b.warnings, b.noClasses = nil, false
 	if b.cfg != nil {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
@@ -422,7 +430,7 @@ func (b *Builder) build(content []entry) error {
 	cands := b.o.Candidates
 	var files []string
 	if cands == nil {
-		if b.cfg != nil && !b.all && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
+		if b.hasNoPatterns() && len(b.cfg.RawContent) == 0 {
 			b.warnings = append(b.warnings, noContent)
 		}
 		cands = b.content.Candidates()
@@ -436,6 +444,16 @@ func (b *Builder) build(content []entry) error {
 	if err != nil {
 		return err
 	}
+	e, _ := b.engine.(*tailwind4Engine)
+	if e != nil {
+		b.noClasses = b.sheet == nil && e.last.HasUtilities() && !e.last.HasClasses() && len(b.sources(e.last)) > 0
+	}
+	if b.noClasses && b.o.Candidates == nil && !b.hasNoPatterns() {
+		if !b.usesOwn(built, b.found.files) {
+			why, _ := b.whyNone(b.found.files)
+			b.warnings = append(b.warnings, "the stylesheet has no classes, because "+why)
+		}
+	}
 	css := b.res.CSS
 	if first || built != b.built {
 		if css, err = b.o.finish(built, b.version); err != nil {
@@ -443,12 +461,16 @@ func (b *Builder) build(content []entry) error {
 		}
 	}
 	b.built, b.res.SourceMap = built, ""
-	if e, ok := b.engine.(*tailwind4Engine); ok {
+	if e != nil {
 		b.res.SourceMap = e.sourceMap
 	}
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
 	return nil
 }
+
+// hasNoPatterns reports whether a config for Tailwind 3 names no files to look for
+// classes in.
+func (b *Builder) hasNoPatterns() bool { return b.version == 3 && !b.all && len(b.cfg.Content) == 0 }
 
 const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
 

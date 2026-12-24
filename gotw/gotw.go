@@ -10,7 +10,8 @@
 // the same thing as JSON or as a Go value. No Node is needed: the file is read
 // in Go (tailwind.LoadConfigFile). There is no JavaScript engine, so a config
 // that needs one is an error that says where. Plugins are written in the
-// config, or are Go ports of those on npm (tailwind.PluginNames lists them).
+// config, are Go ports of those on npm (tailwind.PluginNames lists them), or are
+// installed packages that are as easy to read as a config.
 //
 // The input CSS for Tailwind 4 can name such files too, with @config and
 // @plugin. tailwind4.PluginNames lists the Go ports that it knows.
@@ -88,8 +89,9 @@ const (
 	// CSS a Next production build ships. Checked byte for byte against npm
 	// lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and
 	// all its variants, Bootstrap, Pico, Open Props, Bulma, lightningcss's own
-	// test inputs and random rules. Only the last digit of a calculated
-	// colour can differ. A failure in the minifier is an error, not CSS.
+	// test inputs and random rules. The last digit of a calculated colour,
+	// for which npm's asks the C library, is that of a Linux with glibc 2.41
+	// or newer. A failure in the minifier is an error, not CSS.
 	Next Pipeline = "next"
 )
 
@@ -178,7 +180,8 @@ type Options struct {
 	//
 	// A build with it still reads files: those that the stylesheet imports, its
 	// config and plugins, and the ones with the class names. For stylesheets from
-	// people whom you don't trust with that, use BuildText, which reads none.
+	// people whom you don't trust with that, use BuildText, which never looks at the
+	// disk.
 	InputCSS string
 	// NoLibraries leaves component libraries out. Otherwise, when Go or templ
 	// files are among those to scan, the packages they import that have
@@ -228,7 +231,7 @@ type Result struct {
 	// Warnings are what Tailwind prints about the config and the build, and
 	// problems in the input CSS that did not stop it, as
 	// "file:line:column: message", and imported packages that could not be
-	// scanned.
+	// scanned. If the stylesheet asks for classes and has none, one says why.
 	Warnings []string
 }
 

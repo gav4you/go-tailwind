@@ -24,7 +24,7 @@ const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 // The spacing of a project is what it imported, so the classes tell what is in
 // that. The objects that stand for a module or a JSON file are copied, because
 // Tailwind crashes at some of them.
-const KEYS = [...NAMES, 'default', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+const KEYS = [...NAMES, 'default', 'module.exports', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
 const MODULES = ['m0', 'm1', 'm2']
 export const CANDIDATES = [
   ...KEYS, ...MODULES.flatMap((m) => [m, ...KEYS.flatMap((key) => [`${m}-${key}`, ...KEYS.map((inner) => `${m}-${key}-${inner}`)])]),
@@ -43,6 +43,18 @@ var __toCommonJS = (all) => {
   return to
 }
 `
+
+// How compilers write an import: TypeScript, SWC and Babel, and esbuild
+const DEFAULT = `(this && this.__importDefault || function (mod) { return (mod && mod.__esModule) ? mod : { default: mod } })`
+const STAR = `((mod, all = {}) => {
+  if (!mod || !mod.__esModule) Object.defineProperty(all, 'default', { value: mod, enumerable: true })
+  for (const key of Object.getOwnPropertyNames(mod)) {
+    if (!Object.prototype.hasOwnProperty.call(all, key)) {
+      Object.defineProperty(all, key, { get: () => mod[key], enumerable: Object.getOwnPropertyDescriptor(mod, key).enumerable })
+    }
+  }
+  return all
+})`
 
 export const EXAMPLES = [
   // Each kind of module from an ES module
@@ -197,6 +209,43 @@ export default {
     'deep/one.js': `export const alpha = '2px'\n`,
     'own.js': `export const alpha = '3px'\n`,
   }),
+  // What a file passes on from others. All of a CommonJS module has a name too, and
+  // is what require() then gives. A name that two others have is left out, but not if
+  // both mean the same.
+  ...[
+    `import * as m0 from './pass.mjs'\nimport * as m1 from './common.cjs'\nimport { 'module.exports' as m2 } from './common.cjs'\nexport default { theme: { spacing: { m0: { ...m0 }, m1: { ...m1 }, m2 } } }\n`,
+    `import * as m0 from './pass.mjs'\nexport default { theme: { spacing: { m0: { ...m0 } } } }\n`,
+    `import { alpha } from './pass.mjs'\nexport default { theme: { spacing: { alpha } } }\n`,
+    `const m0 = require('./pass.mjs')\nmodule.exports = { theme: { spacing: { m0: { ...m0 } } } }\n`,
+  ].flatMap((main) => [
+    `export * from './common.cjs'\nexport const Beta = '1px'\n`,
+    `export * from './again.mjs'\nexport * from './common.cjs'\n`,
+    `export * from './common.cjs'\nexport * from './es.mjs'\nexport const mid = '2px'\n`,
+    `export * from './common.cjs'\nexport * from './other.cjs'\n`,
+    `export * from './es.mjs'\nexport * from './same.mjs'\n`,
+    `export * from './same.mjs'\nexport { alpha } from './es.mjs'\nexport * from './named.mjs'\n`,
+    `export { default, zeta as 'module.exports' } from './common.cjs'\nexport * from './common.cjs'\n`,
+  ].map((pass) => config(main.startsWith('import') ? 'main.mjs' : 'main.cjs', {
+    [main.startsWith('import') ? 'main.mjs' : 'main.cjs']: main,
+    'pass.mjs': pass,
+    'again.mjs': `export * from './common.cjs'\nexport const Beta = '3px'\n`,
+    'common.cjs': `exports.alpha = '4px'\nexports.zeta = { mid: '5px' }\n`,
+    'other.cjs': `exports.alpha = '4px'\nexports.mid = '6px'\n`,
+    'es.mjs': `export const alpha = '4px'\nexport const mid = '7px'\nexport const _x = '8px'\n`,
+    'same.mjs': `export const alpha = '4px'\nexport const mid = '9px'\nexport const Beta = '10px'\n`,
+    'named.mjs': `import { Beta } from './same.mjs'\nexport { Beta }\nexport { mid } from './es.mjs'\n`,
+  }))),
+  // Files run in the order of the statements, also when a statement only passes on
+  ...['main.mjs', 'main.js'].flatMap((main) => [
+    `import './change.mjs'\nexport { default } from './config.mjs'\n`,
+    `export { default } from './config.mjs'\nimport './change.mjs'\n`,
+    `export * from './change.mjs'\nexport { default } from './config.mjs'\n`,
+  ].map((text) => config(main, {
+    [main]: text,
+    'change.mjs': `import shared from './shared.cjs'\nshared.a = '2px'\nexport const alpha = '3px'\n`,
+    'config.mjs': `import shared from './shared.cjs'\nexport default { theme: { spacing: { ...shared } } }\n`,
+    'shared.cjs': `module.exports = { a: '1px' }\n`,
+  }))),
   // Files that import each other
   config('main.mjs', {
     'main.mjs': `import { alpha as a, both as b } from './one.mjs'\nexport default { theme: { spacing: { a, b: b() } } }\n`,
@@ -221,6 +270,20 @@ var main = ({ matchUtilities }) => matchUtilities({ p: (padding) => ({ padding }
     'bundled.cjs': `${BUNDLED}module.exports = __toCommonJS({ default: () => ({ addUtilities }) => addUtilities({ '.p-a': { padding: '1px' } }) })\n`,
   }),
   config('main.js', { 'main.js': `${BUNDLED}module.exports = __toCommonJS({ default: () => ({ theme: { spacing: { alpha: '1px' } } }), zeta: () => '2px' })\n` }),
+  // Functions that have themselves as their default export, for every kind of import
+  ...[`const main = require('fancy')`, `const main = require('fancy').default`, `const { default: main } = ${STAR}(require('fancy'))`, `const { default: main } = ${DEFAULT}(require('fancy'))`].map((line) =>
+    config('main.cjs', {
+      'main.cjs': `${line}\nmodule.exports = { plugins: [main, main({ sizes: { zeta: '2px' } })] }\n`,
+      'node_modules/fancy/index.js': `
+const fancy = (options) => {
+  if (options.addUtilities) return options.addUtilities({ '.p-a': { padding: '1px' } })
+  return ({ matchUtilities }) => matchUtilities({ p: (padding) => ({ padding }) }, { values: options.sizes })
+}
+module.exports = fancy
+module.exports.default = fancy
+`,
+    }),
+  ),
   // These are a plugin and a config without their default export, too
   plugin('main.cjs', {
     'main.cjs': `
@@ -242,6 +305,25 @@ const flat = flattenColorPalette.default ?? flattenColorPalette
 export default {
   theme: { spacing: { a: defaultTheme.spacing[4], b: Object.keys(flat({ x: { y: colors.red[500] } }))[0] + 'px', c: typeof plugin.withOptions } },
   plugins: [plugin(({ addUtilities }) => addUtilities({ '.p-d': { color: colors.red[500] } }))],
+}
+`,
+  }),
+  // They are ES modules with one export. What is missing, only jiti finds, which runs
+  // the file if Node fails at that. But then it is too late in a function of the theme.
+  ...['main.mjs', 'main.js'].flatMap((main) => [
+    `{ a: Object.keys(colors).length + 'px' }`, `{ a: typeof colors.red }`, `{ a: colors.red[500] }`, `{ a: colors.default.red[500] }`,
+    `{ a: colors.red?.[500] ?? '1px' }`, `(() => { try { return { a: colors.red[500] } } catch { return { a: '1px' } } })()`,
+    `() => ({ a: colors.red[500] })`,
+  ].map((spacing) => config(main, {
+    [main]: `import * as colors from 'tailwindcss/colors'\nexport default { theme: { spacing: ${spacing} } }\n`,
+  }))),
+  config('main.js', {
+    'main.js': `
+import * as defaultTheme from 'tailwindcss/defaultTheme'
+import * as plugin from 'tailwindcss/plugin'
+export default {
+  theme: { spacing: { a: defaultTheme.spacing[4], b: defaultTheme.fontFamily.sans.length + 'px' } },
+  plugins: [plugin.withOptions(() => ({ addUtilities }) => addUtilities({ '.p-c': { color: 'red' } }))()],
 }
 `,
   }),
@@ -295,6 +377,48 @@ export default plugin.withOptions<Options>(
 ]
 EXAMPLES.at(-1).css = '@tailwind utilities; @plugin "./main.ts" { names: a, b, c; size: 5px; }'
 
+// Everything that code does with the result of a require(), x, for every kind of file,
+// in Node and in jiti. They differ in much of this.
+const FILES = [
+  ['x.mjs', `export const alpha = '1px'\nexport default '2px'\n`],
+  ['x.mjs', `export const alpha = '1px'\nexport default { zeta: '2px' }\n`],
+  ['x.mjs', `export const alpha = '1px'\n`],
+  ...[
+    `exports.alpha = '1px'\nexports.default = '2px'\n`, `exports.alpha = '1px'\nexports.default = { zeta: '2px' }\n`,
+    `exports.alpha = '1px'\n`, `exports.alpha = '1px'\nexports.default = undefined\n`,
+  ].flatMap((text) => [['x.cjs', `Object.defineProperty(exports, '__esModule', { value: true })\n${text}`], ['x.cjs', text]]),
+  ['x.cjs', `module.exports = { alpha: '1px' }\nmodule.exports.default = module.exports\n`],
+  ['x.cjs', `module.exports = () => '1px'\n`],
+  ['x.cjs', `module.exports = () => '1px'\nmodule.exports.alpha = '2px'\nmodule.exports.default = module.exports\n`],
+  ['x.cjs', `module.exports = '1px'\n`],
+  ...[`'2px'`, `undefined`].map((value) => ['x.cjs', `${BUNDLED}module.exports = __toCommonJS({ alpha: () => a, default: () => b })\nconst a = '1px', b = ${value}\n`]),
+  ['x.json', `{ "alpha": "1px" }`],
+]
+const text = (expression) => `(() => {
+  try {
+    const value = ${expression}
+    return typeof value === 'object' && value ? value : typeof value === 'function' ? 'function' : String(value)
+  } catch { return 'throws' }
+})()`
+const USES = [
+  '{ ...x }', 'Object.assign({}, x)', '(({ alpha, ...rest }) => rest)(x)', text(`Object.entries(x).map(([key, value]) => key + typeof value).join('-')`),
+  text('x.alpha'), text('x.default'), text('x.zeta'), text('x.__esModule'), text('(x.default ?? x).zeta'), text('(x.default || x).alpha'),
+  ...[`${DEFAULT}(x)`, `${STAR}(x)`].flatMap((all) => [`{ ...${all} }`, text(`${all}.alpha`), text(`${all}.default`)]),
+  text(`Object.keys(x).join('-')`), text(`Object.getOwnPropertyNames(x).join('-')`), text(`['default' in x, '__esModule' in x, 'zeta' in x].join('-')`),
+  text(`[x.hasOwnProperty('default'), Object.hasOwn(x, '__esModule')].join('-')`), text(`typeof x + Object.prototype.toString.call(x)`),
+  text('Object.getPrototypeOf(x) === Object.prototype'), text('x === x.default'),
+]
+export const TABLE = FILES.flatMap(([name, body]) => {
+  // Node does not find this file without its extension, and then jiti runs all of it.
+  // Some versions of Node can't load an ES module like that, so jiti does it there too.
+  const inJiti = `require('./empty')\n`
+  return (name === 'x.mjs' ? [inJiti] : ['', inJiti]).flatMap((first) =>
+    USES.map((use) =>
+      config('main.cjs', { 'main.cjs': `${first}const x = require('./${name}')\nmodule.exports = { theme: { spacing: { a: '3px', m0: ${use} } } }\n`, [name]: body, 'empty.mjs': '' }),
+    ),
+  )
+})
+
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed) {
   const next = random(seed)
@@ -317,6 +441,8 @@ export function randomProjects(count, seed) {
           ]
         : [
             [`const ${value} = require('${id}')`, `{ ...${value} }`], [`const { ${name}: ${value} } = require('${id}')`, value], [`const ${value} = require('${id}').default`, value],
+            [`const ${value} = ${DEFAULT}(require('${id}'))`, `${value}.default`], [`const ${value} = ${STAR}(require('${id}'))`, pick([`${value}.${name}`, `{ ...${value} }`])],
+            [`const ${value} = require('${id}')`, `Object.keys(${value}).join('-') + 'px'`],
           ])
       lines.push(line)
       return result === value && id.endsWith('.json') ? `{ ...${value} }` : result
@@ -332,6 +458,10 @@ export function randomProjects(count, seed) {
     } else if (chance(0.5)) {
       for (const name of names) lines.push(`const ${name} = ${any()}`)
       lines.push(`module.exports = { ${names.join(', ')} }`)
+    } else if (chance(0.3)) {
+      const all = chance(0.5) ? [...names, 'default'] : names
+      for (const [i] of all.entries()) lines.push(`const x${i} = ${any()}`)
+      lines.push(`${BUNDLED}module.exports = __toCommonJS({ ${all.map((name, i) => `${name}: () => x${i}`).join(', ')} })`, `0 && (module.exports = { ${names.join(', ')} })`)
     } else {
       if (chance(0.5)) lines.push(`Object.defineProperty(exports, '__esModule', { value: true })`)
       for (const name of chance(0.5) ? [...names, 'default'] : names) lines.push(`exports.${name} = ${any()}`)
@@ -407,7 +537,10 @@ export function randomProjects(count, seed) {
       const users = Object.values(files).filter((text) => text.includes(`'${name}'`))
       return users.length > 1 && files[`node_modules/${name}/package.json`].includes('module-sync')
     })
-    if (twice.length > 0) return project()
+    const texts = Object.values(files).join()
+    const ids = (pattern) => [...texts.matchAll(pattern)].map((m) => m[1].replace(/\.\w+$/, '').replace(/\/index$/, ''))
+    const required = ids(/require\('(\.[^']*)'\)/g)
+    if (twice.length > 0 || ids(/from '(\.[^']*)'/g).some((id) => required.includes(id))) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
   return Array.from({ length: count }, project)
@@ -446,11 +579,17 @@ async function build(project, folder) {
 
 export async function record(projects) {
   process.removeAllListeners('warning') // Node has some about files like these
+  // Node loses the mistake in a CommonJS file that is imported once more: the import
+  // seems to work, and then the mistake ends the program
+  let hasCrashed = false
+  process.on('unhandledRejection', () => (hasCrashed = true))
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-loading-'))
   const recorded = []
   for (const [i, project] of projects.entries()) {
+    hasCrashed = false
     const result = await build(project, path.join(root, String(i)))
-    if (!CRASHES.includes(result.error)) recorded.push(result)
+    await new Promise(setImmediate)
+    if (!hasCrashed && !CRASHES.includes(result.error)) recorded.push(result)
   }
   fs.rmSync(root, { recursive: true })
   return { candidates: CANDIDATES, projects: recorded }

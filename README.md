@@ -55,7 +55,7 @@ It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](#config) for 
 
 `-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
-The finished `static/app.css` can be in your repository or not: [this is how to decide](#publish-the-stylesheet-or-not).
+The finished `static/app.css` can be in your repository or not: [this is how to decide](#publish-the-stylesheet-or-not). If AI assistants work on your project, [this text](#for-ai-assistants) tells them how its stylesheet is made.
 
 ## Tailwind 3 or 4
 
@@ -100,7 +100,7 @@ A stylesheet for Tailwind 4 has its config in it:
 - `@import` finds files of the project, and packages in `node_modules`.
 - `@plugin` knows Tailwind's own plugins `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and `@tailwindcss/container-queries`, `tailwindcss-animate`, and [daisyUI](https://daisyui.com) 5.8.3 with `daisyui` and `daisyui/theme`, all with their options. They are written in Go and don't have to be installed. From Go, `tailwind4.RegisterPlugin` adds others.
 - The files `daisyui.mjs` and `daisyui-theme.mjs`, which projects without Node download, work as well: `@plugin "./daisyui.mjs"` uses the daisyUI that is part of go4wind. The files don't even have to be there. There is a warning when they aren't, or when they are of another version. If they are there, add `@source not "./daisyui{,*}.mjs";`. Otherwise all the class names in them count as used, as with Tailwind's own command, and a page with one button gets 355 KB of CSS in place of 22.
-- `@plugin` and `@config` can also name a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code, like most plugins on npm, stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
+- `@plugin` and `@config` can also name a package, or a file in JavaScript, TypeScript or JSON, if it is [plain enough to read](#what-it-reads-in-a-javascript-or-typescript-config). The plugin of [Flowbite](https://flowbite.com) is: `@plugin "flowbite/plugin"` when it is installed, or `@plugin "./flowbite.js"` with a copy of its `plugin.js` in the project. One that runs more code stops with an error. [`gotwjs`](#configs-that-run-code) builds with those.
 - For production, `-minify` makes the file small. It also rewrites nesting and other new CSS for all browsers that Tailwind supports, with vendor prefixes. `-optimize` only does the rewriting. Both match the same options of Tailwind's own command.
 
 ## Config
@@ -127,9 +127,10 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 
 - values, variables, spreads, template strings, conditions, TypeScript types, and functions, for theme sections, colours and plugins written in the config;
 - what makes values out of others: loops, regular expressions, `Map` and `Set`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
-- presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`.
+- presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
+- what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code that reads files or uses other parts of Node, `JSON.parse()`, classes, dates, and most plugins and libraries from npm:
+Anything else stops with an error that says where, never with wrong CSS. That is code that reads files or uses other parts of Node, `JSON.parse()`, objects of your own classes, dates, and large libraries such as lodash:
 
     gotw: tailwind.config.js:1:26: Node's fs module can't be read without a JavaScript engine
 
@@ -195,6 +196,20 @@ Then it builds the project with the old and the new config and says whether the 
 - **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
 - **Checked:** the configs of the 143 packages above give the same CSS after it, and so do 41 of the 43 plugins with every class that they have. The other two differ for a few rare classes, which the notes name.
 
+#### If your Tailwind was older
+
+`gotw` is at Tailwind 3.4.19 and 4.3.5, so your first build is also an update to that version. From 3.4 and 4.1 on, pages look the same after it, apart from classes that the older version didn't know. This was tried in a browser with 24,000 elements from public Go projects. Two things can change:
+
+**The default font** is another one since Tailwind 4.3.3. It looks the same on macOS, and on Windows in most languages, but not on Linux. If your pages set no font of their own, these lines in the input CSS keep the old one:
+
+```css
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+```
+
+**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
+
 #### What else Node did
 
 Of 717 public Go projects with a `package.json`, 273 have Node for nothing but the stylesheet. About 200 more could do without it like this:
@@ -238,7 +253,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do packages that are as plain as a config. Other JavaScript plugins need `gotwjs`. From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 60 of the 109 for Tailwind 3 that we tried. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 
@@ -283,6 +298,19 @@ With Tailwind 4, `postcss` changes the addresses in the stylesheets that yours i
 
 With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's [browserslist](https://github.com/browserslist/browserslist#readme) config, as `tailwindcss` does: `"browserslist"` in a `package.json`, or a `.browserslistrc`, next to the input CSS or in a folder above it. Without one, it takes browserslist's defaults. `next` always minifies for the browsers in the table.
 
+### When no classes are found
+
+If the stylesheet asks for classes and the files have none, `gotw` says why:
+
+    $ cd web
+    $ gotw -i input.css -o ../static/app.css
+    gotw: Tailwind 3, because input.css has @tailwind base
+    gotw: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file. They start in the folder where the build runs, so run it in /home/me/app with -c web/tailwind.config.js -i web/input.css. In Go, set Dir to that folder
+
+That is the most common reason. Others are a slip in a pattern, pages in a folder that no pattern is for, and with Tailwind 4 pages that git ignores. The warning names the pattern or one of the pages, and says what to write. [`gotw check`](#check-class-names) stops with the same reason.
+
+There is no warning if the pages only use classes of your own, or if the stylesheet has `source(none)` because it needs none.
+
 ### In place of Tailwind's command
 
 In a Makefile, a script or the config of a tool such as air, write `gotw` where it says `tailwindcss`. The options stay as they are, for Tailwind 3 and 4:
@@ -295,6 +323,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 
 `gotw` [was tried](NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
+- **The version of Tailwind** is 3.4.19 or 4.3.5. This is what changes [if yours was older](#if-your-tailwind-was-older).
 - **`--minify` with Tailwind 3** gives another file with the same styles. It is about 10% smaller, because `gotw` has the minifier of Tailwind 4 there. With Tailwind 4 the file is the same.
 - **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `gotw`.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
@@ -427,7 +456,7 @@ To build when you ask for it instead, such as for each page load in development,
 //go:embed static/app.css
 var css string
 
-mux.Handle("/static/", http.FileServerFS(files)) // as before
+mux.Handle("GET /static/", http.FileServerFS(files)) // as before
 mux.Handle("GET /static/app.css", gotwhttp.New("/static/", css))
 ```
 
@@ -454,7 +483,7 @@ var appCSS string
 func main() {
 	styles := gotwhttp.New("/styles/", appCSS)
 	mux := http.NewServeMux()
-	mux.Handle("/styles/", styles)
+	mux.Handle("GET /styles/", styles)
 	// ...
 }
 ```
@@ -487,6 +516,7 @@ Good to know:
 - `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
+- If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `gotwdev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
 
 ## Publish the stylesheet or not?
 
@@ -569,7 +599,7 @@ Without Go, take the program from a [release](https://github.com/gav4you/go4wind
 
 ## Build it inside your app
 
-`gotw.BuildText` makes a stylesheet for Tailwind 4 from texts, in a running app. It reads no files, and nothing in the texts is run.
+`gotw.BuildText` makes a stylesheet for Tailwind 4 from texts, in a running app. It reads nothing from the disk, and nothing in the texts is run.
 
 ### When the app starts
 
@@ -603,8 +633,23 @@ Call it once, and serve the result with [`gotwhttp.New`](#serve-it-from-a-go-web
 
     go run github.com/gav4you/go4wind/examples/embedded@latest
 
+If your input CSS imports other stylesheets of yours, embed all of them, and give them to `BuildText` as `FS`. In `CSS`, paths then start from the root of `FS`, and in an imported stylesheet from its own folder:
+
+```go
+//go:embed css
+var styles embed.FS
+
+res, err := gotw.BuildText(gotw.TextOptions{
+	CSS:     `@import "./css/input.css";`,
+	FS:      styles,
+	Content: pages,
+	Minify:  true,
+})
+```
+
 - Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
-- `@import` can only name Tailwind's own stylesheets, such as `tailwindcss/theme`, and `@plugin` only the [plugins that are part of go4wind](#tailwind-4). Another file is an error. Put your other stylesheets into the same text instead.
+- `//go:embed css` leaves out files whose names start with `_` or `.`. If you have some, write `//go:embed all:css`.
+- `@plugin` can only name the [plugins that are part of go4wind](#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package.
 - Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
 - While you work on the app, `gotwdev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
 
@@ -616,9 +661,10 @@ To give each customer other colours you don't need a stylesheet for each. The cl
 
 ### For texts of people you don't know
 
-A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Two things are up to you:
+A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Three things are up to you:
 
 - **Limit the length of the texts, and how many builds run at once.** A harmful text of 100 KB can still take two seconds and 600 MB.
+- **Put only files into `FS` that they may see,** if they write the stylesheet too. An `@import` can show them each one.
 - **Decide who may change your pages.** A class name can hold any CSS, such as `bg-[url(https://example.com/a.png)]`. So a page with the stylesheet can look different, and load pictures from anywhere. The CSS can't end the `<style>` element that you put it in.
 
 ## Merge conflicting classes
@@ -763,6 +809,13 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
 
+Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
+
+    views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
+    views/card.templ:9:15: unknown class "animate-in": it is in the plugin tailwindcss-animate, which input.css doesn't load
+
+With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }` and `@plugin "tailwindcss-animate";`. With Tailwind 3 both go into the config. [These plugins](#plugins) are part of go4wind, so there is nothing to install.
+
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 
     views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
@@ -771,7 +824,7 @@ It also says why a class that exists is not in the stylesheet. Tailwind only fin
 
 [Below](#classes-that-tailwind-does-not-see) is what to do about these.
 
-It checks the files that a [build](#command) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
+It checks the files that a [build](#command) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:
 
@@ -884,6 +937,29 @@ In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to th
 
     :set makeprg=gotw\ check\ -i\ input.css
 
+## For AI assistants
+
+An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
+
+```md
+## Stylesheet
+
+`go tool gotw` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
+
+    go tool gotw -i input.css -o static/app.css
+    go tool gotw check -i input.css
+
+The second command names classes that have no CSS, such as misspelled ones. `gotw` is in `go.mod`, so there is nothing to install, and it needs no Node.
+
+- Write class names in full. `"text-" + color` gives no CSS.
+- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, run the first command again.
+- `go tool gotw -i input.css -o static/app.css -diff` writes nothing, and says whether the file is out of date.
+```
+
+It is for a project that has `gotw` [in `go.mod`](#install). The names of the files are those that [`gotw init`](#start-a-project) uses, so change them if yours are others. If the stylesheet is [not in git](#publish-the-stylesheet-or-not), leave out the last two lines.
+
+Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `gotw check` [says so](#check-class-names).
+
 ## Projects you don't trust
 
 `gotw` runs nothing from the project that it builds, and writes only the stylesheet. It works out the values in a config and its plugins itself. For that it knows the [part of JavaScript](#what-it-reads-in-a-javascript-or-typescript-config) that computes with numbers, texts and lists, which can't change a file or start a program, and it stops with an error at any other code. Go makes the same promise for [fetching and building code](https://go.dev/blog/supply-chain).
@@ -912,7 +988,7 @@ These stop with an error:
 - In a browserslist config: shares of use in one country (`> 1% in US`) or in your own statistics, `supports …`, `extends …` and versions of Electron.
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
 
-`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
+`next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. There are no known differences. The last digit of 1 in 1,000 calculated colours depends on the system with npm's, which takes sines and powers from the C library: here it is always that of a Linux with glibc 2.41 or newer. If something fails in the minifier, you get an error, not CSS.
 
 `next`, `-minify` and `-optimize` leave out CSS that is not valid, such as a rule with a mistake in its selector. The original tools do that too, but print a warning.
 

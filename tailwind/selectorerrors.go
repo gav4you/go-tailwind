@@ -1,10 +1,13 @@
 package tailwind
 
-// Which selectors postcss-selector-parser refuses. Tailwind then leaves the
-// class out: what it takes for a class in the content can be anything, such as
-// data-[a.b(c)]:flex.
+// Which selectors postcss-selector-parser refuses. In the stylesheet that ends
+// the build. In a class it leaves the class out: what Tailwind takes for one in
+// the content can be anything, such as data-[a.b(c)]:flex.
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // selToken is a token of postcss-selector-parser's tokenizer. kind is its first
 // character, ' ' for white space, '>' for the combinators > + ~ |, '"' for a
@@ -14,8 +17,8 @@ type selToken struct {
 	text string
 }
 
-// selTokens splits a selector. ok is false when a string or comment is open.
-func selTokens(s string) (tokens []selToken, ok bool) {
+// selTokens splits a selector. It can have one mistake: an open string or comment.
+func selTokens(s string) (tokens []selToken, mistake string) {
 	for i := 0; i < len(s); {
 		start, kind := i, s[i]
 		switch c := s[i]; {
@@ -39,14 +42,14 @@ func selTokens(s string) (tokens []selToken, ok bool) {
 				}
 			}
 			if i >= len(s) {
-				return nil, false
+				return nil, "Unclosed quote"
 			}
 			i++
 		case strings.HasPrefix(s[i:], "/*"):
 			kind = 'c'
 			end := strings.Index(s[i+2:], "*/")
 			if end < 0 {
-				return nil, false
+				return nil, "Unclosed comment"
 			}
 			i += end + 4
 		case c == '/':
@@ -63,29 +66,76 @@ func selTokens(s string) (tokens []selToken, ok bool) {
 		}
 		tokens = append(tokens, selToken{kind, s[start:i]})
 	}
-	return tokens, true
+	return tokens, ""
 }
 
-// validSelector reports whether postcss-selector-parser can parse s. It is that
-// parser without what it makes: the functions have its names, and return false
-// where it throws.
-func validSelector(s string) bool {
-	tokens, ok := selTokens(s)
-	c := &selChecker{tokens: tokens}
-	for ok && c.i < len(tokens) {
-		ok = c.parse(true)
+// selectorMistake is what postcss-selector-parser says when it can't parse s, or
+// "" if it can. It is that parser without what it makes: the functions have its
+// names, and return false where it throws.
+func selectorMistake(s string) string {
+	if plainSelector(s) {
+		return ""
 	}
-	return ok
+	tokens, mistake := selTokens(s)
+	c := &selChecker{tokens: tokens, mistake: mistake}
+	for c.mistake == "" && c.i < len(tokens) {
+		c.parse(true)
+	}
+	return c.mistake
+}
+
+// plainSelector reports whether s has only names, spaces and combinators, which
+// cannot go wrong. Most selectors do.
+func plainSelector(s string) bool {
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c >= 0x80:
+		case strings.IndexByte("-_.# >+~,", c) >= 0:
+		case c == '\\' && i+1 < len(s) && s[i+1] > ' ':
+			i++
+		case c == ':' && i+1 < len(s) && ('a' <= s[i+1] && s[i+1] <= 'z' || s[i+1] == '-' || s[i+1] == ':'):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 type selChecker struct {
 	tokens []selToken
 	i      int
+	depth  int // of the parentheses
 	// last is the kind of the last node in the selector that is being read,
 	// ':' for a pseudo-class and 0 when there is none. comments is set while
 	// all of them are comments.
 	last     byte
 	comments bool
+	mistake  string
+}
+
+// refuse notes what is wrong, and returns false.
+func (c *selChecker) refuse(format string, a ...any) bool {
+	c.mistake = fmt.Sprintf(format, a...)
+	return false
+}
+
+// expected refuses the selector for something that is not there.
+func (c *selChecker) expected(what string) bool {
+	article := "a"
+	if strings.IndexByte("aeiou", what[0]) >= 0 {
+		article = "an"
+	}
+	return c.refuse("Expected %s %s.", article, what)
+}
+
+// unexpected refuses the token at c.i.
+func (c *selChecker) unexpected() bool {
+	return c.refuse(`Unexpected '%s'. Escaping special characters with \ may help.`, c.tokens[c.i].text)
+}
+
+// missing is the error of JavaScript for the field of a token after the end.
+func (c *selChecker) missing(field int) bool {
+	return c.refuse("Cannot read properties of undefined (reading '%d')", field)
 }
 
 // kind is the kind of the token n places further on, 0 after the end.
@@ -116,7 +166,7 @@ func (c *selChecker) parse(top bool) bool {
 	case '(':
 		return c.parentheses()
 	case ')':
-		return !top
+		return !top || c.expected("opening parenthesis")
 	case '[':
 		return c.attribute()
 	case '$', '^', '=', 'w':
@@ -125,7 +175,10 @@ func (c *selChecker) parse(top bool) bool {
 		for c.kind(0) == ':' {
 			c.i++
 		}
-		return c.kind(0) == 'w' && c.splitWord(':')
+		if c.kind(0) != 'w' {
+			return c.expected("pseudo-class or pseudo-element")
+		}
+		return c.splitWord(':')
 	case ',':
 		if c.kind(1) != 0 {
 			c.last = 0
@@ -139,8 +192,12 @@ func (c *selChecker) parse(top bool) bool {
 		return c.pipe(0) || c.node('&')
 	case '/', '>':
 		return c.combinator()
+	case ']':
+		return c.expected("opening square bracket")
+	case ';':
+		return c.refuse("Expected a backslash preceding the semicolon.")
 	}
-	return false
+	return c.unexpected()
 }
 
 func (c *selChecker) space() bool {
@@ -170,7 +227,7 @@ func (c *selChecker) combinator() bool {
 		if c.kind(0) == '/' && c.kind(1) == 'w' && c.kind(2) == '/' {
 			c.i += 3
 		} else if !spaces {
-			return false
+			return c.unexpected()
 		}
 	}
 	if c.kind(0) == ' ' {
@@ -186,8 +243,10 @@ func (c *selChecker) namespace() bool {
 		return c.word()
 	case '*':
 		return c.universal()
+	case 0:
+		return c.missing(0)
 	}
-	return false
+	return c.refuse("Unexpected '|'.")
 }
 
 func (c *selChecker) universal() bool {
@@ -223,7 +282,7 @@ func (c *selChecker) splitWord(first byte) bool {
 		if word[i-1] != '\\' && (word[i] == '.' || word[i] == '#' && !strings.HasPrefix(word[i:], "#{")) {
 			c.node('w')
 			if first == ':' && c.kind(0) == '(' {
-				return false
+				return c.refuse("Misplaced parenthesis.")
 			}
 		}
 	}
@@ -241,9 +300,15 @@ func (c *selChecker) parentheses() bool {
 			open--
 		}
 	}
+	if (c.last == ':' || c.last == 0) && c.kind(0) == 0 {
+		return c.missing(1)
+	}
 	if c.last == ':' {
 		last, comments := c.last, c.comments
 		c.last = 0
+		if c.depth++; c.depth > maxSelectorDepth {
+			return c.refuse(tooDeep, "parse", maxSelectorDepth)
+		}
 		for c.kind(0) != 0 && open > 0 {
 			if count(); open == 0 {
 				c.i++
@@ -251,8 +316,9 @@ func (c *selChecker) parentheses() bool {
 				return false
 			}
 		}
+		c.depth--
 		c.last, c.comments = last, comments
-		return open == 0
+		return open == 0 || c.missing(5)
 	}
 	for {
 		for c.kind(0) != 0 && open > 0 {
@@ -268,7 +334,7 @@ func (c *selChecker) parentheses() bool {
 	if c.last == 0 {
 		c.node('"')
 	}
-	return open == 0
+	return open == 0 || c.missing(5)
 }
 
 func (c *selChecker) attribute() bool {
@@ -276,14 +342,14 @@ func (c *selChecker) attribute() bool {
 	start := c.i
 	for c.kind(0) != ']' {
 		if c.kind(0) == 0 {
-			return false
+			return c.missing(0)
 		}
 		c.i++
 	}
 	in := c.tokens[start:c.i]
 	c.i++
 	if len(in) == 1 && in[0].kind != 'w' {
-		return false
+		return c.expected("attribute")
 	}
 	next := func(i int) byte {
 		if i+1 < len(in) {
@@ -310,7 +376,7 @@ func (c *selChecker) attribute() bool {
 		case '*':
 			switch n := next(i); {
 			case n == 0:
-				return false
+				return c.missing(0)
 			case n == '=':
 				hasOperator, last = true, operator
 			case !hasNamespace || last == namespace && !spaced:
@@ -323,7 +389,7 @@ func (c *selChecker) attribute() bool {
 			}
 			switch next(i) {
 			case 0:
-				return false
+				return c.missing(0)
 			case '=':
 				hasOperator, last = true, operator
 			}
@@ -333,7 +399,7 @@ func (c *selChecker) attribute() bool {
 			}
 			switch next(i) {
 			case 0:
-				return false
+				return c.missing(0)
 			case '=':
 				hasOperator, last = true, operator
 			default:
@@ -355,26 +421,29 @@ func (c *selChecker) attribute() bool {
 				raws = raws || t.text != "i"
 				last = flag
 			case !raws:
-				return false
+				return c.refuse("Cannot read properties of undefined (reading 'value')")
 			default:
 				last = value
 			}
 		case '"':
 			if !hasAttribute || !hasOperator {
-				return false
+				return c.refuse("Expected an attribute followed by an operator preceding the string.")
 			}
 			text = t.text[1 : len(t.text)-1]
 			hasValue, quoted, raws, last = true, true, true, value
 		case '=':
-			if !hasAttribute || text != "" {
-				return false
+			if !hasAttribute {
+				return c.refuse(`Expected an attribute, found "=" instead.`)
+			}
+			if text != "" {
+				return c.refuse(`Unexpected "=" found; an operator was already defined.`)
 			}
 			hasOperator, last = true, operator
 		case 'c':
 			raws = raws || last != nothing
 			continue
 		default:
-			return false
+			return c.refuse("Unexpected %q found.", t.text)
 		}
 		spaced = false
 	}

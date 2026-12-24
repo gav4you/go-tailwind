@@ -206,7 +206,11 @@ func (p *globParser) alternatives() {
 	}
 	p.groups = p.groups[:len(p.groups)-1]
 	p.branches = p.branches[:first]
-	p.push(token{re: "(?:" + strings.Join(parts, "|") + ")"})
+	alternation := token{} // for `{}`, so that `{{},a}` is the same as `{a}` too
+	if len(parts) > 0 {
+		alternation.re = "(?:" + strings.Join(parts, "|") + ")"
+	}
+	p.push(alternation)
 }
 
 // star reads what is after a `*`.

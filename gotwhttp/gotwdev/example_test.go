@@ -17,7 +17,7 @@ func Example() {
 		Input:  "input.css",
 		Minify: true,
 	})
-	http.Handle("/styles/", styles)
+	http.Handle("GET /styles/", styles)
 	http.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
 		// Read for each request, because it can have changed. The page has
 		// {{.Styles.Tags}} in its head.

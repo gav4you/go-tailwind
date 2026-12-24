@@ -38,6 +38,21 @@ func (c *Checker) unprefix(name string) (sign, bare string, prefixed bool) {
 func (c *Checker) full(sign, bare string) string { return sign + c.prefix + bare }
 
 func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
+	f := c.suggest(sign, bare, likely)
+	if f.Plugin = c.plugin(sign + bare); f.Plugin != "" {
+		f.Suggestions = nil
+	} else if len(f.Suggestions) == 0 && sign == "" {
+		base, modifier := cutModifier(bare)
+		f.Lacks = c.lacking(base)
+		if s := c.withoutShade(c.full("", base)); s != "" && modifier == "" {
+			f.Suggestions = []string{s}
+		}
+	}
+	return f
+}
+
+// suggest looks for the classes that a name can be a slip for.
+func (c *Checker) suggest(sign, bare string, likely bool) Finding {
 	f := Finding{Likely: likely || strings.ContainsAny(bare, "[]") || strings.Contains(bare, "-(--") || looksLikeTailwind(bare)}
 	near, isValue := c.nearValues(c.full(sign, bare))
 	if s := c.renamed(sign, bare); len(s) > 0 {
