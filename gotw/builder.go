@@ -478,7 +478,7 @@ const noContent = "The `content` option in your Tailwind CSS configuration is mi
 // They are no errors, because its own command takes them without a word.
 func (b *Builder) withoutEffect() (warnings []string) {
 	if b.unused != "" {
-		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it")
 	}
 	if b.all && b.found != nil {
 		for _, file := range b.found.files {

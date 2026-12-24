@@ -206,7 +206,7 @@ func TestWatchVersionOfInput(t *testing.T) {
 	p.write("app.css", "@import 'tailwindcs';\n@theme { --spacing: 1px; }\n")
 	want("app.css", "Can't resolve 'tailwindcs'", "p-1", 4, "@theme")
 	p.write("app.css", "@import 'tailwindcss';\n@theme { --spacing: 1px; }\n")
-	unused := p.path("tailwind.config.json") + " is not used, because Tailwind 4 needs @config in the input CSS for that"
+	unused := p.path("tailwind.config.json") + " is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it"
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`, unused)
 	p.remove("tailwind.config.json")
 	want("tailwind.config.json", "", "p-1 p-2", 4, `@import "tailwindcss"`)
