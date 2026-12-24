@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Event is one build of Watch.
+// Event is one build of [Watch].
 type Event struct {
 	// Result is the current stylesheet. When Err is set it is the last one
 	// that built, with an empty CSS if none has yet.
@@ -68,7 +68,7 @@ func rest(took, least, most time.Duration) time.Duration {
 	return min(max(share*took, least), most)
 }
 
-// Watch is the function Watch on this Builder. Build can be called at the
+// Watch is the function [Watch] on this [Builder]. Build can be called at the
 // same time, for example to serve the stylesheet: the two share their work,
 // and fn still hears of every change that Build was the first to see.
 func (b *Builder) Watch(ctx context.Context, fn func(Event)) error {

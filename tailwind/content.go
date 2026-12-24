@@ -7,7 +7,7 @@ import (
 )
 
 // Content holds the class candidates of a set of content files. The candidates
-// are always the set ExtractFiles collects from the same files.
+// are always the set [ExtractFiles] collects from the same files.
 type Content struct {
 	ex     *Extractor
 	names  *nameset.Set
@@ -16,7 +16,7 @@ type Content struct {
 	custom map[string]*nameset.Words // for the config's functions, by their key
 }
 
-// NewContent returns an empty Content for a config: its separator, its prefix
+// NewContent returns an empty [Content] for a config: its separator, its prefix
 // and its functions for content.
 func NewContent(cfg *Config) *Content {
 	c := &Content{ex: NewExtractor(cfg), names: nameset.New(), split: jsLines, custom: map[string]*nameset.Words{}}

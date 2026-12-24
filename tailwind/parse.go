@@ -9,7 +9,7 @@ import (
 )
 
 // ParseCSS parses plain CSS into a root node, keeping the raws Tailwind's
-// output depends on. It panics with a *BuildError where postcss throws a
+// output depends on. It panics with a [*BuildError] where postcss throws a
 // syntax error.
 func ParseCSS(src string) *Node { return parseCSSFile(src, "") }
 

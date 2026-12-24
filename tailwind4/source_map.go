@@ -21,7 +21,7 @@ type SourceMap struct {
 // SourceMap returns the source map of the CSS that Build returned last. Rules
 // for class names come from the `@tailwind utilities` in Tailwind's own
 // stylesheet, or from the `@utility` that makes them. The map is empty when
-// Options.From was not set.
+// [Options.From] was not set.
 //
 // Port of source-maps/source-map.ts.
 func (c *Compiler) SourceMap() *SourceMap {

@@ -7,7 +7,7 @@
 //   - an error in the styles or in a template shows in the page until it is
 //     fixed, and the page keeps its last good styles.
 //
-// An app in development uses it in place of gotwhttp.New, and everything
+// An app in development uses it in place of [gotwhttp.New], and everything
 // else stays the same:
 //
 //	styles := gotwdev.New(ctx, "/styles/", gotw.Options{
@@ -40,7 +40,7 @@ import (
 )
 
 // New builds and serves the stylesheet that o describes, and follows its
-// sources until ctx is done. The prefix is the one gotwhttp.New takes, and
+// sources until ctx is done. The prefix is the one [gotwhttp.New] takes, and
 // paths in o are relative to the folder the app runs in. With log/slog it logs
 // which version of Tailwind CSS the project uses, warnings, and a build that
 // fails, which shows in the page too.

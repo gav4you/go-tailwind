@@ -69,8 +69,8 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 	return ResolveConfigFile(name, user, plugins...)
 }
 
-// ResolveConfigFile is ResolveConfig for a config that comes from the file
-// name, as ReadConfigFile returns it. The content globs of a config with
+// ResolveConfigFile is [ResolveConfig] for a config that comes from the file
+// name, as [ReadConfigFile] returns it. The content globs of a config with
 // content.relative are absolute in the result.
 func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) {
 	cfg, err := ResolveConfig(user, plugins...)
@@ -98,7 +98,7 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 }
 
 // ReadConfigFile reads a config file without resolving it: the value for
-// ResolveConfig. readFile is as for LoadConfigFile.
+// [ResolveConfig]. readFile is as for [LoadConfigFile].
 func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *Obj, err error) {
 	defer inFile(name, &err)
 	defer catchBuildError(&err)

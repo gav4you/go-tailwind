@@ -13,9 +13,9 @@ import (
 
 // JSFunc is a function of a JavaScript engine that this package calls, or one
 // that it gives to JavaScript. Arguments and results are values as in a config
-// (see ResolveConfig), with JavaScript's functions as JSFunc and PostCSS's nodes
-// as *Node. undefined is nil; so is null, except that an argument or a result
-// that is null itself is Null{}. A variant's function gets its *VariantCtx.
+// (see [ResolveConfig]), with JavaScript's functions as JSFunc and PostCSS's nodes
+// as [*Node]. undefined is nil; so is null, except that an argument or a result
+// that is null itself is Null{}. A variant's function gets its [*VariantCtx].
 type JSFunc func(args ...any) any
 
 // JSLazy is a property of an argument that is worked out when it is read.
@@ -25,8 +25,8 @@ type JSLazy func() any
 type Null = jsread.Null
 
 // JS returns the functions of the plugin API by name (addUtilities, theme,
-// ...) for a plugin that runs in a JavaScript engine. Each value is a JSFunc.
-// A wrong call panics with a *BuildError.
+// ...) for a plugin that runs in a JavaScript engine. Each value is a [JSFunc].
+// A wrong call panics with a [*BuildError].
 func (a *PluginAPI) JS() *Obj {
 	if a.functions != nil {
 		return a.functions

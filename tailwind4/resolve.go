@@ -18,7 +18,7 @@ import (
 // 5.27.3.
 
 // LoadFile reads a stylesheet that another one imports, the way the Tailwind CLI
-// does. It is for Options.LoadStylesheet.
+// does. It is for [Options.LoadStylesheet].
 //
 // base is the folder of the other stylesheet. "./button.css" starts from there.
 // "ui" and "ui/button.css" are in the package ui, in a node_modules folder there

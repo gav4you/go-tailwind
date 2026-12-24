@@ -22,7 +22,7 @@ var defaultConfigJSON []byte
 
 // ConfigFunc is a function in a config: a theme section such as
 // `({ theme }) => ({ ...theme('spacing') })`. A colour can be one too, and is
-// a ColorFunc in the resolved theme.
+// a [ColorFunc] in the resolved theme.
 type ConfigFunc func(a *FuncArgs) any
 
 // FuncArgs are the arguments Tailwind passes to a function in a config.
@@ -161,7 +161,7 @@ func DefaultConfig() *Obj { return cloneDeep(loadDefaults().config).(*Obj) }
 
 // DefaultTheme returns a copy of Tailwind's default theme
 // (require('tailwindcss/defaultTheme')). Sections that follow other sections
-// are ConfigFunc values.
+// are [ConfigFunc] values.
 func DefaultTheme() *Obj { return cloneDeep(loadDefaults().config.values["theme"]).(*Obj) }
 
 // Colors returns a copy of Tailwind's colour palette
@@ -472,9 +472,9 @@ func (r *configResolver) warn(format string, a ...any) {
 
 // ResolveConfig resolves a config as written in tailwind.config.js
 // (resolveConfig in Tailwind): presets, the default theme, `extend`, plugin
-// configs, theme functions and defaults. Values are the ones Obj documents,
-// plus ConfigFunc and ColorFunc for functions, *RegExp in the safelist, and
-// for plugins Plugin, *PluginDef, the name of a Go plugin (PluginNames) or
+// configs, theme functions and defaults. Values are the ones [Obj] documents,
+// plus [ConfigFunc] and [ColorFunc] for functions, [*RegExp] in the safelist, and
+// for plugins [Plugin], [*PluginDef], the name of a Go plugin ([PluginNames]) or
 // ["name", options]. plugins are enabled besides the config's own.
 func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 	defer catchBuildError(&err)

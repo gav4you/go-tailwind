@@ -15,10 +15,10 @@ import (
 type PluginWithOptions func(options *Obj) (*PluginDef, error)
 
 // JSReader reads plugins and configs in JavaScript or TypeScript for another
-// version of Tailwind than ReadConfigFile, with the same limits: what needs a
-// JavaScript engine is an *UnsupportedError. Package tailwind4 uses it.
+// version of Tailwind than [ReadConfigFile], with the same limits: what needs a
+// JavaScript engine is an [*UnsupportedError]. Package tailwind4 uses it.
 //
-// Values are as for JSFunc. A function in the theme of a config gets a *FuncArgs
+// Values are as for [JSFunc]. A function in the theme of a config gets a [*FuncArgs]
 // with Theme as its only argument.
 type JSReader struct {
 	// ReadFile reads a file by its absolute path, as for LoadConfigFile. nil means
@@ -31,7 +31,7 @@ type JSReader struct {
 	Module func(name string) (exports any, ok bool)
 }
 
-// Config reads a config file. The plugins in it are *PluginDef, or what a JSON
+// Config reads a config file. The plugins in it are [*PluginDef], or what a JSON
 // file has: their names.
 func (reader *JSReader) Config(name string) (config *Obj, err error) {
 	defer inFile(name, &err)
@@ -53,8 +53,8 @@ func (reader *JSReader) Config(name string) (config *Obj, err error) {
 	return nil, nil
 }
 
-// Plugin reads the file of a plugin. The result is a *PluginDef or a
-// PluginWithOptions.
+// Plugin reads the file of a plugin. The result is a [*PluginDef] or a
+// [PluginWithOptions].
 func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 	defer inFile(name, &err)
 	defer catchBuildError(&err)

@@ -355,7 +355,7 @@ func allowedClassChar(ch string) bool {
 var svelteClassRe = lazyregexp.New(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
-// collect from them. Content keeps such a set up to date while files are
+// collect from them. [Content] keeps such a set up to date while files are
 // edited.
 func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) {
 	defer catchBuildError(&err) // from the config's content.extract and transform
