@@ -34,10 +34,10 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 
     gotw -i input.css -o static/app.css
 
-- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
+- It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- [Watch mode](#watch-mode), the [Go package](#go-package) and the [web server packages](#serve-it-from-a-go-web-app) work with both versions.
+- [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions.
 - A stylesheet with `@import "tailwindcss"`, or with a rule that only Tailwind 4 has, such as `@theme`, is built with Tailwind 4, unless you name a config with `-c`. To choose the version yourself, use `-tailwind 4` (`Version: 4` in Go).
 - Plugins and configs in JavaScript (`@plugin`, `@config`) and minified output are not there yet.
 
@@ -47,7 +47,7 @@ This is for Tailwind 3; version 4 has its config [in the stylesheet](#tailwind-4
 
 No Node is needed, neither to set a project up nor to build it. The config can be any of these:
 
-- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c` names another one.
+- **The project's own file:** `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts`, unchanged. `gotw` finds it in the current folder; `-c`, or `@config` in the input CSS, names another one.
 - **JSON:** the same keys in `tailwind.config.json`, with plugins by name.
 
       {
@@ -147,9 +147,11 @@ In a folder with a `tailwind.config.js` or `.ts`:
 
 | Flag | Meaning |
 |---|---|
-| `-c` | The [config](#config). Default: the one in the `-cwd` folder. |
+| `-c` | The [config](#config). Default: the one in the `-cwd` folder, or else in a `-frontend` folder. |
 | `-content` | Globs of the files to scan, separated by commas. Default: the config's `content`. |
 | `-cwd` | The folder with the config, where those globs start, or that Tailwind 4 scans. Default: the current folder. |
+| `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
+| `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-i` | The input CSS. Default: the three `@tailwind` directives. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: 4 if the input CSS is [written for it](#tailwind-4), otherwise 3. |
 | `-o` | The output file. Its folder must exist. Default: standard output. |
@@ -159,6 +161,7 @@ In a folder with a `tailwind.config.js` or `.ts`:
 | `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
 | `-candidates` | A file with one class name per line, used instead of scanning. |
 | `-watch`, `-w` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
+| `-postcss-plugin` | Write the PostCSS plugin for a [Node build](#in-a-node-build), and exit. |
 
 | Pipeline | Output |
 |---|---|
@@ -173,6 +176,15 @@ It builds once and exits, unless you add `-watch`.
 The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
 
 It can also `@import` other CSS files, and packages from `node_modules`. `cli` puts their styles in the output, as the `tailwindcss` command does. `postcss` and `next` do so with `-inline-imports` (`InlineImports: true` in Go), like `postcss-import` before `tailwindcss` in a PostCSS config. Without it they leave the `@import` for a bundler and print a warning.
+
+## Component libraries
+
+Import a Go package of [templ](https://templ.guide) components, and the classes it uses are in your stylesheet, with Tailwind 3 and 4. You don't have to list the library in `content` or with `@source`, wherever it is: the module cache, `vendor`, a `go.work` workspace or a `replace` directory. `gotw` asks the `go` command which packages your Go and templ files import, and scans the `.templ`, `.go` and `.js` files of the ones that components come from. Packages you don't import are left out.
+
+- This needs the `go` command and the project's `go.mod`. You get a warning for each package that can't be looked at, because its classes may be missing.
+- Your theme applies to the library too. If it uses its own colour names, such as `bg-primary`, add them to your config or `@theme`.
+- A module that has class names but no templ components isn't scanned. List its files in `content` or with `@source`.
+- `-no-libraries` (`NoLibraries: true` in Go) turns this off.
 
 ## Go package
 
@@ -216,6 +228,7 @@ With `-watch`, `gotw` keeps running. Each time you save a content file, the conf
     gotw -i input.css -o static/app.css -watch
 
 - A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- It follows [component libraries](#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
 
@@ -282,16 +295,66 @@ Good to know:
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
+## A Go back end with a Node front end
+
+Pages that Go renders and a front end in React, Vue, Svelte, Astro or plain JavaScript can share one theme and one stylesheet. Name the front end's folder:
+
+    gotw -frontend web -o static/app.css
+
+From Go, set `Frontend: []string{"web"}` in `gotw.Options`. Link that stylesheet from both sides, and the front end needs no Tailwind of its own:
+
+- **Its config** can stay in its folder. `gotw` looks there if the current folder has none. With Tailwind 4, the config is in the front end's CSS.
+- **Its CSS** with `@apply` or `theme()` can be the input, `-i web/src/index.css`, or be [imported there](#your-own-css). Only such CSS inside a Vue, Svelte or Astro component still needs Tailwind in the front end's build, which can be [`gotw` too](#in-a-node-build).
+
+With Tailwind 4, all files on both sides that git doesn't ignore get scanned. With Tailwind 3, these do:
+
+- **Go side:** `.templ`, `.go`, `.gohtml`, `.gotmpl`, `.tmpl`, `.tpl` and `.html` files in the project.
+- **Front end:** the config's `content` globs, if the config file is in the front end's folder. They start from that folder, as they do when Node runs Tailwind there. Without such globs, every HTML, JavaScript, TypeScript, JSX, Vue, Svelte, Astro and Markdown file in the folder, except scripts in `public` and `static`.
+- **Left out:** `node_modules`, and the front end's `dist`, `build`, `out` and `coverage` folders. A glob that starts in one of them still works, such as `./node_modules/flowbite/**/*.js` for a component library.
+
+[`examples/mixed`](examples/mixed) is a small app that works this way: a page rendered by Go with a React form on it.
+
+If the front end's build should make the stylesheet instead, it can get it [from `gotw`](#in-a-node-build) as well. Either way, it needs to know about the Go files:
+
+- **Tailwind 3:** add them to `content` in the front end's `tailwind.config.js`: `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`.
+- **Tailwind 4:** add the project's folder to the front end's stylesheet. In `web/src/index.css` that is `@source "../..";`.
+
+## In a Node build
+
+A front end that is built with Vite, webpack, Next.js or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `gotw`. A Go back end and a Node front end then share one config and one engine.
+
+`gotw` writes the PostCSS plugin for it, one small file without dependencies. Put it in the front end's folder:
+
+    gotw -postcss-plugin -o web/gotw.cjs
+
+In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
+
+    module.exports = {
+      plugins: {
+        [process.cwd() + '/gotw.cjs']: {},
+        autoprefixer: {},
+      },
+    }
+
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
+
+- **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`. These paths start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
+- **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.
+- **The version in your `go.mod`:** run `go get -tool github.com/gav4you/go-tailwind/cmd/gotw`, then give the plugin the command: `{ command: ['go', 'tool', 'gotw'] }`.
+- **A [config that runs code](#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go-tailwind/gotwjs/cmd/gotwjs@main` and `{ command: ['go', 'tool', 'gotwjs'] }`.
+- **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss`: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
+
+It is checked with Vite 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](NOTES.md#in-a-node-build) says how it works and what differs.
+
 ## Known limits
 
 These stop with an error:
 
-- With Tailwind 4: `@plugin` and `@config` in the stylesheet, and the pipelines `postcss` and `next`.
+- With Tailwind 4: `@plugin` and `@config` in the stylesheet, the pipelines `postcss` and `next`, and the plugin for [Node builds](#in-a-node-build).
+- A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
-
-This gives no error, but the CSS is incomplete: `@config` in the input CSS is left in the output.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
 

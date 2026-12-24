@@ -11,11 +11,27 @@ import (
 )
 
 // BuildError is an error Tailwind would throw while processing the CSS.
-type BuildError struct{ Msg string }
+type BuildError struct {
+	Msg    string
+	reason string // Msg without the place it begins with
+	at     *Node  // that place
+}
 
 func (e *BuildError) Error() string { return e.Msg }
 
-func fail(format string, a ...any) { panic(&BuildError{fmt.Sprintf(format, a...)}) }
+// Place splits the message into the reason and where that is in the input
+// stylesheet (Node.SourceOffset). offset is -1 if it isn't there, and reason
+// the whole message.
+func (e *BuildError) Place() (reason string, offset int) {
+	if e.at != nil {
+		if offset = e.at.SourceOffset(); offset >= 0 {
+			return e.reason, offset
+		}
+	}
+	return e.Msg, -1
+}
+
+func fail(format string, a ...any) { panic(&BuildError{Msg: fmt.Sprintf(format, a...)}) }
 
 // partitionApplyRules splits rules that mix @apply with other nodes so each
 // @apply sits alone in a copy of its rule.
@@ -256,8 +272,10 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 	}
 	var parentOrder []*Node
 	perParent := map[*Node][]applyCand{}
+	lastApply := map[*Node]*Node{}
 	for _, apply := range applies {
 		parent := apply.Parent
+		lastApply[parent] = apply
 		if _, ok := perParent[parent]; !ok {
 			parentOrder = append(parentOrder, parent)
 			perParent[parent] = nil
@@ -297,6 +315,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 	sep := c.cfg.Separator
 	importantSel, _ := c.cfg.Important.(string)
 	for _, parent := range parentOrder {
+		apply := lastApply[parent]
 		var way *applyStep
 		for p := parent; p != nil && way == nil; p = p.Parent {
 			way = steps[p]
@@ -367,6 +386,7 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 				// Like JS, the node stays in its temporary root until parent.after()
 				// moves it, so Root#normalize gives it the parent's before raw.
 				n := box.Nodes[0]
+				n.comeFrom(apply)
 				steps[n] = &applyStep{node: entry.node, up: way}
 				siblings = append(siblings, &sortedRule{sort: entry.sort, node: n})
 			}

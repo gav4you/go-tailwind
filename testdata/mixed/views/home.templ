@@ -1,0 +1,12 @@
+package views
+
+templ Home(user User, open bool) {
+	<main class="mx-auto max-w-5xl px-4 sm:px-6">
+		<h1 class={ "text-3xl font-bold", templ.KV("text-emerald-700", user.Admin), templ.KV("text-slate-900", !user.Admin) }>
+			Hello, { user.Name }
+		</h1>
+		if open {
+			<div id="tabs" class="mt-8 min-h-[12rem] rounded-xl border border-dashed" data-props={ templ.JSONString(user) }></div>
+		}
+	</main>
+}

@@ -412,8 +412,12 @@ func testHalfSaves(t *testing.T, files map[string]string, options func(p *projec
 				return asked
 			}
 		}
-		t.Fatalf("no event for %s, half saved at step %d", name, step)
-		return 0
+		switch filepath.Ext(name) {
+		case ".go", ".mod", ".work": // they only say which libraries there are, and those are the same again
+		default:
+			t.Fatalf("no event for %s, half saved at step %d", name, step)
+		}
+		return asked
 	}
 	for name, text := range files {
 		if name == "b.templ" {

@@ -87,6 +87,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
+- The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
 - With the command, a path in `-i` starts from the current folder, as for Tailwind 3. In Tailwind's command it starts from `--cwd`.
 - Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.
 - `LoadFile` can read a file with a `#` in its path. Tailwind's error for it is "The argument 'path' must be a string, Uint8Array, or URL without null bytes".
