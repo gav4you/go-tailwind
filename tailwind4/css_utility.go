@@ -2,8 +2,9 @@ package tailwind4
 
 import (
 	"math"
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of createCssUtility in utilities.ts: the utilities that a stylesheet
@@ -204,8 +205,8 @@ func isWholeNumber(value string) bool {
 }
 
 var (
-	nestedThemeKey    = regexp.MustCompile(`--(.*?)\s--`)
-	repeatedThemeStar = regexp.MustCompile(`(-\*){2,}`)
+	nestedThemeKey    = lazyregexp.New(`--(.*?)\s--`)
+	repeatedThemeStar = lazyregexp.New(`(-\*){2,}`)
 )
 
 // normalizeValueFunctions writes the arguments of `--value(…)` and

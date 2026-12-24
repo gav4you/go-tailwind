@@ -446,7 +446,7 @@ func (h *transitionHandler) flush(dest *[]Property, ctx *handlerContext) {
 			pid.setPrefixesForTargets(ctx.targets)
 			// Mask properties use different vendor-prefixed names.
 			if wk := webkitMaskPropertyID(pid.ID.name()); wk != "" && webkitMask {
-				w := propIdVal{PropertyID{Info: propTable[wk], Prefix: PrefixNone}}
+				w := propIdVal{PropertyID{Info: propTable()[wk], Prefix: PrefixNone}}
 				props = append(props, w.withPrefix(PrefixWebKit))
 			}
 			props = append(props, pid)

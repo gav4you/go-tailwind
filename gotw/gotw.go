@@ -199,7 +199,11 @@ var runLightningCSS = lightningcss.Run
 // Build builds the stylesheet. Unsupported input that the Go ports would
 // otherwise panic on comes back as an error. To build again as files change,
 // use Watch or a Builder.
-func Build(o Options) (Result, error) { return NewBuilder(o).Build() }
+func Build(o Options) (Result, error) {
+	b := NewBuilder(o)
+	b.once = true
+	return b.Build()
+}
 
 // check reports an option no edit to a file can put right.
 func (o Options) check() error {

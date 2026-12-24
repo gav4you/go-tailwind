@@ -4,11 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Flags are the options of a command. They are read as Tailwind's own commands
@@ -186,7 +186,7 @@ func (f *Flags) like(name string) string {
 	return ""
 }
 
-var quoted = regexp.MustCompile("`([^`]*)`")
+var quoted = lazyregexp.New("`([^`]*)`")
 
 // List prints the options, each with what it does.
 func (f *Flags) List(w io.Writer) {

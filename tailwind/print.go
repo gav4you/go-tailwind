@@ -1,8 +1,9 @@
 package tailwind
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Format prints a root the way postcss 8.5.26's Stringifier does (a port of
@@ -64,10 +65,10 @@ var defaultRaw = map[string]any{
 }
 
 var (
-	styleTagRe    = regexp.MustCompile(`(?i)(<)(/?style\b)`)
-	commentOpenRe = regexp.MustCompile(`(<)(!--)`)
-	atNameEndRe   = regexp.MustCompile(`[\t\n\f\r "#'()/;\[\\\]{}]`)
-	trailingLine  = regexp.MustCompile(`[^\n]+$`)
+	styleTagRe    = lazyregexp.New(`(?i)(<)(/?style\b)`)
+	commentOpenRe = lazyregexp.New(`(<)(!--)`)
+	atNameEndRe   = lazyregexp.New(`[\t\n\f\r "#'()/;\[\\\]{}]`)
+	trailingLine  = lazyregexp.New(`[^\n]+$`)
 )
 
 // escapeHTMLInCSS escapes "<style", "</style" and "<!--" (postcss 8.5).
