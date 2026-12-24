@@ -190,12 +190,13 @@ func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 	for ; ; dir = filepath.Dir(dir) {
 		if filepath.Base(dir) != "node_modules" {
 			root := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
-			if p := r.packageJSON(root); p != nil && p.Exports.set() {
+			p := r.packageJSON(root)
+			if p != nil && p.Exports.set() {
 				return r.export(root, p, sub, how)
 			}
 			file := filepath.Join(root, filepath.FromSlash(sub))
 			if how.exact && sub != "" {
-				if b := r.read(file); b != nil {
+				if b := r.read(file); b != nil || p != nil { // require() goes on to the next one
 					return file, b
 				}
 			} else if f, b := r.fileOrDirectory(file, name); b != nil {
@@ -263,28 +264,55 @@ func (r ReadFile) index(dir string) (string, []byte) {
 // find in node_modules. If it is not installed, it returns what the nearest
 // package.json asks for, such as "^4.12.0", or "".
 func (r ReadFile) Version(dir, pkg string) string {
-	asked := ""
+	if p := r.installed(dir, pkg); p != nil {
+		v, _ := p.Version.(string)
+		return v
+	}
 	for ; ; dir = filepath.Dir(dir) {
-		if filepath.Base(dir) != "node_modules" {
-			if p := r.packageJSON(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))); p != nil {
-				v, _ := p.Version.(string)
-				return v
-			}
-		}
-		if asked == "" {
-			if p := r.packageJSON(dir); p != nil {
-				for _, d := range []any{p.Dependencies, p.DevDependencies} {
-					d, _ := d.(map[string]any)
-					if v, ok := d[pkg].(string); ok {
-						asked = v
-					}
+		if p := r.packageJSON(dir); p != nil {
+			for _, d := range []any{p.Dependencies, p.DevDependencies} {
+				d, _ := d.(map[string]any)
+				if v, ok := d[pkg].(string); ok {
+					return v
 				}
 			}
 		}
 		if dir == filepath.Dir(dir) {
-			return asked
+			return ""
 		}
 	}
+}
+
+// installed returns the package.json of the package that the files of the
+// directory dir find in node_modules, or nil.
+func (r ReadFile) installed(dir, pkg string) *packageJSON {
+	for ; ; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) != "node_modules" {
+			if p := r.packageJSON(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))); p != nil {
+				return p
+			}
+		}
+		if dir == filepath.Dir(dir) {
+			return nil
+		}
+	}
+}
+
+// HasOtherTailwind reports whether name is a module of Tailwind that a file has
+// from another major version than the one given. That is so in a package that
+// needs the other one and brings it along: the modules that are built in are not
+// for it.
+func (r ReadFile) HasOtherTailwind(file, name, major string) bool {
+	if name != "tailwindcss" && !strings.HasPrefix(name, "tailwindcss/") ||
+		!strings.Contains(filepath.ToSlash(file), "/node_modules/") {
+		return false
+	}
+	p := r.installed(filepath.Dir(file), "tailwindcss")
+	if p == nil {
+		return false
+	}
+	v, _ := p.Version.(string)
+	return v != "" && !strings.HasPrefix(v, major+".")
 }
 
 // packageJSON is what matters here of the package.json of a package.

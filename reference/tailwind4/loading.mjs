@@ -213,6 +213,25 @@ export default {
 }
 `,
   }),
+  // Packages that find a Tailwind of their own, as npm gives it to one that needs
+  // another version. An import with no extension only jiti finds.
+  ...['tailwindcss/colors.js', 'tailwindcss/colors'].map((colors) => config('main.mjs', {
+    'main.mjs': `
+import a from 'es'
+import b from 'common'
+import c from 'without'
+import { black as d } from 'tailwindcss/colors'
+export default { theme: { spacing: { a, b, c, d } } }
+`,
+    'node_modules/es/package.json': '{ "type": "module", "main": "index.js" }',
+    'node_modules/es/index.js': `import colors from '${colors}'\nexport default colors.black\n`,
+    'node_modules/es/node_modules/tailwindcss/package.json': '{ "version": "3.4.19" }',
+    'node_modules/es/node_modules/tailwindcss/colors.js': `module.exports = { black: '1px' }\n`,
+    'node_modules/common/index.js': `module.exports = require('tailwindcss/colors').black\n`,
+    'node_modules/common/node_modules/tailwindcss/package.json': '{ "version": "2.2.19" }',
+    'node_modules/common/node_modules/tailwindcss/colors.js': `module.exports = { black: '2px' }\n`,
+    'node_modules/without/index.js': `module.exports = require('tailwindcss/colors').black\n`,
+  })),
   // A config that computes
   config('main.js', {
     'main.js': `

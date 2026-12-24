@@ -1,7 +1,7 @@
 name: PostCSS plugin
 
-# Builds 121 stylesheets in Node with tailwindcss and with gotw's PostCSS plugin.
-# The two must agree. The Go tests compare the plugin's side without Node.
+# Builds stylesheets in Node with tailwindcss and with gotw's PostCSS plugin. The
+# two must agree. The Go tests compare the plugin's side without Node.
 
 on:
   push:

@@ -407,6 +407,7 @@ Good to know:
 - daisyUI's components replace each other, so `btn btn-primary btn-error` becomes `btn btn-error`. They replace no utilities.
 - When a class is missing in a page, `Explain` takes the same lists and tells which later classes replaced it.
 - It takes about 2 µs for a button with 25 classes.
+- Version 1.1 is the first that has it.
 
 ## In a Hugo site
 

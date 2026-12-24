@@ -1,7 +1,7 @@
 {
  "read": ["héllo\n","hÃ©llo\n","68c3a96c6c6f0a",7],
  "image": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
- "list": [["icon.svg","sub","text.txt"],[["icon.svg",false,true,false,false],["sub",true,false,false,false],["text.txt",false,true,false,false]]],
+ "list": [["icon.svg","sub","text.txt"],[["icon.svg",false,true,false,false],["sub",true,false,false,false],["text.txt",false,true,false,false]],["icon.svg","sub","text.txt","sub/data.json"],[["icon.svg","files"],["sub","files"],["text.txt","files"],["data.json","files/sub"]]],
  "stat": [true,7,true,true,true],
  "exists": [true,false,false,true],
  "missing": [["Error","ENOENT"],["Error","ENOENT"],["Error","ENOENT"],["Error","ENOENT"]],
