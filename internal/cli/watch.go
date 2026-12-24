@@ -12,11 +12,10 @@ import (
 	"github.com/gav4you/go4wind/gotw"
 )
 
-// watch builds the stylesheet into output, and again after each save, until
-// ctx is done. It prints a line about every build to news, and the version of
-// Tailwind CSS and the warnings if the one before did not have them. After an
-// error it goes on.
-func watch(ctx context.Context, o gotw.Options, output string, news, stderr io.Writer) error {
+// watch builds the stylesheet, and again after each save, until ctx is done. It
+// prints a line about every build to news, and the version of Tailwind CSS and
+// the warnings if the one before did not have them. After an error it goes on.
+func watch(ctx context.Context, o gotw.Options, to target, news, stderr io.Writer) error {
 	version := 0
 	var warnings []string
 	return gotw.Watch(ctx, o, func(e gotw.Event) {
@@ -31,14 +30,20 @@ func watch(ctx context.Context, o gotw.Options, output string, news, stderr io.W
 		}
 		warnings = e.Warnings
 		about := scanned(e.Result)
-		// Tailwind 4 may scan the output file too
-		changed := slices.DeleteFunc(e.Changed, func(file string) bool { return isSameFile(file, output) })
+		// Tailwind 4 may scan what it wrote too
+		changed := slices.DeleteFunc(e.Changed, func(file string) bool {
+			return isSameFile(file, to.stylesheet) || isSameFile(file, to.sourceMap)
+		})
 		if len(changed) > 0 {
 			about = nameFiles(changed)
 		}
 		wrote, err := false, e.Err
+		css := ""
 		if err == nil {
-			wrote, err = write(output, e.CSS)
+			css, err = to.addSourceMap(e.Result)
+		}
+		if err == nil {
+			wrote, err = write(to.stylesheet, css)
 		}
 		if err == nil && !wrote && e.Changed != nil && len(changed) == 0 {
 			return // it only saw what it wrote itself
@@ -48,9 +53,9 @@ func watch(ctx context.Context, o gotw.Options, output string, news, stderr io.W
 			fmt.Fprintln(stderr, message(err))
 			return
 		case wrote:
-			about += fmt.Sprintf(": wrote %s in %v", output, took)
+			about += fmt.Sprintf(": wrote %s in %v", to.stylesheet, took)
 		default:
-			about += fmt.Sprintf(": %s is up to date (%v)", output, took)
+			about += fmt.Sprintf(": %s is up to date (%v)", to.stylesheet, took)
 		}
 		fmt.Fprintf(news, "%s: %s\n", command, about)
 	})

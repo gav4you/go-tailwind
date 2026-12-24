@@ -33,6 +33,15 @@ func (p *Place) Position() (line, column int) {
 	return line + 1, column + 1
 }
 
+// ofUser returns the place, or where Tailwind's own stylesheet with it is
+// imported.
+func (p *Place) ofUser() *Place {
+	for p != nil && p.File.imported != nil {
+		p = p.File.imported
+	}
+	return p
+}
+
 // word returns the place of a word, or the place itself when the word is not in
 // it.
 func (p *Place) word(word string) *Place {

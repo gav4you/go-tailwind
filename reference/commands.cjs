@@ -60,6 +60,14 @@ const lines = [
   '--clean -i in.css -o out.css -v --jit',
   '--verbose=yes -i in.css -o out.css',
   '--cwd web -i in.css -o out.css',
+  '-i in.css -o out.css --map',
+  '--map -i in.css',
+  '-i in.css -o out.css --map=out.css.map',
+  '-i in.css -o css/out.css --map maps/out.css.map',
+  '-i in.css --map maps/out.css.map',
+  '--cwd web -i in.css -o css/out.css --map out.css.map',
+  '-i in.css -o out.css --map --minify',
+  '-i in.css -o out.css --map -',
   '-i in.css -o in.css',
   '-i missing.css -o out.css',
   '-o out.css -i',
@@ -78,6 +86,10 @@ exports.record = (version, command, modules) => {
       fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true })
       fs.writeFileSync(path.join(folder, name), text)
     }
+    // A source map has the paths of the files, and can be in Base64
+    const readable = (text) => text
+      .replace(/(;base64,)([\w+/=]+)/g, (_, start, map) => start + Buffer.from(map, 'base64'))
+      .replaceAll(folder + '/', '/ROOT/').replaceAll(modules + '/', '')
     const env = { ...process.env, NODE_PATH: modules }
     const { status, stdout } = spawnSync(process.execPath, [command, ...line.split(' ')], { cwd: folder, env, encoding: 'utf8' })
     const written = {}
@@ -85,10 +97,10 @@ exports.record = (version, command, modules) => {
       const file = path.join(folder, name)
       if (!fs.statSync(file).isFile()) continue
       const text = fs.readFileSync(file, 'utf8')
-      if (text !== project[name]) written[name] = text
+      if (text !== project[name]) written[name] = readable(text)
     }
     fs.rmSync(folder, { recursive: true })
-    return { line, failed: status !== 0, stdout: status === 0 ? stdout : '', files: written }
+    return { line, failed: status !== 0, stdout: status === 0 ? readable(stdout) : '', files: written }
   })
   const fixture = path.join(__dirname, `../testdata/commands/tailwind${version}.json`)
   fs.mkdirSync(path.dirname(fixture), { recursive: true })

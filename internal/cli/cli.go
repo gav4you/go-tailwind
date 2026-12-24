@@ -74,6 +74,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the steps around Tailwind 3: cli as in its command (default), postcss as in a bundler's PostCSS config, without vendor prefixes, or next as in a production build of Next 16, which also minifies")
 	inlineImports := f.Bool("inline-imports", "put the CSS files that the input imports in the output of the pipelines postcss and next too")
 	candidates := f.String("candidates", "", "`file` with a class name on each line, to use in place of scanning files")
+	sourceMap := f.Optional("map", "add a source map for the developer tools of a browser, with Tailwind 4 (-map=`file`: in a file of its own)", isAnything)
 	silent := f.Bool("silent", "print only errors")
 	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
@@ -82,7 +83,6 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	// Options of Tailwind's own commands that are not for new projects
 	purge := f.String("purge", "", "")
 	postcss := f.Optional("postcss", "", isAnything)
-	sourceMap := f.Optional("map", "", isAnything)
 
 	var notes []string
 	f.Unknown = func(option string) { notes = append(notes, "ignoring "+option+", because there is no such option") }
@@ -116,15 +116,12 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	if len(words) > 0 {
 		notes = append(notes, "ignoring "+listed(words)+", because a file needs -i or -o before it, and a glob quotes around it")
 	}
-	if sourceMap.Given {
-		notes = append(notes, "there is no source map, because "+command+" does not write them yet")
-	}
 	if *content == "" {
 		*content = *purge
 	}
 
 	o.Version, o.Input, o.ConfigPath, o.Dir = *version, PathIn(*cwd, *input), PathIn(*cwd, *config), *cwd
-	o.Minify, o.Optimize, o.NoLibraries = *minify, *optimize, *noLibraries
+	o.Minify, o.Optimize, o.SourceMap, o.NoLibraries = *minify, *optimize, sourceMap.Given, *noLibraries
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
@@ -135,9 +132,9 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	if *frontend != "" {
 		o.Frontend = SplitGlobs(*frontend)
 	}
-	target := ""
+	to := target{sourceMap: PathIn(*cwd, sourceMap.Value)}
 	if *output != "-" { // which is standard output for Tailwind 4
-		target = PathIn(*cwd, *output)
+		to.stylesheet = PathIn(*cwd, *output)
 	}
 	fail := func(status int, err error) int {
 		fmt.Fprintln(stderr, message(err))
@@ -146,9 +143,13 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	switch {
 	case *input == "-":
 		return fail(2, errors.New("the input CSS has to be a file, not standard input"))
-	case target != "" && isSameFile(o.Input, target):
-		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", target))
-	case watching.Given && (target == "" || *candidates != ""):
+	case to.stylesheet != "" && isSameFile(o.Input, to.stylesheet):
+		return fail(2, fmt.Errorf("the input CSS and the output are the same file, %s", to.stylesheet))
+	case sourceMap.Value == "-":
+		return fail(2, errors.New("-map needs the name of a file, or nothing for a source map in the stylesheet"))
+	case isStylesheet(sourceMap.Value):
+		return fail(2, fmt.Errorf("-map=%[1]s would write the source map in place of the stylesheet. Write -map=%[1]s.map, or only -map to have it at the end of the output", sourceMap.Value))
+	case watching.Given && (to.stylesheet == "" || *candidates != ""):
 		return fail(2, errors.New("-watch needs -o and cannot be used with -candidates"))
 	}
 	if *candidates != "" {
@@ -176,13 +177,13 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	case watching.Given:
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		err = watch(ctx, o, target, news, stderr)
+		err = watch(ctx, o, to, news, stderr)
 	case *stdio:
 		err = gotw.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
-		err = save(target, gotw.PostCSSPlugin, stdout)
+		err = save(to.stylesheet, gotw.PostCSSPlugin, stdout)
 	default:
-		err = build(o, target, stdout, news)
+		err = build(o, to, stdout, news)
 	}
 	if err != nil {
 		return fail(1, err)
@@ -192,7 +193,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 
 // build builds the stylesheet once and saves it. It prints what it was made of
 // and the warnings to news.
-func build(o gotw.Options, output string, stdout, news io.Writer) error {
+func build(o gotw.Options, to target, stdout, news io.Writer) error {
 	res, err := gotw.Build(o)
 	if res.Version != 0 {
 		fmt.Fprintln(news, chosen(res))
@@ -206,7 +207,42 @@ func build(o gotw.Options, output string, stdout, news io.Writer) error {
 	if o.Candidates == nil {
 		fmt.Fprintf(news, "%s: %s\n", command, scanned(res))
 	}
-	return save(output, res.CSS, stdout)
+	css, err := to.addSourceMap(res)
+	if err != nil {
+		return err
+	}
+	return save(to.stylesheet, css, stdout)
+}
+
+// target is the files that a build writes.
+type target struct {
+	stylesheet string // "" for standard output
+	sourceMap  string // "" for a source map in the stylesheet, if there is one
+}
+
+// addSourceMap returns the stylesheet with its source map, if it has one, or with
+// the name of the file that it saves that in.
+func (t target) addSourceMap(res gotw.Result) (css string, err error) {
+	if t.sourceMap == "" || res.SourceMap == "" {
+		return res.WithSourceMap(), nil
+	}
+	if _, err := write(t.sourceMap, res.SourceMap); err != nil {
+		return "", err
+	}
+	file, err := filepath.Abs(t.sourceMap)
+	if err != nil {
+		return "", err
+	}
+	folder, err := filepath.Abs(filepath.Dir(t.stylesheet))
+	if err != nil {
+		return "", err
+	}
+	// The name starts in the folder of the stylesheet
+	name, err := filepath.Rel(folder, file)
+	if err != nil {
+		return "", err
+	}
+	return res.CSS + "\n/*# sourceMappingURL=" + filepath.ToSlash(name) + " */\n", nil
 }
 
 // usesTailwind3 says whether a project is one for Tailwind 3.

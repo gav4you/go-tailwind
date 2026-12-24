@@ -119,6 +119,7 @@ func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit 
 			})
 			o := p.options()
 			o.Pipeline, o.Content, o.ConfigPath, o.InlineImports = run.pipeline, nil, "", rnd.Intn(2) == 0
+			o.SourceMap = run.both
 			dirs := []string{""} // where the config can be
 			if run.name == "no input CSS" {
 				o.Input, o.Frontend, dirs = "", []string{"views"}, []string{"", "views/"}
@@ -204,7 +205,11 @@ func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit 
 					return from + " to " + to
 				}},
 				{"touch", func() string { name := existing(); save(name); return name }},
-				{"input", func() string { p.write("input.css", pick(inputs)); return "input.css" }},
+				{"input", func() string {
+					above := strings.Repeat("\n", len(files)%2) // which changes only the source map
+					p.write("input.css", above+pick(inputs))
+					return "input.css"
+				}},
 				{"imported CSS", func() string {
 					if rnd.Intn(6) == 0 {
 						os.Remove(p.path("part.css"))
@@ -283,6 +288,8 @@ func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
 	case got.Version != want.Version || got.VersionReason != want.VersionReason:
 		return fmt.Sprintf("Tailwind %d (%s), want %d (%s)", got.Version, got.VersionReason, want.Version, want.VersionReason)
 	case wantErr != nil: // the rest is from the last one that built
+	case got.SourceMap != want.SourceMap:
+		return fmt.Sprintf("source map %s, want %s", got.SourceMap, want.SourceMap)
 	case got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || got.Candidates != want.Candidates || !slices.Equal(got.Warnings, want.Warnings):
 		return fmt.Sprintf("%d candidates in %v, want %d in %v; warnings %q, want %q; CSS\n%s\nwant\n%s",
 			got.Candidates, got.Files, want.Candidates, want.Files, got.Warnings, want.Warnings, got.CSS, want.CSS)

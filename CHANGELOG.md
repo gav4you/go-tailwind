@@ -2,7 +2,10 @@
 
 ## v1.1.0 (not released yet)
 
-Nothing yet.
+### New
+
+- Source maps with Tailwind 4: `gotw -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `gotwdev` can add them too.
+- Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
 
 ## v1.0.0 (not released yet)
 

@@ -38,10 +38,7 @@ func locate(src *Place) {
 	}
 	if t, ok := r.(thrown); ok {
 		if e, ok := t.err.(*Error); ok && e.Place == nil {
-			for src != nil && src.File.imported != nil {
-				src = src.File.imported
-			}
-			e.Place = src
+			e.Place = src.ofUser()
 		}
 	}
 	panic(r)

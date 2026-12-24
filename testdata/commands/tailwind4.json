@@ -308,6 +308,69 @@
 			}
 		},
 		{
+			"line": "-i in.css -o out.css --map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=data:application/json;base64,{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"/ROOT/in.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\"]} */\n"
+			}
+		},
+		{
+			"line": "--map -i in.css",
+			"failed": false,
+			"stdout": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=data:application/json;base64,{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"/ROOT/in.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\"]} */\n\n",
+			"files": {}
+		},
+		{
+			"line": "-i in.css -o out.css --map=out.css.map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=out.css.map */\n",
+				"out.css.map": "{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"/ROOT/in.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\"]}"
+			}
+		},
+		{
+			"line": "-i in.css -o css/out.css --map maps/out.css.map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"css/out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=../maps/out.css.map */\n",
+				"maps/out.css.map": "{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"/ROOT/in.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\"]}"
+			}
+		},
+		{
+			"line": "-i in.css --map maps/out.css.map",
+			"failed": false,
+			"stdout": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.flex {\n  display: flex;\n}\n.grid {\n  display: grid;\n}\n.box {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=maps/out.css.map */\n\n",
+			"files": {
+				"maps/out.css.map": "{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"/ROOT/in.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;AAAnB,MAAmB;EAAnB,aAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\"]}"
+			}
+		},
+		{
+			"line": "--cwd web -i in.css -o css/out.css --map out.css.map",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"web/css/out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block {\n  display: block;\n}\n.web {\n  margin: 0px;\n  .in & {\n    user-select: none;\n  }\n}\n\n/*# sourceMappingURL=../out.css.map */\n",
+				"web/out.css.map": "{\"version\":3,\"sources\":[\"tailwindcss/utilities.css\",\"/ROOT/web/in.css\"],\"names\":[],\"mappings\":\";AAAA,OAAmB;EAAnB,cAAmB;;ACEnB,KAAK;EAAE,WAAW;EAAE,MAAM;IAAE,iBAAiB\",\"sourcesContent\":[\"@tailwind utilities;\\n\",\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.web { margin: 0px; .in & { user-select: none; } }\\n\"]}"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --map --minify",
+			"failed": false,
+			"stdout": "",
+			"files": {
+				"out.css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.block{display:block}.flex{display:flex}.grid{display:grid}.box{margin:0}.in .box{-webkit-user-select:none;user-select:none}\n/*# sourceMappingURL=data:application/json;base64,{\"version\":3,\"sourceRoot\":null,\"mappings\":\";ACAA,qBAAA,mBAAA,mBDEA,cAAoB\",\"sources\":[\"tmp/command-9HDVzH/in.css\",\"tmp/tw4/ref7/node_modules/tailwindcss/utilities.css\"],\"sourcesContent\":[\"@import \\\"tailwindcss/utilities\\\";\\n@theme { --color-brand: #663399; }\\n.box { margin: 0px; .in & { user-select: none; } }\\n\",\"@tailwind utilities;\\n\"],\"names\":[]} */\n"
+			}
+		},
+		{
+			"line": "-i in.css -o out.css --map -",
+			"failed": true,
+			"stdout": "",
+			"files": {}
+		},
+		{
 			"line": "-i in.css -o in.css",
 			"failed": true,
 			"stdout": "",

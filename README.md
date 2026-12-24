@@ -196,6 +196,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-w`, `-watch` | Keep running, and update the output file at each save, see [Watch mode](#watch-mode). Needs `-o`. |
 | `-m`, `-minify` | Make the output small, for production. |
 | `-optimize` | Only rewrite new CSS for the browsers that [Tailwind 4](#tailwind-4) supports. |
+| `-map` | With Tailwind 4, add a source map: the developer tools of a browser then show which line of which file a style comes from. `-map=static/app.css.map` puts it in a file of its own. Not together with `-minify` or `-optimize` yet. |
 | `-c`, `-config` | The [config](#config) for Tailwind 3. Default: the one in the current folder, or else in a `-frontend` folder. |
 | `-content` | Globs of the files to scan with Tailwind 3, separated by commas. Default: the config's `content`. |
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |
@@ -234,7 +235,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 `gotw` [was tried](NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
 - **`--minify` with Tailwind 3** gives another file with the same styles. It is about 10% smaller, because `gotw` has the minifier of Tailwind 4 there. With Tailwind 4 the file is the same.
-- **`--map`** gives a warning. There are no source maps yet.
+- **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `gotw`.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
@@ -347,7 +348,7 @@ styles := gotwdev.New(ctx, "/styles/", gotw.Options{
 })
 ```
 
-Both use your [config](#config) if there is one in the folder they run in. If it lists the templates in `content`, leave out `-content` and `Content`. With Tailwind 4, use `-minify` and `Minify: true` instead of the content and the pipeline.
+Both use your [config](#config) if there is one in the folder they run in. If it lists the templates in `content`, leave out `-content` and `Content`. With Tailwind 4, use `-minify` and `Minify: true` instead of the content and the pipeline. In development, `SourceMap: true` in place of `Minify` lets the developer tools of the browser show which line of your CSS a style comes from.
 
 `gotwdev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
 

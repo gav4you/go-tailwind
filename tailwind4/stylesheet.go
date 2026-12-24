@@ -33,6 +33,8 @@ type Root struct {
 	None bool
 	// Base and Pattern are the folder of `source("…")`.
 	Base, Pattern string
+	// Place is where the stylesheet says so, or nil without Options.From.
+	Place *Place
 }
 
 // stylesheet is a stylesheet whose at-rules have been read.
@@ -191,7 +193,7 @@ func (s *stylesheet) readTailwind(n *node, context contextValues) nodeAction {
 		}
 		path = slice(path, 0, len(path)-1)
 		if path == "none" {
-			s.root = &Root{None: true}
+			s.root = &Root{None: true, Place: n.src.ofUser()}
 			continue
 		}
 		if isUnquoted(path) {
@@ -201,7 +203,7 @@ func (s *stylesheet) readTailwind(n *node, context contextValues) nodeAction {
 		if context.hasSource {
 			base = context.sourceBase
 		}
-		s.root = &Root{Base: base, Pattern: slice(path, 1, len(path)-1)}
+		s.root = &Root{Base: base, Pattern: slice(path, 1, len(path)-1), Place: n.src.ofUser()}
 	}
 	s.utilities = n
 	s.features |= usesUtilities

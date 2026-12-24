@@ -43,6 +43,7 @@
 package gotw
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -172,11 +173,18 @@ type Options struct {
 	// new CSS for the browsers that it supports. Optimize only does the latter,
 	// like the option --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
+	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it, and not yet
+	// together with Minify or Optimize.
+	SourceMap bool
 }
 
 // Result is a built stylesheet and what went into it.
 type Result struct {
-	CSS        string
+	CSS string
+	// SourceMap says which line of which stylesheet each part of the CSS comes
+	// from, for the developer tools of a browser: the text of a ".map" file. It is
+	// empty without Options.SourceMap.
+	SourceMap  string
 	Files      []string // files scanned, libraries included (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
 	Libraries  []string // modules of the imported component packages scanned
@@ -191,6 +199,16 @@ type Result struct {
 	// "file:line:column: message", and imported packages that could not be
 	// scanned.
 	Warnings []string
+}
+
+// WithSourceMap returns the CSS with the source map in a comment at its end, if
+// there is one.
+func (r Result) WithSourceMap() string {
+	if r.SourceMap == "" {
+		return r.CSS
+	}
+	return r.CSS + "\n/*# sourceMappingURL=data:application/json;base64," +
+		base64.StdEncoding.EncodeToString([]byte(r.SourceMap)) + " */\n"
 }
 
 // runLightningCSS is the Next pipeline's minifier (a variable for tests).
@@ -324,7 +342,8 @@ func (o Options) engineOptions() tailwind.Options {
 // Write builds the stylesheet and writes it to path, leaving the file
 // untouched when its content is already the same (so go:generate does not
 // change timestamps needlessly). Like Tailwind's commands, it creates the
-// file's folder if there is none. It prints the warnings to standard error.
+// file's folder if there is none. A source map is in the file too, see
+// Result.WithSourceMap. It prints the warnings to standard error.
 func Write(o Options, path string) error {
 	res, err := Build(o)
 	if err != nil {
@@ -333,11 +352,12 @@ func Write(o Options, path string) error {
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "gotw: warning:", w)
 	}
-	if b, err := os.ReadFile(path); err == nil && string(b) == res.CSS {
+	css := res.WithSourceMap()
+	if b, err := os.ReadFile(path); err == nil && string(b) == css {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(res.CSS), 0o644)
+	return os.WriteFile(path, []byte(css), 0o644)
 }

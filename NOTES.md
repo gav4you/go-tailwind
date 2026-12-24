@@ -28,6 +28,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The add-on builds three of the other five;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
+- the source maps of 3,965 stylesheets, most of them from Tailwind's own tests, through package `tailwind4`, against npm tailwindcss 4.3.5;
 - 14 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
 - 232 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,125 stylesheets, against npm @tailwindcss/node 4.3.5;
@@ -43,7 +44,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the site in the guide for Hugo, through the commands of Tailwind 3.4.19 and 4.3.5, and in Hugo 0.146 and 0.173;
 - the stylesheets of the 61 themes for Tailwind 3 and 4 in Hugo's list that have one to build: 50 are the same, and [Hugo sites](#hugo-sites) says why the others are not;
 - 125 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
-- 84 command lines, and the 1,647 of 798 public Go projects, through `gotw` and the commands of Tailwind 3.4.19 and 4.3.5, see [The options of the command](#the-options-of-the-command);
+- 100 command lines, and the 1,647 of 798 public Go projects, through `gotw` and the commands of Tailwind 3.4.19 and 4.3.5, see [The options of the command](#the-options-of-the-command);
 - new random projects, stylesheets and class names [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
 ## Diff metric (fixed)
@@ -473,8 +474,9 @@ Tailwind 4 runs lightningcss by itself: `optimize()` in npm `@tailwindcss/node` 
 - **`-watch` does not end with standard input.** Tailwind's commands do, except with `--watch=always`, so they stop at once in a container or with `make -j`. 19 projects write `always`.
 - **`-poll` does nothing,** because `-watch` always looks at the files itself.
 - **`-minify` for Tailwind 3** uses `internal/lightningcss` without targets. Tailwind 3 has cssnano 6.1.2 there, which gives other bytes for the same styles: it keeps the order of the declarations, for example. Its files are about 10% larger, or 3% when they are compressed.
-- **Not there:** source maps (`-map` gives a warning), `-postcss` for Tailwind 3 (an error, because the plugins of a PostCSS config are written in JavaScript) and `tailwindcss init`.
-- **Tests:** the scripts `make-command-fixtures` in `reference` and `reference/tailwind4` run 42 command lines with each of Tailwind's commands and record the files and the output (`testdata/commands/`). `TestCommands` gives the same lines to `gotw`, and has a list of the six where it differs on purpose. `TestMessages` has the warnings and errors.
+- **`-map`** writes the same source map as Tailwind 4's command, with the full paths of the files in it. Tailwind's own stylesheets have a path in `node_modules` there, and here only their name, such as `tailwindcss/theme.css`. With `-minify` or `-optimize`, Tailwind gives the map to lightningcss, which makes a new one. The port of lightningcss doesn't know where in the stylesheet a rule was, so there is no map then, but a warning. Tailwind 3 has no such option.
+- **Not there:** `-postcss` for Tailwind 3 (an error, because the plugins of a PostCSS config are written in JavaScript) and `tailwindcss init`.
+- **Tests:** the scripts `make-command-fixtures` in `reference` and `reference/tailwind4` run 50 command lines with each of Tailwind's commands and record the files and the output (`testdata/commands/`). `TestCommands` gives the same lines to `gotw`, and has a list of the nine where it differs on purpose. `TestMessages` has the warnings and errors.
 - **Tried on the real commands** (24 December 2026): each of the 1,647 lines of the 798 projects ran with Tailwind's command and with `gotw`, in a small project that has the files it names. The lines come from Makefiles, scripts, Dockerfiles and docs, so some are only text. In all others `gotw` writes the same files, but for the minified ones of Tailwind 3, and for two lines such as `build in.css -o out.css` with Tailwind 4, which does not look at `in.css` there.
 
 ## Mixed Go and Node projects
