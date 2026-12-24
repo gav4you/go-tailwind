@@ -40,25 +40,38 @@ func resolveScreenValue(v any) screenValue {
 	return sv
 }
 
+// normalizeScreens reads theme.screens: an object, or a list of widths that are
+// their own names.
 func normalizeScreens(v any) []*screen {
-	o, _ := v.(*Obj)
+	list, isList := v.([]any)
 	var out []*screen
-	for _, name := range o.keys() {
-		opt := o.M[name]
-		switch x := opt.(type) {
+	for _, e := range list {
+		switch x := e.(type) {
 		case string:
-			out = append(out, &screen{name: name, values: []screenValue{{min: x, hasMin: true}}})
-		case float64:
-			out = append(out, &screen{name: name, values: []screenValue{{min: jsString(x), hasMin: true}}})
+			out = append(out, &screen{name: x, values: []screenValue{{min: x, hasMin: true}}})
 		case []any:
-			s := &screen{name: name}
+			fail("The tuple syntax is not supported for `screens`.")
+		default:
+			fail("A list of `screens` can only have widths in it, such as '640px'.")
+		}
+	}
+	if isList {
+		return out
+	}
+	o, _ := v.(*Obj)
+	for _, name := range o.keys() {
+		s := &screen{name: name}
+		switch x := o.M[name].(type) {
+		case string:
+			s.values = []screenValue{{min: x, hasMin: true}}
+		case []any:
 			for _, e := range x {
 				s.values = append(s.values, resolveScreenValue(e))
 			}
-			out = append(out, s)
 		default:
-			out = append(out, &screen{name: name, values: []screenValue{resolveScreenValue(opt)}})
+			s.values = []screenValue{resolveScreenValue(x)}
 		}
+		out = append(out, s)
 	}
 	return out
 }

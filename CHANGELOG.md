@@ -32,7 +32,7 @@ The tests compare the output with the real tools' output, byte for byte:
 
 - all 139,978 classes of Tailwind's full utility set, and every Tailwind variant, through `postcss` and `next`;
 - the production stylesheet that Postiz v2.26.4 ships;
-- 31,889 class names with unusual values, and the stylesheets in Tailwind's own tests: 528 of the 561 are the same, and `internal/recorded/gaps3.go` says why the others are not;
+- 31,889 class names with unusual values, and the stylesheets in Tailwind's own tests: 533 of the 561 are the same, and `internal/recorded/gaps3.go` says why the others are not;
 - 336,085 class names, and the 2,022 stylesheets in Tailwind's own tests that need no JavaScript, through package `tailwind4`, against npm tailwindcss 4.3.5;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s in 326 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
@@ -44,7 +44,8 @@ The tests compare the output with the real tools' output, byte for byte:
 - 40 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions or `raw` content;
 - 151 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
 - the files found for 99 lists of content globs, and the CSS for a project with a small file of each Go and front-end type;
-- 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch.
+- 121 stylesheets through `gotw`'s PostCSS plugin next to `tailwindcss` itself: the CSS, where each rule comes from, the errors and the files to watch;
+- new random projects, stylesheets and class names [every night](NOTES.md#random-input-every-night), for both versions, on x64 and ARM.
 
 `gotw check` was tried on published projects. It reported 97% of 4,575 typing errors put into 10 of them, one at a time, and no false alarm was found in 12.
 

@@ -309,6 +309,20 @@ Upstream behaviour that matters for byte-identity (found while porting, all repr
 - `SizeHandler` flushes on any `Property::Unparsed` that reaches it, before looking at the id. Which declarations are unparsed upstream depends on typed parsing; until decision 10a `upstreamUnparsed` guessed for unported types (var()/env() or a CSS-wide keyword). The guess is gone: every property has a typed parser, so a declaration is unparsed exactly when its typed parse fails, as upstream.
 - The margin/padding shorthand does not set the handler's category, only longhands do.
 
+## Random input, every night
+`.github/workflows/nightly.yml` compares both engines with the real tools on random input for about an hour each night, on x64 and on ARM, with other input every time. `reference/fuzz/hunt.mjs` does the work and also runs on any machine with Go and Node:
+
+```sh
+(cd reference && npm ci) && (cd reference/tailwind4 && npm ci)
+node reference/fuzz/hunt.mjs projects,classes 10 1 /tmp/hunt # what, minutes, seed, a folder for the results
+```
+
+- **What is random.** For Tailwind 3 whole projects: a config, a stylesheet and a page, through all three pipelines (`reference/fuzz/tailwind3.mjs`). For Tailwind 4 class names with themes, utilities and variants of their own (`reference/fuzz/tailwind4.mjs`), stylesheets, and what the scanner finds in texts, folders and file patterns (`reference/tailwind4`). What stands in square brackets follows the grammar of CSS values and selectors, damaged now and then (`reference/fuzz/values.mjs`). Go's fuzz tests look for input that crashes a program.
+- **What happens to a find.** The run opens an issue, or adds to the one that is open, with the command that repeats it. It is not red then, only when the hunt itself did not work. The run keeps all files for 14 days. A fixed one goes into `testdata/random/tailwind3.json.gz`, which `TestRandomProjects` checks at every change, together with 100 projects that never were wrong: `node reference/fuzz/tailwind3.mjs testdata/random/tailwind3.json.gz <recording>... <new file>` puts recordings together.
+- **What it found first,** all fixed. Tailwind 3: a crash with `separator: '--'`; `screens` as a list (`['400px', '500px']`) was ignored; arbitrary values that only postcss's parser can judge (`[color:red;]`); `theme()` inside other functions, or behind a sign; brackets after a class, `svg|a` and `::::after` in a selector; `@apply` of a rule that has `@apply` in a rule nested in it. The minifier: a crash when two rules with `gap` become one after nesting is compiled; quotes that `animation` keeps beside a `var()`; a colour in a custom property taken for the word of the same name.
+- **What it leaves out:** projects on which Tailwind itself crashes, and selectors with a broken attribute, such as `[class*\"x y"]`, in which postcss-selector-parser finds a new meaning.
+- **Mistakes of the real tools.** In about one of 128 processes npm lightningcss drops a rule, because its table of repeated rules is hashed with other random numbers in each. So the hunt records a round again when something differs, and only reports what differs once more.
+
 ## Hardening (decision 10)
 Corpora (`TestOracle`, `TestSheets`; each case runs under panic recovery and panics are counted):
 - `testdata/lightningcss/upstream.json`: `node reference/harvest-lightningcss-tests.cjs <clone at v1.33.0>`, the 2614 distinct string-literal inputs of `test()`, `minify_test()` and `prefix_test()` in lightningcss's `src/lib.rs` (MPL-2.0; see CREDITS.md), each run through the npm oracle with our options (not the test's own targets).
