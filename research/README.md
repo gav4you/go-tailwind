@@ -7,10 +7,9 @@ This folder is where go4wind decides what to build. It holds questions, their an
 This is the order that the answers below lead to, as of the night of 24 December 2026. What the earlier lists had is done, but for the release, see further down.
 
 1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21). The guide of the largest component library for templ installs every tool with Go but one, and that is Tailwind (Q28).
-2. **What the new pages leave out.** 13 of 14 real projects moved to `gotw` with nothing but the README and its pages. Two things can still stop somebody, and a sentence each is enough: go4wind needs Go 1.24, and Docker images with an older Go only say `unknown directive: tool`. And somebody who doesn't want go4wind in `go.mod`, such as the author of a library, can use `go run` with the version (Q82).
-3. **GitHub's private reports.** `SECURITY.md` asks for them, and only the owner of the repository can turn them on (Q74).
-4. **A page that shows go4wind in the browser,** when 1.0.0 is out. It runs there without a change, and nobody has to install anything (Q67).
-5. **Small things:** a command that writes the report of a wrong stylesheet by itself, without the text of the pages (Q73). An option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
+2. **GitHub's private reports.** `SECURITY.md` asks for them, and only the owner of the repository can turn them on (Q74).
+3. **A page that shows go4wind in the browser,** when 1.0.0 is out. It runs there without a change, and nobody has to install anything (Q67).
+4. **Small things:** a command that writes the report of a wrong stylesheet by itself, without the text of the pages (Q73). An option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
 
 Done since the first list:
 
@@ -29,6 +28,7 @@ Done since the first list:
 - **`gotw check` knows the names that daisyUI 5 dropped.** 39 of 72 projects with daisyUI 5 still used some, in 1,764 places where they do nothing (Q68). It can also hold a team to its own rules, such as no `text-[11px]` (Q63). No project has a rule for any of the classes in its 1,797 new remarks.
 - **A form for a wrong stylesheet,** which asks for what is needed to repeat it (Q73), a page on how to report a weakness, and what happens if go4wind is given up (Q74).
 - **A README of 1,349 words,** which had 11,362, and seven pages for the rest (Q70).
+- **What stopped people who moved a real project** with nothing but the pages: an older Go in a Docker image, a library that wants no new line in `go.mod`, a command that starts with `npx @tailwindcss/cli`, and advice that didn't fit (Q82).
 - **A test with Go's next version,** each week, as long as there is a test version of it (Q78).
 - **Everybody can check the main claim** with two commands that are near the top of the README (Q66).
 - **What version 1 promises to keep** is a list, with a test that fails when something in it changes (Q62).
