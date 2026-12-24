@@ -4,17 +4,16 @@ This folder is where go4wind decides what to build. It holds questions, their an
 
 ## What to build next
 
-This is the order that the answers below lead to, as of 24 December 2026. Everything on the first list is done but the release, see further down.
+This is the order that the answers below lead to, as of 24 December 2026. What the earlier lists had is done, but for the release, see further down.
 
 1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21). The guide of the largest component library for templ installs every tool with Go but one, and that is Tailwind (Q28).
-2. **Let `gotw check` say what is missing.** 216 of 217 of its reports in public projects are right. But more than half of them need a line in the stylesheet, a color or a plugin, and the message says only "unknown class" (Q32). A build that stops at `@apply` needs the same reason: after one about PostCSS it is the message that people quote most on GitHub, and in 3 of 5 cases it is about a color or a class of their own (Q40).
-3. **Warn when a stylesheet gets no classes.** Tailwind 3 does, and gotw says only `0 files, 0 candidates`. In 32 of 534 projects no pattern for the pages matches a file (Q39).
-4. **A text about `gotw` for AI assistants.** Half of the active projects have instructions for them (Q35). Pull request 96 has it.
-5. **Small things:** a line when `gotw` replaces a file that an older Tailwind wrote (Q30), an option that keeps reading inside one folder (Q19), and `@import` of a stylesheet in a Go module when a library asks for it (Q28).
+2. **Let `gotw check` find the last few mistakes.** It finds 95 of 100, and 98 with three small changes. One of them mends a mistake of our own: a stylesheet that was built and lies in the project hides wrong classes that start with `text-` or `size-` (Q45). And a build that stops at `@apply` should say when a color is missing, as the check does (Q40).
+3. **An option for older browsers.** Before Chrome 111 Tailwind 4 loses every color of its theme, and at least five Go projects mended that by hand, for televisions, signs and browsers inside phone apps. Our minifier can write the missing fallbacks and only has to be asked (Q47).
+4. **Small things:** a line when `gotw` replaces a file that an older Tailwind wrote (Q30), an option that keeps reading inside one folder (Q19), `@import` of a stylesheet in a Go module when a library asks for it (Q28), and the rarer kinds of pages in `gotw check` (Q42).
 
 Done since the first list:
 
-- **The same CSS as Tailwind.** `gotwjs` writes the same bytes for all 1,344 stylesheets of public Go projects but six, where it does better on purpose. `gotw`, which has no JavaScript engine, does so for 1,317 ([progress](data/progress.md)). For 13 [popular projects outside Go](data/popular-2026-12-24.md), such as shadcn/ui and Supabase, it is 75 and 60 of 75 (Q4).
+- **The same CSS as Tailwind.** `gotwjs` writes the same bytes for all 1,344 stylesheets of public Go projects but eight, where it does better on purpose. `gotw`, which has no JavaScript engine, does so for 1,319 and can't build 13 ([progress](data/progress.md)). For 13 [popular projects outside Go](data/popular-2026-12-24.md), such as shadcn/ui and Supabase, it is 75 and 60 of 75 (Q4).
 - **The options of Tailwind's own command.** Of 674 projects whose own build command works with Tailwind, 653 get the same stylesheet when only the name of the program changes (Q20).
 - **Speed.** Half of the version 4 projects build in 13 ms, which took 27, and Tailwind's own program needs 119. A project with 2,713 files takes 0.24 seconds, which took 1.0, and Tailwind's program 0.51. Each of 160 projects taken at random is at least twice as fast as with Tailwind (Q3, Q5).
 - **A stylesheet inside a running app,** from the templates in its binary or from pages in a database, with no generated file (Q14, Q21, Q26).
@@ -24,6 +23,8 @@ Done since the first list:
 - **`gotw check` says why a class is missing** (Q17), and names a file that is no page and makes the stylesheet large (Q24). A [class merger](../README.md#merge-conflicting-classes) reads the project's own stylesheet (Q16).
 - **`gotw init` uses the setup that a project has,** also in a folder such as `web/`, as in one project in five (Q37).
 - **gotw works in a pipe,** as Tailwind does (Q38).
+- **`gotw` says why a stylesheet has no classes** (Q39), and `gotw check` names the color, the plugin or the line that is missing (Q32).
+- **The README says what the first build changes** when a project's Tailwind or daisyUI was older (Q43, Q46), and has a text about `gotw` for AI assistants (Q35).
 - **What Go puts into a project is left out:** `vendor`, its caches and compiled programs (Q25, Q36).
 - **Imported components made with gomponents are found,** as those made with templ are (Q29).
 - **Programs for FreeBSD, NetBSD, OpenBSD and more processors** (Q11).
@@ -34,6 +35,7 @@ What the answers speak against:
 - **A language server of our own, or a command that sorts classes:** Tailwind's server works in templ files without npm packages, and rustywind sorts nearly all class lists there without Node (Q7).
 - **Class names that the compiler checks:** three packages offer them, and no other public package uses them (Q6).
 - **A stylesheet for each page:** half of the sites send 8.7 KB of CSS, once (Q8).
+- **A report about styles that no page uses:** they are 1% of the CSS (Q44).
 - **An upgrade tool, for now:** one could do better than Tailwind's, which fails for 3 in 10 Go projects. But of the templ projects that changed in 2026, 311 are on version 4 and 63 still have a build with version 3, and `gotw` builds version 3 too (Q9).
 
 ## Answered
@@ -87,6 +89,7 @@ What the answers speak against:
 | Q44 | [How much of their own CSS do projects ship that no page uses any more?](questions/044-how-much-of-their-own-css-do-projects-ship-that.md) | Next to none. 1 of 5 stylesheets has such rules, and usually it is three of them with 217 bytes. 1 of 100 would be 1 KB smaller without them, once it is zipped. A part of these rules is for classes that a library gives to elements while a page runs, so a message about them would often be wrong. | **drop** |
 | Q45 | [How many wrong classes does gotw check miss, and why?](questions/045-how-many-wrong-classes-does-gotw-check-miss-and.md) | 5 of 100. It finds 4,589 of 4,817 mistakes that were put into real projects. Two looser rules and one mended mistake bring that to 98%, and all 38 reports that they add in real projects are right. The mistake is in gotw: a stylesheet that Tailwind built, lying in the project, can hide all wrong classes that start with text- or size-. | **build** |
 | Q46 | [Do pages with daisyUI look the same after the step from a project's own daisyUI to the one built into gotw?](questions/046-do-pages-with-daisyui-look-the-same-after-the.md) | Nearly. From daisyUI 4.10 on no component looks different, from 5.5 on 1 of 20 does, by a few pixels, and from 5.0 on 1 of 8. Only from daisyUI 3 is it another look, for 4 of 10 components, and gotw warns about that already. | **build** |
+| Q47 | [Do people need Tailwind 4 to work in older browsers, and could gotw build for them?](questions/047-do-people-need-tailwind-4-to-work-in-older.md) | Some do, and it hits them hard. Before Chrome 111 Tailwind 4 loses every color of its theme, and at least five Go projects mended that by hand. Our minifier can write the missing fallbacks already, and only an option to ask for them is missing. Before Chrome 99 nothing is left, and Tailwind 3 is the answer. | **build** |
 | Q48 | [Does gotw find the classes of component libraries in a vendor folder and in a go.work workspace?](questions/048-does-gotw-find-the-classes-of-component-libraries.md) | Yes, in both, and with replace as well, for libraries made with templ or gomponents. There is nothing to build. | **drop** |
 | Q49 | [Do live reload and the page with build errors work in an app with a strict Content-Security-Policy?](questions/049-do-live-reload-and-the-page-with-build-errors.md) | Yes, with each policy that lets the app's own scripts, styles and connections through, as 4 of 5 of the projects that send one do. With nonces alone the script for live reload is blocked, and nothing in the README says what to do. | **build** |
 <!-- /closed -->
@@ -96,7 +99,6 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q47 | [Do people need Tailwind 4 to work in older browsers, and could gotw build for them?](questions/047-do-people-need-tailwind-4-to-work-in-older.md) | 4.0 | 4 | 4 | 4 | Q43: the step to Tailwind 4 changes nothing in a new browser, but nobody looked at older ones |
 <!-- /open -->
 
 The score is reach × impact ÷ effort. Reach is how many Go developers a question is about, impact is how much the answer can change what gets built, and effort is the work to answer it, each from 1 to 5. They are estimates, and only there to put the questions in an order.
