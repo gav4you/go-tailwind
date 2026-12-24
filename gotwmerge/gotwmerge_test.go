@@ -462,3 +462,32 @@ func TestImports(t *testing.T) {
 		}
 	}
 }
+
+// button has the classes of one in shadcn/ui, in the colors of Tailwind.
+const button = "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md bg-red-500 px-4 py-2 text-sm " +
+	"font-medium whitespace-nowrap text-white transition-all outline-none hover:bg-red-600 focus-visible:border-blue-500 " +
+	"focus-visible:ring-[3px] focus-visible:ring-blue-500/50 disabled:pointer-events-none disabled:opacity-50 " +
+	"dark:bg-red-700 [&_svg]:size-4 [&_svg]:shrink-0"
+
+func BenchmarkMerge(b *testing.B) {
+	m := gotwmerge.New(stylesheet(b, tailwind4, button, "bg-blue-500 px-8"))
+	b.ReportAllocs()
+	for b.Loop() {
+		if m.Merge(button, "bg-blue-500 px-8") == "" {
+			b.Fatal("nothing is left")
+		}
+	}
+}
+
+// The stylesheet has the classes of TestPairs, so it is that of a large app.
+func BenchmarkNew(b *testing.B) {
+	names, err := os.ReadFile("../testdata/merge/tailwind4.txt")
+	if err != nil {
+		b.Fatal(err)
+	}
+	css := stylesheet(b, tailwind4, string(names))
+	b.SetBytes(int64(len(css)))
+	for b.Loop() {
+		gotwmerge.New(css)
+	}
+}
