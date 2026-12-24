@@ -19,6 +19,8 @@ var (
 		"@tailwindcss/aspect-ratio": aspectRatio,
 		"@tailwindcss/forms":        forms,
 		"@tailwindcss/typography":   typography,
+		"daisyui":                   daisyUI,
+		"daisyui/theme":             daisyUITheme,
 	}
 )
 

@@ -41,6 +41,22 @@ func TestLoading(t *testing.T) {
 	}
 }
 
+// TestInstalled: a plugin that go4wind has in Go is the one that is installed, if
+// there is one.
+func TestInstalled(t *testing.T) {
+	const own = "export default ({ addUtilities }) => addUtilities({ '.btn': { order: 9 } })"
+	for name, file := range map[string]string{"daisyui": "node_modules/daisyui/index.mjs", "./daisyui.mjs": "daisyui.mjs"} {
+		folder := write(t, map[string]string{"app.css": `@plugin "` + name + `"; @tailwind utilities;`, "index.html": "btn"})
+		for _, want := range []string{"--btn-color", "order: 9;"} {
+			res, err := gotw.Build(gotw.Options{Version: 4, Dir: folder, Input: filepath.Join(folder, "app.css"), LoadModule: gotwjs.LoadModule})
+			if err != nil || !strings.Contains(res.CSS, want) {
+				t.Errorf("%s: %v, no %s in\n%s", name, err, want, res.CSS)
+			}
+			writeTo(t, folder, map[string]string{file: own, "node_modules/daisyui/package.json": `{ "main": "index.mjs" }`})
+		}
+	}
+}
+
 // TestLoadErrors builds stylesheets for Tailwind 4 whose plugins or configs fail,
 // and expects an error that says where.
 func TestLoadErrors(t *testing.T) {
@@ -129,6 +145,12 @@ func write(t *testing.T, files ...map[string]string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	writeTo(t, folder, files...)
+	return folder
+}
+
+func writeTo(t *testing.T, folder string, files ...map[string]string) {
+	t.Helper()
 	for _, files := range files {
 		for name, text := range files {
 			name = filepath.Join(folder, name)
@@ -140,5 +162,4 @@ func write(t *testing.T, files ...map[string]string) string {
 			}
 		}
 	}
-	return folder
 }

@@ -157,7 +157,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 
 **Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself and all of forms are ported by hand. Both are MIT, texts in `licenses/`.
 
-**daisyUI 4** (`daisyui.go`, MIT) is the plugin for Tailwind 3. `daisyui/*.json` has its styles and themes as data (`node reference/export-daisyui.cjs`), with marks where the option `prefix` goes. It adds 344 KB to `gotw`, 2.4%.
+**daisyUI 4** (`daisyui.go`, MIT) is the plugin for Tailwind 3 (daisyUI 5 is in `tailwind4/`, see its [notes](tailwind4/NOTES.md#plugins-and-configs)). `daisyui/*.json` has its styles and themes as data (`node reference/export-daisyui.cjs`), with marks where the option `prefix` goes. It adds 344 KB to `gotw`, 2.4%.
 - A theme sets some colours, and daisyUI works out the rest with the package culori: darker shades, and text that can be read on each. `daisyuicolors.go` is the part of culori for that, with every notation of CSS. It lacks the colour spaces that only culori has, such as `color(--hsv 120 50% 50%)`.
 - daisyUI drops a theme with a colour that it can't read, and passes over the name of a theme that it doesn't have. So does the port, with a warning.
 - `daisyui/src/theming/themes`, from which configs take themes to change them, is built in too.

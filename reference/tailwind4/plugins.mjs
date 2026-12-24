@@ -5,8 +5,7 @@
 // Run: cd reference/tailwind4 && npm ci && node plugins.mjs
 import Module, { createRequire } from 'node:module'
 import path from 'node:path'
-import { compile } from 'tailwindcss'
-import { loadStylesheet, root, writeFixture } from './lib.mjs'
+import { recordCases, root, writeFixture } from './lib.mjs'
 
 process.env.NODE_PATH = path.dirname(root) // the packages in gotwjs/testdata find tailwindcss there
 Module._initPaths()
@@ -84,25 +83,9 @@ const packages = [
   ['both', '@import "tailwindcss"; @plugin "tailwindcss-animate"; @plugin "@tailwindcss/container-queries";', [...ANIMATE, ...CONTAINER, ...ANIMATE.map((c) => `@lg:${c}`)]],
 ]
 
-await record('plugins', cases, createRequire(import.meta.url))
-await record('packages', packages, createRequire(new URL('../../gotwjs/testdata/', import.meta.url)))
-
-async function record(name, cases, require) {
-  const loadModule = async (id, base) => ({ path: id, base, module: require(id) })
-  const recorded = []
-  for (const [test, css, candidates] of cases) {
-    const record = { test, css, base: '', builds: [{ candidates }] }
-    recorded.push(record)
-    try {
-      const compiled = await compile(css, { base: '', loadStylesheet, loadModule })
-      record.features = compiled.features
-      record.root = compiled.root
-      record.sources = compiled.sources
-      record.builds[0].css = compiled.build(candidates)
-    } catch (error) {
-      record.error = error.message
-    }
-    console.log(test, record.error ?? record.builds[0].css.length)
-  }
-  writeFixture(name, { cases: recorded })
+const load = (from) => {
+  const require = createRequire(from)
+  return async (id, base) => ({ path: id, base, module: require(id) })
 }
+writeFixture('plugins', { cases: await recordCases(cases, load(import.meta.url)) })
+writeFixture('packages', { cases: await recordCases(packages, load(new URL('../../gotwjs/testdata/', import.meta.url))) })
