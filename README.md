@@ -10,7 +10,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. Components can [merge classes](#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](#in-a-hugo-site) too.
-- **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
+- **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes and those that Tailwind doesn't see, also as one of your tests.
 - **Runs nothing from your project.** To `gotw` a config is data. Harmful code in a [project you don't trust](#projects-you-dont-trust), or in a new release of a plugin, does nothing.
 - **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
 
@@ -488,6 +488,14 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
 
+It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
+
+    views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
+    views/status.templ:12:32: "grid-cols-*" is put together at run time, so Tailwind does not see it; write out each class in full
+    admin/users.templ:4:16: no pattern in "content" matches this file, so "mt-8" and 3 more of its classes are not in the CSS
+
+[Below](#classes-that-tailwind-does-not-see) is what to do about these.
+
 It checks the files that a [build](#command) scans, or those named after the options. With Tailwind 4 that is without documents and data, such as Markdown and JSON. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
@@ -515,9 +523,37 @@ The classes that plugins and the config add are known too. When a config for Tai
 | Option | In Go | Meaning |
 |---|---|---|
 | `-css` | `CSS` | Globs of more stylesheets with classes you use, such as one in `node_modules`. |
-| `-ignore` | `Ignore` | Classes not to report. `*` stands for any text: `-ignore "js-*,htmx-*"`. |
+| `-ignore` | `Ignore` | Classes not to report. `*` stands for any text: `-ignore "js-*,grid-cols-*"`. |
 | `-strict` | `Strict` | Report every class that has no rule, `card-title` too. |
 | `-json` | | Print the problems as JSON. |
+
+### Classes that Tailwind does not see
+
+**Put together at run time.** In `"text-" + color(ok) + "-700"` no file has the class `text-green-700`, so it gets no CSS. Write whole classes, for example in the function that chooses one:
+
+```go
+func color(ok bool) string {
+	if ok {
+		return "text-green-700"
+	}
+	return "text-red-700"
+}
+```
+
+Or list them for Tailwind: in `safelist` for version 3, and with `@source inline("text-{green,red}-700");` for version 4.
+
+The checker follows the values through variables, function calls, structs and maps in templ, Go and JavaScript code. Where it can't tell them, it writes a `*`.
+
+**In a file that Tailwind doesn't scan.** Add a pattern for it to `content`, or an `@source` for version 4. If the file is left out on purpose, say so with `"!./admin/**"` or `@source not "./admin";`. A common slip is a space in the braces: `*.{templ, go}` matches no Go files, `*.{templ,go}` does. The checker points that out.
+
+**A class that touches a value**, as in `` `p-4${more}` ``. Only Tailwind 4 doesn't see it. Put a space between them.
+
+The checker leaves out what it can't be sure of:
+
+- names that can be your own, such as `"tab-" + n`;
+- tests, examples, emails and files that nothing in the app uses;
+- all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
+- pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
 
 ### In an editor
 
