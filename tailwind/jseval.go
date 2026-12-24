@@ -200,7 +200,7 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 			rest := NewObj()
 			for _, kv := range m.entries(p.Rest, v) {
 				if !seen[kv.k] {
-					rest.Set(kv.k, kv.v)
+					rest.set(kv.k, kv.v)
 				}
 			}
 			m.bind(s, p.Rest, rest, kind)
@@ -340,7 +340,7 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 	for _, p := range x.Props {
 		if p.Spread {
 			for _, kv := range m.entries(p.Value, m.eval(s, p.Value)) {
-				o.Set(kv.k, kv.v)
+				o.set(kv.k, kv.v)
 			}
 			continue
 		}
@@ -348,7 +348,7 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 		if p.Computed != nil {
 			name = m.propertyKey(p.Computed, m.eval(s, p.Computed))
 		}
-		o.Set(name, m.eval(s, p.Value))
+		o.set(name, m.eval(s, p.Value))
 	}
 	return o
 }
@@ -770,7 +770,7 @@ func (m *jsModule) evalAssign(s *jsScope, x *jsread.Assign) any {
 			if name == "__proto__" {
 				m.unsupported(t, "the prototype of an object (__proto__)")
 			}
-			set = func(v any) { o.Set(name, v) }
+			set = func(v any) { o.set(name, v) }
 		case []any:
 			if i, ok := isArrayIndex(name); ok && i < uint64(len(o)) {
 				set = func(v any) { o[i] = v }
@@ -1027,7 +1027,7 @@ var objectGlobal = &jsNative{
 		}
 		for _, src := range c.args[1:] {
 			for _, kv := range c.m.entries(c.at, src) {
-				target.Set(kv.k, kv.v)
+				target.set(kv.k, kv.v)
 			}
 		}
 		return target

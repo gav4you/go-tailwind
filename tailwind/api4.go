@@ -52,7 +52,7 @@ func withoutNull(v any) any {
 func styleValue(styles any) any {
 	objects, ok := styles.([]*Obj)
 	if !ok {
-		return styles
+		return goValue(styles)
 	}
 	list := make([]any, 0, len(objects))
 	for _, o := range objects {

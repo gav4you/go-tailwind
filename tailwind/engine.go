@@ -352,6 +352,13 @@ func toNodes(styles []any) []*Node {
 			out = append(out, parseObjectStyles(x...)...)
 		case []*Node:
 			out = append(out, x...)
+		default:
+			switch x := goValue(s).(type) {
+			case *Obj:
+				out = append(out, parseObjectStyles(x)...)
+			case []any:
+				out = append(out, toNodes(x)...)
+			}
 		}
 	}
 	return out
@@ -478,7 +485,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		types:                  types,
 		values:                 mo.Values,
 		supportsNegativeValues: mo.SupportsNegativeValues,
-		modifiers:              mo.Modifiers,
+		modifiers:              goValue(mo.Modifiers),
 	}
 	text, notValues := a.ctx.notValues[mo.Values]
 	offset := a.ctx.offs.create(layer)
