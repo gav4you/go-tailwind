@@ -259,15 +259,15 @@ func isSpaceRune(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) }
 
 func (c *jsCall) split() any {
 	in, out := c.m.units(c.at, c.this.(string)), &jsList{}
-	limit := math.MaxUint32
+	limit := uint32(math.MaxUint32)
 	if v := c.arg(1); v != nil {
-		limit = int(uint32(toInt32(c.m.num(c.at, v))))
+		limit = uint32(toInt32(c.m.num(c.at, v)))
 	}
 	add := func(v any) (more bool) {
-		if len(out.items) < limit {
+		if uint32(len(out.items)) < limit {
 			out.items = append(out.items, v)
 		}
-		return len(out.items) < limit
+		return uint32(len(out.items)) < limit
 	}
 	re, isRE := c.arg(0).(*RegExp)
 	switch {
@@ -453,7 +453,7 @@ type jsSearch struct {
 func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
 	re, err := compileJSRegexFlags(r.Source, r.Flags)
 	in := m.units(at, text)
-	if err != nil || strings.ContainsAny(r.Flags, "dy") ||
+	if err != nil || re.inexact || strings.ContainsAny(r.Flags, "dy") ||
 		re.flags.unicode && slices.ContainsFunc(in, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}

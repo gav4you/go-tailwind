@@ -1,7 +1,7 @@
 // Makes random programs of the kind that config files have, and records what
 // Node gives for each: expressions with JavaScript's own functions
-// (expressions.mjs), and statements inside each other. The same count and seed
-// give the same programs.
+// (expressions.mjs), statements inside each other, and regular expressions on
+// longer texts. The same count and seed give the same programs.
 //
 // To compare the reader of configs on other ones than those in the fixture:
 //   node programs.mjs <count> <seed> /tmp/programs.json.gz
@@ -196,11 +196,37 @@ function statements(r) {
   return `(log, box, kept) => { ${several({ read: ['box'], assign: [], function: true }, 3, 5)} }`
 }
 
+/** Returns a regular expression in all functions that take one, on a text with long runs. */
+function search(r) {
+  const { pick, chance, upTo } = r
+  let groups = 0
+  const unit = () => pick(words(String.raw`a b c - . \w \W \d \s [ab] [^a] [^-] [a-c-]`))
+  const times = () => pick(['', '*', '+', '*?', '+?', '?', '{2,}', '{3}', '{1,40}', '{33,}?'])
+  const several = (d) => r.list(1, 3, () => part(d)).join('')
+  const part = (d) =>
+    d <= 0 || chance(0.6)
+      ? unit() + times()
+      : pick([
+          () => `(${groups++ ? '' : '?<g>'}${several(d - 1)})${times()}`,
+          () => `(?:${several(d - 1)}|${several(d - 1)})${times()}`,
+          () => `(?${pick(['=', '!'])}${several(d - 1)})`,
+          () => `(?${pick(['<=', '<!'])}${several(0)}|${several(0)})`,
+          () => (groups ? `\\${1 + upTo(groups - 1)}` : unit()),
+          () => pick(['^', '$', '\\b', '\\B']),
+        ])()
+  const text = r.list(1, 6, () => `'${pick(['a', 'b', 'ab', 'aab', 'a-', '-', ' ', '1'])}'.repeat(${chance(0.5) ? upTo(5) : 20 + upTo(60)})`)
+  return `((re, t) => [t.search(re), t.split(re), t.match(re), t.replace(re, (...all) => show(all))])(/${several(2)}/${pick(['', 'g', 'g', 'gi', 'gm', 'i'])}, ${text.join(' + ')})`
+}
+
 const [, , count, seed, out] = process.argv
 const cases = []
 for (let i = 0; cases.length < count; i++) {
   const r = random(+seed, i)
-  const src = r.chance(0.6) ? `show(${expressions(r)(1 + r.upTo(3))})` : `run(${statements(r)})`
+  const src = r.choose([
+    [55, () => `show(${expressions(r)(1 + r.upTo(3))})`],
+    [35, () => `run(${statements(r)})`],
+    [10, () => `show(${search(r)})`],
+  ])
   if (src.length > 2000) continue
   let script
   try {

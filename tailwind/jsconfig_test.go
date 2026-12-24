@@ -177,6 +177,9 @@ func TestConfigErrors(t *testing.T) {
 		{"const s = 'Σ'\nmodule.exports = { x: s§.toLowerCase() }", `.toLowerCase of "Σ"` + engine},
 		{"const smile = '😀'\nmodule.exports = { x: smile§.charAt(0) }", "half of a character" + engine},
 		{"module.exports = { x: 'ab'§.match(/b/y) }", "using the regular expression /b/y" + engine},
+		{"module.exports = { x: 'aab'§.replace(/(?<=(a+))b/, '$1') }", "using the regular expression /(?<=(a+))b/" + engine},
+		// as deep as this it would need more than the stack that Go has
+		{"module.exports = { x: 'ab'.repeat(2e6)§.replace(/(?:(?:ab){1,9000}){1,9000}/, '') }", "a config that computes for so long" + engine},
 		{"module.exports = { x: process§.platform }", "process.platform" + engine},
 		{"module.exports = { x: Number§.MAX_VALUE }", "Number.MAX_VALUE" + engine},
 		{"module.exports = { x: (() => 1)§.name }", ".name" + engine},
