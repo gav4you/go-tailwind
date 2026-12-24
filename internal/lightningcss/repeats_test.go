@@ -75,6 +75,20 @@ func TestRepeats(t *testing.T) {
 // TestLongStylesheets has what takes the square of its length upstream, up to
 // minutes for these. N is a number that counts up.
 func TestLongStylesheets(t *testing.T) {
+	took := func(t *testing.T, start, repeat, end string) time.Duration {
+		var b strings.Builder
+		b.WriteString(start)
+		for i := 0; b.Len() < 200_000; i++ {
+			b.WriteString(strings.ReplaceAll(repeat, "N", strconv.Itoa(i)))
+		}
+		b.WriteString(end)
+		begin := time.Now()
+		if _, err := Optimize(b.String(), true, Browsers{}); err != nil {
+			t.Error(err)
+		}
+		return time.Since(begin)
+	}
+	ordinary := took(t, "", ".aN { b: N }", "") // to know how fast the machine is
 	for _, c := range []struct{ start, repeat, end string }{
 		{"", "@media print { .aN { b: N } }", ""},
 		{"", "@media print { .aN { b: c } }", ""},
@@ -95,18 +109,8 @@ func TestLongStylesheets(t *testing.T) {
 		{strings.Repeat("a { b: c;", 900), "dN: e;", strings.Repeat(strings.Repeat(" ", 1000)+"}", 900)},
 	} {
 		t.Run(c.repeat, func(t *testing.T) {
-			var b strings.Builder
-			b.WriteString(c.start)
-			for i := 0; b.Len() < 200_000; i++ {
-				b.WriteString(strings.ReplaceAll(c.repeat, "N", strconv.Itoa(i)))
-			}
-			b.WriteString(c.end)
-			start := time.Now()
-			if _, err := Optimize(b.String(), true, Browsers{}); err != nil {
-				t.Error(err)
-			}
-			if d := time.Since(start); d > 10*time.Second {
-				t.Errorf("took %v", d)
+			if d := took(t, c.start, c.repeat, c.end); d > 100*ordinary {
+				t.Errorf("took %v, and an ordinary stylesheet %v", d, ordinary)
 			}
 		})
 	}

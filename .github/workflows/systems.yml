@@ -20,13 +20,15 @@ concurrency:
 
 jobs:
   processor:
-    name: Linux, ${{ matrix.processor }}
+    name: Linux, ${{ matrix.processor }}, ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 5 # GitHub gives 20 machines at a time, and pull requests need some
       matrix:
         processor: ["386", arm, ppc64le, riscv64, s390x]
+        part: [gotw, the rest] # half of the time goes into the tests of gotw
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,10 +43,15 @@ jobs:
         env:
           CGO_ENABLED: 0
           GOARCH: ${{ matrix.processor }}
+          PART: ${{ matrix.part }}
         run: |
+          if [ "$PART" = gotw ]; then
+            go test -count=1 -timeout 80m ./gotw
+            exit
+          fi
           failed=0
-          go test -count=1 -timeout 60m $(go list ./... | grep -v /tools/) || failed=1 # tools/ is only for this repository
-          go -C gotwjs test -count=1 -timeout 60m ./... || failed=1
+          go test -count=1 -timeout 80m $(go list ./... | grep -v -e /tools/ -e 'go4wind/gotw$') || failed=1 # tools/ is only for this repository
+          go -C gotwjs test -count=1 -timeout 80m ./... || failed=1
           exit $failed
 
   bsd:
