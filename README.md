@@ -359,8 +359,7 @@ These stop with an error:
 
 These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
 
-- `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
-- Values that are only braces, such as `w-[{}]`, give no CSS.
+- `experimental.optimizeUniversalDefaults`, a function in `darkMode` and the extractors of Tailwind 2's `purge` option are ignored.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set, Tailwind's whole variant list as templ content, Bootstrap, Pico, Open Props and Bulma, and 734 cases of modern colours: `oklch()`, `color-mix()`, `light-dark()` and the like, with the fallbacks lightningcss adds for older browsers. Hand-written CSS or arbitrary values outside that can print unminified where upstream would rewrite them; known gaps include `@property`, `@scope`, `image-set()`, the shapes `circle()`, `ellipse()` and `inset()`, and media queries such as `(400px < width < 800px)` (full list in NOTES.md, decision 10c). Where the minifier needs code that is not ported, you get an error, not CSS.
 

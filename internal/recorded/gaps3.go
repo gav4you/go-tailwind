@@ -20,12 +20,6 @@ var gaps3 = func() map[string]string {
 			"resolve-defaults-at-rules: apply to rule in base layer puts defaults first with optimizeUniversalDefaults",
 			"resolve-defaults-at-rules: optimize universal defaults groups :has separately",
 		},
-		"theme.container.screens is ignored when it is a list": {
-			"containerPlugin: screens can be passed explicitly",
-			"containerPlugin: screens are ordered ascending by min-width",
-			"containerPlugin: setting all options at once",
-			"containerPlugin: container can use variants",
-		},
 		"the extractors of Tailwind 2's purge option are ignored": {
 			"custom-extractors: legacy > defaultExtractor",
 			"custom-extractors: legacy > extractors array",
@@ -44,9 +38,6 @@ var gaps3 = func() map[string]string {
 		},
 		"theme() cannot read quotes that end before the opacity": {
 			"evaluateTailwindFunctions: Theme functions with alpha with quotes value around color only",
-		},
-		"values that are only braces, as in w-[{}], are ignored": {
-			"arbitrary-values: arbitrary values",
 		},
 		"gotwjs: the postcss that a plugin gets has no rule()": {
 			"custom-plugins: plugins can create utilities with raw PostCSS nodes",
