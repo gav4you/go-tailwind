@@ -100,7 +100,7 @@ From Go, it is one option for each version of Tailwind:
         Input:      "input.css",
     })
 
-It is a module of its own, so that go4wind itself has no dependencies. It needs Go 1.26 or later, which an older `go` command gets by itself.
+It is a module of its own, so that go4wind itself has no dependencies. It needs Go 1.26 or later. An older `go` command gets that by itself, but not in Go's Docker images, so there it has to be `FROM golang:1.26` or later.
 
 - **Packages** come from `node_modules`, however they got there; npm is not needed to build. `tailwindcss` and the plugins below don't have to be installed.
 - **What a config can use of Node:** files, paths, URLs, the environment, `Buffer`, `events`, `assert` and hashes. Other parts of Node, such as starting programs or the network, are an error when they are used.

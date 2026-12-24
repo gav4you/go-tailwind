@@ -36,6 +36,7 @@ Tailwind's command writes the stylesheet into another file, and `gotw` compares 
 
 - **Tailwind has to be at 3.4.19 or 4.3.5,** like `gotw`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
 - **If the project has Tailwind 3.4.19 installed, and `autoprefixer` or `cssnano` too,** Tailwind's command takes these in place of its own. Newer ones leave out prefixes such as `-webkit-backdrop-filter`, or put more rules together. `npm uninstall --no-save autoprefixer cssnano` takes them out until the next `npm install`.
+- **If Tailwind's file lacks a rule, run its command again.** The minifier of version 4 [loses one now and then](../NOTES.md#tailwind-4s-own-minify-step), with some stylesheets in about one of 100 runs.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](go.md#component-libraries).
 
 The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte. 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
