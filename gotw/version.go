@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // This file finds out which version of Tailwind CSS a project is written for.

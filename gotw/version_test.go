@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // TestVersion chooses the version for one project after another. A project is

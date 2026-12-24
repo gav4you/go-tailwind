@@ -9,11 +9,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/gotwjs"
-	"github.com/gav4you/go-tailwind/internal/cli"
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/gotwjs"
+	"github.com/gav4you/go4wind/internal/cli"
+	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // migrate is the command "gotwjs migrate". It returns the exit status.

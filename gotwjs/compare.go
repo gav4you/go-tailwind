@@ -12,8 +12,8 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/internal/cssdiff"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // sameConfig reports whether got has what want has.

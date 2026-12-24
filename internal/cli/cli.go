@@ -15,8 +15,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Main runs the command name with the flags of this process. o has the options
@@ -163,7 +163,7 @@ func message(err error) string {
 	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "gotw: "))
 	var needsEngine *tailwind.UnsupportedError
 	if errors.As(err, &needsEngine) {
-		s += "\nThe command gotwjs has one, in Go too: https://github.com/gav4you/go-tailwind#configs-that-run-code"
+		s += "\nThe command gotwjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code"
 	}
 	return s
 }

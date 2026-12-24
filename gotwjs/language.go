@@ -16,7 +16,7 @@ import (
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
-	"github.com/gav4you/go-tailwind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/jsmath"
 )
 
 func (e *engine) setLanguage() {

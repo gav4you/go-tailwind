@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gav4you/go-tailwind/gotw"
+	"github.com/gav4you/go4wind/gotw"
 )
 
 // watch builds the stylesheet into output, and again after each save, until

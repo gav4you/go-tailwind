@@ -3,7 +3,7 @@
 // In production the stylesheet is part of the binary: go generate builds it,
 // go:embed takes it in, and New serves it.
 //
-//	//go:generate go run github.com/gav4you/go-tailwind/cmd/gotw -i input.css -pipeline next -o app.css
+//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i input.css -pipeline next -o app.css
 //
 //	//go:embed app.css
 //	var appCSS string

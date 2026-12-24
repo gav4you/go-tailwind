@@ -1172,7 +1172,7 @@ func (d *apDecl) insert(decl *Node, prefix string, prefixes []string) bool {
 	switch d.kind {
 	case "grid-end", "grid-area", "place-self", "grid-template", "grid-row-column", "grid-rows-columns", "grid-template-areas":
 		if prefix == "-ms-" {
-			fail("go-tailwind autoprefixer: IE grid prefixing (%s) is not ported", decl.Prop)
+			fail("go4wind autoprefixer: IE grid prefixing (%s) is not ported", decl.Prop)
 		}
 	case "flex-flow", "flex-direction":
 		spec, fp := flexSpec(prefix)
@@ -1578,7 +1578,7 @@ func (v *apValue) replace(s, prefix string) string {
 	case "display-flex":
 		return v.displayFlexPrefixed(prefix)
 	case "gradient":
-		fail("go-tailwind autoprefixer: prefixing %s values is not ported", v.name)
+		fail("go4wind autoprefixer: prefixing %s values is not ported", v.name)
 	}
 	return re.ReplaceAllString(s, "${1}"+prefix+"${2}")
 }
@@ -2740,7 +2740,7 @@ func (pr *apProcessor) add(root *Node) {
 		}
 	})
 	if pr.gridStatus(root) != "false" {
-		fail("go-tailwind autoprefixer: grid areas (autoprefixer grid on) are not ported")
+		fail("go4wind autoprefixer: grid areas (autoprefixer grid on) are not ported")
 	}
 	apWalk(root, func(decl *Node) {
 		if decl.Type != DeclNode || pr.disabledValue(decl) {
