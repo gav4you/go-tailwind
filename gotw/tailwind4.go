@@ -46,6 +46,13 @@ func (b *Builder) loadTailwind4(l *listing) error {
 	if l.err != nil {
 		return l.err
 	}
+	if b.found != nil {
+		for _, s := range b.found.ignore {
+			if !s.read && s.size >= 0 {
+				b.unread++ // so what it ignores was found
+			}
+		}
+	}
 	if b.content == nil {
 		b.content = foundNames{}
 	}
@@ -137,13 +144,14 @@ func (b *Builder) compile() error {
 	if b.o.Input != "" {
 		sources = append(sources, tailwind4.Source{Base: base, Pattern: filepath.Base(b.o.Input)})
 	}
-	b.find = func() ([]string, error) {
-		files, err := scanner.Files(sources)
+	b.find = func() ([]string, deps, error) {
+		ignore := deps{}
+		files, err := scanner.FilesUsing(sources, ignore.read)
 		for i, file := range files {
 			files[i] = filepath.ToSlash(file)
 		}
 		slices.Sort(files) // on Windows the order can be another one now
-		return files, err
+		return files, ignore, err
 	}
 	engine.compiled = c
 	b.engine = engine

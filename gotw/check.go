@@ -239,7 +239,7 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 
 // ownFiles returns the content files that are the project's own.
 func (b *Builder) ownFiles() ([]string, error) {
-	files, err := b.find()
+	files, _, err := b.find()
 	if err != nil {
 		return nil, err
 	}

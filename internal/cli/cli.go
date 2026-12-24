@@ -106,7 +106,16 @@ func save(path, text string) {
 		os.Stdout.WriteString(text)
 		return
 	}
-	check(os.WriteFile(path, []byte(text), 0o644))
+	check(writeFile(path, text))
+}
+
+// writeFile writes the file, and creates its folder if there is none, as
+// Tailwind's commands do.
+func writeFile(path, text string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0o644)
 }
 
 // scanned says what a stylesheet was built from.

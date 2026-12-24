@@ -370,6 +370,9 @@ func testHalfSaves(t *testing.T, files map[string]string, options func(p *projec
 					t.Errorf("changed %q, err %v, no %s in\n%s", p.names(e), e.Err, class, e.CSS)
 				}
 			}
+			if strings.Contains(e.CSS, ".p-9") {
+				t.Errorf("changed %q, and ignored.html was not ignored in\n%s", p.names(e), e.CSS)
+			}
 		}
 		return e, report
 	}
@@ -413,14 +416,14 @@ func testHalfSaves(t *testing.T, files map[string]string, options func(p *projec
 			}
 		}
 		switch filepath.Ext(name) {
-		case ".go", ".mod", ".work": // they only say which libraries there are, and those are the same again
+		case ".go", ".mod", ".work", ".gitignore": // they only say which files count, and those are the same again
 		default:
 			t.Fatalf("no event for %s, half saved at step %d", name, step)
 		}
 		return asked
 	}
 	for name, text := range files {
-		if name == "b.templ" {
+		if name == "b.templ" || name == "ignored.html" {
 			continue
 		}
 		for _, half := range []string{"", text[:len(text)/2]} {

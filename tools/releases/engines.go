@@ -81,6 +81,7 @@ var engines = []engine{
 			{{file: "make-import-fixtures.cjs"}},
 			{{file: "make-templ-fixtures.cjs"}},
 			{{file: "make-color-fixtures.cjs"}},
+			{{file: "make-browserslist-fixtures.cjs"}},
 			{{file: "make-daisyui-fixtures.cjs"}},
 			{{file: "dump-tailwind-extractor-tests.cjs"}},
 			{{file: "dump-extractor.cjs"}},
@@ -109,6 +110,7 @@ var engines = []engine{
 			{{file: "make-scanner-fixtures.mjs", source: true}},
 			{{file: "make-cli-fixtures.mjs"}},
 			{{file: "plugins.mjs"}},
+			{{file: "daisyui.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
@@ -144,4 +146,5 @@ var otherScripts = map[string]string{
 	"reference/make-path-cases.cjs":            "is about Node's paths",
 	"reference/make-math-cases.cjs":            "is about numbers in JavaScript",
 	"reference/export-daisyui.cjs":             "is about daisyUI",
+	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
 }

@@ -126,10 +126,11 @@ func (w *watcher) search() {
 		b.mu.Unlock()
 		return
 	}
-	f := &found{files: last.files, missed: last.missed, folders: maps.Clone(last.folders)}
+	before := *last
+	before.folders = maps.Clone(last.folders) // a Build changes them
 	b.mu.Unlock()
 
-	f, err := f.again(b.o.Dir, find)
+	f, err := before.again(b.o.Dir, find)
 	w.next = start.Add(rest(time.Since(start), time.Second, time.Minute))
 	b.mu.Lock()
 	defer b.mu.Unlock()

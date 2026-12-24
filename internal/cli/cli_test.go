@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,5 +32,17 @@ func TestMessage(t *testing.T) {
 	got := message(err)
 	if want := "gotw: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "gotwjs") {
 		t.Errorf("got %q, want %q and where to find gotwjs", got, want)
+	}
+}
+
+func TestWriteFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "assets", "css", "site.css") // neither folder is there
+	for _, css := range []string{".a {}\n", ".b {}\n"} {
+		if err := writeFile(path, css); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != css {
+			t.Errorf("got %q, %v, want %q", got, err, css)
+		}
 	}
 }
