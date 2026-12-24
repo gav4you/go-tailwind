@@ -254,7 +254,11 @@ func (r *jsRun) load(abs, shown string, src []byte) *jsModule {
 			m.esm = m.esm || d.Export
 			if d.Export {
 				for _, n := range d.Target.Names() {
-					m.exports.Set(n, m.scope.vars[n].value)
+					v := m.scope.vars[n]
+					if v == nil { // a return comes before it
+						m.fail(d, "%s is not defined", n)
+					}
+					m.exports.Set(n, v.value)
 				}
 			}
 		case *jsread.FuncDecl:

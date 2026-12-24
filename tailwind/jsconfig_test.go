@@ -184,6 +184,7 @@ func TestConfigErrors(t *testing.T) {
 
 		// mistakes
 		{"module.exports = { x: §colors.red }", "colors is not defined"},
+		{"return\nexport const §content = []", "content is not defined"},
 		{"const a = { b: 1 }\nmodule.exports = { x: a.c§.d }", `cannot read "d" of a.c (undefined)`},
 		{"const a = null\nmodule.exports = { x: a§['d'] }", `cannot read "d" of a (null)`},
 		{"const a = 1\n§a = 2", "a is a constant"},
