@@ -71,3 +71,30 @@ func TestIndex(t *testing.T) {
 		t.Errorf("only %d children", len(want))
 	}
 }
+
+// TestSetSelectors: what is between the new selectors is what PostCSS puts there.
+func TestSetSelectors(t *testing.T) {
+	for css, want := range map[string]string{
+		".a{}":            ".x,.y",
+		".a {}":           ".x, .y",
+		".a\n{}":          ".x,\n.y",
+		".a, .b{}":        ".x, .y",
+		".a,.b {}":        ".x,.y",
+		".a\n,\n  .b {}":  ".x,\n  .y",
+		".a  /* x */ {}":  ".x,  /* x */ .y",
+		".z{} .a, .b\n{}": ".x, .y",
+	} {
+		root := ParseCSS(css)
+		n := root.Nodes[len(root.Nodes)-1]
+		if n.SetSelectors([]string{".x", ".y"}); n.Selector != want {
+			t.Errorf("%q: %q, want %q", css, n.Selector, want)
+		}
+	}
+	for css, want := range map[string]string{"": ".x, .y", ".z{}": ".x,.y", ".z {}": ".x, .y", ".z  {}": ".x,  .y"} {
+		n := NewRule(".a") // made for this stylesheet
+		ParseCSS(css).Append(n)
+		if n.SetSelectors([]string{".x", ".y"}); n.Selector != want {
+			t.Errorf("after %q: %q, want %q", css, n.Selector, want)
+		}
+	}
+}

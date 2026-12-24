@@ -829,6 +829,9 @@ func (r *jsRun) tailwindModule(name string) (any, bool) {
 	if r.reader != nil {
 		module = r.reader.Module
 	}
+	if module == nil {
+		return nil, false
+	}
 	exports, ok := module(name)
 	if !ok {
 		return nil, false

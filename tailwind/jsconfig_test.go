@@ -194,6 +194,38 @@ module.exports.four = [theme.spacing[4], resolved.theme.spacing[4]]`,
 	}
 }
 
+// TestPluginConfig: Tailwind reads the config that a plugin has when it runs, with what the
+// file changed in it after plugin().
+func TestPluginConfig(t *testing.T) {
+	const config = `const plugin = require('tailwindcss/plugin')
+const cfg = { theme: { extend: { fill: { one: 'red' } } } }
+const a = plugin(() => {}, cfg), b = plugin.withOptions(() => () => {}, () => cfg)
+const c = b()
+cfg.theme.extend.fill.two = 'blue'
+`
+	const want = ".fill-one {\n  fill: red\n}\n\n.fill-two {\n  fill: blue\n}"
+	for _, plugins := range []string{"a", "b", "c", "a, b, c", "b({ x: 1 })"} {
+		file := config + "module.exports = { plugins: [" + plugins + "] }"
+		cfg, err := LoadConfigFile("/p/tailwind.config.js", readFiles(map[string]string{"/p/tailwind.config.js": file}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if css, err := Build(cfg, "@tailwind utilities", []string{"fill-one", "fill-two"}); err != nil || css != want {
+			t.Errorf("%s: %v\ngot  %s\nwant %s", plugins, err, css, want)
+		}
+	}
+	for _, export := range []string{"a", "b", "c"} {
+		reader := JSReader{ReadFile: readFiles(map[string]string{"/p/plugin.js": config + "module.exports = " + export})}
+		plugin, err := reader.Plugin("/p/plugin.js")
+		if make, ok := plugin.(PluginWithOptions); ok && err == nil {
+			plugin, err = make(nil)
+		}
+		if d, ok := plugin.(*PluginDef); err != nil || !ok || toJSON(t, d.Config) != `{"theme":{"extend":{"fill":{"one":"red","two":"blue"}}}}` {
+			t.Errorf("Tailwind 4, %s: %v, %v", export, plugin, err)
+		}
+	}
+}
+
 // TestConfigEnvironment: of the environment a config gets NODE_ENV, and what it
 // sets itself. Asking for more is an error, see TestConfigErrors.
 func TestConfigEnvironment(t *testing.T) {

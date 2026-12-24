@@ -27,7 +27,7 @@ type JSReader struct {
 
 	// Module returns what a module exports that is built in, such as
 	// tailwindcss/colors. A plugin is a *PluginDef or a PluginWithOptions.
-	// tailwindcss/plugin is not asked for.
+	// tailwindcss/plugin is not asked for. nil means that there are no others.
 	Module func(name string) (exports any, ok bool)
 }
 
@@ -76,7 +76,11 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 			if options != nil {
 				args = []any{ownCopy(r.fromGo(options))}
 			}
-			return p.make(p.m, p.at, args).(*PluginDef), nil
+			d, ok := r.plugin(p.make(p.m, p.at, args)).(*PluginDef)
+			if !ok {
+				fail("the plugin is not a function")
+			}
+			return d, nil
 		}), nil
 	}
 	d, ok := r.plugin(v).(*PluginDef)
