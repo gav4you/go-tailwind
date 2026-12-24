@@ -122,8 +122,9 @@ func (o Options) versionOfSheet(css, file string) int {
 	if file != "" {
 		folder = filepath.Dir(file)
 	}
-	if s, _ := files.findSign(css, file, folder); s.kind != noSign {
-		return s.kind.version()
+	s, _ := files.findSign(css, file, folder)
+	if version := s.kind.version(); version != 0 {
+		return version
 	}
 	if text, err := files.read(filepath.Join(o.Dir, "package.json")); err == nil {
 		is3, is4 := packageWith3.Match(text), packageWith4.Match(text)
@@ -146,7 +147,7 @@ func (o Options) versionOfSheet(css, file string) int {
 			break
 		}
 	}
-	if strings.Contains(css, "@config") || o.findConfig(files.read) != "" {
+	if s.kind != stops3 && (strings.Contains(css, "@config") || o.findConfig(files.read) != "") {
 		return 3
 	}
 	return 4

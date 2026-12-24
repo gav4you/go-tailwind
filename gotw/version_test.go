@@ -336,6 +336,8 @@ func TestVersionOfSheet(t *testing.T) {
 		{"@config './a.js'; @tailwind utilities;", nil, Options{}, 3},
 		{"@tailwind utilities;", nil, Options{}, 4},
 		{"", nil, Options{}, 4},
+		{"@layer components { .a {} }", files{"package.json": `{"tailwindcss": "3"}`}, Options{}, 3},
+		{"@layer components { .a {} }", files{"tailwind.config.js": ""}, Options{}, 4},
 
 		{`@import "tailwindcss";`, nil, Options{Version: 3}, 3},
 		{"@tailwind base;", nil, Options{Version: 4}, 4},
