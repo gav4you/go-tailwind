@@ -114,6 +114,9 @@ type Options struct {
 	// a front end, and scripts in its public and static folders. A glob that
 	// starts in one of them, such as ./node_modules/flowbite/**/*.js, still
 	// finds its files.
+	//
+	// With Tailwind 4 it scans all files in Dir and in these folders that git
+	// does not ignore, also when a source(…) in Input names fewer.
 	Frontend []string
 	// Dir is the directory content globs are relative to (Tailwind uses the
 	// process's working directory). Empty means ".".

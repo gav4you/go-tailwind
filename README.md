@@ -37,7 +37,7 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- [Watch mode](#watch-mode), the [Go package](#go-package) and the [web server packages](#serve-it-from-a-go-web-app) work with both versions.
+- [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions.
 - A stylesheet with `@import "tailwindcss"`, or with a rule that only Tailwind 4 has, such as `@theme`, is built with Tailwind 4, unless you name a config with `-c`. To choose the version yourself, use `-tailwind 4` (`Version: 4` in Go).
 - Plugins and configs in JavaScript (`@plugin`, `@config`) and minified output are not there yet.
 
@@ -302,10 +302,10 @@ Pages that Go renders and a front end in React, Vue, Svelte, Astro or plain Java
 
 From Go, set `Frontend: []string{"web"}` in `gotw.Options`. Link that stylesheet from both sides, and the front end needs no Tailwind of its own:
 
-- **Its config** can stay in its folder. `gotw` looks there if the current folder has none.
+- **Its config** can stay in its folder. `gotw` looks there if the current folder has none. With Tailwind 4, the config is in the front end's CSS.
 - **Its CSS** with `@apply` or `theme()` can be the input, `-i web/src/index.css`, or be [imported there](#your-own-css). Only such CSS inside a Vue, Svelte or Astro component still needs Tailwind in the front end's build.
 
-This is what gets scanned:
+With Tailwind 4, all files on both sides that git doesn't ignore get scanned. With Tailwind 3, these do:
 
 - **Go side:** `.templ`, `.go`, `.gohtml`, `.gotmpl`, `.tmpl`, `.tpl` and `.html` files in the project.
 - **Front end:** the config's `content` globs, if the config file is in the front end's folder. They start from that folder, as they do when Node runs Tailwind there. Without such globs, every HTML, JavaScript, TypeScript, JSX, Vue, Svelte, Astro and Markdown file in the folder, except scripts in `public` and `static`.
@@ -313,7 +313,10 @@ This is what gets scanned:
 
 [`examples/mixed`](examples/mixed) is a small app that works this way: a page rendered by Go with a React form on it.
 
-If Node should build the stylesheet instead, add the Go files to `content` in the front end's `tailwind.config.js`: `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`.
+If Node should build the stylesheet instead, it needs to know about the Go files:
+
+- **Tailwind 3:** add them to `content` in the front end's `tailwind.config.js`: `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`.
+- **Tailwind 4:** add the project's folder to the front end's stylesheet. In `web/src/index.css` that is `@source "../..";`.
 
 ## Known limits
 
