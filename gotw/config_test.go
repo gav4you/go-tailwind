@@ -113,6 +113,24 @@ func TestConfigSources(t *testing.T) {
 	}
 }
 
+// TestNoInput builds without an input file. The command tailwindcss writes no
+// new line at the end then.
+func TestNoInput(t *testing.T) {
+	for pipeline, want := range map[Pipeline]string{
+		"":      "\n.p-1 {\n  padding: 0.25rem;\n}",
+		CLI:     "\n.p-1 {\n  padding: 0.25rem;\n}",
+		PostCSS: "\n.p-1 {\n  padding: 0.25rem;\n}\n",
+	} {
+		res, err := Build(Options{Pipeline: pipeline, Candidates: []string{"p-1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if end := res.CSS[max(0, len(res.CSS)-len(want)):]; end != want {
+			t.Errorf("%q: the CSS ends in %q, want %q", pipeline, end, want)
+		}
+	}
+}
+
 // TestWrongPlugin: these entries of plugins are errors.
 func TestWrongPlugin(t *testing.T) {
 	for config, want := range map[string]string{
