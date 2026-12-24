@@ -11,12 +11,12 @@ import (
 // This file reads the plugins and configs that a stylesheet names.
 
 // LoadModule reads a plugin or a config the way the Tailwind CLI finds it. It is
-// for Options.LoadModule. The files can be JavaScript, TypeScript or JSON, but
+// for [Options.LoadModule]. The files can be JavaScript, TypeScript or JSON, but
 // there is no JavaScript engine: it reads values, short functions and what those
-// import, and returns a *tailwind.UnsupportedError for more. Package gotwjs has a
+// import, and returns a [*tailwind.UnsupportedError] for more. Package gotwjs has a
 // LoadModule for all of them.
 //
-// The plugins in PluginNames are written in Go. It takes those when a stylesheet
+// The plugins in [PluginNames] are written in Go. It takes those when a stylesheet
 // or a config names them, even if they are installed. It also takes them for the
 // files with daisyUI that projects without Node download.
 func LoadModule(r ModuleRequest) (Module, error) {
@@ -35,7 +35,7 @@ func LoadModule(r ModuleRequest) (Module, error) {
 	return readModule(path, r)
 }
 
-// LoadGoPlugin is LoadModule without the disk: it has only the plugins that are
+// LoadGoPlugin is [LoadModule] without the disk: it has only the plugins that are
 // written in Go, also for the files with daisyUI. ok is false for any other plugin
 // and for configs.
 func LoadGoPlugin(r ModuleRequest) (module Module, ok bool) {
@@ -66,8 +66,8 @@ func readModule(path string, r ModuleRequest) (module Module, err error) {
 
 // JSModule returns what a module of Tailwind 4 exports, for plugins and configs
 // in JavaScript that import it: tailwindcss/colors, /defaultTheme and
-// /lib/util/flattenColorPalette. It has the plugins in PluginNames too, as a
-// tailwind.PluginWithOptions. Values are as for tailwind.JSFunc.
+// /lib/util/flattenColorPalette. It has the plugins in [PluginNames] too, as a
+// [tailwind.PluginWithOptions]. Values are as for [tailwind.JSFunc].
 //
 // tailwindcss/plugin is not here: the function in it takes other functions, which
 // is the business of a JavaScript engine.

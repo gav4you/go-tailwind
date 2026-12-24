@@ -1,6 +1,8 @@
 package gotw
 
 import (
+	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -9,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -36,7 +39,7 @@ var (
 )
 
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
-// what PostCSSPlugin and VitePlugin start and talk to, over standard input and
+// what [PostCSSPlugin] and [VitePlugin] start and talk to, over standard input and
 // output: requests and answers are lines of JSON. The requests say which
 // stylesheet and config to use; the rest is as in o. The stylesheets are what
 // tailwindcss 3, @tailwindcss/postcss or @tailwindcss/vite makes in such a build,
@@ -46,61 +49,130 @@ var (
 // the Node build a config or plugins that are written in Go. While it makes a
 // stylesheet, its working directory is that of the Node build, where the paths in a
 // config can start.
+//
+// It builds several stylesheets for Tailwind 4 at the same time. So several
+// goroutines call o.LoadModule, and the plugins that are written in Go. What
+// o.LoadModule returns for a file is only used by one at a time.
 func Stdio(o Options, in io.Reader, out io.Writer) error {
 	o.Pipeline = ""
 	if err := o.check(); err != nil {
 		return err
 	}
-	s := stdio{
-		o: o, in: json.NewDecoder(in), out: json.NewEncoder(out),
-		projects: map[projectKey]*stdioProject{}, modules: map[moduleFile]*loadedModule{}, said: map[string]bool{},
-	}
-	s.out.SetEscapeHTML(false)
-	s.cwd, _ = os.Getwd()
+	s := newStdio(o, out)
+	requests := json.NewDecoder(in)
 	for {
-		req, err := s.next()
-		if errors.Is(err, io.EOF) {
-			return nil
+		var req stdioRequest
+		if err := cmp.Or(requests.Decode(&req), s.writeError()); err != nil {
+			s.end()
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
+			return cmp.Or(err, s.writeError())
 		}
-		if err == nil {
-			err = s.out.Encode(s.answer(req))
-		}
-		if err != nil {
-			return err
+		if !s.isFound(req) {
+			s.start(req)
 		}
 	}
 }
 
-// next returns the request to answer next.
-func (s *stdio) next() (req stdioRequest, err error) {
-	if len(s.waiting) > 0 {
-		req, s.waiting = s.waiting[0], s.waiting[1:]
-		return req, nil
+// maxBuilds is how many stylesheets are built at the same time. Some of them only
+// wait for Vite to find a file, so there can be more than processors.
+const maxBuilds = 8
+
+func newStdio(o Options, out io.Writer) *stdio {
+	s := &stdio{
+		o: o, out: out, turns: make(chan bool, maxBuilds),
+		questions: map[int]chan stdioRequest{}, said: map[string]bool{},
+		modules: sharedModules{loaded: map[moduleFile]*loadedModule{}}, projects: map[projectKey]*stdioProject{},
 	}
-	err = s.in.Decode(&req)
-	return req, err
+	s.folder.left.L = &s.folder.mu
+	s.folder.start, _ = os.Getwd()
+	s.folder.now = s.folder.start
+	return s
+}
+
+// start answers a request when there is a turn for it.
+func (s *stdio) start(req stdioRequest) {
+	s.builds.Add(1)
+	go func() {
+		defer s.builds.Done()
+		s.turns <- true
+		defer func() { <-s.turns }()
+		s.write(s.answer(req))
+	}()
+}
+
+// end waits for the last answers.
+func (s *stdio) end() {
+	s.mu.Lock()
+	for _, found := range s.questions {
+		close(found)
+	}
+	s.questions = nil
+	s.mu.Unlock()
+	s.builds.Wait()
+}
+
+// write writes an answer or a question.
+func (s *stdio) write(message any) error {
+	var line bytes.Buffer
+	enc := json.NewEncoder(&line)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(message)
+
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if err == nil {
+		_, err = s.out.Write(line.Bytes())
+	}
+	s.failed = cmp.Or(s.failed, err)
+	return err
+}
+
+// writeError returns the first error that there was.
+func (s *stdio) writeError() error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	return s.failed
 }
 
 // ask asks the Node build for a file, before the request with the same ID can be
 // answered.
 func (s *stdio) ask(q stdioQuestion) (path string, err error) {
-	if err := s.out.Encode(q); err != nil {
+	found := make(chan stdioRequest, 1)
+	s.mu.Lock()
+	isOver := s.questions == nil
+	if !isOver {
+		s.questions[q.ID] = found
+	}
+	s.mu.Unlock()
+	if isOver {
+		return "", io.ErrUnexpectedEOF
+	}
+	if err := s.write(q); err != nil {
 		return "", err
 	}
-	for {
-		var req stdioRequest
-		if err := s.in.Decode(&req); err != nil {
-			return "", err
-		}
-		switch {
-		case req.ID != q.ID:
-			s.waiting = append(s.waiting, req)
-		case req.Error != "":
-			return "", errors.New(req.Error)
-		default:
-			return filepath.FromSlash(req.Found), nil
-		}
+	switch req, ok := <-found; {
+	case !ok:
+		return "", io.ErrUnexpectedEOF
+	case req.Error != "":
+		return "", errors.New(req.Error)
+	default:
+		return filepath.FromSlash(req.Found), nil
 	}
+}
+
+// isFound reports whether this is no request but the answer to a question, and
+// hands it on.
+func (s *stdio) isFound(req stdioRequest) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found, ok := s.questions[req.ID]
+	if ok {
+		delete(s.questions, req.ID)
+		found <- req
+	}
+	return ok
 }
 
 // Projects keep the plugins that an older gotw wrote. So a field can be added to
@@ -193,16 +265,67 @@ type stdioError struct {
 }
 
 type stdio struct {
-	o       Options
-	in      *json.Decoder
-	out     *json.Encoder
-	waiting []stdioRequest // those that came before the answer to a question
+	o      Options
+	builds sync.WaitGroup
+	turns  chan bool // one for each that is running
 
-	cwd      string                       // where this program was started
-	projects map[projectKey]*stdioProject // for Tailwind 3
-	sheets   []sheetBuilder               // for Tailwind 4, the one that was used last at the end
-	modules  map[moduleFile]*loadedModule // of these
-	said     map[string]bool              // the warnings about libraries that an answer for Tailwind 4 had
+	folder workingFolder
+
+	writing sync.Mutex // for the next two
+	out     io.Writer
+	failed  error // of writing
+
+	mu        sync.Mutex                // for the next three
+	questions map[int]chan stdioRequest // those that have no answer yet, or nil when there will be none
+	sheets    []sheetBuilder            // for Tailwind 4, those that no build uses, the one that was used last at the end
+	said      map[string]bool           // the warnings about libraries that an answer for Tailwind 4 had
+	modules   sharedModules             // for Tailwind 4
+
+	tailwind3 sync.Mutex // to build one stylesheet after the other
+	projects  map[projectKey]*stdioProject
+}
+
+// workingFolder is the working directory while there are builds. The program has only
+// one, so builds that need another one have to wait.
+type workingFolder struct {
+	mu     sync.Mutex
+	start  string // where the program was started
+	now    string
+	builds int       // that need it to stay
+	left   sync.Cond // when there are none any more
+}
+
+// enter changes to the folder of a build, or to the one of the start for "". leave
+// has to be called after the build.
+func (f *workingFolder) enter(dir string) error {
+	dir = cmp.Or(dir, f.start)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for f.now != dir && f.builds > 0 {
+		f.left.Wait()
+	}
+	if f.now != dir {
+		if err := os.Chdir(dir); err != nil {
+			return err
+		}
+		f.now = dir
+	}
+	f.builds++
+	return nil
+}
+
+func (f *workingFolder) leave() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.builds--
+	if f.builds > 0 {
+		return
+	}
+	if f.now != f.start { // Windows removes no folder that a program runs in
+		os.Chdir(f.start)
+		f.now = f.start
+	}
+	f.left.Broadcast()
 }
 
 // projectKey is what decides which config a stylesheet gets.
@@ -243,12 +366,10 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 }
 
 func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
-	if req.Cwd != "" && req.Cwd != s.cwd {
-		if err := os.Chdir(req.Cwd); err != nil {
-			return err
-		}
-		defer os.Chdir(s.cwd) // Windows removes no folder that a program runs in
+	if err := s.folder.enter(req.Cwd); err != nil {
+		return err
 	}
+	defer s.folder.leave()
 	switch {
 	case req.Tree != nil:
 		return s.buildTree(req, a)
@@ -294,6 +415,8 @@ func (s *stdio) optionsFor(req stdioRequest) Options {
 }
 
 func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
+	s.tailwind3.Lock()
+	defer s.tailwind3.Unlock()
 	p, err := s.project(req)
 	if err != nil {
 		return err

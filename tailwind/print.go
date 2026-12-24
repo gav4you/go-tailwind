@@ -9,7 +9,7 @@ import (
 // Format prints a root the way postcss 8.5.26's Stringifier does (a port of
 // lib/stringifier.js): own raws first, otherwise raws inferred from the rest
 // of the tree, cached per root like root.rawCache. The Tailwind CLI's
-// formatNodes pass (formatNodes below) is applied by Build before this in
+// formatNodes pass (formatNodes below) is applied by [Build] before this in
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
 func Format(root *Node) string {
 	s := &stringifier{}

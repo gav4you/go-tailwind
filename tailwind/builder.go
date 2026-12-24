@@ -11,7 +11,7 @@ import (
 // Builder builds one input stylesheet again and again while its candidates
 // change. The rules of a candidate are generated once, and candidates that
 // come and go without generating any cost no build at all. The output is
-// always the one BuildWith gives for the same candidates.
+// always the one [BuildWith] gives for the same candidates.
 //
 // A Builder is not safe for concurrent use.
 type Builder struct {
@@ -38,14 +38,14 @@ type kept struct {
 	prefixes map[string]*apPrefixes // by the browsers they are for
 }
 
-// NewBuilder returns a Builder for a config and an input stylesheet. It reads
+// NewBuilder returns a [Builder] for a config and an input stylesheet. It reads
 // each file that the stylesheet imports only once: when one changes, make a new
 // Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
 	return &Builder{cfg: cfg, css: inputCSS, opts: opts.readingOnce(), plain: &kept{}}
 }
 
-// Sheet returns a Builder for another input stylesheet with the same config.
+// Sheet returns a [Builder] for another input stylesheet with the same config.
 // Those without @layer rules share the work that depends only on the config,
 // so don't use the two at the same time.
 func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {

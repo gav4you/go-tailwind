@@ -32,7 +32,7 @@ type Source interface {
 
 // Live serves a stylesheet that changes while the app runs, and keeps open
 // pages up to date, until ctx is done. Package gotwdev calls it with the
-// Source for package gotw; call it directly only for a stylesheet that
+// [Source] for package gotw; call it directly only for a stylesheet that
 // something else builds.
 func Live(ctx context.Context, prefix string, src Source) *Styles {
 	s := newStyles(prefix)

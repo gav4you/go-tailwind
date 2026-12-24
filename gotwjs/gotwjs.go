@@ -20,7 +20,7 @@
 // modules are built in: tailwindcss/plugin, /colors, /defaultTheme,
 // /defaultConfig, /resolveConfig and the helpers of tailwindcss/lib/util that
 // plugins use, as far as the version of Tailwind has them. So are the plugins
-// that go4wind has in Go (tailwind.PluginNames, tailwind4.PluginNames),
+// that go4wind has in Go ([tailwind.PluginNames], [tailwind4.PluginNames]),
 // mini-svg-data-uri and a small postcss, for projects that do not have those
 // packages installed. Of Node's own modules a config can use what it needs to
 // find and read files; the others are an error when they are used.
@@ -46,8 +46,8 @@ import (
 )
 
 // ReadConfig runs a config file (.js, .cjs, .mjs, .ts, .cts or .mts) and
-// returns the config for tailwind.ResolveConfigFile. A .json file is read as
-// tailwind.ReadConfigFile reads it. It is meant for gotw.Options.ReadConfig.
+// returns the config for [tailwind.ResolveConfigFile]. A .json file is read as
+// [tailwind.ReadConfigFile] reads it. It is meant for gotw.Options.ReadConfig.
 //
 // Files that are imported are read with readFile, by absolute path; nil means
 // os.ReadFile.

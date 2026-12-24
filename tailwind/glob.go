@@ -173,7 +173,7 @@ func GlobFiles(dir string, patterns []string) ([]string, error) {
 	return files, err
 }
 
-// FileInfo is a file found by GlobInfo. Size and ModTime are those of the real
+// FileInfo is a file found by [GlobInfo]. Size and ModTime are those of the real
 // file when Path is a link.
 type FileInfo struct {
 	Path    string
@@ -181,7 +181,7 @@ type FileInfo struct {
 	ModTime time.Time
 }
 
-// GlobInfo is GlobFiles with each file's size and modification time, which on
+// GlobInfo is [GlobFiles] with each file's size and modification time, which on
 // Windows come with the folder listing at no extra cost.
 func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
 	dir, err := filepath.Abs(dir)

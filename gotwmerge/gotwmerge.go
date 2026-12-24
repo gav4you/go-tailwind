@@ -8,7 +8,7 @@
 //	m := gotwmerge.New(appCSS)
 //	m.Merge("px-4 py-2 bg-brand text-white", "p-3") // "bg-brand text-white p-3"
 //
-// A Merger takes what a class sets from the stylesheet that the app serves. So it
+// A [Merger] takes what a class sets from the stylesheet that the app serves. So it
 // knows the project's theme, plugins and own utilities without any settings, works
 // for Tailwind 3 and 4, and there is no list of Tailwind's classes to keep up to
 // date.
@@ -51,7 +51,7 @@ type Merger struct {
 	pool    sync.Pool // of *scratch
 }
 
-// New returns a Merger for a stylesheet: the finished CSS that the app serves, and
+// New returns a [Merger] for a stylesheet: the finished CSS that the app serves, and
 // not the file that Tailwind makes it from. Reading a stylesheet of 100 KB takes
 // some milliseconds, so do it once.
 func New(css string) *Merger {

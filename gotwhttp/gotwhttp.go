@@ -1,7 +1,7 @@
 // Package gotwhttp serves a Tailwind stylesheet from a Go web app.
 //
 // In production the stylesheet is part of the binary: go generate builds it,
-// go:embed takes it in, and New serves it. This gets the package, and the
+// go:embed takes it in, and [New] serves it. This gets the package, and the
 // command for go generate:
 //
 //	go get -tool github.com/gav4you/go4wind/cmd/gotw
@@ -29,16 +29,16 @@
 //	mux.Handle("GET /static/", http.FileServerFS(files))
 //	mux.Handle("GET /static/output.css", gotwhttp.New("/static/", css))
 //
-// Otherwise a page links to the stylesheet with Tags, in html/template:
+// Otherwise a page links to the stylesheet with [Styles.Tags], in html/template:
 //
 //	<head>{{.Styles.Tags}}</head>
 //
-// or, as Styles is also a templ component, in templ:
+// or, as [Styles] is also a templ component, in templ:
 //
 //	<head>@styles</head>
 //
 // Styles also merges classes, for components that take some from the page:
-// see Merge.
+// see [Styles.Merge].
 package gotwhttp
 
 import (
@@ -118,7 +118,7 @@ func (s *Styles) Tags() template.HTML {
 	return template.HTML(tags)
 }
 
-// Render writes Tags. It makes Styles a templ component.
+// Render writes Tags. It makes [Styles] a templ component.
 func (s *Styles) Render(_ context.Context, w io.Writer) error {
 	_, err := io.WriteString(w, string(s.Tags()))
 	return err

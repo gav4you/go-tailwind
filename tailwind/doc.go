@@ -23,14 +23,14 @@
 //
 // Releases of version 1 keep what a config and a plugin in Go are written with:
 //
-//   - ResolveConfig, LoadConfigFile and ReadConfigFile, and Config with
-//     RawContent and SafelistPattern;
-//   - the values of a config: Obj and NewObj, ConfigFunc, FuncArgs, JSFunc,
-//     ColorFunc, ColorOptions and RegExp, and the functions Breakpoints, Colors,
-//     DefaultConfig, DefaultTheme and Negative that help to write one;
-//   - Plugin, PluginDef, PluginWithOptions, NewPlugin and PluginNames;
-//   - PluginAPI and the types that its methods take, except JS, Container and
-//     Node.
+//   - [ResolveConfig], [LoadConfigFile] and [ReadConfigFile], and [Config] with
+//     [RawContent] and [SafelistPattern];
+//   - the values of a config: [Obj] and [NewObj], [ConfigFunc], [FuncArgs], [JSFunc],
+//     [ColorFunc], [ColorOptions] and [RegExp], and the functions [Breakpoints], [Colors],
+//     [DefaultConfig], [DefaultTheme] and [Negative] that help to write one;
+//   - [Plugin], [PluginDef], [PluginWithOptions], [NewPlugin] and [PluginNames];
+//   - [PluginAPI] and the types that its methods take, except JS, Container and
+//     [Node].
 //
 // The rest is for package gotw and the module gotwjs, and any release can
 // change it.
