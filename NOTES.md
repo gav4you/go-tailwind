@@ -51,7 +51,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - what is left of two classes when they are merged, for all pairs of 1,111 classes of Tailwind 3 and of 1,410 of Tailwind 4, against npm tailwind-merge 2.6.2 and 3.7.3: 3,217,209 of the 3,219,900 are the same, and `gotwmerge/pairs_test.go` says why the others are not;
 - 112 command lines, and the 1,647 of 798 public Go projects, through `gotw` and the commands of Tailwind 3.4.19 and 4.3.5, see [The options of the command](#the-options-of-the-command);
 - some 850 values that a config computes, against Node 24, and 2,000 random programs, against Node 22, through the reader of configs;
-- the 958 stylesheets of 896 public Go projects, as they are and minified, [every night](research/bench), against the commands of Tailwind 3.4.19 and 4.3.5. `gotwjs` writes the same bytes for 950, and `gotw` for 939. [This list](research/bench/known.txt) has the others, with the reasons;
+- the 958 stylesheets of 896 public Go projects, as they are and minified, [every night](research/bench), against the commands of Tailwind 3.4.19 and 4.3.5. `gotwjs` writes the same bytes for 950, and `gotw` for 939, also on Windows. [This list](research/bench/known.txt) has the others, with the reasons;
 - new random projects, stylesheets, class names and programs [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
 ## Diff metric (fixed)

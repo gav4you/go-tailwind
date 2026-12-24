@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -131,17 +130,13 @@ func build(root, tool, program string, j job, output string) result {
 	cmd.Dir = filepath.Join(root, j.Dir)
 	var log bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &log, &log
-	// Also stop what the program started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	ownGroup(cmd)
 	cmd.WaitDelay = time.Second
 	start := time.Now()
 	err := cmd.Run()
 	r.Took = time.Since(start)
 	if cmd.ProcessState != nil { // it is nil when the program could not be started
-		if usage, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
-			r.Memory = usage.Maxrss
-		}
+		r.Memory = mostMemory(cmd.ProcessState)
 	}
 	text := log.String()
 	r.Log = text[:min(len(text), 2000)]

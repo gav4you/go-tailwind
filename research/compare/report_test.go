@@ -45,10 +45,10 @@ func TestReport(t *testing.T) {
 	write("known.txt", "# why\ngotw differs known\n\ngotwjs differs same\n")
 
 	bench, known, folder := filepath.Join(dir, "bench"), filepath.Join(dir, "known.txt"), filepath.Join(dir, "results")
-	if err := report([]string{bench}, known, folder, 5); err == nil {
+	if err := report([]string{bench}, []string{"gotw", "gotwjs"}, known, folder, 5); err == nil {
 		t.Error("no error, although Tailwind built only 4 stylesheets")
 	}
-	if err := report([]string{bench}, known, folder, 4); err != nil {
+	if err := report([]string{bench}, []string{"gotw", "gotwjs"}, known, folder, 4); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(folder, "result.json"))
@@ -77,7 +77,7 @@ stops, minified: not built, gotw: no such plugin: x`
 	if err := os.Symlink(known, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := report([]string{bench}, known, folder, 4); err == nil {
+	if err := report([]string{bench}, []string{"gotw", "gotwjs"}, known, folder, 4); err == nil {
 		t.Error("no error for a link that leads out of the folder")
 	}
 	details, err := os.ReadFile(filepath.Join(folder, "differences.txt"))
