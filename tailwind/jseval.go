@@ -35,6 +35,7 @@ type (
 	jsNative struct {
 		name  string
 		call  func(c *jsCall) any
+		f     JSFunc // the function that it calls, when it is one of those
 		props *Obj
 		// partly: JavaScript has more properties than props
 		partly bool
@@ -217,10 +218,9 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 
 // ---- expressions ----
 
-const (
-	maxCallDepth = 200
-	maxSteps     = 20_000_000
-)
+const maxCallDepth = 200
+
+var maxSteps = 20_000_000 // for a file, or for a call of one of its functions
 
 func (m *jsModule) eval(s *jsScope, n jsread.Node) any {
 	if m.run.steps++; m.run.steps > maxSteps {

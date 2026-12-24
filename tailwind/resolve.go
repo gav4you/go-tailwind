@@ -946,15 +946,3 @@ func NewPlugin(name string, options *Obj) (*PluginDef, error) {
 	}
 	return f(options)
 }
-
-// LookupPlugin returns the handler of a Go plugin by name, without options
-// and without the config it contributes.
-//
-// Deprecated: use NewPlugin, or name the plugin in the config.
-func LookupPlugin(name string) (Plugin, bool) {
-	d, err := NewPlugin(name, nil)
-	if err != nil {
-		return nil, false
-	}
-	return d.Handler, true
-}

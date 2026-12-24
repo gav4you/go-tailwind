@@ -1,0 +1,35 @@
+// Package tailwind is a port of Tailwind CSS 3: it makes the stylesheet for a
+// config, an input stylesheet and class names.
+//
+// To build the stylesheet of a project, use package gotw, which finds the
+// config and the files and calls this one. Import this package to write a
+// config or a plugin in Go:
+//
+//	cfg := tailwind.NewObj(
+//		"content", []any{"./views/**/*.templ"},
+//		"theme", tailwind.NewObj("extend", tailwind.NewObj(
+//			"colors", tailwind.NewObj("brand", "#0f766e"),
+//		)),
+//		"plugins", []any{
+//			"@tailwindcss/forms",
+//			tailwind.Plugin(func(api *tailwind.PluginAPI) {
+//				api.AddVariant("open", "&[open]")
+//			}),
+//		},
+//	)
+//	res, err := gotw.Build(gotw.Options{Config: cfg, Input: "input.css"})
+//
+// # Compatibility
+//
+// Releases of version 1 keep what a config and a plugin in Go are written with:
+//
+//   - ResolveConfig, LoadConfigFile, ReadConfigFile and Config;
+//   - the values of a config: Obj, ConfigFunc, FuncArgs, ColorFunc,
+//     ColorOptions and RegExp, and the functions Breakpoints, Colors,
+//     DefaultConfig, DefaultTheme and Negative that help to write one;
+//   - Plugin, PluginDef, PluginWithOptions, NewPlugin and PluginNames;
+//   - PluginAPI and the types that its methods take, except JS and Node.
+//
+// The rest is for package gotw and the module gotwjs, and any release can
+// change it.
+package tailwind

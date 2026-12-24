@@ -655,7 +655,7 @@ const VARIANTS = words(`hover focus foo foo-bar dark md sm lg max-md min-[10px] 
 
 /** Makes cases without results. */
 function stylesheets(count, seed) {
-  const recorded = Object.values(readFixture('upstream').files).flat().filter((c) => !c.js && !c.polyfills)
+  const recorded = Object.values(readFixture('upstream').files).flat().filter((c) => !c.js && !c.modules && !c.polyfills)
   const next = random(seed)
   const int = (n) => Math.floor(next() * n)
   const pick = (list) => list[int(list.length)]

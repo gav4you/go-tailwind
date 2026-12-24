@@ -6,7 +6,18 @@
 //
 // It gives the same CSS as the npm package, byte for byte. Package scanner finds
 // the class names in files, and package gotw builds a stylesheet for a project
-// with both. `@plugin`, `@config` and source maps are not supported yet.
+// with both.
+//
+// Plugins and configs for `@plugin` and `@config` can be written in Go
+// (RegisterPlugin), or in JavaScript that is plain enough to read without an
+// engine (LoadModule). There are no source maps yet.
+//
+// # Compatibility
+//
+// Releases of version 1 keep what plugins and configs need: RegisterPlugin,
+// PluginNames, LoadModule, ModuleRequest, ModuleKind with its constants, and
+// Module. The rest is for package gotw and the module gotwjs, and any release
+// can change it.
 package tailwind4
 
 import (
@@ -31,6 +42,17 @@ type Options struct {
 	// the Tailwind CLI does. The stylesheets of Tailwind itself are built in: it is
 	// not called for those.
 	LoadStylesheet func(id, base string) (Stylesheet, error)
+
+	// LoadModule loads the plugin or config that a `@plugin` or `@config` names.
+	// The function LoadModule finds them as the Tailwind CLI does, and reads those
+	// that need no JavaScript engine. The one in package gotwjs has an engine.
+	LoadModule func(ModuleRequest) (Module, error)
+}
+
+// loaders are what a stylesheet is read with.
+type loaders struct {
+	stylesheet loadStylesheet
+	module     func(ModuleRequest) (Module, error)
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -58,11 +80,14 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 		}
 		return options.LoadStylesheet(id, base)
 	}
-	return compile(css, options.Base, load, atPropertyPolyfill|colorMixPolyfill), nil
+	return compile(css, options.Base, loaders{load, options.LoadModule}, atPropertyPolyfill|colorMixPolyfill), nil
 }
 
 // Sources returns the places that the stylesheet names to find class names in.
 func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
+
+// Warnings returns what Tailwind says about the configs and plugins.
+func (c *Compiler) Warnings() []string { return slices.Clone(c.warnings) }
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.
@@ -95,7 +120,7 @@ func builtIn(id string) (string, bool) {
 	return string(css), err == nil
 }
 
-func compile(css, base string, load loadStylesheet, polyfills polyfills) *Compiler {
+func compile(css, base string, load loaders, polyfills polyfills) *Compiler {
 	c := &Compiler{input: css, stylesheet: readStylesheet(css, base, load, polyfills)}
 	for _, class := range c.inline {
 		if !c.ds.invalid[class] {

@@ -2,6 +2,7 @@ package tailwind4
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -21,9 +22,22 @@ const (
 // the class name is not one that Tailwind knows.
 type compileFunc func(c *candidate) []*node
 
+// nothing is what a utility makes of a value that it takes but that is not
+// valid. No other utility gets to try that value.
+var nothing = []*node{nil}
+
+type utility struct {
+	compile compileFunc
+	types   []string // the types of arbitrary values that a plugin's utility takes
+}
+
+// isFallback reports whether a utility only gets the values that no other one
+// takes: one that takes any value, besides its own.
+func (u *utility) isFallback() bool { return len(u.types) > 1 && slices.Contains(u.types, "any") }
+
 type utilities struct {
 	theme  *theme
-	byName [2]map[string][]compileFunc // by kind
+	byName [2]map[string][]utility // by kind
 }
 
 //go:embed fixed_utilities.css
@@ -67,24 +81,36 @@ func (u *utilities) compile(c *candidate) [][]*node {
 			rules = append(rules, cloneNodes(nodes))
 		}
 	}
-	for _, compile := range u.byName[kind][c.root] {
-		if nodes := compile(c); nodes != nil {
-			rules = append(rules, nodes)
+	for _, fallback := range []bool{false, true} {
+		for _, u := range u.byName[kind][c.root] {
+			if u.isFallback() != fallback {
+				continue
+			}
+			nodes := u.compile(c)
+			if len(nodes) == 1 && nodes[0] == nil {
+				return rules
+			}
+			if nodes != nil {
+				rules = append(rules, nodes)
+			}
+		}
+		if len(rules) > 0 {
+			break
 		}
 	}
 	return rules
 }
 
-func (u *utilities) add(name string, kind utilityKind, compile compileFunc) {
+func (u *utilities) add(name string, kind utilityKind, new utility) {
 	if u.byName[kind] == nil {
-		u.byName[kind] = map[string][]compileFunc{}
+		u.byName[kind] = map[string][]utility{}
 	}
-	u.byName[kind][name] = append(u.byName[kind][name], compile)
+	u.byName[kind][name] = append(u.byName[kind][name], new)
 }
 
 // static registers a utility without a value.
 func (u *utilities) static(name string, nodes func() []*node) {
-	u.add(name, staticUtility, func(*candidate) []*node { return nodes() })
+	u.add(name, staticUtility, utility{compile: func(*candidate) []*node { return nodes() }})
 }
 
 type (
@@ -249,7 +275,7 @@ func (u *utilities) color(name string, keys keys, handle handle) {
 
 // typed registers a utility that decides by itself what its value is.
 func (u *utilities) typed(name string, compile compileFunc) {
-	u.add(name, functionalUtility, compile)
+	u.add(name, functionalUtility, utility{compile: compile})
 }
 
 // set makes declarations that give the properties the value.

@@ -176,10 +176,10 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 		for i, n := range nodes {
 			cl := n.Clone()
 			cl.takePlace(place)
-			if cl.TW == nil {
-				cl.TW = &nodeMeta{}
+			if cl.tw == nil {
+				cl.tw = &nodeMeta{}
 			}
-			cl.TW.Layer = layer
+			cl.tw.Layer = layer
 			out[i] = cl
 		}
 		return out
@@ -200,8 +200,8 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 	var variantNodes []*Node
 	for _, v := range byLayer["variants"] {
 		pl := ""
-		if v.TW != nil {
-			pl = v.TW.ParentLayer
+		if v.tw != nil {
+			pl = v.tw.ParentLayer
 		}
 		if pl == "components" && layerNodes["components"] == nil {
 			continue

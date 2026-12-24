@@ -10,9 +10,10 @@ import (
 	"strings"
 )
 
-// This file finds the stylesheets that a project imports. It is a port of
-// loadStylesheet in @tailwindcss/node/src/compile.ts, and of what that uses of
-// enhanced-resolve 5.27.3.
+// This file finds the stylesheets, plugins and configs that a stylesheet names.
+// It is a port of loadStylesheet and loadModule in
+// @tailwindcss/node/src/compile.ts, and of what those use of enhanced-resolve
+// 5.27.3.
 
 // LoadFile reads a stylesheet that another one imports, the way the Tailwind CLI
 // does. It is for Options.LoadStylesheet.
@@ -21,33 +22,66 @@ import (
 // "ui" and "ui/button.css" are in the package ui, in a node_modules folder there
 // or above.
 func LoadFile(id, base string) (sheet Stylesheet, err error) {
-	defer catch(&err)
-	base, err = filepath.Abs(base)
+	path, err := stylesheets.find(id, base)
 	if err != nil {
 		return sheet, err
 	}
-	r := &resolver{folders: []string{base}}
+	content, err := os.ReadFile(path)
+	return Stylesheet{Content: string(content), Base: filepath.Dir(path), Path: path}, err
+}
+
+// FindModule returns the file of a plugin or config that a stylesheet names, the
+// way the Tailwind CLI finds it. base is the folder of the stylesheet.
+func FindModule(id, base string) (path string, err error) {
+	path, err = esModules.find(id, base)
+	if err != nil {
+		path, err = commonJS.find(id, base)
+	}
+	return path, err
+}
+
+// fileKind is a kind of files, and where a package.json has them.
+type fileKind struct {
+	extensions []string // that a name can be without
+	main       string   // the field for the main file
+	conditions []string // of `exports` and `imports`, besides "default"
+}
+
+var (
+	stylesheets = fileKind{[]string{".css"}, "style", []string{"style"}}
+	esModules   = fileKind{[]string{".js", ".json", ".node", ".ts"}, "main", []string{"node", "import"}}
+	commonJS    = fileKind{esModules.extensions, "main", []string{"node", "require"}}
+)
+
+// find looks for the file that a stylesheet in the folder base names.
+func (kind fileKind) find(id, base string) (path string, err error) {
+	defer catch(&err)
+	base, err = filepath.Abs(base)
+	if err != nil {
+		return "", err
+	}
+	r := &resolver{fileKind: kind, folders: []string{base}}
 	for folder := base; folder != filepath.Dir(folder); {
 		folder = filepath.Dir(folder)
 		r.folders = append(r.folders, folder)
 	}
-	path := r.find(id, false)
+	path = r.find(id, false)
 	if path == "" {
 		throw("Can't resolve '%s' in '%s'", id, base)
 	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
-	content, err := os.ReadFile(path + r.suffix)
-	return Stylesheet{Content: string(content), Base: filepath.Dir(path), Path: path + r.suffix}, err
+	return path + r.suffix, nil
 }
 
-// A resolver looks for one stylesheet. Its methods return the path, or "" when
-// there is none.
+// A resolver looks for one file. Its methods return the path, or "" when there
+// is none.
 type resolver struct {
-	folders []string // that of the stylesheet with the `@import`, and those above
+	fileKind
+	folders []string // that of the stylesheet, and those above
 	suffix  string   // what follows the name: `?inline` or `#part`
-	mains   []string // the folders whose main stylesheet was looked for
+	mains   []string // the folders whose main file was looked for
 }
 
 // find looks for what an `@import` names, or for what the `imports` of a
@@ -91,29 +125,29 @@ func (r *resolver) named(name string, isTarget bool) string {
 	}
 }
 
-// file looks for a stylesheet at a path, or with `.css` added to it, and for
-// the main one of a folder.
+// file looks for a file at a path, or with an extension added to it, and for the
+// main one of a folder.
 func (r *resolver) file(path string, isFolder bool) string {
 	if !isFolder {
-		if found := stylesheetAt(path); found != "" {
+		if found := r.fileAt(path); found != "" {
 			return found
 		}
 	}
 	if p := readPackage(path); p != nil && !slices.Contains(r.mains, path) {
-		if style, _ := p.field("style").(string); style != "" && style != "." {
+		if main, _ := p.field(r.main).(string); main != "" && main != "." {
 			r.mains = append(r.mains, path)
-			if found := r.file(filepath.Join(path, style), strings.HasSuffix(style, "/")); found != "" {
+			if found := r.file(filepath.Join(path, main), strings.HasSuffix(main, "/")); found != "" {
 				return found
 			}
 		}
 	}
-	return stylesheetAt(filepath.Join(path, "index"))
+	return r.fileAt(filepath.Join(path, "index"))
 }
 
-func stylesheetAt(path string) string {
-	for _, path := range []string{path, path + ".css"} {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return path
+func (kind fileKind) fileAt(path string) string {
+	for _, extension := range append([]string{""}, kind.extensions...) {
+		if info, err := os.Stat(path + extension); err == nil && info.Mode().IsRegular() {
+			return path + extension
 		}
 	}
 	return ""
@@ -124,7 +158,7 @@ func isFolderAt(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// module looks for a stylesheet of a package: `ui`, `@org/ui/button.css`.
+// module looks for a file of a package: `ui`, `@org/ui/button.css`.
 func (r *resolver) module(name string, isFolder bool) string {
 	// A package can use its own name
 	if p := r.nearestPackage(); p != nil && p.field("exports") != nil {
@@ -157,11 +191,11 @@ func (r *resolver) module(name string, isFolder bool) string {
 	return ""
 }
 
-// inPackage looks for a stylesheet in the folder of a package. name is `.` for
-// the main one, or starts with `./`.
+// inPackage looks for a file in the folder of a package. name is `.` for the
+// main one, or starts with `./`.
 func (r *resolver) inPackage(folder, name string, isFolder bool) string {
 	if name == "." && !isFolder {
-		if found := stylesheetAt(folder); found != "" {
+		if found := r.fileAt(folder); found != "" {
 			return found
 		}
 	}
@@ -176,7 +210,7 @@ func (r *resolver) inPackage(folder, name string, isFolder bool) string {
 		name = "./"
 	}
 	name += r.suffix
-	target := p.paths("exports").target(name, isFolder)
+	target := r.paths(p, "exports").target(name, isFolder)
 	file, suffix := splitSuffix(target)
 	r.suffix = suffix
 	path := r.file(filepath.Join(folder, file), strings.HasSuffix(file, "/"))
@@ -186,13 +220,13 @@ func (r *resolver) inPackage(folder, name string, isFolder bool) string {
 	return path
 }
 
-// private looks for what a package calls `#button` in its own stylesheets.
+// private looks for what a package calls `#button` in its own files.
 func (r *resolver) private(name string, isFolder bool) string {
 	p := r.nearestPackage()
 	if p == nil || p.field("imports") == nil {
 		return ""
 	}
-	target := p.paths("imports").target(name+r.suffix, isFolder)
+	target := r.paths(p, "imports").target(name+r.suffix, isFolder)
 	if target == "" {
 		return ""
 	}
@@ -253,8 +287,7 @@ func readJSON(d *json.Decoder) any {
 	return token
 }
 
-// nearestPackage returns the package that the stylesheet with the `@import` is
-// in, or nil.
+// nearestPackage returns the package that the stylesheet is in, or nil.
 func (r *resolver) nearestPackage() *packageJSON {
 	for _, folder := range r.folders {
 		if p := readPackage(folder); p != nil {
@@ -278,17 +311,18 @@ func (p *packageJSON) field(name string) any {
 // for names such as `./button.css`, `./icons/*` and `#button`.
 type packagePaths struct {
 	*jsonObject
-	name string
-	p    *packageJSON
+	name       string
+	p          *packageJSON
+	conditions []string
 }
 
-func (p *packageJSON) paths(name string) *packagePaths {
+func (kind fileKind) paths(p *packageJSON, name string) *packagePaths {
 	value := p.field(name)
 	object, ok := value.(*jsonObject)
 	if !ok {
 		object = &jsonObject{}
 	}
-	paths := &packagePaths{object, name, p}
+	paths := &packagePaths{object, name, p, kind.conditions}
 	if name == "imports" {
 		return paths
 	}
@@ -305,7 +339,7 @@ func (p *packageJSON) paths(name string) *packagePaths {
 		}
 	}
 	if conditions {
-		// It has only the main stylesheet
+		// It has only the main file
 		paths.jsonObject = &jsonObject{}
 		paths.set(".", value)
 	}
@@ -326,7 +360,7 @@ func (paths *packagePaths) target(name string, isFolder bool) string {
 	var targets []string
 	if key != "" {
 		value, _ := paths.get(key)
-		targets = paths.fill(pickCondition(value), key, rest)
+		targets = paths.fill(paths.pick(value), key, rest)
 	}
 	for i, target := range targets {
 		switch {
@@ -343,7 +377,11 @@ func (paths *packagePaths) target(name string, isFolder bool) string {
 	if paths.name == "imports" {
 		paths.fail("Package import %s is not imported from package %s", name, paths.p.folder)
 	}
-	paths.fail(`"%s" is not exported under the condition "style" from package %s`, name, paths.p.folder)
+	conditions := `the condition "` + paths.conditions[0] + `"`
+	if len(paths.conditions) > 1 {
+		conditions = `the conditions ["` + strings.Join(paths.conditions, `","`) + `"]`
+	}
+	paths.fail(`"%s" is not exported under %s from package %s`, name, conditions, paths.p.folder)
 	return ""
 }
 
@@ -406,21 +444,21 @@ func isMoreSpecific(a, b string) bool {
 	return !isPatternB || isPatternA && len(a) > len(b)
 }
 
-// pickCondition returns what a value has for stylesheets. It can depend on
+// pick returns what a value has for this kind of files. It can depend on
 // conditions: { "import": "./index.js", "style": "./index.css" }.
-func pickCondition(value any) any {
-	picked, _ := firstCondition(value)
+func (paths *packagePaths) pick(value any) any {
+	picked, _ := paths.firstCondition(value)
 	return picked
 }
 
-func firstCondition(value any) (picked any, ok bool) {
+func (paths *packagePaths) firstCondition(value any) (picked any, ok bool) {
 	conditions, isObject := value.(*jsonObject)
 	if !isObject {
 		return value, true
 	}
 	for name, value := range conditions.all() {
-		if name == "style" || name == "default" {
-			if picked, ok := firstCondition(value); ok {
+		if name == "default" || slices.Contains(paths.conditions, name) {
+			if picked, ok := paths.firstCondition(value); ok {
 				return picked, true
 			}
 		}
@@ -448,7 +486,7 @@ func (paths *packagePaths) fill(value any, key, rest string) (targets []string) 
 	case []any:
 		for _, item := range value {
 			if _, isList := item.([]any); !isList {
-				targets = append(targets, paths.fill(pickCondition(item), key, rest)...)
+				targets = append(targets, paths.fill(paths.pick(item), key, rest)...)
 			}
 		}
 	}
