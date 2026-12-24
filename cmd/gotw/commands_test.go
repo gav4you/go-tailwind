@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestCommands gives gotw the options of Tailwind's own commands, and requires
@@ -103,6 +104,31 @@ func save(t *testing.T, path, text string) {
 	}
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestPipes: the stylesheet can go into a pipe. It can't come from one, because a
+// build reads the input CSS more than once.
+func TestPipes(t *testing.T) {
+	if _, err := os.Stat("/dev/stdout"); err != nil {
+		t.Skip("there is no /dev/stdout here")
+	}
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	dir := t.TempDir()
+	for version, input := range map[int]string{3: "@tailwind components; .a { b: c }", 4: "@import 'tailwindcss/utilities'; .a { b: c }"} {
+		save(t, filepath.Join(dir, "in.css"), input)
+		out, err := command(ctx, dir, "-i", "in.css", "-o", "/dev/stdout").Output()
+		if err != nil || !strings.Contains(string(out), "b: c") {
+			t.Errorf("Tailwind %d, to /dev/stdout: %v, %s", version, err, out)
+		}
+		cmd := command(ctx, dir, "-i", "/dev/stdin")
+		cmd.Stdin = strings.NewReader(input)
+		text, err := cmd.CombinedOutput()
+		if err == nil || string(text) != "gotw: the input CSS has to be a file, not standard input or a pipe\n" {
+			t.Errorf("Tailwind %d, from /dev/stdin: %v, %s", version, err, text)
+		}
 	}
 }
 

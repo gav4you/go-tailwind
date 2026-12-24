@@ -241,6 +241,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 
 - **`--minify` with Tailwind 3** gives another file with the same styles. `gotw` only takes out white space and comments there, so the file is often 5% to 20% larger. Compressed with gzip, the two are usually about the same size. With Tailwind 4 the file is the same.
 - **`--map`** gives a warning. There are no source maps yet.
+- **`--input -`** is an error. The stylesheet can't come from standard input or a pipe yet, only from a file.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
 - **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.

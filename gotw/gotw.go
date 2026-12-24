@@ -47,6 +47,7 @@
 package gotw
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -221,6 +222,9 @@ func (o Options) check() error {
 	if err := o.checkFrontends(); err != nil {
 		return err
 	}
+	if isStream(o.Input) {
+		return errors.New("gotw: the input CSS has to be a file, not standard input or a pipe")
+	}
 	for _, name := range o.Plugins {
 		if !slices.Contains(tailwind.PluginNames(), strings.TrimSpace(name)) {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
@@ -231,6 +235,17 @@ func (o Options) check() error {
 		return nil
 	}
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
+}
+
+// isStream reports whether a file can be read only once. A build reads the input
+// CSS more often: to see which version of Tailwind it is for, for example. On
+// macOS standard input is like that even if it comes from a file.
+func isStream(file string) bool {
+	if file == "/dev/stdin" || strings.HasPrefix(file, "/dev/fd/") {
+		return true
+	}
+	info, err := os.Stat(file)
+	return err == nil && info.Mode()&os.ModeNamedPipe != 0
 }
 
 // loadConfig reads the config and applies the options that change it. at is
