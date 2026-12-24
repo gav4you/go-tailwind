@@ -21,7 +21,6 @@ Works:
 Not there yet:
 
 - minified output: Tailwind's command does that with Lightning CSS, after this step
-- plugins and configs that need a JavaScript engine: they return an error that says where
 - source maps, and the class lists for editors
 
 ## Plugins and configs
@@ -41,14 +40,36 @@ All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of
 
 **Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 13 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2 and 4.0.1, and with the themes of the last two, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
 
+The module `gotwjs` has a `LoadModule` with a JavaScript engine (`gotwjs/tailwind4.go`). It runs every file that is not JSON. When a plugin that is here in Go is installed, or a project has the file `daisyui.mjs`, it runs that one, and otherwise it takes the one in Go. The command `gotwjs` uses it. "Configs that run code" in the main `NOTES.md` is about the engine.
+
+### Files that import others
+
+Tailwind imports a plugin or a config with Node, and if that throws, once more with the loader jiti (2.7.0). Tailwind 3 has jiti 1, with other rules. The two ways of Tailwind 4 differ, and so can the CSS:
+
+| | Node | jiti |
+|---|---|---|
+| `import "./a"` finds | only a file with that name | also `a.js`, `a.mjs`, `a.ts` and others, and the same in a folder `a` |
+| an import of JSON | needs `with { type: "json" }` | works |
+| a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
+| the default of an ES module without one | an error | all of its exports |
+| the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it |
+| `require()` of an ES module | its exports, and `__esModule` | the same, and what its default export has |
+| TypeScript in `node_modules`, or with an `enum` | an error | works |
+
+`gotwjs/modules4.go` goes the same two ways. The second one leaves to the first what needs no compiler, as jiti does. `internal/jsmodule` finds the files, for all three.
+
+Without an engine, `LoadModule` does not know if Node would throw. It reads what both ways give, and returns a `*tailwind.UnsupportedError` for the rest, such as a package with different files for the two (`tailwind/jsreader.go`).
+
 ## How it is checked
 
 The Go tests compare the output with recorded output of the npm packages, byte for byte. There are no known differences in the CSS, in the class names found, or in the files that the command writes.
 
 | Test | What it compares |
 |---|---|
-| `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. The other five need a JavaScript engine, or the functions of the test. |
+| `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
+| `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
+| `TestLoading`, here and in `gotwjs` | the CSS for 230 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 64 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
@@ -62,7 +83,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
 
-The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. 5,100 random stylesheets with the three plugins, half of them with a config that changes typography, gave the same CSS or the same error. To try others:
+The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. 5,100 random stylesheets with the three plugins, half of them with a config that changes typography, gave the same CSS or the same error. So did all but three of 11,800 random projects whose plugin or config imports files, with `gotwjs`; the three are below. To try others:
 
     cd reference/tailwind4 && npm ci
     node stylesheets.mjs 20000 7 /tmp/stylesheets.json.gz
@@ -70,11 +91,14 @@ The scripts can make larger sets too. Before the first commit the output was als
     node trees.mjs 5000 7 /tmp/trees.json.gz
     node patterns.mjs 5000 7 /tmp/patterns.json.gz
     node imports.mjs 1000 7 /tmp/imports.json.gz
+    node loading.mjs 2000 7 /tmp/loading.json.gz
     TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz go test -run TestStylesheets ../../tailwind4
     TAILWIND4_TEXTS=/tmp/texts.json.gz go test -run TestTexts ../../tailwind4/scanner
     TAILWIND4_TREES=/tmp/trees.json.gz go test -run TestTrees ../../tailwind4/scanner
     TAILWIND4_PATTERNS=/tmp/patterns.json.gz go test -run TestPatterns ../../tailwind4/scanner
     TAILWIND4_IMPORTS=/tmp/imports.json.gz go test -run TestFindFiles ../../tailwind4
+    TAILWIND4_LOADING=/tmp/loading.json.gz go test -run TestLoading ../../tailwind4
+    TAILWIND4_LOADING=/tmp/loading.json.gz go -C ../../gotwjs test -run TestLoading
 
 These look for crashes and endless loops:
 
@@ -102,8 +126,11 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 ## Where it is not the same
 
 - An error in JavaScript has the words of Go and the place in the file: `config.js:3:9: cannot read "0" of theme() (undefined)`, where Tailwind has "Cannot read properties of undefined (reading '0')".
-- The plugins in Go are used even if another version of the package is installed.
+- The plugins in Go are used even if another version of the package is installed. `gotwjs` uses the package.
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
+- Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
+- An `await` outside of a function is an error in `gotwjs`.
+- `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - With mistakes in several imported files, the error is about the first file. In Tailwind it depends on which file loads first.

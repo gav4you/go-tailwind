@@ -218,6 +218,12 @@ func findSign(css string) (best sign, imports []string) {
 			if inside.text != "" {
 				s = sign{kind: uses4, text: inside.text + " " + s.text, at: inside.at}
 			}
+		case "layer(", "layer", "important":
+			// Both versions have this stylesheet, but Tailwind 3 leaves such an import
+			// as it is. Tailwind's upgrade tool writes one with layer(…).
+			if inside.text == `@import "tailwindcss/utilities"` {
+				s = sign{kind: uses4, text: inside.text + " " + s.text, at: inside.at}
+			}
 		case ";", "{", "}":
 			inside = sign{}
 		default:

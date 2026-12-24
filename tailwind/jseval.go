@@ -198,7 +198,7 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 		}
 		if p.Rest != nil {
 			rest := NewObj()
-			for _, kv := range forIn(v) {
+			for _, kv := range entries(v) {
 				if !seen[kv.k] {
 					rest.Set(kv.k, kv.v)
 				}
@@ -339,7 +339,7 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 	o := NewObj()
 	for _, p := range x.Props {
 		if p.Spread {
-			for _, kv := range forIn(m.eval(s, p.Value)) {
+			for _, kv := range entries(m.eval(s, p.Value)) {
 				o.Set(kv.k, kv.v)
 			}
 			continue
@@ -513,6 +513,8 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 			return e
 		}
 		m.unsupported(at, x.name+"."+name)
+	case *jsExports:
+		return m.property(&x.jsHost, name, at)
 	case []any:
 		if name == "length" {
 			return float64(len(x))
@@ -589,6 +591,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	}
 	if containsStr(methods, name) || containsStr(objectMethods, name) {
 		m.unsupported(at, "."+name)
+	}
+	if name == "default" && m.run.reader != nil {
+		m.unsupported(at, "a default that may be all of a file") // see imported
 	}
 	return m.run.extras[identity(v)].lookup(name)
 }
@@ -1017,7 +1022,7 @@ var objectGlobal = &jsNative{
 			c.m.unsupported(c.at, "this Object.assign()")
 		}
 		for _, src := range c.args[1:] {
-			for _, kv := range forIn(src) {
+			for _, kv := range entries(src) {
 				target.Set(kv.k, kv.v)
 			}
 		}

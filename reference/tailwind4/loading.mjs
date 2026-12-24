@@ -1,0 +1,393 @@
+// Projects whose plugin or config imports other files, and the CSS that npm
+// Tailwind makes with them, to compare how the files are loaded: which file an
+// import finds, and what it gives.
+//
+// Tailwind lets Node load the plugin or config. If that fails, for example at an
+// import without a file extension, it uses the package jiti, which has rules of
+// its own.
+//
+// A project is { css, files }. It is recorded with the CSS for CANDIDATES, or
+// with the error. make-cli-fixtures.mjs records loading.json.gz. Run by itself,
+// this script makes random projects:
+//   node loading.mjs <count> <seed> /tmp/loading.json.gz
+//   TAILWIND4_LOADING=/tmp/loading.json.gz go test -run TestLoading ./gotwjs ./tailwind4
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { compile } from '@tailwindcss/node'
+import { VERSION, random } from './lib.mjs'
+
+const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
+
+// The spacing of a project is what it imported, so the classes tell what is in
+// that. The objects that stand for a module or a JSON file are copied, because
+// Tailwind crashes at some of them.
+const KEYS = [...NAMES, 'default', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+const MODULES = ['m0', 'm1', 'm2']
+export const CANDIDATES = [
+  ...KEYS, ...MODULES.flatMap((m) => [m, ...KEYS.flatMap((key) => [`${m}-${key}`, ...KEYS.map((inner) => `${m}-${key}-${inner}`)])]),
+].map((name) => `p-${name}`)
+
+/** A project with a config: main imports the rest, and has the spacing. */
+const config = (main, files) => ({ css: `@tailwind utilities; @config "./${main}";`, files })
+const plugin = (main, files) => ({ css: `@tailwind utilities; @plugin "./${main}";`, files })
+
+export const EXAMPLES = [
+  // Each kind of module from an ES module
+  config('main.mjs', {
+    'main.mjs': `
+import a, { alpha as b } from './es.mjs'
+import * as m0 from './es.mjs'
+import c, { alpha as d } from './common.cjs'
+import * as m1 from './common.cjs'
+import e, { alpha as f } from './types.mts'
+import m2 from './converted.cjs'
+export default { theme: { spacing: { a, b, c, d, e, f, m0: { ...m0 }, m1: { ...m1 }, m2 } } }
+`,
+    'es.mjs': `export const alpha = '1px'\nexport default '2px'\n`,
+    'common.cjs': `exports.alpha = '3px'\nexports.zeta = '4px'\n`,
+    'types.mts': `export const alpha: string = '5px'\nexport default '6px' as const\n`,
+    'converted.cjs': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '7px'\nexports.default = '8px'\n`,
+  }),
+  // The same with an import that only jiti finds
+  config('main.mjs', {
+    'main.mjs': `
+import a, { alpha as b } from './es'
+import * as m0 from './es'
+import c, { alpha as d } from './common.cjs'
+import * as m1 from './common.cjs'
+import e, { alpha as f } from './types.js'
+import m2, { zeta as g } from './converted.cjs'
+export default { theme: { spacing: { a, b, c, d, e, f, g, m0: { ...m0 }, m1: { ...m1 }, m2 } } }
+`,
+    'es.mjs': `export const alpha = '1px'\nexport default '2px'\n`,
+    'common.cjs': `exports.alpha = '3px'\nexports.zeta = '4px'\n`,
+    'types.ts': `export const alpha: string = '5px'\nexport default '6px' as const\n`,
+    'converted.cjs': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '7px'\nexports.default = '8px'\n`,
+  }),
+  // And from a CommonJS module
+  config('main.cjs', {
+    'main.cjs': `
+const m0 = require('./es.mjs')
+const m1 = require('./common')
+const m2 = require('./converted.cjs')
+module.exports = { theme: { spacing: { a: m0.default, b: m1.default, c: m2.default, m0: { ...m0 }, m1: { ...m1 }, m2: { ...m2 } } } }
+`,
+    'es.mjs': `export const alpha = '1px'\nexport default '2px'\n`,
+    'common.js': `exports.alpha = '3px'\nexports.zeta = '4px'\n`,
+    'converted.cjs': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '7px'\nexports.default = '8px'\n`,
+  }),
+  config('main.cjs', {
+    'main.cjs': `
+const m0 = require('./es')
+const m1 = require('./common')
+const m2 = require('./converted.cjs')
+module.exports = { theme: { spacing: { a: m0.default, b: m1.default, c: m2.default, m0: { ...m0 }, m1: { ...m1 }, m2: { ...m2 } } } }
+`,
+    'es.mjs': `export const alpha = '1px'\nexport default '2px'\n`,
+    'common.js': `exports.alpha = '3px'\nexports.zeta = '4px'\n`,
+    'converted.cjs': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '7px'\nexports.default = '8px'\n`,
+  }),
+
+  // An ES module without a default export gives all of it, but only with jiti
+  config('main.mjs', {
+    'main.mjs': `import m0 from './es.mjs'\nimport * as m1 from './es.mjs'\nexport default { theme: { spacing: { m0: { ...m0 }, m1: { ...m1 } } } }\n`,
+    'es.mjs': `export const alpha = '1px'\nexport const zeta = '2px'\n`,
+  }),
+  // A type that looks like a value, as in many configs: Node does not find it
+  config('tailwind.config.ts', {
+    'tailwind.config.ts': `
+import { Config } from 'tailwindcss'
+import a from 'ui'
+export default { theme: { spacing: { a } } } satisfies Config
+`,
+    'node_modules/ui/index.js': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = '1px'\n`,
+  }),
+  config('tailwind.config.ts', {
+    'tailwind.config.ts': `
+import type { Config } from 'tailwindcss'
+import m0, { type Missing } from 'ui'
+export default { theme: { spacing: { m0 } } } satisfies Config
+`,
+    'node_modules/ui/index.js': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = '1px'\nexports.alpha = '2px'\n`,
+  }),
+  // TypeScript that is more than types, which Node does not run: it would find the
+  // other file of the package
+  ...['enum Size { Small = "1px" }', 'const Size = { Small: "1px" }'].map((size) => config('main.ts', {
+    'main.ts': `${size}\nimport { alpha as b } from 'ui'\nexport default { theme: { spacing: { a: Size.Small, b } } }\n`,
+    'node_modules/ui/package.json': JSON.stringify({ exports: { 'module-sync': './es.mjs', default: './common.cjs' } }),
+    'node_modules/ui/es.mjs': `export const alpha = '2px'\n`,
+    'node_modules/ui/common.cjs': `exports.alpha = '3px'\n`,
+  })),
+
+  // What a file finds by itself
+  config('main.js', {
+    'package.json': '{ "type": "module" }',
+    'main.js': `
+import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import path, { basename } from 'node:path'
+import { fileURLToPath } from 'node:url'
+const require = createRequire(import.meta.url)
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const sizes = JSON.parse(fs.readFileSync(path.join(__dirname, 'sizes.json'), 'utf8'))
+export default {
+  theme: {
+    spacing: {
+      a: sizes.alpha,
+      b: require('./common.cjs').alpha,
+      c: basename(import.meta.dirname) === basename(__dirname) ? '5px' : '6px',
+      d: typeof module === 'undefined' ? '7px' : '8px',
+      e: import.meta.filename.endsWith('main.js') ? '9px' : '10px',
+    },
+  },
+}
+`,
+    'sizes.json': '{ "alpha": "3px" }',
+    'common.cjs': `exports.alpha = '4px'\n`,
+  }),
+  // JSON, which an import statement can't have in Node without saying so
+  config('main.mjs', {
+    'main.mjs': `import m0, { alpha as a } from './sizes.json'\nimport * as m1 from './sizes.json'\nexport default { theme: { spacing: { a, m0: { ...m0 }, m1: { ...m1 } } } }\n`,
+    'sizes.json': '{ "alpha": "1px", "zeta": "2px" }',
+  }),
+  config('main.cjs', { 'main.cjs': `module.exports = { theme: { spacing: require('./sizes') } }\n`, 'sizes.json': '{ "alpha": "1px" }' }),
+  config('tailwind.config.json', { 'tailwind.config.json': '{ "theme": { "spacing": { "alpha": "1px" } } }' }),
+
+  // Which file of a package it is
+  ...[
+    { exports: { import: './es.mjs', require: './common.cjs' } },
+    { exports: { require: './common.cjs', default: './es.mjs' } },
+    { exports: { node: './common.cjs', default: './es.mjs' } },
+    { exports: { 'module-sync': './es.mjs', default: './common.cjs' } },
+    { exports: { '.': [{ import: './es.mjs' }, './common.cjs'] } },
+    { exports: { import: './missing.mjs', default: './es.mjs' } },
+    { exports: './es.mjs', main: 'common.cjs' },
+    { main: 'common', module: 'es.mjs' },
+    { module: 'es.mjs' },
+  ].flatMap((fields) => [
+    `import * as m0 from 'ui'\nimport { alpha as a } from 'ui'\nexport default { theme: { spacing: { a, m0: { ...m0 } } } }\n`,
+    `import { createRequire } from 'module'\nconst m0 = createRequire(import.meta.url)('ui')\nexport default { theme: { spacing: { m0: { ...m0 } } } }\n`,
+    `import './empty'\nimport * as m0 from 'ui'\nexport default { theme: { spacing: { m0: { ...m0 } } } }\n`,
+  ].map((main) => config('main.mjs', {
+    'main.mjs': main,
+    'empty.mjs': '',
+    'node_modules/ui/package.json': JSON.stringify({ name: 'ui', ...fields }),
+    'node_modules/ui/es.mjs': `export const alpha = '1px'\nexport default '2px'\n`,
+    'node_modules/ui/common.cjs': `exports.alpha = '3px'\n`,
+    'node_modules/ui/index.js': `exports.alpha = '4px'\n`,
+  }))),
+  // Private names of a package, and a package that uses its own name
+  config('main.js', {
+    'package.json': '{ "name": "me", "type": "module", "imports": { "#sizes": "./sizes.js", "#deep/*": "./deep/*.js" }, "exports": { "./own": "./own.js" } }',
+    'main.js': `import * as m0 from '#sizes'\nimport { alpha as a } from '#deep/one'\nimport { alpha as b } from 'me/own'\nexport default { theme: { spacing: { a, b, m0: { ...m0 } } } }\n`,
+    'sizes.js': `export const alpha = '1px'\n`,
+    'deep/one.js': `export const alpha = '2px'\n`,
+    'own.js': `export const alpha = '3px'\n`,
+  }),
+  // Files that import each other
+  config('main.mjs', {
+    'main.mjs': `import { alpha as a, both as b } from './one.mjs'\nexport default { theme: { spacing: { a, b: b() } } }\n`,
+    'one.mjs': `import { zeta } from './two.mjs'\nexport const alpha = '1px'\nexport const both = () => zeta() \n`,
+    'two.mjs': `import { alpha } from './one.mjs'\nexport const zeta = () => 'calc(' + alpha + ' * 2)'\n`,
+  }),
+  config('main.cjs', {
+    'main.cjs': `const one = require('./one.cjs')\nmodule.exports = { theme: { spacing: { a: one.alpha, b: one.zeta() } } }\n`,
+    'one.cjs': `exports.alpha = '1px'\nexports.zeta = require('./two.cjs').zeta\nexports.alpha = '2px'\n`,
+    'two.cjs': `const one = require('./one.cjs')\nconst early = one.alpha\nexports.zeta = () => 'calc(' + early + ' + ' + one.alpha + ')'\n`,
+  }),
+
+  // The modules of Tailwind
+  config('main.mjs', {
+    'main.mjs': `
+import colors from 'tailwindcss/colors'
+import defaultTheme from 'tailwindcss/defaultTheme'
+import plugin from 'tailwindcss/plugin'
+import flattenColorPalette from 'tailwindcss/lib/util/flattenColorPalette'
+const flat = flattenColorPalette.default ?? flattenColorPalette
+export default {
+  theme: { spacing: { a: defaultTheme.spacing[4], b: Object.keys(flat({ x: { y: colors.red[500] } }))[0] + 'px', c: typeof plugin.withOptions } },
+  plugins: [plugin(({ addUtilities }) => addUtilities({ '.p-d': { color: colors.red[500] } }))],
+}
+`,
+  }),
+  // A config that computes
+  config('main.js', {
+    'main.js': `
+class Scale {
+  #step
+  constructor(step) { this.#step = step }
+  *steps(...names) { for (const [i, name] of names.entries()) yield [name, this.#step * 2 ** i + 'px'] }
+}
+const { a, ...others } = Object.fromEntries(new Scale(3).steps('a', 'b', 'c', 'd'))
+module.exports = {
+  darkMode: 'selector',
+  presets: [{ theme: { extend: { spacing: ({ theme }) => ({ e: theme('screens.x', '1px') }) } } }],
+  theme: { screens: { x: '10px' }, spacing: { a, ...others }, extend: { spacing: ({ breakpoints, theme }) => ({ f: theme('screens').x }) } },
+}
+`,
+  }),
+  plugin('main.ts', {
+    'main.ts': `
+import plugin from 'tailwindcss/plugin'
+interface Options { size?: string; names: string | string[] }
+export default plugin.withOptions<Options>(
+  ({ size = '1px', names }) => ({ matchUtilities, theme }) => {
+    matchUtilities({ p: (value: string, { modifier }) => ({ padding: value, margin: modifier ?? size }) }, { values: theme('sizes'), modifiers: 'any' })
+  },
+  ({ names }) => ({ theme: { sizes: Object.fromEntries([names].flat().map((name, i) => [name, i + 'px'])) } }),
+)
+`,
+  }),
+]
+EXAMPLES.at(-1).css = '@tailwind utilities; @plugin "./main.ts" { names: a, b, c; size: 5px; }'
+
+/** Returns count random projects, the same ones each time. */
+export function randomProjects(count, seed) {
+  const next = random(seed)
+  const chance = (p) => next() < p
+  const upTo = (max) => Math.floor(next() * (max + 1))
+  const pick = (list) => list[upTo(list.length - 1)]
+  let sizes = 0
+  const size = () => (chance(0.8) ? `'${++sizes}px'` : `{ ${pick(NAMES)}: '${++sizes}px' }`)
+
+  // The text of a module that imports others. In CommonJS it has its exports in
+  // a form in which Node sees their names.
+  function moduleText(isES, imports) {
+    const lines = []
+    const values = imports.map(([id, , name], i) => {
+      const [value, other] = [`i${i}`, `j${i}`]
+      const [line, result] = pick(isES
+        ? [
+            [`import ${value} from '${id}'`, value], [`import * as ${value} from '${id}'`, `{ ...${value} }`], [`import { ${name} as ${value} } from '${id}'`, value],
+            [`import ${value}, { ${name} as ${other} } from '${id}'`, chance(0.5) ? other : value],
+          ]
+        : [
+            [`const ${value} = require('${id}')`, `{ ...${value} }`], [`const { ${name}: ${value} } = require('${id}')`, value], [`const ${value} = require('${id}').default`, value],
+          ])
+      lines.push(line)
+      return result === value && id.endsWith('.json') ? `{ ...${value} }` : result
+    })
+    const names = NAMES.filter(() => chance(0.5))
+    const any = () => (values.length > 0 && chance(0.4) ? pick(values) : size())
+    if (isES) {
+      for (const name of names) lines.push(`export const ${name} = ${any()}`)
+      if (imports.length > 0 && chance(0.2)) lines.push(pick([`export * from '${imports[0][0]}'`, `export { default as Beta2 } from '${imports[0][0]}'`]))
+      if (chance(0.7)) lines.push(`export default ${pick([any, () => `{ ${NAMES.map((name) => `${name}: ${any()}`).join(', ')} }`])()}`)
+    } else if (chance(0.2)) {
+      lines.push(`module.exports = ${size().replace(/^\{ (\w+): (.*) \}$/, (_, name, value) => (lines.push(`const ${name} = ${value}`), `{ ${name} }`))}`)
+    } else if (chance(0.5)) {
+      for (const name of names) lines.push(`const ${name} = ${any()}`)
+      lines.push(`module.exports = { ${names.join(', ')} }`)
+    } else {
+      if (chance(0.5)) lines.push(`Object.defineProperty(exports, '__esModule', { value: true })`)
+      for (const name of chance(0.5) ? [...names, 'default'] : names) lines.push(`exports.${name} = ${any()}`)
+    }
+    return lines.join('\n') + '\n'
+  }
+
+  function project() {
+    const type = pick(['module', 'module', 'commonjs', undefined, undefined])
+    const files = { 'package.json': JSON.stringify({ name: 'me', type }) }
+    const isES = (extension, type) => /^\.m/.test(extension) || (!/^\.c/.test(extension) && (type ? type === 'module' : chance(0.5)))
+    const modules = [] // what can be imported: [id, isES, a name]
+    const add = (id, isES) => modules.push([id, isES, pick(NAMES)])
+
+    for (const name of ['ui', '@org/ui']) {
+      if (chance(0.5)) continue
+      const folder = `node_modules/${name}/`
+      const type = pick(['module', 'commonjs', undefined])
+      const es = type === 'module' ? pick(['es.js', 'es.mjs']) : 'es.mjs'
+      const common = type === 'module' ? 'common.cjs' : pick(['common.js', 'common.cjs'])
+      files[folder + es] = moduleText(true, [])
+      files[folder + common] = moduleText(false, [])
+      files[folder + 'index.js'] = moduleText(type === 'module', [])
+      const [e, c] = ['./' + es, './' + common]
+      const fields = pick([
+        { main: common }, { main: es }, { main: common.slice(0, -4), module: es }, { module: es }, { exports: e }, { exports: c },
+        ...[{ import: e, require: c }, { require: c, default: e }, { node: c, default: e }, { 'module-sync': e, default: c }, { default: c }, { import: e }, { require: c }].map((exports) => ({ exports })),
+        { exports: { '.': { import: { node: e }, require: { default: c } }, './sub': c, './deep/*': './*' } },
+      ])
+      files[folder + 'package.json'] = JSON.stringify({ name, type, ...fields })
+      add(name)
+      if (fields.exports?.['./sub']) (add(name + '/sub'), add(`${name}/deep/${es}`, true))
+      if (!fields.exports) (add(`${name}/${common}`), add(`${name}/${es.slice(0, es.lastIndexOf('.'))}`, true))
+    }
+
+    // Some versions of Node can't load a TypeScript file in CommonJS that needs an
+    // ES module, or one that they take for that
+    const isSure = ([id, es]) => es === false && Object.keys(files).filter((file) => ('./' + file).startsWith(id)).length === 1
+    const some = (max, isTypes, isES) => modules.filter((m) => !isTypes || isES || isSure(m)).filter(() => chance(0.6)).slice(0, max)
+    for (let n = 1 + upTo(2); n > 0; n--) {
+      const extension = pick(['.js', '.js', '.mjs', '.cjs', '.ts', '.json', '.mts', '.cts'])
+      const name = pick(['one', 'two', 'dir/index', 'dir/three'])
+      if (files[name + extension]) continue
+      const es = isES(extension, type)
+      // Files in a folder would need other paths
+      const imports = some(1, extension.endsWith('ts'), es).filter(([id]) => !(id.startsWith('.') && name.startsWith('dir')))
+      files[name + extension] = extension === '.json' ? JSON.stringify({ alpha: `${++sizes}px`, zeta: `${++sizes}px` }) : moduleText(es, imports)
+      const short = [name, name.replace(/\/index$/, ''), ...(extension === '.ts' ? [name + '.js'] : [])]
+      add('./' + (chance(0.6) ? name + extension : pick(short)), es)
+    }
+
+    const extension = pick(['.js', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts'])
+    const es = isES(extension, type)
+    const imports = some(MODULES.length, extension.endsWith('ts'), es)
+    const lines = []
+    const spacing = imports.map(([id, , name], i) => {
+      const m = `m${i}`
+      if (!es) lines.push(`const ${m} = require('${id}')`)
+      else lines.push(pick([`import ${m} from '${id}'`, `import * as ${m} from '${id}'`, `import { ${name} as ${m} } from '${id}'`]))
+      return !es || lines.at(-1).includes('*') || id.endsWith('.json') ? `${m}: { ...${m} }` : m
+    })
+    const isPlugin = chance(0.3)
+    if (isPlugin) lines.unshift(es ? `import plugin from 'tailwindcss/plugin'` : `const plugin = require('tailwindcss/plugin')`)
+    let value = `{ theme: { spacing: { ${["a: '1px'", ...spacing].join(', ')} } } }`
+    if (isPlugin) value = `plugin(() => {}, ${value})`
+    if (es) lines.push(pick([`export default ${value}`, `const it = ${value}\nexport { it as default }`, `export default ${value}\nexport const other = 1`]))
+    else lines.push(pick([`module.exports = ${value}`, `module.exports = ${value}`, `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = ${value}`]))
+    files['main' + extension] = lines.join('\n') + '\n'
+    return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
+  }
+  return Array.from({ length: count }, project)
+}
+
+// What it says where it was handed one of the objects described above
+const CRASHES = ['Cannot convert a Symbol value to a string', 'Maximum call stack size exceeded']
+
+/** Adds what Tailwind makes of a project: the CSS, or an error. */
+async function build(project, folder) {
+  for (const [file, text] of Object.entries(project.files)) {
+    fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true })
+    fs.writeFileSync(path.join(folder, file), text)
+  }
+  fs.mkdirSync(path.join(folder, 'node_modules'), { recursive: true })
+  const tailwind = path.dirname(createRequire(import.meta.url).resolve('tailwindcss/package.json'))
+  fs.symlinkSync(tailwind, path.join(folder, 'node_modules/tailwindcss'))
+  try {
+    const compiler = await compile(project.css, { base: folder, onDependency() {} })
+    return { ...project, want: compiler.build(CANDIDATES) }
+  } catch (error) {
+    return { ...project, error: String(error.message).split('\n')[0].replaceAll(folder, '') }
+  }
+}
+
+export async function record(projects) {
+  process.removeAllListeners('warning') // Node has some about files like these
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-loading-'))
+  const recorded = []
+  for (const [i, project] of projects.entries()) {
+    const result = await build(project, path.join(root, String(i)))
+    if (!CRASHES.includes(result.error)) recorded.push(result)
+  }
+  fs.rmSync(root, { recursive: true })
+  return { candidates: CANDIDATES, projects: recorded }
+}
+
+if (process.argv[1]?.endsWith('loading.mjs')) {
+  const [, , count, seed, out] = process.argv
+  const recorded = await record(randomProjects(+count, +seed))
+  fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, ...recorded })))
+}
