@@ -26,6 +26,9 @@
  "media-parent": {
   "css": "@media (min-width: 10px) {\n  .m {\n    padding: 0.25rem\n  }\n\n  @media (min-width: 640px) {\n    .m {\n      padding: 0.5rem\n    }\n  }\n}\n"
  },
+ "nested-at-rules": {
+  "css": "@media print {\n  @media (min-width: 1px){\n    @supports (display: grid) {\n      .z{\n        top: 1px;\n        left: 2px;\n        display: flex;\n        color: red\n      }\n    }\n  }\n\n  @supports (color: red) {\n    .z {\n      padding: 0.5rem;\n      font-weight: 700\n    }\n  }\n\n  @media (min-width: 1px) {\n    .z {\n      left: 0;\n    }\n\n    @supports (display: grid) {\n      .a{\n        top: 1px;\n        left: 2px\n      }\n\n      .b {\n        display: flex;\n        color: red\n      }\n    }\n  }\n\n  @supports (color: red) {\n    .c {\n      padding: 0.5rem;\n      font-weight: 700\n    }\n  }\n\n  @media (min-width: 1px){\n    @supports (display: grid) {\n      .w{\n        top: 1px;\n        left: 2px\n      }\n    }\n\n    .w {\n      left: 0;\n    }\n\n    .a {\n      left: 0;\n    }\n  }\n}\n"
+ },
  "screen": {
   "css": "@media (min-width: 768px) {\n  .s {\n    color: red;\n  }\n}\n\n@media (min-width: 1024px) {\n  .t {\n    color: blue;\n  }\n}\n"
  },
@@ -54,16 +57,16 @@
   "css": ".one {\n  color: red;\n}\n\n.two {\n  color: red;\n}\n\n.three {\n  color: red;\n}\n"
  },
  "err-unknown": {
-  "error": "The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive."
+  "error": "<css input>:3:3: The `nope` class does not exist. If `nope` is a custom class, make sure it is defined within a `@layer` directive."
  },
  "err-at-rule": {
-  "error": "@apply is not supported within nested at-rules like @media. You can fix this by un-nesting @media."
+  "error": "<css input>:3:3: @apply is not supported within nested at-rules like @media. You can fix this by un-nesting @media."
  },
  "err-group": {
-  "error": "@apply should not be used with the 'group' utility"
+  "error": "<css input>:3:3: @apply should not be used with the 'group' utility"
  },
  "err-circular": {
-  "error": "You cannot `@apply` the `p-1` utility here because it creates a circular dependency."
+  "error": "<css input>:2:1: You cannot `@apply` the `p-1` utility here because it creates a circular dependency."
  },
  "bom": {
   "css": "﻿.a {\n  color: red;\n}\n\n.p-1 {\n  padding: 0.25rem;\n}\n"

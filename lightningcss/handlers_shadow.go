@@ -6,6 +6,8 @@
 
 package lightningcss
 
+import "slices"
+
 type boxShadow struct {
 	Color              CssColor
 	X, Y, Blur, Spread Num
@@ -54,6 +56,26 @@ func (l boxShadowList) compatible(t Targets) bool {
 	return true
 }
 
+func (l boxShadowList) necessaryFallbacks(t Targets) colorFallback {
+	var kinds colorFallback
+	for _, s := range l {
+		kinds |= s.Color.necessaryFallbacks(t)
+	}
+	return kinds
+}
+
+// fallback converts the 8-bit colours of the list too, as upstream does, and
+// leaves currentcolor and the system colours.
+func (l boxShadowList) fallback(kind colorFallback) Value {
+	out := slices.Clone(l)
+	for i := range out {
+		if c, ok := out[i].Color.convert(kind); ok {
+			out[i].Color = c
+		}
+	}
+	return out
+}
+
 func parseBoxShadow(p *Parser) (boxShadow, error) {
 	var color *CssColor
 	var lengths []Num
@@ -100,7 +122,7 @@ func (h *boxShadowHandler) handle(pr *Property, dest *[]Property, ctx *handlerCo
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
-		*dest = append(*dest, *pr)
+		*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		h.flushed = true
 		return true
 	}
@@ -134,15 +156,31 @@ func (h *boxShadowHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if !h.has {
 		return
 	}
-	prefixes := h.prefixes
-	if !h.flushed {
-		// Colour fallbacks (RGB/P3/LAB) are only needed for colours the
-		// targets lack, which Postiz does not use.
-		prefixes = ctx.targets.Prefixes(prefixes, "BoxShadow")
-	}
-	*dest = append(*dest, newPrefixedProp("box-shadow", h.shadows, prefixes))
+	shadows, prefixes := Value(h.shadows), h.prefixes
 	h.has = false
 	h.shadows = nil
+	push := func(v Value, vp VendorPrefix) {
+		*dest = append(*dest, newPrefixedProp("box-shadow", v, vp))
+	}
+	if !h.flushed {
+		prefixes = ctx.targets.Prefixes(prefixes, "BoxShadow")
+		kinds := necessaryFallbacks(shadows, ctx.targets)
+		if kinds&fallbackRGB != 0 {
+			push(withFallback(shadows, fallbackRGB), prefixes)
+			if !prefixes.Contains(PrefixNone) {
+				// The prefixed property takes only the RGB colours.
+				return
+			}
+			prefixes = PrefixNone
+		}
+		if kinds&fallbackP3 != 0 {
+			push(withFallback(shadows, fallbackP3), PrefixNone)
+		}
+		if kinds&fallbackLAB != 0 {
+			shadows, prefixes = withFallback(shadows, fallbackLAB), PrefixNone
+		}
+	}
+	push(shadows, prefixes)
 	h.flushed = true
 }
 

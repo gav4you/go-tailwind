@@ -122,7 +122,9 @@ func TestWatch(t *testing.T) {
 		"a.templ":   `<p class="p-1">`,
 		"empty/x":   "",
 	})
-	events := p.watch(NewBuilder(p.options()))
+	o := p.options()
+	o.InlineImports = true
+	events := p.watch(NewBuilder(o))
 	want := func(changed, errText, classes string) {
 		t.Helper()
 		p.check(next(t, events), changed, errText, classes)
@@ -151,11 +153,23 @@ func TestWatch(t *testing.T) {
 	p.write("input.css", "@tailwind utilities;\n")
 	want("input.css", "", "p-4 p-5")
 	p.write("tailwind.json", "{")
-	want("tailwind.json", "tailwind.json: ", "p-4 p-5")
+	want("tailwind.json", "tailwind.json:1:1: ", "p-4 p-5")
 	p.write("tailwind.json", configJSON(t, map[string]any{"prefix": "x-"}))
 	want("tailwind.json", "", "")
 	p.write("tailwind.json", configJSON(t, nil))
 	want("tailwind.json", "", "p-4 p-5")
+
+	// Files that the input CSS imports.
+	p.write("input.css", "@tailwind utilities;\n@import './css/x';\n")
+	want("input.css", "", "p-4 p-5")
+	p.write("input.css", "@import './css/x';\n@tailwind utilities;\n")
+	want("input.css", "Failed to find './css/x'", "p-4 p-5")
+	p.write("css/x.css", "@import './y.css';\n.x { color: red }\n")
+	want("css/x.css", "Failed to find './y.css'", "p-4 p-5")
+	p.write("css/y.css", ".p-1 { color: blue }\n")
+	want("css/y.css", "", "p-1 p-4 p-5")
+	p.write("css/y.css", ".p-2 { color: blue }\n")
+	want("css/y.css", "", "p-2 p-4 p-5")
 
 	// A save that changes nothing is no event.
 	p.write("a.templ", `<p class="p-5">`)
@@ -168,7 +182,9 @@ func TestWatchWaits(t *testing.T) {
 	p := newProject(t, map[string]string{
 		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "text",
 	})
-	b := NewBuilder(p.options())
+	o := p.options()
+	o.InlineImports = true
+	b := NewBuilder(o)
 	w := watcher{b: b}
 	look := func() Event {
 		t.Helper()
@@ -292,6 +308,18 @@ func TestWatchWaits(t *testing.T) {
 		}
 	}
 
+	// A new import is watched from the same event on. The build found it, so
+	// it takes one more look to know that nobody was writing it.
+	p.write("theme.css", ".p-1 {}\n.p-5 { color: red }\n")
+	p.write("input.css", "@import './theme.css';\n@tailwind utilities;\n")
+	none(2)
+	p.check(look(), "input.css", "", "p-1 p-5 p-9")
+	calm()
+	p.write("theme.css", ".p-5 { color: red }\n")
+	none(1)
+	p.check(look(), "theme.css", "", "p-5 p-9")
+	calm()
+
 	// Two new files so soon after each other that the folder keeps its time.
 	defer func() { clock, stat = time.Now, statFile }()
 	at := time.Now().Truncate(time.Second).Add(time.Second / 2)
@@ -302,7 +330,7 @@ func TestWatchWaits(t *testing.T) {
 			t.Fatal(err)
 		}
 		none(1)
-		p.check(look(), file, "", "p-1 p-9")
+		p.check(look(), file, "", "p-1 p-5 p-9")
 	}
 
 	// A look that takes long does not keep the next one waiting for long.
@@ -320,15 +348,22 @@ func TestWatchWaits(t *testing.T) {
 // that was half written during the look.
 func TestWatchHalfSaves(t *testing.T) {
 	files := map[string]string{
-		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "p-2",
+		"input.css": "@import './part.css';\n@tailwind utilities;\n", "part.css": ".part { color: red }\n",
+		"tailwind.json": configJSON(t, nil), "a.templ": "p-1", "b.templ": "p-2",
 	}
 	p := newProject(t, files)
-	w := watcher{b: NewBuilder(p.options())}
+	o := p.options()
+	o.InlineImports = true
+	w := watcher{b: NewBuilder(o)}
 	defer func() { stat = statFile }()
 	look := func() (e Event, report bool) {
 		t.Helper()
-		if e, report, _ = w.look(); report && (e.Err != nil || !strings.Contains(e.CSS, ".p-1") || !strings.Contains(e.CSS, ".p-2")) {
-			t.Errorf("changed %q, err %v, CSS\n%s", p.names(e), e.Err, e.CSS)
+		if e, report, _ = w.look(); report {
+			for _, class := range []string{".part", ".p-1", ".p-2"} {
+				if e.Err != nil || !strings.Contains(e.CSS, class) {
+					t.Errorf("changed %q, err %v, no %s in\n%s", p.names(e), e.Err, class, e.CSS)
+				}
+			}
 		}
 		return e, report
 	}
@@ -374,7 +409,7 @@ func TestWatchHalfSaves(t *testing.T) {
 		t.Fatalf("no event for %s, half saved at step %d", name, step)
 		return 0
 	}
-	for _, name := range []string{"input.css", "tailwind.json", "a.templ"} {
+	for _, name := range []string{"input.css", "part.css", "tailwind.json", "a.templ"} {
 		for _, half := range []string{"", files[name][:len(files[name])/2]} {
 			for _, age := range []time.Duration{0, time.Hour} { // a file saved just now is read again
 				for step := 1; halve(name, age, half, step) >= step; step++ {
@@ -388,7 +423,6 @@ func TestWatchHalfSaves(t *testing.T) {
 func TestWatchOptions(t *testing.T) {
 	p := newProject(t, nil)
 	for want, change := range map[string]func(*Options){
-		"ConfigPath":  func(o *Options) { o.ConfigPath = "" },
 		"no-such-one": func(o *Options) { o.Plugins = []string{"no-such-one"} },
 		"webpack":     func(o *Options) { o.Pipeline = "webpack" },
 	} {

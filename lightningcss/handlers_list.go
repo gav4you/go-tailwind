@@ -3,8 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Go port of lightningcss 1.0.0-alpha.72's src/properties/list.rs
-// (ListStyle and the shorthand_handler! ListStyleHandler). Not ported:
-// image fallbacks (Postiz's list-style images need none).
+// (ListStyle and the shorthand_handler! ListStyleHandler).
 
 package lightningcss
 
@@ -103,6 +102,13 @@ func (v listStyleVal) ToCSS(p *Printer) {
 	}
 }
 
+func (v listStyleVal) layerImage() imageV { return v.Image }
+
+func (v listStyleVal) withImage(im imageV) Value {
+	v.Image = im
+	return v
+}
+
 func parseListStyle(p *Parser) (listStyleVal, error) {
 	var pos *string
 	var img *imageV
@@ -162,19 +168,22 @@ func parseListStyle(p *Parser) (listStyleVal, error) {
 
 type listHandler struct {
 	image, typ, position Value
+	flushed              uint8 // listStyleBits of the longhands declared so far
 	hasAny               bool
 }
 
+// listStyleBits gives each list-style property its longhands, one bit each.
+var listStyleBits = map[string]uint8{"list-style-image": 1, "list-style-type": 2, "list-style-position": 4, "list-style": 7}
+
 func (h *listHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext) bool {
 	name := pr.propName()
-	switch name {
-	case "list-style", "list-style-image", "list-style-type", "list-style-position":
-	default:
+	if listStyleBits[name] == 0 {
 		return false
 	}
 	if pr.Unparsed {
 		h.flush(dest, ctx)
-		*dest = append(*dest, *pr)
+		h.flushed |= listStyleBits[name]
+		*dest = append(*dest, ctx.addUnparsedFallbacks(*pr))
 		return true
 	}
 	if pr.Value == nil {
@@ -206,18 +215,29 @@ func (h *listHandler) handle(pr *Property, dest *[]Property, ctx *handlerContext
 	return true
 }
 
-func (h *listHandler) finalize(dest *[]Property, ctx *handlerContext) { h.flush(dest, ctx) }
+func (h *listHandler) finalize(dest *[]Property, ctx *handlerContext) {
+	h.flush(dest, ctx)
+	h.flushed = 0
+}
 
 func (h *listHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if !h.hasAny {
 		return
 	}
 	h.hasAny = false
+	push := func(name string, v Value) {
+		pr := newProp(name, v)
+		if h.flushed&listStyleBits[name] == 0 {
+			pr.Value = appendFallbacks(dest, pr.ID, v, ctx.targets)
+		}
+		h.flushed |= listStyleBits[name]
+		*dest = append(*dest, pr)
+	}
 	image, typ, position := h.image, h.typ, h.position
 	h.image, h.typ, h.position = nil, nil, nil
 	if image != nil && typ != nil && position != nil {
-		*dest = append(*dest, newProp("list-style", listStyleVal{
-			Position: string(position.(kwVal)), Image: image.(imageV), Type: typ.(listStyleTypeVal)}))
+		push("list-style", listStyleVal{
+			Position: string(position.(kwVal)), Image: image.(imageV), Type: typ.(listStyleTypeVal)})
 		return
 	}
 	for _, x := range []struct {
@@ -225,7 +245,7 @@ func (h *listHandler) flush(dest *[]Property, ctx *handlerContext) {
 		v Value
 	}{{"list-style-image", image}, {"list-style-type", typ}, {"list-style-position", position}} {
 		if x.v != nil {
-			*dest = append(*dest, newProp(x.n, x.v))
+			push(x.n, x.v)
 		}
 	}
 }

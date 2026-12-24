@@ -78,7 +78,7 @@ type Context struct {
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
-	classList          []string
+	classList          []classEntry
 	kept               *kept // nil unless a Builder made the Context
 }
 
@@ -88,7 +88,11 @@ type PluginAPI struct {
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context {
+func NewContext(cfg *Config) *Context { return newContext(cfg, nil) }
+
+// newContext is NewContext with the input sheet's @layer rules as the last
+// plugins (createContext with a root).
+func newContext(cfg *Config, layerPlugins []Plugin) *Context {
 	ctx := &Context{
 		cfg:                cfg,
 		candidateRuleMap:   map[string][]*pluginEntry{},
@@ -136,6 +140,9 @@ func NewContext(cfg *Config) *Context {
 	for _, name := range after {
 		variantPlugins[name](api)
 	}
+	for _, p := range layerPlugins {
+		p(api)
+	}
 
 	ctx.offs.recordVariants(ctx.variantList, func(v string) int { return len(ctx.variantFns[v]) })
 	for _, name := range ctx.variantFnOrder {
@@ -161,14 +168,27 @@ func isLegacyDarkMode(d any) bool {
 
 // ---- theme / config access ----
 
-// Theme returns theme(path) with the section's value transform applied; nil if missing.
-func (a *PluginAPI) Theme(path string) any {
-	parts := toPath(path)
-	v, ok := lookupPath(a.ctx.cfg.Theme, parts)
-	if !ok {
+// Theme returns theme(path) with the section's value transform applied. A
+// missing value is def when given, else nil.
+func (a *PluginAPI) Theme(path string, def ...any) any {
+	var d any
+	if len(def) > 0 {
+		d = def[0]
+	}
+	return a.theme(toPath(path), d)
+}
+
+func (a *PluginAPI) theme(path []string, def any) any {
+	if len(path) == 0 {
 		return nil
 	}
-	return transformThemeValue(parts[0], v)
+	v, _ := lookupPath(a.ctx.cfg.Theme, path)
+	if v == nil {
+		if v = def; v == nil {
+			return nil
+		}
+	}
+	return transformThemeValue(path[0], v, ColorOptions{})
 }
 
 // ThemeObj returns theme(path) as an object (nil if not an object).
@@ -180,22 +200,42 @@ func (a *PluginAPI) ThemeObj(path string) *Obj {
 // Config returns the config.
 func (a *PluginAPI) Config() *Config { return a.ctx.cfg }
 
+// ConfigValue returns config(path), or def when it does not exist: a value of
+// the resolved config, keys Tailwind does not know included. The empty path
+// is the whole config.
+func (a *PluginAPI) ConfigValue(path string, def any) any {
+	if path == "" {
+		return a.configValue(nil, def)
+	}
+	return a.configValue(strings.Split(path, "."), def)
+}
+
+func (a *PluginAPI) configValue(path []string, def any) any {
+	if v, _ := lookupPath(a.ctx.cfg.Object(), path); v != nil {
+		return v
+	}
+	return def
+}
+
 // Prefix applies the configured prefix to a selector.
 func (a *PluginAPI) Prefix(sel string) string {
 	if a.ctx.cfg.Prefix == "" {
 		return sel
 	}
-	return prefixSelector(a.ctx.cfg.Prefix, sel)
+	return prefixSelector(a.ctx.cfg.Prefix, sel, false)
 }
 
-func prefixSelector(prefix, sel string) string {
+// prefixSelector puts the prefix on every class of a selector
+// (util/prefixSelector.js). With prependNegative a class that starts with a
+// minus keeps it in front: ".-mt-1" becomes ".-tw-mt-1", not ".tw--mt-1".
+func prefixSelector(prefix, sel string, prependNegative bool) string {
 	if prefix == "" {
 		return sel
 	}
 	r := parseSelector(sel)
-	r.walk(func(n *selNode, _ *selSel) bool {
+	r.walk(func(n *selNode) bool {
 		if n.kind == selClass {
-			if strings.HasPrefix(n.value, "-") {
+			if prependNegative && strings.HasPrefix(n.value, "-") {
 				n.setClassValue("-" + prefix + n.value[1:])
 			} else {
 				n.setClassValue(prefix + n.value)
@@ -288,7 +328,7 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	}
 	for _, p := range withIdentifiers(toNodes([]any{styles})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("components"), layer: "components", options: opts, static: p[1].(*Node)})
 	}
 }
@@ -300,7 +340,7 @@ func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	}
 	for _, p := range withIdentifiers(toNodes([]any{styles})) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("utilities"), layer: "utilities", options: opts, static: p[1].(*Node)})
 	}
 }
@@ -351,7 +391,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		identifier := u.Name
 		rule := u.Fn
 		id := a.ctx.prefixIdentifier(identifier, opts.RespectPrefix)
-		a.ctx.classList = append(a.ctx.classList, id)
+		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
 		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
 			value, coercedType, utilModifier, ok := coerceValue(opts.Types, modifier, opts, cfg)

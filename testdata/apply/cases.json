@@ -37,6 +37,11 @@
   "css": "@tailwind utilities;\n@media (min-width: 10px) {\n  .m {\n    @apply p-1 sm:p-2;\n  }\n}\n"
  },
  {
+  "name": "nested-at-rules",
+  "css": ".z { @apply a b c; }\n@media print {\n  @media (min-width: 1px){\n    @supports (display: grid) {\n      .a{top: 1px;left: 2px}\n      .b { @apply flex; color: red }\n    }\n  }\n  @supports (color: red) { .c { @apply font-bold p-2 } }\n}\n.w { @apply a; }\n@media print { @media (min-width: 1px) { .a { left: 0; } } }\n",
+  "content": ""
+ },
+ {
   "name": "screen",
   "css": "@screen md {\n  .s { color: red; }\n}\n@media screen(lg) {\n  .t { color: blue; }\n}\n"
  },

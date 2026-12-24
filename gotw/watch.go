@@ -17,15 +17,16 @@ type Event struct {
 	// next save.
 	Err error
 	// Changed lists the files added, edited or removed since the last event,
-	// in order: content files, the config and the input CSS, as absolute
-	// slash-separated paths. It is nil for the first event.
+	// in order: content files, the config, the input CSS and what it imports,
+	// as absolute slash-separated paths. It is nil for the first event.
 	Changed []string
 	// Took is how long the build took.
 	Took time.Duration
 }
 
 // Watch builds the stylesheet and calls fn, and again each time the config,
-// the input CSS or a content file is saved, until ctx is done.
+// the input CSS, a file it imports or a content file is saved, until ctx is
+// done.
 //
 // fn is called for every build, one at a time and in order, from the
 // goroutine that called Watch: also for one that failed, and for a save that

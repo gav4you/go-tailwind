@@ -1,0 +1,61 @@
+.m-\[theme\(ratio\.wide\)\] {
+  margin: 1.5;
+}
+
+.h-\[calc\(theme\(spacing\.4\)\+theme\(spacing\.px\)\)\] {
+  height: calc(1rem + 1px);
+}
+
+.w-\[theme\(spacing\.4\)\] {
+  width: 1rem;
+}
+
+.w-\[theme\(spacing\[2\.75\]\)\] {
+  width: 0.6875rem;
+}
+
+.bg-\[theme\(colors\.brand\.DEFAULT\/50\%\)\] {
+  background-color: rgb(15 118 110 / 50%);
+}
+
+.bg-\[theme\(colors\.brand\.soft\)\] {
+  background-color: rgb(var(--soft) / 1);
+}
+
+.p-\[theme\(spacing\.nope\2c 7px\)\] {
+  padding: 7px;
+}
+
+.text-\[color\:theme\(colors\.fn\)\] {
+  color: fn(none);
+}
+
+.text-\[color\:theme\(colors\.fn\/0\.3\)\] {
+  color: fn(0.3);
+}
+
+.\[margin\:theme\(ratio\.list\)\] {
+  margin: 1px,2px;
+}
+
+.a {
+  width: 1rem;
+  height: calc(100% - 0.6875rem - 3px);
+  color: rgb(15 118 110 / 40%);
+  background: rgb(var(--soft) / 0.2) red;
+  border-color: fn(none);
+  margin: 1rem,1px;
+  padding: 1rem;
+}
+
+@media (min-width: 768px) and (min-width: 1024px) {
+  .b {
+    padding: 1rem
+  }
+}
+
+@media (min-width: 1280px) {
+  .c {
+    top: 0
+  }
+}

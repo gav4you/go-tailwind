@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 )
@@ -13,55 +14,92 @@ import (
 //
 // A Builder is not safe for concurrent use.
 type Builder struct {
-	base *Context // as its plugins left it: each build runs on a fork
+	cfg  *Config
 	css  string
+	opts Options
+	kept *kept
 
 	last  *Context        // the Context that generated the last good build's rules
 	rules map[string]bool // the candidates seen since then: whether they generate rules
 	used  []string        // those the last build generated rules for
 	out   string
+	said  []string // what the last good build warned about
 }
 
 // kept is what the builds of a Builder share.
 type kept struct {
-	ctx      *Context // the last to generate rules
+	base     *Context  // as the plugins and the sheet's @layer rules left it: each build runs on a fork
+	config   *[]string // what configCandidates found
+	ctx      *Context  // the last to generate rules
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }
 
-// NewBuilder returns a Builder for a config and an input stylesheet.
+// NewBuilder returns a Builder for a config and an input stylesheet. It reads
+// each file that the stylesheet imports only once: when one changes, make a new
+// Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
-	base := NewContext(cfg)
-	base.opts = opts
-	base.kept = &kept{}
-	return &Builder{base: base, css: inputCSS}
+	opts.ReadFile = readOnce(opts.ReadFile)
+	return &Builder{cfg: cfg, css: inputCSS, opts: opts, kept: &kept{}}
+}
+
+func readOnce(read func(string) ([]byte, error)) func(string) ([]byte, error) {
+	if read == nil {
+		read = os.ReadFile
+	}
+	type file struct {
+		data []byte
+		err  error
+	}
+	files := map[string]file{}
+	return func(path string) ([]byte, error) {
+		f, ok := files[path]
+		if !ok {
+			f.data, f.err = read(path)
+			files[path] = f
+		}
+		return f.data, f.err
+	}
 }
 
 // Build returns the stylesheet for the candidates. If the same ones generate
-// rules as in the last build, it returns that build's string.
-func (b *Builder) Build(candidates []string) (string, error) {
+// rules as in the last build, it returns that build's string, and warns about
+// the same.
+func (b *Builder) Build(candidates []string) (css string, err error) {
+	defer catchBuildError(&err) // from a plugin that generating asks
 	if len(b.rules) > 2*len(candidates)+10000 {
 		b.last = nil // most of what is kept is out of use: start over
 	}
-	k := b.base.kept
+	k := b.kept
 	if b.last == nil {
 		k.matches = map[string][]*match{}
 		b.rules = map[string]bool{}
 	} else {
 		candidates = b.generating(candidates)
 		if slices.Equal(candidates, b.used) {
+			for _, message := range b.said {
+				b.opts.Warn(message)
+			}
 			return b.out, nil
 		}
 	}
 	k.ctx = nil
-	out, err := b.base.fork().Build(b.css, candidates)
+	c := &Context{cfg: b.cfg, opts: b.opts, kept: k}
+	var said []string
+	if warn := b.opts.Warn; warn != nil {
+		c.opts.Warn = func(message string) {
+			said = append(said, message)
+			warn(message)
+		}
+	}
+	out, err := c.Build(b.css, candidates)
 	if err != nil {
 		return "", err
 	}
 	// Without a @tailwind directive no Context generated rules. Then there is
 	// none to ask about new candidates, and the next build is another first.
 	if b.last = k.ctx; b.last != nil {
-		b.used, b.out = b.generating(candidates), out
+		b.used, b.out, b.said = b.generating(candidates), out, said
 	}
 	return out, nil
 }
@@ -82,6 +120,24 @@ func (b *Builder) generating(candidates []string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// withPlugins returns the Context that builds a sheet: it has the config's
+// plugins and then these, which stand for the sheet's @layer rules. They
+// belong to the sheet, not to the next Build of c.
+func (c *Context) withPlugins(layers []Plugin) *Context {
+	n := c
+	switch k := c.kept; {
+	case k != nil: // a Builder's sheet is always the same
+		if k.base == nil {
+			k.base = newContext(c.cfg, layers)
+		}
+		n = k.base.fork()
+	case c.offs == nil || len(layers) > 0: // not one of NewContext, or not enough
+		n = newContext(c.cfg, layers)
+	}
+	n.opts, n.kept = c.opts, c.kept
+	return n
 }
 
 // fork returns a copy of the Context for one build, so that what the build

@@ -1,0 +1,45 @@
+Functions that Tailwind calls: colours with an opacity, sections of the theme, and
+a function that it does not call.
+-- tailwind.config.js --
+const { next } = require('./next')
+const rgb = (name) => ({ opacityValue, opacityVariable }) => next(() => (opacityValue === undefined ? `rgb(var(--${name}))` : `rgb(var(--${name}) / ${opacityValue})`))
+const theirs = ({ opacityValue }) => `hsl(0 0% 0% / ${opacityValue ?? 1})`
+
+module.exports = {
+  content: [{ raw: 'bg-a text-a/50 border-b/[0.3] bg-c p-big w-half gap-x' }],
+  corePlugins: { preflight: false },
+  theme: {
+    colors: { a: rgb('a'), b: theirs, c: next(() => 'red') },
+    extend: {
+      spacing: ({ theme }) => next(() => ({ big: `calc(${theme('borderWidth.4')} * 2)` })),
+      width: (theme) => ({ half: '50%' }),
+      gap: ({ breakpoints }) => ({ x: next(() => '7px') }),
+    },
+  },
+  unknown: { hook: (a) => next(() => a), kept: (a) => a },
+}
+-- next.js --
+exports.next = (f) => [0].map(f)[0]
+-- new --
+const { next } = require('./next')
+const theirs = ({ opacityValue }) => `hsl(0 0% 0% / ${opacityValue ?? 1})`
+
+module.exports = {
+  content: [{ raw: 'bg-a text-a/50 border-b/[0.3] bg-c p-big w-half gap-x' }],
+  corePlugins: { preflight: false },
+  theme: {
+    colors: {
+      a: ({ opacityValue }) => opacityValue === undefined
+        ? 'rgb(var(--a))'
+        : `rgb(var(--a) / ${opacityValue})`,
+      b: theirs,
+      c: 'red',
+    },
+    extend: {
+      spacing: { big: 'calc(4px * 2)' },
+      width: (theme) => ({ half: '50%' }),
+      gap: { x: '7px' },
+    },
+  },
+  unknown: { hook: (a) => next(() => a), kept: (a) => a },
+}

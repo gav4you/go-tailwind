@@ -1,6 +1,7 @@
 package tailwind
 
 import (
+	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -35,6 +36,34 @@ const applyCSS = `@tailwind base;
 @screen md { .btn { top: 0 } }
 `
 
+// layersCSS has rules of its own to generate, some of them in another file.
+const layersCSS = `@charset "utf-8";
+@import "./more.css" screen;
+@import "./cards.css";
+@tailwind base;
+@layer base { h1, .title { @apply p-2; color: theme('colors.red.500') } }
+@tailwind components;
+@layer components {
+  .btn, .link { color: red }
+  .btn:hover { @apply card hover:[&>*]:p-1 }
+  @media (min-width: 1px) { .btn .icon { @apply m-1 } }
+}
+@tailwind utilities;
+@layer utilities { .tight { letter-spacing: -1px } .tight { top: 0 } }
+@variants hover { .old { color: blue } }
+.own { @apply btn md:tight select-none }
+`
+
+var layersFiles = map[string]string{
+	"more.css":  ".more { margin: theme(spacing.4) }",
+	"cards.css": "@layer components { .card { @apply p-2 [color:red] ![color:red] md:flex } .card > .x-1 { color: red } }",
+}
+
+var layersClasses = strings.Fields(`
+	btn link title icon card more tight old x-1 own h1 hover:card md:btn !card [&>*]:card group-hover:tight
+	[&_p]:tight hover:[&>*]:btn md:old !tight -tight btn/50 hover:x-1 md:title sm:hover:card peer-hover:link
+`)
+
 // TestBuilder: a Builder gives what a clean build gives, byte for byte,
 // whatever candidates came and went before.
 func TestBuilder(t *testing.T) {
@@ -46,11 +75,31 @@ func TestBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, opts := range map[string]Options{
-		"postcss": {PostCSS: true}, "cli": {Autoprefixer: true}, "cli without autoprefixer": {},
+	oneFile := strings.Replace(layersCSS, `@import "./cards.css";`, "", 1) + layersFiles["cards.css"]
+	for name, test := range map[string]struct {
+		css  string
+		opts Options
+	}{
+		"postcss":                  {applyCSS, Options{PostCSS: true}},
+		"cli":                      {applyCSS, Options{Autoprefixer: true}},
+		"cli without autoprefixer": {applyCSS, Options{}},
+		"layers, postcss":          {oneFile, Options{PostCSS: true}},
+		"layers, inline imports":   {layersCSS, Options{PostCSS: true, InlineImports: true}},
+		"layers, cli":              {layersCSS, Options{Autoprefixer: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			css, opts := test.css, test.opts
+			reads, warnings := 0, []string(nil)
+			opts.From = "/css/input.css"
+			opts.Warn = func(message string) { warnings = append(warnings, message) }
+			opts.ReadFile = func(path string) ([]byte, error) {
+				reads++
+				if text, ok := layersFiles[filepath.Base(path)]; ok {
+					return []byte(text), nil
+				}
+				return nil, fs.ErrNotExist
+			}
 			rnd := rand.New(rand.NewSource(1))
 			pool := make([]string, 0, len(variants))
 			for c := range variants {
@@ -59,8 +108,11 @@ func TestBuilder(t *testing.T) {
 			slices.Sort(pool)
 			rnd.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 			pool = append(pool[:100], orderSensitive...)
+			if css != applyCSS {
+				pool = append(pool, layersClasses...)
+			}
 
-			b := NewBuilder(cfg, applyCSS, opts)
+			b := NewBuilder(cfg, css, opts)
 			on := map[string]bool{}
 			for round := range 60 {
 				var toggled []string
@@ -75,16 +127,25 @@ func TestBuilder(t *testing.T) {
 						cands = append(cands, c)
 					}
 				}
+				reads, warnings = 0, nil
 				got, err := b.Build(cands)
 				if err != nil {
 					t.Fatal(err)
 				}
-				want, err := BuildWith(cfg, applyCSS, cands, opts)
+				if round > 0 && reads > 0 {
+					t.Fatalf("round %d read imported files again", round)
+				}
+				gotWarnings := warnings
+				warnings = nil
+				want, err := BuildWith(cfg, css, cands, opts)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if got != want {
 					t.Fatalf("round %d, after toggling %q: %s", round, toggled, firstDiff(got, want))
+				}
+				if !slices.Equal(gotWarnings, warnings) {
+					t.Fatalf("round %d: warnings %q, want %q", round, gotWarnings, warnings)
 				}
 			}
 		})
@@ -103,22 +164,29 @@ func firstDiff(got, want string) string {
 }
 
 // TestBuilderKeeps: rules are generated once, and candidates that generate
-// none do not cause a build.
+// none do not cause a build. Only its warnings come again.
 func TestBuilderKeeps(t *testing.T) {
 	cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := NewBuilder(cfg, "@tailwind utilities;", Options{PostCSS: true})
+	warnings := 0
+	b := NewBuilder(cfg, "@tailwind utilities; @layer utilities { .own { @apply p-1 } } @import 'x';", Options{
+		PostCSS: true, Warn: func(string) { warnings++ },
+	})
 	build := func(cands ...string) string {
 		t.Helper()
+		warnings = 0
 		out, err := b.Build(cands)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if warnings != 1 {
+			t.Errorf("%d warnings, want 1", warnings)
+		}
 		return out
 	}
-	out, rules := build("p-1", "hover:p-2", "prose"), b.base.kept.matches["hover:p-2"]
+	out, rules := build("p-1", "hover:p-2", "prose"), b.kept.matches["hover:p-2"]
 	if len(rules) != 1 {
 		t.Fatalf("hover:p-2 has %d kept rules, want 1", len(rules))
 	}
@@ -128,7 +196,7 @@ func TestBuilderKeeps(t *testing.T) {
 	if more := build("p-1", "hover:p-2", "p-3"); !strings.Contains(more, ".p-3") {
 		t.Errorf("no p-3 in\n%s", more)
 	}
-	if b.base.kept.matches["hover:p-2"][0] != rules[0] {
+	if b.kept.matches["hover:p-2"][0] != rules[0] {
 		t.Error("the rules of hover:p-2 were generated again")
 	}
 	if back := build("p-1", "hover:p-2"); back != out {
@@ -229,9 +297,9 @@ func TestContent(t *testing.T) {
 func TestContentKeeps(t *testing.T) {
 	c := NewContent(&Config{})
 	c.Set("a", "p-1\nm-1")
-	line := c.lines["p-1"]
+	line := c.lines[lineKey{".", "p-1"}]
 	c.Set("a", "p-1\nm-2")
-	if c.lines["p-1"] != line {
+	if line == nil || c.lines[lineKey{".", "p-1"}] != line {
 		t.Error("the line p-1 was read again")
 	}
 	if got := c.Candidates(); !slices.Contains(got, "m-2") || slices.Contains(got, "m-1") {

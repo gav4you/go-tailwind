@@ -4,6 +4,7 @@ package tailwind
 // resolveDefaultsAtRules.js, collapseAdjacentRules.js and collapseDuplicateDeclarations.js.
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -25,40 +26,67 @@ type Options struct {
 	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
 	// output keeps the input's raws and postcss infers the rest.
 	PostCSS bool
+	// InlineImports runs postcss-import before Tailwind in the PostCSS
+	// pipeline, like postcss([postcssImport, tailwindcss]). Without it only
+	// @import "tailwindcss/base" and its siblings are read, and Warn hears of
+	// other local @imports. The Tailwind CLI always inlines.
+	InlineImports bool
+	// From is the path of the input stylesheet. Its @imports are relative to
+	// its directory, or to the working directory when From is empty.
+	From string
+	// ReadFile, when set, is called instead of os.ReadFile for the files that
+	// @imports name. It gets the absolute path of each place an @import could
+	// mean, package.json files included, in order until it reads one, so a
+	// caller can watch them all. fs.ErrNotExist means that there is no such
+	// file; any other error stops the build.
+	ReadFile func(path string) ([]byte, error)
+	// Warn, when set, receives what Tailwind would warn about while it builds,
+	// and problems in the CSS that do not stop the build, as
+	// "file:line:column: message".
+	Warn func(message string)
 }
 
 // BuildWith is Build with CLI options.
-func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (string, error) {
-	ctx := NewContext(cfg)
-	ctx.opts = opts
+func BuildWith(cfg *Config, inputCSS string, candidates []string, opts Options) (out string, err error) {
+	ctx := &Context{cfg: cfg, opts: opts}
 	return ctx.Build(inputCSS, candidates)
 }
 
-// Build runs the pipeline on this context (processTailwindFeatures order).
-func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			be, ok := r.(*BuildError)
-			if !ok {
-				panic(r)
-			}
-			out, err = "", be
-		}
-	}()
-	inputCSS = strings.ReplaceAll(inputCSS, "\r\n", "\n")
-	root := ParseCSS(inputCSS)
-	root.WalkAtRules(func(n *Node) {
-		if n.Name == "layer" && len(n.Nodes) > 0 {
-			switch n.Params {
-			case "base", "components", "utilities", "variants":
-				fail("go-tailwind: @layer %s blocks in the input CSS are not supported yet", n.Params)
-			}
-		}
-	})
-	if !c.opts.PostCSS {
-		postcssImport(root)
+func (c *Context) warn(msg string) {
+	if c.opts.Warn != nil {
+		c.opts.Warn(msg)
 	}
+}
+
+// warnAt is warn for something about a node of the input CSS.
+func (c *Context) warnAt(n *Node, format string, a ...any) {
+	c.warn(n.where() + ": " + fmt.Sprintf(format, a...))
+}
+
+// Build runs the pipeline on this context (processTailwindFeatures order).
+// Up to withPlugins only the config and the options are used of it.
+func (c *Context) Build(inputCSS string, candidates []string) (out string, err error) {
+	defer catchBuildError(&err)
+	from := c.opts.From
+	if from != "" {
+		from = absPath(from)
+	}
+	root := parseCSSFile(inputCSS, from)
+	if !c.opts.PostCSS {
+		c.inlineImportsCLI(root)
+	} else if c.opts.InlineImports {
+		c.inlineImports(root)
+	}
+	c.normalizeTailwindDirectives(root)
+	c.warnImports(root)
 	partitionApplyRules(root)
+	if c.opts.PostCSS && c.opts.InlineImports {
+		// The plugin prints the sheet here to see if it changed
+		// (hasContentChanged). postcss remembers the raws it infers then for
+		// nodes without their own, which are those postcss-import made.
+		Format(root)
+	}
+	c = c.withPlugins(collectLayerPlugins(root))
 	c.expandTailwind(root, candidates)
 	partitionApplyRules(root)
 	c.expandApply(root)
@@ -104,7 +132,7 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 			all = append(all, cd)
 		}
 	}
-	for _, s := range c.cfg.Safelist {
+	for _, s := range c.configCandidates() {
 		if !set[s] {
 			set[s] = true
 			all = append(all, s)
@@ -113,9 +141,21 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 	c.generateRules(sortCandidates(all))
 	sorted := c.offs.sortRules(c.ruleCache)
 
+	// Each layer is a Set in buildStylesheet: a rule that several candidates
+	// match (`.a, .b {}`) is emitted once, where it sorts first.
+	type layerRule struct {
+		layer string
+		node  *Node
+	}
+	seen := map[layerRule]bool{}
 	byLayer := map[string][]*Node{}
 	for _, r := range sorted {
-		byLayer[r.sort.layer] = append(byLayer[r.sort.layer], r.node)
+		k := layerRule{r.sort.layer, r.node}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		byLayer[k.layer] = append(byLayer[k.layer], k.node)
 	}
 	cloneAll := func(nodes []*Node, layer string) []*Node {
 		out := make([]*Node, len(nodes))
@@ -178,9 +218,9 @@ func (c *Context) evaluateFunctions(root *Node) {
 	root.Walk(func(n *Node) bool {
 		switch n.Type {
 		case DeclNode:
-			n.Value = c.resolveFunctions(n.Value)
+			n.Value = c.resolveFunctions(n, n.Value)
 		case AtRuleNode:
-			n.Params = c.resolveFunctions(n.Params)
+			n.Params = c.resolveFunctions(n, n.Params)
 		}
 		return true
 	})
@@ -188,7 +228,7 @@ func (c *Context) evaluateFunctions(root *Node) {
 
 var quoteTrimRe = regexp.MustCompile(`^['"]+|['"]+$`)
 
-func (c *Context) resolveFunctions(input string) string {
+func (c *Context) resolveFunctions(n *Node, input string) string {
 	if !strings.Contains(input, "theme(") && !strings.Contains(input, "screen(") {
 		return input
 	}
@@ -230,15 +270,15 @@ func (c *Context) resolveFunctions(input string) string {
 			}
 			j++
 		}
-		inner := c.resolveFunctions(input[start:j])
+		inner := c.resolveFunctions(n, input[start:j])
 		var args []string
 		for _, a := range splitAtTopLevelOnly(inner, ",") {
 			args = append(args, strings.TrimSpace(a))
 		}
 		if fn == "theme" {
-			b.WriteString(c.themeFn(args))
+			b.WriteString(c.themeFn(n, args))
 		} else {
-			b.WriteString(c.screenFn(args[0]))
+			b.WriteString(c.screenFn(n, args[0]))
 		}
 		i = j + 1
 	}
@@ -251,13 +291,13 @@ func isIdentChar(ch byte) bool {
 
 var themeAlphaRe = regexp.MustCompile(`^(\S+)(?:\s*/\s*([^/\s]+))$`)
 
-func (c *Context) themeFn(args []string) string {
+func (c *Context) themeFn(n *Node, args []string) string {
 	path := quoteTrimRe.ReplaceAllString(args[0], "")
 	var defaults []any
 	for _, d := range args[1:] {
 		defaults = append(defaults, d)
 	}
-	try := func(p string) (any, bool) {
+	try := func(p string, alpha any) (any, bool) {
 		parts := toPath(p)
 		v, ok := lookupPath(c.cfg.Theme, parts)
 		if !ok || v == nil {
@@ -266,47 +306,44 @@ func (c *Context) themeFn(args []string) string {
 			}
 			v = defaults
 		}
-		switch v.(type) {
-		case string, float64, []any:
-		default:
+		if !isThemeValue(v) {
 			return nil, false
 		}
-		return transformThemeValue(parts[0], v), true
+		return transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
 	}
-	value, ok := try(path)
-	alpha := ""
+	value, ok := try(path, nil)
+	var alpha any
 	if !ok {
 		if m := themeAlphaRe.FindStringSubmatch(path); m != nil && !dotInsideLaterBracket(m[1], len(m[1])-1) {
-			if v, ok2 := try(m[1]); ok2 {
+			if v, ok2 := try(m[1], m[2]); ok2 {
 				value, ok, alpha = v, true, m[2]
 			}
 		}
 	}
 	if !ok {
-		return "theme(" + strings.Join(args, ", ") + ")"
+		c.badThemePath(n, path)
+		return ""
 	}
 	mc := parseColorFormat(value)
-	_, isFn := mc.(colorFn)
-	if alpha != "" || isFn {
-		if alpha == "" {
-			alpha = "1"
+	_, isFn := mc.(ColorFunc)
+	if alpha != nil || isFn {
+		if alpha == nil {
+			alpha = float64(1)
 		}
-		if s, ok := withAlphaValue(mc, alpha); ok {
-			return s
-		}
-		return jsString(mc)
+		value = withAlphaValue(mc, alpha, mc)
 	}
 	return jsString(value)
 }
 
-func (c *Context) screenFn(name string) string {
+func (c *Context) screenFn(n *Node, name string) string {
 	name = quoteTrimRe.ReplaceAllString(name, "")
 	for _, s := range normalizeScreens(c.cfg.Theme.M["screens"]) {
 		if s.name == name {
 			return buildMediaQuery([]*screen{s})
 		}
 	}
-	return "screen(" + name + ")"
+	n.fail("The '%s' screen does not exist in your theme.", name)
+	return ""
 }
 
 // ---- @defaults ----
@@ -357,18 +394,16 @@ func collapseAdjacentRules(root *Node) {
 			current = n
 			continue
 		}
-		same := false
-		if n.Type == current.Type {
-			if n.Type == RuleNode {
-				same = normWS(n.Selector) == normWS(current.Selector)
-			} else {
-				same = n.Name == current.Name && normWS(n.Params) == normWS(current.Params)
-			}
+		same := n.Name == current.Name && normWS(n.Params) == normWS(current.Params)
+		if n.Type == RuleNode {
+			// A rule that lost all its selectors (`!x` leaves none of .y) also
+			// joins an at-rule: Tailwind compares it with the at-rule's selector.
+			same = normWS(n.Selector) == normWS(current.Selector)
 		}
 		if n.Type == AtRuleNode && n.Name == "font-face" {
 			current = n
 		} else if same {
-			if n.HasBody || len(n.Nodes) > 0 {
+			if n.Type == RuleNode || n.HasBody || len(n.Nodes) > 0 {
 				kids := append([]*Node{}, n.Nodes...)
 				for _, k := range kids {
 					k.Parent = nil
@@ -459,33 +494,4 @@ func appendUnique(list []*Node, n *Node) []*Node {
 		}
 	}
 	return append(list, n)
-}
-
-// postcssImport is the part of postcss-import (MIT, bundled in tailwindcss's
-// peers) that the CLI's default pipeline applies to a sheet without @import:
-// each top-level @media statement has its params split at top-level commas
-// with postcss-value-parser and joined again with ", ". @import is refused.
-func postcssImport(root *Node) {
-	for _, n := range root.Nodes {
-		if n.Type != AtRuleNode {
-			continue
-		}
-		switch n.Name {
-		case "import":
-			fail("go-tailwind: @import is not supported; inline the imported CSS first")
-		case "media":
-			var list []string
-			item := ""
-			for _, v := range vpParse(n.Params) {
-				if v.typ == "div" && v.value == "," {
-					list = append(list, item)
-					item = ""
-					continue
-				}
-				item += vpStringifyNode(v)
-			}
-			list = append(list, item)
-			n.Params = strings.Join(list, ", ")
-		}
-	}
 }

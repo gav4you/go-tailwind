@@ -288,7 +288,7 @@ func vpStringify(nodes []*vpNode) string {
 	return b.String()
 }
 
-// listSplit is postcss 8.4.47 list.split.
+// listSplit is postcss's list.split.
 func listSplit(s string, seps string, last bool) []string {
 	var out []string
 	var cur strings.Builder
@@ -336,5 +336,5 @@ func listSplit(s string, seps string, last bool) []string {
 	return out
 }
 
-func apListComma(s string) []string { return listSplit(s, ",", true) }
-func apListSpace(s string) []string { return listSplit(s, " \n\t", false) }
+func listComma(s string) []string { return listSplit(s, ",", true) }
+func listSpace(s string) []string { return listSplit(s, " \n\t", false) }

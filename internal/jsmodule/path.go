@@ -1,0 +1,115 @@
+package jsmodule
+
+import (
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// Node's path module for config files. Paths have forward slashes on Windows
+// too, because configs make content globs of them.
+
+// Join is path.join.
+func Join(parts ...string) string {
+	var used []string
+	for _, p := range parts {
+		if p != "" {
+			used = append(used, filepath.ToSlash(p))
+		}
+	}
+	return Normalize(strings.Join(used, "/"))
+}
+
+// Normalize is path.normalize.
+func Normalize(p string) string {
+	p = filepath.ToSlash(p)
+	out := path.Clean(p)
+	if strings.HasSuffix(p, "/") && out != "/" {
+		out += "/"
+	}
+	return out
+}
+
+// Resolve is path.resolve.
+func Resolve(parts ...string) (string, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	p := filepath.ToSlash(wd)
+	for _, a := range parts {
+		a = filepath.ToSlash(a)
+		switch {
+		case filepath.IsAbs(a):
+			p = a
+		case strings.HasPrefix(a, "/"): // on Windows: on the same drive
+			p = filepath.VolumeName(p) + a
+		default:
+			p = path.Join(p, a)
+		}
+	}
+	return withRoot(path.Clean(p)), nil
+}
+
+// withRoot gives a drive of Windows, such as C:, its slash back.
+func withRoot(p string) string {
+	if p != "" && p == filepath.VolumeName(p) {
+		return p + "/"
+	}
+	return p
+}
+
+// IsAbs is path.isAbsolute.
+func IsAbs(p string) bool { return filepath.IsAbs(p) || strings.HasPrefix(filepath.ToSlash(p), "/") }
+
+// Dirname is path.dirname.
+func Dirname(p string) string {
+	p = filepath.ToSlash(p)
+	trimmed := strings.TrimRight(p, "/")
+	if i := strings.LastIndexByte(trimmed, '/'); i > 0 {
+		if i == 1 && p[0] == '/' {
+			return "//"
+		}
+		return withRoot(trimmed[:i])
+	}
+	if strings.HasPrefix(p, "/") {
+		return "/"
+	}
+	return "."
+}
+
+// Basename is path.basename.
+func Basename(p, suffix string) string {
+	p = strings.TrimRight(filepath.ToSlash(p), "/")
+	return strings.TrimSuffix(p[strings.LastIndexByte(p, '/')+1:], suffix)
+}
+
+// Extname is path.extname.
+func Extname(p string) string {
+	base := Basename(p, "")
+	if i := strings.LastIndexByte(base, '.'); i > 0 && base != ".." {
+		return base[i:]
+	}
+	return ""
+}
+
+// Relative is path.relative.
+func Relative(from, to string) (string, error) {
+	from, err := Resolve(from)
+	if err != nil {
+		return "", err
+	}
+	to, err = Resolve(to)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(filepath.FromSlash(from), filepath.FromSlash(to))
+	if err != nil {
+		return to, nil // on Windows: on another drive
+	}
+	if rel == "." {
+		return "", nil
+	}
+	return filepath.ToSlash(rel), nil
+}
