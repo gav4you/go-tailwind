@@ -257,8 +257,8 @@ type spParser struct {
 
 // spParse parses a list of selectors. ok is false where the original throws.
 func spParse(selector string) (root *spNode, ok bool) {
-	tokens, ok := selTokens(selector)
-	if !ok {
+	tokens, mistake := selTokens(selector)
+	if mistake != "" {
 		return nil, false
 	}
 	p := &spParser{source: selector, current: &spNode{kind: spSelector}}
@@ -271,7 +271,7 @@ func spParse(selector string) (root *spNode, ok bool) {
 	}
 	root = &spNode{kind: spRoot}
 	root.append(p.current)
-	threw := throwsSelectorError(func() {
+	threw := throws(func() {
 		for p.i < len(p.tokens) {
 			p.parse(root, true)
 		}
@@ -280,7 +280,7 @@ func spParse(selector string) (root *spNode, ok bool) {
 }
 
 // fail is where the original throws an error.
-func (p *spParser) fail() { panic(selectorError{}) }
+func (p *spParser) fail() { fail("the selector %q is not valid", p.source) }
 
 // kind is the kind of the token n places further on, 0 where there is none.
 func (p *spParser) kind(n int) byte {

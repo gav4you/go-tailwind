@@ -11,8 +11,7 @@
 // converted explicitly, float32(x*y) + z, because Go may otherwise round the
 // two steps once on ARM, which Rust never does. Doubling and halving count as
 // products there. The crate takes powf, atan2f, sinf and cosf from the
-// platform's C library; here they are the float64 functions rounded once,
-// which is the value those functions approximate.
+// platform's C library; see libm.go.
 
 package lightningcss
 
@@ -55,8 +54,6 @@ func abs32(v float32) float32 { return float32(math.Abs(float64(v))) }
 func sqrt32(v float32) float32 { return float32(math.Sqrt(float64(v))) }
 
 func cbrt32(v float32) float32 { return float32(math.Cbrt(float64(v))) }
-
-func pow32(v, e float32) float32 { return float32(math.Pow(float64(v), float64(e))) }
 
 // mod32 is Rust's % on f32.
 func mod32(a, b float32) float32 { return float32(math.Mod(float64(a), float64(b))) }
@@ -210,8 +207,8 @@ func rectangularToPolar(c [3]float32) [3]float32 {
 }
 
 func polarToRectangular(c [3]float32) [3]float32 {
-	h := float64(c[2] * pi32 / 180)
-	return [3]float32{c[0], c[1] * float32(math.Cos(h)), c[1] * float32(math.Sin(h))}
+	h := c[2] * pi32 / 180
+	return [3]float32{c[0], c[1] * cos32(h), c[1] * sin32(h)}
 }
 
 // mapComponents applies a transfer function to each component.

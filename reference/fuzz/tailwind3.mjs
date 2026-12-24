@@ -61,9 +61,7 @@ async function build(p) {
     const imported = await run(p.css, loadPostcssImport())
     if (imported.css !== p.css) built = await run(imported.root, tailwindcss(config))
     p.cli = (await run(built.root.clone(), formatNodes, loadAutoprefixer())).css
-    // The command doesn't print the CSS before cssnano has it. That matters, because
-    // postcss remembers with which space it did, and cssnano counts that.
-    p.minified = await minify(built.root.clone({ rawCache: undefined }), 'defaults', loadAutoprefixer())
+    p.minified = await minify(unprinted(built.root), 'defaults', loadAutoprefixer())
     if (p.minified === null || mistaken(p.cli, p.minified)) delete p.minified
   } catch (e) {
     // Not an answer but a crash, for example "Cannot read properties of
@@ -73,6 +71,16 @@ async function build(p) {
     p.error = e.message.replace(/^tailwindcss: /, '')
   }
   return p
+}
+
+/**
+ * A copy that was never printed, as in the command. postcss remembers the spaces that
+ * it printed something with, and cssnano counts them.
+ */
+function unprinted(root) {
+  const copy = root.clone({ rawCache: undefined })
+  copy.walk((node) => { delete node.rawCache })
+  return copy
 }
 
 let targets

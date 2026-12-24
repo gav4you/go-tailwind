@@ -79,7 +79,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24 # older ones calculate x ** y in another way, and miss exports of CommonJS files
           package-manager-cache: false
       - run: go run ./tools/releases compare -o "$GITHUB_STEP_SUMMARY" -json "reports/$VERSION.json" "$VERSION"
         env:

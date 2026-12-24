@@ -220,3 +220,16 @@ func TestChains(t *testing.T) {
 		}
 	}
 }
+
+// TestEndlessImports: each stylesheet imports two others, from a folder that is new
+// each time.
+func TestEndlessImports(t *testing.T) {
+	const css = `@import "a"; @import "b";`
+	load := func(id, base string) (Stylesheet, error) {
+		return Stylesheet{Content: css, Base: base + "/" + id}, nil
+	}
+	_, err := Compile(css, Options{MaxCSS: 1_000_000, LoadStylesheet: load})
+	if err == nil || !strings.HasPrefix(err.Error(), "Exceeded maximum recursion depth") {
+		t.Errorf("error %v", err)
+	}
+}

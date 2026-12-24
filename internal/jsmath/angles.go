@@ -317,3 +317,8 @@ func Hypot(x, y float64) float64 {
 	add := float64(y*y) - (sum - float64(x*x))
 	return math.Sqrt(sum+add) * largest
 }
+
+// firstHalf is f without the other half of its bits.
+func firstHalf(f float64) float64 {
+	return math.Float64frombits(math.Float64bits(f) &^ 0xffffffff)
+}

@@ -57,8 +57,8 @@ export function mistaken(css, minified) {
     /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(css) ||
     // gotw can't write hosts such as é.com in ASCII
     /\/\/[^\s"'()/]*[^\x00-\x7f]/.test(css) ||
-    // Node 22 doesn't take the ".." out of http://a.b/c/.d/../e and file:///C:a/../b
-    /\/\.[^\s"'()/.][^\s"'()]*\/\.\.?(?![^\s"'()/?#])|file:\/*[a-z]:[^\s"'()/]/i.test(css) ||
+    // Older versions of Node leave the ".." in http://a.b/c/.d/../e and file:///C:a/../b
+    (parseInt(process.versions.node) < 24 && /\/\.[^\s"'()/.][^\s"'()]*\/\.\.?(?![^\s"'()/?#])|file:\/*[a-z]:[^\s"'()/]/i.test(css)) ||
     // Ratios of what are no numbers
     (/NaN/.test(minified) && !/NaN/.test(css))
   )

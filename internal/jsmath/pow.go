@@ -6,13 +6,13 @@ package jsmath
 
 import "math"
 
-// Pow is x ** y as V8 (Node) computes it. V8 has the algorithm of fdlibm's
-// e_pow.c, with a different last step:
+// Pow is x ** y as Node 24 and newer compute it on Linux. V8 leaves it to the C
+// library since then, and glibc has the function from Arm. This is a port of pow of
+// Arm's Optimized Routines 25.01, under the MIT License, see
+// licenses/arm-optimized-routines.txt: Copyright (c) 2018-2024, Arm Limited.
 //
-// Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.
-//
-// Permission to use, copy, modify, and distribute this software is freely
-// granted, provided that this notice is preserved.
+// The multiplications that math.FMA joins with an addition are those that are joined
+// in glibc on processors which can. float64() keeps Go from joining others.
 func Pow(x, y float64) float64 {
 	negative := math.Signbit(x)
 	odd, integer := false, y == math.Trunc(y)
@@ -30,10 +30,6 @@ func Pow(x, y float64) float64 {
 			return math.Inf(1)
 		}
 		return 0
-	case y == 1:
-		return x
-	case y == -1:
-		return 1 / x
 	case y == 2:
 		return x * x
 	case y == 0.5 && !negative:
@@ -50,147 +46,94 @@ func Pow(x, y float64) float64 {
 	case negative && !integer:
 		return math.NaN()
 	}
-	z := powAbs(ax, y)
+	log, rest := logarithm(ax)
+	product := float64(y * log)
+	z := exponential(product, math.FMA(y, rest, math.FMA(y, log, -product)))
 	if negative && odd {
 		return -z
 	}
 	return z
 }
 
-// powAbs is x ** y for the ordinary cases, with x > 0. The numbers with the
-// names of fdlibm: a variable that ends in H has the first half of the digits,
-// and its counterpart in L the rest. float64() keeps the compiler from merging
-// a multiplication with an addition, which rounds differently.
-func powAbs(x, y float64) float64 {
+// logarithm is the one of x > 0, as the sum of two numbers.
+func logarithm(x float64) (log, rest float64) {
 	const (
-		l1     = 5.99999999999994648725e-01
-		l2     = 4.28571428578550184252e-01
-		l3     = 3.33333329818377432918e-01
-		l4     = 2.72728123808534006489e-01
-		l5     = 2.30660745775561754067e-01
-		l6     = 2.06975017800338417784e-01
-		p1     = 1.66666666666666019037e-01
-		p2     = -2.77777777770155933842e-03
-		p3     = 6.61375632143793436117e-05
-		p4     = -1.65339022054652515390e-06
-		p5     = 4.13813679705723846039e-08
-		ln2    = 6.93147180559945286227e-01
-		ln2H   = 6.93147182464599609375e-01
-		ln2L   = -1.90465429995776804525e-09
-		ovt    = 8.0085662595372944372e-17  // -(1024 - log2(overflow + half a unit in the last place))
-		cp     = 9.61796693925975554329e-01 // 2/(3 ln2)
-		cpH    = 9.61796700954437255859e-01
-		cpL    = -7.02846165095275826516e-09
-		ivln2  = 1.44269504088896338700e+00 // 1/ln2
-		ivln2H = 1.44269502162933349609e+00
-		ivln2L = 1.92596299112661746887e-08
+		ln2     = 0x1.62e42fefa38p-1
+		ln2Rest = 0x1.ef35793c7673p-45
+		a1      = 0x1.555555555556p-2 * -2
+		a2      = -0x1.0000000000006p-2 * -2
+		a3      = 0x1.999999959554ep-3 * 4
+		a4      = -0x1.555555529a47ap-3 * 4
+		a5      = 0x1.2495b9b4845e9p-3 * -8
+		a6      = -0x1.0002b8b263fc3p-3 * -8
 	)
-	infinite, zero := math.Inf(1), 0.0
-	if y < 0 {
-		infinite, zero = zero, infinite
+	bits := math.Float64bits(x)
+	if x < 0x1p-1022 { // subnormal
+		bits = math.Float64bits(x*0x1p52) - 52<<52
 	}
-	ix, iy := high(x), high(y)&0x7fffffff
+	// x is 2**k * z, and z is close to a c in the table
+	offset := bits - 0x3fe6955500000000
+	k := float64(int64(offset) >> 52)
+	c := &logs[offset>>45&127]
+	z := math.Float64frombits(bits - offset&(0xfff<<52))
+	r := math.FMA(z, c.inverse, -1) // z/c - 1
 
-	// t1 + t2 = log2(x)
-	var t1, t2 float64
-	if iy > 0x41e00000 { // |y| > 2**31
-		switch {
-		case ix < 0x3fefffff, iy > 0x43f00000 && x < 1:
-			return zero
-		case ix > 0x3ff00000, iy > 0x43f00000:
-			return infinite
-		}
-		// x is close to 1: log(x) is x - x**2/2 + x**3/3 - x**4/4
-		t := x - 1
-		w := float64(t*t) * (0.5 - float64(t*(0.3333333333333333333333-float64(t*0.25))))
-		u := float64(ivln2H * t)
-		v := float64(t*ivln2L) - float64(w*ivln2)
-		t1 = firstHalf(u + v)
-		t2 = v - (t1 - u)
-	} else {
-		n := 0
-		if ix < 0x00100000 { // subnormal
-			x *= 1 << 53
-			n = -53
-			ix = high(x)
-		}
-		n += int(ix>>20) - 0x3ff
-		ix &= 0x000fffff
-		// x becomes a number close to bp
-		bp, dpH, dpL, k := 1.0, 0.0, 0.0, uint32(0)
-		exponent := uint32(0x3ff00000)
-		switch {
-		case ix <= 0x3988e: // x < sqrt(3/2)
-		case ix < 0xbb67a: // x < sqrt(3)
-			bp, dpH, dpL, k = 1.5, 5.84962487220764160156e-01, 1.35003920212974897128e-08, 1
-		default:
-			n++
-			exponent -= 0x00100000
-		}
-		ix |= exponent
-		x = math.Float64frombits(uint64(ix)<<32 | math.Float64bits(x)&0xffffffff)
-
-		// ss = sH + sL = (x-bp)/(x+bp)
-		u := x - bp
-		v := 1 / (x + bp)
-		ss := float64(u * v)
-		sH := firstHalf(ss)
-		tH := math.Float64frombits(uint64((ix>>1|0x20000000)+0x00080000+k<<18) << 32) // x + bp
-		tL := x - (tH - bp)
-		sL := float64(v * ((u - float64(sH*tH)) - float64(sH*tL)))
-		// log(x)
-		s2 := float64(ss * ss)
-		r := float64(float64(s2*s2) * (l1 + float64(s2*(l2+float64(s2*(l3+float64(s2*(l4+float64(s2*(l5+float64(s2*l6)))))))))))
-		r += float64(sL * (sH + ss))
-		s2 = float64(sH * sH)
-		tH = firstHalf(3 + s2 + r)
-		tL = r - ((tH - 3) - s2)
-		// u + v = ss * (1 + ...)
-		u = float64(sH * tH)
-		v = float64(sL*tH) + float64(tL*ss)
-		// pH + pL = 2/(3 log2) * (ss + ...)
-		pH := firstHalf(u + v)
-		pL := v - (pH - u)
-		zH := float64(cpH * pH)
-		zL := float64(cpL*pH) + float64(pL*cp) + dpL
-		t := float64(n)
-		t1 = firstHalf(((zH + zL) + dpH) + t)
-		t2 = zL - (((t1 - t) - dpH) - zH)
-	}
-
-	// pH + pL = y * log2(x)
-	y1 := firstHalf(y)
-	pL := float64((y-y1)*t1) + float64(y*t2)
-	pH := float64(y1 * t1)
-	z := pL + pH
-	switch {
-	case z > 1024, z == 1024 && pL+ovt > z-pH:
-		return math.Inf(1)
-	case z < -1075, z == -1075 && pL <= z-pH:
-		return 0
-	}
-
-	// 2 ** (pH + pL)
-	n := 0.0
-	if high(z)&0x7fffffff > 0x3fe00000 { // |z| > 0.5
-		n = math.Copysign(math.Floor(math.Abs(z)+0.5), z)
-		pH -= n
-	}
-	t := firstHalf(pL + pH)
-	u := float64(t * ln2H)
-	v := float64((pL-(t-pH))*ln2) + float64(t*ln2L)
-	z = u + v
-	w := v - (z - u)
-	t = float64(z * z)
-	t1 = z - float64(t*(p1+float64(t*(p2+float64(t*(p3+float64(t*(p4+float64(t*p5)))))))))
-	r := float64(z*t1) / ((t1 - 2) - (w + float64(z*w))) // fdlibm: z*t1/(t1-2) - (w + z*w)
-	return math.Ldexp(1-(r-z), int(n))
+	t1 := math.FMA(k, ln2, c.log)
+	t2 := t1 + r
+	half := float64(-0.5 * r)
+	r2 := float64(r * half)
+	hi := t2 + r2
+	lo := math.FMA(k, ln2Rest, c.rest) + (t1 - t2 + r) + math.FMA(half, r, -r2) + (t2 - hi + r2)
+	p := math.FMA(r2, math.FMA(r2, math.FMA(r, a6, a5), math.FMA(r, a4, a3)), math.FMA(r, a2, a1))
+	lo = math.FMA(r*r2, p, lo)
+	log = hi + lo
+	return log, hi - log + lo
 }
 
-// high is the half of f that has the exponent.
-func high(f float64) uint32 { return uint32(math.Float64bits(f) >> 32) }
-
-// firstHalf is f without the other half.
-func firstHalf(f float64) float64 {
-	return math.Float64frombits(math.Float64bits(f) &^ 0xffffffff)
+// exponential is e ** (x + rest).
+func exponential(x, rest float64) float64 {
+	const (
+		steps   = 0x1.71547652b82fep0 * 128 // in ln 2
+		ln2     = -0x1.62e42fefap-8         // of a step
+		ln2Rest = -0x1.cf79abc9e3b3ap-47
+		shift   = 0x1.8p52
+		c2      = 0x1.ffffffffffdbdp-2
+		c3      = 0x1.555555555543cp-3
+		c4      = 0x1.55555cf172b91p-5
+		c5      = 0x1.1111167a4d017p-7
+	)
+	ax := math.Abs(x)
+	switch {
+	case ax < 0x1p-54:
+		return 1
+	case ax >= 1024 && x > 0:
+		return math.Inf(1)
+	case ax >= 1024:
+		return 0
+	}
+	// e**x is 2**(k/128) * e**r
+	shifted := math.FMA(steps, x, shift)
+	n := math.Float64bits(shifted)
+	k := shifted - shift
+	r := math.FMA(k, ln2Rest, math.FMA(k, ln2, x)) + rest
+	root := &roots[n&127]
+	bits := root.bits + n<<45
+	r2 := float64(r * r)
+	t := math.FMA(r2*r2, math.FMA(r, c5, c4), math.FMA(r2, math.FMA(r, c3, c2), math.Float64frombits(root.rest)+r))
+	switch {
+	case ax < 512:
+		scale := math.Float64frombits(bits)
+		return math.FMA(scale, t, scale)
+	case x > 0: // the exponent can be too large
+		scale := math.Float64frombits(bits - 1009<<52)
+		return 0x1p1009 * math.FMA(scale, t, scale)
+	}
+	scale := math.Float64frombits(bits + 1022<<52)
+	t = float64(scale * t)
+	z := scale + t
+	if z < 1 { // round only once, to the digits that a subnormal number has
+		sum := 1 + z
+		z = sum + (1 - sum + z + (scale - z + t)) - 1
+	}
+	return 0x1p-1022 * z
 }

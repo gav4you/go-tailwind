@@ -137,7 +137,6 @@ func (o Options) compile(ast []*node, texts ...string) *Compiler {
 			known[sheet.Content] = true
 			budget.allow(sheet.Content)
 		}
-		budget.spend(int64(len(sheet.Content))) // it is read each time
 		return sheet, err
 	}
 	polyfills := atPropertyPolyfill | colorMixPolyfill

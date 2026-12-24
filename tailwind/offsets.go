@@ -249,9 +249,7 @@ func (o *offsets) sortRules(list []*sortedRule) []*sortedRule {
 			r.sort.propertyOffset = pos[r.sort.property]
 		}
 	}
-	out := append([]*sortedRule{}, list...)
-	sort.SliceStable(out, func(i, j int) bool { return o.compare(out[i].sort, out[j].sort) < 0 })
-	return out
+	return v8Sort(list, func(a, b *sortedRule) int { return o.compare(a.sort, b.sort) })
 }
 
 // utf16Less compares strings by UTF-16 code units like JS < on strings.

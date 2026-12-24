@@ -9,13 +9,19 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"regexp"
+	"os"
+	"strconv"
 	"testing"
 )
 
 // TestOptimize compares Optimize with npm @tailwindcss/node, minified and not
-// (reference/tailwind4/make-optimize-fixtures.mjs).
+// (reference/tailwind4/make-optimize-fixtures.mjs, and optimize.mjs there for
+// random stylesheets).
 func TestOptimize(t *testing.T) {
+	path := os.Getenv("TAILWIND4_OPTIMIZE")
+	if path == "" {
+		path = "../../testdata/tailwind4/optimize.json.gz"
+	}
 	var recorded struct {
 		Cases []struct {
 			CSS              string
@@ -28,8 +34,8 @@ func TestOptimize(t *testing.T) {
 	var classes struct {
 		Lists []struct{ Name, CSS string }
 	}
-	for name, v := range map[string]any{"optimize": &recorded, "classes": &classes} {
-		if err := json.Unmarshal(readData(t, "../../testdata/tailwind4/"+name+".json.gz"), v); err != nil {
+	for path, v := range map[string]any{path: &recorded, "../../testdata/tailwind4/classes.json.gz": &classes} {
+		if err := json.Unmarshal(readData(t, path), v); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,20 +51,20 @@ func TestOptimize(t *testing.T) {
 	if len(recorded.Cases) == 0 {
 		t.Fatal("no stylesheets")
 	}
-	for _, minify := range []bool{true, false} {
-		t.Run(map[bool]string{true: "minified", false: "pretty"}[minify], func(t *testing.T) {
+	for i, c := range recorded.Cases {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			t.Parallel()
-			digits := 0
-			for _, c := range recorded.Cases {
-				css, name, want := c.CSS, c.CSS, c.Pretty
+			css, name := c.CSS, c.CSS
+			if c.Classes != "" {
+				css, name = lists[c.Classes], c.Classes
+				if css == "" {
+					t.Fatalf("no list of classes %q", c.Classes)
+				}
+			}
+			for _, minify := range []bool{true, false} {
+				want := c.Pretty
 				if minify {
 					want = c.Minified
-				}
-				if c.Classes != "" {
-					css, name = lists[c.Classes], c.Classes
-					if css == "" {
-						t.Fatalf("no list of classes %q", c.Classes)
-					}
 				}
 				got, err := Optimize(css, minify)
 				if c.Error != "" {
@@ -75,26 +81,15 @@ func TestOptimize(t *testing.T) {
 				if c.Classes != "" {
 					got = hash(got)
 				}
-				switch {
-				case got == want:
-				case c.Classes == "" && sameButDigits(got, want):
-					digits++
-				default:
-					t.Errorf("%.300s\n got:  %.600s\n want: %.600s", name, got, want)
+				if got != want {
+					at := 0
+					for at < min(len(got), len(want)) && got[at] == want[at] {
+						at++
+					}
+					at = max(0, at-100)
+					t.Errorf("%.300s\n got:  %.400s\n want: %.400s", name, got[at:], want[at:])
 				}
-			}
-			// The last digit of a colour depends on the C library that lightningcss
-			// runs with. One stylesheet has .00853085 here and .00853086 there.
-			if digits > 1 {
-				t.Errorf("%d results differ in the digits of a number, want 1", digits)
 			}
 		})
 	}
-}
-
-var fraction = regexp.MustCompile(`\.\d+`)
-
-// sameButDigits reports whether only the fractions of numbers differ.
-func sameButDigits(a, b string) bool {
-	return fraction.ReplaceAllString(a, ".") == fraction.ReplaceAllString(b, ".")
 }
