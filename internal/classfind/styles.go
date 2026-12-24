@@ -8,7 +8,10 @@ import (
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-const classPattern = `-?(?:[_a-zA-Z\x{80}-\x{10ffff}]|\\.)(?:[-\w\x{80}-\x{10ffff}]|\\[0-9a-fA-F]{1,6}[ \t\n]?|\\.|[#@]\{[^{}]*\})*`
+const (
+	escapePattern = `\\[0-9a-fA-F]{1,6}[ \t\n]?|\\.`
+	classPattern  = `-?(?:[_a-zA-Z\x{80}-\x{10ffff}]|` + escapePattern + `)(?:[-\w\x{80}-\x{10ffff}]|` + escapePattern + `|[#@]\{[^{}]*\})*`
+)
 
 var (
 	styledRe = lazyregexp.New(`\.(` + classPattern + `)|\[class([~^*|$]?)=["']?([^"'\]]+)["']?\s*[iIsS]?\]`)
@@ -112,14 +115,22 @@ func (r *styleReader) rules(src string) {
 
 const maxSelector = 1 << 11
 
-// nested puts each of the parent's selectors in place of the & in selector.
+var parentRe = lazyregexp.New(`\\.|&`)
+
+// nested puts each of the parent's selectors in place of the & in selector. The
+// one in a class, as in .\[\&_p\]\:mt-4, is not meant.
 func nested(selector, parent string) string {
 	if !strings.Contains(selector, "&") || len(selector) > maxSelector || len(parent) > maxSelector {
 		return selector
 	}
 	var out []string
 	for _, p := range strings.Split(parent, ",") {
-		out = append(out, strings.ReplaceAll(selector, "&", strings.TrimSpace(p)))
+		out = append(out, parentRe.ReplaceAllStringFunc(selector, func(s string) string {
+			if s == "&" {
+				return strings.TrimSpace(p)
+			}
+			return s
+		}))
 	}
 	return strings.Join(out, ",")
 }

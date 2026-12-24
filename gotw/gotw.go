@@ -235,30 +235,7 @@ func (o Options) check() error {
 // loadConfig reads the config and applies the options that change it. at is
 // the config that the input CSS names, or "".
 func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	path := at
-	if path == "" && o.Config == nil {
-		if path = o.ConfigPath; path == "" {
-			path = o.findConfig(readFile)
-		}
-	}
-	var plugins []any
-	for _, name := range o.Plugins {
-		plugins = append(plugins, strings.TrimSpace(name))
-	}
-	var cfg *tailwind.Config
-	var err error
-	if path != "" {
-		read := o.ReadConfig
-		if read == nil {
-			read = tailwind.ReadConfigFile
-		}
-		var user *tailwind.Obj
-		if user, err = read(path, readFile); err == nil {
-			cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
-		}
-	} else {
-		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
-	}
+	cfg, path, err := o.readConfig(at, readFile)
 	if err != nil {
 		return nil, err
 	}
@@ -270,6 +247,34 @@ func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*
 		cfg.RawContent = nil
 	}
 	return cfg, nil
+}
+
+// readConfig reads the config, with its own content globs. path is "" when it
+// is in no file.
+func (o Options) readConfig(at string, readFile func(string) ([]byte, error)) (cfg *tailwind.Config, path string, err error) {
+	if path = at; path == "" && o.Config == nil {
+		if path = o.ConfigPath; path == "" {
+			path = o.findConfig(readFile)
+		}
+	}
+	var plugins []any
+	for _, name := range o.Plugins {
+		plugins = append(plugins, strings.TrimSpace(name))
+	}
+	if path == "" {
+		cfg, err = tailwind.ResolveConfig(o.Config, plugins...)
+		return cfg, "", err
+	}
+	read := o.ReadConfig
+	if read == nil {
+		read = tailwind.ReadConfigFile
+	}
+	user, err := read(path, readFile)
+	if err != nil {
+		return nil, path, err
+	}
+	cfg, err = tailwind.ResolveConfigFile(path, user, plugins...)
+	return cfg, path, err
 }
 
 // findConfig returns the config file in Dir or, if it has none, in the folder

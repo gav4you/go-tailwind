@@ -12,7 +12,7 @@
 - **Modern colours: done.** `oklch()` and the other colour functions, relative colours, `color-mix()` and `light-dark()` come out of `-pipeline next` as npm lightningcss 1.33.0 writes them, with its fallbacks for older browsers, and so do the math functions beyond min/max/clamp. See "Modern colours".
 - **The rest of lightningcss: done.** What `-pipeline next` still printed as written, such as `@property`, `@scope`, `(400px < width < 800px)`, `image-set()` and `::part()`, is rewritten as npm lightningcss 1.33.0 does it. See "The rest of the minifier".
 - **Tailwind 4's own minify step: done**, as `lightningcss.Optimize`, for `gotw -minify` and `gotw -optimize`. See "Tailwind 4's own minify step".
-- **Class checker: done.** `gotw check` and `gotw.Check` report misspelled and unknown classes with file, line, column and the likely right one, for Tailwind 3 and 4. In published projects they find 97% of 16,058 typing errors put in one at a time, with no false alarm found. See "Class checker".
+- **Class checker: done.** `gotw check` and `gotw.Check` report misspelled and unknown classes with file, line, column and the likely right one, for Tailwind 3 and 4. In published projects they find 97% of 16,058 typing errors put in one at a time, with no false alarm found. They also say why a class that exists is not in the stylesheet. See "Class checker".
 - `gotw` globs the config's content (741 files), extracts 75,851 candidates (identical set to Tailwind's) and writes the full sheet in ~2.7 s.
 
 Option 2 (the Go SCSS compiler, decision 7) stays parked. Earlier items done: shipped-CSS check; Part 2 write-up; extractor tests from Tailwind's own cases (45 cases / 182 assertions, exact output); SCSS option 1 (`testdata/ref/global.css`, `THIRD-PARTY.md`).
@@ -538,13 +538,13 @@ Still open: a project can read any text file of the person who builds it, with `
 ## How long a build takes
 Whole runs of `gotw` on published Go projects, with their modules in the module cache, median of 3 to 9 runs on 4 shared cores (2026-12-24). The output is the same byte for byte, here and for 1,022 stylesheets of other projects.
 
-| Project | Before | Now |
-|---|---|---|
-| Tailwind 4, 2 small templ projects | 75, 102 ms | 11, 15 ms |
-| Tailwind 4, 1,100 and 2,700 files | 0.55, 1.08 s | 0.12, 0.29 s |
-| Tailwind 3, 2 large projects with a config | 1.40, 1.63 s | 0.17, 0.20 s |
-| Tailwind 3, 4.8 MB of CSS | 4.9 s | 1.2 s |
-| Tailwind 3, with minified scripts of up to 3.3 MB in `content` | 18.7 s | 1.8 s |
+| Project | Before | v1.0.0 | v1.1.0 |
+|---|---|---|---|
+| Tailwind 4, 2 small templ projects | 75, 102 ms | 19, 22 ms | 11, 15 ms |
+| Tailwind 4, 1,100 and 2,700 files | 0.55, 1.08 s | 0.18, 0.40 s | 0.12, 0.29 s |
+| Tailwind 3, 2 large projects with a config | 1.40, 1.63 s | 0.66, 0.77 s | 0.17, 0.20 s |
+| Tailwind 3, 4.8 MB of CSS | 4.9 s | 1.3 s | 1.2 s |
+| Tailwind 3, with minified scripts of up to 3.3 MB in `content` | 18.7 s | 8.1 s | 1.8 s |
 
 - **Files are read and scanned on all cores** (`gotw/parallel.go`), while the component libraries are looked for. The result does not depend on which file is first: the names of all files go into one set (`internal/nameset`), and errors are reported in the order of the files. If the config has functions for `content`, the files are read one after another, because the functions share what they work with.
 - **The go command is not asked in most projects**, see "Component libraries". It took more than half of the time in small ones.
@@ -677,7 +677,19 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
   - Some of version 3 makes no CSS any more: `bg-opacity-50` and its like, and `blur-0`. The suggestion for an opacity has the colour next to it: `bg-black/50`.
   - Some of it still makes CSS, but browsers ignore that: `bg-[--brand]`, which needs `bg-(--brand)` now, and the commas in `grid-cols-[1fr,auto]`. The checker counts these as problems too.
   - `hover:card` does nothing when `.card` is an ordinary rule, also in `@layer components`. Only `@utility` makes a class that takes variants and `!`. In one of the projects below, 45 classes have this mistake.
-- **Which files:** those that a build scans, front ends (`-frontend`) included, except in `node_modules` and `vendor`. The files of component libraries are not checked: they are another project's. Tailwind 4 scans every text file, so documents and data (`isDocument`) are left out: a class name in them is an example or chance. Scripts that end in `.min.js` are left out as well.
+- **Why a class is missing** (README, "Classes that Tailwind does not see"). `gotw/missing.go` compares the classes in the code with those in the stylesheet that a build with the same options makes:
+  - **Put together at run time.** `internal/classfind/built.go` finds the names with values in them, and `values.go` what the values can be. It follows a name to where the function sets it, to the arguments in the calls of the function or component, or to a constant; a field to the structs that have it; `colors[kind]` to all that is in the map; and a call to what the function returns. A string that the function compares the value with is left out, because the code may do something else for it. When the values are not known, the name is only reported if every class that it can be is clearly one of Tailwind's, and the stylesheet has none of them (`Fits`, `hasNone`). `tab-1`, `row-2`, `col-3` and `order-4` are never reported, whatever puts them together (`CanBeName`).
+  - **Touches a `${...}`.** Tailwind 4 does not see `p-4` in `p-4${more}`. Version 3 does.
+  - **In a page that no pattern matches.** A page has at least three classes that can only be Tailwind's, and 80% of the words in its class lists exist. The app has to use it: it is in a package that is the program, that another file imports or that has a scanned file, or, for templates and scripts, its name is in the code or in a scanned file.
+- **What that leaves out**, each because it was a false alarm in a public project or would be one:
+  - tests, examples, documentation, build output and the like, by the name of the folder (`spareRe`), emails, scripts from a bundler (a line over 3,000 bytes), and Go files with `//go:build ignore`;
+  - files that git ignores, or that a `!` pattern or `@source not` leaves out;
+  - all pages if there is another stylesheet that loads Tailwind, a second config, or a page that has Tailwind from a CDN;
+  - pages that a build turns into a file that a pattern matches (`notBuilt`). A pattern for Go files finds the classes of `home.templ` in `home_templ.go`. A pattern for scripts can be for those of a bundler. One for HTML, scripts or a list of classes that finds nothing, or only what git ignores, can be for a file that a program writes, and any page can be in that;
+  - classes that the stylesheet leaves out itself, with `@source not inline(…)` or because it only has the theme: `added` builds with the class and looks whether CSS comes out.
+- **Its cost.** Whether a class is in the stylesheet needs a build, so that is only asked for a class that none of the scanned files has as a word. The other code of the project is only read when there is a name or a page to look up in it. Most checks take a few hundredths of a second longer than without it, and one of 97 MB with 5,500 Go files takes 2 seconds in place of 0.4.
+- **Measured on 899 stylesheets of 835 public Go projects**, 490 for Tailwind 3 and 409 for Tailwind 4. It reports 8 names that are put together, one that touches a value, and 27 pages in 12 projects. All were looked at by hand, and all are real.
+- **Which files:** those that a build scans, front ends (`-frontend`) included, except in `node_modules` and `vendor`. For a Go file that templ generated it is the templ file next to it. The files of component libraries are not checked: they are another project's. Tailwind 4 scans every text file, so documents and data (`isDocument`) are left out: a class name in them is an example or chance. Scripts that end in `.min.js` are left out as well.
 - **The input CSS** says with Tailwind 4 which colours, sizes, variants and utilities there are, so the check needs it. If the options name none, `findInput` takes the one stylesheet in the project that loads Tailwind 4. An old config next to it does not count, unless there is a stylesheet for Tailwind 3 too. That is right for 26 of the 27 projects below; the other one is for both versions. When there are several, the check stops and asks for the name.
 - **Classes that only a variant looks for**, such as `dark`, have no rule. So `addVariants` builds a class with each variant and reads the selectors of that CSS. It finds the class that `darkMode` names, `lead` of the typography plugin, and those in the variants of other plugins.
 - **Suggestions** are always classes that exist. `distance.go` counts slips of one letter. The commoner ones (a letter left out or typed twice, two swapped, the key next to it) count for less, and a changed digit for more, because people seldom mistype numbers. For a value between two of the theme's it gives both, and the exact one in brackets: with Tailwind 3, `p-13` is `p-12`, `p-14` or `p-[3.25rem]`.
@@ -690,6 +702,6 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
   - No false alarm found. 17 projects have 0 problems or only real ones: 76 in all, such as `hover:card`, `w-[--width]` and `focus:shadow-outline`. The rest are names from plugins that the replacements lack, above all in heroui.
   - A check takes 0.1 to 0.6 seconds.
 - **Measured on names alone, with Tailwind 3:** of 17,903 class names from other CSS frameworks it reports 1,478, and of 28,059 from icon sets and widgets 17, all of the form of a utility (`bg-light`). That is without their stylesheets; with them, all are known.
-- **Odd input:** `FuzzFind`, `FuzzJudge` and `FuzzHasClass` try random text. In their last runs, of 120,000 to 1,100,000 inputs, they found nothing. The scanner gives up on an expression after 64 KB and on a file after a number of steps, so brackets that never close cannot make it hang: the slowest 20 KB found take 0.7 seconds.
+- **Odd input:** `FuzzFind`, `FuzzJudge` and `FuzzHasClass` try random text. In their last runs, of 120,000 to 1,310,000 inputs, they found nothing. The scanner gives up on an expression after 64 KB and on a file after a number of steps, so brackets that never close cannot make it hang: the slowest 20 KB found take 0.7 seconds.
 - **Fixed in the engine on the way:** a `url(` that is never closed, as in `bg-[url(/a.png]`, made `normalize` recurse until Go killed the process, in a normal build too. Tailwind 3.4.17 has the same fault; its build stops with "Maximum call stack size exceeded". Here the class now makes no CSS, and the checker reports it.
 - **Not done:** a language server, which would underline a class while you type and offer the suggestions as fixes. `Check` with one file in `Files` and `Problem.Suggestions` have what it needs.
