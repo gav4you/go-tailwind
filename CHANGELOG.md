@@ -27,7 +27,6 @@
 - It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
-- In a project that keeps its `vendor` folder in git, the class names in go4wind's own source there got into the stylesheet: 69 KB in place of 5 for a page with two classes. The same happened with Go's module cache in the project, as in some CI jobs. Now `gotw` leaves out both.
 
 ## v1.0.0 (not released yet)
 
