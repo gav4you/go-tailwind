@@ -400,7 +400,7 @@ func TestBuilderSkips(t *testing.T) {
 	saved := runLightningCSS
 	defer func() { runLightningCSS = saved }()
 	runs := 0
-	runLightningCSS = func(css string, targets lightningcss.Targets) string {
+	runLightningCSS = func(css string, targets lightningcss.Targets) (string, error) {
 		runs++
 		if strings.Contains(css, ".p-9") {
 			panic("not ported")

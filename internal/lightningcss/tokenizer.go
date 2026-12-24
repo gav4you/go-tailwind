@@ -78,10 +78,12 @@ func (t Token) isParseError() bool {
 }
 
 type tokenizer struct {
-	input string
-	pos   int
-	flags parserFlags
-	lists TokenList // see parseTokenList
+	input  string
+	pos    int
+	flags  parserFlags
+	tokens int       // that have been read, see maxTokens
+	terms  int       // of sums in the declaration, see maxTerms
+	lists  TokenList // see parseTokenList
 	// arbitrary substitution function tracking (var()/env())
 	lookingFor []string
 	seenSubst  bool
@@ -177,6 +179,9 @@ func (t *tokenizer) skipCDCAndCDO() {
 func (t *tokenizer) next() (Token, bool) {
 	if t.eof() {
 		return Token{}, false
+	}
+	if t.tokens++; t.tokens > maxTokens(len(t.input)) {
+		panic(tooMuch{tooSlow, t.pos})
 	}
 	b := t.input[t.pos]
 	switch {

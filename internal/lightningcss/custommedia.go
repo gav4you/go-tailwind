@@ -33,14 +33,14 @@ func customMediaRules(rules []Rule) map[string]*CustomMediaRule {
 	return m
 }
 
-// applyCustomMedia is MediaList::transform_custom_media.
-func (l MediaList) applyCustomMedia(rules map[string]*CustomMediaRule) *Error {
+// applyCustomMedia is MediaList::transform_custom_media, for the rule at pos.
+func (l MediaList) applyCustomMedia(ctx *minifyContext, pos int) *Error {
 	for i := range l {
 		q := &l[i]
 		if q.Condition == nil {
 			continue
 		}
-		c := customMedia{rules: rules, query: q}
+		c := customMedia{ctx: ctx, pos: pos, query: q}
 		q.Condition = q.Condition.clone()
 		used, err := c.apply(q.Condition)
 		if err != nil {
@@ -55,7 +55,8 @@ func (l MediaList) applyCustomMedia(rules map[string]*CustomMediaRule) *Error {
 
 // customMedia is what process_condition carries along.
 type customMedia struct {
-	rules map[string]*CustomMediaRule
+	ctx   *minifyContext
+	pos   int         // of the rule with the query
 	query *MediaQuery // whose condition it is
 	seen  []string    // the names that are being replaced
 }
@@ -104,11 +105,13 @@ func (m *customMedia) replace(c *QueryCondition, name string) (used bool, err *E
 	if slices.Contains(m.seen, name) {
 		return false, &Error{Message: "Circular custom media query " + name + " detected"}
 	}
-	rule := m.rules[name]
+	rule := m.ctx.customMedia[name]
 	if rule == nil {
 		return false, &Error{Message: "Custom media query " + name + " is not defined"}
 	}
-	m.seen = append(m.seen, name)
+	if m.seen = append(m.seen, name); len(m.seen) > maxDepth {
+		panic(tooMuch{tooDeepMedia, m.pos})
+	}
 	var conditions []*QueryCondition
 	for _, q := range rule.Query {
 		if q.MediaType != "all" || q.Qualifier != "" {
@@ -124,6 +127,9 @@ func (m *customMedia) replace(c *QueryCondition, name string) (used bool, err *E
 			}
 		}
 		if q.Condition != nil {
+			if m.ctx.conditions += q.Condition.size(); m.ctx.conditions > maxConditions {
+				panic(tooMuch{tooMuchMedia, m.pos})
+			}
 			condition := q.Condition.clone()
 			if _, e := m.apply(condition); e != nil {
 				err = e
