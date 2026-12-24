@@ -10,7 +10,6 @@ package lightningcss
 import (
 	"fmt"
 	"math"
-	"strings"
 )
 
 func powf64(a, b float64) float64 { return math.Pow(a, b) }
@@ -118,7 +117,12 @@ func errUnexpected(t Token) error { return &ParseError{Kind: ErrUnexpectedToken,
 func errCustom(msg string) error  { return &ParseError{Kind: ErrCustom, Msg: msg} }
 func isEOFErr(err error) bool     { pe, ok := err.(*ParseError); return ok && pe.Kind == ErrEndOfInput }
 
-var errInvalidValue = errCustom("invalid value")
+var (
+	errInvalidValue = errCustom("invalid value")
+	// errBadDeclaration: a rule that starts as a custom property does. It does
+	// not count as the rule after which @import is invalid.
+	errBadDeclaration = errCustom("bad declaration")
+)
 
 // ParserState is a saved parser position.
 type ParserState struct {
@@ -393,12 +397,63 @@ func (p *Parser) ExpectIdent() (string, error) {
 	return t.Value, nil
 }
 
+// toLower is to_ascii_lowercase. strings.ToLower would also change letters
+// outside ASCII, some of them to ASCII ones (the Kelvin sign to k).
+func toLower(s string) string {
+	for i := 0; i < len(s); i++ {
+		if 'A' <= s[i] && s[i] <= 'Z' {
+			b := []byte(s)
+			for ; i < len(b); i++ {
+				if 'A' <= b[i] && b[i] <= 'Z' {
+					b[i] += 'a' - 'A'
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
+}
+
+// equalFold is eq_ignore_ascii_case.
+func equalFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		if a[i] != b[i] {
+			x, y := a[i]|0x20, b[i]|0x20
+			if x != y || x < 'a' || 'z' < x {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// keywordIn is the keyword, in lower case, that parse_string finds in the
+// value of a name or a string: upstream reads that value as CSS again, so
+// spaces and comments that were escaped or quoted do not count. It is empty
+// when the value is not one identifier.
+func keywordIn(value string) string {
+	for i := 0; i < len(value); i++ {
+		if c := value[i]; c != '-' && (c < 'a' || 'z' < c) {
+			p := NewParser(value)
+			id, err := p.ExpectIdent()
+			if err != nil || !p.IsExhausted() {
+				return ""
+			}
+			return toLower(id)
+		}
+	}
+	return value
+}
+
 func (p *Parser) ExpectIdentMatching(s string) error {
 	t, err := p.Next()
 	if err != nil {
 		return err
 	}
-	if t.Type != TIdent || !strings.EqualFold(t.Value, s) {
+	if t.Type != TIdent || !equalFold(t.Value, s) {
 		return errUnexpected(t)
 	}
 	return nil
@@ -434,7 +489,7 @@ func (p *Parser) ExpectURL() (string, error) {
 	switch {
 	case t.Type == TUnquotedURL:
 		return t.Value, nil
-	case t.Type == TFunction && strings.EqualFold(t.Value, "url"):
+	case t.Type == TFunction && equalFold(t.Value, "url"):
 		return ParseNestedBlock(p, func(p *Parser) (string, error) { return p.ExpectString() })
 	}
 	return "", errUnexpected(t)
@@ -448,7 +503,7 @@ func (p *Parser) ExpectURLOrString() (string, error) {
 	switch {
 	case t.Type == TUnquotedURL || t.Type == TQuotedString:
 		return t.Value, nil
-	case t.Type == TFunction && strings.EqualFold(t.Value, "url"):
+	case t.Type == TFunction && equalFold(t.Value, "url"):
 		return ParseNestedBlock(p, func(p *Parser) (string, error) { return p.ExpectString() })
 	}
 	return "", errUnexpected(t)
@@ -538,7 +593,7 @@ func (p *Parser) ExpectFunctionMatching(name string) error {
 	if err != nil {
 		return err
 	}
-	if t.Type != TFunction || !strings.EqualFold(t.Value, name) {
+	if t.Type != TFunction || !equalFold(t.Value, name) {
 		return errUnexpected(t)
 	}
 	return nil

@@ -50,7 +50,7 @@ func parseFontWeight(p *Parser) (fontWeight, error) {
 	if err != nil {
 		return fontWeight{}, err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "normal", "bold", "bolder", "lighter":
 		return fontWeight{Kw: l}, nil
 	}
@@ -163,7 +163,7 @@ func parseFontStyle(p *Parser) (fontStyle, error) {
 	if err != nil {
 		return fontStyle{}, err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "normal", "italic":
 		return fontStyle{Kw: l}, nil
 	case "oblique":
@@ -219,7 +219,7 @@ func (f fontFamily) ToCSS(p *Printer) {
 		return
 	}
 	val := f.Name
-	if val != "" && !isEnum("GenericFontFamily", val) {
+	if val != "" && !isEnum("GenericFontFamily", keywordIn(val)) {
 		if strings.Contains(val, "  ") {
 			serializeString(&p.Builder, val)
 			return
@@ -253,6 +253,11 @@ func parseFontFamily(p *Parser) (fontFamily, error) {
 	if g, err := TryParse(p, func(p *Parser) (string, error) { return parseEnum(p, "GenericFontFamily") }); err == nil {
 		return fontFamily{Generic: g}, nil
 	}
+	return parseFamilyName(p)
+}
+
+// parseFamilyName is FamilyName::parse: a string, or identifiers.
+func parseFamilyName(p *Parser) (fontFamily, error) {
 	if s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() }); err == nil {
 		return fontFamily{Name: s}, nil
 	}
