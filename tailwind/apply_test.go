@@ -186,6 +186,8 @@ func TestPostizGlobalApply(t *testing.T) {
 					t.Fatalf("global.scss output differs from Tailwind (%d vs %d bytes); see cmd/twdiff", len(got), len(want))
 				}
 			}
+			// Recorded with 3.4.17. The version that the output names does not count.
+			got = strings.Replace(got, "tailwindcss v"+tailwindVersion+" ", "tailwindcss v3.4.17 ", 1)
 			if sum := sha256.Sum256([]byte(got)); len(got) != tc.size || hex.EncodeToString(sum[:]) != tc.sha {
 				t.Fatalf("output (%d bytes, sha256 %x) differs from the recorded Tailwind output (%d bytes, %s)", len(got), sum, tc.size, tc.sha)
 			}

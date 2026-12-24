@@ -17,8 +17,11 @@ type Builder struct {
 	cfg  *Config
 	css  string
 	opts Options
-	kept *kept
 
+	plain *kept // for stylesheets without @layer rules, shared with those of Sheet
+	kept  *kept // for this one: plain or its own, nil before the first build
+
+	ctx   *Context        // the last to generate rules
 	last  *Context        // the Context that generated the last good build's rules
 	rules map[string]bool // the candidates seen since then: whether they generate rules
 	used  []string        // those the last build generated rules for
@@ -30,7 +33,6 @@ type Builder struct {
 type kept struct {
 	base     *Context  // as the plugins and the sheet's @layer rules left it: each build runs on a fork
 	config   *[]string // what configCandidates found
-	ctx      *Context  // the last to generate rules
 	matches  map[string][]*match
 	prefixes *apPrefixes
 }
@@ -39,11 +41,19 @@ type kept struct {
 // each file that the stylesheet imports only once: when one changes, make a new
 // Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
-	opts.ReadFile = readOnce(opts.ReadFile)
-	return &Builder{cfg: cfg, css: inputCSS, opts: opts, kept: &kept{}}
+	return &Builder{cfg: cfg, css: inputCSS, opts: opts.readingOnce(), plain: &kept{}}
 }
 
-func readOnce(read func(string) ([]byte, error)) func(string) ([]byte, error) {
+// Sheet returns a Builder for another input stylesheet with the same config.
+// Those without @layer rules share the work that depends only on the config,
+// so don't use the two at the same time.
+func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
+	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), plain: b.plain}
+}
+
+// readingOnce returns the options with a ReadFile that reads a file only once.
+func (o Options) readingOnce() Options {
+	read := o.ReadFile
 	if read == nil {
 		read = os.ReadFile
 	}
@@ -52,7 +62,7 @@ func readOnce(read func(string) ([]byte, error)) func(string) ([]byte, error) {
 		err  error
 	}
 	files := map[string]file{}
-	return func(path string) ([]byte, error) {
+	o.ReadFile = func(path string) ([]byte, error) {
 		f, ok := files[path]
 		if !ok {
 			f.data, f.err = read(path)
@@ -60,6 +70,7 @@ func readOnce(read func(string) ([]byte, error)) func(string) ([]byte, error) {
 		}
 		return f.data, f.err
 	}
+	return o
 }
 
 // Build returns the stylesheet for the candidates. If the same ones generate
@@ -69,10 +80,9 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 	defer catchBuildError(&err) // from a plugin that generating asks
 	if len(b.rules) > 2*len(candidates)+10000 {
 		b.last = nil // most of what is kept is out of use: start over
+		b.kept.matches = nil
 	}
-	k := b.kept
 	if b.last == nil {
-		k.matches = map[string][]*match{}
 		b.rules = map[string]bool{}
 	} else {
 		candidates = b.generating(candidates)
@@ -83,8 +93,8 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 			return b.out, nil
 		}
 	}
-	k.ctx = nil
-	c := &Context{cfg: b.cfg, opts: b.opts, kept: k}
+	b.ctx = nil
+	c := &Context{cfg: b.cfg, opts: b.opts, builder: b}
 	var said []string
 	if warn := b.opts.Warn; warn != nil {
 		c.opts.Warn = func(message string) {
@@ -98,7 +108,7 @@ func (b *Builder) Build(candidates []string) (css string, err error) {
 	}
 	// Without a @tailwind directive no Context generated rules. Then there is
 	// none to ask about new candidates, and the next build is another first.
-	if b.last = k.ctx; b.last != nil {
+	if b.last = b.ctx; b.last != nil {
 		b.used, b.out, b.said = b.generating(candidates), out, said
 	}
 	return out, nil
@@ -127,16 +137,21 @@ func (b *Builder) generating(candidates []string) []string {
 // belong to the sheet, not to the next Build of c.
 func (c *Context) withPlugins(layers []Plugin) *Context {
 	n := c
-	switch k := c.kept; {
-	case k != nil: // a Builder's sheet is always the same
-		if k.base == nil {
-			k.base = newContext(c.cfg, layers)
+	switch b := c.builder; {
+	case b != nil:
+		if b.kept == nil { // its sheet is always the same
+			if b.kept = b.plain; len(layers) > 0 {
+				b.kept = &kept{}
+			}
 		}
-		n = k.base.fork()
+		if b.kept.base == nil {
+			b.kept.base = newContext(c.cfg, layers)
+		}
+		n = b.kept.base.fork()
 	case c.offs == nil || len(layers) > 0: // not one of NewContext, or not enough
 		n = newContext(c.cfg, layers)
 	}
-	n.opts, n.kept = c.opts, c.kept
+	n.opts, n.builder = c.opts, c.builder
 	return n
 }
 
@@ -176,15 +191,19 @@ func cloneLists[T any](m map[string][]T) map[string][]T {
 
 // matchesOf is resolveMatches, with the matches of earlier builds reused.
 func (c *Context) matchesOf(candidate string) []*match {
-	if c.kept == nil {
+	if c.builder == nil {
 		return c.resolveMatches(candidate)
 	}
-	if ms, ok := c.kept.matches[candidate]; ok {
+	k := c.builder.kept
+	if ms, ok := k.matches[candidate]; ok {
 		return ms
 	}
 	ms := c.resolveMatches(candidate)
 	if len(ms) > 0 && c.standsAlone(candidate) {
-		c.kept.matches[candidate] = ms
+		if k.matches == nil {
+			k.matches = map[string][]*match{}
+		}
+		k.matches[candidate] = ms
 	}
 	return ms
 }
@@ -203,12 +222,13 @@ func (c *Context) standsAlone(candidate string) bool {
 
 // autoprefix is Autoprefix, with the prefix tables of earlier builds reused.
 func (c *Context) autoprefix(root *Node) {
-	if c.kept == nil {
+	if c.builder == nil {
 		Autoprefix(root)
 		return
 	}
-	if c.kept.prefixes == nil {
-		c.kept.prefixes = newAPPrefixes(loadAPData(), loadAPData().selected)
+	k := c.builder.kept
+	if k.prefixes == nil {
+		k.prefixes = newAPPrefixes(loadAPData(), loadAPData().selected)
 	}
-	autoprefixWith(c.kept.prefixes, root)
+	autoprefixWith(k.prefixes, root)
 }

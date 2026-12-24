@@ -1,17 +1,31 @@
 package tailwind
 
-// Content globs: the subset of fast-glob that Tailwind configs use in
-// practice: brace expansion, `**`, `*`, `?`, `[...]`, negation with a leading
-// `!`, dotfiles excluded (fast-glob's default dot: false). Symlinked
-// directories are not followed.
+// Content globs. GlobFiles selects the files Tailwind 3.4.17 selects:
+// parseCandidateFiles (src/lib/content.js) splits a pattern into the literal
+// folder it starts in and the rest, and fast-glob 3.3.3 walks from there and
+// matches with picomatch 2.3.2 (globseg.go).
+//
+// Here one walk follows all patterns at once: a folder is read once however
+// many patterns reach it, and not at all when no pattern can match below it or
+// a "!" pattern leaves it out.
+//
+// Two differences from fast-glob, neither of which loses a class: a file is
+// listed once even when links give it several paths, and a link that leads
+// back to a folder above it is not followed round and round. One from
+// Tailwind: except on Windows, a backslash escapes the next character
+// (Tailwind turns it into a slash). EscapeGlob writes what works everywhere.
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 // expandBraces expands {a,b} alternatives (nested allowed).
@@ -69,114 +83,372 @@ func splitBraceAlts(s string) []string {
 	return append(out, s[last:])
 }
 
-func hasGlobMeta(seg string) bool { return strings.ContainsAny(seg, "*?[{") }
-
-// matchSegments matches path segments against pattern segments.
-func matchSegments(pat, segs []string) bool {
-	if len(pat) == 0 {
-		return len(segs) == 0
+// EscapeGlob returns the content glob that matches just the file or folder with
+// this path, also when its name has characters that mean something in globs.
+func EscapeGlob(path string) string {
+	escaped := `\$0`
+	if filepath.Separator == '\\' {
+		escaped = "[$0]" // a backslash is a slash there
 	}
-	if pat[0] == "**" {
-		if matchSegments(pat[1:], segs) {
-			return true
-		}
-		if len(segs) > 0 && !strings.HasPrefix(segs[0], ".") {
-			return matchSegments(pat, segs[1:])
-		}
-		return false
+	path = globCharRe.ReplaceAllString(filepath.ToSlash(path), escaped)
+	if strings.HasPrefix(path, "!") {
+		path = "./" + path
 	}
-	if len(segs) == 0 {
-		return false
-	}
-	if strings.HasPrefix(segs[0], ".") && !strings.HasPrefix(pat[0], ".") {
-		return false
-	}
-	ok, err := path.Match(pat[0], segs[0])
-	if err != nil || !ok {
-		return false
-	}
-	return matchSegments(pat[1:], segs[1:])
+	return path
 }
+
+var (
+	globCharRe    = regexp.MustCompile(`[()\[\]{}*?|\\]`)
+	globBracketRe = regexp.MustCompile(`(?s)\\.|\[.[^\]]*\]`)
+)
+
+// literalBrackets writes [(] as \(, which is the same.
+func literalBrackets(p string) string {
+	return globBracketRe.ReplaceAllStringFunc(p, func(s string) string {
+		if len(s) == 3 && strings.Contains("()[]{}*?|", s[1:2]) {
+			return `\` + s[1:2]
+		}
+		return s
+	})
+}
+
+// glob is a pattern as the segments of an absolute path. The states of a glob
+// are the segments that a path can have reached, one bit each; the bit after
+// the last segment means that the whole pattern matched.
+type glob struct {
+	root string // what the path starts with: "" on Unix, a drive on Windows
+	segs []globSeg
+	base int    // how many leading segments name the folder it starts in
+	real string // the real path of that folder
+	dot  bool   // wildcards also match names that start with a dot
+}
+
+// step moves the states on by one name of the path.
+func (g *glob) step(states uint64, name string) uint64 {
+	var next uint64
+	for i, s := range g.segs {
+		if states&(1<<i) == 0 {
+			continue
+		}
+		if s.any {
+			if g.dot || name[0] != '.' {
+				next |= 1 << i
+			}
+		} else if s.match(name) {
+			next |= 1 << (i + 1)
+			if s.ends {
+				next |= 1 << len(g.segs)
+			}
+		}
+	}
+	return g.skipAny(next)
+}
+
+// skipAny adds the states in which a "**" stands for no folder at all.
+func (g *glob) skipAny(states uint64) uint64 {
+	for i, s := range g.segs {
+		if s.any && states&(1<<i) != 0 {
+			states |= 1 << (i + 1)
+		}
+	}
+	return states
+}
+
+func (g *glob) matched(states uint64) bool { return states>>len(g.segs) != 0 }
+func (g *glob) open(states uint64) bool    { return states&(1<<len(g.segs)-1) != 0 }
 
 // GlobFiles resolves content globs relative to dir and returns absolute,
 // slash-separated, sorted file paths.
 func GlobFiles(dir string, patterns []string) ([]string, error) {
-	type pat struct {
-		base string
-		segs []string
+	infos, err := GlobInfo(dir, patterns)
+	files := make([]string, len(infos))
+	for i, f := range infos {
+		files[i] = f.Path
 	}
-	var pos, neg []pat
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
+	return files, err
+}
+
+// FileInfo is a file found by GlobInfo. Size and ModTime are those of the real
+// file when Path is a link.
+type FileInfo struct {
+	Path    string
+	Size    int64
+	ModTime time.Time
+}
+
+// GlobInfo is GlobFiles with each file's size and modification time, which on
+// Windows come with the folder listing at no extra cost.
+func GlobInfo(dir string, patterns []string) ([]FileInfo, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
 	}
+	var want, linked, skip, prune []*glob
+	reals := map[string]string{}
 	for _, raw := range patterns {
-		negate := strings.HasPrefix(raw, "!")
-		raw = strings.TrimPrefix(raw, "!")
-		for _, p := range expandBraces(filepath.ToSlash(raw)) {
-			if !path.IsAbs(p) && !filepath.IsAbs(p) {
-				p = filepath.ToSlash(filepath.Join(dir, p))
+		for _, p := range expandBraces(literalBrackets(strings.TrimRight(filepath.ToSlash(raw), "/"))) {
+			if strings.HasSuffix(p, "/") {
+				continue // src/{,lib}: src/ is a folder, not a file
 			}
-			p = path.Clean(p)
-			parts := strings.Split(p, "/")
-			i := 0
-			for i < len(parts) && !hasGlobMeta(parts[i]) {
-				i++
+			if braceRangeRe.MatchString(p) {
+				return nil, fmt.Errorf("content pattern %q: a range such as {1..3} is not supported, write {1,2,3}", raw)
 			}
-			pt := pat{base: strings.Join(parts[:i], "/"), segs: parts[i:]}
-			if negate {
-				neg = append(neg, pt)
-			} else {
-				pos = append(pos, pt)
+			negated := isNegated(p)
+			if negated {
+				p = p[1:]
 			}
+			base, rest := globStart(dir, p)
+			real, ok := reals[base]
+			if !ok {
+				real = realPath(base)
+				reals[base] = real
+			}
+			// Like Tailwind, also start from the real path of a linked
+			// folder, which "!" patterns can treat differently.
+			bases := []string{base}
+			if real != filepath.ToSlash(base) {
+				bases = append(bases, real)
+			}
+			for i, b := range bases {
+				g, err := newGlob(b, rest, negated)
+				if err != nil {
+					return nil, fmt.Errorf("content pattern %q: %w", raw, err)
+				}
+				g.real = real
+				switch {
+				case negated:
+					skip = append(skip, g)
+					if prunes(g, rest) {
+						g, _ = newGlob(b, rest, false)
+						prune = append(prune, g)
+					}
+				case i == 0:
+					want = append(want, g)
+				default:
+					linked = append(linked, g)
+				}
+			}
+		}
+	}
+	files := map[string]FileInfo{}
+	walkGlobs(want, skip, prune, files)
+	if len(skip) > 0 {
+		walkGlobs(linked, skip, prune, files)
+	}
+	out := make([]FileInfo, 0, len(files))
+	for _, f := range files {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
+// isNegated reports whether a pattern leaves files out. "!(a|b)" doesn't: it is
+// a pattern of its own.
+func isNegated(p string) bool { return strings.HasPrefix(p, "!") && !strings.HasPrefix(p, "!(") }
+
+// globStart returns the path of the folder (or file) that a pattern starts with
+// and the segments after that.
+func globStart(dir, p string) (base string, rest []string) {
+	drive := filepath.VolumeName(p)
+	base, rest = splitGlob(p[len(drive):])
+	base = drive + base
+	if !filepath.IsAbs(base) {
+		base = filepath.Join(dir, base)
+	}
+	return filepath.Clean(base), rest
+}
+
+var braceRangeRe = regexp.MustCompile(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
+
+func newGlob(base string, rest []string, dot bool) (*glob, error) {
+	g := &glob{root: filepath.VolumeName(base), dot: dot}
+	for _, n := range strings.Split(filepath.ToSlash(base[len(g.root):]), "/") {
+		if n != "" {
+			g.segs = append(g.segs, globSeg{lit: n})
+		}
+	}
+	g.base = len(g.segs)
+	for i, s := range rest {
+		last := i == len(rest)-1
+		if last && s == "**" && i > 0 && strings.HasSuffix(rest[i-1], "*") {
+			// In picomatch, a/** matches a itself, but a*/** doesn't match ab.
+			g.segs = append(g.segs, compileSeg("*", dot, false))
+		}
+		g.segs = append(g.segs, compileSeg(s, dot, last))
+	}
+	if len(g.segs) > 63 { // the states of a glob are a uint64
+		return nil, errors.New("too many folders")
+	}
+	for i := range g.segs {
+		g.segs[i].ends = canBeNothing(g.segs[i+1:])
+	}
+	return g, nil
+}
+
+// prunes reports whether a "!" pattern leaves out a folder that it matches,
+// with everything in it. fast-glob does that when the pattern ends in "/**" or
+// in a plain name (isAffectDepthOfReadingPattern); a name with characters that
+// Tailwind escapes isn't plain.
+func prunes(g *glob, rest []string) bool {
+	if len(rest) == 0 {
+		return g.base > 0 && !strings.ContainsAny(g.segs[g.base-1].lit, "()*?[]{|}")
+	}
+	last := rest[len(rest)-1]
+	return last == "**" || !dynamicSegRe.MatchString(last)
+}
+
+// globWalk is one walk with several globs: the first len(want) states belong
+// to want, the next to skip and the last to prune.
+type globWalk struct {
+	want, globs []*glob
+	pruneFrom   int
+	files       map[string]FileInfo // by real path
+	visited     map[string]bool     // linked folders, with the states they were walked in
+}
+
+// walkGlobs adds the files that a glob in want matches and none in skip does.
+func walkGlobs(want, skip, prune []*glob, files map[string]FileInfo) {
+	w := &globWalk{want: want, files: files, visited: map[string]bool{}, pruneFrom: len(want) + len(skip)}
+	w.globs = append(append(append(w.globs, want...), skip...), prune...)
+	done := map[string]bool{}
+	for _, g := range want {
+		if done[g.root] {
+			continue
+		}
+		done[g.root] = true
+		states := make([]uint64, len(w.globs))
+		for i, h := range w.globs {
+			if h.root == g.root {
+				states[i] = h.skipAny(1)
+			}
+		}
+		w.dir(filepath.ToSlash(g.root), filepath.ToSlash(g.root), 0, states)
+	}
+}
+
+// dir walks a folder that is depth names below the root.
+func (w *globWalk) dir(path, real string, depth int, states []uint64) {
+	// what patterns name outright on the way to the folder they start in
+	type part struct{ name, real string }
+	var named []part
+	read := false
+	for i, g := range w.want {
+		switch {
+		case !g.open(states[i]):
+		case depth < g.base-1:
+			n := g.segs[depth].lit
+			named = append(named, part{n, real + "/" + n})
+		case depth < g.base:
+			named = append([]part{{g.segs[depth].lit, g.real}}, named...)
+		default:
+			read = true
 		}
 	}
 	seen := map[string]bool{}
-	var out []string
-	for _, p := range pos {
-		if len(p.segs) == 0 {
-			if st, err := os.Stat(p.base); err == nil && !st.IsDir() && !seen[p.base] {
-				seen[p.base] = true
-				out = append(out, p.base)
-			}
-			continue
-		}
-		root := filepath.FromSlash(p.base)
-		if p.base == "" {
-			root = "/"
-		}
-		err := filepath.WalkDir(root, func(fp string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			rel, _ := filepath.Rel(root, fp)
-			rel = filepath.ToSlash(rel)
-			if d.IsDir() {
-				if rel != "." && strings.HasPrefix(d.Name(), ".") {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !matchSegments(p.segs, strings.Split(rel, "/")) {
-				return nil
-			}
-			abs := filepath.ToSlash(fp)
-			for _, n := range neg {
-				if r, err := filepath.Rel(filepath.FromSlash(n.base), fp); err == nil && !strings.HasPrefix(r, "..") {
-					if matchSegments(n.segs, strings.Split(filepath.ToSlash(r), "/")) {
-						return nil
-					}
-				}
-			}
-			if !seen[abs] {
-				seen[abs] = true
-				out = append(out, abs)
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
+	if read {
+		entries, _ := os.ReadDir(path + "/") // a folder that can't be read has no content
+		for _, e := range entries {
+			seen[e.Name()] = true
+			w.entry(path+"/"+e.Name(), real+"/"+e.Name(), e, depth, states)
 		}
 	}
-	sort.Strings(out)
-	return out, nil
+	for _, n := range named {
+		if seen[n.name] {
+			continue
+		}
+		seen[n.name] = true
+		if fi, err := os.Lstat(path + "/" + n.name); err == nil {
+			w.entry(path+"/"+n.name, n.real, fs.FileInfoToDirEntry(fi), depth, states)
+		}
+	}
+}
+
+func (w *globWalk) entry(path, real string, e fs.DirEntry, depth int, states []uint64) {
+	next := make([]uint64, len(states))
+	matched, open := false, false
+	for i, g := range w.want {
+		next[i] = g.step(states[i], e.Name())
+		matched = matched || g.matched(next[i])
+		open = open || g.open(next[i])
+	}
+	if !matched && !open {
+		return
+	}
+	for i := len(w.want); i < len(w.globs); i++ {
+		next[i] = w.globs[i].step(states[i], e.Name())
+	}
+	// The junctions that package managers make on Windows are ModeIrregular.
+	link := e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0
+	if link {
+		fi, err := os.Stat(path)
+		if err != nil {
+			return // a broken link
+		}
+		real, e = realPath(real), fs.FileInfoToDirEntry(fi)
+	}
+	switch {
+	case e.Type().IsRegular() && matched:
+		if _, ok := w.files[real]; ok || w.leftOut(next, len(w.want), w.pruneFrom) {
+			return
+		}
+		if fi, err := e.Info(); err == nil {
+			w.files[real] = FileInfo{path, fi.Size(), fi.ModTime()}
+		}
+	case e.IsDir() && open:
+		if w.leftOut(next, w.pruneFrom, len(w.globs)) {
+			// Only patterns that started above this folder lose it: one that
+			// names it, or a folder in it, still gets there.
+			open = false
+			for i, g := range w.want {
+				if g.base <= depth {
+					next[i] = 0
+				}
+				open = open || g.open(next[i])
+			}
+			if !open {
+				return
+			}
+		}
+		if link {
+			key := fmt.Sprint(real, next)
+			if w.visited[key] {
+				return
+			}
+			w.visited[key] = true
+		}
+		w.dir(path, real, depth+1, next)
+	}
+}
+
+// leftOut reports whether one of the "!" patterns from..to matched.
+func (w *globWalk) leftOut(states []uint64, from, to int) bool {
+	for i := from; i < to; i++ {
+		if w.globs[i].matched(states[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// realPath returns the slash-separated path that p leads to, or p itself if
+// there is nothing there.
+func realPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		p = real
+	}
+	p = strings.TrimSuffix(filepath.ToSlash(p), "/")
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	// EvalSymlinks leaves junctions alone, wherever they are in the path.
+	if _, err := os.Stat(p); err != nil {
+		return p
+	}
+	for i := len(p); i > len(filepath.VolumeName(p)); i = strings.LastIndexByte(p[:i], '/') {
+		if target, err := os.Readlink(p[:i]); err == nil && filepath.IsAbs(target) {
+			return realPath(target + p[i:])
+		}
+	}
+	return p
 }

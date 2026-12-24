@@ -44,6 +44,11 @@ type Options struct {
 	// and problems in the CSS that do not stop the build, as
 	// "file:line:column: message".
 	Warn func(message string)
+	// Bundled says that @imports are left for a bundler to read, so that there
+	// is no warning about them.
+	Bundled bool
+	// Tree, when set, gets the finished stylesheet before it is printed.
+	Tree func(root *Node)
 }
 
 // BuildWith is Build with CLI options.
@@ -72,11 +77,13 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		from = absPath(from)
 	}
 	root := parseCSSFile(inputCSS, from)
+	root.src.input = true
 	if !c.opts.PostCSS {
 		c.inlineImportsCLI(root)
 	} else if c.opts.InlineImports {
 		c.inlineImports(root)
 	}
+	removeAtConfig(root)
 	c.normalizeTailwindDirectives(root)
 	c.warnImports(root)
 	partitionApplyRules(root)
@@ -103,6 +110,9 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 			fail("go-tailwind: autoprefixer is only supported in the CLI pipeline")
 		}
 		c.autoprefix(root)
+	}
+	if c.opts.Tree != nil {
+		c.opts.Tree(root)
 	}
 	return Format(root), nil
 }
@@ -157,10 +167,11 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 		seen[k] = true
 		byLayer[k.layer] = append(byLayer[k.layer], k.node)
 	}
-	cloneAll := func(nodes []*Node, layer string) []*Node {
+	cloneAll := func(nodes []*Node, layer string, place *Node) []*Node {
 		out := make([]*Node, len(nodes))
 		for i, n := range nodes {
 			cl := n.Clone()
+			cl.takePlace(place)
 			if cl.TW == nil {
 				cl.TW = &nodeMeta{}
 			}
@@ -171,15 +182,15 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 	}
 	if n := layerNodes["base"]; n != nil {
 		nodes := append(append([]*Node{}, byLayer["defaults"]...), byLayer["base"]...)
-		n.Parent.InsertBefore(n, cloneAll(nodes, "base")...)
+		n.Parent.InsertBefore(n, cloneAll(nodes, "base", n)...)
 		n.Remove()
 	}
 	if n := layerNodes["components"]; n != nil {
-		n.Parent.InsertBefore(n, cloneAll(byLayer["components"], "components")...)
+		n.Parent.InsertBefore(n, cloneAll(byLayer["components"], "components", n)...)
 		n.Remove()
 	}
 	if n := layerNodes["utilities"]; n != nil {
-		n.Parent.InsertBefore(n, cloneAll(byLayer["utilities"], "utilities")...)
+		n.Parent.InsertBefore(n, cloneAll(byLayer["utilities"], "utilities", n)...)
 		n.Remove()
 	}
 	var variantNodes []*Node
@@ -197,10 +208,10 @@ func (c *Context) expandTailwind(root *Node, candidates []string) {
 		variantNodes = append(variantNodes, v)
 	}
 	if n := layerNodes["variants"]; n != nil {
-		n.Parent.InsertBefore(n, cloneAll(variantNodes, "variants")...)
+		n.Parent.InsertBefore(n, cloneAll(variantNodes, "variants", n)...)
 		n.Remove()
 	} else if len(variantNodes) > 0 {
-		root.Append(cloneAll(variantNodes, "variants")...)
+		root.Append(cloneAll(variantNodes, "variants", &Node{})...)
 	}
 	root.WalkAtRules(func(n *Node) {
 		if n.Name == "layer" {
@@ -345,6 +356,7 @@ func resolveDefaults(root *Node) {
 		return
 	}
 	u := NewRule("*, ::before, ::after")
+	u.comeFrom(universals[0])
 	for i, un := range universals {
 		nodes := append([]*Node{}, un.Nodes...)
 		for _, x := range nodes {

@@ -4,7 +4,7 @@ package tailwind
 
 import (
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -440,8 +440,8 @@ func (c *Context) applyFinalFormat(m *match, candidate string) *match {
 
 // generateRules generates the rules of the candidates (in the given order).
 func (c *Context) generateRules(candidates []string) {
-	if c.kept != nil {
-		c.kept.ctx = c
+	if c.builder != nil {
+		c.builder.ctx = c
 	}
 	for _, cand := range candidates {
 		if c.notClassCache[cand] {
@@ -510,6 +510,15 @@ func sortCandidates(cands []string) []string {
 		}
 		return s
 	}
-	sort.SliceStable(out, func(i, j int) bool { return utf16Less(key(out[i]), key(out[j])) })
+	slices.SortFunc(out, func(a, b string) int {
+		ka, kb := key(a), key(b)
+		switch {
+		case ka == kb:
+			return strings.Compare(a, b) // notOnDemand comes before a "*" in content
+		case utf16Less(ka, kb):
+			return -1
+		}
+		return 1
+	})
 	return out
 }
