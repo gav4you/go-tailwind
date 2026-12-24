@@ -1,10 +1,13 @@
 package tailwind
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 // PluginWithOptions is what plugin.withOptions() makes in JavaScript: a function
@@ -87,8 +90,16 @@ func (reader *JSReader) load(name string) (r *jsRun, v any, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader}
-	return r, r.load(jsmodule.RealPath(abs), jsmodule.RelPath(name), src).value(), nil
+	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, required: map[string]bool{}}
+	m := r.load(jsmodule.RealPath(abs), jsmodule.RelPath(name), src)
+	exports := m.imported(name, jsread.At(0), m)
+	if def := exports.names.lookup("default"); m.esm && !isNullish(def) {
+		return r, def, nil
+	}
+	if e, ok := exports.value.(*jsExports); ok {
+		e.whole()
+	}
+	return r, exports.value, nil
 }
 
 // theme is the argument for a function in the theme of a config: the function
@@ -103,4 +114,106 @@ func (reader *JSReader) theme(r *jsRun, a *FuncArgs) any {
 		theme.props.Set("colors", r.fromGo(colors))
 	}
 	return theme
+}
+
+// ---- what a file imports ----
+
+// Tailwind 4 runs a plugin or a config as Node does, and when that fails, with
+// its loader, jiti. For some imports the two find different files, or make
+// different things of the same file. A JSReader reads what they agree on. For the
+// rest it has an UnsupportedError.
+
+// findFile finds the file that an import statement or a require() means.
+func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
+	r := m.run
+	files, dir := jsmodule.ReadFile(r.readFile), filepath.Dir(m.path)
+	if r.reader == nil {
+		return files.Find(dir, name)
+	}
+	byNode := files.Import
+	_, isCall := at.(*jsread.Call)
+	if isCall {
+		byNode = files.Require
+	}
+	file, src := byNode(dir, name)
+	// jiti takes the import statements of a file for require(), if that was how it
+	// came to the file.
+	isCall = isCall || r.required[m.path]
+	other, b := files.Find4(dir, name, !isCall)
+	switch {
+	case src == nil:
+		file, src = other, b
+	case b != nil && other != file:
+		m.unsupported(at, fmt.Sprintf("the package %q, which has several files for this,", name))
+	}
+	if isCall && r.modules[file] == nil {
+		r.required[file] = true
+	}
+	return file, src
+}
+
+// imported is what an import of a file gives.
+func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImported {
+	names := NewObj()
+	single := func(o *Obj) any { return &jsExports{jsHost{name, o}, m, at} }
+	commonJS := file.module.M["exports"]
+	if file.esm {
+		if o, ok := commonJS.(*Obj); !ok || o.Len() > 0 {
+			m.unsupported(at, "a file with exports of two kinds")
+		}
+		for _, k := range slices.Sorted(slices.Values(file.exports.keys())) { // as Node has them
+			names.Set(k, file.exports.M[k])
+		}
+		i := &jsImported{value: names, names: names, all: names}
+		if names.Has("default") {
+			// jiti also finds what the default export has
+			i.all = single(names)
+			i.value = i.all
+		}
+		return i
+	}
+
+	if file.file == nil {
+		commonJS = file.json
+	}
+	i := &jsImported{value: commonJS, names: names}
+	var props *Obj
+	switch x := commonJS.(type) {
+	case *Obj:
+		props = x
+	case *jsNative:
+		props = x.props
+	}
+	for k, v := range props.All() {
+		names.Set(k, v)
+	}
+	if props.Has("default") {
+		names.Delete("default") // for Node that is all of it
+		i.value = single(props)
+	} else {
+		names.Set("default", commonJS)
+	}
+	i.all = single(names)
+	return i
+}
+
+// jsExports is an object with what a file exports, for which Node and jiti agree
+// only about the single exports.
+type jsExports struct {
+	jsHost
+	m  *jsModule // that imports it
+	at jsread.Node
+}
+
+// whole stops because all of it is used.
+func (e *jsExports) whole() {
+	e.m.unsupported(e.at, fmt.Sprintf("everything that %q exports, together,", e.name))
+}
+
+// entries is forIn for what is copied from a value.
+func entries(v any) []keyVal {
+	if e, ok := v.(*jsExports); ok {
+		e.whole()
+	}
+	return forIn(v)
 }

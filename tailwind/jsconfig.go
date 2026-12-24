@@ -191,6 +191,7 @@ type jsRun struct {
 	process  *jsHost              // see nodeProcess
 	extras   map[any]*Obj         // see interopDefault
 	reader   *JSReader            // nil for a config for Tailwind 3
+	required map[string]bool      // see findFile
 }
 
 // jsModule is one file.
@@ -313,6 +314,9 @@ func (m *jsModule) exportNames(d *jsread.ExportNames) {
 		}
 		if n.Name == "*" {
 			all, ok := from.namespace(m).(*Obj)
+			if from.names != nil {
+				all, ok = from.names, true
+			}
 			if !ok {
 				m.unsupported(d, "passing on "+d.From)
 			}
@@ -382,10 +386,18 @@ func identity(v any) any {
 type jsImported struct {
 	value any
 	esm   *Obj // the values of its export statements, for a file that has them
+
+	// For a JSReader there are these instead: the exports by name, and what
+	// `import *` gives. See imported.
+	names *Obj
+	all   any
 }
 
 // namespace is the value of x in `import * as x`.
 func (i *jsImported) namespace(m *jsModule) any {
+	if i.names != nil {
+		return i.all
+	}
 	props := m.run.extras[identity(i.value)]
 	switch x := i.value.(type) {
 	case *Obj:
@@ -414,6 +426,13 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 	if name == "module.exports" {
 		return i.value
 	}
+	if i.names != nil {
+		v, ok := i.names.Get(name)
+		if !ok {
+			m.unsupported(at, fmt.Sprintf("an import of %q from a file that does not export it", name))
+		}
+		return v
+	}
 	o, isObj := i.value.(*Obj)
 	if name == "default" && !(isObj && (o == i.esm || o.Has("__esModule"))) {
 		return i.value
@@ -437,7 +456,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")
 	}
 	local := jsmodule.IsLocal(name)
-	file, src := jsmodule.ReadFile(m.run.readFile).Find(filepath.Dir(m.path), name)
+	file, src := m.findFile(name, at)
 	if src == nil {
 		if local {
 			m.fail(at, "cannot find %q", name)
@@ -464,6 +483,9 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		}
 		return m.run.load(file, jsmodule.RelPath(file), src)
 	}()
+	if m.run.reader != nil {
+		return m.imported(name, at, loaded)
+	}
 	i := &jsImported{value: loaded.value()}
 	if loaded.esm {
 		i.esm = loaded.exports

@@ -1,0 +1,23 @@
+# Each week, one pull request for all new versions of the actions in the
+# workflows and one for the modules of gotwjs, once they are a week old. The npm
+# packages in reference/ stay at the versions that the engines are compared with.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /gotwjs
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      modules:
+        patterns: ["*"]
