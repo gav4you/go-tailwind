@@ -64,6 +64,7 @@ What the answers speak against:
 | Q28 | [Do the component libraries for templ work with gotw when somebody follows their guides?](questions/028-do-the-component-libraries-for-templ-work-with.md) | Yes. All 12 libraries that were tried give the same stylesheet as with Tailwind, and gotw finds imported components by itself, for which templUI's guide needs an extra step and projects write scripts of up to 101 lines. What is missing is small. A stylesheet in a Go module can't be imported by the module's name. And the guides are the best place to be found, because Tailwind is the only tool in them that Go can't install. | **build** |
 | Q29 | [Does go4wind serve projects with gomponents as well as those with templ?](questions/029-does-go4wind-serve-projects-with-gomponents-as.md) | Nearly. All 32 public projects with gomponents and Tailwind 3 or 4 get the same stylesheet as from Tailwind. Only libraries of components that are made with gomponents aren't found when they are imported, and gotw doesn't say so. It is a small repair for a small group. | **build** |
 | Q30 | [What does somebody see in git diff after the first build with gotw, and can they tell where it comes from?](questions/030-what-does-somebody-see-in-git-diff-after-the.md) | Nothing, if the newest Tailwind wrote the file before. All 10 stylesheets of that kind stay the same, byte for byte. But 95% come from an older version, and then hundreds of lines change, because the build is also a step to the newest Tailwind. Nobody can tell that from what gotw prints. One line would do, when it replaces a file that names another version. | **build** |
+| Q31 | [Do the steps in the README work as they are written, for somebody who starts from nothing?](questions/031-do-the-steps-in-the-readme-work-as-they-are.md) | Nearly all do, from the first install to templ's proxy and a Node build. Six don't, in version 1.0.0 and on main. The worst is that both examples for Go code stop with Tailwind 4, the version that gotw init sets up. They are easy to correct, and before the first release, because the package comments stay with each version. | **build** |
 <!-- /closed -->
 
 ## Next, best first
@@ -71,10 +72,10 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
-| Q31 | [Do the steps in the README work as they are written, for somebody who starts from nothing?](questions/031-do-the-steps-in-the-readme-work-as-they-are.md) | 10.0 | 5 | 4 | 2 | the owner wants Go developers to use it, and nobody has tried the README from nothing |
 | Q34 | [What else keeps Node in Go projects once gotw builds the CSS?](questions/034-what-else-keeps-node-in-go-projects-once-gotw.md) | 6.0 | 4 | 3 | 2 | Q2: one in three has Node only for Tailwind |
 | Q32 | [How many of the problems that gotw check reports in real projects are real mistakes?](questions/032-how-many-of-the-problems-that-gotw-check-reports.md) | 5.3 | 4 | 4 | 3 | PR 63, 72 and 74: gotw check has grown, and a check that is often wrong gets turned off |
 | Q33 | [How do Go apps serve their stylesheet, and what goes wrong with caches and go:embed?](questions/033-how-do-go-apps-serve-their-stylesheet-and-what.md) | 5.0 | 5 | 3 | 3 | Q26: 109 projects embed their stylesheet |
+| Q36 | [What does a compiled Go program in the project folder do to the stylesheet, and how often is one there?](questions/036-what-does-a-compiled-go-program-in-the-project.md) | 4.5 | 3 | 3 | 2 | Q31: a program that go build leaves in the project folder is scanned like a page |
 | Q35 | [What do projects tell AI assistants about Tailwind, and would these build with gotw?](questions/035-what-do-projects-tell-ai-assistants-about.md) | 4.0 | 4 | 2 | 2 | Q27: what places ask about AI, and Q24: daisyUI's text for AI assistants in projects |
 <!-- /open -->
 
