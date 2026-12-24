@@ -4,7 +4,7 @@ This repository has an engine for version 3 of Tailwind CSS in `tailwind/`, and 
 
 ## What runs by itself
 
-The workflow [Tailwind releases](../../.github/workflows/tailwind-releases.yml) runs four times a day, since GitHub starts some scheduled runs late or never:
+The workflow [Tailwind releases](../../.github/workflows/tailwind-releases.yml) runs after each change of `main`, and four times a day:
 
 1. `check` asks npm for the newest releases of version 3 and 4. When both engines match them, that is all.
 2. `compare` brings a copy of the repository to the new release, builds everything with the engine as it is, and writes a report.
@@ -12,7 +12,7 @@ The workflow [Tailwind releases](../../.github/workflows/tailwind-releases.yml) 
 
 In a pull request that touches an engine, its data or its recordings, the workflow runs `compare 3` and `compare 4`: each engine against the version that it names. The check fails when the engine is not the same as that version, and also when a file is not what the scripts write with it. An update of an engine is merged after that check has passed.
 
-GitHub stops these runs when nothing has happened in the repository for 60 days. The page of the workflow then has a button to start it again.
+GitHub starts some scheduled runs late or never. The page of the workflow has a button to start one by hand. When nothing has happened in the repository for 60 days, GitHub turns the schedule off, and the same page has a button to turn it on again.
 
 ## Bring an engine to a new release
 
