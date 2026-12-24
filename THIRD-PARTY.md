@@ -55,6 +55,10 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 | `bulma.css` | npm `bulma` 1.0.4, `css/bulma.css` | MIT (Jeremy Thomas) |
 | `tailwind-*.css`, `twtests.json.gz` | tailwindcss git tag v3.4.17: `tests/*.test.css`, and the `css` template literals of `tests/*.test.js` | MIT (Tailwind Labs, Inc.) |
 
+## testdata/tailwind3/
+
+`tests.json.gz` holds the stylesheets in tailwindcss's own tests, with their configs (git tag v3.4.17, `tests/**/*.test.js`; MIT, Tailwind Labs, Inc.), taken by `reference/harvest-tailwind-tests.cjs`, with the output of npm tailwindcss 3.4.17 for each. `classes.json.gz` holds class names written for this project (`reference/make-class-fixtures.cjs`), with the same.
+
 ## tailwind4/css/ (58 KB)
 
 `index.css`, `theme.css`, `preflight.css` and `utilities.css` of npm `tailwindcss` 4.3.5, unchanged; MIT (Tailwind Labs, Inc.). They are what `@import "tailwindcss"` loads, so the package embeds them.

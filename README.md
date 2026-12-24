@@ -7,6 +7,7 @@ Goal: take a Tailwind config and the class names used in templates, and write th
 - First target: Tailwind 3.4.17 (the version Postiz v2.26.4 ships), using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
 - Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
 - Tailwind 4: `gotw` also builds from a stylesheet for [Tailwind CSS 4](#tailwind-4), and writes the same file as the npm command of version 4.3.5, byte for byte. The package `tailwind4` is a port of the compiler, and `tailwind4/scanner` of what finds the class names in the files of a project. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
+- New releases: a workflow compares both engines with the newest Tailwind every day, and files what differs as an issue. See [tools/releases](tools/releases/README.md).
 
 Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 
@@ -355,6 +356,11 @@ These stop with an error:
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
+
+These give no error, but the CSS is not what Tailwind 3 writes. `internal/recorded/gaps3.go` names the tests of Tailwind that show them:
+
+- `experimental.optimizeUniversalDefaults`, a function in `darkMode`, a list in `theme.container.screens` and the extractors of Tailwind 2's `purge` option are ignored.
+- Values that are only braces, such as `w-[{}]`, give no CSS.
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 

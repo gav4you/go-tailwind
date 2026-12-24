@@ -281,7 +281,10 @@ export async function resolveImports(project) {
       })
     } catch (error) {
       // It finds a package.json too, which is not a stylesheet
-      if (!error.message.startsWith('Invalid declaration: ')) result.error = error.message.replaceAll(root, '/ROOT')
+      if (!error.message.startsWith('Invalid declaration: ')) {
+        // Node adds a path to one message, and cuts it where the length of root says
+        result.error = error.message.replace(/ Received '.*/s, '').replaceAll(root, '/ROOT')
+      }
     }
     if (!result.error) result.path = path.relative(root, found)
     imports.push(result)
