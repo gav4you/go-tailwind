@@ -1,5 +1,5 @@
-// What Tailwind 3.4.17's autoprefixer makes of a project's browserslist config,
-// as the oracle for tailwind/browserslist.go and autoprefixer_gradient.go
+// What Tailwind 3's autoprefixer makes of a project's browserslist config, as
+// the oracle for tailwind/browserslist.go and autoprefixer_gradient.go
 // (TestBrowserslist). Both come bundled in tailwindcss/peers/index.js, which the
 // Tailwind CLI uses when a project has no autoprefixer of its own.
 // Writes ../testdata/browserslist.json:
@@ -12,7 +12,7 @@
 // Run: cd reference && node make-browserslist-fixtures.cjs
 const fs = require('fs'), os = require('os'), path = require('path'), Module = require('module');
 const { spawnSync } = require('child_process');
-if (require('tailwindcss/package.json').version !== '3.4.17') throw new Error('tailwindcss must be 3.4.17');
+if (require('tailwindcss/package.json').version !== require('./package.json').dependencies.tailwindcss) throw new Error('run npm ci first');
 for (const name of ['BROWSERSLIST', 'BROWSERSLIST_CONFIG', 'BROWSERSLIST_ENV', 'NODE_ENV']) delete process.env[name];
 
 const file = require.resolve('tailwindcss/peers/index.js');

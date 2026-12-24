@@ -1,5 +1,5 @@
 // Exports the data the Go autoprefixer pass needs, from the autoprefixer that
-// produced the official reference: the copy bundled in tailwindcss 3.4.17's
+// produced the official reference: the copy bundled in tailwindcss 3's
 // peers/index.js (the CLI loads it when no local autoprefixer is installed;
 // Postiz's lockfile has none). Browsers: browserslist with no config found
 // (Postiz has none) = its defaults query, resolved against the bundled
@@ -39,7 +39,7 @@ for (const name of Object.keys(data)) {
 const fq = feature(featureQueries), supported = [];
 for (const b in fq.stats) for (const v in fq.stats[b]) if (/y/.test(fq.stats[b][v])) supported.push(b + ' ' + v);
 const out = {
-  source: 'tailwindcss 3.4.17 peers/index.js sha256:' + crypto.createHash('sha256').update(text).digest('hex') +
+  source: 'tailwindcss ' + require('tailwindcss/package.json').version + ' peers/index.js sha256:' + crypto.createHash('sha256').update(text).digest('hex') +
     ' (bundles autoprefixer ^10.4.20, browserslist ^4.24.0, caniuse-lite as of its publish)',
   query: 'browserslist defaults (no config): ' + browserslist.defaults.join(', '),
   options: {},

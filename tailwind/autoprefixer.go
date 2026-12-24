@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of autoprefixer (MIT, Andrey Sitnik) as bundled in tailwindcss 3.4.17's
+// Port of autoprefixer (MIT, Andrey Sitnik) as bundled in tailwindcss 3's
 // peers/index.js, which produced the official reference sheet: lib/prefixes.js,
 // processor.js, prefixer.js, declaration.js, value.js, old-value.js,
 // selector.js, old-selector.js, at-rule.js, resolution.js, supports.js,

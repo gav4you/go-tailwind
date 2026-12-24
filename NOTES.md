@@ -26,7 +26,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 ## Reference
 - `cd reference && npm install && node generate.cjs` (needs reference/postiz-src, a sparse read-only clone of postiz-app v2.26.4: apps/frontend + libraries; kept out of git).
 - Writes `out/postiz.css` (121,322 bytes, CLI defaults = autoprefixer ON: the Tailwind CLI's own output, the first official reference; Postiz itself runs no autoprefixer, see the top) and `out/postiz-noprefix.css` (120,117 bytes, `--no-autoprefixer`). Copies are committed in `testdata/ref/` so Go tests need no Node.
-- Versions pinned EXACTLY in reference/package.json, taken from postiz-app v2.26.4 `pnpm-lock.yaml` (read-only): tailwindcss **3.4.17**, tailwind-scrollbar **3.1.0**, tailwindcss-rtl **0.9.0** (Postiz package.json has `^3.1.0`/`^0.9.0`; the lockfile resolves to exactly these). Tailwind 3.4.17 also confirmed by the PM from the pinned image (ghcr.io/gitroomhq/postiz-app@sha256:cf0d1bb5...d230). The image is not needed here and was not pulled.
+- Versions pinned EXACTLY in reference/package.json, taken from postiz-app v2.26.4 `pnpm-lock.yaml` (read-only): tailwindcss **3.4.17** (3.4.19 since; see "Tailwind 3.4.19"), tailwind-scrollbar **3.1.0**, tailwindcss-rtl **0.9.0** (Postiz package.json has `^3.1.0`/`^0.9.0`; the lockfile resolves to exactly these). Tailwind 3.4.17 also confirmed by the PM from the pinned image (ghcr.io/gitroomhq/postiz-app@sha256:cf0d1bb5...d230). The image is not needed here and was not pulled.
 - Content globs: generate.cjs runs the CLI with cwd = apps/frontend and `-c tailwind.config.cjs`, so the config's own globs are used unchanged: `./src/**/*.{ts,tsx,html}`, `../../libraries/**/*.{ts,tsx,html}` (741 files).
 - `testdata/postiz-resolved-config.json` = `reference/export-config.cjs` output: Tailwind's resolveConfig of the Postiz config (functions dropped). It is derived from AGPL Postiz source (theme values only), used as test input; no Postiz code is copied.
 - Autoprefixer output depends on the autoprefixer, caniuse-lite and browserslist *bundled* in `tailwindcss/peers/index.js` (exported once to `tailwind/autoprefixer_data.json`; see "Autoprefixer"), not on anything in reference/package-lock.json. The CLI's "caniuse-lite is outdated" warning is harmless.
@@ -109,7 +109,7 @@ Correction 2026-12-21: the first twdiff treated an escaped quote in a selector (
 | avencera/easywind | Rust (Apache-2.0), a quickstart CLI around the Tailwind CLI. Not Go, not a reimplementation. |
 
 ## Engine (tailwind/, stdlib only)
-Port of tailwindcss 3.4.17 `src/` (MIT), file by file:
+Port of tailwindcss 3.4.19 `src/` (MIT), file by file:
 - `config.go` the resolved config, and the loader for a JSON export of one (`reference/export-config.cjs` writes it), `resolve.go` resolveConfig.js and what it uses (see "Config without Node"), `configvalues.go` the values JSON has no form for (see "Config settings"), `value.go` order-preserving JSON object with JS key order.
 - `css.go`/`parse.go`/`print.go` postcss-like AST, parser, and the CLI's printer (postcss stringifier + formatNodes, incl. comment-raw inference).
 - `selector.go` postcss-selector-parser subset (+ cssesc escaping in `util.go`), `style.go` postcss-js + postcss-nested for style objects.
@@ -122,6 +122,16 @@ Port of tailwindcss 3.4.17 `src/` (MIT), file by file:
 - Extractor: `extractor.go` ports defaultExtractor/regex.js/getClassCandidates; its regex sources are kept verbatim and run on `jsregex.go`, a small backtracking engine with JS semantics (UTF-16 units, lookahead, backreferences, Annex-B class rules) because RE2 cannot express `((?=((...)+))\2)?`. `glob.go` and `globseg.go` find the content files (see "Mixed Go and Node projects"). Oracles: `reference/dump-extractor.cjs` runs Tailwind's extractor on hand-written lines (`reference/extractor-lines.txt` -> `testdata/extractor-cases.json`, exact order and duplicates) and dumps fast-glob's file list (ignored `reference/out/`). `TestPostizExtractor` (skips without the read-only Postiz clone) requires the same 741 files and the identical candidate set. `content.extract`/`content.transform` functions work in a config written in Go, not in a JavaScript one. **Tailwind's own tests (PM decision 5):** `reference/tailwind-tests/` holds v3.4.17 `tests/default-extractor.test.js` and `tests/extractor-edge-cases.test.js` verbatim (MIT). `reference/dump-tailwind-extractor-tests.cjs` evaluates the first with tiny jest stand-ins and the real compiled extractor, recording each input, its exact output and every `toContain`/`not.toContain` (all 182 pass in JS) -> `testdata/tailwind-extractor-tests.json`. `TestTailwindExtractorTests`: the Go extractor gives the identical output for all 45 cases (order and duplicates included), so all 182 assertions hold. The two end-to-end cases of the second file are CLI/PostCSS fixtures in `testdata/extractor-e2e/` (pass).
 - Candidate lists: `reference/dump-candidates.cjs` dumps Tailwind's own classCache/notClassCache to `testdata/candidates-{hit,miss}.txt`; this splits generator parity (done) from extractor parity (next).
 - Not yet ported (not used by the Postiz config): min-*/max-* screen sort functions for simple screens, theme()/screen() in user CSS beyond decl values/at-rule params.
+
+## Tailwind 3.4.19 (2026-12-24)
+The engine was a port of 3.4.17, the version Postiz v2.26.4 ships. The sections that name 3.4.17 tell what was checked then. 3.4.18 and 3.4.19 change the CSS in three places:
+- **Spaces in math functions** (`src/util/math-operators.ts`, the code of Tailwind 4): around the operators and after the commas of every math function, not only `calc`, `min`, `max` and `clamp`, and no longer inside `sibling-index()`, `1.5e-2` or `var(--a, 1px+2px)`.
+- **`supports-[...]`:** a function with a dash in its name, such as `font-tech(color-COLRv1)`, and a value that starts with `--` stay as they are.
+- **`!` on a class:** a rule in which no selector has the class goes away; it used to stay without a selector. For `!-btn`, when there is only a `.btn`, Tailwind then has no rule left and crashes (`Cannot read properties of undefined (reading 'raws')`). Go leaves the class out.
+
+The other files that changed are about Node: how it loads a config and a PostCSS config. `gotwjs` could already do `import.meta.resolve()`.
+
+Checked against npm tailwindcss 3.4.19, besides the recordings, with random input that is not in the repository: 600,000 values through `normalize`, and 2,900 stylesheets with layers, `!` and `supports-[...]`, all with 0 differences. On Node, 3.4.17 and 3.4.19 write the same for Postiz's sheets apart from the version number, so that is all that changed in `testdata/ref/`.
 
 ## Config without Node
 A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, `.cjs`, `.mjs`, `.ts`, `.cts` or `.mts` itself.

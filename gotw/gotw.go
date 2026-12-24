@@ -1,4 +1,4 @@
-// Package gotw builds a Tailwind CSS 3.4.17 or 4.3.5 stylesheet in pure Go, for
+// Package gotw builds a Tailwind CSS 3.4.19 or 4.3.5 stylesheet in pure Go, for
 // use from Go code and go:generate.
 //
 // The input CSS says which: with `@import "tailwindcss"` it is for Tailwind 4,

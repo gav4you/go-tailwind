@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of browserslist (MIT, Andrey Sitnik) as bundled in tailwindcss 3.4.17's
+// Port of browserslist (MIT, Andrey Sitnik) as bundled in tailwindcss 3's
 // peers/index.js, where autoprefixer asks it for the browsers to write prefixes
 // for: node.js (the search for a config), parse.js and index.js (the queries).
 // The versions of the browsers, their release dates and shares of use are in

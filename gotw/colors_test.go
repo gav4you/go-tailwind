@@ -11,7 +11,7 @@ import (
 
 // TestTemplColors: a templ page with modern colours in arbitrary values and
 // an input sheet with modern colours in hand-written CSS build through
-// gotw.Build to Tailwind 3.4.17's PostCSS output and, through the Next
+// gotw.Build to Tailwind 3's PostCSS output and, through the Next
 // pipeline, to npm lightningcss 1.33.0's, byte for byte. The expected output
 // is made by reference/make-color-fixtures.cjs.
 func TestTemplColors(t *testing.T) {

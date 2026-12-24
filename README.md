@@ -6,12 +6,12 @@ It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](#con
 
 Goal: take a Tailwind config and the class names used in templates, and write the same stylesheet real Tailwind writes.
 
-- First target: Tailwind 3.4.17 (the version Postiz v2.26.4 ships), using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
+- First target: Tailwind 3, now at 3.4.19, using Postiz's own `apps/frontend/tailwind.config.cjs` from github.com/gitroomhq/postiz-app at tag v2.26.4.
 - Success: Go's output matches real Tailwind's output byte for byte for the same config and content. Any difference is listed with its cause.
 - Tailwind 4: `gotw` also builds from a stylesheet for [Tailwind CSS 4](#tailwind-4), and writes the same file as the npm command of version 4.3.5, byte for byte. The package `tailwind4` is a port of the compiler, and `tailwind4/scanner` of what finds the class names in the files of a project. See [tailwind4/NOTES.md](tailwind4/NOTES.md).
 - New releases: a workflow compares both engines with the newest Tailwind every day, and files what differs as an issue. See [tools/releases](tools/releases/README.md).
 
-Status: byte-identical to Tailwind 3.4.17 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
+Status: byte-identical to Tailwind 3.4.19 on all five reference sheets, and to the stylesheet Postiz v2.26.4 ships (Tailwind 3.4.17, which writes the same for it, then the lightningcss minify of Next's Turbopack build, ported to Go). See NOTES.md.
 
 ## Install
 
@@ -341,7 +341,7 @@ In `web/postcss.config.cjs` it takes the place of `tailwindcss`:
       },
     }
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.17, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and the dev server still updates the page when you save a file with classes in it. Stylesheets for Tailwind 4 stop with an error so far.
 
 - **Classes in Go files:** add them to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`. These paths start in the folder where the Node tool runs. The [component libraries](#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
 - **Another config file:** name it in the plugin's options, `{ config: '../tailwind.config.js' }`, or in the CSS with `@config`.

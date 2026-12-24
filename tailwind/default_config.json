@@ -1,5 +1,5 @@
 {
- "source": "tailwindcss 3.4.17 (MIT, Tailwind Labs, Inc.)",
+ "source": "tailwindcss 3.4.19 (MIT, Tailwind Labs, Inc.)",
  "files": {"stubs/config.full.js":"8f3394e8a4990a7b678d3462b6e1440b84c11a6c06e55d7b26108b90a1fcc538","lib/public/colors.js":"09cca1e232d859d80e7e0e80c2c844810e576a8673b1025a65acaee61e9815a1"},
  "config": {"content":[],"presets":[],"darkMode":"media","plugins":[]},
  "colors": {

@@ -1,6 +1,6 @@
 package tailwind
 
-// Port of tailwindcss 3.4.17 (MIT) src/lib/findAtConfigPath.js.
+// Port of tailwindcss 3 (MIT) src/lib/findAtConfigPath.js.
 
 import (
 	"path/filepath"

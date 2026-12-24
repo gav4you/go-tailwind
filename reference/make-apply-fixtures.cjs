@@ -1,5 +1,5 @@
 // Builds the CLI fixtures: self-written inputs (no third-party CSS) run
-// through the Tailwind 3.4.17 CLI with the default config.
+// through the Tailwind 3 CLI with the default config.
 // Run: node make-apply-fixtures.cjs [dir ...]   (default: apply autoprefixer extractor-e2e layers)
 //   reads  ../testdata/<dir>/cases.json   [{name, css, content, autoprefixer, config}]
 //          (autoprefixer: true keeps the CLI's default autoprefixer pass,

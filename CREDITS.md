@@ -4,14 +4,14 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.17 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
-| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with tailwindcss 3.4.17 | Ben Briggs | `selector.go`, `selectorerrors.go`, `unesc` |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 3.4.19 | Tailwind Labs, Inc. | the whole engine; `preflight.css` (verbatim), `static_plugins.json` and `default_config.json` (exported data), `colornames.go` |
+| [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with that tailwindcss | Ben Briggs | `selector.go`, `selectorerrors.go`, `unesc` |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
-| [postcss-js](https://github.com/postcss/postcss-js) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (object styles to CSS) |
-| [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with tailwindcss 3.4.17 | Andrey Sitnik | `style.go` (nesting) |
-| [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in tailwindcss 3.4.17 `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go` |
-| [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
-| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents and prefix data) |
+| [postcss-js](https://github.com/postcss/postcss-js) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (object styles to CSS) |
+| [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (nesting) |
+| [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in that tailwindcss, `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go`, `autoprefixer_gradient.go` |
+| [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `browserslist.go`; `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
+| [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go` |
 | [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`) |
@@ -75,8 +75,8 @@ The package `lightningcss/` is a Go port of the parts of the Rust crates below t
 
 `testdata/lightningcss/upstream.json` holds the inputs of lightningcss's own unit tests (`src/lib.rs` at v1.33.0, MPL-2.0), taken by `reference/harvest-lightningcss-tests.cjs`, with npm lightningcss 1.33.0's output for each. `testdata/lightningcss/colors.json` holds cases written for this port, some with colour values from those tests, and the same oracle's output. `reference/compare-shipped.cjs`, `reference/make-shipped.cjs`, `reference/make-lightningcss-fixtures.cjs`, `reference/make-color-fixtures.cjs` and `reference/lcss-oracle.cjs` run lightningcss 1.33.0 from npm as the oracle for that port.
 
-`reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.17 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
+`reference/tailwind-tests/` contains two test files copied verbatim from tailwindcss v3.4.19 (`tests/default-extractor.test.js`, `tests/extractor-edge-cases.test.js`; MIT, Tailwind Labs, Inc.); `testdata/tailwind-extractor-tests.json` and `testdata/extractor-e2e/` are derived from them.
 
-The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`), parser fixtures (`testdata/parser/`), content fixtures (`testdata/glob.json`, `testdata/mixed/`) and the app in `examples/mixed/` are self-written or random inputs run through the real Tailwind 3.4.17, postcss-import 15.1.0 and postcss 8.5.26.
+The autoprefixer fixtures (`testdata/autoprefixer/`), @apply fixtures (`testdata/apply/`), layer fixtures (`testdata/layers/`), import fixtures (`testdata/imports/`), parser fixtures (`testdata/parser/`), content fixtures (`testdata/glob.json`, `testdata/mixed/`) and the app in `examples/mixed/` are self-written or random inputs run through the real Tailwind 3, postcss-import 15.1.0 and postcss 8.5.26.
 
 Part of the test data in `testdata/` is made from the Postiz (AGPL-3.0) frontend at tag v2.26.4, see [THIRD-PARTY.md](THIRD-PARTY.md). No Postiz code is copied into the Go code: Postiz's inline `child`/`child-hover` variant plugin is two `addVariant` calls, re-expressed in `plugins.go`.
