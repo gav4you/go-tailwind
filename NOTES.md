@@ -635,6 +635,12 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - **`go tool gotw -watch`, and not `go run`:** the go command passes SIGTERM on to a tool. `go run` ends by itself and leaves the program running (Go 1.27.5). Ctrl-C ends both, because a terminal sends it to all programs that it runs.
 - **The programs of a release** have the same address in each one, `releases/latest/download/gotw-linux-x64.tar.gz`, because their names have no version. The README's line for them was tried with GNU's `tar` and with the one in Alpine.
 
+## A Go project without Node
+- **The table in the README** ("What else Node did") goes by what 717 public Go projects have in their `package.json` (branch `research`, question 34). 122 of them have a front-end framework, and 116 have checks or tests that run in Node.
+- **esbuild as a Go tool** (tried on 24 December 2026 with version 0.28.2, and without a `node` program): it bundles two TypeScript files in 3 ms, and Alpine's module from a file in the project. Compiling it takes 17 s, once. It adds two modules to `go.mod`, and nothing to the app's own program.
+- **Running and reloading:** `gotw -watch` was tried beside `templ generate --watch --proxy` (templ 0.3.1118) and air 1.68.0. An edit of a page is in the stylesheet after 0.12 to 0.17 s. templ shows the page just as fast, so a browser can get it before the stylesheet is new. With `gotwdev` that can't happen, because a request for the stylesheet builds it first. air compiles the app again, which takes 2 s.
+- **Downloaded scripts** in a folder that Tailwind 4 scans add to the stylesheet: htmx 2.0.11 0.7 KB, Alpine 3.17.6 another 2.4 KB.
+
 ## Serving from a Go web app (gotwhttp, gotwdev)
 - **Two packages.** `gotwhttp` serves a stylesheet and imports only the standard library (`TestImports`). `gotwhttp/gotwdev` connects it to `gotw.Builder` for development, and with that brings in the engine: the same small app is 24.3 MB with it and 13.7 MB without (linux/amd64, Go 1.27.5), or 17.3 and 9.4 MB with `-ldflags "-s -w"`.
 - **`go tool gotw` in `go:generate`,** and not `go run github.com/gav4you/go4wind/cmd/gotw`: that stops in a project with a `vendor` folder, because `go mod vendor` leaves out a command that nothing in the project names. After `go get -tool` the project's `go.mod` names it. `TestReadme` makes new projects from the README's code, with and without `vendor`.
