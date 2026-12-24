@@ -14,6 +14,7 @@ import (
 // config converts a config object, whose plugins, presets and content hold
 // other things than values.
 func (e *engine) config(o *goja.Object) *tailwind.Obj {
+	defer e.deeper("a preset or a plugin")()
 	out := tailwind.NewObj()
 	for _, k := range o.Keys() {
 		v := o.Get(k)
@@ -33,13 +34,24 @@ func (e *engine) config(o *goja.Object) *tailwind.Obj {
 	return out
 }
 
+// deeper counts how deep the settings that are converted are in each other. what
+// can't include itself. It returns the function to call at the end of it.
+func (e *engine) deeper(what string) func() {
+	if e.depth == 100 {
+		e.throw("%s includes itself", what)
+	}
+	e.depth++
+	return func() { e.depth-- }
+}
+
 // value converts one setting. ok is false for one that contains itself and that
 // Tailwind does not read, as the config does that a file exports by its name and
 // as its default.
 func (e *engine) value(key string, v goja.Value) (g any, ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
-			if _, isCircular := r.(circular); !isCircular {
+			o, _ := r.(goja.Value)
+			if _, isCircular := e.goValueOf(o).(circular); !isCircular {
 				panic(r)
 			}
 			if key == "theme" {
@@ -93,6 +105,7 @@ func (e *engine) content(v goja.Value) any {
 	if !ok || o.ClassName() == "Array" {
 		return e.toGo(v)
 	}
+	defer e.deeper("the content setting")()
 	out := tailwind.NewObj()
 	for _, k := range o.Keys() {
 		v := o.Get(k)

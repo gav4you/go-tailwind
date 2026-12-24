@@ -3,6 +3,7 @@
 // ones to gotw.
 //
 // Run: npm ci && node make-command-fixtures.cjs
+const path = require('path')
 const { record } = require('./commands.cjs')
 
-record(3, require.resolve('tailwindcss/lib/cli.js'))
+record(3, require.resolve('tailwindcss/lib/cli.js'), path.join(__dirname, 'node_modules'))

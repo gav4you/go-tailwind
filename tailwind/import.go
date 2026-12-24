@@ -57,7 +57,7 @@ func (c *Context) inlineImports(root *Node) {
 		hashes: map[importScope]bool{},
 	}
 	if im.find.read == nil {
-		im.find.read = os.ReadFile
+		im.find.read = jsmodule.FromDisk
 	}
 	bundle := im.parseStyles(root, nil, nil)
 	applyImportRaws(bundle)
@@ -563,6 +563,9 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 func (r cssResolver) file(path string) (string, bool) {
 	if runtime.GOOS == "windows" && strings.ContainsAny(path[len(filepath.VolumeName(path)):], `<>:"|?*`) {
 		return "", false // Windows refuses the name instead of finding no file
+	}
+	if st, err := os.Stat(path); err == nil && st.Mode()&(fs.ModeDevice|fs.ModeSocket) != 0 {
+		return "", false
 	}
 	b, err := r.read(path)
 	if err == nil {

@@ -4,6 +4,8 @@
 //   class-lists.json.gz   what editors suggest for unusual stylesheets
 //   stylesheets.json.gz   examples and unusual stylesheets
 //   theme-paths.json.gz   every path that `theme(…)` can have
+//   source-maps.json.gz   where the CSS for the stylesheets above comes from, and
+//                         for those in upstream.json.gz
 // upstream.json.gz comes from harvest-tests.mjs, and has to be there first.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-fixtures.mjs
@@ -11,8 +13,9 @@ import { createHash } from 'node:crypto'
 import { classLists } from './class-lists.mjs'
 import { suggestedVariants, suggestions, utilities, variants } from './classes.mjs'
 import { EXAMPLES } from './examples.mjs'
-import { load, random, writeFixture } from './lib.mjs'
+import { load, random, readFixture, writeFixture } from './lib.mjs'
 import { runAll } from './oracle.mjs'
+import { recordSourceMaps } from './source-maps.mjs'
 import { compiledStylesheets } from './stylesheets.mjs'
 import { THEMES, lookUp, themePaths } from './theme-paths.mjs'
 
@@ -71,7 +74,16 @@ async function paths() {
   return { paths, results }
 }
 
+async function sourceMaps() {
+  const upstream = {}
+  for (const [name, records] of Object.entries(readFixture('upstream').files)) {
+    upstream[name] = await recordSourceMaps(records)
+  }
+  return { upstream, stylesheets: await recordSourceMaps(readFixture('stylesheets').cases) }
+}
+
 writeFixture('classes', await classes())
 writeFixture('class-lists', { lists: await classLists() })
 writeFixture('stylesheets', await stylesheets())
 writeFixture('theme-paths', await paths())
+writeFixture('source-maps', await sourceMaps())

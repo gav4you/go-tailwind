@@ -655,13 +655,13 @@ func applyNot(n *node, v *variant) bool {
 			}
 			rules = append(rules, negated)
 		}
-		*n = *styleRule("&", rules...)
+		n.become(styleRule("&", rules...))
 		applied = true
 		return nodeAction{kind: walkSkip}
 	}, nil)
 
 	if n.kind == ruleNode && n.selector == "&" && len(n.nodes) == 1 {
-		*n = *n.nodes[0]
+		n.become(n.nodes[0])
 	}
 	return applied
 }
@@ -780,8 +780,7 @@ func substituteSlots(ast *[]*node, nodes []*node) {
 			case "@slot":
 				return nodeAction{kind: walkReplaceSkip, nodes: nodes}
 			case "@keyframes", "@property":
-				moved := *n
-				*n = *atRoot(&moved)
+				n.become(atRoot(atRule(n.name, n.params, n.nodes...)))
 				return nodeAction{kind: walkSkip}
 			}
 		}
@@ -797,6 +796,7 @@ func (ds *designSystem) substituteVariants(ast *[]*node) bool {
 		if n.kind != atRuleNode || n.name != "@variant" {
 			return nodeAction{}
 		}
+		defer locate(n.src)
 		found = true
 
 		var nodes []*node

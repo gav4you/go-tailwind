@@ -24,6 +24,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
 // ---------------------------------------------------------------- config
@@ -84,7 +86,7 @@ func (c *Context) browserslistConfig(from string) map[string][]string {
 func (c *Context) readBrowserslist(path string) map[string][]string {
 	read := c.opts.ReadFile
 	if read == nil {
-		read = os.ReadFile
+		read = jsmodule.FromDisk
 	}
 	isPackage := filepath.Base(path) == "package.json"
 	b, err := read(path)

@@ -73,6 +73,7 @@ func (a *applier) collect(root *node) (found bool) {
 		case "@keyframes":
 			walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 				if isApply(child) {
+					defer locate(child.src)
 					throw("You cannot use `@apply` inside `@keyframes`.")
 				}
 				return nodeAction{}
@@ -146,6 +147,7 @@ func (a *applier) throwCircular(n *node, path []*node) {
 				for _, class := range splitSpace(child.params) {
 					for _, c := range a.ds.parse(class) {
 						if c.kind != arbitraryCandidate && c.root == utilityName(next) {
+							defer locate(child.src.word(class))
 							throw("You cannot `@apply` the `%s` utility here because it creates a circular dependency.", class)
 						}
 					}
@@ -154,11 +156,13 @@ func (a *applier) throwCircular(n *node, path []*node) {
 			return nodeAction{}
 		}, nil)
 	}
+	defer locate(n.src)
 	throw("Circular dependency detected:\n\n%s\nRelies on:\n\n%s", toCSS([]*node{n}), toCSS([]*node{next}))
 }
 
 // apply returns the nodes that replace an `@apply`.
 func (ds *designSystem) apply(n *node) nodeAction {
+	defer locate(n.src)
 	var classes, mixins []string
 	for _, name := range splitSpace(n.params) {
 		if strings.HasPrefix(name, "--") {
@@ -178,15 +182,41 @@ func (ds *designSystem) apply(n *node) nodeAction {
 	}
 
 	var nodes []*node
-	for _, r := range ds.compileCandidates(classes, false, ds.throwCannotApply) {
-		r = r.clone()
-		if r.kind == ruleNode {
-			nodes = append(nodes, r.nodes...)
+	for _, r := range ds.compileCandidates(classes, false, func(class string) {
+		defer locate(n.src.word(class))
+		ds.throwCannotApply(class)
+	}) {
+		rule := r.node.clone()
+		setSource([]*node{rule}, classSource(n, r.class))
+		if rule.kind == ruleNode {
+			nodes = append(nodes, rule.nodes...)
 		} else {
-			nodes = append(nodes, r)
+			nodes = append(nodes, rule)
 		}
 	}
 	return nodeAction{kind: walkReplace, nodes: nodes}
+}
+
+// classSource returns the place of a class name in an `@apply` rule: that of the
+// last one, when the name is there twice.
+func classSource(apply *node, class string) *Place {
+	if apply.src == nil {
+		return nil
+	}
+	found := 0
+	for rest := apply.params; rest != ""; {
+		rest = strings.TrimLeftFunc(rest, isJSSpace)
+		end := strings.IndexFunc(rest, isJSSpace)
+		if end < 0 {
+			end = len(rest)
+		}
+		if rest[:end] == class {
+			found = len(apply.params) - len(rest)
+		}
+		rest = rest[end:]
+	}
+	start := apply.src.Start + utf16Len("@apply "+apply.params[:found])
+	return &Place{apply.src.File, start, start + utf16Len(class)}
 }
 
 // throwCannotApply explains why a class name cannot be used with `@apply`.

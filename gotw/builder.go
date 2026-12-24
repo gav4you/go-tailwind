@@ -417,7 +417,10 @@ func (b *Builder) build(content []entry) error {
 			return err
 		}
 	}
-	b.built = built
+	b.built, b.res.SourceMap = built, ""
+	if e, ok := b.engine.(*tailwind4Engine); ok {
+		b.res.SourceMap = e.sourceMap
+	}
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
 	return nil
 }
@@ -438,6 +441,12 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	}
 	if b.version == 3 && b.o.Optimize {
 		warnings = append(warnings, "the option to optimize without minifying has no effect, because only Tailwind 4 has it")
+	}
+	if b.version == 3 && b.o.SourceMap {
+		warnings = append(warnings, "there is no source map, because only Tailwind 4 has them")
+	}
+	if b.version == 4 && b.o.SourceMap && (b.o.Minify || b.o.Optimize) {
+		warnings = append(warnings, "there is no source map, because minifying and optimizing cannot keep one yet")
 	}
 	return warnings
 }

@@ -5,6 +5,9 @@ package jsmodule
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -14,6 +17,34 @@ import (
 
 // ReadFile reads a file by its absolute path.
 type ReadFile func(path string) ([]byte, error)
+
+// endless is after how much FromDisk gives up on what is no regular file.
+const endless = 64 << 20
+
+// FromDisk is os.ReadFile, but gives up on what goes on and on, such as /dev/zero
+// or a link to it. A config can still come from a pipe or be /dev/null.
+func FromDisk(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	var text bytes.Buffer
+	if info.Mode().IsRegular() {
+		text.Grow(int(info.Size()) + bytes.MinRead)
+		_, err = text.ReadFrom(f)
+	} else if _, err = text.ReadFrom(io.LimitReader(f, endless)); text.Len() == endless {
+		err = &fs.PathError{Op: "read", Path: path, Err: errors.New("this is not a file, and it has no end")}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return text.Bytes(), nil
+}
 
 // IsLocal reports whether name is a path and not the name of a package.
 func IsLocal(name string) bool {

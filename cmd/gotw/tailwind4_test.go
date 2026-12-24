@@ -70,6 +70,29 @@ func TestTailwind4(t *testing.T) {
 	}
 }
 
+// TestWatchSourceMap watches a project with a source map in a file of its own,
+// which Tailwind 4 scans as well.
+func TestWatchSourceMap(t *testing.T) {
+	w := newWatched(t)
+	w.save("input.css", "@import 'tailwindcss/utilities';\n@theme {}\n.a { color: red; }")
+	w.start("-i", "input.css", "-map=app.css.map")
+	css := banner + ".a {\n  color: red;\n}\n\n/*# sourceMappingURL=app.css.map */\n"
+	w.want("gotw: Tailwind 4, because input.css has @theme", "")
+	w.want("gotw: 1 files, 0 candidates: wrote app.css in TIME", css)
+	wantMap := func(mappings string) {
+		t.Helper()
+		text, err := os.ReadFile(filepath.Join(w.dir, "app.css.map"))
+		if err != nil || !strings.Contains(string(text), `"mappings":"`+mappings+`"`) {
+			t.Errorf("%v, %s, want %s", err, text, mappings)
+		}
+	}
+	wantMap(";AAEA,GAAG;EAAE,UAAU")
+	w.save("input.css", "@import 'tailwindcss/utilities';\n@theme {}\n\n.a { color: red; }")
+	w.want("gotw: input.css: app.css is up to date (TIME)", css)
+	wantMap(";AAGA,GAAG;EAAE,UAAU")
+	w.stop()
+}
+
 // TestWatchTailwind4 watches a project in which app.css, which the command
 // writes, is one of the files that Tailwind 4 scans.
 func TestWatchTailwind4(t *testing.T) {

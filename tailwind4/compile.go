@@ -18,7 +18,7 @@ type compiledRule struct {
 
 // compileCandidates makes the rules for class names, in the order they belong
 // in a stylesheet. It calls onInvalid for the ones that make none.
-func (ds *designSystem) compileCandidates(classes []string, respectImportant bool, onInvalid func(string)) []*node {
+func (ds *designSystem) compileCandidates(classes []string, respectImportant bool, onInvalid func(string)) []compiledRule {
 	var valid []string
 	seen := map[string]bool{}
 	for _, class := range classes {
@@ -61,11 +61,7 @@ func (ds *designSystem) compileCandidates(classes []string, respectImportant boo
 	}
 
 	slices.SortStableFunc(rules, compareRules)
-	nodes := make([]*node, len(rules))
-	for i, r := range rules {
-		nodes[i] = r.node
-	}
-	return nodes
+	return rules
 }
 
 func compareRules(a, z compiledRule) int {
@@ -137,6 +133,9 @@ func (ds *designSystem) compileCandidate(c *candidate, respectImportant bool) (r
 	}()
 	if err != nil {
 		return nil
+	}
+	for _, r := range rules {
+		addSource([]*node{r.node}, ds.source)
 	}
 	return rules
 }

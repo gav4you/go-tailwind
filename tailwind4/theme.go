@@ -20,6 +20,7 @@ const (
 type themeValue struct {
 	value   string
 	options themeOptions
+	src     *Place
 }
 
 type theme struct {
@@ -51,7 +52,9 @@ func isIgnoredThemeKey(key, namespace string) bool {
 	})
 }
 
-func (t *theme) add(key, value string, options themeOptions) {
+// add sets a variable. src is where the stylesheet has it, nil for one from a
+// config.
+func (t *theme) add(key, value string, options themeOptions, src *Place) {
 	if strings.HasSuffix(key, "-*") {
 		if value != "initial" {
 			throw("Invalid theme value `%s` for namespace `%s`", value, key)
@@ -72,7 +75,7 @@ func (t *theme) add(key, value string, options themeOptions) {
 	if value == "initial" {
 		t.values.delete(key)
 	} else {
-		t.values.set(key, &themeValue{value, options})
+		t.values.set(key, &themeValue{value, options, src})
 	}
 }
 
@@ -89,7 +92,7 @@ func (t *theme) get(keys ...string) (string, bool) {
 func (t *theme) clone() *theme {
 	c := &theme{prefix: t.prefix}
 	for key, v := range t.values.all() {
-		c.values.set(key, &themeValue{v.value, v.options})
+		c.values.set(key, &themeValue{v.value, v.options, v.src})
 	}
 	return c
 }
