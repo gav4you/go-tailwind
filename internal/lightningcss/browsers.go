@@ -45,7 +45,7 @@ func ParseBrowsers(names []string) (b Browsers, err error) {
 		}
 		var version uint32
 		for _, part := range m[2:] {
-			n, _ := strconv.Atoi(part) // 0 without one
+			n, _ := strconv.ParseUint(part, 10, 16) // 0 without one
 			version = version<<8 | uint32(n)
 		}
 		var one Browsers
