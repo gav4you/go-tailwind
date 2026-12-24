@@ -55,7 +55,7 @@ func daisyUI(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 		colors.Set(name, "")
 		colors.Set(name+"-content", "")
 	}
-	for _, name := range colors.Keys {
+	for name := range colors.All() {
 		colors.Set(name, "var(--color-"+name+")")
 	}
 	return &tailwind.PluginDef{

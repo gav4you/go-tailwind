@@ -71,14 +71,14 @@ func decodeExport(o *Obj) error {
 		if !ok {
 			continue
 		}
-		pattern, ok := e.M["pattern"].(string)
+		pattern, ok := e.values["pattern"].(string)
 		if !ok {
 			// JSON.stringify writes a regular expression as {}.
 			return fmt.Errorf("config: safelist entry %d has no pattern; export the config again with a current reference/export-config.cjs", i+1)
 		}
 		p := SafelistPattern{Pattern: pattern}
-		p.Flags, _ = e.M["flags"].(string)
-		variants, _ := e.M["variants"].([]any)
+		p.Flags, _ = e.values["flags"].(string)
+		variants, _ := e.values["variants"].([]any)
 		for _, x := range variants {
 			p.Variants = append(p.Variants, jsString(x))
 		}
@@ -100,8 +100,8 @@ func decodeColorFuncs(v any, path string) (any, error) {
 			}
 			return exportedColorFunc(results, path), nil
 		}
-		for _, k := range x.Keys {
-			if x.M[k], err = decodeColorFuncs(x.M[k], path+"."+k); err != nil {
+		for _, k := range x.names {
+			if x.values[k], err = decodeColorFuncs(x.values[k], path+"."+k); err != nil {
 				return nil, err
 			}
 		}
@@ -145,7 +145,7 @@ func exportedColorFunc(results *Obj, path string) ColorFunc {
 			kind = "number"
 		}
 		v, ok := results.Get(kind)
-		if values, isObj := results.M["values"].(*Obj); !ok && isObj && kind == "number" {
+		if values, isObj := results.values["values"].(*Obj); !ok && isObj && kind == "number" {
 			v, ok = values.Get(value)
 		}
 		if !ok && kind != "plain" {

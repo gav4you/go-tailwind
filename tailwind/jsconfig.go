@@ -127,7 +127,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		if err := decodeExport(o); err != nil {
 			return nil, atFile(name, err)
 		}
-		if _, ok := o.M["plugins"].(float64); ok {
+		if _, ok := o.values["plugins"].(float64); ok {
 			// An export of a resolved config has the number of plugins, and
 			// a theme that needs no defaults.
 			o.Set("plugins", []any{})
@@ -503,7 +503,7 @@ func (m *jsModule) passOn(d *jsread.ExportNames) {
 		if !ok {
 			m.unsupported(d, "passing on "+d.From)
 		}
-		for _, k := range slices.Clone(all.Keys) {
+		for _, k := range slices.Clone(all.names) {
 			if k != "default" && k != "__esModule" && !m.exports.Has(k) {
 				m.exports.put(k, &jsGetter{of: func() any { return r.get(all, k) }}, 0)
 			}
@@ -516,7 +516,7 @@ func (m *jsModule) exported() any {
 	if m.file == nil {
 		return m.json
 	}
-	exports := m.module.M["exports"]
+	exports := m.module.values["exports"]
 	if m.esm && exports == any(m.exports) && m.mixed() {
 		m.unsupported(jsread.At(0), "a file with exports of two kinds")
 	}
@@ -526,7 +526,7 @@ func (m *jsModule) exported() any {
 // mixed reports whether a file with export statements also gave exports.x a value, or
 // replaced module.exports.
 func (m *jsModule) mixed() bool {
-	return m.module.M["exports"] != any(m.exports) || m.exports.Len() != m.names
+	return m.module.values["exports"] != any(m.exports) || m.exports.Len() != m.names
 }
 
 // interop is what jiti makes of the exports of a module with a default export: that
@@ -750,8 +750,8 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 }
 
 // builtin returns the modules go4wind has itself: Tailwind's own, the plugins ported to
-// Go, mini-svg-data-uri, lodash, and of Node path, what fs has for reading files, and
-// what ES modules need to do without __dirname and require. It has plugins of PostCSS
+// Go, mini-svg-data-uri, lodash, debug, and of Node path, what fs has for reading files,
+// and what ES modules need to do without __dirname and require. It has plugins of PostCSS
 // too, which add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
 	version := "3"
@@ -793,6 +793,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return m.moduleModule(), true
 	case "process":
 		return m.run.nodeProcess(), true
+	case "debug":
+		return debugModule, true
 	}
 	if v, ok := m.lodash(name); ok {
 		return v, true
@@ -859,7 +861,7 @@ func (r *jsRun) module(name string, exports any) any {
 	if !ok {
 		return v
 	}
-	f, ok := o.M["default"].(JSFunc)
+	f, ok := o.values["default"].(JSFunc)
 	if ok && (r.reader != nil || name == "mini-svg-data-uri") {
 		def := r.native("default", f)
 		def.props, _ = v.(*Obj)
@@ -1027,6 +1029,28 @@ func newURL(c *jsCall) any {
 	}
 	return fileURL(from.ResolveReference(&url.URL{Path: ref}).String())
 }
+
+// debugModule is the package debug. With it a program tells what it does on the terminal,
+// when the environment variable DEBUG asks for that. Here it never does, like
+// console.log().
+var debugModule = func() *jsNative {
+	var logger func(*jsCall) any
+	logger = func(*jsCall) any {
+		return &jsNative{name: "debug", partly: true, call: func(*jsCall) any { return nil },
+			props: NewObj("extend", &jsNative{name: "extend", names: strictFunction, call: logger})}
+	}
+	create := &jsNative{name: "createDebug", names: sloppyFunction, call: logger}
+	create.props = NewObj("debug", create, "default", create)
+	for _, name := range strings.Fields("coerce disable enable enabled humanize destroy init log formatArgs save load useColors") {
+		create.props.Set(name, notHere("debug."+name))
+	}
+	for _, name := range strings.Fields("colors inspectOpts names skips formatters") {
+		create.props.Set(name, &jsHost{name: "debug." + name})
+	}
+	create.props.Set("selectColor", notHere("debug.selectColor"))
+	create.props.Set("namespaces", nil)
+	return create
+}()
 
 // moduleModule is Node's module for ES modules that make a require() of their
 // own.

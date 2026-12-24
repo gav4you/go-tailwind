@@ -230,7 +230,7 @@ func (a *PluginAPI) theme(path []string, def any) any {
 // text ends in front of it.
 func (a *PluginAPI) colorsOf(section string) any {
 	if section == "backgroundColor" {
-		list, _ := a.ctx.cfg.Theme.M[section].([]any)
+		list, _ := a.ctx.cfg.Theme.values[section].([]any)
 		if i := slices.IndexFunc(list, hasFunction); i >= 0 {
 			return transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
 		}
@@ -668,7 +668,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		if key == "DEFAULT" {
 			continue
 		}
-		value := values.M[key]
+		value := values.values[key]
 		vname := name + "-" + key
 		if isSpecial {
 			vname = name + key
@@ -702,5 +702,5 @@ func (o *Obj) keys() []string {
 	if o == nil {
 		return nil
 	}
-	return o.Keys
+	return o.names
 }

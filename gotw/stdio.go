@@ -19,12 +19,12 @@ import (
 // PostCSSPlugin is the source of the PostCSS plugin that lets a Node build use
 // go4wind in place of tailwindcss. It is a CommonJS module without
 // dependencies, for a file such as gotw.cjs.
-var PostCSSPlugin = postCSSPart + programPart
+var PostCSSPlugin string = postCSSPart + programPart
 
 // VitePlugin is the source of the plugin that does the same for Vite, with
 // Tailwind 4: it takes the place of @tailwindcss/vite. It is an ES module without
 // dependencies, for a file such as gotw.js, or gotw.ts next to other TypeScript.
-var VitePlugin = vitePart + programPart
+var VitePlugin string = vitePart + programPart
 
 var (
 	//go:embed postcss.cjs

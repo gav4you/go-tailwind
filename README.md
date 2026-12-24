@@ -281,7 +281,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 63 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 
@@ -305,7 +305,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
-| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins), or `postiz-child` (Postiz's `child` and `child-hover` variants). |
+| `-plugins` | Plugins to turn on besides the config's, separated by commas: those [above](#plugins). |
 | `-no-autoprefixer` | Leave out the vendor prefixes that Tailwind 3's command adds. |
 | `-pipeline` | `cli` (default), `postcss` or `next`, see below. |
 | `-inline-imports` | Put the styles of `@import`ed files in the output of `postcss` and `next` for Tailwind 3 too, see [Your own CSS](#your-own-css). |
@@ -1058,13 +1058,16 @@ These stay the same in every release of version 1, apart from additions:
 
 - the commands `gotw` and `gotwjs` with their options, and the plugins that `gotw` writes for a [Node build](#in-a-node-build): a file from an older release works with a newer `gotw`;
 - the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev`, `gotwmerge` and `gotwjs`;
-- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation has the lists: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+- what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation says what that is: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
+
+[This list](tools/api/v1.txt) has every name and option that is released, and a test fails when one of them is gone or has changed.
 
 These can change in any release:
 
 - the CSS, because it follows Tailwind;
 - the rest of these two packages, and `tailwind4/scanner`, which `gotw` is built on;
-- what the commands print to standard error.
+- what the commands print to standard error;
+- the oldest version of Go that works.
 
 The add-on `gotwjs` always needs the same version of go4wind. Update both at once, with the `go get` line [above](#configs-that-run-code).
 
