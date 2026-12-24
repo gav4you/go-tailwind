@@ -21,7 +21,7 @@ reopen: People report that they can't move to Go 1.24.
 - Of 928 public projects with Tailwind, 167 changed in 2026, and 152 of these declare Go 1.24 or later. In projects from 2024 nobody does.
 - templ, templUI, Echo 4 and Fiber 3 need Go 1.26 by now, Gin 1.25.
 - `go get -tool` works in a project that says `go 1.22`, and changes that to 1.24.
-- 126 of 926 projects also have a Docker image older than 1.24, and Go's images don't fetch a newer Go. Their build stops, and the message says why. Among the projects that changed in 2026 it's 6 of 166.
+- 126 of 926 projects also have a Docker image older than 1.24, and Go's images don't fetch a newer Go. Their build stops. The message is `unknown directive: tool`, which doesn't say why (Q82). Among the projects that changed in 2026 it's 6 of 166.
 
 ## Opinion
 
