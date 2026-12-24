@@ -43,7 +43,11 @@ for (const dir of projects) {
   console.log(name, 'theme', differs.length, 'css', fs.statSync('expected.css').size, notes.length ? '\n  ' + notes.join('\n  ') : '')
 }
 process.env.GO4WIND_TEST = process.env.NODE_ENV = 'set'
-for (const file of ['testdata/config-values/values.ts', 'testdata/config-values/library.js', 'testdata/config-values/modules.ts', ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'gotwjs/testdata/values/' + f)]) {
+for (const file of [
+  'testdata/config-values/values.ts', 'testdata/config-values/modules.ts',
+  ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'gotwjs/testdata/values/' + f),
+  'testdata/config-values/library.js', // it changes Tailwind's own colors, which the others read
+]) {
   const name = path.parse(file).name
   if (only.length && !only.includes(name)) continue
   process.chdir(path.join(top, path.dirname(file)))

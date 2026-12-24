@@ -152,7 +152,7 @@ func TestMigrateErrors(t *testing.T) {
 				"node_modules/tw-odd/package.json": `{ "name": "tw-odd" }`,
 				"node_modules/tw-odd/index.js":     "module.exports = ({ addBase }) => addBase({ a: { color: () => {} } })",
 			})
-			if _, err := Migrate(config); err == nil || err.Error() != c.want {
+			if _, err := Migrate(config); err == nil || filepath.ToSlash(err.Error()) != c.want {
 				t.Errorf("error %v, want %s", err, c.want)
 			}
 		})
