@@ -28,16 +28,18 @@ Not there yet:
 
 A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `gotw` uses. It has three ways:
 
-- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
+- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
 - **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`): values, variables, short functions, and `import` or `require` of other files that are like that. For more it returns a `*tailwind.UnsupportedError`.
 - **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
 
-Typography is that of the Tailwind 3 engine, which has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
+All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of version 3 in its data. They are exchanged for those of version 4 in `plugins.go`.
 
 **daisyUI 5** (`daisyui.go`, MIT) is mostly data: `daisyui/*.json` has its styles and themes (`node export-daisyui.mjs` in `reference/tailwind4`). What it does to them for each project is done in that script where it is the same for all, such as putting its layers inside the rules, and marks show where the option `prefix` goes. The script checks this with daisyUI's own functions. In Go there are the options and the themes. It adds 360 KB (2.4%) to the program.
 
 - It is one version, 5.8.3, whichever one a project has. daisyUI changes styles in small releases too, so a project with an older one can look a little different.
 - A stylesheet can also name one of the two files that daisyUI has for projects without Node, such as `@plugin "./daisyui.mjs"`. Running them takes a JavaScript engine, so `LoadModule` returns the port. The version is in the file, and there is a warning when it is another one. When there is no such file, the port is used too, with a warning: many projects download it when they build, and git ignores it.
+
+**Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 13 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2 and 4.0.1, and with the themes of the last two, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
 
 ## How it is checked
 
@@ -46,7 +48,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | Test | What it compares |
 |---|---|
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. The other five need a JavaScript engine, or the functions of the test. |
-| `TestPlugins` | the CSS of the three official plugins, with their options, a prefix, `important` and other themes |
+| `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |

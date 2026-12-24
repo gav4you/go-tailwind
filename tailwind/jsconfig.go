@@ -517,8 +517,14 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		}, props: NewObj("postcss", true)}, true
 	}
 	if make, ok := namedPlugins[name]; ok && m.run.reader == nil {
-		version := jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name)
-		return &jsNamedPlugin{name, warnOfVersion(name, version, make)}, true
+		files, dir, pkg := jsmodule.ReadFile(m.run.readFile), filepath.Dir(m.path), name
+		if name == flowbiteName {
+			if _, src := files.Find(dir, name); src != nil {
+				return nil, false // it can be read, whichever version it is
+			}
+			pkg = "flowbite"
+		}
+		return &jsNamedPlugin{name, warnOfVersion(pkg, name, files.Version(dir, pkg), make)}, true
 	}
 	return nil, false
 }

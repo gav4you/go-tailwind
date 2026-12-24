@@ -641,7 +641,10 @@ func (g *migration) packageOf(o *goja.Object) (name, about string) {
 		if l, ok := license.License.(string); ok && l != "" {
 			about += " (" + l + ")"
 		}
-		return p.Name, strings.Join(strings.Fields(about), " ")
+		if name = p.Name; name == "flowbite" {
+			name += "/plugin" // the package itself is a script for pages
+		}
+		return name, strings.Join(strings.Fields(about), " ")
 	}
 	return "", ""
 }

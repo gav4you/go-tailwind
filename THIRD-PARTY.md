@@ -59,9 +59,9 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 
 `tests.json.gz` holds the stylesheets in tailwindcss's own tests, with their configs (git tag v3.4.19, `tests/**/*.test.js`; MIT, Tailwind Labs, Inc.), taken by `reference/harvest-tailwind-tests.cjs`, with the output of npm tailwindcss 3.4.19 for each. `classes.json.gz` holds class names written for this project (`reference/make-class-fixtures.cjs`), with the same.
 
-## testdata/config/, testdata/daisyui-*.json
+## testdata/config/, testdata/plugins.json, testdata/daisyui-*.json
 
-The projects in `testdata/config/` were written for this project. Their `expected.css` and `expected.json` are what npm tailwindcss 3.4.19 makes of them, so they have styles of Tailwind CSS and of the plugins that the projects use: @tailwindcss/forms, @tailwindcss/typography, tailwind-scrollbar and daisyUI. `daisyui-classes.json` holds the class names of daisyUI. All of these are MIT, and their texts are in `licenses/`.
+The projects in `testdata/config/` were written for this project. Their `expected.css` and `expected.json` are what npm tailwindcss 3.4.19 makes of them, so they have styles of Tailwind CSS and of the plugins that the projects use: @tailwindcss/forms, @tailwindcss/typography, @tailwindcss/line-clamp, @tailwindcss/container-queries, @tailwindcss/aspect-ratio, tailwindcss-animate, tailwind-scrollbar, daisyUI and Flowbite. `plugins.json` has the same of configs written for this project. `daisyui-classes.json` holds the class names of daisyUI. All of these are MIT, and their texts are in `licenses/`.
 
 ## tailwind4/css/ (58 KB)
 
