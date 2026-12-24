@@ -5,9 +5,8 @@
 // Go port of the selector parser of parcel_selectors 0.28.3 (parser.rs,
 // builder.rs specificity) and of lightningcss 1.0.0-alpha.72's selector.rs
 // (pseudo-class and pseudo-element tables, serialization, is_compatible,
-// get_prefix, downlevel_selectors, is_equivalent). ::part, ::slotted,
-// :host() arguments and CSS-modules features are not ported: Tailwind's
-// output has none.
+// get_prefix, downlevel_selectors, is_equivalent). What CSS modules add to
+// selectors is not ported.
 
 package lightningcss
 
@@ -40,6 +39,8 @@ const (
 	cAny
 	cPseudoClass
 	cPseudoElement
+	cPart
+	cSlotted
 	cNesting
 )
 
@@ -50,7 +51,10 @@ const (
 	combChild
 	combNextSibling
 	combLaterSibling
+	// These stand before a pseudo-element and print as nothing.
 	combPseudoElement
+	combPart
+	combSlotAssignment
 )
 
 type nthType uint8
@@ -89,9 +93,10 @@ type component struct {
 	op     string // attribute operator
 	cs     uint8  // attribute case sensitivity
 	nth    nthData
-	list   []Selector // :is :where :not :has :-webkit-any :nth-*(of)
+	list   []Selector // :is :where :not :has :-webkit-any :nth-*(of) :host ::slotted ::cue
 	prefix VendorPrefix
-	args   []Token // custom functional pseudo arguments; :lang list (as idents)
+	args   []Token // functional pseudo arguments; a list of names as idents
+	fn     bool    // functional pseudo
 	custom bool    // unknown pseudo-class or -element
 }
 
@@ -301,7 +306,7 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 		empty = false
 	}
 	for {
-		c, ok, pe, err := parseSimple(p, state)
+		c, ok, err := parseSimple(p, state)
 		if err != nil {
 			return nil, false, err
 		}
@@ -309,17 +314,23 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 			break
 		}
 		empty = false
-		if pe {
-			if !c.custom {
-				*state |= stAfterPseudoElement
-				sel = append(sel, component{kind: cCombinator, comb: combPseudoElement})
-			} else {
-				*state |= stAfterUnknownPseudoElement
+		switch {
+		case c.kind == cPart:
+			*state |= stAfterPart
+			sel = append(sel, component{kind: cCombinator, comb: combPart})
+		case c.kind == cSlotted:
+			*state |= stAfterSlotted
+			sel = append(sel, component{kind: cCombinator, comb: combSlotAssignment})
+		case c.kind == cPseudoElement && c.custom:
+			*state |= stAfterUnknownPseudoElement
+		case c.kind == cPseudoElement:
+			*state |= stAfterPseudoElement
+			sel = append(sel, component{kind: cCombinator, comb: combPseudoElement})
+			if strings.HasPrefix(c.name, "-webkit-") {
+				*state |= stAfterWebkitScrollbar
 			}
-			if c.name == "-webkit-scrollbar" || strings.HasPrefix(c.name, "-webkit-scrollbar-") || c.name == "-webkit-resizer" {
-				if !c.custom {
-					*state |= stAfterWebkitScrollbar
-				}
+			if strings.HasPrefix(c.name, "view-transition-") {
+				*state |= stAfterViewTransition
 			}
 		}
 		sel = append(sel, c)
@@ -380,84 +391,92 @@ func isCSS2PseudoElement(name string) bool {
 	return false
 }
 
-// parseSimple parses one simple selector; pe reports a pseudo-element.
-func parseSimple(p *Parser, state *uint16) (c component, ok, pe bool, err error) {
+// parseSimple is parse_one_simple_selector; ok is false when none starts here.
+func parseSimple(p *Parser, state *uint16) (c component, ok bool, err error) {
 	start := p.State()
 	tok, err := p.NextIncludingWhitespace()
 	if err != nil {
 		p.Reset(start)
-		return c, false, false, nil
+		return c, false, nil
 	}
 	switch {
 	case tok.Type == TIDHash:
 		if *state&stAfterPseudo != 0 {
-			return c, false, false, errSelector
+			return c, false, errSelector
 		}
-		return component{kind: cID, name: tok.Value}, true, false, nil
+		return component{kind: cID, name: tok.Value}, true, nil
 	case tok.Type == TDelim && tok.Delim == '.':
 		if *state&stAfterPseudo != 0 {
-			return c, false, false, errSelector
+			return c, false, errSelector
 		}
 		t, err := p.NextIncludingWhitespace()
 		if err != nil || t.Type != TIdent {
-			return c, false, false, errSelector
+			return c, false, errSelector
 		}
-		return component{kind: cClass, name: t.Value}, true, false, nil
+		return component{kind: cClass, name: t.Value}, true, nil
 	case tok.Type == TSquareBracketBlock:
 		if *state&stAfterPseudo != 0 {
-			return c, false, false, errSelector
+			return c, false, errSelector
 		}
 		c, err := ParseNestedBlock(p, parseAttribute)
-		return c, err == nil, false, err
+		return c, err == nil, err
 	case tok.Type == TColon:
 		t, err := p.NextIncludingWhitespace()
 		if err != nil {
-			return c, false, false, err
+			return c, false, err
 		}
 		single := true
 		if t.Type == TColon {
 			single = false
 			if t, err = p.NextIncludingWhitespace(); err != nil {
-				return c, false, false, err
+				return c, false, err
 			}
 		}
 		if t.Type != TIdent && t.Type != TFunction {
-			return c, false, false, errSelector
+			return c, false, errSelector
 		}
 		name, functional := t.Value, t.Type == TFunction
-		if !single || isCSS2PseudoElement(name) {
+		switch {
+		case !single || isCSS2PseudoElement(name):
 			if *state&(stAfterPseudoElement|stDisallowPseudos) != 0 {
-				return c, false, false, errSelector
+				return c, false, errSelector
 			}
-			var pc component
 			if functional {
-				pc, err = ParseNestedBlock(p, func(p *Parser) (component, error) {
-					args, err := parseRawTokens(p)
-					return component{kind: cPseudoElement, name: name, custom: true, args: args, value: "fn"}, err
+				c, err = ParseNestedBlock(p, func(p *Parser) (component, error) {
+					return parseFunctionalPseudoElement(p, name, state)
 				})
-				if err != nil {
-					return c, false, false, err
-				}
 			} else {
-				pc = parsePseudoElement(name)
+				c = parsePseudoElement(name)
 			}
-			return pc, true, true, nil
-		}
-		var pc component
-		if functional {
-			pc, err = ParseNestedBlock(p, func(p *Parser) (component, error) {
+			if err == nil && *state&stAfterSlotted != 0 && !validAfterSlotted(&c) {
+				err = errSelector
+			}
+		case functional:
+			c, err = ParseNestedBlock(p, func(p *Parser) (component, error) {
 				return parseFunctionalPseudoClass(p, name, state)
 			})
-		} else {
-			pc, err = parseSimplePseudoClass(name, *state)
+		default:
+			c, err = parseSimplePseudoClass(name, *state)
 		}
-		return pc, err == nil, false, err
+		return c, err == nil, err
 	case tok.Type == TDelim && tok.Delim == '&':
 		*state |= stAfterNesting
-		return component{kind: cNesting}, true, false, nil
+		return component{kind: cNesting}, true, nil
 	}
 	p.Reset(start)
-	return c, false, false, nil
+	return c, false, nil
+}
+
+// parseInnerCompound is parse_inner_compound_selector: the selector in
+// :host() and ::slotted().
+func parseInnerCompound(p *Parser, state *uint16) ([]Selector, error) {
+	child := *state | stDisallowPseudos | stDisallowCombinators
+	sel, err := parseSelector(p, &child)
+	if err != nil {
+		return nil, err
+	}
+	*state |= child & stAfterNesting
+	return []Selector{sel}, nil
 }
 
 func parseAttribute(p *Parser) (component, error) {
@@ -524,8 +543,11 @@ var htmlCaseInsensitiveAttrs = func() map[string]bool {
 // parseRawTokens is TokenList::parse_raw (for custom functional pseudos).
 func parseRawTokens(p *Parser) ([]Token, error) {
 	var out []Token
-	var rec func(p *Parser) error
-	rec = func(p *Parser) error {
+	var rec func(p *Parser, depth int) error
+	rec = func(p *Parser, depth int) error {
+		if depth > 500 {
+			return errCustom("maximum nesting depth")
+		}
 		for {
 			tok, err := p.NextIncludingWhitespaceAndComments()
 			if err != nil {
@@ -534,7 +556,7 @@ func parseRawTokens(p *Parser) ([]Token, error) {
 			switch tok.Type {
 			case TParenthesisBlock, TSquareBracketBlock, TCurlyBracketBlock, TFunction:
 				out = append(out, tok)
-				if _, err := ParseNestedBlock(p, func(p *Parser) (struct{}, error) { return struct{}{}, rec(p) }); err != nil {
+				if _, err := ParseNestedBlock(p, func(p *Parser) (struct{}, error) { return struct{}{}, rec(p, depth+1) }); err != nil {
 					return err
 				}
 				switch tok.Type {
@@ -553,8 +575,21 @@ func parseRawTokens(p *Parser) ([]Token, error) {
 			}
 		}
 	}
-	err := rec(p)
+	err := rec(p, 0)
 	return out, err
+}
+
+// writeRawTokens is TokenList::to_css_raw.
+func (p *Printer) writeRawTokens(tokens []Token) {
+	for _, t := range tokens {
+		switch {
+		case p.Minify && t.Type == TWhiteSpace:
+			p.WriteByte(' ')
+		case p.Minify && t.Type == TComment:
+		default:
+			writeToken(&p.Builder, t)
+		}
+	}
 }
 
 var prefixedPseudoClasses = map[string]struct {
@@ -609,6 +644,9 @@ func parseSimplePseudoClass(name string, state uint16) (component, error) {
 		case "only-of-type":
 			return component{kind: cNth, nth: nthData{ty: nthOnlyOfType, a: 0, b: 1}}, nil
 		}
+	}
+	if state&stAfterViewTransition != 0 && lower == "only-child" {
+		return component{kind: cNth, nth: nthData{ty: nthOnlyChild, a: 0, b: 1}}, nil
 	}
 	c := component{kind: cPseudoClass}
 	if pp, ok := prefixedPseudoClasses[lower]; ok {
@@ -679,14 +717,11 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 	case "not":
 		return list(cNot, inner, false, parseSelector)
 	case "host":
-		// :host(<compound-selector>) (parse_inner_compound_selector).
-		st := *state | stDisallowCombinators
-		sel, err := parseSelector(p, &st)
-		if err != nil {
-			return component{}, err
+		if *state&stAfterPseudo != 0 {
+			return component{}, errSelector
 		}
-		*state |= st & stAfterNesting
-		return component{kind: cHost, list: []Selector{sel}}, nil
+		sel, err := parseInnerCompound(p, state)
+		return component{kind: cHost, list: sel}, err
 	case "has":
 		// parse_has: a forgiving relative selector list
 		// (NestingRequirement::None); a leading combinator is relative to an
@@ -700,15 +735,24 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 			c.prefix = PrefixMoz
 		}
 		return c, err
-	case "lang":
-		langs, err := ParseCommaSeparated(p, func(p *Parser) (Token, error) {
-			s, err := p.ExpectIdentOrString()
+	}
+	if *state&stAfterPseudo != 0 {
+		return component{}, errSelector
+	}
+	switch lower {
+	case "lang", "active-view-transition-type":
+		parse := parseCustomIdentStr
+		if lower == "lang" {
+			parse = (*Parser).ExpectIdentOrString
+		}
+		names, err := ParseCommaSeparated(p, func(p *Parser) (Token, error) {
+			s, err := parse(p)
 			return Token{Type: TIdent, Value: s}, err
 		})
-		if err != nil {
-			return component{}, err
-		}
-		return component{kind: cPseudoClass, name: "lang", args: langs}, nil
+		return component{kind: cPseudoClass, name: lower, fn: true, args: names}, err
+	case "state":
+		s, err := parseCustomIdentStr(p)
+		return component{kind: cPseudoClass, name: lower, fn: true, args: []Token{{Type: TIdent, Value: s}}}, err
 	case "dir":
 		d, err := p.ExpectIdent()
 		if err != nil {
@@ -720,14 +764,8 @@ func parseFunctionalPseudoClass(p *Parser, name string, state *uint16) (componen
 		}
 		return component{kind: cPseudoClass, name: "dir", value: d}, nil
 	}
-	if *state&stAfterPseudo != 0 {
-		return component{}, errSelector
-	}
 	args, err := parseRawTokens(p)
-	if err != nil {
-		return component{}, err
-	}
-	return component{kind: cPseudoClass, name: name, custom: true, args: args, value: "fn"}, nil
+	return component{kind: cPseudoClass, name: name, custom: true, fn: true, args: args}, err
 }
 
 // parseNth is cssparser's parse_nth.
@@ -867,13 +905,101 @@ func parsePseudoElement(name string) component {
 	return component{kind: cPseudoElement, name: name, custom: true}
 }
 
+func parseFunctionalPseudoElement(p *Parser, name string, state *uint16) (component, error) {
+	lower := strings.ToLower(name)
+	c := component{kind: cPseudoElement, name: lower, fn: true}
+	var err error
+	switch lower {
+	case "part":
+		if *state&stAfterPseudo != 0 {
+			return c, errSelector
+		}
+		c = component{kind: cPart}
+		for {
+			s, err := p.ExpectIdent()
+			if err != nil {
+				return c, err
+			}
+			c.args = append(c.args, Token{Type: TIdent, Value: s})
+			if p.IsExhausted() {
+				return c, nil
+			}
+		}
+	case "slotted":
+		if *state&stAfterPseudo != 0 {
+			return c, errSelector
+		}
+		c = component{kind: cSlotted}
+		c.list, err = parseInnerCompound(p, state)
+	case "cue", "cue-region":
+		var sel Selector
+		sel, err = parseSelector(p, new(uint16))
+		c.list = []Selector{sel}
+	case "highlight", "picker":
+		parse := (*Parser).ExpectIdent
+		if lower == "highlight" {
+			parse = parseCustomIdentStr
+		}
+		var s string
+		s, err = parse(p)
+		c.args = []Token{{Type: TIdent, Value: s}}
+	case "view-transition-group", "view-transition-image-pair", "view-transition-old", "view-transition-new":
+		c.args, err = parseViewTransitionPart(p)
+	default:
+		c.name, c.custom = name, true
+		c.args, err = parseRawTokens(p)
+	}
+	return c, err
+}
+
+// parseViewTransitionPart is ViewTransitionPartSelector: * or a name, then
+// classes. Like upstream, it lets one other token follow them.
+func parseViewTransitionPart(p *Parser) ([]Token, error) {
+	var part []Token
+	p.SkipWhitespace()
+	if p.Try(func(p *Parser) error { return p.ExpectDelim('*') }) == nil {
+		part = append(part, Token{Type: TDelim, Delim: '*'})
+	} else if s, err := TryParse(p, parseCustomIdentStr); err == nil {
+		part = append(part, Token{Type: TIdent, Value: s})
+	}
+	for {
+		dot, err := p.NextIncludingWhitespace()
+		if err != nil || dot.Type != TDelim || dot.Delim != '.' {
+			break
+		}
+		class, err := p.NextIncludingWhitespace()
+		if err != nil || class.Type != TIdent {
+			return nil, errSelector
+		}
+		part = append(part, dot, class)
+	}
+	if !p.IsExhausted() || part == nil {
+		return nil, errSelector
+	}
+	return part, nil
+}
+
+// validAfterSlotted is valid_after_slotted: the pseudo-elements that
+// ::slotted() can have.
+func validAfterSlotted(c *component) bool {
+	if c.kind != cPseudoElement || c.custom {
+		return false
+	}
+	switch c.name {
+	case "before", "after", "marker", "placeholder", "file-selector-button":
+		return true
+	}
+	return false
+}
+
 // ---- queries ----
 
 func (c *component) isCombinator() bool { return c.kind == cCombinator }
 
+// hasCombinator is has_combinator: whether s has one that people write.
 func hasCombinator(s Selector) bool {
 	for i := range s {
-		if s[i].kind == cCombinator {
+		if s[i].kind == cCombinator && s[i].comb < combPseudoElement {
 			return true
 		}
 	}
@@ -907,12 +1033,21 @@ func hasTypeSelector(s Selector) bool {
 	return isTypeComp(&lc[0])
 }
 
-func isSimple(s Selector) bool { return !hasCombinator(s) }
+func isSimple(s Selector) bool {
+	for i := range s {
+		if s[i].isCombinator() {
+			return false
+		}
+	}
+	return true
+}
 
 func shouldUnwrapIs(list []Selector) bool {
 	return len(list) == 1 && !hasTypeSelector(list[0]) && isSimple(list[0])
 }
 
+// hasPseudoElement is has_pseudo_element, which leaves out ::part() and
+// ::slotted().
 func hasPseudoElement(s Selector) bool {
 	for i := range s {
 		if s[i].kind == cPseudoElement {
@@ -952,10 +1087,14 @@ func selectorSpecificity(s Selector) uint32 {
 		c := &s[i]
 		switch c.kind {
 		case cCombinator:
-		case cPseudoElement, cLocalName:
+		case cPseudoElement, cPart, cLocalName:
 			sp.c++
-		case cHost:
-			sp.b++
+		case cHost, cSlotted:
+			if c.kind == cHost {
+				sp.b++
+			} else {
+				sp.c++
+			}
 			for _, x := range c.list {
 				add(unpack(selectorSpecificity(x)))
 			}
@@ -977,7 +1116,7 @@ func selectorSpecificity(s Selector) uint32 {
 
 func compEqual(a, b *component) bool {
 	if a.kind != b.kind || a.comb != b.comb || a.ns != b.ns || a.name != b.name || a.value != b.value || a.op != b.op ||
-		a.cs != b.cs || a.nth != b.nth || a.prefix != b.prefix || a.custom != b.custom || len(a.list) != len(b.list) || len(a.args) != len(b.args) {
+		a.cs != b.cs || a.nth != b.nth || a.prefix != b.prefix || a.fn != b.fn || a.custom != b.custom || len(a.list) != len(b.list) || len(a.args) != len(b.args) {
 		return false
 	}
 	for i := range a.list {
@@ -1127,8 +1266,10 @@ func selectorsCompatible(list []Selector, t Targets) bool {
 					return false
 				}
 				continue
-			case cScope, cHost:
+			case cScope, cHost, cSlotted:
 				feature = "Shadowdomv1"
+			case cPart:
+				feature = "PartPseudo"
 			case cPseudoClass:
 				if c.custom {
 					return false
@@ -1174,6 +1315,8 @@ func selectorsCompatible(list []Selector, t Targets) bool {
 					feature = "FormValidation"
 				case "in-range", "out-of-range":
 					feature = "InOutOfRange"
+				case "state":
+					feature = "StatePseudoClass"
 				case "autofill":
 					if c.prefix != PrefixNone {
 						return false
@@ -1216,10 +1359,14 @@ func selectorsCompatible(list []Selector, t Targets) bool {
 						return false
 					}
 					feature = "Dialog"
+				case "highlight":
+					feature = "Highlight"
 				case "cue":
-					feature = "Cue"
-				case "view-transition":
+					feature = ternary(c.fn, "CueFunction", "Cue")
+				case "view-transition", "view-transition-group", "view-transition-image-pair", "view-transition-old", "view-transition-new":
 					feature = "ViewTransition"
+				case "picker":
+					feature = "Picker"
 				case "picker-icon":
 					feature = "PickerIcon"
 				case "checkmark":
@@ -1332,7 +1479,7 @@ var rtlLangs = []string{"ae", "ar", "arc", "bcc", "bqi", "ckb", "dv", "fa", "glk
 func langListToSelectors(langs []Token) []Selector {
 	out := make([]Selector, len(langs))
 	for i, l := range langs {
-		out[i] = Selector{{kind: cPseudoClass, name: "lang", args: []Token{l}}}
+		out[i] = Selector{{kind: cPseudoClass, name: "lang", fn: true, args: []Token{l}}}
 	}
 	return out
 }
@@ -1346,7 +1493,7 @@ func downlevelDir(dir string, t Targets) component {
 		langs[i] = Token{Type: TIdent, Value: l}
 	}
 	if !t.ShouldCompile("LangSelectorList", FeatLangSelectorList) {
-		c := component{kind: cPseudoClass, name: "lang", args: langs}
+		c := component{kind: cPseudoClass, name: "lang", fn: true, args: langs}
 		if dir == "ltr" {
 			return component{kind: cNot, list: []Selector{{c}}}
 		}
@@ -1492,7 +1639,7 @@ func serializeSelector(p *Printer, s Selector, ctx *styleContext, isRelative boo
 		}
 		step2 := true
 		if firstNonNamespace == len(compound)-1 {
-			if next != nil && *next == combPseudoElement {
+			if next != nil && (*next == combPseudoElement || *next == combSlotAssignment) {
 			} else if compound[firstNonNamespace].kind == cUniversal {
 				comps := compound
 				swap := hasLeadingNesting && compileNesting
@@ -1629,7 +1776,20 @@ func serializeComponent(p *Printer, c *component, ctx *styleContext) {
 	case cPseudoClass:
 		serializePseudoClass(p, c)
 	case cPseudoElement:
-		serializePseudoElement(p, c)
+		serializePseudoElement(p, c, ctx)
+	case cPart:
+		p.WriteString("::part(")
+		for i, t := range c.args {
+			if i > 0 {
+				p.WriteByte(' ')
+			}
+			serializeIdentifier(&p.Builder, t.Value)
+		}
+		p.WriteByte(')')
+	case cSlotted:
+		p.WriteString("::slotted(")
+		serializeSelector(p, c.list[0], ctx, false)
+		p.WriteByte(')')
 	case cNesting:
 		serializeNesting(p, ctx, false)
 	case cClass:
@@ -1747,18 +1907,15 @@ func serializePseudoClass(p *Printer, c *component) {
 	if c.custom {
 		p.WriteByte(':')
 		p.WriteString(c.name)
-		if c.value == "fn" {
+		if c.fn {
 			p.WriteByte('(')
-			for _, t := range c.args {
-				writeToken(&p.Builder, t)
-			}
+			p.writeRawTokens(c.args)
 			p.WriteByte(')')
 		}
 		return
 	}
-	switch c.name {
-	case "lang":
-		p.WriteString(":lang(")
+	if c.fn { // a list of names
+		p.WriteString(":" + c.name + "(")
 		for i, l := range c.args {
 			if i > 0 {
 				p.Delim(',', false)
@@ -1767,6 +1924,8 @@ func serializePseudoClass(p *Printer, c *component) {
 		}
 		p.WriteByte(')')
 		return
+	}
+	switch c.name {
 	case "dir":
 		p.WriteString(":dir(" + c.value + ")")
 		return
@@ -1790,14 +1949,16 @@ func serializePseudoClass(p *Printer, c *component) {
 	p.WriteString(c.name)
 }
 
-func serializePseudoElement(p *Printer, c *component) {
-	if c.custom {
+func serializePseudoElement(p *Printer, c *component, ctx *styleContext) {
+	if c.custom || c.fn {
 		p.WriteString("::")
 		p.WriteString(c.name)
-		if c.value == "fn" {
+		if c.fn {
 			p.WriteByte('(')
-			for _, t := range c.args {
-				writeToken(&p.Builder, t)
+			if c.list != nil { // ::cue()
+				serializeSelector(p, c.list[0], ctx, false)
+			} else {
+				p.writeRawTokens(c.args)
 			}
 			p.WriteByte(')')
 		}

@@ -118,7 +118,12 @@ func errUnexpected(t Token) error { return &ParseError{Kind: ErrUnexpectedToken,
 func errCustom(msg string) error  { return &ParseError{Kind: ErrCustom, Msg: msg} }
 func isEOFErr(err error) bool     { pe, ok := err.(*ParseError); return ok && pe.Kind == ErrEndOfInput }
 
-var errInvalidValue = errCustom("invalid value")
+var (
+	errInvalidValue = errCustom("invalid value")
+	// errBadDeclaration: a rule that starts as a custom property does. It does
+	// not count as the rule after which @import is invalid.
+	errBadDeclaration = errCustom("bad declaration")
+)
 
 // ParserState is a saved parser position.
 type ParserState struct {

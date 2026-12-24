@@ -206,9 +206,12 @@ func ParseStylesheet(css string) *Stylesheet {
 			}
 			p.Reset(start)
 		}
-		top = topBody
-		if r, err := parseQualifiedRule(p, false); err == nil {
+		r, err := parseQualifiedRule(p, false)
+		if err == nil {
 			s.Rules = append(s.Rules, r)
+		}
+		if err != errBadDeclaration {
+			top = topBody
 		}
 	}
 }
@@ -265,7 +268,7 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 			d = DelimSemicolon
 		}
 		ParseUntilAfter(p, d, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-		return nil, errInvalidValue
+		return nil, errBadDeclaration
 	}
 	delims := DelimCurlyBracketBlock
 	if nested {
@@ -714,7 +717,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 				allEqualSpec, anyPseudo := true, false
 				spec0 := selectorSpecificity(r.Selectors[0])
 				for _, s := range r.Selectors {
-					if hasPseudoElementFlag(s) {
+					if hasPseudoElement(s) {
 						anyPseudo = true
 					}
 					if selectorSpecificity(s) != spec0 {
@@ -810,15 +813,6 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 		rules = optimizeLayers(rules, ctx, parentIsUnused)
 	}
 	return rules
-}
-
-func hasPseudoElementFlag(s Selector) bool {
-	for i := range s {
-		if s[i].kind == cPseudoElement {
-			return true
-		}
-	}
-	return false
 }
 
 func (r *StyleRule) clone() *StyleRule {

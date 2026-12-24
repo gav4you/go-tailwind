@@ -203,6 +203,14 @@ func TestAtRules(t *testing.T) {
 		{"font face with an at-rule",
 			"@font-face{@foo{a:b}src:url(a);{}font-family:a}",
 			"@font-face{src:url(a)}"},
+
+		// Something that is not a rule can come before @import.
+		{"custom property before @import",
+			"@layer p;--x:1px;.b{top:0}@import url(e.css);@layer p{.a{color:red}}",
+			`@layer p;@import "e.css";@layer p{.a{color:red}}`},
+		{"rule before @import",
+			"@layer p;.b{top:0}@import url(e.css);.a{color:red}",
+			"@layer p;.b{top:0}.a{color:red}"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := safeRun(c.in); got != c.want {
