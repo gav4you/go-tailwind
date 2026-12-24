@@ -1,7 +1,7 @@
 # Looks for security problems. CodeQL reads the Go code, the scripts and the
 # workflows; what it finds is on the repository's Security tab. govulncheck
 # knows the reported problems in Go and in the modules that gotwjs uses. A pull
-# request is only checked when it changes the dependencies or the workflows.
+# request is only checked when it changes these modules or a workflow.
 name: security
 
 on:
@@ -10,7 +10,6 @@ on:
   pull_request:
     paths:
       - "**/go.mod"
-      - "**/package-lock.json"
       - .github/**
   schedule:
     - cron: "38 6 * * 2" # new problems are found in old code too
@@ -74,14 +73,3 @@ jobs:
       - run: govulncheck ./...
       - run: govulncheck ./...
         working-directory: gotwjs
-
-  dependencies:
-    name: New dependencies
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

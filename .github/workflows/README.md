@@ -8,7 +8,7 @@
 | [`speed`](speed.yml) | pull requests that touch an engine, and `main` each week | Red when a benchmark takes 10% longer than before. |
 | [`nightly`](nightly.yml) | each night | Compares the engines with the real tools on random input for an hour, and files an issue about what differs. |
 | [`mac`](mac.yml) | after a merge, and later until it passed | The tests of `test`, on Macs. |
-| [`security`](security.yml) | `main`, each week, and pull requests that change dependencies or workflows | CodeQL, known problems in Go modules, and new dependencies. |
+| [`security`](security.yml) | `main`, each week, and pull requests that change Go modules or workflows | CodeQL, and known problems in Go and in the modules of `gotwjs`. |
 | [`release`](release.yml) | a tag such as `v1.0.0` | Builds `gotw` for each system, tries it there and puts it into a draft of the release. |
 
 [`dependabot.yml`](../dependabot.yml) opens a pull request a week with new versions of the actions and of the Go modules.

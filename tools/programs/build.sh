@@ -3,8 +3,8 @@
 #
 #	tools/programs/build.sh /tmp/programs
 #
-# Go writes the version into them, which it takes from the tag of the commit.
-# .github/workflows/release.yml runs this for each release.
+# Their version is the tag of the commit. .github/workflows/release.yml runs
+# this for each release.
 set -euo pipefail
 
 mkdir -p "$1"
@@ -35,7 +35,12 @@ build() { # GOOS GOARCH name
 	cp -r "$licences" "$folder/licences"
 	export CGO_ENABLED=0 GOOS=$1 GOARCH=$2
 	go build -trimpath -ldflags='-s -w' -o "$folder/gotw$ending" ./cmd/gotw
-	go -C gotwjs build -trimpath -ldflags='-s -w' -o "$folder/gotwjs$ending" ./cmd/gotwjs
+	# Go writes the version into gotw. For gotwjs, a module of its own, it would
+	# look for another tag, so that one gets the version of gotw.
+	local version
+	version=$(go version -m "$folder/gotw$ending" | awk '$1 == "mod" { print $3 }')
+	go -C gotwjs build -trimpath -ldflags="-s -w -X github.com/gav4you/go4wind/internal/cli.version=$version" \
+		-o "$folder/gotwjs$ending" ./cmd/gotwjs
 	if [ "$1" = windows ]; then
 		(cd "$work" && zip -qr "$out/gotw-$3.zip" "gotw-$3")
 	else

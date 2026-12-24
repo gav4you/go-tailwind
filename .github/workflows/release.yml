@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: A version that is tagged, such as v0.1.0, to make its draft again. Empty only builds and tries the programs.
+        description: A version that is tagged, such as v1.0.0, to make its draft again. Empty only builds and tries the programs.
 
 permissions:
   contents: read
@@ -42,7 +42,10 @@ jobs:
             echo "::error file=CHANGELOG.md::There is no section for $TAG, or it still says that it is not released"
             exit 1
           fi
-          { tail --lines=+2 "$RUNNER_TEMP/section.md"; cat tools/programs/notes.md; } > "$RUNNER_TEMP/notes.md"
+          # A release is no file of the repository, so its links have to be whole
+          files=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG
+          { tail --lines=+2 "$RUNNER_TEMP/section.md"; cat tools/programs/notes.md; } |
+            sed --regexp-extended "s,\]\((#[^)]*)\),]($files/CHANGELOG.md\1),g; s,\]\(([^):]+)\),]($files/\1),g" > "$RUNNER_TEMP/notes.md"
       - run: tools/programs/build.sh "$RUNNER_TEMP/programs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -89,7 +92,9 @@ jobs:
         working-directory: testdata/config/forms
         run: |
           "$RUNNER_TEMP/$NAME/gotw" -version | tee version.txt
+          "$RUNNER_TEMP/$NAME/gotwjs" -version | tee --append version.txt
           grep --fixed-strings "gotw $TAG" version.txt
+          grep --fixed-strings "gotwjs $TAG" version.txt
           "$RUNNER_TEMP/$NAME/gotw" -i input.css -o out.css
           cmp out.css expected.css
       - name: Tailwind 3, with a config that is a program

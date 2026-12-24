@@ -107,11 +107,14 @@ func Main(name string, o gotw.Options) {
 	save(*output, res.CSS)
 }
 
-// versions says what this program is. Its own version is the one that go install
-// was asked for, or else that of the commit it was built from.
+// version is the version of a released program, which tools/programs sets.
+var version string
+
+// versions says what this program is. Without version, it asks Go, which knows
+// the version that go install was asked for, or the commit.
 func versions() string {
-	own := "(unknown version)"
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+	own := version
+	if info, ok := debug.ReadBuildInfo(); ok && own == "" {
 		own = info.Main.Version
 	}
 	return fmt.Sprintf("%s %s, a port of Tailwind CSS %s and %s", command, own, tailwind.Version, tailwind4.Version)
