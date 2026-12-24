@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestCommands gives gotw the options of Tailwind's own commands, and requires
@@ -26,6 +28,7 @@ func TestCommands(t *testing.T) {
 		"3 --cwd web -i in.css -o out.css":                       "only version 4 has this option of its own",
 		"3 --cwd web -i in.css -o css/out.css --map out.css.map": "the same",
 		"3 --cwd web -i - -o out.css < web/in.css":               "the same",
+		"3 --cwd web -i - -o out.css < imports.css":              "the same",
 		"3 -i in.css -o out.css --map -":                         "an error, as for version 4",
 		"4 -i in.css -o out.css --map --minify":                  "no source map of a minified stylesheet yet",
 		"4 -i - -o out.css --map < in.css":                       "the name of the input in the source map has its folder, as for a file",
@@ -192,6 +195,57 @@ func TestMessages(t *testing.T) {
 		out, err := command(context.Background(), dir, strings.Fields(line)...).Output()
 		if err != nil || !strings.HasPrefix(string(out), "Usage: gotw [build] -i input.css -o output.css [options]\n") {
 			t.Errorf("%s: %v, %s", line, err, out)
+		}
+	}
+}
+
+// TestPipes takes the input CSS from standard input and writes to a pipe. Neither
+// can be read again, and a build must not wait for that.
+func TestPipes(t *testing.T) {
+	t.Parallel()
+	for version, css := range map[int]string{
+		3: "@tailwind utilities; .a { @apply grid }",
+		4: "@import 'tailwindcss/utilities'; @theme { --color-a: red } .a { @apply grid; color: var(--color-a) }",
+	} {
+		dir := t.TempDir()
+		save(t, filepath.Join(dir, "in.css"), css)
+		save(t, filepath.Join(dir, "a.html"), "flex")
+		file, err := os.Open(filepath.Join(dir, "in.css"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		run := func(line string, stdin io.Reader) (stdout, stderr string, err error) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			var out, news strings.Builder
+			cmd := command(ctx, dir, strings.Fields(line)...)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &out, &news
+			err = cmd.Run()
+			return out.String(), news.String(), err
+		}
+		want, _, err := run("-i in.css", nil)
+		if err != nil || !strings.Contains(want, "flex") {
+			t.Fatalf("version %d: %v\n%s", version, err, want)
+		}
+		tests := map[string]io.Reader{"-i -": strings.NewReader(css), "-o - -i - -silent": file}
+		if _, err := os.Stat("/dev/stdin"); err == nil { // not on Windows
+			tests["-o /dev/stdout -i in.css"] = nil
+			tests["-i /dev/stdin"] = strings.NewReader(css)
+			tests["-i /dev/stdin -o /dev/stdout"] = file
+		}
+		for line, stdin := range tests {
+			file.Seek(0, io.SeekStart)
+			if got, news, err := run(line, stdin); err != nil || got != want {
+				t.Errorf("version %d: %s: %v\n%s%s\nwant\n%s", version, line, err, news, got, want)
+			}
+		}
+		const same = "gotw: the input CSS and the output are the same file, in.css\n"
+		if _, news, err := run("-i - -o in.css", file); err == nil || news != same {
+			t.Errorf("version %d: from and to in.css: %v\n%s", version, err, news)
+		}
+		if _, news, err := run("check -i - a.html", strings.NewReader(css)); err != nil || !strings.Contains(news, "0 problems in 1 file") {
+			t.Errorf("version %d: check -i -: %v\n%s", version, err, news)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package jsmodule
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -114,4 +115,42 @@ func TestFromDisk(t *testing.T) {
 	if _, err := FromDisk("/dev/zero"); err == nil {
 		t.Error("/dev/zero: no error")
 	}
+}
+
+// TestReadOnce reads twice what the system gives only once.
+func TestReadOnce(t *testing.T) {
+	const text = "module.exports = {}\n"
+	twice := func(name, path string) {
+		t.Helper()
+		for range 2 {
+			b, err := FromDisk(path)
+			if err != nil || string(b) != text {
+				t.Errorf("%s: got %q, %v", name, b, err)
+			}
+			clear(b) // it is the caller's
+		}
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	w.WriteString(text)
+	w.Close()
+	pipe := fmt.Sprint("/dev/fd/", r.Fd())
+	if _, err := os.Stat(pipe); err != nil {
+		t.Skip("what is open has no path here: ", err)
+	}
+	twice("a pipe", pipe)
+
+	path := filepath.Join(t.TempDir(), "a.js")
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	twice("a file that is open already", fmt.Sprint("/dev/fd/", f.Fd()))
 }

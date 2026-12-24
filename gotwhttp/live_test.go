@@ -170,8 +170,10 @@ func TestLiveUpdates(t *testing.T) {
 	if b.CSS == a.CSS || b.Page != a.Page {
 		t.Errorf("after new styles: %+v, before: %+v", b, a)
 	}
-	if status, css := fetch(t, url+"/styles/"+a.CSS); status != 200 || css != "b{}" {
-		t.Errorf("GET %s, which is out of date, = %d %q; want the current styles", a.CSS, status, css)
+	for _, name := range []string{a.CSS, "output.css"} { // one out of date, and one of the app's own
+		if status, css := fetch(t, url+"/styles/"+name); status != 200 || css != "b{}" {
+			t.Errorf("GET %s = %d %q; want the current styles", name, status, css)
+		}
 	}
 
 	// A failed build keeps the last good styles.

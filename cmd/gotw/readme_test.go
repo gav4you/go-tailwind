@@ -60,6 +60,7 @@ func output(t *testing.T, dir string, env []string, name string, args ...string)
 // development all have to give the same stylesheet, also with a vendor folder.
 func TestReadme(t *testing.T) {
 	with := func(part string) string { return inReadme(t, "go", part) }
+	variable, lines, _ := strings.Cut(with(`gotwhttp.New("/static/"`), "\n\n")
 	project := files{
 		"go.mod":                  goMod(t),
 		"templates/index.html":    `<body class="p-4 md:flex"><p class="card">`,
@@ -73,7 +74,25 @@ import (
 	"github.com/gav4you/go4wind/gotwhttp"
 )
 
-` + with("gotwhttp.New("),
+` + with("styles := gotwhttp.New("),
+		"folder.go": `package main
+
+import (
+	"embed"
+	"net/http"
+
+	"github.com/gav4you/go4wind/gotwhttp"
+)
+
+//go:embed static
+var files embed.FS
+
+` + variable + `
+
+func folder(mux *http.ServeMux) {
+	` + lines + `
+}
+`,
 		"classes_test.go": `package main
 
 import (
@@ -144,6 +163,53 @@ func main() {
 	}
 }
 
+// TestReadmeInApp runs the two pieces of code in the README that build a stylesheet
+// inside an app.
+func TestReadmeInApp(t *testing.T) {
+	styles, build, _ := strings.Cut(inReadme(t, "go", "var styles embed.FS"), "\n\n")
+	dir := t.TempDir()
+	for path, text := range (files{
+		"go.mod":               goMod(t),
+		"input.css":            `@import "tailwindcss/utilities"; .card { @apply flex }`,
+		"css/input.css":        `@import "tailwindcss/utilities"; @import "./card.css";`,
+		"css/card.css":         `.card { @apply flex }`,
+		"templates/index.html": `<p class="underline">`,
+		"main.go": `package main
+
+import (
+	"embed"
+	"fmt"
+	"io/fs"
+	"log"
+
+	"github.com/gav4you/go4wind/gotw"
+)
+
+` + inReadme(t, "go", "func stylesheet() (string, error)") + styles + `
+
+func withImports(pages ...string) (string, error) {
+	` + build + `
+	return res.CSS, err
+}
+
+func main() {
+	css, err := stylesheet()
+	if err != nil {
+		log.Fatal(err)
+	}
+	same, err := withImports("underline")
+	fmt.Print(css, same == css, err)
+}
+`,
+	}) {
+		save(t, filepath.Join(dir, path), text)
+	}
+	got := output(t, dir, nil, "go", "run", ".")
+	if !strings.HasSuffix(got, ".underline{text-decoration-line:underline}.card{display:flex}true <nil>") {
+		t.Error(got)
+	}
+}
+
 // TestReadmeDeploy runs the commands in the README's Dockerfile and in its GitHub
 // workflow, without Docker and GitHub.
 func TestReadmeDeploy(t *testing.T) {
@@ -184,4 +250,31 @@ func TestReadmeDeploy(t *testing.T) {
 	if _, err := os.Stat(app); err != nil {
 		t.Error("the Dockerfile builds no program:", err)
 	}
+}
+
+// TestReadmeAssistants runs the commands in the README's text for AI assistants.
+// Tailwind 4 also looks for class names in the text, and has to find none.
+func TestReadmeAssistants(t *testing.T) {
+	text := inReadme(t, "md", "go tool gotw")
+	commands := regexp.MustCompile("go tool gotw (check )?-[^`\n]+").FindAllString(text, -1)
+	if len(commands) != 3 || !strings.HasSuffix(commands[2], " -diff") {
+		t.Fatalf("the text has the commands %q; want one that builds, one that checks and one that compares", commands)
+	}
+	dir := t.TempDir()
+	run := func(command string) {
+		words := strings.Fields(command)
+		output(t, dir, nil, words[0], words[1:]...)
+	}
+	for path, text := range (files{
+		"go.mod":               goMod(t),
+		"input.css":            `@import "tailwindcss";`,
+		"templates/index.html": `<body class="p-4 md:flex">`,
+	}) {
+		save(t, filepath.Join(dir, path), text)
+	}
+	for _, command := range commands {
+		run(command)
+	}
+	save(t, filepath.Join(dir, "AGENTS.md"), text)
+	run(commands[2]) // fails if the stylesheet would be another one now
 }
