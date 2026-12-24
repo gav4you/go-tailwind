@@ -91,7 +91,7 @@ No Node is needed, neither to set a project up nor to build it. The config can b
       }
 
 - **A Go value:** `Options.Config`, with Go functions where a config file has functions ([example](tailwind/example_test.go)).
-- **Nothing:** Tailwind's default theme. Give the files to scan with `-content "./**/*.templ,./**/*.go"`.
+- **Nothing:** Tailwind's default theme. It then scans all files in the current folder that git doesn't ignore, as with Tailwind 4, unless `-content "./**/*.templ,./**/*.go"` names others.
 
 ### What it reads in a JavaScript or TypeScript config
 
@@ -200,7 +200,7 @@ It builds once and exits, unless you add `-watch`. Tailwind's own command has mo
 | `-m`, `-minify` | Make the output small, for production. |
 | `-optimize` | Only rewrite new CSS for the browsers that [Tailwind 4](#tailwind-4) supports. |
 | `-c`, `-config` | The [config](#config) for Tailwind 3. Default: the one in the current folder, or else in a `-frontend` folder. |
-| `-content` | Globs of the files to scan with Tailwind 3, separated by commas. Default: the config's `content`. |
+| `-content` | Globs of the files to scan with Tailwind 3, separated by commas. Default: the config's `content`, or all files if there is no config. |
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: the one that the project [is written for](#tailwind-3-or-4). |
 | `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
@@ -241,7 +241,36 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
+- **Without a config,** `gotw` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
 - **`tailwindcss init`** has no counterpart. Tailwind 4 has none either.
+
+### In place of the browser script
+
+Many projects start with Tailwind's script, which makes the styles in the browser. Tailwind says that it is [not for production](https://tailwindcss.com/docs/installation/play-cdn): each page has to load it, 75 KB for version 4 and 123 KB for version 3, and shows later. `gotw` makes a stylesheet with the same styles from the files of the project:
+
+| The script in the page | The command |
+|---|---|
+| `https://cdn.tailwindcss.com` | `gotw -tailwind 3 -o static/styles.css -minify` |
+| `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4` | `gotw -o static/styles.css -minify` |
+
+Then put a link in place of the script:
+
+```diff
+-<script src="https://cdn.tailwindcss.com"></script>
++<link rel="stylesheet" href="/static/styles.css">
+```
+
+The stylesheet has to be built again when the pages change. [`go generate`](#go-package) does that together with your other files, [watch mode](#watch-mode) at each save, and a Go app can [do it by itself](#serve-it-from-a-go-web-app).
+
+Settings that the page has for the script go into files:
+
+| In the page | In the project |
+|---|---|
+| `tailwind.config = { … }` | A [`tailwind.config.js`](#config) with `module.exports = { content: ['./**/*.{html,templ,go}'], … }`. The `content` is new: it says where your classes are. |
+| `?plugins=forms,typography` in the address | `plugins: [require('@tailwindcss/forms'), require('@tailwindcss/typography')]` in that file. Nothing has to be installed. |
+| `<style type="text/tailwindcss">` | An input CSS for `-i`, with its text after `@import "tailwindcss";`, or for version 3 after `@tailwind base; @tailwind components; @tailwind utilities;` |
+
+The script sees all classes that the page has in the end. A build only sees the text of your files, so write out class names that the app puts together, such as `"w-" + size`.
 
 ## Your own CSS
 

@@ -223,7 +223,7 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 			o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
 		}
 		p = &stdioProject{Builder: NewBuilder(o)}
-		p.at = at
+		p.at, p.bundled = at, true
 		s.projects[key] = p
 	}
 	return p, nil

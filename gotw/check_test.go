@@ -427,7 +427,8 @@ func TestCheckFindsVersion(t *testing.T) {
 		{page + config + css4, `css/new.css has @import "tailwindcss"`, 4, 0},
 		{page + config + css3 + css4, "there is tailwind.config.js", 3, 1},
 		{page + css3 + css4, `css/new.css has @import "tailwindcss"`, 4, 0},
-		{page + css3, "css/old.scss has @tailwind base", 3, -1}, // no content globs
+		{page + css3, "css/old.scss has @tailwind base", 3, 1},
+		{"\n-- a.md --\nmb-22" + css3, "css/old.scss has @tailwind base", 3, -1}, // nothing to check
 		{page + css4 + more4, "", 0, -1},
 	} {
 		o := writeProject(t, tt.files)

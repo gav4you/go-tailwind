@@ -123,7 +123,10 @@ type Options struct {
 	// Plugins are Go plugins to enable besides the config's own, by name
 	// (tailwind.PluginNames).
 	Plugins []string
-	// Content replaces the config's content globs when not nil.
+	// Content replaces the config's content globs when not nil. If it is nil and
+	// there is no config, a build for Tailwind 3 scans all files in Dir that git
+	// does not ignore, as one for Tailwind 4 does. Tailwind 3 itself would find
+	// no classes.
 	Content []string
 	// Frontend names the folders of Node front ends, such as "web", that share
 	// this stylesheet with the Go code. Next to the content globs, it scans the
@@ -232,15 +235,23 @@ func (o Options) check() error {
 	return fmt.Errorf("gotw: pipeline must be cli, postcss or next, not %q", o.Pipeline)
 }
 
-// loadConfig reads the config and applies the options that change it. at is
-// the config that the input CSS names, or "".
-func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
-	path := at
-	if path == "" && o.Config == nil {
-		if path = o.ConfigPath; path == "" {
-			path = o.findConfig(readFile)
-		}
+// configFile returns the path of the config, or "" when there is none or Config
+// has it. at is the one that the input CSS names, or "".
+func (o Options) configFile(at string, readFile func(string) ([]byte, error)) string {
+	switch {
+	case at != "":
+		return at
+	case o.Config != nil:
+		return ""
+	case o.ConfigPath != "":
+		return o.ConfigPath
 	}
+	return o.findConfig(readFile)
+}
+
+// loadConfig reads the config at path, or takes the one in Config, and applies
+// the options that change it.
+func (o Options) loadConfig(path string, readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
 	var plugins []any
 	for _, name := range o.Plugins {
 		plugins = append(plugins, strings.TrimSpace(name))

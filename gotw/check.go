@@ -179,13 +179,20 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, err
 	}
 	if files = co.Files; len(files) == 0 {
-		if len(b.cfg.Content) == 0 {
+		if len(b.cfg.Content) == 0 && !b.all {
 			return nil, nil, fmt.Errorf("gotw: no files to check: neither the config nor the options have content globs")
 		}
 		if files, err = b.ownFiles(); err != nil {
 			return nil, nil, err
 		}
-		if len(files) == 0 {
+		if b.all {
+			files = slices.DeleteFunc(files, isDocument)
+		}
+		switch {
+		case len(files) > 0:
+		case b.all:
+			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
+		default:
 			return nil, nil, fmt.Errorf("gotw: no files to check: %q matches none in %s", b.cfg.Content, b.o.Dir)
 		}
 	}

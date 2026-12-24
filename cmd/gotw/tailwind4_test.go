@@ -97,7 +97,6 @@ func TestWatchTailwind4(t *testing.T) {
 	w.want("gotw: input.css: wrote app.css in TIME", banner)
 	w.save("input.css", "@tailwind base; @layer base { a { color: red } }")
 	w.want("gotw: Tailwind 3, because input.css has @tailwind base", "")
-	w.want("gotw: warning: The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles.", "")
 	w.want("gotw: input.css: wrote app.css in TIME", "")
 	w.stop()
 }
