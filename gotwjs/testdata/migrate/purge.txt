@@ -1,6 +1,6 @@
 The extractors of Tailwind 2 are left out too, and a function in darkMode becomes the selectors that it returns.
 -- tailwind.config.js --
-const formats = require('./formats')
+const { readFileSync } = require('fs')
 
 module.exports = {
   purge: {
@@ -9,10 +9,10 @@ module.exports = {
     // for Svelte
     options2: { defaultExtractor: 1 },
   },
-  darkMode: ['variant', () => formats.map((format) => `${format} &`)],
+  darkMode: ['variant', () => JSON.parse(readFileSync(__dirname + '/formats.json')).map((format) => `${format} &`)],
 }
--- formats.js --
-module.exports = ['.dark', '.night']
+-- formats.json --
+[".dark", ".night"]
 -- new --
 // tailwind.config.js:6: gotw can't use extractors, so they are left out
 module.exports = {

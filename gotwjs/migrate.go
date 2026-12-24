@@ -359,6 +359,9 @@ func (g *migration) newSite(layout *jsread.Layout, n jsread.Node, of *site) *sit
 			item(n)
 		}
 	case *jsread.Call:
+		if f, ok := x.Fn.(*jsread.Member); ok && f.Name == "fromEntries" {
+			break // what it returns is easier to read than a list of its entries
+		}
 		for _, n := range x.Args {
 			item(n)
 		}
@@ -1094,6 +1097,9 @@ func uses(text, name string) (n int) {
 func (g *migration) whole() any {
 	text, ok := g.write(g.config, inConfig)
 	if !ok {
+		if strings.HasPrefix(g.failure.Error(), g.name+":") {
+			panic(g.failure) // it has the place in the file
+		}
 		panic(fmt.Errorf("%s: %w", g.name, g.failure))
 	}
 	d := document{about: topComment(g.src), esm: g.esm, typed: g.typed, config: text}

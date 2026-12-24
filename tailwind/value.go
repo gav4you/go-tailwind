@@ -292,6 +292,8 @@ func jsString(v any) string {
 		return "[object Object]"
 	case ColorFunc: // JavaScript would write the function's source code
 		fail("the theme has a function where Tailwind needs a plain value; only colours can be functions")
+	case ConfigFunc, JSFunc:
+		fail("a plugin has a function where Tailwind needs a plain value")
 	}
 	return fmt.Sprint(v)
 }
