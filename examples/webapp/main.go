@@ -23,13 +23,12 @@ import (
 	"github.com/gav4you/go4wind/gotwhttp/gotwdev"
 )
 
-//go:generate go run ../../cmd/gotw -content templates/*.html -i input.css -pipeline next -o app.css
+//go:generate go run ../../cmd/gotw -i input.css -minify -o app.css
 
 // styleOptions are what go generate builds app.css with.
 var styleOptions = gotw.Options{
-	Content:  []string{"templates/*.html"},
-	Input:    "input.css",
-	Pipeline: gotw.Next,
+	Input:  "input.css",
+	Minify: true,
 }
 
 //go:embed app.css

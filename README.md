@@ -22,15 +22,18 @@ go4wind is a project of its own. It is not made or endorsed by Tailwind Labs.
 
 ## Install
 
-You need Go 1.24 or later.
+You need Go 1.24 or later. In a project with a `go.mod`:
+
+    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
+    go tool gotw -version
+
+The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool gotw` where this page has `gotw`.
+
+To try it out, or for a project without a `go.mod`:
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest
 
 Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac, Linux, FreeBSD, NetBSD and OpenBSD.
-
-To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
-
-    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
 
 ## Start a project
 
@@ -136,8 +139,8 @@ Of the environment a config gets only `process.env.NODE_ENV`. Another name is an
 
 `gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same options, still needs no Node, and runs the whole config: classes, the parts of Node below, and the JavaScript plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
 
-    go get github.com/gav4you/go4wind@latest github.com/gav4you/go4wind/gotwjs@latest
-    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs -i input.css -o static/app.css
+    go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest
+    go tool gotwjs -i input.css -o static/app.css
 
 From Go, it is one option for each version of Tailwind:
 
@@ -158,7 +161,7 @@ It is a module of its own, so that go4wind itself has no dependencies. It needs 
 
 A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config for Tailwind 3 once, so that `gotw` can read it:
 
-    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs migrate -i input.css -o tailwind.config.js
+    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest migrate -i input.css -o tailwind.config.js
 
 It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a value from another file by the value, a plugin from npm by the styles and variants that it adds.
 
@@ -323,7 +326,7 @@ Import a Go package of components made with [templ](https://templ.guide) or [gom
 
     go get github.com/gav4you/go4wind@latest
 
-Package `gotw` does the same from Go. For example, `internal/gencss/main.go`:
+Package `gotw` does the same from Go, for Tailwind 3 and 4. For example, `internal/gencss/main.go`:
 
 ```go
 package main
@@ -336,9 +339,8 @@ import (
 
 func main() {
 	err := gotw.Write(gotw.Options{
-		Content:  gotw.TemplContent, // ./**/*.templ and ./**/*.go, instead of the config's content
-		Input:    "input.css",
-		Pipeline: gotw.Next, // or gotw.CLI, gotw.PostCSS
+		Input:  "input.css",
+		Minify: true,
 	}, "static/app.css")
 	if err != nil {
 		log.Fatal(err)
@@ -352,7 +354,7 @@ Run it with `go generate` by adding this line to a Go file in the project's root
 //go:generate go run ./internal/gencss
 ```
 
-It uses the config in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. With Tailwind 4, `Input` and `Minify: true` are enough, because the stylesheet says the rest. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it, and [`gotw.Diff`](#publish-the-stylesheet-or-not) compares it with the file that is there.
+For Tailwind 3 it uses the [config](#config) in the current folder; `ConfigPath` names another file, and `Config` takes a Go value. `gotw.Write` leaves the file alone when the CSS hasn't changed. `gotw.Build` returns the CSS instead of writing it, and [`gotw.Diff`](#publish-the-stylesheet-or-not) compares it with the file that is there.
 
 A framework can put the input CSS together itself, from the project's stylesheet and rules of its own, and give it as a text in `InputCSS`. The paths in it start from the folder of `Input`, which then only stands for a file, or from `Dir` if there is no `Input`. Such a build still reads the files that the stylesheet names. [`gotw.BuildText`](#build-it-inside-your-app) reads none.
 
@@ -366,6 +368,7 @@ With `-watch`, `gotw` keeps running. Each time you save a content file, the conf
 - It follows [component libraries](#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
+- Start it as `gotw` or [`go tool gotw`](#install), not with `go run`: a script or a container that ends `go run` leaves `gotw` running.
 
 From Go, `gotw.Watch` calls a function after each build:
 
@@ -387,12 +390,16 @@ To build when you ask for it instead, such as for each page load in development,
 
 ## Serve it from a Go web app
 
-Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy:
+Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy. This gets the package, and the command `gotw` for `go generate`:
+
+    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
+
+In the app:
 
 ```go
 import _ "embed"
 
-//go:generate go run github.com/gav4you/go4wind/cmd/gotw -content templates/*.html -i input.css -pipeline next -o app.css
+//go:generate go tool gotw -i input.css -minify -o app.css
 
 //go:embed app.css
 var appCSS string
@@ -411,13 +418,12 @@ In development, `gotwdev.New` takes the place of `gotwhttp.New`:
 
 ```go
 styles := gotwdev.New(ctx, "/styles/", gotw.Options{
-	Content:  []string{"templates/*.html"},
-	Input:    "input.css",
-	Pipeline: gotw.Next,
+	Input:  "input.css",
+	Minify: true,
 })
 ```
 
-Both use your [config](#config) if there is one in the folder they run in. If it lists the templates in `content`, leave out `-content` and `Content`. With Tailwind 4, use `-minify` and `Minify: true` instead of the content and the pipeline. In development, `SourceMap: true` in place of `Minify` lets the developer tools of the browser show which line of your CSS a style comes from.
+This is the same for Tailwind 3 and 4. All files in the folder that the app runs in are scanned, or for version 3 those that the `content` of your [config](#config) names. In development, `SourceMap: true` in place of `Minify` lets the developer tools of the browser show which line of your CSS a style comes from.
 
 `gotwdev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
 
@@ -425,12 +431,13 @@ Both use your [config](#config) if there is one in the folder they run in. If it
 - the page loads again when a template changes or the app restarts;
 - an error in the CSS or in a template shows in the page until it is fixed.
 
-[`examples/webapp`](examples/webapp) does both. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
+[`examples/webapp`](examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
 
 Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
-- `gotwdev` brings the CSS engine, 8 to 11 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
+- If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
@@ -464,7 +471,52 @@ func TestStylesheet(t *testing.T) {
 }
 ```
 
-**Otherwise leave it out:** put it in `.gitignore`, and build it before `go build`. Then name the file itself in the code, `//go:embed static/app.css`, so that a build without it stops. With `//go:embed static` such a build goes through when the folder has other files, and the pages have no styles.
+**Otherwise leave it out:** put it in `.gitignore`, and build it before `go build`, [also in Docker and on GitHub](#in-a-dockerfile-or-a-github-workflow). Then name the file itself in the code, `//go:embed static/app.css`, so that a build without it stops. With `//go:embed static` such a build goes through when the folder has other files, and the pages have no styles.
+
+## In a Dockerfile or a GitHub workflow
+
+`gotw` comes with the project's Go modules, so there is no stage and no step for Node. These examples are for a project that has it [in `go.mod`](#install) and its stylesheet [not in git](#publish-the-stylesheet-or-not).
+
+A `Dockerfile` for an app that has its stylesheet in the binary:
+
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download && go tool gotw -version
+COPY . .
+RUN go tool gotw -i input.css -o static/app.css -minify
+RUN CGO_ENABLED=0 go build -o /app .
+
+FROM scratch
+COPY --from=build /app /app
+ENTRYPOINT ["/app"]
+```
+
+`go tool gotw -version` compiles `gotw` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again.
+
+A workflow, such as `.github/workflows/test.yml`:
+
+```yaml
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go tool gotw -i input.css -o static/app.css -minify
+      - run: go tool gotw check -i input.css
+      - run: go test ./...
+```
+
+`setup-go` keeps what Go compiles for the next run, so `gotw` too. The step with `check` fails when a class name [is wrong](#check-class-names).
+
+Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
+
+    curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/gotw-linux-x64.tar.gz | tar -xz --strip-components=1 gotw-linux-x64/gotw
 
 **Or have no such file at all:** the app can [build the stylesheet when it starts](#build-it-inside-your-app), from the templates in its binary. That works with `go install` too, and nothing can be out of date.
 
