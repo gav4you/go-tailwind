@@ -18,6 +18,7 @@
 - With Tailwind 4, a long line with many brackets, such as the coordinates of a map, no longer takes the square of its length: 1 MB took minutes, as with Tailwind, and takes 0.2 s.
 - Components made with [gomponents](https://www.gomponents.com) are found when an app imports them from another Go module, [as those made with templ are](README.md#component-libraries).
 - The README has a [Dockerfile and a GitHub workflow](README.md#in-a-dockerfile-or-a-github-workflow) to copy, neither with a step for Node.
+- The packages `gotwhttp`, `gotwdev`, `gotwmerge` and `gotwjs` have examples in their documentation.
 
 ### Fixed
 

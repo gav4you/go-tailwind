@@ -1,0 +1,2 @@
+@import "tailwindcss/utilities" layer(utilities);
+@config "./tailwind.config.js";
