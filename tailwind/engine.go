@@ -96,7 +96,8 @@ type Context struct {
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
 	classList          []classEntry
-	builder            *Builder // what the Context builds for, if it is one
+	notValues          map[*Obj]string // see PluginAPI.values
+	builder            *Builder        // what the Context builds for, if it is one
 }
 
 // PluginAPI is what plugins receive.
@@ -126,6 +127,7 @@ func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
 		classCache:         map[string]bool{},
 		classMatches:       map[string][]*match{},
 		candidateRuleCache: map[string][]*sortedRule{},
+		notValues:          map[*Obj]string{},
 	}
 	for _, b := range cfg.Blocklist {
 		ctx.notClassCache[b] = true
@@ -216,10 +218,28 @@ func (a *PluginAPI) theme(path []string, def any) any {
 	return transformThemeValue(path[0], v, ColorOptions{})
 }
 
-// ThemeObj returns theme(path) as an object (nil if not an object).
+// ThemeObj returns theme(path) as the values of a utility or a variant.
 func (a *PluginAPI) ThemeObj(path string) *Obj {
-	o, _ := a.Theme(path).(*Obj)
-	return o
+	return a.values(a.Theme(path))
+}
+
+// values returns v the way JavaScript finds values in it: a list has them under
+// their indexes. Nothing is found in a text or a number either, but there
+// Tailwind stops at the first class that asks for one.
+func (a *PluginAPI) values(v any) *Obj {
+	switch v := v.(type) {
+	case *Obj:
+		return v
+	case []any:
+		return objOf(v)
+	case string, float64, bool:
+		if truthy(v) {
+			o := NewObj()
+			a.ctx.notValues[o] = jsString(v)
+			return o
+		}
+	}
+	return nil
 }
 
 // Config returns the config of Tailwind 3. With Tailwind 4 it is empty:
@@ -454,6 +474,7 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		supportsNegativeValues: mo.SupportsNegativeValues,
 		modifiers:              mo.Modifiers,
 	}
+	text, notValues := a.ctx.notValues[mo.Values]
 	offset := a.ctx.offs.create(layer)
 	for _, u := range utils {
 		identifier := u.Name
@@ -462,6 +483,9 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 		a.ctx.classList = append(a.ctx.classList, classEntry{id, opts})
 		cfg := a.ctx.cfg
 		wrapped := func(modifier string, isOnlyPlugin bool) []*Obj {
+			if notValues {
+				fail("Cannot use 'in' operator to search for '%s' in %s\nThe values for `%s` in the config must be an object.", modifier, text, identifier)
+			}
 			value, coercedType, utilModifier, ok := coerceValue(opts.types, modifier, opts, cfg)
 			if !ok || value == nil {
 				return nil

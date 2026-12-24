@@ -241,6 +241,15 @@ func forIn(v any) []keyVal {
 	return out
 }
 
+// objOf makes an object of what forIn finds in v.
+func objOf(v any) *Obj {
+	o := NewObj()
+	for _, kv := range forIn(v) {
+		o.Set(kv.k, kv.v)
+	}
+	return o
+}
+
 // mergeExtensions is mergeWith({}, ...sources, mergeExtensionCustomizer).
 func mergeExtensions(sources ...any) *Obj {
 	target := NewObj()
