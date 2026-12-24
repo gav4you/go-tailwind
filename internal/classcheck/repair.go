@@ -2,16 +2,17 @@ package classcheck
 
 import (
 	"bytes"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 var (
-	dashRe     = regexp.MustCompile(`^(-?[a-z]{2,}(?:-[a-z]+)*)(\d.*)$`)
-	openRe     = regexp.MustCompile(`^([^\[]*-)([({])(.*?)[)}\]]?$`)
-	emptyRe    = regexp.MustCompile(`^([a-z]+)\[`)
-	negativeRe = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)*)-[-n](\d.*)$`)
+	dashRe     = lazyregexp.New(`^(-?[a-z]{2,}(?:-[a-z]+)*)(\d.*)$`)
+	openRe     = lazyregexp.New(`^([^\[]*-)([({])(.*?)[)}\]]?$`)
+	emptyRe    = lazyregexp.New(`^([a-z]+)\[`)
+	negativeRe = lazyregexp.New(`^([a-z]+(?:-[a-z]+)*)-[-n](\d.*)$`)
 )
 
 // repair suggests the class that a class is once a slip in its form is put

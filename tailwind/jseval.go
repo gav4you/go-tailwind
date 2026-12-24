@@ -415,7 +415,7 @@ func (m *jsModule) bind(s *jsScope, p *jsread.Pattern, v any, kind string) {
 		}
 		if p.Rest != nil {
 			rest := ownObj()
-			for _, kv := range m.properties(p, v) {
+			for _, kv := range m.properties(p.Rest, v) {
 				if !seen[kv.k] {
 					rest.Set(kv.k, kv.v)
 				}
@@ -1122,6 +1122,11 @@ func (m *jsModule) setProperty(at *jsread.Member, obj any, name string, v any) {
 			o.items = o.items[:int(n):int(n)]
 			return
 		}
+	case *jsHost:
+		if o == m.run.env {
+			o.props.Set(name, m.str(at, v))
+			return
+		}
 	}
 	m.unsupported(at, "this assignment")
 }
@@ -1214,6 +1219,9 @@ func (m *jsModule) str(at jsread.Node, v any) string {
 	case *PluginDef:
 		return "[object Object]"
 	case *jsHost, *jsMap, *jsIter:
+		if x == m.run.env {
+			return "[object Object]"
+		}
 		m.unsupported(at, "the text of "+describeNode(at))
 	}
 	return jsToString(v)
@@ -1339,11 +1347,18 @@ var jsGlobals = strings.Fields(`AbortController AbortSignal AggregateError Array
 	global globalThis isFinite isNaN navigator performance queueMicrotask setImmediate setInterval setTimeout structuredClone
 	unescape`)
 
-// nodeProcess is Node's process, with the environment as it is now.
+// nodeProcess is Node's process. Of the environment it only has NODE_ENV, as it is
+// now, and what the config sets itself: what a config reads can end up in the
+// stylesheet, for everybody to see, and other variables can hold secrets.
 func (r *jsRun) nodeProcess() *jsHost {
 	if r.process == nil {
+		var mode any
+		if v, ok := os.LookupEnv("NODE_ENV"); ok {
+			mode = v
+		}
+		r.env = &jsHost{name: "process.env", props: NewObj("NODE_ENV", mode)}
 		r.process = &jsHost{name: "process", props: NewObj(
-			"env", environment(),
+			"env", r.env,
 			"cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
 				wd, err := os.Getwd()
 				if err != nil {
@@ -1354,16 +1369,6 @@ func (r *jsRun) nodeProcess() *jsHost {
 		)}
 	}
 	return r.process
-}
-
-func environment() *Obj {
-	o := ownObj()
-	for _, kv := range os.Environ() {
-		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
-			o.Set(k, v)
-		}
-	}
-	return o
 }
 
 // catchBuildError turns the errors that the build and the config reader

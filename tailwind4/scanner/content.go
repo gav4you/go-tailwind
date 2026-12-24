@@ -1,0 +1,45 @@
+package scanner
+
+import (
+	"iter"
+	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/nameset"
+)
+
+// Content has the names that Extract finds in a set of files.
+type Content struct{ names *nameset.Set }
+
+// NewContent returns an empty Content.
+func NewContent() *Content { return &Content{nameset.New()} }
+
+// Set records the text of a file, in place of what it held before. The extension
+// has no dot. Several goroutines can call Set at once, for different files.
+func (c *Content) Set(file string, text []byte, extension string) {
+	c.names.Set(file, names(text, extension))
+}
+
+// Remove forgets a file.
+func (c *Content) Remove(file string) { c.names.Remove(file) }
+
+// Names returns the names in all files, in no order.
+func (c *Content) Names() []string { return c.names.Names() }
+
+// names goes through the names in a text, and can come to one again and again.
+func names(text []byte, extension string) iter.Seq[string] {
+	found := namesIn
+	if extension == "css" {
+		found = usedVariables
+	}
+	in := string(preprocess(text, extension))
+	if utf8.ValidString(in) {
+		return found(in)
+	}
+	return func(yield func(string) bool) {
+		for name := range found(in) {
+			if utf8.ValidString(name) && !yield(name) {
+				return
+			}
+		}
+	}
+}

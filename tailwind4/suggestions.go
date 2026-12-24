@@ -2,10 +2,11 @@ package tailwind4
 
 import (
 	_ "embed"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // Port of the calls of `suggest` in utilities.ts: the values that editors offer
@@ -79,7 +80,7 @@ func (u *utilities) suggested(name string) []suggestion {
 	return all
 }
 
-var decimalName = regexp.MustCompile(`(\d+)_(\d+)`)
+var decimalName = lazyregexp.New(`(\d+)_(\d+)`)
 
 // names returns the names in a namespace, as they are in class names. Port of
 // keysInNamespaces in theme.ts.

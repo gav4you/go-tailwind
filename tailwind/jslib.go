@@ -651,6 +651,8 @@ func (m *jsModule) properties(at jsread.Stmt, v any) []keyVal {
 		}
 	case *jsExports:
 		x.whole()
+	case *jsHost:
+		m.unsupported(at, "all of "+x.name)
 	}
 	m.unsupported(at, "listing what "+describeNode(at)+" has")
 	return nil

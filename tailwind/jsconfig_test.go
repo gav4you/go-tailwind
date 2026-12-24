@@ -64,7 +64,7 @@ func TestConfigFiles(t *testing.T) {
 // TestConfigValues evaluates expressions, imports and exports as config files
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
-	t.Setenv("GO4WIND_TEST", "set")
+	t.Setenv("NODE_ENV", "set")
 	for _, file := range []string{"values.ts", "library.js", "modules.ts"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
@@ -147,6 +147,37 @@ module.exports.four = [theme.spacing[4], resolved.theme.spacing[4]]`,
 	}
 }
 
+// TestConfigEnvironment: of the environment a config gets NODE_ENV, and what it
+// sets itself. Asking for more is an error, see TestConfigErrors.
+func TestConfigEnvironment(t *testing.T) {
+	t.Setenv("SECRET", "hunter2")
+	t.Setenv("NODE_ENV", "test") // so that it is as before after the test
+	const src = `process.env.OWN = 1
+		process.env.NODE_ENV ||= 'development'
+		const { env } = process, { NODE_ENV } = env
+		module.exports = { x: [env.NODE_ENV, NODE_ENV, env.OWN, typeof env, env + ''] }`
+	read := func(src string) (string, error) {
+		o, err := ReadConfigFile("tailwind.config.js", func(string) ([]byte, error) { return []byte(src), nil })
+		if err != nil {
+			return "", err
+		}
+		return toJSON(t, o.lookup("x")), nil
+	}
+	if got, err := read(src); got != `["test","test","1","object","[object Object]"]` {
+		t.Errorf("got %s, %v", got, err)
+	}
+	os.Unsetenv("NODE_ENV")
+	if got, err := read(src); got != `["development","development","1","object","[object Object]"]` {
+		t.Errorf("without NODE_ENV: got %s, %v", got, err)
+	}
+	if got, err := read("module.exports = { x: typeof process.env.NODE_ENV }"); got != `"undefined"` {
+		t.Errorf("without NODE_ENV: got %s, %v", got, err)
+	}
+	if _, err := read("module.exports = { x: { y: [process.env] } }"); err == nil || !strings.HasSuffix(err.Error(), ": all of process.env can't be a value, only process.env.NODE_ENV") {
+		t.Errorf("got the error %v", err)
+	}
+}
+
 // TestConfigErrors reads files that are wrong, or that need a JavaScript
 // engine. The error starts with the place marked with § in the file.
 func TestConfigErrors(t *testing.T) {
@@ -181,6 +212,12 @@ func TestConfigErrors(t *testing.T) {
 		// as deep as this it would need more than the stack that Go has
 		{"module.exports = { x: 'ab'.repeat(2e6)§.replace(/(?:(?:ab){1,9000}){1,9000}/, '') }", "a config that computes for so long" + engine},
 		{"module.exports = { x: process§.platform }", "process.platform" + engine},
+		{"module.exports = { x: process.env§.SECRET }", "process.env.SECRET" + engine},
+		{"import { env } from 'process'\nmodule.exports = { x: env§['SECRET'] }", "process.env.SECRET" + engine},
+		{"const { §SECRET } = process.env", "process.env.SECRET" + engine},
+		{"const { NODE_ENV, ...§rest } = process.env", "all of process.env" + engine},
+		{"module.exports = { x: { ...process§.env } }", "all of process.env" + engine},
+		{"module.exports = { x: Object§.assign({}, process.env) }", "all of process.env" + engine},
 		{"module.exports = { x: Number§.MAX_VALUE }", "Number.MAX_VALUE" + engine},
 		{"module.exports = { x: (() => 1)§.name }", ".name" + engine},
 		{"module.exports = { x: {}§.constructor }", ".constructor" + engine},

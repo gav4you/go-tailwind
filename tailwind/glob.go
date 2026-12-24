@@ -21,11 +21,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // expandBraces expands {a,b} alternatives (nested allowed).
@@ -98,8 +99,8 @@ func EscapeGlob(path string) string {
 }
 
 var (
-	globCharRe    = regexp.MustCompile(`[()\[\]{}*?|\\]`)
-	globBracketRe = regexp.MustCompile(`(?s)\\.|\[.[^\]]*\]`)
+	globCharRe    = lazyregexp.New(`[()\[\]{}*?|\\]`)
+	globBracketRe = lazyregexp.New(`(?s)\\.|\[.[^\]]*\]`)
 )
 
 // literalBrackets writes [(] as \(, which is the same.
@@ -259,7 +260,7 @@ func globStart(dir, p string) (base string, rest []string) {
 	return filepath.Clean(base), rest
 }
 
-var braceRangeRe = regexp.MustCompile(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
+var braceRangeRe = lazyregexp.New(`(^|[^\\])\{[^{},/]*\.\.[^{},/]*\}`)
 
 func newGlob(base string, rest []string, dot bool) (*glob, error) {
 	g := &glob{root: filepath.VolumeName(base), dot: dot}

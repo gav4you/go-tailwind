@@ -2,10 +2,11 @@ package scanner
 
 import (
 	"iter"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // This file expands braces the way the scanner of the npm package does. It was
@@ -97,8 +98,8 @@ func (b *braces) group() (patterns []string, ok bool) {
 }
 
 var (
-	numberRange    = regexp.MustCompile(`^\{([+-]?[0-9]+)\.\.([+-]?[0-9]+)(?:\.\.([0-9]+))?\}`)
-	characterRange = regexp.MustCompile(`(?s)^\{([^\\{},.]|\\.)\.\.([^\\{},.]|\\.)(?:\.\.([0-9]+))?\}`)
+	numberRange    = lazyregexp.New(`^\{([+-]?[0-9]+)\.\.([+-]?[0-9]+)(?:\.\.([0-9]+))?\}`)
+	characterRange = lazyregexp.New(`(?s)^\{([^\\{},.]|\\.)\.\.([^\\{},.]|\\.)(?:\.\.([0-9]+))?\}`)
 )
 
 // expandRange returns what a range at the start of the text stands for, such as

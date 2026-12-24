@@ -153,6 +153,7 @@ func checkTheme(t *testing.T, file string, want, defaults *tailwind.Obj) {
 // language, trees of CSS that are edited, and the core's own files.
 func TestValues(t *testing.T) {
 	t.Setenv("GO4WIND_TEST", "set")
+	t.Setenv("NODE_ENV", "set")
 	for _, file := range []string{"testdata/values/node.js", "testdata/values/language.js", "testdata/values/edits.js", "testdata/values/imports.ts", "../testdata/config-values/values.ts", "../testdata/config-values/library.js", "../testdata/config-values/modules.ts"} {
 		name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 		t.Run(name, func(t *testing.T) {

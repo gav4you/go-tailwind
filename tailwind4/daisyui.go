@@ -9,10 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -253,8 +253,8 @@ func daisyUITheme(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 }
 
 var (
-	daisyUIFileName = regexp.MustCompile(`(?:^|[/\\])daisyui(-theme)?\.m?js$`)
-	daisyUIFileVer  = regexp.MustCompile(`(?m)^var version = "([^"]+)";`)
+	daisyUIFileName = lazyregexp.New(`(?:^|[/\\])daisyui(-theme)?\.m?js$`)
+	daisyUIFileVer  = lazyregexp.New(`(?m)^var version = "([^"]+)";`)
 )
 
 // daisyUIFile returns the port of daisyUI for one of the files daisyui.mjs and

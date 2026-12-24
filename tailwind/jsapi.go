@@ -6,9 +6,9 @@ package tailwind
 
 import (
 	"fmt"
-	"regexp"
 
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 type (
@@ -113,7 +113,7 @@ func warnOfVersion(pkg, name, version string, plugin PluginWithOptions) PluginWi
 	}
 }
 
-var versionRe = regexp.MustCompile(`(\d+)(?:\.(\d+))?`)
+var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
@@ -186,6 +186,10 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		x.whole()
 	case *jsMap, *jsIter:
 		fail("config: a Set, Map or iterator is where Tailwind needs a list or an object")
+	case *jsHost:
+		if x == r.env {
+			fail("config: all of process.env can't be a value, only process.env.NODE_ENV")
+		}
 	case *jsFunc, *jsNative:
 		if !api {
 			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
