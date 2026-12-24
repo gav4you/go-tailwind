@@ -163,6 +163,53 @@ func main() {
 	}
 }
 
+// TestReadmeInApp runs the two pieces of code in the README that build a stylesheet
+// inside an app.
+func TestReadmeInApp(t *testing.T) {
+	styles, build, _ := strings.Cut(inReadme(t, "go", "var styles embed.FS"), "\n\n")
+	dir := t.TempDir()
+	for path, text := range (files{
+		"go.mod":               goMod(t),
+		"input.css":            `@import "tailwindcss/utilities"; .card { @apply flex }`,
+		"css/input.css":        `@import "tailwindcss/utilities"; @import "./card.css";`,
+		"css/card.css":         `.card { @apply flex }`,
+		"templates/index.html": `<p class="underline">`,
+		"main.go": `package main
+
+import (
+	"embed"
+	"fmt"
+	"io/fs"
+	"log"
+
+	"github.com/gav4you/go4wind/gotw"
+)
+
+` + inReadme(t, "go", "func stylesheet() (string, error)") + styles + `
+
+func withImports(pages ...string) (string, error) {
+	` + build + `
+	return res.CSS, err
+}
+
+func main() {
+	css, err := stylesheet()
+	if err != nil {
+		log.Fatal(err)
+	}
+	same, err := withImports("underline")
+	fmt.Print(css, same == css, err)
+}
+`,
+	}) {
+		save(t, filepath.Join(dir, path), text)
+	}
+	got := output(t, dir, nil, "go", "run", ".")
+	if !strings.HasSuffix(got, ".underline{text-decoration-line:underline}.card{display:flex}true <nil>") {
+		t.Error(got)
+	}
+}
+
 // TestReadmeDeploy runs the commands in the README's Dockerfile and in its GitHub
 // workflow, without Docker and GitHub.
 func TestReadmeDeploy(t *testing.T) {

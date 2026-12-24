@@ -113,14 +113,16 @@ func findImports(ast *[]*node, base string) (imports []*foundImport, found bool)
 	return imports, found
 }
 
-// read returns what is imported, and the folder it is in.
-func (i *foundImport) read(load loaders) (ast []*node, base string) {
+// read returns what is imported, the folder it is in, and how much that takes from
+// a budget that has left.
+func (i *foundImport) read(load loaders, left int64) (ast []*node, base string, size int64) {
 	defer locate(i.src)
 	sheet, err := load.stylesheet(i.rule.uri, i.base)
 	if err != nil {
 		panic(thrown{err})
 	}
-	return sheet.parse(i.src), sheet.Base
+	ast = sheet.parse(i.src)
+	return ast, sheet.Base, int64(len(sheet.Content)) + treeSize(ast, left)
 }
 
 // resolve puts what is imported in its place, with what that imports.
@@ -129,8 +131,8 @@ func (i *foundImport) resolve(load loaders, depth int) {
 	if depth > maxImportDepth {
 		throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.rule.uri, i.base)
 	}
-	ast, base := i.read(load)
-	load.budget.spendTree(ast) // the same one can be imported many times
+	ast, base, size := i.read(load, load.budget.left())
+	load.budget.spend(size) // the same one can be imported many times
 	imports, _ := findImports(&ast, base)
 	for _, i := range imports {
 		i.resolve(load, depth+1)
@@ -156,8 +158,8 @@ func throwNearest(imports []*foundImport, load loaders) {
 				continue
 			}
 			seen[key] = true
-			ast, base := i.read(load)
-			if left -= treeSize(ast, left); left < 0 {
+			ast, base, size := i.read(load, left)
+			if left -= size; left < 0 {
 				return
 			}
 			sheets = append(sheets, stylesheet{ast, base})
