@@ -169,6 +169,7 @@ var startRenames = renames(`
 	transition-translate transition-transform
 	transition-color transition-colors
 	animation- animate-
+	easing- ease-
 	pointer cursor-pointer
 	blur-0 blur-none
 	backdrop-blur-0 backdrop-blur-none
@@ -255,6 +256,20 @@ var palette = set(`slate gray grey zinc neutral stone mauve olive mist taupe red
 
 var tokens = set(`accent background base black brand danger dark destructive error foreground info light muted negative positive
 	primary secondary success surface tertiary warning white`)
+
+// colors are more names of colours, which can also be the names of other things:
+// those of CSS and shadcn/ui.
+var colors = set(`border card chart current input popover ring sidebar transparent`)
+
+// fromTheme says what utilities take from the theme by its name.
+var fromTheme = func() map[string]string {
+	m := map[string]string{"animate": "animation", "font": "font"}
+	for root := range colored {
+		m[root] = "color"
+	}
+	m["bg"], m["text"], m["shadow"] = "color or image", "color or size", "shadow or color"
+	return m
+}()
 
 // ordinary are words that people use in class names and that are a letter or
 // two away from one of Tailwind's: order-list is not a slip for order-last.

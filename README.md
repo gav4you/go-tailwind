@@ -55,7 +55,7 @@ It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](#config) for 
 
 `-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
-The finished `static/app.css` can be in your repository or not: [this is how to decide](#publish-the-stylesheet-or-not).
+The finished `static/app.css` can be in your repository or not: [this is how to decide](#publish-the-stylesheet-or-not). If AI assistants work on your project, [this text](#for-ai-assistants) tells them how its stylesheet is made.
 
 ## Tailwind 3 or 4
 
@@ -779,6 +779,13 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
 
+Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
+
+    views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
+    views/card.templ:9:15: unknown class "animate-in": it is in the plugin tailwindcss-animate, which input.css doesn't load
+
+With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }` and `@plugin "tailwindcss-animate";`. With Tailwind 3 both go into the config. [These plugins](#plugins) are part of go4wind, so there is nothing to install.
+
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 
     views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
@@ -899,6 +906,29 @@ The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any ot
 In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to the next one.
 
     :set makeprg=gotw\ check\ -i\ input.css
+
+## For AI assistants
+
+An AI assistant reads a file such as `AGENTS.md` or `CLAUDE.md` before it changes a project. This text tells it how the stylesheet is made, and how to find its own mistakes:
+
+```md
+## Stylesheet
+
+`go tool gotw` makes `static/app.css` from `input.css` and the class names in the pages. After a change of any of these, run:
+
+    go tool gotw -i input.css -o static/app.css
+    go tool gotw check -i input.css
+
+The second command names classes that have no CSS, such as misspelled ones. `gotw` is in `go.mod`, so there is nothing to install, and it needs no Node.
+
+- Write class names in full. `"text-" + color` gives no CSS.
+- Never edit `static/app.css`, and commit it together with the pages. If it has a conflict in git, run the first command again.
+- `go tool gotw -i input.css -o static/app.css -diff` writes nothing, and says whether the file is out of date.
+```
+
+It is for a project that has `gotw` [in `go.mod`](#install). The names of the files are those that [`gotw init`](#start-a-project) uses, so change them if yours are others. If the stylesheet is [not in git](#publish-the-stylesheet-or-not), leave out the last two lines.
+
+Tailwind 4 looks for class names in these files too. This text adds nothing to your stylesheet, but others can, such as the one that daisyUI has for assistants. `gotw check` [says so](#check-class-names).
 
 ## Projects you don't trust
 

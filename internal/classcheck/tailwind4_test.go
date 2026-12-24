@@ -131,6 +131,37 @@ func TestReasons(t *testing.T) {
 	}
 }
 
+// TestReasons4 is TestReasons3 for Tailwind 4.
+func TestReasons4(t *testing.T) {
+	compiled, err := tailwind4.Compile(defaults4+`@theme { --color-brand: red; --background-color-surface-300: red; }
+		@plugin "@tailwindcss/typography" { className: article; }`, tailwind4.Options{LoadModule: tailwind4.LoadModule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Tailwind4(compiled, func(string) bool { return false })
+	reasons(t, c, `
+		bg-muted color "muted"
+		dark:hover:bg-muted/50! color "muted"
+		aria-invalid:ring-destructive/20 color "destructive"
+		bg-grid color or image "grid"
+		data-[state=open]:animate-accordion-down animation "accordion-down"
+		text-brand-600 color "brand-600", or text-brand
+		text-surface-300 -
+		mask-x-from-brnd -, or mask-x-from-brand
+		animate-in tailwindcss-animate
+		data-open:fade-in-0 tailwindcss-animate
+		aspect-h-9 @tailwindcss/aspect-ratio
+		prose-lg -
+		prose-headings:flex prose-headings of -
+	`)
+	reasons(t, newChecker4(t, `@import "tailwindcss" prefix(tw); @theme { --color-*: initial; }`), `
+		tw:text-white color "white"
+		tw:hover:bg-gray-100/50 color "gray-100"
+		tw:prose @tailwindcss/typography
+		tw:prose-headings:flex prose-headings of @tailwindcss/typography
+	`)
+}
+
 func TestVariants4(t *testing.T) {
 	c := newChecker4(t, defaults4+"@custom-variant hocus (&:hover, &:focus);")
 	for class, want := range map[string]string{
