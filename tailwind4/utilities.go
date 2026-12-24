@@ -39,7 +39,8 @@ type utilities struct {
 	theme  *theme
 	byName [2]map[string][]utility // by kind
 
-	longest     int                              // the length of the longest name
+	longest int // the length of the longest name
+
 	suggestions map[string][]func() []suggestion // besides those of Tailwind's own
 }
 
