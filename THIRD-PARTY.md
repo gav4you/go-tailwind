@@ -63,6 +63,10 @@ Real-world stylesheets and Tailwind's own test fixtures, committed (gzipped) as 
 
 The projects in `testdata/config/` were written for this project. Their `expected.css` and `expected.json` are what npm tailwindcss 3.4.19 makes of them, so they have styles of Tailwind CSS and of the plugins that the projects use: @tailwindcss/forms, @tailwindcss/typography, @tailwindcss/line-clamp, @tailwindcss/container-queries, @tailwindcss/aspect-ratio, tailwindcss-animate, tailwindcss-rtl, tailwind-scrollbar, daisyUI and Flowbite. `plugins.json` has the same of configs written for this project, and `random/` of random projects (`reference/fuzz/tailwind3.mjs`). `daisyui-classes.json` holds the class names of daisyUI. All of these are MIT, and their texts are in `licenses/`.
 
+## testdata/merge/
+
+`tailwind3.txt` and `tailwind4.txt` are lists of class names of Tailwind CSS, chosen for this project. `tailwind3.json.gz` and `tailwind4.json.gz` say for each pair of them whether npm `tailwind-merge` 2.6.2 or 3.7.3 (MIT, Dany Castillo) leaves out the first one (`reference/make-merge-fixtures.cjs`). They have none of its code.
+
 ## tailwind4/css/ (58 KB)
 
 `index.css`, `theme.css`, `preflight.css` and `utilities.css` of npm `tailwindcss` 4.3.5, unchanged; MIT (Tailwind Labs, Inc.). They are what `@import "tailwindcss"` loads, so the package embeds them.

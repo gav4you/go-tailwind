@@ -20,7 +20,7 @@ const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
 // random cases, and the Go test that reads the recording named by a variable.
-// The others are Go fuzz tests, which look for crashes.
+// The others are Go fuzz tests, which mostly look for crashes.
 const HUNTS = {
   projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'gotw', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
@@ -36,6 +36,7 @@ const HUNTS = {
   check: { title: 'Crashes: gotw check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
   judge: { title: 'Crashes: gotw check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
   has: { title: 'Crashes: gotw check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },
+  merge: { title: 'Merging classes', pkg: 'gotwmerge', test: 'FuzzMerge' },
   compile: { title: 'Crashes: Tailwind 4', pkg: 'tailwind4', test: 'FuzzCompile' },
   extract: { title: 'Crashes: Tailwind 4 scanner', pkg: 'tailwind4/scanner', test: 'FuzzExtract' },
   pattern: { title: 'Crashes: Tailwind 4 file patterns', pkg: 'tailwind4/scanner', test: 'FuzzPattern' },
