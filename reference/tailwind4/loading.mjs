@@ -174,6 +174,17 @@ export default {
     'sizes.json': '{ "alpha": "3px" }',
     'common.cjs': `exports.alpha = '4px'\n`,
   }),
+  // Other places to look from. Some packages name the root of the file system,
+  // because they only want Node's own modules
+  config('main.mjs', {
+    'main.mjs': `
+import { createRequire } from 'node:module'
+const a = createRequire('/')('node:path').basename('x/1px')
+const b = createRequire(new URL('./sizes/', import.meta.url))('./all.cjs').alpha
+export default { theme: { spacing: { a, b } } }
+`,
+    'sizes/all.cjs': `exports.alpha = '2px'\n`,
+  }),
   // JSON, which an import statement can't have in Node without saying so
   config('main.mjs', {
     'main.mjs': `import m0, { alpha as a } from './sizes.json'\nimport * as m1 from './sizes.json'\nexport default { theme: { spacing: { a, m0: { ...m0 }, m1: { ...m1 } } } }\n`,

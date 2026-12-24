@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -209,10 +210,7 @@ func isFolder(root *tailwind4.Root) error {
 	if root == nil || root.None {
 		return nil
 	}
-	path := root.Pattern
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(root.Base, path)
-	}
+	path := jsmodule.From(root.Base, root.Pattern)
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		message := fmt.Sprintf("The path given to `source(…)` must be a directory but got `source(%s)` instead.", filepath.ToSlash(path))
 		return &tailwind4.Error{Message: message, Place: root.Place}

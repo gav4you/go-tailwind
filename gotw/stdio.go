@@ -287,8 +287,8 @@ func (s *stdio) optionsFor(req stdioRequest) Options {
 	if req.Config != "" {
 		o.ConfigPath, o.Config = req.Config, nil
 	}
-	if o.ConfigPath != "" && !filepath.IsAbs(o.ConfigPath) {
-		o.ConfigPath = filepath.Join(o.Dir, o.ConfigPath)
+	if o.ConfigPath != "" {
+		o.ConfigPath = jsmodule.From(o.Dir, o.ConfigPath)
 	}
 	return o
 }

@@ -30,6 +30,22 @@ func TestCwd(t *testing.T) {
 	}
 }
 
+// TestFrom expects what path.resolve(dir, p) is in Node.
+func TestFrom(t *testing.T) {
+	cases := [][3]string{{"/a/b", "../x", "/a/x"}, {"/a/b", "x/./y", "/a/b/x/y"}, {"/a/b", "/x/../y", "/y"}, {"/a/b", "/", "/"}, {"/a/b", "", "/a/b"}}
+	if runtime.GOOS == "windows" {
+		cases = [][3]string{
+			{`C:\a\b`, "../x", `C:\a\x`}, {`C:\a\b`, "D:/x", `D:\x`}, {`C:\a\b`, "", `C:\a\b`},
+			{`C:\a\b`, "/x/../y", `C:\y`}, {`C:\a\b`, `\x`, `C:\x`}, {`C:\a\b`, "/", `C:\`}, {`\\host\share\a`, "/x", `\\host\share\x`},
+		}
+	}
+	for _, c := range cases {
+		if got := From(c[0], c[1]); got != c[2] {
+			t.Errorf("From(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
 // testdata/path.json has what Node's path.posix returns
 // (reference/make-path-cases.cjs).
 func TestPath(t *testing.T) {

@@ -85,7 +85,7 @@ func FromDisk(path string) ([]byte, error) {
 
 // IsLocal reports whether name is a path and not the name of a package.
 func IsLocal(name string) bool {
-	return strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || name == "." || name == ".." || filepath.IsAbs(name)
+	return strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || name == "." || name == ".." || IsAbs(name)
 }
 
 // IsNode reports whether name is a module that Node has itself.
@@ -236,14 +236,11 @@ func RelPath(p string) string {
 // in its documentation.
 func (r ReadFile) resolve(dir, name string, how rules) (string, []byte) {
 	if IsLocal(name) {
-		p := filepath.FromSlash(name)
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
-		}
+		p := From(dir, name)
 		if how.exact {
 			return p, r.read(p)
 		}
-		return r.fileOrDirectory(filepath.Clean(p), name)
+		return r.fileOrDirectory(p, name)
 	}
 	if strings.HasPrefix(name, "#") { // LOAD_PACKAGE_IMPORTS
 		root, p := r.scope(dir)

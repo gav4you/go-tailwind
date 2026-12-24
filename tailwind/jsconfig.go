@@ -86,7 +86,7 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 		for i, p := range cfg.Content {
 			p, not := strings.CutPrefix(p, "!")
 			if !filepath.IsAbs(p) {
-				p = filepath.ToSlash(filepath.Join(dir, p))
+				p = filepath.ToSlash(jsmodule.From(dir, p))
 			}
 			if not {
 				p = "!" + p
