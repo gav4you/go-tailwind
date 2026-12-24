@@ -41,9 +41,34 @@ const maxImportDepth = 100
 
 // substituteImports replaces the imports in a tree, and those in what they
 // import. It reports whether there were any.
-func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int) (found bool) {
-	var imports []func() // so that a mistake in an `@import` shows before any in the files
+func substituteImports(ast *[]*node, base string, load loadStylesheet) (found bool) {
+	imports, found := findImports(ast, base)
+	defer func() {
+		r := recover()
+		if _, ok := r.(thrown); ok {
+			throwNearest(imports, load)
+		}
+		if r != nil {
+			panic(r)
+		}
+	}()
+	for _, i := range imports {
+		i.resolve(load, 0)
+	}
+	return found
+}
 
+// foundImport is an import that has to be replaced.
+type foundImport struct {
+	rule  *importRule
+	src   *Place
+	base  string // the folder of the stylesheet that it is in
+	place *node  // what is there instead: a context, still without nodes
+}
+
+// findImports takes the imports out of a tree, but for those that are for the
+// browser. found is also set when there are only such.
+func findImports(ast *[]*node, base string) (imports []*foundImport, found bool) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind != atRuleNode || n.name != "@import" && n.name != "@reference" {
 			return nodeAction{}
@@ -57,35 +82,66 @@ func substituteImports(ast *[]*node, base string, load loadStylesheet, depth int
 			i.media, i.hasMedia = "reference", true
 		}
 		found = true
-
-		// Imports for the browser stay
 		for _, scheme := range []string{"data:", "http://", "https://"} {
 			if strings.HasPrefix(i.uri, scheme) {
 				return nodeAction{}
 			}
 		}
-
 		place := context(contextValues{})
-		imports = append(imports, func() {
-			defer locate(n.src)
-			if depth > maxImportDepth {
-				throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.uri, base)
-			}
-			sheet, err := load(i.uri, base)
-			if err != nil {
-				panic(thrown{err})
-			}
-			imported := sheet.parse(n.src)
-			substituteImports(&imported, sheet.Base, load, depth+1)
-			place.nodes = []*node{i.wrap(context(contextValues{base: sheet.Base, hasBase: true}, imported...), n.src)}
-		})
+		imports = append(imports, &foundImport{i, n.src, base, place})
 		return nodeAction{kind: walkReplaceSkip, nodes: []*node{place}}
 	}, nil)
+	return imports, found
+}
 
-	for _, add := range imports {
-		add()
+// read returns what is imported, and the folder it is in.
+func (i *foundImport) read(load loadStylesheet) (ast []*node, base string) {
+	defer locate(i.src)
+	sheet, err := load(i.rule.uri, i.base)
+	if err != nil {
+		panic(thrown{err})
 	}
-	return found
+	return sheet.parse(i.src), sheet.Base
+}
+
+// resolve puts what is imported in its place, with what that imports.
+func (i *foundImport) resolve(load loadStylesheet, depth int) {
+	defer locate(i.src)
+	if depth > maxImportDepth {
+		throw("Exceeded maximum recursion depth while resolving `%s` in `%s`)", i.rule.uri, i.base)
+	}
+	ast, base := i.read(load)
+	imports, _ := findImports(&ast, base)
+	for _, i := range imports {
+		i.resolve(load, depth+1)
+	}
+	i.place.nodes = []*node{i.rule.wrap(context(contextValues{base: base, hasBase: true}, ast...), i.src)}
+}
+
+// throwNearest throws the mistake that is the fewest imports away. The original
+// reads all stylesheets at the same time, so of several mistakes it shows this
+// one.
+func throwNearest(imports []*foundImport, load loadStylesheet) {
+	type stylesheet struct {
+		ast  []*node
+		base string
+	}
+	seen := map[[2]string]bool{}
+	for len(imports) > 0 {
+		var sheets []stylesheet
+		for _, i := range imports {
+			if key := [2]string{i.rule.uri, i.base}; !seen[key] {
+				seen[key] = true
+				ast, base := i.read(load)
+				sheets = append(sheets, stylesheet{ast, base})
+			}
+		}
+		imports = nil
+		for _, s := range sheets {
+			inner, _ := findImports(&s.ast, s.base)
+			imports = append(imports, inner...)
+		}
+	}
 }
 
 // importRule is what the params of an `@import` say.
