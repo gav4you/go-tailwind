@@ -30,6 +30,10 @@ export const CANDIDATES = [
   ...KEYS, ...MODULES.flatMap((m) => [m, ...KEYS.flatMap((key) => [`${m}-${key}`, ...KEYS.map((inner) => `${m}-${key}-${inner}`)])]),
 ].map((name) => `p-${name}`)
 
+// What a config or a plugin in an ES module can be, with the type of its package. Only the
+// first two are for every version of Node; the others can be for jiti.
+const MAINS = [['main.mjs'], ['main.js', 'module'], ['main.js'], ['main.ts', 'module'], ['main.ts'], ['main.mts']]
+
 /** A project with a config: main imports the rest, and has the spacing. */
 const config = (main, files) => ({ css: `@tailwind utilities; @config "./${main}";`, files })
 const plugin = (main, files) => ({ css: `@tailwind utilities; @plugin "./${main}";`, files })
@@ -294,6 +298,58 @@ module.exports.__esModule = true
   }),
   config('main.cjs', { 'main.cjs': `exports.__esModule = true\nexports.theme = { spacing: { alpha: '1px' } }\nexports.default = { theme: { spacing: { alpha: '2px' } } }\n` }),
 
+  // Each setting is an export of its own
+  ...MAINS.map(([main, type = 'commonjs']) => config(main, {
+    'package.json': `{ "type": "${type}" }`,
+    [main]: `
+import { alpha as a } from './es.mjs'
+const plugins = [({ addUtilities }) => addUtilities({ '.p-b': { padding: '2px' } })]
+export const theme = { screens: { x: '3px' }, spacing: { a }, extend: { spacing: ({ theme }) => ({ c: theme('screens.x') }) } }
+export const content = ['./*.html'], darkMode = 'selector', important = true
+export let presets = [{ theme: { extend: { spacing: { d: '4px' } } } }]
+export { plugins }
+`,
+    'es.mjs': `export const alpha = '1px'\n`,
+  })),
+  ...[`export const prefix = 'tw'`, `export var blocklist = ['p-a']`, `export * from './more.mjs'`, `export const other = 1`].map((line) =>
+    config('main.mjs', { 'main.mjs': `export const theme = { spacing: { a: '1px' } }\n${line}\n`, 'more.mjs': `export const important = true\n` }),
+  ),
+  config('main.cjs', { 'main.cjs': `exports.theme = { spacing: { a: '1px' } }\nexports.important = true\n` }),
+  ...['main.mjs', 'main.ts'].map((main) => plugin(main, {
+    [main]: `
+export const config = { theme: { sizes: { a: '1px' } } }
+export const handler = ({ matchUtilities, theme }) => matchUtilities({ p: (padding) => ({ padding }) }, { values: theme('sizes') })
+`,
+  })),
+
+  // All that a file exports is a config, or a part of one
+  ...[
+    [`export default all`, `export const theme = { spacing: { a: '1px' } }, important = true`],
+    [`export * as default from './all.mjs'`, `export const theme = { spacing: { a: '1px' } }, important = true`],
+    [`export default { presets: [all] }`, `export const theme = { spacing: { a: '1px' } }, important = true`],
+    [`export default { theme: all }`, `export const spacing = { a: '1px' }, extend = { spacing: { b: '2px' } }`],
+    [`export default { theme: { extend: all } }`, `export const spacing = { a: '1px' }`],
+    [`export default { plugins: [all] }`, `
+export const config = { theme: { spacing: { a: '1px' } } }
+export const handler = ({ addUtilities }) => addUtilities({ '.p-b': { padding: '2px' } })`],
+    [`
+export default { plugins: [({ addUtilities, matchUtilities }) => {
+  addUtilities({ '.p-b': all })
+  matchUtilities({ p: (padding) => ({ padding }) }, { values: all })
+}] }`, `export const a = '1px', color = 'red', borderWidth = '2px'`],
+    // Here jiti also has the properties of the default
+    [`export default all`, `export const theme = { spacing: { a: '1px' } }\nexport default { important: true }`],
+    [`export default { presets: [all] }`, `export const theme = { spacing: { a: '1px' } }\nexport default { important: true }`],
+  ].flatMap(([text, all]) => MAINS.map(([main, type = 'commonjs']) => config(main, {
+    'package.json': `{ "type": "${type}" }`,
+    [main]: `import * as all from './all.mjs'\n${text}\n`,
+    'all.mjs': `${all}\n`,
+  }))),
+  ...['main.mjs', 'main.ts'].flatMap((main) => [
+    config(main, { [main]: `import * as all from './all.cjs'\nexport default all\n`, 'all.cjs': `exports.theme = { spacing: { a: '1px' } }\nexports.important = true\n` }),
+    plugin(main, { [main]: `import * as all from './all.mjs'\nexport default all\n`, 'all.mjs': `export const handler = ({ addUtilities }) => addUtilities({ '.p-a': { padding: '1px' } })\n` }),
+  ]),
+
   // The modules of Tailwind
   config('main.mjs', {
     'main.mjs': `
@@ -322,7 +378,7 @@ export default {
 import * as defaultTheme from 'tailwindcss/defaultTheme'
 import * as plugin from 'tailwindcss/plugin'
 export default {
-  theme: { spacing: { a: defaultTheme.spacing[4], b: defaultTheme.fontFamily.sans.length + 'px' } },
+  theme: { spacing: { a: defaultTheme.spacing[4], b: defaultTheme.fontFamily.sans.length + 'px', c: Object.keys({ ...defaultTheme.screens }).length + 'px' } },
   plugins: [plugin.withOptions(() => ({ addUtilities }) => addUtilities({ '.p-c': { color: 'red' } }))()],
 }
 `,
@@ -525,10 +581,11 @@ export function randomProjects(count, seed) {
     })
     const isPlugin = chance(0.3)
     if (isPlugin) lines.unshift(es ? `import plugin from 'tailwindcss/plugin'` : `const plugin = require('tailwindcss/plugin')`)
-    let value = `{ theme: { spacing: { ${["a: '1px'", ...spacing].join(', ')} } } }`
-    if (isPlugin) value = `plugin(() => {}, ${value})`
-    if (es) lines.push(pick([`export default ${value}`, `const it = ${value}\nexport { it as default }`, `export default ${value}\nexport const other = 1`]))
-    else lines.push(pick([`module.exports = ${value}`, `module.exports = ${value}`, `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = ${value}`]))
+    const theme = `{ spacing: { ${["a: '1px'", ...spacing].join(', ')} } }`
+    const value = isPlugin ? `plugin(() => {}, { theme: ${theme} })` : `{ theme: ${theme} }`
+    const named = isPlugin ? [] : es ? [`export const theme = ${theme}`, `const it = ${theme}\nexport { it as theme }\nexport const important = true`] : [`exports.theme = ${theme}`]
+    if (es) lines.push(pick([`export default ${value}`, `const it = ${value}\nexport { it as default }`, `export default ${value}\nexport const other = 1`, ...named]))
+    else lines.push(pick([`module.exports = ${value}`, `module.exports = ${value}`, `Object.defineProperty(exports, '__esModule', { value: true })\nexports.default = ${value}`, ...named]))
     files['main' + extension] = lines.join('\n') + '\n'
 
     // Node crashes when a file requires an ES module that is part of an import which

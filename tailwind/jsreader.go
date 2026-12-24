@@ -43,11 +43,14 @@ func (reader *JSReader) Config(name string) (config *Obj, err error) {
 	if err != nil {
 		return nil, err
 	}
-	o, ok := v.(*Obj)
-	if !ok {
-		fail("the file exports no config (module.exports = {...} or export default {...})")
+	switch v := together(v).(type) {
+	case *Obj:
+		return r.config(v), nil
+	case *jsExports:
+		v.whole()
 	}
-	return r.config(o), nil
+	fail("the file exports no config (module.exports = {...} or export default {...})")
+	return nil, nil
 }
 
 // Plugin reads the file of a plugin. The result is a *PluginDef or a
@@ -142,10 +145,8 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 	if e, ok := exports.value.(*jsExports); ok {
 		def := r.get(e.props, "default")
 		switch {
-		case e.raw == nil && e.names != nil:
-			return r, e.props, nil
 		case e.raw == nil:
-			e.whole()
+			return r, e, nil
 		case isIt(r, e.raw):
 			return r, e.raw, nil
 		case r.isES(e.raw) && (isObject(def) || isFunction(def)):
@@ -492,9 +493,11 @@ func (m *jsModule) inBoth(at jsread.Stmt, v any, isUsed bool) any {
 	switch {
 	case !ok:
 		return v
+	case m.run.failed: // so jiti runs this too
 	case !isUsed || m.run.tries > 0 || m.run.loaded:
 		m.unsupported(at, only.name)
 	}
+	m.run.failed = true
 	return only.value
 }
 
@@ -511,6 +514,15 @@ func function(v any) any {
 func behind(v any) any {
 	if e, ok := v.(*jsExports); ok && e.raw != nil {
 		return e.raw
+	}
+	return v
+}
+
+// together is v, or an object with everything that a file exports if v stands for that and
+// Node and jiti find the same names in it.
+func together(v any) any {
+	if e, ok := v.(*jsExports); ok && e.raw == nil && e.names != nil {
+		return e.props
 	}
 	return v
 }

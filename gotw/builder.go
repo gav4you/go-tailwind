@@ -442,7 +442,7 @@ func (b *Builder) build(content []entry) error {
 	}
 	built, err := b.engine.Build(cands)
 	if err != nil {
-		return err
+		return b.explain3(err)
 	}
 	e, _ := b.engine.(*tailwind4Engine)
 	if e != nil {

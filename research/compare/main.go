@@ -7,6 +7,7 @@
 //	go run ./compare build -tool tailwind DIR
 //	go run ./compare build -tool gotw DIR
 //	go run ./compare diff -got gotw DIR
+//	go run ./compare report -known FILE -o FOLDER DIR...
 //	go run ./compare speed DIR tailwind gotw
 //	go run ./compare size DIR tailwind
 //	go run ./compare stray DIR
@@ -29,7 +30,7 @@
 //
 // Configs are programs of people nobody here knows. Real Tailwind runs them, so
 // run "compare build" where they can do no harm: without network, and as a user
-// that can write to DIR/out only.
+// that can write to DIR/out only. ../bench/run.sh does that.
 package main
 
 import (
@@ -48,7 +49,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, local, browser, build, diff, speed, size, stray, conflicts, unseen, options, swap, emails, stale, first, programs, sorted, sort, lists or merged")
+		return errors.New("say what to do: fetch, local, browser, build, diff, report, speed, size, stray, conflicts, unseen, options, swap, emails, stale, first, programs, sorted, sort, lists or merged")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -94,6 +95,17 @@ func run(args []string) error {
 			return err
 		}
 		return diffAll(flags.Arg(0), *ref, *got, *show, *only)
+	case "report":
+		known := flags.String("known", "", "the `file` with the differences that nobody needs to hear about")
+		folder := flags.String("o", "", "the `folder` for the results")
+		least := flags.Int("least", 1, "how many stylesheets Tailwind has to have built, or else something is wrong with the bench")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() == 0 || *known == "" || *folder == "" {
+			return errors.New("name the list of known differences, the folder for the results, and the folders with the projects")
+		}
+		return report(flags.Args(), *known, *folder, *least)
 	case "speed":
 		only := flags.String("only", "", "time only the jobs whose name matches this regular `expression`")
 		if err := flags.Parse(args); err != nil {

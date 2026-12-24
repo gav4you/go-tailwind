@@ -392,7 +392,11 @@ The script sees all classes that the page has in the end. A build only sees the 
 
 ## Your own CSS
 
-The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. As in Tailwind, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out.
+The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. With Tailwind 3, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out. With Tailwind 4, that takes `@utility btn { … }`, and all that is in a `@layer` comes out.
+
+When `@apply` names a class that doesn't exist, the message says what the class needs: a color in the theme, a plugin, another name, or `@utility`:
+
+    input.css:7:10: Cannot apply unknown utility class `btn`. In Tailwind 4 `@apply` only takes utilities: write `.btn { … }` as `@utility btn { … }`
 
 It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
 
@@ -1044,5 +1048,11 @@ The add-on `gotwjs` always needs the same version of go4wind. Update both at onc
 ## Licence
 
 Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), except the minifier in `internal/lightningcss/`. That is ported from code under the [Mozilla Public License 2.0](internal/lightningcss/LICENSE) and stays under it.
+
+What of it comes into your app depends on what you use:
+
+- the command `gotw`, to build a stylesheet: nothing;
+- the packages `gotwhttp` and `gotwmerge`: only code under the Apache License;
+- the packages that build one, such as `gotw` and `gotwdev`: the minifier too, and code ported from some 60 other projects, most of them under the MIT License. If you pass on a program with one of these packages in it, pass on [NOTICE](NOTICE) as well. It has the licences of all of them, and tools such as [go-licenses](https://github.com/google/go-licenses) find it.
 
 [CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.

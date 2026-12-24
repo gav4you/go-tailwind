@@ -2,6 +2,7 @@ package tailwind4_test
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/gav4you/go4wind/internal/recorded"
@@ -31,4 +32,7 @@ func TestLoading(t *testing.T) {
 		})
 	}
 	t.Logf("read %d of %d", read, len(cases))
+	if atLeast := 769; os.Getenv("TAILWIND4_LOADING") == "" && read < atLeast {
+		t.Errorf("read %d projects, before it was %d", read, atLeast)
+	}
 }

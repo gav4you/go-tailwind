@@ -6,9 +6,9 @@ Nothing is tagged or published yet. The first release is v1.0.0. [CHANGELOG.md](
 
 ## Before v1.0.0
 
-1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name.
+1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name. Then give it a description and topics, on its front page next to "About", because GitHub's search only looks at these and the name: "Tailwind CSS 3 and 4 in pure Go, without Node", and `tailwindcss`, `go`, `golang`, `css`, `templ` and `hugo`.
 2. **Look at the public API once more,** because version 1 promises to keep it. `go doc -all ./gotw` prints that of a package.
-3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, then only fixes, the programs for more systems, and what the README promises about [projects you don't trust](README.md#projects-you-dont-trust). Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
+3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, then only fixes, the programs for more systems, the licences in [NOTICE](NOTICE), and what the README promises about [projects you don't trust](README.md#projects-you-dont-trust). Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
 
 ## Each release
 
@@ -47,6 +47,6 @@ If `main` already has something that should wait for a later version, make a bra
 ## Licences
 
 - The project's own code is under the [Apache License 2.0](LICENSE). `internal/lightningcss/` stays under [MPL-2.0](internal/lightningcss/LICENSE).
-- A program that is built from this code has other people's code in it, so whoever hands it on has to add their licences. [CREDITS.md](CREDITS.md) lists them, and the texts are in `licenses/`.
+- A program that is built from this code has other people's code in it, so whoever hands it on has to add their licences. They are all in [NOTICE](NOTICE). `go run ./tools/notice` makes it from [CREDITS.md](CREDITS.md) and `licenses/`, and a test fails when it is out of date.
 - Test data under other licences, such as the AGPL-3.0 files made from Postiz, is listed in [THIRD-PARTY.md](THIRD-PARTY.md). The licence texts are kept with the data.
 - `testdata/` and `gotwjs/testdata/` have a `go.mod` of their own, so the released Go modules leave them out. The source archive that GitHub adds to a release still contains them, licence texts included.

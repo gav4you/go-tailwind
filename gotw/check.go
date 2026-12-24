@@ -289,7 +289,7 @@ func (b *Builder) tryInput() error {
 		opts.PostCSS = true // it leaves the imports alone
 		_, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
 	}
-	return err
+	return b.explain3(err)
 }
 
 var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)

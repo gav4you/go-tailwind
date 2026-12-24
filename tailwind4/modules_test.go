@@ -29,8 +29,14 @@ func TestLoadModule(t *testing.T) {
 		"requires.cjs": "module.exports = { plugins: [require('@tailwindcss/aspect-ratio')] }",
 		"async.mjs":    "const { a } = await import('./a.js')\nexport default { theme: { a } }",
 		"promise.mjs":  "export default { theme: { extend: { spacing: async () => ({}) } } }",
-		"empty.js":     "",
-		"number.js":    "module.exports = 1",
+		// In versions of Node that run this file, Tailwind crashes at all that a file
+		// exports. With the others the theme has it.
+		"all.ts":  "import * as colors from './part.js'\nexport default { theme: { extend: { colors } } }",
+		"part.js": "export const brand = '#123'\nexport const DEFAULT = '#456'",
+		// Only jiti finds colors.red, but Node ends before it runs the file
+		"async-red.mjs": "import * as colors from 'tailwindcss/colors'\nconst f = async () => colors.red[500]\nf()\nexport default {}",
+		"empty.js":      "",
+		"number.js":     "module.exports = 1",
 	} {
 		path := filepath.Join(folder, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -47,6 +53,8 @@ func TestLoadModule(t *testing.T) {
 		`@config "./unnamed.json";`:                  `error: There is no plugin "preline" in Go, only @tailwindcss/aspect-ratio, `,
 		`@config "./async.mjs";`:                     "error: async.mjs:1:15: ",
 		`@config "./promise.mjs";`:                   "error: a plugin has a promise where Tailwind needs a plain value",
+		`@config "./all.ts";`:                        ".bg-brand {\n  background-color: #123;",
+		`@config "./async-red.mjs";`:                 "error: async-red.mjs:2:33: tailwindcss/colors.red can't be read",
 		`@config "./number.js";`:                     "error: number.js: the file exports no config",
 		`@plugin "./number.js";`:                     "error: number.js: the file exports no plugin",
 		`@plugin "./named.json";`:                    "error: named.json: the file exports no plugin",
@@ -57,7 +65,7 @@ func TestLoadModule(t *testing.T) {
 		var got string
 		c, err := Compile(css+" @tailwind utilities;", Options{Base: folder, LoadModule: LoadModule})
 		if err == nil {
-			got, err = c.Build([]string{"aspect-w-1", "text-a:flex", "flex"})
+			got, err = c.Build([]string{"aspect-w-1", "text-a:flex", "flex", "bg-brand"})
 		}
 		if err != nil {
 			got = "error: " + strings.ReplaceAll(err.Error(), folder+string(filepath.Separator), "")
