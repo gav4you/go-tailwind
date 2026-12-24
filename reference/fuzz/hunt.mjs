@@ -124,11 +124,18 @@ const comparisons = results.filter(({ name }) => HUNTS[name].script)
 const fuzzers = results.filter(({ name }) => !HUNTS[name].script)
 fuzzers.forEach((result, i) => fuzz(result, (end - Date.now()) / (fuzzers.length - i + comparisons.length)))
 
-for (let round = 0, longest = 0; Date.now() + longest < end; round++) {
+for (let round = 0, longest = 0, failed = 0; failed < ENOUGH && Date.now() + longest < end; round++) {
   const open = comparisons.filter(({ differences }) => differences.length < ENOUGH)
   if (!open.length) break
   const start = Date.now()
-  compare(open[round % open.length], +seed + round)
+  try {
+    compare(open[round % open.length], +seed + round)
+  } catch (error) {
+    // The other rounds count, and the job is red in the end
+    console.error(error.message)
+    process.exitCode = 1
+    failed++
+  }
   longest = Math.max(longest, Date.now() - start)
 }
 
