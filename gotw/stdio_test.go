@@ -52,21 +52,50 @@ func startStdio(t *testing.T, o Options) *nodeBuild {
 
 func (b *nodeBuild) ask(req stdioRequest) (a stdioAnswer) {
 	b.t.Helper()
+	return b.askWith(req, nil)
+}
+
+// askWith is ask for a request that Stdio can have questions about.
+func (b *nodeBuild) askWith(req stdioRequest, find func(fileQuestion) string) (a stdioAnswer) {
+	b.t.Helper()
 	req.ID = rand.Int()
+	b.write(req)
+	for {
+		line := b.read()
+		var q stdioQuestion
+		if err := json.Unmarshal(line, &q); err != nil {
+			b.t.Fatal(err)
+		}
+		if q.ID != req.ID {
+			b.t.Fatalf("answer %d to request %d", q.ID, req.ID)
+		}
+		if q.Find == (fileQuestion{}) {
+			if err := json.Unmarshal(line, &a); err != nil {
+				b.t.Fatal(err)
+			}
+			return a
+		}
+		if find == nil {
+			b.t.Fatalf("asks for %+v", q.Find)
+		}
+		b.write(stdioRequest{ID: q.ID, Found: find(q.Find)})
+	}
+}
+
+func (b *nodeBuild) write(req stdioRequest) {
+	b.t.Helper()
 	if err := b.in.Encode(req); err != nil {
 		b.t.Fatal(err)
 	}
+}
+
+func (b *nodeBuild) read() []byte {
+	b.t.Helper()
 	line, err := b.out.ReadBytes('\n')
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	if err := json.Unmarshal(line, &a); err != nil {
-		b.t.Fatal(err)
-	}
-	if a.ID != req.ID {
-		b.t.Fatalf("answer %d to request %d", a.ID, req.ID)
-	}
-	return a
+	return line
 }
 
 // TestStdio: the PostCSS plugin gets what tailwindcss makes of the same

@@ -129,6 +129,10 @@ func (o Options) compile(ast []*node) *Compiler {
 // Build changes nothing.
 func (c *Compiler) IsEmpty() bool { return c.features == 0 }
 
+// IsPlain reports whether there is nothing of Tailwind in the stylesheet but
+// imports and a theme. npm @tailwindcss/vite leaves such a one as it is.
+func (c *Compiler) IsPlain() bool { return c.features&^(usesImport|usesTheme) == 0 }
+
 // HasUtilities reports whether the stylesheet has a place for the rules of class
 // names, a `@tailwind utilities`.
 func (c *Compiler) HasUtilities() bool { return c.features&usesUtilities != 0 }
