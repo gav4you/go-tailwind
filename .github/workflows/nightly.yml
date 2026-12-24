@@ -85,6 +85,20 @@ jobs:
       - run: go test -race -count=1 -timeout 30m ./...
         working-directory: gotwjs
 
+  # GitHub starts scheduled runs late or never. This workflow is started by hand
+  # then, and so starts the other one that has to run each day.
+  releases:
+    name: Start Tailwind releases
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tailwind-releases.yml/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   report:
     needs: hunt
     if: ${{ !cancelled() }}

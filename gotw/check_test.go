@@ -16,6 +16,12 @@ func writeProject(t *testing.T, files string) Options {
 	if err != nil {
 		t.Fatal(err)
 	}
+	addFiles(t, dir, files)
+	return Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: dir, Content: TemplContent}
+}
+
+func addFiles(t *testing.T, dir, files string) {
+	t.Helper()
 	for _, part := range strings.Split(files, "\n-- ")[1:] {
 		name, text, ok := strings.Cut(part, " --\n")
 		if !ok {
@@ -29,7 +35,6 @@ func writeProject(t *testing.T, files string) Options {
 			t.Fatal(err)
 		}
 	}
-	return Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: dir, Content: TemplContent}
 }
 
 // problems checks a project and returns what it reports, a line each, with
@@ -576,6 +581,28 @@ index.html:4:58: unknown class "prose-slte"; did you mean "prose-slate"?
 index.html:4:69: unknown variant "prose-heading" in "prose-heading:flex"; did you mean "prose-headings:flex"?
 index.html:4:88: unknown class "bg-brnd-500"; did you mean "bg-brand-500"?
 `)
+	}
+}
+
+// TestCheckAmbiguous has classes that are Tailwind's and those of a plugin. With a
+// value of its own, Tailwind 3 has no CSS for such a class, and Tailwind 4 has both.
+func TestCheckAmbiguous(t *testing.T) {
+	for input, expected := range map[string]string{`@tailwind utilities;`: `
+a.html:1:49: "duration-[1s]" has no CSS, because several utilities have this name; did you mean "[transition-duration:1s]" or "[animation-duration:1s]"?
+a.html:2:11: "md:!delay-[1s]" has no CSS, because several utilities have this name; did you mean "md:![transition-delay:1s]" or "md:![animation-delay:1s]"?
+a.html:2:26: "hovr:duration-[1s]" has no CSS, because several utilities have this name; did you mean "hover:[transition-duration:1s]" or "hover:[animation-duration:1s]"?
+`, `@import "tailwindcss"; @config "./tailwind.config.js";`: `
+a.html:2:26: unknown variant "hovr" in "hovr:duration-[1s]"; did you mean "hover:duration-[1s]"?
+`} {
+		o := writeProject(t, `
+-- a.html --
+<p class="animate-in fade-in-[0.3] duration-200 duration-[1s]"></p>
+<p class="md:!delay-[1s] hovr:duration-[1s]"></p>
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], plugins: [require("tailwindcss-animate")] }
+-- in.css --
+`+input)
+		want(t, problems(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "in.css")}, CheckOptions{}), expected)
 	}
 }
 

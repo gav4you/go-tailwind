@@ -74,6 +74,37 @@ func (c *Context) ClassValue(class string) string {
 	return ""
 }
 
+// Ambiguous reports whether a class, written without variants, has no CSS because
+// several utilities have this name and can take its value: duration-[1s] can be
+// Tailwind's, or from tailwindcss-animate. instead has a class for each of them
+// that only sets one property: [transition-duration:1s], [animation-duration:1s].
+func (c *Context) Ambiguous(class string) (instead []string, ok bool) {
+	if c.HasClass(class) || !c.ambiguous[class] {
+		return nil, false
+	}
+	for _, mp := range c.resolveMatchedPlugins(class) {
+		if !isArbitraryValue(mp.modifier) {
+			continue
+		}
+		value := mp.modifier[1 : len(mp.modifier)-1]
+		for _, e := range mp.plugins {
+			if e.fn == nil {
+				continue
+			}
+			rules := parseObjectStyles(e.fn(mp.modifier, false)...)
+			if len(rules) != 1 || len(rules[0].Nodes) != 1 || rules[0].Selector != asClass(strings.TrimPrefix(class, c.cfg.Prefix)) {
+				continue
+			}
+			d := rules[0].Nodes[0]
+			same := "[" + d.Prop + ":" + value + "]"
+			if d.Value == normalize(value, "") && !strings.HasPrefix(d.Prop, "--") && !slices.Contains(instead, same) && c.HasClass(same) {
+				instead = append(instead, same)
+			}
+		}
+	}
+	return instead, true
+}
+
 // VariantInfo is a variant a class can be written with.
 type VariantInfo struct {
 	Name string // "hover", "aria-checked", "data"

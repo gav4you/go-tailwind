@@ -77,6 +77,11 @@ func TestBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.Plugins = append(cfg.Plugins, func(api *PluginAPI) { // then duration-[1s] is ambiguous
+		api.MatchUtilities([]NamedUtility{{Name: "duration", Fn: func(value, _ any) []*Obj {
+			return []*Obj{NewObj("animationDuration", value)}
+		}}}, MatchOptions{})
+	})
 	oneFile := strings.Replace(layersCSS, `@import "./cards.css";`, "", 1) + layersFiles["cards.css"]
 	for name, test := range map[string]struct {
 		css  string
@@ -110,6 +115,7 @@ func TestBuilder(t *testing.T) {
 			slices.Sort(pool)
 			rnd.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 			pool = append(pool[:100], orderSensitive...)
+			pool = append(pool, "duration-[1s]", "md:duration-[2s]")
 			if css != applyCSS {
 				pool = append(pool, layersClasses...)
 			}

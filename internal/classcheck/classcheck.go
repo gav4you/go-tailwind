@@ -19,10 +19,11 @@ type Checker struct {
 	prefix    string // in front of the name of every class: Tailwind 3's prefix, "tw-"
 	separator string // between the two: ":"
 
-	hasClass   func(class string) bool   // does a class, with its variants, make CSS?
-	classValue func(class string) string // the theme's value for a class, "1rem" for p-4, or ""
-	known      func(class string) bool   // is it one of the project's own?
-	variants   []string                  // all there are
+	hasClass   func(class string) bool                        // does a class, with its variants, make CSS?
+	classValue func(class string) string                      // the theme's value for a class, "1rem" for p-4, or ""
+	ambiguous  func(class string) (instead []string, ok bool) // has it no CSS because several utilities have this name?
+	known      func(class string) bool                        // is it one of the project's own?
+	variants   []string                                       // all there are
 
 	// The classes in all of these are without the lead
 	list    func() []string // the class list, which takes a while
@@ -50,7 +51,7 @@ type value struct {
 func Tailwind3(cfg *tailwind.Config, known func(class string) bool) *Checker {
 	ctx := tailwind.NewContext(cfg)
 	c := &Checker{version: 3, prefix: cfg.Prefix, separator: cfg.Separator, made: map[string]bool{},
-		hasClass: ctx.HasClass, classValue: ctx.ClassValue, known: known, list: ctx.ClassList}
+		hasClass: ctx.HasClass, classValue: ctx.ClassValue, ambiguous: ctx.Ambiguous, known: known, list: ctx.ClassList}
 	for _, v := range ctx.Variants() {
 		c.variants = append(c.variants, v.Name)
 	}
@@ -60,7 +61,8 @@ func Tailwind3(cfg *tailwind.Config, known func(class string) bool) *Checker {
 // Tailwind4 returns a Checker for a stylesheet of Tailwind 4.
 func Tailwind4(compiled *tailwind4.Compiler, known func(class string) bool) *Checker {
 	c := &Checker{version: 4, separator: ":", made: map[string]bool{},
-		hasClass: compiled.HasClass, classValue: func(string) string { return "" }, known: known, list: compiled.ClassList, variants: compiled.Variants()}
+		hasClass: compiled.HasClass, classValue: func(string) string { return "" }, known: known, list: compiled.ClassList, variants: compiled.Variants(),
+		ambiguous: func(string) ([]string, bool) { return nil, false }} // a class has the CSS of all plugins there
 	if prefix := compiled.Prefix(); prefix != "" {
 		c.lead = prefix + c.separator
 	}
@@ -303,6 +305,8 @@ func (c *Checker) judge(class string) Finding {
 	exists := c.has(name) || c.known(name)
 	if exists {
 		f.Suggestions = []string{name}
+	} else if instead, ok := c.ambiguous(name); ok {
+		f = Finding{Likely: true, Reason: "has no CSS, because several utilities have this name", Suggestions: instead}
 	} else {
 		f = c.judgeName(name, f.Likely)
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -21,6 +22,7 @@ type walk struct {
 	entries []entry
 	rules   []sourceRule
 	read    readFile // for the ignore files
+	skips   func(folder string) bool
 
 	inRepository bool     // only the ignore files of a git repository count
 	open         []string // the folders that the walk is in
@@ -44,7 +46,7 @@ type sourceRule struct {
 
 // newWalk fails when a pattern is not valid.
 func newWalk(sources []tailwind4.Source, read readFile) (*walk, error) {
-	w := &walk{entries: readSources(sources, read), read: read}
+	w := &walk{entries: readSources(sources, read), read: read, skips: filekind.FoldersToSkip()}
 	for _, e := range w.entries {
 		lines, err := e.rules()
 		if err != nil {
@@ -162,7 +164,7 @@ func (w *walk) folder(folder, real string, above ignoreFiles) {
 		switch {
 		case mode.IsDir():
 			subfolders = append(subfolders, subfolder{path, isLink})
-			if !inCircle && !w.ignores(path, true, files) {
+			if !inCircle && !w.ignores(path, true, files) && !w.skips(path) {
 				w.folder(path, realPath, files)
 			}
 		case mode.IsRegular():

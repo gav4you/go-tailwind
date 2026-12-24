@@ -20,6 +20,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gav4you/go4wind/internal/goenv"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 )
 
@@ -58,7 +59,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 		readFile(filepath.Join(work, "go.work.sum"))
 		readFile(filepath.Join(work, "vendor", "modules.txt"))
 	}
-	setting := goSettings()
+	setting := goenv.Settings()
 	file, ok := parseGoMod(text)
 	if err != nil || !ok || notVendored == nil || version.Compare(file.version, "go1.17") < 0 || setting("GO111MODULE") == "off" {
 		return nil
@@ -72,15 +73,7 @@ func newGoApp(dir, root string, readFile func(string) ([]byte, error)) *goApp {
 		}
 	}
 
-	cache := setting("GOMODCACHE")
-	if cache == "" {
-		path, _, _ := strings.Cut(setting("GOPATH"), string(filepath.ListSeparator))
-		if path == "" {
-			path, _ = os.UserHomeDir()
-			path = filepath.Join(path, "go")
-		}
-		cache = filepath.Join(path, "pkg", "mod")
-	}
+	cache := goenv.ModuleCache(setting)
 	a := &goApp{dir: dir, root: root, modules: map[string]*module{}, ignore: file.ignore}
 	for _, r := range file.requires {
 		m := &module{goModule: goModule{Path: r.name, Version: r.version}}
@@ -472,30 +465,4 @@ func escaped(s string) string {
 		out.WriteRune(c)
 	}
 	return out.String()
-}
-
-// goSettings returns the settings of the go command: environment variables, or
-// what "go env -w" wrote.
-func goSettings() func(name string) string {
-	file := os.Getenv("GOENV")
-	if file == "" {
-		if dir, err := os.UserConfigDir(); err == nil {
-			file = filepath.Join(dir, "go", "env")
-		}
-	}
-	written := map[string]string{}
-	if file != "" && file != "off" {
-		text, _ := jsmodule.FromDisk(file)
-		for line := range strings.Lines(string(text)) {
-			if name, value, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "="); ok {
-				written[name] = value
-			}
-		}
-	}
-	return func(name string) string {
-		if value := os.Getenv(name); value != "" {
-			return value
-		}
-		return written[name]
-	}
 }
