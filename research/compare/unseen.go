@@ -34,18 +34,17 @@ func unseen(root, only string, show int) error {
 		dirs  []string
 		files map[string]bool
 		names map[string]bool
-		// makes returns those of the names that have CSS.
-		makes func(names []string) map[string]bool
+		build func(names []string) (string, error)
 	}
 	projects := map[string]*project{}
 	for _, j := range jobs {
-		files, names, makes, err := covered(root, j)
+		files, names, build, err := covered(root, j)
 		if err != nil {
 			continue
 		}
 		p := projects[j.Module]
 		if p == nil {
-			p = &project{files: map[string]bool{}, names: map[string]bool{}, makes: makes}
+			p = &project{files: map[string]bool{}, names: map[string]bool{}, build: build}
 			projects[j.Module] = p
 		}
 		p.dirs = append(p.dirs, filepath.Join(root, j.Dir))
@@ -108,10 +107,12 @@ func unseen(root, only string, show int) error {
 			}
 		}
 		if len(missing) > 0 {
-			real := p.makes(slices.Sorted(maps.Keys(missing)))
-			if len(real) > 0 {
+			css, err := p.build(slices.Sorted(maps.Keys(missing)))
+			if err != nil {
+				continue
+			}
+			if names := slices.Sorted(maps.Keys(classes(css, slices.Collect(maps.Keys(missing))))); len(names) > 0 {
 				withUnseen++
-				names := slices.Sorted(maps.Keys(real))
 				found = append(found, fmt.Sprintf("%s: %d classes, such as %s in %s", module, len(names), names[0], missing[names[0]]))
 			}
 		}
@@ -136,8 +137,8 @@ func unseen(root, only string, show int) error {
 var assembled = regexp.MustCompile(`class(Name)?=\{?\s*("[^"]*[a-z]-\{\{[^"]*"|(fmt\.Sprintf\()?"[^"\n]*[a-z]-(%[sdv][^"\n]*"|"\s*\+)[^\n}]*|` + "`[^`]*[a-z]-\\$\\{[^`]*`" + `)`)
 
 // covered returns the files that a stylesheet is built from, the class names in
-// them, and a function that says which names have CSS.
-func covered(root string, j job) (files, names []string, makes func([]string) map[string]bool, err error) {
+// them, and a function that builds the CSS for any class names.
+func covered(root string, j job) (files, names []string, build func([]string) (string, error), err error) {
 	dir := filepath.Join(root, j.Dir)
 	if j.Config == "" { // version 4
 		c, files, err := compile(root, j)
@@ -152,13 +153,7 @@ func covered(root string, j job) (files, names []string, makes func([]string) ma
 			}
 			names = append(names, scanner.Extract(text, strings.TrimPrefix(filepath.Ext(file), "."))...)
 		}
-		return files, names, func(names []string) map[string]bool {
-			css, err := c.Build(names)
-			if err != nil {
-				return nil
-			}
-			return classes(css, names)
-		}, nil
+		return files, names, c.Build, nil
 	}
 
 	cfg, err := tailwind.LoadConfigFile(filepath.Join(dir, j.Config), os.ReadFile)
@@ -179,12 +174,8 @@ func covered(root string, j job) (files, names []string, makes func([]string) ma
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return files, slices.Collect(maps.Keys(set)), func(names []string) map[string]bool {
-		css, err := tailwind.Build(cfg, "@tailwind components;\n@tailwind utilities;", names)
-		if err != nil {
-			return nil
-		}
-		return classes(css, names)
+	return files, slices.Collect(maps.Keys(set)), func(names []string) (string, error) {
+		return tailwind.Build(cfg, "@tailwind components;\n@tailwind utilities;", names)
 	}, nil
 }
 

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,20 +13,32 @@ import (
 
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/research/merge"
-	"github.com/gav4you/go4wind/tailwind4"
 )
 
-// lists prints n lines, each with the classes of two templ elements taken at
-// random. A component gets such a list when it adds the classes that a page
-// passes to its own.
+// lists prints n lines, each with a project and the classes of two of its templ
+// elements, both taken at random. A component gets such a list when it adds the
+// classes that a page passes to its own. Mergers keep the project's name, because
+// it is no class that they know.
 func lists(root, only string, n int) error {
 	jobs, err := readJobs(root, only)
 	if err != nil {
 		return err
 	}
-	all := map[string]bool{}
+	all := map[string]map[string]bool{}
 	for _, j := range jobs {
-		err := filepath.WalkDir(filepath.Join(root, j.Dir), func(path string, d os.DirEntry, err error) error {
+		_, _, build, err := covered(root, j)
+		if err == nil {
+			_, err = build(nil)
+		}
+		if err != nil {
+			continue // no stylesheet to merge with
+		}
+		of := all[j.Module]
+		if of == nil {
+			of = map[string]bool{}
+			all[j.Module] = of
+		}
+		err = filepath.WalkDir(filepath.Join(root, j.Dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() || filepath.Ext(path) != ".templ" {
 				return err
 			}
@@ -36,14 +47,14 @@ func lists(root, only string, n int) error {
 				return err
 			}
 			for _, l := range classfind.Find(path, string(text)) {
-				if l.Kind != classfind.Attr {
+				if l.Kind != classfind.Attr || len(l.Words) == 0 {
 					continue
 				}
 				var words []string
 				for _, w := range l.Words {
 					words = append(words, w.Text)
 				}
-				all[strings.Join(words, " ")] = true
+				of[strings.Join(words, " ")] = true
 			}
 			return nil
 		})
@@ -51,22 +62,34 @@ func lists(root, only string, n int) error {
 			return err
 		}
 	}
-	delete(all, "")
-	if len(all) == 0 {
+	type project struct {
+		module string
+		lists  []string
+	}
+	var projects []project
+	for _, module := range slices.Sorted(maps.Keys(all)) {
+		if len(all[module]) >= 10 {
+			projects = append(projects, project{module, slices.Sorted(maps.Keys(all[module]))})
+		}
+	}
+	if projects == nil {
 		return errors.New("no classes in templ files found")
 	}
-	sorted := slices.Sorted(maps.Keys(all))
+	fmt.Fprintln(os.Stderr, len(projects), "projects")
 	r := rand.New(rand.NewPCG(1, 2))
 	for range n {
-		fmt.Println(sorted[r.IntN(len(sorted))], sorted[r.IntN(len(sorted))])
+		p := projects[r.IntN(len(projects))]
+		fmt.Println(p.module, p.lists[r.IntN(len(p.lists))], p.lists[r.IntN(len(p.lists))])
 	}
 	return nil
 }
 
 // merged compares what two mergers left of the lists in a file. All files have
-// one list on each line. Without a second result it takes the trial in ../merge,
-// with the default theme of Tailwind 4, on the lists whose classes all have CSS.
-func merged(listsFile, refFile, gotFile string, show int) error {
+// one list on each line. Without a second result it takes the trial in ../merge.
+//
+// It also says how often a page then shows for each property what the last class
+// says that sets it, with the stylesheet of the project that the list is from.
+func merged(root, only, listsFile, refFile, gotFile string, show int) error {
 	in, err := lines(listsFile)
 	if err != nil {
 		return err
@@ -75,26 +98,45 @@ func merged(listsFile, refFile, gotFile string, show int) error {
 	if err != nil {
 		return err
 	}
-	var got []string
-	if gotFile != "" {
-		got, err = lines(gotFile)
-	} else {
-		got, err = trial(in)
-	}
+	mergers, err := mergers(root, only, in)
 	if err != nil {
 		return err
+	}
+	of := func(list string) *merge.Merger {
+		module, _, _ := strings.Cut(list, " ")
+		return mergers[module]
+	}
+	got := make([]string, len(in))
+	if gotFile != "" {
+		if got, err = lines(gotFile); err != nil {
+			return err
+		}
 	}
 	if len(ref) != len(in) || len(got) != len(in) {
 		return fmt.Errorf("%d lists, but results for %d and %d", len(in), len(ref), len(got))
 	}
+	n := 0
+	for i, l := range in { // leave out those of projects that don't build
+		if of(l) != nil {
+			in[n], ref[n], got[n] = l, ref[i], got[i]
+			n++
+		}
+	}
+	in, ref, got = in[:n], ref[:n], got[:n]
+	if n == 0 {
+		return errors.New("none of the lists is from a project that builds")
+	}
+	if gotFile == "" {
+		start := time.Now()
+		for i, l := range in {
+			got[i] = of(l).Merge(l)
+		}
+		fmt.Printf("%.1f µs for each list\n", time.Since(start).Seconds()*1e6/float64(len(in)))
+	}
 
-	var n, same, drops, keeps, other int
+	var same, drops, keeps, other int
 	var different []string
 	for i := range in {
-		if got[i] == "-" {
-			continue
-		}
-		n++
 		a, b := strings.Fields(ref[i]), strings.Fields(got[i])
 		less, more := without(a, b), without(b, a)
 		switch {
@@ -110,8 +152,37 @@ func merged(listsFile, refFile, gotFile string, show int) error {
 		}
 		different = append(different, fmt.Sprintf("-[%s] +[%s] %s", strings.Join(less, " "), strings.Join(more, " "), in[i]))
 	}
-	share := func(k int) string { return fmt.Sprintf("%d (%.1f%%)", k, 100*float64(k)/float64(max(n, 1))) }
-	fmt.Printf("%d lists: %s the same, %s with fewer classes, %s with more, %s both\n", n, share(same), share(drops), share(keeps), share(other))
+	share := func(k int) string { return fmt.Sprintf("%.1f%%", 100*float64(k)/float64(len(in))) }
+	fmt.Printf("%d lists from %d projects: %s with the same classes, %s with fewer, %s with more, %s with both\n\n",
+		len(in), len(mergers), share(same), share(drops), share(keeps), share(other))
+
+	fmt.Println("| | Each property as the last class says | Another value shows | A property is gone |\n|---|---:|---:|---:|")
+	for _, r := range []struct {
+		name  string
+		lists []string
+	}{{"no merger", in}, {"the reference", ref}, {"this one", got}} {
+		var right, wrong, lost int
+		for i, l := range in {
+			m := of(l)
+			meant, shown := m.Meant(l), m.Shown(r.lists[i])
+			isWrong, isLost := false, false
+			for property, value := range meant {
+				now, ok := shown[property]
+				isLost = isLost || !ok
+				isWrong = isWrong || ok && now != value
+			}
+			if isWrong {
+				wrong++
+			} else if isLost {
+				lost++
+			} else {
+				right++
+			}
+		}
+		fmt.Printf("| %s | %s | %s | %s |\n", r.name, share(right), share(wrong), share(lost))
+	}
+
+	fmt.Println()
 	r := rand.New(rand.NewPCG(1, 2))
 	r.Shuffle(len(different), func(i, j int) { different[i], different[j] = different[j], different[i] })
 	for _, d := range different[:min(show, len(different))] {
@@ -120,35 +191,35 @@ func merged(listsFile, refFile, gotFile string, show int) error {
 	return nil
 }
 
-// trial merges the lists with ../merge. It returns "-" for a list with a class
-// that has no CSS.
-func trial(in []string) ([]string, error) {
-	names := map[string]bool{}
-	for _, l := range in {
-		for _, w := range strings.Fields(l) {
-			names[w] = true
+// mergers makes a merger for each project that the lists are from, with the CSS
+// that the project's stylesheet has for the classes in them. Some projects don't
+// build, because a plugin needs a JavaScript engine.
+func mergers(root, only string, lists []string) (map[string]*merge.Merger, error) {
+	names := map[string]map[string]bool{}
+	for _, l := range lists {
+		words := strings.Fields(l)
+		if names[words[0]] == nil {
+			names[words[0]] = map[string]bool{}
+		}
+		for _, w := range words[1:] {
+			names[words[0]][w] = true
 		}
 	}
-	c, err := tailwind4.Compile(`@import "tailwindcss";`, tailwind4.Options{})
+	jobs, err := readJobs(root, only)
 	if err != nil {
 		return nil, err
 	}
-	css, err := c.Build(slices.Sorted(maps.Keys(names)))
-	if err != nil {
-		return nil, err
-	}
-	start := time.Now()
-	m := merge.New(css)
-	fmt.Printf("%d KB of CSS read in %.0f ms, ", len(css)/1024, time.Since(start).Seconds()*1000)
-	out := make([]string, len(in))
-	start = time.Now()
-	for i, l := range in {
-		out[i] = m.Merge(l)
-	}
-	fmt.Printf("%.1f µs for each list\n", time.Since(start).Seconds()*1e6/float64(cmp.Or(len(in), 1)))
-	for i, l := range in {
-		if slices.ContainsFunc(strings.Fields(l), func(w string) bool { return !m.Known(w) }) {
-			out[i] = "-"
+	out := map[string]*merge.Merger{}
+	for _, j := range jobs {
+		if names[j.Module] == nil || out[j.Module] != nil {
+			continue
+		}
+		_, _, build, err := covered(root, j)
+		if err != nil {
+			continue
+		}
+		if css, err := build(slices.Sorted(maps.Keys(names[j.Module]))); err == nil {
+			out[j.Module] = merge.New(css)
 		}
 	}
 	return out, nil

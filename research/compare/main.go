@@ -11,7 +11,7 @@
 //	go run ./compare conflicts DIR
 //	go run ./compare unseen DIR
 //	go run ./compare lists DIR > lists.txt
-//	go run ./compare merged lists.txt npm.txt
+//	go run ./compare merged DIR lists.txt npm.txt
 //
 // The projects are the rows of a survey (see ../survey) with that version of
 // Tailwind. DIR has a node_modules folder with the npm packages that the
@@ -116,14 +116,15 @@ func run(args []string) error {
 		}
 		return lists(flags.Arg(0), *only, *n)
 	case "merged":
+		only := flags.String("only", "", "use the stylesheets of the jobs whose name matches this regular `expression`")
 		show := flags.Int("n", 0, "how many differences to print")
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
-		if flags.NArg() < 2 {
-			return errors.New("name the file with the lists and the one with a merger's results")
+		if flags.NArg() < 3 {
+			return errors.New("name the folder with the projects, the file with the lists and the one with a merger's results")
 		}
-		return merged(flags.Arg(0), flags.Arg(1), flags.Arg(2), *show)
+		return merged(flags.Arg(0), *only, flags.Arg(1), flags.Arg(2), flags.Arg(3), *show)
 	}
 	return fmt.Errorf("unknown command %q", command)
 }

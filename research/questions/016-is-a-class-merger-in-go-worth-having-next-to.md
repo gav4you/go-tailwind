@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Yes, and it is small. The package that nearly everybody uses is made for version 3 but used with version 4, crashes on classes of daisyUI 5, and doesn't know a project's theme. A trial of 170 lines that reads the app's stylesheet has none of these problems. The idea isn't new, but the one package that has it can't read version 4.
+outcome: Yes, and it is small. The package that nearly everybody uses is made for version 3 but used with version 4, crashes on classes of daisyUI 5, and doesn't know a project's theme. A trial that reads the app's stylesheet knows it, and gets the page right more often than npm's own merger. The idea isn't new, but the one package that has it can't read version 4.
 reopen: One of the two packages gets a release that works with version 4 and with the project's own theme before this is started.
 ---
 
@@ -18,18 +18,18 @@ reopen: One of the two packages gets a release that works with version 4 and wit
 
 **Who uses one:** 117 public packages in 101 repositories import `tailwind-merge-go` (S63). 80 of the 411 templ projects on version 4 use a merger, 78 of them this one (S10).
 
-**How good it is,** from [`data/merge-2026-12-24.md`](../data/merge-2026-12-24.md) (S92), on 20,000 class lists, each made of two real class attributes from templ files, as a component gets them:
+**How good it is,** from [`data/merge-2026-12-24.md`](../data/merge-2026-12-24.md) (S92). 20,000 class lists, each made of two real class attributes of one project, as a component gets them. The project's own stylesheet says whether the page then looks as the last class for each property says:
 
-- It leaves the same classes as npm's tailwind-merge for Tailwind 3 in 99.8% of the lists, and as npm's for Tailwind 4 in 98.9%.
-- It crashes on `list-row`, `list-col-grow` and `list-col-wrap`, all from daisyUI 5, with a nil pointer.
-- It returns the classes in random order. A list keeps its order while it is in a cache of 1,000, but after each start the page's HTML is another one.
+| | Tailwind 4 | Tailwind 3 |
+|---|---:|---:|
+| No merger | 82.7% | 80.8% |
+| npm's tailwind-merge | 96.8% | 94.4% |
+| tailwind-merge-go | 96.8% | 94.3% |
+| Our trial | 98.4% | 97.7% |
 
-**The other way:** `go-tailwind-merge` by tylantz has read the rules from the app's stylesheet since 2024 (S94). Two projects in the survey use it. In a stylesheet of version 4 it finds nothing.
-
-**A trial** of the same idea for both versions, [`merge`](../merge): it reads the stylesheet that the app serves, notes which properties each class sets under which conditions, and drops a class when later ones set all of them. It has no list of Tailwind's classes.
-
-- It leaves the same classes as npm's in 96.8% of the lists with only classes of Tailwind 4. In the others it is mostly right: it drops `p-4` before `px-2 py-1`, which npm's keeps for nothing, and keeps `leading-6` before `text-sm`, which still counts in version 4.
-- It takes 3.5 µs for a list, tailwind-merge-go 42 µs. That hardly matters, because an app has some hundred lists, and they can be kept.
+- tailwind-merge-go is a true copy of npm's merger for Tailwind 3. It crashes on `list-row`, `list-col-grow` and `list-col-wrap`, all from daisyUI 5, and returns the classes in another order after each start.
+- `go-tailwind-merge` by tylantz has read the rules from the app's stylesheet since 2024 (S94). Two projects in the survey use it. In a stylesheet of version 4 it finds nothing.
+- The trial, [`merge`](../merge), does the same for both versions: it notes which properties each class sets under which conditions, and drops a class when later ones set all of them. With version 3 it can't tell components from utilities yet, so its number there is too good.
 
 ## Reported
 

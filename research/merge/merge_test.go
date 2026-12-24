@@ -25,7 +25,9 @@ func TestShorthands(t *testing.T) {
 func TestMerge(t *testing.T) {
 	const css = `@import "tailwindcss"; @plugin; @theme { --color-brand: #abc; --text-tiny: 0.6rem; }
 @utility chip { padding: 1px; border-radius: 9px; }
-@utility tone-* { --tone: --value([*]); }`
+@utility tone-* { --tone: --value([*]); }
+@layer components { .card { padding: 1px; color: red; } }
+.plain { padding: 1px; color: red; }`
 	tests := []struct{ in, want string }{
 		{"px-2 py-1 bg-red-500 p-3 bg-brand", "p-3 bg-brand"},
 		{"p-3 px-2", "p-3 px-2"},
@@ -45,6 +47,13 @@ func TestMerge(t *testing.T) {
 		{"p-4! p-2", "p-4! p-2"},
 		{"bg-black/50 bg-white", "bg-white"},
 		{"mine p-2 mine p-4", "mine p-4"},
+		{"leading-6 text-sm", "leading-6 text-sm"}, // text-sm reads its --tw-leading
+		{"text-sm leading-6", "text-sm leading-6"},
+		{"translate-x-1 translate-y-2", "translate-x-1 translate-y-2"},
+		{"gap-x-4 gap-5", "gap-5"},
+		{"p-4 card", "p-4 card"},
+		{"card p-4", "card p-4"},
+		{"plain p-4 text-brand", "plain p-4 text-brand"},
 	}
 	var names []string
 	for _, test := range tests {
