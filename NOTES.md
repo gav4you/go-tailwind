@@ -625,6 +625,12 @@ Whole runs of `gotw` on published Go projects, with their modules in the module 
 - **This differs from Tailwind on purpose.** A source or a glob that starts in such a folder still counts, such as `@source "./vendor/github.com/gav4you/go4wind"`, or a library in the module cache that a config names by its path.
 - **Other modules in `vendor` count,** as with Tailwind, because they can have pages. In two real projects with 1,345 and 2,671 files in there, they add 1.3 and 1.8 KB.
 
+## In a Dockerfile or a GitHub workflow
+- **What is checked:** `TestReadmeDeploy` runs the commands of the README's Dockerfile and workflow in a small project, without Docker and GitHub. The Dockerfile was also built with Docker, and its program started (24 December 2026, `golang:1.27`). The first time takes 26 s, 16 of them to compile `gotw`. That layer stays until `go.mod` or `go.sum` changes. After an edit of a page the stylesheet takes 0.2 s.
+- **Without a `WORKDIR`** a project lies in `/go` in this image, beside Go's module cache. gotw doesn't scan that, see above.
+- **`go tool gotw -watch`, and not `go run`:** the go command passes SIGTERM on to a tool. `go run` ends by itself and leaves the program running (Go 1.27.5). Ctrl-C ends both, because a terminal sends it to all programs that it runs.
+- **The programs of a release** have the same address in each one, `releases/latest/download/gotw-linux-x64.tar.gz`, because their names have no version. The README's line for them was tried with GNU's `tar` and with the one in Alpine.
+
 ## Serving from a Go web app (gotwhttp, gotwdev)
 - **Two packages.** `gotwhttp` serves a stylesheet and imports only the standard library (`TestImports`). `gotwhttp/gotwdev` connects it to `gotw.Builder` for development, and with that brings in the engine: the same small app is 24.3 MB with it and 13.7 MB without (linux/amd64, Go 1.27.5), or 17.3 and 9.4 MB with `-ldflags "-s -w"`.
 - **`go tool gotw` in `go:generate`,** and not `go run github.com/gav4you/go4wind/cmd/gotw`: that stops in a project with a `vendor` folder, because `go mod vendor` leaves out a command that nothing in the project names. After `go get -tool` the project's `go.mod` names it. `TestReadme` makes new projects from the README's code, with and without `vendor`.

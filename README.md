@@ -22,15 +22,18 @@ go4wind is a project of its own. It is not made or endorsed by Tailwind Labs.
 
 ## Install
 
-You need Go 1.24 or later.
+You need Go 1.24 or later. In a project with a `go.mod`:
+
+    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
+    go tool gotw -version
+
+The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool gotw` where this page has `gotw`.
+
+To try it out, or for a project without a `go.mod`:
 
     go install github.com/gav4you/go4wind/cmd/gotw@latest
 
 Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac, Linux, FreeBSD, NetBSD and OpenBSD.
-
-To pin the version in a project's `go.mod` instead, and run the command as `go tool gotw`:
-
-    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
 
 ## Start a project
 
@@ -363,6 +366,7 @@ With `-watch`, `gotw` keeps running. Each time you save a content file, the conf
 - It follows [component libraries](#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
+- Start it as `gotw` or [`go tool gotw`](#install), not with `go run`: a script or a container that ends `go run` leaves `gotw` running.
 
 From Go, `gotw.Watch` calls a function after each build:
 
@@ -461,7 +465,52 @@ func TestStylesheet(t *testing.T) {
 }
 ```
 
-**Otherwise leave it out:** put it in `.gitignore`, and build it before `go build`. Then name the file itself in the code, `//go:embed static/app.css`, so that a build without it stops. With `//go:embed static` such a build goes through when the folder has other files, and the pages have no styles.
+**Otherwise leave it out:** put it in `.gitignore`, and build it before `go build`, [also in Docker and on GitHub](#in-a-dockerfile-or-a-github-workflow). Then name the file itself in the code, `//go:embed static/app.css`, so that a build without it stops. With `//go:embed static` such a build goes through when the folder has other files, and the pages have no styles.
+
+## In a Dockerfile or a GitHub workflow
+
+`gotw` comes with the project's Go modules, so there is no stage and no step for Node. These examples are for a project that has it [in `go.mod`](#install) and its stylesheet [not in git](#publish-the-stylesheet-or-not).
+
+A `Dockerfile` for an app that has its stylesheet in the binary:
+
+```dockerfile
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download && go tool gotw -version
+COPY . .
+RUN go tool gotw -i input.css -o static/app.css -minify
+RUN CGO_ENABLED=0 go build -o /app .
+
+FROM scratch
+COPY --from=build /app /app
+ENTRYPOINT ["/app"]
+```
+
+`go tool gotw -version` compiles `gotw` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again.
+
+A workflow, such as `.github/workflows/test.yml`:
+
+```yaml
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go tool gotw -i input.css -o static/app.css -minify
+      - run: go tool gotw check -i input.css
+      - run: go test ./...
+```
+
+`setup-go` keeps what Go compiles for the next run, so `gotw` too. The step with `check` fails when a class name [is wrong](#check-class-names).
+
+Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
+
+    curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/gotw-linux-x64.tar.gz | tar -xz --strip-components=1 gotw-linux-x64/gotw
 
 ## Merge conflicting classes
 

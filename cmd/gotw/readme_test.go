@@ -5,37 +5,63 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-// TestReadme makes a new project with the Go code in the README, and builds it
-// with both versions of Tailwind. The generator, the command and the server for
-// development all have to give the same stylesheet, also with a vendor folder.
-func TestReadme(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
+// inReadme returns the code in the README that is in the language lang and has
+// part in it.
+func inReadme(t *testing.T, lang, part string) string {
+	t.Helper()
+	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := strings.ReplaceAll(string(readme), "\r\n", "\n")
-	code := regexp.MustCompile("(?s)\n```go\n(.*?\n)```\n").FindAllStringSubmatch(text, -1)
-	with := func(part string) string {
-		for _, block := range code {
-			if strings.Contains(block[1], part) {
-				return block[1]
-			}
+	for _, block := range regexp.MustCompile("(?s)\n```"+lang+"\n(.*?\n)```\n").FindAllStringSubmatch(text, -1) {
+		if strings.Contains(block[1], part) {
+			return block[1]
 		}
-		t.Fatalf("the README has no Go code with %q", part)
-		return ""
 	}
+	t.Fatalf("the README has no code in %s with %q", lang, part)
+	return ""
+}
+
+// goMod is the go.mod of a new project that has gotw as a tool.
+func goMod(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "module app\n\ngo 1.24\n\ntool github.com/gav4you/go4wind/cmd/gotw\n\nrequire github.com/gav4you/go4wind v0.0.0\n\n" +
+		"replace github.com/gav4you/go4wind => " + strconv.Quote(filepath.ToSlash(root)) + "\n"
+}
+
+// output runs a program in dir and returns what it prints.
+func output(t *testing.T, dir string, env []string, name string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(append(os.Environ(), "GOWORK=off"), env...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%s %s: %v\n%s%s", name, strings.Join(args, " "), err, out, &stderr)
+	}
+	return string(out)
+}
+
+// TestReadme makes a new project with the Go code in the README, and builds it
+// with both versions of Tailwind. The generator, the command and the server for
+// development all have to give the same stylesheet, also with a vendor folder.
+func TestReadme(t *testing.T) {
+	with := func(part string) string { return inReadme(t, "go", part) }
 	project := files{
-		"go.mod": "module app\n\ngo 1.24\n\ntool github.com/gav4you/go4wind/cmd/gotw\n\nrequire github.com/gav4you/go4wind v0.0.0\n\n" +
-			"replace github.com/gav4you/go4wind => " + strconv.Quote(filepath.ToSlash(root)) + "\n",
+		"go.mod":                  goMod(t),
 		"templates/index.html":    `<body class="p-4 md:flex"><p class="card">`,
 		"internal/gencss/main.go": with("gotw.Write("),
 		"generate.go":             "package main\n\n" + with("//go:generate go run ./internal/gencss"),
@@ -93,18 +119,7 @@ func main() {
 					save(t, filepath.Join(dir, path), text)
 				}
 			}
-			run := func(args ...string) string {
-				cmd := exec.Command("go", args...)
-				cmd.Dir = dir
-				cmd.Env = append(os.Environ(), "GOWORK=off")
-				var stderr strings.Builder
-				cmd.Stderr = &stderr
-				out, err := cmd.Output()
-				if err != nil {
-					t.Fatalf("go %s: %v\n%s%s", strings.Join(args, " "), err, out, &stderr)
-				}
-				return string(out)
-			}
+			run := func(args ...string) string { return output(t, dir, nil, "go", args...) }
 			run("generate")
 			run("test", ".")
 			css := run("run", "./dev")
@@ -126,5 +141,47 @@ func main() {
 				same()
 			}
 		})
+	}
+}
+
+// TestReadmeDeploy runs the commands in the README's Dockerfile and in its GitHub
+// workflow, without Docker and GitHub.
+func TestReadmeDeploy(t *testing.T) {
+	app := filepath.Join(t.TempDir(), "app.exe")
+	for lang, command := range map[string]string{"dockerfile": "RUN ", "yaml": "- run: "} {
+		t.Run(lang, func(t *testing.T) {
+			dir := t.TempDir()
+			for path, text := range (files{
+				"go.mod":               goMod(t),
+				"input.css":            `@import "tailwindcss";`,
+				"templates/index.html": `<body class="p-4 md:flex">`,
+				"main.go":              "package main\n\nimport _ \"embed\"\n\n//go:embed static/app.css\nvar css string\n\nfunc main() { println(css) }\n",
+			}) {
+				save(t, filepath.Join(dir, path), text)
+			}
+			for line := range strings.Lines(inReadme(t, lang, command)) {
+				_, line, _ = strings.Cut(strings.TrimSpace(line), command)
+				for part := range strings.SplitSeq(line, " && ") {
+					words := strings.Fields(part)
+					if i := slices.Index(words, "/app"); i >= 0 {
+						words[i] = app
+					}
+					var env []string
+					for len(words) > 0 && strings.Contains(words[0], "=") {
+						env, words = append(env, words[0]), words[1:]
+					}
+					if len(words) > 0 {
+						output(t, dir, env, words[0], words[1:]...)
+					}
+				}
+			}
+			css, err := os.ReadFile(filepath.Join(dir, "static", "app.css"))
+			if err != nil || !strings.Contains(string(css), `.md\:flex{display:flex}`) {
+				t.Errorf("err %v, the stylesheet is\n%s", err, css)
+			}
+		})
+	}
+	if _, err := os.Stat(app); err != nil {
+		t.Error("the Dockerfile builds no program:", err)
 	}
 }
