@@ -1,0 +1,221 @@
+// Makes random programs of the kind that config files have, and records what
+// Node gives for each: expressions with JavaScript's own functions
+// (expressions.mjs), and statements inside each other. The same count and seed
+// give the same programs.
+//
+// To compare the reader of configs on other ones than those in the fixture:
+//   node programs.mjs <count> <seed> /tmp/programs.json.gz
+//   CONFIG_PROGRAMS=/tmp/programs.json.gz go test -run TestConfigPrograms ../../tailwind
+import fs from 'node:fs'
+import vm from 'node:vm'
+import { gzipSync } from 'node:zlib'
+import { expressions, START } from './expressions.mjs'
+import { random, words } from './random.mjs'
+
+/**
+ * Runs a function with statements, and writes down what it gives to log, what it
+ * returns or throws, and what is in box afterwards and in the functions that it
+ * keeps.
+ */
+const RUN = `
+const run = (f) => {
+  const out = [], box = { a: 1, b: 'x' }, kept = []
+  const log = (v) => { if (out.length > 300) throw 'too much'; out.push(show(v)); return v }
+  try { out.push('returned ' + show(f(log, box, kept))) } catch (e) { out.push('threw ' + (e && typeof e.message === 'string' ? 'an error' : show(e))) }
+  out.push('box ' + show(box))
+  kept.forEach((k) => { try { out.push('kept ' + show(k())) } catch { out.push('kept one that throws') } })
+  return out.join('; ')
+}
+`
+
+/** Returns a function with statements. */
+function statements(r) {
+  const { pick, chance, upTo } = r
+  const one = (...makes) => pick(makes)()
+  let names = 0
+  const name = (letter) => letter + ++names
+
+  // A scope has the names that can be read and those that can be assigned to,
+  // and tells whether return, break and continue are possible.
+  const inside = (scope, read = [], more = {}) => ({ ...scope, read: [...scope.read, ...read], assign: [...scope.assign], ...more })
+  const called = (scope, ...read) => ({ ...inside(scope, read), function: true, loop: false, switch: false })
+  const changeable = (scope, ...read) => ({ ...scope, assign: [...scope.assign, ...read] })
+
+  function value(scope, d) {
+    const known = () => pick(scope.read)
+    if (d <= 0) return one(known, known, known, () => String(upTo(4)), () => pick(words(`'a' 'b' '' true false null undefined 1.5 -1`)))
+    d--
+    const assigned = (make) => () => (scope.assign.length ? make(pick(scope.assign)) : known())
+    return one(
+      known,
+      known,
+      () => `(${value(scope, d)} ${pick(words('+ - * % < > <= >= === !== == != && || ?? & | ,'))} ${value(scope, d)})`,
+      () => `(${value(scope, d)} ? ${value(scope, d)} : ${value(scope, d)})`,
+      () => `!${value(scope, d)}`,
+      () => `typeof ${value(scope, d)}`,
+      () => `[${value(scope, d)}, ${value(scope, d)}]`,
+      () => `({ k: ${value(scope, d)} }).k`,
+      () => `log(${value(scope, d)})`,
+      assigned((x) => `(${x} ${pick(words('= += -= *= ??= ||= &&= |='))} ${value(scope, d)})`),
+      assigned((x) => x + pick(['++', '--'])),
+      assigned((x) => pick(['++', '--']) + x),
+      () => `box.${pick(['a', 'b', 'c'])}`,
+      () => `box.${pick(['a', 'b'])}${pick(['++', '--'])}`,
+      () => `(box.${pick(['a', 'b', 'c'])} ${pick(['=', '+=', '??='])} ${value(scope, d)})`,
+      () => `(() => ${value(scope, d)})()`,
+      () => {
+        const p = name('p')
+        return `((${p}) => { ${several(changeable(called(scope, p), p), d, 2)} })(${value(scope, d)})`
+      },
+      () => {
+        const p = name('p'), rest = name('r')
+        return `(({ ${p} = ${value(scope, 0)}, ...${rest} }) => [${p}, ${rest}])({ ${p}: ${value(scope, d)}, z: 1 })`
+      },
+      () => {
+        const p = name('p'), rest = name('r')
+        return `(([${p}, ...${rest}]) => [${rest}, ${p}])([${value(scope, d)}, ${value(scope, 0)}, 2])`
+      },
+    )
+  }
+  const condition = (scope) => one(
+    () => value(scope, 1),
+    () => `(${pick(scope.read)} ${pick(['<', '>', '===', '!='])} ${upTo(3)})`,
+    () => pick(['true', 'false']),
+  )
+
+  /** Statements that have none inside, but for functions. */
+  function simple(scope, d) {
+    const declared = (n, kind) => {
+      scope.read.push(n)
+      if (kind !== 'const') scope.assign.push(n)
+    }
+    const log = () => `log(${value(scope, 2)});`
+    return one(
+      log,
+      log,
+      () => (scope.assign.length ? `${pick(scope.assign)} ${pick(['=', '+=', '-='])} ${value(scope, 2)};` : ';'),
+      () => {
+        const n = name('v'), kind = pick(['let', 'const', 'var']), v = value(scope, 2)
+        declared(n, kind)
+        return `${kind} ${n} = ${v};`
+      },
+      () => {
+        const a = name('v'), b = name('v'), list = `[${value(scope, 1)}, ${value(scope, 1)}]`, other = value({ ...scope, assign: [] }, 0)
+        declared(a, 'const')
+        declared(b, 'const')
+        return `const [${a}, ${b} = ${other}] = ${list};`
+      },
+      () => {
+        const f = name('f'), p = name('p')
+        return `function ${f}(${p}${chance(0.3) ? ` = ${value({ read: ['box'], assign: [] }, 0)}` : ''}) { ${several(changeable(called(scope, p), p), d - 1, 2)} } log(${f}(${value(scope, 1)}));`
+      },
+      () => `kept.push(() => ${pick(scope.read)});`,
+      () => (scope.function && chance(0.5) ? `return ${value(scope, 2)};` : log()),
+      () => (scope.loop && chance(0.6) ? `if (${condition(scope)}) ${pick(['break', 'continue'])};` : ';'),
+      () => (scope.switch && chance(0.6) ? `if (${condition(scope)}) break;` : ';'),
+      () => (chance(0.3) ? `throw ${value(scope, 1)};` : `if (${condition(scope)}) throw ${one(() => pick([`new Error('no')`, `new TypeError('no')`]), () => value(scope, 0))};`),
+    )
+  }
+
+  /** Statements with others inside. */
+  function nested(scope, d) {
+    d--
+    const body = (inner) => one(
+      ...Array(8).fill(() => `{ ${several(inner, d, 3)} }`),
+      () => `log(${value(inner, 1)});`,
+      () => (inner.loop && chance(0.5) ? pick(['break;', 'continue;']) : ';'),
+    )
+    const loop = (...read) => inside(scope, read, { loop: true, switch: false })
+    return one(
+      () => `if (${condition(scope)}) ${body(inside(scope))}${chance(0.5) ? ` else ${body(inside(scope))}` : ''}`,
+      () => {
+        const i = name('i')
+        return `for (let ${i} = 0; ${i} < ${1 + upTo(3)}; ${pick([`${i}++`, `++${i}`, `${i} += 2`, `${i} = ${i} + 1`])}) ${body(loop(i))}`
+      },
+      () => {
+        const i = name('i')
+        return `for (var ${i} = 3; ${i}; ${i}--) ${body(loop(i))} log(${i});`
+      },
+      () => {
+        const x = name('x')
+        return `for (let ${x} of [1, ${value(scope, 1)}, 'z']) ${body(changeable(loop(x), x))}`
+      },
+      () => {
+        const x = name('x')
+        return `for (const ${x} of ${pick(['[1, 2, 3]', `'ab'`, `new Set([1, 1, 'q'])`, 'Object.keys({ a: 1, b: 2 })'])}) ${body(loop(x))}`
+      },
+      () => {
+        const x = name('x'), y = name('y')
+        return `for (const [${x}, ${y}] of ${pick(['Object.entries({ a: 1, b: [2] })', `new Map([['k', 1], [2, 'v']])`, `['x', 'y'].entries()`])}) ${body(loop(x, y))}`
+      },
+      () => {
+        const x = name('x')
+        return `for (${pick(['const', 'let', 'var'])} ${x} in ${pick(['box', '{ b: 1, a: 2, 1: 3 }', '[5, 6]'])}) ${body(loop(x))}`
+      },
+      () => {
+        const n = name('n')
+        return `let ${n} = 0; while (${n}++ < ${1 + upTo(2)}) ${body(loop(n))} log(${n});`
+      },
+      () => {
+        const n = name('n')
+        return `let ${n} = 0; do ${body(loop(n))} while (++${n} < ${1 + upTo(2)}); log(${n});`
+      },
+      () => {
+        // What a case declares stays in a block, so that no other can meet it too early
+        const inner = inside(scope, [], { switch: true, loop: false })
+        const then = () => (chance(0.5) ? `{ ${several(inner, d, 2)} }` : `log(${value(inner, 1)});`) + (chance(0.6) ? ' break;' : '')
+        const cases = r.list(1, 4, () => `case ${value(inner, upTo(1))}: ${chance(0.8) ? then() : ''}`)
+        if (chance(0.6)) cases.splice(upTo(cases.length), 0, `default: ${then()}`)
+        return `switch (${value(scope, 1)}) { ${cases.join(' ')} }`
+      },
+      () => {
+        const e = name('e'), caught = chance(0.8) ? ` (${e}) { log(${pick([`typeof ${e}`, `${e} && ${e}.message`])}); ` : ' { '
+        return `try { ${several(inside(scope), d, 3)} } catch${caught}${several(inside(scope), d, 2)} }${chance(0.4) ? ` finally { ${several(inside(scope), d, 2)} }` : ''}`
+      },
+      () => `try { ${several(inside(scope), d, 3)} } finally { ${several(inside(scope), d, 2)} }`,
+      () => {
+        const x = name('x'), i = name('i')
+        return `[3, 1, 2].forEach((${x}, ${i}) => { ${several(called(scope, x, i), d, 2)} });`
+      },
+      () => {
+        const x = name('x')
+        return `log([3, 1, 2].map((${x}) => { ${several(called(scope, x), d, 2)} }));`
+      },
+      () => {
+        const f = name('f'), n = name('n')
+        return `const ${f} = (${n}) => { if (${n} <= 0) return ${value(scope, 0)}; ${several(called(scope, n), d, 1)} return [${n}, ${f}(${n} - 1)] }; log(${f}(${upTo(3)}));`
+      },
+    )
+  }
+
+  /** One to max statements in a block of their own. */
+  function several(scope, d, max) {
+    const inner = inside(scope)
+    return r.list(1, max, () => (d <= 0 || chance(0.42) ? simple(inner, d) : nested(inner, d))).join(' ')
+  }
+  return `(log, box, kept) => { ${several({ read: ['box'], assign: [], function: true }, 3, 5)} }`
+}
+
+const [, , count, seed, out] = process.argv
+const cases = []
+for (let i = 0; cases.length < count; i++) {
+  const r = random(+seed, i)
+  const src = r.chance(0.6) ? `show(${expressions(r)(1 + r.upTo(3))})` : `run(${statements(r)})`
+  if (src.length > 2000) continue
+  let script
+  try {
+    script = new vm.Script(START + RUN + src)
+  } catch {
+    continue // -1 ** 2, for example, is not allowed
+  }
+  const c = { name: `${seed}-${i}`, src }
+  try {
+    c.want = script.runInNewContext({}, { timeout: 1000 })
+    if (c.want.length > 10000) continue
+  } catch (e) {
+    if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') continue
+    c.error = `${e.name}: ${e.message}`
+  }
+  cases.push(c)
+}
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: START + RUN, cases }), { level: 9 }))

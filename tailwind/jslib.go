@@ -1384,7 +1384,12 @@ func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
 		re.flags.unicode && slices.ContainsFunc(in, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}
-	return &jsSearch{m, at, re, re.newState(in), in, text, re.names, strings.Contains(r.Flags, "g")}
+	state := re.newState(in)
+	state.count = func(units int) {
+		m.run.steps += units / 16
+		m.run.count(m, at)
+	}
+	return &jsSearch{m, at, re, state, in, text, re.names, strings.Contains(r.Flags, "g")}
 }
 
 // from finds the first match that starts at a unit or later: where it starts and

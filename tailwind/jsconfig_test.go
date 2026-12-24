@@ -87,6 +87,66 @@ func TestConfigValues(t *testing.T) {
 	}
 }
 
+// readFiles returns a function that reads from files, by their paths.
+func readFiles(files map[string]string) func(string) ([]byte, error) {
+	return func(path string) ([]byte, error) {
+		if s, ok := files[unixPaths(path)]; ok {
+			return []byte(s), nil
+		}
+		return nil, os.ErrNotExist
+	}
+}
+
+// TestConfigOrder has what needs more than one file, or more than one config,
+// and what the engine of the add-on does in another way than Node. The values
+// are Node's.
+func TestConfigOrder(t *testing.T) {
+	files := readFiles(map[string]string{
+		"/p/colors.js":  "module.exports = { red: '#f00' }",
+		"/p/extend.js":  "const colors = require('./colors')\ncolors.brand = '#123'\ncolors.runs = (colors.runs || 0) + 1",
+		"/p/broken.js":  "const colors = require('./colors')\ncolors.tries = (colors.tries || 0) + 1\nif (colors.tries < 3) throw new Error('try ' + colors.tries)\nmodule.exports = colors.tries",
+		"/p/imports.js": "import './extend.js'\nimport './extend'\nimport colors from './colors.js'\nexport default { colors: { ...colors } }",
+		"/p/requires.js": `const tries = []
+for (let i = 0; i < 4; i++) {
+  try { tries.push(require('./broken')) } catch (e) { tries.push(e.message) }
+}
+module.exports = { tries }`,
+		"/p/missing.js": `let plugin
+try { plugin = require('not-installed') } catch (e) { plugin = e.code }
+module.exports = { plugin }`,
+		"/p/spread.js": `const start = { z: 0 }
+module.exports = {
+  after: { ...start, a: 1, b: 2, a: 3 },
+  before: { a: 1, b: 2, a: 3, ...start },
+}`,
+		"/p/change.js": `const colors = require('tailwindcss/colors')
+const theme = require('tailwindcss/defaultTheme')
+const config = require('tailwindcss/defaultConfig')
+const resolved = require('tailwindcss/resolveConfig')({ theme: {} })
+module.exports = { before: [colors.brand, theme.spacing.brand, config.theme.screens.brand, resolved.theme.spacing.brand] }
+colors.brand = '#123'
+delete theme.spacing[4]
+theme.spacing.brand = theme.screens.brand = config.theme.screens.brand = resolved.theme.spacing.brand = '1px'
+module.exports.after = [require('tailwindcss/colors').brand, require('tailwindcss/defaultTheme').spacing.brand, config.theme.screens.brand, resolved.theme.spacing.brand]
+module.exports.four = [theme.spacing[4], resolved.theme.spacing[4]]`,
+	})
+	for _, c := range []struct{ file, want string }{
+		{"imports", `{"colors":{"red":"#f00","brand":"#123","runs":1}}`},
+		{"requires", `{"tries":["try 1","try 2",3,3]}`},
+		{"missing", `{"plugin":"MODULE_NOT_FOUND"}`},
+		{"spread", `{"after":{"z":0,"b":2,"a":3},"before":{"a":3,"b":2,"z":0}}`},
+		{"change", `{"before":[null,null,null,null],"after":["#123","1px","1px","1px"],"four":[null,"1rem"]}`},
+		{"change", `{"before":[null,null,null,null],"after":["#123","1px","1px","1px"],"four":[null,"1rem"]}`}, // the same once more
+	} {
+		got, err := ReadConfigFile("/p/"+c.file+".js", files)
+		if err != nil {
+			t.Errorf("%s: %v", c.file, err)
+		} else if got := toJSON(t, got); got != c.want {
+			t.Errorf("%s\ngot  %s\nwant %s", c.file, got, c.want)
+		}
+	}
+}
+
 // TestConfigErrors reads files that are wrong, or that need a JavaScript
 // engine. The error starts with the place marked with § in the file.
 func TestConfigErrors(t *testing.T) {
@@ -130,6 +190,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: import.meta§.dirname }", "import.meta.dirname" + engine},
 		{"module.exports = { x: §import('x') }", "a dynamic import" + engine},
 		{"const f = () => §f()\nmodule.exports = { x: f() }", "a function that keeps calling itself" + engine},
+		{"const f = () => { try { §f() } catch { f() } }\nf()", "a function that keeps calling itself" + engine},
 		{"const f = §async () => 1\nmodule.exports = { x: f() }", "an async function" + engine},
 		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (JavaScript's JSON at /p/node_modules/fancy/lib/index.js:2)` + engine},
 		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},

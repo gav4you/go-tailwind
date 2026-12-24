@@ -73,7 +73,15 @@ type reState struct {
 	starts []int // of the groups that have not ended yet
 	loops  []reLoop
 	needs  []needed
-	behind int // where the lookbehind has to end that is being matched
+	behind int             // where the lookbehind has to end that is being matched
+	count  func(units int) // is told how much is tried, unless it is nil
+}
+
+// tries counts work that can repeat without end, as in /(a+)+b/.
+func (s *reState) tries(units int) {
+	if s.count != nil {
+		s.count(units)
+	}
 }
 
 // reLoop is where a quantifier is in its loop.
@@ -899,6 +907,7 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 			alts[i] = c.guard(kid, next, k)
 		}
 		return func(s *reState, i int) bool {
+			s.tries(len(alts))
 			for _, alt := range alts {
 				if alt.match(s, i) {
 					return true
@@ -993,6 +1002,7 @@ func (c *reCompiler) compile(n *reNode, next ahead, k reMatcher) reMatcher {
 func (c *reCompiler) lookBehind(n *reNode) reMatcher {
 	m := c.guard(n, anything, func(s *reState, i int) bool { return i == s.behind })
 	return func(s *reState, i int) bool {
+		s.tries(i)
 		outer := s.behind
 		s.behind = i
 		start := i
@@ -1012,6 +1022,7 @@ func repeatUnit(n *reNode, next ahead, k reMatcher) reMatcher {
 		for end < len(s.in) && (max < 0 || end-i < max) && u.has(s.in[end]) {
 			end++
 		}
+		s.tries(end - i)
 		if lazy {
 			for j := i + min; j <= end; j++ {
 				if next.at(s.in, j) && k(s, j) {
@@ -1041,6 +1052,7 @@ func (c *reCompiler) repeat(n *reNode, next ahead, k reMatcher) reMatcher {
 		if max >= 0 && loop.count >= max {
 			return false
 		}
+		s.tries(1)
 		s.loops[slot] = reLoop{loop.count + 1, i}
 		// JS clears the captures of the quantified atom at each iteration
 		var buf [16]int
