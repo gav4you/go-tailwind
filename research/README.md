@@ -7,6 +7,7 @@ This branch is where go4wind (go-tailwind until it is renamed) decides what to b
 <!-- closed -->
 | | Question | Answer | Decision |
 |---|---|---|---|
+| Q2 | [How are Go projects with Tailwind set up today: which version, installed how, with which plugins?](questions/002-how-are-go-projects-with-tailwind-set-up-today.md) | Projects have moved to version 4, and one in three has Node only for Tailwind. Version 4 has to work in the gotw command with typography, forms and daisyUI and without Node; other plugins matter to 1 in 20. | **build** |
 <!-- /closed -->
 
 ## Next, best first
@@ -16,7 +17,6 @@ This branch is where go4wind (go-tailwind until it is renamed) decides what to b
 |---|---|---|---|---|---|---|
 | Q10 | [Can go4wind give Hugo sites a way to build Tailwind without Node again?](questions/010-can-go4wind-give-hugo-sites-a-way-to-build.md) | 10.0 | 4 | 5 | 2 | Q1: Hugo's release notes |
 | Q1 | [What do Go web developers complain about when they use Tailwind?](questions/001-what-do-go-web-developers-complain-about-when.md) | 8.3 | 5 | 5 | 3 | first list |
-| Q2 | [How are Go projects with Tailwind set up today: which version, installed how, with which plugins?](questions/002-how-are-go-projects-with-tailwind-set-up-today.md) | 8.3 | 5 | 5 | 3 | first list |
 | Q3 | [How does go4wind compare with the other ways to build Tailwind, on correctness, speed and size?](questions/003-how-does-go4wind-compare-with-the-other-ways-to.md) | 6.7 | 5 | 4 | 3 | first list |
 | Q4 | [Which differences from real Tailwind show up when popular open-source projects are built with go4wind?](questions/004-which-differences-from-real-tailwind-show-up-when.md) | 6.2 | 5 | 5 | 4 | first list |
 | Q7 | [What is missing in editors for class names in templ and Go files?](questions/007-what-is-missing-in-editors-for-class-names-in.md) | 5.3 | 4 | 4 | 3 | first list |
