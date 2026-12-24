@@ -178,6 +178,32 @@ var sides = map[string][]string{
 	}
 }
 
+// TestCheckTexts has texts with one class of Tailwind's, which say less than a
+// text of classes: only the words with a dash are judged.
+func TestCheckTexts(t *testing.T) {
+	for _, tt := range []struct{ text, want string }{
+		{"opacty-0 scale-90", "opacty-0"},
+		{"scale-90 btn-soft opacty-0", ""}, // most words are unknown
+		{"scale-90 flxe", ""},
+		{"scale-90 mt-2 flxe", "flxe"},
+		{"opacity 1s, max-widht 1s ease-in-out", ""},
+		{"opacity, trnsition-all scale-90 flex", ""},
+		{"align-items: opacty-0 scale-90 flex", ""},
+		{"hover:opacty-0 scale-90", "hover:opacty-0"},
+		{`opacty-0", "scale-90", "my-own`, ""}, // single words
+		{`opacty-0", "scale-90", "mt-2`, "opacty-0"},
+		{"trnsition-all shadow-[0_0_1px,0_0_2px] flex", "trnsition-all"},
+		{"hidden trnsition-all", ""},
+		{"flex p-4 w-[calc(100% -2rem)]", "w-[calc(100% -2rem)]"},
+	} {
+		o := writeProject(t, "\n-- own.css --\n.my-own { color: red }\n-- a.go --\npackage a\n\nvar a = f(\""+tt.text+"\")\n")
+		o.Content = []string{"./*.go"}
+		if got := reported(t, o); got != tt.want {
+			t.Errorf("%s: %s reported, want %s", tt.text, got, tt.want)
+		}
+	}
+}
+
 func TestCheckSpaces(t *testing.T) {
 	o := writeProject(t, `
 -- a.html --
@@ -722,6 +748,48 @@ func TestDisplay(t *testing.T) {
 	t.Chdir(link)
 	if got := display(file); got != "a.templ" {
 		t.Errorf("a file here, in a folder with another name, is %s", got)
+	}
+}
+
+// TestCheckPartsOfNames: a stylesheet that goes by a part of a name says that
+// there are such classes, unless these are Tailwind's or Tailwind built it. So a
+// build changes nothing.
+func TestCheckPartsOfNames(t *testing.T) {
+	const parts = ` [class^="icon-"], [class$="-box"], a:not([class^="rounded-"]), a:not([class$="-full"]) { color: red }`
+	for _, input := range []string{"@import 'tailwindcss';", "@tailwind base; @tailwind components; @tailwind utilities;"} {
+		p := newProject(t, map[string]string{
+			"tailwind.config.js": "module.exports = { content: ['./*.html'] }",
+			"input.css":          input + parts,
+			"a.html": `<p class="flex p-4 icon-home a-box [&_svg:not([class*='text-'])]:mt-2 [&_[class*='logo-']]:mt-4"></p>
+<p class="text-smm rounded-ful roundd-full logo-home my-icon-home a-box-2"></p>`,
+		})
+		o := Options{Dir: p.dir, Input: p.path("input.css")}
+		const all = `
+a.html:2:11: unknown class "text-smm"; did you mean "text-sm"?
+a.html:2:20: unknown class "rounded-ful"; did you mean "rounded-full"?
+a.html:2:32: unknown class "roundd-full"; did you mean "rounded-full"?
+a.html:2:44: unknown class "logo-home"
+a.html:2:54: unknown class "my-icon-home"
+a.html:2:67: unknown class "a-box-2"
+`
+		want(t, problems(t, o, CheckOptions{Strict: true}), all)
+		if err := Write(o, p.path("out.css")); err != nil {
+			t.Fatal(err)
+		}
+		want(t, problems(t, o, CheckOptions{Strict: true}), all)
+	}
+}
+
+// TestCheckLanguages: the classes in the <style> of a page are known, whatever it is
+// written in.
+func TestCheckLanguages(t *testing.T) {
+	for _, ending := range strings.Fields("templ html tmpl gohtml template jet qtpl django pongo2 gsx vugu goht got ego ace amber pug haml slim") {
+		p := newProject(t, map[string]string{"input.css": "@import 'tailwindcss';", "a." + ending: `<style>.gp-4 { gap: 1px }</style>
+<p class="gp-4 flx p-4 gap-2"></p>`})
+		res, err := Check(Options{Dir: p.dir, Input: p.path("input.css")}, CheckOptions{})
+		if err != nil || len(res.Problems) != 1 || res.Problems[0].Class != "flx" {
+			t.Errorf(".%s: %v, %v", ending, res.Problems, err)
+		}
 	}
 }
 

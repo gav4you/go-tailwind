@@ -4,6 +4,7 @@
 package classcheck
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -180,6 +181,12 @@ func (c *Checker) IsVariant(v string) bool {
 func (c *Checker) IsFamily(name string) bool {
 	c.prepare()
 	return c.roots[name] != nil
+}
+
+// Lists reports whether re matches a class of Tailwind's.
+func (c *Checker) Lists(re *regexp.Regexp) bool {
+	c.prepare()
+	return slices.ContainsFunc(c.classes, re.MatchString)
 }
 
 func anyClass(separator string) string { return separator + "[color:red]" }

@@ -1,6 +1,7 @@
 package classfind
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -14,16 +15,18 @@ func TestStyled(t *testing.T) {
 		{"comments and strings", "a.css", `/* .old {} */ .a::after { content: ".b { }" } .c{}`, "a c"},
 		{"attributes", "a.css", `[class^="icon-"], [class*=" col-"], [class~=lead], :not([class~="not-prose"] *) {}`, "lead not-prose icon-* *col-*"},
 		{"scss", "a.scss", "// .old {}\n.btn, .tag { &-primary { x: y } &__icon, &.on { .dot { x: y } } @media print { &--big { x: y } } }", "btn tag btn-primary tag-primary btn__icon on tag__icon dot btn--big tag--big"},
-		{"scss names filled in", "a.scss", ".col-#{$n} { x: y } .#{$name}-#{$n} { x: y } .m-#{$side}-auto { width: #{$w}; }", "col-* m-*-auto"},
+		{"scss names filled in", "a.scss", ".col-#{$n} { x: y } .g-#{$n} { x: y } .#{$name}-#{$n} { x: y } .m-#{$side}-auto { width: #{$w}; }", "col-* m-*-auto"},
+		{"parts of names", "a.css", `[class^="a-"], [class*="_"], .b[class$=box] { x: y }`, "b *box"},
 		{"less", "a.less", ".row-@{n} { .mixin(); .cell; }", "row-*"},
 		{"sass", "a.sass", ".menu\n  .item\n    color: red", "menu item"},
 		{"variants and scopes", "a.css", "@custom-variant dark (&:where(.dark, .dark *));\n@scope (.card) to (.content) { img { x: y } }\n@import url(a.css);", "dark card content"},
+		{"built by Tailwind", "a.css", `/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */ .a svg:not([class*='size-']) { x: y }`, "a"},
 		{"unfinished", "a.css", ".a { .b { .c", "a b"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := Styled(tt.file, tt.src)
-			if got := strings.Join(append(s.Classes, s.Patterns...), " "); got != tt.want {
+			if got := strings.Join(slices.Concat(s.Classes, s.Patterns, s.Parts), " "); got != tt.want {
 				t.Errorf("Styled(%s)\n got %s\nwant %s", tt.src, got, tt.want)
 			}
 		})
@@ -38,6 +41,11 @@ func TestInlineStyles(t *testing.T) {
 	got := InlineStyles("<style>.a{}</style><p class=\"b\"><style type=\"text/css\">\n.c { .d {} }\n</style>").Classes
 	if strings.Join(got, " ") != "a c d" {
 		t.Errorf("got %q", got)
+	}
+	for start, want := range map[string]int{"": 1, "/*! tailwindcss v3.4.19 | MIT License | https://tailwindcss.com*/": 0} {
+		if got := InlineStyles("<style>" + start + "[class^=icon-]{}</style>").Parts; len(got) != want {
+			t.Errorf("after %q: got %q", start, got)
+		}
 	}
 }
 

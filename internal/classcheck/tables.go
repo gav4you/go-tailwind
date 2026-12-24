@@ -276,19 +276,19 @@ var fromTheme = func() map[string]string {
 // They come from the stylesheets of Bootstrap, Bulma, Semantic UI, UIkit,
 // Primer and others, and from everyday English.
 var ordinary = set(`able action actions alien alt are auth back bake ball based basic bath bearing bed bell bill black blank blind blue blurb bolt
-	bond bot bound bounded bow bread cable cal call camp card cards care cart case cash cause central change chip clean clearing clock
-	clone close cold colon color comment comments connect constant contained content contest contexts counter creative crop crow cup currency
-	cut deep desc disable dish disk divided divider done dot drip education eight event ext fable fast file film fine flat flip flux
-	fold foot force form fort found founded fraction front gay git glow gold grad grey grin grip grounded group hand hard heading
-	heard hearing hero hide hill hold hot hover huge image incline inert insert intent invent inverse invest item items king lamp lane
-	last late law leader life lift light like line link list live loading locale lock lost love low main man map marker menu mid mine
-	mini mixed mode moon more move movie multiple navy negative new news next nine node normal note num object offline old one online
-	option order original over own pad page pager paint pane past pay peace pen per pick pie pill pin plan plane plate plug point pop
-	pound prev print printer pull range read reader reside ride ring role room rope rose round row saint sale sand scan select sell
+	bond bot bound bounded bow bread brow cable cal call camp card cards care cart case cash cause central change chip clean clearing clock
+	clone close cold colon color column comment comments connect constant contained content contest contexts counter creative crop crow cup currency
+	cut deep desc disable dish disk divided divider done dot drip drow dtable education eight enter erow event ext fable fast file film fine flat flip flux
+	fold foot force form fort found founded fraction front frow gay git glow gold grad grey grin grip grounded group hand hard heading
+	heard hearing hero hide hill hold hot hover hrow huge image in incline inert insert intent invent inverse invest item items king lamp lane
+	last late law leader life lift light like line link list live loading locale lock lost love low lrow main man map marker menu mid mine
+	mini mixed mode moon more move movie mrow mtable multiple navy negative new news next nine node normal note nrow num object offline old one online
+	option order original orow over own pad page pager paint pane past pay peace pen per pick pie pill pin ping plan plane plate plug point pop
+	pound prev print printer prow pull range read reader reside rid ride ring rng role room rope rose round row rrow saint sale sand scan select sell
 	send sense separator shelf side sit site six sizer sizes slack slash slate slide slow snap sort sound space spaced span squared
-	stable stack star start stat state stick sticker stop store strike sun svg swap table tablet tall tap team tent test text time tip
-	to tone town tracked transfer trap turn unset usb vase vine visa visit void wait wall want washed wave way well white wild will
-	win wine wing winner wire word write xing yard zero zone`)
+	srow stable stack star start stat state stick sticker stop store strike sun svg swap table tablet tall tap team tent test text time tip
+	to tone town tracked transfer trap trow turn unset usb vase vine visa visit void wait wall want washed wave way well white wild will
+	win wine wing winner wire word write wrow xing yard zero zone`)
 
 // takesVariable are the utilities that take the value of a variable, in Tailwind
 // 3 as bg-[--x]. It is not what transition-[--x] is for: that takes its name.
@@ -307,5 +307,5 @@ var takesVariable = set(`accent align animate aspect auto-cols auto-rows backdro
 
 // nouns are the first words of classes that also name things: a tablerow or a
 // listitem need not be Tailwind's table-row or list-item.
-var nouns = set(`block border container content filter fixed flow grid group inline line list list-item order outline ring shadow
-	static table text visible`)
+var nouns = set(`block border box container content filter fixed flow grid group inline line list list-item order outline ring select
+	shadow static table text visible`)

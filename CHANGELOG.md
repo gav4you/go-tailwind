@@ -39,7 +39,9 @@
 - `gotw check` gives far fewer false alarms. It [knows the classes](README.md#check-class-names) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,600 classes in place of 13,700. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It said `0 problems` when it found no files with classes for Tailwind 4, and when a stylesheet for Tailwind 3 doesn't build, for example because `@apply` has a class that doesn't exist. Both are an error now, with the reason.
-- It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it.
+- It reported a class of your own as unknown when its rule starts with an escaped digit, as in `.\32 xl\:flex`, or has an escaped `&` in it. So it did with the rules of a page's `<style>` in more template languages, such as pongo2, GoHT, Vugu and Pug.
+- It missed mistakes such as `text-smm` once the stylesheet was built, when a page has a class such as `[&_svg:not([class*='text-'])]:size-4`, as shadcn/ui's components do. Then it took all names with `text-` for the project's own.
+- It finds more of the other mistakes too: `font-old`, although that is a word, and one in a string with a single other class. Of 4,701 mistakes that were put into public projects it reports 98%, in place of 95%. And it no longer takes names of your own such as `trow` and `text-pending` for `grow` and `text-heading`.
 - A config's import without a name, such as `import './env.js'`, was skipped without a word. Now that file is read too, and it is an error when it isn't there.
 - A plugin that gives a function as a CSS value put a random number into the stylesheet. Now it is an error.
 - In minified stylesheets, the last digit of a calculated colour, such as one from `oklch()`, could be another than Tailwind's. Now it is the one that Tailwind gives on a current Linux, on every system.

@@ -22,7 +22,8 @@ func IsStylesheet(file string) bool {
 func IsCode(file string) bool {
 	switch filepath.Ext(file) {
 	case ".templ", ".go", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".astro", ".mdx",
-		".html", ".htm", ".xsl", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".qtpl", ".jet", ".hbs", ".handlebars", ".mustache", ".django", ".njk", ".twig", ".liquid":
+		".html", ".htm", ".xsl", ".gohtml", ".tmpl", ".gotmpl", ".tpl", ".template", ".qtpl", ".jet", ".hbs", ".handlebars", ".mustache", ".django", ".pongo2", ".njk", ".twig", ".liquid",
+		".gsx", ".vugu", ".goht", ".got", ".ego", ".ace", ".amber", ".pug", ".haml", ".slim":
 		return true
 	}
 	return false

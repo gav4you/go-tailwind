@@ -66,6 +66,14 @@ func TestMistakes(t *testing.T) {
 		overflow-x-hide overflow-x-hidden
 		inline-blok inline-block
 		max-w-scren-lg max-w-screen-lg
+		text-smm text-sm
+		font-old font-bold
+		items-star items-start
+		break-word break-words
+		text-2l text-2xl
+		mx-w-sm max-w-sm
+		max--sm max-w-sm
+		list-image-one list-image-none
 
 		mb-22 mb-20 mb-24 mb-[5.5rem]
 		w-30 w-28 w-32 w-[7.5rem]
@@ -390,6 +398,22 @@ func TestOwnNames(t *testing.T) {
 		row-header
 		top-bar
 		js-toggle
+		ping
+		flax flex
+		table-cells
+		column-3 columns-3
+		test-start text-start
+		gp-4 gap-4 p-4
+		text-enter text-center
+		pl-c1 pl-1
+		h-main h-min
+		h-in h-min
+		text-l text-lg text-xl
+		text-stat text-start
+		list-one list-none
+		select-one select-none
+		box-order box-border
+		selectall select-all
 		hs-snap-after
 		leading-icon
 		to-top
