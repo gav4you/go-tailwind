@@ -236,7 +236,7 @@ In a Makefile, a script or the config of a tool such as air, write `gotw` where 
 
 `gotw` [was tried](NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
-- **`--minify` with Tailwind 3** gives another file with the same styles. It is about 10% smaller, because `gotw` has the minifier of Tailwind 4 there. With Tailwind 4 the file is the same.
+- **`--minify` with Tailwind 3** gives another file with the same styles. `gotw` only takes out white space and comments there, so the file is often 5% to 20% larger. Compressed with gzip, the two are usually about the same size. With Tailwind 4 the file is the same.
 - **`--map`** gives a warning. There are no source maps yet.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off.
@@ -552,7 +552,7 @@ These stop with an error:
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
-`next`, `-minify` and `-optimize` leave out CSS that is not valid, such as a rule with a mistake in its selector. The original tools do that too, but print a warning.
+`next` leaves out CSS that is not valid, such as a rule with a mistake in its selector, and so do `-minify` and `-optimize` with Tailwind 4. The original tools do that too, but print a warning.
 
 ## Versions
 

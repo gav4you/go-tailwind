@@ -169,9 +169,10 @@ type Options struct {
 	// NoAutoprefixer skips autoprefixer in the CLI pipeline.
 	NoAutoprefixer bool
 	// Minify makes the stylesheet small, for production, like the option --minify
-	// of Tailwind's command. For Tailwind 4 that also compiles nesting and other
-	// new CSS for the browsers that it supports. Optimize only does the latter,
-	// like the option --optimize, and has no effect for Tailwind 3.
+	// of Tailwind's command. For Tailwind 3 it only takes out white space and
+	// comments. For Tailwind 4 it also compiles nesting and other new CSS for the
+	// browsers that it supports. Optimize only does the latter, like the option
+	// --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
 }
 

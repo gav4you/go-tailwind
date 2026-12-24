@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/cssmin"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -44,7 +45,45 @@ func TestConfigFiles(t *testing.T) {
 				r := cssdiff.Compare(string(want), res.CSS)
 				t.Errorf("differs from Tailwind's CSS: %s\n%s", r.Summary(), r.Report(5))
 			}
+			o.Minify = true
+			if res, err = Build(o); err != nil || res.CSS != cssmin.Minify(string(want)) {
+				t.Errorf("minified: %v\n%s", err, res.CSS)
+			}
 		})
+	}
+}
+
+// TestMinifyTailwind3 expects that nothing gets lost that older browsers need.
+// Safari knows (width >= 640px) since version 16.4, for example, and backdrop-filter
+// without its prefix since 18.
+func TestMinifyTailwind3(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"tailwind.config.js": "module.exports = { content: ['./index.html'] }",
+		"index.html":         `<p class="sm:max-lg:flex focus-visible:underline inset-0 page bar">`,
+		"input.css": `@tailwind utilities;
+@layer utilities {
+	.page { height: 100vh; height: 100dvh }
+	.bar { transform: translate3d(0, 0, 0); *zoom: 1; backdrop-filter: blur(0.5px) }
+	.bar::backdrop, .bar::-moz-backdrop { color: rgb(0 0 0 / 0.5) }
+}
+@supports (-webkit-appearance: none) or (-moz-appearance: none) { a { color: #ff000080; content: "\201C" } }
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const want = `.inset-0{inset:0px}` +
+		`.page{height:100vh;height:100dvh}` +
+		`.bar{transform:translate3d(0,0,0);*zoom:1;-webkit-backdrop-filter:blur(.5px);backdrop-filter:blur(.5px)}` +
+		`.bar::backdrop,.bar::-moz-backdrop{color:rgb(0 0 0/.5)}` +
+		`@supports (-webkit-appearance:none) or (-moz-appearance:none){a{color:#ff000080;content:"\201C"}}` +
+		`.focus-visible\:underline:focus-visible{text-decoration-line:underline}` +
+		`@media (min-width:640px){@media not all and (min-width:1024px){.sm\:max-lg\:flex{display:flex}}}`
+	res, err := Build(Options{Dir: dir, Input: filepath.Join(dir, "input.css"), Minify: true})
+	if err != nil || res.CSS != want {
+		t.Errorf("%v\ngot  %s\nwant %s", err, res.CSS, want)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gav4you/go4wind/internal/cssmin"
 	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -432,7 +433,7 @@ func (b *Builder) finish(css string) (string, error) {
 	case b.o.Pipeline == Next:
 		small, err = runLightningCSS(css, lightningcss.NextTargets)
 	case b.version == 3 && b.o.Minify:
-		small, err = runLightningCSS(css, lightningcss.Targets{})
+		small = cssmin.Minify(css)
 	case b.version == 4 && (b.o.Minify || b.o.Optimize):
 		small, err = lightningcss.Optimize(css, b.o.Minify)
 	}

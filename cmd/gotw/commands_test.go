@@ -85,9 +85,9 @@ func (c commandLine) run(t *testing.T, version int, project map[string]string) (
 	}
 	got = fmt.Sprintf("%v %q %q\n%s", failed, &stdout, files, &stderr)
 	if version == 3 && strings.Contains(c.Line, "-m") {
-		// Another program minifies here, which needs fewer bytes
+		// Tailwind's also leaves out the unit of a zero
 		for name, text := range files {
-			if len(text) <= len(c.Files[name]) && !strings.Contains(text, "\n") {
+			if strings.ReplaceAll(text, ":0px", ":0") == c.Files[name] {
 				files[name] = c.Files[name]
 			}
 		}
