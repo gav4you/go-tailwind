@@ -26,6 +26,23 @@ func TestExtractorE2EFixtures(t *testing.T) { runCLIFixtures(t, "extractor-e2e",
 // random stylesheets (random-*).
 func TestLayerFixtures(t *testing.T) { runCLIFixtures(t, "layers", false) }
 
+// TestApplyOutsideRule: these filled the stack, or lost the @apply without a word.
+func TestApplyOutsideRule(t *testing.T) {
+	cfg, err := ResolveConfig(NewObj())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, css := range []string{
+		"@apply flex;",
+		"@tailwind utilities;\n@apply flex;",
+		"@tailwind components;\n@layer components { @apply flex; .a { color: red } }",
+	} {
+		if _, err := Build(cfg, css, []string{"flex", "a"}); err == nil || !strings.HasSuffix(err.Error(), "`@apply` has to be inside a rule, as in `.card { @apply flex }`") {
+			t.Errorf("%q: error %v", css, err)
+		}
+	}
+}
+
 // TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
 func TestPostCSSFixtures(t *testing.T) {

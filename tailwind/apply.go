@@ -317,6 +317,9 @@ func (c *Context) processApply(root *Node, localCache func() map[string][]applyE
 			}
 			perParent[parent] = append(perParent[parent], applyCand{cd, important, rules})
 		}
+		if parent.Type == RootNode { // Tailwind itself crashes at it
+			apply.fail("`@apply` has to be inside a rule, as in `.card { @apply flex }`")
+		}
 	}
 	sep := c.cfg.Separator
 	importantSel, _ := c.cfg.Important.(string)
