@@ -797,29 +797,18 @@ func withAlphaVariable(color any, properties []string, variable string) *Obj {
 // flattenColorPalette flattens nested color objects into "red-500" keys.
 func flattenColorPalette(colors any) *Obj {
 	out := &Obj{}
-	o, ok := colors.(*Obj)
-	if !ok {
-		return out
-	}
-	for _, k := range o.Keys {
-		v := o.M[k]
-		switch x := v.(type) {
-		case *Obj:
-			sub := flattenColorPalette(x)
-			for _, n := range sub.Keys {
-				key := k
+	for _, color := range forIn(colors) {
+		switch color.v.(type) {
+		case *Obj, []any:
+			for n, v := range flattenColorPalette(color.v).All() {
+				key := color.k
 				if n != "DEFAULT" {
-					key = k + "-" + n
+					key += "-" + n
 				}
-				out.Set(key, sub.M[n])
-			}
-		case []any:
-			// arrays are objects in JS: flatten by index
-			for i, e := range x {
-				out.Set(k+"-"+strconv.Itoa(i), e)
+				out.Set(key, v)
 			}
 		default:
-			out.Set(k, v)
+			out.Set(color.k, color.v)
 		}
 	}
 	return out

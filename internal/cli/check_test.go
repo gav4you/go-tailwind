@@ -49,6 +49,7 @@ func TestRunCheck(t *testing.T) {
 		{"no files", append(base, "-content", "./*.none"), 2, "", `gotw: no files to check: ["./*.none"] matches none in `},
 		{"no such file", append(base, filepath.Join(dir, "none.templ")), 2, "", "none.templ"},
 		{"no such plugin", append(base, "-plugins", "flowbite"), 2, "", "flowbite"},
+		{"no such version", []string{"-cwd", dir, "-tailwind", "5"}, 2, "", "gotw: Version must be 3 or 4, not 5"},
 		{"no such option", append(base, "-nothing"), 2, "", "gotw check: there is no option -nothing\nRun gotw check -h for the options.\n"},
 		{"options after a file", append(base, home, "-ignore", "flx", "--strict"), 1, home + `:1:15: unknown class "js-menu"` + "\n" + home + `:1:27: unknown class "card"` + "\n", "gotw: 2 problems in 1 file\n"},
 	} {
@@ -92,13 +93,48 @@ func TestRunCheckConfig(t *testing.T) {
 ` + home + `:1:70: unknown class "hover:btm"; did you mean "hover:btn"?
 ` + home + `:1:80: unknown class "text-brnd"; did you mean "text-brand"?
 `
-	if status != 1 || stdout != want || stderr != "gotw: 3 problems in 1 file\n" {
+	if status != 1 || stdout != want || stderr != "gotw: Tailwind 3, because there is "+config+"\ngotw: 3 problems in 1 file\n" {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nwant\n%s", status, stdout, stderr, want)
 	}
 
 	write(config, `module.exports = { content: ['html'].map((ext) => './*.' + ext) }`)
 	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, ".map can't be read without a JavaScript engine\nThe command gotwjs has one") {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nfor a config that needs an engine", status, stdout, stderr)
+	}
+}
+
+// TestRunCheckTailwind4 checks a project by its stylesheet, whether it is named
+// or not, and with the version that -tailwind says.
+func TestRunCheckTailwind4(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, home := filepath.Join(dir, "app.css"), filepath.Join(dir, "home.html")
+	for file, text := range map[string]string{
+		input:                                    `@import "tailwindcss"; @theme { --color-brand: red; }`,
+		home:                                     `<p class="text-brand text-brnd p-13">`,
+		filepath.Join(dir, "tailwind.config.js"): `module.exports = { content: ["./*.html"] }`,
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	brnd := home + `:1:22: unknown class "text-brnd"; did you mean "text-brand"?` + "\n"
+	for _, tt := range []struct {
+		args           []string
+		stdout, stderr string
+	}{
+		{[]string{"-i", input}, brnd, "gotw: Tailwind 4, because " + input + ` has @import "tailwindcss"` + "\ngotw: 1 problem in 2 files\n"},
+		{[]string{"-tailwind", "4"}, brnd, "gotw: Tailwind 4\ngotw: 1 problem in 2 files\n"},
+		{[]string{"-tailwind", "3", home}, home + `:1:11: unknown class "text-brand"
+` + home + `:1:32: unknown class "p-13"; did you mean "p-12", "p-14" or "p-[3.25rem]"?
+`, "gotw: Tailwind 3\ngotw: 2 problems in 1 file\n"},
+	} {
+		status, stdout, stderr := checkWith(append([]string{"-cwd", dir}, tt.args...)...)
+		if status != 1 || stdout != tt.stdout || stderr != tt.stderr {
+			t.Errorf("%q: status %d, stdout\n%s\nstderr\n%s\nwant\n%s\nand\n%s", tt.args, status, stdout, stderr, tt.stdout, tt.stderr)
+		}
 	}
 }
 

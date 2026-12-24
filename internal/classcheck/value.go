@@ -3,6 +3,7 @@ package classcheck
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -97,6 +98,11 @@ func (c *Checker) nearValues(name string) (classes []string, ok bool) {
 				above = j
 			}
 		}
+		if kind == number {
+			if classes = c.nextNumbers(name[:i+1], n); len(classes) > 0 {
+				return classes, true
+			}
+		}
 		add := func(j int) {
 			if j >= 0 {
 				classes = append(classes, name[:i+1]+(*vs)[j].text)
@@ -121,7 +127,31 @@ func (c *Checker) nearValues(name string) (classes []string, ok bool) {
 	return nil, false
 }
 
-func trimFloat(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
+// nextNumbers returns start with the numbers on either side of n, for one that
+// takes all quarters, as p- does in Tailwind 4, or all whole numbers, as z-.
+func (c *Checker) nextNumbers(start string, n float64) []string {
+	if c.version != 4 {
+		return nil
+	}
+	var classes []string
+	for _, step := range [...]float64{0.25, 1} {
+		near, far := math.Floor(n/step)*step, math.Ceil(n/step)*step
+		if far-n < n-near {
+			near, far = far, near
+		}
+		for _, x := range [...]float64{near, far} {
+			if class := start + trimFloat(x); c.has(class) && !slices.Contains(classes, class) {
+				classes = append(classes, class)
+			}
+		}
+		if len(classes) > 0 {
+			break
+		}
+	}
+	return classes
+}
+
+func trimFloat(n float64) string { return strconv.FormatFloat(math.Round(n*1e6)/1e6, 'f', -1, 64) }
 
 var amountRe = regexp.MustCompile(`^(-?\d*\.?\d+)([a-z%]*)$`)
 
@@ -136,7 +166,7 @@ func (c *Checker) exact(root string, vs []value, n float64) string {
 		if v.n == 0 {
 			continue
 		}
-		m := amountRe.FindStringSubmatch(c.engine.ClassValue(root + "-" + v.text))
+		m := amountRe.FindStringSubmatch(c.classValue(root + "-" + v.text))
 		if m == nil {
 			return ""
 		}
@@ -149,8 +179,8 @@ func (c *Checker) exact(root string, vs []value, n float64) string {
 	if seen < 2 {
 		return ""
 	}
-	class := root + "-[" + trimFloat(math.Round(n*factor*1e6)/1e6) + unit + "]"
-	if !c.Has(class) {
+	class := root + "-[" + trimFloat(n*factor) + unit + "]"
+	if !c.has(class) {
 		return ""
 	}
 	return class
@@ -168,7 +198,7 @@ func (c *Checker) inBrackets(name string) string {
 		if kind != length && kind != hexColor && kind != function && (kind != fraction || !strings.HasSuffix(name[:i], "aspect")) {
 			continue
 		}
-		if class := name[:i] + "-[" + strings.ReplaceAll(value, " ", "_") + "]"; c.Has(class) {
+		if class := name[:i] + "-[" + strings.ReplaceAll(value, " ", "_") + "]"; c.has(class) {
 			return class
 		}
 	}

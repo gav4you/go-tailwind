@@ -13,8 +13,8 @@ import (
 
 const checkUsage = `Usage: %s check [options] [files]
 
-Reports misspelled and unknown classes in the files, or in those that the
-content globs match, one a line:
+Reports misspelled and unknown classes in the files, or in those that a build
+scans, one a line:
 
   views/home.templ:12:20: unknown class "flx"; did you mean "flex"?
 
@@ -26,10 +26,11 @@ It exits with status 1 when there are any and 2 when it could not check.
 // options that no flag sets.
 func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
-	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known")
-	config := f.String("c, config", "", "config `file` (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
-	content := f.String("content", "", "comma-separated `globs` of the files to check, in place of the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known (default for Tailwind 4: the stylesheet in the project that has @import \"tailwindcss\")")
+	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
+	content := f.String("content", "", "comma-separated `globs` of the files to check, in place of those that a build scans, e.g. \"./**/*.templ,./**/*.go\"")
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
+	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	frontend := f.String("frontend", "", "comma-separated `folders` of Node front ends, e.g. \"web\", to check together with the Go files and templates")
 	css := f.String("css", "", "comma-separated `globs` of more stylesheets with classes the project uses (those in the project's folders are found without it, except in node_modules)")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
@@ -45,7 +46,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return Misused(stderr, command+" check", err)
 	}
-	o.ConfigPath, o.Dir, o.Input = PathIn(*cwd, *config), *cwd, PathIn(*cwd, *input)
+	o.Version, o.ConfigPath, o.Dir, o.Input = *version, PathIn(*cwd, *config), *cwd, PathIn(*cwd, *input)
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
@@ -63,6 +64,9 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		co.Ignore = SplitGlobs(*ignore)
 	}
 	res, err := gotw.Check(o, co)
+	if res.Version != 0 {
+		fmt.Fprintln(stderr, chosen(gotw.Result{Version: res.Version, VersionReason: res.VersionReason}))
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, message(err))
 		return 2

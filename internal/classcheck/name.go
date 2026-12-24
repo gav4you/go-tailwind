@@ -15,7 +15,7 @@ func (c *Checker) judgeName(name string, likely bool) Finding {
 	if c.prefix != "" && !prefixed {
 		// Another stylesheet can well have a class of the same name: that is
 		// what a prefix is for.
-		if full := c.full(sign, bare); c.Exists(full) {
+		if full := c.full(sign, bare); c.exists(full) {
 			return Finding{Likely: likely, Suggestions: []string{full}}
 		}
 		return Finding{Likely: likely}
@@ -37,7 +37,7 @@ func (c *Checker) unprefix(name string) (sign, bare string, prefixed bool) {
 func (c *Checker) full(sign, bare string) string { return sign + c.prefix + bare }
 
 func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
-	f := Finding{Likely: likely || strings.ContainsAny(bare, "[]") || looksLikeTailwind(bare)}
+	f := Finding{Likely: likely || strings.ContainsAny(bare, "[]") || strings.Contains(bare, "-(--") || looksLikeTailwind(bare)}
 	near, isValue := c.nearValues(c.full(sign, bare))
 	if s := c.renamed(sign, bare); len(s) > 0 {
 		for _, class := range near { // h-100 can be h-full or h-[25rem]
@@ -52,7 +52,16 @@ func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 	if isValue {
 		return Finding{Likely: true, Suggestions: near}
 	}
-	if s := c.full(sign, bare) + "-500"; c.Has(s) { // bg-red
+	if r := c.roots[c.full(sign, bare)]; r != nil && slices.ContainsFunc(r.numbers, func(v value) bool { return v.text == "500" }) { // bg-red
+		f.Likely = f.Likely || strings.Contains(bare, "-") // duration can be a name
+		f.Suggestions = []string{c.full(sign, bare) + "-500"}
+		return f
+	}
+	if s := c.full(sign, bare) + "%"; c.has(s) { // from-10
+		f.Suggestions = []string{s}
+		return f
+	}
+	if s := c.full("", bare); sign != "" && c.has(s) { // -p-4
 		return Finding{Likely: true, Suggestions: []string{s}}
 	}
 	if s := c.responsive(sign, bare); s != "" {
@@ -62,14 +71,14 @@ func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 	if root, value, _ := strings.Cut(bare, "-"); colored[root] && tokens[value] {
 		return f // a colour that the config lacks, not a slip for another
 	}
-	if base, modifier, ok := strings.Cut(bare, "/"); ok && !strings.Contains(modifier, "]") {
-		if class := c.full(sign, base); c.Has(class) {
+	if base, modifier := cutModifier(bare); modifier != "" {
+		if class := c.full(sign, base); c.has(class) {
 			return Finding{Likely: true, Suggestions: c.nearModifiers(class, modifier)}
 		}
 		f = c.judgeBare(sign, base, f.Likely)
 		out := f.Suggestions[:0:0]
 		for _, s := range f.Suggestions {
-			if s += "/" + modifier; c.Has(s) {
+			if s += "/" + modifier; c.has(s) {
 				out = append(out, s)
 			}
 		}
@@ -79,10 +88,33 @@ func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 	if r := c.roots[c.full(sign, bare)]; r != nil && len(r.numbers) > 2 && strings.Contains(bare, "-") { // grid-cols
 		return Finding{Likely: true}
 	}
-	near, slip := c.nearest(c.full(sign, bare), f.Likely)
+	if i := strings.IndexAny(bare, "[("); i > 1 && bare[i-1] == '-' { // bgg-[#fff]
+		f.Suggestions, _ = c.nearest(c.full(sign, bare[:i-1]), bare[i-1:], true)
+		return f
+	}
+	near, slip := c.nearest(c.full(sign, bare), "", f.Likely)
 	f.Suggestions = near
 	f.Likely = f.Likely || slip
 	return f
+}
+
+// cutModifier splits a class at the last / that is not in brackets, as
+// bg-black/50. modifier is "" when there is none.
+func cutModifier(class string) (base, modifier string) {
+	depth := 0
+	for i := len(class) - 1; i > 0; i-- {
+		switch class[i] {
+		case ']', ')':
+			depth++
+		case '[', '(':
+			depth--
+		case '/':
+			if depth == 0 {
+				return class[:i], class[i+1:]
+			}
+		}
+	}
+	return class, ""
 }
 
 var responsiveRe = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)*?)-(sm|md|lg|xl)-(.+)$`)
@@ -96,7 +128,7 @@ func (c *Checker) responsive(sign, bare string) string {
 		return ""
 	}
 	class := c.full(sign, m[1]+"-"+m[3])
-	if !c.Has(class) {
+	if !c.has(class) {
 		renamed := c.renamed(sign, m[1]+"-"+m[3])
 		if len(renamed) == 0 {
 			return ""
@@ -143,7 +175,7 @@ func (c *Checker) renamed(sign, bare string) []string {
 		if name == bare || name == "container" || slices.Contains(out, class) || len(out) == maxSuggestions {
 			return
 		}
-		if c.Has(class) {
+		if c.has(class) {
 			out = append(out, class)
 		} else if class = c.inBrackets(class); class != "" && !slices.Contains(out, class) {
 			out = append(out, class)
@@ -175,7 +207,7 @@ func (c *Checker) renamed(sign, bare string) []string {
 	}
 	// grow-1 and border-1 have no number
 	if base, ok := strings.CutSuffix(bare, "-1"); ok && len(out) == 0 {
-		if v := c.engine.ClassValue(c.full(sign, base)); v == "1" || v == "1px" {
+		if v := c.classValue(c.full(sign, base)); v == "1" || v == "1px" {
 			try(base)
 		}
 	}
@@ -188,18 +220,20 @@ func replacePart(s, from, to string) string {
 }
 
 // nearModifiers returns class with the opacities next to the one asked for:
-// bg-black/30, bg-black/35 and bg-black/[0.33] for bg-black/33.
+// bg-black/30, bg-black/35 and bg-black/[0.33] for bg-black/33. Or it is a line
+// height, as in text-sm/6.
 func (c *Checker) nearModifiers(class, modifier string) []string {
 	var out []string
 	if kind, n := parseValue(strings.TrimSuffix(modifier, "%")); kind == number && n < 100 {
-		for d := 1; d <= 100 && len(out) < 2; d++ {
+		out = c.nextNumbers(class+"/", n)
+		for d := 0; d <= 100 && len(out) < 2; d++ {
 			for _, m := range [...]int{int(n) - d, int(n) + d} {
-				if s := class + "/" + strconv.Itoa(m); m >= 0 && c.Has(s) && len(out) < 2 {
+				if s := class + "/" + strconv.Itoa(m); m >= 0 && c.has(s) && len(out) < 2 && !slices.Contains(out, s) {
 					out = append(out, s)
 				}
 			}
 		}
-		if s := class + "/[" + trimFloat(n/100) + "]"; c.Has(s) {
+		if s := class + "/[" + trimFloat(n/100) + "]"; c.isColor(class) && c.has(s) {
 			out = append(out, s)
 		}
 	}
@@ -209,10 +243,26 @@ func (c *Checker) nearModifiers(class, modifier string) []string {
 	return out
 }
 
+// isColor reports whether class sets a colour, as border-t-red-500 does.
+func (c *Checker) isColor(class string) bool {
+	_, bare, _ := c.unprefix(class)
+	for {
+		_, value, ok := strings.Cut(bare, "-")
+		if !ok {
+			return false
+		}
+		if c.has(c.full("", "fill-"+value)) {
+			return true
+		}
+		bare = value
+	}
+}
+
 // nearest returns the classes that are the fewest slips away from name. slip
 // reports whether it is so few that name can be nothing else. likely says that
-// it is one of Tailwind's, whatever its words.
-func (c *Checker) nearest(name string, likely bool) (classes []string, slip bool) {
+// it is one of Tailwind's, whatever its words. If name is only the root of a
+// class, value is the rest of it: "-[#fff]".
+func (c *Checker) nearest(name, value string, likely bool) (classes []string, slip bool) {
 	limit := 1.0
 	if len(name) >= 8 {
 		limit = 2
@@ -220,27 +270,43 @@ func (c *Checker) nearest(name string, likely bool) (classes []string, slip bool
 	if name == "" || !strings.Contains(name, "-") && name != strings.ToLower(name) {
 		return nil, false // Table is a component
 	}
-	kind, _ := parseValue(name[strings.LastIndexByte(name, '-')+1:])
 	type match struct {
 		class string
 		d     float64
 	}
 	var best []match
-	letters := letterSet(name)
-	for i, class := range c.classes {
-		// a slip that counts for 0.9 changes two of the letters at most
-		if float64(bits.OnesCount64(letters^c.letters[i])) > limit*2/0.9 {
-			continue
-		}
-		if kind != word && !strings.HasSuffix(class, name[strings.LastIndexByte(name, '-')+1:]) {
-			continue // the value is no slip, whatever is wrong with the rest
-		}
+	compareTo := func(class string) {
 		d := Distance(name, class, limit)
-		if d > limit || !resembles(name, class, likely) {
-			continue
+		if d > limit || !resembles(name, class, likely) || !c.has(class+value) {
+			return
 		}
 		limit = min(limit, d+0.2)
 		best = append(best, match{class, d})
+	}
+	if value != "" {
+		for root := range c.roots {
+			compareTo(root)
+		}
+	} else {
+		letters, last := letterSet(name), name[strings.LastIndexByte(name, '-')+1:]
+		kind, _ := parseValue(last)
+		for i, class := range c.classes {
+			// a slip that counts for 0.9 changes two of the letters at most
+			if float64(bits.OnesCount64(letters^c.letters[i])) > limit*2/0.9 {
+				continue
+			}
+			if kind != word && !strings.HasSuffix(class, last) {
+				continue // the value is no slip, whatever is wrong with the rest
+			}
+			compareTo(class)
+		}
+		if c.version == 4 && (kind == number || kind == fraction) { // the list has only the common ones
+			for root, r := range c.roots {
+				if len(*r.values(kind)) > 0 {
+					compareTo(root + "-" + last)
+				}
+			}
+		}
 	}
 	slices.SortStableFunc(best, func(a, b match) int {
 		if a.d != b.d {
@@ -255,10 +321,13 @@ func (c *Checker) nearest(name string, likely bool) (classes []string, slip bool
 		return strings.Compare(a.class, b.class)
 	})
 	for _, m := range best {
-		if m.d > best[0].d+0.2 || len(classes) == maxSuggestions || !c.Has(m.class) {
-			break
+		if m.d > best[0].d+0.2 || len(classes) == maxSuggestions || value != "" && m.d > best[0].d {
+			break // with a value in brackets there is less to go by: nearly all take one
 		}
-		classes = append(classes, m.class)
+		if slices.Contains(classes, m.class) {
+			continue
+		}
+		classes = append(classes, m.class+value)
 		slip = slip || isSlip(name, m.class)
 	}
 	return classes, slip

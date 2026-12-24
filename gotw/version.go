@@ -71,7 +71,7 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 		}
 		return s.kind.version(), s.String(), false, nil
 
-	case o.checkTailwind4() != nil || o.ConfigPath != "" || o.Content != nil:
+	case o.isForTailwind3():
 		return 3, "there are options that are only for Tailwind 3", false, nil
 	}
 	if config := o.findConfig(files.read); config != "" {

@@ -33,7 +33,10 @@ type variantDefinition struct {
 type variants struct {
 	theme   *theme
 	byName  map[string]*variantDefinition
-	longest int // the length of the longest name
+	names   []string // in the order of their definitions
+	longest int      // the length of the longest name
+
+	suggested map[string][]string // the values that plugins have for their variants
 
 	// Variants of a group have the same order and compare with a function of
 	// their own.
@@ -63,6 +66,7 @@ func (vs *variants) set(name string, d variantDefinition) {
 	}
 	vs.byName[name] = &d
 	vs.longest = max(vs.longest, len(name))
+	vs.names = append(vs.names, name)
 }
 
 func (vs *variants) static(name string, compounds compounds, apply func(n *node)) {
@@ -285,6 +289,7 @@ func newVariants(t *theme) *variants {
 	vs := &variants{
 		theme:        t,
 		byName:       map[string]*variantDefinition{},
+		suggested:    map[string][]string{},
 		compareGroup: map[int]func(a, z *variant) int{},
 	}
 

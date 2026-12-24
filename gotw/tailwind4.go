@@ -3,13 +3,14 @@ package gotw
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
+	"github.com/gav4you/go4wind/internal/nameset"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -27,6 +28,11 @@ func (o Options) checkTailwind4() error {
 		return fmt.Errorf("gotw: there is no pipeline %s for Tailwind 4 yet, only %s", o.Pipeline, CLI)
 	}
 	return nil
+}
+
+// isForTailwind3 reports whether there are options that only Tailwind 3 uses.
+func (o Options) isForTailwind3() bool {
+	return o.checkTailwind4() != nil || o.ConfigPath != "" || o.Content != nil
 }
 
 // loadTailwind4 is load for Tailwind 4.
@@ -52,7 +58,7 @@ func (b *Builder) loadTailwind4(l *listing) error {
 		}
 	}
 	if b.content == nil {
-		b.content = foundNames{}
+		b.content = newFoundNames()
 	}
 	return b.loadContent(l)
 }
@@ -202,25 +208,42 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	return c.Build(names)
 }
 
-// foundNames has the class names in each content file.
-type foundNames map[string][]string
+// foundNames has the class names in the content files.
+type foundNames struct {
+	mu    sync.Mutex
+	files map[string][]string // the names in each file
+	names *nameset.Set
+}
 
-func (f foundNames) Set(file, text string) error {
+func newFoundNames() *foundNames {
+	return &foundNames{files: map[string][]string{}, names: nameset.New()}
+}
+
+func (f *foundNames) Set(file, text string) error {
 	// The dot at the start of `.name` does not start an extension
 	extension := path.Ext(strings.TrimPrefix(path.Base(file), "."))
-	f[file] = scanner.Extract([]byte(text), strings.TrimPrefix(extension, "."))
+	names := scanner.Extract([]byte(text), strings.TrimPrefix(extension, "."))
+	f.names.Add(names)
+	f.names.Remove(f.swap(file, names))
 	return nil
 }
 
-func (f foundNames) Remove(file string) { delete(f, file) }
+func (f *foundNames) Remove(file string) { f.names.Remove(f.swap(file, nil)) }
+
+// swap returns the last names in a file.
+func (f *foundNames) swap(file string, names []string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	last := f.files[file]
+	if f.files[file] = names; names == nil {
+		delete(f.files, file)
+	}
+	return last
+}
 
 // Candidates returns the names in all files, sorted.
-func (f foundNames) Candidates() []string {
-	all := map[string]struct{}{}
-	for _, names := range f {
-		for _, name := range names {
-			all[name] = struct{}{}
-		}
-	}
-	return slices.Sorted(maps.Keys(all))
+func (f *foundNames) Candidates() []string {
+	names := f.names.Names()
+	slices.Sort(names)
+	return names
 }
