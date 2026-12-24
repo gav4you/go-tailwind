@@ -1,9 +1,11 @@
 package jsmodule
 
 import (
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -112,4 +114,26 @@ func Relative(from, to string) (string, error) {
 		return "", nil
 	}
 	return filepath.ToSlash(rel), nil
+}
+
+// FileURL is the URL of a file, as in import.meta.url.
+func FileURL(file string) string {
+	p := filepath.ToSlash(file)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+// FilePath is url.fileURLToPath. ok is false when s is not the URL of a file.
+func FilePath(s string) (file string, ok bool) {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "file" {
+		return "", false
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" && len(p) > 2 && p[2] == ':' {
+		p = p[1:]
+	}
+	return p, true
 }

@@ -135,9 +135,10 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 
 **How it works**
 - `internal/jsread` parses JavaScript and TypeScript to a syntax tree. Types are skipped. What a plain config has no use for (loops, classes, ...) becomes an `Unsupported` node, an error only when it is reached.
-- `tailwind/jseval.go` works out the values. `jsconfig.go` finds and reads what a config imports: files, JSON, packages (`main` and `exports`), and the modules go4wind has itself (`tailwindcss/*`, the ported plugins, `path`, `mini-svg-data-uri`). Imports and default exports behave like Tailwind's loader (jiti 1.21 with sucrase), which differs from Node: named exports are also properties of the default export. `jsapi.go` is what functions and plugins in a config are called with.
+- `tailwind/jseval.go` works out the values. `jsconfig.go` finds and reads what a config imports: files, JSON, packages (`main` and `exports`), and the modules go4wind has itself (`tailwindcss/*`, the ported plugins, `mini-svg-data-uri`, and of Node `path`, `fileURLToPath` and `createRequire`). Imports and default exports behave like Tailwind's loader (jiti 1.21 with sucrase), which differs from Node: named exports are also properties of the default export. `jsapi.go` is what functions and plugins in a config are called with.
 - `tailwind/resolve.go` ports resolveConfig.js, getAllConfigs.js, normalizeConfig.js and configurePlugins.js: presets, `extend`, theme functions, plugin configs, `corePlugins`, and Tailwind's warnings (`Config.Warnings`, `gotw.Result.Warnings`). The default config is Tailwind's own as data, `default_config.json`, with its theme functions as `$theme`, `$merge` and `$breakpoints` expressions (`node reference/export-default-config.cjs`).
 - `LoadConfigFile` reads every file through one function, so a caller can see which files a config is made of.
+- In `plugins`, Tailwind calls functions and what an object has as its `handler`, and passes over anything else without a word, such as the name of a package. So does the reader, with a warning. In a JSON config a name is the plugin. Some projects have plugins of PostCSS there (`tailwindcss`, `autoprefixer`), which are called and add nothing: these names are built in (`jsmodule.IsPostCSSPlugin`).
 
 **Never a guess.** Whatever the reader doesn't know is an `UnsupportedError` with file, line and column: a method or global it lacks (`.map`, `Math`), a member of `process` or `path` it doesn't have, `==` between different kinds of values. A real mistake in the config (an unknown name, a missing file, a syntax error) is an ordinary error, also with its place.
 
@@ -161,7 +162,7 @@ A project is set up and built with Go alone: `gotw` reads `tailwind.config.js`, 
 The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` takes the place of the reader above through `gotw.Options.ReadConfig`; resolving the config and building the CSS stay the core's. It is a module of its own because it has dependencies and needs Go 1.26 (for goja), and the core has neither.
 
 **How it works**
-- goja runs the files; esbuild compiles TypeScript and ES modules to CommonJS (`modules.go`). Which files are compiled, where an import is found (`internal/jsmodule`, shared with the reader), what a default export becomes and in which order a module has its exports follow Tailwind's loader.
+- goja runs the files; esbuild compiles TypeScript and ES modules to CommonJS (`modules.go`). A file that was an ES module runs in a block of its own, because it may declare `__filename` or `require` itself. Which files are compiled, where an import is found (`internal/jsmodule`, shared with the reader), what a default export becomes and in which order a module has its exports follow Tailwind's loader.
 - Values and functions become the core's (`values.go`, `config.go`). A function runs in the engine whenever the build calls it. The plugin API is `(*tailwind.PluginAPI).JS`, the same code that plugins in a plain config use.
 - `postcss.go` gives plugins the core's CSS nodes with PostCSS's methods. Where the project has the package `postcss`, a variant function gets nodes of that package instead, which are read back afterwards (`installed.go`): plugins put nodes that they made with it into the same tree.
 - `node.go` and `events.go` have the parts of Node that configs use while they load. What is missing has a stand-in that is an error only when it is used, because packages import more than a config needs.
@@ -177,7 +178,7 @@ The module `gotwjs/` runs a config in a JavaScript engine. `gotwjs.ReadConfig` t
 **Checks that stay** (no Node needed to run them):
 - `gotwjs/testdata/config/`: 8 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 28 of the core once more (`TestConfigFiles`).
 - `gotwjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
-- `TestErrors`: the message and the place for 31 mistakes, in compiled files too.
+- `TestErrors`: the message and the place for 34 mistakes, in compiled files too.
 
 **Checked once, not kept:**
 - 43 plugins from npm, each with every class that it has and with variants on them: 16.1 MB of CSS, byte-identical.
@@ -215,7 +216,7 @@ Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
 - `TestMigrate`: the 36 sample projects. The core's 28 have to stay as they are. The new configs of the 8 that need an engine are in `gotwjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; three of them differ, in 4, 19 and 18 rules, for the reasons above. Migrating a new config again has to change nothing.
-- `TestMigrateCases`: 11 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrateCases`: 12 small configs with the new one next to them, in `gotwjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestMigrateErrors`, and the command itself in `gotwjs/cmd/gotwjs`.
 
 **Checked once, not kept:**
