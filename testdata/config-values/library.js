@@ -105,6 +105,7 @@ module.exports = {
     has: [nested.hasOwnProperty('primary'), Object.hasOwn(nested, 'x'), 'accent' in nested, Boolean({}.x)],
     assign: Object.assign({ a: 1 }, { b: 2, a: 3 }, null, [4]),
     frozen: Object.freeze({ a: [1] }),
+    functions: run(() => { const f = (x) => x; f.a = 1; Object.defineProperties(f, { name: { value: 'b', enumerable: true }, length: { value: 7, enumerable: true } }); return [Object.keys(f), Object.entries(f), { ...f }] }),
     removed: run(() => { const { accent, ...rest } = nested; const o = { ...rest, x: 1 }; delete o.x; return [o, delete o.nope] }),
   },
   setsAndMaps: run((log) => {
