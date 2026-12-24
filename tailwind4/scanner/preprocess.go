@@ -740,7 +740,7 @@ func isClassDot(in []byte, pos int) bool {
 	for end < len(in) && !isSpace(in[end]) {
 		end++
 	}
-	_, ok := variant(string(in[pos+1:end]), 0)
+	_, ok := variant(string(in[pos+1:end]), 0, nil)
 	return ok
 }
 
