@@ -370,6 +370,7 @@ Good to know:
 
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` is out of date.
 - If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
+- The same goes for the program that `go build` makes in the project's folder: add it to `.gitignore`. One with `gotwdev` in it has the names of all classes, and Tailwind 4 would write 78 KB of CSS in place of 5.
 - `gotwdev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
