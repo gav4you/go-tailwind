@@ -71,8 +71,9 @@ const (
 // TemplContent are content globs for a templ project: templ sources and Go
 // files (which include templ's generated *_templ.go). Tailwind's default
 // extractor reads them as plain text, like any other file. Packages of templ
-// components that the app imports need no glob: see Options.NoLibraries.
-var TemplContent = []string{"./**/*.templ", "./**/*.go"}
+// components that the app imports need no glob: see Options.NoLibraries. For a
+// project that also has a Node front end, set Options.Frontend instead.
+var TemplContent = []string{"./**/*.templ", "./**/*.go", "!./**/node_modules"}
 
 // Options says what to build.
 type Options struct {
@@ -85,7 +86,8 @@ type Options struct {
 	Version int
 	// ConfigPath is the Tailwind config: a .js, .cjs, .mjs, .ts, .cts, .mts
 	// or .json file, see tailwind.LoadConfigFile. Empty means the one in Dir
-	// (tailwind.ConfigFiles), or Tailwind's defaults when it has none.
+	// (tailwind.ConfigFiles) or else in a folder that Frontend names, or
+	// Tailwind's defaults when there is none.
 	ConfigPath string
 	// Config is the config as a Go value, instead of a file: what
 	// tailwind.ResolveConfig takes.
@@ -99,6 +101,23 @@ type Options struct {
 	Plugins []string
 	// Content replaces the config's content globs when not nil.
 	Content []string
+	// Frontend names the folders of Node front ends, such as "web", that share
+	// this stylesheet with the Go code. Next to the content globs, it scans the
+	// templ, Go and html/template files in Dir, and the HTML, JavaScript,
+	// TypeScript, JSX, Vue, Svelte, Astro and Markdown files of the front ends.
+	//
+	// If the config file is in one of these folders, its content globs start
+	// from there, where Node runs Tailwind, and they alone say which files of
+	// that front end to scan.
+	//
+	// It leaves out node_modules, the dist, build, out and coverage folders of
+	// a front end, and scripts in its public and static folders. A glob that
+	// starts in one of them, such as ./node_modules/flowbite/**/*.js, still
+	// finds its files.
+	//
+	// With Tailwind 4 it scans all files in Dir and in these folders that git
+	// does not ignore, also when a source(…) in Input names fewer.
+	Frontend []string
 	// Dir is the directory content globs are relative to (Tailwind uses the
 	// process's working directory). Empty means ".".
 	Dir string
@@ -158,6 +177,9 @@ func (o Options) check() error {
 	default:
 		return fmt.Errorf("gotw: Version must be 3 or 4, not %d", o.Version)
 	}
+	if err := o.checkFrontends(); err != nil {
+		return err
+	}
 	for _, name := range o.Plugins {
 		if _, ok := tailwind.LookupPlugin(strings.TrimSpace(name)); !ok {
 			return fmt.Errorf("gotw: unknown plugin %q (have %s)", name, strings.Join(tailwind.PluginNames(), ", "))
@@ -173,11 +195,8 @@ func (o Options) check() error {
 // loadConfig reads the config and applies the options that change it.
 func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Config, error) {
 	path := o.ConfigPath
-	for i := 0; path == "" && o.Config == nil && i < len(tailwind.ConfigFiles); i++ {
-		p := filepath.Join(o.Dir, tailwind.ConfigFiles[i])
-		if _, err := readFile(p); err == nil {
-			path = p
-		}
+	if path == "" && o.Config == nil {
+		path = o.findConfig(readFile)
 	}
 	var plugins []any
 	for _, name := range o.Plugins {
@@ -203,10 +222,29 @@ func (o Options) loadConfig(readFile func(string) ([]byte, error)) (*tailwind.Co
 	if o.Content != nil {
 		cfg.Content, cfg.RawContent = o.Content, nil
 	}
+	cfg.Content = o.addFrontends(cfg.Content, path)
 	if o.Candidates != nil {
 		cfg.RawContent = nil
 	}
 	return cfg, nil
+}
+
+// findConfig returns the config file in Dir or, if it has none, in the folder
+// of a front end. It returns "" when there is none at all.
+func (o Options) findConfig(readFile func(string) ([]byte, error)) string {
+	dirs := []string{o.Dir}
+	for _, f := range o.Frontend {
+		dirs = append(dirs, o.frontendPath(f))
+	}
+	for _, dir := range dirs {
+		for _, name := range tailwind.ConfigFiles {
+			p := filepath.Join(dir, name)
+			if _, err := readFile(p); err == nil {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // loadInput reads the input CSS.

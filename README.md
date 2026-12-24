@@ -37,7 +37,7 @@ To pin the version in a project's `go.mod` instead, and run the command as `go t
 - It scans all files in the current folder that git doesn't ignore, `.templ` and `.go` files too, and the [component libraries](#component-libraries) that these import. `-cwd` names another folder. The stylesheet can add files with `@source "./node_modules/ui";` and leave files out with `@source not "./docs";`.
 - If git doesn't ignore the file that `gotw` writes, leave it out too, with `@source not "./static/app.css";`. Otherwise the variables of the theme that are in it stay in it, also when nothing else uses them any more. Tailwind's own command does that as well.
 - `@import` finds files of the project, and packages in `node_modules`.
-- [Watch mode](#watch-mode), the [Go package](#go-package) and the [web server packages](#serve-it-from-a-go-web-app) work with both versions.
+- [Watch mode](#watch-mode), the [Go package](#go-package), the [web server packages](#serve-it-from-a-go-web-app) and [Node front ends](#a-go-back-end-with-a-node-front-end) work with both versions.
 - A stylesheet with `@import "tailwindcss"`, or with a rule that only Tailwind 4 has, such as `@theme`, is built with Tailwind 4, unless you name a config with `-c`. To choose the version yourself, use `-tailwind 4` (`Version: 4` in Go).
 - Plugins and configs in JavaScript (`@plugin`, `@config`) and minified output are not there yet.
 
@@ -147,9 +147,10 @@ In a folder with a `tailwind.config.js` or `.ts`:
 
 | Flag | Meaning |
 |---|---|
-| `-c` | The [config](#config). Default: the one in the `-cwd` folder. |
+| `-c` | The [config](#config). Default: the one in the `-cwd` folder, or else in a `-frontend` folder. |
 | `-content` | Globs of the files to scan, separated by commas. Default: the config's `content`. |
 | `-cwd` | The folder with the config, where those globs start, or that Tailwind 4 scans. Default: the current folder. |
+| `-frontend` | Folders of Node front ends, separated by commas, to scan together with the Go files and templates, [see below](#a-go-back-end-with-a-node-front-end). |
 | `-no-libraries` | Leave out the [component libraries](#component-libraries) that your files import. |
 | `-i` | The input CSS. Default: the three `@tailwind` directives. |
 | `-tailwind` | The version of Tailwind, 3 or 4. Default: 4 if the input CSS is [written for it](#tailwind-4), otherwise 3. |
@@ -293,11 +294,36 @@ Good to know:
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
+## A Go back end with a Node front end
+
+Pages that Go renders and a front end in React, Vue, Svelte, Astro or plain JavaScript can share one theme and one stylesheet. Name the front end's folder:
+
+    gotw -frontend web -o static/app.css
+
+From Go, set `Frontend: []string{"web"}` in `gotw.Options`. Link that stylesheet from both sides, and the front end needs no Tailwind of its own:
+
+- **Its config** can stay in its folder. `gotw` looks there if the current folder has none. With Tailwind 4, the config is in the front end's CSS.
+- **Its CSS** with `@apply` or `theme()` can be the input, `-i web/src/index.css`, or be [imported there](#your-own-css). Only such CSS inside a Vue, Svelte or Astro component still needs Tailwind in the front end's build.
+
+With Tailwind 4, all files on both sides that git doesn't ignore get scanned. With Tailwind 3, these do:
+
+- **Go side:** `.templ`, `.go`, `.gohtml`, `.gotmpl`, `.tmpl`, `.tpl` and `.html` files in the project.
+- **Front end:** the config's `content` globs, if the config file is in the front end's folder. They start from that folder, as they do when Node runs Tailwind there. Without such globs, every HTML, JavaScript, TypeScript, JSX, Vue, Svelte, Astro and Markdown file in the folder, except scripts in `public` and `static`.
+- **Left out:** `node_modules`, and the front end's `dist`, `build`, `out` and `coverage` folders. A glob that starts in one of them still works, such as `./node_modules/flowbite/**/*.js` for a component library.
+
+[`examples/mixed`](examples/mixed) is a small app that works this way: a page rendered by Go with a React form on it.
+
+If Node should build the stylesheet instead, it needs to know about the Go files:
+
+- **Tailwind 3:** add them to `content` in the front end's `tailwind.config.js`: `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`.
+- **Tailwind 4:** add the project's folder to the front end's stylesheet. In `web/src/index.css` that is `@source "../..";`.
+
 ## Known limits
 
 These stop with an error:
 
 - With Tailwind 4: `@plugin` and `@config` in the stylesheet, and the pipelines `postcss` and `next`.
+- A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [listed above](#plugins). The add-on [`gotwjs`](#configs-that-run-code) builds with them, or [rewrites them](#moving-a-project-from-node) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that NOTES.md lists under "Config settings".
 - With a config from `reference/export-config.cjs`: an arbitrary opacity such as `bg-brand/[0.33]` on a colour function that calculates with the opacity. The export only has its results for the opacities of the theme.
