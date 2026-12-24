@@ -53,6 +53,11 @@ type CheckResult struct {
 	Problems []Problem // in the order of Files, from the top of each
 	Files    []string  // the files checked, and then the pages that no content glob matches
 	Classes  int       // the classes in them
+	// Remarks are about the stylesheet and need not be mistakes. With Tailwind 4
+	// there is one when a large part of the CSS is only for class names in files
+	// that are no pages, such as a plugin or instructions for an AI assistant. It
+	// has the line that leaves them out.
+	Remarks []string
 	// Version and VersionReason are the same as in Result.
 	Version       int
 	VersionReason string
@@ -171,6 +176,9 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
 	}
 	res.Problems = slices.Concat(found...)
+	if e, ok := b.engine.(*tailwind4Engine); ok && len(co.Files) == 0 && err == nil {
+		res.Remarks = c.remarks(e.compile)
+	}
 	return res, err
 }
 

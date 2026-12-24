@@ -217,10 +217,14 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 type foundNames struct{ *scanner.Content }
 
 func (f foundNames) Set(file, text string) error {
-	// The dot at the start of `.name` does not start an extension
-	extension := path.Ext(strings.TrimPrefix(path.Base(file), "."))
-	f.Content.Set(file, []byte(text), strings.TrimPrefix(extension, "."))
+	f.Content.Set(file, []byte(text), extension(file))
 	return nil
+}
+
+// extension returns what the scanner takes for the extension of a file. The dot
+// at the start of `.name` does not start one.
+func extension(file string) string {
+	return strings.TrimPrefix(path.Ext(strings.TrimPrefix(path.Base(file), ".")), ".")
 }
 
 // Candidates returns the names in all files, sorted.
