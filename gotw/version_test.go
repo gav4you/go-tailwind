@@ -81,6 +81,13 @@ func TestVersion(t *testing.T) {
 		{nil, Options{Content: TemplContent}, "3, there are options that are only for Tailwind 3"},
 		{nil, Options{Config: tailwind.NewObj()}, "3, there are options that are only for Tailwind 3"},
 
+		// A stylesheet as a text, which can stand for a file
+		{nil, Options{InputCSS: loads4}, `4, input.css has @import "tailwindcss"`},
+		{nil, Options{InputCSS: loads3}, "3, input.css has @tailwind base"},
+		{nil, Options{InputCSS: " "}, "3, nothing in input.css is only for Tailwind 4"},
+		{files{"a.css": loads4}, Options{InputCSS: "@import './a.css';"}, `4, a.css has @import "tailwindcss"`},
+		{css(loads3), Options{InputCSS: loads4}, `4, app.css has @import "tailwindcss"`},
+
 		{css(loads4), Options{Version: 3}, "3, "},
 		{css(loads3), Options{Version: 4}, "4, "},
 	} {

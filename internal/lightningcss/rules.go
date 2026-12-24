@@ -10,10 +10,7 @@
 
 package lightningcss
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // Rule is a CSS rule.
 type Rule interface{ isRule() }
@@ -32,6 +29,7 @@ type MediaRule struct {
 	Query MediaList
 	Rules []Rule
 	pos   int // where the rule starts
+	list  minifiedRules
 }
 
 // ContainerRule is @container (rules/container.rs): an optional name and
@@ -40,6 +38,7 @@ type ContainerRule struct {
 	Name      string
 	Condition *QueryCondition
 	Rules     []Rule
+	list      minifiedRules
 }
 
 // LayerStatementRule is @layer a, b; (rules/layer.rs). A name is its
@@ -52,6 +51,7 @@ type LayerStatementRule struct {
 type LayerBlockRule struct {
 	Name  []string
 	Rules []Rule
+	list  minifiedRules
 }
 
 func layerKey(n []string) string { return strings.Join(n, "\x00") }
@@ -107,6 +107,7 @@ type StartingStyleRule struct {
 type SupportsRule struct {
 	Condition *SupportsCondition
 	Rules     []Rule
+	list      minifiedRules
 }
 
 // KeyframesRule is @keyframes.
@@ -366,7 +367,7 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 					target = &fresh.Decls
 				}
 			}
-			_, err := ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
+			_, err := tryUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
 				if err := p.ExpectColon(); err != nil {
 					return struct{}{}, err
 				}
@@ -503,6 +504,8 @@ type minifyContext struct {
 	extra             extraDecls
 	customMedia       map[string]*CustomMediaRule // nil if they are not compiled
 	conditions        int                         // that they stood for so far, see maxConditions
+	repeats           int                         // what was minified more than once so far, see maxRepeats
+	noShortcuts       bool                        // for a test: minify all of it again, as upstream does
 	// err is the first error, of the rule at errPos.
 	err    *Error
 	errPos int
@@ -550,9 +553,10 @@ func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
 }
 
 // Minify is StyleSheet::minify. Only @custom-media rules can give an error.
-func (s *Stylesheet) Minify(t Targets) error {
-	ctx := &minifyContext{targets: t}
-	if s.flags&flagCustomMedia != 0 && t.ShouldCompile("CustomMediaQueries", FeatCustomMediaQueries) {
+func (s *Stylesheet) Minify(t Targets) error { return s.minify(&minifyContext{targets: t}) }
+
+func (s *Stylesheet) minify(ctx *minifyContext) error {
+	if s.flags&flagCustomMedia != 0 && ctx.targets.ShouldCompile("CustomMediaQueries", FeatCustomMediaQueries) {
 		ctx.customMedia = customMediaRules(s.Rules)
 	}
 	s.Rules = minifyRules(s.Rules, ctx, false)
@@ -582,7 +586,7 @@ func optimizeLayers(rules []Rule, ctx *minifyContext, parentIsUnused bool) []Rul
 			out = append(out, rule)
 			continue
 		}
-		layer.Rules = minifyRules(layer.Rules, ctx, parentIsUnused)
+		layer.Rules = layer.list.minify(layer.Rules, ctx, parentIsUnused)
 		if len(layer.Rules) > 0 {
 			stmt = nil
 			out = append(out, rule)
@@ -607,14 +611,24 @@ func optimizeLayers(rules []Rule, ctx *minifyContext, parentIsUnused bool) []Rul
 }
 
 func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
-	var rules []Rule
+	return minifyMoreRules(nil, nil, in, ctx, parentIsUnused)
+}
+
+// minifyMoreRules is CssRuleList::minify. rules are already done, and list knows
+// more about them, if they have been minified before.
+func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 	keyframeIdx := map[string]int{}
-	earlier := earlierRules{}
+	earlier := &earlierRules{}
+	if list != nil {
+		earlier = &list.earlier
+	}
+	compatible := compatibleRules{}
 	layerIdx := map[string]int{}
 	propertyIdx := map[string]int{}
 	fontFeatures := map[string]*FontFeatureValuesRule{}
 	hasLayers := false
-	for _, rule := range in {
+	for i, rule := range in {
+		list.next(i, rule, rules, ctx)
 		switch r := rule.(type) {
 		case *LayerBlockRule:
 			// Merging non-adjacent layer rules is safe because they are
@@ -695,9 +709,10 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			continue
 		case *MediaRule:
 			if len(rules) > 0 {
-				if last, ok := rules[len(rules)-1].(*MediaRule); ok && last.Query.equal(r.Query) {
+				if last, ok := rules[len(rules)-1].(*MediaRule); ok && last.Query.equal(r.Query) && ctx.mayRepeat() {
 					last.Rules = append(last.Rules, r.Rules...)
 					last.minify(ctx, parentIsUnused)
+					list.changed(len(rules) - 1)
 					continue
 				}
 			}
@@ -711,9 +726,10 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			}
 		case *SupportsRule:
 			if len(rules) > 0 {
-				if last, ok := rules[len(rules)-1].(*SupportsRule); ok && last.Condition.equal(r.Condition) {
+				if last, ok := rules[len(rules)-1].(*SupportsRule); ok && last.Condition.equal(r.Condition) && ctx.mayRepeat() {
 					last.Rules = append(last.Rules, r.Rules...)
 					last.minify(ctx, parentIsUnused)
+					list.changed(len(rules) - 1)
 					continue
 				}
 			}
@@ -723,13 +739,14 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			}
 		case *ContainerRule:
 			if len(rules) > 0 {
-				if last, ok := rules[len(rules)-1].(*ContainerRule); ok && last.Name == r.Name && last.Condition.equal(r.Condition) {
+				if last, ok := rules[len(rules)-1].(*ContainerRule); ok && last.Name == r.Name && last.Condition.equal(r.Condition) && ctx.mayRepeat() {
 					last.Rules = append(last.Rules, r.Rules...)
-					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
+					last.Rules = last.list.minify(last.Rules, ctx, parentIsUnused)
+					list.changed(len(rules) - 1)
 					continue
 				}
 			}
-			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			r.Rules = r.list.minify(r.Rules, ctx, parentIsUnused)
 			if len(r.Rules) == 0 {
 				continue
 			}
@@ -771,17 +788,18 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			r.updatePrefix(ctx)
 			merged := false
 			if len(rules) > 0 {
-				if last, ok := rules[len(rules)-1].(*StyleRule); ok && mergeStyleRules(r, last, ctx) {
+				if last, ok := rules[len(rules)-1].(*StyleRule); ok && mergeStyleRules(r, last, compatible, ctx) {
 					for len(rules) >= 2 {
 						l, ok1 := rules[len(rules)-1].(*StyleRule)
 						prev, ok2 := rules[len(rules)-2].(*StyleRule)
-						if ok1 && ok2 && mergeStyleRules(l, prev, ctx) {
+						if ok1 && ok2 && mergeStyleRules(l, prev, compatible, ctx) {
 							rules = rules[:len(rules)-1]
 							continue
 						}
 						break
 					}
 					merged = true
+					list.changed(len(rules) - 1)
 				}
 			}
 			supports, logical := ctx.supportsRules(r), ctx.additionalRules(r)
@@ -806,7 +824,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			if !merged && !r.isEmpty() {
 				rules = append(rules, r)
 				if len(r.Rules) == 0 {
-					earlier.add(rules)
+					list.dropped(earlier.add(rules))
 				}
 			}
 			if len(logical) > 0 {
@@ -829,6 +847,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 		}
 		rules = append(rules, rule)
 	}
+	list.done(rules, ctx)
 	if hasLayers {
 		rules = optimizeLayers(rules, ctx, parentIsUnused)
 	}
@@ -867,14 +886,14 @@ func (r *SupportsRule) minify(ctx *minifyContext, parentIsUnused bool) {
 	outer := ctx.targets
 	ctx.targets.Exclude |= r.Condition.supportedFeatures()
 	r.Condition.setPrefixesForTargets(ctx.targets)
-	r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+	r.Rules = r.list.minify(r.Rules, ctx, parentIsUnused)
 	ctx.targets = outer
 }
 
 // minify is MediaRule::minify, without transform_resolution: only browsers
 // older than all targets need a prefix there.
 func (r *MediaRule) minify(ctx *minifyContext, parentIsUnused bool) {
-	r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+	r.Rules = r.list.minify(r.Rules, ctx, parentIsUnused)
 	if ctx.customMedia == nil || ctx.err != nil {
 		return
 	}
@@ -888,39 +907,6 @@ func (r *StyleRule) updatePrefix(ctx *minifyContext) {
 	if r.VendorPrefix.Contains(PrefixNone) && ctx.targets.ShouldCompileSelectors() {
 		r.VendorPrefix = downlevelSelectors(r.Selectors, ctx.targets)
 	}
-}
-
-// earlierRules has the style rules of a list by their hashKey, to find the one
-// that a later rule replaces.
-type earlierRules map[string][]earlierRule
-
-// earlierRule is what a rule was when it came to its place in the list. Since
-// then it may have become part of the rule before it.
-type earlierRule struct {
-	place     int
-	selectors SelectorList
-}
-
-// add adds the last rule of the list and drops the one that it replaces, which
-// has the same selectors and properties. A rule that became part of the one
-// before it leaves its place to the next. If the two are alike, the next one is
-// taken for the one to drop: a mistake of upstream's.
-func (m earlierRules) add(rules []Rule) {
-	last := len(rules) - 1
-	r := rules[last].(*StyleRule)
-	key := r.hashKey()
-	same := m[key]
-	for i, e := range same {
-		if e.place > last || !listEqual(e.selectors, r.Selectors) {
-			continue
-		}
-		if other, ok := rules[e.place].(*StyleRule); ok && r.isDuplicate(other) {
-			rules[e.place] = &ignoredRule{}
-			same = slices.Delete(same, i, i+1)
-			break
-		}
-	}
-	m[key] = append(same, earlierRule{last, r.Selectors})
 }
 
 // hashKey is the same for duplicates. Others can have the same one too, such as
@@ -955,9 +941,10 @@ func (r *StyleRule) isDuplicate(o *StyleRule) bool {
 	return true
 }
 
-func mergeStyleRules(style, last *StyleRule, ctx *minifyContext) bool {
-	if listEqual(style.Selectors, last.Selectors) && selectorsCompatible(style.Selectors, ctx.targets) &&
-		selectorsCompatible(last.Selectors, ctx.targets) && len(style.Rules) == 0 && len(last.Rules) == 0 {
+func mergeStyleRules(style, last *StyleRule, compatible compatibleRules, ctx *minifyContext) bool {
+	if listEqual(style.Selectors, last.Selectors) && compatible.has(style, ctx.targets) &&
+		compatible.has(last, ctx.targets) && len(style.Rules) == 0 && len(last.Rules) == 0 && ctx.mayRepeat() {
+		ctx.repeats += last.Decls.Len()
 		last.Decls.Normal = append(last.Decls.Normal, style.Decls.Normal...)
 		last.Decls.Important = append(last.Decls.Important, style.Decls.Important...)
 		style.Decls = DeclarationBlock{}
@@ -973,7 +960,7 @@ func mergeStyleRules(style, last *StyleRule, ctx *minifyContext) bool {
 			}
 			return true
 		}
-		if selectorsCompatible(style.Selectors, ctx.targets) && selectorsCompatible(last.Selectors, ctx.targets) {
+		if compatible.has(style, ctx.targets) && compatible.has(last, ctx.targets) {
 			last.Selectors = append(last.Selectors, style.Selectors...)
 			style.Selectors = nil
 			if style.VendorPrefix.Contains(PrefixNone) && ctx.targets.ShouldCompileSelectors() {

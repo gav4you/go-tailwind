@@ -57,16 +57,20 @@ type stylesheet struct {
 	customUtilities []*node
 	customVariants  orderedMap[string, *customVariant]
 	warnings        []string
+	budget          *budget
 }
 
 type customVariant struct {
 	register     func(ds *designSystem)
-	dependencies []string // the variants that it uses
+	dependencies orderedMap[string, struct{}] // the variants that it uses
 	src          *Place
 }
 
 func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills) *stylesheet {
-	s := &stylesheet{theme: &theme{}, polyfills: polyfills}
+	if load.budget == nil {
+		load.budget = newBudget(0)
+	}
+	s := &stylesheet{theme: &theme{}, polyfills: polyfills, budget: load.budget}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
@@ -74,10 +78,10 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 		}
 	}
 
-	use(usesImport, substituteImports(&s.ast, base, load.stylesheet, 0))
+	use(usesImport, substituteImports(&s.ast, base, load, 0))
 	walk(&s.ast, s.readAtRule, nil)
 
-	s.ds = newDesignSystem(s.theme)
+	s.ds = newDesignSystem(s.theme, s.budget)
 	s.ds.important = s.important
 	if s.utilities != nil {
 		s.ds.source = s.utilities.src
@@ -103,9 +107,9 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	// The `@apply` rules in these had to be replaced first
 	walk(&s.ast, func(n *node, _ *visit[*node]) nodeAction {
 		switch {
-		case n.kind != atRuleNode:
+		case n.kind == contextNode:
 			return nodeAction{}
-		case n.name == "@utility":
+		case n.kind == atRuleNode && n.name == "@utility":
 			return nodeAction{kind: walkReplace}
 		}
 		return nodeAction{kind: walkSkip} // they are never nested
@@ -248,7 +252,7 @@ func (s *stylesheet) readSource(path, base string) {
 		classes = &s.excluded
 	}
 	for _, pattern := range segment(path, ' ') {
-		*classes = append(*classes, expandBraces(pattern)...)
+		*classes = append(*classes, s.budget.expandBraces(pattern)...)
 	}
 }
 
@@ -274,8 +278,8 @@ func (s *stylesheet) readCustomVariant(n *node) {
 	if len(n.nodes) > 0 {
 		v := &customVariant{src: n.src, register: func(ds *designSystem) { ds.variants.fromAST(name, n.nodes, ds) }}
 		walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
-			if child.kind == atRuleNode && child.name == "@variant" && !slices.Contains(v.dependencies, child.params) {
-				v.dependencies = append(v.dependencies, child.params)
+			if child.kind == atRuleNode && child.name == "@variant" {
+				v.dependencies.set(child.params, struct{}{})
 			}
 			return nodeAction{}
 		}, nil)
@@ -326,6 +330,7 @@ func (s *stylesheet) readMedia(n *node, base string) nodeAction {
 	// addToTheme adds options to the `@theme` rules in the stylesheet
 	addToTheme := func(options string, other func(child *node)) {
 		walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
+			s.budget.spend(child.size())
 			switch {
 			case child.kind == contextNode:
 			case child.kind != atRuleNode:
@@ -343,6 +348,7 @@ func (s *stylesheet) readMedia(n *node, base string) nodeAction {
 		switch {
 		case strings.HasPrefix(param, "source("):
 			walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
+				s.budget.spend(nodeSize)
 				if child.kind != atRuleNode || child.name != "@tailwind" || child.params != "utilities" {
 					return nodeAction{}
 				}
@@ -415,6 +421,9 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 		case child.kind == commentNode:
 		case child.kind == declarationNode && strings.HasPrefix(child.property, "--"):
 			defer locate(child.src)
+			if strings.HasSuffix(child.property, "*") { // it goes through the whole theme
+				s.budget.spend(int64(s.theme.values.len()))
+			}
 			s.theme.add(unescape(child.property), child.value, options, child.src)
 		default:
 			lines := strings.Split(toCSS([]*node{atRule(n.name, n.params, child)}), "\n")
@@ -433,6 +442,9 @@ func (s *stylesheet) readTheme(n *node, reference bool) {
 }
 
 func checkPrefix(prefix string) {
+	if len(prefix) > maxPrefixLength {
+		throw("The prefix \"%.20s…\" is too long.", prefix)
+	}
 	if prefix == "" || strings.ContainsFunc(prefix, func(r rune) bool { return r < 'a' || r > 'z' }) {
 		throw(`The prefix "%s" is invalid. Prefixes must be lowercase ASCII letters (a-z) only.`, prefix)
 	}
@@ -444,7 +456,7 @@ func (s *stylesheet) registerVariants() {
 	graph := &orderedMap[string, []string]{}
 	for name, v := range s.customVariants.all() {
 		s.ds.variants.static(name, compoundsStyleRules, func(*node) {})
-		graph.set(name, v.dependencies)
+		graph.set(name, v.dependencies.keys())
 	}
 	sorted := topologicalSort(graph, func(path []string, start string) {
 		var nodes []*node

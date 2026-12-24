@@ -104,6 +104,7 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 
 	for _, rules := range [][]moduleRule{configs, plugins} {
 		for i := range rules {
+			s.budget.spend(pluginSize)
 			rules[i].load(load)
 			for _, warning := range rules[i].module.Warnings {
 				if !slices.Contains(s.warnings, warning) {
@@ -272,6 +273,7 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 
 func (s *stylesheet) runPlugin(p configPlugin, config *resolvedConfig) {
 	defer locate(p.src)
+	s.budget.spend(pluginSize)
 	api := pluginAPI{s.ds, &s.ast, config, &s.features, p.reference, p.src}
 	p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
 }

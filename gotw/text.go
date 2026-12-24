@@ -1,0 +1,140 @@
+package gotw
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
+)
+
+// TextOptions says what BuildText builds.
+type TextOptions struct {
+	// CSS is the input CSS. Empty means `@import "tailwindcss";`.
+	CSS string
+	// Content are the texts to find class names in, such as pages, templates or
+	// only the names with spaces between them. They are read as Tailwind reads an
+	// HTML file.
+	Content []string
+	// Minify and Optimize are the same as in Options.
+	Minify, Optimize bool
+}
+
+// BuildText builds a stylesheet for Tailwind 4 from texts, inside a running app: for
+// pages from a database, or when the app starts, from the templates in it.
+//
+//	res, err := gotw.BuildText(gotw.TextOptions{CSS: css, Content: pages, Minify: true})
+//
+// The CSS is the same that Build makes from files. Unlike Build, also with
+// Options.InputCSS, it reads no file, starts no program and runs no JavaScript,
+// so that the texts can be from people whom you don't trust with that. In CSS,
+// @import can name Tailwind's own stylesheets, such as "tailwindcss/theme", and
+// addresses on the web, which are left to the browser, and @plugin the plugins that
+// are written in Go, which tailwind4.PluginNames lists. Any other name is an error,
+// and so is @config. A folder in source(…) or @source gives a warning.
+//
+// A few lines of CSS can ask for more than a computer can hold. That is an error too:
+// when brackets are nested more than 1,000 levels deep, or when the CSS gets larger
+// than about 10 MB and 100 times the length of the texts. Up to there, a harmful text
+// of 100 KB can still take two seconds and 600 MB, so limit the length of what others
+// write, and how many builds run at the same time. After an error, use the stylesheet
+// of the last build that had none.
+//
+// The CSS can be put in a <style> element: it never has the end of one in it. But a
+// class name can have any CSS in it, as in [background:url(…)], so those who write
+// the texts can change how a page with the stylesheet looks, and what it loads.
+//
+// Any number of goroutines can call BuildText at once. It keeps nothing for the next
+// build, so an app that needs the same stylesheet again has to keep it.
+func BuildText(o TextOptions) (res Result, err error) {
+	err = guard(func() error { return o.build(&res) })
+	if err != nil {
+		return Result{Version: 4}, err
+	}
+	return res, nil
+}
+
+// maxTextCSS is the tailwind4.Options.MaxCSS for texts that others wrote.
+const maxTextCSS = 10_000_000
+
+func (o TextOptions) build(res *Result) error {
+	css := cmp.Or(o.CSS, `@import "tailwindcss";`)
+	if s, _ := filekind.FindSign(css); s.Kind == filekind.Loads3 {
+		return fmt.Errorf("gotw: the stylesheet is for Tailwind 3, because it has %s, and BuildText is only for Tailwind 4", s.Text)
+	}
+	c, err := tailwind4.Compile(css, tailwind4.Options{
+		From:           "input.css",
+		LoadStylesheet: noStylesheet,
+		LoadModule:     loadGoPlugin,
+		MaxCSS:         maxTextCSS,
+	})
+	if err != nil {
+		return err
+	}
+	content := foundNames{scanner.NewContent()}
+	content.Set("input.css", css) // it uses variables of the theme
+	errs := make([]error, len(o.Content))
+	parallel(len(o.Content), func(i int) {
+		errs[i] = guard(func() error { return content.Set(strconv.Itoa(i)+".html", o.Content[i]) })
+	})
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	names := content.Candidates()
+	if css, err = c.Build(names); err != nil {
+		return err
+	}
+	if css, err = (Options{Minify: o.Minify, Optimize: o.Optimize}).finish(css, 4); err != nil {
+		return err
+	}
+	*res = Result{
+		CSS:        styleEnd.ReplaceAllString(css, `<\/$1`),
+		Candidates: len(names),
+		Version:    4,
+		Warnings:   append(c.Warnings(), unusedSources(c)...),
+	}
+	return nil
+}
+
+// styleEnd finds what would end a <style> element. In CSS, a slash after a backslash
+// is only a slash.
+var styleEnd = lazyregexp.New(`(?i)</(style)`)
+
+// noStylesheet is for imports of anything but Tailwind's own stylesheets, which are
+// built in.
+func noStylesheet(id, _ string) (tailwind4.Stylesheet, error) {
+	return tailwind4.Stylesheet{}, &tailwind4.Error{Message: fmt.Sprintf("Cannot import %q, because BuildText reads no files", id)}
+}
+
+// loadGoPlugin loads a plugin that is written in Go.
+func loadGoPlugin(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+	module, ok := tailwind4.LoadGoPlugin(r)
+	if ok {
+		return module, nil
+	}
+	message := fmt.Sprintf("Cannot load the %s %q, because BuildText reads no files", r.Kind, r.ID)
+	if r.Kind == tailwind4.PluginModule {
+		message += ". The plugins that are written in Go are " + strings.Join(tailwind4.PluginNames(), ", ")
+	}
+	return module, &tailwind4.Error{Message: message}
+}
+
+// unusedSources returns warnings for the places in a stylesheet where Tailwind would
+// look for files.
+func unusedSources(c *tailwind4.Compiler) (warnings []string) {
+	const why = " has no effect, because BuildText reads no files"
+	if root := c.Root(); root != nil && !root.None {
+		warnings = append(warnings, fmt.Sprintf("source(%q)", root.Pattern)+why)
+	}
+	for _, s := range c.Sources() {
+		if !s.Negated {
+			warnings = append(warnings, fmt.Sprintf("@source %q", s.Pattern)+why)
+		}
+	}
+	return warnings
+}
