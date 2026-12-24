@@ -24,7 +24,7 @@
 - `gotwhttp` can take over the address that an app's stylesheet has already, whatever the name of the file. Go's file server sends an embedded one in full for each page. Now [one line](README.md#serve-it-from-a-go-web-app) changes that, and the pages stay as they are. The README has it for net/http and five other routers.
 - The packages `gotwhttp`, `gotwdev`, `gotwmerge` and `gotwjs` have examples in their documentation.
 - `gotw.BuildText` builds a stylesheet for Tailwind 4 [inside a running app](README.md#build-it-inside-your-app): when it starts, from the templates in its binary, or from pages in a database. An app that does so needs no generated file, and works after `go install`. It reads no files, and texts that would use up the memory are an error. [`examples/embedded`](examples/embedded) is a small app that uses it.
-- `InputCSS` in `gotw.Options` takes the input CSS as a text, for frameworks that [put it together themselves](README.md#go-package). `gotw -i -` reads it from standard input, as Tailwind's command does.
+- `InputCSS` in `gotw.Options` takes the input CSS as a text, for frameworks that [put it together themselves](README.md#go-package). `gotw -i -` reads it from standard input, as Tailwind's command does, and `-i` can also name a pipe.
 
 ### Fixed
 

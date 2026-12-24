@@ -19,6 +19,7 @@ const files = (version) => ({
   'other.config.js': `module.exports = { content: ['./page.html'], theme: { extend: { colors: { brand: '#663399' } } } }`,
   'web/in.css': input[version].replaceAll('box', 'web'),
   'web/page.html': '<p class="block">',
+  'imports.css': '@import "./web/in.css";\n.own { margin: 0px }\n',
 })
 
 const lines = [
@@ -78,6 +79,7 @@ const lines = [
   '--input=- --output=out.css --minify < in.css',
   '-i - -o out.css --map < in.css',
   '--cwd web -i - -o out.css < web/in.css',
+  '--cwd web -i - -o out.css < imports.css',
 ]
 
 /**

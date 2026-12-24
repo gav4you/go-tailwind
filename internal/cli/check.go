@@ -29,7 +29,7 @@ It exits with status 1 when there are any and 2 when it could not check.
 // argument sets.
 func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
-	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known (default for Tailwind 4: the stylesheet in the project that has @import \"tailwindcss\")")
+	input := f.String("i, input", "", "input CSS `file`, or - for standard input; the classes in it and in the files it imports are known (default for Tailwind 4: the stylesheet in the project that has @import \"tailwindcss\")")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	content := f.String("content", "", "comma-separated `globs` of the files to check, in place of those in the config, e.g. \"./**/*.templ,./**/*.go\"")
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
@@ -58,6 +58,12 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	if *frontend != "" {
 		o.Frontend = SplitGlobs(*frontend)
+	}
+	if *input == "-" {
+		if err := readStandardInput(&o); err != nil {
+			fmt.Fprintln(stderr, message(err))
+			return 2
+		}
 	}
 	co := gotw.CheckOptions{Files: files, Strict: *strict}
 	if *css != "" {

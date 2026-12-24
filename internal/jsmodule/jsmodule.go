@@ -8,11 +8,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -22,10 +24,37 @@ type ReadFile func(path string) ([]byte, error)
 // endless is after how much FromDisk gives up on what is no regular file.
 const endless = 64 << 20
 
+// streams has a function for each path that can be read only once, such as that of
+// a pipe. It returns the text again each time.
+var streams sync.Map
+
+func newStream(path string, r io.Reader) func() ([]byte, error) {
+	read := sync.OnceValues(func() ([]byte, error) {
+		var text bytes.Buffer
+		_, err := text.ReadFrom(io.LimitReader(r, endless))
+		if text.Len() == endless {
+			err = &fs.PathError{Op: "read", Path: path, Err: errors.New("this is not a file, and it has no end")}
+		}
+		return text.Bytes(), err
+	})
+	return func() ([]byte, error) {
+		text, err := read()
+		if err != nil {
+			return nil, err
+		}
+		return bytes.Clone(text), nil
+	}
+}
+
 // FromDisk is os.ReadFile, but gives up on what goes on and on, such as /dev/zero
-// or a link to it. A config can still come from a pipe or be /dev/null. A folder
-// is an error on every system: NetBSD would give its bytes on the disk.
+// or a link to it. The input CSS or a config can still come from a pipe or be
+// /dev/null. A build reads them more than once, and a pipe that is opened again is
+// empty or makes the program wait, so then they have the same text as before. A
+// folder is an error on every system: NetBSD would give its bytes on the disk.
 func FromDisk(path string) ([]byte, error) {
+	if read, ok := streams.Load(path); ok {
+		return read.(func() ([]byte, error))()
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -38,14 +67,15 @@ func FromDisk(path string) ([]byte, error) {
 	if info.IsDir() {
 		return nil, &fs.PathError{Op: "read", Path: path, Err: syscall.EISDIR}
 	}
-	var text bytes.Buffer
-	if info.Mode().IsRegular() {
-		text.Grow(int(info.Size()) + bytes.MinRead)
-		_, err = text.ReadFrom(f)
-	} else if _, err = text.ReadFrom(io.LimitReader(f, endless)); text.Len() == endless {
-		err = &fs.PathError{Op: "read", Path: path, Err: errors.New("this is not a file, and it has no end")}
+	if !info.Mode().IsRegular() {
+		read, _ := streams.LoadOrStore(path, newStream(path, f))
+		return read.(func() ([]byte, error))()
 	}
-	if err != nil {
+	var text bytes.Buffer
+	text.Grow(int(info.Size()) + bytes.MinRead)
+	// From its start: on a Mac, /dev/stdin is not opened again, but goes on where
+	// it was read to
+	if _, err = text.ReadFrom(io.NewSectionReader(f, 0, math.MaxInt64)); err != nil {
 		return nil, err
 	}
 	return text.Bytes(), nil
