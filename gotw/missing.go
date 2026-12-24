@@ -29,7 +29,7 @@ type missing struct {
 	version int // of Tailwind
 	own     *ownClasses
 	inputs  map[string]bool // the input CSS and the config, with all that they load
-	scanned []string        // the files that a build finds
+	scanned []string        // the files that a build finds, or nil if that is not certain
 	found   map[string]bool // their names, as realSlashPath has them
 	folders []string        // those of the project, in the same way
 	content []string        // the patterns that find the files, for Tailwind 3
@@ -62,6 +62,10 @@ func (b *Builder) newMissing(version int, own *ownClasses, scanned []string, loa
 	}
 	return m
 }
+
+// isKnown reports whether it is known which files a build scans. If it scans
+// none, the patterns are all wrong, or in options that the check did not get.
+func (m *missing) isKnown() bool { return m.o.Candidates == nil && len(m.scanned) > 0 }
 
 // written returns the words in the files that are scanned, as far as they can be
 // classes. A class that is one of them needs no build to know that it is in the
@@ -144,7 +148,7 @@ func (m *missing) added(classes ...string) []string {
 // name returns the problem with a name that is put together at run time: the
 // classes that it can be and that are not in the stylesheet.
 func (m *missing) name(c *checker, file, src string, b classfind.Built) (p Problem, ok bool) {
-	if m.o.Candidates != nil || m.isTest(realSlashPath(file)) {
+	if !m.isKnown() || m.isTest(realSlashPath(file)) {
 		return p, false
 	}
 	var classes []string
@@ -330,14 +334,10 @@ func (m *missing) rel(name string) (rel string, ok bool) {
 // has classes of Tailwind's that are not in the stylesheet, at the first of
 // them. It only looks in files when they are given.
 func (m *missing) pages(c *checker, files []string) ([]Problem, error) {
-	switch {
-	case m.o.Candidates != nil: // the patterns have no say
-	case len(m.scanned) == 0: // or are all wrong, which a build tells
-	case m.o.Input != "" && m.isSpare(realSlashPath(m.o.Input)): // it is an example's
-	default:
-		return m.unmatched(c, files)
+	if !m.isKnown() || m.o.Input != "" && m.isSpare(realSlashPath(m.o.Input)) { // which is an example's
+		return nil, nil
 	}
-	return nil, nil
+	return m.unmatched(c, files)
 }
 
 func (m *missing) unmatched(c *checker, files []string) ([]Problem, error) {

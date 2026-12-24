@@ -183,6 +183,17 @@ func TestFindBroken(t *testing.T) {
 	}
 }
 
+// TestFindLong has expressions that are cut off, at 64 KB, inside a string and
+// inside brackets.
+func TestFindLong(t *testing.T) {
+	long := "el.className = clsx('" + strings.Repeat("a ", 32_750) + "', "
+	for _, src := range []string{long + "'" + strings.Repeat("b ", 100) + "')", long + "['" + strings.Repeat("b", 100) + "'])"} {
+		if lists := Find("a.js", src); len(lists) == 0 {
+			t.Errorf("no list in %.30s", src)
+		}
+	}
+}
+
 // FuzzFind checks that Find gets through any text, and that every word it
 // returns stands where it says.
 func FuzzFind(f *testing.F) {

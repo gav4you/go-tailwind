@@ -208,6 +208,12 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
 	c = &checker{classcheck.Tailwind3(b.cfg, own.has), co.Strict, b.cfg.Separator, b.newMissing(3, own, scanned, b.input, b.config)}
 	c.missing.content = b.cfg.Content
+	if b.o.Content != nil {
+		// They may be only for this check when the config has its own
+		if cfg, _, err := b.o.readConfig(b.at, os.ReadFile); err != nil || len(cfg.Content) > 0 {
+			c.missing.scanned = nil
+		}
+	}
 	return c, files, own.addVariants(c, func(classes []string) (string, error) {
 		return tailwind.Build(b.cfg, "@tailwind utilities;", classes)
 	})
@@ -255,12 +261,22 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 	return c, files, own.addVariants(c, compiled.Build)
 }
 
-// ownFiles returns those of the content files that are the project's own.
+// ownFiles returns those of the content files that are the project's own, and
+// the templ files of the Go files among them that templ generates.
 func (b *Builder) ownFiles(scanned []string) []string {
-	return slices.DeleteFunc(slices.Clone(scanned), func(file string) bool {
+	files := slices.DeleteFunc(slices.Clone(scanned), func(file string) bool {
 		rel, err := filepath.Rel(b.o.Dir, filepath.FromSlash(file))
 		return err == nil && slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), isOthers)
 	})
+	for _, file := range files {
+		if name, ok := strings.CutSuffix(file, "_templ.go"); ok {
+			if _, err := os.Stat(name + ".templ"); err == nil {
+				files = append(files, name+".templ")
+			}
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
 }
 
 // isOthers reports whether a folder has other projects' code in it.

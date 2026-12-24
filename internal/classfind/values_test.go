@@ -379,6 +379,22 @@ templ B() {
 	@A(12)
 }`, "12"},
 
+		{"a comma after the last parameter", `
+-- a.templ --
+templ A(
+	color string,
+	size string,
+) {
+	<p class={ "bg-" + color }>
+}
+templ B() {
+	@A(
+		"red",
+		"sm",
+	)
+	@A("blue", "lg")
+}`, "red blue"},
+
 		// Templates and JavaScript
 		{"template", `
 -- a.html --
@@ -438,5 +454,46 @@ const colors = { info: 'blue', bad: 'red' }
 				t.Errorf("got %s\nwant %s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestUses has the names of files and the packages that code mentions.
+func TestUses(t *testing.T) {
+	var project Project
+	project.Add("cmd/main.go", `package main
+
+import (
+	"fmt"
+
+	ui "example.com/app/internal/views"
+	_ "example.com/app/web/other" // for its init
+	// "example.com/app/internal/old"
+)
+
+const about = "see internal/docs and views/later"`)
+	project.Add("views/home.templ", `package views
+
+import "example.com/app/components"
+
+templ Home() {
+	<script src="/js/menu.js?v=1"></script> <!-- /js/old.js -->
+	<script type="module">import "./toast"; import x from 'vue'</script>
+	@page("home.html", "static/app.css")
+}`)
+	for folder, want := range map[string]bool{
+		"internal/views": true, "views": true, "web/other": true, "components": true, "app/components": true,
+		"internal/old": false, "internal/docs": false, "views/later": false, "iews": false, "internal": false,
+	} {
+		if got := project.Imports(folder); got != want {
+			t.Errorf("Imports(%q) = %v", folder, got)
+		}
+	}
+	names := project.Named(func(file string) bool { return file == "views/home.templ" })
+	for name, want := range map[string]bool{
+		"menu.js": true, "toast": true, "home.html": true, "app.css": true, "components": true, "old.js": false, "vue": false, "views": false,
+	} {
+		if names[name] != want {
+			t.Errorf("Named: %s is %v", name, names[name])
+		}
 	}
 }
