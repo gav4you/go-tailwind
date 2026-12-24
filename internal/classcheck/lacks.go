@@ -97,16 +97,19 @@ func (c *Checker) isLoaded(sign string) bool {
 // variantPlugin is plugin for a variant: prose-headings, @lg.
 func (c *Checker) variantPlugin(variant string) string { return c.plugin(variant + ":flex") }
 
-// withPlugin returns HasClass for the default theme with a plugin.
+// withPlugin returns HasClass for the default theme with a plugin, or without one if
+// name is "".
 func (c *Checker) withPlugin(name string) func(class string) bool {
 	if c.plugins[name] == nil {
-		has := func(string) bool { return false }
+		has, css, names := func(string) bool { return false }, `@import "tailwindcss";`, []any(nil)
+		if name != "" {
+			css, names = css+` @plugin "`+name+`";`, []any{name}
+		}
 		if c.version == 4 {
-			css := `@import "tailwindcss"; @plugin "` + name + `";`
 			if compiled, err := tailwind4.Compile(css, tailwind4.Options{LoadModule: tailwind4.LoadModule}); err == nil {
 				has = compiled.HasClass
 			}
-		} else if cfg, err := tailwind.ResolveConfig(nil, name); err == nil {
+		} else if cfg, err := tailwind.ResolveConfig(nil, names...); err == nil {
 			has = tailwind.NewContext(cfg).HasClass
 		}
 		c.plugins[name] = has

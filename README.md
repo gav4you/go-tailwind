@@ -234,7 +234,7 @@ Then it builds the project with the old and the new config and says whether the 
 }
 ```
 
-**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
+**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. If your pages are written for version 4, [`gotw check`](#check-class-names) finds the class names that version 5 dropped. The add-on [`gotwjs`](#configs-that-run-code) takes the daisyUI that is installed instead.
 
 **The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: of the 17 stylesheets in public Go projects that Tailwind 3.4.19 and 4.3.5 had written, 16 come out of `gotw` the same, byte for byte. The other one was out of date, and Tailwind's own command changes it in the same way.
 
@@ -865,6 +865,12 @@ With Tailwind 4 it also finds what worked in Tailwind 3 and does nothing any mor
     views/home.templ:9:22: "bg-opacity-50" is not in Tailwind 4; did you mean "bg-black/50"?
     views/home.templ:9:36: "w-[--width]" does nothing in Tailwind 4; did you mean "w-(--width)"?
 
+The same goes for class names that daisyUI 5 dropped:
+
+    views/form.templ:4:16: "form-control" is not in daisyUI 5, which has "fieldset" in its place
+    views/form.templ:5:23: "input-bordered" is not in daisyUI 5, where "input" has a border without it
+    views/form.templ:9:19: "card-compact" is not in daisyUI 5; did you mean "card-sm"?
+
 Often the class is right and the stylesheet lacks what it needs, because a component was copied without its colors or plugins. Then it says what is missing:
 
     views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
@@ -914,6 +920,7 @@ The classes that plugins and the config add are known too. When a config for Tai
 |---|---|---|
 | `-css` | `CSS` | Globs of more stylesheets with classes you use, such as one in `node_modules`. |
 | `-ignore` | `Ignore` | Classes not to report. `*` stands for any text: `-ignore "js-*,grid-cols-*"`. |
+| `-forbid` | `Forbid` | Classes to report although they exist: `-forbid "text-[*"`. It is for [rules of your own](#rules-of-your-own). |
 | `-strict` | `Strict` | Report every class that has no rule, `card-title` too. |
 | `-json` | | Print the problems as JSON. |
 
@@ -944,6 +951,33 @@ The checker leaves out what it can't be sure of:
 - tests, examples, emails and files that nothing in the app uses;
 - all pages that no pattern matches, if the project has several stylesheets that load Tailwind;
 - pages that can also be in a file that a build writes and git ignores, such as `home_templ.go` or a bundled script, if a pattern is for such files.
+
+### Rules of your own
+
+**Only the colors of your theme.** Take Tailwind's own colors out of it. Then `bg-red-500` has no CSS any more, and `gotw check` says where it is used:
+
+```css
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-brand: #0a7;
+}
+```
+
+    views/home.templ:4:15: unknown class "bg-red-500": the theme has no color "red-500"
+
+With Tailwind 3, name your colors in `theme.colors` of the config and not in `theme.extend.colors`. If you use `transparent` and `current`, name them too.
+
+This also works for sizes of text, corners, shadows and fonts. In `@theme` they are `--text-*`, `--radius-*`, `--shadow-*` and `--font-*`, and in a config `fontSize`, `borderRadius`, `boxShadow` and `fontFamily`.
+
+**No free values,** such as `text-[11px]` and `bg-[#0a7]`. `-forbid` names classes to report although they exist, and `-ignore` makes exceptions:
+
+    $ gotw check -i input.css -forbid "*-[*" -ignore "grid-cols-[*"
+    views/home.templ:4:15: "text-[11px]" is forbidden by "*-[*"
+
+`*` stands for any text. A pattern also finds the class with a variant or a `!`, such as `md:text-[11px]`. `-forbid "dark:*"` is for all classes with that variant.
 
 ### In an editor
 

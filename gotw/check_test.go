@@ -683,7 +683,45 @@ a.html:2:51: unknown class "hover:bg-muted/50": the theme has no color "muted"
 	}
 }
 
-// TestCheckParts has classes that daisyUI only looks for inside others.
+// TestCheckTheme has themes with values of their own in place of Tailwind's, and
+// pages that still use some of those.
+func TestCheckTheme(t *testing.T) {
+	const page = `
+-- a.html --
+<p class="bg-brand bg-red-500 text-white text-lg text-body rounded-lg shadow p-4 md:p-8">
+<div class="shadow"></div><p class="text-current">
+`
+	for _, files := range []string{`
+-- input.css --
+@import "tailwindcss";
+@theme {
+	--color-*: initial; --color-brand: #0a7; --color-current: initial;
+	--text-*: initial; --text-body: 1rem; --radius-*: initial; --shadow: initial;
+}
+`, `
+-- tailwind.config.js --
+module.exports = {
+	content: ["./*.html"],
+	theme: { colors: { brand: "#0a7" }, fontSize: { body: "1rem" }, borderRadius: {}, boxShadow: {} },
+}
+`} {
+		o := writeProject(t, page+files)
+		current := "\n"
+		if strings.Contains(files, "config") { // Tailwind 4 has this one without the theme
+			current = `
+a.html:2:37: unknown class "text-current": the theme has no color "current"
+`
+		}
+		want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:20: unknown class "bg-red-500": the theme has no color "red-500"
+a.html:1:31: unknown class "text-white": the theme has no color "white"
+a.html:1:42: unknown class "text-lg": only Tailwind's default theme has it
+a.html:1:60: unknown class "rounded-lg": only Tailwind's default theme has it
+a.html:1:71: unknown class "shadow": only Tailwind's default theme has it`+current)
+	}
+}
+
+// TestCheckParts has classes that are only in the rule of another class.
 func TestCheckParts(t *testing.T) {
 	o := writeProject(t, `
 -- a.html --
@@ -696,6 +734,123 @@ func TestCheckParts(t *testing.T) {
 	for sheet, want := range map[string]string{"a.css": "stp", "b.css": ""} {
 		if got := reported(t, Options{Dir: o.Dir, Input: filepath.Join(o.Dir, sheet)}); got != want {
 			t.Errorf("%s: %s reported, want %s", sheet, got, want)
+		}
+	}
+
+	const (
+		page = `
+-- a.html --
+<div class="dropdown"></div>
+<div class="tabs"><a class="tab tab-active swap-on [&_.line]:fill-black"></a></div>
+-- b.html --
+<div class="dropdown-content"></div>
+<div class="other line"></div>
+`
+		config = `
+-- in.css --
+@import "tailwindcss" source(none); @source "./*.html"; @config "./tailwind.config.js";
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], plugins: [({ addBase, addUtilities }) => {
+	addBase({ ".other": { color: "red" } })
+	addUtilities({ ".dropdown": { ".dropdown-content": { color: "red" } } })
+}] }
+`
+	)
+	for _, tt := range []struct{ name, files, want string }{
+		{"no plugin", "\n-- in.css --\n@import \"tailwindcss\";", "dropdown tabs tab tab-active swap-on dropdown-content other"},
+		{"daisyUI", "\n-- in.css --\n@import \"tailwindcss\"; @plugin \"daisyui\";", "swap-on other"}, // there is no swap
+		{"a plugin in a config", config, "tabs tab tab-active swap-on"},
+		{"a plugin of Tailwind 3", strings.Replace(config, `@import "tailwindcss" source(none); @source "./*.html"; @config "./tailwind.config.js";`, "@tailwind base; @tailwind utilities;", 1), "tabs tab tab-active swap-on"},
+	} {
+		o := writeProject(t, page+tt.files)
+		o = Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "in.css")}
+		names := func(files ...string) (all, inB string) {
+			res, err := Check(o, CheckOptions{Strict: true, Files: files})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range res.Problems {
+				all += " " + p.Class
+				if filepath.Base(p.File) == "b.html" {
+					inB += " " + p.Class
+				}
+			}
+			return strings.TrimSpace(all), inB
+		}
+		got, inB := names()
+		if got != tt.want {
+			t.Errorf("%s: %s reported, want %s", tt.name, got, tt.want)
+		}
+		if _, got := names(filepath.Join(o.Dir, "b.html")); got != inB {
+			t.Errorf("%s: %s reported in b.html, but%s when only that is checked", tt.name, inB, got)
+		}
+	}
+}
+
+// TestCheckDaisyUI has classes that only an older daisyUI has.
+func TestCheckDaisyUI(t *testing.T) {
+	const page = `
+-- a.templ --
+package a
+
+templ Form(id string, small bool) {
+	<label class="form-control"><span class="label-text">Name</span></label>
+	<input class="input input-bordered"/>
+	<table class="table">
+		<tr id={ "row" + id } class="hover"></tr>
+		<tr
+			class={ "flex hover" }></tr>
+		<tr id="last"><td class="hover"></td></tr>
+	</table>
+	<video><track class="hover"/></video>
+	<div class="avatar online"></div><div class="online"></div>
+	<div class={ "tabs md:tabs-boxed", templ.KV("tabs-sm", small) }></div>
+	<div class="menu menu-compact rounded-btn"></div>
+}
+`
+	const (
+		sheet = "\n-- in.css --\n@import \"tailwindcss\"; @plugin \"daisyui\";"
+		all   = "form-control label-text input-bordered hover hover online md:tabs-boxed menu-compact rounded-btn"
+	)
+	o := writeProject(t, page+sheet)
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.templ:4:16: "form-control" is not in daisyUI 5, which has "fieldset" in its place
+a.templ:4:43: "label-text" is not in daisyUI 5, where "label" is enough
+a.templ:5:22: "input-bordered" is not in daisyUI 5, where "input" has a border without it
+a.templ:7:32: "hover" is not in daisyUI 5; did you mean "hover:bg-base-300"?
+a.templ:9:18: "hover" is not in daisyUI 5; did you mean "hover:bg-base-300"?
+a.templ:13:21: "online" is not in daisyUI 5; did you mean "avatar-online"?
+a.templ:14:21: "md:tabs-boxed" is not in daisyUI 5; did you mean "md:tabs-box"?
+a.templ:15:19: "menu-compact" is not in daisyUI 5; did you mean "menu-sm"?
+a.templ:15:32: "rounded-btn" is not in daisyUI 5; did you mean "rounded-field"?
+`)
+
+	o = writeProject(t, `
+-- a.html --
+<tr class="tw:hover"></tr><p class="tw:hover"></p>
+-- in.css --
+@import "tailwindcss" prefix(tw); @plugin "daisyui";
+`)
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:12: "tw:hover" is not in daisyUI 5; did you mean "tw:hover:bg-base-300"?
+a.html:1:37: unknown class "tw:hover"
+`)
+
+	for _, tt := range []struct{ name, files, want string }{
+		{"rules of their own", sheet + "\n.form-control, .label-text { color: red }\n-- b.html --\n<style>tr.hover:hover { color: red }</style>", "input-bordered online md:tabs-boxed menu-compact rounded-btn"},
+		{"daisyUI 4 from a server", sheet + "\n-- b.html --\n<link rel=stylesheet href=\"https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css\">", "menu-compact"},
+		{"Bootstrap from a server", sheet + "\n-- b.html --\n<link rel=stylesheet href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\">", "md:tabs-boxed"},
+		{"an old stylesheet", sheet + "\n-- old.css --\n@tailwind components;\n-- tailwind.config.js --\nmodule.exports = { plugins: [require('daisyui')] }", "menu-compact"},
+		{"daisyUI 4", "\n-- tailwind.config.js --\nmodule.exports = { content: ['./*.templ'], plugins: [require('daisyui')] }", "menu-compact"},
+		{"Tailwind 4 without daisyUI", "\n-- in.css --\n@import \"tailwindcss\";", "md:tabs-boxed rounded-btn"},
+		{"daisyUI without some of its parts", "\n-- in.css --\n@import \"tailwindcss\"; @plugin \"daisyui\" { exclude: button, input; }", all},
+	} {
+		o := Options{Dir: writeProject(t, page+tt.files).Dir}
+		if strings.Contains(tt.files, "in.css") {
+			o.Input = filepath.Join(o.Dir, "in.css")
+		}
+		if got := reported(t, o); got != tt.want {
+			t.Errorf("%s: %s reported, want %s", tt.name, got, tt.want)
 		}
 	}
 }

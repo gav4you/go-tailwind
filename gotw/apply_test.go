@@ -15,7 +15,7 @@ import (
 // that class needs.
 func TestApplyReasons(t *testing.T) {
 	const (
-		theme3  = "module.exports = { theme: { extend: { colors: { accent: { 500: 'red' } } } } }"
+		theme3  = "module.exports = { theme: { fontSize: { body: '1rem' }, extend: { colors: { accent: { 500: 'red' } } } } }"
 		utility = "In Tailwind 4 `@apply` only takes utilities: write "
 	)
 	files := map[string]string{
@@ -56,6 +56,11 @@ func TestApplyReasons(t *testing.T) {
 		{4, "text-black-50", "", "The theme has no color `black-50`: add `--color-black-50` to `@theme`. Did you mean `text-black`?"},
 		{4, "animate-in", "", "It is in a plugin: add `@plugin \"tailwindcss-animate\";`"},
 		{3, "animate-in", "", "It is in a plugin: add `require(\"tailwindcss-animate\")` to `plugins`"},
+		{4, "text-lg", "@theme { --text-*: initial }", "Only Tailwind's default theme has it"},
+		{3, "text-lg", "", "Only Tailwind's default theme has it"},
+		{4, "input-bordered", "@plugin 'daisyui';", "It is not in daisyUI 5, where `input` has a border without it"},
+		{4, "tabs-boxed", "@plugin 'daisyui';", "It is not in daisyUI 5. Did you mean `tabs-box`?"},
+		{4, "online", "@plugin 'daisyui'; @utility tab { @apply avatar online }", "It is not in daisyUI 5. Did you mean `avatar-online`?"},
 		{4, "group", "", "It has no CSS of its own, so it has to be in the page: `class=\"group\"`"},
 		{4, "peer/name", "", "It has no CSS of its own, so it has to be in the page: `class=\"peer/name\"`"},
 
