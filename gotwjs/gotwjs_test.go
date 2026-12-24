@@ -432,6 +432,23 @@ module.exports = {
 	}
 }
 
+// TestOtherTailwind has a package that brings Tailwind 4 to a build for Tailwind
+// 3. Only the files of the package get what is in that one, as in Node.
+func TestOtherTailwind(t *testing.T) {
+	inProject(t, map[string]string{
+		"tailwind.config.js":                                       "module.exports = { content: [{ raw: 'p-a p-b' }], theme: { spacing: { a: require('new'), b: require('tailwindcss/colors').black } } }",
+		"node_modules/new/index.js":                                "module.exports = require('tailwindcss/colors').black",
+		"node_modules/new/node_modules/tailwindcss/package.json":   `{ "version": "4.3.5", "exports": { "./package.json": "./package.json", "./colors": "./dist/colors.js" } }`,
+		"node_modules/new/node_modules/tailwindcss/dist/colors.js": "module.exports = { black: '1px' }",
+	})
+	for _, o := range []gotw.Options{{ReadConfig: ReadConfig}, {}} { // with and without an engine
+		res, err := gotw.Build(o)
+		if err != nil || !strings.Contains(res.CSS, "padding: 1px") || !strings.Contains(res.CSS, "padding: #000") {
+			t.Errorf("got %v\n%s", err, res.CSS)
+		}
+	}
+}
+
 // TestCheck expects the class checker to know what a config and a plugin that
 // run code add.
 func TestCheck(t *testing.T) {

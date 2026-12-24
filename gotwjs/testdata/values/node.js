@@ -30,7 +30,7 @@ util.inherits(Old, EventEmitter)
 module.exports = {
   read: [fs.readFileSync(path.join(files, 'text.txt'), 'utf8'), fs.readFileSync(path.join(files, 'text.txt'), { encoding: 'latin1' }), fs.readFileSync(url.pathToFileURL(path.join(files, 'text.txt')), 'hex'), fs.readFileSync(new URL('files/text.txt', url.pathToFileURL(__filename))).length],
   image: `data:image/svg+xml;base64,${fs.readFileSync(path.join(files, 'icon.svg')).toString('base64')}`,
-  list: [fs.readdirSync(files), fs.readdirSync(files, { withFileTypes: true }).map((d) => [d.name, d.isDirectory(), d.isFile(), d.isSymbolicLink(), d.isFIFO()])],
+  list: [fs.readdirSync(files), fs.readdirSync(files, { withFileTypes: true }).map((d) => [d.name, d.isDirectory(), d.isFile(), d.isSymbolicLink(), d.isFIFO()]), fs.readdirSync(files, { recursive: true }), fs.readdirSync(files + '/', { recursive: true, withFileTypes: true }).map((d) => [d.name, relative(d.parentPath)])],
   stat: [fs.statSync(files).isDirectory(), fs.statSync(path.join(files, 'text.txt')).size, fs.lstatSync(__filename).isFile(), fs.statSync(__filename).mtime instanceof Date, fs.statSync('no such file', { throwIfNoEntry: false }) === undefined],
   exists: [fs.existsSync(files), fs.existsSync(path.join(files, 'nothing')), fs.existsSync(undefined), fs.existsSync(url.pathToFileURL(files))],
   missing: ['readFileSync', 'statSync', 'readdirSync', 'realpathSync'].map((name) => attempt(() => fs[name]('no such file'))),

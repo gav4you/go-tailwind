@@ -597,6 +597,13 @@ func (e *engine) filePath(s string) string {
 // builtin returns a module that is not a file, or nil.
 func (e *engine) builtin(from *module, name string) *builtin {
 	name = strings.TrimPrefix(name, "node:")
+	version := "3"
+	if e.v4 {
+		version = "4"
+	}
+	if from != nil && e.readFile.HasOtherTailwind(from.file, name, version) {
+		return nil
+	}
 	if e.replaceable(name) {
 		if _, src := e.find(from, name, from.compiled); src != nil {
 			return nil
