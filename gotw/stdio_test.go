@@ -227,7 +227,7 @@ func TestStdioEdits(t *testing.T) {
 						t.Fatalf("after edit %d (%s), %s: error %+v, want %v; CSS\n%s\nwant\n%s", i, did, sheet, got.Error, err, got.CSS, want.CSS)
 					}
 					for _, w := range got.Warnings {
-						if !slices.Contains(want.Warnings, w) {
+						if w != tailwind.NoUtilities && !slices.Contains(want.Warnings, w) {
 							t.Fatalf("after edit %d (%s), %s: warning %q, want one of %q", i, did, sheet, w, want.Warnings)
 						}
 					}
@@ -271,6 +271,11 @@ func TestStdioWarnings(t *testing.T) {
 	ask("@tailwind utilities;")
 	p.write("tailwind.config.js", "module.exports = { darkMode: 'media' }")
 	ask("@tailwind utilities;", noContent)
+	p.write("tailwind.config.js", "module.exports = { content: ['./*.html'] }")
+	ask("@tailwind utilities;", tailwind.NoUtilities)
+	ask("@tailwind utilities;")
+	p.write("a.html", "p-1")
+	ask("@tailwind utilities;")
 }
 
 // TestStdioOptions: a program can give a Node build what it wrote in Go, and a

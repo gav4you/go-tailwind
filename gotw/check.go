@@ -87,7 +87,8 @@ type CheckResult struct {
 // classes.
 //
 // Without an Input it uses the stylesheet in the project that loads Tailwind 4,
-// if there is one. It is an error if there are several.
+// if there is one. It is an error if there are several, if the stylesheet does
+// not build, or if there is nothing to check because the files have no classes.
 //
 // The project's own classes are those in the input CSS, in the stylesheets
 // and <style> elements under Dir and in the folders of its front ends, and in
@@ -166,6 +167,11 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		res.Classes += classes
 		res.Files = append(res.Files, file)
 	}
+	if res.Classes == 0 && len(co.Files) == 0 {
+		if why, misses := b.whyNone(b.found.files); misses || len(res.Files) == 0 {
+			return res, errors.New("gotw: no classes to check, because " + why)
+		}
+	}
 	pages, err := c.missing.pages(c, co.Files)
 	for _, p := range pages {
 		i := -1
@@ -231,28 +237,18 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	if _, err := b.loadConfig(); err != nil {
 		return nil, nil, err
 	}
-	scanned, _, err := b.find()
+	if err := b.tryInput(); err != nil {
+		return nil, nil, err
+	}
+	b.found, err = search(b.find)
+	scanned := b.found.files
 	if files = co.Files; len(files) == 0 {
-		if len(b.cfg.Content) == 0 && !b.all {
-			return nil, nil, fmt.Errorf("gotw: no files to check: neither the config nor the options have content globs")
-		}
 		if err != nil {
 			return nil, nil, err
 		}
 		files = b.ownFiles(scanned)
 		if b.all {
 			files = slices.DeleteFunc(files, filekind.IsDocument)
-		}
-		switch {
-		case len(files) > 0:
-		case b.all:
-			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
-		default:
-			instead := ""
-			if fixes := fixes(b.o.patterns(b.cfg.Content)); len(fixes) > 0 {
-				instead = fixes[0].String()
-			}
-			return nil, nil, fmt.Errorf("gotw: no files to check: %q matches none in %s%s", b.cfg.Content, b.o.Dir, instead)
 		}
 	}
 	var sheets []string
@@ -278,6 +274,26 @@ func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err err
 	return c, files, own.addVariants(c)
 }
 
+// tryInput returns the error that stops a build with Tailwind 3. No class is in a
+// stylesheet then. A bundler can have Sass for it, though, and its own way to find
+// what is imported, as with ~bootstrap/scss/grid.
+func (b *Builder) tryInput() error {
+	switch filepath.Ext(b.o.inputName()) {
+	case ".scss", ".sass", ".less", ".styl":
+		return nil
+	}
+	opts := b.o.engineOptions()
+	opts.Autoprefixer = false
+	_, err := tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	if err != nil && notFoundRe.MatchString(err.Error()) {
+		opts.PostCSS = true // it leaves the imports alone
+		_, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	}
+	return err
+}
+
+var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
+
 // checker4 is checker3 for Tailwind 4.
 func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err error) {
 	b.input = deps{}
@@ -291,14 +307,13 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		return nil, nil, errors.New("gotw: " + b.withoutEffect()[0])
 	}
 	compiled := b.engine.(*tailwind4Engine).compiled
-	scanned, _, err := b.find()
+	b.found, err = search(b.find)
+	scanned := b.found.files
 	if files = co.Files; len(files) == 0 {
 		if err != nil {
 			return nil, nil, err
 		}
-		if files = slices.DeleteFunc(b.ownFiles(scanned), filekind.IsDocument); len(files) == 0 {
-			return nil, nil, fmt.Errorf("gotw: no files to check in %s", b.o.Dir)
-		}
+		files = slices.DeleteFunc(b.ownFiles(scanned), filekind.IsDocument)
 	}
 	prefix := compiled.Prefix()
 	if prefix != "" {

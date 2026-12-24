@@ -69,7 +69,7 @@ func TestLayerWarnings(t *testing.T) {
 	}{
 		"old directives": {
 			directives + "@responsive {\n  .a { color: red }\n}\n@layer utilities {\n  @variants hover { .b { color: red } }\n}\n",
-			nil,
+			[]string{"p-1"},
 			[]string{"<css input>:3:1: The `@responsive`" + old, "<css input>:7:3: The `@variants`" + old},
 		},
 		"theme()": {

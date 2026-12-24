@@ -281,8 +281,17 @@ func testEdits(t *testing.T, test func(t *testing.T, o Options, both bool, edit 
 	}
 }
 
-// buildDiff says how a build differs from a clean one, or "".
+// buildDiff says how a build differs from a clean one, or "". A Builder does not
+// look again for the reason why there are no classes when another file changes.
 func buildDiff(got Result, gotErr error, want Result, wantErr error) string {
+	for _, res := range []*Result{&got, &want} {
+		res.Warnings = slices.Clone(res.Warnings)
+		for i, w := range res.Warnings {
+			if because := "the stylesheet has no classes, because "; strings.HasPrefix(w, because) {
+				res.Warnings[i] = because
+			}
+		}
+	}
 	switch {
 	case fmt.Sprint(gotErr) != fmt.Sprint(wantErr):
 		return fmt.Sprintf("error %v, want %v", gotErr, wantErr)

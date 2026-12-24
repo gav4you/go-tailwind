@@ -131,7 +131,7 @@ func TestImportWarnings(t *testing.T) {
 			var got []string
 			tc.opts.From = filepath.Join(dir, "in.css")
 			tc.opts.Warn = func(m string) { got = append(got, strings.TrimPrefix(m, dir+string(filepath.Separator))) }
-			if _, err := BuildWith(cfg, css, nil, tc.opts); err != nil {
+			if _, err := BuildWith(cfg, css, []string{"p-1"}, tc.opts); err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(got, tc.want) {
