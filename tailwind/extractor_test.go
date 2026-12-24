@@ -87,6 +87,28 @@ func TestExtractorSeparators(t *testing.T) {
 	}
 }
 
+// TestExtractorLongLines: lines without a space. The first three took time with
+// the second or third power of their length. The last ended the process, because
+// a group in the patterns repeated too often.
+func TestExtractorLongLines(t *testing.T) {
+	e := NewExtractor(&Config{Separator: ":"})
+	for _, c := range []struct {
+		begin, part string
+		times       int
+		end         string
+		names       int
+	}{
+		{"", "[a:", 100_000, "", 400_000},
+		{"", "a:", 100_000, "", 400_002},
+		{"", ":", 200_000, "", 0},
+		{"x", "-a", 1_000_000, "-[", 6},
+	} {
+		if got := e.ExtractLine(c.begin + strings.Repeat(c.part, c.times) + c.end); len(got) != c.names {
+			t.Errorf("%s, %d times %s, %s: %d names, want %d", c.begin, c.times, c.part, c.end, len(got), c.names)
+		}
+	}
+}
+
 // TestJSRegexRandom compares the engine the extractor runs on with Node, on
 // random regular expressions (reference/dump-extractor.cjs).
 func TestJSRegexRandom(t *testing.T) {
