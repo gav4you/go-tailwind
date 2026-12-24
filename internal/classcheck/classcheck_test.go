@@ -20,7 +20,7 @@ func newChecker(t *testing.T, change func(*tailwind.Config), known ...string) *C
 	for _, name := range known {
 		names[name] = true
 	}
-	return New(tailwind.NewContext(cfg), cfg.Prefix, cfg.Separator, func(class string) bool { return names[class] })
+	return Tailwind3(cfg, func(class string) bool { return names[class] })
 }
 
 // judgeAll judges the first word of each line, which has to be found to be
@@ -82,6 +82,10 @@ func TestMistakes(t *testing.T) {
 		grid-cols-13 grid-cols-12
 		bg-red-500/33 bg-red-500/35 bg-red-500/30 bg-red-500/[0.33]
 		text-gray-550 text-gray-500 text-gray-600
+		bg-red-500/33.3 bg-red-500/35 bg-red-500/30 bg-red-500/[0.333]
+		-p-4 p-4
+		tetx-[0.9em] text-[0.9em]
+		bg-blacl/[.06] bg-black/[.06]
 
 		bg-red bg-red-500
 		bg-primary
@@ -162,6 +166,9 @@ func TestVariants(t *testing.T) {
 		"md:hovr:flex":             "hovr md:hover:flex",
 		"hovr:card":                "hovr hover:card",
 		"tablet:flex":              "tablet md:flex",
+		"3xl:flex":                 "3xl 2xl:flex",
+		"dara-[x]:flex":            "dara-[x] data-[x]:flex",
+		"group-hovr/menu:flex":     "group-hovr/menu group-hover/menu:flex",
 		"dark-hover:flex":          "dark-hover dark:hover:flex",
 		"data-open:flex":           "data-open data-[open]:flex",
 		"data-state-open:flex":     "data-state-open data-[state=open]:flex",
@@ -226,6 +233,8 @@ func TestOwnNames(t *testing.T) {
 		flex-md-row md:flex-row
 		center text-center
 		print-block print:block
+		duration duration-500
+		from-10 from-10%
 	`)
 	for name := range ordinary {
 		if f := c.Judge(name); !c.Exists(name) && f.Likely {
@@ -237,7 +246,8 @@ func TestOwnNames(t *testing.T) {
 // FuzzJudge looks for names that make Judge panic, or suggest what is not
 // there.
 func FuzzJudge(f *testing.F) {
-	for _, name := range strings.Fields(`flx hover: : - -- ! !! / /50 [ ] [] -[] a-[ x:[y bg- bg-red-500/ bg-red-500/[ w-1/0 p-1e9 @ é ü-4 "flex" flex:hover`) {
+	for _, name := range strings.Fields(`flx hover: : - -- ! !! / /50 [ ] [] -[] a-[ x:[y bg- bg-red-500/ bg-red-500/[ w-1/0 p-1e9 @ é ü-4 "flex" flex:hover
+		hovr:flx! p-4.1 bg-[--x] bg-(x) grid-cols-[1fr,auto] bg-opacity-50 data-x:flx tw:flx tw_flx x:tw:p-4.3`) {
 		f.Add(name)
 	}
 	f.Add("")
@@ -246,14 +256,16 @@ func FuzzJudge(f *testing.F) {
 		if len(checkers) == 0 {
 			checkers["default"] = newChecker(t, nil, "card", "x")
 			checkers["prefix"] = newChecker(t, func(cfg *tailwind.Config) { cfg.Prefix, cfg.Separator = "tw-", "_" }, "card", "x")
+			checkers["version 4"] = newChecker4(t, defaults4, "card", "x")
+			checkers["version 4 with a prefix"] = newChecker4(t, `@import "tailwindcss" prefix(tw);`, "card", "x")
 		}
 		for config, c := range checkers {
 			if c.Exists(name) {
 				continue
 			}
-			for _, s := range c.Judge(name).Suggestions {
+			for _, s := range c.Judge(name, "bg-black", "tw:bg-black").Suggestions {
 				if !c.Exists(s) {
-					t.Errorf("%s config: the suggestion %q for %q does not exist", config, s, name)
+					t.Errorf("%s: the suggestion %q for %q does not exist", config, s, name)
 				}
 			}
 		}

@@ -238,10 +238,24 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 				return a.finish(cssInJS(call(f, value, tailwind.NewObj("modifier", modifier))), name, c)
 			}})
 		}
-		if truthy(option("supportsNegativeValues")) {
+		negative := truthy(option("supportsNegativeValues"))
+		if negative {
 			add("-")
 		}
 		add("")
+		a.ds.utilities.suggest(name, func() []suggestion {
+			var all []suggestion
+			for value := range entries(m.values) {
+				switch value {
+				case "__BARE_VALUE__", cssValues:
+				case "DEFAULT":
+					all = append(all, suggestion{"", negative})
+				default:
+					all = append(all, suggestion{value, negative})
+				}
+			}
+			return all
+		})
 	}
 }
 
@@ -496,6 +510,7 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 			return ok && apply(n, value, v.modifier)
 		})
 	})
+	a.ds.variants.suggested[name] = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "DEFAULT" })
 }
 
 func variantExtra(m *modifier) *tailwind.Obj {

@@ -669,10 +669,7 @@ func (e *engine) newBuiltin(name string) goja.Value {
 		}
 		return exports
 	}
-	switch {
-	case name == string(lineClamp):
-		return e.lineClampModule()
-	case slices.Contains(tailwind.PluginNames(), name):
+	if slices.Contains(tailwind.PluginNames(), name) {
 		return e.goPlugin(name, func(options *tailwind.Obj) (*tailwind.PluginDef, error) { return tailwind.NewPlugin(name, options) })
 	}
 	if jsmodule.IsPostCSSPlugin(name) {

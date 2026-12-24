@@ -1,6 +1,7 @@
 package classcheck
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,21 +48,55 @@ func (c *Checker) nearVariants(v string) []string {
 	if fixed := strings.ToLower(strings.ReplaceAll(v, "_", "-")); fixed != v && c.hasVariant(fixed) {
 		return []string{fixed}
 	}
+	if kind, n := parseValue(v); kind == size { // 3xl
+		best, least := "", math.Inf(1)
+		for _, name := range c.variants {
+			if kind, m := parseValue(name); kind == size && math.Abs(m-n) < least && c.hasVariant(name) {
+				best, least = name, math.Abs(m-n)
+			}
+		}
+		if best != "" {
+			return []string{best}
+		}
+	}
+	typed, rest := v, "" // data and -[state=open], or group-hover and /menu
+	if i := strings.IndexAny(v, "[(/"); i > 0 {
+		if v[i-1] == '-' {
+			i--
+		}
+		typed, rest = v[:i], v[i:]
+	}
 	limit := 1.0
-	if len(v) >= 6 {
+	if len(typed) >= 6 {
 		limit = 2
 	}
 	var out []string
-	for _, name := range c.variants {
-		d := distance(v, name, limit)
-		if d > limit || !c.hasVariant(name) {
-			continue
+	compareTo := func(typed, name, rest string) {
+		d := distance(typed, name, limit)
+		if d > limit || !c.hasVariant(name+rest) {
+			return
 		}
 		if d < limit {
 			limit, out = d, nil
 		}
-		if len(out) < maxSuggestions && !slices.Contains(out, name) {
-			out = append(out, name)
+		if len(out) < maxSuggestions && !slices.Contains(out, name+rest) {
+			out = append(out, name+rest)
+		}
+	}
+	for _, name := range c.variants {
+		compareTo(typed, name, rest)
+		if i := strings.LastIndexByte(name, '-'); i > 0 && strings.HasPrefix(rest, "-") {
+			compareTo(typed, name[:i], rest) // min of min-sm
+		}
+	}
+	for i := range typed {
+		if typed[i] != '-' {
+			continue
+		}
+		for _, name := range c.openVariants() { // dta-open
+			if distance(typed[:i], name, 1) <= 1 {
+				compareTo(typed[:i], name, typed[i:]+rest)
+			}
 		}
 	}
 	if len(out) > 0 {
@@ -102,6 +137,22 @@ func (c *Checker) nearVariants(v string) []string {
 		}
 	}
 	return nil
+}
+
+// openVariants returns the variants that take any word, as data and aria do in
+// Tailwind 4: data-open.
+func (c *Checker) openVariants() []string {
+	if c.open == nil {
+		c.open = []string{}
+		for _, name := range c.variants {
+			for ; name != ""; name = name[:max(0, strings.LastIndexByte(name, '-'))] {
+				if !slices.Contains(c.open, name) && c.hasVariant(name+"-word") {
+					c.open = append(c.open, name)
+				}
+			}
+		}
+	}
+	return c.open
 }
 
 var stateRe = regexp.MustCompile(`^(state|side|orientation|align)-`)

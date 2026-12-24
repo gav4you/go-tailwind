@@ -6,6 +6,7 @@ package tailwind
 //
 //   - tailwind-scrollbar 3.1.0 (MIT, Graham Still).
 //   - tailwindcss-rtl 0.9.0 (MIT, 20lives).
+//   - @tailwindcss/line-clamp 0.4.4 (MIT, Tailwind Labs).
 //   - postiz-child: the inline plugin in Postiz's tailwind.config.cjs, which
 //     adds the `child` and `child-hover` variants.
 
@@ -24,7 +25,7 @@ var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"tailwind-scrollbar":      scrollbarPlugin,
 	"tailwindcss-rtl":         handlerOnly(rtlPlugin),
 	"postiz-child":            handlerOnly(postizChildPlugin),
-	lineClampPlugin:           handlerOnly(func(*PluginAPI) {}),
+	"@tailwindcss/line-clamp": lineClampPlugin,
 }
 
 // pluginVersions are the versions on npm of the Go plugins.
@@ -34,11 +35,8 @@ var pluginVersions = map[string]string{
 	"daisyui":                 "4.12.24",
 	"tailwind-scrollbar":      "3.1.0",
 	"tailwindcss-rtl":         "0.9.0",
+	"@tailwindcss/line-clamp": "0.4.4",
 }
-
-// lineClampPlugin is part of Tailwind since 3.3, which drops it from the
-// plugins with a warning.
-const lineClampPlugin = "@tailwindcss/line-clamp"
 
 func handlerOnly(p Plugin) func(*Obj) (*PluginDef, error) {
 	return func(options *Obj) (*PluginDef, error) {
@@ -46,6 +44,41 @@ func handlerOnly(p Plugin) func(*Obj) (*PluginDef, error) {
 			return nil, fmt.Errorf("the options of this plugin are not supported in Go: %s", strings.Join(options.Keys, ", "))
 		}
 		return &PluginDef{Handler: p}, nil
+	}
+}
+
+// ---- @tailwindcss/line-clamp ----
+
+func lineClampPlugin(options *Obj) (*PluginDef, error) {
+	d, err := handlerOnly(func(api *PluginAPI) {
+		api.MatchUtilities([]NamedUtility{{"line-clamp", func(v any, _ any) []*Obj {
+			return []*Obj{NewObj("overflow", "hidden", "display", "-webkit-box", "-webkit-box-orient", "vertical", "-webkit-line-clamp", jsString(v))}
+		}}}, MatchOptions{Values: api.ThemeObj("lineClamp")})
+		api.AddUtilities(NewObj(".line-clamp-none", NewObj("-webkit-line-clamp", "unset")), nil)
+	})(options)
+	if err != nil {
+		return nil, err
+	}
+	d.Config = NewObj("theme", NewObj("lineClamp", NewObj("1", "1", "2", "2", "3", "3", "4", "4", "5", "5", "6", "6")))
+	return LineClamp(d), nil
+}
+
+// LineClamp makes the plugin @tailwindcss/line-clamp work as it does since
+// Tailwind 3.3, which has its classes itself. The command tailwindcss runs it
+// like any other plugin, so that there are two of each class, and none of those
+// like line-clamp-[7], which are ambiguous then. As a PostCSS plugin, Tailwind
+// leaves it out. That is where the warning is from, but it helps in both.
+func LineClamp(d *PluginDef) *PluginDef {
+	return &PluginDef{
+		Handler: func(api *PluginAPI) {
+			if d.Handler != nil && api.ctx.command {
+				d.Handler(api)
+			}
+		},
+		Config: d.Config,
+		warnings: func(*Obj) []string {
+			return []string{"As of Tailwind CSS v3.3, the `@tailwindcss/line-clamp` plugin is now included by default. Remove it from the `plugins` array in your configuration to eliminate this warning."}
+		},
 	}
 }
 

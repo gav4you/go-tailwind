@@ -21,7 +21,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - Your own CSS: `@layer` blocks, `@apply`, and `@import` of other files and of packages in `node_modules`.
 - Watch mode: `gotw -watch`, or `gotw.Watch` from Go, updates the stylesheet each time a file is saved. It redoes only what changed, and gives the same result as a new build, byte for byte.
 - `gotw check`, and `gotw.Check` for your tests: they find misspelled and unknown classes in your templates and code, and [suggest the right one](README.md#check-class-names).
-- Go ports of the plugins `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 for both versions of Tailwind, `daisyui` 4.12.24, `tailwind-scrollbar` 3.1.0 and `tailwindcss-rtl` 0.9.0 for version 3, and `@tailwindcss/aspect-ratio` 0.4.2 and `daisyui` 5.8.3 for version 4.
+- Go ports of the plugins `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 for both versions of Tailwind, `daisyui` 4.12.24, `tailwind-scrollbar` 3.1.0, `tailwindcss-rtl` 0.9.0 and `@tailwindcss/line-clamp` 0.4.4 for version 3, and `@tailwindcss/aspect-ratio` 0.4.2 and `daisyui` 5.8.3 for version 4.
 - `gotwjs`, an optional add-on for configs that run code and for other JavaScript plugins, for both versions of Tailwind. Its JavaScript engine is written in Go. It is a Go module of its own, so everything else has no dependencies.
 - `gotwjs migrate`, which rewrites such a config for Tailwind 3 once, so that `gotw` can read it.
 - Package `gotwhttp`, which [serves the stylesheet from a Go web app](README.md#serve-it-from-a-go-web-app): out of the binary in production, and following your edits in development.
@@ -43,10 +43,10 @@ The tests compare its CSS with what the real tools write, byte for byte:
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 
-`gotw check` was tried on published projects. It reported 97% of 4,575 typing errors put into 10 of them, one at a time, and no false alarm was found in 12.
+`gotw check` was tried on published projects, 12 with Tailwind 3 and 27 with Tailwind 4. It reported 97% of 16,058 typing errors put into them, one at a time, and no false alarm was found.
 
 ### Before you use it
 
 - `gotw` stops with an error at a config or a plugin that runs code, such as `.map()`, and says where. The add-on `gotwjs` builds with it, or rewrites it for `gotw`. The [README](README.md#config) says what works.
-- With Tailwind 4, `gotw check` stops with an error, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
+- With Tailwind 4, `cli` is the only pipeline, and Node builds can't use `gotw` yet.
 - The [known limits](README.md#known-limits) have the full list.

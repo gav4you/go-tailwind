@@ -38,6 +38,8 @@ func (u *utility) isFallback() bool { return len(u.types) > 1 && slices.Contains
 type utilities struct {
 	theme  *theme
 	byName [2]map[string][]utility // by kind
+
+	suggestions map[string][]func() []suggestion // besides those of Tailwind's own
 }
 
 //go:embed fixed_utilities.css

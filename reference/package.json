@@ -4,6 +4,7 @@
   "description": "Real Tailwind used as the byte-for-byte reference",
   "dependencies": {
     "@tailwindcss/forms": "0.5.11",
+    "@tailwindcss/line-clamp": "0.4.4",
     "@tailwindcss/typography": "0.5.20",
     "browserslist": "4.30.0",
     "daisyui": "4.12.24",
