@@ -241,20 +241,6 @@ func (r *jsRun) config(o *Obj) *Obj {
 			}
 			out.Set(k, presets)
 			continue
-		case "content", "purge":
-			if c, ok := v.(*Obj); ok && r.reader == nil {
-				for _, name := range []string{"extract", "transform"} {
-					fns := []any{c.lookup(name)}
-					for _, kv := range forIn(c.lookup(name)) {
-						fns = append(fns, kv.v)
-					}
-					for _, f := range fns {
-						if f, ok := f.(*jsFunc); ok {
-							f.m.unsupported(f.fn, k+"."+name)
-						}
-					}
-				}
-			}
 		}
 		if containsItself(v, map[any]bool{identity(o): true}) {
 			if configKeys[k] {
@@ -264,9 +250,36 @@ func (r *jsRun) config(o *Obj) *Obj {
 			// export default config`, where nothing reads it.
 			continue
 		}
+		switch k {
+		case "content", "purge":
+			if r.reader != nil {
+				break // Tailwind 4 has no use for them
+			}
+			c, _ := v.(*Obj)
+			options, _ := c.lookup("options").(*Obj)
+			noFunctions(k+".extract", c.lookup("extract"))
+			noFunctions(k+".transform", c.lookup("transform"))
+			noFunctions(k+".options.defaultExtractor", options.lookup("defaultExtractor"))
+			noFunctions(k+".options.extractors", options.lookup("extractors"))
+		case "darkMode": // a function in it is one for addVariant()
+			out.Set(k, r.toGo(v))
+			continue
+		}
 		out.Set(k, r.value(v))
 	}
 	return out
+}
+
+// noFunctions refuses functions in v, which work on the text of the content.
+func noFunctions(name string, v any) {
+	switch v := v.(type) {
+	case *jsFunc:
+		v.m.unsupported(v.fn, name)
+	case *Obj, []any:
+		for _, kv := range forIn(v) {
+			noFunctions(name, kv.v)
+		}
+	}
 }
 
 // configKeys are the properties of a config that Tailwind reads.
@@ -406,9 +419,6 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
-		if name == "addVariant" && r.reader == nil && len(forIn(c.arg(2))) > 0 {
-			c.m.unsupported(c.at, "addVariant with options")
-		}
 		args := make([]any, len(c.args))
 		for i, a := range c.args {
 			args[i] = r.toGo(a)

@@ -91,8 +91,8 @@ func (circular) Error() string { return "a value contains itself" }
 type converter struct {
 	e *engine
 	// api is for the arguments and results of the plugin API: functions
-	// become JSFunc and null itself is Null. In a config functions become
-	// ConfigFunc, and null is nil.
+	// become JSFunc, and null is Null. In a config functions become ConfigFunc,
+	// and null is nil.
 	api    bool
 	around []*goja.Object // the objects around the value, to find circles
 }
@@ -102,14 +102,14 @@ func (e *engine) toGo(v goja.Value) any { return (&converter{e: e}).convert(v) }
 
 // argument converts a value for the plugin API.
 func (e *engine) argument(v goja.Value) any {
-	if v != nil && goja.IsNull(v) {
-		return tailwind.Null{}
-	}
 	return (&converter{e: e, api: true}).convert(v)
 }
 
 func (c *converter) convert(v goja.Value) any {
 	if isNullish(v) {
+		if c.api && v != nil && goja.IsNull(v) {
+			return tailwind.Null{}
+		}
 		return nil
 	}
 	o, ok := v.(*goja.Object)

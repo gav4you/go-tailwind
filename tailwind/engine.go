@@ -3,6 +3,7 @@ package tailwind
 // Port of tailwindcss src/lib/setupContextUtils.js (plugin API and registration).
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -57,7 +58,10 @@ type VariantOptions struct {
 	Sort func(a, b VariantValue) int
 
 	// Variants with the same id are sorted together, by their value.
-	id, value    any
+	id, value any
+	// Variants that this one comes before in the stylesheet, if they are there
+	// already. By default a variant comes after all of them.
+	before       []string
 	noPrefix     bool // the config's prefix is not put before the classes in the selector
 	matchVariant bool
 }
@@ -510,6 +514,10 @@ type VariantFunc func(v *VariantCtx) (format string, list []string, skip bool)
 // AddVariantFunc registers a variant computed by functions (one per entry,
 // like addVariant(name, [fn1, fn2])).
 func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
+	a.addVariantFuncs(name, &VariantOptions{}, fns)
+}
+
+func (a *PluginAPI) addVariantFuncs(name string, opts *VariantOptions, fns []VariantFunc) {
 	if a.functions != nil {
 		fail("The variant %s is a function, which Tailwind 4 has no support for", name)
 	}
@@ -517,7 +525,7 @@ func (a *PluginAPI) AddVariantFunc(name string, fns ...VariantFunc) {
 	for _, f := range fns {
 		vf = append(vf, wrapUserVariant(f))
 	}
-	a.addVariantFns(name, vf, &VariantOptions{})
+	a.addVariantFns(name, vf, opts)
 }
 
 // addVariantOpts is AddVariant for variants that are sorted together.
@@ -554,7 +562,17 @@ func wrapUserVariant(fn VariantFunc) variantFn {
 }
 
 func (a *PluginAPI) addVariantFns(name string, fns []variantFn, opts *VariantOptions) {
-	a.ctx.variantList = append(a.ctx.variantList, name)
+	c := a.ctx
+	at := len(c.variantList)
+	if len(opts.before) > 0 { // insertInto: one place from the end, if none of them is there
+		at = max(at-1, 0)
+	}
+	for _, other := range opts.before {
+		if i := slices.Index(c.variantList, other); i >= 0 {
+			at = min(at, i)
+		}
+	}
+	c.variantList = slices.Insert(c.variantList, at, name)
 	if _, ok := a.ctx.variantFns[name]; !ok {
 		a.ctx.variantFnOrder = append(a.ctx.variantFnOrder, name)
 	}

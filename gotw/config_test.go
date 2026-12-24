@@ -74,6 +74,16 @@ func TestConfigSources(t *testing.T) {
 		{"candidates", nil, Options{Candidates: []string{"p-2", "p-js"}}, []string{"p-2"}, nil},
 		{"a plugin without a function", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: [{ config: {} }, {}], theme", 1)}, Options{}, []string{"p-1", "p-js"},
 			[]string{"plugins[1] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing."}},
+		{"darkMode and experimental", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "darkMode: false, experimental: { optimizeUniversalDefaults: true, generalizedModifiers: false }, theme", 1)}, Options{}, []string{"p-1", "p-js"},
+			[]string{
+				"The `darkMode` option in your Tailwind CSS configuration is set to `false`, which now behaves the same as `media`. Change `darkMode` to `media` or remove it entirely.",
+				"You have enabled experimental features: optimizeUniversalDefaults. Experimental features in Tailwind CSS are not covered by semver, may introduce breaking changes, and can change at any time.",
+			}},
+		{"selectors for darkMode", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "darkMode: ['variant', ['.dark', '.night', '.black &']], theme", 1)}, Options{}, []string{"p-1", "p-js"},
+			[]string{
+				"When using `variant` for `darkMode`, you must provide a selector. Example: `darkMode: [\"variant\", \".your-selector &\"]`",
+				"When using `variant` for `darkMode`, your selector must contain `&`. Example `darkMode: [\"variant\", \".your-selector &\"]`",
+			}},
 		{"names as plugins", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: ['a', '@tailwindcss/typography', ['b'], require('autoprefixer')], theme", 1)}, Options{}, []string{"p-1", "p-js"},
 			[]string{
 				`plugins[0] in your Tailwind CSS configuration is the text "a" and not a plugin, so it adds nothing.`,
