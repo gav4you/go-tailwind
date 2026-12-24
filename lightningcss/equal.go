@@ -4,7 +4,10 @@
 
 package lightningcss
 
-import "reflect"
+import (
+	"reflect"
+	"slices"
+)
 
 // lightningcss compares values with Rust's derived PartialEq: field by field,
 // whatever they print as. So 1s and 1000ms are not equal, center and 50% are
@@ -48,11 +51,33 @@ func tokensEqual(a, b TokenList) bool {
 		return false
 	}
 	for i := range a {
-		if !fieldsEqual(reflect.ValueOf(&a[i]), reflect.ValueOf(&b[i])) {
+		if !a[i].equal(&b[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// equal does without reflection, because most of what two rules are compared
+// by is tokens. The parts that differ most often come first.
+func (v *TokenOrValue) equal(o *TokenOrValue) bool {
+	if v.Kind != o.Kind {
+		return false
+	}
+	if v.Kind == tovAngle {
+		return toDegrees(Num{V: v.Num, Unit: v.Unit}) == toDegrees(Num{V: o.Num, Unit: o.Unit})
+	}
+	return v.Name == o.Name && v.Num == o.Num && v.Unit == o.Unit && v.Tok == o.Tok &&
+		v.C == o.C && slices.Equal(v.Indices, o.Indices) &&
+		(v.Kind != tovColor || v.Color.equal(*o.Color)) &&
+		argsEqual(v.Args, o.Args) && argsEqual(v.Dark, o.Dark)
+}
+
+func argsEqual(a, b *TokenList) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return tokensEqual(*a, *b)
 }
 
 var (

@@ -8,7 +8,10 @@
 
 package lightningcss
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type tovKind uint8
 
@@ -33,15 +36,14 @@ const (
 // TokenOrValue is one element of a TokenList.
 type TokenOrValue struct {
 	Kind    tovKind
-	Tok     Token
-	Color   CssColor
-	Num     float32 // dimension value
-	Unit    string  // canonical unit
-	C       [3]float32
+	Num     float32    // dimension value
+	C       [3]float32 // unresolved colour
+	Unit    string     // canonical unit
 	Name    string     // url, var name, function name, env name, dashed ident, animation name
-	Args    *TokenList // function arguments, unresolved colour alpha, var/env fallback, light side
+	Tok     Token
+	Color   *CssColor
+	Args    *TokenList // function arguments, unresolved colour alpha, var/env fallback (nil if there is none), light side
 	Dark    *TokenList // dark side of an unresolved light-dark()
-	HasArgs bool       // var/env has a fallback
 	Indices []int32    // env indices
 }
 
@@ -58,8 +60,14 @@ func (v *TokenOrValue) isWhitespace() bool { return v.Kind == tovToken && v.Tok.
 func ParseTokenList(p *Parser) (TokenList, error) { return parseTokenList(p, 0) }
 
 func parseTokenList(p *Parser, depth int) (TokenList, error) {
-	var t TokenList
-	err := parseTokenListInto(p, &t, depth)
+	// The lists that are being read are one after the other in p.t.lists, an
+	// inner one behind what the outer one has so far. So there is one copy of a
+	// list, of the right size, and not one each time that it grows.
+	lists := &p.t.lists
+	start := len(*lists)
+	err := parseTokenListInto(p, lists, depth)
+	t := (*lists)[start:]
+	*lists = (*lists)[:start]
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +79,7 @@ func parseTokenList(p *Parser, depth int) (TokenList, error) {
 			t = t[:len(t)-1]
 		}
 	}
-	return t, nil
+	return slices.Clone(t), nil
 }
 
 func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
@@ -92,7 +100,7 @@ func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
 				after := p.State()
 				p.Reset(state)
 				if c, err := ParseColor(p); err == nil {
-					*tokens = append(*tokens, TokenOrValue{Kind: tovColor, Color: c})
+					*tokens = append(*tokens, TokenOrValue{Kind: tovColor, Color: &c})
 					continue
 				}
 				p.Reset(after)
@@ -130,7 +138,7 @@ func parseTokenListInto(p *Parser, tokens *TokenList, depth int) error {
 			}
 		case THash, TIDHash:
 			if c, ok := parseHashColor(tok.Value); ok {
-				*tokens = append(*tokens, TokenOrValue{Kind: tovColor, Color: c})
+				*tokens = append(*tokens, TokenOrValue{Kind: tovColor, Color: &c})
 			} else {
 				*tokens = append(*tokens, TokenOrValue{Kind: tovToken, Tok: Token{Type: THash, Value: tok.Value}})
 			}
@@ -250,7 +258,7 @@ func parseVariable(p *Parser, depth int) (TokenOrValue, error) {
 		if err != nil {
 			return TokenOrValue{}, err
 		}
-		v.Args, v.HasArgs = &fb, true
+		v.Args = &fb
 	}
 	return v, nil
 }
@@ -277,7 +285,7 @@ func parseEnv(p *Parser, depth int) (TokenOrValue, error) {
 		if err != nil {
 			return TokenOrValue{}, err
 		}
-		v.Args, v.HasArgs = &fb, true
+		v.Args = &fb
 	}
 	return v, nil
 }
@@ -308,7 +316,8 @@ func (t TokenList) fallback(kind colorFallback) TokenList {
 	for i, v := range t {
 		switch v.Kind {
 		case tovColor:
-			v.Color = v.Color.fallback(kind)
+			c := v.Color.fallback(kind)
+			v.Color = &c
 		case tovFunction, tovVar, tovEnv:
 			if v.Args != nil {
 				args := v.Args.fallback(kind)
@@ -370,7 +379,7 @@ func (p *Printer) WriteTokenList(t TokenList, isCustom bool) {
 		v := &t[i]
 		switch v.Kind {
 		case tovColor:
-			p.WriteColor(v.Color)
+			p.WriteColor(*v.Color)
 		case tovUnresolvedRGB:
 			if p.Targets.ShouldCompile("SpaceSeparatedColorNotation", FeatSpaceSeparatedColorNotation) {
 				p.WriteString("rgba(")
@@ -438,7 +447,7 @@ func (p *Printer) WriteTokenList(t TokenList, isCustom bool) {
 		case tovVar:
 			p.WriteString("var(")
 			p.WriteDashedIdent(v.Name)
-			if v.HasArgs {
+			if v.Args != nil {
 				p.WriteByte(',')
 				if !v.Args.startsWithWhitespace() {
 					p.Whitespace()
@@ -457,7 +466,7 @@ func (p *Printer) WriteTokenList(t TokenList, isCustom bool) {
 				p.WriteByte(' ')
 				p.WriteInteger(i)
 			}
-			if v.HasArgs {
+			if v.Args != nil {
 				p.WriteByte(',')
 				if !v.Args.startsWithWhitespace() {
 					p.Whitespace()

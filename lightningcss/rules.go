@@ -1067,6 +1067,7 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 	p := &Printer{Minify: minify, Targets: t}
+	p.Grow(len(s.source))
 	for _, c := range s.LicenseComments {
 		p.WriteString("/*" + c + "*/\n")
 	}
