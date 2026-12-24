@@ -11,7 +11,7 @@ Tailwind 3 and 4, written in Go, for Go developers.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
 - **Finds mistakes.** [`gotw check`](#check-class-names) reports misspelled classes, also as one of your tests.
-- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages, or get its own [from `gotw`](#in-a-node-build).
+- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](#a-go-back-end-with-a-node-front-end) with your Go pages. With Tailwind 3 it can also get its own [from `gotw`](#in-a-node-build).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](#known-limits) list what is different or missing.
 
