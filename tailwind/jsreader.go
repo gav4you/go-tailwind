@@ -287,7 +287,7 @@ func (m *jsModule) importedInNode(name string, at jsread.Node, file *jsModule) *
 func (m *jsModule) importedBuiltin(name string, at jsread.Node, v any) *jsImported {
 	i, names := &jsImported{value: v}, NewObj("default", v)
 	switch isJSON := strings.HasSuffix(name, ".json"); {
-	case m.run.nodeOnly && isJSON:
+	case m.run.nodeOnly && (isJSON || strings.HasPrefix(name, "lodash/") && !strings.HasSuffix(name, ".js")):
 		m.notInNode(at, name)
 	case m.run.nodeOnly:
 		i.names = names // the others are for the loader

@@ -20,8 +20,9 @@ The same public Go projects, built again after each larger change on `main`. "Th
 | 53daa82 | configs that compute their values, source maps, limits for nesting | 415 | 4 | 1 | **420** | 0 | 0 |
 | a5fcea5 | compiled programs left out, on purpose | 412 | 7 | 1 | 417 | 3 | 0 |
 | f16391d | plugins from npm that a compiler has written, read by `gotw` itself | 412 | 7 | 1 | 417 | 3 | 0 |
+| fb41ba0 | plugins for icons, configs that read files | 413 | 7 | 0 | 417 | 3 | 0 |
 
-The four that differ bring their own copy of an older daisyUI, 5.5.18 or 5.5.19. `gotw` uses its port of 5.8.3 for them and says so. `gotwjs` runs their copy. The one that `gotw` doesn't build has a plugin that is a program. 13 more stylesheets are built by `gotw`, and 7 by `gotwjs`, that npm's Tailwind doesn't build here, because it misses packages of the project.
+The four that differ bring their own copy of an older daisyUI, 5.5.18 or 5.5.19. `gotw` uses its port of 5.8.3 for them and says so. `gotwjs` runs their copy. Since fb41ba0 `gotw` builds all of them. 13 more stylesheets are built by `gotw` and `gotwjs`, that npm's Tailwind doesn't build here, because it misses packages of the project.
 
 Three more differ since a5fcea5, on purpose: a [compiled Go program](programs-2026-12-24.md) lies in these two projects. Tailwind takes words in it for class names, such as `truncate`, and `gotw` leaves it out.
 
@@ -42,6 +43,9 @@ With the minify step (`internal/lightningcss.Optimize`), npm's own output for al
 | 53daa82 | configs that compute their values | 371 | 0 | 3 | **374** | 0 | 0 |
 | a5fcea5 | | 371 | 0 | 3 | **374** | 0 | 0 |
 | f16391d | | 371 | 0 | 3 | **374** | 0 | 0 |
+| fb41ba0 | plugins for icons, configs that read files | 372 | 0 | 2 | **374** | 0 | 0 |
+
+The two that `gotw` doesn't build at fb41ba0 have a config with its settings as named exports, `export const content = […]`. `gotw` read them until 56ba39e. Since then it passes over such settings, and with others than `content` it doesn't even say so. At f16391d that went unnoticed here, because the count stayed the same: two others were built for the first time. So the names have to be compared, not the counts.
 
 ## Version 3: 550 stylesheets that npm's 3.4.17 or 3.4.19 builds
 
@@ -61,8 +65,9 @@ With the minify step (`internal/lightningcss.Optimize`), npm's own output for al
 | a5fcea5 | all files scanned when there is no config, on purpose | 534 | 5 | 11 | 545 | 5 | 0 |
 | f16391d | plugins from npm that a compiler has written | 536 | 5 | 9 | 545 | 5 | 0 |
 | e6ee741 | minified as Tailwind 3 does, **here with `--minify` on both sides** | 536 | 5 | 9 | 545 | 5 | 0 |
+| fb41ba0 | plugins for icons, configs that read files | 538 | 5 | 7 | 545 | 5 | 0 |
 
-The nine that `gotw` doesn't build, and the one for version 4, have a plugin that does more than `gotw` can read. Five of the ten are for icons, and three are franken-ui. The two that differ are one project with three stars in its pattern, `domain/***/**/*.templ`. With that, npm's Tailwind finds no file when there is a dot anywhere in the project's path, as there is on this bench, and all files otherwise. `gotw` always finds them, and that is better than the same. In a folder without a dot in its path, both write the same bytes. Three more differ since a5fcea5, on purpose: these projects have no config. Tailwind 3 then finds no class at all, and `gotw` scans all files. So `gotwjs` writes what Tailwind writes for all 1,344 stylesheets of the three tables, but for the six where it does better on purpose.
+The seven that `gotw` doesn't build have a plugin that does more than `gotw` can read. Three are franken-ui, two are for icons, one is HeroUI and one is for ripples. The two that differ are one project with three stars in its pattern, `domain/***/**/*.templ`. With that, npm's Tailwind finds no file when there is a dot anywhere in the project's path, as there is on this bench, and all files otherwise. `gotw` always finds them, and that is better than the same. In a folder without a dot in its path, both write the same bytes. Three more differ since a5fcea5, on purpose: these projects have no config. Tailwind 3 then finds no class at all, and `gotw` scans all files. So `gotwjs` writes what Tailwind writes for all 1,344 stylesheets of the three tables, but for the six where it does better on purpose.
 
 ## Well-known Go projects
 

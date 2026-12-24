@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: 1 in 3 of the projects that have the stylesheet in git publish the nested one. Browsers with 0.5% of page views stumble over that alone, and minified it would be 7% smaller once zipped. Our README tells people to leave -minify out there. It should name -optimize, which costs nothing.
+outcome: 1 in 3 of the projects that have the stylesheet in git publish the nested one. Browsers with 0.5% of page views stumble over that alone, and minified it would be 7% smaller once zipped. Our README tells people to leave -minify out there. It should name -optimize, which costs nothing. Built in PR 107.
 reopen: Never: browsers without nesting only get fewer.
 ---
 

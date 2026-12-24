@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: A dozen, and yes. templ is far ahead, then html/template, gomponents, jet and quicktemplate, and a new one called gsx. gotw finds the classes in all 29 ways to write a page that I tried, and gotw init in all kinds of files. Only gotw check has a small gap. In the rarer kinds it doesn't see classes that a page defines itself, because their endings are not in one list.
+outcome: A dozen, and yes. templ is far ahead, then html/template, gomponents, jet and quicktemplate, and a new one called gsx. gotw finds the classes in all 29 ways to write a page that I tried, and gotw init in all kinds of files. Only gotw check has a small gap. In the rarer kinds it doesn't see classes that a page defines itself, because their endings are not in one list. Built in PR 109.
 reopen: A library of components in a language other than templ and gomponents gets users.
 ---
 

@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Often, in 30% of the version 3 projects, and next to other patterns it does no harm. It is a line left over from Tailwind's documentation. Only when no pattern matches are all classes missing, in 6% of them, and then gotw says nothing where Tailwind 3 warns. So one warning for that, and none for single patterns.
+outcome: Often, in 30% of the version 3 projects, and next to other patterns it does no harm. It is a line left over from Tailwind's documentation. Only when no pattern matches are all classes missing, in 6% of them, and then gotw says nothing where Tailwind 3 warns. So one warning for that, and none for single patterns. Built in PR 99.
 reopen: People report classes that are missing because of one pattern among several, and gotw check didn't name the page.
 ---
 
