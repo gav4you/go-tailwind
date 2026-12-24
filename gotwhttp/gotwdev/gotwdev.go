@@ -26,6 +26,7 @@ package gotwdev
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -36,8 +37,9 @@ import (
 
 // New builds and serves the stylesheet that o describes, and follows its
 // sources until ctx is done. The prefix is the one gotwhttp.New takes, and
-// paths in o are relative to the folder the app runs in. Warnings are logged
-// with log/slog, and so is a build that fails, besides showing in the page.
+// paths in o are relative to the folder the app runs in. With log/slog it logs
+// which version of Tailwind CSS the project uses, warnings, and a build that
+// fails, which shows in the page too.
 func New(ctx context.Context, prefix string, o gotw.Options) *gotwhttp.Styles {
 	return gotwhttp.Live(ctx, prefix, &source{o, gotw.NewBuilder(o)})
 }
@@ -63,9 +65,13 @@ func (s *source) Watch(ctx context.Context, changed func(pages bool)) {
 // follow returns the function that gets every build of the stylesheet. It
 // calls changed for those that open pages have to hear of.
 func (s *source) follow(changed func(pages bool)) func(gotw.Event) {
-	failed := false
+	failed, version := false, 0
 	var warnings []string
 	return func(e gotw.Event) {
+		if e.Version != version && e.VersionReason != "" {
+			slog.Info(fmt.Sprintf("gotwdev: Tailwind %d", e.Version), "because", e.VersionReason)
+		}
+		version = e.Version
 		for _, w := range e.Warnings {
 			if !slices.Contains(warnings, w) {
 				slog.Warn("gotwdev: " + w)

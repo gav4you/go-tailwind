@@ -1,8 +1,10 @@
 // Package gotw builds a Tailwind CSS 3.4.17 or 4.3.5 stylesheet in pure Go, for
 // use from Go code and go:generate.
 //
-// The input CSS says which: with `@import "tailwindcss"` it is for Tailwind 4,
-// which has its config in the CSS and finds the files to scan by itself.
+// It works out from the project which of the two to use, see Options.Version.
+//
+// For Tailwind 4 the config is in the input CSS, and it finds the files to scan
+// by itself.
 //
 // For Tailwind 3 the config is the project's own tailwind.config.js or .ts, or
 // the same thing as JSON or as a Go value. No Node is needed: the file is read
@@ -80,8 +82,17 @@ var TemplContent = []string{"./**/*.templ", "./**/*.go", "!./**/node_modules"}
 
 // Options says what to build.
 type Options struct {
-	// Version is the version of Tailwind CSS, 3 or 4. 0 means 4 when Input is
-	// written for it and there is no ConfigPath or Config, and 3 otherwise.
+	// Version is the version of Tailwind CSS, 3 or 4. 0 means the one that the
+	// project is written for:
+	//
+	//   - Input, or a stylesheet that it imports, tells it. With
+	//     `@import "tailwindcss"` it is for 4, else with `@tailwind base` for 3,
+	//     else with a rule that only Tailwind 4 has, such as @theme, for 4, and
+	//     without any of these for 3.
+	//   - Without an Input it is 3 if there is a config in Dir or in a folder
+	//     that Frontend names, or a package.json there that asks for
+	//     tailwindcss 3, or if there are options that are only for 3. Otherwise
+	//     it is 4.
 	//
 	// Tailwind 4 has its config in Input. ConfigPath, Config, Plugins and
 	// Content are errors with it, and so is a Pipeline other than CLI. It scans
@@ -155,6 +166,12 @@ type Result struct {
 	Files      []string // files scanned, libraries included (nil when Candidates were given)
 	Candidates int      // candidates extracted or given
 	Libraries  []string // modules of the imported component packages scanned
+	// Version is the version of Tailwind CSS that is in use, 3 or 4, also when
+	// the build failed. VersionReason says what in the project it comes from,
+	// such as `input.css has @import "tailwindcss"`. It is empty when
+	// Options.Version is set.
+	Version       int
+	VersionReason string
 	// Warnings are what Tailwind prints about the config and the build, and
 	// problems in the input CSS that did not stop it, as
 	// "file:line:column: message", and imported packages that could not be
@@ -239,11 +256,7 @@ func (o Options) loadConfig(at string, readFile func(string) ([]byte, error)) (*
 // findConfig returns the config file in Dir or, if it has none, in the folder
 // of a front end. It returns "" when there is none at all.
 func (o Options) findConfig(readFile func(string) ([]byte, error)) string {
-	dirs := []string{o.Dir}
-	for _, f := range o.Frontend {
-		dirs = append(dirs, o.frontendPath(f))
-	}
-	for _, dir := range dirs {
+	for _, dir := range o.configDirs() {
 		for _, name := range tailwind.ConfigFiles {
 			p := filepath.Join(dir, name)
 			if _, err := readFile(p); err == nil {
@@ -252,6 +265,15 @@ func (o Options) findConfig(readFile func(string) ([]byte, error)) string {
 		}
 	}
 	return ""
+}
+
+// configDirs returns the folders that the config can be in, in order.
+func (o Options) configDirs() []string {
+	dirs := []string{o.Dir}
+	for _, f := range o.Frontend {
+		dirs = append(dirs, o.frontendPath(f))
+	}
+	return dirs
 }
 
 // loadInput reads the input CSS.

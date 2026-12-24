@@ -107,13 +107,15 @@ func TestNew(t *testing.T) {
 	if css := get(); css != good {
 		t.Errorf("after an error, a request got %q, want %q", css, good)
 	}
-	select {
-	case line := <-log:
-		if !strings.Contains(line, "no-such-class") {
-			t.Errorf("logged %s", line)
+	for _, want := range []string{"Tailwind 3", "no-such-class"} {
+		select {
+		case line := <-log:
+			if !strings.Contains(line, want) {
+				t.Errorf("logged %s, want %s", line, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s was not logged", want)
 		}
-	case <-time.After(10 * time.Second):
-		t.Error("the error was not logged")
 	}
 }
 
@@ -152,6 +154,10 @@ func TestWarnings(t *testing.T) {
 		{gotw.Result{Candidates: 1}, nil},
 		{gotw.Result{Candidates: 1, Warnings: []string{"old option"}}, []string{"old option"}},
 		{gotw.Result{}, []string{"no files match"}},
+		{gotw.Result{Candidates: 1, Version: 4, VersionReason: "a.css has @theme"}, []string{`"gotwdev: Tailwind 4" because="a.css has @theme"`}},
+		{gotw.Result{Candidates: 1, Version: 4, VersionReason: "a.css has @utility"}, nil},
+		{gotw.Result{Candidates: 1, Version: 3, VersionReason: "a.css has @tailwind base"}, []string{"Tailwind 3"}},
+		{gotw.Result{Candidates: 1, Version: 4}, nil}, // named in the options
 	} {
 		see(gotw.Event{Result: tt.res})
 		if len(log) != len(tt.want) {

@@ -27,13 +27,14 @@ func TestLibraries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	const version = "gotw: Tailwind 3, because there are options that are only for Tailwind 3\n"
 	candidates := regexp.MustCompile(`\d+ candidates`)
 	for _, tt := range []struct {
 		flags, line string
 		class       bool
 	}{
-		{"", "gotw: 2 files, N candidates, with components from example.com/ui\n", true},
-		{"-no-libraries", "gotw: 1 files, N candidates\n", false},
+		{"", version + "gotw: 2 files, N candidates, with components from example.com/ui\n", true},
+		{"-no-libraries", version + "gotw: 1 files, N candidates\n", false},
 	} {
 		args := append(strings.Fields(tt.flags), "-content", "./*.templ", "-o", "app.css")
 		out, err := command(context.Background(), filepath.Join(dir, "app"), args...).CombinedOutput()

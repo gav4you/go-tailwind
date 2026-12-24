@@ -23,7 +23,7 @@ import (
 // that no flag sets.
 func Main(name string, o gotw.Options) {
 	command = name
-	version := flag.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: 4 when the input CSS is written for it and there is no -c, otherwise 3)")
+	version := flag.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: the one that the input CSS is written for; without -i, 3 if there is a config, and otherwise 4)")
 	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities, or @import \"tailwindcss\" for Tailwind 4)")
 	output := flag.String("o", "", "output file (default stdout)")
@@ -84,6 +84,9 @@ func Main(name string, o gotw.Options) {
 		return
 	}
 	res, err := gotw.Build(o)
+	if res.Version != 0 {
+		fmt.Fprintln(os.Stderr, chosen(res))
+	}
 	check(err)
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, warning(w))
@@ -108,6 +111,15 @@ func scanned(res gotw.Result) string {
 	s := fmt.Sprintf("%d files, %d candidates", len(res.Files), res.Candidates)
 	if len(res.Libraries) > 0 {
 		s += ", with components from " + strings.Join(res.Libraries, ", ")
+	}
+	return s
+}
+
+// chosen says which version of Tailwind CSS is in use, and why.
+func chosen(res gotw.Result) string {
+	s := fmt.Sprintf("%s: Tailwind %d", command, res.Version)
+	if res.VersionReason != "" {
+		s += ", because " + shortPaths(res.VersionReason)
 	}
 	return s
 }

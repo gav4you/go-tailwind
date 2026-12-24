@@ -13,11 +13,17 @@ import (
 )
 
 // watch builds the stylesheet into output, and again after each save, until
-// ctx is done. It prints a line about every build, and the warnings that the
-// one before did not have. After an error it goes on.
+// ctx is done. It prints a line about every build, and the version of Tailwind
+// CSS and the warnings if the one before did not have them. After an error it
+// goes on.
 func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) error {
+	version := 0
 	var warnings []string
 	return gotw.Watch(ctx, o, func(e gotw.Event) {
+		if e.Version != version {
+			fmt.Fprintln(log, chosen(e.Result))
+			version = e.Version
+		}
 		for _, w := range e.Warnings {
 			if !slices.Contains(warnings, w) {
 				fmt.Fprintln(log, warning(w))

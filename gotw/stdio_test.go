@@ -252,6 +252,8 @@ func TestStdioTailwind4(t *testing.T) {
 		"/* é, not @source */\n@theme { --color-brand: red }":            22,
 		"@layer theme, base;\n@tailwind utilities source(none);":         20,
 		"/* @theme */ @import 'tailwindcss/base';\n@tailwind utilities;": -1,
+		"a { content: '@theme' }":                                        -1,
+		"@tailwind base;\n@custom-variant dark (&:where(.dark));":        -1,
 	} {
 		req := stdioRequest{CSS: css, From: p.path("app.css"), Dir: p.dir}
 		got := b.ask(req)

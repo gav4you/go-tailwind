@@ -124,15 +124,14 @@ func (s *stdio) answer(req stdioRequest) stdioAnswer {
 
 const isTailwind4 = "This is for Tailwind CSS 4, which the PostCSS plugin can't build yet. The command gotw can: https://github.com/gav4you/go-tailwind#tailwind-4\nIf the stylesheet is for Tailwind CSS 3, name its config with the option `config`."
 
-// tailwind4At returns where a stylesheet has something that is only for
-// Tailwind 4, or -1. As for the command, one with a named config has nothing.
+// tailwind4At returns where a stylesheet for Tailwind 4 says that it is one, or
+// -1. With a named config it is always for Tailwind 3.
 func (s *stdio) tailwind4At(req stdioRequest) int {
 	if s.o.Version != 0 || s.o.ConfigPath != "" || s.o.Config != nil || req.Config != "" {
 		return -1
 	}
-	css := cssComment.ReplaceAllStringFunc(req.CSS, func(comment string) string { return strings.Repeat(" ", len(comment)) })
-	if rule := tailwind4Rule.FindStringIndex(css); rule != nil {
-		return rule[0]
+	if best, _ := findSign(req.CSS); best.kind.version() == 4 {
+		return best.at
 	}
 	return -1
 }
