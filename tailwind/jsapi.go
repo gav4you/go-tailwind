@@ -30,9 +30,7 @@ func pluginModule() *jsNative {
 	return &jsNative{
 		name:  "plugin",
 		names: strictFunction,
-		call: func(c *jsCall) any {
-			return c.m.run.pluginDef(c.m, c.at, c.arg(0), c.arg(1))
-		},
+		call:  func(c *jsCall) any { return ownObj("handler", c.arg(0), "config", c.arg(1)) },
 		props: NewObj("withOptions", &jsNative{name: "withOptions", call: func(c *jsCall) any {
 			return &jsPluginWithOptions{c.arg(0), c.arg(1), c.m, c.at}
 		}}),
@@ -73,11 +71,21 @@ func isConfigFunction(v any) bool {
 }
 
 func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any {
-	var config any
+	plugin := ownObj()
+	if m.run.reader == nil {
+		var options any
+		if len(args) > 0 {
+			options = args[0]
+		}
+		plugin.Set("__options", options)
+	}
+	plugin.Set("handler", m.call(at, p.plugin, args))
+	var config any = ownObj()
 	if p.config != nil {
 		config = m.call(at, p.config, args)
 	}
-	return m.run.pluginDef(m, at, m.call(at, p.plugin, args), config)
+	plugin.Set("config", config)
+	return plugin
 }
 
 func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
@@ -383,7 +391,7 @@ func (r *jsRun) plugin(v any) any {
 		}
 		return d
 	case *jsPluginWithOptions:
-		return p.make(p.m, p.at, nil)
+		return r.plugin(p.make(p.m, p.at, nil))
 	case *jsNative:
 		if p.m != nil {
 			return r.pluginDef(p.m, p.at, p, config)

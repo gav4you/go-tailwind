@@ -20,8 +20,8 @@ Done since the first list:
 - **A stylesheet inside a running app,** from the templates in its binary or from pages in a database, with no generated file (Q14, Q21, Q26).
 - **`gotw -diff` says when a published stylesheet is out of date,** and which classes it lacks (Q26).
 - **A way out of the browser script,** with `gotw init`, which takes over the settings in the pages (Q15).
-- **A promise that `gotw` runs nothing from a project,** [kept with tests](../README.md#projects-you-dont-trust), and no more crashes from projects made to do harm (Q19).
-- **`gotw check` says why a class is missing** (Q17), and names a file that is no page and makes the stylesheet large (Q24). A [class merger](../README.md#merge-conflicting-classes) reads the project's own stylesheet (Q16).
+- **A promise that `gotw` runs nothing from a project,** [kept with tests](../docs/limits.md#projects-you-dont-trust), and no more crashes from projects made to do harm (Q19).
+- **`gotw check` says why a class is missing** (Q17), and names a file that is no page and makes the stylesheet large (Q24). A [class merger](../docs/go.md#merge-conflicting-classes) reads the project's own stylesheet (Q16).
 - **`gotw init` uses the setup that a project has,** also in a folder such as `web/`, as in one project in five (Q37).
 - **gotw works in a pipe,** as Tailwind does (Q38).
 - **`gotw` says why a stylesheet has no classes** (Q39), and `gotw check` names the color, the plugin or the line that is missing (Q32). So does a build that stops at `@apply` (Q40).
@@ -37,7 +37,7 @@ Done since the first list:
 - **Imported components made with gomponents are found,** as those made with templ are (Q29).
 - **Programs for FreeBSD, NetBSD, OpenBSD and more processors** (Q11).
 - **The README names the cases where Tailwind's own program is the better choice** (Q55), and `-optimize` for a stylesheet that is kept in git (Q52).
-- **Guides** for [Hugo sites](../README.md#in-a-hugo-site) (Q10), for [class names in editors](../README.md#in-an-editor) (Q7), for [Docker and GitHub workflows](../README.md#in-a-dockerfile-or-a-github-workflow) (Q25), for [serving the stylesheet](../README.md#serve-it-from-a-go-web-app) (Q33) and for [what else Node did](../README.md#what-else-node-did) (Q34), and examples in the documentation of the packages (Q27).
+- **Guides** for [Hugo sites](../docs/front-ends.md#in-a-hugo-site) (Q10), for [class names in editors](../docs/check.md#in-an-editor) (Q7), for [Docker and GitHub workflows](../docs/go.md#in-a-dockerfile-or-a-github-workflow) (Q25), for [serving the stylesheet](../docs/go.md#serve-it-from-a-go-web-app) (Q33) and for [what else Node did](../docs/moving.md#what-else-node-did) (Q34), and examples in the documentation of the packages (Q27).
 
 What the answers speak against:
 

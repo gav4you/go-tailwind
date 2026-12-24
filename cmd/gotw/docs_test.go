@@ -11,22 +11,34 @@ import (
 	"testing"
 )
 
-// inReadme returns the code in the README that is in the language lang and has
-// part in it.
-func inReadme(t *testing.T, lang, part string) string {
+// inDocs returns the code in the documentation that is in the language lang and
+// has part in it.
+func inDocs(t *testing.T, lang, part string) string {
 	t.Helper()
-	readme, err := os.ReadFile("../../README.md")
+	pages, err := filepath.Glob("../../docs/*.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.ReplaceAll(string(readme), "\r\n", "\n")
-	for _, block := range regexp.MustCompile("(?s)\n```"+lang+"\n(.*?\n)```\n").FindAllStringSubmatch(text, -1) {
-		if strings.Contains(block[1], part) {
-			return block[1]
+	block := regexp.MustCompile("(?s)\n```" + lang + "\n(.*?\n)```\n")
+	for _, page := range append(pages, "../../README.md") {
+		for _, code := range block.FindAllStringSubmatch(read(t, page), -1) {
+			if strings.Contains(code[1], part) {
+				return code[1]
+			}
 		}
 	}
-	t.Fatalf("the README has no code in %s with %q", lang, part)
+	t.Fatalf("the documentation has no code in %s with %q", lang, part)
 	return ""
+}
+
+// read returns the text of a file, without the line ends of Windows.
+func read(t *testing.T, path string) string {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(text), "\r\n", "\n")
 }
 
 // goMod is the go.mod of a new project that has gotw as a tool.
@@ -55,11 +67,11 @@ func output(t *testing.T, dir string, env []string, name string, args ...string)
 	return string(out)
 }
 
-// TestReadme makes a new project with the Go code in the README, and builds it
+// TestDocs makes a new project with the Go code in the documentation, and builds it
 // with both versions of Tailwind. The generator, the command and the server for
 // development all have to give the same stylesheet, also with a vendor folder.
-func TestReadme(t *testing.T) {
-	with := func(part string) string { return inReadme(t, "go", part) }
+func TestDocs(t *testing.T) {
+	with := func(part string) string { return inDocs(t, "go", part) }
 	variable, lines, _ := strings.Cut(with(`gotwhttp.New("/static/"`), "\n\n")
 	// Go's router ends the app at the start when two routes don't go together.
 	// Many apps have this one.
@@ -168,10 +180,10 @@ func main() {
 	}
 }
 
-// TestReadmeInApp runs the two pieces of code in the README that build a stylesheet
-// inside an app.
-func TestReadmeInApp(t *testing.T) {
-	styles, build, _ := strings.Cut(inReadme(t, "go", "var styles embed.FS"), "\n\n")
+// TestDocsInApp runs the two pieces of code in the documentation that build a
+// stylesheet inside an app.
+func TestDocsInApp(t *testing.T) {
+	styles, build, _ := strings.Cut(inDocs(t, "go", "var styles embed.FS"), "\n\n")
 	dir := t.TempDir()
 	for path, text := range (files{
 		"go.mod":               goMod(t),
@@ -190,7 +202,7 @@ import (
 	"github.com/gav4you/go4wind/gotw"
 )
 
-` + inReadme(t, "go", "func stylesheet() (string, error)") + styles + `
+` + inDocs(t, "go", "func stylesheet() (string, error)") + styles + `
 
 func withImports(pages ...string) (string, error) {
 	` + build + `
@@ -215,9 +227,9 @@ func main() {
 	}
 }
 
-// TestReadmeDeploy runs the commands in the README's Dockerfile and in its GitHub
-// workflow, without Docker and GitHub.
-func TestReadmeDeploy(t *testing.T) {
+// TestDocsDeploy runs the commands in the Dockerfile and in the GitHub workflow of
+// the documentation, without Docker and GitHub.
+func TestDocsDeploy(t *testing.T) {
 	app := filepath.Join(t.TempDir(), "app.exe")
 	for lang, command := range map[string]string{"dockerfile": "RUN ", "yaml": "- run: "} {
 		t.Run(lang, func(t *testing.T) {
@@ -230,7 +242,7 @@ func TestReadmeDeploy(t *testing.T) {
 			}) {
 				save(t, filepath.Join(dir, path), text)
 			}
-			for line := range strings.Lines(inReadme(t, lang, command)) {
+			for line := range strings.Lines(inDocs(t, lang, command)) {
 				_, line, _ = strings.Cut(strings.TrimSpace(line), command)
 				for part := range strings.SplitSeq(line, " && ") {
 					words := strings.Fields(part)
@@ -257,11 +269,11 @@ func TestReadmeDeploy(t *testing.T) {
 	}
 }
 
-// TestReadmeAssistants runs the commands in the README's text for AI assistants,
-// and the README's test of a finished stylesheet, which has to have the same
-// options. Tailwind 4 also looks for class names in the text, and has to find none.
-func TestReadmeAssistants(t *testing.T) {
-	text := inReadme(t, "md", "go tool gotw")
+// TestDocsAssistants runs the commands in the text for AI assistants, and the test
+// of a finished stylesheet, which has to have the same options. Tailwind 4 also
+// looks for class names in the text, and has to find none.
+func TestDocsAssistants(t *testing.T) {
+	text := inDocs(t, "md", "go tool gotw")
 	commands := regexp.MustCompile("go tool gotw (check )?-[^`\n]+").FindAllString(text, -1)
 	if len(commands) != 3 || !strings.HasSuffix(commands[2], " -diff") {
 		t.Fatalf("the text has the commands %q; want one that builds, one that checks and one that compares", commands)
@@ -283,7 +295,7 @@ import (
 	"github.com/gav4you/go4wind/gotw"
 )
 
-` + inReadme(t, "go", "func TestStylesheet("),
+` + inDocs(t, "go", "func TestStylesheet("),
 	}) {
 		save(t, filepath.Join(dir, path), text)
 	}

@@ -19,7 +19,7 @@ import (
 	"testing"
 )
 
-// The README promises that gotw runs nothing from the project that it builds,
+// docs/limits.md promises that gotw runs nothing from the project that it builds,
 // and writes only the stylesheet. The tests in this file keep that promise.
 
 type files map[string]string
@@ -185,6 +185,29 @@ func TestLinkedOutput(t *testing.T) {
 		}
 		if text, err := os.ReadFile(home); err != nil || string(text) != "mine" {
 			t.Errorf("%s: .bashrc has %q, err %v", link, text, err)
+		}
+	}
+}
+
+// TestLinkedInit: a link in place of a file that gotw init creates doesn't get it to
+// write to another one, whether that is there or not.
+func TestLinkedInit(t *testing.T) {
+	for link, version := range map[string]string{"input.css": "4", "tailwind.config.js": "3"} {
+		for _, text := range []string{"mine", ""} {
+			dir := t.TempDir()
+			home, project := filepath.Join(dir, "home", ".bashrc"), filepath.Join(dir, "project")
+			save(t, home, text)
+			save(t, filepath.Join(project, "page.html"), `<p class="flex">`)
+			if err := os.Symlink(home, filepath.Join(project, link)); err != nil {
+				t.Skip("no links here: ", err)
+			}
+			if text == "" {
+				os.Remove(home)
+			}
+			out, _ := command(context.Background(), project, "init", "-tailwind", version).CombinedOutput()
+			if got, _ := os.ReadFile(home); string(got) != text {
+				t.Errorf("%s: .bashrc had %q and has %q, it printed\n%s", link, text, got, out)
+			}
 		}
 	}
 }

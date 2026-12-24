@@ -1,0 +1,53 @@
+name: The stylesheet comes out wrong
+description: gotw leaves out a class, writes other CSS than Tailwind, or stops with an error where Tailwind has none.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These answers are enough to repeat nearly every mistake, without your project. They are public, so take out what nobody should see, such as the name of a customer in a comment.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong?
+      description: If a file is too long for one of the fields below, drop it into this one.
+      placeholder: The class mt-gutter has no rule. Tailwind writes one.
+    validations:
+      required: true
+  - type: textarea
+    id: diff
+    attributes:
+      label: What gotw -diff says
+      description: If Tailwind's own command can build your project too, [compare the two](https://github.com/gav4you/go4wind/blob/main/docs/moving.md#compare-the-two-on-your-project). Otherwise leave this empty.
+      render: text
+  - type: textarea
+    id: classes
+    attributes:
+      label: The lines of your pages with the classes
+      description: For one class, the line that has it. If the stylesheet is wrong as a whole, the names of all classes are enough, each on a line of its own.
+      render: html
+  - type: textarea
+    id: stylesheet
+    attributes:
+      label: Your stylesheet
+      description: The one that `gotw` reads, such as `input.css`, and the files that it imports.
+      render: css
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Your config
+      description: If you have one, with the files that it imports. For plugins from npm, their names and versions.
+      render: javascript
+  - type: textarea
+    id: command
+    attributes:
+      label: The command and the version
+      description: With the Go package, your options in place of the command. `gotw -version` prints the version.
+      placeholder: |
+        gotw -i input.css -minify -o app.css
+        gotw v1.0.0, a port of Tailwind CSS 3.4.19 and 4.3.5
+      render: text
+    validations:
+      required: true
