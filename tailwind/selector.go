@@ -388,7 +388,10 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			addNode(&selNode{kind: selString, value: p.s[p.i:end]})
 			p.i = end
 		default:
-			w := p.readWord()
+			w := percentStep(p.s[p.i:])
+			if p.i += len(w); w == "" {
+				w = p.readWord()
+			}
 			if w == "" {
 				// unknown char: keep it as a tag-like token
 				w = p.s[p.i : p.i+1]
@@ -399,6 +402,23 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 	}
 	sels = append(sels, cur)
 	return sels
+}
+
+// percentStep is a step of @keyframes such as 33.3% at the start of s, or "". It
+// has no class in it.
+func percentStep(s string) string {
+	if s[0] < '0' || s[0] > '9' {
+		return ""
+	}
+	if end := strings.IndexAny(s, ", \t\n\r\f"); end >= 0 {
+		s = s[:end]
+	}
+	number, percent := strings.CutSuffix(s, "%")
+	whole, part, point := strings.Cut(number, ".")
+	if percent && point && part != "" && strings.Trim(whole+part, "0123456789") == "" {
+		return s
+	}
+	return ""
 }
 
 // unesc removes CSS escapes (postcss-selector-parser util/unesc).
