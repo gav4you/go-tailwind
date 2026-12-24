@@ -206,6 +206,9 @@ func (b *Builder) load(l *listing) error {
 	if b.version == 4 {
 		return b.loadTailwind4(l)
 	}
+	if err := b.o.checkTailwind3(); err != nil {
+		return err
+	}
 	if err := b.loadInput(); err != nil {
 		return err
 	}
@@ -396,7 +399,9 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		css = b.o.finish(built)
+		if css, err = b.o.finish(built); err != nil {
+			return err
+		}
 	}
 	b.built = built
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings

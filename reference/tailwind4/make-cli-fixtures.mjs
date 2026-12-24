@@ -6,9 +6,10 @@
 //   tailwind4.css      the stylesheet that it makes of the site in that example
 //
 // A project is a text with files: a line `-- src/app.css --` comes before each.
-// The text above them can have two lines with options for the command, such as
-// `input: src/app.css` and `dir: web` (its --cwd). This script puts the result at
-// the end, as want.css or, when the command fails, as the file error.
+// The text above them can have lines with options for the command, such as
+// `input: src/app.css`, `dir: web` (its --cwd) and `flag: --minify`. This script
+// puts the result at the end, as want.css or, when the command fails, as the file
+// error.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-cli-fixtures.mjs
 import fs from 'node:fs'
@@ -27,7 +28,7 @@ const command = path.join(modules, '@tailwindcss/cli/dist/index.mjs')
 /** Runs the command in a project and returns the project with the result. */
 export function build(text) {
   const [head, ...parts] = text.split(/^-- (.+) --\n/m)
-  const options = Object.fromEntries([...head.matchAll(/^(input|dir): (.+)$/gm)].map(([, key, value]) => [key, value]))
+  const options = Object.fromEntries([...head.matchAll(/^(input|dir|flag): (.+)$/gm)].map(([, key, value]) => [key, value]))
   const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-project-'))
   const root = path.join(folder, 'project')
   fs.mkdirSync(root)
@@ -43,6 +44,7 @@ export function build(text) {
   const output = path.join(folder, 'want.css')
   const args = [command, '--output', output, '--cwd', path.join(root, options.dir ?? '')]
   if (options.input) args.push('--input', path.join(root, options.input))
+  if (options.flag) args.push(options.flag)
   const env = { ...process.env, NODE_PATH: modules } // it finds Tailwind there
   const { status, stderr } = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' })
   if (status === 0) {
