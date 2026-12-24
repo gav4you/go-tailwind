@@ -7,6 +7,8 @@ Tailwind 3 and 4, written in Go, for Go developers.
     go install github.com/gav4you/go4wind/cmd/gotw@latest
     gotw -i input.css -o static/app.css -watch
 
+`input.css` is your own stylesheet. In a new project, one line is enough: `@import "tailwindcss";`
+
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](#config), the `@theme` in a stylesheet, and has [common plugins](#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](#component-libraries) that you import. Build the stylesheet with [`go generate`](#go-package), or let [your web server](#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. It builds for [Hugo sites](#in-a-hugo-site) too.
@@ -110,8 +112,8 @@ Of the environment a config gets only `process.env.NODE_ENV`. Another name is an
 
 `gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same options, still needs no Node, and runs the whole config: loops, functions, classes, and the JavaScript plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
 
-    go get github.com/gav4you/go4wind@latest github.com/gav4you/go4wind/gotwjs@latest
-    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs -i input.css -o static/app.css
+    go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest
+    go tool gotwjs -i input.css -o static/app.css
 
 From Go, it is one option for each version of Tailwind:
 
@@ -132,7 +134,7 @@ It is a module of its own, so that go4wind itself has no dependencies. It needs 
 
 A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config for Tailwind 3 once, so that `gotw` can read it:
 
-    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs migrate -i input.css -o tailwind.config.js
+    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest migrate -i input.css -o tailwind.config.js
 
 It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a computed value by the value, a plugin from npm by the styles and variants that it adds.
 
@@ -321,12 +323,16 @@ To build when you ask for it instead, such as for each page load in development,
 
 ## Serve it from a Go web app
 
-Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy:
+Package `gotwhttp` serves the stylesheet from your own app. In production it is part of the binary, so there is no other file to deploy. This gets the package, and the command `gotw` for `go generate`:
+
+    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
+
+In the app:
 
 ```go
 import _ "embed"
 
-//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i input.css -minify -o app.css
+//go:generate go tool gotw -i input.css -minify -o app.css
 
 //go:embed app.css
 var appCSS string

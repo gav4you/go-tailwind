@@ -12,7 +12,7 @@ import (
 
 // TestReadme makes a new project with the Go code in the README, and builds it
 // with both versions of Tailwind. The generator, the command and the server for
-// development all have to give the same stylesheet.
+// development all have to give the same stylesheet, also with a vendor folder.
 func TestReadme(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -34,7 +34,7 @@ func TestReadme(t *testing.T) {
 		return ""
 	}
 	project := files{
-		"go.mod": "module app\n\ngo 1.24\n\nrequire github.com/gav4you/go4wind v0.0.0\n\n" +
+		"go.mod": "module app\n\ngo 1.24\n\ntool github.com/gav4you/go4wind/cmd/gotw\n\nrequire github.com/gav4you/go4wind v0.0.0\n\n" +
 			"replace github.com/gav4you/go4wind => " + strconv.Quote(filepath.ToSlash(root)) + "\n",
 		"templates/index.html":    `<body class="p-4 md:flex"><p class="card">`,
 		"internal/gencss/main.go": with("gotw.Write("),
@@ -111,10 +111,19 @@ func main() {
 			if !strings.Contains(css, `.md\:flex{display:flex}`) || !strings.Contains(css, ".card{") {
 				t.Errorf("the stylesheet lacks classes:\n%s", css)
 			}
-			for _, path := range []string{"static/app.css", "app.css"} {
-				if got, err := os.ReadFile(filepath.Join(dir, path)); err != nil || string(got) != css {
-					t.Errorf("%s is not the stylesheet of the server for development: %v\n%s\nwant\n%s", path, err, got, css)
+			same := func() {
+				t.Helper()
+				for _, path := range []string{"static/app.css", "app.css"} {
+					if got, err := os.ReadFile(filepath.Join(dir, path)); err != nil || string(got) != css {
+						t.Errorf("%s is not the stylesheet of the server for development: %v\n%s\nwant\n%s", path, err, got, css)
+					}
 				}
+			}
+			same()
+			if name == "Tailwind 4" { // finds the files to scan by itself
+				run("mod", "vendor")
+				run("generate")
+				same()
 			}
 		})
 	}

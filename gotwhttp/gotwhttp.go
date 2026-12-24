@@ -1,9 +1,14 @@
 // Package gotwhttp serves a Tailwind stylesheet from a Go web app.
 //
 // In production the stylesheet is part of the binary: go generate builds it,
-// go:embed takes it in, and New serves it.
+// go:embed takes it in, and New serves it. This gets the package, and the
+// command for go generate:
 //
-//	//go:generate go run github.com/gav4you/go4wind/cmd/gotw -i input.css -minify -o app.css
+//	go get -tool github.com/gav4you/go4wind/cmd/gotw
+//
+// In the app:
+//
+//	//go:generate go tool gotw -i input.css -minify -o app.css
 //
 //	//go:embed app.css
 //	var appCSS string
