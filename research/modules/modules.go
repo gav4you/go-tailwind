@@ -90,6 +90,20 @@ func Open(packagePath string) (*Module, error) {
 	return Load(found.ModulePath, found.Version)
 }
 
+// Newest finds the newest version of a module. It works for every public
+// repository, also for one without Go code.
+func Newest(path string) (*Module, error) {
+	data, err := Get(proxy + escape(path) + "/@latest")
+	if err != nil {
+		return nil, err
+	}
+	var found struct{ Version string }
+	if err := json.Unmarshal(data, &found); err != nil {
+		return nil, err
+	}
+	return Load(path, found.Version)
+}
+
 // Load reads the list of the files in a version of a module.
 func Load(path, version string) (*Module, error) {
 	m := &Module{Path: path, Version: version}

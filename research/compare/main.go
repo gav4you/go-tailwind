@@ -5,6 +5,7 @@
 //	go run ./compare build -tool tailwind DIR
 //	go run ./compare build -tool gotw DIR
 //	go run ./compare diff -got gotw DIR
+//	go run ./compare speed DIR tailwind gotw
 //
 // The projects are the rows of a survey (see ../survey) with that version of
 // Tailwind. DIR has a node_modules folder with the npm packages that the
@@ -31,7 +32,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("say what to do: fetch, build or diff")
+		return errors.New("say what to do: fetch, build, diff or speed")
 	}
 	command, args := args[0], args[1:]
 	flags := flag.NewFlagSet("compare "+command, flag.ContinueOnError)
@@ -63,6 +64,15 @@ func run(args []string) error {
 			return err
 		}
 		return diffAll(flags.Arg(0), *ref, *got, *show, *only)
+	case "speed":
+		only := flags.String("only", "", "time only the jobs whose name matches this regular `expression`")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if flags.NArg() < 2 {
+			return errors.New("name the folder with the projects and at least one tool")
+		}
+		return speed(flags.Arg(0), flags.Args()[1:], *only)
 	}
 	return fmt.Errorf("unknown command %q", command)
 }

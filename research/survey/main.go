@@ -3,7 +3,7 @@
 // module proxy, and writes one row for each module.
 //
 //	go run ./survey importers [-sample N] PACKAGE... > modules.txt
-//	go run ./survey scan modules.txt > projects.csv
+//	go run ./survey scan [-newest] modules.txt > projects.csv
 //	go run ./survey report projects.csv
 //	go run ./survey evidence projects.csv > evidence.jsonl
 //
@@ -127,7 +127,16 @@ func repository(path string) string {
 }
 
 func scan(args []string) error {
-	file, err := os.Open(args[0])
+	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
+	newest := flags.Bool("newest", false, "the file lists modules, and not packages that pkg.go.dev knows")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	open := modules.Open
+	if *newest {
+		open = modules.Newest
+	}
+	file, err := os.Open(flags.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -138,7 +147,13 @@ func scan(args []string) error {
 	}
 	out := csv.NewWriter(os.Stdout)
 	out.Write(header)
-	for _, p := range parallel(paths, examine) {
+	for _, p := range parallel(paths, func(path string) *project {
+		m, err := open(path)
+		if err != nil {
+			return &project{Module: modules.Module{Path: path}, Problem: strings.ReplaceAll(err.Error(), "\n", " ")}
+		}
+		return examine(m)
+	}) {
 		out.Write(p.row())
 	}
 	out.Flush()

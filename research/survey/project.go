@@ -32,12 +32,13 @@ type project struct {
 	Built    bool   // the stylesheet that Tailwind wrote is in the repository
 	Watch    int    // how many programs run side by side during development
 	Merge    string // a Go package that merges class names
+	Hugo     string // the function of Hugo that builds the styles: tailwind or postcss
 }
 
 // The ways to get Tailwind, in the order of the report.
 var installs = []string{"npm", "vite", "postcss", "npx", "standalone", "path", "wrapper", "cdn"}
 
-var header = []string{"module", "version", "time", "problem", "templ", "html", "front", "tailwind", "exact", "install", "config", "plugins", "only_node", "built", "watch", "merge"}
+var header = []string{"module", "version", "time", "problem", "templ", "html", "front", "tailwind", "exact", "install", "config", "plugins", "only_node", "built", "watch", "merge", "hugo"}
 
 func (p *project) row() []string {
 	date := ""
@@ -46,7 +47,7 @@ func (p *project) row() []string {
 	}
 	return []string{p.Path, p.Version, date, p.Problem, strconv.Itoa(p.Templ), strconv.Itoa(p.HTML), strconv.Itoa(p.Front),
 		p.Tailwind, p.Exact, strings.Join(p.Install, " "), p.Config, strings.Join(p.Plugins, " "),
-		strconv.FormatBool(p.OnlyNode), strconv.FormatBool(p.Built), strconv.Itoa(p.Watch), p.Merge}
+		strconv.FormatBool(p.OnlyNode), strconv.FormatBool(p.Built), strconv.Itoa(p.Watch), p.Merge, p.Hugo}
 }
 
 var (
@@ -70,14 +71,15 @@ var (
 	mergeModule   = regexp.MustCompile(`(?m)^\s*(?:require\s+)?github\.com/((?:Oudwins|jackielii)/tailwind-merge-go|conneroisu/twerge|alexisbcz/(?:twmerge|cn)|tylantz/go-tailwind-merge)\b[^\n]*`)
 )
 
+var (
+	hugoTailwind = regexp.MustCompile(`\b(?:css|resources)\.TailwindCSS\b`)
+	hugoPostCSS  = regexp.MustCompile(`\b(?:css|resources)\.PostCSS\b|\|\s*postCSS\b`)
+)
+
 var buildFile = regexp.MustCompile(`(?i)(^|/)(gnumakefile|makefile[^/]*|[^/]+\.mk|taskfile\.ya?ml|justfile|\.?air[^/]*\.toml|dockerfile[^/]*|containerfile|procfile[^/]*|flake\.nix|\.?mise\.toml|magefile\.go|modd\.conf|wgo[^/]*|[^/]+\.(sh|ps1|bat|cmd))$|^[^/]+@[^/]+/\.github/workflows/[^/]+$`)
 
 // examine reads what a module says about its styles.
-func examine(packagePath string) *project {
-	m, err := modules.Open(packagePath)
-	if err != nil {
-		return &project{Module: modules.Module{Path: packagePath}, Problem: strings.ReplaceAll(err.Error(), "\n", " ")}
-	}
+func examine(m *modules.Module) *project {
 	p := &project{Module: *m}
 	add := func(way string) {
 		if !slices.Contains(p.Install, way) {
@@ -111,6 +113,13 @@ func examine(packagePath string) *project {
 		case slices.Contains([]string{".html", ".tmpl", ".gohtml", ".tpl", ".htm"}, ext):
 			p.HTML++
 			pages = append(pages, file)
+			if strings.Contains("/"+name, "/layouts/") {
+				if text := modules.Read(file, 64<<10); hugoTailwind.MatchString(text) {
+					p.Hugo = "tailwind"
+				} else if p.Hugo == "" && hugoPostCSS.MatchString(text) {
+					p.Hugo = "postcss"
+				}
+			}
 		case slices.Contains([]string{".jsx", ".tsx", ".vue", ".svelte", ".astro"}, ext):
 			p.Front++
 		case base == "package.json" && size < 200<<10:

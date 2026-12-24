@@ -31,29 +31,21 @@ type result struct {
 }
 
 // command gives the arguments of a tool for a job. The output goes to a file.
+// Every program is called the way the tailwindcss command is.
 func command(root, tool, program string, j job, output string) []string {
-	bin := cmp.Or(program, tool)
-	switch tool {
-	case "tailwind":
+	args := strings.Fields(cmp.Or(program, tool))
+	if tool == "tailwind" && program == "" {
 		cli := filepath.Join(root, "node_modules/@tailwindcss/cli/dist/index.mjs")
 		if _, err := os.Stat(cli); err != nil {
 			cli = filepath.Join(root, "node_modules/tailwindcss/lib/cli.js")
 		}
-		args := []string{cmp.Or(program, "node"), cli, "-i", j.Input, "-o", output}
-		if j.Config != "" {
-			args = append(args, "-c", j.Config)
-		}
-		return args
-	case "gotw", "gotwjs":
-		args := []string{bin, "-i", j.Input, "-o", output}
-		if j.Config != "" {
-			args = append(args, "-c", j.Config)
-		}
-		return args
-	default:
-		// Any other program that takes the same two flags, after flags of its own.
-		return append(strings.Fields(bin), "-i", j.Input, "-o", output)
+		args = []string{"node", cli}
 	}
+	args = append(args, "-i", j.Input, "-o", output)
+	if j.Config != "" {
+		args = append(args, "-c", j.Config)
+	}
+	return args
 }
 
 func readJobs(root, only string) ([]job, error) {
