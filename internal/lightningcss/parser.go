@@ -112,13 +112,14 @@ func (e *ParseError) Error() string {
 	return e.Msg
 }
 
-func errEOF() error               { return &ParseError{Kind: ErrEndOfInput} }
 func errUnexpected(t Token) error { return &ParseError{Kind: ErrUnexpectedToken, Token: t} }
 func errCustom(msg string) error  { return &ParseError{Kind: ErrCustom, Msg: msg} }
 func isEOFErr(err error) bool     { pe, ok := err.(*ParseError); return ok && pe.Kind == ErrEndOfInput }
 
 var (
-	errInvalidValue = errCustom("invalid value")
+	// errEOF is one value, because every block and every value ends with it.
+	errEOF          error = &ParseError{Kind: ErrEndOfInput}
+	errInvalidValue       = errCustom("invalid value")
 	// errBadDeclaration: a rule that starts as a custom property does. It does
 	// not count as the rule after which @import is invalid.
 	errBadDeclaration = errCustom("bad declaration")
@@ -226,11 +227,11 @@ func (p *Parser) NextIncludingWhitespaceAndComments() (Token, error) {
 	}
 	b, ok := p.t.nextByte()
 	if p.stopBefore.contains(delimFromByte(b, ok)) {
-		return Token{}, errEOF()
+		return Token{}, errEOF
 	}
 	tok, ok := p.t.next()
 	if !ok {
-		return Token{}, errEOF()
+		return Token{}, errEOF
 	}
 	if bt := openingBlock(tok); bt != blockNone {
 		p.atStartOf = bt

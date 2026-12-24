@@ -10,7 +10,10 @@
 
 package lightningcss
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Rule is a CSS rule.
 type Rule interface{ isRule() }
@@ -600,7 +603,7 @@ func optimizeLayers(rules []Rule, ctx *minifyContext, parentIsUnused bool) []Rul
 func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 	var rules []Rule
 	keyframeIdx := map[string]int{}
-	styleIdx := map[string]int{}
+	earlier := earlierRules{}
 	layerIdx := map[string]int{}
 	propertyIdx := map[string]int{}
 	fontFeatures := map[string]*FontFeatureValuesRule{}
@@ -795,19 +798,9 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 				r.Rules = nil
 			}
 			if !merged && !r.isEmpty() {
-				idx := len(rules)
 				rules = append(rules, r)
 				if len(r.Rules) == 0 {
-					key := r.hashKey()
-					if idx > 0 {
-						if i, ok := styleIdx[key]; ok {
-							delete(styleIdx, key)
-							if other, ok := rules[i].(*StyleRule); ok && r.isDuplicate(other) {
-								rules[i] = &ignoredRule{}
-							}
-						}
-					}
-					styleIdx[key] = idx
+					earlier.add(rules)
 				}
 			}
 			if len(logical) > 0 {
@@ -891,26 +884,55 @@ func (r *StyleRule) updatePrefix(ctx *minifyContext) {
 	}
 }
 
-func (r *StyleRule) hashKey() string {
-	var b strings.Builder
-	b.WriteString(r.Selectors.key())
-	for _, list := range [][]Property{r.Decls.Normal, r.Decls.Important} {
-		for i := range list {
-			b.WriteString(list[i].ID.key())
-			b.WriteByte(1)
-		}
-	}
-	return b.String()
+// earlierRules has the style rules of a list by their hashKey, to find the one
+// that a later rule replaces.
+type earlierRules map[string][]earlierRule
+
+// earlierRule is what a rule was when it came to its place in the list. Since
+// then it may have become part of the rule before it.
+type earlierRule struct {
+	place     int
+	selectors SelectorList
 }
 
-func (id PropertyID) key() string {
-	if id.Info != nil {
-		return id.Info.Name + "/" + id.Prefix.String()
+// add adds the last rule of the list and drops the one that it replaces, which
+// has the same selectors and properties. A rule that became part of the one
+// before it leaves its place to the next. If the two are alike, the next one is
+// taken for the one to drop: a mistake of upstream's.
+func (m earlierRules) add(rules []Rule) {
+	last := len(rules) - 1
+	r := rules[last].(*StyleRule)
+	key := r.hashKey()
+	same := m[key]
+	for i, e := range same {
+		if e.place > last || !listEqual(e.selectors, r.Selectors) {
+			continue
+		}
+		if other, ok := rules[e.place].(*StyleRule); ok && r.isDuplicate(other) {
+			rules[e.place] = &ignoredRule{}
+			same = slices.Delete(same, i, i+1)
+			break
+		}
 	}
-	if id.All {
-		return "all"
+	m[key] = append(same, earlierRule{last, r.Selectors})
+}
+
+// hashKey is the same for duplicates. Others can have the same one too, such as
+// :is(.a) and .a, which print the same.
+func (r *StyleRule) hashKey() string {
+	p := &Printer{}
+	for _, s := range r.Selectors {
+		serializeSelector(p, s, nil, false)
+		p.WriteByte(0)
 	}
-	return "custom:" + id.Name
+	for _, list := range [...][]Property{r.Decls.Normal, r.Decls.Important} {
+		for i := range list {
+			p.WriteString(list[i].ID.name())
+			p.WriteByte(0)
+			p.WriteByte(byte(list[i].ID.Prefix))
+		}
+	}
+	return p.String()
 }
 
 func (r *StyleRule) isDuplicate(o *StyleRule) bool {
@@ -1045,6 +1067,7 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 	p := &Printer{Minify: minify, Targets: t}
+	p.Grow(len(s.source))
 	for _, c := range s.LicenseComments {
 		p.WriteString("/*" + c + "*/\n")
 	}
