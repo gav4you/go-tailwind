@@ -4,8 +4,9 @@
 // 2. out/postiz-files.txt: the content files fast-glob resolves for the Postiz
 //    config, relative to postiz-src (kept in the ignored out/ dir).
 // 3. testdata/extractor-random.json: random lines of class names, brackets,
-//    quotes and other characters that steer the patterns, with a hash of the
-//    extractor's output for each, for a few separators and prefixes.
+//    quotes and other characters that steer the patterns, some of them long and
+//    of the same parts again and again, with a hash of the extractor's output
+//    for each, for a few separators and prefixes.
 // 4. testdata/jsregex-random.json: random regular expressions, and what Node
 //    matches with them in random strings, for the engine the port runs on.
 // Run: node dump-extractor.cjs [how many random lines and regexes]
@@ -49,13 +50,6 @@ const randomLines = Array.from({ length: many }, (_, i) => {
   }
   return line.trim();
 });
-const hash = (out) => crypto.createHash('sha256').update(out.join('\n')).digest('hex').slice(0, 12);
-const configs = [[':', ''], ['_', 'tw-'], ['.', '']].map(([separator, prefix]) => {
-  const extract = defaultExtractor({ tailwindConfig: { separator, prefix } });
-  return { separator, prefix, out: randomLines.map((line) => hash(extract(line))) };
-});
-fs.writeFileSync(path.join(__dirname, '..', 'testdata', 'extractor-random.json'), JSON.stringify({ lines: randomLines, configs }, null, 1) + '\n');
-console.log('random lines', randomLines.length);
 
 const quantifiers = ['*', '+', '?', '{2}', '{0,2}', '{1,}', '*?', '+?', '??', '{1,2}?'];
 let groups;
@@ -80,3 +74,17 @@ const regexes = Array.from({ length: many }, () => {
 });
 fs.writeFileSync(path.join(__dirname, '..', 'testdata', 'jsregex-random.json'), '[\n' + regexes.map((r) => JSON.stringify(r)).join(',\n') + '\n]\n');
 console.log('random regexes', regexes.length);
+
+for (let i = 0; i < many / 4; i++) {
+  const some = Array.from({ length: 1 + random(4) }, () => pick(random(2) ? chars : parts));
+  let line = '';
+  while (line.length < 300) line += random(12) ? pick(some) : pick(parts);
+  randomLines.push(line.trim());
+}
+const hash = (out) => crypto.createHash('sha256').update(out.join('\n')).digest('hex').slice(0, 12);
+const configs = [[':', ''], ['_', 'tw-'], ['.', '']].map(([separator, prefix]) => {
+  const extract = defaultExtractor({ tailwindConfig: { separator, prefix } });
+  return { separator, prefix, out: randomLines.map((line) => hash(extract(line))) };
+});
+fs.writeFileSync(path.join(__dirname, '..', 'testdata', 'extractor-random.json'), JSON.stringify({ lines: randomLines, configs }, null, 1) + '\n');
+console.log('random lines', randomLines.length);

@@ -457,7 +457,8 @@ func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
 		re.flags.unicode && slices.ContainsFunc(in, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}
-	state := re.newState(in)
+	state := re.newState()
+	state.begin(in)
 	state.count = func(units int) {
 		m.run.steps += units / 16
 		m.run.count(m, at)

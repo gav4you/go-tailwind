@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gav4you/go4wind/gotwmerge"
 )
 
 // Source is a stylesheet that changes while the app runs. Its methods are
@@ -41,6 +43,7 @@ func Live(ctx context.Context, prefix string, src Source) *Styles {
 		changed: make(chan struct{}),
 		servers: map[*http.Server]<-chan struct{}{},
 	}
+	s.merger = s.live.merger
 	go src.Watch(ctx, s.live.update)
 	return s
 }
@@ -52,8 +55,10 @@ type live struct {
 	run  string // tells this run of the app from the one before
 
 	mu      sync.Mutex
-	file    string // the current stylesheet, "" before the first good build
-	err     error  // why the last build failed
+	css     string            // the current stylesheet
+	file    string            // its name, "" before the first good build
+	merge   *gotwmerge.Merger // for it, nil until a page needs one
+	err     error             // why the last build failed
 	reloads int
 	changed chan struct{} // closed, and replaced, when any of these changes
 	servers map[*http.Server]<-chan struct{}
@@ -77,6 +82,9 @@ func (l *live) update(pages bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err == nil || css != "" {
+		if css != l.css {
+			l.css, l.merge = css, nil
+		}
 		l.file = newSheet(css).file
 	}
 	l.err = err
@@ -105,6 +113,19 @@ func (l *live) href() string {
 		return st.CSS
 	}
 	return "app.css"
+}
+
+// merger returns the Merger for the current stylesheet.
+func (l *live) merger() *gotwmerge.Merger {
+	if st, _ := l.state(); st.CSS == "" && st.Error == "" {
+		l.update(false) // the first page is faster than the first build
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.merge == nil {
+		l.merge = gotwmerge.New(l.css)
+	}
+	return l.merge
 }
 
 // script returns the tag for live.js.
