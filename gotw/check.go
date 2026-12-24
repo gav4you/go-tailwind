@@ -72,11 +72,12 @@ type CheckResult struct {
 //
 // It checks the files that a build finds: those that the content globs match
 // or, with Tailwind 4 or without a config, all those that Tailwind 4 looks for
-// classes in, except documents and data such as Markdown and JSON. Tests and files
-// in node_modules and vendor are left out, and so are generated Go files and the
-// scripts of bundlers and minifiers. In the others it reads class attributes, the
-// arguments of class helpers such as templ.KV and clsx, fields and variables named for
-// classes, and other strings that are plainly lists of classes.
+// classes in, except documents and data such as Markdown and JSON. Tests and
+// files in node_modules and vendor are left out, and so are generated Go files
+// and the scripts of bundlers and minifiers. In the others it reads class
+// attributes, the arguments of class helpers such as templ.KV and clsx, fields
+// and variables named for classes, and other strings that are plainly lists of
+// classes.
 //
 // Without an Input it uses the stylesheet in the project that loads Tailwind 4,
 // if there is one. It is an error if there are several.
