@@ -20,8 +20,8 @@
 // in development.
 //
 // An app that chooses between the two as it starts, by a flag or an
-// environment variable, has the CSS engine in its production binary, about
-// 5 MB. Choose with a build tag to leave it out.
+// environment variable, has the CSS engine in its production binary, 8 to
+// 11 MB. Choose with a build tag to leave it out.
 package gotwdev
 
 import (
