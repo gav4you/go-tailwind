@@ -24,7 +24,7 @@ func watch(ctx context.Context, o gotw.Options, output string, log io.Writer) er
 			}
 		}
 		warnings = e.Warnings
-		about := fmt.Sprintf("%d files, %d candidates", len(e.Files), e.Candidates)
+		about := scanned(e.Result)
 		// Tailwind 4 may scan the output file too
 		changed := slices.DeleteFunc(e.Changed, func(file string) bool { return isSameFile(file, output) })
 		if len(changed) > 0 {

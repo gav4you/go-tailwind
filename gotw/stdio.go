@@ -172,10 +172,14 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 			return l.err
 		}
 		p.rev++
-		if err := p.loadContent(l.content); err != nil {
+		if err := p.loadContent(&l); err != nil {
 			return err
 		}
 		candidates = p.content.Candidates()
+		if libs := p.libs.last; libs != nil {
+			about = append(slices.Clip(about), libs.warnings...)
+			a.Files = append(a.Files, p.libs.watched()...)
+		}
 	}
 	sheet := p.sheets[req.From]
 	if sheet == nil || sheet.css != req.CSS {

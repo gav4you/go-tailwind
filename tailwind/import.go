@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+
+	"github.com/gav4you/go-tailwind/internal/jsmodule"
 )
 
 // importStmt is a statement of a stylesheet (parse-statements.js).
@@ -524,7 +526,7 @@ var relativeIDRe = regexp.MustCompile(`^(?:\.\.?(?:/|$)|/|([A-Za-z]:)?[/\\])`)
 // resolve returns the path and the content of the sheet that @import id names
 // in a sheet of the directory base.
 func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
-	base = realPath(base)
+	base = jsmodule.RealPath(base)
 	if relativeIDRe.MatchString(id) {
 		path := filepath.FromSlash(id)
 		if !filepath.IsAbs(path) {
@@ -536,7 +538,7 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 			}
 		}
 		file, css, ok = r.asDirectory(path, 0)
-		return realPath(file), css, ok
+		return jsmodule.RealPath(file), css, ok
 	}
 	for dir := base; ; dir = filepath.Dir(dir) {
 		for _, modules := range []string{"web_modules", "node_modules"} {
@@ -548,21 +550,13 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 				file, css, ok = r.asDirectory(path, 0)
 			}
 			if ok {
-				return realPath(file), css, true
+				return jsmodule.RealPath(file), css, true
 			}
 		}
 		if dir == filepath.Dir(dir) {
 			return "", "", false
 		}
 	}
-}
-
-// realPath is path with its symlinks followed, or path when there is no such file.
-func realPath(path string) string {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
-	}
-	return path
 }
 
 // file reads the file at path, if there is one.
@@ -597,7 +591,7 @@ func (r cssResolver) asFile(path string) (file, css string, ok bool) {
 func (r cssResolver) asDirectory(path string, depth int) (file, css string, ok bool) {
 	index := filepath.Join(path, "index")
 	var pkg map[string]any
-	b, _ := r.file(filepath.Join(realPath(path), "package.json"))
+	b, _ := r.file(filepath.Join(jsmodule.RealPath(path), "package.json"))
 	if json.Unmarshal([]byte(b), &pkg) != nil || pkg == nil {
 		return r.asFile(index)
 	}

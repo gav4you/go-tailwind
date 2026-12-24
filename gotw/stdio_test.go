@@ -298,3 +298,32 @@ func TestStdioOptions(t *testing.T) {
 		t.Error("no error for a request that is no JSON")
 	}
 }
+
+// TestStdioLibraries: a Node build gets the classes of the component libraries
+// that the Go files in its content import, and watches the files of these
+// libraries that can change, with go.mod.
+func TestStdioLibraries(t *testing.T) {
+	offline(t)
+	p := newProject(t, nil)
+	tree(t, p.dir, "ui", ui)
+	tree(t, p.dir, "templ", templStub)
+	besideFrontEnd(t, p.dir)
+	p.write("web/tailwind.config.js", "module.exports = { content: ['./*.html', '../app/**/*.templ'] }")
+	req := stdioRequest{CSS: "@tailwind utilities;", From: p.path("web/app.css"), Dir: p.path("web")}
+	b := startStdio(t, Options{})
+	for _, class := range []string{"p-1", "p-10"} {
+		p.write("ui/button/button.templ", strings.Replace(ui["button/button.templ"], "p-1", class, 1))
+		got := b.ask(req)
+		if got.Error != nil || len(got.Warnings) > 0 || !strings.Contains(got.CSS, "."+class+" {") || !strings.Contains(got.CSS, ".p-7 {") {
+			t.Errorf("answered %+v, want classes %s and p-7", got, class)
+		}
+		for _, file := range []string{"app/go.mod", "ui/go.mod", "ui/button/button.templ", "ui/internal/styles/styles.go"} {
+			if !slices.Contains(got.Files, p.path(file)) {
+				t.Errorf("files %q, want %s among them", got.Files, file)
+			}
+		}
+	}
+	if got := startStdio(t, Options{NoLibraries: true}).ask(req); got.Error != nil || strings.Contains(got.CSS, ".p-7 {") || !strings.Contains(got.CSS, ".m-1 {") {
+		t.Errorf("without libraries: answered %+v", got)
+	}
+}

@@ -24,12 +24,14 @@ import (
 func Main(name string, o gotw.Options) {
 	command = name
 	version := flag.Int("tailwind", 0, "version of Tailwind CSS, 3 or 4 (default: 4 when the input CSS is written for it and there is no -c, otherwise 3)")
-	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd)")
+	cfgPath := flag.String("c", "", "Tailwind config: a .js, .ts or .json file (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	input := flag.String("i", "", "input CSS (default: @tailwind base/components/utilities, or @import \"tailwindcss\" for Tailwind 4)")
 	output := flag.String("o", "", "output file (default stdout)")
 	candPath := flag.String("candidates", "", "file with one candidate per line (default: scan the content globs)")
 	cwd := flag.String("cwd", ".", "directory content globs are relative to (Tailwind uses the process cwd), and that Tailwind 4 scans")
 	content := flag.String("content", "", "comma-separated content globs replacing the config's, e.g. \"./**/*.templ,./**/*.go\"")
+	frontend := flag.String("frontend", "", "comma-separated folders of Node front ends, e.g. \"web\", to scan together with the Go files and templates in -cwd")
+	noLibraries := flag.Bool("no-libraries", false, "do not scan the packages of templ components that the scanned files import")
 	plugins := flag.String("plugins", "", "comma-separated Go plugins to enable besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := flag.Bool("no-autoprefixer", false, "skip the autoprefixer pass (the Tailwind CLI runs it by default)")
 	pipeline := flag.String("pipeline", "cli", "cli: like the Tailwind CLI (postcss-import, formatNodes, autoprefixer); postcss: like postcss([tailwindcss]) in a bundler's PostCSS config (Postiz/Next.js), no autoprefixer; next: postcss, then the lightningcss minify Next 16's Turbopack build runs (what Postiz ships)")
@@ -43,13 +45,16 @@ func Main(name string, o gotw.Options) {
 		fmt.Fprintln(os.Stderr, command+": -watch needs -o and cannot be used with -candidates")
 		os.Exit(2)
 	}
-	o.Version, o.ConfigPath, o.Dir, o.Input = *version, *cfgPath, *cwd, *input
+	o.Version, o.ConfigPath, o.Dir, o.NoLibraries, o.Input = *version, *cfgPath, *cwd, *noLibraries, *input
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
 	if *content != "" {
 		o.Content = SplitGlobs(*content)
+	}
+	if *frontend != "" {
+		o.Frontend = SplitGlobs(*frontend)
 	}
 	if *candPath != "" {
 		f, err := os.Open(*candPath)
@@ -84,7 +89,7 @@ func Main(name string, o gotw.Options) {
 		fmt.Fprintln(os.Stderr, warning(w))
 	}
 	if o.Candidates == nil {
-		fmt.Fprintf(os.Stderr, "%s: %d files, %d candidates\n", command, len(res.Files), res.Candidates)
+		fmt.Fprintf(os.Stderr, "%s: %s\n", command, scanned(res))
 	}
 	save(*output, res.CSS)
 }
@@ -96,6 +101,15 @@ func save(path, text string) {
 		return
 	}
 	check(os.WriteFile(path, []byte(text), 0o644))
+}
+
+// scanned says what a stylesheet was built from.
+func scanned(res gotw.Result) string {
+	s := fmt.Sprintf("%d files, %d candidates", len(res.Files), res.Candidates)
+	if len(res.Libraries) > 0 {
+		s += ", with components from " + strings.Join(res.Libraries, ", ")
+	}
+	return s
 }
 
 // SplitGlobs splits a comma-separated glob list at commas outside braces,
