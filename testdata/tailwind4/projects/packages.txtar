@@ -1,0 +1,137 @@
+Stylesheets and class names from packages in node_modules, which are only scanned
+when the stylesheet says so.
+
+input: src/app.css
+-- .gitignore --
+node_modules
+-- src/app.css --
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities) source(none);
+@import "@example/theme";
+@import "motion";
+@import "motion/easing";
+@import "button-kit/dist/button.css" layer(components) screen;
+@source "./**/*.html";
+@source "../node_modules/button-kit";
+@theme {
+  --color-shade: #0003;
+}
+/* The variables of an unused utility stay when it is in this file, not when it is in another one */
+@utility shadow-card {
+  box-shadow: 0 1px 2px var(--color-shade);
+}
+-- src/index.html --
+<div class="bg-surface motion-pop p-4 ease-spring"></div>
+-- src/ignored.txt --
+p-11
+-- index.html --
+p-12
+-- node_modules/@example/theme/package.json --
+{ "name": "@example/theme", "main": "index.js", "style": "theme" }
+-- node_modules/@example/theme/theme.css --
+@import "./colors/base.css";
+@theme {
+  --radius-card: 1.25rem;
+}
+-- node_modules/@example/theme/colors/base.css --
+@import "color-names/surface.css";
+@theme {
+  --color-ink: #111;
+}
+-- node_modules/@example/theme/node_modules/color-names/surface.css --
+@theme {
+  --color-surface: oklch(98% 0 0);
+}
+-- node_modules/color-names/surface.css --
+@theme {
+  --color-surface: hotpink;
+}
+-- node_modules/motion/package.json --
+{
+  "name": "motion",
+  "exports": {
+    ".": { "import": "./index.js", "style": "./css/index.css" },
+    "./*": { "default": { "types": "./types/*.d.ts", "style": "./css/*.css" } }
+  }
+}
+-- node_modules/motion/index.js --
+export const classes = 'p-13'
+-- node_modules/motion/css/index.css --
+@utility motion-pop {
+  animation: var(--animate-pulse);
+  border-radius: var(--radius-card);
+}
+@utility motion-spin {
+  animation: var(--animate-spin);
+}
+-- node_modules/motion/css/easing.css --
+@theme {
+  --ease-spring: linear(0, 0.5 20%, 1.1 60%, 1);
+}
+-- node_modules/button-kit/package.json --
+{ "name": "button-kit" }
+-- node_modules/button-kit/dist/button.css --
+.button-kit {
+  @apply rounded-card;
+}
+-- node_modules/button-kit/dist/button.js --
+export const button = 'button-kit px-4 text-ink'
+-- want.css --
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme {
+  :root, :host {
+    --spacing: 0.25rem;
+    --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    --color-surface: oklch(98% 0 0);
+    --color-ink: #111;
+    --radius-card: 1.25rem;
+    --ease-spring: linear(0, 0.5 20%, 1.1 60%, 1);
+    --color-shade: #0003;
+  }
+}
+@layer utilities {
+  .motion-pop {
+    animation: var(--animate-pulse);
+    border-radius: var(--radius-card);
+  }
+  .bg-surface {
+    background-color: var(--color-surface);
+  }
+  .p-4 {
+    padding: calc(var(--spacing) * 4);
+  }
+  .px-4 {
+    padding-inline: calc(var(--spacing) * 4);
+  }
+  .text-ink {
+    color: var(--color-ink);
+  }
+  .ease-spring {
+    --tw-ease: var(--ease-spring);
+    transition-timing-function: var(--ease-spring);
+  }
+}
+@media screen {
+  @layer components {
+    .button-kit {
+      border-radius: var(--radius-card);
+    }
+  }
+}
+@property --tw-ease {
+  syntax: "*";
+  inherits: false;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-ease: initial;
+    }
+  }
+}

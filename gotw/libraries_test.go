@@ -381,7 +381,8 @@ func TestLibrariesSameModule(t *testing.T) {
 }
 
 // TestLibrariesLikeContent: the stylesheet is the one that the same packages
-// listed by hand in the content globs give. NoLibraries leaves them out.
+// listed by hand give, in the content globs or with @source. NoLibraries leaves
+// them out.
 func TestLibrariesLikeContent(t *testing.T) {
 	offline(t)
 	dir := realPath(t.TempDir())
@@ -397,6 +398,21 @@ func TestLibrariesLikeContent(t *testing.T) {
 	o.Content = append([]string{"../ui/button/*.{templ,js}", "../ui/{internal/styles,theme,icon}/*.go"}, TemplContent...)
 	if _, listed := classes(t, o); found.CSS != listed.CSS || !slices.Equal(found.Files, listed.Files) {
 		t.Errorf("found by import:\n%s\n%s\nlisted by hand:\n%s\n%s", found.Files, found.CSS, listed.Files, listed.CSS)
+	}
+
+	tailwind4 := func(css string, noLibraries bool) Result {
+		t.Helper()
+		tree(t, dir, "app", map[string]string{"app.css": "@import \"tailwindcss\";\n" + css})
+		res, err := Build(Options{Dir: o.Dir, Input: filepath.Join(o.Dir, "app.css"), NoLibraries: noLibraries})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	found = tailwind4("", false)
+	listed := tailwind4("@source \"../ui/button/*.{templ,js}\";\n@source \"../ui/{internal/styles,theme,icon}/*.go\";\n@source not \"../ui/button/*.go\";\n", true)
+	if found.CSS != listed.CSS || !slices.Equal(found.Files, listed.Files) || !strings.Contains(found.CSS, ".p-7 {") || len(found.Libraries) != 1 {
+		t.Errorf("Tailwind 4, found by import:\n%s\n%s\nlisted by hand:\n%s\n%s", found.Files, found.CSS, listed.Files, listed.CSS)
 	}
 }
 
@@ -494,14 +510,19 @@ func TestLibrariesEdits(t *testing.T) {
 		{"ui/internal/styles/styles.go", ui["internal/styles/styles.go"]},
 		{"ui/internal/styles/styles.go", "package styles\n\nconst Button = \"p-14\"\n"},
 	}
-	for seed, content := range [][]string{TemplContent, {"./**/*.templ"}} {
-		t.Run(strings.Join(content, ","), func(t *testing.T) {
+	const config = "../testdata/default-resolved-config.json"
+	for seed, o := range []Options{
+		{ConfigPath: config, Content: TemplContent},
+		{ConfigPath: config, Content: []string{"./**/*.templ"}},
+		{Version: 4},
+	} {
+		t.Run(fmt.Sprint(o.Version, o.Content), func(t *testing.T) {
 			offline(t)
 			dir := realPath(t.TempDir())
 			tree(t, dir, "ui", ui)
 			tree(t, dir, "templ", templStub)
 			tree(t, dir, "app", app, map[string]string{"go.mod": withReplace})
-			o := Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: filepath.Join(dir, "app"), Content: content, Pipeline: PostCSS}
+			o.Dir = filepath.Join(dir, "app")
 			b := NewBuilder(o)
 			rnd := rand.New(rand.NewSource(int64(seed)))
 			did := []string{"the start"}
@@ -620,4 +641,20 @@ func TestLibrariesSameTime(t *testing.T) {
 			t.Fatalf("importing %s: err %v, files %q", path, err, res.Files)
 		}
 	}
+}
+
+// TestLibrariesHalfSaves: no event shows a library without its class because
+// one of the files that lead to it is half saved.
+func TestLibrariesHalfSaves(t *testing.T) {
+	offline(t)
+	testHalfSaves(t, map[string]string{
+		"input.css": "@tailwind utilities;\n.part { color: red }\n", "tailwind.json": configJSON(t, nil), "b.templ": "p-2",
+		"ui/ui.templ": "package ui\n\n// p-1\n", "ui/ui.go": "package ui\n", "ui/go.mod": "module example.com/ui\n\ngo 1.24\n",
+		"go.mod": "module example.com/app\n\ngo 1.24\n", "go.work": "go 1.24\n\nuse .\n\nuse ./ui\n",
+		"app.go": "package app\n\nimport _ \"example.com/ui\"\n",
+	}, func(p *project) Options {
+		o := p.options()
+		o.Content = []string{"./*.templ"}
+		return o
+	})
 }

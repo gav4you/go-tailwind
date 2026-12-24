@@ -55,12 +55,12 @@ func (f *importer) changed(e entry) bool {
 // list adds the files of the libraries to the content of a listing, and lists
 // the files that count.
 func (t *libraryTracker) list(l *listing) {
-	l.content, l.sources = l.globbed, nil
+	l.content, l.sources = l.found, nil
 	if t.last == nil {
 		return
 	}
 	listed := map[string]entry{}
-	for _, e := range l.globbed {
+	for _, e := range l.found {
 		listed[e.path] = e
 		if isImporter(e.path) {
 			l.sources = append(l.sources, e)
@@ -76,7 +76,7 @@ func (t *libraryTracker) list(l *listing) {
 		}
 	}
 	if added != nil {
-		l.content = byPath(slices.Concat(l.globbed, added))
+		l.content = byPath(slices.Concat(l.found, added))
 	}
 	seen := map[string]bool{}
 	visit := func(dir string) (below []string) {
@@ -145,7 +145,7 @@ func (t *libraryTracker) update(dir string, l *listing, note func(path string)) 
 	}
 	start := clock()
 	var files []string
-	for _, e := range l.globbed {
+	for _, e := range l.found {
 		files = append(files, e.path)
 	}
 	t.deps = deps{}
