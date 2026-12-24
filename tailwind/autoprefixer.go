@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 //go:embed autoprefixer_data.json
@@ -49,12 +50,7 @@ type apDataT struct {
 	fqSupported map[string]bool
 }
 
-var apData *apDataT
-
-func loadAPData() *apDataT {
-	if apData != nil {
-		return apData
-	}
+var loadAPData = sync.OnceValue(func() *apDataT {
 	v, err := ParseJSON(autoprefixerJSON)
 	if err != nil {
 		panic(err)
@@ -112,9 +108,8 @@ func loadAPData() *apDataT {
 	for _, s := range strs(fq) {
 		d.fqSupported[s] = true
 	}
-	apData = d
 	return d
-}
+})
 
 func uniqStrings(a []string) []string {
 	seen := map[string]bool{}
@@ -188,14 +183,14 @@ func jsRe(src string) *regexp.Regexp {
 	return regexp.MustCompile(b.String())
 }
 
-var apReCache = map[string]*regexp.Regexp{}
+var apReCache sync.Map // of *regexp.Regexp by source
 
 func apRe(src string) *regexp.Regexp {
-	if r, ok := apReCache[src]; ok {
-		return r
+	if r, ok := apReCache.Load(src); ok {
+		return r.(*regexp.Regexp)
 	}
 	r := jsRe(src)
-	apReCache[src] = r
+	apReCache.Store(src, r)
 	return r
 }
 
@@ -959,12 +954,12 @@ func (d *apDecl) set(decl *Node, prefix string) *Node {
 	switch d.kind {
 	case "flex":
 		if spec == "2009" {
-			decl.Value = apListSpace(decl.Value)[0]
+			decl.Value = listSpace(decl.Value)[0]
 			decl.Value = mapOr(flexOldValues, decl.Value)
 			return base()
 		}
 		if spec == "2012" {
-			c := apListSpace(decl.Value)
+			c := listSpace(decl.Value)
 			if len(c) == 3 && c[2] == "0" {
 				decl.Value = strings.Join(append(c[:2:2], "0px"), " ")
 			}
@@ -1561,7 +1556,7 @@ func (v *apValue) replace(s, prefix string) string {
 		return fixed
 	case "cross-fade":
 		var parts []string
-		for _, value := range apListSpace(s) {
+		for _, value := range listSpace(s) {
 			if !strings.HasPrefix(value, v.name+"(") {
 				parts = append(parts, value)
 				continue
@@ -1617,7 +1612,7 @@ func (v *apValue) add(decl *Node, prefix string) {
 	}
 	value, ok := getValue(decl, prefix)
 	if !ok || value == "" {
-		value = decl.Value
+		value = decl.source(decl.Value)
 	}
 	for {
 		before := value
@@ -1784,7 +1779,7 @@ func (s *apSelector) prefixeds(rule *Node) []apKV {
 	var out []apKV
 	if strings.Contains(rule.Selector, ",") {
 		var toProcess []string
-		for _, el := range apListComma(rule.Selector) {
+		for _, el := range listComma(rule.Selector) {
 			if strings.Contains(el, s.name) {
 				toProcess = append(toProcess, el)
 			}
@@ -1949,7 +1944,7 @@ func resolutionPrefixName(prefix, name string) string {
 var commaSpaceRe = jsRe(`,\s*`)
 
 func editList(value string, cb func(origin []string) []string) string {
-	changed := cb(apListComma(value))
+	changed := cb(listComma(value))
 	join := commaSpaceRe.FindString(value)
 	if join == "" {
 		join = ", "
@@ -2865,7 +2860,10 @@ func (pr *apProcessor) remove(root *Node) {
 // raws were set by formatNodes.
 func Autoprefix(root *Node) {
 	d := loadAPData()
-	p := newAPPrefixes(d, d.selected)
+	autoprefixWith(newAPPrefixes(d, d.selected), root)
+}
+
+func autoprefixWith(p *apPrefixes, root *Node) {
 	pr := &apProcessor{p: p}
 	pr.remove(root)
 	pr.add(root)

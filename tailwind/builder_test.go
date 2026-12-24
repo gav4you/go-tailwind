@@ -1,0 +1,308 @@
+package tailwind
+
+import (
+	"io/fs"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"unsafe"
+)
+
+// orderSensitive are candidates whose place in the sheet depends on the
+// others: arbitrary variants and properties, equal sort keys, and ones that
+// come to nothing after they registered something.
+var orderSensitive = strings.Fields(`
+	[color:red] ![color:red] hover:[color:red] [color:blue] ![color:blue] [mask-type:luminance]
+	[&>*]:p-1 [&>*]:p-2 [&_p]:p-1 [&_p]:[color:red] [&:hover]:p-1 [@media_print]:p-1 [@media(min-width:100px)]:p-1
+	[&>*]:[&_p]:p-1 [&_p]:[&>*]:p-1 hover:[&>*]:p-1 [&>*]:hover:p-1 group-[.x]:[&_a]:p-1
+	p-1 p-2 p-10 p-[1px] p-[10px] p-[2px] -m-1 -m-[1px] m-[1px]
+	min-[100px]:p-1 min-[50px]:p-1 max-[100px]:p-1 max-[50px]:p-1 sm:p-1 md:p-1 max-md:p-1
+	supports-[display:grid]:p-1 data-[a=b]:p-1 aria-[c=d]:p-1 group-hover/x:p-1 peer-[.y]/z:p-1
+	bg-red-500 bg-red-500/50 bg-[red] bg-[url(x.png)] text-[red] text-[1px] text-[var(--x)] text-sm/6
+	container md:container space-x-1 divide-y placeholder:p-1 before:p-1 after:content-['x'] animate-spin
+	[nope]:p-1 [&]:nope [a:b [x]:[y:z] nope:[color:red] nope words of prose.
+	hidden flex block grow transition blur-sm backdrop-blur select-none appearance-none
+`)
+
+const applyCSS = `@tailwind base;
+@tailwind components;
+.card { @apply p-2 [color:red] ![color:red] hover:[color:red] [&>*]:p-1 md:flex; margin: theme(spacing.4) }
+@media (min-width: 1px) { .card { color: theme('colors.red.500') } }
+@tailwind utilities;
+.btn { @apply card p-[3px] [&_p]:p-1 select-none !important }
+@screen md { .btn { top: 0 } }
+`
+
+// layersCSS has rules of its own to generate, some of them in another file.
+const layersCSS = `@charset "utf-8";
+@import "./more.css" screen;
+@import "./cards.css";
+@tailwind base;
+@layer base { h1, .title { @apply p-2; color: theme('colors.red.500') } }
+@tailwind components;
+@layer components {
+  .btn, .link { color: red }
+  .btn:hover { @apply card hover:[&>*]:p-1 }
+  @media (min-width: 1px) { .btn .icon { @apply m-1 } }
+}
+@tailwind utilities;
+@layer utilities { .tight { letter-spacing: -1px } .tight { top: 0 } }
+@variants hover { .old { color: blue } }
+.own { @apply btn md:tight select-none }
+`
+
+var layersFiles = map[string]string{
+	"more.css":  ".more { margin: theme(spacing.4) }",
+	"cards.css": "@layer components { .card { @apply p-2 [color:red] ![color:red] md:flex } .card > .x-1 { color: red } }",
+}
+
+var layersClasses = strings.Fields(`
+	btn link title icon card more tight old x-1 own h1 hover:card md:btn !card [&>*]:card group-hover:tight
+	[&_p]:tight hover:[&>*]:btn md:old !tight -tight btn/50 hover:x-1 md:title sm:hover:card peer-hover:link
+`)
+
+// TestBuilder: a Builder gives what a clean build gives, byte for byte,
+// whatever candidates came and went before.
+func TestBuilder(t *testing.T) {
+	cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	variants, err := ExtractFiles(cfg, []string{"../testdata/templ-variants/variants.templ"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oneFile := strings.Replace(layersCSS, `@import "./cards.css";`, "", 1) + layersFiles["cards.css"]
+	for name, test := range map[string]struct {
+		css  string
+		opts Options
+	}{
+		"postcss":                  {applyCSS, Options{PostCSS: true}},
+		"cli":                      {applyCSS, Options{Autoprefixer: true}},
+		"cli without autoprefixer": {applyCSS, Options{}},
+		"layers, postcss":          {oneFile, Options{PostCSS: true}},
+		"layers, inline imports":   {layersCSS, Options{PostCSS: true, InlineImports: true}},
+		"layers, cli":              {layersCSS, Options{Autoprefixer: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			css, opts := test.css, test.opts
+			reads, warnings := 0, []string(nil)
+			opts.From = "/css/input.css"
+			opts.Warn = func(message string) { warnings = append(warnings, message) }
+			opts.ReadFile = func(path string) ([]byte, error) {
+				reads++
+				if text, ok := layersFiles[filepath.Base(path)]; ok {
+					return []byte(text), nil
+				}
+				return nil, fs.ErrNotExist
+			}
+			rnd := rand.New(rand.NewSource(1))
+			pool := make([]string, 0, len(variants))
+			for c := range variants {
+				pool = append(pool, c)
+			}
+			slices.Sort(pool)
+			rnd.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+			pool = append(pool[:100], orderSensitive...)
+			if css != applyCSS {
+				pool = append(pool, layersClasses...)
+			}
+
+			b := NewBuilder(cfg, css, opts)
+			on := map[string]bool{}
+			for round := range 60 {
+				var toggled []string
+				for range 1 + rnd.Intn(12) {
+					c := pool[rnd.Intn(len(pool))]
+					on[c] = !on[c]
+					toggled = append(toggled, c)
+				}
+				var cands []string
+				for c, ok := range on {
+					if ok {
+						cands = append(cands, c)
+					}
+				}
+				reads, warnings = 0, nil
+				got, err := b.Build(cands)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if round > 0 && reads > 0 {
+					t.Fatalf("round %d read imported files again", round)
+				}
+				gotWarnings := warnings
+				warnings = nil
+				want, err := BuildWith(cfg, css, cands, opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Fatalf("round %d, after toggling %q: %s", round, toggled, firstDiff(got, want))
+				}
+				if !slices.Equal(gotWarnings, warnings) {
+					t.Fatalf("round %d: warnings %q, want %q", round, gotWarnings, warnings)
+				}
+			}
+		})
+	}
+}
+
+func firstDiff(got, want string) string {
+	g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
+	for i := range min(len(g), len(w)) {
+		if g[i] != w[i] {
+			from := max(0, i-3)
+			return "first difference in line " + strings.Join(append([]string{"", "got:"}, append(g[from:min(len(g), i+4)], append([]string{"want:"}, w[from:min(len(w), i+4)]...)...)...), "\n")
+		}
+	}
+	return "one is longer"
+}
+
+// TestBuilderKeeps: rules are generated once, and candidates that generate
+// none do not cause a build. Only its warnings come again.
+func TestBuilderKeeps(t *testing.T) {
+	cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := 0
+	b := NewBuilder(cfg, "@tailwind utilities; @layer utilities { .own { @apply p-1 } } @import 'x';", Options{
+		PostCSS: true, Warn: func(string) { warnings++ },
+	})
+	build := func(cands ...string) string {
+		t.Helper()
+		warnings = 0
+		out, err := b.Build(cands)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if warnings != 1 {
+			t.Errorf("%d warnings, want 1", warnings)
+		}
+		return out
+	}
+	out, rules := build("p-1", "hover:p-2", "prose"), b.kept.matches["hover:p-2"]
+	if len(rules) != 1 {
+		t.Fatalf("hover:p-2 has %d kept rules, want 1", len(rules))
+	}
+	if again := build("hover:p-2", "other", "words", "p-1"); unsafe.StringData(again) != unsafe.StringData(out) {
+		t.Error("built again although the same candidates generate rules")
+	}
+	if more := build("p-1", "hover:p-2", "p-3"); !strings.Contains(more, ".p-3") {
+		t.Errorf("no p-3 in\n%s", more)
+	}
+	if b.kept.matches["hover:p-2"][0] != rules[0] {
+		t.Error("the rules of hover:p-2 were generated again")
+	}
+	if back := build("p-1", "hover:p-2"); back != out {
+		t.Errorf("got\n%s\nwant\n%s", back, out)
+	}
+}
+
+// TestBuilderError: a failed build does not disturb the next one.
+func TestBuilderError(t *testing.T) {
+	cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := NewBuilder(cfg, "@tailwind utilities; .a { @apply nope }", Options{PostCSS: true})
+	for range 2 {
+		if _, err := b.Build([]string{"p-1"}); err == nil || !strings.Contains(err.Error(), "`nope` class does not exist") {
+			t.Fatalf("got error %v", err)
+		}
+	}
+}
+
+// TestContent: Content holds the candidates ExtractFiles collects from the
+// same files, whatever was edited before.
+func TestContent(t *testing.T) {
+	cfg, err := LoadResolvedConfigFile("../testdata/default-resolved-config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pool []string
+	for _, f := range []string{"page.templ", "classes.go", "components/button.templ", "components/button_templ.go"} {
+		b, err := os.ReadFile("../testdata/templ/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool = append(pool, strings.Split(string(b), "\n")...)
+	}
+	pool = append(pool, "", "  ", "<p class:hidden={x}>", "<p class='p-1'>\r")
+
+	dir := t.TempDir()
+	rnd := rand.New(rand.NewSource(1))
+	names := []string{"a.templ", "b.go", "c.svelte"}
+	texts := map[string][]string{}
+	c := NewContent(cfg)
+	for round := range 150 {
+		name := names[rnd.Intn(len(names))]
+		path := filepath.Join(dir, name)
+		if lines, ok := texts[name]; ok && rnd.Intn(8) == 0 {
+			delete(texts, name)
+			c.Remove(path)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			lines = slices.Clone(lines)
+			for range 1 + rnd.Intn(5) {
+				i := rnd.Intn(len(lines) + 1)
+				if i < len(lines) && rnd.Intn(3) == 0 {
+					lines = slices.Delete(lines, i, i+1)
+				} else {
+					lines = slices.Insert(lines, i, pool[rnd.Intn(len(pool))])
+				}
+			}
+			texts[name] = lines
+			text := strings.Join(lines, "\n")
+			c.Set(path, text)
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var files []string
+		for name := range texts {
+			files = append(files, filepath.Join(dir, name))
+		}
+		set, err := ExtractFiles(cfg, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		for cand := range set {
+			want = append(want, cand)
+		}
+		got := c.Candidates()
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("round %d, after editing %s:\n got %q\nwant %q", round, name, got, want)
+		}
+	}
+	for name := range texts {
+		c.Remove(filepath.Join(dir, name))
+	}
+	if len(c.files)+len(c.lines)+len(c.cands) > 0 {
+		t.Errorf("%d files, %d lines and %d candidates left of no content", len(c.files), len(c.lines), len(c.cands))
+	}
+}
+
+// TestContentKeeps: a line two versions of a file share is read once.
+func TestContentKeeps(t *testing.T) {
+	c := NewContent(&Config{})
+	c.Set("a", "p-1\nm-1")
+	line := c.lines[lineKey{".", "p-1"}]
+	c.Set("a", "p-1\nm-2")
+	if line == nil || c.lines[lineKey{".", "p-1"}] != line {
+		t.Error("the line p-1 was read again")
+	}
+	if got := c.Candidates(); !slices.Contains(got, "m-2") || slices.Contains(got, "m-1") {
+		t.Errorf("candidates %q", got)
+	}
+}

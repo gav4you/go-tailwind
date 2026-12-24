@@ -1,0 +1,558 @@
+[
+ {
+  "name": "basic",
+  "content": "btn md:btn field p-4",
+  "files": {
+   "in.css": "@import \"./styles/buttons.css\";\n@import \"./styles/forms.css\";\n@tailwind components;\n@tailwind utilities;\n.page {\n  @apply btn;\n}\n",
+   "styles/buttons.css": "@layer components {\n  .btn {\n    @apply px-4 font-bold;\n    color: theme(\"colors.red.500\");\n  }\n  .unused {\n    color: red;\n  }\n}\n",
+   "styles/forms.css": ".field {\n  border: 0;\n}\n"
+  }
+ },
+ {
+  "name": "docs-order",
+  "content": "btn u flex",
+  "files": {
+   "in.css": "@import \"tailwindcss/base\";\n@import \"./custom-base-styles.css\";\n\n@import \"tailwindcss/components\";\n@import \"./custom-components.css\";\n\n@import \"tailwindcss/utilities\";\n@import \"./custom-utilities.css\";\n",
+   "custom-base-styles.css": "h1 {\n  font-size: 2rem;\n}\n",
+   "custom-components.css": ".btn {\n  @apply flex;\n}\n",
+   "custom-utilities.css": "@layer utilities {\n  .u {\n    top: 0;\n  }\n}\n"
+  }
+ },
+ {
+  "name": "nested-paths",
+  "input": "src/css/main.css",
+  "content": "",
+  "files": {
+   "src/css/main.css": "@import './parts/a.css';\n@import url(../shared/c.css);\n@tailwind components;\n@tailwind utilities;\n",
+   "src/css/parts/a.css": "@import \"b.css\";\n@import \"../../shared/c.css\";\n.a { color: red }\n",
+   "src/css/parts/b.css": ".b { color: red }\n",
+   "src/shared/c.css": ".c { background: url(./c.png) }\n"
+  }
+ },
+ {
+  "name": "extensions-and-folders",
+  "content": "",
+  "files": {
+   "in.css": "@import \"./a\";\n@import \"./folder\";\n@import \"./folder/\";\n@import \"./other/folder\";\n@import \"b\";\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": ".a { color: red }\n",
+   "b.css": ".b { color: red }\n",
+   "folder/index.css": ".folder { color: red }\n",
+   "other/folder/package.json": "{\"style\": \"./main\"}",
+   "other/folder/main.css": ".main { color: red }\n"
+  }
+ },
+ {
+  "name": "packages",
+  "input": "app/styles/in.css",
+  "content": "",
+  "files": {
+   "app/styles/in.css": "@import \"with-style\";\n@import \"with-main\";\n@import \"with-js-main\";\n@import \"@scope/kit\";\n@import \"@scope/kit/dist/extra\";\n@import \"outer/deep.css\";\n@import \"web\";\n@import \"bad-json\";\n@tailwind components;\n@tailwind utilities;\n",
+   "app/node_modules/with-style/package.json": "{\"style\": \"dist/x.css\", \"main\": \"index.js\"}",
+   "app/node_modules/with-style/dist/x.css": ".with-style { color: red }\n",
+   "app/node_modules/with-main/package.json": "{\"main\": \"main.css\"}",
+   "app/node_modules/with-main/main.css": ".with-main { color: red }\n",
+   "app/node_modules/with-js-main/package.json": "{\"main\": \"index.js\"}",
+   "app/node_modules/with-js-main/index.css": ".with-js-main { color: red }\n",
+   "app/node_modules/with-js-main/index.js": "x",
+   "app/node_modules/@scope/kit/package.json": "{\"style\": \".\"}",
+   "app/node_modules/@scope/kit/index.css": ".kit { color: red }\n",
+   "app/node_modules/@scope/kit/dist/extra.css": ".extra { color: red }\n",
+   "node_modules/outer/deep.css": "@import \"with-main\";\n.outer { color: red }\n",
+   "node_modules/with-main/index.css": ".outer-with-main { color: red }\n",
+   "app/web_modules/web.css": ".web { color: red }\n",
+   "app/node_modules/bad-json/package.json": "{",
+   "app/node_modules/bad-json/index.css": ".bad-json { color: red }\n"
+  }
+ },
+ {
+  "name": "linked-package",
+  "content": "",
+  "files": {
+   "in.css": "@import \"kit\";\n@import \"./packages/kit/kit.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "packages/kit/package.json": "{\"style\": \"kit.css\"}",
+   "packages/kit/kit.css": "@import \"./part.css\";\n.kit { color: red }\n",
+   "packages/kit/part.css": ".part { color: red }\n"
+  },
+  "links": {
+   "node_modules/kit": "../packages/kit"
+  }
+ },
+ {
+  "name": "media-and-layers",
+  "content": "c",
+  "files": {
+   "in.css": "@import \"./a.css\" screen and (min-width: 640px);\n@import url(\"./b.css\") layer(base.x) print, (orientation: portrait);\n@import \"./c.css\" layer(components);\n@import \"./d.css\" supports(display: grid);\n@tailwind components;\n@tailwind utilities;\n.z { color: red }\n",
+   "a.css": "@import \"./b.css\" print;\n@media (max-width: 9px), print { .a { color: red } }\n.a2 { color: red }\n",
+   "b.css": "@import \"./d.css\" layer(y) (min-width: 1px);\n.b { color: red }\n@media print { .b2 { color: red } }\n",
+   "c.css": ".c { @apply p-4 }\n",
+   "d.css": "/* d */\n.d { color: red }\n"
+  }
+ },
+ {
+  "name": "duplicates",
+  "content": "",
+  "files": {
+   "in.css": "@import \"./a.css\";\n@import \"./a.css\";\n@import \"./same-as-a.css\";\n@import \"./a.css\" print;\n@import \"./b.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": ".a { color: red }\n",
+   "same-as-a.css": ".a { color: red }\n",
+   "b.css": "@import \"./a.css\";\n.b { color: red }\n"
+  }
+ },
+ {
+  "name": "circular",
+  "content": "",
+  "files": {
+   "in.css": "@import \"./a.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": "@import \"./b.css\";\n@import \"./in.css\";\n.a { color: red }\n",
+   "b.css": "@import \"./a.css\";\n.b { color: red }\n"
+  }
+ },
+ {
+  "name": "remote",
+  "content": "flex",
+  "files": {
+   "in.css": "@charset \"utf-8\";\n@import \"./a.css\" print;\n@import url(\"https://fonts.example/css2?family=Inter:wght@400;700&display=swap\");\n@import \"//cdn.example/x.css\" screen;\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": "@charset \"UTF-8\";\n@import url(http://a.example/a.css) (min-width: 1px);\n.a { color: red }\n"
+  }
+ },
+ {
+  "name": "data-urls",
+  "content": "",
+  "files": {
+   "in.css": "@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0K);\n@import \"data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9hLmV4YW1wbGUvYS5jc3MiOwouZGF0YTIgeyBjb2xvcjogcmVkIH0=\" print;\n@tailwind components;\n@tailwind utilities;\n"
+  }
+ },
+ {
+  "name": "misplaced",
+  "content": "",
+  "files": {
+   "in.css": "@tailwind components;\n@tailwind utilities;\n@import \"./a.css\";\n@media print {\n  @import \"./a.css\";\n}\n@charset \"utf-8\";\n.z { color: red }\n",
+   "a.css": ".a { color: red }\n"
+  }
+ },
+ {
+  "name": "malformed",
+  "content": "",
+  "files": {
+   "in.css": "@import foo;\n@import \"\";\n@import url();\n@import;\n@import \"./a.css\" { color: red }\n@import \"./a.css\"screen;\n@import \"./a.css\"layer(x);\n@import url(./a.css)screen;\n@import \"./a.css\" !x;\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": ".a { color: red }\n"
+  }
+ },
+ {
+  "name": "empty-files",
+  "content": "",
+  "files": {
+   "in.css": "@import \"./empty.css\";\n@import \"./blank.css\";\n@import \"./comment.css\";\n@import \"./bom.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "empty.css": "",
+   "blank.css": " \n\t\n",
+   "comment.css": "/* only */",
+   "bom.css": "﻿.bom { color: red }\n"
+  }
+ },
+ {
+  "name": "comments",
+  "content": "",
+  "files": {
+   "in.css": "/* head */\n@import /* a */ \"./a.css\" /* b */ screen /* c */;\n/* mid */\n@import \"./b.css\"/* d */;\n/* tail */\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": "/* in a */\n.a /* sel */ { color: red /* v */ }\n",
+   "b.css": ".b { color: red }\n"
+  }
+ },
+ {
+  "name": "minified",
+  "content": "",
+  "files": {
+   "in.css": "@import\"./a.css\";@import url(./b.css)print;@import url(./b.css) print;@tailwind base;@tailwind components;@tailwind utilities;.z{color:red}",
+   "a.css": ".a{color:red}.a2{color:red;}",
+   "b.css": "@media screen,print{.b{color:red}}.b2{margin:0}"
+  }
+ },
+ {
+  "name": "cascade-layers",
+  "content": "",
+  "files": {
+   "in.css": "@layer reset, kit;\n@import \"./reset.css\" layer(reset);\n@import \"./kit.css\" layer(kit);\n@tailwind components;\n@tailwind utilities;\n",
+   "reset.css": "* { margin: 0 }\n",
+   "kit.css": "@layer inner;\n@import \"./part.css\" layer(part);\n@layer inner { .kit { color: red } }\n",
+   "part.css": ".part { color: red }\n"
+  }
+ },
+ {
+  "name": "tailwind-forms",
+  "content": "flex c",
+  "files": {
+   "in.css": "@import url(tailwindcss/base);\n@import \"tailwindcss/components.css\";\n@import \"./x.css\";\n@import 'tailwindcss/utilities';\n",
+   "x.css": "@import \"tailwindcss/variants\";\n@layer components { .c { color: red } }\n"
+  }
+ },
+ {
+  "name": "tailwind-in-import",
+  "content": "flex",
+  "files": {
+   "in.css": "@import \"./tw.css\";\n.z { @apply flex }\n",
+   "tw.css": "@import \"tailwindcss/tailwind.css\";\n"
+  }
+ },
+ {
+  "name": "err-missing",
+  "files": {
+   "in.css": "@import \"./styles/a.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "styles/a.css": "@import \"./missing.css\";\n"
+  }
+ },
+ {
+  "name": "err-missing-package",
+  "files": {
+   "in.css": "@import \"nope/x.css\";\n@tailwind components;\n@tailwind utilities;\n"
+  }
+ },
+ {
+  "name": "err-charset",
+  "files": {
+   "in.css": "@charset \"utf-8\";\n@import \"./a.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": "@charset \"latin1\";\n.a { color: red }\n"
+  }
+ },
+ {
+  "name": "err-anonymous-layer",
+  "files": {
+   "in.css": "@import \"./a.css\" layer;\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": ".a { color: red }\n"
+  }
+ },
+ {
+  "name": "err-syntax",
+  "files": {
+   "in.css": "@import \"./a.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": ".a { color: red }\n.b {\n  colour red;\n}\n"
+  }
+ },
+ {
+  "name": "err-unclosed",
+  "files": {
+   "in.css": "@import \"./a.css\";\n@tailwind components;\n@tailwind utilities;\n",
+   "a.css": ".a {\n  color: red;\n"
+  }
+ },
+ {
+  "name": "random-1",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@import url( 'w' );@import \"./styles/deep/c\";@media  {\n  .m { color: red }\n}@layer base {\n  h1 { font-weight: 700 }\n}\n",
+   "styles/b.css": "/* head */ @import \"./index.css\" only screen; @import url(../empty.css) not all; .r0 {\n  margin: 7px\n} @font-face { font-family: X; src: url(./x.woff2) }\n",
+   "styles/deep/c.css": ".min{color:red;margin:0}\n\n@import '../../empty.css' (min-width: 100px);\n",
+   "d.css": ".r4 { color: red; } @layer x { .lx { color: red } } @import \"./empty.css\" screen, print;",
+   "node_modules/pkg/index.css": "@charset \"UTF-8\";\n@import url(data:text/css;base64,IA==);\n@import \"w.css\";\n/* mid */\n.r1 { color: blue; }\n.r6 { color: red; }\n",
+   "node_modules/@s/kit/dist/k.css": "@import 'w' screen,(orientation: portrait);\n",
+   "styles/index.css": "@import url(data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9xLmV4YW1wbGUvdy5jc3MiOwouZGR7bWFyZ2luOjB9);\n@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0=) screen and (min-width: 640px);\n",
+   "node_modules/lib/theme.css": "@import url(../../empty.css) print;\n@import url(../../empty.css);\n@import \"../../empty.css\" layer(b)  (min-width: 9px), print;\n.r1 {\n  margin: 0px\n}\n@layer utilities {\n  .u2 { top: 4px }\n}\n",
+   "web_modules/w.css": "@import url( '../empty.css' ) screen and (min-width: 640px);@import \"../empty.css\" screen,(orientation: portrait);@import url( '../empty.css' ) screen,(orientation: portrait);@layer base {\n  h2 { font-weight: 700 }\n}\n",
+   "empty.css": "",
+   "node_modules/pkg/package.json": "{\"style\":\"index.css\",\"main\":\"x.js\"}",
+   "node_modules/@s/kit/package.json": "{\"main\":\"dist/k.css\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "/* main */\n\n@import url(pkg/index.css) print;\n\n@import \"./styles/deep/c.css\" layer(x.y);\n\n@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n\n.r2 {\n  margin: 5px\n}\n"
+  }
+ },
+ {
+  "name": "random-2",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@import url( './d.css' );.r4 { color: red; }@import \"styles/index.css\";@charset \"utf-8\";\n",
+   "styles/b.css": "@import \"lib/theme\";",
+   "styles/deep/c.css": "@layer one, two;@import url( './c.css' );@import url(\"../../d.css\");@import url(\"../index.css\");.r2 { color: blue; }.r3 {\n  margin: 2px\n}",
+   "d.css": "@import url(\"./empty.css\");\n\n@font-face { font-family: X; src: url(./x.woff2) }\n\n.min{color:red;margin:0}\n",
+   "node_modules/pkg/index.css": "\n",
+   "node_modules/@s/kit/dist/k.css": "",
+   "styles/index.css": "@import \"./deep/c.css\";@import \"../d.css\";@font-face { font-family: X; src: url(./x.woff2) }@layer base {\n  h3 { font-weight: 700 }\n}\n",
+   "node_modules/lib/theme.css": "@charset \"UTF-8\";@media print {\n  .m { color: red }\n}\n",
+   "web_modules/w.css": "@layer one, two;\n@layer utilities {\n  .u3 { top: 2px }\n}\n@layer utilities {\n  .u3 { top: 0px }\n}",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"main\":\"./index.css\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist/k.css\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import \"@s/kit/dist/k.css\";@import \"./styles/index.css\";@import './node_modules/pkg/index.css';@tailwind base;@tailwind components;@tailwind utilities;@supports (display: grid) { .s { @apply flex } }\n"
+  }
+ },
+ {
+  "name": "random-3",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "\n",
+   "styles/b.css": "@layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n@layer x, y;\n",
+   "styles/deep/c.css": "@layer base {\n  h1 { font-weight: 700 }\n}@media screen {\n  .m { color: red }\n}@media print {\n  .m { color: red }\n}\n",
+   "d.css": ".r5 { color: red; }\n@font-face { font-family: X; src: url(./x.woff2) }",
+   "node_modules/pkg/index.css": "@import 'lib/theme' layer(b)  (min-width: 9px), print; /* mid */ @media print {\n  .m { color: red }\n} @layer components {\n  .c4 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "node_modules/@s/kit/dist/k.css": "\n",
+   "styles/index.css": "@layer one, two;\n@import url( '../empty.css' ) print;\n@import url(\"w.css\") (min-width: 100px);\n@importurl( 'w.css' ) not all;",
+   "node_modules/lib/theme.css": "@charset \"utf-8\";\n\n@supports (display: grid) { .s { @apply flex } }\n\n@layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "web_modules/w.css": "@charset \"utf-8\";\n\n/* head */\n\n@layer utilities {\n  .u2 { top: 3px }\n}\n\n@layer utilities {\n  .u2 { top: 5px }\n}\n\n@import url(../empty.css) screen, print;\n",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{bad",
+   "node_modules/@s/kit/package.json": "{\"main\":\"dist/k.css\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import \"tailwindcss/base\";\n@import 'tailwindcss/components';\n@import url(./styles/deep/c.css) layer(a) screen;\n@import \"tailwindcss/utilities\";\n.r5 { color: red; }\n.min{color:red;margin:0}\n"
+  }
+ },
+ {
+  "name": "random-4",
+  "content": "c3 hover:u2 max-md:c1 flex",
+  "files": {
+   "a.css": "@charset \"UTF-8\";\n@layer utilities {\n  .u1 { top: 4px }\n}\n@layer base {\n  h1 { font-weight: 700 }\n}\n.r4 {\n  margin: 8px\n}",
+   "styles/b.css": "@charset \"latin1\";\n@import url( '../empty.css' ) screen, print;\n@import url(../web_modules/w.css) layer( z );\n@import \"pkg\" screen, print;\n/* mid */\n.r5 {\n  margin: 5px\n}\n/* note */\n@layer utilities {\n  .u2 { top: 3px }\n}\n",
+   "styles/deep/c.css": "",
+   "d.css": "/* head */ @supports (display: grid) { .s { @apply flex } } @layer components {\n  .c4 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "node_modules/pkg/index.css": "@import url(@s/kit);\n\n@import 'tailwindcss/components';\n\n@import 'w.css';\n\n@layer utilities {\n  .u2 { top: 2px }\n}\n",
+   "node_modules/@s/kit/dist/k.css": "@import url(w) not all; @import  url(\"../../../../styles\") screen, print; @import url( '../../../../web_modules/w.css' ) only screen; @layer x { .lx { color: red } }\n",
+   "styles/index.css": "@import \"./empty.css\"layer(q);@import \"../empty.css\" layer(b)  (min-width: 9px), print;@import \"../empty.css\";.r6 { color: red; }/* note */@layer utilities {\n  .u3 { top: 0px }\n}\n",
+   "node_modules/lib/theme.css": "@import \"../../empty.css\"/**/ screen;\n@import url(../../empty.css)/**/ screen;\n@layer x, y;\n/* note */\n",
+   "web_modules/w.css": "@import url(data:text/css;base64,IA==) only screen;\n@import '../empty';\n@importurl(\"../empty.css\") layer(base);\n@layer base {\n  h1 { font-weight: 700 }\n}",
+   "empty.css": "",
+   "node_modules/pkg/package.json": "{\"style\":\"index.css\",\"main\":\"x.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"./dist/k\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import url();@import \"./styles/index.css\" layer(x.y);@import \"tailwindcss/utilities\";@tailwind base;@tailwind components;@tailwind utilities;@layer x, y;\n"
+  }
+ },
+ {
+  "name": "random-5",
+  "content": "c3 hover:u2 max-md:c1 flex",
+  "files": {
+   "a.css": "@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0=);\n@import '@s/kit/dist/k.css';\n@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0=);\n@supports (display: grid) { .s { @apply flex } }\n",
+   "styles/b.css": "@charset \"utf-8\";\n@import \"../a.css\";\n@import \"tailwindcss/variants\";\n/* mid */\n@layer x { .lx { color: red } }\n@layer utilities {\n  .u3 { top: 0px }\n}\n@layer base {\n  h1 { font-weight: 700 }\n}\n@charset \"utf-8\";",
+   "styles/deep/c.css": "/* head */.min{color:red;margin:0}@layer x { .lx { color: red } }\n",
+   "d.css": "@layer base {\n  h2 { font-weight: 700 }\n}\n",
+   "node_modules/pkg/index.css": "﻿@import url(\"lib/theme.css\");\n\n@import \"tailwindcss/base\";\n\n@import \"lib/theme.css\";\n\n.r6 {\n  margin: 5px\n}",
+   "node_modules/@s/kit/dist/k.css": "@charset \"utf-8\";\n\n@import \"pkg/index\" ;\n\n@media  {\n  .m { color: red }\n}\n",
+   "styles/index.css": "/* head */ /* note */ .r1 { color: blue; } @supports (display: grid) { .s { @apply flex } }",
+   "node_modules/lib/theme.css": "\n",
+   "web_modules/w.css": "@import \"../styles/deep/c.css\"; @import '../d.css';\n",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"name\":\"pkg\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import \"lib/theme.css\";\n\n@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n\n.r0 {\n  margin: 0px\n}\n\n@layer base {\n  h2 { font-weight: 700 }\n}"
+  }
+ },
+ {
+  "name": "random-6",
+  "content": "u3 c4 r1 md:r2",
+  "files": {
+   "a.css": "\n",
+   "styles/b.css": "/* note */\n.r2 { color: blue; }\n@layer x, y;\n",
+   "styles/deep/c.css": "@charset \"UTF-8\";\n/* head */\n@layer x, y;\n@supports (display: grid) { .s { @apply flex } }",
+   "d.css": "@import url(@s/kit/dist/k.css); @import url(styles/) layer(base); @import 'pkg/index.css'/**/ screen; .r4 { color: red; }\n",
+   "node_modules/pkg/index.css": "/* head */\n@import url( '@s/kit/dist/k.css' ) layer(x.y);\n@layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n@supports (display: grid) { .s { @apply flex } }",
+   "node_modules/@s/kit/dist/k.css": "@import url(../../../../empty.css) layer(x.y);\n@import '../../../../empty';\n.r1 {\n  margin: 8px\n}\n/* note */",
+   "styles/index.css": "/* head */@layer base {\n  h3 { font-weight: 700 }\n}",
+   "node_modules/lib/theme.css": "@import '../../empty.css' screen,(orientation: portrait);\n@import \"http://x.example/y.css\" supports(display: grid);\n@media (min-width:1px),print {\n  .m { color: red }\n}\n@layer x, y;\n.min{color:red;margin:0}\n",
+   "web_modules/w.css": "/* head */\n@import '../empty.css';\n.min{color:red;margin:0}\n@layer utilities {\n  .u2 { top: 4px }\n}\n",
+   "empty.css": "/* only */",
+   "node_modules/pkg/package.json": "{\"name\":\"pkg\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "/* main */@import \"tailwindcss/base\";@import 'tailwindcss/components';@import \"tailwindcss/utilities\" screen;@import \"tailwindcss/utilities\";@font-face { font-family: X; src: url(./x.woff2) }\n"
+  }
+ },
+ {
+  "name": "random-7",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@import url(\"lib/theme.css\");\n@import \"./empty.css\";\n/* mid */\n@import './styles/b.css';\n@layer x { .lx { color: red } }\n",
+   "styles/b.css": "/* head */\n@font-face { font-family: X; src: url(./x.woff2) }\n.min{color:red;margin:0}\n@layer x, y;\n",
+   "styles/deep/c.css": "@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0=);/* note */\n",
+   "d.css": "@charset \"utf-8\";\n\n@import \"w\";\n\n/* mid */\n\n@layer base {\n  h3 { font-weight: 700 }\n}\n\n@supports (display: grid) { .s { @apply flex } }\n\n@layer base {\n  h3 { font-weight: 700 }\n}\n",
+   "node_modules/pkg/index.css": "@import \"../../a.css\";\n@import url(\"w\");\n.r1 { color: blue; }",
+   "node_modules/@s/kit/dist/k.css": "@import url(\"../../../../a\");/* mid */@media screen and (min-width: 640px) {\n  .m { color: red }\n}@layer x, y;@media print {\n  .m { color: red }\n}\n",
+   "styles/index.css": "﻿@charset \"UTF-8\";\n/* head */\n@import '../d';\n@import url(./deep/c.css);\n@import '@s/kit/dist/k.css';\n@layer components {\n  .c2 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n@layer utilities {\n  .u1 { top: 4px }\n}\n@layer utilities {\n  .u1 { top: 5px }\n}\n",
+   "node_modules/lib/theme.css": "@import \"@s/kit\"; @import \"tailwindcss/variants\"; @import \"../../empty.css\"; @layer components {\n  .c1 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "web_modules/w.css": "﻿@import '../styles/index.css';\n@media print { @import \"./x.css\"; }\n",
+   "empty.css": "/* only */",
+   "node_modules/pkg/package.json": "{\"main\":\"index.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"./dist/k\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@charset \"utf-8\";\n@import url('HTTPS://x.example/z.css');\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n.min{color:red;margin:0}\n"
+  }
+ },
+ {
+  "name": "random-8",
+  "content": "c1 c2 c3 c4 u1 u2 u3",
+  "files": {
+   "a.css": "@charset \"UTF-8\";\n@layer x { .lx { color: red } }\n@layer x { .lx { color: red } }\n",
+   "styles/b.css": "\n",
+   "styles/deep/c.css": "@import url( '../../node_modules/lib/theme.css' ); @import url( 'lib/theme' ) ; @layer x, y;\n",
+   "d.css": "@layer utilities {\n  .u2 { top: 2px }\n}\n",
+   "node_modules/pkg/index.css": "@import url( '../../styles/index.css' );@import \"../../d.css\";@media  {\n  .m { color: red }\n}\n",
+   "node_modules/@s/kit/dist/k.css": "@import \"../../../../styles/index.css\";@font-face { font-family: X; src: url(./x.woff2) }@layer base {\n  h3 { font-weight: 700 }\n}@media  {\n  .m { color: red }\n}\n",
+   "styles/index.css": "@import \"pkg\";\n@import './index.css';\n@layer x { .lx { color: red } }\n@supports (display: grid) { .s { @apply flex } }\n@layer x, y;\n",
+   "node_modules/lib/theme.css": "/* head */\n@layer one, two;\n@import '../../styles/b.css' ;\n@import 'lib';\n@layer components {\n  .c2 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "web_modules/w.css": "@layer one, two; @media (min-width:1px),print {\n  .m { color: red }\n} @layer x, y; @media print { @import \"./x.css\"; }\n",
+   "empty.css": "",
+   "node_modules/pkg/package.json": "{\"style\":\"index.css\",\"main\":\"x.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import url('HTTPS://x.example/z.css');@importurl(./d.css);@import url(./a.css);@tailwind base;@tailwind components;@tailwind utilities;"
+  }
+ },
+ {
+  "name": "random-9",
+  "content": "u3 c4 r1 md:r2",
+  "files": {
+   "a.css": "@import'@s/kit' (min-width: 100px);\n/* mid */\n@import url( 'styles/b.css' ) not all;\n@import 'styles/b' not all;\n@font-face { font-family: X; src: url(./x.woff2) }\n@font-face { font-family: X; src: url(./x.woff2) }\n@layer x, y;\n",
+   "styles/b.css": "@import url(./index) screen,(orientation: portrait); @layer x, y; @media  {\n  .m { color: red }\n} @layer x, y;\n",
+   "styles/deep/c.css": "@import \"lib\";\n\n@import url( 'lib/theme.css' );\n\n/* note */\n\n@supports (display: grid) { .s { @apply flex } }\n\n@layer components {\n  .c2 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "d.css": "/* head */\n\n@import\"./empty.css\";\n\n/* mid */\n\n@layer base {\n  h3 { font-weight: 700 }\n}\n\n/* note */\n",
+   "node_modules/pkg/index.css": "/* head */@supports (display: grid) { .s { @apply flex } }",
+   "node_modules/@s/kit/dist/k.css": "@import \"//cdn.example/x.css\" screen,(orientation: portrait);@layer base {\n  h1 { font-weight: 700 }\n}@media screen and (min-width: 640px) {\n  .m { color: red }\n}\n",
+   "styles/index.css": "@layer x { .lx { color: red } }\n\n/* note */\n",
+   "node_modules/lib/theme.css": "\n",
+   "web_modules/w.css": "@import url(../empty.css) layer ;\n\n@import '../empty.css';\n\n@layer utilities {\n  .u1 { top: 3px }\n}\n\n@supports (display: grid) { .s { @apply flex } }\n\n.r2 {\n  margin: 8px\n}",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"main\":\"./index.css\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"./dist/k\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import \"//cdn.example/x.css\" not all;\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@media screen and (min-width: 640px) {\n  .m { color: red }\n}\n"
+  }
+ },
+ {
+  "name": "random-10",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@import url( './empty.css' ) print;\n@media (min-width:1px),print {\n  .m { color: red }\n}\n@font-face { font-family: X; src: url(./x.woff2) }\n.r4 { color: blue; }\n",
+   "styles/b.css": "/* head */@import \"../d.css\" screen;",
+   "styles/deep/c.css": "/* head */ @layer x { .lx { color: red } } @layer x, y; @layer x { .lx { color: red } }\n",
+   "d.css": "﻿@charset \"latin1\";\n\n@import 'pkg/index';\n\n@import url(./styles/index.css) screen, print;\n\n/* mid */\n\n@import 'lib/theme.css' (min-width: 100px);\n",
+   "node_modules/pkg/index.css": "@media print { @import \"./x.css\"; }\n",
+   "node_modules/@s/kit/dist/k.css": "@media print {\n  .m { color: red }\n}@layer base {\n  h2 { font-weight: 700 }\n}\n",
+   "styles/index.css": "@import url( 'lib/theme.css' );@import\n  'lib/theme.css';@import \"lib\" screen,(orientation: portrait);@font-face { font-family: X; src: url(./x.woff2) }\n",
+   "node_modules/lib/theme.css": "@layer one, two;\n@import url(../../empty.css) supports(display: grid);\n@layer base {\n  h2 { font-weight: 700 }\n}\n@layer base {\n  h3 { font-weight: 700 }\n}",
+   "web_modules/w.css": "@import '../empty.css';\n/* mid */\n@import url( '../empty.css' ) layer(b)  (min-width: 9px), print;\n@import url(../empty.css) print;\n.min{color:red;margin:0}\n.r3 {\n  margin: 3px\n}",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"main\":\"index.js\"}",
+   "node_modules/@s/kit/package.json": "{\"main\":\"dist/k.css\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import url(\"@s/kit/dist/k.css\");\n@import  \"pkg/index.css\" not all;\n@import 'tailwindcss/tailwind';\n@import 'pkg/index.css' layer(b)  (min-width: 9px), print;\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n/* note */\n"
+  }
+ },
+ {
+  "name": "random-11",
+  "content": "c1 c2 c3 c4 u1 u2 u3",
+  "files": {
+   "a.css": "@charset \"utf-8\";\n@import 'pkg';\n@import \"d.css\";\n@import url(./styles/);\n@layer x, y;\n@layer components {\n  .c4 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}",
+   "styles/b.css": "@import url(data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9xLmV4YW1wbGUvdy5jc3MiOwouZGR7bWFyZ2luOjB9); @import url( 'w.css' ); @import 'pkg'; @media (min-width:1px),print {\n  .m { color: red }\n}\n",
+   "styles/deep/c.css": "@import \"../b.css\"; @import \"//cdn.example/x.css\"; .r4 {\n  margin: 8px\n} @layer base {\n  h1 { font-weight: 700 }\n} @layer utilities {\n  .u3 { top: 2px }\n}\n",
+   "d.css": "@import url(\"pkg/index\"); @import 'tailwindcss/tailwind'; @import url(\"lib/theme.css\"); .min{color:red;margin:0}\n",
+   "node_modules/pkg/index.css": "@layer one, two;\n",
+   "node_modules/@s/kit/dist/k.css": "@import url( '../../../../a.css' ); @import '../../../../d.css'; @import url(../../../../a); @font-face { font-family: X; src: url(./x.woff2) } @layer utilities {\n  .u1 { top: 1px }\n} @media screen {\n  .m { color: red }\n}\n",
+   "styles/index.css": "@layer one, two;\n@import \"tailwindcss/base.css\";\n@import url( '../a.css' );\n.min{color:red;margin:0}\n@media (min-width:1px),print {\n  .m { color: red }\n}\n",
+   "node_modules/lib/theme.css": "@charset \"latin1\"; @layer one, two; @import url(\"../../empty.css\") ; /* mid */ @import \"./empty.css\"layer(q); @layer components {\n  .c1 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n} @layer utilities {\n  .u3 { top: 0px }\n} @media print { @import \"tailwindcss/base\"; }\n",
+   "web_modules/w.css": "@layer base {\n  h1 { font-weight: 700 }\n}\n@layer x { .lx { color: red } }\n@import '../empty.css';\n",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"style\":\"index.css\",\"main\":\"x.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@charset \"utf-8\";\n/* main */\n@import 'tailwindcss/tailwind';\n@import \"./empty.css\";\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+  }
+ },
+ {
+  "name": "random-12",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@import './empty.css' (min-width: 100px);/* mid */\n",
+   "styles/b.css": "@layer one, two;\n@import \"./deep/c.css\" screen, print;\n@import '@s/kit/dist/k.css' print;\n",
+   "styles/deep/c.css": "@import \"tailwindcss/screens\"; @import \"../index.css\" screen, print; @import url(\"../../d.css\") screen; @layer components {\n  .c4 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n} /* note */ .min{color:red;margin:0}\n",
+   "d.css": "/* head */ @font-face { font-family: X; src: url(./x.woff2) }\n",
+   "node_modules/pkg/index.css": "@import url( '../../empty' ) not all;@import '../../empty.css' screen;.r3 { color: red; }\n",
+   "node_modules/@s/kit/dist/k.css": ".r4 { color: blue; }\n",
+   "styles/index.css": "@supports (display: grid) { .s { @apply flex } } .r1 { color: red; }\n",
+   "node_modules/lib/theme.css": "/* head */\n@import url(../../empty.css);\n@import url( '../../empty.css' );\n@import url(data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9xLmV4YW1wbGUvdy5jc3MiOwouZGR7bWFyZ2luOjB9) screen,(orientation: portrait);",
+   "web_modules/w.css": "@import '../empty.css';\n",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"main\":\"./index.css\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist/k.css\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import url(data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9xLmV4YW1wbGUvdy5jc3MiOwouZGR7bWFyZ2luOjB9) screen,(orientation: portrait);\n@import \"tailwindcss/base.css\";\n@import url(tailwindcss/base);\n@import url(data:text/css;base64,LmRhdGEgeyBjb2xvcjogcmVkIH0=) (min-width: 100px);\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n"
+  }
+ },
+ {
+  "name": "random-13",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@import url(./styles/b.css) layer(base);\n@import 'styles/deep/c.css' screen;\n/* mid */\n@import 'tailwindcss/components';\n@layer utilities {\n  .u1 { top: 2px }\n}",
+   "styles/b.css": "@import\n  '../d'; @layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n} /* note */\n",
+   "styles/deep/c.css": ".r5 {\n  margin: 2px\n}\n",
+   "d.css": "@charset \"utf-8\";\n@import url( './web_modules/w.css' ) layer(base);\n/* mid */\n.r6 {\n  margin: 8px\n}\n",
+   "node_modules/pkg/index.css": "@import url('HTTPS://x.example/z.css') layer(x.y);@import url(https://fonts.example/css?family=A:400,700) layer(b)  (min-width: 9px), print;@layer base {\n  h2 { font-weight: 700 }\n}/* note */\n",
+   "node_modules/@s/kit/dist/k.css": "/* note */\n",
+   "styles/index.css": "@import \"./empty.css\"layer(q);\n\n@import \"lib/theme.css\";\n\n@import url(\"../node_modules/lib/theme.css\") layer(base);\n",
+   "node_modules/lib/theme.css": "/* head */@import \"../../empty.css\" layer(b)  (min-width: 9px), print;/* mid */@import url(\"w.css\") screen;@import url( 'w' );@layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "web_modules/w.css": "@import url( '../empty' ); .min{color:red;margin:0}\n",
+   "empty.css": "",
+   "node_modules/pkg/package.json": "{\"main\":\"index.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@charset \"utf-8\";\n/* main */\n@import './node_modules/lib/theme.css';\n@import './styles/b.css' not all;\n@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer x, y;\n"
+  }
+ },
+ {
+  "name": "random-14",
+  "content": "c3 hover:u2 max-md:c1 flex",
+  "files": {
+   "a.css": "@charset \"utf-8\";\n@import\n  './styles/deep/c.css';\n@layer x, y;\n@layer x { .lx { color: red } }\n",
+   "styles/b.css": "",
+   "styles/deep/c.css": "@import url(../../d.css) screen;\n@import;\n@import\n  url( '../../empty.css' ) screen;\n@layer base {\n  h3 { font-weight: 700 }\n}",
+   "d.css": "@layer one, two;\n\n@import  \"pkg/index\";\n",
+   "node_modules/pkg/index.css": "@charset \"UTF-8\";@layer components {\n  .c2 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "node_modules/@s/kit/dist/k.css": "@import url(../../../../empty.css) screen; @layer x { .lx { color: red } }\n",
+   "styles/index.css": "@layer one, two;@import \"w\";@import url(tailwindcss/base);@layer x, y;.min{color:red;margin:0}\n",
+   "node_modules/lib/theme.css": "/* head */\n@layer base {\n  h3 { font-weight: 700 }\n}\n@layer components {\n  .c2 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "web_modules/w.css": "@import \"../empty.css\" screen and (min-width: 640px);\n@import url(data:text/css;base64,QGltcG9ydCAiaHR0cHM6Ly9xLmV4YW1wbGUvdy5jc3MiOwouZGR7bWFyZ2luOjB9) only screen;\n@import \"../empty.css\" (min-width: 100px);\n@supports (display: grid) { .s { @apply flex } }\n@layer utilities {\n  .u1 { top: 0px }\n}\n@layer utilities {\n  .u2 { top: 3px }\n}\n",
+   "empty.css": " \n",
+   "node_modules/pkg/package.json": "{\"style\":\"index.css\",\"main\":\"x.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"dist\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "/* main */@import \"tailwindcss/base\";@import 'tailwindcss/components';@import \"tailwindcss/utilities\";@import \"tailwindcss/utilities\";@layer x, y;/* note */\n"
+  }
+ },
+ {
+  "name": "random-15",
+  "input": "styles/main.css",
+  "content": "c3 hover:u2 max-md:c1 flex",
+  "files": {
+   "a.css": "@import \"./empty.css\" screen, print;",
+   "styles/b.css": "@import url(\"lib/theme.css\") supports(display: grid);\n/* mid */\n@import url(\"../empty.css\");\n@layer components {\n  .c4 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n@font-face { font-family: X; src: url(./x.woff2) }\n",
+   "styles/deep/c.css": "/* head */ .min{color:red;margin:0} @layer components {\n  .c1 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "d.css": "@media screen and (min-width: 640px) {\n  .m { color: red }\n}\n",
+   "node_modules/pkg/index.css": "@charset \"UTF-8\";\n@layer base {\n  h1 { font-weight: 700 }\n}\n.min{color:red;margin:0}\n@layer x, y;\n@media print { @import \"./x.css\"; }\n",
+   "node_modules/@s/kit/dist/k.css": "/* head */\n\n@media print {\n  .m { color: red }\n}\n\n.r0 {\n  margin: 9px\n}\n\n/* note */\n\n@charset \"utf-8\";\n",
+   "styles/index.css": "@import 'w.css';\n",
+   "node_modules/lib/theme.css": "/* head */\n@import '../../empty.css' layer(x.y);\n@layer base {\n  h3 { font-weight: 700 }\n}\n@layer base {\n  h2 { font-weight: 700 }\n}\n",
+   "web_modules/w.css": "\n",
+   "empty.css": "/* only */",
+   "node_modules/pkg/package.json": "{\"main\":\"index.js\"}",
+   "node_modules/@s/kit/package.json": "{\"main\":\"dist/k.css\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "styles/main.css": "@import url( '../empty.css' ) layer( z );\n\n@import url(\"pkg/index\");\n\n@import \"../a\"/**/ screen;\n\n@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n"
+  }
+ },
+ {
+  "name": "random-16",
+  "content": "c1 u1 md:c2 px-4",
+  "files": {
+   "a.css": "@supports (display: grid) { .s { @apply flex } }\n\n.r1 {\n  margin: 6px\n}\n\n@layer utilities {\n  .u3 { top: 5px }\n}\n",
+   "styles/b.css": "@import '../d.css' screen and (min-width: 640px);\n",
+   "styles/deep/c.css": "@charset \"UTF-8\";\n\n@layer utilities {\n  .u3 { top: 5px }\n}\n\n.r5 { color: blue; }\n",
+   "d.css": "/* head */\n@import \"./web_modules/w.css\";\n@layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n@supports (display: grid) { .s { @apply flex } }\n.r4 { color: red; }\n@media print { @import \"./x.css\"; }",
+   "node_modules/pkg/index.css": "/* note */ @layer utilities {\n  .u1 { top: 2px }\n} @layer components {\n  .c3 {\n    @apply px-4 md:py-2;\n    color: red;\n  }\n}\n",
+   "node_modules/@s/kit/dist/k.css": "/* head */\n/* note */\n@layer x { .lx { color: red } }\n@layer x, y;\n",
+   "styles/index.css": "/* head */\n\n@layer base {\n  h2 { font-weight: 700 }\n}\n\n/* note */",
+   "node_modules/lib/theme.css": "@import\n  url(w);@media (min-width:1px),print {\n  .m { color: red }\n}\n",
+   "web_modules/w.css": "@import \"http://x.example/y.css\" (min-width: 100px);\n",
+   "empty.css": "",
+   "node_modules/pkg/package.json": "{\"main\":\"index.js\"}",
+   "node_modules/@s/kit/package.json": "{\"style\":\"./dist/k\"}",
+   "node_modules/lib/package.json": "{\"style\":\"theme.css\"}",
+   "in.css": "@import \"./styles/deep/c.css\" layer(b)  (min-width: 9px), print;\n\n@import './styles/b.css' screen,(orientation: portrait);\n\n@tailwind base;\n\n@tailwind components;\n\n@tailwind utilities;\n\n@font-face { font-family: X; src: url(./x.woff2) }\n\n@layer utilities {\n  .u3 { top: 3px }\n}\n"
+  }
+ }
+]

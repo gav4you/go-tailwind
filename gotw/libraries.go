@@ -31,8 +31,34 @@ import (
 // it; it has no components itself.
 const templModule = "github.com/a-h/templ"
 
+// libraries is what the component packages that an app imports add to its
+// content, and what that depends on.
+type libraries struct {
+	modules  []string // of the packages
+	files    []string // of the packages, to scan
+	warnings []string // imported packages that could not be looked at, and why
+
+	// folders are those of the app's content, up to its go.mod, and of all
+	// packages it uses, besides the ones that cannot change because the module
+	// cache has them.
+	folders []string
+}
+
 // goModule and goPackage are the parts of go list's output used here.
-type goModule struct{ Path, Dir string }
+type goModule struct {
+	Path, Dir string
+	Version   string // empty for a module being worked on
+	Replace   *goModule
+}
+
+// fixed reports whether the module is a version in the module cache, which
+// does not change.
+func (m *goModule) fixed() bool {
+	if m.Replace != nil {
+		m = m.Replace
+	}
+	return m.Version != ""
+}
 
 type goPackage struct {
 	ImportPath string
@@ -42,7 +68,8 @@ type goPackage struct {
 	Imports    []string
 	Error      *struct{ Err string }
 
-	templates bool // has .templ files
+	templates bool   // has .templ files
+	missing   string // the folder it would be in, if it is not there
 }
 
 func (p *goPackage) hasComponents() bool {
@@ -53,11 +80,12 @@ func (p *goPackage) hasComponents() bool {
 // reach but that is no app: in an npm package, test data or the module cache.
 var notApp = regexp.MustCompile(`(^|/)(node_modules|testdata)/|@v\d`)
 
-// findLibraries returns the files of the component packages that the Go and
-// templ files among files import, and the modules those packages are in. files
-// are the content files of dir. An import that cannot be found is a warning:
-// it stops the app from compiling as well, and the rest can still be built.
-func findLibraries(dir string, files []string) (modules, found, warnings []string) {
+// findLibraries looks for the component packages that the Go and templ files
+// among files import. files are the content files of dir. An import that
+// cannot be found is a warning: it stops the app from compiling as well, and
+// the rest can still be built. readFile is called with go.mod and the other
+// files that decide where packages are, also where there is none.
+func findLibraries(dir string, files []string, readFile func(string) ([]byte, error)) *libraries {
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}
@@ -81,7 +109,7 @@ func findLibraries(dir string, files []string) (modules, found, warnings []strin
 	apps := map[string][]string{}
 	realDirs := map[string]string{}
 	for _, f := range files {
-		if ext := filepath.Ext(f); ext != ".go" && ext != ".templ" {
+		if !isImporter(f) {
 			continue
 		}
 		d, base := filepath.Split(filepath.FromSlash(f))
@@ -91,10 +119,19 @@ func findLibraries(dir string, files []string) (modules, found, warnings []strin
 		root := rootOf(realDirs[d])
 		apps[root] = append(apps[root], filepath.Join(realDirs[d], base))
 	}
+	l := &libraries{}
+	if len(apps) > 0 {
+		readUpwards(dir, "go.mod", readFile)
+	}
+	for d, root := range roots {
+		if root != "" || within(dir, d) {
+			l.folders = append(l.folders, d)
+		}
+	}
 	for root, files := range apps {
 		if root == "" { // no go.mod
 			if slices.ContainsFunc(files, func(f string) bool { return isTemplate(f) && slices.ContainsFunc(importsOf(f), isRemote) }) {
-				warnings = append(warnings, notScanned("packages that templates import", "there is no go.mod to find them with"))
+				l.warnings = append(l.warnings, notScanned("packages that templates import", "there is no go.mod to find them with"))
 			}
 			continue
 		}
@@ -113,14 +150,39 @@ func findLibraries(dir string, files []string) (modules, found, warnings []strin
 		if inside && !slices.ContainsFunc(files, isTemplate) {
 			continue
 		}
-		m, f, w := moduleLibraries(dir, root, files)
-		modules, found, warnings = append(modules, m...), append(found, f...), append(warnings, w...)
+		l.addFor(dir, root, files, readFile)
 	}
-	return sorted(modules), sorted(found), sorted(warnings)
+	for _, list := range []*[]string{&l.modules, &l.files, &l.warnings, &l.folders} {
+		*list = sorted(*list)
+	}
+	return l
 }
 
-// moduleLibraries is findLibraries for the content files of the module at root.
-func moduleLibraries(dir, root string, files []string) (modules, found, warnings []string) {
+// readUpwards reads the first file by this name in dir or above it, and
+// returns the folder it is in, or "".
+func readUpwards(dir, name string, readFile func(string) ([]byte, error)) string {
+	for {
+		if _, err := readFile(filepath.Join(dir, name)); err == nil {
+			return dir
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return ""
+		}
+		dir = up
+	}
+}
+
+// addFor adds what the content files of the module at root import.
+func (l *libraries) addFor(dir, root string, files []string, readFile func(string) ([]byte, error)) {
+	for _, name := range []string{"go.mod", "go.sum", "vendor/modules.txt"} {
+		readFile(filepath.Join(root, filepath.FromSlash(name)))
+	}
+	if work := readUpwards(root, "go.work", readFile); work != "" {
+		readFile(filepath.Join(work, "go.work.sum"))
+		readFile(filepath.Join(work, "vendor", "modules.txt"))
+	}
+
 	// The app is what is below dir, so that one app of a repository does not
 	// get the libraries of another, unless its code is elsewhere.
 	app := root
@@ -129,17 +191,32 @@ func moduleLibraries(dir, root string, files []string) (modules, found, warnings
 	}
 	home, pkgs, err := importedPackages(app, files)
 	if err != nil {
-		warnings = append(warnings, notScanned("packages imported in "+app, err.Error()))
+		l.warnings = append(l.warnings, notScanned("packages imported in "+app, err.Error()))
 	}
-	libraries := map[string]bool{}
+	hasComponents := map[string]bool{} // by module
+	local := map[string]bool{}         // the folders of modules that can change
 	for path, p := range pkgs {
 		if p.Dir == "" || p.Module == nil {
 			if p.Error != nil {
-				warnings = append(warnings, notScanned(path, p.Error.Err))
+				l.warnings = append(l.warnings, notScanned(path, p.Error.Err))
+			}
+			if p.missing != "" {
+				l.folders = append(l.folders, p.missing)
 			}
 			delete(pkgs, path)
-		} else if p.Module.Path != home && p.hasComponents() {
-			libraries[p.Module.Path] = true
+			continue
+		}
+		if !p.Module.fixed() {
+			l.folders = append(l.folders, p.Dir)
+			local[p.Module.Dir] = true
+		}
+		if p.Module.Path != home && p.hasComponents() {
+			hasComponents[p.Module.Path] = true
+		}
+	}
+	for dir := range local {
+		if dir != "" && dir != root {
+			readFile(filepath.Join(dir, "go.mod"))
 		}
 	}
 
@@ -154,8 +231,8 @@ func moduleLibraries(dir, root string, files []string) (modules, found, warnings
 			return
 		}
 		picked[p] = true
-		modules = append(modules, p.Module.Path)
-		found = append(found, packageFiles(p.Dir)...)
+		l.modules = append(l.modules, p.Module.Path)
+		l.files = append(l.files, packageFiles(p.Dir)...)
 		for _, path := range p.Imports {
 			if q := pkgs[path]; q != nil && q.Module.Path == p.Module.Path {
 				pick(q)
@@ -163,11 +240,10 @@ func moduleLibraries(dir, root string, files []string) (modules, found, warnings
 		}
 	}
 	for _, p := range pkgs {
-		if libraries[p.Module.Path] || p.Module.Path == home && p.hasComponents() {
+		if hasComponents[p.Module.Path] || p.Module.Path == home && p.hasComponents() {
 			pick(p)
 		}
 	}
-	return modules, found, warnings
 }
 
 // importedPackages lists the packages below app and all they import, by import
@@ -260,8 +336,11 @@ func locate(app string, pkgs []*goPackage) {
 			if !ok || m.Dir == "" {
 				continue
 			}
-			if dir := filepath.Join(m.Dir, filepath.FromSlash(rest)); len(templatesIn(dir)) > 0 {
+			dir := filepath.Join(m.Dir, filepath.FromSlash(rest))
+			if len(templatesIn(dir)) > 0 {
 				p.Dir, p.Module = dir, m
+			} else if !m.fixed() {
+				p.missing = dir
 			}
 			break
 		}
@@ -305,22 +384,18 @@ func importsOf(file string) []string {
 	return out
 }
 
-// packageFiles returns the files in a package's directory that can hold its
-// class names: templates, Go code, and scripts, which some components build
-// markup with. Of a file and one generated from it, the source is enough.
+// packageFiles returns the files in a package's directory to scan. Of a file
+// and one generated from it, the source is enough.
 func packageFiles(dir string) []string {
-	names := fileNames(dir)
+	names := sourcesIn(dir)
 	generated := func(name, suffix, source string) bool {
 		base, ok := strings.CutSuffix(name, suffix)
 		return ok && slices.Contains(names, base+source)
 	}
 	var out []string
 	for _, name := range names {
-		switch filepath.Ext(name) {
-		case ".templ", ".go", ".js":
-			if !strings.HasSuffix(name, "_test.go") && !generated(name, "_templ.go", ".templ") && !generated(name, ".min.js", ".js") {
-				out = append(out, filepath.ToSlash(filepath.Join(dir, name)))
-			}
+		if !generated(name, "_templ.go", ".templ") && !generated(name, ".min.js", ".js") {
+			out = append(out, filepath.ToSlash(filepath.Join(dir, name)))
 		}
 	}
 	return out
@@ -328,7 +403,7 @@ func packageFiles(dir string) []string {
 
 func templatesIn(dir string) []string {
 	var out []string
-	for _, name := range fileNames(dir) {
+	for _, name := range sourcesIn(dir) {
 		if isTemplate(name) {
 			out = append(out, filepath.Join(dir, name))
 		}
@@ -336,19 +411,28 @@ func templatesIn(dir string) []string {
 	return out
 }
 
-// fileNames lists the files in dir that the go command would not ignore.
-func fileNames(dir string) []string {
+func sourcesIn(dir string) []string {
 	entries, _ := os.ReadDir(dir)
 	var out []string
 	for _, e := range entries {
-		if name := e.Name(); !e.IsDir() && name[0] != '.' && name[0] != '_' {
-			out = append(out, name)
+		if !e.IsDir() && isSource(e.Name()) {
+			out = append(out, e.Name())
 		}
 	}
 	return out
 }
 
+// isSource reports whether a file by this name in a package's directory can
+// hold class names: templates, Go code, and scripts, which some components
+// build markup with. The go command ignores names that start with . or _.
+func isSource(name string) bool {
+	return (isImporter(name) || filepath.Ext(name) == ".js") && name[0] != '.' && name[0] != '_' && !strings.HasSuffix(name, "_test.go")
+}
+
 func isTemplate(file string) bool { return filepath.Ext(file) == ".templ" }
+
+// isImporter reports whether a file is one that imports Go packages.
+func isImporter(file string) bool { return isTemplate(file) || filepath.Ext(file) == ".go" }
 
 // within reports whether path is dir or below it.
 func within(dir, path string) bool {

@@ -1,0 +1,2528 @@
+.btn {
+  color: red
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0
+}
+
+.-m-1 {
+  margin: -0.25rem
+}
+
+.-m-px {
+  margin: -1px
+}
+
+.m-1 {
+  margin: 0.25rem
+}
+
+.m-px {
+  margin: 1px
+}
+
+.-mx-1 {
+  margin-left: -0.25rem;
+  margin-right: -0.25rem
+}
+
+.-mx-px {
+  margin-left: -1px;
+  margin-right: -1px
+}
+
+.-my-1 {
+  margin-top: -0.25rem;
+  margin-bottom: -0.25rem
+}
+
+.-my-px {
+  margin-top: -1px;
+  margin-bottom: -1px
+}
+
+.mx-1 {
+  margin-left: 0.25rem;
+  margin-right: 0.25rem
+}
+
+.mx-px {
+  margin-left: 1px;
+  margin-right: 1px
+}
+
+.my-1 {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem
+}
+
+.my-px {
+  margin-top: 1px;
+  margin-bottom: 1px
+}
+
+.\!bg-green-100 {
+  --tw-bg-opacity: 1 !important;
+  background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1)) !important
+}
+
+.\!bg-green-100\/0 {
+  background-color: rgb(238 255 238 / 0) !important
+}
+
+.\!bg-green-100\/10 {
+  background-color: rgb(238 255 238 / 0.1) !important
+}
+
+.\!bg-green-100\/100 {
+  background-color: rgb(238 255 238 / 1) !important
+}
+
+.\!bg-green-100\/15 {
+  background-color: rgb(238 255 238 / 0.15) !important
+}
+
+.\!bg-green-100\/20 {
+  background-color: rgb(238 255 238 / 0.2) !important
+}
+
+.\!bg-green-100\/25 {
+  background-color: rgb(238 255 238 / 0.25) !important
+}
+
+.\!bg-green-100\/30 {
+  background-color: rgb(238 255 238 / 0.3) !important
+}
+
+.\!bg-green-100\/35 {
+  background-color: rgb(238 255 238 / 0.35) !important
+}
+
+.\!bg-green-100\/40 {
+  background-color: rgb(238 255 238 / 0.4) !important
+}
+
+.\!bg-green-100\/45 {
+  background-color: rgb(238 255 238 / 0.45) !important
+}
+
+.\!bg-green-100\/5 {
+  background-color: rgb(238 255 238 / 0.05) !important
+}
+
+.\!bg-green-100\/50 {
+  background-color: rgb(238 255 238 / 0.5) !important
+}
+
+.\!bg-green-100\/55 {
+  background-color: rgb(238 255 238 / 0.55) !important
+}
+
+.\!bg-green-100\/60 {
+  background-color: rgb(238 255 238 / 0.6) !important
+}
+
+.\!bg-green-100\/65 {
+  background-color: rgb(238 255 238 / 0.65) !important
+}
+
+.\!bg-green-100\/70 {
+  background-color: rgb(238 255 238 / 0.7) !important
+}
+
+.\!bg-green-100\/75 {
+  background-color: rgb(238 255 238 / 0.75) !important
+}
+
+.\!bg-green-100\/80 {
+  background-color: rgb(238 255 238 / 0.8) !important
+}
+
+.\!bg-green-100\/85 {
+  background-color: rgb(238 255 238 / 0.85) !important
+}
+
+.\!bg-green-100\/90 {
+  background-color: rgb(238 255 238 / 0.9) !important
+}
+
+.\!bg-green-100\/95 {
+  background-color: rgb(238 255 238 / 0.95) !important
+}
+
+.\!bg-red-100 {
+  --tw-bg-opacity: 1 !important;
+  background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1)) !important
+}
+
+.\!bg-red-100\/0 {
+  background-color: rgb(255 238 238 / 0) !important
+}
+
+.\!bg-red-100\/10 {
+  background-color: rgb(255 238 238 / 0.1) !important
+}
+
+.\!bg-red-100\/100 {
+  background-color: rgb(255 238 238 / 1) !important
+}
+
+.\!bg-red-100\/15 {
+  background-color: rgb(255 238 238 / 0.15) !important
+}
+
+.\!bg-red-100\/20 {
+  background-color: rgb(255 238 238 / 0.2) !important
+}
+
+.\!bg-red-100\/25 {
+  background-color: rgb(255 238 238 / 0.25) !important
+}
+
+.\!bg-red-100\/30 {
+  background-color: rgb(255 238 238 / 0.3) !important
+}
+
+.\!bg-red-100\/35 {
+  background-color: rgb(255 238 238 / 0.35) !important
+}
+
+.\!bg-red-100\/40 {
+  background-color: rgb(255 238 238 / 0.4) !important
+}
+
+.\!bg-red-100\/45 {
+  background-color: rgb(255 238 238 / 0.45) !important
+}
+
+.\!bg-red-100\/5 {
+  background-color: rgb(255 238 238 / 0.05) !important
+}
+
+.\!bg-red-100\/50 {
+  background-color: rgb(255 238 238 / 0.5) !important
+}
+
+.\!bg-red-100\/55 {
+  background-color: rgb(255 238 238 / 0.55) !important
+}
+
+.\!bg-red-100\/60 {
+  background-color: rgb(255 238 238 / 0.6) !important
+}
+
+.\!bg-red-100\/65 {
+  background-color: rgb(255 238 238 / 0.65) !important
+}
+
+.\!bg-red-100\/70 {
+  background-color: rgb(255 238 238 / 0.7) !important
+}
+
+.\!bg-red-100\/75 {
+  background-color: rgb(255 238 238 / 0.75) !important
+}
+
+.\!bg-red-100\/80 {
+  background-color: rgb(255 238 238 / 0.8) !important
+}
+
+.\!bg-red-100\/85 {
+  background-color: rgb(255 238 238 / 0.85) !important
+}
+
+.\!bg-red-100\/90 {
+  background-color: rgb(255 238 238 / 0.9) !important
+}
+
+.\!bg-red-100\/95 {
+  background-color: rgb(255 238 238 / 0.95) !important
+}
+
+.\!bg-red-200 {
+  --tw-bg-opacity: 1 !important;
+  background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1)) !important
+}
+
+.\!bg-red-200\/0 {
+  background-color: rgb(255 204 204 / 0) !important
+}
+
+.\!bg-red-200\/10 {
+  background-color: rgb(255 204 204 / 0.1) !important
+}
+
+.\!bg-red-200\/100 {
+  background-color: rgb(255 204 204 / 1) !important
+}
+
+.\!bg-red-200\/15 {
+  background-color: rgb(255 204 204 / 0.15) !important
+}
+
+.\!bg-red-200\/20 {
+  background-color: rgb(255 204 204 / 0.2) !important
+}
+
+.\!bg-red-200\/25 {
+  background-color: rgb(255 204 204 / 0.25) !important
+}
+
+.\!bg-red-200\/30 {
+  background-color: rgb(255 204 204 / 0.3) !important
+}
+
+.\!bg-red-200\/35 {
+  background-color: rgb(255 204 204 / 0.35) !important
+}
+
+.\!bg-red-200\/40 {
+  background-color: rgb(255 204 204 / 0.4) !important
+}
+
+.\!bg-red-200\/45 {
+  background-color: rgb(255 204 204 / 0.45) !important
+}
+
+.\!bg-red-200\/5 {
+  background-color: rgb(255 204 204 / 0.05) !important
+}
+
+.\!bg-red-200\/50 {
+  background-color: rgb(255 204 204 / 0.5) !important
+}
+
+.\!bg-red-200\/55 {
+  background-color: rgb(255 204 204 / 0.55) !important
+}
+
+.\!bg-red-200\/60 {
+  background-color: rgb(255 204 204 / 0.6) !important
+}
+
+.\!bg-red-200\/65 {
+  background-color: rgb(255 204 204 / 0.65) !important
+}
+
+.\!bg-red-200\/70 {
+  background-color: rgb(255 204 204 / 0.7) !important
+}
+
+.\!bg-red-200\/75 {
+  background-color: rgb(255 204 204 / 0.75) !important
+}
+
+.\!bg-red-200\/80 {
+  background-color: rgb(255 204 204 / 0.8) !important
+}
+
+.\!bg-red-200\/85 {
+  background-color: rgb(255 204 204 / 0.85) !important
+}
+
+.\!bg-red-200\/90 {
+  background-color: rgb(255 204 204 / 0.9) !important
+}
+
+.\!bg-red-200\/95 {
+  background-color: rgb(255 204 204 / 0.95) !important
+}
+
+.bg-green-100 {
+  --tw-bg-opacity: 1;
+  background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1))
+}
+
+.bg-green-100\/0 {
+  background-color: rgb(238 255 238 / 0)
+}
+
+.bg-green-100\/10 {
+  background-color: rgb(238 255 238 / 0.1)
+}
+
+.bg-green-100\/100 {
+  background-color: rgb(238 255 238 / 1)
+}
+
+.bg-green-100\/15 {
+  background-color: rgb(238 255 238 / 0.15)
+}
+
+.bg-green-100\/20 {
+  background-color: rgb(238 255 238 / 0.2)
+}
+
+.bg-green-100\/25 {
+  background-color: rgb(238 255 238 / 0.25)
+}
+
+.bg-green-100\/30 {
+  background-color: rgb(238 255 238 / 0.3)
+}
+
+.bg-green-100\/35 {
+  background-color: rgb(238 255 238 / 0.35)
+}
+
+.bg-green-100\/40 {
+  background-color: rgb(238 255 238 / 0.4)
+}
+
+.bg-green-100\/45 {
+  background-color: rgb(238 255 238 / 0.45)
+}
+
+.bg-green-100\/5 {
+  background-color: rgb(238 255 238 / 0.05)
+}
+
+.bg-green-100\/50 {
+  background-color: rgb(238 255 238 / 0.5)
+}
+
+.bg-green-100\/55 {
+  background-color: rgb(238 255 238 / 0.55)
+}
+
+.bg-green-100\/60 {
+  background-color: rgb(238 255 238 / 0.6)
+}
+
+.bg-green-100\/65 {
+  background-color: rgb(238 255 238 / 0.65)
+}
+
+.bg-green-100\/70 {
+  background-color: rgb(238 255 238 / 0.7)
+}
+
+.bg-green-100\/75 {
+  background-color: rgb(238 255 238 / 0.75)
+}
+
+.bg-green-100\/80 {
+  background-color: rgb(238 255 238 / 0.8)
+}
+
+.bg-green-100\/85 {
+  background-color: rgb(238 255 238 / 0.85)
+}
+
+.bg-green-100\/90 {
+  background-color: rgb(238 255 238 / 0.9)
+}
+
+.bg-green-100\/95 {
+  background-color: rgb(238 255 238 / 0.95)
+}
+
+.bg-red-100\/0 {
+  background-color: rgb(255 238 238 / 0)
+}
+
+.bg-red-100\/10 {
+  background-color: rgb(255 238 238 / 0.1)
+}
+
+.bg-red-100\/100 {
+  background-color: rgb(255 238 238 / 1)
+}
+
+.bg-red-100\/15 {
+  background-color: rgb(255 238 238 / 0.15)
+}
+
+.bg-red-100\/20 {
+  background-color: rgb(255 238 238 / 0.2)
+}
+
+.bg-red-100\/25 {
+  background-color: rgb(255 238 238 / 0.25)
+}
+
+.bg-red-100\/30 {
+  background-color: rgb(255 238 238 / 0.3)
+}
+
+.bg-red-100\/35 {
+  background-color: rgb(255 238 238 / 0.35)
+}
+
+.bg-red-100\/40 {
+  background-color: rgb(255 238 238 / 0.4)
+}
+
+.bg-red-100\/45 {
+  background-color: rgb(255 238 238 / 0.45)
+}
+
+.bg-red-100\/5 {
+  background-color: rgb(255 238 238 / 0.05)
+}
+
+.bg-red-100\/50 {
+  background-color: rgb(255 238 238 / 0.5)
+}
+
+.bg-red-100\/55 {
+  background-color: rgb(255 238 238 / 0.55)
+}
+
+.bg-red-100\/60 {
+  background-color: rgb(255 238 238 / 0.6)
+}
+
+.bg-red-100\/65 {
+  background-color: rgb(255 238 238 / 0.65)
+}
+
+.bg-red-100\/70 {
+  background-color: rgb(255 238 238 / 0.7)
+}
+
+.bg-red-100\/75 {
+  background-color: rgb(255 238 238 / 0.75)
+}
+
+.bg-red-100\/80 {
+  background-color: rgb(255 238 238 / 0.8)
+}
+
+.bg-red-100\/85 {
+  background-color: rgb(255 238 238 / 0.85)
+}
+
+.bg-red-100\/90 {
+  background-color: rgb(255 238 238 / 0.9)
+}
+
+.bg-red-100\/95 {
+  background-color: rgb(255 238 238 / 0.95)
+}
+
+.bg-red-200 {
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1))
+}
+
+.bg-red-200\/0 {
+  background-color: rgb(255 204 204 / 0)
+}
+
+.bg-red-200\/10 {
+  background-color: rgb(255 204 204 / 0.1)
+}
+
+.bg-red-200\/100 {
+  background-color: rgb(255 204 204 / 1)
+}
+
+.bg-red-200\/15 {
+  background-color: rgb(255 204 204 / 0.15)
+}
+
+.bg-red-200\/20 {
+  background-color: rgb(255 204 204 / 0.2)
+}
+
+.bg-red-200\/25 {
+  background-color: rgb(255 204 204 / 0.25)
+}
+
+.bg-red-200\/30 {
+  background-color: rgb(255 204 204 / 0.3)
+}
+
+.bg-red-200\/35 {
+  background-color: rgb(255 204 204 / 0.35)
+}
+
+.bg-red-200\/40 {
+  background-color: rgb(255 204 204 / 0.4)
+}
+
+.bg-red-200\/45 {
+  background-color: rgb(255 204 204 / 0.45)
+}
+
+.bg-red-200\/5 {
+  background-color: rgb(255 204 204 / 0.05)
+}
+
+.bg-red-200\/50 {
+  background-color: rgb(255 204 204 / 0.5)
+}
+
+.bg-red-200\/55 {
+  background-color: rgb(255 204 204 / 0.55)
+}
+
+.bg-red-200\/60 {
+  background-color: rgb(255 204 204 / 0.6)
+}
+
+.bg-red-200\/65 {
+  background-color: rgb(255 204 204 / 0.65)
+}
+
+.bg-red-200\/70 {
+  background-color: rgb(255 204 204 / 0.7)
+}
+
+.bg-red-200\/75 {
+  background-color: rgb(255 204 204 / 0.75)
+}
+
+.bg-red-200\/80 {
+  background-color: rgb(255 204 204 / 0.8)
+}
+
+.bg-red-200\/85 {
+  background-color: rgb(255 204 204 / 0.85)
+}
+
+.bg-red-200\/90 {
+  background-color: rgb(255 204 204 / 0.9)
+}
+
+.bg-red-200\/95 {
+  background-color: rgb(255 204 204 / 0.95)
+}
+
+.bg-\[url\(\/img\.png\)\] {
+  background-image: url(/img.png)
+}
+
+.from-red-100 {
+  --tw-gradient-from: #fee var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/0 {
+  --tw-gradient-from: rgb(255 238 238 / 0) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/10 {
+  --tw-gradient-from: rgb(255 238 238 / 0.1) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/100 {
+  --tw-gradient-from: rgb(255 238 238 / 1) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/15 {
+  --tw-gradient-from: rgb(255 238 238 / 0.15) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/20 {
+  --tw-gradient-from: rgb(255 238 238 / 0.2) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/25 {
+  --tw-gradient-from: rgb(255 238 238 / 0.25) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/30 {
+  --tw-gradient-from: rgb(255 238 238 / 0.3) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/35 {
+  --tw-gradient-from: rgb(255 238 238 / 0.35) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/40 {
+  --tw-gradient-from: rgb(255 238 238 / 0.4) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/45 {
+  --tw-gradient-from: rgb(255 238 238 / 0.45) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/5 {
+  --tw-gradient-from: rgb(255 238 238 / 0.05) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/50 {
+  --tw-gradient-from: rgb(255 238 238 / 0.5) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/55 {
+  --tw-gradient-from: rgb(255 238 238 / 0.55) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/60 {
+  --tw-gradient-from: rgb(255 238 238 / 0.6) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/65 {
+  --tw-gradient-from: rgb(255 238 238 / 0.65) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/70 {
+  --tw-gradient-from: rgb(255 238 238 / 0.7) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/75 {
+  --tw-gradient-from: rgb(255 238 238 / 0.75) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/80 {
+  --tw-gradient-from: rgb(255 238 238 / 0.8) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/85 {
+  --tw-gradient-from: rgb(255 238 238 / 0.85) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/90 {
+  --tw-gradient-from: rgb(255 238 238 / 0.9) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-100\/95 {
+  --tw-gradient-from: rgb(255 238 238 / 0.95) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 238 238 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200 {
+  --tw-gradient-from: #fcc var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/0 {
+  --tw-gradient-from: rgb(255 204 204 / 0) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/10 {
+  --tw-gradient-from: rgb(255 204 204 / 0.1) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/100 {
+  --tw-gradient-from: rgb(255 204 204 / 1) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/15 {
+  --tw-gradient-from: rgb(255 204 204 / 0.15) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/20 {
+  --tw-gradient-from: rgb(255 204 204 / 0.2) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/25 {
+  --tw-gradient-from: rgb(255 204 204 / 0.25) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/30 {
+  --tw-gradient-from: rgb(255 204 204 / 0.3) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/35 {
+  --tw-gradient-from: rgb(255 204 204 / 0.35) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/40 {
+  --tw-gradient-from: rgb(255 204 204 / 0.4) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/45 {
+  --tw-gradient-from: rgb(255 204 204 / 0.45) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/5 {
+  --tw-gradient-from: rgb(255 204 204 / 0.05) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/50 {
+  --tw-gradient-from: rgb(255 204 204 / 0.5) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/55 {
+  --tw-gradient-from: rgb(255 204 204 / 0.55) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/60 {
+  --tw-gradient-from: rgb(255 204 204 / 0.6) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/65 {
+  --tw-gradient-from: rgb(255 204 204 / 0.65) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/70 {
+  --tw-gradient-from: rgb(255 204 204 / 0.7) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/75 {
+  --tw-gradient-from: rgb(255 204 204 / 0.75) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/80 {
+  --tw-gradient-from: rgb(255 204 204 / 0.8) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/85 {
+  --tw-gradient-from: rgb(255 204 204 / 0.85) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/90 {
+  --tw-gradient-from: rgb(255 204 204 / 0.9) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.from-red-200\/95 {
+  --tw-gradient-from: rgb(255 204 204 / 0.95) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(255 204 204 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to)
+}
+
+.\!p-9 {
+  padding: 2.25rem !important
+}
+
+.p-1 {
+  padding: 0.25rem
+}
+
+.text-3xl {
+  font-size: 1.875rem;
+  line-height: 2.25rem
+}
+
+.text-green-950\/25 {
+  color: rgb(0 17 0 / 0.25)
+}
+
+.text-sky-950\/25 {
+  color: rgb(0 17 34 / 0.25)
+}
+
+.underline {
+  text-decoration-line: underline
+}
+
+@media (min-width: 768px) {
+  .md\:btn {
+    color: red
+  }
+}
+
+.hover\:\!bg-green-100:hover {
+  --tw-bg-opacity: 1 !important;
+  background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1)) !important
+}
+
+.hover\:\!bg-green-100\/0:hover {
+  background-color: rgb(238 255 238 / 0) !important
+}
+
+.hover\:\!bg-green-100\/10:hover {
+  background-color: rgb(238 255 238 / 0.1) !important
+}
+
+.hover\:\!bg-green-100\/100:hover {
+  background-color: rgb(238 255 238 / 1) !important
+}
+
+.hover\:\!bg-green-100\/15:hover {
+  background-color: rgb(238 255 238 / 0.15) !important
+}
+
+.hover\:\!bg-green-100\/20:hover {
+  background-color: rgb(238 255 238 / 0.2) !important
+}
+
+.hover\:\!bg-green-100\/25:hover {
+  background-color: rgb(238 255 238 / 0.25) !important
+}
+
+.hover\:\!bg-green-100\/30:hover {
+  background-color: rgb(238 255 238 / 0.3) !important
+}
+
+.hover\:\!bg-green-100\/35:hover {
+  background-color: rgb(238 255 238 / 0.35) !important
+}
+
+.hover\:\!bg-green-100\/40:hover {
+  background-color: rgb(238 255 238 / 0.4) !important
+}
+
+.hover\:\!bg-green-100\/45:hover {
+  background-color: rgb(238 255 238 / 0.45) !important
+}
+
+.hover\:\!bg-green-100\/5:hover {
+  background-color: rgb(238 255 238 / 0.05) !important
+}
+
+.hover\:\!bg-green-100\/50:hover {
+  background-color: rgb(238 255 238 / 0.5) !important
+}
+
+.hover\:\!bg-green-100\/55:hover {
+  background-color: rgb(238 255 238 / 0.55) !important
+}
+
+.hover\:\!bg-green-100\/60:hover {
+  background-color: rgb(238 255 238 / 0.6) !important
+}
+
+.hover\:\!bg-green-100\/65:hover {
+  background-color: rgb(238 255 238 / 0.65) !important
+}
+
+.hover\:\!bg-green-100\/70:hover {
+  background-color: rgb(238 255 238 / 0.7) !important
+}
+
+.hover\:\!bg-green-100\/75:hover {
+  background-color: rgb(238 255 238 / 0.75) !important
+}
+
+.hover\:\!bg-green-100\/80:hover {
+  background-color: rgb(238 255 238 / 0.8) !important
+}
+
+.hover\:\!bg-green-100\/85:hover {
+  background-color: rgb(238 255 238 / 0.85) !important
+}
+
+.hover\:\!bg-green-100\/90:hover {
+  background-color: rgb(238 255 238 / 0.9) !important
+}
+
+.hover\:\!bg-green-100\/95:hover {
+  background-color: rgb(238 255 238 / 0.95) !important
+}
+
+.hover\:\!bg-red-100:hover {
+  --tw-bg-opacity: 1 !important;
+  background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1)) !important
+}
+
+.hover\:\!bg-red-100\/0:hover {
+  background-color: rgb(255 238 238 / 0) !important
+}
+
+.hover\:\!bg-red-100\/10:hover {
+  background-color: rgb(255 238 238 / 0.1) !important
+}
+
+.hover\:\!bg-red-100\/100:hover {
+  background-color: rgb(255 238 238 / 1) !important
+}
+
+.hover\:\!bg-red-100\/15:hover {
+  background-color: rgb(255 238 238 / 0.15) !important
+}
+
+.hover\:\!bg-red-100\/20:hover {
+  background-color: rgb(255 238 238 / 0.2) !important
+}
+
+.hover\:\!bg-red-100\/25:hover {
+  background-color: rgb(255 238 238 / 0.25) !important
+}
+
+.hover\:\!bg-red-100\/30:hover {
+  background-color: rgb(255 238 238 / 0.3) !important
+}
+
+.hover\:\!bg-red-100\/35:hover {
+  background-color: rgb(255 238 238 / 0.35) !important
+}
+
+.hover\:\!bg-red-100\/40:hover {
+  background-color: rgb(255 238 238 / 0.4) !important
+}
+
+.hover\:\!bg-red-100\/45:hover {
+  background-color: rgb(255 238 238 / 0.45) !important
+}
+
+.hover\:\!bg-red-100\/5:hover {
+  background-color: rgb(255 238 238 / 0.05) !important
+}
+
+.hover\:\!bg-red-100\/50:hover {
+  background-color: rgb(255 238 238 / 0.5) !important
+}
+
+.hover\:\!bg-red-100\/55:hover {
+  background-color: rgb(255 238 238 / 0.55) !important
+}
+
+.hover\:\!bg-red-100\/60:hover {
+  background-color: rgb(255 238 238 / 0.6) !important
+}
+
+.hover\:\!bg-red-100\/65:hover {
+  background-color: rgb(255 238 238 / 0.65) !important
+}
+
+.hover\:\!bg-red-100\/70:hover {
+  background-color: rgb(255 238 238 / 0.7) !important
+}
+
+.hover\:\!bg-red-100\/75:hover {
+  background-color: rgb(255 238 238 / 0.75) !important
+}
+
+.hover\:\!bg-red-100\/80:hover {
+  background-color: rgb(255 238 238 / 0.8) !important
+}
+
+.hover\:\!bg-red-100\/85:hover {
+  background-color: rgb(255 238 238 / 0.85) !important
+}
+
+.hover\:\!bg-red-100\/90:hover {
+  background-color: rgb(255 238 238 / 0.9) !important
+}
+
+.hover\:\!bg-red-100\/95:hover {
+  background-color: rgb(255 238 238 / 0.95) !important
+}
+
+.hover\:\!bg-red-200:hover {
+  --tw-bg-opacity: 1 !important;
+  background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1)) !important
+}
+
+.hover\:\!bg-red-200\/0:hover {
+  background-color: rgb(255 204 204 / 0) !important
+}
+
+.hover\:\!bg-red-200\/10:hover {
+  background-color: rgb(255 204 204 / 0.1) !important
+}
+
+.hover\:\!bg-red-200\/100:hover {
+  background-color: rgb(255 204 204 / 1) !important
+}
+
+.hover\:\!bg-red-200\/15:hover {
+  background-color: rgb(255 204 204 / 0.15) !important
+}
+
+.hover\:\!bg-red-200\/20:hover {
+  background-color: rgb(255 204 204 / 0.2) !important
+}
+
+.hover\:\!bg-red-200\/25:hover {
+  background-color: rgb(255 204 204 / 0.25) !important
+}
+
+.hover\:\!bg-red-200\/30:hover {
+  background-color: rgb(255 204 204 / 0.3) !important
+}
+
+.hover\:\!bg-red-200\/35:hover {
+  background-color: rgb(255 204 204 / 0.35) !important
+}
+
+.hover\:\!bg-red-200\/40:hover {
+  background-color: rgb(255 204 204 / 0.4) !important
+}
+
+.hover\:\!bg-red-200\/45:hover {
+  background-color: rgb(255 204 204 / 0.45) !important
+}
+
+.hover\:\!bg-red-200\/5:hover {
+  background-color: rgb(255 204 204 / 0.05) !important
+}
+
+.hover\:\!bg-red-200\/50:hover {
+  background-color: rgb(255 204 204 / 0.5) !important
+}
+
+.hover\:\!bg-red-200\/55:hover {
+  background-color: rgb(255 204 204 / 0.55) !important
+}
+
+.hover\:\!bg-red-200\/60:hover {
+  background-color: rgb(255 204 204 / 0.6) !important
+}
+
+.hover\:\!bg-red-200\/65:hover {
+  background-color: rgb(255 204 204 / 0.65) !important
+}
+
+.hover\:\!bg-red-200\/70:hover {
+  background-color: rgb(255 204 204 / 0.7) !important
+}
+
+.hover\:\!bg-red-200\/75:hover {
+  background-color: rgb(255 204 204 / 0.75) !important
+}
+
+.hover\:\!bg-red-200\/80:hover {
+  background-color: rgb(255 204 204 / 0.8) !important
+}
+
+.hover\:\!bg-red-200\/85:hover {
+  background-color: rgb(255 204 204 / 0.85) !important
+}
+
+.hover\:\!bg-red-200\/90:hover {
+  background-color: rgb(255 204 204 / 0.9) !important
+}
+
+.hover\:\!bg-red-200\/95:hover {
+  background-color: rgb(255 204 204 / 0.95) !important
+}
+
+.hover\:bg-green-100:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1))
+}
+
+.hover\:bg-green-100\/0:hover {
+  background-color: rgb(238 255 238 / 0)
+}
+
+.hover\:bg-green-100\/10:hover {
+  background-color: rgb(238 255 238 / 0.1)
+}
+
+.hover\:bg-green-100\/100:hover {
+  background-color: rgb(238 255 238 / 1)
+}
+
+.hover\:bg-green-100\/15:hover {
+  background-color: rgb(238 255 238 / 0.15)
+}
+
+.hover\:bg-green-100\/20:hover {
+  background-color: rgb(238 255 238 / 0.2)
+}
+
+.hover\:bg-green-100\/25:hover {
+  background-color: rgb(238 255 238 / 0.25)
+}
+
+.hover\:bg-green-100\/30:hover {
+  background-color: rgb(238 255 238 / 0.3)
+}
+
+.hover\:bg-green-100\/35:hover {
+  background-color: rgb(238 255 238 / 0.35)
+}
+
+.hover\:bg-green-100\/40:hover {
+  background-color: rgb(238 255 238 / 0.4)
+}
+
+.hover\:bg-green-100\/45:hover {
+  background-color: rgb(238 255 238 / 0.45)
+}
+
+.hover\:bg-green-100\/5:hover {
+  background-color: rgb(238 255 238 / 0.05)
+}
+
+.hover\:bg-green-100\/50:hover {
+  background-color: rgb(238 255 238 / 0.5)
+}
+
+.hover\:bg-green-100\/55:hover {
+  background-color: rgb(238 255 238 / 0.55)
+}
+
+.hover\:bg-green-100\/60:hover {
+  background-color: rgb(238 255 238 / 0.6)
+}
+
+.hover\:bg-green-100\/65:hover {
+  background-color: rgb(238 255 238 / 0.65)
+}
+
+.hover\:bg-green-100\/70:hover {
+  background-color: rgb(238 255 238 / 0.7)
+}
+
+.hover\:bg-green-100\/75:hover {
+  background-color: rgb(238 255 238 / 0.75)
+}
+
+.hover\:bg-green-100\/80:hover {
+  background-color: rgb(238 255 238 / 0.8)
+}
+
+.hover\:bg-green-100\/85:hover {
+  background-color: rgb(238 255 238 / 0.85)
+}
+
+.hover\:bg-green-100\/90:hover {
+  background-color: rgb(238 255 238 / 0.9)
+}
+
+.hover\:bg-green-100\/95:hover {
+  background-color: rgb(238 255 238 / 0.95)
+}
+
+.hover\:bg-red-100:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1))
+}
+
+.hover\:bg-red-100\/0:hover {
+  background-color: rgb(255 238 238 / 0)
+}
+
+.hover\:bg-red-100\/10:hover {
+  background-color: rgb(255 238 238 / 0.1)
+}
+
+.hover\:bg-red-100\/100:hover {
+  background-color: rgb(255 238 238 / 1)
+}
+
+.hover\:bg-red-100\/15:hover {
+  background-color: rgb(255 238 238 / 0.15)
+}
+
+.hover\:bg-red-100\/20:hover {
+  background-color: rgb(255 238 238 / 0.2)
+}
+
+.hover\:bg-red-100\/25:hover {
+  background-color: rgb(255 238 238 / 0.25)
+}
+
+.hover\:bg-red-100\/30:hover {
+  background-color: rgb(255 238 238 / 0.3)
+}
+
+.hover\:bg-red-100\/35:hover {
+  background-color: rgb(255 238 238 / 0.35)
+}
+
+.hover\:bg-red-100\/40:hover {
+  background-color: rgb(255 238 238 / 0.4)
+}
+
+.hover\:bg-red-100\/45:hover {
+  background-color: rgb(255 238 238 / 0.45)
+}
+
+.hover\:bg-red-100\/5:hover {
+  background-color: rgb(255 238 238 / 0.05)
+}
+
+.hover\:bg-red-100\/50:hover {
+  background-color: rgb(255 238 238 / 0.5)
+}
+
+.hover\:bg-red-100\/55:hover {
+  background-color: rgb(255 238 238 / 0.55)
+}
+
+.hover\:bg-red-100\/60:hover {
+  background-color: rgb(255 238 238 / 0.6)
+}
+
+.hover\:bg-red-100\/65:hover {
+  background-color: rgb(255 238 238 / 0.65)
+}
+
+.hover\:bg-red-100\/70:hover {
+  background-color: rgb(255 238 238 / 0.7)
+}
+
+.hover\:bg-red-100\/75:hover {
+  background-color: rgb(255 238 238 / 0.75)
+}
+
+.hover\:bg-red-100\/80:hover {
+  background-color: rgb(255 238 238 / 0.8)
+}
+
+.hover\:bg-red-100\/85:hover {
+  background-color: rgb(255 238 238 / 0.85)
+}
+
+.hover\:bg-red-100\/90:hover {
+  background-color: rgb(255 238 238 / 0.9)
+}
+
+.hover\:bg-red-100\/95:hover {
+  background-color: rgb(255 238 238 / 0.95)
+}
+
+.hover\:bg-red-200:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1))
+}
+
+.hover\:bg-red-200\/0:hover {
+  background-color: rgb(255 204 204 / 0)
+}
+
+.hover\:bg-red-200\/10:hover {
+  background-color: rgb(255 204 204 / 0.1)
+}
+
+.hover\:bg-red-200\/100:hover {
+  background-color: rgb(255 204 204 / 1)
+}
+
+.hover\:bg-red-200\/15:hover {
+  background-color: rgb(255 204 204 / 0.15)
+}
+
+.hover\:bg-red-200\/20:hover {
+  background-color: rgb(255 204 204 / 0.2)
+}
+
+.hover\:bg-red-200\/25:hover {
+  background-color: rgb(255 204 204 / 0.25)
+}
+
+.hover\:bg-red-200\/30:hover {
+  background-color: rgb(255 204 204 / 0.3)
+}
+
+.hover\:bg-red-200\/35:hover {
+  background-color: rgb(255 204 204 / 0.35)
+}
+
+.hover\:bg-red-200\/40:hover {
+  background-color: rgb(255 204 204 / 0.4)
+}
+
+.hover\:bg-red-200\/45:hover {
+  background-color: rgb(255 204 204 / 0.45)
+}
+
+.hover\:bg-red-200\/5:hover {
+  background-color: rgb(255 204 204 / 0.05)
+}
+
+.hover\:bg-red-200\/50:hover {
+  background-color: rgb(255 204 204 / 0.5)
+}
+
+.hover\:bg-red-200\/55:hover {
+  background-color: rgb(255 204 204 / 0.55)
+}
+
+.hover\:bg-red-200\/60:hover {
+  background-color: rgb(255 204 204 / 0.6)
+}
+
+.hover\:bg-red-200\/65:hover {
+  background-color: rgb(255 204 204 / 0.65)
+}
+
+.hover\:bg-red-200\/70:hover {
+  background-color: rgb(255 204 204 / 0.7)
+}
+
+.hover\:bg-red-200\/75:hover {
+  background-color: rgb(255 204 204 / 0.75)
+}
+
+.hover\:bg-red-200\/80:hover {
+  background-color: rgb(255 204 204 / 0.8)
+}
+
+.hover\:bg-red-200\/85:hover {
+  background-color: rgb(255 204 204 / 0.85)
+}
+
+.hover\:bg-red-200\/90:hover {
+  background-color: rgb(255 204 204 / 0.9)
+}
+
+.hover\:bg-red-200\/95:hover {
+  background-color: rgb(255 204 204 / 0.95)
+}
+
+@media (min-width: 768px) {
+  .md\:sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0
+  }
+
+  .md\:p-2 {
+    padding: 0.5rem
+  }
+}
+
+@media (min-width: 1024px) {
+  .lg\:\!bg-green-100 {
+    --tw-bg-opacity: 1 !important;
+    background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1)) !important
+  }
+
+  .lg\:\!bg-green-100\/0 {
+    background-color: rgb(238 255 238 / 0) !important
+  }
+
+  .lg\:\!bg-green-100\/10 {
+    background-color: rgb(238 255 238 / 0.1) !important
+  }
+
+  .lg\:\!bg-green-100\/100 {
+    background-color: rgb(238 255 238 / 1) !important
+  }
+
+  .lg\:\!bg-green-100\/15 {
+    background-color: rgb(238 255 238 / 0.15) !important
+  }
+
+  .lg\:\!bg-green-100\/20 {
+    background-color: rgb(238 255 238 / 0.2) !important
+  }
+
+  .lg\:\!bg-green-100\/25 {
+    background-color: rgb(238 255 238 / 0.25) !important
+  }
+
+  .lg\:\!bg-green-100\/30 {
+    background-color: rgb(238 255 238 / 0.3) !important
+  }
+
+  .lg\:\!bg-green-100\/35 {
+    background-color: rgb(238 255 238 / 0.35) !important
+  }
+
+  .lg\:\!bg-green-100\/40 {
+    background-color: rgb(238 255 238 / 0.4) !important
+  }
+
+  .lg\:\!bg-green-100\/45 {
+    background-color: rgb(238 255 238 / 0.45) !important
+  }
+
+  .lg\:\!bg-green-100\/5 {
+    background-color: rgb(238 255 238 / 0.05) !important
+  }
+
+  .lg\:\!bg-green-100\/50 {
+    background-color: rgb(238 255 238 / 0.5) !important
+  }
+
+  .lg\:\!bg-green-100\/55 {
+    background-color: rgb(238 255 238 / 0.55) !important
+  }
+
+  .lg\:\!bg-green-100\/60 {
+    background-color: rgb(238 255 238 / 0.6) !important
+  }
+
+  .lg\:\!bg-green-100\/65 {
+    background-color: rgb(238 255 238 / 0.65) !important
+  }
+
+  .lg\:\!bg-green-100\/70 {
+    background-color: rgb(238 255 238 / 0.7) !important
+  }
+
+  .lg\:\!bg-green-100\/75 {
+    background-color: rgb(238 255 238 / 0.75) !important
+  }
+
+  .lg\:\!bg-green-100\/80 {
+    background-color: rgb(238 255 238 / 0.8) !important
+  }
+
+  .lg\:\!bg-green-100\/85 {
+    background-color: rgb(238 255 238 / 0.85) !important
+  }
+
+  .lg\:\!bg-green-100\/90 {
+    background-color: rgb(238 255 238 / 0.9) !important
+  }
+
+  .lg\:\!bg-green-100\/95 {
+    background-color: rgb(238 255 238 / 0.95) !important
+  }
+
+  .lg\:\!bg-red-100 {
+    --tw-bg-opacity: 1 !important;
+    background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1)) !important
+  }
+
+  .lg\:\!bg-red-100\/0 {
+    background-color: rgb(255 238 238 / 0) !important
+  }
+
+  .lg\:\!bg-red-100\/10 {
+    background-color: rgb(255 238 238 / 0.1) !important
+  }
+
+  .lg\:\!bg-red-100\/100 {
+    background-color: rgb(255 238 238 / 1) !important
+  }
+
+  .lg\:\!bg-red-100\/15 {
+    background-color: rgb(255 238 238 / 0.15) !important
+  }
+
+  .lg\:\!bg-red-100\/20 {
+    background-color: rgb(255 238 238 / 0.2) !important
+  }
+
+  .lg\:\!bg-red-100\/25 {
+    background-color: rgb(255 238 238 / 0.25) !important
+  }
+
+  .lg\:\!bg-red-100\/30 {
+    background-color: rgb(255 238 238 / 0.3) !important
+  }
+
+  .lg\:\!bg-red-100\/35 {
+    background-color: rgb(255 238 238 / 0.35) !important
+  }
+
+  .lg\:\!bg-red-100\/40 {
+    background-color: rgb(255 238 238 / 0.4) !important
+  }
+
+  .lg\:\!bg-red-100\/45 {
+    background-color: rgb(255 238 238 / 0.45) !important
+  }
+
+  .lg\:\!bg-red-100\/5 {
+    background-color: rgb(255 238 238 / 0.05) !important
+  }
+
+  .lg\:\!bg-red-100\/50 {
+    background-color: rgb(255 238 238 / 0.5) !important
+  }
+
+  .lg\:\!bg-red-100\/55 {
+    background-color: rgb(255 238 238 / 0.55) !important
+  }
+
+  .lg\:\!bg-red-100\/60 {
+    background-color: rgb(255 238 238 / 0.6) !important
+  }
+
+  .lg\:\!bg-red-100\/65 {
+    background-color: rgb(255 238 238 / 0.65) !important
+  }
+
+  .lg\:\!bg-red-100\/70 {
+    background-color: rgb(255 238 238 / 0.7) !important
+  }
+
+  .lg\:\!bg-red-100\/75 {
+    background-color: rgb(255 238 238 / 0.75) !important
+  }
+
+  .lg\:\!bg-red-100\/80 {
+    background-color: rgb(255 238 238 / 0.8) !important
+  }
+
+  .lg\:\!bg-red-100\/85 {
+    background-color: rgb(255 238 238 / 0.85) !important
+  }
+
+  .lg\:\!bg-red-100\/90 {
+    background-color: rgb(255 238 238 / 0.9) !important
+  }
+
+  .lg\:\!bg-red-100\/95 {
+    background-color: rgb(255 238 238 / 0.95) !important
+  }
+
+  .lg\:\!bg-red-200 {
+    --tw-bg-opacity: 1 !important;
+    background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1)) !important
+  }
+
+  .lg\:\!bg-red-200\/0 {
+    background-color: rgb(255 204 204 / 0) !important
+  }
+
+  .lg\:\!bg-red-200\/10 {
+    background-color: rgb(255 204 204 / 0.1) !important
+  }
+
+  .lg\:\!bg-red-200\/100 {
+    background-color: rgb(255 204 204 / 1) !important
+  }
+
+  .lg\:\!bg-red-200\/15 {
+    background-color: rgb(255 204 204 / 0.15) !important
+  }
+
+  .lg\:\!bg-red-200\/20 {
+    background-color: rgb(255 204 204 / 0.2) !important
+  }
+
+  .lg\:\!bg-red-200\/25 {
+    background-color: rgb(255 204 204 / 0.25) !important
+  }
+
+  .lg\:\!bg-red-200\/30 {
+    background-color: rgb(255 204 204 / 0.3) !important
+  }
+
+  .lg\:\!bg-red-200\/35 {
+    background-color: rgb(255 204 204 / 0.35) !important
+  }
+
+  .lg\:\!bg-red-200\/40 {
+    background-color: rgb(255 204 204 / 0.4) !important
+  }
+
+  .lg\:\!bg-red-200\/45 {
+    background-color: rgb(255 204 204 / 0.45) !important
+  }
+
+  .lg\:\!bg-red-200\/5 {
+    background-color: rgb(255 204 204 / 0.05) !important
+  }
+
+  .lg\:\!bg-red-200\/50 {
+    background-color: rgb(255 204 204 / 0.5) !important
+  }
+
+  .lg\:\!bg-red-200\/55 {
+    background-color: rgb(255 204 204 / 0.55) !important
+  }
+
+  .lg\:\!bg-red-200\/60 {
+    background-color: rgb(255 204 204 / 0.6) !important
+  }
+
+  .lg\:\!bg-red-200\/65 {
+    background-color: rgb(255 204 204 / 0.65) !important
+  }
+
+  .lg\:\!bg-red-200\/70 {
+    background-color: rgb(255 204 204 / 0.7) !important
+  }
+
+  .lg\:\!bg-red-200\/75 {
+    background-color: rgb(255 204 204 / 0.75) !important
+  }
+
+  .lg\:\!bg-red-200\/80 {
+    background-color: rgb(255 204 204 / 0.8) !important
+  }
+
+  .lg\:\!bg-red-200\/85 {
+    background-color: rgb(255 204 204 / 0.85) !important
+  }
+
+  .lg\:\!bg-red-200\/90 {
+    background-color: rgb(255 204 204 / 0.9) !important
+  }
+
+  .lg\:\!bg-red-200\/95 {
+    background-color: rgb(255 204 204 / 0.95) !important
+  }
+
+  .lg\:bg-green-100 {
+    --tw-bg-opacity: 1;
+    background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1))
+  }
+
+  .lg\:bg-green-100\/0 {
+    background-color: rgb(238 255 238 / 0)
+  }
+
+  .lg\:bg-green-100\/10 {
+    background-color: rgb(238 255 238 / 0.1)
+  }
+
+  .lg\:bg-green-100\/100 {
+    background-color: rgb(238 255 238 / 1)
+  }
+
+  .lg\:bg-green-100\/15 {
+    background-color: rgb(238 255 238 / 0.15)
+  }
+
+  .lg\:bg-green-100\/20 {
+    background-color: rgb(238 255 238 / 0.2)
+  }
+
+  .lg\:bg-green-100\/25 {
+    background-color: rgb(238 255 238 / 0.25)
+  }
+
+  .lg\:bg-green-100\/30 {
+    background-color: rgb(238 255 238 / 0.3)
+  }
+
+  .lg\:bg-green-100\/35 {
+    background-color: rgb(238 255 238 / 0.35)
+  }
+
+  .lg\:bg-green-100\/40 {
+    background-color: rgb(238 255 238 / 0.4)
+  }
+
+  .lg\:bg-green-100\/45 {
+    background-color: rgb(238 255 238 / 0.45)
+  }
+
+  .lg\:bg-green-100\/5 {
+    background-color: rgb(238 255 238 / 0.05)
+  }
+
+  .lg\:bg-green-100\/50 {
+    background-color: rgb(238 255 238 / 0.5)
+  }
+
+  .lg\:bg-green-100\/55 {
+    background-color: rgb(238 255 238 / 0.55)
+  }
+
+  .lg\:bg-green-100\/60 {
+    background-color: rgb(238 255 238 / 0.6)
+  }
+
+  .lg\:bg-green-100\/65 {
+    background-color: rgb(238 255 238 / 0.65)
+  }
+
+  .lg\:bg-green-100\/70 {
+    background-color: rgb(238 255 238 / 0.7)
+  }
+
+  .lg\:bg-green-100\/75 {
+    background-color: rgb(238 255 238 / 0.75)
+  }
+
+  .lg\:bg-green-100\/80 {
+    background-color: rgb(238 255 238 / 0.8)
+  }
+
+  .lg\:bg-green-100\/85 {
+    background-color: rgb(238 255 238 / 0.85)
+  }
+
+  .lg\:bg-green-100\/90 {
+    background-color: rgb(238 255 238 / 0.9)
+  }
+
+  .lg\:bg-green-100\/95 {
+    background-color: rgb(238 255 238 / 0.95)
+  }
+
+  .lg\:bg-red-100 {
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1))
+  }
+
+  .lg\:bg-red-100\/0 {
+    background-color: rgb(255 238 238 / 0)
+  }
+
+  .lg\:bg-red-100\/10 {
+    background-color: rgb(255 238 238 / 0.1)
+  }
+
+  .lg\:bg-red-100\/100 {
+    background-color: rgb(255 238 238 / 1)
+  }
+
+  .lg\:bg-red-100\/15 {
+    background-color: rgb(255 238 238 / 0.15)
+  }
+
+  .lg\:bg-red-100\/20 {
+    background-color: rgb(255 238 238 / 0.2)
+  }
+
+  .lg\:bg-red-100\/25 {
+    background-color: rgb(255 238 238 / 0.25)
+  }
+
+  .lg\:bg-red-100\/30 {
+    background-color: rgb(255 238 238 / 0.3)
+  }
+
+  .lg\:bg-red-100\/35 {
+    background-color: rgb(255 238 238 / 0.35)
+  }
+
+  .lg\:bg-red-100\/40 {
+    background-color: rgb(255 238 238 / 0.4)
+  }
+
+  .lg\:bg-red-100\/45 {
+    background-color: rgb(255 238 238 / 0.45)
+  }
+
+  .lg\:bg-red-100\/5 {
+    background-color: rgb(255 238 238 / 0.05)
+  }
+
+  .lg\:bg-red-100\/50 {
+    background-color: rgb(255 238 238 / 0.5)
+  }
+
+  .lg\:bg-red-100\/55 {
+    background-color: rgb(255 238 238 / 0.55)
+  }
+
+  .lg\:bg-red-100\/60 {
+    background-color: rgb(255 238 238 / 0.6)
+  }
+
+  .lg\:bg-red-100\/65 {
+    background-color: rgb(255 238 238 / 0.65)
+  }
+
+  .lg\:bg-red-100\/70 {
+    background-color: rgb(255 238 238 / 0.7)
+  }
+
+  .lg\:bg-red-100\/75 {
+    background-color: rgb(255 238 238 / 0.75)
+  }
+
+  .lg\:bg-red-100\/80 {
+    background-color: rgb(255 238 238 / 0.8)
+  }
+
+  .lg\:bg-red-100\/85 {
+    background-color: rgb(255 238 238 / 0.85)
+  }
+
+  .lg\:bg-red-100\/90 {
+    background-color: rgb(255 238 238 / 0.9)
+  }
+
+  .lg\:bg-red-100\/95 {
+    background-color: rgb(255 238 238 / 0.95)
+  }
+
+  .lg\:bg-red-200 {
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1))
+  }
+
+  .lg\:bg-red-200\/0 {
+    background-color: rgb(255 204 204 / 0)
+  }
+
+  .lg\:bg-red-200\/10 {
+    background-color: rgb(255 204 204 / 0.1)
+  }
+
+  .lg\:bg-red-200\/100 {
+    background-color: rgb(255 204 204 / 1)
+  }
+
+  .lg\:bg-red-200\/15 {
+    background-color: rgb(255 204 204 / 0.15)
+  }
+
+  .lg\:bg-red-200\/20 {
+    background-color: rgb(255 204 204 / 0.2)
+  }
+
+  .lg\:bg-red-200\/25 {
+    background-color: rgb(255 204 204 / 0.25)
+  }
+
+  .lg\:bg-red-200\/30 {
+    background-color: rgb(255 204 204 / 0.3)
+  }
+
+  .lg\:bg-red-200\/35 {
+    background-color: rgb(255 204 204 / 0.35)
+  }
+
+  .lg\:bg-red-200\/40 {
+    background-color: rgb(255 204 204 / 0.4)
+  }
+
+  .lg\:bg-red-200\/45 {
+    background-color: rgb(255 204 204 / 0.45)
+  }
+
+  .lg\:bg-red-200\/5 {
+    background-color: rgb(255 204 204 / 0.05)
+  }
+
+  .lg\:bg-red-200\/50 {
+    background-color: rgb(255 204 204 / 0.5)
+  }
+
+  .lg\:bg-red-200\/55 {
+    background-color: rgb(255 204 204 / 0.55)
+  }
+
+  .lg\:bg-red-200\/60 {
+    background-color: rgb(255 204 204 / 0.6)
+  }
+
+  .lg\:bg-red-200\/65 {
+    background-color: rgb(255 204 204 / 0.65)
+  }
+
+  .lg\:bg-red-200\/70 {
+    background-color: rgb(255 204 204 / 0.7)
+  }
+
+  .lg\:bg-red-200\/75 {
+    background-color: rgb(255 204 204 / 0.75)
+  }
+
+  .lg\:bg-red-200\/80 {
+    background-color: rgb(255 204 204 / 0.8)
+  }
+
+  .lg\:bg-red-200\/85 {
+    background-color: rgb(255 204 204 / 0.85)
+  }
+
+  .lg\:bg-red-200\/90 {
+    background-color: rgb(255 204 204 / 0.9)
+  }
+
+  .lg\:bg-red-200\/95 {
+    background-color: rgb(255 204 204 / 0.95)
+  }
+
+  .lg\:text-4xl {
+    font-size: 2.25rem;
+    line-height: 2.5rem
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .dark\:focus\:\!bg-green-100:focus {
+    --tw-bg-opacity: 1 !important;
+    background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1)) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/0:focus {
+    background-color: rgb(238 255 238 / 0) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/10:focus {
+    background-color: rgb(238 255 238 / 0.1) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/100:focus {
+    background-color: rgb(238 255 238 / 1) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/15:focus {
+    background-color: rgb(238 255 238 / 0.15) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/20:focus {
+    background-color: rgb(238 255 238 / 0.2) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/25:focus {
+    background-color: rgb(238 255 238 / 0.25) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/30:focus {
+    background-color: rgb(238 255 238 / 0.3) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/35:focus {
+    background-color: rgb(238 255 238 / 0.35) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/40:focus {
+    background-color: rgb(238 255 238 / 0.4) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/45:focus {
+    background-color: rgb(238 255 238 / 0.45) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/5:focus {
+    background-color: rgb(238 255 238 / 0.05) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/50:focus {
+    background-color: rgb(238 255 238 / 0.5) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/55:focus {
+    background-color: rgb(238 255 238 / 0.55) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/60:focus {
+    background-color: rgb(238 255 238 / 0.6) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/65:focus {
+    background-color: rgb(238 255 238 / 0.65) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/70:focus {
+    background-color: rgb(238 255 238 / 0.7) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/75:focus {
+    background-color: rgb(238 255 238 / 0.75) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/80:focus {
+    background-color: rgb(238 255 238 / 0.8) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/85:focus {
+    background-color: rgb(238 255 238 / 0.85) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/90:focus {
+    background-color: rgb(238 255 238 / 0.9) !important
+  }
+
+  .dark\:focus\:\!bg-green-100\/95:focus {
+    background-color: rgb(238 255 238 / 0.95) !important
+  }
+
+  .dark\:focus\:\!bg-red-100:focus {
+    --tw-bg-opacity: 1 !important;
+    background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1)) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/0:focus {
+    background-color: rgb(255 238 238 / 0) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/10:focus {
+    background-color: rgb(255 238 238 / 0.1) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/100:focus {
+    background-color: rgb(255 238 238 / 1) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/15:focus {
+    background-color: rgb(255 238 238 / 0.15) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/20:focus {
+    background-color: rgb(255 238 238 / 0.2) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/25:focus {
+    background-color: rgb(255 238 238 / 0.25) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/30:focus {
+    background-color: rgb(255 238 238 / 0.3) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/35:focus {
+    background-color: rgb(255 238 238 / 0.35) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/40:focus {
+    background-color: rgb(255 238 238 / 0.4) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/45:focus {
+    background-color: rgb(255 238 238 / 0.45) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/5:focus {
+    background-color: rgb(255 238 238 / 0.05) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/50:focus {
+    background-color: rgb(255 238 238 / 0.5) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/55:focus {
+    background-color: rgb(255 238 238 / 0.55) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/60:focus {
+    background-color: rgb(255 238 238 / 0.6) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/65:focus {
+    background-color: rgb(255 238 238 / 0.65) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/70:focus {
+    background-color: rgb(255 238 238 / 0.7) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/75:focus {
+    background-color: rgb(255 238 238 / 0.75) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/80:focus {
+    background-color: rgb(255 238 238 / 0.8) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/85:focus {
+    background-color: rgb(255 238 238 / 0.85) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/90:focus {
+    background-color: rgb(255 238 238 / 0.9) !important
+  }
+
+  .dark\:focus\:\!bg-red-100\/95:focus {
+    background-color: rgb(255 238 238 / 0.95) !important
+  }
+
+  .dark\:focus\:\!bg-red-200:focus {
+    --tw-bg-opacity: 1 !important;
+    background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1)) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/0:focus {
+    background-color: rgb(255 204 204 / 0) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/10:focus {
+    background-color: rgb(255 204 204 / 0.1) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/100:focus {
+    background-color: rgb(255 204 204 / 1) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/15:focus {
+    background-color: rgb(255 204 204 / 0.15) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/20:focus {
+    background-color: rgb(255 204 204 / 0.2) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/25:focus {
+    background-color: rgb(255 204 204 / 0.25) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/30:focus {
+    background-color: rgb(255 204 204 / 0.3) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/35:focus {
+    background-color: rgb(255 204 204 / 0.35) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/40:focus {
+    background-color: rgb(255 204 204 / 0.4) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/45:focus {
+    background-color: rgb(255 204 204 / 0.45) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/5:focus {
+    background-color: rgb(255 204 204 / 0.05) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/50:focus {
+    background-color: rgb(255 204 204 / 0.5) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/55:focus {
+    background-color: rgb(255 204 204 / 0.55) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/60:focus {
+    background-color: rgb(255 204 204 / 0.6) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/65:focus {
+    background-color: rgb(255 204 204 / 0.65) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/70:focus {
+    background-color: rgb(255 204 204 / 0.7) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/75:focus {
+    background-color: rgb(255 204 204 / 0.75) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/80:focus {
+    background-color: rgb(255 204 204 / 0.8) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/85:focus {
+    background-color: rgb(255 204 204 / 0.85) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/90:focus {
+    background-color: rgb(255 204 204 / 0.9) !important
+  }
+
+  .dark\:focus\:\!bg-red-200\/95:focus {
+    background-color: rgb(255 204 204 / 0.95) !important
+  }
+
+  .dark\:focus\:bg-green-100:focus {
+    --tw-bg-opacity: 1;
+    background-color: rgb(238 255 238 / var(--tw-bg-opacity, 1))
+  }
+
+  .dark\:focus\:bg-green-100\/0:focus {
+    background-color: rgb(238 255 238 / 0)
+  }
+
+  .dark\:focus\:bg-green-100\/10:focus {
+    background-color: rgb(238 255 238 / 0.1)
+  }
+
+  .dark\:focus\:bg-green-100\/100:focus {
+    background-color: rgb(238 255 238 / 1)
+  }
+
+  .dark\:focus\:bg-green-100\/15:focus {
+    background-color: rgb(238 255 238 / 0.15)
+  }
+
+  .dark\:focus\:bg-green-100\/20:focus {
+    background-color: rgb(238 255 238 / 0.2)
+  }
+
+  .dark\:focus\:bg-green-100\/25:focus {
+    background-color: rgb(238 255 238 / 0.25)
+  }
+
+  .dark\:focus\:bg-green-100\/30:focus {
+    background-color: rgb(238 255 238 / 0.3)
+  }
+
+  .dark\:focus\:bg-green-100\/35:focus {
+    background-color: rgb(238 255 238 / 0.35)
+  }
+
+  .dark\:focus\:bg-green-100\/40:focus {
+    background-color: rgb(238 255 238 / 0.4)
+  }
+
+  .dark\:focus\:bg-green-100\/45:focus {
+    background-color: rgb(238 255 238 / 0.45)
+  }
+
+  .dark\:focus\:bg-green-100\/5:focus {
+    background-color: rgb(238 255 238 / 0.05)
+  }
+
+  .dark\:focus\:bg-green-100\/50:focus {
+    background-color: rgb(238 255 238 / 0.5)
+  }
+
+  .dark\:focus\:bg-green-100\/55:focus {
+    background-color: rgb(238 255 238 / 0.55)
+  }
+
+  .dark\:focus\:bg-green-100\/60:focus {
+    background-color: rgb(238 255 238 / 0.6)
+  }
+
+  .dark\:focus\:bg-green-100\/65:focus {
+    background-color: rgb(238 255 238 / 0.65)
+  }
+
+  .dark\:focus\:bg-green-100\/70:focus {
+    background-color: rgb(238 255 238 / 0.7)
+  }
+
+  .dark\:focus\:bg-green-100\/75:focus {
+    background-color: rgb(238 255 238 / 0.75)
+  }
+
+  .dark\:focus\:bg-green-100\/80:focus {
+    background-color: rgb(238 255 238 / 0.8)
+  }
+
+  .dark\:focus\:bg-green-100\/85:focus {
+    background-color: rgb(238 255 238 / 0.85)
+  }
+
+  .dark\:focus\:bg-green-100\/90:focus {
+    background-color: rgb(238 255 238 / 0.9)
+  }
+
+  .dark\:focus\:bg-green-100\/95:focus {
+    background-color: rgb(238 255 238 / 0.95)
+  }
+
+  .dark\:focus\:bg-red-100:focus {
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 238 238 / var(--tw-bg-opacity, 1))
+  }
+
+  .dark\:focus\:bg-red-100\/0:focus {
+    background-color: rgb(255 238 238 / 0)
+  }
+
+  .dark\:focus\:bg-red-100\/10:focus {
+    background-color: rgb(255 238 238 / 0.1)
+  }
+
+  .dark\:focus\:bg-red-100\/100:focus {
+    background-color: rgb(255 238 238 / 1)
+  }
+
+  .dark\:focus\:bg-red-100\/15:focus {
+    background-color: rgb(255 238 238 / 0.15)
+  }
+
+  .dark\:focus\:bg-red-100\/20:focus {
+    background-color: rgb(255 238 238 / 0.2)
+  }
+
+  .dark\:focus\:bg-red-100\/25:focus {
+    background-color: rgb(255 238 238 / 0.25)
+  }
+
+  .dark\:focus\:bg-red-100\/30:focus {
+    background-color: rgb(255 238 238 / 0.3)
+  }
+
+  .dark\:focus\:bg-red-100\/35:focus {
+    background-color: rgb(255 238 238 / 0.35)
+  }
+
+  .dark\:focus\:bg-red-100\/40:focus {
+    background-color: rgb(255 238 238 / 0.4)
+  }
+
+  .dark\:focus\:bg-red-100\/45:focus {
+    background-color: rgb(255 238 238 / 0.45)
+  }
+
+  .dark\:focus\:bg-red-100\/5:focus {
+    background-color: rgb(255 238 238 / 0.05)
+  }
+
+  .dark\:focus\:bg-red-100\/50:focus {
+    background-color: rgb(255 238 238 / 0.5)
+  }
+
+  .dark\:focus\:bg-red-100\/55:focus {
+    background-color: rgb(255 238 238 / 0.55)
+  }
+
+  .dark\:focus\:bg-red-100\/60:focus {
+    background-color: rgb(255 238 238 / 0.6)
+  }
+
+  .dark\:focus\:bg-red-100\/65:focus {
+    background-color: rgb(255 238 238 / 0.65)
+  }
+
+  .dark\:focus\:bg-red-100\/70:focus {
+    background-color: rgb(255 238 238 / 0.7)
+  }
+
+  .dark\:focus\:bg-red-100\/75:focus {
+    background-color: rgb(255 238 238 / 0.75)
+  }
+
+  .dark\:focus\:bg-red-100\/80:focus {
+    background-color: rgb(255 238 238 / 0.8)
+  }
+
+  .dark\:focus\:bg-red-100\/85:focus {
+    background-color: rgb(255 238 238 / 0.85)
+  }
+
+  .dark\:focus\:bg-red-100\/90:focus {
+    background-color: rgb(255 238 238 / 0.9)
+  }
+
+  .dark\:focus\:bg-red-100\/95:focus {
+    background-color: rgb(255 238 238 / 0.95)
+  }
+
+  .dark\:focus\:bg-red-200:focus {
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 204 204 / var(--tw-bg-opacity, 1))
+  }
+
+  .dark\:focus\:bg-red-200\/0:focus {
+    background-color: rgb(255 204 204 / 0)
+  }
+
+  .dark\:focus\:bg-red-200\/10:focus {
+    background-color: rgb(255 204 204 / 0.1)
+  }
+
+  .dark\:focus\:bg-red-200\/100:focus {
+    background-color: rgb(255 204 204 / 1)
+  }
+
+  .dark\:focus\:bg-red-200\/15:focus {
+    background-color: rgb(255 204 204 / 0.15)
+  }
+
+  .dark\:focus\:bg-red-200\/20:focus {
+    background-color: rgb(255 204 204 / 0.2)
+  }
+
+  .dark\:focus\:bg-red-200\/25:focus {
+    background-color: rgb(255 204 204 / 0.25)
+  }
+
+  .dark\:focus\:bg-red-200\/30:focus {
+    background-color: rgb(255 204 204 / 0.3)
+  }
+
+  .dark\:focus\:bg-red-200\/35:focus {
+    background-color: rgb(255 204 204 / 0.35)
+  }
+
+  .dark\:focus\:bg-red-200\/40:focus {
+    background-color: rgb(255 204 204 / 0.4)
+  }
+
+  .dark\:focus\:bg-red-200\/45:focus {
+    background-color: rgb(255 204 204 / 0.45)
+  }
+
+  .dark\:focus\:bg-red-200\/5:focus {
+    background-color: rgb(255 204 204 / 0.05)
+  }
+
+  .dark\:focus\:bg-red-200\/50:focus {
+    background-color: rgb(255 204 204 / 0.5)
+  }
+
+  .dark\:focus\:bg-red-200\/55:focus {
+    background-color: rgb(255 204 204 / 0.55)
+  }
+
+  .dark\:focus\:bg-red-200\/60:focus {
+    background-color: rgb(255 204 204 / 0.6)
+  }
+
+  .dark\:focus\:bg-red-200\/65:focus {
+    background-color: rgb(255 204 204 / 0.65)
+  }
+
+  .dark\:focus\:bg-red-200\/70:focus {
+    background-color: rgb(255 204 204 / 0.7)
+  }
+
+  .dark\:focus\:bg-red-200\/75:focus {
+    background-color: rgb(255 204 204 / 0.75)
+  }
+
+  .dark\:focus\:bg-red-200\/80:focus {
+    background-color: rgb(255 204 204 / 0.8)
+  }
+
+  .dark\:focus\:bg-red-200\/85:focus {
+    background-color: rgb(255 204 204 / 0.85)
+  }
+
+  .dark\:focus\:bg-red-200\/90:focus {
+    background-color: rgb(255 204 204 / 0.9)
+  }
+
+  .dark\:focus\:bg-red-200\/95:focus {
+    background-color: rgb(255 204 204 / 0.95)
+  }
+}

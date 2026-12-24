@@ -1,0 +1,17 @@
+.dark\:p-4:where([data-mode="dark"], [data-mode="dark"] *) {
+  padding: 1rem
+}
+
+.group:hover .group-hover\:dark\:p-4:where([data-mode="dark"], [data-mode="dark"] *) {
+  padding: 1rem
+}
+
+@media (min-width: 768px) {
+  .md\:dark\:p-4:where([data-mode="dark"], [data-mode="dark"] *) {
+    padding: 1rem
+  }
+
+  .dark\:md\:hover\:p-4:hover:where([data-mode="dark"], [data-mode="dark"] *) {
+    padding: 1rem
+  }
+}

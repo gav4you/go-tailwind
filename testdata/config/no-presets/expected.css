@@ -1,0 +1,21 @@
+.m-1 {
+  margin: 5px
+}
+
+.flex {
+  display: flex
+}
+
+.p-1 {
+  padding: 4px
+}
+
+.hover\:p-1:hover {
+  padding: 4px
+}
+
+@media (prefers-color-scheme: dark) {
+  .dark\:p-1 {
+    padding: 4px
+  }
+}

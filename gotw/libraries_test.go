@@ -2,13 +2,16 @@ package gotw
 
 import (
 	"archive/zip"
+	"fmt"
 	"maps"
+	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go-tailwind/tailwind"
 )
@@ -110,6 +113,9 @@ func Home() templ.Component { return templ.Raw("m-1", theme.Panel, button.Button
 const (
 	replaceUI    = "\nreplace example.com/ui => ../ui\n"
 	replaceTempl = "\nreplace github.com/a-h/templ => ../templ\n"
+
+	// workspace is a go.work file that takes the place of both.
+	workspace = "go 1.24\n\nuse (\n\t./app\n\t./ui\n)\n\nreplace github.com/a-h/templ => ./templ\n"
 )
 
 // tree writes files into dir/name. A file given again later wins; an empty one
@@ -229,7 +235,7 @@ func TestLibraries(t *testing.T) {
 		}},
 		{name: "workspace", setup: func(t *testing.T, dir string) {
 			tree(t, dir, "app", app)
-			tree(t, dir, "", map[string]string{"go.work": "go 1.24\n\nuse (\n\t./app\n\t./ui\n)\n\nreplace github.com/a-h/templ => ./templ\n"})
+			tree(t, dir, "", map[string]string{"go.work": workspace})
 		}},
 		{name: "example app in the library's repository, nothing generated yet", app: "ui/example", setup: func(t *testing.T, dir string) {
 			example := maps.Clone(app)
@@ -237,7 +243,7 @@ func TestLibraries(t *testing.T) {
 				example[f] = strings.ReplaceAll(text, "example.com/app", "example.com/ui/example")
 			}
 			tree(t, dir, "ui/example", example, notGenerated)
-			tree(t, dir, "", map[string]string{"go.work": "go 1.24\n\nuse (\n\t./ui\n\t./ui/example\n)\n\nreplace github.com/a-h/templ => ./templ\n"})
+			tree(t, dir, "", map[string]string{"go.work": strings.Replace(workspace, "./app", "./ui/example", 1)})
 			remove(t, dir, "ui/button/button_templ.go", "ui/button/button_test.go")
 		}},
 		{name: "module cache", setup: moduleCache},
@@ -367,8 +373,8 @@ func TestLibrariesSameModule(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := res.Files
-			if _, found, _ := findLibraries(filepath.Join(link, "shop"), content); !slices.Equal(sorted(append(content, found...)), want) {
-				t.Errorf("through a link: found %q, want what is not content of %q", found, want)
+			if l := findLibraries(filepath.Join(link, "shop"), content, os.ReadFile); !slices.Equal(sorted(append(content, l.files...)), want) {
+				t.Errorf("through a link: found %q, want what is not content of %q", l.files, want)
 			}
 		})
 	}
@@ -426,4 +432,166 @@ func TestLibrariesWarnings(t *testing.T) {
 	if got != "m-1 m-2" || len(res.Warnings) != 1 || !strings.HasSuffix(res.Warnings[0], ": there is no go.mod to find them with") {
 		t.Errorf("no go.mod: classes %s, want m-1 m-2; warnings %q", got, res.Warnings)
 	}
+}
+
+// TestLibrariesEdits: after every edit of an app and of its library, a Builder
+// gives what a clean build of the files gives.
+func TestLibrariesEdits(t *testing.T) {
+	type edit struct{ file, text string } // an empty text removes the file
+	template := func(pkg, class string, imports ...string) string {
+		s := "package " + pkg + "\n\n"
+		for _, path := range imports {
+			s += "import \"" + path + "\"\n"
+		}
+		return s + "\ntempl T() {\n\t<p class=\"" + class + "\"></p>\n}\n"
+	}
+	code := func(pkg, class string, imports ...string) string {
+		s := "package " + pkg + "\n\n"
+		for _, path := range imports {
+			s += "import _ \"" + path + "\"\n"
+		}
+		return s + "\nconst Class = \"" + class + "\"\n"
+	}
+	withReplace := app["go.mod"] + replaceUI + replaceTempl
+	edits := []edit{
+		{"app/views/home.templ", template("views", "m-1", "example.com/ui/button")},
+		{"app/views/home.templ", template("views", "m-2", "example.com/ui/button")},
+		{"app/views/home.templ", template("views", "m-1", "example.com/ui/theme")},
+		{"app/views/home.templ", template("views", "m-1", "example.com/ui/card", "example.com/ui/theme")},
+		{"app/views/home.templ", template("views", "m-1")},
+		{"app/views/home.templ", ""},
+		{"app/views/home_templ.go", app["views/home_templ.go"]},
+		{"app/views/home_templ.go", ""},
+		{"app/views/new/new.templ", template("new", "m-3", "example.com/ui/icon")},
+		{"app/views/new/new.templ", ""},
+		{"app/main.go", app["main.go"]},
+		{"app/main.go", code("main", "m-4", "example.com/app/views")},
+		{"app/main.go", code("main", "m-4", "example.com/ui/unused")},
+		{"app/helper/helper.go", code("helper", "m-5", "example.com/ui/icon")},
+		{"app/helper/helper.go", code("helper", "m-5")},
+		{"app/helper", ""},
+		{"app/views/go.mod", "module example.com/app/views\n"},
+		{"app/views/go.mod", ""},
+		{"app/go.mod", withReplace},
+		{"app/go.mod", app["go.mod"] + replaceTempl},
+		{"app/go.mod", "module\n"},
+		{"app/go.mod", ""},
+		{"go.work", workspace},
+		{"go.work", ""},
+		{"ui/button/button.templ", ui["button/button.templ"]},
+		{"ui/button/button.templ", template("button", "p-1 p-2")},
+		{"ui/button/button_templ.go", ui["button/button_templ.go"]},
+		{"ui/button/button_templ.go", ""},
+		{"ui/button/button.js", ui["button/button.js"]},
+		{"ui/button/button.js", ""},
+		{"ui/button/button.min.js", `chip.className = "p-10"`},
+		{"ui/card/card.templ", template("card", "p-11", "example.com/ui/icon")},
+		{"ui/card/card.templ", ""},
+		{"ui/theme/more.go", "package theme\n\nconst More = \"p-12\"\n"},
+		{"ui/theme/more.go", ""},
+		{"ui/theme/theme.go", "package theme\n\nimport _ \"example.com/ui/internal/styles\"\n\nconst Panel = \"p-6\"\n"},
+		{"ui/theme/theme.go", ui["theme/theme.go"]},
+		{"ui/internal/styles/styles.go", ui["internal/styles/styles.go"]},
+		{"ui/internal/styles/styles.go", "package styles\n\nconst Button = \"p-14\"\n"},
+	}
+	for seed, content := range [][]string{TemplContent, {"./**/*.templ"}} {
+		t.Run(strings.Join(content, ","), func(t *testing.T) {
+			offline(t)
+			dir := realPath(t.TempDir())
+			tree(t, dir, "ui", ui)
+			tree(t, dir, "templ", templStub)
+			tree(t, dir, "app", app, map[string]string{"go.mod": withReplace})
+			o := Options{ConfigPath: "../testdata/default-resolved-config.json", Dir: filepath.Join(dir, "app"), Content: content, Pipeline: PostCSS}
+			b := NewBuilder(o)
+			rnd := rand.New(rand.NewSource(int64(seed)))
+			did := []string{"the start"}
+			for range 40 {
+				got, gotErr := b.Build()
+				want, wantErr := Build(o)
+				if gotErr != nil || wantErr != nil {
+					t.Fatalf("after %s: error %v; a clean build gives %v", strings.Join(did, "\n"), gotErr, wantErr)
+				}
+				if got.CSS != want.CSS || !slices.Equal(got.Files, want.Files) || !slices.Equal(got.Libraries, want.Libraries) || !slices.Equal(got.Warnings, want.Warnings) {
+					t.Fatalf("after %s:\nfiles %q\nlibraries %q, warnings %q\na clean build gives\nfiles %q\nlibraries %q, warnings %q",
+						strings.Join(did, "\n"), got.Files, got.Libraries, got.Warnings, want.Files, want.Libraries, want.Warnings)
+				}
+				e := edits[rnd.Intn(len(edits))]
+				did = append(did, fmt.Sprintf("%s: %q", e.file, e.text))
+				if e.text == "" {
+					remove(t, dir, e.file)
+					continue
+				}
+				tree(t, dir, "", map[string]string{e.file: e.text})
+				if rnd.Intn(4) > 0 { // or the Builder looks again at every file that is this new
+					at := time.Now().Add(time.Duration(len(did)-1000) * time.Second)
+					if err := os.Chtimes(filepath.Join(dir, filepath.FromSlash(e.file)), at, at); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestWatchLibraries: Watch follows new imports and edits in a library, and
+// names the files that were saved. Other saves don't run the go command.
+func TestWatchLibraries(t *testing.T) {
+	offline(t)
+	goMod := app["go.mod"] + replaceTempl
+	page := func(class string, imports ...string) string {
+		s := "package views\n\n"
+		for _, path := range imports {
+			s += "import _ \"example.com/ui/" + path + "\"\n"
+		}
+		return s + "\ntempl Home() {\n\t<main class=\"" + class + "\"></main>\n}\n"
+	}
+	p := newProject(t, map[string]string{
+		"tailwind.json":        configJSON(t, nil),
+		"input.css":            "@tailwind utilities;\n",
+		"app/go.mod":           goMod + replaceUI,
+		"app/main.go":          "package main\n",
+		"app/views/home.templ": page("p-4"),
+	})
+	tree(t, p.dir, "ui", ui)
+	tree(t, p.dir, "templ", templStub)
+	o := p.options()
+	o.Dir, o.Content = p.path("app"), []string{"./**/*.templ"}
+	events := p.watch(NewBuilder(o))
+	want := func(changed, classes, library, warning string) {
+		t.Helper()
+		e := next(t, events)
+		p.check(e, changed, "", classes)
+		if l := strings.Join(e.Libraries, " "); l != library {
+			t.Fatalf("libraries %q, want %q", l, library)
+		}
+		if w := strings.Join(e.Warnings, "\n"); !strings.Contains(w, warning) || warning == "" && w != "" {
+			t.Fatalf("warnings %q, want %q", w, warning)
+		}
+	}
+	want("", "p-4", "", "")
+	p.write("app/views/home.templ", page("p-4", "button"))
+	want("app/views/home.templ", "p-1 p-3 p-4 p-5", "example.com/ui", "")
+	p.write("app/main.go", "package main\n\nimport _ \"example.com/ui/icon\"\n") // not content
+	want("app/main.go", "p-1 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	p.write("ui/button/button.templ", strings.Replace(ui["button/button.templ"], "p-1", "p-2", 1))
+	want("ui/button/button.templ", "p-2 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	p.write("ui/button/more.go", "package button\n\nconst more = \"p-8\"\n")
+	want("ui/button/more.go", "p-2 p-3 p-4 p-5 p-7 p-8", "example.com/ui", "")
+	p.remove("ui/button/more.go")
+	want("ui/button/more.go", "p-2 p-3 p-4 p-5 p-7", "example.com/ui", "")
+	p.write("app/go.mod", goMod)
+	want("app/go.mod", "p-4", "", "classes from example.com/ui/button may be missing: ")
+	p.write("app/go.mod", goMod+replaceUI)
+	want("app/go.mod", "p-2 p-3 p-4 p-5 p-7", "example.com/ui", "")
+
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", "")
+	p.write("app/views/home.templ", page("p-6", "button"))
+	want("app/views/home.templ", "p-2 p-3 p-5 p-6 p-7", "example.com/ui", "")
+	p.write("app/views/home.templ", page("p-6"))
+	want("app/views/home.templ", "p-6", "", "classes from packages imported in ")
+	t.Setenv("PATH", path)
+	p.write("app/views/home.templ", page("p-9"))
+	want("app/views/home.templ", "p-7 p-9", "example.com/ui", "")
+	quiet(t, events)
 }

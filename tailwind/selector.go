@@ -4,6 +4,7 @@ package tailwind
 // Tailwind relies on. Whitespace is kept in node raws so selectors round-trip.
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -20,6 +21,8 @@ const (
 	selNesting
 	selUniversal
 	selComment
+	selGroup // a selector inside a selector
+	selList  // an array put in as if it were one node, as Tailwind does with :merge()
 )
 
 type selNode struct {
@@ -30,19 +33,22 @@ type selNode struct {
 	after  string
 	args   []*selSel // pseudo arguments
 	parens bool
+	parent *selSel // the selector it was put in last: Tailwind can leave one node in several
 }
 
 type selSel struct {
 	nodes []*selNode
+	walks []*int // where the walks under way are in nodes
 }
 
 type selRoot struct {
-	sels []*selSel
+	sels  []*selSel
+	comma bool // a comma at the very end, which does not start a selector
 }
 
 func (n *selNode) clone() *selNode {
 	c := *n
-	c.args = nil
+	c.args, c.parent = nil, nil
 	for _, a := range n.args {
 		c.args = append(c.args, a.clone())
 	}
@@ -52,7 +58,7 @@ func (n *selNode) clone() *selNode {
 func (s *selSel) clone() *selSel {
 	c := &selSel{}
 	for _, n := range s.nodes {
-		c.nodes = append(c.nodes, n.clone())
+		c.push(n.clone())
 	}
 	return c
 }
@@ -86,6 +92,8 @@ func (n *selNode) String() string {
 			}
 			b.WriteByte(')')
 		}
+	case selGroup, selList:
+		b.WriteString((&selRoot{sels: n.args}).String())
 	default:
 		b.WriteString(n.value)
 	}
@@ -106,7 +114,11 @@ func (r *selRoot) String() string {
 	for i, s := range r.sels {
 		parts[i] = s.String()
 	}
-	return strings.Join(parts, ",")
+	s := strings.Join(parts, ",")
+	if r.comma {
+		s += ","
+	}
+	return s
 }
 
 // setClassValue sets a class value the way the postcss-selector-parser setter
@@ -124,13 +136,17 @@ func (n *selNode) setClassValue(v string) {
 // ---- parsing ----
 
 type selParser struct {
-	s string
-	i int
+	s      string
+	i      int
+	spaces string // before the next node, which can be in the next selector
+	comma  bool   // see selRoot
 }
 
 func parseSelector(s string) *selRoot {
 	p := &selParser{s: s}
-	return &selRoot{sels: p.parseList(false)}
+	r := &selRoot{sels: p.parseList(false)}
+	r.comma = p.comma
+	return r
 }
 
 func isSelWordEnd(c byte) bool {
@@ -149,7 +165,7 @@ func (p *selParser) readWord() string {
 			p.i = consumeEscape(p.s, p.i)
 			continue
 		}
-		if isSelWordEnd(c) {
+		if isSelWordEnd(c) || strings.HasPrefix(p.s[p.i:], "/*") {
 			break
 		}
 		p.i++
@@ -169,36 +185,34 @@ func (p *selParser) readWS() string {
 func (p *selParser) parseList(inParens bool) []*selSel {
 	var sels []*selSel
 	cur := &selSel{}
-	pendingBefore := ""
 	addNode := func(n *selNode) {
-		n.before = pendingBefore + n.before
-		pendingBefore = ""
-		cur.nodes = append(cur.nodes, n)
+		if p.spaces != "" {
+			n.before, p.spaces = p.spaces, ""
+		}
+		cur.push(n)
 	}
 	for p.i < len(p.s) {
 		c := p.s[p.i]
 		switch {
 		case c == ')' && inParens:
-			if pendingBefore != "" {
-				attachTrailing(cur, &pendingBefore)
-			}
 			sels = append(sels, cur)
 			return sels
 		case c == ',':
-			if pendingBefore != "" {
-				attachTrailing(cur, &pendingBefore)
+			p.i++
+			if p.i == len(p.s) {
+				p.comma = true
+				continue
 			}
 			sels = append(sels, cur)
 			cur = &selSel{}
-			p.i++
 		case isSpace(c):
 			ws := p.readWS()
-			if p.i >= len(p.s) || p.s[p.i] == ',' || (p.s[p.i] == ')' && inParens) {
-				pendingBefore += ws
+			if len(cur.nodes) == 0 {
+				p.spaces = ws
 				continue
 			}
-			if len(cur.nodes) == 0 || cur.nodes[len(cur.nodes)-1].kind == selCombinator {
-				pendingBefore += ws
+			if p.i >= len(p.s) || p.s[p.i] == ',' || (p.s[p.i] == ')' && inParens) {
+				cur.nodes[len(cur.nodes)-1].after += ws
 				continue
 			}
 			nc := p.s[p.i]
@@ -207,6 +221,9 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 				after := p.readWS()
 				addNode(&selNode{kind: selCombinator, value: string(nc), before: ws, after: after})
 				continue
+			}
+			if strings.HasSuffix(ws, " ") {
+				p.spaces = "" // the original does not print them here
 			}
 			addNode(&selNode{kind: selCombinator, value: " ", raw: ws})
 		case c == '>' || c == '+' || c == '~':
@@ -260,6 +277,7 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			}
 			p.readWord()
 			n := &selNode{kind: selPseudo, value: p.s[start:p.i]}
+			addNode(n)
 			if p.i < len(p.s) && p.s[p.i] == '(' {
 				p.i++
 				n.parens = true
@@ -268,7 +286,6 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 					p.i++
 				}
 			}
-			addNode(n)
 		case c == '&':
 			p.i++
 			addNode(&selNode{kind: selNesting, value: "&"})
@@ -292,20 +309,8 @@ func (p *selParser) parseList(inParens bool) []*selSel {
 			addNode(&selNode{kind: selTag, value: w})
 		}
 	}
-	if pendingBefore != "" {
-		attachTrailing(cur, &pendingBefore)
-	}
 	sels = append(sels, cur)
 	return sels
-}
-
-func attachTrailing(cur *selSel, ws *string) {
-	if len(cur.nodes) > 0 {
-		cur.nodes[len(cur.nodes)-1].after += *ws
-	} else {
-		cur.nodes = append(cur.nodes, &selNode{kind: selComment, value: "", before: *ws})
-	}
-	*ws = ""
 }
 
 // unesc removes CSS escapes (postcss-selector-parser util/unesc).
@@ -351,16 +356,44 @@ func isHexByte(c byte) bool {
 	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 }
 
-// ---- walking ----
+// ---- walking and changing ----
 
-// walkSel visits nodes in a selector and its pseudo arguments. fn returns false to stop.
-func walkSel(s *selSel, fn func(n *selNode, parent *selSel) bool) bool {
-	for _, n := range append([]*selNode{}, s.nodes...) {
-		if !fn(n, s) {
+// These are the methods of postcss-selector-parser's Container and Node.
+// Tailwind changes selectors while it walks them, and which nodes the walk
+// still visits then depends on the position each keeps for it.
+
+// selectorError stands for the TypeError the original throws at a selector it
+// left in a state it can't handle. Tailwind then drops the candidate.
+type selectorError struct{}
+
+// throwsSelectorError runs fn and reports whether it threw one.
+func throwsSelectorError(fn func()) (threw bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, threw = r.(selectorError); !threw {
+				panic(r)
+			}
+		}
+	}()
+	fn()
+	return false
+}
+
+// walk visits the nodes and those in their arguments. fn returns false to stop.
+func (s *selSel) walk(fn func(n *selNode) bool) bool {
+	i := 0
+	s.walks = append(s.walks, &i)
+	defer func() { s.walks = s.walks[:len(s.walks)-1] }()
+	for ; i < len(s.nodes); i++ {
+		n := s.nodes[i]
+		if n.kind == selList && len(n.args) > 0 {
+			panic(selectorError{}) // an array has no walk method
+		}
+		if !fn(n) {
 			return false
 		}
 		for _, a := range n.args {
-			if !walkSel(a, fn) {
+			if !a.walk(fn) {
 				return false
 			}
 		}
@@ -368,9 +401,9 @@ func walkSel(s *selSel, fn func(n *selNode, parent *selSel) bool) bool {
 	return true
 }
 
-func (r *selRoot) walk(fn func(n *selNode, parent *selSel) bool) {
+func (r *selRoot) walk(fn func(n *selNode) bool) {
 	for _, s := range r.sels {
-		if !walkSel(s, fn) {
+		if !s.walk(fn) {
 			return
 		}
 	}
@@ -385,24 +418,77 @@ func (s *selSel) index(n *selNode) int {
 	return -1
 }
 
-func (s *selSel) remove(n *selNode) {
-	if i := s.index(n); i >= 0 {
-		s.nodes = append(s.nodes[:i], s.nodes[i+1:]...)
+func (s *selSel) push(n *selNode) {
+	n.parent = s
+	s.nodes = append(s.nodes, n)
+}
+
+func (s *selSel) insertBefore(old, n *selNode) {
+	n.parent = s
+	at := s.index(old)
+	s.nodes = slices.Insert(s.nodes, at, n)
+	for _, i := range s.walks {
+		if *i <= at {
+			*i++
+		}
 	}
 }
 
-func (s *selSel) replace(n *selNode, with []*selNode) {
-	i := s.index(n)
-	if i < 0 {
+func (s *selSel) insertAfter(old, n *selNode) {
+	n.parent = s
+	at := s.index(old)
+	s.nodes = slices.Insert(s.nodes, at+1, n)
+	for _, i := range s.walks {
+		if at <= *i {
+			*i++
+		}
+	}
+}
+
+func (s *selSel) removeChild(n *selNode) {
+	at := s.index(n)
+	if at < 0 {
+		panic(selectorError{})
+	}
+	n.parent = nil
+	s.nodes = slices.Delete(s.nodes, at, at+1)
+	for _, i := range s.walks {
+		if *i >= at {
+			*i--
+		}
+	}
+}
+
+func (n *selNode) remove() {
+	if n.parent != nil {
+		n.parent.removeChild(n)
+	}
+}
+
+func (n *selNode) replaceWith(nodes ...*selNode) {
+	if n.parent == nil {
 		return
 	}
-	rest := append([]*selNode{}, s.nodes[i+1:]...)
-	s.nodes = append(append(s.nodes[:i], with...), rest...)
+	for _, x := range nodes {
+		n.parent.insertBefore(n, x)
+	}
+	n.remove()
 }
 
-func (s *selSel) insertAt(i int, nodes ...*selNode) {
-	rest := append([]*selNode{}, s.nodes[i:]...)
-	s.nodes = append(append(s.nodes[:i], nodes...), rest...)
+// next is the node after n, or nil.
+func (n *selNode) next() *selNode {
+	if i := n.parent.index(n) + 1; i < len(n.parent.nodes) {
+		return n.parent.nodes[i]
+	}
+	return nil
+}
+
+// prev is the node before n, or nil.
+func (n *selNode) prev() *selNode {
+	if i := n.parent.index(n) - 1; i >= 0 {
+		return n.parent.nodes[i]
+	}
+	return nil
 }
 
 // getClasses returns the classes of a selector, ignoring those inside :not().
@@ -429,8 +515,9 @@ func getClassesIgnoringNot(selector string) []string {
 	return out
 }
 
-// classNameFromSelector returns the last class of the first selector.
-func classNameFromSelector(selector string) string {
+// ClassOf returns the last class at the top level of the first selector, which
+// JavaScript's modifySelectors() gives as className.
+func ClassOf(selector string) string {
 	r := parseSelector(selector)
 	if len(r.sels) == 0 {
 		return ""
@@ -457,10 +544,13 @@ func consumeEscape(s string, i int) int {
 		for k < len(s) && k-j < 6 && isHexByte(s[k]) {
 			k++
 		}
-		if k < len(s) && s[k] == ' ' {
+		if k-j < 6 && k < len(s) && s[k] == ' ' {
 			k++
 		}
 		return k
+	}
+	if strings.IndexByte("\t\n\r\f", s[j]) >= 0 {
+		return j
 	}
 	return j + 1
 }

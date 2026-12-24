@@ -1,0 +1,497 @@
+.card {
+  padding: 1rem;
+}
+
+.card .title {
+  font-weight: 700;
+}
+
+.card .\!title {
+  font-weight: 700 !important;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    box-shadow: 0 1px 2px #0003;
+  }
+
+  .card .badge:hover {
+    opacity: 1;
+  }
+}
+
+.fold[open] > :where(.fold-body), .fold-open > :where(.fold-body) {
+  padding-bottom: 1rem;
+}
+
+.row > :where(.cell) {
+  padding: .5rem;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+.theme-dark .surface {
+  background-color: #1a202c;
+}
+
+.theme-dark .\!surface {
+  background-color: #1a202c !important;
+}
+
+.theme-dark .ink {
+  color: #eee;
+}
+
+.fold[open] > :where(.before\:fold-body)::before, .fold-open > :where(.before\:fold-body)::before {
+  content: var(--tw-content);
+  padding-bottom: 1rem;
+}
+
+.fold[open] > :where(.hover\:fold-body:hover), .fold-open > :where(.hover\:fold-body:hover) {
+  padding-bottom: 1rem;
+}
+
+.row > :where(.hover\:cell:hover) {
+  padding: .5rem;
+}
+
+.row > :where(.group[open] .group-open\:cell) {
+  padding: .5rem;
+}
+
+.card .group:hover .group-hover\:title {
+  font-weight: 700;
+}
+
+.card .peer:checked ~ .peer-checked\:title {
+  font-weight: 700;
+}
+
+.row > :where(.peer:checked ~ .peer-checked\:cell) {
+  padding: .5rem;
+}
+
+@media not all and (min-width: 1280px) {
+  .fold[open] > :where(.max-xl\:fold-body), .fold-open > :where(.max-xl\:fold-body) {
+    padding-bottom: 1rem;
+  }
+}
+
+@media not all and (min-width: 1024px) {
+  .max-lg\:card {
+    padding: 1rem;
+  }
+
+  .max-lg\:card .title {
+    font-weight: 700;
+  }
+
+  .max-lg\:card {
+    padding: 1rem;
+  }
+
+  .max-lg\:card .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .max-lg\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-lg\:card .badge:hover {
+      opacity: 1;
+    }
+  }
+
+  .max-lg\:card {
+    padding: 1rem;
+  }
+
+  .max-lg\:card .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .max-lg\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-lg\:card .badge:hover {
+      opacity: 1;
+    }
+
+    .max-lg\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-lg\:card .badge:hover {
+      opacity: 1;
+    }
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .max-md\:container {
+    width: 100%;
+  }
+
+  @media (min-width: 640px) {
+    .max-md\:container {
+      max-width: 640px;
+    }
+  }
+
+  .max-md\:container {
+    width: 100%;
+  }
+
+  @media (min-width: 640px) {
+    .max-md\:container {
+      max-width: 640px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .max-md\:container {
+      max-width: 768px;
+    }
+  }
+
+  .max-md\:container {
+    width: 100%;
+  }
+
+  @media (min-width: 640px) {
+    .max-md\:container {
+      max-width: 640px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .max-md\:container {
+      max-width: 768px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .max-md\:container {
+      max-width: 1024px;
+    }
+  }
+
+  .max-md\:container {
+    width: 100%;
+  }
+
+  @media (min-width: 640px) {
+    .max-md\:container {
+      max-width: 640px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .max-md\:container {
+      max-width: 768px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .max-md\:container {
+      max-width: 1024px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .max-md\:container {
+      max-width: 1280px;
+    }
+  }
+
+  .max-md\:container {
+    width: 100%;
+  }
+
+  @media (min-width: 640px) {
+    .max-md\:container {
+      max-width: 640px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .max-md\:container {
+      max-width: 768px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .max-md\:container {
+      max-width: 1024px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .max-md\:container {
+      max-width: 1280px;
+    }
+  }
+
+  @media (min-width: 1536px) {
+    .max-md\:container {
+      max-width: 1536px;
+    }
+  }
+
+  .max-md\:hover\:card:hover {
+    padding: 1rem;
+  }
+
+  .max-md\:hover\:card:hover .title {
+    font-weight: 700;
+  }
+
+  .max-md\:hover\:card:hover {
+    padding: 1rem;
+  }
+
+  .max-md\:hover\:card:hover .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .max-md\:hover\:card:hover:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-md\:hover\:card:hover .badge:hover {
+      opacity: 1;
+    }
+  }
+
+  .max-md\:hover\:card:hover {
+    padding: 1rem;
+  }
+
+  .max-md\:hover\:card:hover .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .max-md\:hover\:card:hover:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-md\:hover\:card:hover .badge:hover {
+      opacity: 1;
+    }
+
+    .max-md\:hover\:card:hover:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-md\:hover\:card:hover .badge:hover {
+      opacity: 1;
+    }
+  }
+}
+
+@media not all and (min-width: 640px) {
+  @media (hover: hover) {
+    .card .max-sm\:badge:hover {
+      opacity: 1;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .max-\[640px\]\:card {
+    padding: 1rem;
+  }
+
+  .max-\[640px\]\:card .title {
+    font-weight: 700;
+  }
+
+  .max-\[640px\]\:card {
+    padding: 1rem;
+  }
+
+  .max-\[640px\]\:card .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .max-\[640px\]\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-\[640px\]\:card .badge:hover {
+      opacity: 1;
+    }
+  }
+
+  .max-\[640px\]\:card {
+    padding: 1rem;
+  }
+
+  .max-\[640px\]\:card .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .max-\[640px\]\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-\[640px\]\:card .badge:hover {
+      opacity: 1;
+    }
+
+    .max-\[640px\]\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .max-\[640px\]\:card .badge:hover {
+      opacity: 1;
+    }
+  }
+}
+
+@media (min-width: 768px) {
+  .card .md\:title {
+    font-weight: 700;
+  }
+}
+
+@media (min-width: 1120px) {
+  .min-\[1120px\]\:card {
+    padding: 1rem;
+  }
+
+  .min-\[1120px\]\:card .title {
+    font-weight: 700;
+  }
+
+  .min-\[1120px\]\:card {
+    padding: 1rem;
+  }
+
+  .min-\[1120px\]\:card .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .min-\[1120px\]\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .min-\[1120px\]\:card .badge:hover {
+      opacity: 1;
+    }
+  }
+
+  .min-\[1120px\]\:card {
+    padding: 1rem;
+  }
+
+  .min-\[1120px\]\:card .title {
+    font-weight: 700;
+  }
+
+  @media (hover: hover) {
+    .min-\[1120px\]\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .min-\[1120px\]\:card .badge:hover {
+      opacity: 1;
+    }
+
+    .min-\[1120px\]\:card:hover {
+      box-shadow: 0 1px 2px #0003;
+    }
+
+    .min-\[1120px\]\:card .badge:hover {
+      opacity: 1;
+    }
+  }
+}
+
+.theme-dark .hover\:surface:hover {
+  background-color: #1a202c;
+}
+
+@media not all and (min-width: 1024px) {
+  @keyframes ping {
+    75%, 100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
+
+  .max-lg\:animate-ping {
+    animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .max-md\:animate-spin {
+    animation: spin 1s linear infinite;
+  }
+}
+
+@media not all and (min-width: 640px) {
+  .max-sm\:space-x-2 > :not([hidden]) ~ :not([hidden]) {
+    --tw-space-x-reverse: 0;
+    margin-right: calc(0.5rem * var(--tw-space-x-reverse));
+    margin-left: calc(0.5rem * calc(1 - var(--tw-space-x-reverse)));
+  }
+}
+
+@media (min-width: 500px) {
+  @keyframes bounce {
+    0%, 100% {
+      transform: translateY(-25%);
+      animation-timing-function: cubic-bezier(0.8,0,1,1);
+    }
+
+    50% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0,0,0.2,1);
+    }
+
+    0%, 100% {
+      transform: translateY(-25%);
+      animation-timing-function: cubic-bezier(0.8,0,1,1);
+    }
+
+    50% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0,0,0.2,1);
+    }
+  }
+
+  .min-\[500px\]\:animate-bounce {
+    animation: bounce 1s infinite;
+  }
+}
+
+@media (min-width: 768px) {
+  .theme-dark .md\:ink {
+    color: #eee;
+  }
+}

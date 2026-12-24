@@ -6,6 +6,7 @@ package tailwind
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -21,7 +22,7 @@ func reEscape(s string) string {
 }
 
 func buildExtractorRegexps(separator, prefix string) []*jsRegex {
-	sep := reEscapeIfSpecial(separator)
+	sep := separator // not escaped, as in Tailwind: "." is any character
 	pfx := ""
 	if prefix != "" {
 		pfx = reOptional(rePattern(`-?`, reEscapeIfSpecial(prefix)))
@@ -90,6 +91,7 @@ func reEscapeIfSpecial(s string) string {
 
 // Extractor finds class candidates in content, like Tailwind's default extractor.
 type Extractor struct {
+	cfg      *Config
 	patterns []*jsRegex
 	seen     map[string]bool
 	cache    map[string][]string
@@ -101,7 +103,10 @@ func NewExtractor(cfg *Config) *Extractor {
 	if sep == "" {
 		sep = ":"
 	}
-	return &Extractor{patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
+	if _, err := compileJSRegex("a?" + sep); err != nil {
+		sep = reEscape(sep) // Tailwind throws, for "(" for example
+	}
+	return &Extractor{cfg: cfg, patterns: buildExtractorRegexps(sep, cfg.Prefix), seen: map[string]bool{}, cache: map[string][]string{}}
 }
 
 // ExtractLine returns the candidates of one (already trimmed) line, in the
@@ -109,13 +114,24 @@ func NewExtractor(cfg *Config) *Extractor {
 func (e *Extractor) ExtractLine(line string) []string {
 	var results []string
 	in := utf16Encode(line)
+	ascii := len(in) == len(line)
 	for _, p := range e.patterns {
 		for _, m := range p.matchAllUnits(in) {
-			results = append(results, clipAtBalancedParens(utf16Decode(in[m[0]:m[1]])))
+			var match string
+			if ascii {
+				match = line[m[0]:m[1]]
+			} else {
+				match = utf16Decode(in[m[0]:m[1]])
+			}
+			results = append(results, clipAtBalancedParens(match))
 		}
 	}
 	n := len(results)
 	for _, result := range results[:n] {
+		if !strings.Contains(result, ".") {
+			results = append(results, result)
+			continue
+		}
 		segs := splitAtTopLevelOnly(result, ".")
 		for idx := 0; idx < len(segs); idx++ {
 			if idx >= len(segs)-1 {
@@ -135,21 +151,59 @@ func (e *Extractor) ExtractLine(line string) []string {
 // AddContent extracts candidates from file content into set
 // (getClassCandidates: per line, trimmed, each distinct line once).
 func (e *Extractor) AddContent(content string, set map[string]bool) {
+	e.addContent(content, e.ExtractLine, set)
+}
+
+// AddFile is AddContent for a file with the given extension ("html"), with
+// the config's Transform and Extract functions for it. Tailwind's built-in
+// transformers change only Svelte's, where a class can be written
+// class:p-4={big}.
+func (e *Extractor) AddFile(ext, content string, set map[string]bool) {
+	extract, _ := e.extractor(ext)
+	e.addContent(e.transform(ext, content), extract, set)
+}
+
+// transform returns content as the transformer for its extension leaves it.
+func (e *Extractor) transform(ext, content string) string {
+	for _, key := range []string{ext, "DEFAULT"} {
+		if f := e.cfg.Transform[key]; f != nil {
+			return f(content)
+		}
+	}
+	if ext == "svelte" {
+		content = svelteClassRe.ReplaceAllString(content, " ")
+	}
+	return content
+}
+
+// extractor returns the function that finds the candidates in the lines of
+// files with the extension, and its key in the config: "." for ExtractLine,
+// which no extension is.
+func (e *Extractor) extractor(ext string) (extract func(line string) []string, key string) {
+	for _, key := range []string{ext, "DEFAULT"} {
+		if f := e.cfg.Extract[key]; f != nil {
+			return f, key
+		}
+	}
+	return e.ExtractLine, "."
+}
+
+func extension(file string) string { return strings.TrimPrefix(filepath.Ext(file), ".") }
+
+func (e *Extractor) addContent(content string, extract func(string) []string, set map[string]bool) {
 	for _, line := range strings.Split(content, "\n") {
 		line = jsTrim(line)
 		if e.seen[line] {
 			continue
 		}
 		e.seen[line] = true
-		for _, m := range e.ExtractLine(line) {
+		for _, m := range extract(line) {
 			if m != "!*" {
 				set[m] = true
 			}
 		}
 	}
 }
-
-var specialsRe = regexp.MustCompile(`[\[\]'"` + "`" + `]`)
 
 // clipAtBalancedParens clips an arbitrary-value candidate where its brackets
 // balance (defaultExtractor.js).
@@ -164,11 +218,11 @@ func clipAtBalancedParens(input string) string {
 	var ents []ent
 	isSpecial := func(c byte) bool { return c == '[' || c == ']' || c == '\'' || c == '"' || c == '`' }
 	for i := 0; i < len(input); {
-		loc := specialsRe.FindStringIndex(input[i:])
-		if loc == nil {
+		idx := strings.IndexAny(input[i:], "[]'\"`")
+		if idx < 0 {
 			break
 		}
-		idx := i + loc[0]
+		idx += i
 		ents = append(ents, ent{input[idx : idx+1], idx})
 		j := idx + 1
 		if j < len(input) && !isSpecial(input[j]) {
@@ -231,20 +285,18 @@ func allowedClassChar(ch string) bool {
 var svelteClassRe = regexp.MustCompile(`(^|\s)class:`)
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
-// collect from them (built-in transformers: svelte's `class:` directive).
-func ExtractFiles(cfg *Config, files []string) (map[string]bool, error) {
+// collect from them. Content keeps such a set up to date while files are
+// edited.
+func ExtractFiles(cfg *Config, files []string) (set map[string]bool, err error) {
+	defer catchBuildError(&err) // from the config's content.extract and transform
 	e := NewExtractor(cfg)
-	set := map[string]bool{}
+	set = map[string]bool{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}
-		content := string(b)
-		if strings.HasSuffix(f, ".svelte") {
-			content = svelteClassRe.ReplaceAllStringFunc(content, func(string) string { return " " })
-		}
-		e.AddContent(content, set)
+		e.AddFile(extension(f), string(b), set)
 	}
 	return set, nil
 }

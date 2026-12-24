@@ -1,0 +1,413 @@
+package tailwind
+
+// What the functions of a config file can use: plugin() and the plugin API,
+// theme() and the helpers of a theme section. Also the conversion of what a
+// config file evaluates to into the values ResolveConfig takes.
+
+import "github.com/gav4you/go-tailwind/internal/jsread"
+
+type (
+	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
+	jsNamedPlugin struct{ name string }
+	// jsPluginWithOptions is what plugin.withOptions() returns.
+	jsPluginWithOptions struct {
+		plugin, config any
+		m              *jsModule
+		at             jsread.Node
+	}
+)
+
+// pluginModule is require('tailwindcss/plugin').
+func pluginModule() *jsNative {
+	return &jsNative{
+		name: "plugin",
+		call: func(c *jsCall) any {
+			return c.m.run.pluginDef(c.m, c.at, c.arg(0), c.arg(1))
+		},
+		props: NewObj("withOptions", &jsNative{name: "withOptions", call: func(c *jsCall) any {
+			return &jsPluginWithOptions{c.arg(0), c.arg(1), c.m, c.at}
+		}}),
+	}
+}
+
+func (r *jsRun) pluginDef(m *jsModule, at jsread.Node, handler, config any) *PluginDef {
+	d := &PluginDef{}
+	switch h := handler.(type) {
+	case nil:
+	case Plugin:
+		d.Handler = h
+	case *jsFunc:
+		d.Handler = func(api *PluginAPI) { r.invoke(h, r.pluginAPI(api)) }
+	default:
+		m.fail(at, "the plugin is not a function")
+	}
+	if !isNullish(config) {
+		o, ok := config.(*Obj)
+		if !ok {
+			m.fail(at, "the plugin's config is not an object")
+		}
+		d.Config = r.config(o)
+	}
+	return d
+}
+
+func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any {
+	var config any
+	if p.config != nil {
+		config = m.call(at, p.config, args)
+	}
+	return m.run.pluginDef(m, at, m.call(at, p.plugin, args), config)
+}
+
+func (m *jsModule) namedPlugin(at jsread.Node, name string, args []any) any {
+	if name == lineClampPlugin {
+		return name // ResolveConfig has a warning for it
+	}
+	var options *Obj
+	if len(args) > 0 && !isNullish(args[0]) {
+		o, ok := m.run.value(args[0]).(*Obj)
+		if !ok {
+			m.fail(at, "the options of %s are not an object", name)
+		}
+		options = o
+	}
+	d, err := NewPlugin(name, options)
+	if err != nil {
+		m.fail(at, "%s: %v", name, err)
+	}
+	return d
+}
+
+// invoke calls a function of a config file from Go.
+func (r *jsRun) invoke(f any, args ...any) any {
+	switch f := f.(type) {
+	case *jsFunc:
+		return f.m.call(f.fn, f, args)
+	case ConfigFunc, ColorFunc:
+		var o ColorOptions
+		if len(args) > 0 {
+			o = colorOptions(args[0])
+		}
+		v, _ := callColor(f, o)
+		return v
+	}
+	fail("config: this function cannot be used here")
+	return nil
+}
+
+// colorOptions reads what a config file calls a colour with.
+func colorOptions(v any) (c ColorOptions) {
+	o, _ := v.(*Obj)
+	if v := o.lookup("opacityValue"); !isNullish(v) {
+		c.OpacityValue = v
+	}
+	if v := o.lookup("opacityVariable"); !isNullish(v) {
+		c.OpacityVariable = jsToString(v)
+	}
+	return c
+}
+
+// ---- conversion to config values ----
+
+const maxConfigDepth = 200
+
+// value converts what a config file evaluates to into config values:
+// functions become ConfigFunc, null becomes nil.
+func (r *jsRun) value(v any) any { return r.convert(v, 0) }
+
+func (r *jsRun) convert(v any, depth int) any {
+	if depth > maxConfigDepth {
+		fail("config: a value contains itself")
+	}
+	switch x := v.(type) {
+	case jsread.Null:
+		return nil
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = r.convert(e, depth+1)
+		}
+		return out
+	case *Obj:
+		out := NewObj()
+		for k, e := range x.All() {
+			out.Set(k, r.convert(e, depth+1))
+		}
+		return out
+	case *jsFunc, *jsNative:
+		return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+	}
+	return v
+}
+
+// config converts a config object, whose plugins, presets and content hold
+// other things than values.
+func (r *jsRun) config(o *Obj) *Obj {
+	out := NewObj()
+	for k, v := range o.All() {
+		switch k {
+		case "plugins":
+			list, ok := v.([]any)
+			if !ok {
+				break
+			}
+			plugins := make([]any, len(list))
+			for i, p := range list {
+				plugins[i] = r.plugin(p)
+			}
+			out.Set(k, plugins)
+			continue
+		case "presets":
+			list, ok := v.([]any)
+			if !ok {
+				break
+			}
+			presets := make([]any, len(list))
+			for i, p := range list {
+				switch p := p.(type) {
+				case *Obj:
+					presets[i] = r.config(p)
+				case *jsFunc:
+					presets[i] = ConfigFunc(func(*FuncArgs) any {
+						if o, ok := r.invoke(p).(*Obj); ok {
+							return r.config(o)
+						}
+						return nil
+					})
+				default:
+					presets[i] = r.value(p)
+				}
+			}
+			out.Set(k, presets)
+			continue
+		case "content", "purge":
+			if c, ok := v.(*Obj); ok {
+				for _, name := range []string{"extract", "transform"} {
+					fns := []any{c.lookup(name)}
+					for _, kv := range forIn(c.lookup(name)) {
+						fns = append(fns, kv.v)
+					}
+					for _, f := range fns {
+						if f, ok := f.(*jsFunc); ok {
+							f.m.unsupported(f.fn, k+"."+name)
+						}
+					}
+				}
+			}
+		}
+		if containsItself(v, map[any]bool{identity(o): true}) {
+			if configKeys[k] {
+				fail("config: %s contains itself, which Tailwind can't read either (an object that a file exports by name and also as its default gets a property with that name: itself)", k)
+			}
+			// So does the config itself in `export const config = {...};
+			// export default config`, where nothing reads it.
+			continue
+		}
+		out.Set(k, r.value(v))
+	}
+	return out
+}
+
+// configKeys are the properties of a config that Tailwind reads.
+var configKeys = map[string]bool{
+	"blocklist": true, "content": true, "corePlugins": true, "darkMode": true,
+	"experimental": true, "future": true, "important": true, "mode": true,
+	"plugins": true, "prefix": true, "presets": true, "purge": true,
+	"safelist": true, "separator": true, "theme": true, "variants": true,
+}
+
+// containsItself reports whether v holds one of the objects around it.
+func containsItself(v any, around map[any]bool) bool {
+	key := identity(v)
+	if key == nil {
+		return false
+	}
+	if around[key] {
+		return true
+	}
+	around[key] = true
+	defer delete(around, key)
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			if containsItself(e, around) {
+				return true
+			}
+		}
+	case *Obj:
+		for _, e := range x.All() {
+			if containsItself(e, around) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (r *jsRun) plugin(v any) any {
+	switch p := v.(type) {
+	case *jsFunc:
+		return r.pluginDef(p.m, p.fn, p, nil)
+	case *jsNamedPlugin:
+		if p.name == lineClampPlugin {
+			return p.name
+		}
+		d, err := NewPlugin(p.name, nil)
+		if err != nil {
+			fail("config: %v", err)
+		}
+		return d
+	case *jsPluginWithOptions:
+		return p.make(p.m, p.at, nil)
+	case *Obj:
+		if h, ok := p.lookup("handler").(*jsFunc); ok {
+			return r.pluginDef(h.m, h.fn, h, p.lookup("config"))
+		}
+	}
+	return r.value(v)
+}
+
+// ---- what functions receive ----
+
+// funcArgs is what Tailwind calls a function in a theme with.
+func (r *jsRun) funcArgs(a *FuncArgs) []any {
+	if a.Theme == nil {
+		return []any{a.colorArgs()}
+	}
+	utils := NewObj(
+		"colors", loadDefaults().colors,
+		"negative", &jsNative{name: "negative", call: func(c *jsCall) any { return Negative(c.value(0)) }},
+		"breakpoints", &jsNative{name: "breakpoints", call: func(c *jsCall) any { return Breakpoints(c.value(0)) }},
+	)
+	theme := &jsNative{name: "theme", props: utils.Clone(), call: func(c *jsCall) any {
+		return a.Theme(c.path(), c.arg(1))
+	}}
+	theme.props.Set("theme", theme)
+	return []any{theme, utils}
+}
+
+func (c *jsCall) path() string {
+	p, ok := c.arg(0).(string)
+	if !ok {
+		c.m.fail(c.at, "%s() needs a path", c.name)
+	}
+	return p
+}
+
+// pluginAPI is the object a plugin function is called with.
+func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
+	o := NewObj()
+	for name, f := range api.JS().All() {
+		o.Set(name, r.native(name, f.(JSFunc)))
+	}
+	o.Set("postcss", unsupportedObject("postcss", "parse", "root", "rule", "atRule", "decl", "comment", "list"))
+	return o
+}
+
+// native makes a function of Go callable in a config file.
+func (r *jsRun) native(name string, f JSFunc) *jsNative {
+	return &jsNative{name: name, call: func(c *jsCall) any {
+		defer func() {
+			switch e := recover().(type) {
+			case nil:
+			case *BuildError:
+				c.m.fail(c.at, "%s", e.Msg)
+			default:
+				panic(e)
+			}
+		}()
+		if name == "addVariant" && len(forIn(c.arg(2))) > 0 {
+			c.m.unsupported(c.at, "addVariant with options")
+		}
+		args := make([]any, len(c.args))
+		for i, a := range c.args {
+			args[i] = r.toGo(a)
+		}
+		return r.fromGo(f(args...))
+	}}
+}
+
+// toGo makes a value of a config file one for the plugin API: its functions
+// become JSFunc.
+func (r *jsRun) toGo(v any) any {
+	switch x := v.(type) {
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = r.toGo(e)
+		}
+		return out
+	case *Obj:
+		out := NewObj()
+		for k, e := range x.All() {
+			out.Set(k, r.toGo(e))
+		}
+		return out
+	case *jsFunc, *jsNative:
+		return JSFunc(func(args ...any) any {
+			for i, a := range args {
+				args[i] = r.fromGo(a)
+			}
+			return r.toGo(r.invoke(x, args...))
+		})
+	}
+	return v
+}
+
+// fromGo is what a config file gets for a value of the plugin API: functions
+// and CSS nodes in it become ones that a config file can use. Working on the
+// nodes themselves needs an engine.
+func (r *jsRun) fromGo(v any) any {
+	v, _ = r.convertGo("function", v)
+	return v
+}
+
+func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
+	switch x := v.(type) {
+	case JSFunc:
+		return r.native(name, x), true
+	case JSLazy:
+		v, _ = r.convertGo(name, x())
+		return v, true
+	case *VariantCtx:
+		return r.fromGo(x.js()), true
+	case *Node:
+		return unsupportedObject("container", "append", "each", "prepend", "walk", "walkAtRules", "walkDecls", "walkRules"), true
+	case []any:
+		list := x
+		for i, e := range x {
+			if e, ok := r.convertGo(name, e); ok {
+				if !changed {
+					list, changed = append([]any{}, x...), true
+				}
+				list[i] = e
+			}
+		}
+		return list, changed
+	case *Obj:
+		o := x
+		for k, e := range x.All() {
+			if e, ok := r.convertGo(k, e); ok {
+				if !changed {
+					o, changed = x.Clone(), true
+				}
+				o.Set(k, e)
+			}
+		}
+		return o, changed
+	}
+	return v, false
+}
+
+// unsupportedObject stands for an object of PostCSS: naming it is fine,
+// calling its methods is not.
+func unsupportedObject(name string, methods ...string) *Obj {
+	o := NewObj()
+	for _, k := range methods {
+		o.Set(k, &jsNative{name: k, call: func(c *jsCall) any {
+			c.m.unsupported(c.at, name+"."+k+"()")
+			return nil
+		}})
+	}
+	return o
+}

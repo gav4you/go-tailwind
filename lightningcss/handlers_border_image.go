@@ -5,9 +5,7 @@
 // Go port of lightningcss 1.0.0-alpha.72's src/properties/border_image.rs:
 // border-image and its longhands, and BorderImageHandler, which
 // BorderHandler runs. The same values serve mask-border and
-// -webkit-mask-box-image (masking.rs). Not ported: image fallbacks
-// (prefixed or colour-lowered gradients), which the targets do not need for
-// the images the Go port parses.
+// -webkit-mask-box-image (masking.rs).
 
 package lightningcss
 
@@ -147,6 +145,13 @@ func (b borderImageVal) compatible(t Targets) bool {
 	return b.Source.compatible(t) && b.Width.compatible(t) && b.Outset.compatible(t) && b.Repeat.compatible(t)
 }
 
+func (b borderImageVal) layerImage() imageV { return b.Source }
+
+func (b borderImageVal) withImage(im imageV) Value {
+	b.Source = im
+	return b
+}
+
 // parseBorderImageWith is BorderImage::parse_with_callback.
 func parseBorderImageWith(p *Parser, callback func(p *Parser) bool) (borderImageVal, error) {
 	var source *imageV
@@ -227,16 +232,18 @@ func parseBorderImageWith(p *Parser, callback func(p *Parser) bool) (borderImage
 type borderImageHandler struct {
 	source, slice, width, outset, repeat Value
 	vp                                   VendorPrefix
+	flushed                              uint8 // borderImageBits of the longhands declared so far
 	hasAny                               bool
 }
 
-func isBorderImageProp(n string) bool {
-	switch n {
-	case "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat":
-		return true
-	}
-	return false
+// borderImageBits gives each border-image property its longhands, one bit
+// each (BorderImageProperty).
+var borderImageBits = map[string]uint8{
+	"border-image-source": 1 << 0, "border-image-slice": 1 << 1, "border-image-width": 1 << 2,
+	"border-image-outset": 1 << 3, "border-image-repeat": 1 << 4, "border-image": 1<<5 - 1,
 }
+
+func isBorderImageProp(n string) bool { return borderImageBits[n] != 0 }
 
 func (h *borderImageHandler) reset() {
 	h.source, h.slice, h.width, h.outset, h.repeat = nil, nil, nil, nil, nil
@@ -269,7 +276,8 @@ func (h *borderImageHandler) handle(pr *Property, dest *[]Property, ctx *handler
 			}
 			np.ID.Prefix = ctx.targets.Prefixes(vp, "BorderImage")
 		}
-		*dest = append(*dest, np)
+		h.flushed |= borderImageBits[name]
+		*dest = append(*dest, ctx.addUnparsedFallbacks(np))
 		return true
 	}
 	if pr.Value == nil {
@@ -318,7 +326,10 @@ func (h *borderImageHandler) handle(pr *Property, dest *[]Property, ctx *handler
 	return true
 }
 
-func (h *borderImageHandler) finalize(dest *[]Property, ctx *handlerContext) { h.flush(dest, ctx) }
+func (h *borderImageHandler) finalize(dest *[]Property, ctx *handlerContext) {
+	h.flush(dest, ctx)
+	h.flushed = 0
+}
 
 func (h *borderImageHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if !h.hasAny {
@@ -330,22 +341,42 @@ func (h *borderImageHandler) flush(dest *[]Property, ctx *handlerContext) {
 	if source != nil && slice != nil && width != nil && outset != nil && repeat != nil {
 		b := borderImageVal{source.(imageV), slice.(borderImageSlice), width.(rectVal), outset.(rectVal), repeat.(borderImageRepeat)}
 		prefix := h.vp
+		push := func(b borderImageVal) {
+			// A prefixed gradient works only under the same prefix of
+			// border-image, if there is one.
+			vp := prefix
+			if p := b.Source.vendorPrefix() & prefix; p != 0 {
+				vp = p
+			}
+			*dest = append(*dest, newPrefixedProp("border-image", b, vp))
+		}
 		if prefix.Contains(PrefixNone) && !b.Slice.Fill {
 			prefix = ctx.targets.Prefixes(h.vp, "BorderImage")
+			if h.flushed == 0 {
+				older, newest := valueFallbacks(b, ctx.targets)
+				for _, f := range older {
+					push(f.(borderImageVal))
+				}
+				b = newest.(borderImageVal)
+			}
 		}
-		if p := b.Source.vendorPrefix() & prefix; p != 0 {
-			prefix = p
-		}
-		*dest = append(*dest, newPrefixedProp("border-image", b, prefix))
+		push(b)
+		h.flushed |= borderImageBits["border-image"]
 	} else {
 		for _, x := range []struct {
 			n string
 			v Value
 		}{{"border-image-source", source}, {"border-image-slice", slice}, {"border-image-width", width},
 			{"border-image-outset", outset}, {"border-image-repeat", repeat}} {
-			if x.v != nil {
-				*dest = append(*dest, newProp(x.n, x.v))
+			if x.v == nil {
+				continue
 			}
+			pr := newProp(x.n, x.v)
+			if h.flushed&borderImageBits[x.n] == 0 {
+				pr.Value = appendFallbacks(dest, pr.ID, x.v, ctx.targets)
+			}
+			h.flushed |= borderImageBits[x.n]
+			*dest = append(*dest, pr)
 		}
 	}
 	h.vp = 0

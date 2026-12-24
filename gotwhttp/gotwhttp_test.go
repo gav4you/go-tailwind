@@ -1,0 +1,225 @@
+package gotwhttp
+
+import (
+	"bytes"
+	"compress/gzip"
+	"go/build"
+	"html/template"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+var testCSS = strings.Repeat(".flex{display:flex}.p-4{padding:1rem}", 40)
+
+// get requests path from h, with headers given as name, value pairs.
+func get(h http.Handler, method, path string, headers ...string) *http.Response {
+	r := httptest.NewRequest(method, path, nil)
+	for i := 0; i < len(headers); i += 2 {
+		r.Header.Set(headers[i], headers[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func body(t *testing.T, res *http.Response) string {
+	t.Helper()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestStylesheet(t *testing.T) {
+	s := New("/styles/", testCSS)
+	res := get(s, "GET", s.Href())
+	if got := body(t, res); res.StatusCode != 200 || got != testCSS {
+		t.Errorf("GET %s = %d, %d bytes; want 200 and the stylesheet", s.Href(), res.StatusCode, len(got))
+	}
+	for name, want := range map[string]string{
+		"Content-Type":           "text/css; charset=utf-8",
+		"Cache-Control":          "public, max-age=31536000, immutable",
+		"Vary":                   "Accept-Encoding",
+		"X-Content-Type-Options": "nosniff",
+		"Content-Encoding":       "",
+	} {
+		if got := res.Header.Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+
+	if other := New("/styles/", testCSS+"a{}"); other.Href() == s.Href() {
+		t.Errorf("two stylesheets share the address %s", s.Href())
+	}
+	if again := New("/styles/", testCSS); again.Href() != s.Href() {
+		t.Errorf("the same stylesheet is at %s and at %s", s.Href(), again.Href())
+	}
+}
+
+// During a deploy, pages ask one version of the app for the other's
+// stylesheet. A cache that kept the answer would keep the wrong styles.
+func TestOtherVersion(t *testing.T) {
+	s := New("/styles/", testCSS)
+	for _, path := range []string{"/styles/app.0123456789ab.css", "/styles/app.css"} {
+		res := get(s, "GET", path)
+		if got := body(t, res); res.StatusCode != 200 || got != testCSS {
+			t.Errorf("GET %s = %d, %d bytes; want 200 and the stylesheet", path, res.StatusCode, len(got))
+		}
+		if got := res.Header.Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("GET %s: Cache-Control = %q, want no-cache", path, got)
+		}
+	}
+}
+
+func TestCompression(t *testing.T) {
+	s := New("/styles/", testCSS)
+	for header, want := range map[string]bool{
+		"gzip, deflate, br, zstd": true,
+		"br;q=1.0, GZIP;q=0.5":    true,
+		"gzip;q=0, br":            false,
+		"br":                      false,
+		"x-gzip":                  false,
+		"":                        false,
+	} {
+		res := get(s, "GET", s.Href(), "Accept-Encoding", header)
+		if got := res.Header.Get("Content-Encoding") == "gzip"; got != want {
+			t.Errorf("Accept-Encoding %q: compressed = %v, want %v", header, got, want)
+		}
+	}
+
+	plain := get(s, "GET", s.Href())
+	res := get(s, "GET", s.Href(), "Accept-Encoding", "gzip")
+	if res.ContentLength <= 0 || res.ContentLength >= int64(len(testCSS)) {
+		t.Errorf("Content-Length = %d, want less than %d", res.ContentLength, len(testCSS))
+	}
+	if a, b := plain.Header.Get("ETag"), res.Header.Get("ETag"); a == b {
+		t.Errorf("both encodings have the ETag %s", a)
+	}
+	zr, err := gzip.NewReader(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if _, err := io.Copy(&b, zr); err != nil || b.String() != testCSS {
+		t.Errorf("decompressed to %d bytes, %v; want the stylesheet", b.Len(), err)
+	}
+
+	tiny := New("/styles/", "a{b:c}")
+	res = get(tiny, "GET", tiny.Href(), "Accept-Encoding", "gzip")
+	if res.Header.Get("Content-Encoding") != "" || body(t, res) != "a{b:c}" {
+		t.Error("a stylesheet that gzip makes longer was compressed")
+	}
+}
+
+// Compressing middleware that does not look whether a response is compressed
+// already must get one that is not.
+func TestCompressionMiddleware(t *testing.T) {
+	s := New("/styles/", testCSS)
+	for name, value := range map[string]string{
+		"Vary":             "Origin, Accept-Encoding", // as echo sets it
+		"Content-Encoding": "gzip",                    // as gin sets it
+	} {
+		w := httptest.NewRecorder()
+		w.Header().Set(name, value)
+		r := httptest.NewRequest("GET", s.Href(), nil)
+		r.Header.Set("Accept-Encoding", "gzip")
+		s.ServeHTTP(w, r)
+		if w.Body.String() != testCSS {
+			t.Errorf("with %s: %s set, the response was compressed", name, value)
+		}
+		if got := w.Header().Values(name); len(got) != 1 || got[0] != value {
+			t.Errorf("%s is now %q", name, got)
+		}
+	}
+}
+
+func TestRequests(t *testing.T) {
+	s := New("/styles/", testCSS)
+	etag := get(s, "GET", s.Href()).Header.Get("ETag")
+	for _, tt := range []struct {
+		method, path string
+		headers      []string
+		status       int
+	}{
+		{"HEAD", s.Href(), nil, 200},
+		{"GET", s.Href(), []string{"If-None-Match", etag}, 304},
+		{"GET", s.Href(), []string{"If-None-Match", `"other"`}, 200},
+		{"GET", s.Href(), []string{"Range", "bytes=0-9"}, 206},
+		{"POST", s.Href(), nil, 405},
+		{"GET", "/styles/", nil, 404},
+		{"GET", "/styles/other.css", nil, 404},
+		{"GET", "/styles/app.css.map", nil, 404},
+		// These exist only in development.
+		{"GET", "/styles/live", nil, 404},
+		{"GET", "/styles/live.js", nil, 404},
+	} {
+		res := get(s, tt.method, tt.path, tt.headers...)
+		if res.StatusCode != tt.status {
+			t.Errorf("%s %s %q = %d, want %d", tt.method, tt.path, tt.headers, res.StatusCode, tt.status)
+		}
+		if b := body(t, res); tt.method == "HEAD" && b != "" {
+			t.Errorf("HEAD %s has a body of %d bytes", tt.path, len(b))
+		}
+	}
+}
+
+func TestMounts(t *testing.T) {
+	for _, tt := range []struct{ prefix, mount, strip string }{
+		{"/styles/", "/styles/", ""},
+		{"/styles", "/styles/", ""},
+		{"/app/styles/", "/app/", "/app"},
+	} {
+		s := New(tt.prefix, testCSS)
+		mux := http.NewServeMux()
+		mux.Handle(tt.mount, http.StripPrefix(tt.strip, s))
+		if res := get(mux, "GET", s.Href()); res.StatusCode != 200 {
+			t.Errorf("prefix %q mounted at %q: GET %s = %d", tt.prefix, tt.mount, s.Href(), res.StatusCode)
+		}
+	}
+	if s := New("https://cdn.example.com/styles/", testCSS); !strings.HasPrefix(s.Href(), "https://cdn.example.com/styles/app.") {
+		t.Errorf("Href = %s", s.Href())
+	}
+}
+
+func TestTags(t *testing.T) {
+	s := New("/styles/", testCSS)
+	want := `<head><link rel="stylesheet" href="` + s.Href() + `"></head>`
+
+	var b strings.Builder
+	page := template.Must(template.New("").Parse(`<head>{{.Styles.Tags}}</head>`))
+	if err := page.Execute(&b, map[string]any{"Styles": s}); err != nil || b.String() != want {
+		t.Errorf("html/template wrote %s, %v; want %s", b.String(), err, want)
+	}
+
+	b.Reset()
+	b.WriteString("<head>")
+	if err := s.Render(t.Context(), &b); err != nil || b.String()+"</head>" != want {
+		t.Errorf("Render wrote %s, %v; want %s", b.String(), err, want)
+	}
+}
+
+func TestEmptyStylesheet(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("New took an empty stylesheet")
+		}
+	}()
+	New("/styles/", " \n")
+}
+
+// The CSS engine must not get into production binaries.
+func TestImports(t *testing.T) {
+	pkg, err := build.ImportDir(".", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range pkg.Imports {
+		if strings.Contains(path, ".") {
+			t.Errorf("imports %s, which is not in the standard library", path)
+		}
+	}
+}

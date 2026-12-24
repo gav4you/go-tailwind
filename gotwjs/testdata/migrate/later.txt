@@ -1,0 +1,22 @@
+What later statements change is written as it is before them.
+-- tailwind.config.js --
+const spacing = Object.fromEntries([1, 2].map((n) => [n, `${n}px`]))
+spacing.big = '9px'
+spacing[1] = '0'
+
+const config = { content: ['p-1 p-2 p-big font-title'].map((raw) => ({ raw })), theme: { extend: { spacing } } }
+config.theme.extend.fontFamily = { title: ['Inter'].concat('serif') }
+
+module.exports = config
+-- new --
+const spacing = { 1: '1px', 2: '2px' }
+spacing.big = '9px'
+spacing[1] = '0'
+
+const config = {
+  content: [{ raw: 'p-1 p-2 p-big font-title' }],
+  theme: { extend: { spacing } },
+}
+config.theme.extend.fontFamily = { title: ['Inter'].concat('serif') }
+
+module.exports = config

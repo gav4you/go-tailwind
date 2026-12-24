@@ -4,8 +4,9 @@
 //
 // Go port of lightningcss 1.0.0-alpha.72's stylesheet parser (src/parser.rs
 // with cssparser's rules_and_declarations.rs), its rules (src/rules/: mod.rs
-// minify and printing, style.rs, media.rs, supports.rs, keyframes.rs) and
-// media queries (src/media_query.rs), for the rules Tailwind writes.
+// minify and printing, style.rs, media.rs, supports.rs, keyframes.rs,
+// starting_style.rs) and media queries (src/media_query.rs), for the rules
+// Tailwind writes.
 
 package lightningcss
 
@@ -45,10 +46,10 @@ func containerEqual(a, b *ContainerRule) bool {
 	if a.Condition == nil {
 		return true
 	}
-	pa, pb := &Printer{Minify: true}, &Printer{Minify: true}
+	pa, pb := keyPrinter(), keyPrinter()
 	pa.writeQueryCondition(a.Condition, false)
 	pb.writeQueryCondition(b.Condition, false)
-	return pa.String() == pb.String()
+	return pa.equalKey(pb)
 }
 
 // LayerStatementRule is @layer a, b; (rules/layer.rs). A name is its
@@ -107,6 +108,11 @@ type MozDocumentRule struct {
 	Rules []Rule
 }
 
+// StartingStyleRule is @starting-style (rules/starting_style.rs).
+type StartingStyleRule struct {
+	Rules []Rule
+}
+
 // SupportsRule is @supports.
 type SupportsRule struct {
 	Condition *SupportsCondition
@@ -123,8 +129,15 @@ type KeyframesRule struct {
 
 // Keyframe is one keyframe of @keyframes.
 type Keyframe struct {
-	Selectors []float32 // percentages as unit values; from = 0, to = 1
+	Selectors []KeyframeSelector
 	Decls     DeclarationBlock
+}
+
+// KeyframeSelector is one step of a keyframe: a percentage (Name is empty),
+// from, to, or a percentage of a named timeline range (entry 0%).
+type KeyframeSelector struct {
+	Name string
+	Pct  float32 // as a unit value; unused for from and to
 }
 
 // UnknownAtRule is an at-rule kept as tokens.
@@ -148,6 +161,7 @@ func (*MediaRule) isRule()              {}
 func (*SupportsRule) isRule()           {}
 func (*ContainerRule) isRule()          {}
 func (*MozDocumentRule) isRule()        {}
+func (*StartingStyleRule) isRule()      {}
 func (*LayerStatementRule) isRule()     {}
 func (*LayerBlockRule) isRule()         {}
 func (*KeyframesRule) isRule()          {}
@@ -158,6 +172,9 @@ func (*ignoredRule) isRule()            {}
 // Stylesheet is a parsed stylesheet.
 type Stylesheet struct {
 	Rules []Rule
+	// LicenseComments are the /*! ... */ comments before anything else,
+	// without the delimiters.
+	LicenseComments []string
 }
 
 // styleContext is the chain of parent style rules while printing nested rules.
@@ -173,6 +190,16 @@ type styleContext struct {
 func ParseStylesheet(css string) *Stylesheet {
 	p := NewParser(css)
 	s := &Stylesheet{}
+	for {
+		start := p.State()
+		tok, err := p.NextIncludingWhitespaceAndComments()
+		if err == nil && tok.Type == TComment && strings.HasPrefix(tok.Value, "!") {
+			s.LicenseComments = append(s.LicenseComments, tok.Value)
+		} else if err != nil || tok.Type != TWhiteSpace {
+			p.Reset(start)
+			break
+		}
+	}
 	first := true
 	// TopLevelRuleParser's State: @import is valid only before any rule
 	// other than @layer statements (and unknown statements).
@@ -270,8 +297,14 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		case "supports":
 			c, err := parseSupportsCondition(p)
 			return prelude{kind: "supports", cond: c}, err
-		case "font-face":
-			return prelude{kind: "font-face"}, nil
+		case "font-face", "starting-style":
+			return prelude{kind: lower}, nil
+		case "font-palette-values":
+			id, err := p.ExpectIdent()
+			if err == nil && !strings.HasPrefix(id, "--") {
+				err = errInvalidValue
+			}
+			return prelude{kind: lower, name: id}, err
 		case "page":
 			return prelude{kind: "page", page: parsePagePrelude(p)}, nil
 		case "-moz-document":
@@ -351,6 +384,13 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		t, err := ParseTokenList(p)
 		return prelude{kind: "unknown", toks: t}, err
 	})
+	if err == nil && nested {
+		// AtRulePrelude::allowed_in_style_rule.
+		switch pre.kind {
+		case "font-face", "font-palette-values", "page", "keyframes":
+			err = errInvalidValue
+		}
+	}
 	if err != nil {
 		ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
 		return nil, err
@@ -373,7 +413,16 @@ func parseAtRule(p *Parser, name string, nested bool) (Rule, error) {
 		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
 		return &SupportsRule{Condition: pre.cond, Rules: rules}, err
 	case "font-face":
-		return ParseNestedBlock(p, func(p *Parser) (Rule, error) { return parseFontFaceBody(p) })
+		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
+			return &FontFaceRule{Props: parseDescriptors(p, parseFontFaceValue)}, nil
+		})
+	case "font-palette-values":
+		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
+			return &FontPaletteValuesRule{Name: pre.name, Props: parseDescriptors(p, parseFontPaletteValue)}, nil
+		})
+	case "starting-style":
+		rules, err := ParseNestedBlock(p, func(p *Parser) ([]Rule, error) { return parseGroupBody(p, nested), nil })
+		return &StartingStyleRule{Rules: rules}, err
 	case "page":
 		return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
 			r := &PageRule{Selectors: pre.page}
@@ -464,7 +513,11 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 		delims |= DelimSemicolon
 	}
 	sel, err := ParseUntilBefore(p, delims, func(p *Parser) (SelectorList, error) {
-		return parseSelectorList(p, 0, nested)
+		parse := selectorParser(parseSelector)
+		if nested {
+			parse = parseRelativeSelector
+		}
+		return parseSelectorList(p, new(uint16), false, parse)
 	})
 	tok, err2 := p.Next()
 	if err2 != nil || tok.Type != TCurlyBracketBlock {
@@ -564,6 +617,25 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 	}
 }
 
+// parseKeyframeSelector is KeyframeSelector::parse.
+func parseKeyframeSelector(p *Parser) (KeyframeSelector, error) {
+	pct := func(p *Parser) (Num, error) { return parseNum(p, vtPercentage) }
+	if n, err := TryParse(p, pct); err == nil {
+		return KeyframeSelector{Pct: n.V}, nil
+	}
+	for _, name := range []string{"from", "to"} {
+		if p.Try(func(p *Parser) error { return p.ExpectIdentMatching(name) }) == nil {
+			return KeyframeSelector{Name: name}, nil
+		}
+	}
+	name, err := parseEnum(p, "TimelineRangeName")
+	if err != nil {
+		return KeyframeSelector{}, err
+	}
+	n, err := pct(p)
+	return KeyframeSelector{Name: name, Pct: n.V}, err
+}
+
 func parseKeyframes(p *Parser) ([]Keyframe, error) {
 	var out []Keyframe
 	for {
@@ -578,22 +650,8 @@ func parseKeyframes(p *Parser) ([]Keyframe, error) {
 			continue
 		}
 		p.Reset(start)
-		sels, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) ([]float32, error) {
-			return ParseCommaSeparated(p, func(p *Parser) (float32, error) {
-				tok, err := p.Next()
-				if err != nil {
-					return 0, err
-				}
-				switch {
-				case tok.Type == TPercentage:
-					return tok.Num, nil
-				case tok.Type == TIdent && strings.EqualFold(tok.Value, "from"):
-					return 0, nil
-				case tok.Type == TIdent && strings.EqualFold(tok.Value, "to"):
-					return 1, nil
-				}
-				return 0, errUnexpected(tok)
-			})
+		sels, err := ParseUntilBefore(p, DelimCurlyBracketBlock, func(p *Parser) ([]KeyframeSelector, error) {
+			return ParseCommaSeparated(p, parseKeyframeSelector)
 		})
 		t2, err2 := p.Next()
 		if err2 != nil || t2.Type != TCurlyBracketBlock {
@@ -648,15 +706,29 @@ type minifyContext struct {
 	// behind (the logical/physical category, the prefix handler's indices)
 	// carries over from one rule to the next there too.
 	normal, important *declarationHandler
-	// dark is PropertyHandlerContext's dark list: declarations for a
-	// prefers-color-scheme:dark copy of the current style rule.
+	extra             extraDecls
+}
+
+// extraDecls are PropertyHandlerContext's lists: declarations of the current
+// style rule that need a copy of the rule of their own. The copies follow
+// the rule.
+type extraDecls struct {
+	// dark is for a prefers-color-scheme:dark copy.
 	dark []Property
+	// supports is for a copy in each @supports rule.
+	supports []supportsEntry
+}
+
+// supportsEntry is SupportsEntry.
+type supportsEntry struct {
+	Condition *SupportsCondition
+	Decls     DeclarationBlock
 }
 
 // additionalRules is PropertyHandlerContext::get_additional_rules for the
 // parts this port has: the dark rule (no :dir() rules, see NOTES).
 func (ctx *minifyContext) additionalRules(r *StyleRule) []Rule {
-	if len(ctx.dark) == 0 {
+	if len(ctx.extra.dark) == 0 {
 		return nil
 	}
 	q, err := parseMediaList(NewParser("(prefers-color-scheme: dark)"))
@@ -664,8 +736,18 @@ func (ctx *minifyContext) additionalRules(r *StyleRule) []Rule {
 		panic(err)
 	}
 	style := &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)),
-		Decls: DeclarationBlock{Normal: append([]Property(nil), ctx.dark...)}}
+		Decls: DeclarationBlock{Normal: append([]Property(nil), ctx.extra.dark...)}}
 	return []Rule{&MediaRule{Query: q, Rules: []Rule{style}}}
+}
+
+// supportsRules is PropertyHandlerContext::get_supports_rules.
+func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
+	var rules []Rule
+	for _, e := range ctx.extra.supports {
+		style := &StyleRule{Selectors: r.Selectors, Decls: e.Decls, VendorPrefix: PrefixNone}
+		rules = append(rules, &SupportsRule{Condition: e.Condition, Rules: []Rule{style.clone()}})
+	}
+	return rules
 }
 
 // Minify is StyleSheet::minify.
@@ -742,6 +824,16 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			}
 		case *MozDocumentRule:
 			r.Rules = minifyRules(r.Rules, ctx, false)
+		case *StartingStyleRule:
+			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			if len(r.Rules) == 0 {
+				continue
+			}
+		case *FontPaletteValuesRule:
+			r.minify(ctx.targets)
+			rules = append(rules, r)
+			rules = append(rules, r.lowerColors(ctx.targets)...)
+			continue
 		case *ImportRule:
 			// @layer blocks can't be inlined into layers declared before imports.
 			layerIdx = map[string]int{}
@@ -773,6 +865,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			r.VendorPrefix = ctx.targets.Prefixes(r.VendorPrefix, "AtKeyframes")
 			keyframeIdx[r.key()] = len(rules)
 			rules = append(rules, r)
+			rules = append(rules, r.lowerColors(ctx.targets)...)
 			continue
 		case *MediaRule:
 			if len(rules) > 0 {
@@ -790,12 +883,11 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			if len(rules) > 0 {
 				if last, ok := rules[len(rules)-1].(*SupportsRule); ok && last.Condition.equal(r.Condition) {
 					last.Rules = append(last.Rules, r.Rules...)
-					last.Rules = minifyRules(last.Rules, ctx, parentIsUnused)
+					last.minify(ctx, parentIsUnused)
 					continue
 				}
 			}
-			r.Condition.setPrefixesForTargets(ctx.targets)
-			r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+			r.minify(ctx, parentIsUnused)
 			if len(r.Rules) == 0 {
 				continue
 			}
@@ -862,21 +954,22 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 					merged = true
 				}
 			}
-			logical := ctx.additionalRules(r)
+			supports, logical := ctx.supportsRules(r), ctx.additionalRules(r)
 			var incompatibleRules []*StyleRule
-			var incompatibleLogical [][]Rule
+			var incompatibleSupports, incompatibleLogical [][]Rule
 			for _, s := range incompatible {
 				c := r.clone()
 				c.Selectors = SelectorList{s}
 				c.updatePrefix(ctx)
 				incompatibleRules = append(incompatibleRules, c)
+				incompatibleSupports = append(incompatibleSupports, ctx.supportsRules(c))
 				incompatibleLogical = append(incompatibleLogical, ctx.additionalRules(c))
 			}
-			ctx.dark = nil
+			ctx.extra = extraDecls{}
 			// With extra rules to insert, a rule with nested rules is split so
 			// they go between its declarations and its nested rules.
 			var nestedRule *StyleRule
-			if len(r.Rules) > 0 && len(r.Selectors) > 0 && (len(logical) > 0 || len(incompatibleRules) > 0) {
+			if len(r.Rules) > 0 && len(r.Selectors) > 0 && (len(logical) > 0 || len(supports) > 0 || len(incompatibleRules) > 0) {
 				nestedRule = &StyleRule{Selectors: r.Selectors, Rules: r.Rules, VendorPrefix: r.VendorPrefix}
 				r.Rules = nil
 			}
@@ -899,6 +992,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 			if len(logical) > 0 {
 				rules = append(rules, minifyRules(logical, ctx, parentIsUnused)...)
 			}
+			rules = append(rules, supports...)
 			for i, c := range incompatibleRules {
 				if !c.isEmpty() {
 					rules = append(rules, c)
@@ -906,6 +1000,7 @@ func minifyRules(in []Rule, ctx *minifyContext, parentIsUnused bool) []Rule {
 				if len(incompatibleLogical[i]) > 0 {
 					rules = append(rules, minifyRules(incompatibleLogical[i], ctx, parentIsUnused)...)
 				}
+				rules = append(rules, incompatibleSupports[i]...)
 			}
 			if nestedRule != nil {
 				rules = append(rules, nestedRule)
@@ -947,12 +1042,22 @@ func (r *StyleRule) minify(ctx *minifyContext) bool {
 	if len(r.Rules) > 0 {
 		// Nested rules get a child handler context (handler_context.child),
 		// so this rule's own additional rules survive them.
-		saved := ctx.dark
-		ctx.dark = nil
+		saved := ctx.extra
+		ctx.extra = extraDecls{}
 		r.Rules = minifyRules(r.Rules, ctx, false)
-		ctx.dark = saved
+		ctx.extra = saved
 	}
 	return false
+}
+
+// minify is SupportsRule::minify. The rule is for browsers that have what its
+// condition tests, so nothing in it is compiled for those that do not.
+func (r *SupportsRule) minify(ctx *minifyContext, parentIsUnused bool) {
+	outer := ctx.targets
+	ctx.targets.Exclude |= r.Condition.supportedFeatures()
+	r.Condition.setPrefixesForTargets(ctx.targets)
+	r.Rules = minifyRules(r.Rules, ctx, parentIsUnused)
+	ctx.targets = outer
 }
 
 func (r *StyleRule) updatePrefix(ctx *minifyContext) {
@@ -1004,7 +1109,7 @@ func mergeStyleRules(style, last *StyleRule, ctx *minifyContext) bool {
 		last.Decls.Normal = append(last.Decls.Normal, style.Decls.Normal...)
 		last.Decls.Important = append(last.Decls.Important, style.Decls.Important...)
 		style.Decls = DeclarationBlock{}
-		minifyDeclarations(&last.Decls, ctx, contextStyleRule)
+		minifyDeclarations(&last.Decls, ctx, contextNone)
 		return true
 	}
 	if declarationBlocksEqual(&style.Decls, &last.Decls) && len(style.Rules) == 0 && len(last.Rules) == 0 {
@@ -1049,6 +1154,43 @@ func (k *KeyframesRule) minify(ctx *minifyContext) {
 	}
 }
 
+// lowerColors is KeyframesRule::get_fallbacks: it puts the colours of custom
+// properties and unparsed values in the oldest syntax the targets need, and
+// returns a copy of the rule for each newer one, in an @supports rule.
+func (k *KeyframesRule) lowerColors(t Targets) []Rule {
+	var f colorFallback
+	for i := range k.Keyframes {
+		for _, pr := range k.Keyframes[i].Decls.Normal {
+			f |= pr.Tokens.necessaryFallbacks(t)
+		}
+	}
+	low, newer := f.forRuleCopies()
+	var rules []Rule
+	for _, kind := range newer {
+		c := k.clone()
+		c.setColors(kind)
+		for i := range c.Keyframes {
+			c.Keyframes[i].Decls.Important = nil
+		}
+		rules = append(rules, &SupportsRule{Condition: kind.supportsCondition(), Rules: []Rule{c}})
+	}
+	if low != 0 {
+		k.setColors(low)
+	}
+	return rules
+}
+
+// setColors puts the colours that lowerColors handles in one syntax.
+func (k *KeyframesRule) setColors(kind colorFallback) {
+	for i := range k.Keyframes {
+		decls := append([]Property(nil), k.Keyframes[i].Decls.Normal...)
+		for j := range decls {
+			decls[j].Tokens = decls[j].Tokens.fallback(kind)
+		}
+		k.Keyframes[i].Decls.Normal = decls
+	}
+}
+
 func keyframesEqual(a, b []Keyframe) bool {
 	if len(a) != len(b) {
 		return false
@@ -1058,6 +1200,7 @@ func keyframesEqual(a, b []Keyframe) bool {
 			return false
 		}
 		for j := range a[i].Selectors {
+			// from and 0% are not equal, as upstream.
 			if a[i].Selectors[j] != b[i].Selectors[j] {
 				return false
 			}
@@ -1076,11 +1219,14 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 	if len(a.Normal) != len(b.Normal) || len(a.Important) != len(b.Important) {
 		return false
 	}
-	return propertiesKey(a) == propertiesKey(b)
+	pa, pb := keyPrinter(), keyPrinter()
+	pa.writePropertiesKey(a)
+	pb.writePropertiesKey(b)
+	return pa.equalKey(pb)
 }
 
-func propertiesKey(d *DeclarationBlock) string {
-	p := &Printer{Minify: true, key: true}
+// writePropertiesKey prints a block for equality checks.
+func (p *Printer) writePropertiesKey(d *DeclarationBlock) {
 	for _, list := range [][]Property{d.Normal, d.Important} {
 		for i := range list {
 			p.WriteString(list[i].ID.key())
@@ -1090,7 +1236,6 @@ func propertiesKey(d *DeclarationBlock) string {
 		}
 		p.WriteByte(1)
 	}
-	return p.String()
 }
 
 // ---- printing ----
@@ -1098,6 +1243,9 @@ func propertiesKey(d *DeclarationBlock) string {
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
 	p := &Printer{Minify: minify, Targets: t}
+	for _, c := range s.LicenseComments {
+		p.WriteString("/*" + c + "*/\n")
+	}
 	p.writeRules(s.Rules)
 	return p.String()
 }
@@ -1157,9 +1305,20 @@ func (p *Printer) writeRule(r Rule) {
 	case *SupportsRule:
 		p.WriteString("@supports ")
 		r.Condition.toCSS(p)
+		outer := p.Targets
+		p.Targets.Exclude |= r.Condition.supportedFeatures()
 		p.writeRuleBlock(r.Rules)
+		p.Targets = outer
 	case *FontFaceRule:
-		p.writeFontFace(r)
+		p.WriteString("@font-face")
+		p.writeDescriptors(r.Props)
+	case *FontPaletteValuesRule:
+		p.WriteString("@font-palette-values ")
+		p.WriteDashedIdent(r.Name)
+		p.writeDescriptors(r.Props)
+	case *StartingStyleRule:
+		p.WriteString("@starting-style")
+		p.writeRuleBlock(r.Rules)
 	case *PageRule:
 		p.writePage(r)
 	case *MozDocumentRule:
@@ -1370,12 +1529,24 @@ func (p *Printer) writeKeyframe(k *Keyframe) {
 		if i > 0 {
 			p.Delim(',', false)
 		}
-		switch {
-		case p.Minify && s == 1:
-			p.WriteString("to")
-		default:
-			p.WritePercentage(s)
-		}
+		s.ToCSS(p)
 	}
 	p.writeDeclarationBlock(&k.Decls)
+}
+
+func (s KeyframeSelector) ToCSS(p *Printer) {
+	switch {
+	case s.Name == "to", s.Name == "" && s.Pct == 1 && p.Minify:
+		p.WriteString("to")
+	case s.Name == "from" && p.Minify:
+		p.WriteString("0%")
+	case s.Name == "from":
+		p.WriteString("from")
+	default:
+		if s.Name != "" {
+			p.WriteString(s.Name)
+			p.WriteByte(' ')
+		}
+		p.WritePercentage(s.Pct)
+	}
 }
