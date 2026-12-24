@@ -57,6 +57,31 @@ func TestInstalled(t *testing.T) {
 	}
 }
 
+// TestPackageOfGotw: gotw has lodash itself, but not as something that this engine
+// can run. A config that needs no engine is read by gotw when it is not installed.
+func TestPackageOfGotw(t *testing.T) {
+	const missing = "config.js:1:18: Cannot find module 'lodash': it is not installed, and not one that gotwjs has itself"
+	for _, c := range []struct{ config, want, err string }{
+		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: _.mapKeys({ a: '1px' }, (v, k) => k + 'b') } }", "padding: 1px", ""},
+		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: structuredClone(_.pick({ ab: '1px' }, 'ab')) } }", "", missing},
+	} {
+		folder := write(t, map[string]string{"app.css": "@config './config.js'; @tailwind utilities;", "index.html": "p-ab", "config.js": c.config})
+		for _, o := range []gotw.Options{
+			{Version: 3, ConfigPath: filepath.Join(folder, "config.js"), Content: []string{"*.html"}, ReadConfig: gotwjs.ReadConfig},
+			{Version: 4, Input: filepath.Join(folder, "app.css"), LoadModule: gotwjs.LoadModule},
+		} {
+			o.Dir = folder
+			res, err := gotw.Build(o)
+			if c.err != "" && err != nil && strings.HasSuffix(filepath.ToSlash(err.Error()), c.err) {
+				continue
+			}
+			if err != nil || c.err != "" || !strings.Contains(res.CSS, c.want) {
+				t.Errorf("Tailwind %d: %v, not %s%s with\n%s", o.Version, err, c.want, c.err, c.config)
+			}
+		}
+	}
+}
+
 // TestLoadErrors builds stylesheets for Tailwind 4 whose plugins or configs fail,
 // and expects an error that says where.
 func TestLoadErrors(t *testing.T) {

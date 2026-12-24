@@ -13,7 +13,7 @@ import (
 //
 // Nobody can tell what Tailwind would write with that, so it needs the engine. But most
 // plugins load such a package for something else. So a variable like this one has no value,
-// and only code that reads it stops the build.
+// and only code that reads it stops the build, except to write it on the console.
 
 // declareRandom declares a variable whose first value depends on the time or a random
 // number. It returns false for any other, and does nothing.
@@ -25,14 +25,97 @@ func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 	if from == nil {
 		return false
 	}
+	scope := s
 	if d.Kind == "var" {
 		s = s.fn
 	}
-	s.vars.set(d.Target.Name, &jsVar{constant: d.Kind == "const", get: func() any {
-		m.unsupported(from, describeNode(from))
-		return nil
+	s.vars.set(d.Target.Name, &jsVar{constant: d.Kind == "const", random: true, get: func() any {
+		if m.run.unseen == 0 {
+			m.unsupported(from, describeNode(from))
+		}
+		return m.eval(scope, d.Init)
 	}})
 	return true
+}
+
+// consoleObject is console. What a config writes on it is not shown. So there a random
+// number can be any, as in
+//
+//	console.log(`╰─ ${messages[Math.floor(Math.random() * messages.length)]}`)
+var consoleObject = func() *jsHost {
+	o := NewObj()
+	for _, k := range []string{"debug", "error", "info", "log", "warn"} {
+		o.Set(k, &jsNative{name: k, call: func(*jsCall) any { return nil }})
+	}
+	return &jsHost{name: "console", props: o}
+}()
+
+// forConsole works out what a config writes on the console.
+func (m *jsModule) forConsole(s *jsScope, call *jsread.Call) {
+	for i, arg := range call.Args {
+		func() {
+			if s.onlyReads(arg) {
+				m.run.unseen++
+				defer func() { m.run.unseen-- }()
+			}
+			m.evalList(s, call, call.Args[i:i+1])
+		}()
+	}
+}
+
+// onlyReads reports whether expressions change nothing and call nothing that could keep
+// a value.
+func (s *jsScope) onlyReads(list ...jsread.Node) bool {
+	for _, n := range list {
+		ok := false
+		switch x := n.(type) {
+		case nil, *jsread.Ident, *jsread.Literal: // nil is what a list leaves out
+			ok = true
+		case *jsread.Template:
+			ok = s.onlyReads(x.Exprs...)
+		case *jsread.Array:
+			ok = s.onlyReads(x.Elems...)
+		case *jsread.Object:
+			ok = !slices.ContainsFunc(x.Props, func(p jsread.Prop) bool {
+				return p.Spread || p.Getter || p.Setter || p.Computed != nil || !s.onlyReads(p.Value)
+			})
+		case *jsread.Unary:
+			ok = x.Op != "delete" && s.onlyReads(x.X)
+		case *jsread.Binary:
+			ok = s.onlyReads(x.L, x.R)
+		case *jsread.Cond:
+			ok = s.onlyReads(x.Test, x.Then, x.Else)
+		case *jsread.Member:
+			ok = s.onlyReads(x.X) && (x.Index == nil || s.onlyReads(x.Index))
+		case *jsread.Call:
+			ok = s.onlyGives(x.Fn) && s.onlyReads(x.Args...)
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// onlyGives reports whether the name of a function is that of one of Math, Date.now() or
+// one that colors a text.
+func (s *jsScope) onlyGives(fn jsread.Node) bool {
+	if name, ok := fn.(*jsread.Ident); ok {
+		v := s.find(name.Name)
+		return v != nil && slices.ContainsFunc(picocolors.keys(), func(k string) bool { return v.value == picocolors.values[k] })
+	}
+	f, isMember := fn.(*jsread.Member)
+	if !isMember || f.Index != nil {
+		return false
+	}
+	lib, isName := f.X.(*jsread.Ident)
+	if !isName {
+		return false
+	}
+	if v := s.find(lib.Name); v != nil {
+		return v.value == any(picocolors)
+	}
+	return lib.Name == "Math" || lib.Name == "Date" && f.Name == "now"
 }
 
 // random finds what an expression without a value starts from, the first Date.now() or

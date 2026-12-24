@@ -6,7 +6,15 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 
 ### New
 
+- Plugins that change stylesheets with PostCSS, or selectors with postcss-selector-parser, no longer need `gotwjs`. Neither package has to be installed. Of the 109 plugins from npm that we tried, 79 work with `gotw` alone now, 70 before. `tailwindcss-children`, `tailwindcss-named-groups`, `tailwindcss-scoped-preflight` and `tailwindcss-touch` are among the new ones.
+- Tailwind's base styles [for a part of the page only](docs/config.md#base-styles-for-a-part-of-the-page), without npm: with `tailwindcss-scoped-preflight`, or with ten lines in a config for Tailwind 3.
+- `gotw` reads more of JavaScript in configs: the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, and messages on the console with the time in them.
+- `gotwjs` builds with packages that `gotw` has itself, such as lodash, when they are not installed. Its `Math.exp()`, `Math.log()` and `Math.atan2()` give the last digit that Node gives.
 - Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `gotw` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
+
+### Fixed
+
+- Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, and `arguments` as a text. Now they get Node's, or `gotw` says that it can't read them.
 
 ## v1.1.0 (not released yet)
 

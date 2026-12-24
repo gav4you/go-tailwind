@@ -1,7 +1,8 @@
 // Makes random programs of the kind that config files have, and records what
 // Node gives for each: expressions with JavaScript's own functions
 // (expressions.mjs) and lodash's (lodash.mjs), statements inside each other,
-// properties of objects (objects.mjs), and regular expressions on longer texts.
+// properties of objects (objects.mjs), regular expressions on longer texts, and
+// changes to stylesheets and selectors (nodes.mjs).
 // The same count and seed give the same programs.
 //
 // To compare the reader of configs on other ones than those in the fixture:
@@ -11,8 +12,11 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import _ from 'lodash'
+import postcss from 'postcss'
+import parser from 'postcss-selector-parser'
 import { expressions, START } from './expressions.mjs'
 import { lodash, LODASH } from './lodash.mjs'
+import { NODES, selectors, styles } from './nodes.mjs'
 import { objects, OBJECTS } from './objects.mjs'
 import { random, words } from './random.mjs'
 
@@ -223,11 +227,14 @@ function search(r) {
 }
 
 const [, , count, seed, out] = process.argv
-const start = START + RUN + OBJECTS + LODASH
+const start = START + RUN + OBJECTS + LODASH + NODES
+const PACKAGES = { _: 'lodash', postcss: 'postcss', parser: 'postcss-selector-parser' }
+Object.assign(globalThis, { postcss, parser })
 const cases = []
 for (let i = 0; cases.length < count; i++) {
   const r = random(+seed, i)
-  const src = r.choose([
+  const nodes = r.chance(0.2) // they run here, because postcss looks for a RegExp of its own context
+  const src = nodes ? r.pick([styles, selectors])(r) : r.choose([
     [55, () => `show(${expressions(r)(1 + r.upTo(3))})`],
     [35, () => `run(${statements(r)})`],
     [30, () => `run(${objects(r)})`],
@@ -237,13 +244,13 @@ for (let i = 0; cases.length < count; i++) {
   if (src.length > 2000) continue
   let script
   try {
-    script = new vm.Script(start + src)
+    script = new vm.Script(nodes ? `(() => { ${start}return ${src} })()` : start + src)
   } catch {
     continue // -1 ** 2, for example, is not allowed
   }
   const c = { name: `${seed}-${i}`, src }
   try {
-    c.want = script.runInNewContext({ _ }, { timeout: 1000 })
+    c.want = nodes ? script.runInThisContext({ timeout: 1000 }) : script.runInNewContext({ _ }, { timeout: 1000 })
     if (c.want.length > 10000) continue
   } catch (e) {
     if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') continue
@@ -251,4 +258,4 @@ for (let i = 0; cases.length < count; i++) {
   }
   cases.push(c)
 }
-fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: `const _ = require('lodash')\n` + start, cases }), { level: 9 }))
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: Object.entries(PACKAGES).map(([name, from]) => `const ${name} = require('${from}')\n`).join('') + start, cases }), { level: 9 }))

@@ -85,7 +85,9 @@ type Node struct {
 	from   *Node          // the node of the input whose place it takes, if any
 	cache  map[string]any // rawCache of a root or orphan: raws inferred by Format
 	orphan bool           // postcss has no parent for it: see nestedClone
-	Parent *Node
+	// noParams says of an at-rule that a config made that it has undefined for them.
+	noParams bool
+	Parent   *Node
 
 	tw *nodeMeta // tailwind bookkeeping (raws.tailwind)
 	// While a variant changes its container, a rule has the selector that it
@@ -134,6 +136,7 @@ func NewDecl(prop, value string) *Node {
 func (n *Node) Append(children ...*Node) {
 	nodes := n.normalize(children, n.last(), false)
 	n.Nodes = append(n.Nodes, nodes...)
+	n.changed(len(n.Nodes)-len(nodes), 0, nodes)
 	if n.Type == AtRuleNode {
 		n.HasBody = true
 	}
@@ -143,6 +146,7 @@ func (n *Node) Append(children ...*Node) {
 func (n *Node) Prepend(children ...*Node) {
 	nodes := n.normalize(children, n.first(), true)
 	n.Nodes = append(append([]*Node{}, nodes...), n.Nodes...)
+	n.changed(0, 0, nodes)
 	n.moveLoops(-1, len(nodes))
 	if n.Type == AtRuleNode {
 		n.HasBody = true
@@ -226,9 +230,39 @@ func (n *Node) removeChildRaw(c *Node, ignore bool) {
 	if n.Type == RootNode && !ignore && i == 0 && len(n.Nodes) > 1 {
 		n.Nodes[1].Before, n.Nodes[1].BeforeSet = c.Before, c.BeforeSet
 	}
-	n.Nodes = append(n.Nodes[:i], n.Nodes[i+1:]...)
+	if i == 0 {
+		n.Nodes = n.Nodes[1:] // fast when all are taken out, one after the other
+	} else {
+		n.Nodes = append(n.Nodes[:i], n.Nodes[i+1:]...)
+	}
+	n.changed(i, 1, nil)
 	n.moveLoops(i, -1)
 	c.Parent = nil
+}
+
+// removeAll is Container#removeAll.
+func (n *Node) removeAll() {
+	for _, c := range n.Nodes {
+		c.Parent, c.orphan = nil, false
+	}
+	n.Nodes = nil
+	if o, ok := n.Object.(childList); ok {
+		o.replaced()
+	}
+}
+
+// childList is an Object that has the children of its node in a list of its own.
+type childList interface {
+	// changed is called after del of them left at i, and added came there.
+	changed(i, del int, added []*Node)
+	// replaced is called when the node gets a new list.
+	replaced()
+}
+
+func (n *Node) changed(i, del int, added []*Node) {
+	if o, ok := n.Object.(childList); ok {
+		o.changed(i, del, added)
+	}
 }
 
 // moveLoops moves the loops over n's children that are at position i or after
@@ -291,7 +325,17 @@ func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
 	nodes = n.normalize(nodes, ref, false)
 	i := n.Index(ref)
 	n.Nodes = slices.Insert(n.Nodes, i+1, nodes...)
+	n.changed(i+1, 0, nodes)
 	n.moveLoops(i+1, len(nodes))
+}
+
+// insertFirst is Container#insertAfter with what is not a child: that puts the
+// nodes at the start as they are.
+func (n *Node) insertFirst(nodes []*Node) {
+	nodes = n.normalize(nodes, nil, false)
+	n.Nodes = slices.Insert(n.Nodes, 0, nodes...)
+	n.changed(0, 0, nodes)
+	n.moveLoops(0, len(nodes))
 }
 
 // InsertBefore inserts nodes before the child ref (Container#insertBefore).
@@ -304,6 +348,7 @@ func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
 	nodes = n.normalize(nodes, ref, i == 0)
 	i = n.Index(ref)
 	n.Nodes = slices.Insert(n.Nodes, i, nodes...)
+	n.changed(i, 0, nodes)
 	n.moveLoops(i, len(nodes))
 }
 
@@ -337,7 +382,7 @@ func (n *Node) ClearRaws() {
 	n.Semi, n.SemiSet, n.OwnSemicolon = false, false, ""
 	n.ImportantRaw, n.ImportantRawSet = "", false
 	if n.Type == CommentNode {
-		n.Text, n.NoRaws = strings.TrimSpace(n.Text), true
+		n.Text, n.NoRaws = jsTrim(n.Text), true
 	}
 	n.CopyMarks(&Node{})
 }

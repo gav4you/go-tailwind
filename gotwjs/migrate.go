@@ -56,6 +56,10 @@ func Migrate(name string) (m *Migration, err error) {
 	g.src = strings.ReplaceAll(string(src), "\r\n", "\n")
 	g.style = styleOf(g.src)
 	if err := g.run(); err != nil {
+		same := &Migration{Config: string(src), file: g.file}
+		if _, failed := same.ReadConfig("", g.read); failed == nil && g.e != nil && g.e.missing {
+			return same, nil // it uses a package that gotw has itself
+		}
 		return nil, err
 	}
 	defer func() {

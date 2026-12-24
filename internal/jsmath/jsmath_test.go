@@ -12,11 +12,14 @@ import (
 func TestFunctions(t *testing.T) {
 	for name, f := range map[string]func(float64) float64{
 		"cbrt": Cbrt, "sin": Sin, "cos": Cos, "tan": Tan, "asin": Asin, "acos": Acos, "atan": Atan, "round": Round,
+		"exp": Exp, "log": Log, "log2": Log2, "log10": Log10,
 	} {
 		compare(t, name, func(n []float64) float64 { return f(n[0]) })
 	}
 	compare(t, "pow", func(n []float64) float64 { return Pow(n[0], n[1]) })
-	compare(t, "hypot", func(n []float64) float64 { return Hypot(n[0], n[1]) })
+	compare(t, "atan2", func(n []float64) float64 { return Atan2(n[0], n[1]) })
+	compare(t, "hypot", func(n []float64) float64 { return Hypot(n...) })
+	compare(t, "hypots", func(n []float64) float64 { return Hypot(n...) })
 	compare(t, "fixed", func(n []float64) float64 { return Fixed(n[0], int(n[1])) })
 }
 

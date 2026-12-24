@@ -80,6 +80,8 @@ func (c *jsCall) lookUp(given, abs string) (data []byte, isFolder bool, err erro
 	}
 	data, err = c.m.run.readFile(abs)
 	switch {
+	case errors.Is(err, fs.ErrNotExist) && c.m.run.reader == nil && jsmodule.ReadFile(c.m.run.readFile).IsBaseStyles(abs):
+		return []byte(preflightCSS), false, nil
 	case errors.Is(err, syscall.EISDIR):
 		return nil, true, nil
 	case err == nil && strings.HasSuffix(filepath.ToSlash(given), "/"):

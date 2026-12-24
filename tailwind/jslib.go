@@ -22,10 +22,14 @@ type (
 		items  []any
 		frozen bool // by Object.freeze()
 		// holes says that items were left out, as in [, 1] or Array(3). They read
-		// as undefined, but some methods pass over them.
+		// as undefined, but some methods pass over them. left has their indexes if
+		// an assignment beyond the end made all of them, else nil.
 		holes bool
+		left  map[int]bool
 		// props are properties besides the items: a match has index and groups.
 		props *Obj
+		// css says that these are the nodes of a CSS node, which only its methods change.
+		css bool
 	}
 	// jsIter gives one value after the other, once: list.entries().
 	jsIter struct{ next func() (v any, ok bool) }
@@ -128,6 +132,14 @@ func (c *jsCall) dense() []any {
 	return c.items()
 }
 
+// known are the items and which of them were left out, for a method that passes over those.
+func (c *jsCall) known() (items []any, left map[int]bool) {
+	if l, ok := c.this.(*jsList); ok && l.left != nil {
+		return l.items, l.left
+	}
+	return c.dense(), nil
+}
+
 // own is the list for a method that changes it.
 func (c *jsCall) own() *jsList {
 	l, ok := c.this.(*jsList)
@@ -135,7 +147,46 @@ func (c *jsCall) own() *jsList {
 		c.m.unsupported(c.at, "."+c.name+" on a list that the config did not make")
 	}
 	c.m.changes(c.at, l, "")
+	if c.name != "push" && c.name != "pop" {
+		l.left = nil // the others can be anywhere now
+	}
 	return l
+}
+
+// set puts an item at an index, which can be beyond the end.
+func (l *jsList) set(i int, v any) {
+	if i < len(l.items) {
+		l.items[i] = v
+		l.fill(i)
+		return
+	}
+	l.extend(i)
+	l.items = append(l.items, v)
+}
+
+// extend makes the list n long, with nothing in the places that are new.
+func (l *jsList) extend(n int) {
+	i := len(l.items)
+	if i >= n {
+		return
+	}
+	if !l.holes {
+		l.holes, l.left = true, map[int]bool{}
+	}
+	if len(l.left)+n-i > 1000 {
+		l.left = nil
+	}
+	l.items = append(l.items, make([]any, n-i)...)
+	for ; i < n && l.left != nil; i++ {
+		l.left[i] = true
+	}
+}
+
+// fill is for a place that has an item now, or is gone.
+func (l *jsList) fill(i int) {
+	if delete(l.left, i); l.left != nil && len(l.left) == 0 {
+		l.holes, l.left = false, nil
+	}
 }
 
 // visit calls the function that a method got with each item, its index and the
@@ -143,16 +194,20 @@ func (c *jsCall) own() *jsList {
 // stops with false.
 func (c *jsCall) visit(f func(i int, item, result any) bool) {
 	c.needsFunction()
-	n := len(c.dense())
+	own, _ := c.this.(*jsList)
+	n, all := len(c.items()), strings.HasPrefix(c.name, "find")
 	for k := range n {
 		i := k
 		if strings.HasPrefix(c.name, "findLast") {
 			i = n - 1 - k
 		}
+		if own != nil && own.left == nil {
+			c.dense()
+		}
 		var item any
-		if l := c.items(); i < len(l) {
+		if l := c.items(); i < len(l) && (all || own == nil || !own.left[i]) {
 			item = l[i]
-		} else if !strings.HasPrefix(c.name, "find") {
+		} else if !all {
 			continue // the function took it away; find() sees undefined
 		}
 		if !f(i, item, c.call(item, float64(i), c.this)) {
@@ -279,9 +334,9 @@ func listMethod(name string) func(c *jsCall) any {
 		}
 	case "indexOf":
 		return func(c *jsCall) any {
-			l := c.dense()
+			l, left := c.known()
 			for i := c.position(1, len(l), 0); i < len(l); i++ {
-				if sameValue(l[i], c.arg(0)) {
+				if !left[i] && sameValue(l[i], c.arg(0)) {
 					return float64(i)
 				}
 			}
@@ -297,7 +352,7 @@ func listMethod(name string) func(c *jsCall) any {
 		}
 	case "lastIndexOf":
 		return func(c *jsCall) any {
-			l := c.dense()
+			l, left := c.known()
 			from := float64(len(l) - 1)
 			if len(c.args) > 1 {
 				if from = c.integer(1, 0); from < 0 {
@@ -305,7 +360,7 @@ func listMethod(name string) func(c *jsCall) any {
 				}
 			}
 			for i := int(min(from, float64(len(l)-1))); i >= 0; i-- {
-				if sameValue(l[i], c.arg(0)) {
+				if !left[i] && sameValue(l[i], c.arg(0)) {
 					return float64(i)
 				}
 			}
@@ -313,14 +368,13 @@ func listMethod(name string) func(c *jsCall) any {
 		}
 	case "map":
 		return func(c *jsCall) any {
-			out := &jsList{items: make([]any, len(c.items()))}
-			visited := 0
+			n := len(c.items())
+			out := &jsList{items: make([]any, 0, n)}
 			c.visit(func(i int, _, r any) bool {
-				out.items[i] = r
-				visited++
+				out.set(i, r)
 				return true
 			})
-			out.holes = visited < len(out.items)
+			out.extend(n)
 			return out
 		}
 	case "pop", "shift":
@@ -336,6 +390,7 @@ func listMethod(name string) func(c *jsCall) any {
 			}
 			v := l.items[i]
 			l.items = slices.Delete(l.items, i, i+1)
+			l.fill(i)
 			c.m.grow(c.at, n, n-1-i)
 			return v
 		}
@@ -620,7 +675,9 @@ func newArray(c *jsCall) any {
 		c.m.fail(c.at, "Array() needs a length")
 	}
 	c.m.newItems(c.at, n)
-	return &jsList{items: make([]any, int(n)), holes: n > 0}
+	l := &jsList{}
+	l.extend(int(n))
+	return l
 }
 
 // newItems is grow for a new list of n items.
@@ -657,7 +714,7 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		}
 		return forIn(x)
 	case *jsList, []any:
-		if l, ok := x.(*jsList); ok && (l.holes || l.props != nil) {
+		if l, ok := x.(*jsList); ok && (l.holes && l.left == nil || l.props != nil) {
 			m.unsupported(at, "listing what such a list has")
 		}
 		items, _ := listOf(x)
@@ -720,6 +777,9 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 			return
 		}
 	case *jsList:
+		if x.css {
+			m.unsupported(at, "changing the list of nodes that a CSS node has")
+		}
 		if !x.frozen {
 			return
 		}
@@ -818,6 +878,9 @@ func objectMethod(name string) func(c *jsCall) any {
 				v.own = false
 				v.shape().frozen = true
 			case *jsList:
+				if v.css {
+					c.m.changes(c.at, v, "")
+				}
 				v.frozen = true
 			case []any, *jsFunc, *jsPluginWithOptions, *PluginDef:
 				c.m.unsupported(c.at, "this Object.freeze()")
