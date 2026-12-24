@@ -518,6 +518,10 @@ func (g *migration) placeOf(s *site) place {
 
 func (g *migration) migrate() *Migration {
 	m := &Migration{file: g.file}
+	if g.sameAs(g.src, g.config, inConfig) {
+		m.Config = g.src
+		return m
+	}
 	fixed := g.fixStatements()
 	if fixed {
 		g.tidy()
@@ -880,17 +884,18 @@ func (g *migration) text(from, to int) string {
 // reads reports whether gotw reads an expression, at the place p of a config, as
 // what v is there.
 func (g *migration) reads(text string, v goja.Value, p place) bool {
+	return g.sameAs(g.withConfig(text, p), v, p)
+}
+
+// sameAs reports whether gotw reads a config as one that has v at the place p.
+func (g *migration) sameAs(src string, v goja.Value, p place) bool {
 	var want *tailwind.Obj
 	if g.try(func() { want = g.around(v, p) }) != nil {
 		return false
 	}
-	return g.readsAs(text, p, want)
-}
-
-func (g *migration) readsAs(text string, p place, want *tailwind.Obj) bool {
 	ok := false
 	err := catch(func() {
-		got, err := tailwind.ReadConfigFile(g.file, g.withConfig(text, p))
+		got, err := g.readConfig(src)
 		if err != nil {
 			panic(err)
 		}
@@ -901,7 +906,7 @@ func (g *migration) readsAs(text string, p place, want *tailwind.Obj) bool {
 
 // readable reports whether gotw can read an expression.
 func (g *migration) readable(text string) bool {
-	_, err := tailwind.ReadConfigFile(g.file, g.withConfig(text, elsewhere))
+	_, err := g.readConfig(g.withConfig(text, elsewhere))
 	return err == nil
 }
 
@@ -915,10 +920,14 @@ func (g *migration) around(v goja.Value, p place) *tailwind.Obj {
 	return g.e.config(g.e.call(put, v).(*goja.Object))
 }
 
-// withConfig returns a function that reads files, and gives as the config one
-// with the text at the place p. It has the statements before the present one.
-// Packages do not exist.
-func (g *migration) withConfig(text string, p place) func(string) ([]byte, error) {
+// readConfig reads a config that is in the place of the file.
+func (g *migration) readConfig(src string) (*tailwind.Obj, error) {
+	return tailwind.ReadConfigFile(g.file, withoutPackages(g.file, src, g.read))
+}
+
+// withConfig is a config with the text at the place p. It has the statements
+// before the present one.
+func (g *migration) withConfig(text string, p place) string {
 	var b strings.Builder
 	for _, i := range g.imports {
 		b.WriteString(i.text(&g.style))
@@ -928,8 +937,12 @@ func (g *migration) withConfig(text string, p place) func(string) ([]byte, error
 			b.WriteString(g.text(st.Start, st.End) + "\n")
 		}
 	}
-	b.WriteString("export default " + strings.Replace(string(p), "@", "("+text+")", 1))
-	return withoutPackages(g.file, b.String(), g.read)
+	export := "module.exports = "
+	if g.esm {
+		export = "export default "
+	}
+	b.WriteString(export + strings.Replace(string(p), "@", "("+text+")", 1))
+	return b.String()
 }
 
 // withoutPackages reads files where file has the text config and node_modules

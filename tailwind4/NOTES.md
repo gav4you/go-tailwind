@@ -56,7 +56,7 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 
 `gotwjs/modules4.go` goes the same two ways. The second one leaves to the first what needs no compiler, as jiti does. `internal/jsmodule` finds the files, for all three.
 
-Without an engine, `LoadModule` does not know if Node would throw. It reads what both ways give, and returns a `*tailwind.UnsupportedError` for the rest, such as a package with different files for the two (`tailwind/jsreader.go`).
+Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. Node's versions differ in what they run, though. Where some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
 
 ## How it is checked
 
@@ -67,7 +67,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `gotwjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `gotwjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `gotwjs` | the CSS for 256 projects, most of them random, whose plugin or config imports other files: it shows what each import gives. Without an engine 78 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `gotwjs` | the CSS for 1,033 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. Without an engine 704 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
@@ -134,7 +134,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
 - An `await` outside of a function is an error in `gotwjs`.
-- A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so does `gotwjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
+- A plugin or a config that was compiled to CommonJS, such as `daisyui.js`, is in `exports.default`. npm's Tailwind stops at such a plugin and finds no setting in such a config, because Node has all exports as the default. Tailwind's standalone program takes them, and so do `gotw` and `gotwjs`. With `daisyui.js` of five releases (5.0.35 to 5.8.3) it gives the same styles as the program.
 - `import { a }` from a CommonJS file is an error in Node if it does not see in the text of the file that `a` is exported, as in `module.exports = Object.assign({}, a)`. Tailwind goes on with jiti then. `gotwjs` finds `a`, and stays with Node's rules for the other imports.
 - `export * from` two modules that have the same name is an error in jiti, and with Node 23 or newer always for two CommonJS modules. `gotwjs` takes what the first one has.
 - A theme variable that refers to itself, such as `--color-a: theme(--color-a)`, is an error. Tailwind never ends.

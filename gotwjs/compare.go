@@ -269,7 +269,7 @@ func (g *migration) reference(h tailwind.Plugin, calls ...*apiCall) *reference {
 func (g *migration) others(x any, r *reference) (classes []string, ok bool) {
 	var css string
 	err := catch(func() {
-		config, err := tailwind.ReadConfigFile(g.file, g.withConfig(g.style.text(x, "", 0), inPlugin))
+		config, err := g.readConfig(g.withConfig(g.style.text(x, "", 0), inPlugin))
 		if err != nil {
 			panic(err)
 		}
