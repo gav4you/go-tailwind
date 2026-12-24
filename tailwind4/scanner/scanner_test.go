@@ -11,8 +11,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
-	"github.com/gav4you/go-tailwind/tailwind4/scanner"
+	"github.com/gav4you/go4wind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // TestTexts, TestTrees and TestPatterns compare this package with the scanner of

@@ -17,8 +17,8 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/gav4you/go-tailwind/internal/jsread"
-	"github.com/gav4you/go-tailwind/tailwind"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // apiCall is a call that a plugin makes to the plugin API.

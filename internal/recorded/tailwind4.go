@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go-tailwind/tailwind4"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // Tailwind4 returns what is recorded of the compiler of Tailwind 4 in the folder

@@ -8,7 +8,7 @@ package tailwind
 import (
 	"strings"
 
-	"github.com/gav4you/go-tailwind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 // JSFunc is a function of a JavaScript engine that this package calls, or one

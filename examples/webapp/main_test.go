@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/gav4you/go-tailwind/gotw"
-	"github.com/gav4you/go-tailwind/gotwhttp"
+	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/gotwhttp"
 )
 
 func TestStylesheetIsCurrent(t *testing.T) {

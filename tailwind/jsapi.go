@@ -4,7 +4,7 @@ package tailwind
 // theme() and the helpers of a theme section. Also the conversion of what a
 // config file evaluates to into the values ResolveConfig takes.
 
-import "github.com/gav4you/go-tailwind/internal/jsread"
+import "github.com/gav4you/go4wind/internal/jsread"
 
 type (
 	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
