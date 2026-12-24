@@ -124,7 +124,7 @@ func buildAll(root, tool, program string, parallel int, only string) error {
 func build(root, tool, program string, j job, output string) result {
 	r := result{Name: j.Name}
 	os.Remove(output)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	args := command(root, tool, program, j, output)
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
@@ -146,7 +146,7 @@ func build(root, tool, program string, j job, output string) result {
 	text := log.String()
 	r.Log = text[:min(len(text), 2000)]
 	if ctx.Err() != nil {
-		err = errors.New("took longer than a minute")
+		err = errors.New("took longer than two minutes")
 	}
 	if err == nil {
 		var info os.FileInfo

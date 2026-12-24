@@ -101,7 +101,7 @@ The tests compare its CSS with what the real tools write, byte for byte:
 - the stylesheets in Tailwind's own tests;
 - small projects with all kinds of configs, imports and plugins, every class of daisyUI 4 and 5, and the themes in Hugo's list that are made with Tailwind;
 - the minifier, with Bootstrap, Pico, Open Props, Bulma and the tests of lightningcss;
-- new random projects, stylesheets and class names every night.
+- every night, the stylesheets of 896 public Go projects, and new random projects, stylesheets and class names.
 
 [The notes](NOTES.md#how-it-is-checked) have the numbers, and say what still differs.
 

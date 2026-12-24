@@ -1,0 +1,87 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestReport checks that the issue of the nightly run gets what is not on the
+// list of known differences, and only that.
+func TestReport(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		name = filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("bench/node_modules/tailwindcss/package.json", `{"version": "4.3.5"}`)
+	write("bench/jobs.json", `[{"Name": "same"}, {"Name": "known"}, {"Name": "new"}, {"Name": "stops"}, {"Name": "neither"}]`)
+	for _, minified := range []string{"", ".min"} {
+		for _, tool := range []string{"tailwind", "gotw", "gotwjs"} {
+			var results strings.Builder
+			for _, name := range []string{"same", "known", "new", "stops", "neither"} {
+				css := ".a{color:red}"
+				if tool == "gotw" && (name == "known" || name == "new" && minified != "") {
+					css = ".a{color:blue}"
+				}
+				if name == "neither" || name == "stops" && tool == "gotw" {
+					results.WriteString(`{"Name": "` + name + `", "Error": "exit status 1", "Log": "gotw: no such plugin: x"}` + "\n")
+					continue
+				}
+				results.WriteString(`{"Name": "` + name + `"}` + "\n")
+				write("bench/out/"+tool+minified+"/"+name, css)
+			}
+			write("bench/out/"+tool+minified+".jsonl", results.String())
+		}
+	}
+	write("known.txt", "# why\ngotw differs known\n\ngotwjs differs same\n")
+
+	bench, known, folder := filepath.Join(dir, "bench"), filepath.Join(dir, "known.txt"), filepath.Join(dir, "results")
+	if err := report([]string{bench}, known, folder, 5); err == nil {
+		t.Error("no error, although Tailwind built only 4 stylesheets")
+	}
+	if err := report([]string{bench}, known, folder, 4); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(folder, "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []entry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Compared != 8 || len(entries[0].Differences) != 1 || len(entries[1].Differences) != 0 {
+		t.Fatalf("result.json: %s", data)
+	}
+	want := `stops: not built, gotw: no such plugin: x
+new, minified: 0 missing, 0 extra, 1 changed, 0 elsewhere, of 1 rules
+stops, minified: not built, gotw: no such plugin: x`
+	if found := entries[0].Differences[0]; found.Different != 3 || found.Output != want {
+		t.Errorf("%d different:\n%s\nwant:\n%s", found.Different, found.Output, want)
+	}
+
+	// A config can leave a link where the stylesheet should be
+	link := filepath.Join(bench, "out", "gotw", "new")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(known, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := report([]string{bench}, known, folder, 4); err == nil {
+		t.Error("no error for a link that leads out of the folder")
+	}
+	details, err := os.ReadFile(filepath.Join(folder, "differences.txt"))
+	if err != nil || !strings.Contains(string(details), "color:blue") {
+		t.Errorf("differences.txt has no rules: %v\n%s", err, details)
+	}
+}
