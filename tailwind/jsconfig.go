@@ -204,7 +204,8 @@ type jsRun struct {
 	reader   *JSReader       // nil for a config for Tailwind 3
 	nodeOnly bool            // Node runs all files, see JSReader.load
 	loaded   bool            // all files that it needs at once have run
-	tries    int             // the try statements that run
+	tries    int             // the try statements and async functions that run
+	failed   bool            // Node has stopped at a mistake, see inBoth
 	required map[string]bool // see findFile
 
 	globals   map[string]any  // see global

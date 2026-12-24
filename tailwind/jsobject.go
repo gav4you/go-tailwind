@@ -160,11 +160,8 @@ func (r *jsRun) get(o *Obj, name string) any {
 
 // all lists the properties of an object with their values.
 func (r *jsRun) all(o *Obj) iter.Seq2[string, any] {
-	if o == nil || o.js == nil {
-		return o.All()
-	}
 	return func(yield func(string, any) bool) {
-		for _, k := range slices.Clone(o.Keys) {
+		for _, k := range slices.Clone(o.keys()) {
 			if !yield(k, r.read(o, o.M[k])) {
 				return
 			}

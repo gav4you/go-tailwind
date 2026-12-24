@@ -1036,7 +1036,8 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 	case *jsFunc:
 		r.calls[len(r.calls)-1] = f.m
 		if f.fn.Async {
-			defer func() { result = promise(recover()) }()
+			r.tries++
+			defer func() { r.tries--; result = promise(recover()) }()
 		}
 		s := newScope(f.scope)
 		s.fn = s
