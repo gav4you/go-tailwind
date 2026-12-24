@@ -281,7 +281,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 63 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ## Command
 

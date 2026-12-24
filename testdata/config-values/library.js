@@ -19,6 +19,7 @@ let optional
 try { optional = require('./not-there') } catch { optional = { fallback: true } }
 
 function* unused() { yield 1 } // only what runs has to be read
+const id = 'id-' + Date.now().toString(16) + (Math.random() * 16777216 | 0).toString(16), idOf = (x) => id + x // and only what is used has a value
 
 module.exports = {
   flatten: flatten(nested),
@@ -78,6 +79,12 @@ module.exports = {
       Object.getOwnPropertyNames(declared), text.call(early), text.call(declared), text.call(plain), early instanceof Function, async]
   }),
   updates: run((log) => { let i = 1; const o = { n: 5, l: [1] }; log(i++ + ++i); log(o.n--); log(--o.n); o.l[0]++; o['l'][1] = i--; i <<= 3; i |= 1; i ^= 2; return [i, o, ~i, i & 9, i >> 1, -9 >>> 28] }),
+  random: run((log) => {
+    let start = Date.now(), name = `n${-Math.floor(Math.random() * 1e6)}`.slice(0, 5)
+    start = 5
+    for (let i = 0, now = +(Date.now() / 1e3).toFixed(2); i < 2; i++) { const key = Math.random().toString(36).substring(2, 9); log(i) }
+    return [start, typeof idOf]
+  }),
   hoisted: run((log) => { log(typeof v); if (true) { var v = 1 } var v; log(v); return inner(); function inner() { return v + 1 } }),
 
   lists: {
