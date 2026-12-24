@@ -19,7 +19,7 @@ import (
 // place is where a class comes from.
 type place struct {
 	kind         int
-	file         string
+	file         string // as it is shown
 	line, column int
 }
 
@@ -42,10 +42,14 @@ func (b *Builder) places(classes map[string]bool) map[string]place {
 		places[class] = place{kind: nowhere}
 		words.add(class)
 	}
+	shown := map[string]string{} // files
 	note := func(class string, kind int, file, text string, pos int) {
 		if kind < places[class].kind {
+			if shown[file] == "" {
+				shown[file] = display(file)
+			}
 			line, column := position(text, pos)
-			places[class] = place{kind, file, line, column}
+			places[class] = place{kind, shown[file], line, column}
 		}
 	}
 

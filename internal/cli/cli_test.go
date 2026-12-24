@@ -41,20 +41,19 @@ func TestMessage(t *testing.T) {
 // TestRunDiff compares stylesheets that are in the project with what a build makes.
 func TestRunDiff(t *testing.T) {
 	command = "gotw"
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "views"), 0o755); err != nil {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("views", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	in := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
 	save := func(name, text string) {
 		t.Helper()
-		if err := os.WriteFile(in(name), []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	files := func() string {
 		var all strings.Builder
-		if err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
+		if err := filepath.WalkDir(".", func(path string, _ fs.DirEntry, err error) error {
 			text, _ := os.ReadFile(path)
 			fmt.Fprintf(&all, "%s: %s\n", path, text)
 			return err
@@ -65,8 +64,8 @@ func TestRunDiff(t *testing.T) {
 	}
 	run := func(line string) (status int, stdout, stderr string) {
 		var out, errs bytes.Buffer
-		status = runBuild(gotw.Options{}, append([]string{"-cwd", dir}, strings.Fields(line)...), &out, &errs)
-		return status, out.String(), errs.String()
+		status = runBuild(gotw.Options{}, strings.Fields(line), &out, &errs)
+		return status, filepath.ToSlash(out.String()), errs.String()
 	}
 
 	save("in.css", "@import 'tailwindcss' source('./views');")
@@ -78,27 +77,30 @@ func TestRunDiff(t *testing.T) {
 			t.Fatal(stderr)
 		}
 	}
+	save("in.css", "@import 'tailwindcss' source('./views'); .card { color: red }")
 	save("views/b.html", `<p class="p-5 flex"></p>`)
 	before := files()
-	outOfDate := func(name string) string {
-		return "gotw: " + in(name) + " is out of date; without -diff, this command writes it again\n"
-	}
-	version := "gotw: Tailwind 4, because " + in("in.css") + " has @import \"tailwindcss\"\n"
+	const (
+		version   = "gotw: Tailwind 4, because in.css has @import \"tailwindcss\"\n"
+		lacking   = "in.css:1:43: \"card\" is not in out.css\nviews/b.html:1:11: \"p-5\" is not in out.css\n"
+		outOfDate = "gotw: out.css is out of date; without -diff, this command writes it again\n"
+		misused   = "gotw: -diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin\n"
+	)
 	for _, tt := range []struct {
 		line           string
 		status         int
 		stdout, stderr string
 	}{
-		{"-i in.css -o out.css -diff", 1, in("views/b.html") + `:1:11: "p-5" is not in ` + in("out.css") + "\n", version + "gotw: 3 files, 4 candidates\n" + outOfDate("out.css")},
-		{"-i in.css -o out.css --diff --silent", 1, in("views/b.html") + `:1:11: "p-5" is not in ` + in("out.css") + "\n", outOfDate("out.css")},
-		{"-i in.css -o new.css -diff -silent", 1, in("new.css") + ":1:1: there is no such file\n", outOfDate("new.css")},
-		{"-i in.css -o out.css -diff -candidates classes.txt", 1, in("out.css") + `:1:1: "p-4" is not needed any more` + "\n", version + outOfDate("out.css")},
-		{"-i none.css -o out.css -diff -silent", 2, "", "gotw: " + in("none.css") + ":1:35: Cannot apply unknown utility class `none`\n"},
-		{"-i in.css -o out.css -diff -candidates none.txt -silent", 2, "", "gotw: open " + in("none.txt")},
-		{"-i in.css -diff", 2, "", "gotw: -diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin\n"},
-		{"-i in.css -o out.css -diff -watch", 2, "", "gotw: -diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin\n"},
-		{"-i in.css -o out.css -diff -stdio", 2, "", "gotw: -diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin\n"},
-		{"-o gotw.cjs -diff -postcss-plugin", 2, "", "gotw: -diff needs -o and cannot be used with -watch, -stdio or -postcss-plugin\n"},
+		{"-i in.css -o out.css -diff", 1, lacking, version + "gotw: 3 files, 4 candidates\n" + outOfDate},
+		{"-i in.css -o out.css --diff --silent", 1, lacking, outOfDate},
+		{"-i in.css -o new.css -diff -silent", 1, "new.css:1:1: there is no such file\n", strings.Replace(outOfDate, "out.css", "new.css", 1)},
+		{"-i in.css -o out.css -diff -candidates classes.txt", 1, "in.css:1:43: \"card\" is not in out.css\nout.css:1:1: \"p-4\" is not needed any more\n", version + outOfDate},
+		{"-i none.css -o out.css -diff -silent", 2, "", "gotw: none.css:1:35: Cannot apply unknown utility class `none`\n"},
+		{"-i in.css -o out.css -diff -candidates none.txt -silent", 2, "", "gotw: open none.txt"},
+		{"-i in.css -diff", 2, "", misused},
+		{"-i in.css -o out.css -diff -watch", 2, "", misused},
+		{"-i in.css -o out.css -diff -stdio", 2, "", misused},
+		{"-o gotw.cjs -diff -postcss-plugin", 2, "", misused},
 	} {
 		if status, stdout, stderr := run(tt.line); status != tt.status || stdout != tt.stdout || !strings.HasPrefix(stderr, tt.stderr) {
 			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s\nwant %d,\n%s\nand\n%s", tt.line, status, stdout, stderr, tt.status, tt.stdout, tt.stderr)
@@ -108,7 +110,8 @@ func TestRunDiff(t *testing.T) {
 		t.Errorf("before\n%s\nafter\n%s", before, after)
 	}
 
-	if err := os.Remove(in("views/b.html")); err != nil {
+	save("in.css", "@import 'tailwindcss' source('./views');")
+	if err := os.Remove("views/b.html"); err != nil {
 		t.Fatal(err)
 	}
 	for _, line := range []string{"-i in.css -o out.css -diff", "-i in.css -o map.css -map=map.css.map -diff"} {

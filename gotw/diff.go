@@ -144,7 +144,7 @@ func (b *Builder) lacking(classes map[string]bool, name string) (problems []Prob
 		if at.kind == nowhere {
 			others = sorted[:n]
 		} else {
-			p := Problem{File: display(at.file), Line: at.line, Column: at.column, Message: are(sorted[:n]) + " not in " + name}
+			p := Problem{File: at.file, Line: at.line, Column: at.column, Message: are(sorted[:n]) + " not in " + name}
 			if n == 1 {
 				p.Class = sorted[0]
 			}
