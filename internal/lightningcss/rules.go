@@ -890,16 +890,19 @@ func (r *SupportsRule) minify(ctx *minifyContext, parentIsUnused bool) {
 	ctx.targets = outer
 }
 
-// minify is MediaRule::minify, without transform_resolution: only browsers
-// older than all targets need a prefix there.
+// minify is MediaRule::minify.
 func (r *MediaRule) minify(ctx *minifyContext, parentIsUnused bool) {
 	r.Rules = r.list.minify(r.Rules, ctx, parentIsUnused)
-	if ctx.customMedia == nil || ctx.err != nil {
+	if ctx.err != nil {
 		return
 	}
-	if err := r.Query.applyCustomMedia(ctx, r.pos); err != nil {
-		ctx.err, ctx.errPos = err, r.pos
+	if ctx.customMedia != nil {
+		if err := r.Query.applyCustomMedia(ctx, r.pos); err != nil {
+			ctx.err, ctx.errPos = err, r.pos
+			return
+		}
 	}
+	r.Query = r.Query.prefixResolution(ctx.targets)
 }
 
 func (r *StyleRule) updatePrefix(ctx *minifyContext) {

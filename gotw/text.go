@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,8 +32,9 @@ type TextOptions struct {
 	// only the names with spaces between them. They are read as Tailwind reads an
 	// HTML file.
 	Content []string
-	// Minify and Optimize are the same as in Options.
+	// Minify, Optimize and Browsers are the same as in Options.
 	Minify, Optimize bool
+	Browsers         []string
 }
 
 // BuildText builds a stylesheet for Tailwind 4 from texts, inside a running app: for
@@ -106,14 +108,15 @@ func (o TextOptions) build(res *Result) error {
 	if css, err = c.Build(names); err != nil {
 		return err
 	}
-	if css, err = (Options{Minify: o.Minify, Optimize: o.Optimize}).finish(css, 4); err != nil {
+	last := Options{Minify: o.Minify, Optimize: o.Optimize, Browsers: o.Browsers}
+	if css, err = last.finish(css, 4); err != nil {
 		return err
 	}
 	*res = Result{
 		CSS:        styleEnd.ReplaceAllString(css, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   append(c.Warnings(), unusedSources(c)...),
+		Warnings:   slices.Concat(c.Warnings(), unusedSources(c), last.withoutLayers()),
 	}
 	return nil
 }

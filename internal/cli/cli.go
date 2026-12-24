@@ -70,6 +70,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	diff := f.Bool("diff", "write nothing, but say how the output file differs from what this command would write, and end with status 1 if it does (needs -o)")
 	minify := f.Bool("m, minify", "make the output small, for production")
 	optimize := f.Bool("optimize", "only compile new CSS for the browsers that Tailwind 4 supports")
+	browsers := f.String("browsers", "", "comma-separated older `browsers` with their oldest versions, e.g. \"chrome 99, safari 15.4\", in which the stylesheet has to work as well; with Tailwind 4 this does what -optimize does")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
 	content := f.String("content", "", "comma-separated `globs` of the files to scan with Tailwind 3, in place of the config's, e.g. \"./**/*.templ,./**/*.go\" (default without a config: all files that git does not ignore)")
 	cwd := f.String("cwd", ".", "`folder` to work in: the paths in the other options start there (default: the current folder)")
@@ -133,6 +134,9 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
+	}
+	if *browsers != "" {
+		o.Browsers = strings.Split(*browsers, ",")
 	}
 	if *content != "" {
 		o.Content = SplitGlobs(*content)

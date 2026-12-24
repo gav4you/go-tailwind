@@ -80,6 +80,31 @@ func (q MediaQuery) equal(o MediaQuery) bool {
 
 func (l MediaList) equal(o MediaList) bool { return slices.EqualFunc(l, o, MediaQuery.equal) }
 
+// prefixResolution is MediaList::transform_resolution: a query for a resolution
+// comes a second time, before it, for the browsers that only know a prefixed one.
+func (l MediaList) prefixResolution(t Targets) MediaList {
+	prefixes := t.Prefixes(PrefixNone, "AtResolution") &^ PrefixNone
+	if prefixes == 0 {
+		return l
+	}
+	for i := 0; i < len(l); i++ {
+		q := l[i]
+		if q.Condition == nil || !q.Condition.hasResolution() {
+			continue
+		}
+		prefixes.each(func(vp VendorPrefix) {
+			prefixed := q
+			prefixed.Condition = q.Condition.clone()
+			prefixed.Condition.prefixResolution(vp)
+			if !slices.ContainsFunc(l, prefixed.equal) {
+				l = slices.Insert(l, i, prefixed)
+			}
+			i++ // upstream skips a query if it has the prefixed one already
+		})
+	}
+	return l
+}
+
 func (p *Printer) writeMediaList(l MediaList) {
 	if len(l) == 0 {
 		p.WriteString("not all")

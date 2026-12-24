@@ -7,10 +7,10 @@
 // Other random images. The same count and seed give the same ones:
 //   node images.mjs <count> <seed> /tmp/images.json.gz
 //   IMAGE_CASES=/tmp/images.json.gz go test -run TestRandomImages ../../internal/svgo
-import { paragraphs, peers, record } from './peers.mjs'
-import { random } from './random.mjs'
+import { peers, record } from './peers.mjs'
+import { paragraphs, random } from './random.mjs'
 
-const EXAMPLES = paragraphs('images.txt')
+const EXAMPLES = paragraphs(new URL('images.txt', import.meta.url))
 
 let svgo
 /** Returns the image and what it is afterwards, or only the image if svgo can't read it. */

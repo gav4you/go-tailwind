@@ -24,6 +24,9 @@ type Options struct {
 	// Tailwind CLI does unless --no-autoprefixer is given. The prefixes are for
 	// the browsers of the project's browserslist config, see From.
 	Autoprefixer bool
+	// Browsers are browserslist queries, such as "chrome >= 60". The browsers count
+	// for Autoprefixer and Minify, besides those of the config.
+	Browsers []string
 	// PostCSS runs Tailwind as a PostCSS plugin (postcss([tailwindcss])),
 	// as a bundler such as Next.js does with a postcss.config, instead of
 	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
