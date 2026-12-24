@@ -201,10 +201,10 @@ type Options struct {
 	InlineImports bool
 	// NoAutoprefixer skips autoprefixer in the CLI pipeline.
 	NoAutoprefixer bool
-	// Minify makes the stylesheet small, for production, like the option --minify
-	// of Tailwind's command. For Tailwind 4 that also compiles nesting and other
-	// new CSS for the browsers that it supports. Optimize only does the latter,
-	// like the option --optimize, and has no effect for Tailwind 3.
+	// Minify makes the stylesheet small, for production, with the same result as
+	// the option --minify of Tailwind's command. For Tailwind 4 that also compiles
+	// nesting and other new CSS for the browsers that it supports. Optimize only
+	// does the latter, like the option --optimize, and has no effect for Tailwind 3.
 	Minify, Optimize bool
 	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it, and not yet
 	// together with Minify, Optimize or the pipeline Next.

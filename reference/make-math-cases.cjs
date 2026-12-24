@@ -1,7 +1,7 @@
 // Writes what x ** y, Math.cbrt(x) and other functions give in Node to pow.txt,
 // cbrt.txt and so on in internal/jsmath/testdata, for the tests there: a line is
-// the arguments and the result, each as the bits of the number. In number.txt and
-// format.txt one of them is a text, as JSON.
+// the arguments and the result, each as the bits of the number. In number.txt,
+// parse.txt and format.txt one of them is a text, as JSON.
 //
 //   node make-math-cases.cjs
 const fs = require('fs'), path = require('path')
@@ -47,6 +47,8 @@ write('fixed.txt', numbers.flatMap(([x]) => [[x, 0], [x, 2], [x, 3], [x, 6]]), (
 
 const texts = (file, lines) => fs.writeFileSync(path.join(__dirname, '../internal/jsmath/testdata', file), lines.map((l) => l.join(' ') + '\n').join(''))
 texts('format.txt', numbers.map(([x]) => [bits(x), JSON.stringify(String(x))]))
-texts('number.txt', ['', ' ', '0', '-0', '+1', '1.', '.5', '.', '-.5e3', '1e400', '-1e400', '1e-400', '1e', '1e+', '1_000', '1 2', '12px', '0x10', '0XfF', '-0x10', '0x', '0x+1', '0xg', '0x123456789abcdef0123456789',
+const parsed = ['', ' ', '0', '-0', '+1', '1.', '.5', '.', '-.5e3', '1e400', '-1e400', '1e-400', '1e', '1e+', '1_000', '1 2', '12px', '0x10', '0XfF', '-0x10', '0x', '0x+1', '0xg', '0x123456789abcdef0123456789',
   '0o17', '0O8', '0b101', '0b2', 'Infinity', '-Infinity', '+Infinity', 'infinity', 'inf', 'NaN', 'nan', '\u00a0 7\ufeff', '\u20285\u2029', '\u200b5', '--1', '1-', '007', '0.1e1', '1E5', '123456789012345678901234567890', '0.30000000000000004', '5e-324', '2e-324']
-  .map((s) => [bits(Number(s)), JSON.stringify(s)]))
+texts('number.txt', parsed.map((s) => [bits(Number(s)), JSON.stringify(s)]))
+texts('parse.txt', [...parsed, 'a', 'px', '-', '.e1', '1e333px', ' \t-1.5e+3deg', '1.2.3', '+.5%', '1e5e5', '1e-5-5', '-Infinitypx', '+ 1', '\u00a08,9']
+  .map((s) => [bits(parseFloat(s)), JSON.stringify(s)]))

@@ -66,12 +66,15 @@ export function mistaken(css, minified) {
 
 // A copy of cssnano for each, because it remembers what the first browsers support
 const copies = {}
-/** Minifies a stylesheet as Tailwind's command does, for some browsers. The result is null where cssnano stops with an error. */
-export async function minify(css, browsers) {
+/**
+ * Minifies a stylesheet as Tailwind's command does, for some browsers, after other
+ * plugins. The result is null where cssnano stops with an error.
+ */
+export async function minify(css, browsers, ...plugins) {
   copies[browsers] ??= cssnano()
   process.env.BROWSERSLIST = browsers
   try {
-    return (await postcss([copies[browsers]]).process(css, { from: undefined, map: false })).css
+    return (await postcss([...plugins, copies[browsers]]).process(css, { from: undefined, map: false })).css
   } catch {
     return null
   }

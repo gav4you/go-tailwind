@@ -61,9 +61,10 @@ async function build(p) {
     const imported = await run(p.css, loadPostcssImport())
     if (imported.css !== p.css) built = await run(imported.root, tailwindcss(config))
     p.cli = (await run(built.root.clone(), formatNodes, loadAutoprefixer())).css
-    const { css, root } = await run(built.root.clone(), loadAutoprefixer())
-    p.minified = await minify(root, 'defaults')
-    if (p.minified === null || mistaken(css, p.minified)) delete p.minified
+    // The command doesn't print the CSS before cssnano has it. That matters, because
+    // postcss remembers with which space it did, and cssnano counts that.
+    p.minified = await minify(built.root.clone({ rawCache: undefined }), 'defaults', loadAutoprefixer())
+    if (p.minified === null || mistaken(p.cli, p.minified)) delete p.minified
   } catch (e) {
     // Not an answer but a crash, for example "Cannot read properties of
     // undefined", a class name such as `[&}]:flex` that stops the build, or

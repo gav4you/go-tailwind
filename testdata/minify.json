@@ -427,6 +427,11 @@
    "minified": "a{width:1em;height:min(0px,1em);margin:clamp(0px,1.5px,0%);filter:blur(0);background:#000;border-image-width:0;-webkit-mask:0}"
   },
   {
+   "css": "a { width: 1e333px; margin: -1e+400px 1e-333px; opacity: 1e333; line-height: 1E309; transition-duration: 1e333s; color: rgb(1e333, 0, 0); top: calc(1e333px + 1px) }",
+   "browsers": "defaults",
+   "minified": "a{width:Infinitypx;margin:-Infinitypx 0;opacity:Infinity;line-height:Infinity;transition-duration:Infinitys;color:rgb(Infinity,0,0);top:calc(Infinitypx + 1px)}"
+  },
+  {
    "css": "a { --x: 0px 1.0px; width: 1.0PX; margin: 1px\\9 0px\\9; height: 1.5.5px; width: 1x; padding: 1.0e3px 5e-7px 100000px 12.3456789px; unicode-range: U+0-7F; initial-value: 0px }",
    "browsers": "defaults",
    "minified": "a{--x:0px 1.0px;width:1PX;margin:1px\\90px\\9;height:1.55px;width:1x;padding:1000px 5e-7px 100000px 12.3456789px;unicode-range:u+0-7f;initial-value:0}"

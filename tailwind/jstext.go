@@ -667,18 +667,7 @@ func numberFunction(name string) func(c *jsCall) any {
 	return nil
 }
 
-func (c *jsCall) parseFloat() any {
-	s := jsTrim(c.str(0))
-	for prefix, sign := range map[string]int{"Infinity": 1, "+Infinity": 1, "-Infinity": -1} {
-		if strings.HasPrefix(s, prefix) {
-			return math.Inf(sign)
-		}
-	}
-	if !jsParseFloatOK(s) {
-		return math.NaN()
-	}
-	return parseFloatJS(s)
-}
+func (c *jsCall) parseFloat() any { return jsmath.ParseFloat(c.str(0)) }
 
 func (c *jsCall) parseInt() any {
 	s, base := jsTrim(c.str(0)), toInt32(c.m.num(c.at, orZero(c.arg(1))))

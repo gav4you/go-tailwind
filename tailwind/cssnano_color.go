@@ -38,9 +38,9 @@ func parseColord(s string) (c colord, ok bool) {
 		case number == "":
 			return 1
 		case percent != "":
-			return clamp(apFloat(number)/100, 0, 1)
+			return clamp(jsmath.ParseFloat(number)/100, 0, 1)
 		}
-		return clamp(apFloat(number), 0, 1)
+		return clamp(jsmath.ParseFloat(number), 0, 1)
 	}
 	match := func(re [2]*lazyregexp.Regexp) []string {
 		if m := re[0].FindStringSubmatch(s); m != nil {
@@ -65,7 +65,7 @@ func parseColord(s string) (c colord, ok bool) {
 			return c, false
 		}
 		channel := func(number string) float64 {
-			f := apFloat(number)
+			f := jsmath.ParseFloat(number)
 			if m[2] != "" {
 				f /= 100.0 / 255
 			}
@@ -77,7 +77,7 @@ func parseColord(s string) (c colord, ok bool) {
 	if m == nil {
 		return c, false
 	}
-	h := apFloat(m[1])
+	h := jsmath.ParseFloat(m[1])
 	switch m[2] { // as in the original, in lower case only
 	case "grad":
 		h *= 0.9
@@ -89,7 +89,7 @@ func parseColord(s string) (c colord, ok bool) {
 	if h = math.Mod(h, 360); h <= 0 {
 		h += 360
 	}
-	return colordFromHSL(h, clamp(apFloat(m[3]), 0, 100), clamp(apFloat(m[4]), 0, 100), alpha(m[5], m[6])), true
+	return colordFromHSL(h, clamp(jsmath.ParseFloat(m[3]), 0, 100), clamp(jsmath.ParseFloat(m[4]), 0, 100), alpha(m[5], m[6])), true
 }
 
 func clamp(f, low, high float64) float64 { return max(low, min(f, high)) }

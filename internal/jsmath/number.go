@@ -49,6 +49,46 @@ func Number(s string) float64 {
 	return x
 }
 
+// ParseFloat is parseFloat(s): the number that s starts with, or NaN if there is
+// none.
+func ParseFloat(s string) float64 {
+	s = strings.TrimLeftFunc(s, IsSpace)
+	i := 0
+	is := func(chars string) bool { return i < len(s) && strings.IndexByte(chars, s[i]) >= 0 }
+	digits := func() (n int) {
+		for is("0123456789") {
+			i++
+			n++
+		}
+		return n
+	}
+	if is("+-") {
+		i++
+	}
+	if strings.HasPrefix(s[i:], "Infinity") {
+		return Number(s[:i+len("Infinity")])
+	}
+	n := digits()
+	if is(".") {
+		i++
+		n += digits()
+	}
+	if n == 0 {
+		return math.NaN()
+	}
+	end := i
+	if is("eE") {
+		i++
+		if is("+-") {
+			i++
+		}
+		if digits() > 0 {
+			end = i
+		}
+	}
+	return Number(s[:end])
+}
+
 // IsSpace reports whether r is what JavaScript calls white space, which is \s in
 // its regular expressions.
 func IsSpace(r rune) bool {

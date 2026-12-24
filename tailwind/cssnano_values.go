@@ -129,7 +129,7 @@ func newColorStop(s string) (c colorStop) {
 // covers reports whether the next stop is not further on than this one, so that
 // 0 does for it.
 func (c colorStop) covers(next colorStop) bool {
-	return c.ok && next.ok && c.unit == next.unit && apFloat(c.number) >= apFloat(next.number)
+	return c.ok && next.ok && c.unit == next.unit && jsmath.ParseFloat(c.number) >= jsmath.ParseFloat(next.number)
 }
 
 func (m *cssnano) minifyGradients(root *Node) {
@@ -233,7 +233,7 @@ func isColorStop(color, stop string) bool {
 	case "px", "in", "cm", "mm", "em", "rem", "points", "pc", "ex", "ch", "vw", "vh", "vmin", "vmax", "%":
 		return true
 	}
-	return apFloat(number) == 0
+	return jsmath.ParseFloat(number) == 0
 }
 
 // ---- postcss-reduce-initial ----
@@ -314,7 +314,7 @@ func reduceTransform(n *vpNode) {
 	for i := 0; i < len(n.nodes); i += 2 {
 		arg := transformArgument{number: math.NaN()}
 		if c := n.nodes[i]; c.typ == "word" {
-			arg.number = apFloat(c.value)
+			arg.number = jsmath.ParseFloat(c.value)
 		} else if c.typ == "function" && (c.value == "var" || c.value == "env") && len(c.nodes) == 1 {
 			arg.variable = vpStringify(c.nodes)
 		}
@@ -434,7 +434,7 @@ func (m *cssnano) normalizeTimingFunctions(root *Node) {
 					return false
 				}
 				position := stepPositions[strings.ToLower(n.nodes[2].value)]
-				if position != "" && n.nodes[0].typ == "word" && apFloat(n.nodes[0].value) == 1 {
+				if position != "" && n.nodes[0].typ == "word" && jsmath.ParseFloat(n.nodes[0].value) == 1 {
 					*n = vpNode{typ: "word", value: position}
 				} else if position == "step-end" {
 					n.nodes = n.nodes[:1]
@@ -447,7 +447,7 @@ func (m *cssnano) normalizeTimingFunctions(root *Node) {
 					return true
 				}
 				for i := range curve {
-					curve[i] = apFloat(n.nodes[2*i].value)
+					curve[i] = jsmath.ParseFloat(n.nodes[2*i].value)
 				}
 				if name := bezierCurves[curve]; name != "" {
 					*n = vpNode{typ: "word", value: name}
@@ -517,7 +517,7 @@ func convertNumber(word string, keepUnit bool) string {
 	if !ok {
 		return word
 	}
-	f := apFloat(number)
+	f := jsmath.ParseFloat(number)
 	unit = strings.TrimPrefix(unit, ".")
 	lower := strings.ToLower(unit)
 	if f == 0 {
@@ -561,7 +561,7 @@ func shortNumber(f float64) string {
 
 func clampOpacity(word string) string {
 	number, unit, _ := vpUnit(word)
-	switch f := apFloat(number); {
+	switch f := jsmath.ParseFloat(number); {
 	case f > 1 && unit == "%":
 		return jsmath.Format(f) + unit
 	case f > 1:
@@ -779,7 +779,7 @@ func (m *cssnano) normalizePositions(root *Node) {
 				return isMathFunction(n)
 			}
 			word := strings.ToLower(n.value)
-			return word == "center" || horizontal[word] != "" || vertical[word] != "" || !math.IsNaN(apFloat(n.value))
+			return word == "center" || horizontal[word] != "" || vertical[word] != "" || !math.IsNaN(jsmath.ParseFloat(n.value))
 		}) {
 			if len(r) > 3 {
 				continue

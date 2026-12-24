@@ -81,7 +81,7 @@ func turnAround(nodes []*vpNode) {
 // normalizeGradient writes the angle in degrees, or as a direction.
 func normalizeGradient(nodes []*vpNode, name string) []*vpNode {
 	first := nodes[0]
-	degrees := func(full float64) string { return jsmath.Format(apFloat(first.value)/full*360) + "deg" }
+	degrees := func(full float64) string { return jsmath.Format(jsmath.ParseFloat(first.value)/full*360) + "deg" }
 	switch {
 	case gradRe.MatchString(first.value):
 		first.value = degrees(400)
@@ -90,7 +90,7 @@ func normalizeGradient(nodes []*vpNode, name string) []*vpNode {
 	case turnRe.MatchString(first.value):
 		first.value = degrees(1)
 	case strings.Contains(first.value, "deg"):
-		first.value = jsmath.Format(math.Mod(math.Mod(apFloat(first.value), 360)+360, 360)) + "deg"
+		first.value = jsmath.Format(math.Mod(math.Mod(jsmath.ParseFloat(first.value), 360)+360, 360)) + "deg"
 	}
 	if strings.HasSuffix(name, "linear-gradient") {
 		to := map[string]string{"0deg": "top", "0": "top", "90deg": "right", "180deg": "bottom", "270deg": "left"}[first.value]
@@ -112,9 +112,9 @@ func convertDirection(nodes []*vpNode) []*vpNode {
 		return nodes
 	}
 	if strings.Contains(first.value, "deg") {
-		angle := math.Mod(math.Abs(450-apFloat(first.value)), 360)
+		angle := math.Mod(math.Abs(450-jsmath.ParseFloat(first.value)), 360)
 		// toFixed(3) rounds up what is halfway
-		angle = apFloat(strconv.FormatFloat(math.Nextafter(angle, 360), 'f', 3, 64))
+		angle = jsmath.ParseFloat(strconv.FormatFloat(math.Nextafter(angle, 360), 'f', 3, 64))
 		first.value = jsmath.Format(angle) + "deg"
 		return nodes
 	}

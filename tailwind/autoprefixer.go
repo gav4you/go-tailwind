@@ -2887,7 +2887,7 @@ func (pr *apProcessor) remove(root *Node) {
 }
 
 // Autoprefix runs autoprefixer (remove, then add) for browserslist's default
-// browsers on a root whose before raws were set by formatNodes.
+// browsers.
 func Autoprefix(root *Node) {
 	d := loadAPData()
 	autoprefixWith(newAPPrefixes(d, d.selected), root)

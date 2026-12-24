@@ -154,7 +154,7 @@ func (p *calcParser) next() {
 				return
 			}
 		}
-		n.value = apFloat(token(calcValue, size))
+		n.value = jsmath.ParseFloat(token(calcValue, size))
 		p.node = n
 	default:
 		if m := calcFunctionRe.FindString(p.rest); m != "" {
