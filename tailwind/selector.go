@@ -511,15 +511,16 @@ func (s *selSel) push(n *selNode) {
 	s.nodes = append(s.nodes, n)
 }
 
+// insertBefore adds nodes one by one, because each moves the walks.
 func (s *selSel) insertBefore(old *selNode, nodes ...*selNode) {
-	at := s.index(old)
 	for _, n := range nodes {
 		n.parent = s
-	}
-	s.nodes = slices.Insert(s.nodes, at, nodes...)
-	for _, i := range s.walks {
-		if *i <= at {
-			*i += len(nodes)
+		at := s.index(old)
+		s.nodes = slices.Insert(s.nodes, at, n)
+		for _, i := range s.walks {
+			if *i <= at {
+				*i++
+			}
 		}
 	}
 }

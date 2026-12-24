@@ -72,7 +72,7 @@ func (w *watched) start(args ...string) {
 	w.log = bufio.NewScanner(stderr)
 }
 
-var took = regexp.MustCompile(`\d+m?s`)
+var took = regexp.MustCompile(`(\d+m)?\d[\d.]*m?s`)
 
 // want checks the next line that the command prints, and app.css, unless css is
 // "".

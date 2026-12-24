@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -149,7 +150,7 @@ func (own *ownClasses) source(file string) {
 	if !style && !isCode(file) {
 		return
 	}
-	b, err := os.ReadFile(file)
+	b, err := jsmodule.FromDisk(file)
 	if err != nil {
 		return
 	}
@@ -177,7 +178,7 @@ func (own *ownClasses) stylesheet(file string, seen map[string]bool) error {
 		return nil
 	}
 	seen[file] = true
-	b, err := os.ReadFile(file)
+	b, err := jsmodule.FromDisk(file)
 	if err != nil {
 		return err
 	}
