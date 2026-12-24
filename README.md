@@ -49,7 +49,9 @@ Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wi
 
         <link rel="stylesheet" href="/static/app.css">
 
-It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](#config) for Tailwind 3, and never changes a file that is there. If a project has them already, it says what they lack, such as the `content` of a config that is still empty.
+It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](#config) for Tailwind 3, and never changes a file that is there. If a project has them already, it says what they lack, such as the `content` of a config that is still empty. If they are in a folder such as `web`, it writes nothing, and prints the command for that folder:
+
+    gotw -cwd web -i src/input.css -o ../static/app.css
 
 `-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
