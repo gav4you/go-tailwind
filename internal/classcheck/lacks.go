@@ -20,7 +20,7 @@ func (c *Checker) lacking(bare string) string {
 	root, value := bare, ""
 	for fromTheme[root] == "" || value == "" {
 		i := strings.LastIndexByte(root, '-') // the longest root comes first: ring-offset, ring
-		if i <= 0 {
+		if i < 0 {
 			return ""
 		}
 		root, value = root[:i], bare[i+1:]
@@ -29,7 +29,7 @@ func (c *Checker) lacking(bare string) string {
 	first, _, _ := strings.Cut(value, "-")
 	kind, _ := parseValue(value)
 	isName := kind == word || value == "base" && root != "text"
-	if !isName || value == "none" || strings.ContainsAny(value, "[]()") {
+	if !isName || strings.ContainsAny(value, "[]()") {
 		return ""
 	}
 	if strings.Contains(what, "color") {
@@ -62,7 +62,7 @@ func isColorName(name string) bool {
 // withoutShade returns text-primary for text-primary-600 when the theme has the
 // colour in one shade only, or "".
 func (c *Checker) withoutShade(class string) string {
-	if m := shadeOfRe.FindStringSubmatch(class); m != nil && c.has(m[1]) && c.isColor(m[1]) {
+	if m := shadeOfRe.FindStringSubmatch(class); m != nil && c.isColor(m[1]) {
 		return m[1]
 	}
 	return ""

@@ -39,12 +39,12 @@ func (c *Checker) full(sign, bare string) string { return sign + c.prefix + bare
 
 func (c *Checker) judgeBare(sign, bare string, likely bool) Finding {
 	f := c.suggest(sign, bare, likely)
-	base, modifier := cutModifier(bare)
-	if f.Plugin = c.plugin(sign + base); f.Plugin != "" {
-		f.Suggestions, f.Slip = nil, false
-	} else if len(f.Suggestions) == 0 {
+	if f.Plugin = c.plugin(sign + bare); f.Plugin != "" {
+		f.Suggestions = nil
+	} else if len(f.Suggestions) == 0 && sign == "" {
+		base, modifier := cutModifier(bare)
 		f.Lacks = c.lacking(base)
-		if s := c.withoutShade(c.full(sign, base)); s != "" && modifier == "" {
+		if s := c.withoutShade(c.full("", base)); s != "" && modifier == "" {
 			f.Suggestions = []string{s}
 		}
 	}

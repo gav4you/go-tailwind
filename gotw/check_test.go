@@ -616,6 +616,14 @@ func TestCheckReasons(t *testing.T) {
 <div class="prose prose-lg max-w-none bg-muted animate-in fade-in">Add the class <code class="prose">prose</code>.</div>
 <p class="text-brand-600 prose-headings:underline hover:bg-muted/50"></p>
 `
+	o := writeProject(t, `
+-- a.html --
+<div class="prose p-4"> The plugin has a class of another name here.
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], plugins: [require("@tailwindcss/typography")({ className: "article" })] }
+`)
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), "")
+
 	brand := tailwind.NewObj("extend", tailwind.NewObj("colors", tailwind.NewObj("brand", "#123456")))
 	for _, tt := range []struct {
 		files, which string

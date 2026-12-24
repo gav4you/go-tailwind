@@ -204,7 +204,9 @@ func TestReasons3(t *testing.T) {
 			set(cfg, section, "brand", "#123456")
 			set(cfg, section, "brand-dark", "#123456")
 		}
-		set(cfg, "backgroundColor", "surface-300", "#123456")
+		for _, section := range strings.Fields("backgroundColor textColor borderColor ringColor gradientColorStops fill") {
+			set(cfg, section, "only-"+section, "#123456")
+		}
 	}, "card")
 	reasons(t, c, `
 		bg-muted color "muted"
@@ -224,13 +226,31 @@ func TestReasons3(t *testing.T) {
 		shadow-primary-2 shadow or color "primary-2"
 		animate-fade-in animation "fade-in"
 		font-heading font "heading"
+		bg-soft-blue color "soft-blue"
+		bg-border color "border"
+		bg-chart-1 color "chart-1"
+		bg-input color "input"
+		bg-popover color "popover"
+		bg-ring color "ring"
+		bg-sidebar color "sidebar"
 
 		text-brand-600 color "brand-600", or text-brand
 		hover:bg-brand-600/50 color "brand-600", or hover:bg-brand/50
 		text-gray-500-500 color "gray-500-500", or text-gray-500
 		text-brand-light color "brand-light"
+		text-lg-500 color "lg-500"
+		text-only-fill-500 color "only-fill-500"
 
-		text-surface-300 -
+		caret-only-backgroundColor -
+		caret-only-textColor -
+		caret-only-borderColor -
+		caret-only-ringColor -
+		caret-only-gradientColorStops -
+		caret-only-fill -
+		-bg-muted -
+		bg-muted[50%] -
+		bg-lg -
+		animate-lg -
 		bg-200 -
 		text-none -
 		text-500 -
@@ -243,8 +263,17 @@ func TestReasons3(t *testing.T) {
 
 		animate-in tailwindcss-animate
 		data-[state=open]:slide-in-from-top-[48%] tailwindcss-animate
+		animate-out tailwindcss-animate
+		zoom-in-95 tailwindcss-animate
+		spin-in-180 tailwindcss-animate
 		fill-mode-forwards tailwindcss-animate
+		direction-alternate tailwindcss-animate
+		repeat-infinite tailwindcss-animate
+		running tailwindcss-animate
+		paused tailwindcss-animate
 		fade-in-33 -
+		-fade-in-50 -
+		prose/50 -
 		prose @tailwindcss/typography
 		dark:prose-invert @tailwindcss/typography
 		prose-headings:underline prose-headings of @tailwindcss/typography
@@ -252,6 +281,7 @@ func TestReasons3(t *testing.T) {
 		prose-headings:bg-muted color "muted"
 		prose-dark -
 		aspect-w-16 @tailwindcss/aspect-ratio
+		aspect-none @tailwindcss/aspect-ratio
 		aspect-w-17 -
 		@container @tailwindcss/container-queries
 		@container/main @tailwindcss/container-queries
@@ -286,9 +316,21 @@ func TestReasons3(t *testing.T) {
 		aspect-w-16 -, or aspect-w-1
 		@containr -
 	`)
+	few.Set("prefix", "tw-")
+	reasons(t, with(few, "tailwindcss-animate"), "tw-fade-in-50 -, or tw-fade-in-0")
 	reasons(t, with(nil, []any{"@tailwindcss/typography", tailwind.NewObj("className", "article")}), `
 		prose -
 		prose-lg -
+	`)
+
+	// The theme has nothing of Tailwind's own.
+	own := tailwind.NewObj("theme", tailwind.NewObj("colors", tailwind.NewObj(), "fontSize", tailwind.NewObj(), "animation", tailwind.NewObj()))
+	reasons(t, with(own), `
+		bg-red-500 color "red-500"
+		bg-transparent color "transparent"
+		bg-current color "current"
+		text-base -
+		animate-none animation "none"
 	`)
 }
 
