@@ -115,6 +115,9 @@ const differing = []
 
 /** Compares what two plugins did for a case, and prints the differences. */
 export function check(name, want, got) {
+  // npm looks for all files that a stylesheet names at the same time, and stops at the
+  // first one that is missing. Which of the others it has reported by then varies.
+  if (want.error && want.files?.every((file) => got.files.includes(file))) want.files = got.files
   const problems = []
   for (const key of new Set([...Object.keys(want), ...Object.keys(got)])) {
     const [w, g] = [want[key], got[key]].map((v) => (Array.isArray(v) ? v.join('\n') : String(v)))
