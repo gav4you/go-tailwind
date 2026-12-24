@@ -47,8 +47,10 @@ func TestCheckOthers(t *testing.T) {
 
 		{"a copy of a stylesheet", "\n-- static/vendor/a.css --\n.bg-brand-500, .a { color: red }\n@import \"tailwindcss\";", "p-13 hover:bg-base-200 hover:btn-xl focus:input-bordered text-cente"},
 		{"Go's vendor folder", "\n-- vendor/modules.txt --\n\n-- vendor/x/a.css --\n.bg-brand-500 { color: red }", all},
+		{"Go's module cache", "\n-- mod/x@v1.0.0/a.css --\n.bg-brand-500 { color: red }", all},
 	} {
 		o := writeProject(t, page+tt.files+"\n-- tailwind.config.js --\nmodule.exports = { content: ['./*.templ'] }")
+		t.Setenv("GOMODCACHE", filepath.Join(o.Dir, "mod"))
 		if got := reported(t, Options{Dir: o.Dir, Version: 3}); got != tt.want {
 			t.Errorf("%s: got %s\nwant %s", tt.name, got, tt.want)
 		}
