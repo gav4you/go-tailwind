@@ -20,9 +20,10 @@ type FontFaceRule struct {
 
 func (*FontFaceRule) isRule() {}
 
-// descriptor is a declaration of @font-face or @font-palette-values
-// (FontFaceProperty, FontPaletteValuesProperty): typed, or Custom (name and
-// tokens) when its value does not parse.
+// descriptor is a declaration of @font-face, @font-palette-values or
+// @view-transition (FontFaceProperty, FontPaletteValuesProperty,
+// ViewTransitionProperty): typed, or Custom (name and tokens) when its value
+// does not parse.
 type descriptor struct {
 	Name   string
 	Value  Value     // typed
@@ -88,7 +89,7 @@ func parseFontFaceSrc(p *Parser) (fontFaceSrc, error) {
 				if err != nil {
 					return "", err
 				}
-				if l := strings.ToLower(v); fontFormats[l] {
+				if l := toLower(v); fontFormats[l] {
 					return l, nil
 				}
 				return v, nil
@@ -105,7 +106,7 @@ func parseFontFaceSrc(p *Parser) (fontFaceSrc, error) {
 					if err != nil {
 						return "", err
 					}
-					if l := strings.ToLower(v); fontTechs[l] {
+					if l := toLower(v); fontTechs[l] {
 						return l, nil
 					}
 					return "", errInvalidValue
@@ -340,34 +341,18 @@ func parseConcatenatedRange(text string) (unicodeRange, bool) {
 	return unicodeRange{}, false
 }
 
-// parseDescriptors is RuleBodyParser over a block of descriptors:
-// declarations only; one that does not parse is dropped.
+// parseDescriptors parses a block of descriptors. One that does not parse is
+// dropped.
 func parseDescriptors(p *Parser, parseValue func(name string, p *Parser) (descriptor, error)) []descriptor {
 	var props []descriptor
-	for {
-		p.SkipWhitespace()
-		tok, err := p.NextIncludingWhitespaceAndComments()
-		if err != nil {
-			return props
+	parseRuleBody(p, func(name string, p *Parser) error {
+		prop, err := ParseEntirely(p, func(p *Parser) (descriptor, error) { return parseValue(name, p) })
+		if err == nil {
+			props = append(props, prop)
 		}
-		switch tok.Type {
-		case TWhiteSpace, TSemicolon, TComment:
-			continue
-		case TIdent:
-			name := tok.Value
-			prop, err := ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (descriptor, error) {
-				if err := p.ExpectColon(); err != nil {
-					return descriptor{}, err
-				}
-				return ParseEntirely(p, func(p *Parser) (descriptor, error) { return parseValue(name, p) })
-			})
-			if err == nil {
-				props = append(props, prop)
-			}
-		default:
-			ParseUntilAfter(p, DelimSemicolon, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-		}
-	}
+		return err
+	}, nil)
+	return props
 }
 
 // parseFontFaceValue is FontFaceDeclarationParser's parse_value.
@@ -376,13 +361,13 @@ func parseFontFaceValue(name string, p *Parser) (descriptor, error) {
 	typed := func(f func(*Parser) (Value, error)) (descriptor, bool) {
 		v, err := f(p)
 		if err == nil && p.IsExhausted() {
-			return descriptor{Name: strings.ToLower(name), Value: v}, true
+			return descriptor{Name: toLower(name), Value: v}, true
 		}
 		return descriptor{}, false
 	}
 	var prop descriptor
 	ok := false
-	switch strings.ToLower(name) {
+	switch toLower(name) {
 	case "src":
 		if l, err := TryParse(p, func(p *Parser) ([]fontFaceSrc, error) { return ParseCommaSeparated(p, parseFontFaceSrc) }); err == nil {
 			prop, ok = descriptor{Name: "src", Value: fontFaceSrcList(l)}, true
@@ -418,7 +403,7 @@ func parseCustomDescriptor(name string, p *Parser) (descriptor, error) {
 	return descriptor{Name: name, Tokens: toks}, err
 }
 
-// writeDescriptors writes the block of @font-face or @font-palette-values.
+// writeDescriptors writes a block of descriptors.
 func (p *Printer) writeDescriptors(props []descriptor) {
 	p.Whitespace()
 	p.WriteByte('{')
@@ -453,7 +438,8 @@ type ImportRule struct {
 
 func (*ImportRule) isRule() {}
 
-func parseImportPrelude(p *Parser) (*ImportRule, error) {
+// parseImport reads an @import rule up to its semicolon.
+func parseImport(p *Parser) (*ImportRule, error) {
 	u, err := p.ExpectURLOrString()
 	if err != nil {
 		return nil, err
@@ -480,31 +466,8 @@ func parseImportPrelude(p *Parser) (*ImportRule, error) {
 		}
 		r.Supports = c
 	}
-	if !p.IsExhausted() {
-		m, err := parseMediaList(p)
-		if err != nil {
-			return nil, err
-		}
-		r.Media = m
-	}
-	return r, nil
-}
-
-// parseSupportsDeclaration is SupportsCondition::parse_declaration.
-func parseSupportsDeclaration(p *Parser) (*SupportsCondition, error) {
-	name, err := p.ExpectIdent()
-	if err != nil {
-		return nil, err
-	}
-	if err := p.ExpectColon(); err != nil {
-		return nil, err
-	}
-	p.SkipWhitespace()
-	start := p.Position()
-	if err := p.ExpectNoErrorToken(); err != nil {
-		return nil, err
-	}
-	return &SupportsCondition{Kind: scDecl, ID: propertyIDFromName(name), Raw: p.SliceFrom(start)}, nil
+	r.Media, err = parseMediaList(p)
+	return r, err
 }
 
 func (p *Printer) writeImport(r *ImportRule) {

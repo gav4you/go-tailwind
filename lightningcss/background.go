@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
 // Go port of lightningcss 1.0.0-alpha.72's src/properties/background.rs,
-// src/values/position.rs, src/values/image.rs and src/values/gradient.rs. Not
-// ported: image-set() and -webkit-gradient().
+// src/values/position.rs, src/values/image.rs and src/values/gradient.rs. The
+// image-set() and -webkit-gradient() functions are in image.go.
 
 package lightningcss
 
@@ -39,8 +39,7 @@ func (c posComp) isZero() bool { return c.Kind == pcLength && c.N.isZero() }
 func (c posComp) ToCSS(p *Printer) {
 	switch c.Kind {
 	case pcCenter:
-		// Upstream's equality keeps center and 50% apart.
-		if p.Minify && !p.key {
+		if p.Minify {
 			p.WriteString("50%")
 		} else {
 			p.WriteString("center")
@@ -164,10 +163,6 @@ func sideToLP(side string) Num {
 func (v positionV) ToCSS(p *Printer) {
 	x, y := v.X, v.Y
 	switch {
-	case p.key:
-		x.ToCSS(p)
-		p.WriteByte(' ')
-		y.ToCSS(p)
 	case x.Kind == pcSide && x.Offset != nil && x.Side != "left" && y.Kind == pcLength:
 		x.ToCSS(p)
 		p.WriteString(" top ")
@@ -256,15 +251,23 @@ type lineDir struct {
 	H, V  string
 }
 
+// imageV is Image: one of these.
 type imageV struct {
 	None     bool
 	URL      *string
 	Gradient *gradientV
+	Webkit   *webkitGradient // a Gradient too, upstream
+	Set      *imageSet
 }
 
 func (im imageV) vendorPrefix() VendorPrefix {
-	if im.Gradient != nil {
+	switch {
+	case im.Gradient != nil:
 		return im.Gradient.VP
+	case im.Webkit != nil:
+		return PrefixWebKit
+	case im.Set != nil:
+		return im.Set.VP
 	}
 	return 0
 }
@@ -280,6 +283,10 @@ func (im imageV) ToCSS(p *Printer) {
 		p.WriteURL(*im.URL)
 	case im.Gradient != nil:
 		im.Gradient.ToCSS(p)
+	case im.Webkit != nil:
+		im.Webkit.ToCSS(p)
+	case im.Set != nil:
+		im.Set.ToCSS(p)
 	default:
 		p.WriteString("none")
 	}
@@ -294,7 +301,12 @@ var gradientFeatures = map[string]string{
 }
 
 func (im imageV) compatible(t Targets) bool {
-	if im.Gradient == nil {
+	switch {
+	case im.Webkit != nil:
+		return t.Browsers == nil || isWebkitGradient(*t.Browsers)
+	case im.Set != nil:
+		return im.Set.compatible(t)
+	case im.Gradient == nil:
 		return true
 	}
 	if !t.IsCompatible(gradientFeatures[im.Gradient.Kind]) {
@@ -321,6 +333,9 @@ func (im imageV) necessaryFallbacks(t Targets) colorFallback {
 }
 
 func (im imageV) fallback(kind colorFallback) Value {
+	if im.Webkit != nil {
+		return imageV{Webkit: im.Webkit.fallback(kind)}
+	}
 	if im.Gradient == nil {
 		return im
 	}
@@ -342,12 +357,19 @@ func (im imageV) necessaryPrefixes(t Targets) VendorPrefix {
 	if g := im.Gradient; g != nil && g.canPrefix() {
 		return t.Prefixes(g.VP, gradientFeatures[g.Kind])
 	}
+	if im.Set != nil {
+		return t.Prefixes(im.Set.VP, "ImageSet")
+	}
 	return PrefixNone
 }
 
-// prefixed is Image::get_prefixed: a gradient under another vendor prefix.
-// The prefixed syntax counts the direction of a linear gradient differently.
+// prefixed is Image::get_prefixed: a gradient or an image-set() under another
+// vendor prefix. The prefixed syntax counts the direction of a linear gradient
+// differently.
 func (im imageV) prefixed(vp VendorPrefix) imageV {
+	if im.Set != nil {
+		return imageV{Set: &imageSet{vp, im.Set.Options}}
+	}
 	if im.Gradient == nil || !im.Gradient.canPrefix() {
 		return im
 	}
@@ -408,11 +430,20 @@ func parseImage(p *Parser) (imageV, error) {
 	if u, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectURL() }); err == nil {
 		return imageV{URL: &u}, nil
 	}
-	g, err := parseGradient(p)
-	if err != nil {
-		return imageV{}, err
+	if im, err := TryParse(p, parseGradientImage); err == nil {
+		return im, nil
 	}
-	return imageV{Gradient: &g}, nil
+	set, err := parseImageSet(p)
+	return imageV{Set: set}, err
+}
+
+func parseGradientImage(p *Parser) (imageV, error) {
+	if p.Try(func(p *Parser) error { return p.ExpectFunctionMatching("-webkit-gradient") }) == nil {
+		g, err := ParseNestedBlock(p, parseWebkitGradient)
+		return imageV{Webkit: g}, err
+	}
+	g, err := parseGradient(p)
+	return imageV{Gradient: &g}, err
 }
 
 func parseGradient(p *Parser) (gradientV, error) {
@@ -420,7 +451,7 @@ func parseGradient(p *Parser) (gradientV, error) {
 	if err != nil {
 		return gradientV{}, err
 	}
-	name := strings.ToLower(f)
+	name := toLower(f)
 	vp := PrefixNone
 	for _, pre := range []struct {
 		s  string
@@ -672,7 +703,7 @@ func (d lineDir) ToCSS(p *Printer, prefixed bool) {
 	case 0:
 		d.Angle.ToCSS(p)
 	case 1:
-		if p.Minify && !p.key {
+		if p.Minify {
 			if d.H == "left" {
 				p.WriteString("270deg")
 			} else {
@@ -685,7 +716,7 @@ func (d lineDir) ToCSS(p *Printer, prefixed bool) {
 		}
 		p.WriteString(d.H)
 	case 2:
-		if p.Minify && !p.key {
+		if p.Minify {
 			if d.V == "top" {
 				p.WriteString("0deg")
 			} else {
@@ -741,32 +772,7 @@ func (p *Printer) writeGradItems(items []gradItem) {
 	}
 }
 
-// writeKey writes every field, for an equality check: gradients that look the
-// same, such as to top and 0deg, are not equal upstream.
-func (g *gradientV) writeKey(p *Printer) {
-	p.WriteString(g.VP.String() + g.Kind + " " + g.Shape + " from ")
-	g.From.ToCSS(p)
-	p.WriteString(" at ")
-	g.Position.ToCSS(p)
-	p.WriteByte(' ')
-	g.Dir.ToCSS(p, false)
-	for _, it := range g.Items {
-		p.WriteByte(',')
-		if !it.Hint {
-			p.WriteColor(it.Color)
-		}
-		if it.Pos != nil {
-			p.WriteByte(' ')
-			p.WriteNum(*it.Pos)
-		}
-	}
-}
-
 func (g *gradientV) ToCSS(p *Printer) {
-	if p.key {
-		g.writeKey(p)
-		return
-	}
 	p.WriteString(g.VP.String())
 	p.WriteString(g.Kind)
 	p.WriteString("-gradient(")
@@ -878,7 +884,7 @@ func parseBgSize(p *Parser) (bgSize, error) {
 	if err != nil {
 		return bgSize{}, err
 	}
-	switch l := strings.ToLower(id); l {
+	switch l := toLower(id); l {
 	case "cover", "contain":
 		return bgSize{Kw: l}, nil
 	}
@@ -908,7 +914,7 @@ func parseBgRepeat(p *Parser) (bgRepeat, error) {
 	if err != nil {
 		return bgRepeat{}, err
 	}
-	switch strings.ToLower(id) {
+	switch toLower(id) {
 	case "repeat-x":
 		return bgRepeat{"repeat", "no-repeat"}, nil
 	case "repeat-y":

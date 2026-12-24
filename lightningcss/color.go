@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
-	"strings"
 )
 
 type colorKind uint8
@@ -175,7 +174,7 @@ func ParseColor(p *Parser) (CssColor, error) {
 			return c, nil
 		}
 	case TIdent:
-		l := strings.ToLower(tok.Value)
+		l := toLower(tok.Value)
 		switch l {
 		case "currentcolor":
 			return CssColor{Kind: colorCurrent}, nil
@@ -185,11 +184,11 @@ func ParseColor(p *Parser) (CssColor, error) {
 		if rgb, ok := namedColors[l]; ok {
 			return CssColor{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}, nil
 		}
-		if systemColors[l] {
+		if l := keywordIn(tok.Value); systemColors[l] {
 			return CssColor{Kind: colorSystem, System: l}, nil
 		}
 	case TFunction:
-		if f, ok := colorFunctions[strings.ToLower(tok.Value)]; ok {
+		if f, ok := colorFunctions[toLower(tok.Value)]; ok {
 			return ParseNestedBlock(p, f)
 		}
 	}
@@ -317,7 +316,7 @@ func parsePredefinedColor(p *Parser) (CssColor, error) {
 	if err != nil {
 		return CssColor{}, err
 	}
-	space, ok := predefinedSpaces[strings.ToLower(name)]
+	space, ok := predefinedSpaces[toLower(name)]
 	if !ok {
 		return CssColor{}, errInvalidValue
 	}
@@ -450,7 +449,7 @@ var channels = map[colorSpace][3]string{
 // that a keyword names. The hue is an angle, the others are numbers.
 func (cp *componentParser) channel(ident string, allowAngle bool) *Calc {
 	for i, name := range channels[cp.from.Space] {
-		if !strings.EqualFold(ident, name) {
+		if !equalFold(ident, name) {
 			continue
 		}
 		if i != cp.from.Space.hueIndex() {
@@ -460,7 +459,7 @@ func (cp *componentParser) channel(ident string, allowAngle bool) *Calc {
 			return &Calc{Kind: cValue, Val: &Num{Kind: nDim, V: cp.from.C[i], Unit: "deg"}}
 		}
 	}
-	if strings.EqualFold(ident, "alpha") {
+	if equalFold(ident, "alpha") {
 		return &Calc{Kind: cNumber, N: cp.from.Alpha}
 	}
 	return nil
@@ -710,7 +709,7 @@ func parseColorMix(p *Parser) (CssColor, error) {
 	if err != nil {
 		return CssColor{}, err
 	}
-	space, ok := mixSpaces[strings.ToLower(id)]
+	space, ok := mixSpaces[toLower(id)]
 	if !ok {
 		return CssColor{}, errInvalidValue
 	}
@@ -721,7 +720,7 @@ func parseColorMix(p *Parser) (CssColor, error) {
 			if err != nil {
 				return 0, err
 			}
-			m, ok := hueMethods[strings.ToLower(id)]
+			m, ok := hueMethods[toLower(id)]
 			if !ok {
 				return 0, errInvalidValue
 			}
@@ -816,11 +815,7 @@ func (p *Printer) WriteColor(c CssColor) {
 	case colorSystem:
 		p.WriteString(c.System)
 	case colorInSpace:
-		if p.key {
-			p.writeSpaceKey(c.Space)
-		} else {
-			p.writeSpaceColor(c.Space)
-		}
+		p.writeSpaceColor(c.Space)
 	case colorLightDark:
 		if p.Targets.ShouldCompile("LightDark", FeatLightDark) {
 			p.WriteString("var(--lightningcss-light")
@@ -937,16 +932,6 @@ func (p *Printer) writeSpaceColor(c spaceColor) {
 	if isNaN32(c.Alpha) || abs32(c.Alpha-1) > epsilon32 {
 		p.Delim('/', true)
 		component(c.Alpha, false)
-	}
-	p.WriteByte(')')
-}
-
-// writeSpaceKey prints a colour for an equality check: its exact components,
-// where CSS shows six digits.
-func (p *Printer) writeSpaceKey(c spaceColor) {
-	fmt.Fprintf(&p.Builder, "color(%d", c.Space)
-	for _, v := range [4]float32{c.C[0], c.C[1], c.C[2], c.Alpha} {
-		p.writeExact(v)
 	}
 	p.WriteByte(')')
 }
