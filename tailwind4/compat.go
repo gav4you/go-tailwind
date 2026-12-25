@@ -79,7 +79,7 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 			}
 			context := cssContext(at)
 			plugins = append(plugins, moduleRule{
-				kind: PluginModule, id: path, base: context.base, reference: context.reference, options: pluginOptions(n), src: n.src,
+				kind: PluginModule, id: path, base: context.base, reference: context.reference, options: s.pluginOptions(n), src: n.src,
 			})
 			return nodeAction{kind: walkReplace}
 
@@ -164,7 +164,14 @@ func (r *moduleRule) plugin() *tailwind.PluginDef {
 }
 
 // pluginOptions reads the options in the body of a `@plugin`.
-func pluginOptions(n *node) *tailwind.Obj {
+func (s *stylesheet) pluginOptions(n *node) *tailwind.Obj {
+	s.budget.spend(objectSize(func(yield func(string, *node) bool) {
+		for _, option := range n.nodes {
+			if !yield(option.property, option) {
+				return
+			}
+		}
+	}, 0))
 	options := tailwind.NewObj()
 	for _, option := range n.nodes {
 		css := toCSS([]*node{option})

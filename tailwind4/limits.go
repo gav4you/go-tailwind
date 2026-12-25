@@ -2,6 +2,7 @@ package tailwind4
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"strings"
 )
@@ -127,6 +128,25 @@ func (b *budget) parseValue(text string) []*valueNode {
 // size is what a node counts, without those in it.
 func (n *node) size() int64 {
 	return nodeSize + int64(len(n.selector)+len(n.name)+len(n.params)+len(n.property)+len(n.value))
+}
+
+// objectSize is what it counts to make an object of entries, besides others that it
+// has: about the time that it takes. Numbers come before all other keys, so each one
+// moves those.
+func objectSize[V any](entries iter.Seq2[string, V], others int) int64 {
+	size, all, numbers := 10*others, others, 0
+	for key := range entries {
+		size += 10 + len(key)/4
+		all++
+		if _, inner, ok := strings.Cut(key, "--"); ok { // it gets an object of its own
+			size += 40
+			key = inner
+		}
+		if strings.Trim(key, "0123456789") == "" || strings.Contains(key, `\`) {
+			numbers++
+		}
+	}
+	return int64(size) + int64(numbers)*int64(all)/40
 }
 
 // treeSize is what nodes count with everything in them. Those that are in more than
