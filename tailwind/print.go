@@ -1,7 +1,9 @@
 package tailwind
 
 import (
+	"fmt"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -24,14 +26,31 @@ func PlacesAt(root *Node, starts []int) []string {
 	s := &stringifier{starts: map[int]*Node{}}
 	s.format(root)
 	places := make([]string, len(starts))
+	// The last place in each file. Most come one after the other, so each part of a file
+	// is read once, and not again for every place after it
+	type position struct{ pos, line, column int }
+	last := map[*cssSource]position{}
 	for i, start := range starts {
 		n := s.starts[start]
 		if n != nil && n.from != nil {
 			n = n.from
 		}
-		if n != nil && n.src != nil && (n.Type != AtRuleNode || n.Name != "tailwind") {
-			places[i] = n.src.at(n.pos)
+		if n == nil || n.src == nil || n.Type == AtRuleNode && n.Name == "tailwind" {
+			continue
 		}
+		at, ok := last[n.src]
+		if !ok || n.pos < at.pos {
+			at = position{0, 1, 1}
+		}
+		for _, r := range n.src.css[at.pos:n.pos] {
+			at.column += utf16.RuneLen(r)
+			if r == '\n' {
+				at.line, at.column = at.line+1, 1
+			}
+		}
+		at.pos = n.pos
+		last[n.src] = at
+		places[i] = n.src.name() + fmt.Sprintf(":%d:%d", at.line, at.column)
 	}
 	return places
 }

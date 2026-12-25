@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
@@ -396,6 +397,25 @@ func TestBuildTextLimits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestManyMistakes: the warnings about these took 20 seconds, the square of the length.
+func TestManyMistakes(t *testing.T) {
+	took := func(css string, mistakes int) time.Duration {
+		begin := time.Now()
+		res, err := go4wind.BuildText(go4wind.TextOptions{CSS: css, Minify: true})
+		if err != nil || len(res.Warnings) != mistakes {
+			t.Fatalf("%d warnings and the error %v, want %d warnings", len(res.Warnings), err, mistakes)
+		}
+		return time.Since(begin)
+	}
+	const rules = 17_000
+	ordinary := took(numbered(".a%d b{c:d}", rules), 0) // to know how fast the machine is
+	for _, first := range []string{"", "@tailwind utilities;"} {
+		if d := took(first+numbered(".a%d,,b{c:d}", rules), rules); d > 50*ordinary {
+			t.Errorf("after %q, mistakes took %v, and an ordinary stylesheet %v", first, d, ordinary)
+		}
 	}
 }
 
