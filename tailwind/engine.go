@@ -26,7 +26,7 @@ type UtilOptions struct {
 	preserveSource bool // the space of the input stylesheet stays
 	// Those of MatchUtilities and MatchComponents, see MatchOptions
 	types                  []TypeSpec
-	values                 *Obj
+	values                 func() *Obj
 	supportsNegativeValues bool
 	modifiers              any
 }
@@ -240,7 +240,7 @@ func (a *PluginAPI) theme(path []string, def any) any {
 // text ends in front of it.
 func (a *PluginAPI) colorsOf(section string) any {
 	if section == "backgroundColor" {
-		list, _ := a.ctx.cfg.Theme.values[section].([]any)
+		list, _ := a.ctx.cfg.Theme.lookup(section).([]any)
 		if i := slices.IndexFunc(list, hasFunction); i >= 0 {
 			return transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
 		}
@@ -355,6 +355,10 @@ func withIdentifiers(nodes []*Node) [][2]any {
 		nonOnDemand := false
 		var classes []string
 		read := func(r *Node) {
+			if plainClass(r.Selector) {
+				classes = append(classes, r.Selector[1:])
+				return
+			}
 			r.readSelector(func() {
 				for _, s := range r.Selectors() {
 					c := getClassesIgnoringNot(s)
@@ -480,6 +484,7 @@ type MatchOptions struct {
 	Types []TypeSpec
 	// Values are the names that values have: "lg": "24px".
 	Values *Obj
+	values func() *Obj // makes them when a class first asks, or nil
 	// SupportsNegativeValues allows a minus before a class with a named value.
 	SupportsNegativeValues bool
 	// Modifiers are the names of what can follow after a slash, as an *Obj,
@@ -519,11 +524,15 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 	if len(types) == 0 {
 		types = []TypeSpec{{Type: "any"}}
 	}
+	values := mo.values
+	if values == nil {
+		values = func() *Obj { return mo.Values }
+	}
 	opts := &UtilOptions{
 		RespectPrefix:          !mo.NoRespectPrefix,
 		RespectImportant:       respectImportant,
 		types:                  types,
-		values:                 mo.Values,
+		values:                 values,
 		supportsNegativeValues: mo.SupportsNegativeValues,
 		modifiers:              goValue(mo.Modifiers),
 	}
@@ -685,7 +694,7 @@ func (a *PluginAPI) MatchVariant(name string, fn func(value any, modifier any, v
 		if key == "DEFAULT" {
 			continue
 		}
-		value := values.values[key]
+		value := values.lookup(key)
 		vname := name + "-" + key
 		if isSpecial {
 			vname = name + key

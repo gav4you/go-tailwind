@@ -132,7 +132,7 @@ func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *O
 		if err := decodeExport(o); err != nil {
 			return nil, atFile(name, err)
 		}
-		if _, ok := o.values["plugins"].(float64); ok {
+		if _, ok := o.lookup("plugins").(float64); ok {
 			// An export of a resolved config has the number of plugins, and
 			// a theme that needs no defaults.
 			o.Set("plugins", []any{})
@@ -545,7 +545,7 @@ func (m *jsModule) exported() any {
 	if m.file == nil {
 		return m.json
 	}
-	exports := m.module.values["exports"]
+	exports := m.module.lookup("exports")
 	if m.esm && exports == any(m.exports) && m.mixed() {
 		m.unsupported(jsread.At(0), "a file with exports of two kinds")
 	}
@@ -555,7 +555,7 @@ func (m *jsModule) exported() any {
 // mixed reports whether a file with export statements also gave exports.x a value, or
 // replaced module.exports.
 func (m *jsModule) mixed() bool {
-	return m.module.values["exports"] != any(m.exports) || m.exports.Len() != m.names
+	return m.module.lookup("exports") != any(m.exports) || m.exports.Len() != m.names
 }
 
 // interop is what jiti makes of the exports of a module with a default export: that
@@ -922,7 +922,7 @@ func (r *jsRun) module(name string, exports any) any {
 	if !ok {
 		return v
 	}
-	f, ok := o.values["default"].(JSFunc)
+	f, ok := o.lookup("default").(JSFunc)
 	if ok && (r.reader != nil || name == "mini-svg-data-uri") {
 		def := r.native("default", f)
 		def.props, _ = v.(*Obj)

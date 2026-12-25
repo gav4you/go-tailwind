@@ -90,10 +90,8 @@ func (c *Context) classesOf(entry classEntry, withImportant bool) []string {
 		return []string{entry.name}
 	}
 	var classes []string
-	if entry.opts.values != nil {
-		for _, k := range entry.opts.values.names {
-			classes = append(classes, formatClass(entry.name, k))
-		}
+	for k := range entry.opts.values().All() {
+		classes = append(classes, formatClass(entry.name, k))
 	}
 	// Each loop below adds to the classes there were when it started.
 	if entry.opts.supportsNegativeValues {

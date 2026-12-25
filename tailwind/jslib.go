@@ -827,8 +827,11 @@ func ownCopy(v any) any {
 	case *Obj:
 		o := x.Clone()
 		o.own = true
-		for k, e := range o.values {
-			o.values[k] = ownCopy(e)
+		for i, e := range o.few {
+			o.few[i] = ownCopy(e)
+		}
+		for k, e := range o.many {
+			o.many[k] = ownCopy(e)
 		}
 		return o
 	}

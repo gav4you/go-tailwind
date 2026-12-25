@@ -550,7 +550,7 @@ func applyImportantSelector(selector, important string) string {
 
 // substituteScreenAtRules turns `@screen md` into the screen's @media query.
 func (c *Context) substituteScreens(root *Node) {
-	screens := normalizeScreens(c.cfg.Theme.values["screens"])
+	screens := normalizeScreens(c.cfg.Theme.lookup("screens"))
 	root.WalkAtRules(func(n *Node) {
 		if n.Name != "screen" {
 			return

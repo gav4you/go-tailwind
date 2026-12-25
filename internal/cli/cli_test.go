@@ -7,8 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
@@ -25,6 +29,29 @@ func TestSplitGlobs(t *testing.T) {
 			t.Errorf("SplitGlobs(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// TestHeadroom expects the garbage collector to be as usual from its first run on, and as
+// someone chose it with GOGC.
+func TestHeadroom(t *testing.T) {
+	percent := func() uint64 {
+		s := []metrics.Sample{{Name: "/gc/gogc:percent"}}
+		metrics.Read(s)
+		return s[0].Value.Uint64()
+	}
+	defer debug.SetGCPercent(debug.SetGCPercent(50))
+	head := headroom()
+	if got := percent(); got != 50 {
+		t.Errorf("GOGC is %d after it was 50", got)
+	}
+	debug.SetGCPercent(100)
+	head = headroom()
+	for start := time.Now(); percent() != 100; time.Sleep(time.Millisecond) {
+		if runtime.GC(); time.Since(start) > time.Minute {
+			t.Fatalf("GOGC is still %d", percent())
+		}
+	}
+	runtime.KeepAlive(head)
 }
 
 func TestMessage(t *testing.T) {
