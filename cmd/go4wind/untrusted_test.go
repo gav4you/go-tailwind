@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -310,6 +311,14 @@ func standIn(name string) int {
 	return 0
 }
 
+// listening are the functions and types with which internal/notify asks the system to tell
+// about changes to files. No other part of the command calls the system by itself.
+var listening = strings.Fields(`
+	Handle Overlapped InvalidHandle UTF16PtrFromString CreateFile CloseHandle ReadDirectoryChanges
+	CreateIoCompletionPort GetQueuedCompletionStatus PostQueuedCompletionStatus
+	InotifyInit1 InotifyAddWatch InotifyRmWatch
+	Kqueue Kevent Kevent_t SetKevent Open Close CloseOnExec Pipe Stat Stat_t Fstat Getrlimit Rlimit`)
+
 // TestNoOtherWay reads the code of the command, for all systems. It has nothing
 // that could run code of a project: only Go's standard library, without what
 // loads code or uses the network, and one place where it starts a program.
@@ -373,6 +382,7 @@ func readUses(t *testing.T, path, call string) (calls int) {
 		}
 	}
 	calls = strings.Count(string(text), call)
+	isListener := strings.HasSuffix(filepath.ToSlash(filepath.Dir(path)), "/internal/notify")
 	commands := 0
 	ast.Inspect(file, func(n ast.Node) bool {
 		s, ok := n.(*ast.SelectorExpr)
@@ -383,6 +393,7 @@ func readUses(t *testing.T, path, call string) (calls int) {
 			switch use := x.Name + "." + s.Sel.Name; {
 			case use == "exec.Command":
 				commands++
+			case x.Name == "syscall" && isListener && slices.Contains(listening, s.Sel.Name):
 			case x.Name == "exec" && use != "exec.ExitError", use == "os.StartProcess",
 				x.Name == "syscall" && s.Sel.Name != strings.ToUpper(s.Sel.Name): // but its constants are fine, such as errors
 				t.Errorf("%s: %s", places.Position(s.Pos()), use)

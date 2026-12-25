@@ -158,7 +158,23 @@ The extension also warns when two classes set the same property. It doesn't look
 Other editors use the same server. It needs Node there: `npm install -g @tailwindcss/language-server`.
 
 - **GoLand** comes with the server, and [wants](https://www.jetbrains.com/help/go/tailwind-css.html) Node and the npm package `tailwindcss` in the project, only for the editor. The settings are under Languages & Frameworks > Style Sheets > Tailwind CSS: add `"templ": "html"` to `includeLanguages`. For Go code with gomponents, its [starter kit](https://github.com/maragudk/gomponents-starter-kit#readme) has the lines.
-- **Neovim:** `nvim-lspconfig` has the line for templ already.
+- **Neovim:** `nvim-lspconfig` has the line for templ already. Its newest version starts the server only next to a `tailwind.config.js` or npm's `tailwindcss`, so a Go project with Tailwind 4 needs these lines:
+
+  ```lua
+  vim.lsp.config("tailwindcss", {
+    root_dir = function(buffer, start)
+      start(vim.fs.root(buffer, ".git"))
+    end,
+  })
+  ```
+
+  For Go code with gomponents, put these in too:
+
+  ```lua
+    filetypes = { "go", "templ", "html", "css" },
+    settings = { tailwindCSS = { includeLanguages = { go = "javascript" }, classFunctions = { "(\\w+\\.)?Class" } } },
+  ```
+
 - **Zed:** its [page on Go](https://zed.dev/docs/languages/go) has the settings for templ.
 - **Helix** starts only templ's own server for templ files. `tailwindcss-ls` and the line for templ have to be added in `languages.toml`.
 
