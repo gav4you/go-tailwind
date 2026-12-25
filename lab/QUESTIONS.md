@@ -21,7 +21,7 @@ its questions, answers and measurements. This page only says where the thirteen 
 It is **ready** when it has passed gates 1 to 4, and every question in this table is answered. The gates
 are those of the [handbook](README.md#6-the-order-of-operations).
 
-On 25 December 2026, **five of the thirteen are answered and six are partly.**
+On 25 December 2026, **seven of the thirteen are answered and four are partly.**
 
 | Gate | Question | Answered? | Known so far | What is missing |
 |---|---|---|---|---|
@@ -32,9 +32,9 @@ On 25 December 2026, **five of the thirteen are answered and six are partly.**
 | 2. It is right | 5. Does it give the same answer as something that we trust? | Partly | `go4windjs` writes the same bytes for all but 8 of the 1,344 stylesheets, and does better in those 8. `go4wind` alone does so for 1,323, and can't build 9. With random input, the nightly run [still finds rare differences](https://github.com/gav4you/go-tailwind/issues/161) | Nights in a row without one, and planted mistakes: see [below](#what-the-lab-would-ask-next) |
 | | 6. When it can't give the right answer, does it say so? | Partly | The [known limits](../docs/limits.md#known-limits) stop with an error, and the messages for 40 usual mistakes were read one by one ([Q40](../research/questions/040-when-a-build-with-go4wind-fails-does-the-message-say.md)) | A copied shadcn/ui theme stops without saying [how to go on](https://github.com/gav4you/go-tailwind/issues/160) |
 | 3. It is reliable | 7. How often does it fail? | Partly | 1,000 builds in a row gave the same bytes, and in watch mode none of 2,000 saves was missed ([issue 162](https://github.com/gav4you/go-tailwind/issues/162)) | The same on Windows and on a Mac |
-| | 8. What happens when something around it breaks? | Partly | Branches that change while it watches, links to nowhere and files that it can't read are no problem ([issue 162](https://github.com/gav4you/go-tailwind/issues/162)). It runs nothing of a project that is made to do harm ([Q19](../research/questions/019-what-must-hold-so-that-go4wind-can-build-a.md)) | Three accidents with live reload are open: [155](https://github.com/gav4you/go-tailwind/issues/155), [156](https://github.com/gav4you/go-tailwind/issues/156) and [157](https://github.com/gav4you/go-tailwind/issues/157) |
+| | 8. What happens when something around it breaks? | **Yes** | Branches that change while it watches, links to nowhere and files that it can't read are no problem ([issue 162](https://github.com/gav4you/go-tailwind/issues/162)). It runs nothing of a project that is made to do harm ([Q19](../research/questions/019-what-must-hold-so-that-go4wind-can-build-a.md)) Three accidents with live reload [are corrected](https://github.com/gav4you/go-tailwind/pull/171) | |
 | 4. It is better | 9. Where is it better, and where is it worse? | **Yes** | [Six cases](../docs/moving.md#when-tailwinds-own-command-is-the-better-choice) in which Tailwind's own program is the better choice are in the documentation ([Q55](../research/questions/055-when-is-tailwind-s-own-program-the-better-choice.md)). Half of the builds for version 4 take 13 ms, where Tailwind's program takes 119 | |
-| | 10. How far does it go? | Partly | A project with 2,713 files builds in 0.24 seconds ([Q5](../research/questions/005-where-does-the-time-go-in-large-builds-and-what.md)). The [limits](../docs/limits.md#known-limits) say where it stops | A server with 512 MB of memory [can't compile it](https://github.com/gav4you/go-tailwind/issues/158), and the documentation doesn't say so |
+| | 10. How far does it go? | **Yes** | A project with 2,713 files builds in 0.24 seconds ([Q5](../research/questions/005-where-does-the-time-go-in-large-builds-and-what.md)). The [limits](../docs/limits.md#known-limits) say where it stops Half of the public stylesheets need less than 31 MB of memory. To compile it on a server with 512 MB takes a setting, which the documentation names ([Q94](../research/questions/094-how-much-memory-do-go4wind-and-go4wind-check-take-at.md)) | |
 | 5. It works on real devices | | Partly | The tests run on GitHub's Linux, Windows, Mac and ARM computers. Live reload was tried there in Chrome, Edge, Firefox and Safari | A developer's own computer, with its editor and its virus scanner |
 | 6. Others can use it | 11. Can a stranger use it? | Partly | Every step of the README was tried from nothing ([Q31](../research/questions/031-do-the-steps-in-the-readme-work-as-they-are.md)), but by its makers. And `go get` works only when a version is out | Somebody who didn't build it, with nothing but the documentation |
 | | 12. Can a stranger repeat our results? | **Yes** | [Two commands](../README.md) compare it with Tailwind on any project ([Q66](../research/questions/066-which-claims-about-go4wind-can-be-shown-to.md)) | |
@@ -42,15 +42,17 @@ On 25 December 2026, **five of the thirteen are answered and six are partly.**
 
 ## What the lab would ask next
 
-The [next questions](../research/README.md#next-best-first) are in the log, with their order. These come from
-the table above and aren't in it yet:
+The [next questions](../research/README.md#next-best-first) are in the log, with their order. Three of them
+come from the table above:
 
-| Question | How we find out | What it needs |
-|---|---|---|
-| Which result would make us stop? | One sentence, written down before the next large piece of work. The log says that most other ports ended because nobody kept up with Tailwind ([Q54](../research/questions/054-how-much-work-is-it-to-keep-up-with-tailwind.md)) | **Its manager** |
-| Would the tests notice a mistake in an engine? | A program changes a random number or comparison in `tailwind4`, a few hundred times, and runs the tests and the comparison with public projects. One went unnoticed there already, because [the count stayed the same](../research/data/progress.md) | Nothing |
-| Does watch mode miss a save on Windows or on a Mac? | The 2,000 saves of [issue 162](https://github.com/gav4you/go-tailwind/issues/162) again on both, because each system reports changed files in its own way | Nothing |
-| Can a stranger move a project to it? | They do it with nothing but the documentation, and write down where they got stuck | A version that is out, and **a person** who didn't build it |
+- [Would the tests notice a mistake in an engine?](../research/questions/095-would-the-tests-notice-a-mistake-in-one-of-the.md)
+- [Does watch mode miss a save on Windows or on a Mac?](../research/questions/096-does-watch-mode-miss-a-save-on-windows-or-on-a-mac.md)
+- [Can a stranger move a project to it?](../research/questions/100-can-a-stranger-move-a-project-to-go4wind-with.md)
+  This needs a version that is out, and **a person** who didn't build it.
+
+One isn't in the log, because only the project's manager can answer it: **which result would make us stop?** It
+takes one sentence, written down before the next large piece of work. The log says that most other ports ended
+because nobody kept up with Tailwind ([Q54](../research/questions/054-how-much-work-is-it-to-keep-up-with-tailwind.md)).
 
 A good question can have an answer that you won't like. `go run ./rlog ask` in the folder `research` adds it to
 the log and gives it a number.
