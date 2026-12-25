@@ -400,7 +400,11 @@ func (w *jsonWriter) list(items []any) {
 func (w *jsonWriter) object(v any) {
 	w.out.WriteByte('{')
 	first := true
+	_, isObj := v.(*Obj)
 	for _, kv := range w.c.m.listed(w.c.at, v) {
+		if isObj { // as it is now: a getter or a function toJSON() can have changed it
+			kv.v = w.c.m.property(v, kv.k, w.c.at)
+		}
 		value := w.read(w.c.m.read(w.c.at, v, kv.v), kv.k)
 		if value == nil || isFunction(value) || jsTypeof(value) == "symbol" {
 			continue

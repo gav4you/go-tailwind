@@ -166,7 +166,7 @@ func TestMigrateErrors(t *testing.T) {
 // TestMigrateLineEnds expects the line ends of the old file in the new one.
 func TestMigrateLineEnds(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "// a\r\nconst a = structuredClone(['1'])\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    Reflect.get([({ addBase }) => addBase({ a: { top: 0 } })], 0),\r\n  ],\r\n}\r\n",
+		"tailwind.config.js": "// a\r\nconst a = structuredClone(['1'])\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    new Function('return this')().Array.of(({ addBase }) => addBase({ a: { top: 0 } }))[0],\r\n  ],\r\n}\r\n",
 	})
 	m, err := Migrate("tailwind.config.js")
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -29,21 +30,29 @@ var PostCSSPlugin string = postCSSPart + programPart
 // dependencies, for a file such as gotw.js, or gotw.ts next to other TypeScript.
 var VitePlugin string = vitePart + programPart
 
+// WebpackLoader is the source of the loader that does the same for webpack, Rspack
+// and Turbopack, with Tailwind 4 and without PostCSS: it takes the place of
+// @tailwindcss/webpack and @tailwindcss/turbopack. It is a CommonJS module without
+// dependencies, for a file such as gotw-loader.cjs.
+var WebpackLoader string = webpackPart + programPart
+
 var (
 	//go:embed postcss.cjs
 	postCSSPart string
 	//go:embed vite.js
 	vitePart string
+	//go:embed webpack.cjs
+	webpackPart string
 	//go:embed program.js
-	programPart string // what both start and talk to
+	programPart string // what all of them start and talk to
 )
 
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
-// what [PostCSSPlugin] and [VitePlugin] start and talk to, over standard input and
-// output: requests and answers are lines of JSON. The requests say which
-// stylesheet and config to use; the rest is as in o. The stylesheets are what
-// tailwindcss 3, @tailwindcss/postcss or @tailwindcss/vite makes in such a build,
-// so o.Pipeline changes nothing.
+// what [PostCSSPlugin], [VitePlugin] and [WebpackLoader] start and talk to, over
+// standard input and output: requests and answers are lines of JSON. The requests
+// say which stylesheet and config to use; the rest is as in o. The stylesheets are
+// what tailwindcss 3 or the npm package for that tool makes in such a build, so
+// o.Pipeline changes nothing.
 //
 // The command gotw has it as -stdio. A program of your own can call it to give
 // the Node build a config or plugins that are written in Go. While it makes a
@@ -83,19 +92,30 @@ func newStdio(o Options, out io.Writer) *stdio {
 	s := &stdio{
 		o: o, out: out, turns: make(chan bool, maxBuilds),
 		questions: map[int]chan stdioRequest{}, said: map[string]bool{},
-		modules: sharedModules{loaded: map[moduleFile]*loadedModule{}}, projects: map[projectKey]*stdioProject{},
+		modules: sharedModules{loaded: map[moduleFile]*loadedModule{}}, last: make(chan bool), projects: map[projectKey]*stdioProject{},
 	}
+	close(s.last)
 	s.folder.left.L = &s.folder.mu
 	s.folder.start, _ = os.Getwd()
 	s.folder.now = s.folder.start
 	return s
 }
 
-// start answers a request when there is a turn for it.
+// start answers a request when there is a turn for it. Those that can be for
+// Tailwind 3 stay in their order, because it matters which one is the first.
 func (s *stdio) start(req stdioRequest) {
 	s.builds.Add(1)
+	var before, answered chan bool
+	if req.canBeForTailwind3() {
+		before, answered = s.last, make(chan bool)
+		s.last = answered
+	}
 	go func() {
 		defer s.builds.Done()
+		if before != nil {
+			<-before
+			defer close(answered)
+		}
 		s.turns <- true
 		defer func() { <-s.turns }()
 		s.write(s.answer(req))
@@ -201,13 +221,20 @@ type stdioRequest struct {
 	Minify     bool `json:"minify"`
 	RebaseURLs bool `json:"rebaseUrls"`
 
-	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4.
-	Vite *viteRequest `json:"vite,omitempty"`
+	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4, and
+	// Webpack for what @tailwindcss/webpack makes of it.
+	Vite    *viteRequest    `json:"vite,omitempty"`
+	Webpack *webpackRequest `json:"webpack,omitempty"`
 
 	// Found answers a stdioQuestion with the same ID: the path of the file, or ""
 	// when there is none. Error is why it could not be looked for.
 	Found string `json:"found,omitempty"`
 	Error string `json:"error,omitempty"`
+}
+
+// canBeForTailwind3 reports whether the version is still to be found out.
+func (req *stdioRequest) canBeForTailwind3() bool {
+	return req.Tree == nil && req.Vite == nil && req.Webpack == nil
 }
 
 // viteRequest is what only Vite says about a stylesheet. From is the id that Vite
@@ -216,6 +243,13 @@ type viteRequest struct {
 	File        string `json:"file"`        // from which the paths in it start
 	Environment string `json:"environment"` // "client", "ssr" or another one
 	SourceMap   bool   `json:"sourceMap"`
+}
+
+// webpackRequest is the same for webpack. From is the name of the module, which can
+// also end with a query.
+type webpackRequest struct {
+	File      string `json:"file"`
+	SourceMap bool   `json:"sourceMap"`
 }
 
 // stdioQuestion asks a Node build for a file that a stylesheet names, because the
@@ -249,7 +283,7 @@ type stdioAnswer struct {
 	// Tree takes the place of CSS for Tailwind 4 with PostCSS, unless that is
 	// optimized. Its files come after those of the request.
 	Tree *tailwind4.Tree `json:"tree,omitempty"`
-	Map  string          `json:"map,omitempty"` // the source map for Vite
+	Map  string          `json:"map,omitempty"` // the source map for Vite and webpack
 }
 
 type stdioGlob struct {
@@ -261,8 +295,8 @@ type stdioError struct {
 	Reason string `json:"reason"`
 	Offset int    `json:"offset"`          // where in the request's CSS, or -1
 	Place  []int  `json:"place,omitempty"` // where in the files of the trees, as in tailwind4.TreeNode
-	// Or where for Vite. File is the From of the request, or the path of a
-	// stylesheet that it imports.
+	// Or where for Vite and webpack. File is the From of the request, or the path of
+	// a stylesheet that it imports.
 	File   string `json:"file,omitempty"`
 	Line   int    `json:"line,omitempty"`
 	Column int    `json:"column,omitempty"`
@@ -285,8 +319,9 @@ type stdio struct {
 	said      map[string]bool           // the warnings about libraries that an answer for Tailwind 4 had
 	modules   sharedModules             // for Tailwind 4
 
-	tailwind3 sync.Mutex // to build one stylesheet after the other
-	projects  map[projectKey]*stdioProject
+	// For Tailwind 3, which builds one stylesheet after the other:
+	last     chan bool // closed after the answer to the last request that can be for it
+	projects map[projectKey]*stdioProject
 }
 
 // workingFolder is the working directory while there are builds. The program has only
@@ -342,6 +377,13 @@ type stdioProject struct {
 	base   *tailwind.Builder      // has what the stylesheets share
 	sheets map[string]*stdioSheet // those with a @tailwind rule, by file
 	said   map[string]bool        // the warnings about the config that an answer had
+
+	// A stylesheet without a @tailwind rule, such as that of a component, can
+	// @apply the classes in the @layer rules of one that has it. For tailwindcss
+	// that is the one that was new or changed last when the other one came first.
+	layers map[string]*stdioSheet // those with a @tailwind rule, as they were without a mistake
+	newest string                 // the file of the one that was new last
+	mains  map[string]string      // the file of the one that a stylesheet has them from, by its own
 }
 
 type stdioSheet struct {
@@ -380,7 +422,7 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 	switch {
 	case req.Tree != nil:
 		return s.buildTree(req, a)
-	case req.Vite != nil:
+	case req.Vite != nil, req.Webpack != nil:
 		return s.buildText(req, a)
 	case !req.Tailwind4:
 		if at, ok := s.tailwind4At(req); ok {
@@ -422,8 +464,6 @@ func (s *stdio) optionsFor(req stdioRequest) Options {
 }
 
 func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
-	s.tailwind3.Lock()
-	defer s.tailwind3.Unlock()
 	p, err := s.project(req)
 	if err != nil {
 		return err
@@ -436,6 +476,9 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 	if isNew {
 		p.base = tailwind.NewBuilder(p.cfg, "", tailwind.Options{})
 		p.sheets, p.said = map[string]*stdioSheet{}, map[string]bool{}
+		for _, sheet := range p.layers {
+			sheet.engine = nil // which has the config of before
+		}
 	}
 	about := p.cfg.Warnings
 
@@ -467,9 +510,16 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 			a.Files = append(a.Files, p.libs.watched()...)
 		}
 	}
-	sheet := p.sheets[req.From]
-	if sheet == nil || sheet.css != req.CSS || sheet.nodes != req.Nodes {
-		sheet = p.sheet(req)
+	sheet, isMain := p.sheets[req.From], tailwindRules.MatchString(req.CSS)
+	switch isSame := sheet != nil && sheet.css == req.CSS && sheet.nodes == req.Nodes; {
+	case !isMain:
+		sheet = newSheet(p.layersFor(req.From), req.CSS, req.From, req.Nodes)
+	case !isSame:
+		sheet = newSheet(p.base, req.CSS, req.From, req.Nodes)
+		p.newest = req.From
+		if p.layers[req.From] == nil {
+			p.layers[req.From] = sheet
+		}
 	}
 	delete(p.sheets, req.From)
 	sheet.warnings = nil
@@ -495,8 +545,8 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		}
 	}
 	a.Warnings = append(a.Warnings, sheet.warnings...)
-	if generates {
-		p.sheets[req.From] = sheet
+	if isMain {
+		p.sheets[req.From], p.layers[req.From] = sheet, sheet
 	}
 	return nil
 }
@@ -510,22 +560,46 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 	key := projectKey{req.Dir, req.Config, at}
 	p := s.projects[key]
 	if p == nil {
-		p = &stdioProject{Builder: NewBuilder(s.optionsFor(req))}
+		p = &stdioProject{Builder: NewBuilder(s.optionsFor(req)), mains: map[string]string{}, layers: map[string]*stdioSheet{}}
 		p.at, p.bundled = at, true
 		s.projects[key] = p
 	}
 	return p, nil
 }
 
-func (p *stdioProject) sheet(req stdioRequest) *stdioSheet {
-	s := &stdioSheet{css: req.CSS, nodes: req.Nodes}
-	s.engine = p.base.Sheet(req.CSS, tailwind.Options{
+// tailwindRules matches the rules for which tailwindcss reads the @layer rules of a
+// stylesheet. It turns these imports into @tailwind rules.
+var tailwindRules = lazyregexp.New(`@tailwind|@import\s*["']tailwindcss/(base|components|utilities|screens|variants)["']`)
+
+// layersFor returns what a stylesheet without a @tailwind rule is built with: the
+// config, and the classes of another stylesheet.
+func (p *stdioProject) layersFor(from string) *tailwind.Builder {
+	main, ok := p.mains[from]
+	if !ok {
+		main = p.newest
+	}
+	sheet := p.layers[main]
+	if sheet == nil {
+		return p.base
+	}
+	p.mains[from] = main
+	if sheet.engine == nil {
+		sheet = newSheet(p.base, sheet.css, main, sheet.nodes)
+		p.layers[main] = sheet
+		sheet.engine.Build(nil) // its own answer has the mistakes
+	}
+	return sheet.engine
+}
+
+func newSheet(shared *tailwind.Builder, css, from string, nodes bool) *stdioSheet {
+	s := &stdioSheet{css: css, nodes: nodes}
+	s.engine = shared.Sheet(css, tailwind.Options{
 		PostCSS: true,
-		From:    req.From,
+		From:    from,
 		Bundled: true,
 		Warn:    func(message string) { s.warnings = append(s.warnings, message) },
 		Tree: func(root *tailwind.Node) {
-			if req.Nodes {
+			if nodes {
 				root.SettleOrphans()
 				s.root = asPostCSS(root)
 				return

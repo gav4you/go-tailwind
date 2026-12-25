@@ -25,10 +25,8 @@ module.exports = {
   },
 }
 -- units.js --
-class Unit {
-  constructor(name) { this.name = name }
-  of(n) { return `${n}${this.name}` }
-}
+// Code in a text, which gotw can't read.
+const Unit = new Function('name', 'this.of = (n) => n + name')
 module.exports = { px: new Unit('px'), rem: new Unit('rem') }
 -- tokens.json --
 { "link": "#06c", "radius": { "field": "2px" } }

@@ -49,8 +49,8 @@
 // pages in a database.
 //
 // A Node build, such as Vite's, can get its stylesheets from here as well:
-// [PostCSSPlugin] or [VitePlugin] takes the place of Tailwind's own plugin in it, and
-// asks [Stdio] for them.
+// [PostCSSPlugin], [VitePlugin] or [WebpackLoader] takes the place of Tailwind's own
+// plugin in it, and asks [Stdio] for them.
 //
 // [Check] finds misspelled and unknown classes, for example as one of your tests.
 package gotw

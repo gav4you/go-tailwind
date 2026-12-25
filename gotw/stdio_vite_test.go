@@ -21,7 +21,14 @@ import (
 // TestStdioVite: the Vite plugin gets what npm @tailwindcss/vite makes of the same
 // stylesheets, with a source map and the files to watch
 // (reference/tailwind4/make-vite-fixtures.mjs).
-func TestStdioVite(t *testing.T) {
+func TestStdioVite(t *testing.T) { testRecordedTexts(t, "vite") }
+
+// TestStdioWebpack: the loader for webpack gets what npm @tailwindcss/webpack makes of
+// them (reference/tailwind4/make-webpack-fixtures.mjs).
+func TestStdioWebpack(t *testing.T) { testRecordedTexts(t, "webpack") }
+
+// testRecordedTexts asks for the stylesheets in the record of a tool that has their text.
+func testRecordedTexts(t *testing.T, tool string) {
 	t.Parallel()
 	var recorded struct {
 		Version string
@@ -35,11 +42,12 @@ func TestStdioVite(t *testing.T) {
 				CSS, Map  string
 				Error, At string
 				Files     []string
-				Globs     []string
+				Globs     []string // for Vite
+				Folders   []string // for webpack
 			}
 		}
 	}
-	ReadRecorded(t, "vite", &recorded)
+	ReadRecorded(t, tool, &recorded)
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
@@ -50,8 +58,8 @@ func TestStdioVite(t *testing.T) {
 			p := newProject(t, c.Files)
 			dir := filepath.ToSlash(p.dir) // as in Vite
 			short := func(name string) string {
-				if runtime.GOOS == "windows" && strings.Contains(name, `\`) {
-					t.Errorf("Vite has slashes in the names of files, not as in %s", name)
+				if runtime.GOOS == "windows" && strings.Contains(name, `\`) == (tool == "vite") {
+					t.Errorf("%s has other slashes in the names of files than %s", tool, name)
 				}
 				if name, err := filepath.Rel(p.dir, name); err == nil {
 					return filepath.ToSlash(name)
@@ -73,6 +81,9 @@ func TestStdioVite(t *testing.T) {
 				case q.Find != fileQuestion{}:
 					questions = append(questions, q.Find)
 				case req.Vite != nil:
+					requests = append(requests, req)
+				case req.Webpack != nil:
+					req.From, req.Dir, req.Webpack.File = filepath.FromSlash(req.From), filepath.FromSlash(req.Dir), filepath.FromSlash(req.Webpack.File)
 					requests = append(requests, req)
 				default:
 					answers[questions[len(questions)-1]] = req.Found
@@ -104,7 +115,11 @@ func TestStdioVite(t *testing.T) {
 					if reason = strings.ReplaceAll(filepath.ToSlash(e.Reason), dir, "DIR"); e.Line > 0 {
 						file := e.File
 						if file == requests[i].From {
-							file = requests[i].Vite.File
+							if tool == "vite" {
+								file = requests[i].Vite.File
+							} else {
+								file = requests[i].Webpack.File
+							}
 						}
 						at = fmt.Sprintf("%s:%d:%d", short(file), e.Line, e.Column)
 					}
@@ -140,6 +155,12 @@ func TestStdioVite(t *testing.T) {
 					files = append(files, short(file))
 				}
 				for _, g := range got.Globs {
+					if tool == "webpack" { // which has only folders
+						if name := short(g.Dir); !slices.Contains(globs, name) {
+							globs = append(globs, name)
+						}
+						continue
+					}
 					folder, err := filepath.Rel(filepath.FromSlash(requests[i].Dir), g.Dir)
 					if err != nil {
 						t.Error(err)
@@ -148,14 +169,44 @@ func TestStdioVite(t *testing.T) {
 				}
 				slices.Sort(files)
 				slices.Sort(globs)
-				if !slices.Equal(files, want.Files) || !slices.Equal(globs, want.Globs) {
-					t.Errorf("watches %q %q\nwant    %q %q", files, globs, want.Files, want.Globs)
+				if wantGlobs := slices.Concat(want.Globs, want.Folders); !slices.Equal(files, want.Files) || !slices.Equal(globs, wantGlobs) {
+					t.Errorf("watches %q %q\nwant    %q %q", files, globs, want.Files, wantGlobs)
 				}
 				if len(got.Warnings) > 0 {
 					t.Errorf("warnings %q", got.Warnings)
 				}
 			}
 		})
+	}
+}
+
+// TestStdioWebpackMap: webpack can have the source map that Vite gets, if the CSS is not
+// optimized. npm @tailwindcss/webpack has none.
+func TestStdioWebpackMap(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"colors.css": ".b {\n  color: red;\n}", "a.html": "flex"})
+	name := p.path("app.css")
+	req := stdioRequest{CSS: "@import './colors.css';\n@tailwind utilities;\n.a {\n  @apply p-[1px];\n}", From: name, Dir: p.dir}
+	b := startStdio(t, Options{})
+	ofVite := req
+	ofVite.Vite = &viteRequest{File: name, Environment: "client", SourceMap: true}
+	want := b.askWith(ofVite, func(fileQuestion) string { return "" })
+	if want.Map == "" {
+		t.Fatalf("Vite gets no source map: %s", asJSON(want))
+	}
+	want.Map = strings.ReplaceAll(want.Map, filepath.ToSlash(p.dir)+"/", strings.Trim(asJSON(p.dir+string(filepath.Separator)), `"`))
+
+	req.Webpack = &webpackRequest{File: name, SourceMap: true}
+	if got := b.ask(req); got.CSS != want.CSS || got.Map != want.Map {
+		t.Errorf("CSS\n%s\nmap  %s\nwant %s", got.CSS, got.Map, want.Map)
+	}
+	req.Webpack = &webpackRequest{File: name}
+	if got := b.ask(req); got.CSS != want.CSS || got.Map != "" {
+		t.Errorf("when none is asked for: %s", asJSON(got))
+	}
+	req.Webpack.SourceMap, req.Optimize = true, true
+	if got := b.ask(req); got.CSS == want.CSS || got.Error != nil || got.Map != "" {
+		t.Errorf("for optimized CSS: %s", asJSON(got))
 	}
 }
 

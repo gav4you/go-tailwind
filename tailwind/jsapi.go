@@ -166,6 +166,14 @@ func (r *jsRun) value(v any) any { return r.convert(v, r.reader != nil, 0) }
 // become JSFunc.
 func (r *jsRun) toGo(v any) any { return r.convert(v, true, 0) }
 
+// notInherited stops for an object that inherits from another one: Tailwind would not take
+// it for a plain object.
+func (r *jsRun) notInherited(o *Obj) {
+	if inheritsMore(o) && o.js.proto != (jsread.Null{}) {
+		o.js.from.m.unsupported(o.js.from.at, "a value that inherits from another one")
+	}
+}
+
 func (r *jsRun) convert(v any, api bool, depth int) any {
 	if depth > maxConfigDepth {
 		fail("config: a value contains itself")
@@ -187,6 +195,7 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		if x.js != nil && x.js.odd != nil {
 			panic(x.js.odd)
 		}
+		r.notInherited(x)
 		out := NewObj()
 		for k, e := range r.all(x) {
 			out.Set(k, r.convert(e, api, depth+1))
@@ -236,6 +245,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 	}
 	r.configs++
 	defer func() { r.configs-- }()
+	r.notInherited(o)
 	out := NewObj()
 	for k, v := range r.all(o) {
 		switch k {

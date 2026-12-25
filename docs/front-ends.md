@@ -62,14 +62,26 @@ In `web/postcss.config.cjs` it takes the place of `tailwindcss` or `@tailwindcss
 
 Angular and Parcel read a JSON file in its place, `web/.postcssrc.json` and `web/.postcssrc`. There the plugin is `{ "plugins": { "./gotw.cjs": {} } }`.
 
-Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from `@tailwindcss/vite` and `@tailwindcss/postcss` 4.3.5, and the dev server still updates the page when you save a file with classes in it.
+**With webpack, Rspack and Turbopack,** a loader can do it for Tailwind 4 without PostCSS, from version 1.2 on. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`:
+
+    gotw -webpack-loader -o web/gotw-loader.cjs
+
+In `webpack.config.js` or `rspack.config.js` it comes last, as loaders run from the end of the list:
+
+    { test: /\.css$/, use: ['style-loader', 'css-loader', './gotw-loader.cjs'] }
+
+In `next.config.js` it replaces the config for PostCSS:
+
+    turbopack: { rules: { '*.css': { loaders: ['./gotw-loader.cjs'] } } }
+
+Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from version 4.3.5 of `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/webpack`, and the dev server still updates the page when you save a file with classes in it.
 
 - **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](go.md#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`. Parcel's dev server notices an edit only in the folder with the lock file, such as `package-lock.json`, and below it.
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`.
-- **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, and with PostCSS also `base` and `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
-- **The version of Tailwind** in a PostCSS build is that of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it. For those it goes by the front end's `package.json`, and then by the Tailwind in `node_modules`. `{ command: ['gotw', '-tailwind', '4'] }` sets it.
-- **What you can uninstall:** `tailwindcss`, `@tailwindcss/vite` and `@tailwindcss/postcss`. In two cases Vite looks for `@import "tailwindcss"` in `node_modules` before the plugin runs, so `tailwindcss` has to stay: with the PostCSS plugin in Vite, and when the import is in the `<style>` of an Astro component.
-- **The version of `gotw` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command as an option: `{ command: ['go', 'tool', 'gotw'] }`. If `go.mod` is not in a folder above the front end but beside it: `['go', '-C', '../backend', 'tool', 'gotw']`.
+- **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
+- **The version of Tailwind** in a PostCSS build is 4 if the front end's `package.json` asks for that. Otherwise it is the version of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it, and get the one of `package.json` or of the Tailwind in `node_modules`. `{ command: ['gotw', '-tailwind', '4'] }` sets it.
+- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. In two cases Vite looks for `@import "tailwindcss"` in `node_modules` before the plugin runs, so `tailwindcss` has to stay: with the PostCSS plugin in Vite, and when the import is in the `<style>` of an Astro component.
+- **The version of `gotw` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/gotw`, then give the plugin the command as an option: `{ command: ['go', 'tool', 'gotw'] }`. For the loader that is `{ loader: './gotw-loader.cjs', options: { command: ['go', 'tool', 'gotw'] } }`. If `go.mod` is not in a folder above the front end but beside it: `['go', '-C', '../backend', 'tool', 'gotw']`.
 - **A [config or plugin that runs code](config.md#configs-that-run-code):** the same with `gotwjs`, so `go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest` and `{ command: ['go', 'tool', 'gotwjs'] }`.
 - **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
 - **A file from `gotw` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.

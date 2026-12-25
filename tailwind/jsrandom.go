@@ -25,16 +25,18 @@ func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 	if from == nil {
 		return false
 	}
-	scope := s
+	var v *jsVar
 	if d.Kind == "var" {
-		s = s.fn
+		v = s.find(d.Target.Name)
+	} else {
+		v = s.own(d.Target.Name)
 	}
-	s.vars.set(d.Target.Name, &jsVar{constant: d.Kind == "const", random: true, get: func() any {
+	*v = jsVar{constant: d.Kind == "const", random: true, get: func() any {
 		if m.run.unseen == 0 {
 			m.unsupported(from, describeNode(from))
 		}
-		return m.eval(scope, d.Init)
-	}})
+		return m.eval(s, d.Init)
+	}}
 	return true
 }
 

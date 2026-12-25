@@ -81,11 +81,11 @@ Its tests use three npm packages, unchanged in `gotwjs/testdata/node_modules/`: 
 
 ## tailwind4/ (MIT)
 
-The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `gotw/tailwind4.go` is one of its command, and `gotw/stdio_tailwind4.go` with `gotw/postcss.cjs` and `gotw/vite.js` one of its plugins for PostCSS and Vite. The licence texts are in `licenses/`.
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `gotw/tailwind4.go` is one of its command, and `gotw/stdio_tailwind4.go` with `gotw/postcss.cjs`, `gotw/vite.js` and `gotw/webpack.cjs` one of its plugins for PostCSS and Vite and its loader for webpack. The licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`, `gotw/stdio_tailwind4.go`, `gotw/postcss.cjs`, `gotw/vite.js`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`, `gotw/stdio_tailwind4.go`, `gotw/postcss.cjs`, `gotw/vite.js`, `gotw/webpack.cjs`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 | [Vite](https://github.com/vitejs/vite) | as adapted in tailwindcss 4.3.5 | VoidZero Inc. and Vite contributors | `urls.go` |
