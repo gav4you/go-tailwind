@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -287,9 +288,9 @@ func TestTailwind4Options(t *testing.T) {
 func TestLeftOut(t *testing.T) {
 	folder := t.TempDir()
 	file := func(name, content string) string {
-		path := filepath.Join(folder, name)
-		must(t, os.WriteFile(path, []byte(content), 0o644))
-		return path
+		name = filepath.Join(folder, name)
+		must(t, os.WriteFile(name, []byte(content), 0o644))
+		return name
 	}
 	input := file("app.css", `@import "tailwindcss";
 @import "./fonts.css" layer(base);
@@ -323,7 +324,8 @@ func TestLeftOut(t *testing.T) {
 			css = append(css, res.CSS)
 			var got []string
 			for _, w := range res.Warnings {
-				got = append(got, strings.TrimPrefix(w, filepath.ToSlash(folder)+"/"))
+				name, rest, _ := strings.Cut(w, ".css:")
+				got = append(got, path.Base(filepath.ToSlash(name))+".css:"+rest)
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("%+v, %s:\ngot  %q\nwant %q", o, text, got, want)
@@ -337,6 +339,12 @@ func TestLeftOut(t *testing.T) {
 	must(t, err)
 	if want := []string{"input.css:1:40: left out `top: var(...)`, because it is not valid CSS, and with it the declarations before it: color"}; !slices.Equal(res.Warnings, want) {
 		t.Errorf("BuildText: warnings %q, want %q", res.Warnings, want)
+	}
+	// The rules of class names have the place of this @tailwind
+	res, err = gotw.BuildText(gotw.TextOptions{CSS: `@tailwind utilities;`, Content: []string{"top-[var(...)]"}, Minify: true})
+	must(t, err)
+	if res.Candidates != 1 || res.Warnings != nil {
+		t.Errorf("BuildText: %d class names and the warnings %q, want 1 and none", res.Candidates, res.Warnings)
 	}
 }
 

@@ -122,9 +122,8 @@ func (c *Compiler) SourceMap() *SourceMap {
 }
 
 // PlacesAt returns where parts of the CSS that Build returned last come from, for the
-// bytes where they start. The place is nil when it is in one of Tailwind's own
-// stylesheets, where the rules for class names come from, and when [Options.From] was
-// not set.
+// bytes where they start. The place is nil for the rules of class names, for Tailwind's
+// own stylesheets, and when [Options.From] was not set.
 func (c *Compiler) PlacesAt(starts []int) []*Place {
 	places := make([]*Place, len(starts))
 	if c.features == 0 { // see SourceMap
@@ -143,7 +142,7 @@ func (c *Compiler) PlacesAt(starts []int) []*Place {
 		nodes[at[0]] = n
 	}
 	for i, start := range starts {
-		if n := nodes[start]; n != nil && n.src != nil && n.src.File.imported == nil {
+		if n := nodes[start]; n != nil && n.src != nil && n.src != c.ds.source && n.src.File.imported == nil {
 			places[i] = n.src
 		}
 	}
