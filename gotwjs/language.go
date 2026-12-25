@@ -104,11 +104,10 @@ func (e *engine) setLanguage() {
 		e.hide(g, name, e.function(name, func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
 	}
 	e.hide(g, "queueMicrotask", e.function("queueMicrotask", func(c goja.FunctionCall) goja.Value {
-		f, ok := goja.AssertFunction(c.Argument(0))
-		if !ok {
+		if !isFunction(c.Argument(0)) {
 			panic(e.vm.NewTypeError("The \"callback\" argument must be of type function. Received %s", c.Argument(0)))
 		}
-		e.later(func() { e.call(f) })
+		e.later(c.Argument(0))
 		return goja.Undefined()
 	}))
 }
@@ -166,19 +165,20 @@ func (e *engine) callSites() goja.Value {
 }
 
 // later calls f when the JavaScript that runs now is done, like the reaction to
-// a promise.
-func (e *engine) later(f func()) {
+// a promise. The engine has to call it: after a call from Go, it would at once do
+// what waits then, and not what has waited longer.
+func (e *engine) later(f goja.Value, args ...goja.Value) {
+	method := func(this goja.Value, name string, args ...goja.Value) goja.Value {
+		m, _ := goja.AssertFunction(this.ToObject(e.vm).Get(name))
+		v, err := m(this, args...)
+		if err != nil {
+			panic(err)
+		}
+		return v
+	}
 	p, resolve, _ := e.vm.NewPromise()
 	_ = resolve(goja.Undefined())
-	promise := e.vm.ToValue(p).(*goja.Object)
-	then, _ := goja.AssertFunction(promise.Get("then"))
-	reaction := e.function("", func(goja.FunctionCall) goja.Value {
-		f()
-		return goja.Undefined()
-	})
-	if _, err := then(promise, reaction); err != nil {
-		panic(err)
-	}
+	method(e.vm.ToValue(p), "then", method(f, "bind", append([]goja.Value{goja.Undefined()}, args...)...))
 }
 
 // regexpSource is the source of a regular expression as Node shows it: a slash

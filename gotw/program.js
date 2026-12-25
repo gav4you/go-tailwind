@@ -24,8 +24,8 @@ function start([file, ...args], onEnd) {
   let lastId = 0
 
   // The program keeps this process running only while there is an answer to
-  // wait for.
-  for (const part of [child, child.stdin, child.stdout]) part.unref()
+  // wait for. In Bun, stdin never does, and has no unref.
+  for (const part of [child, child.stdin, child.stdout]) part.unref?.()
 
   let ended = false
   const end = (error) => {

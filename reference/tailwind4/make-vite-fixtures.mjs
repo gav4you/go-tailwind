@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import * as vite from 'vite'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, finish, projects, recorded, runParts, shortener, shortMessage, talk, top, UNKNOWN, withoutFolders, write, writeFiles } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, projects, recorded, runParts, shortener, shortMessage, talk, top, UNKNOWN, withoutFolders, write, writeFiles } from './node-builds.mjs'
 import { SITES, VITE_CASES } from './vite-cases.mjs'
 
 /** The config of a case for Vite, which must not look for other configs. */
@@ -93,7 +93,7 @@ async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ..
     const css = c.text ?? files[c.from ?? 'src/app.css']
     const [first, second] = [step, got[i]].map(({ error }) => error?.match(/^Can't resolve '(.*?)'/)?.[1])
     if (step.error) step.at ??= at === UNKNOWN ? got[i].at : at
-    if (step.error?.match(/^(ENOENT|Cannot read properties of undefined)/)) step.error = got[i].error // which npm does not expect
+    if (step.error?.startsWith('ENOENT') || CRASH.test(step.error)) step.error = got[i].error // which npm does not expect
     if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
     if (step.map === CHANGED) got[i].map = CHANGED
     if (step.error && got[i].unchanged && !css.includes('@')) got[i] = step // gotw doesn't look for mistakes where nothing is of Tailwind
@@ -150,7 +150,7 @@ if (parts) {
       cases.push(await compare(gotw, { ...c, ...way, config, name: `${c.name}, ${way.command}` }))
     }
   }
-  if (path.sep === '/') writeFixture('vite', { cases }) // on Windows the paths are others
+  if (isForRecords) writeFixture('vite', { cases })
   for (const { name, files, ...site } of SITES) {
     for (const command of site.ask ? ['build', 'serve'] : ['build']) {
       const folder = write(files)

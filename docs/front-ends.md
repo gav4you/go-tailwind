@@ -72,7 +72,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
 - **A file from `gotw` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 
-It is checked with Vite 5.2 to 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+It is checked with Vite 5.2 to 8, Next.js 16, webpack 5 and postcss-cli 12. From version 1.2 on, Bun can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
 
 ## In a Hugo site
 
