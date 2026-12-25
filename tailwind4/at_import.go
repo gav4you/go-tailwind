@@ -22,8 +22,9 @@ type Stylesheet struct {
 // a name for it, and not a file.
 func (s Stylesheet) IsBuiltIn() bool { return s.isBuiltIn }
 
-// parse reads the stylesheet. imported is the `@import` that names it.
-func (s Stylesheet) parse(imported *Place) []*node {
+// parse reads the stylesheet. imported is the `@import` that names it. See
+// Compiler.Unclosed for the other result.
+func (s Stylesheet) parse(imported *Place) ([]*node, *Place) {
 	var file *File
 	if s.Path != "" {
 		file = newFile(s.Path, s.Content)
@@ -31,11 +32,11 @@ func (s Stylesheet) parse(imported *Place) []*node {
 			file.imported = imported
 		}
 	}
-	nodes := newCSSText(s.Content, file).parse()
+	nodes, unclosed := newCSSText(s.Content, file).parse()
 	if s.rebaseTo != "" {
 		rebaseURLs(nodes, s.Base, s.rebaseTo)
 	}
-	return nodes
+	return nodes, unclosed
 }
 
 type loadStylesheet func(id, base string) (Stylesheet, error)
@@ -125,7 +126,10 @@ func (i *foundImport) read(load loaders, left int64) (ast []*node, base string, 
 	if err != nil {
 		panic(thrown{err})
 	}
-	ast = sheet.parse(i.src)
+	ast, unclosed := sheet.parse(i.src)
+	if unclosed != nil {
+		*load.unclosed = append(*load.unclosed, unclosed)
+	}
 	return ast, sheet.Base, int64(len(sheet.Content)) + treeSize(ast, left)
 }
 

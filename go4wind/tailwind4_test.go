@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
@@ -341,11 +342,97 @@ func TestLeftOut(t *testing.T) {
 	if want := []string{"input.css:1:40: left out `top: var(...)`, because it is not valid CSS, and with it the declarations before it: color"}; !slices.Equal(res.Warnings, want) {
 		t.Errorf("BuildText: warnings %q, want %q", res.Warnings, want)
 	}
+	// Nothing in it is Tailwind's
+	res, err = go4wind.BuildText(go4wind.TextOptions{CSS: `a { color: red } b,, i { color: red }`, Content: []string{"flex"}, Minify: true})
+	must(t, err)
+	if want := []string{"input.css:1:18: left out `b,, i`, because this selector is not valid"}; !slices.Equal(res.Warnings, want) {
+		t.Errorf("a plain stylesheet: warnings %q, want %q", res.Warnings, want)
+	}
 	// The rules of class names have the place of this @tailwind
 	res, err = go4wind.BuildText(go4wind.TextOptions{CSS: `@tailwind utilities;`, Content: []string{"top-[var(...)]"}, Minify: true})
 	must(t, err)
 	if res.Candidates != 1 || res.Warnings != nil {
 		t.Errorf("BuildText: %d class names and the warnings %q, want 1 and none", res.Candidates, res.Warnings)
+	}
+}
+
+// Next.js minifies the CSS of Tailwind 3 in the same way.
+func TestLeftOutForNext(t *testing.T) {
+	folder := t.TempDir()
+	file := func(name, content string) {
+		must(t, os.WriteFile(filepath.Join(folder, name), []byte(content), 0o644))
+	}
+	file("tailwind.config.js", `module.exports = {
+		content: ["app.html"],
+		plugins: [({ addComponents }) => addComponents({ ".plug": { color: "var(...)" } })],
+	}`)
+	file("app.css", "\ufeff@tailwind base;\r\n@tailwind components;\r\n@tailwind utilities;\r\n"+`@layer components {
+	.card { color: var(...); margin: 0; }
+	.unused { color: var(...); }
+}
+/* ä */ .a { margin: 0; @apply top-[var(...)] hover:left-[var(...)]; }
+.b,, .c { margin: 0; }
+@media print { a { b: c; } @supports { a { b: c; } } }
+.d { margin: 0; }
+@import url(//example.com/font.css); @import "./other.css";
+@media (width > 1px { .e { margin: 0; } }
+`)
+	want := []string{
+		"app.css:12:38: `@import \"./other.css\"` is not inlined, so the output lacks the styles of that file. Set InlineImports (go4wind -inline-imports) to include them.",
+		"app.css:5:10: left out `color: var(...)`, because it is not valid CSS",
+		"app.css:8:25: left out `top: var(...)`, because it is not valid CSS, and with it the declarations before it: margin (and 1 more like it in this file)",
+		"app.css:9:1: left out `.b,, .c`, because this selector is not valid",
+		"app.css:10:28: left out `@supports`, because it is not valid there",
+		"app.css:12:1: browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS",
+		"app.css:13:1: left out `@media (width > 1px { .e { margin: 0; } }`, because it is not valid there",
+	}
+	b := go4wind.NewBuilder(go4wind.Options{Dir: folder, Input: filepath.Join(folder, "app.css"), Pipeline: go4wind.Next})
+	for _, page := range []string{`<p class="card plug top-[var(...)]">`, `<p class="card plug top-[var(...)]"> and more`, `<p class="card plug p-1">`} {
+		file("app.html", page)
+		res, err := b.Build()
+		must(t, err)
+		var got []string
+		for _, w := range res.Warnings {
+			got = append(got, strings.TrimPrefix(w, folder+string(filepath.Separator)))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s:\ngot  %q\nwant %q", page, got, want)
+		}
+		if !strings.Contains(res.CSS, ".card{margin:0}") || !strings.Contains(res.CSS, ".d{margin:0}") || strings.Contains(res.CSS, "var(...)") {
+			t.Errorf("%s: CSS %s", page, res.CSS)
+		}
+	}
+}
+
+// What comes after a bracket that nothing closes is missing in the CSS, with Tailwind's
+// own command too.
+func TestUnclosed(t *testing.T) {
+	const plain = "a { color: red }\n@media (width >= 640px {\n\tb { color: red }\n}\n"
+	files := fstest.MapFS{"b.css": {Data: []byte("/* ä */ a:is(b:not(i) { color: red }")}, "c.css": {Data: []byte("a { color: red }")}}
+	for _, c := range []struct {
+		css  string
+		want []string
+	}{
+		{"@import \"tailwindcss\";\n" + plain, []string{"input.css:3:8: Missing closing ), so this rule and all that comes after it in the file are not in the stylesheet"}},
+		{`@import "tailwindcss"; @import "./b.css"; @import "./b.css" layer(b); @import "./c.css"; b { color: blue }`,
+			[]string{"b.css:1:13: Missing closing ), so this rule and all that comes after it in the file are not in the stylesheet"}},
+		{plain, nil}, // it stays as it is
+	} {
+		for _, minify := range []bool{false, true} {
+			res, err := go4wind.BuildText(go4wind.TextOptions{CSS: c.css, FS: files, Content: []string{"flex"}, Minify: minify})
+			must(t, err)
+			want := c.want
+			if want == nil {
+				if !minify && res.CSS != plain {
+					t.Errorf("a plain stylesheet has changed: %q", res.CSS)
+				} else if minify {
+					want = []string{"input.css:2:1: left out `@media (width >= 640px { b { color: red } }`, because it is not valid there"}
+				}
+			}
+			if !slices.Equal(res.Warnings, want) {
+				t.Errorf("%s, minify %v:\ngot  %q\nwant %q", c.css, minify, res.Warnings, want)
+			}
+		}
 	}
 }
 

@@ -25,7 +25,15 @@ A release has two Go modules with the same version: go4wind itself, and the add-
 
    `release` builds the programs for each system, and tries those for Linux, macOS and Windows there. Now and then GitHub has no free Mac, and gives up on that job after a quarter of an hour: run the failed jobs again then.
 4. **Merge the branch into `main`,** with a merge commit. A squash or a rebase would make other commits, which nobody has tested. Leave the branch there until the version is out: GitHub lets a workflow tag a commit only if a branch has the same workflows as that commit.
-5. **Look whether all is ready.** Run the workflow [`publish`](.github/workflows/publish.yml) with a tick at "Only look whether everything is ready". It installs the version from a copy of the repository, and names everything that is missing.
+5. **Look whether all is ready.** Run the workflow [`publish`](.github/workflows/publish.yml) with a tick at "Only look whether everything is ready". It publishes nothing. It installs the version from a copy of the repository, and turns red when something is missing. The summary of the run then names all of it, each with a title that says what kind it is:
+
+   | Title | What it means |
+   |---|---|
+   | Not prepared | No version in `CHANGELOG.md` has a date yet. Steps 1 to 4 come first. |
+   | Already published | Each version with a date has its tags. |
+   | Wrong preparation | Commits of a version are missing, or are not what `prepare` makes. |
+   | Not verified | The workflow `test` or `release` has not passed for exactly this commit, or the version can't be installed. |
+   | Wrong name | The repository is not called `go4wind`, so Go would not find the version. |
 
 If `main` already has something that should wait for a later version, make the branch at the last commit that belongs in this one, and take over only fixes, with `git cherry-pick -x`. What you correct on the branch has to come to `main` too, each time as a commit of its own. The checks don't run for such a branch by themselves. When it is merged, `CHANGELOG.md` can have a conflict: keep the notes for the later version, and take the date.
 

@@ -109,7 +109,7 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	load := loaders{r.load, r.loadModule, newBudget(0), nil}
+	load := loaders{r.load, r.loadModule, newBudget(0), nil, new([]*Place)}
 	if from != "" {
 		load.stylesheet = func(id, base string) (Stylesheet, error) {
 			s, err := r.load(id, base)
@@ -120,7 +120,8 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	if strings.HasPrefix(r.Error, "No `loadModule` function") {
 		load.module = nil
 	}
-	c = compile(Stylesheet{Content: r.CSS, Path: from}.parse(nil), r.Base, load, p)
+	ast, _ := Stylesheet{Content: r.CSS, Path: from}.parse(nil)
+	c = compile(ast, r.Base, load, p)
 	c.input = r.CSS
 	return c, nil
 }
