@@ -344,30 +344,16 @@ func TestBuilderEdits(t *testing.T) {
 // Only a new file far from the others needs one of the regular searches.
 func TestWatchEdits(t *testing.T) {
 	testEdits(t, func(t *testing.T, o Options, both bool, edit func() string) {
-		w := watcher{b: NewBuilder(o)}
-		var last Event
-		diff := func(want Result, wantErr error) string {
-			for calm := 0; calm < 2; calm++ {
-				e, report, wait := w.look()
-				if report {
-					last = e
-				}
-				if report || wait == pause {
-					calm = -1
-				}
-			}
-			want.VersionReason = last.VersionReason // no news
-			return buildDiff(last.Result, last.Err, want, wantErr)
-		}
+		w := calmWatch{watcher: watcher{b: NewBuilder(o)}}
 		var files []string
 		did, ignored := "the start", 0
 		for i := range 100 {
 			want, wantErr := Build(o)
-			d := diff(want, wantErr)
+			d := w.diff(want, wantErr)
 			if d != "" && strings.Contains(did, " views/deep/") {
 				w.next = time.Time{}
 				w.search()
-				d = diff(want, wantErr)
+				d = w.diff(want, wantErr)
 			}
 			if d != "" {
 				t.Fatalf("after edit %d (%s): %s", i, did, d)
@@ -381,6 +367,35 @@ func TestWatchEdits(t *testing.T) {
 			t.Errorf("%d edits of an ignore file made a difference", ignored)
 		}
 	})
+}
+
+// calmWatch is a Watch that looks until nothing moves any more.
+type calmWatch struct {
+	watcher
+	last Event
+}
+
+func (w *calmWatch) untilCalm() Event {
+	for calm := 0; calm < 2; calm++ {
+		e, report, wait := w.look()
+		if report {
+			w.last = e
+		}
+		if report || wait == pause {
+			calm = -1
+		}
+	}
+	return w.last
+}
+
+// diff says how the last event differs from a clean build.
+func (w *calmWatch) diff(want Result, wantErr error) string {
+	w.untilCalm()
+	want.VersionReason = w.last.VersionReason // no news
+	if want.Version == 0 {
+		want.Version = w.last.Version // that of the stylesheet that is gone
+	}
+	return buildDiff(w.last.Result, w.last.Err, want, wantErr)
 }
 
 // TestBuilderSameTime: a save that leaves the size and the time of a file as

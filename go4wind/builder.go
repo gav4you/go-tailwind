@@ -490,8 +490,9 @@ func (b *Builder) build(content []entry) error {
 		b.noClasses = b.sheet == nil && e.last.HasUtilities() && !e.last.HasClasses() && len(b.sources(e.last)) > 0
 	}
 	if b.noClasses && b.o.Candidates == nil && !b.hasNoPatterns() {
-		if !b.usesOwn(built, b.found.files) {
-			why, _ := b.whyNone(b.found.files)
+		found := slices.DeleteFunc(slices.Clone(b.found.files), func(file string) bool { return b.files[file] == nil }) // it is gone
+		if !b.usesOwn(built, found) {
+			why, _ := b.whyNone(found)
 			b.warnings = append(b.warnings, "the stylesheet has no classes, because "+why)
 		}
 	}

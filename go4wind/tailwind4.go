@@ -69,9 +69,18 @@ type named struct {
 	find func() (path string, err error)
 }
 
-func (b *Builder) addName(path string, find func() (path string, err error)) {
+// importOf is the name of a stylesheet that one in the folder base imports as id.
+func importOf(sheet tailwind4.Stylesheet, id, base string) named {
+	n := named{find: func() (string, error) { return tailwind4.FindStylesheet(id, base) }}
+	if !sheet.IsBuiltIn() {
+		n.path = sheet.Path
+	}
+	return n
+}
+
+func (b *Builder) addNames(names ...named) {
 	if !b.once {
-		b.names = append(b.names, named{path, find})
+		b.names = append(b.names, names...)
 	}
 }
 
@@ -157,7 +166,7 @@ func (b *Builder) compile() error {
 		return err
 	}
 	if b.sheet == nil { // Tailwind's own plugins go on without the folder
-		b.addName(folder, func() (string, error) { return findRoot(c.Root()) })
+		b.addNames(named{folder, func() (string, error) { return findRoot(c.Root()) }})
 	}
 	engine.compiled = c
 	b.engine = engine
@@ -251,7 +260,7 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 	if b.sheet == nil {
 		if !b.once {
 			path, _ := find()
-			b.addName(path, find)
+			b.addNames(named{path, find})
 		}
 		m.Module, err = load(r)
 		return m, withOurs(err, r)
@@ -265,7 +274,7 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 		r.ID = cmp.Or(id, r.ID)
 	}
 	path, notFound := find()
-	b.addName(path, find)
+	b.addNames(named{path, find})
 	if isOurs && (notFound != nil || b.o.LoadModule == nil && !tailwind4.HasOtherVersion(r)) {
 		m.Module, err = load(r) // the one in Go, which all can use at the same time
 		return m, err
@@ -327,10 +336,7 @@ func (b *Builder) findStylesheet(id, base string) (sheet tailwind4.Stylesheet, e
 			}
 			return sheet, err
 		}
-		if !sheet.IsBuiltIn() {
-			path = sheet.Path
-		}
-		b.addName(path, func() (string, error) { return tailwind4.FindStylesheet(id, base) })
+		b.addNames(importOf(sheet, id, base))
 	}
 	if b.isForVite() && !sheet.IsBuiltIn() {
 		sheet.Path = filepath.ToSlash(sheet.Path)
