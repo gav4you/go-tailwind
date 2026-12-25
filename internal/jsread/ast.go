@@ -68,6 +68,14 @@ type (
 		Strings []string
 		Exprs   []Node
 	}
+	// TemplateStrings are the strings of a template with a function before it: f`a${x}b` is a
+	// Call of f with them and x. Raw has them as they are in the file. Bad tells for each
+	// whether there is an escape in it that means nothing, so that there is only the raw one.
+	TemplateStrings struct {
+		At
+		Strings, Raw []string
+		Bad          []bool
+	}
 	// Array is a list; elements can be *Spread, or nil for a hole.
 	Array struct {
 		At
@@ -159,6 +167,7 @@ type (
 		Super    Node // the first super() in the constructor of a class, a *Call
 		Unread   bool // a class that can't be read, as Body says
 		Strict   bool // Body begins with "use strict", or it is in a class
+		text     Range
 	}
 	// Class is `class Name extends Extends { ... }`.
 	Class struct {
@@ -295,6 +304,7 @@ type (
 		Test, Step Node
 		Body       []Stmt
 		Do         bool
+		Labels     []int // of the Labeled around it, for Continue
 	}
 	// ForOf is for (Kind Target of X), or with Keys set for (Kind Target in X).
 	ForOf struct {
@@ -304,6 +314,7 @@ type (
 		X      Node
 		Keys   bool
 		Body   []Stmt
+		Labels []int // as in Loop
 	}
 	// Switch is a switch statement.
 	Switch struct {
@@ -311,10 +322,24 @@ type (
 		X     Node
 		Cases []Case
 	}
-	// Break ends the loop or switch around it.
-	Break struct{ At }
-	// Continue goes on with the next run of the loop around it.
-	Continue struct{ At }
+	// Labeled is name: Body. Label is a number that nothing else in the file has.
+	Labeled struct {
+		At
+		Label int
+		Body  []Stmt
+	}
+	// Break ends the loop or switch around it, or if Label is not 0 the Labeled with that
+	// number.
+	Break struct {
+		At
+		Label int
+	}
+	// Continue goes on with the next run of the loop around it, or if Label is not 0 of the
+	// one with that number among its Labels.
+	Continue struct {
+		At
+		Label int
+	}
 	// Throw is a throw statement.
 	Throw struct {
 		At
@@ -381,6 +406,10 @@ type File struct {
 	Strict  bool     // it begins with "use strict"
 	src     string
 }
+
+// Text is the text of a function in the file. For the constructor of a class it is that of
+// the class.
+func (f *File) Text(fn *Func) string { return f.src[fn.text.Start:fn.text.End] }
 
 // Layout is where the parts of a file are in its text, for a program that
 // changes it.

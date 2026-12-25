@@ -74,7 +74,7 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - what makes values out of others: loops, regular expressions, `Map`, `Set` and `JSON`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
-- from version 1.2 on, classes and constructor functions, and so the packages for colors that are made of them, such as [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord) and [tinycolor2](https://github.com/bgrins/TinyColor);
+- from version 1.2 on, classes, constructor functions and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
 - what plugins use of [lodash](https://lodash.com) 4, such as `merge`, `mapValues` and `kebabCase`. These functions are in `go4wind`, so lodash doesn't have to be installed;
 - from version 1.2 on, what plugins do with [PostCSS](https://postcss.org/api/) 8 and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) to change stylesheets and selectors, such as `walkRules()`, `append()`, `rule.nodes.filter()` and `processSync()`. These two don't have to be installed either;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
@@ -130,7 +130,7 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `go4wind` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`go4wind` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 91 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`go4windjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`go4wind` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 93 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`go4windjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ### Another version of a plugin
 

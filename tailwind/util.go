@@ -849,7 +849,8 @@ func isSyntacticallyValidPropertyValue(value string) bool {
 // opts goes to a colour function; the sections with a rule of their own pass
 // it nothing.
 func transformThemeValue(section string, v any, opts ColorOptions) any {
-	if f, ok := v.(ColorFunc); ok {
+	switch v.(type) {
+	case ColorFunc, ConfigFunc:
 		switch section {
 		case "fontSize", "outline", "fontFamily",
 			"boxShadow", "transitionProperty", "transitionDuration", "transitionDelay",
@@ -857,11 +858,14 @@ func transformThemeValue(section string, v any, opts ColorOptions) any {
 			"gridTemplateColumns", "gridTemplateRows", "objectPosition":
 			opts = ColorOptions{}
 		}
-		v = f.call(opts)
+		v, _ = callColor(v, opts)
 	}
 	switch section {
 	case "fontSize", "outline":
-		if a, ok := v.([]any); ok && len(a) > 0 {
+		if a, ok := v.([]any); ok {
+			if len(a) == 0 {
+				return nil
+			}
 			return a[0]
 		}
 		return v

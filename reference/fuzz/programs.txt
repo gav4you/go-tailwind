@@ -1147,3 +1147,604 @@ return (function () { { function f() { return 1 } { function f() { return 2 } } 
 return (function () { { function f() { return 1 } { let f = 1; { function f() { return 2 } } } } return f() })()
 
 return (function () { { class f {} { function f() { return 2 } } } return typeof f })()
+
+# The text of a function
+
+function  a ( b,c ) { return b /* x */ + c }
+return [String(a), a + '', `${a}`, a.toString(), Function.prototype.toString.call(a), Function.toString.call(a)]
+
+const a = async   (b) =>   ( b ) ; log(String(a)); const c = x => x /* d */ ; log(String(c)); const d = (a, [b], {c} = {}, ...e) => { return 1 } // f
+log(String(d)); log(String((x => (x)))); return String(async x => x, 1)
+
+const o = { a() { return 1 }, get b() { return 2 }, set b(v) { }, async c() {}, 'd e' ( ) { }, [ 'f' + 1 ] () { }, 12() {}, g: function () {}, h: function i() {}, j: () => 1, async k ( ) { } }
+for (const k of ['a', 'c', 'd e', 'f1', 12, 'g', 'h', 'j', 'k']) log([k, String(o[k])]); const d = Object.getOwnPropertyDescriptor(o, 'b'); return [String(d.get), String(d.set)]
+
+class A { constructor ( ) { this.a = 1 } b() { } static c () { } static get d() { return 1 } static async e() { } get f() { return 1 } static f = () => 1; 'g h' () {} static [ 'i' ] ( ) { } }
+log([String(A), String(A.prototype.b), String(A.c), String(A.e), String(A.f), String(A.prototype['g h']), String(A.i), String(new A().constructor) === String(A)])
+return [String(Object.getOwnPropertyDescriptor(A, 'd').get), String(Object.getOwnPropertyDescriptor(A.prototype, 'f').get)]
+
+const B = class { }, C = class D extends B { x = 1; static { } }
+return [String(B), String(C), C.toString().length, B.toString() == String(B)]
+
+const isNative = f => Function.prototype.toString.call(f).indexOf('[native code]') !== -1
+return [Error, Object, Array, Map, Promise, () => 1, class {}, Symbol, Reflect.construct].map(isNative)
+
+return String(Object.getOwnPropertyDescriptor(Object.prototype, '__proto__').get)
+
+function a() { return b }
+function b() { 'use strict'; return `${a}` }
+return b()
+
+const text = f => f.toString().replace(/^[^{]*\{|\}$/g, '').trim()
+return [text(function () { return 1 + 1 }), text(() => { return [1, 2] })]
+
+const a = (function () { return 1 }), b = ((function () { return 2 })), c = (() => ({ a: 1 })), d = () => [1, 2, ], e = () => `a${1}b`
+return [...[a, b, c, d, e].map(String)]
+
+const args = f => f.toString().match(/\(([^)]*)\)/)[1].split(',').map(s => s.trim())
+return [args(function (a, b) {}), args((c, d) => 1), args(class { constructor(e, f) {} })]
+
+log({ [() => 1]: 2 })
+const o = {}
+o[() => 3] = 4
+return [o, o['() => 3'], (() => 3) in o]
+
+return [String(Object.prototype.toString), String(Object.create), String(Reflect.apply), String(JSON.parse), String(String.fromCharCode), String(Symbol), String(Symbol.for), String(Number.isInteger), String(Boolean), String(String), String(Number), String(RegExp), String(Date), String(Map), String(Set), String(WeakMap), String(Promise), String(Proxy), String(encodeURIComponent)]
+
+return [String(Math.max), String(Object), String(Object.keys), String(parseInt), String([].map), String(''.trim), String({}.hasOwnProperty), String((1).toFixed), String(isNaN), String(Error), String(TypeError), String(Array), String(Function), String(Array.isArray)]
+
+return [Function.toString.call(Error).indexOf('[native code]'), Function.toString.call(function () {}).indexOf('[native code]') !== -1]
+
+const f = Function.prototype.toString, h = Object.prototype.hasOwnProperty
+return RegExp('^' + f.call(h).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/hasOwnProperty|(function).*?(?=\\\()| for .+?(?=\\\])/g, '$1.*?') + '$').source
+
+return [(() => 1) < 'b', (() => 1) + 1, [() => 1, function () {}].join('|'), String([() => 2]), (() => 1) == '() => 1', JSON.stringify({ a: String(() => 1) })]
+
+return [[].map.name, Math.max.name, Object.keys.name, ''.trimLeft.name, ''.trimRight.name, ''.trimStart.name, (() => 1).bind.name, Function.prototype.name === '', [].map.length, Math.max.length]
+
+function f() { return 1 }
+f.toString = () => 'x'
+log([String(f), f + '', Function.prototype.toString.call(f)])
+class A { static toString() { return 'A!' } }
+return [String(A), A + '1', Function.prototype.toString.call(A).slice(0, 7)]
+
+# JavaScript's own functions as values
+
+return [String([][Symbol.iterator]), [][Symbol.iterator].name, String(''.trimLeft), String(new Map().keys), String(new Set().keys), new Set().keys.name, new Set().entries.name, new Map().get.name]
+
+return [(1).toFixed === (2).toFixed, /a/.test === /b/.test, new Map().get === new Map([[1, 2]]).get, new Map().get === new Set().has, [].map === [1].map, ''.trimLeft === ''.trimStart, new Set().keys === new Set().values, true.valueOf === false.valueOf]
+
+return [Number.parseFloat === parseFloat, Number.parseInt === parseInt, [][Symbol.iterator] === [].values, [][Symbol.iterator] === Array.prototype.values, Array.prototype[Symbol.iterator] === [][Symbol.iterator], new Map()[Symbol.iterator] === new Map().entries, new Set()[Symbol.iterator] === new Set().values, (function () { return arguments[Symbol.iterator] })() === [].values]
+
+return [[][Symbol.iterator].name, ''[Symbol.iterator].name, new Map()[Symbol.iterator].name, new Set()[Symbol.iterator].name, [].values()[Symbol.iterator].name, String(''[Symbol.iterator]), String([].values()[Symbol.iterator])]
+
+return [/a/g.global, /a/.global, /a/i.ignoreCase, /a/m.multiline, /a/s.dotAll, /a/u.unicode, /a/y.sticky, /a/gi.flags, /a\/b/.source]
+
+return [Math.max.length, [].map.length, 'a'.slice.length, Object.keys.length, Array.length, Object.length, parseInt.length, parseFloat.length, Map.length, RegExp.length, Date.length, JSON.stringify.length, (1).toFixed.length, (() => 1).bind.length, Function.prototype.call.length, Symbol.length, Error.length, TypeError.length, isNaN.length, Array.from.length, Array.of.length, Promise.length, Proxy.length]
+
+return [Object.setPrototypeOf.bind().length, Math.max.bind(null, 1).length, Object.assign.bind(null, 1, 2, 3).length, Array.prototype[Symbol.iterator].length, new Map().get.length, [].values().next.length]
+
+const g = (o, n) => { const d = Object.getOwnPropertyDescriptor(o, n); return d && [typeof d.value, d.writable, d.enumerable, d.configurable] }
+return [g(Math, 'PI'), g(Math, 'max'), g(Math, 'foo'), g(Array, 'isArray'), g(Array, 'prototype'), g(Array, 'length'), g(Array, 'name'), g(Array.prototype, 'map'), g(Array.prototype, 'length'), g(Array.prototype, 'constructor'), g(Number, 'MAX_VALUE'), g(Function.prototype, 'call'), g(Function.prototype, 'name'), g(String.prototype, 'length'), g(JSON, 'parse'), g(Reflect, 'apply'), g(Symbol, 'iterator'), g(Array.prototype, Symbol.iterator), g(Map.prototype, 'get'), g(Math.max, 'name'), g(Math.max, 'prototype'), g(Math.max, 'x'), g(parseInt, 'length')]
+
+const h = (o, n) => Object.prototype.hasOwnProperty.call(o, n)
+return [h(Math, 'PI'), h(Math, 'max'), h(Math, 'toString'), h(Array, 'from'), h(Array, 'call'), h(Array.prototype, 'flat'), h(Array.prototype, 'toString'), h(Array.prototype, 'valueOf'), h(Object.prototype, 'valueOf'), h(String.prototype, 'trim'), h(Object, 'keys'), h(Function.prototype, 'bind'), h(Function.prototype, 'x')]
+
+return [Math.max.prototype, parseInt.prototype, Proxy.prototype, Object.keys.prototype, typeof Array.prototype, [].map.prototype]
+
+return ['PI' in Math, 'x' in Math, 'from' in Array, 'call' in Array, 'length' in Array, 'y' in Array.prototype, 'map' in Array.prototype, 'valueOf' in Array.prototype, 'constructor' in Math, 'toString' in JSON, 'apply' in Reflect, 'parse' in JSON, 'x' in Object.prototype, 'toString' in Object.prototype]
+
+log(['Array' in globalThis, 'undefined' in globalThis, 'document' in globalThis, 'toString' in globalThis, 'NaN' in globalThis])
+globalThis.zz = 1
+return ['zz' in globalThis, 'Zz' in globalThis]
+
+return [Symbol.iterator in Array.prototype, Symbol.iterator in Map.prototype, Symbol.iterator in Object.prototype, Symbol.iterator in Math]
+
+return [1 in [5, 6], 2 in [5, 6], 'length' in [], 'map' in [], 'x' in function () { }, 'name' in function () { }, 'call' in (() => 1), 'prototype' in (() => 1)]
+
+'x' in 'abc'
+
+return [Object.keys(Math), Object.keys(Array), Object.entries(JSON), { ...Reflect }, Object.assign({}, Math, Object, parseInt), Object.keys(Array.prototype), Object.keys(Math.max), Object.values(Function.prototype)]
+
+for (const k in Math) log(k)
+for (const k in Array) log(k)
+for (const k in Object.prototype) log(k)
+return 'end'
+
+return [Math.propertyIsEnumerable('PI'), Object.prototype.propertyIsEnumerable.call(Math, 'max'), Math.hasOwnProperty('PI'), Array.hasOwnProperty('from'), Object.hasOwn(Array.prototype, 'at'), Object.hasOwn(Array.prototype, 'hasOwnProperty')]
+
+return [Object.getPrototypeOf(Math) === Object.prototype, Object.getPrototypeOf(JSON) === Object.prototype, Object.getPrototypeOf(Array) === Function.prototype, Object.getPrototypeOf(Math.max) === Function.prototype, Object.getPrototypeOf(TypeError) === Error, Math.__proto__ === Object.prototype, Object.getPrototypeOf(Reflect) === Object.prototype]
+
+const t = x => ({}).toString.call(x)
+log([t(Math.max), t(eval), t(Function.prototype), t(Array.prototype), t(Object.prototype), t(Map.prototype), t(Function), t(Promise), t(parseInt), t(Symbol.iterator), t(Reflect), t(JSON), t(Math)])
+log([t(String.prototype), t(Number.prototype), t(Boolean.prototype), t(RegExp.prototype), t(Date.prototype), t(Error.prototype), t(TypeError.prototype)])
+return [t(Set.prototype), t(WeakMap.prototype), t(Symbol.prototype), t(Promise.prototype), t(ArrayBuffer.prototype), t(DataView.prototype), `${JSON}`, Math + '']
+
+const t = x => Object.prototype.toString.call(x)
+return [t(Math.max), t(Object), t(function () { }), t(() => 1), t(async () => 1), t((async () => 1).bind()), t((() => 1).bind()), t(Object.prototype.toString), t(class { }), t(Array.prototype.push), t(new Map), t(Date), t(JSON), t(Math), t(null), t(), t([]), t({}), t('x'), t(1), t(/x/), t(true), t(Symbol.iterator), t(Reflect), t(new Error('x'))]
+
+return [typeof Math.PI, Math.PI === Math['PI'], Math.constructor === Object, Math.toString(), Math.valueOf() === Math, JSON.toString()]
+
+return [typeof Date.prototype.toISOString, typeof Date.prototype.foo, typeof RegExp.prototype.exec, typeof Promise.prototype.then, typeof Symbol.prototype.toString, typeof Map.prototype.get, Array.prototype.length, Function.prototype.length]
+
+return [Object.getPrototypeOf(new Map()) === Map.prototype, Object.getPrototypeOf(/a/) === RegExp.prototype, Object.getPrototypeOf('a') === String.prototype, Object.getPrototypeOf(1) === Number.prototype, Object.getPrototypeOf(Map.prototype) === Object.prototype, Map.prototype.constructor === Map, Object.prototype.constructor === Object]
+
+return [new Map().constructor === Map, (1).constructor === Number, /a/.constructor === RegExp, (() => 1).constructor === Function, new Set().constructor.name, [].constructor.name, Object.constructor === Function, Math.max.constructor === Function]
+
+const m = new Map([[1, 2]])
+return [Map.prototype.get.call(m, 1), Map.prototype.has.call(m, 5), Set.prototype.has.call(new Set([1]), 1), Number.prototype.toFixed.call(1.25, 1), RegExp.prototype.test.call(/a/, 'cat'), Array.prototype.toString.call([1, 2]), Boolean.prototype.toString.call(false), String.prototype.valueOf.call('x')]
+
+return ['abc'.valueOf(), (5).valueOf(), true.valueOf(), [1].valueOf().length, (() => 1).valueOf()(), typeof 'x'.anchor, typeof ''.sub, typeof [].toLocaleString, typeof ''.normalize, 'a'.foo, [].foo, (1).foo, /a/.foo, new Map().foo]
+
+return ['map' in [], 'length' in [], 'foo' in [], 'call' in (() => 1), 'foo' in (() => 1), 'toString' in {}, 'constructor' in {}, 'bind' in {}, '__defineGetter__' in {}, 'arguments' in (() => 1), 'name' in (() => 1)]
+
+const d = Object.getOwnPropertyDescriptor(Object.prototype, '__proto__')
+return [typeof d.get, typeof d.set, d.enumerable, d.configurable, d.get.name, d.set.name, d.get.length, d.set.length, d.get.call([]) === Array.prototype, d.get.call({}) === Object.prototype]
+
+const d = Object.getOwnPropertyDescriptor(Object.prototype, '__proto__'), o = {}
+d.set.call(o, { x: 3 })
+return [o.x, Object.keys(o), d.get.call(o).x, d.get === Object.getOwnPropertyDescriptor(Object.prototype, '__proto__').get]
+
+return [Object.getPrototypeOf(5) === Number.prototype, Object.getPrototypeOf('x') === String.prototype, Object.getPrototypeOf(true) === Boolean.prototype, Object.getPrototypeOf(/x/) === RegExp.prototype, Object.getPrototypeOf(new Map) === Map.prototype, Object.getPrototypeOf(new WeakSet) === WeakSet.prototype, Object.getPrototypeOf(Symbol.iterator) === Symbol.prototype, (5).__proto__ === Number.prototype, 'x'.__proto__.constructor.name]
+
+(function () { log([Object.getPrototypeOf(arguments) === Object.prototype, arguments.constructor === Object]) })(1)
+
+Reflect.getPrototypeOf(5)
+
+return [Reflect.get([7, 8], 0, {}), Reflect.get([7, 8], 'length', {}), Reflect.get([7], 'map', 5) === [].map]
+
+return [Reflect.get({ get a() { return this.b }, b: 1 }, 'a', { b: 2 }), Reflect.get({ a: 1 }, 'a', 5), Reflect.get(function f() { }, 'name', {}), Reflect.get(function f(a) { }, 'length', {}), Reflect.get({ a: 1 }, 'toString', {}) === Object.prototype.toString]
+
+return JSON.stringify({ a: 1, b: [2] }, function (k, v) { return typeof v === 'number' ? v + 1 : v })
+
+return JSON.stringify({ a: 1, b: { c: 2 } }, function (k, v) { return k === 'c' ? this.c + 10 : v })
+
+return JSON.parse('{"a":1,"b":{"c":2}}', function (k, v) { return k === 'c' ? Object.keys(this) : v })
+
+# Bound functions
+
+function A(a, b) { this.a = a; this.b = b } A.prototype.sum = function () { return this.a + this.b }
+const x = new (Function.prototype.bind.apply(A, [null].concat([1, 2]))); return [x, x.sum(), x instanceof A, x.constructor === A]
+
+class A { constructor(...a) { this.a = a; this.t = new.target === A } }
+const B = A.bind(null, 1), C = B.bind(null, 2), x = new C(3)
+return [x, x instanceof A, x instanceof B, x instanceof C]
+
+const f = function (a, b, c) { return [this && this.x, a, b, c] }
+const g = f.bind({ x: 1 }, 2)
+return [g(3), g.call({ x: 5 }, 4), g.apply(null, [6, 7]), g.bind({ x: 9 }, 8)(9)]
+
+return [Reflect.construct(function () { this.n = [...arguments] }.bind(null, 1), [2, 3]), new (Array.bind(null, 3))().length, new (Map.bind(null, [[1, 2]]))().get(1), new (Function.bind.call(Error, null, 'm'))().message]
+
+const call = Function.prototype.call, bind = Function.prototype.bind
+const un = bind.bind(call)
+const slice = un([].slice), has = un({}.hasOwnProperty)
+return [slice([1, 2, 3], 1), has({ a: 1 }, 'a'), has({ a: 1 }, 'b')]
+
+const un = Function.prototype.call.bind(Array.prototype.map)
+return [un([1, 2], x => x * 2), Function.prototype.apply.call(Math.max, null, [1, 5, 2]), Function.call.call((a, b) => a + b, 1, 2, 3), Function.apply.call((a, b) => a + b, null, [2, 3])]
+
+const o = { a: 1, f() { return this.a } }
+const f = o.f.bind(o)
+o.g = f
+return [o.g(), f.toString(), typeof f, f instanceof Function, f.hasOwnProperty('prototype'), 'prototype' in f, f.prototype]
+
+function f(a, b, c) {}
+return [f.bind().length, f.bind(null, 1).length, f.bind(null, 1, 2, 3, 4).length, f.bind(null, 1).bind(null, 2).length]
+
+const f = function (a, b) { return [this && this.q, a, b] }.bind({ q: 1 }, 2)
+f.x = 5
+f.default = f
+f.__esModule = true
+return [f.x, f.default === f, f(3), Object.keys(f), Object.getOwnPropertyNames(f), { ...f }.x, JSON.stringify(f), Object.entries(f).length]
+
+const f = Object.setPrototypeOf.bind()
+f.__esModule = true, f['default'] = f
+const o = f({}, { z: 3 })
+return [o.z, Object.keys(o), f.__esModule, f.name, f.length]
+
+'use strict'
+const f = (() => 1).bind()
+f.name = 'x'
+
+const f = () => 1, g = f.bind()
+g.toString = () => 'gg'
+return [String(g), g + '', `${g}`]
+
+const f = () => 1, g = f.bind()
+f.x = 1
+return [g.x, g.prototype, 'x' in g, 'prototype' in g, g instanceof Function, typeof g]
+
+const f = Object.assign(Math.max.bind(), { a: 1 })
+return [f.a, f(3, 4), Object.keys(f)]
+
+# Objects and texts
+
+return [Object.assign([1, 2], [3]), Object.assign([], 'abc'), Object.assign([1], { x: 5, length: 3 }), Object.assign([], { 3: 1 }).length]
+
+const a = Object.assign([1], { raw: 'q' })
+return [a.raw, a.length, Object.keys(a), a.map(x => x).raw]
+
+Object.assign(null, {})
+
+log([RegExp('a+', 'g').source, RegExp('a').flags, RegExp(/x/i).flags, RegExp(/x/i, 'g').flags, String(RegExp('/')), RegExp().source])
+const r = /q/
+return [RegExp(r) === r, new RegExp(r) === r, RegExp(r, 'i') === r]
+
+return [String.fromCharCode(97, 98, 0x1F600 & 0xFFFF).length, String.fromCharCode(65, 66), String.fromCharCode(), String.fromCharCode('67', 68.9, 65536 + 69, -65466), String.fromCharCode(0xD83D, 0xDE00), String.fromCharCode(...[72, 105])]
+
+log([String.fromCodePoint(65, 0x1F600, 97), String.fromCodePoint()])
+for (const x of [-1, 1.5, 0x110000, NaN, 'a', undefined]) { try { log(String.fromCodePoint(x)) } catch (e) { log('E') } }
+
+return [['a', 'b'].map((c, i) => String.fromCharCode(c.charCodeAt(0) + i)), [97, 98].map(c => String.fromCharCode(c)), String.fromCharCode.apply(null, [104, 105])]
+
+# The function that arguments belong to
+
+function f(n) { return n <= 1 ? 1 : n * arguments.callee(n - 1) }
+log(f(5))
+function g() { return arguments.callee === g }
+return [g(), g.call(1, 2)]
+
+function f() { 'use strict'; try { return arguments.callee } catch (e) { return 'E' } }
+log(f())
+function g(a = 1) { try { return arguments.callee } catch (e) { return 'E' } }
+log(g())
+function h({ a }) { try { return arguments.callee } catch (e) { return 'E' } }
+return h({})
+
+function f() { 'use strict'; const d = Object.getOwnPropertyDescriptor(arguments, 'callee'); try { d.get(); } catch (e) { log('E') } return [typeof d.get, d.get === d.set, d.enumerable, d.configurable, String(d.get)] }
+return f()
+
+function f() { const d = Object.getOwnPropertyDescriptor(arguments, 'callee'); return [d.value === f, d.enumerable, d.configurable, d.writable] }
+return f()
+
+function f() { return [arguments.hasOwnProperty('callee'), arguments.hasOwnProperty('length'), arguments.hasOwnProperty(0), arguments.hasOwnProperty(1), arguments.propertyIsEnumerable('length'), arguments.propertyIsEnumerable(0), arguments.toString(), String(arguments), arguments.valueOf() === arguments, arguments.constructor === Object] }
+return f(1)
+
+class H { add(name, callback, first) { if (typeof arguments[0] != 'string') { for (var name in arguments[0]) { this.add(name, arguments[0][name], arguments[1]) } return } (Array.isArray(name) ? name : [name]).forEach(function (name) { this[name] = this[name] || []; if (callback) this[name][first ? 'unshift' : 'push'](callback) }, this) } }
+const h = new H()
+h.add({ a: 1, b: 2 })
+h.add('c', 3)
+return h
+
+class H { add(name, b) { for (var name in arguments[0]) { log([name, arguments[0]]) } } }
+new H().add({ a: 1 })
+
+class H { add(name) { var name; log([name, arguments[0]]) } }
+new H().add(5)
+
+class H { add(name) { var name = 3; log([name, arguments[0]]) } }
+new H().add(5)
+
+function f(name) { 'use strict'; for (var name in arguments[0]) { log([name, arguments[0]]) } }
+f({ a: 1 })
+
+# Templates with a function before them
+
+return [String.raw`a\n${1}b`, String.raw({ raw: ['a', 'b', 'c'] }, 1, 2, 3), String.raw({ raw: 'xyz' }, 0, 1), String.raw`\u`, String.raw``, String.raw`${1}`, String.raw({ raw: [] }, 1), String.raw({ raw: { length: 2, 0: 'p', 1: 'q' } }, '-')]
+
+const tpl = (s, ...v) => s.raw.join('|') + s.join('|') + v
+return [tpl`a${1}b\n${2}`, tpl`\u{zz}${3}\xg`, tpl`\1 \0 \x41`, tpl``]
+
+const f = s => s
+const g = () => f`a${1}b`
+return [g() === g(), f`x` === f`x`, Object.isFrozen(f`x`), Object.isFrozen(f`x`.raw), Object.keys(f`a${1}b`), Object.getOwnPropertyNames(f`a${1}b`), f`a\nb`[0].length]
+
+const o = { x: 5, t(s, a) { return this.x + s[0] + a } }
+return [o.t`q${7}`, o['t']`q${8}`, (() => (s) => s[0])()`zz`, new (class { constructor(s) { this.s = s && s[0] } })().s]
+
+const css = (s, ...v) => String.raw({ raw: s }, ...v)
+return css`.a { color: ${'red'}; margin: ${1}px }`
+
+null`x`
+
+const x = {}
+x.y`z`
+
+const f = (s, ...a) => a
+return [f`${1}${2}`, f`a${[1]}b${{ c: 1 }}c`, f`${f`${3}`}`]
+
+return [`a${1}` + String.raw`b
+c`, String.raw`\``, String.raw`\${1}`, String.raw`$ {1}`]
+
+const tpl = (s, ...v) => s.raw.join('|') + v
+log(tpl`a${1}b\n${2}`)
+const s = Object.assign(['x', 'y'], { raw: ['p', 'q'] })
+return tpl(s, 1)
+
+# Labels
+
+let s = ''
+outer: for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) { if (j == i) continue outer; if (i == 3) break outer; s += i + '' + j + ' ' } s += '|' }
+return s
+
+let s = ''
+a: b: for (const x of [1, 2, 3]) { for (const y in { p: 1, q: 2 }) { if (x == 2) continue a; if (y == 'q') continue b; s += x + y } }
+return s
+
+let s = ''
+a: { s += 1; b: { s += 2; if (s) break a; s += 3 } s += 4 }
+s += 5
+return s
+
+let i = 0, s = ''
+x: while (true) { do { i++; if (i < 5) continue x; if (i == 7) break x; s += i } while (i < 100) }
+return [s, i]
+
+let s = ''
+x: do { s += 'a'; for (;;) { continue x } } while (s.length < 3)
+return s
+
+function f() { x: try { break x } finally { return 5 } return 6 }
+function g() { x: { try { return 1 } finally { break x } } return 2 }
+return [f(), g()]
+
+let s = ''
+x: for (const a of [1, 2, 3]) { try { if (a == 2) continue x; s += a } finally { s += 'f' } }
+return s
+
+let s = ''
+x: for (const a of [1, 2, 3]) { switch (a) { case 1: s += 'one'; continue x; case 2: s += 'two'; break; case 3: break x } s += '.' }
+return s
+
+foo: log(1)
+bar: if (true) { break bar; log(2) }
+return 3
+
+const fs = []
+x: for (let i = 0; i < 3; i++) { fs.push(() => i); for (;;) { continue x } }
+return fs.map(f => f())
+
+x: { const f = function () { x: { break x } return 4 }; log(f()); break x }
+return 5
+
+let n = 0
+x: { y: { try { break y } finally { z: { break z } n++ } n = 9 } n++ }
+return n
+
+type: for (;;) { break type }
+async: { break async }
+of: { break of }
+let_: log(1)
+
+x: { function g() { return 3 } log(g()) }
+return typeof g
+
+x: for (var i = 0, r = []; i < 3; i++) y: for (const k of [0, 1, 2]) { if (k > i) continue x; if (k == 1) continue y; r.push(i + ':' + k) }
+return r
+
+let k = 0
+lbl: for (const a of new Set([1, 2, 3])) { for (const b of new Map([[1, 2]])) { k += a * b[1]; if (a > 1) break lbl } }
+return k
+
+# Where a regular expression goes on
+
+const re = /a/g
+log([re.lastIndex, re.test('banana'), re.lastIndex, re.exec('banana').index, re.lastIndex])
+re.lastIndex = 0
+log([re.exec('banana').index, re.lastIndex])
+re.lastIndex = 5
+return [re.exec('banana').index, re.exec('banana'), re.lastIndex]
+
+const re = /a/
+re.lastIndex = 3
+return [re.exec('banana').index, re.lastIndex, 'banana'.match(re).index, re.lastIndex]
+
+const re = /a/g
+re.lastIndex = 2
+log([[...'banana'.matchAll(re)].map(m => m.index), re.lastIndex, 'banana'.match(re), re.lastIndex])
+re.lastIndex = 2
+log(['banana'.replace(re, 'o'), re.lastIndex])
+re.lastIndex = 2
+return ['banana'.search(re), re.lastIndex, 'banana'.split(re), re.lastIndex]
+
+const re = /a*/g
+log([re.exec('baa').index, re.lastIndex])
+re.lastIndex++
+log([re.exec('baa')[0], re.lastIndex, re.exec('baa')[0], re.lastIndex])
+re.lastIndex = 99
+return [re.test('baa'), re.lastIndex]
+
+const re = /x/g
+return [re.hasOwnProperty('lastIndex'), Object.getOwnPropertyDescriptor(re, 'lastIndex'), Object.keys(re), 'lastIndex' in re, re.hasOwnProperty('source'), Object.hasOwn(/y/, 'flags')]
+
+let m, r = []
+const re = /(\w)(\d)/g
+while ((m = re.exec('a1b2c3')) !== null) { r.push(m[1] + m[2] + re.lastIndex) }
+return r
+
+let m, r = []
+const re = /\d*/g
+const s = 'a12b'
+while ((m = re.exec(s))) { if (m.index === re.lastIndex) re.lastIndex++; r.push(m[0]) }
+return r
+
+# A Proxy
+
+const p = new Proxy({ a: 1 }, { get(t, k) { return k in t ? t[k] * 2 : 'no ' + k } })
+log([p.a, p.b, p['c'], typeof p])
+const { a, z } = p
+return [a, z]
+
+const p = new Proxy({ a: 1, f() { return 5 } }, {})
+log([p.a, p.b, p.f()])
+const q = new Proxy([1, 2], { get: undefined })
+return [q[0], q.length, q[5]]
+
+const t = { a: 1 }, h = { get(...a) { return [this === h, a[0] === t, a[1], a[2] === p] } }, p = new Proxy(t, h)
+log([p.x, p[1]])
+h.get = () => 7
+log(p.x)
+h.get = null
+return p.a
+
+const p = new Proxy({ a: 1 }, { get: (t, k) => 3, getOwnPropertyNames: () => [], other: 1 })
+return [p.a, p.x]
+
+const p = new Proxy({ a: 1 }, { get: (t, k) => 3 })
+return Object.keys(p)
+
+const p = new Proxy({ a: 1 }, { get: (t, k) => 3 })
+return { ...p }
+
+const p = new Proxy({ a: 1 }, { get: (t, k) => 3 })
+return JSON.stringify(p)
+
+const p = new Proxy({ a: 1 }, { get: (t, k) => 3 })
+p.x = 1
+return p.x
+
+const p = new Proxy({ a: 1 }, { get: (t, k) => 3 })
+return ['a' in p, p == p, !p]
+
+const p = new Proxy({ get a() { return this.b }, b: 2 }, {})
+return p.a
+
+class A { constructor() { return new Proxy(this, { get: (t, k) => k }) } }
+const a = new A()
+return [a.foo, a.bar]
+
+const p = new Proxy({}, { get: (t, k) => typeof k })
+return [p[Symbol.iterator], p.x, p?.y, p.a.length]
+
+return ['trap' in new Proxy({ trap: 1 }, {}), 'z' in new Proxy({ trap: 1 }, {})]
+
+const p = new Proxy({}, {})
+Object.assign(p, { a: 1 })
+return p.a
+
+const p = new Proxy([1], { get() { throw 1 }, set() { throw 2 }, ownKeys() { return [] } })
+log(typeof p)
+const f = (a, b) => a
+return f(1, p)
+
+const p = new Proxy({ a: 1 }, { has() { return true } })
+return 'z' in p
+
+const p = new Proxy({ a: 1 }, { set(t, k, v) { t[k] = v + 1; return true } })
+p.b = 1
+return p.b
+
+const seen = [], p = new Proxy({ a: 1, b: 2 }, { get(t, k, r) { seen.push('get ' + String(k), r === p); return t[k] }, has(t, k) { seen.push('has ' + String(k)); return k in t }, set(t, k, v, r) { seen.push('set ' + String(k), v, r === p); t[k] = v; return true }, deleteProperty(t, k) { seen.push('delete ' + String(k)); return delete t[k] } })
+log([p.a, 'a' in p, 'z' in p, p.c = 3, p.c, delete p.a, p.a, p['b']++, p.b, p.d ||= 5, p.e ??= 6, p.b += 10])
+return seen
+
+const t = [1, 2, 3], p = new Proxy(t, { has: (o, k) => { try { if (k === 'l') return true } catch (e) { } return Reflect.has(o, k) }, get: (o, k, r) => { if (k && typeof k !== 'symbol' && !(k in o) && k === 'l') return o[0]; return Reflect.get(o, k, r) }, set: (o, k, v, r) => { if (k && typeof k !== 'symbol' && !(k in o) && k === 'l') { o[0] = v; return true } return Reflect.set(o, k, v, r) } })
+log([p.l, 'l' in p, 'm' in p, p[1], p.length])
+p.l = 9
+p[2] = 7
+p.x = 'y'
+log([t, t.x, p.x, p[0], Array.isArray(p)])
+p[5] = 1
+return p.length
+
+'use strict'
+const p = new Proxy({}, { set() { return false } })
+p.a = 1
+
+const p = new Proxy({}, { set() { return false } })
+p.a = 1
+return [p.a, Reflect.set(p, 'a', 1)]
+
+'use strict'
+const p = new Proxy({ a: 1 }, { deleteProperty() { return false } })
+delete p.a
+
+const p = new Proxy({ a: 1 }, { deleteProperty() { return false } })
+return [delete p.a, p.a, Reflect.deleteProperty(p, 'a'), Reflect.deleteProperty({ a: 1 }, 'a'), Reflect.deleteProperty(Object.freeze({ a: 1 }), 'a')]
+
+const o = { get x() { return this.y }, set x(v) { this.y = v * 2 }, y: 1 }, p = new Proxy(o, {})
+log(p.x)
+p.x = 4
+log([o.y, p.y, p.x])
+const q = new Proxy(o, { get(t, k, r) { return k === 'y' ? 'trap' : Reflect.get(t, k, r) } })
+return [q.x, q.y, Reflect.get(o, 'x', { y: 'other' })]
+
+const f = function (a, b) { return [this && this.q, a, b, new.target === undefined] }, p = new Proxy(f, { apply(t, self, args) { return ['trap', t === f, self && self.q, args] } })
+log([p(1, 2), p.call({ q: 5 }, 3), p.apply({ q: 6 }, [4, 5]), typeof p])
+const r = new Proxy(f, {})
+return [r(1, 2), r.call({ q: 7 }, 1)]
+
+class A { constructor(x) { this.x = x } }
+const p = new Proxy(A, { get(t, k, r) { log(k); return Reflect.get(t, k, r) } })
+const a = new p(1)
+return a.x
+
+new (new Proxy(() => 1, {}))()
+
+new Proxy({}, {})()
+
+const p = new Proxy(class { }, { construct() { return 1 } })
+new p()
+
+const p = new Proxy({ a: 1, b: 2 }, { get: (t, k) => typeof k === 'string' ? k + '!' : t[k] })
+log([Object.keys(p), Object.values(p), { ...p }, Object.entries(p), JSON.stringify(p), Object.assign({}, p)])
+for (const k in p) log(k)
+const { a, ...rest } = p
+return [a, rest]
+
+const p = new Proxy({}, { get: (t, k) => (...args) => [k, ...args] })
+return [p.foo(1, 2), p.bar(), p['x-y'](3)]
+
+const theme = new Proxy({}, { get: (t, k) => `var(--${String(k)})` })
+return [`${theme.primary}`, [theme.a, theme.b], { c: theme.c }]
+
+const h = {}, p = new Proxy({ a: 1 }, h)
+log(p.a)
+h.get = () => 5
+log(p.a)
+delete h.get
+return p.a
+
+const p = new Proxy({ a: 1 }, { get: 5 })
+p.a
+
+const p = new Proxy({ a: 1 }, { get: null })
+return p.a
+
+const p = new Proxy({ a: { b: 2 } }, { get(t, k) { const v = t[k]; return typeof v === 'object' && v ? new Proxy(v, this) : v === undefined ? 'none' : v } })
+return [p.a.b, p.a.c, p.x]
+
+# JSON with functions that change values
+
+return [JSON.stringify({ a: 1, b: [2, { c: 3, a: 4 }], d: 'x' }, ['a', 'b', 'c']), JSON.stringify({ b: 1, a: 2 }, ['a', 'b', 'a', 1]), JSON.stringify([{ 1: 'x', 2: 'y' }], [1]), JSON.stringify({ a: 1 }, []), JSON.stringify([1, [2]], [])]
+
+return [JSON.stringify({ a: 1, b: [2] }, function (k, v) { return typeof v === 'number' ? v + 1 : v }), JSON.stringify({ a: 1, b: { c: 2 } }, function (k, v) { return k === 'c' ? Object.keys(this) : v }, 2)]
+
+const seen = []
+JSON.stringify({ a: [1, { b: 2 }], c: null }, function (k, v) { seen.push([k, typeof v, Array.isArray(this), k === '' ? Object.keys(this) : this[k] === v]); return v })
+return seen
+
+return [JSON.stringify({ a: 1, b: 2 }, (k, v) => k === 'a' ? undefined : v), JSON.stringify([1, 2], (k, v) => k === '0' ? undefined : v), JSON.stringify(1, () => undefined), JSON.stringify({ a: { toJSON() { return 5 } } }, (k, v) => k === 'a' ? v + 1 : v)]
+
+return [JSON.stringify({ a: 1 }, null, 2), JSON.stringify({ a: 1 }, undefined, '\t'), JSON.stringify([], (k, v) => v), JSON.stringify({ a: { b: 1 } }, (k, v) => k === 'b' ? { x: [1] } : v)]
+
+const seen = new WeakSet()
+const o = { a: 1 }
+o.self = o
+return JSON.stringify(o, (k, v) => { if (typeof v === 'object' && v !== null) { if (seen.has(v)) return '[circular]'; seen.add(v) } return v })
+
+return JSON.parse('{"a":1,"b":[1,2,{"c":3}]}', (k, v) => typeof v === 'number' ? v * 2 : v)
+
+return [JSON.parse('{"a":1,"b":{"c":2}}', function (k, v) { return k === 'c' ? Object.keys(this) : v }), JSON.parse('[1,2,3]', (k, v) => k === '1' ? undefined : v), JSON.parse('{"a":1,"b":2}', (k, v) => k === 'a' ? undefined : v)]
+
+const seen = []
+JSON.parse('{"a":[1,{"b":null}],"c":"x"}', function (k, v) { seen.push(k + ':' + JSON.stringify(v)); return v })
+return seen
+
+return [JSON.parse('5', (k, v) => [k, v]), JSON.parse('{"a":"1"}', (k, v) => k ? Number(v) : v), JSON.parse('[1]', (k, v) => k === '' ? 'end' : v)]
+
+return [JSON.parse('{"a":1,"b":2}', function (k, v) { if (k === 'a') this.b = 7; return v }), JSON.parse('{"a":1,"b":2}', function (k, v) { if (k === 'a') delete this.b; return v })]
+
+const p = new Proxy([1, 2, { a: 1 }], {})
+return [JSON.stringify(p), JSON.stringify({ x: p }), JSON.stringify(new Proxy({ a: 1 }, {}), null, 1), JSON.stringify([new Proxy([], {})])]
+
+const p = new Proxy([1, 2], { get: (t, k) => k === '0' ? 9 : t[k] })
+return JSON.stringify(p)
+
+return [JSON.stringify(/x/), JSON.stringify(new Map([[1, 2]])), JSON.stringify({ s: new Set([1]), f() { }, u: undefined, n: null, i: Infinity }), JSON.stringify((function () { return arguments })(1, 2)), JSON.stringify(Math)]
+
+const l = [1, 2, 3]
+log(JSON.stringify([{ toJSON() { l.push(4); l[1] = 'c'; return 0 } }, l]))
+const m = [{ toJSON() { m.length = 1; return 5 } }, 2]
+return JSON.stringify(m)
