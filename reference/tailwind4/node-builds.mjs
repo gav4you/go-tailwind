@@ -1,6 +1,6 @@
-// What make-postcss-fixtures.mjs and make-vite-fixtures.mjs share. Both build
-// projects with one of npm's plugins for Node and with the one that gotw has for
-// the same build.
+// What make-postcss-fixtures.mjs, make-vite-fixtures.mjs and
+// make-webpack-fixtures.mjs share. They build projects with one of npm's plugins for
+// Node and with the one that gotw has for the same build.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -71,6 +71,20 @@ export function writeFiles(folder, files) {
     fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true })
     fs.writeFileSync(path.join(folder, name), text)
   }
+}
+
+/** Saves some files of a project. Their time says that they are others than before. */
+export function saveEdit(folder, files, number) {
+  writeFiles(folder, files)
+  for (const name of Object.keys(files)) fs.utimesSync(path.join(folder, name), new Date(), new Date(Date.now() + number * 1000))
+}
+
+/** Takes back all edits. */
+export function undoEdits(folder, files, edits = []) {
+  for (const name of Object.keys(Object.assign({}, ...edits))) {
+    if (files[name] === undefined) fs.rmSync(path.join(folder, name))
+  }
+  writeFiles(folder, files)
 }
 
 /** Returns a function that shortens the name of a file in a project. */

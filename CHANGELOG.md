@@ -16,12 +16,15 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - With Tailwind 4, `gotw` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
 - With Tailwind 4, `-minify`, `-optimize` and `-browsers` say which broken CSS they leave out, and where it is. One wrong value can take more along: in `@theme` it is every variable before it, as with Tailwind, and only in the minified stylesheet.
 - `gotw check` reports each name that lacks a color or a font in your theme when it stands next to other classes of Tailwind's, such as `border-input` in a component that was copied from somewhere else, or `font-inter`. It kept some of them to itself. So if it is one of your tests, it can start to fail.
+- [A loader for webpack, Rspack and Turbopack](docs/front-ends.md#in-a-node-build) with Tailwind 4, which `gotw -webpack-loader` writes. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`, and the CSS is the same. It also has source maps, and says where a mistake is.
 
 ### Fixed
 
 - The plugins for Vite and PostCSS stopped with an error when Bun runs the build itself (`bun --bun vite build`). Write the plugin file again with the new version for this and the next two.
 - With Tailwind 3 in a Node build, plugins that come after `gotw`'s now get the same nodes from it as from `tailwindcss`. Before, cssnano could drop another one of two equal declarations.
 - A warning from `gotw` stopped a build with Angular.
+- With Tailwind 3 in a Node build, the styles of a component, such as the `<style>` in a Vue file, can `@apply` the classes in the `@layer` rules of the main stylesheet, as with `tailwindcss`. Before, the build stopped and said that the class does not exist.
+- A front end that asks for Tailwind 4 in its `package.json` now gets that from the PostCSS plugin also when its stylesheet still has `@tailwind base`, a rule of Tailwind 3. So the CSS is the same as from `@tailwindcss/postcss`. To build such a stylesheet with Tailwind 3, name the config [in the plugin's options](docs/front-ends.md#in-a-node-build).
 - `gotwjs` builds with configs that use Node's `AsyncLocalStorage`, such as the one that Nuxt's module for Tailwind 3 writes. Functions given to `queueMicrotask()` and `process.nextTick()` run in the order of Node.
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, and `arguments` as a text. Now they get Node's, or `gotw` says that it can't read them.
 - `-minify` and `-optimize` could take hours for a stylesheet of a few hundred bytes, with lists of selectors nested in each other 20 or 30 times. Now it is [an error](docs/limits.md#known-limits).

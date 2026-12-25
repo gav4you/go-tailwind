@@ -46,10 +46,14 @@ func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
 }
 
 // Sheet returns a [Builder] for another input stylesheet with the same config.
-// Those without @layer rules share the work that depends only on the config,
-// so don't use the two at the same time.
+// If that has no @layer rules, the two share the work that depends only on the
+// config, so don't use them at the same time. It can also `@apply` the classes in
+// the @layer rules of b's stylesheet then, if b has built that.
 func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 	plain := b.plain
+	if b.kept != nil && b.kept.base != nil {
+		plain = b.kept
+	}
 	if opts.PostCSS != b.opts.PostCSS {
 		plain = &kept{}
 	}

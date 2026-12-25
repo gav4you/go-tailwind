@@ -1,11 +1,13 @@
 // Compares gotw's PostCSS plugin with tailwindcss 3.
 // Run: cd reference && node make-postcss-plugin-fixtures.cjs
 // (.github/workflows/node-builds.yml does, on Linux and on Windows)
-//   reads  ../testdata/postcss-plugin/cases.json {files, cases}
+//   reads  ../testdata/postcss-plugin/cases.json {files, sheets, cases}
 //          files: {path: text} of the project that all cases are in
-//          cases: [{name, css, noFile, config, imports}] (css is the text of
-//          styles/app.css, or of no file; config: the option of the plugin;
-//          imports: postcss-import runs first)
+//          sheets: [{name, file, css}] that are built before those of some cases
+//          cases: [{name, css, file, noFile, config, imports, after}] (css is the
+//          text of styles/app.css, of another file, or of no file; config: the
+//          option of the plugin; imports: postcss-import runs first; after: the
+//          names of the sheets that both plugins build before it)
 //   writes ../testdata/postcss-plugin/expected.json {name: {request, ...}}: the
 //          CSS that the plugin sends to gotw, and what tailwindcss makes of it:
 //          css, sources (for each node of css, the byte in the request where the
@@ -106,8 +108,12 @@ async function build(plugin, { css, from, imports }) {
 
 let count = 0
 const differing = []
-async function compare(name, config, sheet) {
-  const want = await build(tailwindcss(config), sheet), got = await build(gotw({ config, command }), sheet)
+async function compare(name, config, sheet, before = []) {
+  const last = async (plugin) => {
+    for (const other of before) await build(plugin, other)
+    return build(plugin, sheet)
+  }
+  const want = await last(tailwindcss(config)), got = await last(gotw({ config, command }))
   const problems = []
   for (const key of ['reason', 'css', 'places', 'root']) {
     if (key === 'places' && !want.places) continue // gotw says more
@@ -148,11 +154,16 @@ function remove(dir) {
 
 ;(async () => {
   const td = path.join(top, 'testdata'), json = (...p) => JSON.parse(fs.readFileSync(path.join(td, ...p), 'utf8'))
-  const { files, cases } = json('postcss-plugin', 'cases.json')
+  const { files, sheets, cases } = json('postcss-plugin', 'cases.json')
   const expected = {}, nodes = []
   let dir = project(files)
-  for (const { name, noFile, config, ...sheet } of cases) {
-    const { places, root, ...want } = await compare(name, config, { ...sheet, from: noFile ? undefined : path.join(dir, 'styles', 'app.css') })
+  for (const { name, noFile, config, after, file = 'styles/app.css', ...sheet } of cases) {
+    if (after) {
+      remove(dir)
+      dir = project(files) // because gotw remembers the stylesheets of the other one
+    }
+    const before = after?.map((name) => sheets.find((sheet) => sheet.name === name)).map(({ file, css }) => ({ css, from: path.join(dir, file) }))
+    const { places, root, ...want } = await compare(name, config, { ...sheet, from: noFile ? undefined : path.join(dir, file) }, before)
     if (want.reason) want.offset ??= -1
     expected[name] = JSON.parse(JSON.stringify(want).replaceAll(dir, 'DIR'))
     if (root) nodes.push(`${JSON.stringify(name)}: ${JSON.stringify(root)}`)

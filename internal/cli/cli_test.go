@@ -112,7 +112,7 @@ func TestRunDiff(t *testing.T) {
 		version   = "gotw: Tailwind 4, because in.css has @import \"tailwindcss\"\n"
 		lacking   = "in.css:1:43: \"card\" is not in out.css\nviews/b.html:1:11: \"p-5\" is not in out.css\n"
 		outOfDate = "gotw: out.css is out of date; without -diff, this command writes it again\n"
-		misused   = "gotw: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin or -vite-plugin\n"
+		misused   = "gotw: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader\n"
 	)
 	for _, tt := range []struct {
 		line           string
@@ -130,6 +130,7 @@ func TestRunDiff(t *testing.T) {
 		{"-i in.css -o out.css -diff -stdio", 2, "", misused},
 		{"-o gotw.cjs -diff -postcss-plugin", 2, "", misused},
 		{"-o gotw.js -diff -vite-plugin", 2, "", misused},
+		{"-o gotw-loader.cjs -diff -webpack-loader", 2, "", misused},
 	} {
 		if status, stdout, stderr := run(tt.line); status != tt.status || stdout != tt.stdout || !strings.HasPrefix(stderr, tt.stderr) {
 			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s\nwant %d,\n%s\nand\n%s", tt.line, status, stdout, stderr, tt.status, tt.stdout, tt.stderr)

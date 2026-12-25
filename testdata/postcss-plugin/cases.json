@@ -11,6 +11,48 @@
   "base.config.js": "module.exports = { content: ['./src/missing.html', './src'] }\n",
   "styles/parts/bad.css": ".ok { color: red }\n.bad {\n  @apply nope;\n}\n"
  },
+ "sheets": [
+  {
+   "name": "main",
+   "file": "styles/app.css",
+   "css": "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@layer base { h2 { @apply text-lg } .from-base { color: red } }\n@layer components {\n  .btn { @apply p-2 md:m-2 text-brand; }\n  .btn:hover, .btn-big { font-size: 2em }\n  .btn > .icon { width: 1em }\n  @media print { .btn { display: none } }\n}\n@layer utilities { .tight { letter-spacing: -1px } }\n.loose { letter-spacing: 1px }\n"
+  },
+  {
+   "name": "main, edited",
+   "file": "styles/app.css",
+   "css": "@tailwind components;\n@layer components { .btn { color: blue } }\n"
+  },
+  {
+   "name": "main, with a mistake",
+   "file": "styles/app.css",
+   "css": "@tailwind components;\n@layer components { .btn { color: red } }\n.a { @apply nope }\n"
+  },
+  {
+   "name": "admin",
+   "file": "styles/admin.css",
+   "css": "@tailwind components;\n@tailwind utilities;\n@layer components { .btn { color: green } .menu { top: 0 } }\n"
+  },
+  {
+   "name": "without layers",
+   "file": "styles/print.css",
+   "css": "@tailwind utilities;\n"
+  },
+  {
+   "name": "with a comment",
+   "file": "styles/note.css",
+   "css": "/* no @tailwind here */\n.a { top: 0 }\n"
+  },
+  {
+   "name": "with imports",
+   "file": "styles/old.css",
+   "css": "@import 'tailwindcss/components';\n@layer components { .old { top: 0 } }\n"
+  },
+  {
+   "name": "title",
+   "file": "src/Title.vue?vue&type=style&index=0&lang.css",
+   "css": ".title { @apply btn }\n"
+  }
+ ],
  "cases": [
   {
    "name": "nothing special",
@@ -138,6 +180,121 @@
   {
    "name": "@apply group",
    "css": ".a { @apply group }"
+  },
+  {
+   "name": "classes of the main stylesheet",
+   "after": [
+    "main"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn hover:btn md:tight -m-1 from-base; color: theme('colors.brand') }\n@media print { .x { @apply btn-big !tight } }\n"
+  },
+  {
+   "name": "a class of the main stylesheet that is in no layer",
+   "after": [
+    "main"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply loose }\n"
+  },
+  {
+   "name": "classes of the newest stylesheet",
+   "after": [
+    "main",
+    "admin"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn menu }\n"
+  },
+  {
+   "name": "a class of the one before it",
+   "after": [
+    "main",
+    "admin"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply p-1 tight }\n"
+  },
+  {
+   "name": "a class that it had before",
+   "after": [
+    "main",
+    "title",
+    "admin"
+   ],
+   "file": "src/Title.vue?vue&type=style&index=0&lang.css",
+   "css": ".title { @apply btn tight }\n"
+  },
+  {
+   "name": "a class of the newest after the main stylesheet came again",
+   "after": [
+    "main",
+    "admin",
+    "main"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply menu }\n"
+  },
+  {
+   "name": "a class of the main stylesheet after an edit",
+   "after": [
+    "main",
+    "main, edited"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn }\n"
+  },
+  {
+   "name": "a class of the main stylesheet with a mistake",
+   "after": [
+    "main, with a mistake"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn }\n"
+  },
+  {
+   "name": "a class of the main stylesheet after one without layers",
+   "after": [
+    "main",
+    "without layers"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn }\n"
+  },
+  {
+   "name": "a class of the main stylesheet after one with a comment",
+   "after": [
+    "main",
+    "with a comment"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn }\n"
+  },
+  {
+   "name": "a class of the main stylesheet after a component",
+   "after": [
+    "main",
+    "title"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn }\n"
+  },
+  {
+   "name": "a class of a stylesheet with the imports of Tailwind 2",
+   "after": [
+    "main",
+    "with imports"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply old }\n"
+  },
+  {
+   "name": "a class of the main stylesheet that comes later",
+   "after": [
+    "title"
+   ],
+   "file": "src/Card.vue?vue&type=style&index=0&lang.css",
+   "css": ".card { @apply btn }\n"
   }
  ]
 }
