@@ -291,6 +291,8 @@ a { view-transition-name: a; view-transition-name: none; view-transition-name: m
 
 @function --a(--b) { result: 1px } @when media(print) { a { top: 0 } } @else { a { top: 1px } } @container (width > 1px) { a { top: 0 } } @container (width > 1px) { b { top: 0 } } @supports (a: b) { a { top: 0 } } @supports (a: b) { b { top: 0 } } @media print { a { top: 0 } } @media print { b { top: 0 } }
 
+@supports (a: b) { a, b::-moz-c { d: e; f { filter: drop-shadow(1px 1px lab(50% 20 30)) } @media print { f { filter: drop-shadow(1px 1px lab(50% 20 30)) } } @supports (g: h) { filter: drop-shadow(1px 1px lab(50% 20 30)) } @container (width > 1px) { f { filter: drop-shadow(1px 1px lab(50% 20 30)) } } @layer i { filter: drop-shadow(1px 1px lab(50% 20 30)) } @starting-style { f { filter: drop-shadow(1px 1px lab(50% 20 30)) } } @scope (.j) { f { filter: drop-shadow(1px 1px lab(50% 20 30)) } } @nest & k { filter: drop-shadow(1px 1px lab(50% 20 30)) } @-moz-document url-prefix() { f { filter: drop-shadow(1px 1px lab(50% 20 30)) } } } } @supports (a: b) { l { m: n } }
+
 # Custom properties and unusual text
 
 a { --a: ; --b:; --c: a; --d: { a: b }; --e: [a, b] (c) {d}; --f: "a" 'b'; --g: 1.50px; --h: #FF0000; --i: RED; --j: url( a ); --k: calc( 1px + 2px ); --l:  a  b ; --m: a!important; --n: 1e3; --o: +1; --p: a/**/b; --q: \61; --r: -->; --s: U+26; --t: @a; --u: #a; --v: a:b;; --w: 0.0; --x: var( --a , ); --y: var(--a,b) }
