@@ -27,9 +27,9 @@ func (c *Content) Remove(file string) { c.names.Remove(file) }
 func (c *Content) Names() []string { return c.names.Names() }
 
 // names goes through the names in a text, and can come to one again and again.
-// A compiled program has none.
+// A compiled program and the like have none.
 func names(text []byte, extension string) iter.Seq[string] {
-	if filekind.IsProgram(text) {
+	if filekind.HasNoClasses(text) {
 		return func(func(string) bool) {}
 	}
 	found := namesIn

@@ -13,7 +13,8 @@
 // TypeScript, call it go4wind.ts.
 //
 // Options:
-//   command   the program, or a list of the program and its arguments (default: 'go4wind')
+//   command   the program, or a list of the program and its arguments (default: the one
+//             that wrote this file)
 //   optimize  whether to optimize and minify the CSS of a production build, or
 //             { minify: false } to only optimize it, as for @tailwindcss/vite (default: true,
 //             but it is not minified if the option build.cssMinify of Vite is false)
@@ -31,7 +32,7 @@ const isStylesheet = (id) => include.some((ids) => ids.test(id)) && !exclude.som
 
 export default (options = {}) => {
   // In the line above, TypeScript would allow only values of the same types as these
-  const { command = 'go4wind', optimize = true } = options
+  const { command = go4wind, optimize = true } = options
   let config
   const finders = new Map() // by environment
   return plugin({

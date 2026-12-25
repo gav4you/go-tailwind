@@ -1,16 +1,17 @@
 package cli
 
 import (
+	"cmp"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/gav4you/go4wind/go4wind"
-	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/setup"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 const initUsage = `Usage: %s init [options]
@@ -19,7 +20,8 @@ Writes the files that a project needs for its first build, unless they are there
 an input CSS for Tailwind 4, or a tailwind.config.js for Tailwind 3. If pages load
 Tailwind with its script for the browser, these files get the settings and styles
 that the pages have for it. If a folder of the project has a tailwind.config.js, that
-is taken, and nothing is written.
+is taken, and nothing is written. If Vite, Next.js, webpack or a tool like them builds
+the stylesheet, this says how that build gets it from %[1]s.
 
 `
 
@@ -76,6 +78,11 @@ func runInit(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		o.Candidates = []string{} // or it warns that there are none
 	}
 	res, err := go4wind.Build(o)
+	isByNode := r.Node != nil && r.Node.Stylesheet == r.Input
+	var needsEngine *tailwind.UnsupportedError
+	if isByNode && !errors.As(err, &needsEngine) {
+		res.Warnings, err = nil, nil // that build looks for files in ways of its own
+	}
 	for _, w := range res.Warnings {
 		fmt.Fprintln(stderr, warning(w))
 	}
@@ -83,6 +90,10 @@ func runInit(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, message(err))
 		status, next = 1, "When that is solved, this builds the stylesheet"
+	}
+	if isByNode {
+		fmt.Fprint(stdout, inNodeBuild(r))
+		return status
 	}
 
 	build := howToRun()
@@ -108,22 +119,53 @@ This loads it in a page, if the app serves the folder %s:
 	if len(r.Pages) > 0 {
 		fmt.Fprintf(stdout, "\nPut that in place of the script and its settings in\n\n    %s\n", strings.Join(r.Pages, "\n    "))
 	}
+	if r.Node != nil {
+		fmt.Fprint(stdout, inNodeBuild(r))
+	}
 	return status
 }
 
-// howToRun returns what to type for this command: its name, or that after "go tool"
-// in a project that has it as a tool in go.mod, as it need not be installed there.
-func howToRun() string {
-	tool := regexp.MustCompile(`(?m)^\s*(?:tool\s+)?github\.com/gav4you/go4wind/(?:go4windjs/)?cmd/` + command + `\s*(?://.*)?$`)
-	for dir, _ := filepath.Abs("."); ; dir = filepath.Dir(dir) {
-		text, err := jsmodule.FromDisk(filepath.Join(dir, "go.mod"))
-		if tool.Match(text) {
-			return "go tool " + command
-		}
-		if err == nil || dir == filepath.Dir(dir) {
-			return command
+// inNodeBuild says how the build of a front end gets its stylesheet from this command.
+func inNodeBuild(r *setup.Result) string {
+	b, text := r.Node, new(strings.Builder)
+	config, stylesheet, plugin := filepath.ToSlash(b.Config), cmp.Or(filepath.ToSlash(b.Stylesheet), "the stylesheet"), filepath.ToSlash(b.Plugin)
+	if b.Package == "" {
+		fmt.Fprintf(text, "\n%s builds %s with %s, so its CSS comes from %s already.\n", config, stylesheet, plugin, command)
+	} else {
+		fmt.Fprintf(text, `
+%s builds %s with %s. This writes a file that takes its place:
+
+    %s %s -o %s
+
+Then change this in %[1]s:
+
+`, config, stylesheet, b.Package, howToRun(), b.Option, plugin)
+		for _, c := range b.Changes {
+			fmt.Fprintf(text, "    - %s\n    + %s\n", c.Old, c.New)
 		}
 	}
+	if len(r.More) > 0 {
+		fmt.Fprintf(text, "\nThe same goes for %s. With -cwd and the folder, this command says what to change there.\n", filepath.ToSlash(setup.InWords(r.More)))
+	}
+	if n := len(r.Dockerfiles); n > 0 {
+		has := "has a stage"
+		if n > 1 {
+			has = "have stages"
+		}
+		fmt.Fprintf(text, `
+%s %s for Node, without %s. This is how to add it:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-a-dockerfile
+`, filepath.ToSlash(setup.InWords(r.Dockerfiles)), has, command)
+	}
+	if r.Template != "" {
+		fmt.Fprintf(text, `
+For templates outside %s, such as %s, this makes a stylesheet in the same design:
+
+    %[3]s -frontend %[1]s -i %[4]s -o %[5]s
+`, filepath.ToSlash(b.Folder), filepath.ToSlash(r.Template), howToRun(), stylesheet, filepath.ToSlash(r.Output))
+	}
+	return text.String()
 }
 
 // inFolder returns a path as it is in the folder dir, with slashes.
