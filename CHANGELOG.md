@@ -46,6 +46,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - When a page imports a package of the project itself that isn't there, because a tool such as sqlc has yet to write it, the warning said to add it with `go get`. Now it says to run that tool first, and the build doesn't wait for the `go` command.
 - With Tailwind 3, a config that was written on Windows, with `content: ['.\\views\\**\\*.html']`, finds its pages on Linux and macOS too, as with `tailwindcss`. Before, the stylesheet had no classes there.
 - Some rare things in configs and stylesheets for Tailwind 3 are as with `tailwindcss` now: a list as the path in `theme(['spacing', '1.5'])`, what a plugin gets from `config('content')` and `theme('')`, and `theme("spacing[1/2]")` in a stylesheet, which is an error and gave the value of `spacing[1]`. The comment `/* autoprefixer grid: on */` stops a build only where Internet Explorer needs something that `go4wind` can't write, and the message says what to do.
+- In watch mode, an edit of the input CSS or the config that brings in other files, such as with a new `@source`, named all of these as changed. With `go4winddev`, open pages then loaded again, and now they only get the new styles.
 
 ## v1.1.0 (not released yet)
 

@@ -57,6 +57,8 @@ type Builder struct {
 	content content            // their candidates
 	syntax  syntax             // what content was read with
 	unused  string             // a config that no @config names, for Tailwind 4, or ""
+	listed  time.Time          // when loadContent last began
+	renewed bool               // the input CSS or the config was loaded since then
 
 	stale     bool                // something changed since the last build
 	engine    engine              // for cfg and css, nil when either changed
@@ -287,7 +289,7 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 	if b.config != nil && !b.config.changed(b.note) {
 		return false, b.cfgErr
 	}
-	b.config, b.cfg, b.engine, b.find, b.found, b.all, b.stale = deps{}, nil, nil, nil, nil, false, true
+	b.config, b.cfg, b.engine, b.find, b.found, b.all, b.stale, b.renewed = deps{}, nil, nil, nil, nil, false, true, true
 	b.cfgErr = guard(func() error {
 		cfg, path, err := b.o.loadConfig(b.at, b.config.read)
 		if err != nil {
@@ -322,9 +324,16 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 	if first {
 		b.files = map[string]*source{}
 	}
+	since, renewed := b.listed, b.renewed
+	b.listed, b.renewed = clock(), false
 	reads := map[string]*reading{}
-	// The files that come or go because of another one, which is noted already.
+	// The files that come or go because of another one, which is noted already. That can
+	// also be the input CSS or the config, if it names other files now.
 	var moved map[string]bool
+	came := func(e entry) bool {
+		return b.files[e.path] == nil && (moved[e.path] || renewed && e.mod < since.UnixNano())
+	}
+	went := func(path string) bool { return moved[path] || renewed && stat(path).size >= 0 }
 	if b.o.Candidates == nil && !b.o.NoLibraries {
 		finish := b.libs.search(b.o.Dir, l)
 		b.read(l.content, reads)
@@ -341,7 +350,7 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 			b.unread++
 			continue // as Tailwind does
 		}
-		if r.changed && !first && !(b.files[e.path] == nil && moved[e.path]) {
+		if r.changed && !first && !came(e) {
 			b.note(e.path)
 		}
 		b.files[e.path], r.source.rev = r.source, b.rev
@@ -356,7 +365,7 @@ func (b *Builder) loadContent(l *listing) (failed error) {
 		if s.rev != b.rev {
 			delete(b.files, path)
 			b.content.Remove(path)
-			if !moved[path] {
+			if !went(path) {
 				b.note(path)
 			}
 		}

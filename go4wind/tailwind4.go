@@ -41,7 +41,7 @@ func (o Options) scansInput() bool { return !o.isForBundler() }
 // loadTailwind4 is load for Tailwind 4.
 func (b *Builder) loadTailwind4(l *listing) error {
 	if b.input == nil || b.input.changed(b.note) || b.missing {
-		b.input, b.missing, b.engine, b.find, b.found, b.stale = deps{}, false, nil, nil, nil, true
+		b.input, b.missing, b.engine, b.find, b.found, b.stale, b.renewed = deps{}, false, nil, nil, nil, true, true
 		b.cssErr = guard(b.compile)
 		if b.cssErr == nil {
 			*l = b.look(true)

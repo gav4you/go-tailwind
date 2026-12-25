@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -665,6 +666,68 @@ func testHalfSaves(t *testing.T, files map[string]string, options func(p *projec
 			for _, age := range []time.Duration{0, time.Hour} { // a file saved just now is read again
 				for step := 1; halve(name, age, half, step) >= step; step++ {
 				}
+			}
+		}
+	}
+}
+
+// TestWatchOtherFiles: files did not change because the input CSS or the config names
+// them now, also when that is saved between two looks at it.
+func TestWatchOtherFiles(t *testing.T) {
+	defer func() { stat = statFile }()
+	for _, test := range []struct {
+		file, before, after string
+		others              string // which are saved at the same time
+	}{
+		{"app.css", "@import 'tailwindcss' source('./web');\n", "@import 'tailwindcss';\n", ""},
+		{"app.css", "@import 'tailwindcss' source('./web');\n", "@import 'tailwindcss';\n", "new/c.html web/a.html"},
+		{"app.css", "@import 'tailwindcss';\n", "@import 'tailwindcss' source('./web');\n", ""},
+		{"app.css", "@import 'tailwindcss' source('./web');\n", "@tailwind utilities;\n", ""}, // for Tailwind 3
+		{"tailwind.config.js", "module.exports = { content: ['./web/*'] }\n", "module.exports = { content: ['./*/*'] }\n", ""},
+		{"tailwind.config.js", "module.exports = { content: ['./web/*'] }\n", "module.exports = { content: ['./*/*'] }\n", "new/c.html web/a.html"},
+	} {
+		for step := 1; ; step++ {
+			p := newProject(t, map[string]string{"app.css": "@tailwind utilities;\n", "web/a.html": "p-1", "css/b.html": "p-2"})
+			write := func(name, text string, age time.Duration) {
+				p.write(name, text)
+				at := time.Now().Add(-age)
+				if err := os.Chtimes(p.path(name), at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("web/a.html", "p-1", time.Hour)
+			write("css/b.html", "p-2", time.Hour)
+			write(test.file, test.before, time.Hour)
+			w := watcher{b: NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")})}
+			w.look()
+			asked := 0
+			stat = func(path string) entry {
+				e := statFile(path)
+				if path == p.path(test.file) {
+					if asked++; asked == step {
+						write(test.file, test.after, 0)
+						for _, name := range strings.Fields(test.others) {
+							write(name, "p-3", -time.Second) // the clock of the file system can be behind
+						}
+					}
+				}
+				return e
+			}
+			w.look()
+			stat = statFile
+			if asked < step {
+				break
+			}
+			var got []string
+			for range maxPauses {
+				if e, report, _ := w.look(); report {
+					got = append(got, p.names(e))
+				}
+			}
+			want := strings.Fields(test.file + " " + test.others)
+			slices.Sort(want)
+			if strings.Join(got, "; ") != strings.Join(want, " ") {
+				t.Errorf("%s saved at step %d with %s\nchanged %q, want %q", test.file, step, test.after, got, want)
 			}
 		}
 	}
