@@ -151,6 +151,7 @@ func TestTooLarge(t *testing.T) {
 		"spacing with itself":  {"@theme reference { --spacing: " + repeat(10_000, "b ") + "--spacing(2); } .a { b: --spacing(2) }"},
 		"fallbacks":            {"@theme inline { --a: var(--b)" + repeat(3000, ", var(--b)") + "; } .a { b: --theme(--a, " + repeat(20_000, "c ") + ") }"},
 		"alternatives":         {".a { " + strings.Repeat("@variant hover, focus { ", 40) + "color: red" + strings.Repeat("}", 40) + "}"},
+		"two places":           {".a { " + strings.Repeat("@variant not-hover { b { ", 40) + "color: red" + strings.Repeat("}}", 40) + "}"},
 		"stacked":              {"@custom-variant b { &:hover { @slot; } &:focus { @slot; } } .a { @variant " + strings.Repeat("b:", 60) + "b { color: red } }"},
 		"slots in a row":       {"@custom-variant b { @slot; @slot; } .a { @variant " + strings.Repeat("b:", 60) + "b { color: red } }"},
 		"slots":                {"@custom-variant b {" + repeat(3000, "&:hover { @slot; }") + "} @utility c {" + repeat(3000, "aN: b;") + "}", "b:c"},
