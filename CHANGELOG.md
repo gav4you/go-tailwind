@@ -2,8 +2,6 @@
 
 ## v1.2.0 (not released yet)
 
-Version 1.1.0 is settled and only gets corrections, so what is new goes here.
-
 ### New
 
 - Configs and plugins can have classes and constructor functions, so they can use the packages for colors that are made of them, such as `chroma-js`, `color`, `colord`, `tinycolor2`, `polished` and `d3-color`. Until now these needed `go4windjs`. Of the 109 plugins from npm that we tried, 93 work with `go4wind` alone now, 70 before.
@@ -43,7 +41,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - With Tailwind 3, a config that was written on Windows, with `content: ['.\\views\\**\\*.html']`, finds its pages on Linux and macOS too, as with `tailwindcss`. Before, the stylesheet had no classes there.
 - Some rare things in configs and stylesheets for Tailwind 3 are as with `tailwindcss` now: a list as the path in `theme(['spacing', '1.5'])`, what a plugin gets from `config('content')` and `theme('')`, and `theme("spacing[1/2]")` in a stylesheet, which is an error and gave the value of `spacing[1]`. The comment `/* autoprefixer grid: on */` stops a build only where Internet Explorer needs something that `go4wind` can't write, and the message says what to do.
 
-## v1.1.0 (not released yet)
+## v1.1.0 (2026-12-25)
 
 `go4wind init` writes the files for a first build. Most configs and plugins that needed the add-on `go4windjs` no longer do. Front ends with Tailwind 4 can get their CSS from `go4wind` in Vite, Next.js and other Node builds. An app can build its stylesheet by itself, and its components can merge classes. `go4wind -diff` says when a stylesheet is out of date. Builds take about half as long.
 
@@ -143,7 +141,7 @@ With the add-on, this updates both:
 - When a config changes an object after it gave that to `plugin()`, the change was lost, and with it the classes that need it. Tailwind reads the object later, and now `go4wind` does too.
 - `Node.SetSelectors`, for plugins written in Go, puts between the selectors what PostCSS puts there. Until now that was a comma and a space, also for a rule without a space before its brace.
 
-## v1.0.0 (not released yet)
+## v1.0.0 (2026-12-25)
 
 The first release of go4wind: Tailwind CSS 3.4.19 and 4.3.5, written in Go for Go developers. It needs no Node, JavaScript engine, cgo or wasm, and has no dependencies. The same config, classes and input CSS give the stylesheet that Tailwind itself writes, byte for byte, apart from the [known limits](docs/limits.md#known-limits).
 
