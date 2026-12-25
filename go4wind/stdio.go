@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/gav4you/go4wind/internal/filekind"
@@ -485,10 +484,10 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 	}
 	about := p.cfg.Warnings
 
-	// Only @tailwind rules need the classes in the content.
+	// Only @tailwind rules need the classes in the content, and the build watches the
+	// content of a stylesheet that has them.
 	candidates := p.o.Candidates
-	generates := strings.Contains(req.CSS, "@tailwind") || strings.Contains(req.CSS, "tailwindcss/")
-	if generates && candidates == nil {
+	if candidates == nil && filekind.HasRules3(req.CSS) {
 		if len(p.cfg.Content)+len(p.cfg.RawContent) == 0 {
 			about = append(slices.Clip(about), noContent)
 		}

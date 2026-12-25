@@ -308,5 +308,12 @@
   "request": "@tailwind utilities;\n.a { top: theme('nope.x') }\n",
   "reason": "'nope.x' does not exist in your theme config. Your theme has the following top-level keys: ",
   "offset": 26
+ },
+ "only a comment and a string name Tailwind's rules": {
+  "request": "/* for a page with @tailwind utilities */\n.a { content: '@tailwind base'; color: theme('colors.brand') }\n",
+  "sources": [ 0, 42, 47, 74 ],
+  "css": "/* for a page with @tailwind utilities */\n.a { content: '@tailwind base'; color: #123456 }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
  }
 }
