@@ -138,6 +138,8 @@ func (e *engine) nodeModule(name string) goja.Value {
 		}
 	}
 	switch name {
+	case "async_hooks":
+		set(o, "AsyncLocalStorage", e.asyncLocalStorage())
 	case "buffer":
 		global("Buffer", "atob", "btoa")
 	case "crypto":
@@ -737,11 +739,10 @@ func (e *engine) process() *goja.Object {
 			return e.vm.NewArray(int64(t/time.Second), int64(t%time.Second))
 		},
 		"nextTick": func(c goja.FunctionCall) goja.Value {
-			f, ok := goja.AssertFunction(c.Argument(0))
-			if !ok {
+			if !isFunction(c.Argument(0)) {
 				panic(e.vm.NewTypeError("The \"callback\" argument must be of type function. Received %s", c.Argument(0)))
 			}
-			e.later(func() { e.call(f, c.Arguments[1:]...) })
+			e.later(c.Argument(0), c.Arguments[1:]...)
 			return goja.Undefined()
 		},
 		"emitWarning": func(c goja.FunctionCall) goja.Value {

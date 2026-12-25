@@ -14,6 +14,10 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 
 ### Fixed
 
+- The plugins for Vite and PostCSS stopped with an error when Bun runs the build itself (`bun --bun vite build`). Write the plugin file again with the new version for this and the next two.
+- With Tailwind 3 in a Node build, plugins that come after `gotw`'s now get the same nodes from it as from `tailwindcss`. Before, cssnano could drop another one of two equal declarations.
+- A warning from `gotw` stopped a build with Angular.
+- `gotwjs` builds with configs that use Node's `AsyncLocalStorage`, such as the one that Nuxt's module for Tailwind 3 writes. Functions given to `queueMicrotask()` and `process.nextTick()` run in the order of Node.
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, and `arguments` as a text. Now they get Node's, or `gotw` says that it can't read them.
 - `-minify` and `-optimize` could take hours for a stylesheet of a few hundred bytes, with lists of selectors nested in each other 20 or 30 times. Now it is [an error](docs/limits.md#known-limits).
 - With `-browsers`, the form of a color that older browsers know could be missing in nested rules.

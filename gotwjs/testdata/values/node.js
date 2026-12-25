@@ -51,6 +51,16 @@ module.exports = {
     log.push(attempt(() => old.emit('error', new RangeError('unheard'))), old.removeAllListeners('x').listeners('x'))
     return log
   })(),
+  storage: (() => {
+    const { AsyncLocalStorage } = require('async_hooks')
+    const a = new AsyncLocalStorage(), b = new AsyncLocalStorage(), both = (...more) => [a.getStore(), b.getStore(), ...more]
+    const log = [both(), a.run(1, both, 'x', 'y'), a.run(1, () => [b.run(2, both), a.run(3, both), a.exit(both, 'z'), both()]), both()]
+    const bound = a.run(4, () => AsyncLocalStorage.bind(both)), inside = a.run(5, () => AsyncLocalStorage.snapshot())
+    a.enterWith(6)
+    log.push(both(), bound('bound'), inside(both, 'inside'), attempt(() => a.run(7, () => { throw new RangeError('thrown') })), attempt(() => a.run(8))[0], both())
+    a.disable()
+    return [...log, both(), a.run(9, both), AsyncLocalStorage.name, a instanceof AsyncLocalStorage]
+  })(),
   assert: [attempt(() => assert(0, 'no')), attempt(() => assert.equal(1, '1')) === undefined, attempt(() => assert.strictEqual(1, '1', 'differs')), attempt(() => assert.fail(new TypeError('own')))],
   hash: ['md5', 'sha1', 'sha256', 'sha512'].map((name) => crypto.createHash(name).update('a').update(Buffer.from('é')).digest('hex')).concat(crypto.createHash('md5').update('YQ', 'base64').digest('base64'), crypto.createHash('md5').update('a').digest().toString('hex')),
   util: [util.format('%s of %d%% %j', 'a', 5, { b: [1] }, 'more'), typeof util.promisify(fs.readFile), typeof util.promisify((x, done) => done(null, x))(1).then, util.deprecate((x) => x + 1, 'old')(1), util.debuglog('x')('y') === undefined, typeof util.inspect.custom],
