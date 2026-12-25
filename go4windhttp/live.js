@@ -4,6 +4,9 @@
 // pages have to load again (the app restarted, or a template changed).
 (() => {
   const script = document.currentScript;
+  // htmx and Turbo run it once more if it is in the part of the next page that they put into this one.
+  if (window[script.src]) return;
+  window[script.src] = true;
   const at = (file) => new URL(file, script.src).href;
   const sheets = at('app.');
   const started = performance.now();
@@ -54,7 +57,12 @@
     } else if (state.css) {
       load(at(state.css));
     }
-    show(state.error ? 'The stylesheet did not build, so this page keeps the last good one:\n\n' + state.error : failure);
+    if (state.error) {
+      // Next to the body, because scripts such as htmx and Turbo put the next page into this one.
+      show('The stylesheet did not build, so this page keeps the last good one:\n\n' + state.error, document.documentElement);
+    } else {
+      show(failure);
+    }
   }
 
   // The old stylesheet stays until the new one is in, so nothing flashes.
@@ -77,6 +85,8 @@
   // it shows in this page instead. Until then the page keeps its stylesheet:
   // the new one may lack what the page still uses.
   async function reload(state) {
+    // Before version 4, htmx shows a copy of its own when someone goes back to a page. That is old now.
+    for (const storage of [localStorage, sessionStorage]) storage.removeItem('htmx-history-cache');
     // A file that the app writes for every page would make this one load for
     // ever. Nobody saves ten times in a row that fast.
     const times = performance.now() - started < 2000 ? (before.times ?? 0) + 1 : 1;
@@ -114,7 +124,7 @@
     }
   }
 
-  function show(text) {
+  function show(text, parent = document.body) {
     if (notice?.isConnected && notice.textContent === text) return; // someone may be copying it
     notice?.remove();
     if (!text) return;
@@ -124,7 +134,7 @@
     notice.style.cssText = 'all: initial; position: fixed; inset: auto 0 0; z-index: 2147483647; max-height: 50vh;' +
       ' overflow: auto; box-sizing: border-box; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere;' +
       ' font: 14px/1.5 ui-monospace, monospace; color: #fff; background: #991b1b';
-    document.body.append(notice);
+    parent.append(notice);
   }
 
   function connect() {
