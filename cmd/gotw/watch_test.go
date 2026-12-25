@@ -153,9 +153,9 @@ func TestWatch(t *testing.T) {
 }
 
 func TestWatchFlags(t *testing.T) {
-	for _, args := range []string{"-c x.json -watch", "-c x.json -w -o app.css -candidates list.txt", "-postcss-plugin -o gotw.cjs -w", "-vite-plugin -o gotw.js -w"} {
+	for _, args := range []string{"-c x.json -watch", "-c x.json -w -o app.css -candidates list.txt", "-postcss-plugin -o gotw.cjs -w", "-vite-plugin -o gotw.js -w", "-webpack-loader -o gotw-loader.cjs -w"} {
 		out, err := command(context.Background(), t.TempDir(), strings.Fields(args)...).CombinedOutput()
-		if err == nil || string(out) != "gotw: -watch needs -o and cannot be used with -candidates, -postcss-plugin or -vite-plugin\n" {
+		if err == nil || string(out) != "gotw: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader\n" {
 			t.Errorf("gotw %s: err %v, printed %q", args, err, out)
 		}
 	}

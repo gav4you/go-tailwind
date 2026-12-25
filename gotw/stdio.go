@@ -30,21 +30,29 @@ var PostCSSPlugin string = postCSSPart + programPart
 // dependencies, for a file such as gotw.js, or gotw.ts next to other TypeScript.
 var VitePlugin string = vitePart + programPart
 
+// WebpackLoader is the source of the loader that does the same for webpack, Rspack
+// and Turbopack, with Tailwind 4 and without PostCSS: it takes the place of
+// @tailwindcss/webpack and @tailwindcss/turbopack. It is a CommonJS module without
+// dependencies, for a file such as gotw-loader.cjs.
+var WebpackLoader string = webpackPart + programPart
+
 var (
 	//go:embed postcss.cjs
 	postCSSPart string
 	//go:embed vite.js
 	vitePart string
+	//go:embed webpack.cjs
+	webpackPart string
 	//go:embed program.js
-	programPart string // what both start and talk to
+	programPart string // what all of them start and talk to
 )
 
 // Stdio builds the stylesheets that a Node build asks for, until in ends. It is
-// what [PostCSSPlugin] and [VitePlugin] start and talk to, over standard input and
-// output: requests and answers are lines of JSON. The requests say which
-// stylesheet and config to use; the rest is as in o. The stylesheets are what
-// tailwindcss 3, @tailwindcss/postcss or @tailwindcss/vite makes in such a build,
-// so o.Pipeline changes nothing.
+// what [PostCSSPlugin], [VitePlugin] and [WebpackLoader] start and talk to, over
+// standard input and output: requests and answers are lines of JSON. The requests
+// say which stylesheet and config to use; the rest is as in o. The stylesheets are
+// what tailwindcss 3 or the npm package for that tool makes in such a build, so
+// o.Pipeline changes nothing.
 //
 // The command gotw has it as -stdio. A program of your own can call it to give
 // the Node build a config or plugins that are written in Go. While it makes a
@@ -213,8 +221,10 @@ type stdioRequest struct {
 	Minify     bool `json:"minify"`
 	RebaseURLs bool `json:"rebaseUrls"`
 
-	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4.
-	Vite *viteRequest `json:"vite,omitempty"`
+	// Vite asks for what npm @tailwindcss/vite makes of CSS, with Tailwind 4, and
+	// Webpack for what @tailwindcss/webpack makes of it.
+	Vite    *viteRequest    `json:"vite,omitempty"`
+	Webpack *webpackRequest `json:"webpack,omitempty"`
 
 	// Found answers a stdioQuestion with the same ID: the path of the file, or ""
 	// when there is none. Error is why it could not be looked for.
@@ -223,7 +233,9 @@ type stdioRequest struct {
 }
 
 // canBeForTailwind3 reports whether the version is still to be found out.
-func (req *stdioRequest) canBeForTailwind3() bool { return req.Tree == nil && req.Vite == nil }
+func (req *stdioRequest) canBeForTailwind3() bool {
+	return req.Tree == nil && req.Vite == nil && req.Webpack == nil
+}
 
 // viteRequest is what only Vite says about a stylesheet. From is the id that Vite
 // has for it, which can end with a query.
@@ -231,6 +243,13 @@ type viteRequest struct {
 	File        string `json:"file"`        // from which the paths in it start
 	Environment string `json:"environment"` // "client", "ssr" or another one
 	SourceMap   bool   `json:"sourceMap"`
+}
+
+// webpackRequest is the same for webpack. From is the name of the module, which can
+// also end with a query.
+type webpackRequest struct {
+	File      string `json:"file"`
+	SourceMap bool   `json:"sourceMap"`
 }
 
 // stdioQuestion asks a Node build for a file that a stylesheet names, because the
@@ -264,7 +283,7 @@ type stdioAnswer struct {
 	// Tree takes the place of CSS for Tailwind 4 with PostCSS, unless that is
 	// optimized. Its files come after those of the request.
 	Tree *tailwind4.Tree `json:"tree,omitempty"`
-	Map  string          `json:"map,omitempty"` // the source map for Vite
+	Map  string          `json:"map,omitempty"` // the source map for Vite and webpack
 }
 
 type stdioGlob struct {
@@ -276,8 +295,8 @@ type stdioError struct {
 	Reason string `json:"reason"`
 	Offset int    `json:"offset"`          // where in the request's CSS, or -1
 	Place  []int  `json:"place,omitempty"` // where in the files of the trees, as in tailwind4.TreeNode
-	// Or where for Vite. File is the From of the request, or the path of a
-	// stylesheet that it imports.
+	// Or where for Vite and webpack. File is the From of the request, or the path of
+	// a stylesheet that it imports.
 	File   string `json:"file,omitempty"`
 	Line   int    `json:"line,omitempty"`
 	Column int    `json:"column,omitempty"`
@@ -403,7 +422,7 @@ func (s *stdio) fill(req stdioRequest, a *stdioAnswer) error {
 	switch {
 	case req.Tree != nil:
 		return s.buildTree(req, a)
-	case req.Vite != nil:
+	case req.Vite != nil, req.Webpack != nil:
 		return s.buildText(req, a)
 	case !req.Tailwind4:
 		if at, ok := s.tailwind4At(req); ok {

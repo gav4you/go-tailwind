@@ -185,7 +185,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
 | `tree.go` | `ast.ts` and `postcss-fix-relative-paths/index.ts` in `packages/@tailwindcss-postcss/src` |
 | `urls.go` | `packages/@tailwindcss-node/src/urls.ts` |
-| `../gotw/stdio_tailwind4.go`, `../gotw/postcss.cjs`, `../gotw/vite.js` | `packages/@tailwindcss-postcss/src/index.ts`, `packages/@tailwindcss-vite/src/index.ts` |
+| `../gotw/stdio_tailwind4.go`, `../gotw/postcss.cjs`, `../gotw/vite.js`, `../gotw/webpack.cjs` | `packages/@tailwindcss-postcss/src/index.ts`, `packages/@tailwindcss-vite/src/index.ts`, `packages/@tailwindcss-webpack/src/index.ts` |
 | `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
 | `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here. `scanner/memo.go`, which keeps long lines fast, has no counterpart |
