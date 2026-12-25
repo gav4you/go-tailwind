@@ -71,9 +71,12 @@ func consoleText(args []any) string {
 		switch a := a.(type) {
 		case nil, jsread.Null, string, float64, bool:
 			texts[i] = jsToString(a)
-		case *jsHost:
-			if a.name == jsErrorName {
-				texts[i] = jsString(a.props.lookup("message"))
+		case *Obj:
+			if a.js != nil && a.js.isError {
+				texts[i] = jsErrors[0]
+				if message, _ := a.prop("message"); isText(message) && message != "" {
+					texts[i] = message.(string)
+				}
 			}
 		}
 	}
