@@ -6,21 +6,45 @@ package lightningcss
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
+// Output is what becomes of a style sheet.
+type Output struct {
+	CSS string
+	// Skipped is what is left out, because it is not valid CSS. Browsers do so too.
+	Skipped []Skipped
+	// Steps are for a source map: what the style sheet is after each time that it was
+	// read and printed. The last one has CSS.
+	Steps []Step
+}
+
+// Step is what comes out of reading and printing a style sheet once.
+type Step struct {
+	CSS string
+	// Starts has, for the rules in their order, where each starts, and where the rule
+	// of the CSS before starts that it is made from. Both are in bytes.
+	Starts [][2]int
+}
+
 // Run is the whole lightningcss step of Next's Turbopack build: parse with
 // error recovery, minify for the targets t and print minified. With
-// NextTargets it is what Next 16 does to a CSS module's output. Invalid CSS is
-// left out, as browsers do, and returned. An error is an *Error: the style sheet is
-// over one of the limits, which are far above what real ones need.
-func Run(css string, t Targets) (out string, skipped []Skipped, err error) {
+// NextTargets it is what Next 16 does to a CSS module's output. An error is an
+// *Error: the style sheet is over one of the limits, which are far above what real
+// ones need.
+func Run(css string, t Targets) (Output, error) {
 	text := strings.TrimPrefix(css, "\ufeff")
-	out, skipped, err = transform(text, 0, t, true, maxOutput(len(text)))
-	for i := range skipped {
-		skipped[i].Pos += len(css) - len(text)
+	step, skipped, err := transform(text, 0, t, true, maxOutput(len(text)))
+	if mark := len(css) - len(text); mark > 0 {
+		for i := range skipped {
+			skipped[i].Pos += mark
+		}
+		for i := range step.Starts {
+			step.Starts[i][1] += mark
+		}
 	}
-	return out, skipped, err
+	return Output{step.CSS, skipped, []Step{step}}, err
 }
 
 // Tailwind4Targets are the browsers that Tailwind CSS 4 is made for, with what
@@ -41,35 +65,58 @@ var Tailwind4Targets = Targets{
 // The result also works in the browsers in older, as far as lightningcss can see to
 // that. Tailwind itself has no such option.
 func Optimize(css string, minify bool, older Browsers) (string, error) {
-	out, _, err := OptimizeUpTo(0, css, minify, older)
-	return out, err
+	out, err := OptimizeUpTo(0, css, minify, older)
+	return out.CSS, err
 }
 
 // OptimizeUpTo is Optimize for a style sheet that others wrote: it is also an error when
-// the CSS gets longer than most bytes, unless that is 0. And it returns what it leaves out
-// of the style sheet.
-func OptimizeUpTo(most int, css string, minify bool, older Browsers) (out string, skipped []Skipped, err error) {
+// the CSS gets longer than most bytes, unless that is 0.
+func OptimizeUpTo(most int, css string, minify bool, older Browsers) (Output, error) {
 	targets := Tailwind4Targets
 	browsers := targets.Browsers.With(older)
 	targets.Browsers = &browsers
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
-	out = css
+	out := Output{CSS: css}
 	for again := range 2 {
-		longest := maxOutput(len(out))
+		longest := maxOutput(len(out.CSS))
 		if most > 0 {
 			longest = min(longest, most)
 		}
-		var left []Skipped
-		if out, left, err = transform(out, flagCustomMedia|flagDeepCombinator, targets, minify, longest); err != nil {
-			return "", nil, err
+		step, skipped, err := transform(out.CSS, flagCustomMedia|flagDeepCombinator, targets, minify, longest)
+		if err != nil {
+			return Output{}, err
 		}
 		if again == 0 {
-			skipped = left // and not where it is in the output of the first time
+			out.Skipped = skipped // and not where it is in the output of the first time
+		} else {
+			// For browsers that only know the media queries of level 3
+			step.insert("@media not ", "(", "all and ")
 		}
+		out.CSS, out.Steps = step.CSS, append(out.Steps, step)
 	}
-	// For browsers that only know the media queries of level 3
-	return strings.ReplaceAll(out, "@media not (", "@media not all and ("), skipped, nil
+	return out, nil
+}
+
+// insert puts a text between two others wherever they follow each other.
+func (s *Step) insert(before, after, text string) {
+	var places []int // where it is put, in the CSS as it was
+	for at := 0; ; {
+		i := strings.Index(s.CSS[at:], before+after)
+		if i < 0 {
+			break
+		}
+		at += i + len(before)
+		places = append(places, at)
+	}
+	if len(places) == 0 {
+		return
+	}
+	s.CSS = strings.ReplaceAll(s.CSS, before+after, before+text+after)
+	for i, start := range s.Starts {
+		n, _ := slices.BinarySearch(places, start[0]+1) // of these come before it
+		s.Starts[i][0] += n * len(text)
+	}
 }
 
 // Skipped is a rule or a declaration that is not in the output, because it is not

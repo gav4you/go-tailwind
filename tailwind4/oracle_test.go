@@ -36,10 +36,12 @@ type recorded struct {
 	Features int
 	Root     json.RawMessage
 	Sources  []Source
-	Builds   []struct {
-		Candidates []string
-		CSS, Error string
-	}
+	Builds   []recordedBuild
+}
+
+type recordedBuild struct {
+	Candidates []string
+	CSS, Error string
 }
 
 func readRecorded(t testing.TB, path string, data any) {

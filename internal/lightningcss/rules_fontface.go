@@ -15,6 +15,7 @@ import (
 
 // FontFaceRule is @font-face: its descriptors in order, not minified.
 type FontFaceRule struct {
+	loc
 	Props []descriptor
 }
 
@@ -429,6 +430,7 @@ func (p *Printer) writeDescriptors(props []descriptor) {
 // ImportRule is @import: the url, an optional layer (anonymous when
 // LayerName is nil), supports() condition and media list.
 type ImportRule struct {
+	loc
 	URL      string
 	HasLayer bool
 	Layer    []string

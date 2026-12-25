@@ -26,6 +26,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - A theme copied from [shadcn/ui](https://ui.shadcn.com) builds without Node. The stylesheets that it imports, `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1, [are part of `go4wind`](docs/config.md#tailwind-4). A project that has these packages gets its own.
 - When a stylesheet imports a package that isn't installed, the message says how to go on without Node. If there is a file with that name, it says to write `./` in front of it.
 - `go4wind -watch` and `go4wind.Watch` hear about a save from the system, on Linux, macOS, Windows and the BSDs. With 300 files a save is in the stylesheet after 0.03 s, which took 0.08, and with 6,600 after 0.06, which took 0.27. After the first save, waiting takes next to no time of the processor. Where the system says nothing, as on network drives, `go4wind` finds a save by itself, as before.
+- With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
 
 ### Fixed
 

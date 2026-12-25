@@ -119,7 +119,7 @@ func (b *Builder) compile() error {
 	engine := &tailwind4Engine{
 		compile:  func() (*tailwind4.Compiler, error) { return compile(options) },
 		warn:     func(message string) { b.warnings = append(b.warnings, message) },
-		withMap:  b.o.SourceMap && !b.o.isOptimized(),
+		withMap:  b.o.SourceMap,
 		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.isOptimized(),
 		forNode:  b.sheet != nil,
 	}
@@ -402,7 +402,7 @@ type tailwind4Engine struct {
 	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 
 	// Of the last build
-	sourceMap string
+	sourceMap *tailwind4.SourceMap
 	tree      *tailwind4.Tree
 	last      *tailwind4.Compiler
 }
@@ -437,7 +437,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		}
 	}
 	if e.withMap {
-		e.sourceMap = c.SourceMap().String()
+		e.sourceMap = c.SourceMap()
 	}
 	if e.withTree {
 		e.tree = c.Tree()

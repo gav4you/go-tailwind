@@ -3,32 +3,50 @@ package tailwind4
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
 // TestSourceMaps compares the source maps for the recorded stylesheets, and
-// where mistakes in them are, with those of npm tailwindcss.
+// where mistakes in them are, with those of npm tailwindcss. The minified CSS, and what
+// lightningcss prints without minifying, have maps too.
 func TestSourceMaps(t *testing.T) {
 	var maps struct {
-		Upstream    map[string][]string
-		Stylesheets []string
+		Files map[string]struct{ Plain, Optimized []string }
 	}
 	var upstream struct{ Files map[string][]recorded }
 	var stylesheets struct{ Cases []recorded }
 	readRecorded(t, "../testdata/tailwind4/source-maps.json.gz", &maps)
 	readRecorded(t, "../testdata/tailwind4/upstream.json.gz", &upstream)
 	readRecorded(t, "../testdata/tailwind4/stylesheets.json.gz", &stylesheets)
-	upstream.Files["stylesheets"], maps.Upstream["stylesheets"] = stylesheets.Cases, maps.Stylesheets
+	upstream.Files["stylesheets"] = stylesheets.Cases
+	var pairs [][2]string
+	data, err := os.ReadFile("../testdata/lightningcss/upstream.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &pairs); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pairs {
+		upstream.Files["lightningcss"] = append(upstream.Files["lightningcss"], recorded{CSS: p[0], Builds: make([]recordedBuild, 1)})
+	}
 
-	same := 0
+	hash := func(maps []string, length int) string {
+		sum := sha256.Sum256([]byte(strings.Join(maps, "\n")))
+		return hex.EncodeToString(sum[:])[:length]
+	}
+	same, optimized := 0, 0
 	for name, cases := range upstream.Files {
 		for i, r := range cases {
-			want := maps.Upstream[name][i]
+			want, wantOptimized := maps.Files[name].Plain[i], maps.Files[name].Optimized[i]
 			if r.JS {
 				continue
 			}
@@ -40,28 +58,80 @@ func TestSourceMaps(t *testing.T) {
 				}
 				continue
 			}
-			var texts []string
+			var plain, minified, pretty []string
 			for _, b := range r.Builds {
-				if _, err = c.Build(b.Candidates); err != nil {
+				var css string
+				if css, err = c.Build(b.Candidates); err != nil {
 					break
 				}
-				texts = append(texts, c.SourceMap().String())
+				m := c.SourceMap()
+				plain = append(plain, m.String())
+				if wantOptimized != "" { // or npm's is wrong, see optimizedMap in source-maps.mjs
+					minified = append(minified, optimizedMap(t, css, m, true))
+					pretty = append(pretty, optimizedMap(t, css, m, false))
+				}
 			}
 			var needsEngine *tailwind.UnsupportedError
 			if errors.As(err, &needsEngine) {
 				continue
 			}
-			hash := sha256.Sum256([]byte(strings.Join(texts, "\n")))
-			if got := hex.EncodeToString(hash[:])[:16]; got != want {
+			if hash(plain, 16) != want {
 				t.Errorf("%s %d: %s\n\nThe source map is another one. reference/tailwind4/source-maps.mjs shows the right one", name, i, r.CSS)
 				continue
 			}
 			same++
+			got := hash(append(minified, pretty...), 8)
+			if strings.HasPrefix(wantOptimized, "minified ") {
+				got = "minified " + hash(minified, 8)
+			}
+			if wantOptimized == "" {
+				continue
+			}
+			if got != wantOptimized {
+				t.Errorf("%s %d: %s\n\nThe source map of the optimized CSS is another one. reference/tailwind4/source-maps.mjs shows the right one", name, i, r.CSS)
+			}
+			optimized++
 		}
 	}
-	if same < 3900 {
-		t.Errorf("only %d source maps were compared", same)
+	if same < 6400 || optimized < 6000 {
+		t.Errorf("only %d source maps were compared, and %d of optimized CSS", same, optimized)
 	}
+}
+
+// TestSourceMapThen has CSS for which the source maps of lightningcss are wrong: it takes
+// the bytes before a rule for its column, and doesn't count all lines.
+func TestSourceMapThen(t *testing.T) {
+	for _, test := range []struct {
+		css, want string
+		minify    bool
+	}{
+		{".é🎉 { color: red } .b { color: blue }", "AAAA,eAAoB", true},       // to 1:16, from 1:21
+		{".a { --a: 1\n  2 }\n\n.b { color: red }", "AAAA;;;;;AAGA", false}, // to 6:1, from 4:1
+	} {
+		c, err := Compile(test.css, Options{From: "/a.css"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		css, err := c.Build(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := optimizedMap(t, css, c.SourceMap(), test.minify); !strings.Contains(got, `"mappings":"`+test.want+`"`) {
+			t.Errorf("%s\ngot  %s\nwant %s", test.css, got, test.want)
+		}
+	}
+}
+
+// optimizedMap returns the source map of what the last step makes of the CSS with map m.
+func optimizedMap(t *testing.T, css string, m *SourceMap, minify bool) string {
+	out, err := lightningcss.OptimizeUpTo(0, css, minify, lightningcss.Browsers{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range out.Steps {
+		m = m.Then(step.CSS, step.Starts)
+	}
+	return m.String()
 }
 
 // TestPlaces checks where the message about a mistake says that it is.

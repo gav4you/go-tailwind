@@ -15,6 +15,17 @@ type SourceMap struct {
 	Files []File
 	// Mappings are the places, as source maps have them.
 	Mappings string
+
+	css    *cssText
+	text   *text     // the same
+	places []mapping // in the order of the CSS
+}
+
+// mapping says where the CSS from a place on comes from.
+type mapping struct {
+	at           int // in the CSS
+	file         int // in Files, or -1 if it comes from none
+	line, column int // in the file
 }
 
 // SourceMap returns the source map of the CSS that Build returned last. Rules
@@ -25,46 +36,42 @@ type SourceMap struct {
 // Port of source-maps/source-map.ts.
 func (c *Compiler) SourceMap() *SourceMap {
 	// Build gives a stylesheet with nothing of Tailwind in it as it is
-	css, tree := c.input, c.ast
+	css, tree := newCSSText(c.input, &File{}), c.ast
 	place := func(n *node) *Place { return n.src }
 	if c.features != 0 {
 		p := printer{places: map[*node][2]int{}}
 		p.print(c.tree)
-		css, tree = p.String(), c.tree
-		printed := newCSSText(css, &File{})
+		css, tree = newCSSText(p.String(), &File{}), c.tree
 		place = func(n *node) *Place {
 			at, ok := p.places[n]
 			if !ok {
 				return nil
 			}
-			return printed.place(at[0], at[1])
+			return css.place(at[0], at[1])
 		}
 	}
 
-	type mapping struct {
-		line, column         int // in the CSS
-		file                 string
-		fromLine, fromColumn int // in the file
-	}
-	var mappings []mapping
-	cssText := newText(css)
+	var files []File
+	var places []mapping
 	texts := map[*File]*text{}
-	files := map[string]File{}
 	walk(&tree, func(n *node, _ *visit[*node]) nodeAction {
 		to := place(n)
 		if n.src == nil || to == nil {
 			return nodeAction{}
 		}
-		file := n.src.File
-		from := texts[file]
+		from := texts[n.src.File]
 		if from == nil {
-			from = newText(file.Text)
-			texts[file], files[file.Path] = from, *file
+			from = newText(n.src.File.Text)
+			texts[n.src.File] = from
+		}
+		file := slices.IndexFunc(files, func(f File) bool { return f.Path == n.src.File.Path })
+		if file < 0 {
+			file = len(files)
+			files = append(files, *n.src.File)
 		}
 		add := func(offset, at int) {
-			line, column := cssText.find(at)
-			fromLine, fromColumn := from.find(offset)
-			mappings = append(mappings, mapping{line, column, file.Path, fromLine, fromColumn})
+			line, column := from.find(offset)
+			places = append(places, mapping{at, file, line, column})
 		}
 
 		// A source map only knows where something starts. When it has several lines
@@ -85,36 +92,93 @@ func (c *Compiler) SourceMap() *SourceMap {
 		return nodeAction{}
 	}, nil)
 
-	slices.SortStableFunc(mappings, func(a, b mapping) int {
-		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column),
-			cmp.Compare(a.fromLine, b.fromLine), cmp.Compare(a.fromColumn, b.fromColumn))
+	slices.SortStableFunc(places, func(a, b mapping) int {
+		return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.line, b.line), cmp.Compare(a.column, b.column))
 	})
+	return newSourceMap(css, files, slices.Compact(places), false)
+}
 
-	// Each number is the difference from the one before
-	m := &SourceMap{}
+// Then returns the source map of the CSS that something has made of the CSS of m, such as
+// minified CSS. starts has the places that are known in both, in the order of the new CSS:
+// the byte where a rule starts in it, and the byte where that rule starts in the CSS of m.
+//
+// A part of the new CSS between two of these places comes from where the first does.
+func (m *SourceMap) Then(css string, starts [][2]int) *SourceMap {
+	after := newCSSText(css, &File{})
+	places := make([]mapping, len(starts))
+	for i, start := range starts {
+		places[i] = m.closest(m.css.place(start[1], start[1]).Start)
+		places[i].at = after.place(start[0], start[0]).Start
+	}
+	return newSourceMap(after, m.Files, places, true)
+}
+
+// closest finds the mapping for a place of the CSS as lightningcss does: it is the last
+// one on the line that is not after the place. But where they all are, or none is, it is
+// the first one on the line.
+func (m *SourceMap) closest(at int) mapping {
+	first := func(places []mapping, at int) int { // the first one from there on
+		i, _ := slices.BinarySearchFunc(places, at, func(p mapping, at int) int { return cmp.Compare(p.at, at) })
+		return i
+	}
+	line, _ := m.text.find(at)
+	places := m.places[first(m.places, m.text.lines[line]):]
+	if line+1 < len(m.text.lines) {
+		places = places[:first(places, m.text.lines[line+1])]
+	}
+	if len(places) == 0 {
+		return mapping{file: -1}
+	}
+	i := first(places, at+1)
+	if i == 0 || i == len(places) && places[i-1].at < at {
+		return places[0]
+	}
+	return places[i-1]
+}
+
+// newSourceMap returns the source map for these places, which are in the order of the CSS.
+// The map has only the files that they are in. If it is short, it has no place that comes
+// from the same one as the place before it on its line.
+func newSourceMap(css *cssText, files []File, places []mapping, short bool) *SourceMap {
+	m := &SourceMap{css: css, text: newText(css.string), places: places}
+	numbers := make([]int, len(files)) // of the files in the map, from 1
+	none := mapping{file: -1}
+	before, beforeLine := none, 0
+	// Each number is the difference from the one that was written before
 	var b strings.Builder
-	var last mapping
-	lastFile := 0
-	for i, at := range mappings {
-		if at.line > last.line {
-			b.WriteString(strings.Repeat(";", at.line-last.line))
-			last.column = 0
-		} else if i > 0 {
-			if at == last {
-				continue
+	line, column, last := 0, 0, mapping{}
+	for i := range places {
+		p := &places[i]
+		if p.file >= 0 {
+			if numbers[p.file] == 0 {
+				m.Files = append(m.Files, files[p.file])
+				numbers[p.file] = len(m.Files)
 			}
+			p.file = numbers[p.file] - 1
+		}
+		toLine, toColumn := m.text.find(p.at)
+		if toLine > beforeLine {
+			before = none
+		}
+		isRepeated := p.file == before.file && p.line == before.line && p.column == before.column
+		before, beforeLine = *p, toLine
+		if short && isRepeated {
+			continue
+		}
+		if toLine > line {
+			b.WriteString(strings.Repeat(";", toLine-line))
+			line, column = toLine, 0
+		} else if b.Len() > 0 && !strings.HasSuffix(b.String(), ";") {
 			b.WriteByte(',')
 		}
-		file := slices.IndexFunc(m.Files, func(f File) bool { return f.Path == at.file })
-		if file < 0 {
-			file = len(m.Files)
-			m.Files = append(m.Files, files[at.file])
+		writeVLQ(&b, toColumn-column)
+		column = toColumn
+		if p.file >= 0 {
+			writeVLQ(&b, p.file-last.file)
+			writeVLQ(&b, p.line-last.line)
+			writeVLQ(&b, p.column-last.column)
+			last = *p
 		}
-		writeVLQ(&b, at.column-last.column)
-		writeVLQ(&b, file-lastFile)
-		writeVLQ(&b, at.fromLine-last.fromLine)
-		writeVLQ(&b, at.fromColumn-last.fromColumn)
-		last, lastFile = at, file
 	}
 	m.Mappings = b.String()
 	return m

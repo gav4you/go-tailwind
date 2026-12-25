@@ -91,8 +91,8 @@ func TestOptimize(t *testing.T) {
 					}
 				}
 				if c.Next != nil {
-					got, _, err := Run(css, NextTargets)
-					check("Next", *c.Next, got, err)
+					got, err := Run(css, NextTargets)
+					check("Next", *c.Next, got.CSS, err)
 				}
 				if c.Error != "" {
 					want := (&Error{Message: c.Error, Line: c.Line, Column: c.Column}).Error()
@@ -144,9 +144,9 @@ func TestSkipped(t *testing.T) {
 		{"@page { top: 0; left 0; @top-left { left 0 } }", []string{"declaration 1:17 left 0", "declaration 1:37 left 0"}},
 		{"a { width: 1foo; b: c; d:hover { top: var(--b) } } @e { f } a::g { top: 0 } @media h { a { top: 0 } }", nil},
 	} {
-		out, skipped, err := OptimizeUpTo(0, c.css, true, Browsers{})
+		out, err := OptimizeUpTo(0, c.css, true, Browsers{})
 		var got []string
-		for _, s := range skipped {
+		for _, s := range out.Skipped {
 			what := "declaration"
 			if s.IsRule {
 				what = "rule"
@@ -159,7 +159,74 @@ func TestSkipped(t *testing.T) {
 			got = append(got, text)
 		}
 		if err != nil || !slices.Equal(got, c.want) {
-			t.Errorf("%s\n got:  %q, %v\n want: %q\n %s", c.css, got, err, c.want, out)
+			t.Errorf("%s\n got:  %q, %v\n want: %q\n %s", c.css, got, err, c.want, out.CSS)
+		}
+	}
+}
+
+// TestStarts has the rules of the output, and what each is made from. In place of `right`
+// it is what comes after its colon, as upstream. That it is the same for all kinds of rules
+// is in TestSourceMaps of ../../tailwind4.
+func TestStarts(t *testing.T) {
+	const css = "/*! é */ .é { top: 0 }\n@media not (hover: hover) { .ü { top: 0; &:hover { left: 0 } right: 0 } }\n" +
+		"@media not (width) { .ü { top: 1px } } .b, .c:fullscreen { top: 0 } @keyframes d { to { top: 0 } } .e { @media print { top: 0 } }"
+	older, err := ParseBrowsers([]string{"safari 8"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		older Browsers
+		want  string
+	}{
+		{Browsers{}, `
+.é < .é
+@media not all and (hover:hover) < @media not (hover: hover)
+.ü < .ü
+.ü:hover < &:hover
+.ü < 0
+@media not all and (width) < @media not (width)
+.ü < .ü
+.b < .b, .c:fullscreen
+.c:fullscreen < .b, .c:fullscreen
+@keyframes d < @keyframes d
+@media print < @media print
+.e < top: 0`},
+		{older, `
+.é < .é
+@media not all and (hover:hover) < @media not (hover: hover)
+.ü < .ü
+.ü:hover < &:hover
+.ü < 0
+@media not all and (width) < @media not (width)
+.ü < .ü
+.b < .b, .c:fullscreen
+.c:-webkit-full-screen < .b, .c:fullscreen
+.c:fullscreen < .b, .c:fullscreen
+@-webkit-keyframes d < @keyframes d
+@media print < @media print
+.e < top: 0`},
+	} {
+		out, err := OptimizeUpTo(0, css, true, c.older)
+		if err != nil {
+			t.Fatal(err)
+		}
+		head := func(css string, at int) string {
+			return strings.TrimSpace(css[at : at+strings.IndexAny(css[at:], "{}")])
+		}
+		from := map[int]int{}
+		for _, s := range out.Steps[0].Starts {
+			from[s[0]] = s[1]
+		}
+		got := ""
+		for _, s := range out.Steps[1].Starts {
+			at, ok := from[s[1]]
+			if !ok {
+				t.Errorf("%s was not there after the first step", head(out.CSS, s[0]))
+			}
+			got += "\n" + head(out.CSS, s[0]) + " < " + head(css, at)
+		}
+		if got != c.want {
+			t.Errorf("%s\n got:%s\n want:%s", out.CSS, got, c.want)
 		}
 	}
 }

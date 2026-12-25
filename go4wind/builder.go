@@ -58,16 +58,17 @@ type Builder struct {
 	syntax  syntax             // what content was read with
 	unused  string             // a config that no @config names, for Tailwind 4, or ""
 
-	stale     bool           // something changed since the last build
-	engine    engine         // for cfg and css, nil when either changed
-	warnings  []string       // of the engine's last build
-	noClasses bool           // it has a place for classes and got none
-	built     string         // what the engine built for res
-	tree      *tailwind.Node // of built, for the pipeline next with Tailwind 3
-	leftOut   []string       // warnings about what is in built and not in res
-	res       Result         // the last good build
-	loadErr   error          // why the files could not be read
-	buildErr  error          // why the last build failed
+	stale     bool                // something changed since the last build
+	engine    engine              // for cfg and css, nil when either changed
+	warnings  []string            // of the engine's last build
+	noClasses bool                // it has a place for classes and got none
+	built     string              // what the engine built for res
+	tree      *tailwind.Node      // of built, for the pipeline next with Tailwind 3
+	leftOut   []string            // warnings about what is in built and not in res
+	steps     []lightningcss.Step // from built to res, for the source map
+	res       Result              // the last good build
+	loadErr   error               // why the files could not be read
+	buildErr  error               // why the last build failed
 
 	rev      int            // counts the updates
 	unread   int            // how many files the last update could not find or read, without a PathError
@@ -474,12 +475,15 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		var skipped []lightningcss.Skipped
-		if css, skipped, err = b.o.finish(built, b.version, 0); err != nil {
+		out, err := b.o.finish(built, b.version, 0)
+		if err != nil {
 			return err
 		}
-		b.leftOut = nil
-		if len(skipped) > 0 {
+		css, b.steps, b.leftOut = out.CSS, nil, nil
+		if b.o.SourceMap {
+			b.steps = out.Steps
+		}
+		if skipped := out.Skipped; len(skipped) > 0 {
 			var places []string
 			if e != nil {
 				places = places4(e.last, starts(skipped))
@@ -497,8 +501,12 @@ func (b *Builder) build(content []entry) error {
 	}
 	b.warnings = append(b.warnings, b.leftOut...)
 	b.built, b.res.SourceMap = built, ""
-	if e != nil {
-		b.res.SourceMap = e.sourceMap
+	if e != nil && e.withMap {
+		m := e.sourceMap
+		for _, step := range b.steps {
+			m = m.Then(step.CSS, step.Starts)
+		}
+		b.res.SourceMap = m.String()
 	}
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
 	return nil
@@ -549,9 +557,6 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	if b.version == 3 && b.o.SourceMap {
 		warnings = append(warnings, "there is no source map, because only Tailwind 4 has them")
 	}
-	if b.version == 4 && b.o.SourceMap && b.o.isOptimized() {
-		warnings = append(warnings, "there is no source map, because minifying and optimizing cannot keep one yet")
-	}
 	return warnings
 }
 
@@ -566,31 +571,31 @@ func (o Options) withoutLayers() []string {
 	return []string{"the stylesheet does nothing in " + enumerate(none) + ", because Tailwind 4 needs cascade layers. Tailwind 3 is for browsers without them"}
 }
 
-// finish is what the options do to the output of that version of Tailwind. It also
-// returns what they leave out of it. It is an error when the minified CSS gets longer than
-// most bytes, unless that is 0.
-func (o Options) finish(css string, version, most int) (small string, skipped []lightningcss.Skipped, err error) {
+// finish is what the options do to the output of that version of Tailwind. It is an error
+// when the minified CSS gets longer than most bytes, unless that is 0.
+func (o Options) finish(css string, version, most int) (out lightningcss.Output, err error) {
 	older, err := o.olderBrowsers()
 	if err != nil {
-		return "", nil, err
+		return out, err
 	}
-	small = css
+	out.CSS = css
 	if version == 4 && o.isOptimized() {
-		small, skipped, err = lightningcss.OptimizeUpTo(most, css, o.Minify || o.Pipeline == Next, older)
+		out, err = lightningcss.OptimizeUpTo(most, css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
-		var left []lightningcss.Skipped
-		small, left, err = runLightningCSS(small, lightningcss.NextTargets)
-		if version == 3 {
-			skipped = left // which are not places in css with Tailwind 4
+		first := out
+		out, err = runLightningCSS(first.CSS, lightningcss.NextTargets)
+		out.Steps = append(first.Steps, out.Steps...)
+		if version == 4 {
+			out.Skipped = first.Skipped // the others are not places in css
 		}
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
 		// Nobody sees these lines, so the place is what is on it
-		return "", nil, fmt.Errorf("go4wind: %s, in %q", wrong.Message, oneLine(wrong.Text))
+		err = fmt.Errorf("go4wind: %s, in %q", wrong.Message, oneLine(wrong.Text))
 	}
-	return small, skipped, err
+	return out, err
 }
 
 // starts returns where in the stylesheet these parts start.

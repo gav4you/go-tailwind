@@ -223,8 +223,7 @@ type Options struct {
 	// config, for autoprefixer and Minify. With the pipeline Next, which is for the
 	// browsers of Next 16, they are an error.
 	Browsers []string
-	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it, and not yet
-	// together with Minify, Optimize, Browsers or the pipeline Next.
+	// SourceMap makes Result.SourceMap. Only Tailwind 4 has it.
 	SourceMap bool
 }
 
