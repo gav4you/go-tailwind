@@ -344,6 +344,9 @@ func (p *parser) declaredOnce(taken []string, blocks ...[]Stmt) {
 
 // body parses what a function runs.
 func (p *parser) body(f *Func, generator bool) {
+	if f.Yields = generator; f.Yields && f.Async {
+		defer func() { f.stops(p.unsupported(f.At, "an async generator function")) }()
+	}
 	defer func(vars *[]string, generator, async, hoists bool, inner int, labels []label) {
 		p.vars, p.generator, p.async, p.hoists, p.inner, p.labels = vars, generator, async, hoists, inner, labels
 	}(p.vars, p.generator, p.async, p.hoists, p.inner, p.labels)
@@ -1025,10 +1028,6 @@ func (p *parser) function(bodyless bool) *Func {
 	}
 	p.body(f, generator)
 	f.text = Range{Start: int(f.At), End: p.last}
-	if generator {
-		f.Yields = true
-		f.stops(p.unsupported(f.At, "a generator function"))
-	}
 	return f
 }
 
@@ -1213,10 +1212,11 @@ func (p *parser) assignment() (x Node) {
 	at := p.at()
 	if p.generator && p.tok.is("yield") {
 		p.next()
-		if p.eat("*") || !p.tok.newline && !slices.Contains([]string{")", "]", "}", ",", ";", ":", "in", "of"}, p.tok.text) && p.tok.kind != tokEOF {
-			p.assignment()
+		y := &Yield{At: at, All: p.eat("*")}
+		if y.All || !p.tok.newline && (p.tok.kind == tokString || !slices.Contains([]string{")", "]", "}", ",", ";", ":", "in", "of"}, p.tok.text)) && p.tok.kind != tokEOF {
+			y.X = p.assignment()
 		}
-		return &Unsupported{at, "a generator function"}
+		return y
 	}
 	x = p.conditional()
 	if p.tok.kind == tokPunct && strings.HasSuffix(p.tok.text, "=") && !slices.Contains([]string{"==", "===", "!=", "!==", "<=", ">="}, p.tok.text) {
@@ -1342,10 +1342,10 @@ func (p *parser) arrow() Node {
 	if p.tok.is("{") {
 		p.body(f, false)
 	} else {
-		outside := p.async
-		p.async = async
+		generator, outside := p.generator, p.async
+		p.generator, p.async = false, async
 		f.Result = p.assignment()
-		p.async = outside
+		p.generator, p.async = generator, outside
 	}
 	f.text = Range{Start: int(at), End: p.last}
 	return f
@@ -1670,17 +1670,12 @@ func (p *parser) object() Node {
 
 func (p *parser) property(at At) Prop {
 	what := ""
-	if p.tok.is("*") {
-		what = "a generator function"
-		p.next()
-	} else if next := p.peek(); (p.tok.is("get") || p.tok.is("set") || p.tok.is("async")) &&
+	if next := p.peek(); (p.tok.is("get") || p.tok.is("set") || p.tok.is("async")) &&
 		!next.is(":") && !next.is("(") && !next.is(",") && !next.is("}") {
-		what = map[string]string{"get": "a getter", "set": "a setter", "async": "an async function"}[p.tok.text]
+		what = p.tok.text
 		p.next()
-		if p.eat("*") {
-			what = "a generator function"
-		}
 	}
+	generator := what != "get" && what != "set" && p.eat("*")
 	shorthand := p.tok.kind == tokName
 	var prop Prop
 	start := p.tok.start
@@ -1689,20 +1684,11 @@ func (p *parser) property(at At) Prop {
 	key := p.src[start:p.last]
 	switch {
 	case p.tok.is("(") || p.tok.is("<"):
-		f := &Func{At: at, Method: true, Async: what == "an async function"}
+		f := &Func{At: at, Method: true, Async: what == "async"}
 		p.signature(f)
-		p.body(f, what == "a generator function")
+		p.body(f, generator)
 		f.text = Range{Start: int(at), End: p.last}
-		prop.Value = f
-		switch what {
-		case "a getter":
-			prop.Getter = true
-		case "a setter":
-			prop.Setter = true
-		case "a generator function":
-			f.Yields = true
-			f.Body = p.unsupported(at, what)
-		}
+		prop.Value, prop.Getter, prop.Setter = f, what == "get", what == "set"
 	case p.eat(":"):
 		prop.Value = p.assignment()
 		prop.Proto = prop.Name == "__proto__"
@@ -1976,10 +1962,6 @@ words:
 	}
 	p.body(f, generator)
 	f.Strict, f.text.End = true, p.last
-	if generator {
-		f.Yields = true
-		f.stops(p.unsupported(m.At, "a generator function"))
-	}
 	if constructor {
 		f.Name, f.Method, f.Class, f.Super = c.Name, false, true, p.super
 		c.Constructor = f

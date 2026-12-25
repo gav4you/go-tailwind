@@ -1,7 +1,7 @@
 // Makes random programs of the kind that config files have, and records what
 // Node gives for each: expressions with JavaScript's own functions
 // (expressions.mjs) and lodash's (lodash.mjs), statements inside each other,
-// properties of objects (objects.mjs), classes and what they inherit
+// generators, properties of objects (objects.mjs), classes and what they inherit
 // (prototypes.mjs), JavaScript's own functions as values (library.mjs), names
 // that are declared again and again and the order of steps (names.mjs), regular
 // expressions on longer texts, and changes to stylesheets and selectors
@@ -45,10 +45,19 @@ const run = (f) => {
   return out.join('; ')
 }
 const tries = (f) => { try { return f() } catch (e) { return typeof e === 'string' ? 'threw ' + e : 'threw' } }
+// An iterator with n values. The bits of has: it has return(), it has throw(), it goes on after these
+const counted = (log, n, has) => ({ [Symbol.iterator]() {
+  let i = 0
+  const says = (name) => (...all) => { log(name + all.length + typeof all[0]); return { value: name, done: !(has & 4) } }
+  const it = { next: (...all) => { log('next' + all.length + typeof all[0]); return { value: i, done: i++ >= n } } }
+  if (has & 1) it.return = says('return')
+  if (has & 2) it.throw = says('throw')
+  return it
+} })
 `
 
-/** Returns a function with statements. */
-function statements(r) {
+/** Returns a function with statements. With generators set there are such functions among them. */
+function statements(r, generators = false) {
   const { pick, chance, upTo } = r
   const one = (...makes) => pick(makes)()
   let names = 0
@@ -57,13 +66,14 @@ function statements(r) {
   // A scope has the names that can be read and those that can be assigned to,
   // and tells whether return, break and continue are possible, and with which labels.
   const inside = (scope, read = [], more = {}) => ({ ...scope, read: [...scope.read, ...read], assign: [...scope.assign], ...more })
-  const called = (scope, ...read) => ({ ...inside(scope, read), function: true, loop: false, switch: false, labels: [] })
+  const called = (scope, ...read) => ({ ...inside(scope, read), function: true, yields: false, loop: false, switch: false, labels: [] })
   const changeable = (scope, ...read) => ({ ...scope, assign: [...scope.assign, ...read] })
 
   function value(scope, d) {
     const known = () => pick(scope.read)
     if (d <= 0) return one(known, known, known, () => String(upTo(4)), () => pick(words(`'a' 'b' '' true false null undefined 1.5 -1`)))
     d--
+    if (scope.yields && chance(0.25)) return `(yield${chance(0.3) ? `* ${iterable(scope, d)}` : chance(0.9) ? ` ${value(scope, d)}` : ''})`
     const assigned = (make) => () => (scope.assign.length ? make(pick(scope.assign)) : known())
     return one(
       known,
@@ -81,7 +91,7 @@ function statements(r) {
       () => `box.${pick(['a', 'b', 'c'])}`,
       () => `box.${pick(['a', 'b'])}${pick(['++', '--'])}`,
       () => `(box.${pick(['a', 'b', 'c'])} ${pick(['=', '+=', '??='])} ${value(scope, d)})`,
-      () => `(() => ${value(scope, d)})()`,
+      () => `(() => ${value({ ...scope, yields: false }, d)})()`,
       () => {
         const p = name('p')
         return `((${p}) => { ${several(changeable(called(scope, p), p), d, 2)} })(${value(scope, d)})`
@@ -95,6 +105,42 @@ function statements(r) {
         return `(([${p}, ...${rest}]) => [${rest}, ${p}])([${value(scope, d)}, ${value(scope, 0)}, 2])`
       },
     )
+  }
+
+  /** What a loop, a pattern, a spread or yield* can go through. */
+  function iterable(scope, d) {
+    return one(
+      () => pick(['[1, 2, 3]', `'ab'`, `new Set([1, 'q'])`, `new Map([['k', 1]])`]),
+      () => `counted(log, ${upTo(3)}, ${upTo(7)})`,
+      ...Array(3).fill(() => (scope.makes.length ? `${pick(scope.makes)}(${value(scope, d)})` : '[4, 5]')),
+    )
+  }
+
+  /** A generator function, and somebody who asks it for values. */
+  function generator(scope, d) {
+    const g = name('g'), p = name('p'), x = name('x'), y = name('y'), it = name('it'), o = name('o')
+    const inner = { ...changeable(called(scope, p, `arguments.length`), p), yields: true, makes: [...scope.makes] }
+    const body = `{ ${several(inner, d, 4)} }`
+    const [made, call] = one(
+      () => [`function* ${g}(${p}) ${body}`, g],
+      () => [`const ${g} = function* (${p}, ...${y}) ${body};`, g],
+      () => [`const ${o} = { *${g}(${p} = 1) ${body} };`, `${o}.${g}`],
+      () => [`class ${o} { static *${g}(${p}) ${body} }`, `${o}.${g}`],
+    )
+    scope.makes = [...scope.makes, call]
+    const from = `${call}(${value(scope, 1)})`
+    const loop = (...read) => inside(scope, read, { loop: true, switch: false })
+    const ask = () => pick(['next', 'next', 'next', 'return', 'throw'])
+    return `${made} ${one(
+      ...Array(4).fill(() => `const ${it} = ${from}; ${r.list(1, 6, () => `log(tries(() => ${it}.${ask()}(${chance(0.8) ? value({ ...scope, yields: false }, 0) : ''})));`).join(' ')}`),
+      () => `for (const ${x} of ${from}) { ${several(loop(x), d, 2)} }`,
+      () => `for (const ${x} of ${from}) { log(${x}); if (${condition(loop(x))}) ${pick(['break', 'continue', `throw 'out'`])}; }`,
+      () => `log([...${from}]);`,
+      () => `const [${x}, ${y} = ${value({ ...scope, assign: [] }, 0)}] = ${from}; log([${x}, ${y}]);`,
+      () => `const [, ...${x}] = ${from}; log(${x});`,
+      () => `log(Array.from(${from}, (${x}, ${y}) => { log(${y}); ${chance(0.3) ? `if (${condition(called(scope, x, y))}) throw 'mapped'; ` : ''}return ${x} }));`,
+      () => `log(tries(() => new ${pick(['Set', 'Map'])}(${from}).size));`,
+    )}`
   }
   const condition = (scope) => one(
     () => value(scope, 1),
@@ -144,6 +190,7 @@ function statements(r) {
   /** Statements with others inside. */
   function nested(scope, d) {
     d--
+    if (generators && chance(0.4)) return generator(scope, d)
     const body = (inner) => one(
       ...Array(8).fill(() => `{ ${several(inner, d, 3)} }`),
       () => `log(${value(inner, 1)});`,
@@ -220,7 +267,8 @@ function statements(r) {
     const inner = inside(scope)
     return r.list(1, max, () => (d <= 0 || chance(0.42) ? simple(inner, d) : nested(inner, d))).join(' ')
   }
-  return `(log, box, kept) => { ${several({ read: ['box'], assign: [], function: true, labels: [] }, 3, 5)} }`
+  const top = { read: ['box'], assign: [], function: true, labels: [], makes: [] }
+  return `(log, box, kept) => { ${generators ? generator(top, 3) + ' ' : ''}${several(top, 3, 5)} }`
 }
 
 /** Returns a regular expression in all functions that take one, on a text with long runs. */
@@ -288,6 +336,7 @@ for (let i = 0; cases.length < +count + EXAMPLES.length; i++) {
   const src = nodes ? r.pick([styles, selectors, plugins])(r) : r.choose([
     [55, () => `show(${expressions(r)(1 + r.upTo(3))})`],
     [35, () => `run(${statements(r)})`],
+    [25, () => `run(${statements(r, true)})`],
     [30, () => `run(${objects(r)})`],
     [30, () => `run(${prototypes(r)})`],
     [30, () => `run(${library(r)})`],

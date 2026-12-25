@@ -15,7 +15,10 @@ module.exports = {
     ],
     extract: {
       haml: (content) => words(content).flatMap((word) => word.split('.')).filter(Boolean),
-      DEFAULT: (content) => [...words(content), 'from-default-extractor', 'italic'],
+      *DEFAULT(content) {
+        yield* [...words(content), 'from-default-extractor']
+        yield 'italic'
+      },
     },
   },
   safelist: ['p-px', { pattern: new RegExp(`^bg-(${['red', 'blue'].join('|')})-[12]00$`), variants: ['hover'] }],

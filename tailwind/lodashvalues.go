@@ -86,7 +86,7 @@ func (c *jsCall) names(v any) []string {
 	c.notPrototype(v)
 	var names []string
 	var kvs []keyVal
-	if l, ok := v.(*jsList); ok && l.holes && l.props == nil { // to lodash nothing is left out
+	if l, ok := v.(*jsList); ok && l.holes { // to lodash nothing is left out
 		for i := range l.items {
 			names = append(names, strconv.Itoa(i))
 		}
@@ -607,13 +607,22 @@ func (c *jsCall) isPlain(v any) bool {
 	return false
 }
 
+// emptyCopy is what lodash puts copies of the items of a list into. Of the list's own
+// properties it has only those of a match.
+func (c *jsCall) emptyCopy(list any) *jsList {
+	out := &jsList{}
+	if l, ok := list.(*jsList); ok && len(l.items) > 0 && isText(l.items[0]) && c.m.has(c.at, l, "index") {
+		out.props = ownObj("index", c.m.property(l, "index", c.at), "input", c.m.property(l, "input", c.at))
+	}
+	return out
+}
+
 // shallow is _.clone(v): what is inside stays the same.
 func (c *jsCall) shallow(v any) any {
-	if l, ok := v.(*jsList); ok && l.props != nil {
-		c.m.unsupported(c.at, "lodash.clone() of a list with properties")
-	}
 	if items, ok := listOf(v); ok {
-		return &jsList{items: slices.Clone(items)}
+		out := c.emptyCopy(v)
+		out.items = slices.Clone(items)
+		return out
 	}
 	if _, ok := v.(*Obj); isAnyObject(v) && (!ok || !c.isPlain(v)) {
 		c.m.unsupported(c.at, "lodash.clone() of such an object")
@@ -720,7 +729,7 @@ func (c *jsCall) clone(v any, seen map[any]any) any {
 	}
 	defer func() { c.m.run.depth-- }()
 	if items, ok := listOf(v); ok {
-		out := &jsList{}
+		out := c.emptyCopy(v)
 		seen[key] = out
 		for _, item := range items {
 			out.items = append(out.items, c.clone(item, seen))

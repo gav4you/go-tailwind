@@ -1783,3 +1783,194 @@ return [f.name, Object.assign(() => {}, { a: 1 }).name, `${(() => {}).name || 'a
 log([JSON.stringify([Array.prototype, String.prototype, Number.prototype, Boolean.prototype, Object.prototype, Map.prototype, Function.prototype])])
 log([Array.isArray(Array.prototype), [1].concat(Array.prototype, [2]), [...Array.prototype].length, [[Array.prototype]].flat(2).length])
 return [JSON.stringify({ a: Array.prototype }, null, 2), Array.isArray(Object.create(Array.prototype)), JSON.stringify(Object.create(Array.prototype))]
+
+# Generators
+
+// ---- generators
+function* g() { yield 1; yield 2; return 3 }
+const a = g(); log([a.next(), a.next(), a.next(), a.next()])
+return [[...g()], Array.from(g()), Array.from(g(), (x) => x * 2), new Set(g()).size, Math.max(...g())]
+
+// ---- what yield gives
+function* g(x) { log('start ' + x); const a = yield x + 1; log(a); const b = (yield a * 2) + (yield 'c'); log(b); return b }
+const it = g(1); log(it.next('lost')); log(it.next(5)); log(it.next(10)); log(it.next(20)); return it.next()
+
+// ---- return() and finally
+function* g() { try { yield 1; yield 2 } finally { log('end') } }
+const a = g(); log(a.next()); log(a.return(7)); log(a.next()); log(a.return(8))
+const b = g(); log(b.return(9)); log(b.next())
+for (const x of g()) { log(x); break }
+const [y] = g(); log(y)
+const [p, q, ...r] = g(); log([p, q, r])
+const [s, t] = g(); return [s, t]
+
+// ---- a yield in finally
+function* g() { try { yield 1 } finally { yield 'in finally'; log('after') } }
+const a = g(); log(a.next()); log(a.return(7)); log(a.next()); log(a.next())
+const b = g(); for (const x of b) { log(x); break }
+return [b.next(), b.next()]
+
+// ---- return in finally
+function* g() { try { yield 1 } finally { return 'other' } }
+const a = g(); a.next(); log(a.return(7))
+const b = g(); b.next(); log(b.throw(new Error('x')))
+function* h() { for (const i of [1, 2]) { try { yield i } finally { continue } } yield 'still' }
+const c = h(); return [c.next(), c.return(5), c.return(6), c.next()]
+
+// ---- throw()
+function* g() { while (true) { try { log(yield 1) } catch (e) { log('caught ' + e) } } }
+const a = g(); a.next(); a.next('x'); log(a.throw('boom')); log(a.next('y'))
+function* h() { yield 1 }
+const b = h(); try { b.throw(new Error('early')) } catch (e) { log(e.message) } log(b.next())
+const c = h(); c.next(); try { c.throw('late') } catch (e) { log(e) } return c.next()
+
+// ---- yield*
+function* inner(n) { const x = yield 'i' + n; log(x); return n * 2 }
+function* outer() { const a = yield* inner(1); log(a); const b = yield* [10, 20]; log(b === undefined); yield* 'hé'; yield* new Map([[1, 2]]); return yield* inner(a) }
+const it = outer(); const out = []; for (let s = it.next(); !s.done; s = it.next(out.length)) out.push(s.value); return [out, it.next()]
+
+// ---- yield* with return() and throw()
+function* inner() { try { yield 1; yield 2 } catch (e) { log('inner ' + e); yield 'recovered' } finally { log('inner end') } return 'r' }
+function* outer() { try { log(yield* inner()) } finally { log('outer end') } }
+const a = outer(); a.next(); log(a.throw('E')); log(a.next())
+const b = outer(); b.next(); log(b.return('R')); log(b.next())
+function* list() { try { yield* [1, 2] } catch (e) { log(typeof e) } }
+const c = list(); c.next(); log(c.throw('x')); const d = list(); d.next(); return d.return(4)
+
+// ---- an iterator of the config in yield*
+const seen = []
+const it = { [Symbol.iterator]() { return { i: 0, next(...a) { seen.push(['next', a]); return { value: this.i++, done: this.i > 3, more: true } }, return(...a) { seen.push(['return', a]); return { value: 'ret', done: true } }, throw(...a) { seen.push(['throw', a]); return { value: 'thr', done: true } } } } }
+function* g() { return yield* it }
+const a = g(); log([a.next('a'), a.next('b'), a.return('c'), a.next()])
+const b = g(); b.next(); log(b.throw('d')); log(b.next())
+for (const x of it) { log(x); break }
+const [y, z] = it; log([y, z]); const [k, l, m, n] = it; log([k, l, m, n]); log([...it])
+return seen
+
+// ---- an iterator without return() and throw()
+const it = { [Symbol.iterator]: () => ({ next: () => ({ value: 1, done: false }) }) }
+function* g() { try { yield* it } finally { log('end') } }
+const a = g(); a.next(); try { a.throw('x') } catch (e) { log(typeof e) } log(a.next())
+const b = g(); b.next(); return b.return('y')
+
+// ---- return() that gives no object
+const it = { [Symbol.iterator]: () => ({ next: () => ({ value: 1, done: false }), return: () => 1 }) }
+try { for (const x of it) break } catch (e) { log(typeof e) }
+try { for (const x of it) throw 'mine' } catch (e) { log(e) }
+try { const [a] = it } catch (e) { log(typeof e) }
+function* g() { yield* it } const a = g(); a.next(); try { a.return(1) } catch (e) { return typeof e }
+
+// ---- what a loop closes
+const it = (name) => ({ [Symbol.iterator]: () => ({ n: 0, next() { return { value: this.n++, done: this.n > 3 } }, return() { log('closed ' + name); return {} } }) })
+outer: for (const a of it('a')) { for (const b of it('b')) { if (b === 1) continue outer; if (a === 1) break outer } }
+const f = () => { for (const x of it('f')) return x }; log(f())
+try { for (const x of it('t')) throw x } catch (e) { log(e) }
+for (const x of it('all')) log(x)
+try { new Map(it('map')) } catch (e) { log(typeof e) }
+try { Object.fromEntries(it('entries')) } catch (e) { log(typeof e) }
+try { Array.from(it('from'), (x) => { throw x }) } catch (e) { log(e) }
+log(new Set(it('set')).size); log(Array.from(it('array'))); const [...r] = it('rest'); log(r)
+try { const [{ x }] = it('zero') } catch (e) {} try { const [a = (() => { throw 'd' })()] = [] } catch (e) { return e }
+
+// ---- the order of things in Array.from
+function* g() { for (let i = 0; i < 3; i++) { log('g' + i); yield i } log('done') }
+log(Array.from(g(), (x) => { log('f' + x); return x * 2 }))
+return [...g()].length
+
+// ---- parameters
+function* g(a, b = a + 1, ...c) { log(arguments.length); yield [a, b, c]; yield [this === undefined, typeof this] }
+log([...g(1)]); log([...g(1, 2, 3, 4)]); function* bad({ x }) { log('never') } try { bad() } catch (e) { log(typeof e) }
+return [g.length, g.name, bad.length]
+
+// ---- a method that is a generator, and this
+const o = { n: 3, *each() { for (let i = 0; i < this.n; i++) yield i }, *[Symbol.iterator]() { yield* this.each() }, async: 1, *'a b'() { yield 'ab' } }
+class A { #p = 4; constructor(n) { this.n = n } *[Symbol.iterator]() { let i = 0; while (i < this.n) yield i++ } static *all() { yield this.name } *priv() { yield this.#p } *#q() { yield 'q' } q() { return [...this.#q()] } }
+class B extends A { *[Symbol.iterator]() { yield 'b'; yield* super[Symbol.iterator]() } }
+return [[...o], [...o.each()], [...o['a b']()], [...new A(2)], [...A.all()], [...new A(1).priv()], new A(1).q(), [...new B(2)], [...B.all()]]
+
+// ---- the kind of thing that a generator is
+function* g() { yield 1 }
+const a = g()
+log([typeof g, typeof a, Object.prototype.toString.call(g), Object.prototype.toString.call(a), String(a), `${a}`, a + '', JSON.stringify(a), JSON.stringify({ a })])
+log([a instanceof g, a instanceof Object, Object.getPrototypeOf(a) === g.prototype, Object.keys(a), a[Symbol.iterator]() === a, a[Symbol.toStringTag], 'next' in a, 'x' in a, a.hasOwnProperty('next'), Symbol.iterator in a])
+log([Object.getOwnPropertyNames(g), g.hasOwnProperty('prototype'), Object.keys(g.prototype), Object.getOwnPropertyNames(g.prototype), g.prototype.constructor === Object, g.next, a.x, { ...a }])
+try { new g() } catch (e) { log(typeof e) }
+a.x = 1; log([a.x, Object.keys(a), a.next === g().next, a.next.name, a.next.length, a.throw.name, a.return.length])
+g.prototype.extra = function () { return 'e' }; log(a.extra()); g.prototype = null; const b = g(); log(b instanceof Object); return [...b]
+
+// ---- it runs already
+let it
+function* g() { try { it.next() } catch (e) { log(typeof e) } yield 1; try { for (const x of it) log(x) } catch (e) { log(typeof e) } yield 2 }
+it = g(); return [it.next(), it.next(), it.next()]
+
+// ---- many at once, and one in the other
+function* walk(n) { if (n.l) yield* walk(n.l); yield n.v; if (n.r) yield* walk(n.r) }
+const tree = (a, b) => a > b ? null : { v: (a + b) >> 1, l: tree(a, ((a + b) >> 1) - 1), r: tree(((a + b) >> 1) + 1, b) }
+log([...walk(tree(1, 40))].join())
+function* zip(...its) { const l = its.map((i) => i[Symbol.iterator]()); while (true) { const s = l.map((i) => i.next()); if (s.some((x) => x.done)) return; yield s.map((x) => x.value) } }
+function* count(n = 0) { while (true) yield n++ }
+function* take(n, i) { for (const x of i) { if (n-- <= 0) return; yield x } }
+return [[...zip(count(), 'abc', count(5))], [...take(3, count(7))], [...take(0, count())]]
+
+// ---- mistakes in the code
+function* g() { yield 1; null.x }
+const a = g(); a.next(); try { a.next() } catch (e) { log(typeof e) } log(a.next())
+function* h() { try { yield 1; throw new Error('mine') } catch (e) { yield e.message; throw e } }
+try { log([...h()]) } catch (e) { log(e.message) } for (const x of h()) { log(x); if (x === 'mine') break }
+return 'end'
+
+// ---- yield everywhere
+function* g() { const o = { [yield 'key']: yield 'value', ...yield 'spread' }; log(o); const l = [yield 'a', ...yield 'b', yield 'c']; log(l); log(`${yield 't1'}-${yield 't2'}`); log((yield 'cond') ? yield 'then' : yield 'else'); log(((yield 'l') && (yield 'r')) || 'none'); o[yield 'at'] = yield 'set'; log(o); log(Math.max(yield 'm1', yield 'm2')); if (yield 'if') log('yes'); switch (yield 'switch') { case yield 'case': log('same'); break; default: log('other') } while (yield 'while') log('again'); throw yield 'throw' }
+const it = g(), give = ['k', 1, { s: 2 }, 'x', [1, 2], 'y', 'T1', 'T2', true, 'th', 1, 0, 'z', 9, 3, 8, true, 5, 5, true, false, 'thrown']
+const asked = [it.next().value]
+try { for (const v of give) asked.push(it.next(v).value) } catch (e) { log('threw ' + e) }
+return asked
+
+// ---- yield and lines
+function* g() { yield
+1; const a = yield
+log(a); yield /a/g.source; yield `t`; yield -1; yield !0; yield (1, 2); yield [1][0]; yield; yield function* () { yield 1 }().next().value; yield yield yield 5; yield () => 1 }
+return [...g()].map((x) => typeof x === 'function' ? x() : x)
+
+// ---- functions for each value
+const steps = []
+const g = function* named() { steps.push(typeof named); let i = 0; try { while (i < 3) yield (() => i++)() } finally { steps.push('f' + i) } }
+for (const x of g()) if (x === 1) break
+const h = function* () {}; log([g.name, h.name, ({ *m() {} }).m.name, [...h()]]); return steps
+
+// ---- a function in a block, and declarations
+{ function* inBlock() { yield 'b' } log([...inBlock()]) } log(typeof inBlock)
+log([...later()]); function* later() { yield x(); function x() { return 'hoisted' } var y = 1; let z = yield y; yield z }
+function* same() { yield 1 } function* same() { yield 2 } return [...same()]
+
+# Lists with properties besides their items
+
+// ---- the properties of a match
+const m = /(?<year>\d+)-(\w)?/.exec('on 2024-x')
+log(Object.keys(m)); log({ ...m }); log(Object.entries(m).map(([k]) => k)); log(Object.getOwnPropertyNames(m))
+const keys = []; for (const k in m) keys.push(k); log(keys)
+log([m.length, m.index, m.input, m.groups.year, m[2], 'index' in m, m.hasOwnProperty('groups'), m.indices])
+log(Object.getOwnPropertyDescriptor(m, 'index')); return [m.slice(1), JSON.stringify(m), String(m), m + '!', Array.isArray(m)]
+
+// ---- a match that is changed
+const m = 'a1b2'.match(/([a-z])(\d)/)
+m.index = 5; m.extra = 'e'; log(Object.keys(m)); log(delete m.input); log([m.input, 'input' in m, Object.keys(m)])
+m.input = 'again'; log(Object.keys(m)); m.length = 1; log([m, Object.values(m)]); m[3] = 'late'; log([m.length, Object.keys(m)])
+return Object.assign([], m, { 0: 'z', index: m.index + 1 })
+
+// ---- the groups of a match have no prototype
+const { groups } = /(?<a>x)(?<b>y)?/.exec('xx')
+log(['toString' in groups, groups.hasOwnProperty, Object.getPrototypeOf(groups), Object.keys(groups), groups.b])
+log('x-y'.replace(/(?<a>x)-(?<b>y)/, (...args) => { const g = args.at(-1); return [Object.getPrototypeOf(g) === null, g.b, g.a].join() }))
+return { ...groups, rest: [...'x1x2'.matchAll(/x(?<n>\d)/g)].map((m) => [m.index, m.groups.n, Object.keys(m).join()]) }
+
+// ---- frozen lists with properties
+const l = [1, 2]; l.name = 'l'; Object.freeze(l); log([Object.isFrozen(l), Object.getOwnPropertyDescriptor(l, 'name')])
+try { l.name = 'x'; log('kept ' + l.name) } catch (e) { log('threw') } try { l.more = 1; log(l.more) } catch (e) { log('threw') }
+try { delete l.name; log(l.name) } catch (e) { log('threw') }
+const m = Object.freeze(/a/.exec('ba')); try { m.index = 3; log(m.index) } catch (e) { log('threw') } return [Object.keys(l), { ...l }, Object.isFrozen(m)]
+
+// ---- lists with properties, copied and compared
+const l = Object.assign([3, 1, 2], { by: 'me' }); const same = [...l]; log([Object.keys(same), l.concat().by, l.slice().by, l.map((x) => x).by])
+l.sort(); log([l, l.by]); l.reverse(); l.push(0); log([Object.entries(l), l.length]); l.splice(0, 2); log(Object.keys(l))
+const { by, ...rest } = l; log([by, rest]); return [Object.fromEntries(Object.entries(l)), Object.keys(l.flat()), l.filter(Boolean).by]

@@ -154,6 +154,13 @@ func (e *engine) contentFuncs(v goja.Value, convert func(o *goja.Object) any) an
 	return out
 }
 
+// isIterator reports whether o is a generator, for example. From Node 22 on Tailwind takes them
+// for lists, because they have filter() there.
+func isIterator(o *goja.Object) bool {
+	_, ok := goja.AssertFunction(o.Get("next"))
+	return ok
+}
+
 func (e *engine) extractor(o *goja.Object) any {
 	f, _ := goja.AssertFunction(o)
 	return func(content string) (found []string) {
@@ -162,7 +169,7 @@ func (e *engine) extractor(o *goja.Object) any {
 		}
 		e.run(func() {
 			v := e.call(f, e.vm.ToValue(content))
-			if o, ok := v.(*goja.Object); !ok || o.ClassName() != "Array" {
+			if o, ok := v.(*goja.Object); !ok || o.ClassName() != "Array" && !isIterator(o) {
 				e.throw("a content extractor returned %s, not a list of class names", v)
 			}
 			e.vm.ForOf(v, func(v goja.Value) bool {

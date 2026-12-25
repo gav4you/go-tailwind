@@ -482,7 +482,7 @@ func (c *jsCall) lodashStep(name string) any {
 		case *jsMap, *jsIter:
 			return &jsList{items: slices.Clone(c.m.iterate(c.at, x))}
 		case *Obj:
-			if _, ok := c.m.run.find(x, iteratorName); ok {
+			if c.m.iterable(x) {
 				return &jsList{items: c.m.iterate(c.at, x)}
 			}
 		}

@@ -1,7 +1,7 @@
 // Package jsread parses the JavaScript and TypeScript that config files are
 // written in. It does not run anything: it returns a syntax tree. TypeScript
-// types are read over and left out. Syntax a config has no use for (generators,
-// decorators, ...) is parsed far enough to go on after it and kept as an
+// types are read over and left out. Syntax a config has no use for (decorators,
+// async generators, ...) is parsed far enough to go on after it and kept as an
 // Unsupported node, so whoever walks the tree can say what and where it is.
 package jsread
 
@@ -162,7 +162,7 @@ type (
 		Plain    bool // made with the word function, and neither async nor a generator
 		Method   bool // a method, getter or setter, which can use super
 		Async    bool
-		Yields   bool // a generator, whose Body stops
+		Yields   bool // a generator. The Body of an async one is an Unsupported node
 		Class    bool // the constructor of a class. Without one, there is no Body
 		Super    Node // the first super() in the constructor of a class, a *Call
 		Unread   bool // a class that can't be read, as Body says
@@ -181,6 +181,12 @@ type (
 		Extends     Node // nil without
 		Constructor *Func
 		Members     []ClassMember // without the constructor
+	}
+	// Yield is `yield X` in a generator, or `yield* X` with All set. X can be nil.
+	Yield struct {
+		At
+		X   Node
+		All bool
 	}
 	// Unsupported is syntax that is only read over.
 	Unsupported struct {

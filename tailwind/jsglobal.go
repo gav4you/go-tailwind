@@ -419,24 +419,33 @@ func (c *jsCall) structured(v any, seen map[any]any) any {
 		c.m.unsupported(c.at, "structuredClone() of values that are nested so deeply")
 	}
 	defer func() { c.m.run.depth-- }()
-	l, isOwn := v.(*jsList)
-	if items, ok := listOf(v); ok && !(isOwn && (l.holes || l.props != nil)) {
-		c.m.grow(c.at, len(items), itemSize*len(items))
-		out := &jsList{}
-		seen[key] = out
-		for _, item := range items {
-			out.items = append(out.items, c.structured(item, seen))
+	var out any = ownObj()
+	switch x := v.(type) {
+	case *Obj:
+		if inheritsMore(x) && above(x) != (jsread.Null{}) {
+			c.m.unsupported(c.at, "structuredClone() of this value")
 		}
-		return out
-	}
-	o, ok := v.(*Obj)
-	if !ok || inheritsMore(o) {
+	case *jsList, []any:
+		l, isOwn := x.(*jsList)
+		if isOwn && l.holes {
+			c.m.unsupported(c.at, "structuredClone() of a list with items left out")
+		}
+		items, _ := listOf(x)
+		c.m.grow(c.at, len(items), itemSize*len(items))
+		list := &jsList{}
+		out, seen[key] = list, list
+		for _, item := range items {
+			list.items = append(list.items, c.structured(item, seen))
+		}
+		if !isOwn || l.props == nil {
+			return out
+		}
+	default:
 		c.m.unsupported(c.at, "structuredClone() of this value")
 	}
-	out := ownObj()
 	seen[key] = out
-	c.m.copyEach(c.at, o, func(name string, v any) {
-		if !isSymbol(name) {
+	c.m.copyEach(c.at, v, func(name string, v any) {
+		if _, isObj := out.(*Obj); !isSymbol(name) && (isObj || !isIndex(name)) {
 			c.m.assign(c.at, out, name, c.structured(v, seen), 0)
 		}
 	})
