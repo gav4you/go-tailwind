@@ -4,8 +4,9 @@
 //	go run ./mutate [-n N] [-seed N] [-cover PROFILE] [-files REGEXP] DIR PACKAGE TESTS... > mutants.jsonl
 //
 // DIR is a copy of the repository, PACKAGE the folder of the package in it, and
-// each of TESTS one step: the packages whose tests run, with spaces between
-// them. A change that a step notices does not come to the next one. With a
+// each of TESTS one step: the packages whose tests run, and other arguments of go
+// test, with spaces between them. A change that a step notices does not come to
+// the next one. With a
 // profile that go test -coverprofile wrote, only code is changed that a test
 // runs. The files stay as they are, because go test gets the changed one with
 // -overlay.
@@ -230,8 +231,8 @@ func find(dir, pkg string, wanted *regexp.Regexp, ran map[string][]block) ([]cha
 var failedRe = regexp.MustCompile(`(?m)^\s*--- FAIL: (\S+)`)
 
 // try runs the tests with a change, step by step.
-func try(dir, scratch string, c change, steps []string, timeout time.Duration) (result, error) {
-	r := result{change: c}
+func try(dir, scratch string, c change, steps []string, timeout time.Duration) (r result, err error) {
+	r.change = c
 	name := filepath.Join(dir, c.File)
 	src, err := os.ReadFile(name)
 	if err != nil {
