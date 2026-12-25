@@ -6,6 +6,23 @@
 
 A release has two Go modules with the same version: go4wind itself, and the add-on in `go4windjs/`. They always come out together, because the add-on uses internal packages of go4wind, and an older one may not build with a newer go4wind.
 
+## Next: versions 1.0.0 and 1.1.0
+
+The first two versions come out at the same moment. Both are prepared. GitHub has tested exactly these commits, and they get the tags:
+
+| Commit | Tag | Passed on GitHub |
+|---|---|---|
+| `332152d5fc392019a1d9a0048cbe202c93803ebb` | `v1.0.0` | [test](https://github.com/gav4you/go-tailwind/actions/runs/51798994588), [release](https://github.com/gav4you/go-tailwind/actions/runs/51798997030), [security](https://github.com/gav4you/go-tailwind/actions/runs/51798999460), [mac](https://github.com/gav4you/go-tailwind/actions/runs/51799002090) |
+| `a0a1e346ef31b9544535c51df3c1347e6c2b333d` | `go4windjs/v1.0.0` | the same code, with version 1.0.0 in the `go.mod` of the add-on |
+| `13beb9c4ba2b3cb3a05a69081c4c58728a4b3327` | `v1.1.0` | [test](https://github.com/gav4you/go-tailwind/actions/runs/51799265158), [release](https://github.com/gav4you/go-tailwind/actions/runs/51799267710), [security](https://github.com/gav4you/go-tailwind/actions/runs/51799270026), [mac](https://github.com/gav4you/go-tailwind/actions/runs/51799272567), [systems](https://github.com/gav4you/go-tailwind/actions/runs/51799275015) |
+| `20bc3296f8693b423965ebef6d4b555ef8c7a508` | `go4windjs/v1.1.0` | the same code, with version 1.1.0 in the `go.mod` of the add-on |
+
+What is left, in this order:
+
+1. Somebody who has not prepared the versions checks both commits, by building a real project with them.
+2. The owner gives the repository its new name, `go4wind`, in the [settings](https://github.com/gav4you/go-tailwind/settings). Go can't install a version before that.
+3. The owner presses the button, as [below](#publish-it).
+
 ## Prepare a version
 
 1. **Write down what is new in the API.** `go run ./tools/api` adds the new names, options and plugins to [tools/api/v1.txt](tools/api/v1.txt). Read them once more, because every later release of version 1 has to keep them: a test fails when one is gone or has changed.
