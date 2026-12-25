@@ -181,5 +181,10 @@ func (m *SourceMap) String() string {
 	if err := enc.Encode(data); err != nil {
 		panic(err) // there are only strings and a number in it
 	}
-	return strings.TrimSuffix(b.String(), "\n")
+	text := strings.TrimSuffix(b.String(), "\n")
+	if strings.Contains(text, `\u202`) {
+		// Go escapes two kinds of line ends that JSON.stringify leaves as they are
+		text = strings.NewReplacer(`\\`, `\\`, `\u2028`, "\u2028", `\u2029`, "\u2029").Replace(text)
+	}
+	return text
 }

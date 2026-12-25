@@ -99,7 +99,7 @@ func (n *TreeNode) rebaseParams(folder, root string) {
 		return
 	}
 	quote := n.Params[:1]
-	path, isNot := strings.CutPrefix(slice(n.Params, 1, len(n.Params)-1), "!")
+	path, isNot := strings.CutPrefix(inner(n.Params, 1), "!")
 	if !strings.HasPrefix(path, "./") && !strings.HasPrefix(path, "../") {
 		return
 	}
