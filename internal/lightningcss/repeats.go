@@ -25,12 +25,10 @@ type minifiedRules struct {
 
 	// While the list is being minified, old is how many of the rules that are
 	// not stable have been in it before. rule is the current one if it can
-	// become stable, decls is what it had before, and extra how much was in the
-	// context.
+	// become stable, and decls is what it had before.
 	old   int
 	rule  Rule
 	decls DeclarationBlock
-	extra int
 }
 
 // minify minifies the list, which can have new rules at its end.
@@ -39,6 +37,9 @@ func (l *minifiedRules) minify(rules []Rule, ctx *minifyContext, parentIsUnused 
 		rules = minifyRules(rules, ctx, parentIsUnused)
 		l.size = len(rules)
 		return rules
+	}
+	if ctx.extra.len() > 0 {
+		l.stable = 0 // the first style rule takes over what declarations before the list left
 	}
 	in := slices.Clone(rules[l.stable:])
 	l.old = l.size - l.stable
@@ -60,7 +61,7 @@ func (l *minifiedRules) next(i int, rule Rule, rules []Rule, ctx *minifyContext)
 		return
 	}
 	l.done(rules, ctx)
-	if i >= l.old || len(rules) != l.stable {
+	if i >= l.old || len(rules) != l.stable || ctx.extra.len() > 0 {
 		return
 	}
 	switch r := rule.(type) {
@@ -79,7 +80,7 @@ func (l *minifiedRules) next(i int, rule Rule, rules []Rule, ctx *minifyContext)
 	default:
 		return
 	}
-	l.rule, l.extra = rule, ctx.extra.len()
+	l.rule = rule
 	ctx.changedCategories()
 }
 
@@ -91,7 +92,7 @@ func (l *minifiedRules) done(rules []Rule, ctx *minifyContext) {
 	}
 	rule := l.rule
 	l.rule = nil
-	if len(rules) != l.stable+1 || rules[l.stable] != rule || ctx.extra.len() != l.extra {
+	if len(rules) != l.stable+1 || rules[l.stable] != rule || ctx.extra.len() > 0 {
 		return
 	}
 	var decls *DeclarationBlock

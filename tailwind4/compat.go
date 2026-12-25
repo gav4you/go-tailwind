@@ -73,7 +73,7 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 			if cssParent(at) != nil {
 				throw("`@plugin` cannot be nested.")
 			}
-			path := slice(n.params, 1, len(n.params)-1)
+			path := inner(n.params, 1)
 			if path == "" {
 				throw("`@plugin` must have a path.")
 			}
@@ -90,7 +90,7 @@ func (s *stylesheet) loadModules(load func(ModuleRequest) (Module, error)) {
 			if cssParent(at) != nil {
 				throw("`@config` cannot be nested.")
 			}
-			path, context := slice(n.params, 1, len(n.params)-1), cssContext(at)
+			path, context := inner(n.params, 1), cssContext(at)
 			configs = append(configs, moduleRule{
 				kind: ConfigModule, id: path, base: context.base, reference: context.reference, src: n.src,
 			})

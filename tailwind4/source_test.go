@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,63 +40,83 @@ func TestSourceMaps(t *testing.T) {
 		upstream.Files["lightningcss"] = append(upstream.Files["lightningcss"], recorded{CSS: p[0], Builds: make([]recordedBuild, 1)})
 	}
 
-	hash := func(maps []string, length int) string {
-		sum := sha256.Sum256([]byte(strings.Join(maps, "\n")))
-		return hex.EncodeToString(sum[:])[:length]
-	}
 	same, optimized := 0, 0
 	for name, cases := range upstream.Files {
 		for i, r := range cases {
-			want, wantOptimized := maps.Files[name].Plain[i], maps.Files[name].Optimized[i]
 			if r.JS {
 				continue
 			}
-			c, err := r.compile("input.css")
-			if err != nil {
-				// Tailwind has a place only for some mistakes
-				if strings.Contains(want, ":") && err.Error() != want {
-					t.Errorf("%s %d: %s\n\nerror: %v\nwant:  %s", name, i, r.CSS, err, want)
-				}
-				continue
-			}
-			var plain, minified, pretty []string
-			for _, b := range r.Builds {
-				var css string
-				if css, err = c.Build(b.Candidates); err != nil {
-					break
-				}
-				m := c.SourceMap()
-				plain = append(plain, m.String())
-				if wantOptimized != "" { // or npm's is wrong, see optimizedMap in source-maps.mjs
-					minified = append(minified, optimizedMap(t, css, m, true))
-					pretty = append(pretty, optimizedMap(t, css, m, false))
+			r.Maps.Plain, r.Maps.Optimized = maps.Files[name].Plain[i], maps.Files[name].Optimized[i]
+			if r.checkSourceMaps(t, fmt.Sprint(name, " ", i)) {
+				same++
+				if r.Maps.Optimized != "" {
+					optimized++
 				}
 			}
-			var needsEngine *tailwind.UnsupportedError
-			if errors.As(err, &needsEngine) {
-				continue
-			}
-			if hash(plain, 16) != want {
-				t.Errorf("%s %d: %s\n\nThe source map is another one. reference/tailwind4/source-maps.mjs shows the right one", name, i, r.CSS)
-				continue
-			}
-			same++
-			got := hash(append(minified, pretty...), 8)
-			if strings.HasPrefix(wantOptimized, "minified ") {
-				got = "minified " + hash(minified, 8)
-			}
-			if wantOptimized == "" {
-				continue
-			}
-			if got != wantOptimized {
-				t.Errorf("%s %d: %s\n\nThe source map of the optimized CSS is another one. reference/tailwind4/source-maps.mjs shows the right one", name, i, r.CSS)
-			}
-			optimized++
 		}
 	}
 	if same < 6400 || optimized < 6000 {
 		t.Errorf("only %d source maps were compared, and %d of optimized CSS", same, optimized)
 	}
+}
+
+// checkSourceMaps builds a recorded stylesheet with source maps. r.Maps has a hash of
+// those that npm tailwindcss makes, or its message about a mistake with the place. The
+// result says whether maps were compared.
+func (r *recorded) checkSourceMaps(t *testing.T, name string) bool {
+	c, err := r.compile("input.css")
+	if err != nil {
+		// Tailwind has a place only for some mistakes
+		if want := r.Maps.Plain; strings.Contains(want, ":") && err.Error() != want {
+			t.Errorf("%s: %s\n\nerror: %v\nwant:  %s", name, r.CSS, err, want)
+		}
+		return false
+	}
+	var plain, minified, pretty []string
+	for _, b := range r.Builds {
+		var css string
+		if css, err = c.Build(b.Candidates); err != nil {
+			break
+		}
+		m := c.SourceMap()
+		plain = append(plain, m.String())
+		if r.Maps.Optimized != "" { // or npm's is wrong, see optimizedMap in source-maps.mjs
+			minified = append(minified, optimizedMap(t, css, m, true))
+			pretty = append(pretty, optimizedMap(t, css, m, false))
+		}
+	}
+	var needsEngine *tailwind.UnsupportedError
+	if errors.As(err, &needsEngine) {
+		return false
+	}
+	hash := func(maps []string, length int) string {
+		sum := sha256.Sum256([]byte(strings.Join(maps, "\n")))
+		return hex.EncodeToString(sum[:])[:length]
+	}
+	if hash(plain, 16) != r.Maps.Plain {
+		if notPrinted(c.tree) {
+			return false
+		}
+		t.Errorf("%s: %s\n\nThe source map is another one. reference/tailwind4/source-maps.mjs shows the right one", name, r.CSS)
+		return true
+	}
+	got := hash(append(minified, pretty...), 8)
+	if strings.HasPrefix(r.Maps.Optimized, "minified ") {
+		got = "minified " + hash(minified, 8)
+	}
+	if r.Maps.Optimized != "" && got != r.Maps.Optimized {
+		t.Errorf("%s: %s\n\nThe source map of the optimized CSS is another one. reference/tailwind4/source-maps.mjs shows the right one", name, r.CSS)
+	}
+	return true
+}
+
+// notPrinted says whether a tree has nodes that the CSS doesn't have, for example those
+// of a variant with `@scope` in `@keyframes`. npm tailwindcss has them in its source map,
+// with the place that they have in the file as that in the CSS.
+func notPrinted(ast []*node) bool {
+	return slices.ContainsFunc(ast, func(n *node) bool {
+		return n.kind == contextNode || n.kind == atRootNode || notPrinted(n.nodes)
+	})
 }
 
 // TestSourceMapThen has CSS for which the source maps of lightningcss are wrong: it takes

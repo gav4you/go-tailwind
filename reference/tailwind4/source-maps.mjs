@@ -13,7 +13,8 @@ const remapping = createRequire(require.resolve('@tailwindcss/node'))('@jridgewe
 /**
  * What `optimize` in npm @tailwindcss/node makes of the source map of a stylesheet. It is
  * undefined if that is wrong: lightningcss counts bytes in a line, not characters, and no
- * line ends in what it prints as it was written, such as the value of a variable.
+ * line ends in what it prints as it was written, such as the value of a variable. A form
+ * feed and a \r alone are line ends for it, but not in the map that it gets.
  *
  * Places that repeat the one before are left out, and so are files without a place. Tailwind
  * does that itself, but only in a stylesheet with `@media not (`.
@@ -21,7 +22,7 @@ const remapping = createRequire(require.resolve('@tailwindcss/node'))('@jridgewe
 export function optimizedMap(css, map, minify) {
   const options = { file: 'input.css', minify, map }
   const { code, map: result } = optimize(css, options)
-  if (/[^\0-\x7f]/.test(css + code)) return
+  if (/[^\0-\x7f]|\f|\r(?!\n)/.test(css + code)) return
   const last = optimize(css + '\n.last { --a: b }', options)
   const line = JSON.parse(last.map).mappings.split(';').length - 1
   if (!last.code.split('\n')[line].includes('.last')) return
@@ -45,7 +46,10 @@ export async function sourceMaps(record) {
       from: 'input.css',
       ...(record.base !== undefined && { base: record.base }),
       ...(record.polyfills !== undefined && { polyfills: record.polyfills }),
-      loadStylesheet: async (id, base) => ({ ...(find(record.sheets, id, base) ?? (await loadStylesheet(id))), path: id }),
+      loadStylesheet: (id, base) => {
+        const sheet = find(record.sheets, id, base)
+        return sheet ? Promise.resolve({ ...sheet, path: id }) : loadStylesheet(id) // as in oracle.mjs
+      },
       loadModule: async (id, base, kind) => {
         const module = record.modules.find((m) => m.id === id && m.from === base && m.kind === kind)
         return { path: '', base: module.base, module: run(module.source) }

@@ -67,14 +67,14 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `go4windjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `go4windjs` | the CSS for 1,033 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. Without an engine 704 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `go4windjs` | the CSS for 1,107 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. Without an engine 783 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
-| `TestSourceMaps` | the source maps of 6,471 stylesheets, for every build of them, and the place of each mistake in the syntax: those above, and the examples in lightningcss's own tests. For 6,055 of them also the source maps after `optimize()` of `@tailwindcss/node`, minified and not. |
+| `TestSourceMaps` | the source maps of 6,475 stylesheets, for every build of them, and the place of each mistake in the syntax: those above, and the examples in lightningcss's own tests. For 6,016 of them also the source maps after `optimize()` of `@tailwindcss/node`, minified and not. |
 | `TestThemePaths` | 14,807 paths into the theme of Tailwind 3, with five themes |
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |
@@ -124,6 +124,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - A declaration outside any rule gets no fallback for `color-mix()`.
 - With a `@custom-variant` that has two `@slot` next to each other, only the first gets the fallback for `color-mix()`.
 - In a nested selector such as `*@a(b) &`, which no browser knows, the `*` is dropped. What is left starts with an `@` and is taken for an at-rule: `@a (b) .c`, with a space.
+- In a source map, a rule has only the last of its places in the CSS. A variant such as `not-hover` can write one twice.
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
@@ -131,6 +132,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 
 - A message about a mistake starts with its place, such as `app.css:3:10:`. In Tailwind only those about the syntax do.
 - A source map names Tailwind's own stylesheets `tailwindcss/theme.css` and the like. In Tailwind that is their path in `node_modules`.
+- Tailwind doesn't print what a variant with `@scope` gives inside of `@keyframes`, but its source map has places for it, which are those in the file and not in the CSS. Here the map leaves them out.
 - An error in JavaScript has the words of Go and the place in the file: `config.js:3:9: cannot read "0" of theme() (undefined)`, where Tailwind has "Cannot read properties of undefined (reading '0')".
 - When an installed plugin that is here in Go too stops with an error, or needs an engine, that in Go takes its place, with a warning.
 - With a config that has `screens` or `containers`, `Variants` lists `max-tablet`, `@card` and the like. Tailwind suggests those of the theme as it was before the config, though the ones of the config work as well.
