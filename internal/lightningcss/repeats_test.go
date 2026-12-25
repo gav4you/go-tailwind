@@ -107,6 +107,10 @@ func TestLongStylesheets(t *testing.T) {
 		{"@supports (top: 0)", " and (width: Npx)", " { .a { b: c } }"},
 		{"@font-feature-values a { @styleset {", "bN: 1;", "} }"},
 		{strings.Repeat("a { b: c;", 900), "dN: e;", strings.Repeat(strings.Repeat(" ", 1000)+"}", 900)},
+		// Something long, and what is minified again with it for each rule that follows
+		{strings.Repeat(":has(&) {", 600), "--bN: 0;", strings.Repeat("@media print { top: 0 } }", 600)},
+		{"a { box-shadow: " + strings.Repeat("0 0 1px red, ", 8000) + "0 0 1px red }", "a { top: 0 }", ""},
+		{"@media print { a { box-shadow: " + strings.Repeat("0 0 1px red, ", 8000) + "0 0 1px red } }", "@media print { a { top: 0 } }", ""},
 	} {
 		t.Run(c.repeat, func(t *testing.T) {
 			if d := took(t, c.start, c.repeat, c.end); d > 100*ordinary {
