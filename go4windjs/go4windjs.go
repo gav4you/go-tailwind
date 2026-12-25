@@ -132,6 +132,8 @@ type engine struct {
 	depth     int                  // see deeper
 	given     map[any]*goja.Object // what give made, by the object or list of Go
 	giving    bool
+	asking    bool // see themeCall
+	answer    *goja.Object
 	// missing is set when a package is not installed. go4wind has some itself that
 	// this engine does not have, such as lodash, and may be able to read the file.
 	missing bool

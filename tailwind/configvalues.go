@@ -41,6 +41,11 @@ type ColorOptions struct {
 	// OpacityVariable is the custom property an opacity utility sets, such
 	// as "--tw-bg-opacity"; "" is undefined.
 	OpacityVariable string
+
+	// own is set when the code of a config or a plugin calls the function itself. It can
+	// have it from theme(), and give it any arguments. own calls f with them, which is the
+	// function as that code made it, and returns the result.
+	own func(f any) any
 }
 
 // call is the JavaScript call f(o).
