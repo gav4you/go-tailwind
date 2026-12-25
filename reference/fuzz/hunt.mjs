@@ -21,7 +21,8 @@ const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
 // random cases, and the Go test that reads the recording named by a variable.
-// The others are Go fuzz tests, which mostly look for crashes.
+// The others are Go fuzz tests, which mostly look for crashes. minimize is how much
+// Go does to make each new input shorter: by default it spends up to a minute.
 const HUNTS = {
   projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'gotw', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
@@ -46,6 +47,7 @@ const HUNTS = {
   compile: { title: 'Crashes: Tailwind 4', pkg: 'tailwind4', test: 'FuzzCompile' },
   extract: { title: 'Crashes: Tailwind 4 scanner', pkg: 'tailwind4/scanner', test: 'FuzzExtract' },
   pattern: { title: 'Crashes: Tailwind 4 file patterns', pkg: 'tailwind4/scanner', test: 'FuzzPattern' },
+  slow: { title: 'Texts that take too long', pkg: 'gotw', test: 'FuzzSlowTexts', minimize: '0x' },
 }
 const ENOUGH = 3 // rounds with a difference: more would mostly show the same again
 
@@ -109,11 +111,10 @@ function compare(result, seed) {
 
 /** Has Go look for input that crashes a program, for some milliseconds. */
 function fuzz(result, time) {
-  const { pkg, test } = HUNTS[result.name]
+  const { pkg, test, minimize = '1000x' } = HUNTS[result.name]
   const seconds = Math.max(1, Math.ceil(time / 1000)) // in a short run none can be left, and Go refuses 0s
   const { ok, output } = run('go', ['test', '-run', '^$', '-fuzz', `^${test}$`, '-fuzztime', `${seconds}s`,
-    '-fuzzminimizetime', '1000x', // or Go spends up to a minute on making each new input shorter
-    './' + pkg], { memory: 1 / 3 })
+    '-fuzzminimizetime', minimize, './' + pkg], { memory: 1 / 3 })
   result.compared = Math.max(0, ...Array.from(output.matchAll(/execs: (\d+)/g), (m) => +m[1]))
   const input = /Failing input written to (\S+)/.exec(output)?.[1]
   if (ok || (!input && /^ +context deadline exceeded$/m.test(output))) return // Go says that at times when the time is over

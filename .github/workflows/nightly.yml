@@ -36,7 +36,8 @@ jobs:
           - { name: tailwind4-arm64, what: "classes,stylesheets,optimize,css", os: ubuntu-26.04-arm }
           - { name: scanner, what: "texts,trees,patterns", os: ubuntu-latest }
           - { name: loading, what: "loading,reading,programs", os: ubuntu-latest }
-          - { name: crashes, what: "build,config,minify,check,judge,has,merge,compile,extract,pattern", os: ubuntu-latest }
+          - { name: crashes, what: "build,config,minify,check,judge,has,merge,compile,extract,pattern", os: ubuntu-latest, cache: fuzz }
+          - { name: slow-texts, what: "slow", os: ubuntu-latest, cache: slow }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,11 +55,11 @@ jobs:
         working-directory: reference/tailwind4
       # The input that Go found worth trying, so that each night goes on from it
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.name == 'crashes'
+        if: matrix.cache
         with:
           path: ~/.cache/go-build/fuzz
-          key: fuzz-${{ github.run_id }}
-          restore-keys: fuzz-
+          key: ${{ matrix.cache }}-${{ github.run_id }}
+          restore-keys: ${{ matrix.cache }}-
       - run: node reference/fuzz/hunt.mjs "$WHAT" "$MINUTES" "$((GITHUB_RUN_NUMBER * 1000 + JOB * 100))" results
         env:
           WHAT: ${{ matrix.what }}
