@@ -484,6 +484,21 @@ func TestStdioLibraries(t *testing.T) {
 	}
 }
 
+// TestPostCSSPluginTypes: the plugin lies in the folder of a front end, where a project
+// can have TypeScript and ESLint read all JavaScript. Next.js stops a build at what they
+// find.
+func TestPostCSSPluginTypes(t *testing.T) {
+	before, _, found := strings.Cut(PostCSSPlugin, "/* eslint-disable */\n// @ts-nocheck\n'use strict'\n")
+	if !found {
+		t.Error("it doesn't say that they should leave it out")
+	}
+	for line := range strings.Lines(before) {
+		if !strings.HasPrefix(line, "//") && line != "\n" {
+			t.Errorf("it says so after %q, where TypeScript doesn't look", line)
+		}
+	}
+}
+
 // TestStdioRelease1: projects keep the PostCSS plugin that an older gotw wrote,
 // so what the one of version 1.0 sends has to get answers that it understands.
 func TestStdioRelease1(t *testing.T) {
