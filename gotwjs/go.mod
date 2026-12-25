@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/dop251/goja v0.0.0-20261220122146-9812e7653544
 	github.com/evanw/esbuild v0.28.2
-	github.com/gav4you/go4wind v0.0.0-20261224014619-cda5904f2482
+	github.com/gav4you/go4wind v1.0.0
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible
 	golang.org/x/text v0.45.0
 )
