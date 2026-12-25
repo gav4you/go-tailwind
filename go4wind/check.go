@@ -60,11 +60,13 @@ type CheckResult struct {
 	Problems []Problem // in the order of Files, from the top of each
 	Files    []string  // the files checked, and then the pages that no content glob matches
 	Classes  int       // the classes in them
-	// Remarks are about the stylesheet and need not be mistakes. With Tailwind 4
-	// there is one when a large part of the CSS is only for class names in files
-	// that are no pages, such as a plugin or instructions for an AI assistant. It
-	// has the line that leaves them out. There is also one for each `@import` that
-	// lacks its semicolon, because browsers pass over the CSS from it.
+	// Remarks are about the whole, and need not be mistakes. With more than 20
+	// problems they say what most of them have in common, such as the colours that
+	// the theme lacks. With Tailwind 4 there is one when a large part of the CSS is
+	// only for class names in files that are no pages, such as a plugin or
+	// instructions for an AI assistant. It has the line that leaves them out. There
+	// is also one for each `@import` that lacks its semicolon, because browsers pass
+	// over the CSS from it.
 	Remarks []string
 	// Version and VersionReason are the same as in Result.
 	Version       int
@@ -196,8 +198,9 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
 	}
 	res.Problems = slices.Concat(found...)
+	res.Remarks = c.commonCauses(len(res.Problems))
 	if e, ok := b.engine.(*tailwind4Engine); ok {
-		res.Remarks = openImports(b.compiled())
+		res.Remarks = append(res.Remarks, openImports(b.compiled())...)
 		if len(co.Files) == 0 && err == nil {
 			res.Remarks = append(res.Remarks, c.remarks(e.compile)...)
 		}
@@ -387,6 +390,8 @@ type checker struct {
 	others    *others
 
 	forbid, allow []rule
+
+	causes []classcheck.Cause // of the problems so far
 }
 
 // list is a list of classes and how many of them there are.
@@ -484,12 +489,13 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	type found struct {
 		pos int
 		Problem
+		cause classcheck.Cause
 	}
 	var all []found
 	for _, l := range lists {
 		for _, b := range l.Built {
 			if p, ok := c.missing.name(c, file, src, b); ok {
-				all = append(all, found{b.Pos, p})
+				all = append(all, found{pos: b.Pos, Problem: p})
 			}
 		}
 		for i := 0; i < len(l.Words); i++ {
@@ -522,11 +528,11 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
 				continue
 			}
-			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
+			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, f.Cause})
 		}
 		for _, w := range slices.Concat(l.Words, l.properties) {
 			if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
-				all = append(all, found{w.Pos, Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
+				all = append(all, found{pos: w.Pos, Problem: Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
 			}
 		}
 	}
@@ -544,6 +550,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 		}
 		p.File, p.Line, p.Column = name, line, utf8.RuneCountInString(src[start:p.pos])+1
 		problems = append(problems, p.Problem)
+		c.causes = append(c.causes, p.cause)
 	}
 	return problems, classes
 }

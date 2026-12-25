@@ -94,7 +94,7 @@ func (c *Checker) opacity(class string, others []string) (f Finding, ok bool) {
 	if m == nil {
 		return f, false
 	}
-	f = Finding{Likely: true, Reason: `is not in Tailwind 4, where opacities are written as in "` + c.lead + m[1] + `-black/50"`}
+	f = Finding{Likely: true, Reason: `is not in Tailwind 4, where opacities are written as in "` + c.lead + m[1] + `-black/50"`, Cause: Cause{Kind: Outdated, What: "Tailwind"}}
 	for _, other := range others {
 		with, colour := c.cut(strings.TrimPrefix(other, c.lead))
 		_, colour, _ = c.cutImportant(colour)

@@ -36,6 +36,13 @@ With Tailwind 3 a color only takes an opacity when the config says where it goes
 
 If the variable holds a color, write `color-mix(in srgb, var(--brand) calc(<alpha-value> * 100%), transparent)` in the config. If it holds only the numbers, such as `16 185 129`, write `rgb(var(--brand) / <alpha-value>)`.
 
+When there are more than 20 problems, the last lines say what most of them have in common:
+
+    go4wind: 41 of the 48 problems have one cause: the theme in input.css lacks the colors "muted", "border" and "card"
+    go4wind: 48 problems in 7 files
+
+In Go this is in `res.Remarks`.
+
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 
     views/status.templ:11:18: "text-green-700" and "text-red-700" are put together at run time, so Tailwind does not see them; write them out in full
@@ -50,7 +57,7 @@ Tailwind 4 takes class names from every text file of the project. When a file th
 
     go4wind: 304 of the 369 KB of CSS are only for class names in .github/instructions/daisyui.instructions.md. If your app does not use them, add this at the end of input.css: @source not "./.github/instructions/daisyui.instructions.md";
 
-Some projects do that on purpose, so it does not count as a problem. In Go it is in `res.Remarks`.
+Some projects do that on purpose, so it does not count as a problem. In Go it is in `res.Remarks` too.
 
 It can also be one of your tests. Put this in the project's root folder, for example in `classes_test.go`:
 

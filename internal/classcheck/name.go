@@ -111,6 +111,7 @@ func (c *Checker) suggest(sign, bare string, likely bool) Finding {
 			f := Finding{Likely: true, Suggestions: c.nearModifiers(class, modifier)}
 			if color := c.classValue(class); color != "" && c.isColor(class) && !c.has(class+"/[0.5]") {
 				f.Reason = `has no CSS, because its color is "` + color + `", without <alpha-value>`
+				f.Cause = Cause{Kind: NoAlpha, Name: color}
 			}
 			return f
 		}
