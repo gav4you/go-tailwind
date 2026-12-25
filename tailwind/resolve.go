@@ -90,7 +90,7 @@ var loadDefaults = sync.OnceValue(func() *defaultData {
 func decodeThemeExpr(v any) any {
 	switch x := v.(type) {
 	case []any:
-		out := make([]any, len(x))
+		out := makeList(len(x))
 		for i, e := range x {
 			out[i] = decodeThemeExpr(e)
 		}
@@ -115,7 +115,7 @@ func isThemeExpr(o *Obj) bool {
 func evalThemeExpr(v any, a *FuncArgs) any {
 	switch x := v.(type) {
 	case []any:
-		out := make([]any, len(x))
+		out := makeList(len(x))
 		for i, e := range x {
 			out[i] = evalThemeExpr(e, a)
 		}
@@ -206,7 +206,7 @@ func Negative(scale any) *Obj {
 func cloneDeep(v any) any {
 	switch x := v.(type) {
 	case []any:
-		out := make([]any, len(x))
+		out := makeList(len(x))
 		for i, e := range x {
 			out[i] = cloneDeep(e)
 		}

@@ -126,9 +126,7 @@ func (e *engine) builtin4(name string) goja.Value {
 // themeArgument is what a function in the theme of a config is called with: the
 // function theme(), which has itself and the colors as properties.
 func (e *engine) themeArgument(a *tailwind.FuncArgs) goja.Value {
-	theme := e.function("theme", func(c goja.FunctionCall) goja.Value {
-		return e.toJS(a.Theme(c.Argument(0).String(), e.argument(c.Argument(1))))
-	})
+	theme := e.themeFunction("theme", a)
 	set(theme, "theme", theme)
 	set(theme, "colors", e.builtin(nil, "tailwindcss/colors").exports)
 	return theme

@@ -142,20 +142,41 @@ func ownEntries(v any) iter.Seq2[string, any] {
 // getPath follows keys into a value. A key that does not exist is taken
 // together with the next one: `red.500` also finds `red-500`.
 func getPath(v any, keys []string) (any, bool) {
-	key := ""
+	path := strings.Join(keys, "-")
+	start, end := 0, -1      // of the key in the path
+	var lengths map[int]bool // of the keys of v, once the key is long
 	for i, next := range keys {
-		key += next
-		inner, ok := own(v, key)
+		end += 1 + len(next)
+		if end-start > 1000 { // to look for each of the long ones takes the square of the length
+			if lengths == nil {
+				lengths = keyLengths(v)
+			}
+			if !lengths[end-start] && i < len(keys)-1 {
+				continue
+			}
+		}
+		inner, ok := own(v, path[start:end])
 		switch {
 		case ok:
-			v, key = inner, ""
+			v, start, lengths = inner, end+1, nil
 		case i == len(keys)-1:
 			return nil, false
-		default:
-			key += "-"
 		}
 	}
 	return v, true
+}
+
+func keyLengths(v any) map[int]bool {
+	if theme, ok := v.(*mergedTheme); ok {
+		v = theme.sections
+	}
+	lengths := map[int]bool{}
+	if o, ok := v.(*tailwind.Obj); ok {
+		for key := range o.All() {
+			lengths[len(key)] = true
+		}
+	}
+	return lengths
 }
 
 // call calls a function of a config or a plugin.

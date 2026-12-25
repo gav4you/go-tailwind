@@ -467,10 +467,11 @@ func (f *flattener) nest(selector, parent string) string {
 	if strings.Contains(selector, "&") {
 		ast := parseSelector(selector)
 		changed := false
+		types := typesAfter{}
 		walk(&ast, func(n *selectorNode, at *visit[*selectorNode]) selectorAction {
 			if n.kind == simpleSelector && n.value == "&" {
 				changed = true
-				if !isList && isPlainNesting(outer, at) {
+				if !isList && isPlainNesting(outer, at, types) {
 					n.value = parent
 				} else {
 					n.value = ":is(" + parent + ")"
@@ -497,9 +498,30 @@ func (f *flattener) nest(selector, parent string) string {
 	return parent + " " + selector
 }
 
+// typesAfter is how many nodes come after the last type or `*` in the compound
+// selectors that were looked at. To look for it at each `&` takes the square of their
+// number.
+type typesAfter map[*selectorNode]int
+
+// has reports whether a type or a `*` comes after a node in its compound selector.
+func (t typesAfter) has(at *visit[*selectorNode]) bool {
+	after, ok := t[at.parent]
+	if !ok {
+		nodes := at.parent.nodes
+		for after < len(nodes) {
+			if n := nodes[len(nodes)-1-after]; n.isUniversal() || n.isType() {
+				break
+			}
+			after++
+		}
+		t[at.parent] = after
+	}
+	return len(at.after()) > after
+}
+
 // isPlainNesting reports whether the selector of the rule around it can take
 // the place of a `&` without `:is()`.
-func isPlainNesting(outer *selectorNode, at *visit[*selectorNode]) bool {
+func isPlainNesting(outer *selectorNode, at *visit[*selectorNode], types typesAfter) bool {
 	if at.parent == nil {
 		return false
 	}
@@ -518,10 +540,8 @@ func isPlainNesting(outer *selectorNode, at *visit[*selectorNode]) bool {
 			}
 		}
 		// `&div` is not valid, and should not become so
-		for _, n := range at.after() {
-			if n.isUniversal() || n.isType() {
-				return false
-			}
+		if types.has(at) {
+			return false
 		}
 		return at.index() == 0 || !isComplex && !outer.isUniversal() && !outer.isType()
 

@@ -1,6 +1,7 @@
 package jsread
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -79,6 +80,13 @@ func TestDepth(t *testing.T) {
 		t.Run(strings.TrimSpace(c[0]+c[1]+c[2]), func(t *testing.T) {
 			t.Parallel()
 			text := func(n int) string {
+				if c[1] == "a:" { // a label can't be there twice
+					var b strings.Builder
+					for i := range n {
+						fmt.Fprintf(&b, "a%d:", i)
+					}
+					return b.String() + "a"
+				}
 				end := " = 1"
 				if !strings.HasPrefix(c[0], "var") {
 					end = ""

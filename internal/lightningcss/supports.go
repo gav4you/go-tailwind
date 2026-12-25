@@ -25,7 +25,8 @@ type SupportsCondition struct {
 	Kind     scKind
 	Children []*SupportsCondition
 	ID       PropertyID
-	Raw      string // declaration value, selector, or unknown text
+	Raw      string   // declaration value, selector, or unknown text
+	features Features // of the colours in the declaration
 }
 
 func (c *SupportsCondition) equal(o *SupportsCondition) bool {
@@ -150,7 +151,25 @@ func parseSupportsDeclaration(p *Parser) (*SupportsCondition, error) {
 	if err := p.ExpectNoErrorToken(); err != nil {
 		return nil, err
 	}
-	return &SupportsCondition{Kind: scDecl, ID: propertyIDFromName(name), Raw: p.SliceFrom(start)}, nil
+	return supportsDeclaration(propertyIDFromName(name), p.again(start, p.Position())), nil
+}
+
+// supportsDeclaration returns the condition for a declaration whose value is what the
+// parser is over. Upstream reads the value once more for each rule with the condition.
+// Here that is done once for all rules with the same value.
+func supportsDeclaration(id PropertyID, value *Parser) *SupportsCondition {
+	raw, all := value.t.input, value.t.all
+	features, ok := all.features[raw]
+	if !ok {
+		if t, err := ParseTokenList(value); err == nil {
+			features = t.features()
+		}
+		if all.features == nil {
+			all.features = map[string]Features{}
+		}
+		all.features[raw] = features
+	}
+	return &SupportsCondition{Kind: scDecl, ID: id, Raw: raw, features: features}
 }
 
 // setPrefixesForTargets is SupportsCondition::set_prefixes_for_targets: a
@@ -193,12 +212,8 @@ func (c *SupportsCondition) testedFeatures() (Features, bool) {
 			all |= f
 		}
 		return all, true
-	case scDecl:
-		if t, err := ParseTokenList(NewParser(c.Raw)); err == nil {
-			return t.features(), true
-		}
 	}
-	return 0, true
+	return c.features, true
 }
 
 func (c *SupportsCondition) needsParens(parent *SupportsCondition) bool {

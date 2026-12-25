@@ -1043,7 +1043,7 @@ func (f colorFallback) supportsCondition() *SupportsCondition {
 	if f == fallbackP3 {
 		value = "color(display-p3 0 0 0)"
 	}
-	return &SupportsCondition{Kind: scDecl, ID: propertyIDFromName("color"), Raw: value}
+	return supportsDeclaration(propertyIDFromName("color"), NewParser(value))
 }
 
 // necessaryFallbacks is get_necessary_fallbacks: the syntaxes to add before

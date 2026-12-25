@@ -346,13 +346,13 @@ func listMethod(name string) func(c *jsCall) any {
 	case "includes":
 		return func(c *jsCall) any {
 			l := c.items()
-			return slices.ContainsFunc(l[c.position(1, len(l), 0):], func(v any) bool { return sameKey(v, c.arg(0)) })
+			return slices.ContainsFunc(l[c.position(1, len(l), 0):], func(v any) bool { return c.m.same(c.at, v, c.arg(0)) || sameKey(v, c.arg(0)) })
 		}
 	case "indexOf":
 		return func(c *jsCall) any {
 			l, left := c.known()
 			for i := c.position(1, len(l), 0); i < len(l); i++ {
-				if !left[i] && sameValue(l[i], c.arg(0)) {
+				if !left[i] && c.m.same(c.at, l[i], c.arg(0)) {
 					return float64(i)
 				}
 			}
@@ -376,7 +376,7 @@ func listMethod(name string) func(c *jsCall) any {
 				}
 			}
 			for i := int(min(from, float64(len(l)-1))); i >= 0; i-- {
-				if !left[i] && sameValue(l[i], c.arg(0)) {
+				if !left[i] && c.m.same(c.at, l[i], c.arg(0)) {
 					return float64(i)
 				}
 			}
@@ -514,8 +514,6 @@ func listMethod(name string) func(c *jsCall) any {
 			}
 			return l
 		}
-	case "toString":
-		return func(c *jsCall) any { return c.m.str(c.at, c.this) }
 	case "with":
 		return func(c *jsCall) any {
 			l, i := slices.Clone(c.items()), c.integer(0, 0)
@@ -676,7 +674,7 @@ func arrayMethod(name string) func(c *jsCall) any {
 			return out
 		}
 	case "isArray":
-		return func(c *jsCall) any { _, ok := listOf(c.arg(0)); return ok }
+		return func(c *jsCall) any { _, ok := listOf(c.m.targetOf(c.at, c.arg(0))); return ok }
 	case "of":
 		return func(c *jsCall) any { return &jsList{items: slices.Clone(c.args)} }
 	}
@@ -739,6 +737,13 @@ func (m *jsModule) properties(at jsread.Stmt, v any) []keyVal {
 
 // listed is properties for the names. A value can be a jsGetter.
 func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
+	if p, ok := v.(*jsProxy); ok {
+		kvs := m.listed(at, m.targetOf(at, p, "ownKeys", "getOwnPropertyDescriptor"))
+		for i, kv := range kvs {
+			kvs[i].v = &jsGetter{m: m, of: func() any { return m.property(p, kv.k, at) }}
+		}
+		return kvs
+	}
 	switch x := behind(v).(type) {
 	case *Obj:
 		m.grow(at, x.Len(), entrySize*x.Len())
@@ -768,6 +773,9 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	case nil, jsread.Null, float64, bool, jsSymbol, jsread.BigInt, ConfigFunc, ColorFunc, *RegExp, *jsMap, *jsIter:
 		return nil
 	case *jsNative:
+		if x.v8 && x.bound == nil && x.name != jsErrors[0] {
+			return nil
+		}
 		if !x.partly && (x.props.Len() == 0 || x.names != nil) && !isLibrary(x, jsErrors[0]) {
 			return append(forIn(x.props), m.given(x)...)
 		}
@@ -785,6 +793,9 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		}
 		return forIn(x.props)
 	case *jsHost:
+		if x.library {
+			return nil
+		}
 		m.unsupported(at, "all of "+x.name)
 	}
 	m.unsupported(at, "listing what "+describeNode(at)+" has")
@@ -825,6 +836,10 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 		}
 	case *jsFunc, *jsPluginWithOptions, *PluginDef:
 		return
+	case *jsNative:
+		if x.bound != nil {
+			return
+		}
 	}
 	m.unsupported(at, "changing this object (it is Tailwind's own, or frozen)")
 }
@@ -861,9 +876,10 @@ func objectMethod(name string) func(c *jsCall) any {
 	case "assign":
 		return func(c *jsCall) any {
 			target := c.arg(0)
-			switch target.(type) {
-			case *Obj, *jsFunc, *jsPluginWithOptions, *PluginDef:
-			default:
+			if isNullish(target) {
+				c.m.fail(c.at, "Object.assign() needs an object, not %s", jsToString(target))
+			}
+			if !isAnyObject(target) { // it would make an object of it
 				c.m.unsupported(c.at, "this Object.assign()")
 			}
 			for _, src := range c.args[1:] {
@@ -924,6 +940,10 @@ func objectMethod(name string) func(c *jsCall) any {
 				v.frozen = true
 			case []any, *jsFunc, *jsPluginWithOptions, *PluginDef:
 				c.m.unsupported(c.at, "this Object.freeze()")
+			case *RegExp:
+				if strings.ContainsAny(v.Flags, "gy") { // using it changes its lastIndex
+					c.m.unsupported(c.at, "this Object.freeze()")
+				}
 			}
 			return c.arg(0)
 		}
@@ -985,7 +1005,10 @@ func objectMethod(name string) func(c *jsCall) any {
 		return func(c *jsCall) any {
 			a, ok1 := c.arg(0).(float64)
 			b, ok2 := c.arg(1).(float64)
-			return sameKey(c.arg(0), c.arg(1)) && (!ok1 || !ok2 || math.Signbit(a) == math.Signbit(b) || a != a)
+			if c.m.same(c.at, c.arg(0), c.arg(1)) {
+				return !ok1 || math.Signbit(a) == math.Signbit(b)
+			}
+			return ok1 && ok2 && a != a && b != b
 		}
 	case "setPrototypeOf":
 		return func(c *jsCall) any {
@@ -1009,22 +1032,11 @@ func (m *jsModule) has(at jsread.Stmt, v any, name string) bool {
 		m.fail(at, "%s has no properties", jsToString(v))
 	}
 	switch v.(type) {
-	case float64, bool, *RegExp, *jsMap, *jsIter:
+	case float64, bool, *jsMap, *jsIter:
 		return slices.ContainsFunc(m.properties(at, v), func(kv keyVal) bool { return kv.k == name })
 	}
 	_, _, ok := m.own(at, v, name)
 	return ok
-}
-
-// anyMethod finds what every value has.
-func anyMethod(name string) func(c *jsCall) any {
-	switch name {
-	case "hasOwnProperty":
-		return func(c *jsCall) any { return c.m.has(c.at, c.this, c.str(0)) }
-	case "toString":
-		return func(c *jsCall) any { return c.m.str(c.at, c.this) }
-	}
-	return nil
 }
 
 // ---- Set and Map ----
@@ -1069,14 +1081,24 @@ func (s *jsMap) key(c *jsCall, v any) any {
 	case string:
 		return jsread.PluginName(x)
 	case []any:
-		if len(x) == 0 {
+		if noPlace(x) {
 			c.m.unsupported(c.at, "a list that the config did not make in a Set or Map")
 		}
-		return &x[0]
+		return place(x)
+	case *jsNative:
+		if x.of != nil {
+			return jsMethodKey{x.of, x.name}
+		}
 	case ConfigFunc, ColorFunc:
 		c.m.unsupported(c.at, "a function that the config did not make in a Set or Map")
 	}
 	return v
+}
+
+// jsMethodKey is the key for a function of JavaScript.
+type jsMethodKey struct {
+	of   any
+	name string
 }
 
 func (s *jsMap) get(c *jsCall, key any) *jsEntry {
@@ -1131,25 +1153,29 @@ func (s *jsMap) iter(what string) *jsIter {
 	}}
 }
 
-func (s *jsMap) method(name string) func(c *jsCall) any {
-	if s.weak && !slices.Contains([]string{"add", "delete", "get", "has", "set"}, name) {
+// mapMethod finds what a Map, a Set, a WeakMap or a WeakSet has.
+func mapMethod(class, name string) func(c *jsCall) any {
+	isSet := strings.HasSuffix(class, "Set")
+	if strings.HasPrefix(class, "Weak") && !slices.Contains([]string{"add", "delete", "get", "has", "set"}, name) {
 		return nil
 	}
+	of := func(c *jsCall) *jsMap { return c.this.(*jsMap) }
 	switch name {
 	case "add":
-		if s.set {
-			return func(c *jsCall) any { s.put(c, c.arg(0), c.arg(0)); return s }
+		if isSet {
+			return func(c *jsCall) any { of(c).put(c, c.arg(0), c.arg(0)); return c.this }
 		}
 	case "clear":
 		return func(c *jsCall) any {
-			for _, e := range s.entries {
+			for _, e := range of(c).entries {
 				e.deleted = true
 			}
-			clear(s.at)
+			clear(of(c).at)
 			return nil
 		}
 	case "delete":
 		return func(c *jsCall) any {
+			s := of(c)
 			e := s.get(c, c.arg(0))
 			if e == nil {
 				return false
@@ -1159,33 +1185,33 @@ func (s *jsMap) method(name string) func(c *jsCall) any {
 			return true
 		}
 	case "entries", "keys", "values":
-		return func(c *jsCall) any { return s.iter(name) }
+		return func(c *jsCall) any { return of(c).iter(name) }
 	case "forEach":
 		return func(c *jsCall) any {
 			c.needsFunction()
-			for next := s.iter("entries").next; ; {
+			for next := of(c).iter("entries").next; ; {
 				e, ok := next()
 				if !ok {
 					return nil
 				}
 				kv := e.(*jsList).items
-				c.callFor(kv[1], kv[0], s)
+				c.callFor(kv[1], kv[0], c.this)
 			}
 		}
 	case "get":
-		if !s.set {
+		if !isSet {
 			return func(c *jsCall) any {
-				if e := s.get(c, c.arg(0)); e != nil {
+				if e := of(c).get(c, c.arg(0)); e != nil {
 					return e.value
 				}
 				return nil
 			}
 		}
 	case "has":
-		return func(c *jsCall) any { return s.get(c, c.arg(0)) != nil }
+		return func(c *jsCall) any { return of(c).get(c, c.arg(0)) != nil }
 	case "set":
-		if !s.set {
-			return func(c *jsCall) any { s.put(c, c.arg(0), c.arg(1)); return s }
+		if !isSet {
+			return func(c *jsCall) any { of(c).put(c, c.arg(0), c.arg(1)); return c.this }
 		}
 	}
 	return nil

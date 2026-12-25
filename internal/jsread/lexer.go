@@ -26,6 +26,7 @@ type token struct {
 	start, end int
 	newline    bool // a line break comes before it
 	escaped    bool // a string with escapes (never a directive)
+	half       bool // a string with half of a character, which text has not
 }
 
 // is reports whether the token is this punctuator or keyword.
@@ -37,7 +38,8 @@ type lexer struct {
 	src  string
 	pos  int
 	tok  token
-	last int // where the text before tok ends, without the space between
+	last int  // where the text before tok ends, without the space between
+	half bool // readEscape read half of a character
 
 	names map[int]string // for Layout.Names; nil: nobody asked for it
 }
@@ -257,6 +259,7 @@ func (l *lexer) readNumber() float64 {
 
 func (l *lexer) readString(quote byte) string {
 	start := l.pos
+	l.half = false
 	var b strings.Builder
 	for l.pos++; ; {
 		if l.pos >= len(l.src) || l.src[l.pos] == '\n' || l.src[l.pos] == '\r' {
@@ -265,6 +268,7 @@ func (l *lexer) readString(quote byte) string {
 		switch c := l.src[l.pos]; c {
 		case quote:
 			l.pos++
+			l.tok.half = l.half
 			return b.String()
 		case '\\':
 			l.tok.escaped = true
@@ -323,14 +327,19 @@ func (l *lexer) readEscape(b *strings.Builder) {
 				l.fail(start, "invalid escape")
 			}
 			l.pos++
-			b.WriteRune(hex(end - 1))
+			u := hex(end - 1)
+			l.half = l.half || utf16.IsSurrogate(u)
+			b.WriteRune(u)
 			l.pos++
 			return
 		}
 		u := hex(4)
-		if utf16.IsSurrogate(u) && strings.HasPrefix(l.src[l.pos:], `\u`) {
-			l.pos += 2
-			u = utf16.DecodeRune(u, hex(4))
+		if utf16.IsSurrogate(u) {
+			if rest := l.src[l.pos:]; strings.HasPrefix(rest, `\u`) && !strings.HasPrefix(rest, `\u{`) {
+				l.pos += 2
+				u = utf16.DecodeRune(u, hex(4))
+			}
+			l.half = l.half || utf16.IsSurrogate(u) || u == utf8.RuneError
 		}
 		b.WriteRune(u)
 	case '\r':

@@ -41,7 +41,7 @@ func (m *jsModule) errorPrototype(class string) *Obj {
 		p.js.proto = m.errorPrototype(jsErrors[0])
 		return p
 	}
-	p.put("toString", m.method(p, "toString", func(c *jsCall) any {
+	p.put("toString", m.method(f, p, "toString", func(c *jsCall) any {
 		if !isAnyObject(c.this) {
 			c.m.fail(c.at, "toString() needs an error")
 		}

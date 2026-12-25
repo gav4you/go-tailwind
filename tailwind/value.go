@@ -33,6 +33,10 @@ type Obj struct {
 	js     *jsShape // what else a config file gave it, or nil
 }
 
+// makeList makes a list with n values. One without any has a place in memory as well, so
+// that a config file can tell it from others (see noPlace).
+func makeList(n int) []any { return make([]any, n, max(1, n)) }
+
 // NewObj makes an object from alternating key, value pairs.
 func NewObj(kv ...any) *Obj {
 	o := &Obj{values: map[string]any{}}
@@ -345,7 +349,7 @@ func decodeValue(dec *json.Decoder, depth int) (any, error) {
 			}
 			return o, nil
 		case '[':
-			arr := []any{}
+			arr := makeList(0)
 			for dec.More() {
 				v, err := decodeValue(dec, depth+1)
 				if err != nil {
