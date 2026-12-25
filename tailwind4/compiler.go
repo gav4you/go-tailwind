@@ -23,6 +23,7 @@ package tailwind4
 import (
 	"embed"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -47,7 +48,7 @@ type Options struct {
 	// LoadStylesheet reads a stylesheet that another one imports, such as
 	// "./button.css". base is the folder of the other one. LoadFile finds them as
 	// the Tailwind CLI does. The stylesheets of Tailwind itself are built in: it is
-	// not called for those.
+	// not called for those. PackageStylesheet has some of other npm packages.
 	LoadStylesheet func(id, base string) (Stylesheet, error)
 
 	// LoadModule loads the plugin or config that a `@plugin` or `@config` names.
@@ -154,7 +155,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 			throw("No `LoadStylesheet` option to import `%s` with", id)
 		} else {
 			sheet, err = o.LoadStylesheet(id, base)
-			if o.RebaseURLs {
+			if o.RebaseURLs && !sheet.isBuiltIn {
 				sheet.rebaseTo = o.Base
 			}
 		}
@@ -246,6 +247,38 @@ func builtIn(id string) (css, name string, ok bool) {
 	}
 	text, err := packageCSS.ReadFile("css/" + file + ".css")
 	return string(text), "tailwindcss/" + file + ".css", err == nil
+}
+
+// otherPackages are the stylesheets of other npm packages that are built in, by their
+// names in an `@import`. The files are in css/.
+var otherPackages = map[string]string{
+	"shadcn/tailwind.css":   "shadcn/tailwind.css",
+	"tw-animate-css":        "tw-animate-css/tw-animate.css",
+	"tw-animate-css/prefix": "tw-animate-css/tw-animate-prefix.css",
+}
+
+// PackageNames returns the npm packages with a stylesheet that is built in, besides
+// tailwindcss.
+func PackageNames() []string {
+	var names []string
+	for _, file := range otherPackages {
+		name, _, _ := strings.Cut(file, "/")
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// PackageStylesheet returns the stylesheet that is built in for an `@import` of an npm
+// package other than tailwindcss. LoadFile has it for projects without the package. ok
+// is false for all others.
+func PackageStylesheet(id string) (sheet Stylesheet, ok bool) {
+	file, ok := otherPackages[id]
+	if !ok {
+		return sheet, false
+	}
+	text, err := packageCSS.ReadFile("css/" + file)
+	return Stylesheet{Content: string(text), Base: path.Dir(file), Path: file, isBuiltIn: true}, err == nil
 }
 
 func compile(ast []*node, base string, load loaders, polyfills polyfills) *Compiler {

@@ -14,9 +14,13 @@ type Stylesheet struct {
 	// needs it only to say where something comes from, such as a mistake.
 	Path string
 
-	isBuiltIn bool   // it is one of Tailwind itself
+	isBuiltIn bool   // it is a part of this package
 	rebaseTo  string // the folder that addresses in url(…) have to start from, or ""
 }
+
+// IsBuiltIn reports whether the stylesheet is a part of this package. Then Path is only
+// a name for it, and not a file.
+func (s Stylesheet) IsBuiltIn() bool { return s.isBuiltIn }
 
 // parse reads the stylesheet. imported is the `@import` that names it.
 func (s Stylesheet) parse(imported *Place) []*node {

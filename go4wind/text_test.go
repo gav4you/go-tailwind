@@ -231,8 +231,8 @@ func TestBuildTextImportErrors(t *testing.T) {
 		{css: "@import './';", err: `input.css:1:1: Cannot import "./": read .: invalid argument`},
 		{css: "@import '../a.css';", err: `input.css:1:1: Cannot import "../a.css", because it is outside of TextOptions.FS`},
 		{css: "@import './css/../../css/apply.css';", err: `input.css:1:1: Cannot import "./css/../../css/apply.css", because it is outside of TextOptions.FS`},
-		{css: "@import 'css/apply.css';", err: `input.css:1:1: Cannot import "css/apply.css", because BuildText has no packages. The name of a file starts with ./ or ../`},
-		{css: "@import '/css/apply.css';", err: `input.css:1:1: Cannot import "/css/apply.css", because BuildText has no packages. The name of a file starts with ./ or ../`},
+		{css: "@import 'css/apply.css';", err: `input.css:1:1: Cannot import "css/apply.css", because BuildText only has the packages tailwindcss, shadcn and tw-animate-css. The name of a file starts with ./ or ../`},
+		{css: "@import '/css/apply.css';", err: `input.css:1:1: Cannot import "/css/apply.css", because BuildText only has the packages tailwindcss, shadcn and tw-animate-css. The name of a file starts with ./ or ../`},
 	} {
 		res, err := go4wind.BuildText(go4wind.TextOptions{CSS: test.css, FS: files})
 		if got := fmt.Sprint(err); err == nil && test.err != "" || err != nil && got != test.err {
@@ -246,7 +246,7 @@ func TestBuildTextImportErrors(t *testing.T) {
 
 func TestBuildTextErrors(t *testing.T) {
 	const noFiles = ", because TextOptions.FS is not set"
-	const noPackage = ", because BuildText has no packages. The name of a file starts with ./ or ../"
+	const noPackage = ", because BuildText only has the packages tailwindcss, shadcn and tw-animate-css. The name of a file starts with ./ or ../"
 	const noScript = ", because BuildText reads no JavaScript"
 	const noSearch = ", because BuildText looks for class names only in Content"
 	plugins := ". The plugins that are written in Go are " + strings.Join(tailwind4.PluginNames(), ", ")

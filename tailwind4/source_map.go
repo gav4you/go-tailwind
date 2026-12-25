@@ -11,8 +11,7 @@ import (
 // stylesheet, for the developer tools of browsers.
 type SourceMap struct {
 	// Files are the stylesheets. The map names them by their Path, which can be
-	// changed. Those of Tailwind itself have names such as
-	// "tailwindcss/theme.css".
+	// changed. Those that are built in have names such as "tailwindcss/theme.css".
 	Files []File
 	// Mappings are the places, as source maps have them.
 	Mappings string
@@ -122,8 +121,8 @@ func (c *Compiler) SourceMap() *SourceMap {
 }
 
 // PlacesAt returns where parts of the CSS that Build returned last come from, for the
-// bytes where they start. The place is nil for the rules of class names, for Tailwind's
-// own stylesheets, and when [Options.From] was not set.
+// bytes where they start. The place is nil for the rules of class names, for stylesheets
+// that are built in, and when [Options.From] was not set.
 func (c *Compiler) PlacesAt(starts []int) []*Place {
 	places := make([]*Place, len(starts))
 	if c.features == 0 { // see SourceMap

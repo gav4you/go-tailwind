@@ -39,6 +39,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - every class of `tailwindcss-animate`, `@tailwindcss/container-queries`, `@tailwindcss/aspect-ratio` and Flowbite, also with variants, values in brackets and other themes;
 - every class of daisyUI 4, with its default settings, with a prefix, without its own look and with variants;
 - every class of daisyUI 5, with and without a prefix, and 70 stylesheets that use its options, its themes and those of a project;
+- every class of `tw-animate-css` and of shadcn's stylesheet, with a prefix, variants and values of their own too, in 24 stylesheets;
 - 47 small configs with a `prefix`, an `important` selector, `safelist` patterns, colours written as functions, lists in the theme or `raw` content;
 - 152 small cases for `@layer`, `@import`, `@apply`, autoprefixer and class scanning, through the Tailwind command and its PostCSS plugin;
 - 94 lists of browsers, and 27 small projects with a browserslist config, through the Tailwind command;

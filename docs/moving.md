@@ -114,6 +114,7 @@ This gets esbuild and runs it:
 Then `package.json`, the lock file and `node_modules` can go, and so can the stage for Node [in a Dockerfile](go.md#in-a-dockerfile-or-a-github-workflow).
 
 - **You still need Node** for a front end in React, Vue or Svelte, which [can share the stylesheet](front-ends.md#a-go-back-end-with-a-node-front-end) with your Go pages, and for checks and tests that run in it, such as Prettier and Playwright.
+- **If your stylesheet imports a package from npm,** put a copy of the package's stylesheet next to it, and import that by its path: `@import "./swiper.css";`. The packages `tw-animate-css` and `shadcn` are [part of go4wind](config.md#tailwind-4) from version 1.2 on.
 - **Keep the scripts out of the stylesheet.** Tailwind 4 takes words in them for class names, and with htmx and Alpine that adds 3 KB. `@source not "./static";` leaves the folder out.
 - **If your scripts import a package from npm,** esbuild looks for it in `node_modules`. Without that, download the package's module too, and import it by its path: `import Alpine from './alpine.js'`.
 
