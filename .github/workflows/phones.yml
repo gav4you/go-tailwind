@@ -71,3 +71,29 @@ jobs:
         run: /tmp/before ${{ matrix.phone }}
       - name: After, once more
         run: /tmp/after ${{ matrix.phone }}
+
+  marks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: go build -o /tmp/go4wind ./cmd/go4wind
+      - name: Check
+        working-directory: research/phones/marks
+        run: /tmp/go4wind check -i input.css || true
+      - name: Check from the top folder
+        run: /tmp/go4wind check -cwd research/phones/marks -i input.css || true
+      - name: Compare
+        working-directory: research/phones/marks
+        run: |
+          /tmp/go4wind -i input.css -o app.css
+          echo '<i class="mt-7"></i>' >> web/home.html
+          /tmp/go4wind -i input.css -o app.css -diff || true
+      - name: Build
+        working-directory: research/phones/marks
+        run: /tmp/go4wind -i wrong.css -o app.css || true

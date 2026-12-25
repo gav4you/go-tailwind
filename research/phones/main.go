@@ -5,9 +5,9 @@
 //	./phones android
 //	./phones iphone
 //
-// The page says all the time what it shows. So this can measure how long the phone takes
-// to show an edit: while someone looks at the page, after the browser was in the
-// background, and after its connection died.
+// The page says what it shows as soon as that changes. So this can measure how long the
+// phone takes to show an edit: while someone looks at the page, after the browser was in
+// the background, and after its connection died.
 package main
 
 import (
@@ -44,13 +44,20 @@ const home = `<!doctype html>
 <body class="p-8 text-2xl bg-white">
 <h1 id="t">First text</h1>
 <script>
-  setInterval(() => navigator.sendBeacon('/shows', JSON.stringify({
-    text: t.textContent,
-    color: getComputedStyle(document.body).color,
-    notice: document.querySelector('pre[role=alert]')?.textContent ?? '',
-    page: {{ .Visit }},
-    browser: navigator.userAgent,
-  })), 50)
+  // Only what is new, and only in front of someone: a phone in the background lets
+  // requests hang, and a browser has few connections, so the page would wait for them.
+  let said = '', when = 0;
+  setInterval(() => {
+    const says = JSON.stringify({
+      text: t.textContent,
+      color: getComputedStyle(document.body).color,
+      notice: document.querySelector('pre[role=alert]')?.textContent ?? '',
+      page: {{ .Visit }},
+      browser: navigator.userAgent,
+    });
+    if (document.hidden || says === said && Date.now() < when + 1000) return;
+    if (navigator.sendBeacon('/shows', says)) [said, when] = [says, Date.now()];
+  }, 50)
 </script>
 </body>
 </html>
