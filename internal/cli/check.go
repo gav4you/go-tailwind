@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -24,7 +24,7 @@ It exits with status 1 when there are any and 2 when it could not check.
 
 // runCheck runs the command's check and returns its exit status. o has what no
 // argument sets.
-func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
+func runCheck(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	input := f.String("i, input", "", "input CSS `file`; the classes in it and in the files it imports are known (default for Tailwind 4: the stylesheet in the project that has @import \"tailwindcss\")")
 	config := f.String("c, config", "", "config `file` for Tailwind 3 (default: tailwind.config.js, .cjs, .mjs, .ts, .cts, .mts or .json in -cwd, or else in a -frontend folder)")
@@ -56,16 +56,16 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	if *frontend != "" {
 		o.Frontend = SplitGlobs(*frontend)
 	}
-	co := gotw.CheckOptions{Files: files, Strict: *strict}
+	co := go4wind.CheckOptions{Files: files, Strict: *strict}
 	if *css != "" {
 		co.CSS = SplitGlobs(*css)
 	}
 	if *ignore != "" {
 		co.Ignore = SplitGlobs(*ignore)
 	}
-	res, err := gotw.Check(o, co)
+	res, err := go4wind.Check(o, co)
 	if res.Version != 0 {
-		fmt.Fprintln(stderr, chosen(gotw.Result{Version: res.Version, VersionReason: res.VersionReason}))
+		fmt.Fprintln(stderr, chosen(go4wind.Result{Version: res.Version, VersionReason: res.VersionReason}))
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, message(err))
@@ -77,7 +77,7 @@ func runCheck(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		enc.SetIndent("", "  ")
 		problems := res.Problems
 		if problems == nil {
-			problems = []gotw.Problem{}
+			problems = []go4wind.Problem{}
 		}
 		enc.Encode(problems)
 	} else {

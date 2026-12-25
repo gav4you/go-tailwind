@@ -117,7 +117,7 @@ func (c *Context) warnImports(root *Node) {
 		case uri == "tailwindcss" || strings.HasPrefix(uri, "tailwindcss/"):
 			hint = "Use the `@tailwind` directives to include them."
 		case c.opts.PostCSS && !c.opts.InlineImports:
-			hint = "Set InlineImports (gotw -inline-imports) to include them."
+			hint = "Set InlineImports (go4wind -inline-imports) to include them."
 		}
 		c.warnAt(n, "`@import %s` is not inlined, so the output lacks the styles of that file. %s", n.Params, hint)
 	})

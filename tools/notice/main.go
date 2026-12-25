@@ -22,8 +22,8 @@ internal/lightningcss, which is under the Mozilla Public License 2.0. The source
 code of both is at https://github.com/gav4you/go4wind.
 
 Most of it is ported from the projects below. If you pass on a program that has
-the package gotw, gotwhttp/gotwdev, tailwind or tailwind4 in it, pass on these
-notices too. The package gotwhttp needs none of them.
+the package go4wind, go4windhttp/go4winddev, tailwind or tailwind4 in it, pass on these
+notices too. The package go4windhttp needs none of them.
 `
 
 func main() {
@@ -66,7 +66,7 @@ func notice(root string) (string, error) {
 		unused[filepath.Base(file)] = true
 	}
 	for _, section := range strings.Split(string(credits), "\n## ") {
-		if strings.HasPrefix(section, "gotwjs/") {
+		if strings.HasPrefix(section, "go4windjs/") {
 			continue // Go modules, which come with their own licences
 		}
 		for _, row := range rowRe.FindAllStringSubmatch(section, -1) {

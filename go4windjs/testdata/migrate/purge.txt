@@ -1,0 +1,26 @@
+The extractors of Tailwind 2 are left out too, and a function in darkMode becomes the selectors that it returns.
+-- tailwind.config.js --
+const formats = require('./formats')
+
+module.exports = {
+  purge: {
+    content: [{ raw: 'dark:p-1 dark:hover:p-1' }],
+    options: { safelist: ['p-2'], extractors: [{ extensions: ['pug'], extractor: (text) => text.split(/[.\s]/) }] },
+    // for Svelte
+    options2: { defaultExtractor: 1 },
+  },
+  darkMode: ['variant', () => formats.map((format) => `${format} &`)],
+}
+-- formats.js --
+module.exports = ['.dark', '.night']
+-- new --
+// tailwind.config.js:6: go4wind can't use extractors, so they are left out
+module.exports = {
+  purge: {
+    content: [{ raw: 'dark:p-1 dark:hover:p-1' }],
+    options: { safelist: ['p-2'] },
+    // for Svelte
+    options2: { defaultExtractor: 1 },
+  },
+  darkMode: ['variant', () => ['.dark &', '.night &']],
+}

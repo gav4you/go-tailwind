@@ -3,14 +3,14 @@
 //
 //	go run ./compare fetch -tailwind 3 projects.csv DIR
 //	go run ./compare build -tool tailwind DIR
-//	go run ./compare build -tool gotw DIR
-//	go run ./compare diff -got gotw DIR
-//	go run ./compare speed DIR tailwind gotw
+//	go run ./compare build -tool go4wind DIR
+//	go run ./compare diff -got go4wind DIR
+//	go run ./compare speed DIR tailwind go4wind
 //	go run ./compare size DIR tailwind
 //	go run ./compare stray DIR
 //	go run ./compare conflicts DIR
 //	go run ./compare unseen DIR
-//	go run ./compare options -program gotw DIR...
+//	go run ./compare options -program go4wind DIR...
 //	go run ./compare sorted DIR
 //	go run ./compare sort lists.txt > sorted.txt
 //	go run ./compare lists DIR > lists.txt
@@ -66,7 +66,7 @@ func run(args []string) error {
 		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only)
 	case "diff":
 		ref := flags.String("ref", "tailwind", "the build to compare with")
-		got := flags.String("got", "gotw", "the build to check")
+		got := flags.String("got", "go4wind", "the build to check")
 		show := flags.Int("n", 0, "how many differences to print for each stylesheet")
 		only := flags.String("only", "", "compare only the jobs whose name matches this regular `expression`")
 		if err := flags.Parse(args); err != nil {

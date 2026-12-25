@@ -1,0 +1,98 @@
+What a plugin adds, as calls that go4wind can read. The function next() hides from it
+how each is made.
+-- tailwind.config.js --
+const { next } = require('./next')
+
+function buttons({ addComponents, theme }) {
+  next(() => addComponents({ '.btn': { padding: theme('spacing.2'), '&:hover': { color: 'red' } }, '.btn-lg': { padding: '1rem' } }))
+}
+
+module.exports = {
+  content: [{ raw: 'btn hover:btn-lg tab-2 tab-[3] bar-a -bar-b clip-1 dot-red-500/50 box-1/half box-2 pick-a pick-b grid-[4] pad-sm' }],
+  prefix: '',
+  plugins: [
+    buttons, // stays a function with a name
+    ({ matchUtilities, addBase, theme }) => next(() => {
+      addBase({ html: { fontSize: [1, 2].join('') + 'px' } }, { ignored: true })
+      // The value itself, and in a text.
+      matchUtilities({ tab: (v) => ({ tabSize: v }) }, { values: { 2: '2' } })
+      matchUtilities({ bar: (v) => ({ width: next(() => `calc(${v} * 2)`) }) }, { values: { a: '1px', b: '2px' }, supportsNegativeValues: true, type: 'length' })
+      matchUtilities({ clip: (v) => next(() => ({ overflow: 'hidden', '-webkit-line-clamp': v })), 'clip-off': () => next(() => ({ overflow: 'visible' })) }, { values: { 1: '1' } })
+      // With its modifier.
+      matchUtilities({ box: (v, { modifier }) => next(() => ({ width: v, ...(modifier ? { opacity: modifier } : {}) })) }, { values: { 1: '1px', 2: '2px' }, modifiers: { half: '0.5' } })
+      // All the colours of the theme.
+      matchUtilities({ dot: (c) => next(() => ({ outlineColor: c })) }, { values: next(() => flat(theme('colors'))), type: 'color' })
+      // Different for each value.
+      matchUtilities({ pick: (v) => next(() => (v === 'x' ? { order: 1 } : { flex: 'none' })) }, { values: { a: 'x', b: 'y' } })
+      // Only for numbers.
+      matchUtilities({ grid: (v) => next(() => (isNaN(v) ? null : { columns: v })) }, { values: { 1: '1' } })
+      // Values that are objects.
+      matchUtilities({ pad: (v) => next(() => ({ padding: v.y + ' ' + v.x })) }, { values: { sm: { x: '1px', y: '2px' } } })
+    }),
+  ],
+}
+
+const flat = (colors, name = '') => Object.entries(colors).reduce((all, [k, v]) => ({ ...all, ...(typeof v === 'object' ? flat(v, k + '-') : { [name + k]: v }) }), {})
+-- next.js --
+exports.next = (f) => [0].map(f)[0]
+-- new --
+// tailwind.config.js:12: the plugin gives other CSS for grid-[0.5], grid-[4], pad-[#123456] and 10 more
+module.exports = {
+  content: [{ raw: 'btn hover:btn-lg tab-2 tab-[3] bar-a -bar-b clip-1 dot-red-500/50 box-1/half box-2 pick-a pick-b grid-[4] pad-sm' }],
+  prefix: '',
+  plugins: [
+    function buttons({ addComponents }) {
+      addComponents({
+        '.btn': { padding: '0.5rem', '&:hover': { color: 'red' } },
+        '.btn-lg': { padding: '1rem' },
+      })
+    }, // stays a function with a name
+    ({ addBase, matchUtilities, theme }) => {
+      const flattenColorPalette = require('tailwindcss/lib/util/flattenColorPalette').default
+      addBase({ html: { fontSize: '12px' } })
+      matchUtilities(
+        { tab: (value) => ({ tabSize: value }) },
+        { values: { 2: '2' } },
+      )
+      matchUtilities(
+        { bar: (value) => ({ width: `calc(${value} * 2)` }) },
+        {
+          values: { a: '1px', b: '2px' },
+          supportsNegativeValues: true,
+          type: 'length',
+        },
+      )
+      matchUtilities(
+        {
+          clip: (value) => ({ overflow: 'hidden', '-webkit-line-clamp': value }),
+          'clip-off': () => ({ overflow: 'visible' }),
+        },
+        { values: { 1: '1' } },
+      )
+      matchUtilities(
+        {
+          box: (value, { modifier }) => modifier
+            ? { width: value, opacity: modifier }
+            : { width: value },
+        },
+        { values: { 1: '1px', 2: '2px' }, modifiers: { half: '0.5' } },
+      )
+      matchUtilities(
+        { dot: (value) => ({ outlineColor: value }) },
+        { values: flattenColorPalette(theme('colors')), type: 'color' },
+      )
+      matchUtilities(
+        { pick: (value) => ({ x: { order: 1 } })[value] ?? { flex: 'none' } },
+        { values: { a: 'x', b: 'y' } },
+      )
+      matchUtilities(
+        { grid: (value) => ({ 1: { columns: '1' } })[value] ?? null },
+        { values: { 1: '1' } },
+      )
+      matchUtilities(
+        { pad: (value) => ({ sm: { padding: '2px 1px' } })[value] ?? null },
+        { values: { sm: 'sm' } },
+      )
+    },
+  ],
+}

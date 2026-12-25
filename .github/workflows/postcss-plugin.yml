@@ -1,6 +1,6 @@
 name: PostCSS plugin
 
-# Builds stylesheets in Node with tailwindcss and with gotw's PostCSS plugin. The
+# Builds stylesheets in Node with tailwindcss and with go4wind's PostCSS plugin. The
 # two must agree. The Go tests compare the plugin's side without Node.
 
 on:

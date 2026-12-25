@@ -10,7 +10,7 @@
 // with the error. make-cli-fixtures.mjs records loading.json.gz. Run by itself,
 // this script makes random projects:
 //   node loading.mjs <count> <seed> /tmp/loading.json.gz
-//   TAILWIND4_LOADING=/tmp/loading.json.gz go test -run TestLoading ./gotwjs ./tailwind4
+//   TAILWIND4_LOADING=/tmp/loading.json.gz go test -run TestLoading ./go4windjs ./tailwind4
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'

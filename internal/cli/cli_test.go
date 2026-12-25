@@ -22,13 +22,13 @@ func TestSplitGlobs(t *testing.T) {
 }
 
 func TestMessage(t *testing.T) {
-	command = "gotw"
-	if got, want := message(errors.New("no file")), "gotw: no file"; got != want {
+	command = "go4wind"
+	if got, want := message(errors.New("no file")), "go4wind: no file"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	err := fmt.Errorf("config: %w", &tailwind.UnsupportedError{File: "a.js", Line: 1, Col: 2, What: ".map"})
 	got := message(err)
-	if want := "gotw: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "gotwjs") {
-		t.Errorf("got %q, want %q and where to find gotwjs", got, want)
+	if want := "go4wind: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "go4windjs") {
+		t.Errorf("got %q, want %q and where to find go4windjs", got, want)
 	}
 }

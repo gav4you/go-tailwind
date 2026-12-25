@@ -1,0 +1,19 @@
+go4wind can't call functions for the content, so they are left out with a note.
+-- tailwind.config.js --
+module.exports = {
+  content: {
+    files: [{ raw: 'p-1' }],
+    transform: { md: (text) => text.trim() },
+    // for Slim
+    'extract': (text) => text.split(/[.\s]/),
+  },
+}
+-- new --
+// tailwind.config.js:4: go4wind can't use content.transform, so it is left out
+// tailwind.config.js:6: go4wind can't use content.extract, so it is left out
+module.exports = {
+  content: {
+    files: [{ raw: 'p-1' }],
+    // for Slim
+  },
+}

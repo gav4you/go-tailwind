@@ -82,7 +82,7 @@ jobs:
           cache: false
       - run: go test -race -count=1 -timeout 30m ./...
       - run: go test -race -count=1 -timeout 30m ./...
-        working-directory: gotwjs
+        working-directory: go4windjs
 
   report:
     needs: hunt

@@ -5,12 +5,12 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/gav4you/go4wind/gotw"
-	"github.com/gav4you/go4wind/gotwhttp"
+	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/go4windhttp"
 )
 
 func TestStylesheetIsCurrent(t *testing.T) {
-	res, err := gotw.Build(styleOptions)
+	res, err := go4wind.Build(styleOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestStylesheetIsCurrent(t *testing.T) {
 }
 
 func TestPage(t *testing.T) {
-	h := handler(gotwhttp.New("/styles/", appCSS), templates)
+	h := handler(go4windhttp.New("/styles/", appCSS), templates)
 	get := func(path string) string {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

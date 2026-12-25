@@ -27,13 +27,13 @@ func TestNotice(t *testing.T) {
 // finished stylesheet has none of the ported code in it.
 func TestServeOnly(t *testing.T) {
 	const module = "github.com/gav4you/go4wind/"
-	out, err := exec.Command("go", "list", "-deps", module+"gotwhttp").CombinedOutput()
+	out, err := exec.Command("go", "list", "-deps", module+"go4windhttp").CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, pkg := range strings.Fields(string(out)) {
-		if strings.HasPrefix(pkg, module) && pkg != module+"gotwhttp" {
-			t.Errorf("gotwhttp imports %s", pkg)
+		if strings.HasPrefix(pkg, module) && pkg != module+"go4windhttp" {
+			t.Errorf("go4windhttp imports %s", pkg)
 		}
 	}
 }

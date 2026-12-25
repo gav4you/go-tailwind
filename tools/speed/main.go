@@ -29,7 +29,7 @@ var packages = []struct {
 	name string
 	runs []selection
 }{
-	{"gotw", []selection{
+	{"go4wind", []selection{
 		{"^BenchmarkBuilder$/^small$/^cli$/^clean$", "200ms"}, // the others are too short to compare
 		{"^BenchmarkBuilder$/^large$/^next$/^clean$", "1x"},
 		{"^BenchmarkBuilder$/^large$/^next$/^new", "10x"}, // the first few take longer

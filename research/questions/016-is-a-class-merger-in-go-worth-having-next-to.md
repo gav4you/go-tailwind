@@ -40,5 +40,5 @@ reopen: One of the two packages gets a release that works with version 4 and wit
 ## Opinion
 
 - It is a feature that Go developers use already, and that is better in Go than in JavaScript: the server has the stylesheet, so a merger can see that `text-tiny` is a size and `text-brand` a colour. npm's needs a config for that.
-- It belongs next to `gotwhttp`, which has the stylesheet in the program already.
+- It belongs next to `go4windhttp`, which has the stylesheet in the program already.
 - 7% of all templ projects with Tailwind use a merger today. That is not many, but more than for any other idea on the list about Go only.

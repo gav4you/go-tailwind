@@ -1,0 +1,479 @@
+package go4wind
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gav4you/go4wind/internal/cssmin"
+	"github.com/gav4you/go4wind/internal/lightningcss"
+	"github.com/gav4you/go4wind/tailwind"
+)
+
+// Builder builds one stylesheet again and again while its files are edited.
+// Each Build looks at the config, the input CSS and the content files, and
+// redoes only what changed since the one before: it reads the lines of a file
+// that are new, generates the classes that are new, and does nothing more
+// when the stylesheet stays the same. The stylesheet is always the one a
+// clean build of the same files gives, byte for byte.
+//
+// A Builder is safe for concurrent use, and there is nothing to close.
+type Builder struct {
+	o  Options
+	mu sync.Mutex
+
+	version    int  // of Tailwind
+	versionOf  deps // the files it comes from
+	versionErr error
+	missing    bool // the input CSS names a stylesheet or folder that is not there
+
+	at      string           // the config that the input CSS names with @config
+	config  deps             // the files cfg comes from
+	cfg     *tailwind.Config // nil for Tailwind 4
+	cfgErr  error
+	input   deps   // the files css comes from, with those it imports
+	css     string // only for Tailwind 3
+	cssErr  error
+	find    finder // nil without a config
+	found   *found
+	libs    libraryTracker     // the component libraries that content files import
+	files   map[string]*source // the content files, libraries included
+	content content            // their candidates
+	syntax  syntax             // what content was read with
+	unused  string             // a config that no @config names, for Tailwind 4, or ""
+
+	stale    bool     // something changed since the last build
+	engine   engine   // for cfg and css, nil when either changed
+	warnings []string // of the engine's last build
+	built    string   // what the engine built for res
+	res      Result   // the last good build
+	loadErr  error    // why the files could not be read
+	buildErr error    // why the last build failed
+
+	rev      int            // counts the updates
+	unread   int            // how many files the last update could not find or read, without a PathError
+	changed  map[string]int // the update that found a file changed last
+	watchers int            // how many Watch calls are running
+}
+
+// content holds the candidates of the content files.
+type content interface {
+	Set(file, text string) error
+	Remove(file string)
+	Candidates() []string
+}
+
+// engine makes the stylesheet for candidates.
+type engine interface {
+	Build(candidates []string) (css string, err error)
+}
+
+// syntax is what decides how the candidates in a line are found.
+type syntax struct {
+	separator, prefix string
+	functions         bool // the config's own, which can't be compared
+}
+
+// NewBuilder returns a Builder for o. It reads no file before the first Build
+// or Watch.
+func NewBuilder(o Options) *Builder {
+	if o.Dir == "" {
+		o.Dir = "."
+	}
+	for _, p := range []*string{&o.Dir, &o.ConfigPath, &o.Input} {
+		if *p == "" {
+			continue
+		}
+		if abs, err := filepath.Abs(*p); err == nil {
+			*p = abs
+		}
+	}
+	return &Builder{o: o, changed: map[string]int{}}
+}
+
+// Build brings the stylesheet up to date with the files on disk and returns
+// it. If none of them changed, that is the result of the last build. With an
+// error, the Result is the last one that built, or has only the version of
+// Tailwind CSS when none has yet.
+func (b *Builder) Build() (Result, error) {
+	if err := b.o.check(); err != nil {
+		return Result{}, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	// Searching a large tree for new files can take longer than the build. If
+	// Watch does that already, look only where files are.
+	b.update(b.look(b.watchers == 0 || b.found == nil || b.found.took < 10*time.Millisecond))
+	return b.res, b.err()
+}
+
+func (b *Builder) err() error {
+	if b.loadErr != nil {
+		return b.loadErr
+	}
+	return b.buildErr
+}
+
+// listing is the files the stylesheet is built from, as they are on disk now.
+type listing struct {
+	deps    []entry
+	found   []entry // the content files that the search found
+	content []entry // these and the files of the libraries
+	sources []entry // the files that decide which libraries there are
+	err     error
+	took    time.Duration // without the search
+}
+
+func (l listing) equal(m listing) bool {
+	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content) && slices.Equal(l.sources, m.sources)
+}
+
+// empty returns the files that are empty.
+func (l listing) empty() map[string]bool {
+	out := map[string]bool{}
+	for _, list := range [][]entry{l.deps, l.content, l.sources} {
+		for _, e := range list {
+			if e.size == 0 {
+				out[e.path] = true
+			}
+		}
+	}
+	return out
+}
+
+// look lists the files. Unless everywhere is set, it leaves out new ones in
+// folders that were not near any content at the last search.
+func (b *Builder) look(everywhere bool) listing {
+	var l listing
+	start := time.Now()
+	if b.find != nil && b.o.Candidates == nil {
+		f := b.found
+		switch {
+		case f == nil || everywhere:
+			f, l.err = search(b.find)
+		case f.folders == nil || f.isOld():
+			f, l.err = f.again(b.o.Dir, b.find)
+		}
+		if f != b.found {
+			start = time.Now()
+		}
+		if l.err == nil {
+			b.found = f
+			for _, file := range f.files {
+				if e := stat(file); e.size >= 0 {
+					l.found = append(l.found, e)
+				}
+			}
+			b.libs.list(&l)
+		}
+	}
+	lists := []deps{b.versionOf, b.config, b.input, b.libs.deps}
+	if b.found != nil {
+		lists = append(lists, b.found.ignore)
+	}
+	for _, d := range lists {
+		for path := range d {
+			l.deps = append(l.deps, stat(path))
+		}
+	}
+	slices.SortFunc(l.deps, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
+	l.took = time.Since(start)
+	return l
+}
+
+// update reads the files that changed and, if any did, builds again.
+func (b *Builder) update(l listing) {
+	b.rev++
+	b.unread = 0
+	b.loadErr = b.load(&l)
+	if b.missing {
+		b.unread++
+	}
+	if b.loadErr == nil && b.stale {
+		b.stale = false
+		b.buildErr = guard(func() error { return b.build(l.content) })
+	}
+}
+
+// load brings the input CSS, the config and the candidates up to date.
+func (b *Builder) load(l *listing) error {
+	if err := b.loadVersion(); err != nil {
+		return err
+	}
+	if b.version == 4 {
+		return b.loadTailwind4(l)
+	}
+	if err := b.loadInput(); err != nil {
+		return err
+	}
+	isNew, err := b.loadConfig()
+	if err != nil {
+		return err
+	}
+	if isNew {
+		*l = b.look(true)
+	}
+	if l.err != nil {
+		return l.err
+	}
+	return b.loadContent(l)
+}
+
+func (b *Builder) loadInput() error {
+	if b.input != nil && !b.input.changed(b.note) {
+		return b.cssErr
+	}
+	b.input, b.engine, b.stale = deps{}, nil, true
+	if b.css, b.cssErr = b.o.loadInput(b.input.read); b.cssErr != nil {
+		return b.cssErr
+	}
+	at, err := tailwind.AtConfig(b.css, b.o.Input, b.input.read)
+	if err == nil && at != b.at {
+		b.at, b.config = at, nil
+	}
+	b.cssErr = err
+	return err
+}
+
+// loadConfig also says whether the config is a new one.
+func (b *Builder) loadConfig() (isNew bool, err error) {
+	if b.config != nil && !b.config.changed(b.note) {
+		return false, b.cfgErr
+	}
+	b.config, b.cfg, b.engine, b.find, b.found, b.stale = deps{}, nil, nil, nil, nil, true
+	b.cfgErr = guard(func() error {
+		cfg, err := b.o.loadConfig(b.at, b.config.read)
+		if err != nil {
+			return err
+		}
+		syn := syntax{cfg.Separator, cfg.Prefix, len(cfg.Extract)+len(cfg.Transform) > 0}
+		if b.content == nil || syn != b.syntax || syn.functions {
+			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
+		}
+		b.cfg = cfg
+		b.find = func() ([]string, deps, error) {
+			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
+			return files, nil, err
+		}
+		return nil
+	})
+	return true, b.cfgErr
+}
+
+func (b *Builder) loadContent(l *listing) (failed error) {
+	first := b.files == nil
+	if first {
+		b.files = map[string]*source{}
+	}
+	reads := map[string]*reading{}
+	// The files that come or go because of another one, which is noted already.
+	var moved map[string]bool
+	if b.o.Candidates == nil && !b.o.NoLibraries {
+		finish := b.libs.search(b.o.Dir, l)
+		b.read(l.content, reads)
+		moved = finish(b.note)
+	}
+	b.read(l.content, reads)
+	for _, e := range l.content {
+		r := reads[e.path]
+		err := r.err
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // removed since it was listed
+		}
+		if err != nil && b.version == 4 {
+			b.unread++
+			continue // as Tailwind does
+		}
+		if r.changed && !first && !(b.files[e.path] == nil && moved[e.path]) {
+			b.note(e.path)
+		}
+		b.files[e.path], r.source.rev = r.source, b.rev
+		if err == nil {
+			err = r.source.err
+		}
+		if failed == nil {
+			failed = err
+		}
+	}
+	for path, s := range b.files {
+		if s.rev != b.rev {
+			delete(b.files, path)
+			b.content.Remove(path)
+			if !moved[path] {
+				b.note(path)
+			}
+		}
+	}
+	for path := range reads {
+		if b.files[path] == nil { // read before it was clear that it does not belong to a library any more
+			b.content.Remove(path)
+		}
+	}
+	return failed
+}
+
+// reading is what came of reading a content file.
+type reading struct {
+	*source
+	changed bool
+	err     error // why it could not be read
+}
+
+// read reads the content files that changed and finds their candidates, several
+// files at a time. It leaves out those in reads, where it puts the others.
+func (b *Builder) read(files []entry, reads map[string]*reading) {
+	var list []*reading
+	var entries []entry
+	for _, e := range files {
+		if reads[e.path] != nil {
+			continue
+		}
+		r := &reading{source: b.files[e.path]}
+		if r.source == nil {
+			r.source = &source{}
+		}
+		reads[e.path] = r
+		if !r.same(e) {
+			list, entries = append(list, r), append(entries, e)
+		}
+	}
+	one := func(i int) {
+		r, e := list[i], entries[i]
+		var text []byte
+		text, r.changed, r.err = r.refresh(e)
+		if r.err == nil && r.changed {
+			r.source.err = guard(func() error { return b.content.Set(e.path, string(text)) })
+		}
+	}
+	if b.syntax.functions {
+		for i := range list {
+			one(i)
+		}
+		return
+	}
+	parallel(len(list), one)
+}
+
+func (b *Builder) build(content []entry) error {
+	first := b.engine == nil
+	if first {
+		opts := b.o.engineOptions()
+		opts.ReadFile = b.input.read
+		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
+		b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
+	}
+	b.warnings = nil
+	if b.cfg != nil {
+		b.warnings = slices.Clone(b.cfg.Warnings)
+	}
+	b.warnings = append(b.warnings, b.withoutEffect()...)
+	var libs []string
+	if b.libs.last != nil {
+		libs = b.libs.last.modules
+		b.warnings = append(b.warnings, b.libs.last.warnings...)
+	}
+	cands := b.o.Candidates
+	var files []string
+	if cands == nil {
+		if b.cfg != nil && len(b.cfg.Content) == 0 && len(b.cfg.RawContent) == 0 {
+			b.warnings = append(b.warnings, noContent)
+		}
+		cands = b.content.Candidates()
+		for _, e := range content {
+			if b.files[e.path] != nil {
+				files = append(files, e.path)
+			}
+		}
+	}
+	built, err := b.engine.Build(cands)
+	if err != nil {
+		return err
+	}
+	css := b.res.CSS
+	if first || built != b.built {
+		if css, err = b.finish(built); err != nil {
+			return err
+		}
+	}
+	b.built = built
+	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
+	return nil
+}
+
+const noContent = "The `content` option in your Tailwind CSS configuration is missing or empty. Configure your content sources or your generated CSS will be missing styles."
+
+// withoutEffect says which options do nothing with this version of Tailwind CSS.
+// They are no errors, because its own command takes them without a word.
+func (b *Builder) withoutEffect() (warnings []string) {
+	if b.unused != "" {
+		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+	}
+	if b.version == 4 && b.o.Content != nil {
+		warnings = append(warnings, "the content globs are not used, because Tailwind 4 needs @source in the input CSS for files that it does not find by itself")
+	}
+	if b.version == 4 && b.o.NoAutoprefixer {
+		warnings = append(warnings, "there is no autoprefixer to leave out, because only Tailwind 3 has one")
+	}
+	if b.version == 3 && b.o.Optimize {
+		warnings = append(warnings, "the option to optimize without minifying has no effect, because only Tailwind 4 has it")
+	}
+	return warnings
+}
+
+// finish is what the options do to Tailwind's output.
+func (b *Builder) finish(css string) (string, error) {
+	small, err := css, error(nil)
+	switch {
+	case b.o.Pipeline == Next:
+		small, err = runLightningCSS(css, lightningcss.NextTargets)
+	case b.version == 3 && b.o.Minify:
+		small = cssmin.Minify(css)
+	case b.version == 4 && (b.o.Minify || b.o.Optimize):
+		small, err = lightningcss.Optimize(css, b.o.Minify)
+	}
+	var wrong *lightningcss.Error
+	if errors.As(err, &wrong) {
+		// Nobody sees these lines, so the place is what is on it
+		text := wrong.Text
+		if len(text) > 200 {
+			text = strings.ToValidUTF8(text[:200], "") + "…"
+		}
+		return "", fmt.Errorf("go4wind: %s, in %q", wrong.Message, text)
+	}
+	return small, err
+}
+
+// note records that a file changed.
+func (b *Builder) note(path string) {
+	b.stale = true
+	b.changed[filepath.ToSlash(path)] = b.rev
+}
+
+// changedSince lists the files that changed after an update.
+func (b *Builder) changedSince(rev int) []string {
+	var out []string
+	for path, r := range b.changed {
+		if r > rev {
+			out = append(out, path)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// guard runs fn and returns a panic, which is how the Go ports refuse some
+// input, as an error.
+func guard(fn func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("go4wind: %v", r)
+		}
+	}()
+	return fn()
+}

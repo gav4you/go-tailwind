@@ -1,6 +1,6 @@
 // Records what the command of @tailwindcss/cli 4 does with many command lines, in
-// ../../testdata/commands/tailwind4.json. TestCommands in cmd/gotw gives the same
-// ones to gotw.
+// ../../testdata/commands/tailwind4.json. TestCommands in cmd/go4wind gives the same
+// ones to go4wind.
 //
 // Run: npm ci && node make-command-fixtures.mjs
 import path from 'node:path'

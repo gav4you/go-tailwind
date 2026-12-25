@@ -2,9 +2,9 @@
 // reference/node_modules makes of each: a config, a stylesheet and a page with
 // class names. The same count and seed give the same projects.
 //
-// To compare gotw on other ones than those in the fixture:
+// To compare go4wind on other ones than those in the fixture:
 //   node tailwind3.mjs <count> <seed> /tmp/tailwind3.json.gz
-//   TAILWIND3_CASES=/tmp/tailwind3.json.gz go test -run TestRandomProjects ../../gotw
+//   TAILWIND3_CASES=/tmp/tailwind3.json.gz go test -run TestRandomProjects ../../go4wind
 // One project alone, by the name that the test gives it, such as 7-1234:
 //   node tailwind3.mjs 7-1234 /tmp/tailwind3.json.gz
 // The projects of earlier recordings once more, such as those of the fixture:

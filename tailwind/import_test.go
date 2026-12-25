@@ -106,7 +106,7 @@ func TestImportWarnings(t *testing.T) {
 	css := "@import \"https://example.com/x.css\";\n@import \"./a.css\";\n@import \"tailwindcss/utilities\" screen;\n@import 'tailwindcss/utilities';\n@media print {\n  @import \"./a.css\";\n  @import \"tailwindcss\";\n}\n"
 	dir := writeSheets(t, map[string]string{"in.css": css, "a.css": ".a { color: red }"})
 	const lacks = " is not inlined, so the output lacks the styles of that file. "
-	inline := "Set InlineImports (gotw -inline-imports) to include them."
+	inline := "Set InlineImports (go4wind -inline-imports) to include them."
 	directives := "Use the `@tailwind` directives to include them."
 	top := "Move it to the top level of the file to include them."
 	for _, tc := range []struct {

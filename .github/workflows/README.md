@@ -3,15 +3,15 @@
 | Workflow | When | What it does |
 |---|---|---|
 | [`test`](test.yml) | each pull request, and `main` | All Go tests on Linux, on Windows, on ARM and with the oldest Go. |
-| [`PostCSS plugin`](postcss-plugin.yml) | the same | Builds in Node with `tailwindcss` and with gotw's plugin, and compares. |
+| [`PostCSS plugin`](postcss-plugin.yml) | the same | Builds in Node with `tailwindcss` and with go4wind's plugin, and compares. |
 | [`Hugo`](hugo.yml) | the same, when an engine or the guide changes | Follows the guide in `examples/hugo` with the real Hugo. |
 | [`Tailwind releases`](tailwind-releases.yml) | four times a day, and pull requests that touch an engine | Compares the engines with the version of Tailwind that they name, and files an issue about a new one. |
 | [`speed`](speed.yml) | pull requests that touch an engine, and `main` each week | Red when a benchmark takes 10% longer than before. |
 | [`nightly`](nightly.yml) | each night | Compares the engines with the real tools on random input for an hour, and files an issue about what differs. Runs the tests with Go's race detector. |
 | [`mac`](mac.yml) | after a merge, and later until it passed | The tests of `test`, on Macs. |
 | [`systems`](systems.yml) | each week | The same tests on Linux with other processors, and on FreeBSD, NetBSD and OpenBSD. |
-| [`security`](security.yml) | `main`, each week, and pull requests that change Go modules or workflows | CodeQL, and known problems in Go and in the modules of `gotwjs`. |
-| [`release`](release.yml) | a tag such as `v1.0.0`, and each week as a trial | Builds `gotw` and `gotwjs` for each system and tries them there. For a tag it also makes a draft of the release with them. |
+| [`security`](security.yml) | `main`, each week, and pull requests that change Go modules or workflows | CodeQL, and known problems in Go and in the modules of `go4windjs`. |
+| [`release`](release.yml) | a tag such as `v1.0.0`, and each week as a trial | Builds `go4wind` and `go4windjs` for each system and tries them there. For a tag it also makes a draft of the release with them. |
 
 [`dependabot.yml`](../dependabot.yml) opens a pull request a week with new versions of the actions and of the Go modules.
 

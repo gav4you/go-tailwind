@@ -1,5 +1,5 @@
 // PM decision 9b: what Tailwind 3 itself extracts from templ and Go
-// sources, as the oracle for the Go extractor (TestTemplContent in gotw/).
+// sources, as the oracle for the Go extractor (TestTemplContent in go4wind/).
 // Runs Tailwind as a PostCSS plugin over the hand-written fixtures in
 // testdata/templ/ (no templ toolchain needed) with the default theme and
 //   content: ['./**/*.{templ,go}']   (globs relative to cwd = testdata/templ)
@@ -12,7 +12,7 @@
 //           with --no-autoprefixer (the config file is written to the OS temp
 //           dir; the CLI resolves content from cwd = testdata/templ)
 //   nextCss: css through npm lightningcss 1.33.0 with Turbopack's options (as
-//           in make-lightningcss-fixtures.cjs): what `gotw -pipeline next` must give
+//           in make-lightningcss-fixtures.cjs): what `go4wind -pipeline next` must give
 // Run: cd reference && node make-templ-fixtures.cjs
 const fs = require('fs'), path = require('path');
 const postcss = require('postcss');

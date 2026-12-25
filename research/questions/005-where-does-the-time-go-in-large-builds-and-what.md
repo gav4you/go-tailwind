@@ -24,12 +24,12 @@ From [`data/engines-2026-12-24.md`](../data/engines-2026-12-24.md) (S59), 160 st
 - **Asking Go for component libraries** (`go list`) adds 47 to 95 ms to small projects and 190 to 410 ms to large ones. If modules are missing in the cache, Go downloads them first, which took 17 seconds once.
 - **In version 3, the step that adds prefixes** gets much slower with very large stylesheets: 6 of 8 seconds for 4.8 MB of CSS. The cause is a search through all neighbours for each rule.
 - Starting the program takes 5 ms, and the compiler itself 2 to 3 ms in a small project. Nothing there is worth a cache.
-- While it watches, gotw answers a change in 2 to 3 ms already.
+- While it watches, go4wind answers a change in 2 to 3 ms already.
 
 ## Reported
 
 - Go developers complain about slow reloads, but the slow part they name is compiling Go, not Tailwind (S4, S26).
-- 210 MB for each watching Tailwind, so that nine projects fill a small server (S38). gotw needs 15 MB for half of the projects.
+- 210 MB for each watching Tailwind, so that nine projects fill a small server (S38). go4wind needs 15 MB for half of the projects.
 
 ## Opinion
 

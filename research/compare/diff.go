@@ -110,7 +110,7 @@ func diffAll(root, ref, got string, show int, only string) error {
 
 var (
 	paths   = regexp.MustCompile(`(/|\./|\.\./)?[\w.@~-]+(/[\w.@~-]+)+`)
-	numbers = regexp.MustCompile(`\d+`)
+	numbers = regexp.MustCompile(`\b\d+`) // not the 4 of go4wind
 	quoted  = regexp.MustCompile("[\"'`][^\"'`]*[\"'`]")
 )
 
@@ -120,7 +120,7 @@ func reason(r result) string {
 	text := r.Error
 	for line := range strings.Lines(r.Log) {
 		line = strings.Trim(line, " \t\r\n│┌└|")
-		if strings.HasPrefix(line, "gotw: Tailwind ") {
+		if strings.HasPrefix(line, "go4wind: Tailwind ") {
 			continue // it says which version it took, and why
 		}
 		if len(line) > len("Error:") {

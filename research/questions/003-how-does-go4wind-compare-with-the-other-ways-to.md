@@ -22,7 +22,7 @@ From [`data/engines-2026-12-24.md`](../data/engines-2026-12-24.md) (S59), on the
 - **Breadth, version 4:** Rocketwind builds 330 of 420, go4wind 300. The difference is typography and forms. Tailwind's standalone program builds 416.
 - **Breadth, version 3:** go4wind builds 547 of 550 with its add-on for JavaScript configs. Rocketwind takes a config only as JSON, which fits 351 of 558, and 77 of these come out differently.
 - **Speed:** half of the version 4 builds take at most 27 ms, against 175 ms with npm, 125 with the standalone program and 18 with Rocketwind. On two projects with thousands of files go4wind is the slowest of them.
-- **Size:** `gotw` has 9.7 MB, like Rocketwind, the standalone programs 43 and 109 MB.
+- **Size:** `go4wind` has 9.7 MB, like Rocketwind, the standalone programs 43 and 109 MB.
 - **Bytes:** the standalone program differs from npm in 408 of 416 stylesheets, by the quotes in the base styles. go4wind writes what npm writes. Who moves from npm to go4wind sees no change in their repository; who moves to the standalone program does.
 - **Users:** no public package of anybody else imports Rocketwind, alexisbcz/tailwind, Galewind or dhamidi/tailwind-go.
 
@@ -34,6 +34,6 @@ From [`data/engines-2026-12-24.md`](../data/engines-2026-12-24.md) (S59), on the
 ## Opinion
 
 - **Rocketwind is the one to watch.** It came out in November 2026, has the same aim, is faster and has more around it: typography and forms for version 4, class sorting, source maps, functions for editors, building CSS while an app runs. If go4wind were only "Tailwind in Go", it would be second today.
-- What go4wind has and Rocketwind hasn't: the same bytes, JavaScript configs and plugins, component libraries from the module cache, a front end next to the Go code, and `gotw check`.
+- What go4wind has and Rocketwind hasn't: the same bytes, JavaScript configs and plugins, component libraries from the module cache, a front end next to the Go code, and `go4wind check`.
 - "The same bytes as npm" is worth saying in public only next to what is missing. 71% of the real version 4 projects build today, and the others stop with an error, which is the right thing to do but still a no.
 - The other real competitor is not an engine but Tailwind's own program. It works for nearly everybody, and the reasons to leave it are size, memory, odd platforms, and a program that runs JavaScript.

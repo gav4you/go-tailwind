@@ -5,7 +5,7 @@
 //	css, err := c.Build([]string{"flex", "md:hover:bg-red-500/50"})
 //
 // It gives the same CSS as the npm package, byte for byte. Package scanner finds
-// the class names in files, and package gotw builds a stylesheet for a project
+// the class names in files, and package go4wind builds a stylesheet for a project
 // with both.
 //
 // Plugins and configs for `@plugin` and `@config` can be written in Go
@@ -16,7 +16,7 @@
 //
 // Releases of version 1 keep what plugins and configs need: RegisterPlugin,
 // PluginNames, LoadModule, ModuleRequest, ModuleKind with its constants, and
-// Module. The rest is for package gotw and the module gotwjs, and any release
+// Module. The rest is for package go4wind and the module go4windjs, and any release
 // can change it.
 package tailwind4
 
@@ -45,7 +45,7 @@ type Options struct {
 
 	// LoadModule loads the plugin or config that a `@plugin` or `@config` names.
 	// The function LoadModule finds them as the Tailwind CLI does, and reads those
-	// that need no JavaScript engine. The one in package gotwjs has an engine.
+	// that need no JavaScript engine. The one in package go4windjs has an engine.
 	LoadModule func(ModuleRequest) (Module, error)
 }
 

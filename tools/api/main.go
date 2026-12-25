@@ -35,14 +35,14 @@ const header = `# What version 1 of go4wind keeps in every release. "go run ./to
 
 // packages are those that version 1 keeps. Of one with a section "Compatibility" in
 // its documentation it keeps what that names.
-var packages = []string{"gotw", "gotwhttp", "gotwhttp/gotwdev", "gotwjs", "tailwind", "tailwind4"}
+var packages = []string{"go4wind", "go4windhttp", "go4windhttp/go4winddev", "go4windjs", "tailwind", "tailwind4"}
 
-// commands are the functions that read the options of a command. gotwjs has those
-// of gotw too.
+// commands are the functions that read the options of a command. go4windjs has those
+// of go4wind too.
 var commands = []struct{ name, dir, function string }{
-	{"gotw", "internal/cli", "runBuild"},
-	{"gotw check", "internal/cli", "runCheck"},
-	{"gotwjs migrate", "gotwjs/cmd/gotwjs", "migrate"},
+	{"go4wind", "internal/cli", "runBuild"},
+	{"go4wind check", "internal/cli", "runCheck"},
+	{"go4windjs migrate", "go4windjs/cmd/go4windjs", "migrate"},
 }
 
 func main() {

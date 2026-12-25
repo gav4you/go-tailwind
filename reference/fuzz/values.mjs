@@ -134,7 +134,7 @@ function complex(r, depth) {
     .reduce((all, next) => all + r.pick(['_', '_', '>', '_>_', '+', '~', '_~_']) + next)
 }
 
-// A broken attribute, or a | in a wrong place, stays as it is in gotw. The
+// A broken attribute, or a | in a wrong place, stays as it is in go4wind. The
 // original finds a new meaning for most, such as [*|class] in [class*\"x y"].
 const intact = (text) => (text.match(/\[.*?(\]|$)/g) ?? []).every((a) => ATTRIBUTES.includes(a)) &&
   !text.replace(/\[.*?\]|(svg|\*)\|a/g, '').includes('|')

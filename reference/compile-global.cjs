@@ -4,7 +4,7 @@
 // CLI with the Postiz config, like generate.cjs. All outputs contain Postiz
 // (AGPL) CSS, so they stay in the ignored out/ directory (global.css alone is
 // also committed as testdata/ref/global.css, PM decision 7; see THIRD-PARTY.md):
-//   out/global.css               sass output (input to Tailwind and to gotw)
+//   out/global.css               sass output (input to Tailwind and to go4wind)
 //   out/global-tw.css            Tailwind CLI, autoprefixer on
 //   out/global-tw-noprefix.css   Tailwind CLI, --no-autoprefixer
 const fs = require('fs'), path = require('path');

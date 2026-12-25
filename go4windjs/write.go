@@ -1,0 +1,229 @@
+package go4windjs
+
+// Writing values of the engine as code that go4wind can read: data as it is, and
+// functions as what they return. Plugins are in writeplugin.go.
+
+import (
+	"errors"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/dop251/goja"
+
+	"github.com/gav4you/go4wind/tailwind"
+)
+
+var errUnwritable = errors.New("the config has something that is not data and that a config has no place for")
+
+// write is a value as code for the place p of a config. ok is false for what is
+// neither data nor something that a config can have there.
+func (g *migration) write(v goja.Value, p place) (x any, ok bool) {
+	err := g.try(func() {
+		if x = g.value(v, p, 0); x == code("undefined") && isFunction(v) {
+			panic(errUnwritable)
+		}
+	})
+	if err != nil {
+		g.failure = err
+	}
+	return x, err == nil
+}
+
+func (g *migration) value(v goja.Value, p place, depth int) any {
+	if depth > 100 {
+		panic(errUnwritable)
+	}
+	o, ok := v.(*goja.Object)
+	switch {
+	case v == nil || goja.IsUndefined(v):
+		return code("undefined")
+	case ok:
+	case goja.IsString(v):
+		return g.string(v.String())
+	case goja.IsNull(v), goja.IsNumber(v), v.ExportType().Kind() == reflect.Bool:
+		return code(v.String())
+	default:
+		panic(errUnwritable)
+	}
+	if at, ok := g.places[o]; ok && p == elsewhere {
+		p = at
+	}
+	if n := g.e.cssNode(o); n != nil {
+		return styles(n)
+	}
+	switch {
+	case p == inPlugin:
+		return g.plugin(o)
+	case p == inPreset:
+		return g.preset(o)
+	case isFunction(o):
+		return g.function(o, p)
+	}
+	switch o.ClassName() {
+	case "Array":
+		l := list{}
+		for i := range o.Get("length").ToInteger() {
+			v := o.GetIdx(i)
+			x := g.value(v, p.in(strconv.FormatInt(i, 10)), depth+1)
+			if o, ok := v.(*goja.Object); ok && g.e.cssNode(o) != nil {
+				if sheet, ok := x.(list); ok {
+					l = append(l, sheet...)
+					continue
+				}
+			}
+			l = append(l, x)
+		}
+		return l
+	case "RegExp":
+		return code(o.String())
+	case "String":
+		return g.string(o.String())
+	case "Number", "Boolean":
+		return code(o.String())
+	case "Object":
+		x, keys := object{}, o.Keys()
+		if from, n := g.fromTheme(o, keys); from != nil && p == inCall {
+			if n == len(keys) {
+				return from
+			}
+			x, keys = object{{nil, from}}, keys[n:]
+		}
+		var note string
+		for _, k := range keys {
+			if p.in(k) == inReaders && p != inReaders && !isNullish(o.Get(k)) {
+				note = readers[k]
+				continue
+			}
+			x = append(x, property{str(k), g.value(o.Get(k), p.in(k), depth+1)})
+		}
+		if note != "" {
+			return noted{note, x}
+		}
+		return x
+	}
+	panic(errUnwritable)
+}
+
+// readers are the functions for the content. go4wind has no way to call them.
+var readers = map[string]string{
+	"extract":          "go4wind can't use content.extract, so it is left out",
+	"transform":        "go4wind can't use content.transform, so it is left out",
+	"defaultExtractor": "go4wind can't use defaultExtractor, so it is left out",
+	"extractors":       "go4wind can't use extractors, so they are left out",
+}
+
+// string is a string, as a path from the file when it is one in its directory.
+func (g *migration) string(s string) any {
+	dir := filepath.ToSlash(filepath.Dir(g.file))
+	path := strings.TrimPrefix(s, "!")
+	if rest, ok := strings.CutPrefix(path, dir); ok && len(dir) > 1 && (rest == "" || rest[0] == '/') && g.hasDir() {
+		return pattern{s[:len(s)-len(path)], "__dirname", rest}
+	}
+	return str(s)
+}
+
+func (g *migration) function(o *goja.Object, p place) any {
+	f, _ := goja.AssertFunction(o)
+	switch p {
+	case inCall:
+		return o // for the call to write
+	case inSection:
+		args := g.e.sectionArgs(&tailwind.FuncArgs{Theme: g.theme})
+		return g.first(o, p, "",
+			func() any {
+				text, _ := g.source(o).(code)
+				if !g.typed {
+					return text
+				}
+				// TypeScript has no type for the argument in a section of the project.
+				m := oneArgument.FindStringSubmatch(string(text))
+				if m == nil {
+					return nil
+				}
+				return code("(" + m[1] + ": any) =>" + m[2])
+			},
+			func() any { return g.value(g.e.call(f, args...), inColors, 0) })
+	case inColors:
+		return g.color(o, f)
+	case inDark:
+		return g.first(o, p, "the function in darkMode changes rules in a way that go4wind can't, so dark: gives other CSS",
+			func() any { return g.source(o) },
+			func() any { return g.darkVariant(o) })
+	case elsewhere: // Tailwind doesn't call it
+		return g.first(o, p, "", func() any { return g.source(o) }, func() any { return code("undefined") })
+	}
+	panic(errUnwritable)
+}
+
+// oneArgument is an arrow function with one argument, a name or the names of
+// some of its properties.
+var oneArgument = regexp.MustCompile(`(?s)^\(?\s*(\{[^{}]*\}|[\w$]+)\s*\)?\s*=>(.*)$`)
+
+// first is the first way to write v that go4wind reads as v, or the last one with
+// the note.
+func (g *migration) first(v goja.Value, p place, note string, ways ...func() any) (x any) {
+	for _, way := range ways {
+		var y any
+		if g.try(func() { y = way() }) != nil || y == nil {
+			continue
+		}
+		if x = y; g.reads(g.style.text(x, "", 0), v, p) {
+			return x
+		}
+	}
+	if x == nil {
+		panic(errUnwritable)
+	}
+	if note == "" {
+		return x
+	}
+	return noted{note, x}
+}
+
+// source is the text of a function. It is of use when the function needs
+// nothing but its arguments.
+func (g *migration) source(o *goja.Object) any {
+	s := o.String()
+	if strings.Contains(s, "[native code]") {
+		return nil
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > 1 && !strings.Contains(s, "`") { // whose text can have lines
+		common := -1
+		for _, l := range lines[1:] {
+			if n := len(l) - len(strings.TrimLeft(l, " \t")); strings.TrimSpace(l) != "" && (common < 0 || n < common) {
+				common = n
+			}
+		}
+		for i, l := range lines[1:] {
+			l = l[min(max(common, 0), len(l)):]
+			text := strings.TrimLeft(l, "\t")
+			lines[i+1] = strings.Repeat(g.style.indent, len(l)-len(text)) + text
+		}
+	}
+	return code(strings.Join(lines, "\n"))
+}
+
+// color is a colour that is a function of its opacity.
+func (g *migration) color(o *goja.Object, f goja.Callable) any {
+	with := func(opacity string) any {
+		args := g.e.vm.NewObject()
+		if opacity != "" {
+			set(args, "opacityValue", opacity)
+		}
+		return g.value(g.e.call(f, args), inCall, 0)
+	}
+	return g.first(o, inColors, "a colour that is computed from its opacity in its own way is always opaque now",
+		func() any {
+			plain, half := with(""), with(string(opacityMark))
+			if reflect.DeepEqual(plain, half) {
+				return arrow{"() =>", plain}
+			}
+			return arrow{"({ opacityValue }) =>", choice{code("opacityValue === undefined"), plain, filled(half)}}
+		},
+		func() any { return g.source(o) },
+		func() any { return with("") })
+}
