@@ -167,7 +167,7 @@ func TestInitOptions(t *testing.T) {
 		// As for tailwindcss init
 		{"-p --full", 0, "gotw: Tailwind 4,", "gotw: warning: ignoring --full, because there is no such option\ngotw: warning: ignoring -postcss, because gotw needs no PostCSS config\n"},
 		{"tailwind.config.ts", 0, "gotw: Tailwind 3, because tailwind.config.ts is a config for it\ngotw: created tailwind.config.ts\n" + next + "gotw -c tailwind.config.ts -o static/app.css\n", ""},
-		{"-tailwind 4 -c a.js", 0, "gotw: Tailwind 4\ngotw: created input.css\n" + next + "gotw -i input.css -o static/app.css\n", "gotw: warning: a.js is not used, because Tailwind 4 needs @config in the input CSS for that\n"},
+		{"-tailwind 4 -c a.js", 0, "gotw: Tailwind 4\ngotw: created input.css\n" + next + "gotw -i input.css -o static/app.css\n", "gotw: warning: a.js is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it\n"},
 		// Wrong ones
 		{"-tailwind 2", 2, "", "gotw init: there is no Tailwind 2 here, only 3 and 4\nRun gotw init -h for the options.\n"},
 		{"-c a.json", 1, "", "gotw: a new config has to be a .js file or the like, not a.json\n"},

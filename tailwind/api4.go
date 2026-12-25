@@ -2,10 +2,11 @@ package tailwind
 
 // NewPluginAPI makes the API for plugins from functions with the names that they
 // have in JavaScript, such as addUtilities and theme, each a [JSFunc], and from the
-// colors that tailwindcss/colors has. Package tailwind4 calls plugins with it, so
-// that the same ones work with both versions of Tailwind.
-func NewPluginAPI(functions, colors *Obj) *PluginAPI {
-	return &PluginAPI{functions: functions, colors: colors}
+// colors that tailwindcss/colors has. warn gets what a plugin in JavaScript writes with
+// console.warn and console.error. Package tailwind4 calls plugins with it, so that the
+// same ones work with both versions of Tailwind.
+func NewPluginAPI(functions, colors *Obj, warn func(string)) *PluginAPI {
+	return &PluginAPI{functions: functions, colors: colors, warn: warn}
 }
 
 // color returns a colour of tailwindcss/colors.

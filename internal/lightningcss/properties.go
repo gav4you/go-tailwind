@@ -212,6 +212,7 @@ func (p *Printer) writeValue(pr *Property) {
 type DeclarationBlock struct {
 	Important []Property
 	Normal    []Property
+	size      int // how long the values were in the style sheet, for the weight
 }
 
 func (d *DeclarationBlock) Len() int { return len(d.Important) + len(d.Normal) }
@@ -221,6 +222,7 @@ func (d *DeclarationBlock) IsEmpty() bool { return d.Len() == 0 }
 // parseDeclaration is declaration.rs parse_declaration (after the colon).
 func parseDeclaration(name string, p *Parser, d *DeclarationBlock) error {
 	p.t.terms = 0
+	start := p.Position()
 	id := propertyIDFromName(name)
 	delims := DelimBang
 	if !id.isCustomDashed() {
@@ -234,6 +236,7 @@ func parseDeclaration(name string, p *Parser, d *DeclarationBlock) error {
 	if err := p.ExpectExhausted(); err != nil {
 		return err
 	}
+	d.size += p.Position() - start
 	if important {
 		d.Important = append(d.Important, prop)
 	} else {

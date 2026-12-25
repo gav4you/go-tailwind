@@ -22,21 +22,27 @@ const (
 	// for in all the places that use them.
 	maxConditions = 1_000_000
 	tooMuchMedia  = "Custom media queries stand for more than 1000000 conditions"
-	tooMuchCSS    = "Nested rules make more than 10 MB of CSS"
-	tooManyCopies = "Lists of selectors make more than 1000000 copies of rules and declarations"
+	tooMuchCSS    = "Nested rules make more than 3 MB of CSS"
+	tooManyParts  = "Selectors have more than 500000 parts"
+	tooManyCopies = "Lists of selectors make more than 500000 copies of declarations and selectors"
 	tooSlow       = "Nested brackets take too long to read"
 )
 
 // maxOutput is how long the output can be for a style sheet of this size. That
-// of real ones is less than three times as long. But without nesting, a rule
-// that has & twice gets the selector of the rule around it twice, the rule in it
-// four times, and so on.
-func maxOutput(size int) int { return 10_000_000 + 10*size }
+// of real ones is at most six times as long, for the oldest browsers. But without
+// nesting, a rule that has & twice gets the selector of the rule around it twice,
+// the rule in it four times, and so on. Vendor prefixes do the same.
+func maxOutput(size int) int { return 3_000_000 + 10*size }
 
-// maxCopies is how many rules, selectors and declarations can be copies, for a style
-// sheet of this size. A rule with a selector that not all browsers know is split,
+// maxParts is how many parts the selectors in a style sheet of this size can have, such
+// as `.a`, `:hover` or the space between two. They take up to 100 times the memory of
+// their text. Real ones have less than one for 6 characters, and 135,000 in 3 MB.
+func maxParts(size int) int { return 500_000 + size/5 }
+
+// maxCopies is how many rules, declarations and parts of selectors can be copies, for a
+// style sheet of this size. A rule with a selector that not all browsers know is split,
 // so each part has what was in it. In nested rules these copies multiply.
-func maxCopies(size int) int { return 1_000_000 + size }
+func maxCopies(size int) int { return 500_000 + size/2 }
 
 // maxTokens is how many tokens can be read of a style sheet of this size. Real
 // ones need less than two for each character. But some functions are read once
@@ -49,21 +55,21 @@ type tooMuch struct {
 	pos     int
 }
 
-// transform reads a style sheet, minifies it for the targets, and prints it. An
-// error is an *Error.
-func transform(css string, flags parserFlags, t Targets, minify bool) (out string, err error) {
+// transform reads a style sheet, minifies it for the targets, and prints it, up to most
+// bytes. An error is an *Error.
+func transform(css string, flags parserFlags, t Targets, minify bool, most int) (out string, skipped []Skipped, err error) {
 	defer func() {
 		switch r := recover().(type) {
 		case nil:
 		case tooMuch:
-			out, err = "", errorAt(css, r.pos, r.message)
+			out, skipped, err = "", nil, errorAt(css, r.pos, r.message)
 		default:
 			panic(r)
 		}
 	}()
 	s := parseStylesheet(css, flags)
 	if err := s.Minify(t); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return s.ToCSS(minify, t), nil
+	return s.toCSS(minify, t, most), s.skipped, nil
 }

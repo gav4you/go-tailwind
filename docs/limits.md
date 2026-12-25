@@ -23,7 +23,7 @@ It can't protect you from everything:
 
 These stop with an error:
 
-- More than 1,000 levels of brackets inside each other, with Tailwind 4 more than 100 MB of CSS, and nested rules of which `-minify` or `-optimize` would make more than 10 MB.
+- More than 1,000 levels of brackets inside each other, with Tailwind 4 more than 100 MB of CSS, and nested rules that get far too long with `-minify` or `-optimize`, such as more than 3 MB out of a few lines.
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [that are part of go4wind](config.md#plugins). The add-on [`gotwjs`](config.md#configs-that-run-code) builds with them, or [rewrites them](moving.md#rewrite-a-config-that-runs-code) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that [the notes](../NOTES.md#config-settings) list.
@@ -32,6 +32,6 @@ These stop with an error:
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. There are no known differences. The last digit of 1 in 1,000 calculated colours depends on the system with npm's, which takes sines and powers from the C library: here it is always that of a Linux with glibc 2.41 or newer. If something fails in the minifier, you get an error, not CSS.
 
-`next` leaves out CSS that is not valid, such as a rule with a mistake in its selector, and so do `-minify` and `-optimize` with Tailwind 4. The original tools do that too, but print a warning.
+With Tailwind 4, `-minify`, `-optimize` and `-browsers` leave out CSS that is not valid, such as a rule with a mistake in its selector, as Tailwind's own command does. When a declaration is not valid, such as `color: var(...)`, those before it in the same rule are lost with it, although browsers would read them. In `@theme` that can be most of the theme. A warning names the file and the line. `next` does the same, with Tailwind 3 without a warning.
 
 With Tailwind 3, `-minify` is checked byte for byte against Tailwind's command and cssnano 6.1.2, the minifier in it: on Tailwind's full utility set, Bootstrap, Pico, Open Props, Bulma, lightningcss's test inputs, 330 commands of public projects, and more than a million random stylesheets and images. It differs [on purpose](../NOTES.md#the-minifier-for-tailwind-3) where cssnano stops with an error or makes a mistake, which only CSS that is wrong or very rare leads to. An SVG image that has a `<style>` in it, such as Pico's for something that loads, stays as it is.

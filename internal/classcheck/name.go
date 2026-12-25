@@ -64,17 +64,28 @@ func (c *Checker) suggest(sign, bare string, likely bool) Finding {
 	f := Finding{Likely: likely || strings.ContainsAny(bare, "[]") || strings.Contains(bare, "-(--") || looksLikeTailwind(bare)}
 	near, isValue := c.nearValues(c.full(sign, bare))
 	if s := c.renamed(sign, bare); len(s) > 0 {
-		for _, class := range near { // h-100 can be h-full or h-[25rem]
-			if len(s) < maxSuggestions && !slices.Contains(s, class) {
+		root := bare[:max(strings.LastIndexByte(bare, '-'), 0)]
+		sure := ratios[root] || slices.ContainsFunc(startRenames, func(r rename) bool { return r.from == bare })
+		for _, class := range near { // h-100 can be h-full or h-[25rem], but opacity-1 is not opacity-0
+			if len(s) < maxSuggestions && !sure && !slices.Contains(s, class) {
 				s = append(s, class)
 			}
 		}
 		f.Suggestions = s
-		f.Likely = f.Likely || strings.Contains(bare, "-") && !strings.HasPrefix(bare, "d-") && !strings.HasPrefix(bare, "fw-")
+		first, _, dashed := strings.Cut(bare, "-")
+		f.Likely = f.Likely || dashed && !foreign[first]
 		return f
 	}
 	if isValue {
 		return Finding{Likely: true, Suggestions: near}
+	}
+	if sign == "" {
+		if s := c.sameValue(bare); len(s) > 0 {
+			return Finding{Likely: true, Suggestions: s}
+		}
+		if s := c.ofColor(bare); likely && len(s) > 0 { // without a variant it can be the name of the colour
+			return Finding{Likely: true, Suggestions: s}
+		}
 	}
 	if r := c.roots[c.full(sign, bare)]; r != nil && slices.ContainsFunc(r.numbers, func(v value) bool { return v.text == "500" }) { // bg-red
 		f.Likely = f.Likely || strings.Contains(bare, "-") // duration can be a name
@@ -97,7 +108,11 @@ func (c *Checker) suggest(sign, bare string, likely bool) Finding {
 	}
 	if base, modifier := cutModifier(bare); modifier != "" {
 		if class := c.full(sign, base); c.has(class) {
-			return Finding{Likely: true, Suggestions: c.nearModifiers(class, modifier)}
+			f := Finding{Likely: true, Suggestions: c.nearModifiers(class, modifier)}
+			if color := c.classValue(class); color != "" && c.isColor(class) && !c.has(class+"/[0.5]") {
+				f.Reason = `has no CSS, because its color is "` + color + `", without <alpha-value>`
+			}
+			return f
 		}
 		f = c.judgeBare(sign, base, f.Likely)
 		out := f.Suggestions[:0:0]
@@ -151,7 +166,9 @@ func (c *Checker) responsive(sign, bare string) string {
 		return ""
 	}
 	class := c.full(sign, m[1]+"-"+m[3])
-	if !c.has(class) {
+	if span := c.full("", "col-span-"+m[3]); m[1] == "col" && c.has(span) { // col-6 is the sixth column in Tailwind 4
+		class = span
+	} else if !c.has(class) {
 		renamed := c.renamed(sign, m[1]+"-"+m[3])
 		if len(renamed) == 0 {
 			return ""
@@ -209,6 +226,12 @@ func (c *Checker) renamed(sign, bare string) []string {
 		if rest, ok := strings.CutPrefix(bare, r.from); ok && (rest == "" || strings.HasSuffix(r.from, "-")) {
 			names = append(names, r.to+rest)
 		}
+		if r.from == bare {
+			try(r.to)
+		}
+	}
+	if len(out) > 0 { // border-l-none is border-l-0, whatever border- and none can mean
+		return out
 	}
 	if root, style, _ := strings.Cut(bare, "-"); (root == "text" || root == "font") && textStyles[style] {
 		names = append(names, style)
@@ -227,6 +250,9 @@ func (c *Checker) renamed(sign, bare string) []string {
 				try(root + "-" + with + "-500")
 			}
 		}
+	}
+	if base, ok := strings.CutSuffix(bare, "-0"); ok && strings.HasPrefix(base, "rounded") {
+		try(base + "-none")
 	}
 	// grow-1 and border-1 have no number
 	if base, ok := strings.CutSuffix(bare, "-1"); ok && len(out) == 0 {
@@ -379,6 +405,9 @@ func resembles(name, class string, likely bool) bool {
 		most := 1.0
 		if len(b[i]) >= 7 && (likely || len(a) > 1) {
 			most = 2
+		}
+		if len(a[i]) == 1 && len(b[i]) == 1 && Distance(a[i], b[i], 1) >= 1 {
+			return false // of d-20, nothing is left that speaks for h-20
 		}
 		if Distance(a[i], b[i], most) > most || !likely && len(a) < 3 && (ordinary[a[i]] || inflected(a[i], b[i])) {
 			return false

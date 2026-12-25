@@ -91,6 +91,11 @@ func (c *Checker) nearValues(name string) (classes []string, ok bool) {
 		if vs == nil || len(*vs) == 0 {
 			continue
 		}
+		if _, bare, _ := c.unprefix(name[:i]); ratios[bare] {
+			if class := name[:i] + "-[" + name[i+1:] + "]"; c.has(class) {
+				return []string{class}, true
+			}
+		}
 		below, above := -1, -1
 		for j, v := range *vs {
 			if v.n <= n {
@@ -120,10 +125,21 @@ func (c *Checker) nearValues(name string) (classes []string, ok bool) {
 			add(below)
 			add(above)
 		}
-		if class := c.exact(name[:i], *vs, n); class != "" {
-			classes = append(classes, class)
+		class := c.exact(name[:i], *vs, n)
+		if class == "" {
+			return classes, true
 		}
-		return classes, true
+		if n >= 200 && strings.HasSuffix(class, "rem]") { // w-600 was hardly meant to be 150rem
+			if classes = []string{name[:i] + "-[" + name[i+1:] + "px]"}; n >= 300 {
+				return classes, true
+			}
+		}
+		for _, v := range r.sizes { // max-w-128 is as wide as max-w-lg
+			if named := name[:i+1] + v.text; name[:i]+"-["+c.classValue(named)+"]" == class {
+				class = named
+			}
+		}
+		return append(classes, class), true
 	}
 	return nil, false
 }
@@ -180,6 +196,9 @@ func (c *Checker) exact(root string, vs []value, n float64) string {
 	if seen < 2 {
 		return ""
 	}
+	if whole := math.Round(factor); math.Abs(factor-whole) < factor*0.0001 {
+		factor = whole // 5/6 is 83.333333%
+	}
 	class := root + "-[" + trimFloat(n*factor) + unit + "]"
 	if !c.has(class) {
 		return ""
@@ -199,9 +218,77 @@ func (c *Checker) inBrackets(name string) string {
 		if kind != length && kind != hexColor && kind != function && (kind != fraction || !strings.HasSuffix(name[:i], "aspect")) {
 			continue
 		}
+		if m := amountRe.FindStringSubmatch(value); m != nil && units[m[2]] != nil {
+			_, bare, _ := c.unprefix(name[:i])
+			if first, _, _ := strings.Cut(bare, "-"); !units[m[2]][first] {
+				if class := name[:i+1] + m[1]; c.has(class) { // py-2s
+					return class
+				}
+				continue
+			}
+		}
 		if class := name[:i] + "-[" + strings.ReplaceAll(value, " ", "_") + "]"; c.has(class) {
 			return class
 		}
 	}
 	return ""
+}
+
+// sameValue returns the class for one with a name or a fraction that only other
+// utilities have for a length: min-w-[24rem] for min-w-sm, because max-w-sm is
+// that wide, and py-0.5 and py-[50%] for py-1/2.
+func (c *Checker) sameValue(bare string) []string {
+	var out []string
+	try := func(class string) {
+		if class = c.full("", class); c.has(class) && len(out) < maxSuggestions {
+			out = append(out, class)
+		}
+	}
+	for i := len(bare) - 1; i > 0; i-- {
+		if bare[i] != '-' {
+			continue
+		}
+		root, text := bare[:i], bare[i+1:]
+		kind, n := parseValue(text)
+		others := [...]string{"w", "max-w"}
+		if heights[root] {
+			others = [...]string{"h", "max-w"}
+		} else if !widths[root] {
+			if r := c.roots[c.full("", root)]; r != nil && len(r.numbers) > 2 && kind == fraction && !c.isColor(c.full("", bare)) {
+				try(root + "-" + trimFloat(n))
+				try(root + "-[" + trimFloat(n*100) + "%]")
+			}
+			continue
+		}
+		if kind != size && kind != fraction && text != "screen" {
+			continue
+		}
+		for _, other := range others {
+			switch class := c.full("", other+"-"+text); {
+			case other == root || len(out) > 0 || !c.has(class):
+			case c.version == 3:
+				try(root + "-[" + c.classValue(class) + "]")
+			case kind == size:
+				try(root + "-(--container-" + text + ")")
+			}
+		}
+		if class := "max-w-" + text; len(out) > 0 && kind == size && root != "min-w" && root != "min-h" {
+			try(class) // no page is as high as that
+		}
+	}
+	return out
+}
+
+// ofColor returns the classes for a colour that is written without what it is
+// for: text-zinc-300, bg-zinc-300 and border-zinc-300 for zinc-300.
+func (c *Checker) ofColor(bare string) []string {
+	var out []string
+	if first, _, _ := strings.Cut(bare, "-"); palette[first] || tokens[first] {
+		for _, root := range [...]string{"text-", "bg-", "border-"} {
+			if class := c.full("", root+bare); c.has(class) && c.isColor(class) {
+				out = append(out, class)
+			}
+		}
+	}
+	return out
 }

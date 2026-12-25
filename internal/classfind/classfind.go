@@ -187,6 +187,13 @@ func (f *finder) named() {
 		if op == "=>" && start == 0 {
 			continue // JavaScript's class => ..., not PHP's 'class' => '...'
 		}
+		if op == ":" && !touching && !strings.Contains(f.src[m[5]:p], "\n") {
+			if value := f.afterType(p); value > 0 {
+				f.mark(p, value)
+				f.expression(value, Code, nil)
+				continue
+			}
+		}
 		bound := isBound(before)
 		attribute := op == "=" && touching && !isSpace(f.src[m[4]-1]) && !strings.HasSuffix(before, ".")
 		if attribute && start > 0 && quote != "`" {
@@ -201,6 +208,29 @@ func (f *finder) named() {
 		}
 		f.code = false
 	}
+}
+
+// afterType returns where the value starts of a name that has a type, as in
+// TypeScript: the {...} of "sizeClasses: Record<Size, string> = {...}". The
+// type starts at p. The result is 0 when no value follows.
+func (f *finder) afterType(p int) int {
+	for i := p; i > -1 && i < len(f.src); {
+		switch c := f.src[i]; {
+		case c == '(' || c == '[' || c == '{' || c == '<' && i > p && isNameByte(f.src[i-1]):
+			i = f.closing(i)
+		case isQuote(c): // Exclude<Size, "sm">
+			_, i = f.literal(i)
+		case strings.HasPrefix(f.src[i:], "=>"): // (size: Size) => string
+			i += 2
+		case c == '=' && !strings.HasPrefix(f.src[i:], "=="):
+			return f.skipSpace(i + 1)
+		case isNameByte(c) || strings.IndexByte(" \t.|&>", c) >= 0:
+			i++
+		default:
+			return 0
+		}
+	}
+	return 0
 }
 
 // isBound reports whether the attribute that starts with before holds

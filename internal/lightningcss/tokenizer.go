@@ -82,12 +82,15 @@ type tokenizer struct {
 	pos    int
 	flags  parserFlags
 	tokens int       // that have been read, see maxTokens
+	parts  int       // of selectors that have been read, see maxParts
 	terms  int       // of sums in the declaration, see maxTerms
 	lists  TokenList // see parseTokenList
 	// arbitrary substitution function tracking (var()/env())
 	lookingFor []string
 	seenSubst  bool
 	looking    bool
+
+	skipped []Skipped // see Parser.skip
 }
 
 func (t *tokenizer) eof() bool             { return t.pos >= len(t.input) }

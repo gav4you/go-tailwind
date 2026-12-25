@@ -282,11 +282,16 @@ func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig) {
 	defer locate(p.src)
 	s.budget.spend(pluginSize)
 	api := pluginAPI{s.ds, &s.ast, config, &s.features, p.reference, p.src}
+	warn := func(message string) {
+		if !slices.Contains(s.warnings, message) {
+			s.warnings = append(s.warnings, message)
+		}
+	}
 	err := func() (err error) {
 		if p.Port != nil {
 			defer catch(&err)
 		}
-		p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
+		p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors, warn))
 		return nil
 	}()
 	if err == nil {

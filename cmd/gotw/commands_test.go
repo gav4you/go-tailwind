@@ -149,7 +149,7 @@ func TestMessages(t *testing.T) {
 		{"-i in.css out.css", "gotw: warning: ignoring out.css, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
 		{"-i in.css a b c d e", "gotw: warning: ignoring a, b, c and 2 more, because a file needs -i or -o before it, and a glob quotes around it\n" + built, 0},
 		{"-i in.css -o out.css --map", "gotw: Tailwind 3, because in.css has @tailwind components\ngotw: warning: there is no source map, because only Tailwind 4 has them\ngotw: 1 files, 1 candidates\n", 0},
-		{"-i v4.css -o out.css -m --map", "gotw: Tailwind 4, because v4.css has @theme\ngotw: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that\ngotw: warning: there is no source map, because minifying and optimizing cannot keep one yet", 0},
+		{"-i v4.css -o out.css -m --map", "gotw: Tailwind 4, because v4.css has @theme\ngotw: warning: tailwind.config.js is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it\ngotw: warning: there is no source map, because minifying and optimizing cannot keep one yet", 0},
 		{"-i in.css -o out.css --map out.css.map -silent --clean", "", 0},
 		{"-i v4.css --map -", "gotw: -map needs the name of a file, or nothing for a source map in the stylesheet\n", 2},
 		{"-o out.css --map v4.css", "gotw: -map=v4.css would write the source map in place of the stylesheet. Write -map=v4.css.map, or only -map to have it at the end of the output\n", 2},

@@ -51,7 +51,7 @@ func TestStepLimit(t *testing.T) {
 		plugin.Handler(NewPluginAPI(NewObj("addBase", JSFunc(func(args ...any) any {
 			base = args[0]
 			return nil
-		})), nil))
+		})), nil, nil))
 		if a, _ := base.(*Obj).lookup("a").(*Obj); a.lookup("width") != 200.0 {
 			t.Fatalf("addBase got %v", base)
 		}

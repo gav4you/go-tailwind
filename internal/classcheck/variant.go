@@ -1,7 +1,6 @@
 package classcheck
 
 import (
-	"math"
 	"slices"
 	"strings"
 
@@ -9,7 +8,6 @@ import (
 )
 
 var variantRenames = renames(`
-	xs max-sm
 	mobile sm
 	phone sm
 	small sm
@@ -31,7 +29,21 @@ var variantRenames = renames(`
 	not-empty [&:not(:empty)]
 	night dark
 	dark-mode dark
+	supports-backdrop-blur supports-[backdrop-filter]
 `)
+
+var breakpointRe = lazyregexp.New(`^(?:max-|min-)?(\d*x[sl]|sm|md|lg)$`)
+
+// lacksBreakpoint returns what the theme would have to have for a variant that
+// does not exist: `breakpoint "3xl"` for 3xl and max-3xl. Another breakpoint in
+// its place would be a guess, and hidden xs:block is the opposite of hidden
+// max-sm:block.
+func (c *Checker) lacksBreakpoint(v string) string {
+	if m := breakpointRe.FindStringSubmatch(v); m != nil && !c.IsVariant(m[1]) { // Tailwind 3 has no max-lg with some screens
+		return `breakpoint "` + m[1] + `"`
+	}
+	return ""
+}
 
 // nearVariants returns the variants that v can have been meant as.
 func (c *Checker) nearVariants(v string) []string {
@@ -48,17 +60,6 @@ func (c *Checker) nearVariants(v string) []string {
 	}
 	if fixed := strings.ToLower(strings.ReplaceAll(v, "_", "-")); fixed != v && c.IsVariant(fixed) {
 		return []string{fixed}
-	}
-	if kind, n := parseValue(v); kind == size { // 3xl
-		best, least := "", math.Inf(1)
-		for _, name := range c.variants {
-			if kind, m := parseValue(name); kind == size && math.Abs(m-n) < least && c.IsVariant(name) {
-				best, least = name, math.Abs(m-n)
-			}
-		}
-		if best != "" {
-			return []string{best}
-		}
 	}
 	typed, rest := v, "" // data and -[state=open], or group-hover and /menu
 	if i := strings.IndexAny(v, "[(/"); i > 0 {

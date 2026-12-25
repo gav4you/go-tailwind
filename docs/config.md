@@ -140,6 +140,8 @@ For that, `gotw` reads the plugin's code. It can't read daisyUI 3 and 4 with the
 
 `gotw` still uses its own for a plugin that is in `package.json` and not installed, and for the names in a JSON config and in `-plugins`. Version 1.1 does so for all of them. There is a warning when `package.json` has another major version.
 
+Let a plugin for icons draw only those that your pages have. `addDynamicIconSelectors()` of `@iconify/tailwind` does that for classes such as `icon-[mdi--home]`, and `dynamicIconsPlugin()` of `@egoist/tailwindcss-icons` for `i-[mdi--home]`. `addIconSelectors()` and `iconsPlugin()` draw whole sets when the config loads, and a set with thousands of icons takes `gotw` some seconds.
+
 ### Base styles for a part of the page
 
 Tailwind's base styles are for the whole page. Next to other styles, or in a page that isn't yours, they should often stay in one part of it. From version 1.2 on, `gotw` builds with [tailwindcss-scoped-preflight](https://github.com/Roman86/tailwindcss-scoped-preflight), a plugin for that, with Tailwind 3 and 4. With Tailwind 3 a plugin in the config can do it as well. The file with the base styles is a part of go4wind, so nothing has to be installed:
@@ -172,3 +174,5 @@ When `@apply` names a class that doesn't exist, the message says what the class 
     input.css:7:10: Cannot apply unknown utility class `btn`. In Tailwind 4 `@apply` only takes utilities: write `.btn { … }` as `@utility btn { … }`
 
 It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
+
+Put the `@import url("https://…")` of a font at the top, above `@import "tailwindcss"` or `@tailwind base`. Browsers pass over it when other rules come before it. `gotw` warns about that, with Tailwind 4 from version 1.2 on.

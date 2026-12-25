@@ -43,6 +43,10 @@ type libraries struct {
 	folders []string
 }
 
+// errNoFiles is why a package of the app's own module is not there. The go
+// command says to add its module with go get, as for all other packages.
+var errNoFiles = errors.New("the project has no Go files there. If a tool such as sqlc writes them, run that first")
+
 // goModule and goPackage are the parts of go list's output used here.
 type goModule struct {
 	Path, Dir string
@@ -355,6 +359,9 @@ func locate(app string, pkgs []*goPackage) {
 				p.Dir, p.Module = dir, m
 			} else if !m.fixed() {
 				p.missing = dir
+				if m.Replace == nil {
+					p.Error = &goError{errNoFiles.Error()}
+				}
 			}
 			break
 		}

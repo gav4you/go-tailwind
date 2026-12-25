@@ -121,6 +121,34 @@ func (c *Compiler) SourceMap() *SourceMap {
 	return m
 }
 
+// PlacesAt returns where parts of the CSS that Build returned last come from, for the
+// bytes where they start. The place is nil for the rules of class names, for Tailwind's
+// own stylesheets, and when [Options.From] was not set.
+func (c *Compiler) PlacesAt(starts []int) []*Place {
+	places := make([]*Place, len(starts))
+	if c.features == 0 { // see SourceMap
+		if len(c.ast) > 0 && c.ast[0].src != nil {
+			css := newCSSText(c.input, c.ast[0].src.File)
+			for i, start := range starts {
+				places[i] = css.place(start, start)
+			}
+		}
+		return places
+	}
+	p := printer{places: map[*node][2]int{}}
+	p.print(c.tree)
+	nodes := map[int]*node{}
+	for n, at := range p.places {
+		nodes[at[0]] = n
+	}
+	for i, start := range starts {
+		if n := nodes[start]; n != nil && n.src != nil && n.src != c.ds.source && n.src.File.imported == nil {
+			places[i] = n.src
+		}
+	}
+	return places
+}
+
 // writeVLQ writes a number the way source maps have them: in Base64 digits of 5
 // bits, the lowest first. The sixth bit says that there are more, and the lowest
 // of all that the number is negative.

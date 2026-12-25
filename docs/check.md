@@ -26,8 +26,15 @@ Often the class is right and the stylesheet lacks what it needs, because a compo
 
     views/card.templ:4:15: unknown class "bg-muted": the theme has no color "muted"
     views/card.templ:9:15: unknown class "animate-in": it is in the plugin tailwindcss-animate, which input.css doesn't load
+    views/card.templ:9:26: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
 
-With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }` and `@plugin "tailwindcss-animate";`. With Tailwind 3 both go into the config. [These plugins](config.md#plugins) are part of go4wind, so there is nothing to install.
+With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }`, `@plugin "tailwindcss-animate";` and `@theme { --breakpoint-xs: 30rem; }`. With Tailwind 3 they go into the config. [These plugins](config.md#plugins) are part of go4wind, so there is nothing to install.
+
+With Tailwind 3 a color only takes an opacity when the config says where it goes:
+
+    views/button.templ:4:15: "bg-brand/90" has no CSS, because its color is "var(--brand)", without <alpha-value>; did you mean "bg-brand"?
+
+If the variable holds a color, write `color-mix(in srgb, var(--brand) calc(<alpha-value> * 100%), transparent)` in the config. If it holds only the numbers, such as `16 185 129`, write `rgb(var(--brand) / <alpha-value>)`.
 
 It also says why a class that exists is not in the stylesheet. Tailwind only finds a class that is written in full, in a file that it scans:
 
