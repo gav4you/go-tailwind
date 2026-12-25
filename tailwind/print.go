@@ -1,7 +1,9 @@
 package tailwind
 
 import (
+	"fmt"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -13,14 +15,44 @@ import (
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
 func Format(root *Node) string {
 	s := &stringifier{}
-	if root.HasBOM {
-		s.b.WriteString("\ufeff")
-	}
-	s.body(root)
-	if root.AfterSet && root.After != "" {
-		s.b.WriteString(escapeHTMLInCSS(root.After))
-	}
+	s.format(root)
 	return s.b.String()
+}
+
+// PlacesAt returns where parts of the CSS that [Format] makes of root come from, for the
+// bytes where they start, as "file:line:column". What comes from a class name, a plugin
+// or Tailwind itself, and not from the project's CSS, has "".
+func PlacesAt(root *Node, starts []int) []string {
+	s := &stringifier{starts: map[int]*Node{}}
+	s.format(root)
+	places := make([]string, len(starts))
+	// The last place in each file. Most come one after the other, so each part of a file
+	// is read once, and not again for every place after it
+	type position struct{ pos, line, column int }
+	last := map[*cssSource]position{}
+	for i, start := range starts {
+		n := s.starts[start]
+		if n != nil && n.from != nil {
+			n = n.from
+		}
+		if n == nil || n.src == nil || n.Type == AtRuleNode && n.Name == "tailwind" {
+			continue
+		}
+		at, ok := last[n.src]
+		if !ok || n.pos < at.pos {
+			at = position{0, 1, 1}
+		}
+		for _, r := range n.src.css[at.pos:n.pos] {
+			at.column += utf16.RuneLen(r)
+			if r == '\n' {
+				at.line, at.column = at.line+1, 1
+			}
+		}
+		at.pos = n.pos
+		last[n.src] = at
+		places[i] = n.src.name() + fmt.Sprintf(":%d:%d", at.line, at.column)
+	}
+	return places
 }
 
 // String returns the node as CSS, like PostCSS's toString(): without the space
@@ -81,7 +113,18 @@ func escapeHTMLInCSS(s string) string {
 }
 
 type stringifier struct {
-	b strings.Builder
+	b      strings.Builder
+	starts map[int]*Node // which node starts at a byte, or nil
+}
+
+func (s *stringifier) format(root *Node) {
+	if root.HasBOM {
+		s.b.WriteString("\ufeff")
+	}
+	s.body(root)
+	if root.AfterSet && root.After != "" {
+		s.b.WriteString(escapeHTMLInCSS(root.After))
+	}
 }
 
 // up is the node's parent in postcss, which an orphan has none of.
@@ -475,6 +518,9 @@ func (s *stringifier) block(n *Node, start string) {
 }
 
 func (s *stringifier) stringify(n *Node, semicolon bool) {
+	if s.starts != nil {
+		s.starts[s.b.Len()] = n
+	}
 	switch n.Type {
 	case RootNode: // in another one, as a plugin adds a stylesheet that it parsed
 		s.body(n)

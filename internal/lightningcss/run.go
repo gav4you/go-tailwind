@@ -12,12 +12,15 @@ import (
 // Run is the whole lightningcss step of Next's Turbopack build: parse with
 // error recovery, minify for the targets t and print minified. With
 // NextTargets it is what Next 16 does to a CSS module's output. Invalid CSS is
-// left out, as browsers do. An error is an *Error: the style sheet is over one
-// of the limits, which are far above what real ones need.
-func Run(css string, t Targets) (string, error) {
-	css = strings.TrimPrefix(css, "\ufeff")
-	out, _, err := transform(css, 0, t, true, maxOutput(len(css)))
-	return out, err
+// left out, as browsers do, and returned. An error is an *Error: the style sheet is
+// over one of the limits, which are far above what real ones need.
+func Run(css string, t Targets) (out string, skipped []Skipped, err error) {
+	text := strings.TrimPrefix(css, "\ufeff")
+	out, skipped, err = transform(text, 0, t, true, maxOutput(len(text)))
+	for i := range skipped {
+		skipped[i].Pos += len(css) - len(text)
+	}
+	return out, skipped, err
 }
 
 // Tailwind4Targets are the browsers that Tailwind CSS 4 is made for, with what
@@ -75,6 +78,9 @@ type Skipped struct {
 	Pos    int    // where it starts in the style sheet, in bytes
 	Text   string // of a declaration, or of a rule up to its block
 	IsRule bool
+	// IsLateImport is set for an @import that is only not valid because of the rules
+	// before it.
+	IsLateImport bool
 	// Lost are the properties of the declarations before it in the same rule. They
 	// are not in the output either, although browsers read them.
 	Lost []string
@@ -97,7 +103,7 @@ func (p *Parser) skip(pos int, lost DeclarationBlock) {
 			names = append(names, d.ID.Prefix.String()+d.ID.name())
 		}
 	}
-	t.skipped = append(t.skipped, Skipped{pos, text, next == '{' || strings.HasPrefix(text, "@"), names})
+	t.skipped = append(t.skipped, Skipped{Pos: pos, Text: text, IsRule: next == '{' || strings.HasPrefix(text, "@"), Lost: names})
 }
 
 // Error is an error in a style sheet that has no output because of it.

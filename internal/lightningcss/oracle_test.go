@@ -44,7 +44,7 @@ func safeRun(in string) (out string) {
 			out = fmt.Sprintf("PANIC: %v", r)
 		}
 	}()
-	out, err := Run(in, NextTargets)
+	out, _, err := Run(in, NextTargets)
 	if err != nil {
 		return fmt.Sprintf("ERROR: %v", err)
 	}

@@ -127,16 +127,10 @@ func (c *Compiler) SourceMap() *SourceMap {
 func (c *Compiler) PlacesAt(starts []int) []*Place {
 	places := make([]*Place, len(starts))
 	if c.features == 0 { // see SourceMap
-		walk(&c.ast, func(n *node, _ *visit[*node]) nodeAction {
-			if n.src == nil {
-				return nodeAction{}
-			}
-			css := newCSSText(c.input, n.src.File)
-			for i, start := range starts {
-				places[i] = css.place(start, start)
-			}
-			return nodeAction{kind: walkStop}
-		}, nil)
+		css := newCSSText(c.input, c.file)
+		for i, start := range starts {
+			places[i] = css.place(start, start)
+		}
 		return places
 	}
 	p := printer{places: map[*node][2]int{}}

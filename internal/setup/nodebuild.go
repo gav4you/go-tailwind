@@ -50,11 +50,11 @@ var (
 	ownRe        = lazyregexp.New(`["'/](go4wind(?:-loader)?(?:\.[cm]?[jt]s)?)["']`)
 
 	// These match a package.json: one that has a tool which builds stylesheets with the
-	// config for PostCSS, and one with a script that runs Tailwind's own command. Many
-	// projects have such a config that nothing reads. In react-scripts, for example, the
-	// package tailwindcss is fixed.
+	// config for PostCSS, and one with a script that runs Tailwind's own command, or
+	// react-scripts, where the package tailwindcss is fixed. Many projects have such a
+	// config that nothing reads.
 	toolRe    = lazyregexp.New(`"(?:vite|next|nuxt|astro|webpack|parcel|rollup|gatsby|vitepress|electron-vite|laravel-mix|postcss-cli|postcss-loader|gulp-postcss|esbuild-postcss|@rspack/core|@rsbuild/core|@sveltejs/kit|@remix-run/dev|@react-router/dev|@vue/cli-service|@angular/build|@angular-devkit/build-angular|@craco/craco)"\s*:`)
-	commandRe = lazyregexp.New(`\b(?:tailwindcss|@tailwindcss/cli)(?:@[\w.^~-]+)?\s[^"]*?-(?:i|o|-input|-output)\b`)
+	commandRe = lazyregexp.New(`\b(?:tailwindcss|@tailwindcss/cli)(?:@[\w.^~-]+)?\s[^"]*?-(?:i|o|-input|-output)\b|"react-scripts\s+build\b`)
 
 	nodeStageRe = lazyregexp.New(`(?im)^\s*FROM\s+(?:--\S+\s+)*\S*(?:node|\bbun\b)`) // in a Dockerfile
 )
