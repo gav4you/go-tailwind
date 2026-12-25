@@ -454,7 +454,7 @@ func (m *jsModule) call(at jsread.Node, fn any, args []any) any {
 		return m.namedPlugin(at, f, args)
 	case *jsPluginWithOptions:
 		return f.make(m, at, args)
-	case ConfigFunc:
+	case ConfigFunc, ColorFunc:
 		var a FuncArgs
 		if len(args) > 0 {
 			a.ColorOptions = colorOptions(args[0])
@@ -462,9 +462,12 @@ func (m *jsModule) call(at jsread.Node, fn any, args []any) any {
 				a.Theme = func(path string, def any) any { return r.value(m.call(at, theme, []any{path, def})) }
 			}
 		}
-		return f(&a)
-	case ColorFunc:
-		return r.invoke(f, args...)
+		a.own = func(f any) any { return m.call(at, r.fromGo(f), args) }
+		if f, ok := f.(ConfigFunc); ok {
+			return f(&a)
+		}
+		v, _ := callColor(f, a.ColorOptions)
+		return v
 	}
 	name := describeNode(at)
 	if c, ok := at.(*jsread.Call); ok {

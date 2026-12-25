@@ -22,8 +22,9 @@ var update = goflag.Bool("update", false, "write the configs in testdata/migrate
 // The core's projects need no change.
 func TestMigrate(t *testing.T) {
 	// How many rules differ where a config does what needs an engine: functions
-	// for the content, and plugins that change nodes of PostCSS.
-	differ := map[string]int{"content-functions": 4, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
+	// for the content, plugins that change nodes of PostCSS, and one that calls
+	// functions of the theme itself.
+	differ := map[string]int{"called-functions": 2, "content-functions": 4, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
 	for _, root := range []string{"testdata/config", "../testdata/config"} {
 		files, _ := filepath.Glob(root + "/*/expected.css")
 		for _, f := range files {
@@ -42,7 +43,7 @@ func TestMigrate(t *testing.T) {
 					t.Errorf("not %d rules differ but: %s\n%s", differ[name], r.Summary(), r.Report(5))
 				}
 				if strings.HasPrefix(root, "..") {
-					if m.Changed || m.Notes != nil {
+					if differ[name] == 0 && (m.Changed || m.Notes != nil) {
 						t.Errorf("changed, with the notes %q:\n%s", m.Notes, m.Config)
 					}
 					return

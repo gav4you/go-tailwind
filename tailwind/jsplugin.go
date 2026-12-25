@@ -375,7 +375,12 @@ func fromJS(v any) any {
 	case Null:
 		return nil
 	case JSFunc:
-		return ConfigFunc(func(a *FuncArgs) any { return fromJS(x(a.colorArgs())) })
+		return ConfigFunc(func(a *FuncArgs) any {
+			if a.own != nil {
+				return a.own(x)
+			}
+			return fromJS(x(a.colorArgs()))
+		})
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {

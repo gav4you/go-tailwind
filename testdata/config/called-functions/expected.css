@@ -1,0 +1,25 @@
+.text-brand {
+  --tw-text-opacity: 1;
+  color: rgb(1 2 3 / var(--tw-text-opacity, 1))
+}
+
+.text-brand\/50 {
+  color: rgb(1 2 3 / 0.5)
+}
+
+.glow-hard {
+  box-shadow: 0 0 6px currentColor;
+  filter: drop-shadow(0 0 10px currentColor)
+}
+
+.glow-soft {
+  box-shadow: 0 0 2px currentColor;
+  filter: drop-shadow(0 0 2px currentColor)
+}
+
+.panel {
+  color: rgb(1 2 3 / 0.3);
+  border-color: rgb(1 2 3 / 1);
+  --null: 0 0 nullpx currentColor;
+  --none: 0 0 undefinedpx currentColor
+}

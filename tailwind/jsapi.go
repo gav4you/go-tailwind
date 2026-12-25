@@ -189,7 +189,12 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		}
 	case *jsFunc, *jsNative:
 		if !api {
-			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+			return ConfigFunc(func(a *FuncArgs) any {
+				if a.own != nil {
+					return a.own(x)
+				}
+				return r.value(r.invoke(x, r.funcArgs(a)...))
+			})
 		}
 		if n, ok := x.(*jsNative); ok && n.f != nil {
 			return n.f

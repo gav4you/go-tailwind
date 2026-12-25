@@ -119,7 +119,9 @@ type engine struct {
 	collators map[string]*collate.Collator
 	console   func(text string)
 	start     time.Time
-	depth     int // see deeper
+	depth     int  // see deeper
+	asking    bool // see themeCall
+	answer    *goja.Object
 
 	// For Migrate (migrate.go):
 	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed
