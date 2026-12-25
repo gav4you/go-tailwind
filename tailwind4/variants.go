@@ -168,8 +168,9 @@ func compoundsForSelectors(selectors []string) compounds {
 	return c
 }
 
-// notComparable is what compare returns when the function of a plugin does not
-// return a number. Such variants are neither the same nor in an order.
+// notComparable is what compare returns when the function of a plugin returns
+// something like `false` or nothing, in place of a number. Such variants are
+// neither the same nor in an order.
 const notComparable = math.MinInt
 
 // compare orders variants. A nil variant is one that is not valid.
@@ -469,28 +470,23 @@ func newVariants(t *theme) *variants {
 
 // breakpoints registers `max-*`, `min-*` and the breakpoints of the theme.
 func (vs *variants) breakpoints() {
-	resolve := memoize(func(v *variant) string {
-		var value string
+	resolve := memoize(func(v *variant) (value string, ok bool) {
 		switch {
 		case v.kind == staticVariant:
-			value, _ = vs.theme.resolveValue(v.root, "--breakpoint")
-			return value
+			return vs.theme.resolveValue(v.root, "--breakpoint")
 		case v.kind != functionalVariant || v.value == nil || v.modifier != nil:
-			return ""
+			return "", false
 		case v.value.arbitrary:
 			value = v.value.value
 		default:
 			value, _ = vs.theme.resolveValue(v.value.value, "--breakpoint")
 		}
-		if strings.Contains(value, "var(") {
-			return ""
-		}
-		return value
+		return value, value != "" && !strings.Contains(value, "var(")
 	})
 	register := func(name, operator string) {
 		vs.functional(name, compoundsAtRules, func(n *node, v *variant) bool {
-			value := resolve(v)
-			if value == "" {
+			value, ok := resolve(v)
+			if !ok {
 				return false
 			}
 			n.nodes = []*node{atRule("@media", "(width "+operator+" "+value+")", n.nodes...)}
@@ -513,23 +509,20 @@ func (vs *variants) breakpoints() {
 
 // containerQueries registers `@max-*`, `@min-*` and `@*`.
 func (vs *variants) containerQueries() {
-	resolve := memoize(func(v *variant) string {
+	resolve := memoize(func(v *variant) (value string, ok bool) {
 		if v.kind != functionalVariant || v.value == nil {
-			return ""
+			return "", false
 		}
-		value := v.value.value
+		value = v.value.value
 		if !v.value.arbitrary {
 			value, _ = vs.theme.resolveValue(value, "--container")
 		}
-		if strings.Contains(value, "var(") {
-			return ""
-		}
-		return value
+		return value, value != "" && !strings.Contains(value, "var(")
 	})
 	register := func(name, operator string) {
 		vs.functional(name, compoundsAtRules, func(n *node, v *variant) bool {
-			value := resolve(v)
-			if value == "" {
+			value, ok := resolve(v)
+			if !ok {
 				return false
 			}
 			query := "(width " + operator + " " + value + ")"
@@ -548,31 +541,36 @@ func (vs *variants) containerQueries() {
 	})
 }
 
-func memoize(f func(*variant) string) func(*variant) string {
-	known := map[*variant]string{}
-	return func(v *variant) string {
-		value, ok := known[v]
+func memoize(f func(*variant) (string, bool)) func(*variant) (string, bool) {
+	type result struct {
+		value string
+		ok    bool
+	}
+	known := map[*variant]result{}
+	return func(v *variant) (string, bool) {
+		r, ok := known[v]
 		if !ok {
-			value = f(v)
-			known[v] = value
+			r.value, r.ok = f(v)
+			known[v] = r
 		}
-		return value
+		return r.value, r.ok
 	}
 }
 
 // compareBy orders variants by the widths they stand for. Those without one are
 // not valid, so their order does not matter.
-func compareBy(resolve func(*variant) string, ascending bool) func(a, z *variant) int {
+func compareBy(resolve func(*variant) (string, bool), ascending bool) func(a, z *variant) int {
 	return func(a, z *variant) int {
 		first := 1
 		if ascending {
 			first = -1
 		}
-		aValue, zValue := resolve(a), resolve(z)
-		switch {
-		case aValue == "":
+		aValue, ok := resolve(a)
+		if !ok {
 			return first
-		case zValue == "":
+		}
+		zValue, ok := resolve(z)
+		if !ok {
 			return -first
 		}
 		return compareBreakpoints(aValue, zValue, ascending)

@@ -36,6 +36,7 @@ const HUNTS = {
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
+  configs: { title: 'Tailwind 4: configs and plugins', script: '../tailwind4/configs.mjs', count: 3000, cases: 'cases', pkg: ['tailwind4', 'go4windjs'], test: 'TestConfigs', variable: 'TAILWIND4_CONFIGS' },
   loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'go4windjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },

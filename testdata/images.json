@@ -408,6 +408,10 @@
    "svg": "<svg><g filter=\"url(#a)\" transform=\"matrix(1 2)\"/></svg>"
   },
   {
+   "svg": "<svg><g><title><path d=\"M0 0h1\" transform=\"matrix(1 2)\"/></title></g><path d=\"M0 0h1\"/></svg>",
+   "optimized": "<svg><path d=\"M0 0h1\"/></svg>"
+  },
+  {
    "svg": "<svg><clipPath id=\"a\"><path d=\"x\"/><path d=\"x\"/></clipPath><path clip-path=\"url(#a)\" d=\"M0 0h1v1z\"/></svg>",
    "optimized": "<svg><clipPath id=\"a\"/><path d=\"M0 0h1v1z\" clip-path=\"url(#a)\"/></svg>"
   },

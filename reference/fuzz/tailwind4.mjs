@@ -31,7 +31,7 @@ const without = (known) => (list) => list.filter((name) => !known.has(name))
 const newClasses = without(new Set(SUGGESTED.map(({ name }) => name)))
 const newRoots = without(new Set(FUNCTIONAL))
 const newVariants = without(new Set(VARIANTS))
-const PLUGINS = await Promise.all(lines(`
+export const PLUGINS = await Promise.all(lines(`
   "tailwindcss-animate"
   "@tailwindcss/container-queries"
   "@tailwindcss/aspect-ratio"
