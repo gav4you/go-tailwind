@@ -381,7 +381,7 @@ func (r *cssResult) visit(m *jsModule, at jsread.Stmt, event string, n *Node, no
 			r.mistake = mistake
 			panic(mistake)
 		}
-		if n.Type != RootNode && n.up() == nil {
+		if n.Type != RootNode && n.Up() == nil {
 			return true
 		}
 		r.noPromise(m, at, result)

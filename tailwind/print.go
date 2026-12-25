@@ -118,8 +118,8 @@ type stringifier struct {
 	postcss postcssVersion
 }
 
-// up is the node's parent in postcss, which an orphan has none of.
-func (n *Node) up() *Node {
+// Up is the node's parent in PostCSS, which an orphan has none of.
+func (n *Node) Up() *Node {
 	if n.orphan {
 		return nil
 	}
@@ -128,7 +128,7 @@ func (n *Node) up() *Node {
 
 // top is Node#root.
 func (n *Node) top() *Node {
-	for p := n.up(); p != nil; p = n.up() {
+	for p := n.Up(); p != nil; p = n.Up() {
 		n = p
 	}
 	return n
@@ -213,7 +213,7 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 			return v
 		}
 	}
-	parent := n.up()
+	parent := n.Up()
 	if detect == "before" {
 		if parent == nil || (parent.Type == RootNode && parent.first() == n && (!s.proxied || parent.hasProxy(0))) {
 			return ""
@@ -303,7 +303,7 @@ func (s *stringifier) beforeAfter(n *Node, detect string) string {
 		value = s.rawStr(n, "", "beforeClose")
 	}
 	depth := 0
-	for buf := n.up(); buf != nil && buf.Type != RootNode; buf = buf.up() {
+	for buf := n.Up(); buf != nil && buf.Type != RootNode; buf = buf.Up() {
 		depth++
 	}
 	if strings.Contains(value, "\n") {
@@ -389,7 +389,7 @@ func rawBeforeOpen(root *Node) any {
 func (s *stringifier) rawBeforeRule(root *Node) any {
 	var value any
 	root.Walk(func(i *Node) bool {
-		if hasNodes(i) && (s.proxied || i.up() != root || root.first() != i) && i.BeforeSet {
+		if hasNodes(i) && (s.proxied || i.Up() != root || root.first() != i) && i.BeforeSet {
 			value = lastLineCut(i.Before)
 			return false
 		}
@@ -433,7 +433,7 @@ func rawEmptyBody(root *Node) any {
 func rawIndent(root *Node) any {
 	var value any
 	root.Walk(func(i *Node) bool {
-		if p := i.up(); p != nil && p != root && p.up() == root && i.BeforeSet {
+		if p := i.Up(); p != nil && p != root && p.Up() == root && i.BeforeSet {
 			parts := strings.Split(i.Before, "\n")
 			value = stripNonSpace(parts[len(parts)-1])
 			return false

@@ -73,7 +73,8 @@ type Node struct {
 	RawText, RawOf string
 
 	// Object is for a package that gives plugins in another language access to
-	// nodes: what stands for this node there. A clone doesn't have it.
+	// nodes: what stands for this node there. A clone doesn't have it. It is
+	// given to the method CloneFor of the object, if there is one.
 	Object any
 	// loops are the positions of the loops over Nodes that are running (Each).
 	loops []*int
@@ -87,8 +88,8 @@ type Node struct {
 	from   *Node          // the node of the input whose place it takes, if any
 	cache  map[string]any // rawCache of a root or orphan: raws inferred by Format
 	orphan bool           // postcss has no parent for it: see nestedClone
-	// noParams says of an at-rule that a config made that it has undefined for them.
-	noParams bool
+	// NoParams says of an at-rule that a config made that it has undefined for them.
+	NoParams bool
 	Parent   *Node
 
 	tw *nodeMeta // tailwind bookkeeping (raws.tailwind)
@@ -225,7 +226,8 @@ func stripNonSpace(s string) string {
 	}, s)
 }
 
-func (n *Node) removeChild(c *Node) { n.removeChildRaw(c, false) }
+// RemoveChild is Container#removeChild.
+func (n *Node) RemoveChild(c *Node) { n.removeChildRaw(c, false) }
 
 // removeChildRaw is Container#removeChild; at the root, removing the first
 // node hands its before raw to the next one unless ignore is set.
@@ -248,8 +250,8 @@ func (n *Node) removeChildRaw(c *Node, ignore bool) {
 	c.Parent = nil
 }
 
-// removeAll is Container#removeAll.
-func (n *Node) removeAll() {
+// RemoveAll is Container#removeAll.
+func (n *Node) RemoveAll() {
 	for _, c := range n.Nodes {
 		c.Parent, c.orphan = nil, false
 	}
@@ -260,11 +262,59 @@ func (n *Node) removeAll() {
 	}
 }
 
+// SetNodes is node.nodes = nodes. In PostCSS that changes nothing else: new nodes in the
+// list have no parent, which makes them orphans here, and those that are not in it any
+// more still have this one. It is false if that gives no tree.
+func (n *Node) SetNodes(nodes []*Node) bool {
+	in := map[*Node]bool{}
+	for _, c := range nodes {
+		if in[c] || c.Type == RootNode || c.Parent != nil && c.Parent != n || n.isIn(c) {
+			return false
+		}
+		in[c] = true
+	}
+	for _, c := range n.Nodes {
+		if c.orphan && !in[c] {
+			c.Parent = nil
+		}
+	}
+	for _, c := range nodes {
+		if c.Parent == nil {
+			c.Parent, c.orphan = n, true
+		}
+	}
+	if o, ok := n.Object.(childList); ok {
+		o.replaced()
+	}
+	n.Nodes, n.HasBody = nodes, n.Type == AtRuleNode
+	return true
+}
+
+// SetParent is node.parent = parent, for one that has the node in its list, or for nil. It
+// is false for any other.
+func (n *Node) SetParent(parent *Node) bool {
+	if parent != nil && parent != n.Parent {
+		return false
+	}
+	n.orphan = parent == nil && n.Parent != nil
+	return true
+}
+
+// isIn says whether n is the other node or somewhere in it.
+func (n *Node) isIn(other *Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n == other {
+			return true
+		}
+	}
+	return false
+}
+
 // markDirty is Node#markDirty: after a change PostCSS calls its plugins for the node once
 // more, and for all that it is in.
 func (n *Node) markDirty() {
 	if n.clean {
-		for ; n != nil; n = n.up() {
+		for ; n != nil; n = n.Up() {
 			n.clean = false
 		}
 	}
@@ -332,7 +382,7 @@ func (n *Node) each(early bool, f func(c *Node, i int) bool) bool {
 // Remove detaches the node from its parent. An orphan stays, as in postcss.
 func (n *Node) Remove() {
 	if n.Parent != nil && !n.orphan {
-		n.Parent.removeChild(n)
+		n.Parent.RemoveChild(n)
 	}
 }
 
@@ -369,9 +419,9 @@ func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
 	n.moveLoops(i+1, len(nodes))
 }
 
-// insertFirst is Container#insertAfter with what is not a child: that puts the
+// InsertFirst is Container#insertAfter with what is not a child: that puts the
 // nodes at the start as they are.
-func (n *Node) insertFirst(nodes []*Node) {
+func (n *Node) InsertFirst(nodes []*Node) {
 	nodes = n.normalize(nodes, nil, false)
 	n.Nodes = slices.Insert(n.Nodes, 0, nodes...)
 	n.markDirty()
@@ -411,6 +461,9 @@ func (n *Node) Clone() *Node {
 		cc := ch.Clone()
 		cc.Parent = c
 		c.Nodes = append(c.Nodes, cc)
+	}
+	if o, ok := n.Object.(interface{ CloneFor(clone *Node) }); ok {
+		o.CloneFor(c)
 	}
 	return c
 }

@@ -1,6 +1,7 @@
 package tailwind
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -90,9 +91,7 @@ func (x *jsCSS) replaced() {
 	}
 }
 
-// setNodes is node.nodes = v. In PostCSS that changes nothing else: new nodes in the list
-// have no parent, which makes them orphans here, and those that are not in it any more
-// still have this one. Proxies stay proxies there.
+// setNodes is node.nodes = v. Proxies stay proxies there.
 func (x *jsCSS) setNodes(m *jsModule, at jsread.Stmt, v any) {
 	l, ok := v.(*jsList)
 	if ok && l == x.nodes {
@@ -102,26 +101,17 @@ func (x *jsCSS) setNodes(m *jsModule, at jsread.Stmt, v any) {
 		m.unsupported(at, "this change to a CSS node")
 	}
 	m.grow(at, 0, 128*(len(l.items)+len(x.n.Nodes)))
-	nodes, in, proxies := make([]*Node, len(l.items)), map[*Node]bool{}, false
+	nodes, proxies := make([]*Node, len(l.items)), false
 	for i, v := range l.items {
-		n := cssNodeOf(v)
-		if n == nil || in[n] || n.Type == RootNode || n.Parent != nil && n.Parent != x.n || x.n.isIn(n) {
+		if nodes[i] = cssNodeOf(v); nodes[i] == nil {
 			m.unsupported(at, "this change to a CSS node")
 		}
-		nodes[i], in[n], proxies = n, true, proxies || isCSSProxy(v)
+		proxies = proxies || isCSSProxy(v)
 	}
-	for _, n := range x.n.Nodes {
-		if n.orphan && !in[n] {
-			n.Parent = nil
-		}
+	if !x.n.SetNodes(nodes) {
+		m.unsupported(at, "this change to a CSS node")
 	}
-	for _, n := range nodes {
-		if n.Parent == nil {
-			n.Parent, n.orphan = x.n, true
-		}
-	}
-	x.replaced()
-	x.n.Nodes, x.n.HasBody, x.nodes, x.proxies, l.css = nodes, x.n.Type == AtRuleNode, l, proxies, true
+	x.nodes, x.proxies, l.css = l, proxies, true
 }
 
 // noProxies stops for a node whose list has proxies, because PostCSS does not find a node
@@ -130,16 +120,6 @@ func (c *jsCall) noProxies(parent *Node) {
 	if x, ok := parent.Object.(*jsCSS); ok && x.proxies {
 		c.m.unsupported(c.at, "."+c.name+"() after a change to the list of nodes that a CSS node has")
 	}
-}
-
-// isIn says whether n is the other node or somewhere in it.
-func (n *Node) isIn(other *Node) bool {
-	for ; n != nil; n = n.Parent {
-		if n == other {
-			return true
-		}
-	}
-	return false
 }
 
 var (
@@ -156,7 +136,7 @@ func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 	case "type":
 		return cssTypes[n.Type], true
 	case "parent":
-		return cssNode(n.up()), true
+		return cssNode(n.Up()), true
 	case "proxyOf":
 		return x.host, true
 	case "nodes", "first", "last":
@@ -191,7 +171,7 @@ func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 		case "name":
 			return n.Name, true
 		case "params":
-			if n.noParams {
+			if n.NoParams {
 				return nil, true
 			}
 			return n.Params, true
@@ -229,7 +209,7 @@ func (x *jsCSS) set(m *jsModule, at jsread.Stmt, name string, v any) {
 	case isText && kind == "atrule" && name == "name":
 		n.Name = s
 	case isText && kind == "atrule" && name == "params":
-		n.Params, n.noParams = s, false
+		n.Params, n.NoParams = s, false
 	case isText && kind == "decl" && name == "prop":
 		n.Prop = s
 	case isText && kind == "decl" && name == "value":
@@ -274,9 +254,9 @@ func cssMethod(name string) func(c *jsCall) any {
 				v = result
 			}
 			if name == "before" || name == "cloneBefore" {
-				parent.InsertBefore(n, c.nodesFor(parent, n, v)...)
+				parent.InsertBefore(n, c.nodesFor(parent, nil, n, v)...)
 			} else {
-				parent.InsertAfter(n, c.nodesFor(parent, n, v)...)
+				parent.InsertAfter(n, c.nodesFor(parent, n, nil, v)...)
 			}
 			return result
 		})
@@ -284,7 +264,7 @@ func cssMethod(name string) func(c *jsCall) any {
 		return ofCSS(func(c *jsCall, n *Node) any { return cssNode(c.cloneCSS(n)) })
 	case "next", "prev":
 		return ofCSS(func(c *jsCall, n *Node) any {
-			parent := n.up()
+			parent := n.Up()
 			if parent == nil {
 				return nil
 			}
@@ -315,11 +295,11 @@ func cssMethod(name string) func(c *jsCall) any {
 					found = true
 					continue
 				}
-				nodes := c.nodesFor(parent, n, v)
 				if !found {
-					parent.InsertBefore(n, nodes...)
+					parent.InsertBefore(n, c.nodesFor(parent, nil, n, v)...)
 					continue
 				}
+				nodes := c.nodesFor(parent, n, nil, v)
 				// The next one comes after this argument. PostCSS puts it at the start if that is
 				// styles or a list and not a node.
 				switch ref := cssNodeOf(after); {
@@ -328,7 +308,7 @@ func cssMethod(name string) func(c *jsCall) any {
 				case ref != nil && ref.Type != RootNode:
 					parent.InsertAfter(ref, nodes...)
 				default:
-					parent.insertFirst(nodes)
+					parent.InsertFirst(nodes)
 				}
 				after = v
 			}
@@ -359,7 +339,7 @@ func containerMethod(name string) func(c *jsCall) any {
 				if name == "prepend" {
 					c.m.grow(c.at, 0, 8*len(n.Nodes))
 				}
-				add(c.nodesFor(n, nil, v)...)
+				add(c.nodesFor(n, nil, nil, v)...)
 			}
 			if n.Type == AtRuleNode {
 				n.HasBody = true
@@ -398,11 +378,11 @@ func containerMethod(name string) func(c *jsCall) any {
 		return ofCSS(func(c *jsCall, n *Node) any {
 			c.hasList(n)
 			ref := c.child(n, c.arg(0))
-			nodes := c.nodesFor(n, ref, c.arg(1))
 			if name == "insertBefore" {
-				n.InsertBefore(ref, nodes...)
+				n.InsertBefore(ref, c.nodesFor(n, nil, ref, c.arg(1))...)
 				return c.this
 			}
+			nodes := c.nodesFor(n, ref, nil, c.arg(1))
 			var spaced []*Node
 			if n.Type == RootNode && ref == n.first() && isCSSProxy(c.this) {
 				// After any node but the first, new ones get the space before that. A proxy
@@ -436,7 +416,7 @@ func containerMethod(name string) func(c *jsCall) any {
 	case "removeAll":
 		return ofCSS(func(c *jsCall, n *Node) any {
 			c.hasList(n)
-			n.removeAll()
+			n.RemoveAll()
 			return c.this
 		})
 	case "removeChild":
@@ -444,7 +424,7 @@ func containerMethod(name string) func(c *jsCall) any {
 			c.hasList(n)
 			child := c.child(n, c.arg(0))
 			c.leaves(child)
-			n.removeChild(child)
+			n.RemoveChild(child)
 			return c.this
 		})
 	case "walk", "walkAtRules", "walkComments", "walkDecls", "walkRules":
@@ -499,7 +479,7 @@ func (c *jsCall) indexCSS(parent, n *Node) int {
 
 // parentCSS is the parent of n, for a method that changes what is around n.
 func (c *jsCall) parentCSS(n *Node) *Node {
-	parent := n.up()
+	parent := n.Up()
 	if parent != nil && c.indexCSS(parent, n) < 0 {
 		c.m.unsupported(c.at, "."+c.name+"() of a CSS node that is not in its parent any more")
 	}
@@ -508,7 +488,7 @@ func (c *jsCall) parentCSS(n *Node) *Node {
 
 // leaves is for a node that is taken out of its parent.
 func (c *jsCall) leaves(n *Node) {
-	if parent := n.up(); parent != nil {
+	if parent := n.Up(); parent != nil {
 		i := c.indexCSS(parent, n)
 		if i < 0 {
 			c.m.fail(c.at, "%s() of a CSS node that is not in its parent any more", c.name)
@@ -596,8 +576,9 @@ func (c *jsCall) cloneCSS(n *Node) *Node {
 }
 
 // nodesFor are the nodes that v stands for, to put them into n: styles as text, a node, a
-// list of nodes, or the properties of a node. If they go before or after a node, that is ref.
-func (c *jsCall) nodesFor(n, ref *Node, v any) (nodes []*Node) {
+// list of nodes, or the properties of a node. If they go after a node, that is prev, and
+// next if they go before it.
+func (c *jsCall) nodesFor(n, prev, next *Node, v any) (nodes []*Node) {
 	switch x := v.(type) {
 	case nil:
 		if c.m.postcssBefore(4, 35) {
@@ -628,18 +609,19 @@ func (c *jsCall) nodesFor(n, ref *Node, v any) (nodes []*Node) {
 		}
 	}
 	c.m.grow(c.at, 0, 64*len(nodes))
+	ref := cmp.Or(prev, next)
 	for _, x := range nodes {
 		c.leaves(x)
-		// PostCSS does not take an orphan out of where it is, and a node next to itself or in
+		// PostCSS does not take an orphan out of where it is, and a node before itself or in
 		// itself breaks the tree.
-		if x.orphan && x.Parent != nil || x == ref || n.isIn(x) || x.Type == RootNode {
+		if x.orphan && x.Parent != nil || x == next || n.isIn(x) || x.Type == RootNode {
 			c.m.unsupported(c.at, "."+c.name+"() that puts this CSS node here")
 		}
 		switch {
 		case n.Type == RootNode && x.Parent == nil && x.BeforeSet && c.m.postcssBefore(5, 19):
 			// Later versions leave a node that is in no other the space before it.
 			x.Parent = &Node{Nodes: []*Node{x}}
-		case ref != nil && x.Parent == n && c.m.postcssBefore(4, 17) && n.Index(x) < n.Index(ref):
+		case ref != nil && x.Parent == n && c.m.postcssBefore(4, 17) && n.Index(x) <= n.Index(ref):
 			c.m.unsupported(c.at, "."+c.name+"() that moves a CSS node to the back with this version of PostCSS")
 		}
 	}
@@ -666,13 +648,13 @@ func (c *jsCall) newCSS(typ string, props any) *Node {
 			n.HasBody = n.Type == AtRuleNode
 			items, _ := listOf(v)
 			for _, v := range items {
-				if x := cssNodeOf(v); x != nil && (x.up() != nil || c.m.postcssBefore(5, 16)) {
+				if x := cssNodeOf(v); x != nil && (x.Up() != nil || c.m.postcssBefore(5, 16)) {
 					v = cssNode(x.Clone())
 				}
 				if v == nil {
 					c.m.fail(c.at, "a CSS node with undefined in it")
 				}
-				n.Append(c.nodesFor(n, nil, v)...)
+				n.Append(c.nodesFor(n, nil, nil, v)...)
 			}
 		case k == "text" && n.Type == CommentNode && isText(v):
 			n.Text = v.(string)
@@ -687,7 +669,7 @@ func (c *jsCall) newCSS(typ string, props any) *Node {
 			c.m.unsupported(c.at, "making a CSS node without its "+name)
 		}
 	}
-	n.noParams = n.Type == AtRuleNode && !o.Has("params")
+	n.NoParams = n.Type == AtRuleNode && !o.Has("params")
 	return n
 }
 

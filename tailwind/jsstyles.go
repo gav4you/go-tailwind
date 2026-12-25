@@ -175,7 +175,7 @@ func (c *jsCall) objectify(n *Node) *Obj {
 			}
 		case DeclNode:
 			name, value = n.Prop, n.Value
-			if parent := n.up(); !strings.HasPrefix(name, "--") && (parent == nil || parent.Selector != ":export") {
+			if parent := n.Up(); !strings.HasPrefix(name, "--") && (parent == nil || parent.Selector != ":export") {
 				name = c.camelCase(name)
 			}
 			if !strings.Contains(name, "-") && unitless[dashify(name)] && !math.IsNaN(jsmath.Number(n.Value)) {

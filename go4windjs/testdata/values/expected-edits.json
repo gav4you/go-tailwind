@@ -248,5 +248,10 @@
  "tree246": ["false,true,false"," x: y; z: w;\n@font-face {\n  @layer a, b; font-family: A /* c2 */ }\n.n {}\n  @layer a, b;"],
  "tree247": [""," --v:  2;\n@import \"x\";\n@supports (a: b) { @media all { .q { z-index: 1; } } @media all{ .q { x: y; z: w; l1:  1;\n\tl2 : 2; .n{} } } @media all{ .q { l1:  1;\n\tl2 : 2; .n{} } } }"],
  "tree248": ["",".p{.q{}}\nleft : 0;\n/* x */\n/* x */\nl1 : 1;\nl1 : 1;\n\tl2 : 2"],
- "tree249": ["rule,,0,true each0decl undefined true,false,false true,false,true",".a { .b & { top: 1px }\n\n  &:hover { left: 0 } right: 0 } .a { .b & {.n {} top: 1px }\n\n  &:hover { left: 0 } right: 0 }"]
+ "tree249": ["rule,,0,true each0decl undefined true,false,false true,false,true",".a { .b & { top: 1px }\n\n  &:hover { left: 0 } right: 0 } .a { .b & {.n {} top: 1px }\n\n  &:hover { left: 0 } right: 0 }"],
+ "marks": ["x x .a { color: red } true true true false true true","undefined undefined x x","true undefined undefined","undefined undefined false false"],
+ "marksOfClones": ["2 1 undefined 1 1","3 4 5","1 6 .a { color: red }\n.b { margin: 0 }"],
+ "symbols": ["true true undefined undefined .a { color: red }"],
+ "othersNames": [".a { color: red } x x color: red /* c */ .s","mine .a { color: red } .b { margin: 0 }"],
+ "parents": ["undefined undefined true true .a { color: red } .b { margin: 0 }",".b { margin: 0 } true true"]
 }
