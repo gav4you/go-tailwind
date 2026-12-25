@@ -66,6 +66,8 @@ func TestClasses(t *testing.T) {
 }
 ```
 
+**In a workflow on GitHub** the command also shows each problem at its line in the pull request, ten at most. There is nothing to set up: [this is a workflow](go.md#in-a-dockerfile-or-a-github-workflow) with it. In a Go file the action `setup-go` does that. The command takes less than a quarter of a second for half of all projects, so it can also run before each commit, as a hook of git.
+
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
 **Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.

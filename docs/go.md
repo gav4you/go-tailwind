@@ -179,7 +179,7 @@ COPY --from=build /app /app
 ENTRYPOINT ["/app"]
 ```
 
-`go tool go4wind -version` compiles `go4wind` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](moving.md#what-else-node-did), can be compiled there too.
+`go tool go4wind -version` compiles `go4wind` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](moving.md#what-else-node-did), can be compiled there too. The stylesheet has to come after `COPY . .`, because only classes in files that are there get their CSS.
 
 The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves. The smaller `golang:1.27-alpine` works as well.
 
@@ -202,7 +202,7 @@ jobs:
       - run: go test ./...
 ```
 
-`setup-go` keeps what Go compiles for the next run, so `go4wind` too. The step with `check` fails when a class name [is wrong](check.md).
+`setup-go` keeps what Go compiles for the next run, so `go4wind` too. The step with `check` fails when a class name [is wrong](check.md), and GitHub shows that at its line in the pull request.
 
 Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
 
