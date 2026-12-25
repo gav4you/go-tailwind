@@ -161,7 +161,14 @@ func (r *jsRun) lodashModule() *jsNative {
 }
 
 func lodashNative(name string, f func(c *jsCall) any) *jsNative {
+	asks := strings.HasPrefix(name, "is") && name != "isEqual" && name != "isMatch"
 	return &jsNative{name: name, names: sloppyFunction, call: func(c *jsCall) any {
+		for _, v := range c.args {
+			h, isHost := v.(*jsHost)
+			if _, ok := inBox(v); !asks && (ok || isHost && h.tag() != "") {
+				c.m.unsupported(c.at, "lodash."+name+"() with "+h.name)
+			}
+		}
 		result := f(c)
 		if items, ok := listOf(result); ok {
 			c.m.grow(c.at, len(items), itemSize*len(items))

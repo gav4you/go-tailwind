@@ -981,6 +981,9 @@ func (c *jsCall) lodashEnd(name string) any {
 // lodashIs says what the argument is.
 func (c *jsCall) lodashIs(name string) bool {
 	v := c.arg(0)
+	if slices.Contains([]string{"isBoolean", "isNaN", "isNumber", "isString", "isSymbol"}, name) {
+		v = unboxed(v)
+	}
 	n, isNumber := v.(float64)
 	items, isList := listOf(v)
 	switch name {

@@ -13,6 +13,7 @@
 //   node programs.mjs <count> <seed> /tmp/programs.json.gz
 //   CONFIG_PROGRAMS=/tmp/programs.json.gz go test -run TestConfigPrograms ../../tailwind
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import _ from 'lodash'
@@ -300,6 +301,11 @@ Object.assign(globalThis, { postcss, js, parser })
 console.warn = () => {} // postcss-js writes the warnings of plugins there
 const cases = []
 
+// Bundlers put lodash into the files of plugins. A program that calls own() gets it from there: the
+// reader of configs has to run its code then, instead of the functions that it has itself.
+const LODASH_FILE = 'lodash.min.js'
+const code = fs.readFileSync(createRequire(import.meta.url).resolve('lodash/' + LODASH_FILE), 'utf8')
+
 // The prototypes of JavaScript here, and the functions on them. Every program has
 // its own, but lodash makes its arrays with these, and its defaultsDeep() writes to
 // the functions that it finds: defaultsDeep([], [[]], [{ at: { x: 1 } }]) sets [].at.x
@@ -316,7 +322,7 @@ function record(name, src, nodes) {
   }
   const c = { name, src }
   try {
-    c.want = nodes ? script.runInThisContext({ timeout: 1000 }) : script.runInNewContext({ _ }, { timeout: 1000 })
+    c.want = nodes ? script.runInThisContext({ timeout: 1000 }) : script.runInNewContext({ _, own: () => _ }, { timeout: 1000 })
     if (c.want.length > 10000) return false
   } catch (e) {
     if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return false
@@ -343,8 +349,10 @@ for (let i = 0; cases.length < +count + EXAMPLES.length; i++) {
     [30, () => `run(${names(r)})`],
     [30, () => `run(${order(r)})`],
     [10, () => `show(${search(r)})`],
-    [30, () => `noted(${lodash(r)})`],
+    [28, () => `noted(${lodash(r)})`],
+    [2, () => `noted(((_) => ${lodash(r)})(own()))`],
   ])
   if (src.length <= 3000) record(`${seed}-${i}`, src, nodes)
 }
-fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: Object.entries(PACKAGES).map(([name, from]) => `const ${name} = require('${from}')\n`).join('') + start, cases }), { level: 9 }))
+const imports = Object.entries(PACKAGES).map(([name, from]) => `const ${name} = require('${from}')\n`).join('') + `const own = () => require('./${LODASH_FILE}')\n`
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: imports + start, files: { ['/p/' + LODASH_FILE]: code }, cases }), { level: 9 }))
