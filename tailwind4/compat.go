@@ -275,7 +275,11 @@ func (s *stylesheet) runPlugin(p configPlugin, config *resolvedConfig) {
 	defer locate(p.src)
 	s.budget.spend(pluginSize)
 	api := pluginAPI{s.ds, &s.ast, config, &s.features, p.reference, p.src}
-	p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
+	p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors, func(message string) {
+		if !slices.Contains(s.warnings, message) {
+			s.warnings = append(s.warnings, message)
+		}
+	}))
 }
 
 // useConfigs makes theme() read configs, besides the theme of Tailwind 3 and

@@ -405,7 +405,7 @@ func (b *Builder) build(content []entry) error {
 		opts.Warn = func(message string) {
 			if message == tailwind.NoUtilities {
 				b.noClasses = true
-			} else {
+			} else if !slices.Contains(b.warnings, message) { // a plugin can say it for each class
 				b.warnings = append(b.warnings, message)
 			}
 		}

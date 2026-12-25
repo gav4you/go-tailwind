@@ -47,7 +47,10 @@ func (r *jsRun) pluginDef(m *jsModule, at jsread.Node, handler, config any) *Plu
 		if !isConfigFunction(h) {
 			m.reject(at, "the plugin is not a function")
 		}
-		d.Handler = func(api *PluginAPI) { r.invoke(h, r.pluginAPI(api)) }
+		d.Handler = func(api *PluginAPI) {
+			r.warn = api.warn
+			r.invoke(h, r.pluginAPI(api))
+		}
 	}
 	if !isNullish(config) {
 		o, ok := config.(*Obj)
@@ -235,7 +238,11 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		if n, ok := x.(*jsNative); ok && n.f != nil {
 			return n.f
 		}
+		warn := r.warn // several stylesheets can have the same config
 		return JSFunc(func(args ...any) any {
+			if warn != nil {
+				r.warn = warn
+			}
 			js := make([]any, len(args))
 			for i, a := range args {
 				js[i] = r.fromGo(a)

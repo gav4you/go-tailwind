@@ -206,6 +206,7 @@ type jsRun struct {
 	trying         int             // the calls of tryNode that run
 	symbols        int             // how many were made with Symbol()
 	unseen         int             // what runs is for the console, see consoleObject
+	warn           func(string)    // gets what the plugin that runs writes there, or nil
 	reader         *JSReader       // nil for a config for Tailwind 3
 	nodeOnly       bool            // Node runs all files, see JSReader.load
 	loaded         bool            // all files that it needs at once have run

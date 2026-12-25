@@ -1030,8 +1030,7 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 			return nil, nil, true
 		}
 		if this == any(consoleObject) && fn != nil {
-			m.forConsole(s, x)
-			return m.callWith(x, fn, this, nil), nil, false
+			return m.callWith(x, fn, this, m.forConsole(s, x)), nil, false
 		}
 		return m.callWith(x, fn, this, m.evalList(s, x, x.Args)), nil, false
 	}

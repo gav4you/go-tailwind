@@ -366,11 +366,17 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 			return "", err
 		}
 	}
-	for _, message := range c.Warnings() {
-		e.warn(message)
-	}
-	if css, err = c.Build(names); err != nil {
+	before := len(c.Warnings())
+	css, err = c.Build(names)
+	warnings := c.Warnings()
+	if err != nil {
+		if said := warnings[before:]; len(said) > 0 { // by a plugin that was asked for a class
+			err = fmt.Errorf("%w. The plugin says: %s", err, strings.Join(said, " "))
+		}
 		return "", err
+	}
+	for _, message := range warnings {
+		e.warn(message)
 	}
 	e.last = c
 	if !e.forNode {

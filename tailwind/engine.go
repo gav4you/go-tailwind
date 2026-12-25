@@ -107,21 +107,23 @@ type Context struct {
 
 // PluginAPI is what plugins receive.
 type PluginAPI struct {
-	ctx *Context
+	ctx  *Context
+	warn func(string) // gets what a plugin in JavaScript writes with console.warn and console.error
 	// Those of another engine, from NewPluginAPI
 	functions *Obj
 	colors    *Obj
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
-func NewContext(cfg *Config) *Context { return newContext(cfg, false, nil) }
+func NewContext(cfg *Config) *Context { return newContext(cfg, Options{}, false, nil) }
 
-// newContext is NewContext with the input sheet's @layer rules as the last
-// plugins (createContext with a root). command is for a build like that of the
-// command tailwindcss.
-func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
+// newContext is NewContext with the options of a build, and with the input sheet's
+// @layer rules as the last plugins (createContext with a root). command is for a
+// build like that of the command tailwindcss.
+func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) *Context {
 	ctx := &Context{
 		cfg:                cfg,
+		opts:               opts,
 		command:            command,
 		candidateRuleMap:   map[string][]*pluginEntry{},
 		offs:               newOffsets(),
@@ -138,7 +140,7 @@ func newContext(cfg *Config, command bool, layerPlugins []Plugin) *Context {
 	for _, b := range cfg.Blocklist {
 		ctx.notClassCache[b] = true
 	}
-	api := &PluginAPI{ctx: ctx}
+	api := &PluginAPI{ctx: ctx, warn: func(message string) { ctx.warn(message) }}
 
 	enabled := map[string]bool{}
 	if cfg.CorePlugins == nil {
