@@ -47,7 +47,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) | 1.0.7 | Jamie Kyle | `animate.go` |
 | [Flowbite](https://github.com/themesberg/flowbite) | 2.5.2 | Bergside Inc. | `flowbite/plugin.js` (verbatim), `flowbite/classes.txt` (the classes in its scripts, listed by `reference/export-flowbite.cjs`) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 4.12.24 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/export-daisyui.cjs`) |
-| [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go` |
+| [culori](https://github.com/Evercoder/culori) | 3.3.0 | Dan Burzo | `daisyuicolors.go`, `jsculori.go` |
 | [css-selector-tokenizer](https://github.com/css-modules/css-selector-tokenizer) | 0.8.0 | Tobias Koppers | `daisyuiEscape` in `daisyui.go` |
 | [lodash](https://github.com/lodash/lodash) | 4.18.1 | OpenJS Foundation and other contributors; Jeremy Ashkenas, DocumentCloud and Investigative Reporters & Editors | `lodash.go` (the functions that plugins use) |
 | [mini-svg-data-uri](https://github.com/tigt/mini-svg-data-uri) | 1.4.4 | Taylor Hunt | `svgToDataURI` in `forms.go` |

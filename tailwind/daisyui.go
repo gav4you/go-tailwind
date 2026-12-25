@@ -312,8 +312,8 @@ func daisyuiDerived(theme *Obj) *Obj {
 }
 
 var (
-	daisyuiBlack = culoriColor{"rgb", channels{0, 0, 0}}
-	daisyuiWhite = culoriColor{"rgb", channels{1, 1, 1}}
+	daisyuiBlack = culoriColor{space: "rgb"}
+	daisyuiWhite = culoriColor{space: "rgb", ch: channels{1, 1, 1}}
 )
 
 func daisyuiColor(theme *Obj, name string) (culoriColor, bool) {

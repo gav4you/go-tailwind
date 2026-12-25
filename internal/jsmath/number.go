@@ -132,12 +132,19 @@ func Fixed(x float64, digits int) float64 {
 	if x == 0 || !(math.Abs(x) < 1e21) {
 		return x + 0
 	}
-	s := strconv.FormatFloat(x, 'f', digits, 64)
+	x, _ = strconv.ParseFloat(ToFixed(x, digits), 64)
+	return x
+}
+
+// ToFixed is x.toFixed(digits).
+func ToFixed(x float64, digits int) string {
+	switch {
+	case !(math.Abs(x) < 1e21):
+		return Format(x)
 	// Halfway between two results, JavaScript takes the one that is further from
 	// 0, and Go the even one. Only odd multiples of a power of 1/2 are there.
-	if math.Mod(math.Ldexp(math.Abs(x), digits+1), 2) == 1 {
-		s = new(big.Rat).SetFloat64(x).FloatString(digits)
+	case math.Mod(math.Ldexp(math.Abs(x), digits+1), 2) == 1:
+		return new(big.Rat).SetFloat64(x).FloatString(digits)
 	}
-	x, _ = strconv.ParseFloat(s, 64)
-	return x
+	return strconv.FormatFloat(x+0, 'f', digits, 64) // -0 is 0 there
 }

@@ -22,7 +22,7 @@ func JSModule(name string) (exports any, ok bool) {
 		), true
 	}
 	name = strings.TrimSuffix(name, ".js")
-	if name == "daisyui/src/theming/themes" {
+	if name == daisyuiThemesFile {
 		return daisyuiData("themes", ""), true
 	}
 	name, ok = strings.CutPrefix(name, "tailwindcss/")
@@ -51,6 +51,9 @@ func JSModule(name string) (exports any, ok bool) {
 	}
 	return o, true
 }
+
+// daisyuiThemesFile is the file from which many configs take a theme of daisyUI to change it.
+const daisyuiThemesFile = "daisyui/src/theming/themes"
 
 // jsHelpers are the functions that modules of Tailwind export.
 var jsHelpers = map[string][]jsHelper{

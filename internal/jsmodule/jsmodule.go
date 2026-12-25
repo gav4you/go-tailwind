@@ -380,14 +380,14 @@ func (r ReadFile) index(dir string) (string, []byte) {
 	return "", nil
 }
 
-// Version returns the version of a package that the files of the directory dir
-// find in node_modules. If it is not installed, it returns what the nearest
-// package.json asks for, such as "^4.12.0", or "".
-func (r ReadFile) Version(dir, pkg string) string {
-	if p := r.installed(dir, pkg); p != nil {
-		v, _ := p.Version.(string)
+// Version returns the version of the package that the files of the directory dir
+// find in node_modules for a module. If it is not installed, it returns what the
+// nearest package.json asks for, such as "^4.12.0", or "".
+func (r ReadFile) Version(dir, name string) string {
+	if v, ok := r.Installed(dir, name); ok {
 		return v
 	}
+	pkg, _ := packageOf(name)
 	for ; ; dir = filepath.Dir(dir) {
 		if p := r.packageJSON(dir); p != nil {
 			for _, d := range []any{p.Dependencies, p.DevDependencies} {
@@ -403,15 +403,20 @@ func (r ReadFile) Version(dir, pkg string) string {
 	}
 }
 
-// installed returns the package.json of the package that the files of the
-// directory dir find in node_modules, or nil.
-func (r ReadFile) installed(dir, pkg string) *packageJSON {
+// Installed returns the version of that package. ok is false if it is not installed.
+func (r ReadFile) Installed(dir, name string) (version string, ok bool) {
+	pkg, _ := packageOf(name)
 	_, p := r.folder(dir, pkg)
-	return p
+	if p == nil {
+		return "", false
+	}
+	version, _ = p.Version.(string)
+	return version, true
 }
 
 // Folder is where that package is, links followed, or "" if it is not installed.
-func (r ReadFile) Folder(dir, pkg string) string {
+func (r ReadFile) Folder(dir, name string) string {
+	pkg, _ := packageOf(name)
 	folder, p := r.folder(dir, pkg)
 	if p == nil {
 		return ""
@@ -442,11 +447,7 @@ func (r ReadFile) HasOtherTailwind(file, name, major string) bool {
 		!strings.Contains(filepath.ToSlash(file), "/node_modules/") {
 		return false
 	}
-	p := r.installed(filepath.Dir(file), "tailwindcss")
-	if p == nil {
-		return false
-	}
-	v, _ := p.Version.(string)
+	v, _ := r.Installed(filepath.Dir(file), "tailwindcss")
 	return v != "" && !strings.HasPrefix(v, major+".")
 }
 
