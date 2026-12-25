@@ -68,13 +68,17 @@ func (t *cssText) fail(start, end int, format string, args ...any) {
 }
 
 // parseCSS reads a stylesheet that is not from a file.
-func parseCSS(text string) []*node { return newCSSText(text, nil).parse() }
+func parseCSS(text string) []*node {
+	ast, _ := newCSSText(text, nil).parse()
+	return ast
+}
 
 // parse reads the stylesheet. License comments (`/*! … */`) are kept and come
-// first; other comments are dropped.
-func (t *cssText) parse() []*node {
+// first; other comments are dropped. unclosed is the place of a `(` between the rules
+// that nothing closes, if there is one. What comes after it is lost then.
+func (t *cssText) parse() (ast []*node, unclosed *Place) {
 	input := t.string
-	var ast, licenses []*node
+	var licenses []*node
 	// add puts a node with its place in the tree
 	add := func(parent, n *node, start, end int) {
 		n.src = t.place(start, end)
@@ -90,11 +94,15 @@ func (t *cssText) parse() []*node {
 	var buffer []byte   // what was read since the last node
 	bufferStart := 0    // where that began
 	var brackets []byte // the brackets that are open, as the ones that close them
+	outermost := 0      // where the first of them is
 	inParens := func() bool { return len(brackets) > 0 && brackets[len(brackets)-1] == ')' }
 	// open opens a bracket
 	open := func(closing byte, i int) {
 		if len(brackets) == maxNesting {
 			t.fail(i, i, tooDeep)
+		}
+		if len(brackets) == 0 {
+			outermost = i
 		}
 		brackets = append(brackets, closing)
 	}
@@ -283,8 +291,11 @@ func (t *cssText) parse() []*node {
 		}
 		throw("Missing closing } at %s %s", parent.name, parent.params)
 	}
+	if len(brackets) > 0 {
+		unclosed = t.place(outermost, outermost)
+	}
 
-	return append(licenses, ast...)
+	return append(licenses, ast...), unclosed
 }
 
 // customPropertyEnd finds the end of the custom property that starts at start:

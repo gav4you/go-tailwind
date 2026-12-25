@@ -11,7 +11,8 @@
 | [`mac`](mac.yml) | four times a day, until the newest commit passed | The tests of `test`, on Macs. |
 | [`systems`](systems.yml) | each week | The same tests on Linux with other processors, on FreeBSD, NetBSD and OpenBSD, and with Go's next version while there is a test version of it. |
 | [`security`](security.yml) | `main`, each week, and pull requests that change Go modules or workflows | CodeQL, and known problems in Go and in the modules of `go4windjs`. |
-| [`release`](release.yml) | a tag such as `v1.0.0`, and each week as a trial | Builds `go4wind` and `go4windjs` for each system and tries them there. For a tag it also makes a draft of the release with them. |
+| [`release`](release.yml) | started by `publish`, and each week as a trial | Builds `go4wind` and `go4windjs` for each system and tries them there. For a version that is tagged it also makes the release with them. |
+| [`publish`](publish.yml) | when a person presses the button, never by itself | Looks whether the versions with a date in `CHANGELOG.md` are ready, tags them, and starts `release`. With a tick it only looks, and is red when something is missing. [RELEASING.md](../../RELEASING.md) says more. |
 
 [`dependabot.yml`](../dependabot.yml) opens a pull request a week with new versions of the actions and of the Go modules.
 

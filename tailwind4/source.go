@@ -3,6 +3,7 @@ package tailwind4
 import (
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -17,6 +18,21 @@ type File struct {
 	// imported is where another stylesheet imports it. Only those of Tailwind
 	// itself have it: a mistake cannot be in them, but in their import.
 	imported *Place
+
+	js func() *text // nil in a file that is not from newFile
+}
+
+// newFile returns a file that reads its text only once for all places in it.
+func newFile(path, css string) *File {
+	return &File{Path: path, Text: css, js: sync.OnceValue(func() *text { return newText(css) })}
+}
+
+// text returns the text as JavaScript has it.
+func (f *File) text() *text {
+	if f.js == nil {
+		return newText(f.Text)
+	}
+	return f.js()
 }
 
 // Place is a part of a file. Like JavaScript it counts UTF-16 code units, not
@@ -29,7 +45,7 @@ type Place struct {
 // Position returns the line and the column where the place starts. Both count
 // from 1.
 func (p *Place) Position() (line, column int) {
-	line, column = newText(p.File.Text).find(p.Start)
+	line, column = p.File.text().find(p.Start)
 	return line + 1, column + 1
 }
 
@@ -48,7 +64,7 @@ func (p *Place) word(word string) *Place {
 	if p == nil || word == "" {
 		return p
 	}
-	text := string(utf16.Decode(newText(p.File.Text).code[p.Start:p.End]))
+	text := string(utf16.Decode(p.File.text().code[p.Start:p.End]))
 	for start := 0; ; {
 		i := strings.Index(text[start:], word)
 		if i < 0 {

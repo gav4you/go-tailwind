@@ -14,7 +14,7 @@ func TestMigrate(t *testing.T) {
 		copies   = "module.exports = {\n  content: ['./*.html'],\n  theme: { extend: { spacing: structuredClone({ a1: '1px', a2: '2px' }) } },\n}\n"
 		migrated = "module.exports = {\n  content: ['./*.html'],\n  theme: { extend: { spacing: { a1: '1px', a2: '2px' } } },\n}\n"
 		// A variant that changes what a rule sets.
-		important = "module.exports = {\n  content: ['./*.html'],\n  plugins: [\n    ({ addVariant }) => addVariant('strong', ({ container }) => {\n      container.walkDecls((d) => { Reflect.set(d, 'important', true) })\n      return '&:hover'\n    }),\n  ],\n}\n"
+		important = "module.exports = {\n  content: ['./*.html'],\n  plugins: [\n    ({ addVariant }) => addVariant('strong', ({ container }) => {\n      container.walkDecls(new Function('d', 'd.important = true'))\n      return '&:hover'\n    }),\n  ],\n}\n"
 		same      = "gives the same CSS for this project (1 files, 6 candidates)\n"
 	)
 	for _, c := range []struct {

@@ -31,7 +31,22 @@ If the front end's build should make the stylesheet instead, it can get it [from
 
 A front end that is built with Vite, Next.js, webpack or another tool that runs PostCSS can keep its build and get its Tailwind CSS from `go4wind`. A Go back end and a Node front end then share one config and one engine.
 
-`go4wind` writes the plugin for it, one small file without dependencies, which goes in the front end's folder.
+`go4wind` writes the plugin for it, one small file without dependencies, which goes in the front end's folder. From version 1.2 on, `go4wind init` looks at your front end and says what to do there:
+
+    $ go4wind init
+    go4wind: Tailwind 4, because web/src/app.css loads it
+    go4wind: web/src/app.css already exists
+
+    web/vite.config.ts builds web/src/app.css with @tailwindcss/vite. This writes a file that takes its place:
+
+        go4wind -vite-plugin -o web/go4wind.ts
+
+    Then change this in web/vite.config.ts:
+
+        - import tailwindcss from '@tailwindcss/vite'
+        + import tailwindcss from './go4wind'
+
+By hand it goes like this:
 
 **With Vite and Tailwind 4,** also in SvelteKit, Astro, Nuxt and others that are built on Vite:
 
@@ -81,13 +96,73 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`.
 - **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, `base` except with Vite, and with PostCSS also `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
 - **The version of Tailwind** in a PostCSS build is 4 if the front end's `package.json` asks for that. Otherwise it is the version of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it, and get the one of `package.json` or of the Tailwind in `node_modules`. `{ command: ['go4wind', '-tailwind', '4'] }` sets it.
-- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. In two cases Vite looks for `@import "tailwindcss"` in `node_modules` before the plugin runs, so `tailwindcss` has to stay: with the PostCSS plugin in Vite, and when the import is in the `<style>` of an Astro component.
-- **The version of `go4wind` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/go4wind`, then give the plugin the command as an option: `{ command: ['go', 'tool', 'go4wind'] }`. For the loader that is `{ loader: './go4wind-loader.cjs', options: { command: ['go', 'tool', 'go4wind'] } }`. If `go.mod` is not in a folder above the front end but beside it: `['go', '-C', '../backend', 'tool', 'go4wind']`.
-- **A [config or plugin that runs code](config.md#configs-that-run-code):** the same with `go4windjs`, so `go get -tool github.com/gav4you/go4wind/go4windjs/cmd/go4windjs@latest` and `{ command: ['go', 'tool', 'go4windjs'] }`.
+- **What you can uninstall:** `tailwindcss`, and Tailwind's package for your build, such as `@tailwindcss/vite`. Tailwind's plugin for Prettier and its [extension for editors](check.md#in-an-editor) work without them. In four cases `tailwindcss` has to stay:
+  - `tailwind.config.ts` takes its type `Config` from there, and types are checked, as in `next build`.
+  - ESLint has a plugin for Tailwind, such as `eslint-plugin-tailwindcss`.
+  - The PostCSS plugin runs in Vite. That looks for `@import "tailwindcss"` in `node_modules` before the plugin does.
+  - The import is in the `<style>` of an Astro component, for the same reason.
+- **The version of `go4wind` in your `go.mod`:** run `go get -tool github.com/gav4you/go4wind/cmd/go4wind`, and write the file with `go tool go4wind` in the commands above. From version 1.2 on, the file runs that as well. If `go.mod` is not in a folder above the front end but beside it, write the file from the folder with `go.mod`: `go tool go4wind -vite-plugin -o ../web/go4wind.js`. To run it in another way, the plugins have an option: `{ command: ['go', 'tool', 'go4wind'] }` for example, which a file from version 1.1 needs.
+- **A [config or plugin that runs code](config.md#configs-that-run-code):** run `go get -tool github.com/gav4you/go4wind/go4windjs/cmd/go4windjs@latest`, and write the file with `go tool go4windjs`.
 - **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
 - **A file from `go4wind` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 
-It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2 and postcss-cli 12. From version 1.2 on, Bun can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2 and postcss-cli 12. From version 1.2 on, Bun or Deno can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+
+### In a Dockerfile
+
+Images for Node have no Go. If your `Dockerfile` builds the front end in one, let another stage make `go4wind`:
+
+```dockerfile
+FROM golang:1.27 AS go4wind
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN CGO_ENABLED=0 go build -o /go4wind github.com/gav4you/go4wind/cmd/go4wind
+
+FROM node:24-alpine AS web
+COPY --from=go4wind /go4wind /usr/local/bin/
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+```
+
+From version 1.2 on, the plugin runs this program when there is no `go` command.
+
+- **The version** is the one in `go.mod`. If `go4wind` isn't in that, or Docker only gets the folder of the front end, the first stage needs just one line after `FROM`: `RUN CGO_ENABLED=0 GOBIN=/ go install github.com/gav4you/go4wind/cmd/go4wind@latest`.
+- **For `go4windjs`,** write `/go4windjs` in place of `/go4wind`, and `github.com/gav4you/go4wind/go4windjs/cmd/go4windjs`.
+- **Classes in Go files:** copy these too, to where the stylesheet looks for them, for example `COPY views /src/views`.
+
+GitHub's runners have Go. In a workflow, put `actions/setup-go` before the front end's build, so that Go keeps the compiled `go4wind` for the next run.
+
+### On Vercel, Netlify or Cloudflare
+
+These build a front end from its repository, on Linux. In the build command there, get the program first:
+
+    curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/go4wind-linux-x64.tar.gz | tar -xz --strip-components=1 -C node_modules/.bin go4wind-linux-x64/go4wind && npm run build
+
+Scripts of npm find programs in that folder, and from version 1.2 on the plugin does too. For one version, write `releases/download/v1.2.0` in place of `releases/latest/download`.
+
+Netlify and Cloudflare also have Go. So if the repository has the `go.mod` with `go4wind`, a file that was written with `go tool go4wind` needs nothing more there.
+
+## With esbuild
+
+[esbuild](https://esbuild.github.io) is written in Go too. So a Go program can build a front end from TypeScript, JSX and stylesheets, without Node. From version 1.2 on, this plugin for [esbuild's Go package](https://pkg.go.dev/github.com/evanw/esbuild/pkg/api) gets the CSS from `go4wind`:
+
+```go
+var stylesheets = api.Plugin{Name: "go4wind", Setup: func(build api.PluginBuild) {
+	build.OnLoad(api.OnLoadOptions{Filter: `app\.css$`}, func(file api.OnLoadArgs) (api.OnLoadResult, error) {
+		res, err := go4wind.Build(go4wind.Options{Dir: "web", Input: file.Path, Pipeline: go4wind.PostCSS})
+		return api.OnLoadResult{Contents: &res.CSS, Loader: api.LoaderCSS, WatchFiles: append(res.Inputs, res.Files...)}, err
+	})
+}}
+```
+
+Put it into the options of a build, `Plugins: []api.Plugin{stylesheets}`, next to `Bundle: true`. A script imports the stylesheet with `import './css/app.css'`. `Filter` is a regular expression for the stylesheets that use Tailwind, and `Dir` the folder with the front end.
+
+esbuild does the rest. It puts what `app.css` imports and names into the output, such as fonts if they have a `Loader`, makes the CSS smaller with `MinifySyntax` and `MinifyWhitespace`, and turns nested rules into others for the browsers in `Target` or `Engines`. In its watch mode and with its server, it builds again after each save, also of a file with classes.
+
+Packages from npm that the scripts import, such as React, have to be in `node_modules`.
 
 ## In a Hugo site
 

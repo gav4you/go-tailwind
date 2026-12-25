@@ -212,7 +212,7 @@ func (c syntaxComponent) parseValues(p *Parser) (Value, error) {
 func parsePropertyRule(p *Parser, name string) (Rule, error) {
 	r := &PropertyRule{Name: name}
 	hasSyntax, hasInherits := false, false
-	var initial *string
+	var initial *Parser
 	err := parseRuleBody(p, func(name string, p *Parser) error {
 		switch toLower(name) {
 		case "syntax":
@@ -235,8 +235,7 @@ func parsePropertyRule(p *Parser, name string) (Rule, error) {
 					break
 				}
 			}
-			s := p.SliceFrom(start)
-			initial = &s
+			initial = p.again(start, p.Position())
 			return nil
 		}
 		return errInvalidValue
@@ -250,12 +249,11 @@ func parsePropertyRule(p *Parser, name string) (Rule, error) {
 	if initial == nil {
 		return r, nil
 	}
-	v := NewParser(*initial)
-	if len(r.Syntax) == 0 && v.IsExhausted() {
+	if len(r.Syntax) == 0 && initial.IsExhausted() {
 		r.Initial = tokensVal(nil)
 		return r, nil
 	}
-	r.Initial, err = r.Syntax.parseValue(v)
+	r.Initial, err = r.Syntax.parseValue(initial)
 	return r, err
 }
 

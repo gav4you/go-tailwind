@@ -94,6 +94,8 @@ a { background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/
 </svg>"), url(data:image/svg+xml,<svg><path/></svg>) url(data:image/svg+xml,<svg><text>e'f"g</text></svg>) url('data:image/svg+xml,<svg><text a="x\
 y">e</text></svg>') url("data:image/svg+xml,<svg><text id=\"x'y\">e</text></svg>") url("data:image/svg+xml,<svg><text font-family='x &quot;y&quot;'>e</text></svg>") }
 
+a { background: url("data:image/svg+xml,%3Csvg%3E%3Cimage href='data:image/svg+xml;base64,PHN2Zy8+'/%3E%3C/svg%3E") url("data:image/svg+xml,<svg><text>a data:image/svg+xml;BASE64,</text></svg>") url("data:image/svg+xml,<svg><text>a data:image/svg+xml,</text></svg>") url("data:image/svg+xml,PHN2Zz48Zy8+PC9zdmc+=data:image/svg+xml;base64,") }
+
 # postcss-reduce-transforms
 
 a { transform: matrix3d(20, 20, 0, 0, 40, 40, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1) }
@@ -227,6 +229,8 @@ A, DIV.B, LI:HOVER, a:Hover, A::BEFORE, a::After { color: red }
 [12|b="c"], [12|b="c d"], [12|b='c' i], [12|b], 12|b, [é|b="c"] { color: red } .c:is([12|b="c"], [12|b=c]) { left: 0 }
 
 .x[a-b] { left: 0 } @media print { b { left: 0 } } .x[a/**/-b], .x[a-b], .c:is([a/**/-b], [a-b], [a-b="c"/**/], [a-b=c], [/**/a-b], [a-b/**/=c i/**/]) { left: 0 } .x[a/**/-b] { left: 0 }
+
+.c:is([a-b], [a/**/-b], [a-b=/**/], [a-b ~= /**/], [ a-b/**/ |= ], [a-b /**/==], [a|b=/**/], [a|b], [a-b=/**/c]) { left: 0 }
 
 a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }
 

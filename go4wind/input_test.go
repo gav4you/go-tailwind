@@ -147,7 +147,8 @@ func TestInputCSS(t *testing.T) {
 				t.Fatal(err)
 			}
 			p.remove("css/app.css")
-			want.Files = slices.DeleteFunc(want.Files, func(name string) bool { return name == filepath.ToSlash(file) })
+			isInput := func(name string) bool { return name == filepath.ToSlash(file) }
+			want.Files, want.Inputs = slices.DeleteFunc(want.Files, isInput), slices.DeleteFunc(want.Inputs, isInput)
 			if o.Dir == p.dir && !o.Minify && o.Pipeline == "" {
 				for _, part := range []string{".btn-big {", ".text-brand {", ".p-1 {", ".p-2 {", ".own {", "top: 1px"} {
 					if !strings.Contains(want.CSS, part) {

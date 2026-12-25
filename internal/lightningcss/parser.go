@@ -123,6 +123,8 @@ var (
 	// errBadDeclaration: a rule that starts as a custom property does. It does
 	// not count as the rule after which @import is invalid.
 	errBadDeclaration = errCustom("bad declaration")
+	// errLateImport: browsers pass over an @import after other rules.
+	errLateImport = errCustom("late @import")
 )
 
 // ParserState is a saved parser position.
@@ -152,7 +154,14 @@ type Parser struct {
 }
 
 // NewParser returns a parser over input.
-func NewParser(input string) *Parser { return &Parser{t: &tokenizer{input: input}} }
+func NewParser(input string) *Parser {
+	return &Parser{t: &tokenizer{input: input, all: &reading{most: maxTokens(len(input))}}}
+}
+
+// again returns a parser over a part of what this one is over.
+func (p *Parser) again(start, end int) *Parser {
+	return &Parser{t: &tokenizer{input: p.t.input[start:end], start: p.t.start + start, all: p.t.all}}
+}
 
 func (p *Parser) State() ParserState         { return ParserState{pos: p.t.pos, atStartOf: p.atStartOf} }
 func (p *Parser) Reset(s ParserState)        { p.t.pos = s.pos; p.atStartOf = s.atStartOf }
@@ -322,7 +331,7 @@ func ParseNestedBlock[T any](p *Parser, f func(*Parser) (T, error)) (T, error) {
 	}
 	nested := &Parser{t: p.t, stopBefore: closing, depth: p.depth + 1}
 	if nested.depth > maxDepth {
-		panic(tooMuch{tooDeep, p.t.pos})
+		panic(tooMuch{tooDeep, p.t.place()})
 	}
 	v, err := ParseEntirely(nested, f)
 	if nested.atStartOf != blockNone {

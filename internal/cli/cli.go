@@ -34,16 +34,16 @@ func Main(name string, o go4wind.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
+		for _, c := range more {
+			if args[0] == c.Name {
+				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
+			}
+		}
 		switch args[0] {
 		case "check":
 			run, args = runCheck, args[1:]
 		case "init":
 			run, args = runInit, args[1:]
-		}
-		for _, c := range more {
-			if args[0] == c.Name {
-				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
-			}
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
@@ -224,11 +224,11 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		}
 		err = go4wind.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
-		err = save(to.stylesheet, go4wind.PostCSSPlugin, stdout)
+		err = save(to.stylesheet, withCommand(go4wind.PostCSSPlugin, to.stylesheet), stdout)
 	case *vitePlugin:
-		err = save(to.stylesheet, go4wind.VitePlugin, stdout)
+		err = save(to.stylesheet, withCommand(go4wind.VitePlugin, to.stylesheet), stdout)
 	case *webpackLoader:
-		err = save(to.stylesheet, go4wind.WebpackLoader, stdout)
+		err = save(to.stylesheet, withCommand(go4wind.WebpackLoader, to.stylesheet), stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}

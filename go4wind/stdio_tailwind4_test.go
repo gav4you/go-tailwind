@@ -446,13 +446,20 @@ func TestStdioTailwind4Places(t *testing.T) {
 	}
 }
 
-// TestPluginWords: Tailwind 4 looks for class names in all files of a project, so
-// in the one with a plugin for Node too. It has none.
+// TestPluginWords: Tailwind 4 looks for class names in all files of a project. The
+// ones with the plugins for Node are left out, because a project's own utilities can
+// have any name. npm's Tailwind doesn't leave them out, so no word in them is a class.
 func TestPluginWords(t *testing.T) {
-	p := newProject(t, map[string]string{"go4wind.cjs": PostCSSPlugin, "go4wind.js": VitePlugin, "go4wind-loader.cjs": WebpackLoader, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
-	res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
-	if err != nil || strings.Contains(res.CSS, "{") {
-		t.Errorf("error %v, stylesheet:\n%s", err, res.CSS)
+	const css = "@theme { --spacing: 1px }\n@tailwind utilities;\n"
+	for name, tt := range map[string]struct{ start, css string }{
+		"left out":     {"", css + "@utility program { top: 0 }"},
+		"not left out": {"\n", css},
+	} {
+		p := newProject(t, map[string]string{"go4wind.cjs": tt.start + PostCSSPlugin, "go4wind.js": tt.start + VitePlugin, "go4wind-loader.cjs": tt.start + WebpackLoader, "app.css": tt.css})
+		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
+		if err != nil || strings.Contains(res.CSS, "{") {
+			t.Errorf("%s: error %v, stylesheet:\n%s", name, err, res.CSS)
+		}
 	}
 }
 

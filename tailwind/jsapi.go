@@ -189,7 +189,7 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		return nil
 	case *jsList, []any:
 		items, _ := listOf(x)
-		out := make([]any, len(items))
+		out := makeList(len(items))
 		for i, e := range items {
 			out[i] = r.convert(e, api, depth+1)
 		}
@@ -469,8 +469,16 @@ func (r *jsRun) funcArgs(a *FuncArgs) []any {
 	return []any{theme, utils}
 }
 
+// path is the path for theme(). With Tailwind 3 it can be a list, such as
+// ["spacing", "1.5"], which is [spacing][1.5] here.
 func (c *jsCall) path() string {
 	p, ok := c.arg(0).(string)
+	if list, isList := listOf(c.arg(0)); isList && c.m.run.reader == nil {
+		for _, part := range list {
+			p += "[" + c.m.str(c.at, part) + "]"
+		}
+		ok = true
+	}
 	if !ok {
 		c.m.reject(c.at, "%s() needs a path", c.name)
 	}
@@ -501,6 +509,20 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
+		if (name == "theme" || name == "config") && (isAnyObject(c.arg(1)) || c.arg(1) == jsread.Null{}) {
+			def := c.arg(1)
+			var like any
+			if _, isList := listOf(def); isList {
+				like = []any(nil)
+			} else if isFunction(def) {
+				like = JSFunc(nil)
+			}
+			v, own := f.WithDefault(r.toGo(c.arg(0)), like, func() any { return r.toGo(def) })
+			if own {
+				return def
+			}
+			return r.fromGo(v)
+		}
 		args := make([]any, len(c.args))
 		for i, a := range c.args {
 			args[i] = r.toGo(a)

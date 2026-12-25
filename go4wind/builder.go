@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,15 +58,16 @@ type Builder struct {
 	syntax  syntax             // what content was read with
 	unused  string             // a config that no @config names, for Tailwind 4, or ""
 
-	stale     bool     // something changed since the last build
-	engine    engine   // for cfg and css, nil when either changed
-	warnings  []string // of the engine's last build
-	noClasses bool     // it has a place for classes and got none
-	built     string   // what the engine built for res
-	leftOut   []string // warnings about what is in built and not in res
-	res       Result   // the last good build
-	loadErr   error    // why the files could not be read
-	buildErr  error    // why the last build failed
+	stale     bool           // something changed since the last build
+	engine    engine         // for cfg and css, nil when either changed
+	warnings  []string       // of the engine's last build
+	noClasses bool           // it has a place for classes and got none
+	built     string         // what the engine built for res
+	tree      *tailwind.Node // of built, for the pipeline next with Tailwind 3
+	leftOut   []string       // warnings about what is in built and not in res
+	res       Result         // the last good build
+	loadErr   error          // why the files could not be read
+	buildErr  error          // why the last build failed
 
 	rev      int            // counts the updates
 	unread   int            // how many files the last update could not find or read, without a PathError
@@ -222,6 +224,21 @@ func (b *Builder) update(l listing) {
 		b.stale = false
 		b.buildErr = guard(func() error { return b.build(l.content) })
 	}
+	b.res.Inputs = b.inputs()
+}
+
+// inputs returns the files for Result.Inputs.
+func (b *Builder) inputs() []string {
+	var files []string
+	for _, d := range []deps{b.versionOf, b.config, b.input} {
+		for path, s := range d {
+			if s.isForServer(path) {
+				files = append(files, filepath.ToSlash(path))
+			}
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
 }
 
 // load brings the input CSS, the config and the candidates up to date.
@@ -409,6 +426,9 @@ func (b *Builder) build(content []entry) error {
 				b.warnings = append(b.warnings, message)
 			}
 		}
+		if b.o.Pipeline == Next {
+			opts.Tree = func(root *tailwind.Node) { b.tree = root }
+		}
 		if b.once {
 			b.engine = singleBuild{b.cfg, b.css, opts}
 		} else {
@@ -460,8 +480,20 @@ func (b *Builder) build(content []entry) error {
 		}
 		b.leftOut = nil
 		if len(skipped) > 0 {
-			b.leftOut = leftOut(e.last, skipped)
+			var places []string
+			if e != nil {
+				places = places4(e.last, starts(skipped))
+			} else {
+				places = tailwind.PlacesAt(b.tree, starts(skipped))
+				for i, place := range places {
+					if slices.ContainsFunc(b.warnings, func(w string) bool { return strings.HasPrefix(w, place+": ") }) {
+						places[i] = "" // an @import that is not inlined
+					}
+				}
+			}
+			b.leftOut = leftOut(skipped, places)
 		}
+		b.tree = nil
 	}
 	b.warnings = append(b.warnings, b.leftOut...)
 	b.built, b.res.SourceMap = built, ""
@@ -485,10 +517,18 @@ func (b *Builder) withoutEffect() (warnings []string) {
 		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it")
 	}
 	if b.all && b.found != nil {
+		var configs []string
 		for _, file := range b.found.files {
 			if b.files[file] != nil && slices.Contains(tailwind.ConfigFiles, path.Base(file)) {
-				warnings = append(warnings, file+" is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+				configs = append(configs, file)
 			}
+		}
+		const named = 3 // a folder with many projects can have hundreds
+		for _, file := range configs[:min(len(configs), named)] {
+			warnings = append(warnings, file+" is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+		}
+		if more := len(configs) - named; more > 0 {
+			warnings = append(warnings, fmt.Sprintf("%d more configs in other folders are not used either", more))
 		}
 	}
 	if b.version == 4 && b.o.Content != nil {
@@ -539,7 +579,11 @@ func (o Options) finish(css string, version, most int) (small string, skipped []
 		small, skipped, err = lightningcss.OptimizeUpTo(most, css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
-		small, err = runLightningCSS(small, lightningcss.NextTargets)
+		var left []lightningcss.Skipped
+		small, left, err = runLightningCSS(small, lightningcss.NextTargets)
+		if version == 3 {
+			skipped = left // which are not places in css with Tailwind 4
+		}
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
@@ -547,6 +591,64 @@ func (o Options) finish(css string, version, most int) (small string, skipped []
 		return "", nil, fmt.Errorf("go4wind: %s, in %q", wrong.Message, oneLine(wrong.Text))
 	}
 	return small, skipped, err
+}
+
+// starts returns where in the stylesheet these parts start.
+func starts(skipped []lightningcss.Skipped) []int {
+	at := make([]int, len(skipped))
+	for i, s := range skipped {
+		at[i] = s.Pos
+	}
+	return at
+}
+
+// leftOut returns the warnings about CSS of the project that is not in the minified
+// stylesheet, because it is not valid. places has a "file:line:column" for each part,
+// or "" for what is not from the project's CSS.
+func leftOut(skipped []lightningcss.Skipped, places []string) (warnings []string) {
+	type warning struct {
+		text string
+		more int // parts from the same place, or with the same message for the file
+	}
+	var all []*warning
+	known := map[string]*warning{}
+	for i, place := range places {
+		if place == "" { // any text can have what looks like a class, such as `bg-[var(...)]`
+			continue
+		}
+		s, why := skipped[i], "it is not valid CSS"
+		if strings.HasPrefix(s.Text, "@") {
+			why = "it is not valid there"
+		} else if s.IsRule {
+			why = "this selector is not valid"
+		}
+		message := "left out `" + oneLine(s.Text) + "`, because " + why
+		if s.IsLateImport {
+			message = lateImport
+		}
+		if len(s.Lost) > 0 {
+			message += ", and with it the declarations before it: " + enumerate(s.Lost)
+		}
+		file := place
+		for range 2 {
+			file = file[:strings.LastIndexByte(file, ':')]
+		}
+		w := cmp.Or(known[place], known[file+message])
+		if w != nil {
+			w.more++
+		} else {
+			w = &warning{text: place + ": " + message}
+			all = append(all, w)
+		}
+		known[place], known[file+message] = w, w
+	}
+	for _, w := range all {
+		if w.more > 0 {
+			w.text += fmt.Sprintf(" (and %d more like it in this file)", w.more)
+		}
+		warnings = append(warnings, w.text)
+	}
+	return warnings
 }
 
 // note records that a file changed.

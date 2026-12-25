@@ -156,7 +156,8 @@ func (c *converter) convert(v goja.Value) any {
 	defer func() { c.around = c.around[:len(c.around)-1] }()
 	switch o.ClassName() {
 	case "Array":
-		list := make([]any, o.Get("length").ToInteger())
+		n := o.Get("length").ToInteger()
+		list := make([]any, n, max(1, n)) // an empty one with a place in memory, see listKey
 		for i := range list {
 			list[i] = c.convert(o.GetIdx(int64(i)))
 		}
@@ -228,11 +229,19 @@ func (e *engine) toJS(v any) goja.Value {
 	case string, bool, float64, int:
 		return e.vm.ToValue(x)
 	case []any:
+		key := e.listKey(x)
+		if o := e.given[key]; o != nil {
+			return o
+		}
 		items := make([]any, len(x))
 		for i, v := range x {
 			items[i] = e.toJS(v)
 		}
-		return e.vm.NewArray(items...)
+		o := e.vm.NewArray(items...)
+		if key != nil {
+			e.given[key] = o
+		}
+		return o
 	case []string:
 		items := make([]any, len(x))
 		for i, v := range x {
@@ -243,7 +252,13 @@ func (e *engine) toJS(v any) goja.Value {
 		if x == nil {
 			return goja.Undefined()
 		}
+		if o := e.given[x]; e.giving && o != nil {
+			return o
+		}
 		o := e.vm.NewObject()
+		if e.giving {
+			e.given[x] = o
+		}
 		for k, v := range x.All() {
 			if f, ok := v.(tailwind.JSLazy); ok {
 				e.lazy(o, k, func() goja.Value { return e.toJS(f()) })
@@ -299,6 +314,52 @@ func (e *engine) goFunction(v any, call func(args []goja.Value) any) goja.Value 
 	return o
 }
 
+// withDefault is f for JavaScript, which is theme() or config() of the plugin API.
+func (e *engine) withDefault(f tailwind.JSFunc) goja.Value {
+	o := e.function("", func(c goja.FunctionCall) goja.Value {
+		path, def := e.argument(c.Argument(0)), c.Argument(1)
+		o, isObject := def.(*goja.Object)
+		if !isObject && !goja.IsNull(def) {
+			return e.give(f(path, e.argument(def)))
+		}
+		var like any
+		switch {
+		case isObject && isFunction(o):
+			like = tailwind.JSFunc(nil)
+		case isObject && o.ClassName() == "Array":
+			like = []any(nil)
+		}
+		v, own := f.WithDefault(path, like, func() any { return e.argument(def) })
+		if own {
+			return def
+		}
+		return e.give(v)
+	})
+	e.setGoValue(o, f)
+	return o
+}
+
+// give is toJS for a value of the config. With Tailwind 3 a plugin gets the same object each
+// time, as in Node. Those of Tailwind 4 are new ones there too.
+func (e *engine) give(v any) goja.Value {
+	if !e.v4 {
+		e.giving = true
+		defer func() { e.giving = false }()
+	}
+	return e.toJS(v)
+}
+
+// listKey is the key in given for a list, or nil if it is not kept.
+func (e *engine) listKey(l []any) any {
+	if !e.giving || cap(l) == 0 { // an empty one with no place can't be told from others
+		return nil
+	}
+	return struct {
+		first *any
+		n     int
+	}{&l[:1][0], len(l)}
+}
+
 // ---- arguments of functions in a config ----
 
 // sectionArgs is what Tailwind calls a function in a config with: a section
@@ -314,9 +375,7 @@ func (e *engine) sectionArgs(a *tailwind.FuncArgs) []goja.Value {
 		}
 		return []goja.Value{o}
 	}
-	theme := e.function("resolvePath", func(c goja.FunctionCall) goja.Value {
-		return e.toJS(a.Theme(c.Argument(0).String(), e.toGo(c.Argument(1))))
-	})
+	theme := e.themeFunction("resolvePath", a)
 	utils := e.vm.NewObject()
 	colors := e.builtin(nil, "tailwindcss/colors").exports
 	negative := e.function("negative", func(c goja.FunctionCall) goja.Value {
@@ -332,6 +391,25 @@ func (e *engine) sectionArgs(a *tailwind.FuncArgs) []goja.Value {
 	}
 	set(theme, "theme", theme)
 	return []goja.Value{theme, utils}
+}
+
+// themeFunction is theme() for a function in a config. It gives the default value back as it is.
+func (e *engine) themeFunction(name string, a *tailwind.FuncArgs) *goja.Object {
+	theme := tailwind.JSFunc(func(args ...any) any { return a.Theme(args[0].(string), args[1]) })
+	return e.function(name, func(c goja.FunctionCall) goja.Value {
+		path := c.Argument(0).String()
+		if list, ok := c.Argument(0).(*goja.Object); ok && list.ClassName() == "Array" && !e.v4 {
+			path = "" // ["spacing", "1.5"] is [spacing][1.5]
+			for _, i := range list.Keys() {
+				path += "[" + list.Get(i).String() + "]"
+			}
+		}
+		v, own := theme.WithDefault(path, nil, nil)
+		if own {
+			return c.Argument(1)
+		}
+		return e.toJS(v)
+	})
 }
 
 // funcArgs is the reverse: the arguments with which JavaScript calls a function

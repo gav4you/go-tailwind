@@ -129,7 +129,9 @@ type engine struct {
 	collators map[string]*collate.Collator
 	console   func(text string)
 	start     time.Time
-	depth     int // see deeper
+	depth     int                  // see deeper
+	given     map[any]*goja.Object // what give made, by the object or list of Go
+	giving    bool
 	// missing is set when a package is not installed. go4wind has some itself that
 	// this engine does not have, such as lodash, and may be able to read the file.
 	missing bool
@@ -156,6 +158,7 @@ type engine struct {
 func newEngine(readFile func(string) ([]byte, error)) *engine {
 	e := &engine{
 		vm:        goja.New(),
+		given:     map[any]*goja.Object{},
 		readFile:  readFile,
 		modules:   map[string]*module{},
 		builtins:  map[string]*builtin{},

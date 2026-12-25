@@ -12,7 +12,6 @@ import (
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
-	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -382,6 +381,9 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.warn(message)
 	}
 	e.last = c
+	for _, message := range unclosed(c) {
+		e.warn(message)
+	}
 	if !e.forNode {
 		for _, message := range lateImports(c) {
 			e.warn(message)
@@ -396,55 +398,48 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	return css, nil
 }
 
+// unclosed returns a warning for each `(` that takes the rest of its file along.
+func unclosed(c *tailwind4.Compiler) (warnings []string) {
+	for _, place := range c.Unclosed() {
+		missing := tailwind4.Error{Message: "Missing closing ), so this rule and all that comes after it in the file are not in the stylesheet", Place: place}
+		if message := missing.Error(); !slices.Contains(warnings, message) { // a file can be imported twice
+			warnings = append(warnings, message)
+		}
+	}
+	return warnings
+}
+
+const lateImport = "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS"
+
 // lateImports returns a warning for each `@import` that has no effect, such as that of
 // a font after `@import "tailwindcss"`.
 func lateImports(c *tailwind4.Compiler) (warnings []string) {
 	for _, place := range c.LateImports() {
-		late := tailwind4.Error{Message: "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS", Place: place}
+		late := tailwind4.Error{Message: lateImport, Place: place}
 		warnings = append(warnings, late.Error())
 	}
 	return warnings
 }
 
-// leftOut returns the warnings about CSS of the project that is not in the minified
-// stylesheet, because it is not valid.
-func leftOut(c *tailwind4.Compiler, skipped []lightningcss.Skipped) (warnings []string) {
-	starts := make([]int, len(skipped))
-	for i, s := range skipped {
-		starts[i] = s.Pos
+// places4 returns where the CSS of the project is that is not in the minified
+// stylesheet, for leftOut.
+func places4(c *tailwind4.Compiler, starts []int) []string {
+	type start struct {
+		file *tailwind4.File
+		at   int
 	}
-	type warning struct{ file, message string }
-	var all []warning
-	places := map[warning][]*tailwind4.Place{}
-	late := c.LateImports() // lateImports has a warning about them
+	late := map[start]bool{} // lateImports has a warning about them
+	for _, place := range c.LateImports() {
+		late[start{place.File, place.Start}] = true
+	}
+	places := make([]string, len(starts))
 	for i, place := range c.PlacesAt(starts) {
-		// Any text can have what looks like a class, such as `bg-[var(...)]`
-		if place == nil || slices.ContainsFunc(late, func(p *tailwind4.Place) bool { return p.File == place.File && p.Start == place.Start }) {
-			continue
-		}
-		s, why := skipped[i], "it is not valid CSS"
-		if strings.HasPrefix(s.Text, "@") {
-			why = "it is not valid there"
-		} else if s.IsRule {
-			why = "this selector is not valid"
-		}
-		message := "left out `" + oneLine(s.Text) + "`, because " + why
-		if len(s.Lost) > 0 {
-			message += ", and with it the declarations before it: " + enumerate(s.Lost)
-		}
-		w := warning{place.File.Path, message}
-		if places[w] = append(places[w], place); len(places[w]) == 1 {
-			all = append(all, w)
+		if place != nil && !late[start{place.File, place.Start}] {
+			line, column := place.Position()
+			places[i] = fmt.Sprintf("%s:%d:%d", place.File.Path, line, column)
 		}
 	}
-	for _, w := range all {
-		message := w.message
-		if more := len(places[w]) - 1; more > 0 {
-			message += fmt.Sprintf(" (and %d more like it in this file)", more)
-		}
-		warnings = append(warnings, (&tailwind4.Error{Message: message, Place: places[w][0]}).Error())
-	}
-	return warnings
+	return places
 }
 
 // oneLine returns a piece of CSS for a message.

@@ -188,6 +188,19 @@ input:is([data-theme="dark"] *)::-webkit-search-cancel-button {
   color: black;
 }
 
+.about {
+  --content: [false,[".\\*.html"],{},{},[],[]];
+  --sections: 119px;
+}
+
+.m-list {
+  margin: 0.375rem;
+}
+
+.m-other {
+  margin: 50%;
+}
+
 .border-spacing-1 {
   --tw-border-spacing-x: 0.25rem;
   --tw-border-spacing-y: 0.25rem;

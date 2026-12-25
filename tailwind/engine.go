@@ -209,7 +209,7 @@ func isLegacyDarkMode(d any) bool {
 // ---- theme / config access ----
 
 // Theme returns theme(path) with the section's value transform applied. A
-// missing value is def when given, else nil.
+// missing value is def when given, else nil. The empty path is the whole theme.
 func (a *PluginAPI) Theme(path string, def ...any) any {
 	var d any
 	if len(def) > 0 {
@@ -223,7 +223,7 @@ func (a *PluginAPI) Theme(path string, def ...any) any {
 
 func (a *PluginAPI) theme(path []string, def any) any {
 	if len(path) == 0 {
-		return nil
+		return a.ctx.cfg.Theme
 	}
 	v, _ := lookupPath(a.ctx.cfg.Theme, path)
 	if v == nil {

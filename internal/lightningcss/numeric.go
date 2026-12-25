@@ -614,7 +614,7 @@ func (c calcParser) sum(p *Parser) (*Calc, error) {
 		}
 		if op.Type == TDelim && (op.Delim == '+' || op.Delim == '-') {
 			if p.t.terms++; p.t.terms > maxTerms {
-				panic(tooMuch{tooLong, p.t.pos})
+				panic(tooMuch{tooLong, p.t.place()})
 			}
 			next, err := c.product(p)
 			if err != nil {

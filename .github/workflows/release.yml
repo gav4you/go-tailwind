@@ -1,6 +1,7 @@
-# When a version is tagged, builds go4wind and go4windjs for each system, tries them
-# there, and puts them into a draft of the release. Nobody else sees them before
-# someone publishes that draft. RELEASING.md has the other steps.
+# Builds go4wind and go4windjs for each system, tries them there, and makes a release
+# of a tagged version with them. publish.yml starts this for each version. When a
+# tag was pushed by hand, the release is a draft, which someone has to publish.
+# RELEASING.md has the other steps.
 #
 # The programs for the BSDs are not tried: that needs an action that others than
 # GitHub wrote, and it could change the programs. systems.yml runs the tests on
@@ -24,7 +25,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: A version that is tagged, such as v1.0.0, to make its draft again. Empty only builds and tries the programs.
+        description: A version that is tagged, such as v1.0.0, to make its release. Empty only builds and tries the programs.
+      publish:
+        description: Publish the release, instead of leaving a draft
+        type: boolean
 
 permissions:
   contents: read
@@ -141,8 +145,8 @@ jobs:
           "$NAME/go4wind" -cwd "$GITHUB_WORKSPACE/testdata/config/forms" -i "$RUNNER_TEMP/input.css" | tee out.css
           grep --fixed-strings 'border-radius: var(--radius-md);' out.css
 
-  draft:
-    name: Draft the release
+  make:
+    name: Make the release
     if: github.ref_type == 'tag' || inputs.tag
     needs: [build, try]
     runs-on: ubuntu-latest
@@ -167,8 +171,16 @@ jobs:
           # People can check a program with it who are not logged in to GitHub, and
           # by its ending the OpenSSF Scorecard sees that the release is signed
           cp "$ATTESTATION" programs/provenance.intoto.jsonl
-          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md programs/*
+          how=--draft
+          if [ "$PUBLISH" = true ]; then
+            # Two versions can be made at the same time, so say which is the latest
+            newest=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v" --paginate --jq '.[].ref' | sed 's,^refs/tags/,,' | sort --version-sort | tail --lines=1)
+            how=--latest=false
+            if [ "$TAG" = "$newest" ]; then how=--latest; fi
+          fi
+          gh release create "$TAG" "$how" --verify-tag --title "$TAG" --notes-file notes.md programs/*
         env:
           ATTESTATION: ${{ steps.attest.outputs.bundle-path }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}

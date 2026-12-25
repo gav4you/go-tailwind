@@ -137,8 +137,16 @@ func TestAllFiles(t *testing.T) {
 		}
 	}
 	check("p-1 p-2", "")
+	const unused = "/tailwind.config.js is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go"
 	p.write("web/tailwind.config.js", "module.exports = { content: ['./a.html'] }")
-	check("p-1 p-2", "web/tailwind.config.js is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+	check("p-1 p-2", "web"+unused)
+	for _, dir := range []string{"a", "b", "c", "d"} {
+		p.write(dir+"/tailwind.config.js", "module.exports = {}")
+	}
+	check("p-1 p-2", "a"+unused+"\nb"+unused+"\nc"+unused+"\n2 more configs in other folders are not used either")
+	for _, dir := range []string{"a", "b", "c", "d"} {
+		p.remove(dir + "/tailwind.config.js")
+	}
 	p.write("tailwind.config.js", "module.exports = { content: ['./c.html'] }")
 	check("p-3", "")
 	p.write("tailwind.config.js", "module.exports = {}")
@@ -389,7 +397,7 @@ func TestPluginError(t *testing.T) {
 		"({ addUtilities }) => addUtilities({ '.a': { color: () => 'red' } })":                        "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities({ '.a': { color: (async () => 'red')() } })":              "tailwind.config.js:3:35: the config or a plugin has a promise where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities(eval('({})'))":                                            "tailwind.config.js:3:48: eval() can't be read without a JavaScript engine",
-		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .normalize can't be read without a JavaScript engine",
+		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: String.prototype.normalize() can't be read without a JavaScript engine",
 	} {
 		_, err := Build(config(plugin))
 		if err == nil || !strings.HasPrefix(filepath.Base(err.Error()), want) {

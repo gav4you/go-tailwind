@@ -89,6 +89,9 @@ func newPostCSSNode(n *tailwind.Node) postcssNode {
 			p.Text = &n.Text
 		} else {
 			left, right, _ := strings.Cut(n.Text, text)
+			if text == "" { // PostCSS has all of the space on the left then
+				left, right = right, left
+			}
 			raws.Left, raws.Right = &left, &right
 		}
 	}

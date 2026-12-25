@@ -234,8 +234,13 @@ type Result struct {
 	// SourceMap says which line of which stylesheet each part of the CSS comes
 	// from, for the developer tools of a browser: the text of a ".map" file. It is
 	// empty without Options.SourceMap.
-	SourceMap  string
-	Files      []string // files scanned, libraries included (nil when Candidates were given)
+	SourceMap string
+	Files     []string // files scanned, libraries included (nil when Candidates were given)
+	// Inputs are the other files that the stylesheet comes from: the input CSS and
+	// what it imports, the config, and plugins. Installed packages are left out. A tool
+	// can watch Files and Inputs, and call Build again. Inputs are there also when the
+	// build failed.
+	Inputs     []string
 	Candidates int      // candidates extracted or given
 	Libraries  []string // modules of the imported component packages scanned
 	// Version is the version of Tailwind CSS that is in use, 3 or 4, also when

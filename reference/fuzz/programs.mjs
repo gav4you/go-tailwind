@@ -2,10 +2,11 @@
 // Node gives for each: expressions with JavaScript's own functions
 // (expressions.mjs) and lodash's (lodash.mjs), statements inside each other,
 // properties of objects (objects.mjs), classes and what they inherit
-// (prototypes.mjs), names that are declared again and again and the order of
-// steps (names.mjs), regular expressions on longer texts, and changes to
-// stylesheets and selectors (nodes.mjs). Before these come the examples in
-// programs.txt, which are not random.
+// (prototypes.mjs), JavaScript's own functions as values (library.mjs), names
+// that are declared again and again and the order of steps (names.mjs), regular
+// expressions on longer texts, and changes to stylesheets and selectors
+// (nodes.mjs). Before these come the examples in programs.txt, which are not
+// random.
 // The same count and seed give the same programs.
 //
 // To compare the reader of configs on other ones than those in the fixture:
@@ -18,6 +19,7 @@ import _ from 'lodash'
 import postcss from 'postcss'
 import parser from 'postcss-selector-parser'
 import { expressions, START } from './expressions.mjs'
+import { library, LIBRARY } from './library.mjs'
 import { lodash, LODASH } from './lodash.mjs'
 import { names, NAMES, order } from './names.mjs'
 import { NODES, selectors, styles } from './nodes.mjs'
@@ -52,9 +54,9 @@ function statements(r) {
   const name = (letter) => letter + ++names
 
   // A scope has the names that can be read and those that can be assigned to,
-  // and tells whether return, break and continue are possible.
+  // and tells whether return, break and continue are possible, and with which labels.
   const inside = (scope, read = [], more = {}) => ({ ...scope, read: [...scope.read, ...read], assign: [...scope.assign], ...more })
-  const called = (scope, ...read) => ({ ...inside(scope, read), function: true, loop: false, switch: false })
+  const called = (scope, ...read) => ({ ...inside(scope, read), function: true, loop: false, switch: false, labels: [] })
   const changeable = (scope, ...read) => ({ ...scope, assign: [...scope.assign, ...read] })
 
   function value(scope, d) {
@@ -129,6 +131,11 @@ function statements(r) {
       () => (scope.function && chance(0.5) ? `return ${value(scope, 2)};` : log()),
       () => (scope.loop && chance(0.6) ? `if (${condition(scope)}) ${pick(['break', 'continue'])};` : ';'),
       () => (scope.switch && chance(0.6) ? `if (${condition(scope)}) break;` : ';'),
+      () => {
+        if (!scope.labels.length) return log()
+        const { label, loop } = pick(scope.labels)
+        return `if (${condition(scope)}) ${loop ? pick(['break', 'continue']) : 'break'} ${label};`
+      },
       () => (chance(0.3) ? `throw ${value(scope, 1)};` : `if (${condition(scope)}) throw ${one(() => pick([`new Error('no')`, `new TypeError('no')`]), () => value(scope, 0))};`),
     )
   }
@@ -141,40 +148,43 @@ function statements(r) {
       () => `log(${value(inner, 1)});`,
       () => (inner.loop && chance(0.5) ? pick(['break;', 'continue;']) : ';'),
     )
-    const loop = (...read) => inside(scope, read, { loop: true, switch: false })
+    const label = chance(0.25) ? name('L') : '', at = label && `${label}: `
+    const labels = (loop) => (label ? [...scope.labels, { label, loop }] : scope.labels)
+    const loop = (...read) => inside(scope, read, { loop: true, switch: false, labels: labels(true) })
     return one(
+      () => `${at}{ ${several(inside(scope, [], { labels: labels(false) }), d, 3)} }`,
       () => `if (${condition(scope)}) ${body(inside(scope))}${chance(0.5) ? ` else ${body(inside(scope))}` : ''}`,
       () => {
         const i = name('i')
-        return `for (let ${i} = 0; ${i} < ${1 + upTo(3)}; ${pick([`${i}++`, `++${i}`, `${i} += 2`, `${i} = ${i} + 1`])}) ${body(loop(i))}`
+        return `${at}for (let ${i} = 0; ${i} < ${1 + upTo(3)}; ${pick([`${i}++`, `++${i}`, `${i} += 2`, `${i} = ${i} + 1`])}) ${body(loop(i))}`
       },
       () => {
         const i = name('i')
-        return `for (var ${i} = 3; ${i}; ${i}--) ${body(loop(i))} log(${i});`
+        return `${at}for (var ${i} = 3; ${i}; ${i}--) ${body(loop(i))} log(${i});`
       },
       () => {
         const x = name('x')
-        return `for (let ${x} of [1, ${value(scope, 1)}, 'z']) ${body(changeable(loop(x), x))}`
+        return `${at}for (let ${x} of [1, ${value(scope, 1)}, 'z']) ${body(changeable(loop(x), x))}`
       },
       () => {
         const x = name('x')
-        return `for (const ${x} of ${pick(['[1, 2, 3]', `'ab'`, `new Set([1, 1, 'q'])`, 'Object.keys({ a: 1, b: 2 })'])}) ${body(loop(x))}`
+        return `${at}for (const ${x} of ${pick(['[1, 2, 3]', `'ab'`, `new Set([1, 1, 'q'])`, 'Object.keys({ a: 1, b: 2 })'])}) ${body(loop(x))}`
       },
       () => {
         const x = name('x'), y = name('y')
-        return `for (const [${x}, ${y}] of ${pick(['Object.entries({ a: 1, b: [2] })', `new Map([['k', 1], [2, 'v']])`, `['x', 'y'].entries()`])}) ${body(loop(x, y))}`
+        return `${at}for (const [${x}, ${y}] of ${pick(['Object.entries({ a: 1, b: [2] })', `new Map([['k', 1], [2, 'v']])`, `['x', 'y'].entries()`])}) ${body(loop(x, y))}`
       },
       () => {
         const x = name('x')
-        return `for (${pick(['const', 'let', 'var'])} ${x} in ${pick(['box', '{ b: 1, a: 2, 1: 3 }', '[5, 6]'])}) ${body(loop(x))}`
+        return `${at}for (${pick(['const', 'let', 'var'])} ${x} in ${pick(['box', '{ b: 1, a: 2, 1: 3 }', '[5, 6]'])}) ${body(loop(x))}`
       },
       () => {
         const n = name('n')
-        return `let ${n} = 0; while (${n}++ < ${1 + upTo(2)}) ${body(loop(n))} log(${n});`
+        return `let ${n} = 0; ${at}while (${n}++ < ${1 + upTo(2)}) ${body(loop(n))} log(${n});`
       },
       () => {
         const n = name('n')
-        return `let ${n} = 0; do ${body(loop(n))} while (++${n} < ${1 + upTo(2)}); log(${n});`
+        return `let ${n} = 0; ${at}do ${body(loop(n))} while (++${n} < ${1 + upTo(2)}); log(${n});`
       },
       () => {
         // What a case declares stays in a block, so that no other can meet it too early
@@ -209,7 +219,7 @@ function statements(r) {
     const inner = inside(scope)
     return r.list(1, max, () => (d <= 0 || chance(0.42) ? simple(inner, d) : nested(inner, d))).join(' ')
   }
-  return `(log, box, kept) => { ${several({ read: ['box'], assign: [], function: true }, 3, 5)} }`
+  return `(log, box, kept) => { ${several({ read: ['box'], assign: [], function: true, labels: [] }, 3, 5)} }`
 }
 
 /** Returns a regular expression in all functions that take one, on a text with long runs. */
@@ -235,7 +245,7 @@ function search(r) {
 }
 
 const [, , count, seed, out] = process.argv
-const start = START + RUN + OBJECTS + PROTOTYPES + NAMES + LODASH + NODES
+const start = START + RUN + OBJECTS + PROTOTYPES + LIBRARY + NAMES + LODASH + NODES
 const PACKAGES = { _: 'lodash', postcss: 'postcss', parser: 'postcss-selector-parser' }
 Object.assign(globalThis, { postcss, parser })
 const cases = []
@@ -269,6 +279,7 @@ for (let i = 0; cases.length < +count + EXAMPLES.length; i++) {
     [35, () => `run(${statements(r)})`],
     [30, () => `run(${objects(r)})`],
     [30, () => `run(${prototypes(r)})`],
+    [30, () => `run(${library(r)})`],
     [30, () => `run(${names(r)})`],
     [30, () => `run(${order(r)})`],
     [10, () => `show(${search(r)})`],

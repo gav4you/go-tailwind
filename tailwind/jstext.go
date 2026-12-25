@@ -37,10 +37,24 @@ func (m *jsModule) text(at jsread.Stmt, u []uint16) string {
 	return utf16Decode(u)
 }
 
-// units is the opposite of text.
+// units is the opposite of text. Nobody may change them: those of the last long texts are
+// kept, for code that goes through them step by step.
 func (m *jsModule) units(at jsread.Stmt, s string) []uint16 {
+	long := &m.run.long
+	if len(s) > 100 {
+		for i := range long.texts {
+			if long.texts[i] == s {
+				return long.units[i]
+			}
+		}
+	}
 	m.grow(at, len(s), 2*len(s))
-	return utf16Encode(s)
+	u := utf16Encode(s)
+	if len(s) > 100 {
+		long.texts[long.next], long.units[long.next] = s, u
+		long.next = (long.next + 1) % len(long.texts)
+	}
+	return u
 }
 
 func indexUnits(s, sub []uint16, from int) int {
@@ -50,6 +64,83 @@ func indexUnits(s, sub []uint16, from int) int {
 		}
 	}
 	return -1
+}
+
+// stringFunction finds what String has.
+func stringFunction(name string) func(c *jsCall) any {
+	switch name {
+	case "fromCharCode":
+		return func(c *jsCall) any {
+			units := make([]uint16, len(c.args))
+			for i, v := range c.args {
+				units[i] = uint16(toInt32(c.m.num(c.at, v)))
+			}
+			return c.m.text(c.at, units)
+		}
+	case "raw":
+		return rawText
+	case "fromCodePoint":
+		return func(c *jsCall) any {
+			var units []uint16
+			for _, v := range c.args {
+				x := c.m.num(c.at, v)
+				if x != math.Trunc(x) || x < 0 || x > unicode.MaxRune {
+					c.m.fail(c.at, "String.fromCodePoint() needs the numbers of characters")
+				}
+				if units = append(units, uint16(x)); x > 0xFFFF {
+					r1, r2 := utf16.EncodeRune(rune(x))
+					units = append(units[:len(units)-1], uint16(r1), uint16(r2))
+				}
+			}
+			return c.m.text(c.at, units)
+		}
+	}
+	return nil
+}
+
+// templateStrings are what a function gets first that stands before a template: a list, which
+// is the same one each time.
+func (m *jsModule) templateStrings(x *jsread.TemplateStrings) any {
+	if l, ok := m.run.templates[x]; ok {
+		return l
+	}
+	l, raw := &jsList{frozen: true}, &jsList{frozen: true}
+	for i, text := range x.Strings {
+		raw.items = append(raw.items, x.Raw[i])
+		if x.Bad[i] {
+			l.items = append(l.items, nil)
+		} else {
+			l.items = append(l.items, text)
+		}
+	}
+	m.run.addProps(l).put("raw", raw, hidden|readOnly|permanent)
+	if m.run.templates == nil {
+		m.run.templates = map[*jsread.TemplateStrings]*jsList{}
+	}
+	m.run.templates[x] = l
+	return l
+}
+
+// rawText is String.raw({ raw }, ...values).
+func rawText(c *jsCall) any {
+	if isNullish(c.arg(0)) {
+		c.m.fail(c.at, "String.raw() needs an object, not %s", jsToString(c.arg(0)))
+	}
+	raw := c.m.property(c.arg(0), "raw", c.at)
+	if isNullish(raw) {
+		c.m.fail(c.at, "String.raw() needs an object with the property raw")
+	}
+	n := c.m.num(c.at, c.m.property(raw, "length", c.at))
+	var b strings.Builder
+	for i := 0; float64(i)+1 <= n; i++ {
+		before := b.Len()
+		if i > 0 && i < len(c.args) {
+			b.WriteString(c.m.str(c.at, c.args[i]))
+		}
+		b.WriteString(c.m.str(c.at, c.m.property(raw, strconv.Itoa(i), c.at)))
+		c.m.grow(c.at, b.Len(), b.Len()-before)
+	}
+	return b.String()
 }
 
 func stringMethod(name string) func(c *jsCall) any {
@@ -153,9 +244,8 @@ func stringMethod(name string) func(c *jsCall) any {
 			case !s.global:
 				return s.result(s.from(0))
 			}
-			delete(c.m.run.lastIndex, re)
-			all := s.all()
 			if name == "matchAll" {
+				all := s.all(c.m.run.lastIndex[re])
 				i := -1
 				return &jsIter{func() (any, bool) {
 					if i++; i < len(all) {
@@ -165,6 +255,8 @@ func stringMethod(name string) func(c *jsCall) any {
 					return nil, false
 				}}
 			}
+			delete(c.m.run.lastIndex, re)
+			all := s.all(0)
 			if all == nil {
 				return jsread.Null{}
 			}
@@ -333,7 +425,7 @@ func (c *jsCall) replace(all bool) any {
 		switch {
 		case s.global:
 			delete(c.m.run.lastIndex, re)
-			found = s.all()
+			found = s.all(0)
 		case all:
 			c.m.fail(c.at, `replaceAll() needs a regular expression with the flag "g"`)
 		default:
@@ -490,8 +582,9 @@ func (s *jsSearch) from(start int) []int {
 	return nil
 }
 
-func (s *jsSearch) all() (found [][]int) {
-	for m := s.from(0); m != nil; {
+// all finds all matches from a unit on.
+func (s *jsSearch) all(start int) (found [][]int) {
+	for m := s.from(start); m != nil; {
 		found = append(found, m)
 		next := m[1]
 		if m[1] == m[0] {
@@ -543,15 +636,17 @@ func regexpMethod(name string) func(c *jsCall) any {
 		return func(c *jsCall) any {
 			re := c.this.(*RegExp)
 			s := c.m.search(c.at, re, c.str(0))
-			m := s.from(c.m.run.lastIndex[re])
+			start := 0
+			if s.global {
+				start = c.m.run.lastIndex[re]
+			}
+			m := s.from(start)
 			if s.global { // it goes on from there the next time
-				if c.m.run.lastIndex == nil {
-					c.m.run.lastIndex = map[*RegExp]int{}
-				}
-				delete(c.m.run.lastIndex, re)
+				next := 0
 				if m != nil {
-					c.m.run.lastIndex[re] = m[1]
+					next = m[1]
 				}
+				c.m.run.goOnFrom(re, next)
 			}
 			if name == "test" {
 				return m != nil
@@ -560,6 +655,18 @@ func regexpMethod(name string) func(c *jsCall) any {
 		}
 	}
 	return nil
+}
+
+// goOnFrom sets the lastIndex of a regular expression.
+func (r *jsRun) goOnFrom(re *RegExp, i int) {
+	if i == 0 {
+		delete(r.lastIndex, re)
+		return
+	}
+	if r.lastIndex == nil {
+		r.lastIndex = map[*RegExp]int{}
+	}
+	r.lastIndex[re] = i
 }
 
 // newRegExp is new RegExp(source, flags).
