@@ -16,6 +16,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - With Tailwind 4, `gotw` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
 - With Tailwind 4, `-minify`, `-optimize` and `-browsers` say which broken CSS they leave out, and where it is. One wrong value can take more along: in `@theme` it is every variable before it, as with Tailwind, and only in the minified stylesheet.
 - `gotw check` reports each name that lacks a color or a font in your theme when it stands next to other classes of Tailwind's, such as `border-input` in a component that was copied from somewhere else, or `font-inter`. It kept some of them to itself. So if it is one of your tests, it can start to fail.
+- `gotw check` suggests the right class more often. For `min-w-sm` it had `max-w-sm`, which does the opposite, and has `min-w-[24rem]` now. For `hidden xs:block` it had `max-sm:block`, and now says that the theme has no breakpoint `xs`. With Tailwind 3 it says why `bg-brand/90` has no CSS when `bg-brand` has.
 - [A loader for webpack, Rspack and Turbopack](docs/front-ends.md#in-a-node-build) with Tailwind 4, which `gotw -webpack-loader` writes. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`, and the CSS is the same. It also has source maps, and says where a mistake is.
 
 ### Fixed

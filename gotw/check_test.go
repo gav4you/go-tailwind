@@ -200,6 +200,11 @@ func TestCheckTexts(t *testing.T) {
 		{"trnsition-all shadow-[0_0_1px,0_0_2px] flex", "trnsition-all"},
 		{"hidden trnsition-all", ""},
 		{"flex p-4 w-[calc(100% -2rem)]", "w-[calc(100% -2rem)]"},
+		{`flex", "icon": "mt-2", "id": "d-8841", "model": "openai:gpt-5`, ""},
+		{`mt-2", "cursor-n-resize", "n-resize`, ""},
+		{`mt-2", "cursor-e-resize", "n-resize`, "n-resize"},
+		{`mt-2", "max-w-xs", "max-w-xxs`, "max-w-xxs"},
+		{`flex", "primary-foreground": "bg-black", "model.class": "By class, all in one group`, ""},
 	} {
 		o := writeProject(t, "\n-- own.css --\n.my-own { color: red }\n-- a.go --\npackage a\n\nvar a = f(\""+tt.text+"\")\n")
 		o.Content = []string{"./*.go"}
@@ -710,6 +715,26 @@ a.html:2:51: unknown class "hover:bg-muted/50": the theme has no color "muted"
 	}
 }
 
+// TestCheckOpacity has a color that takes no opacity with Tailwind 3, and the ways to
+// write it that do.
+func TestCheckOpacity(t *testing.T) {
+	o := writeProject(t, `
+-- a.html --
+<p class="hover:bg-one/90 bg-two/90 bg-three/90 border-current/30 bg-one xs:flex">
+-- tailwind.config.js --
+module.exports = { content: ["./*.html"], theme: { extend: { colors: {
+	one: "var(--one)",
+	two: "rgb(var(--two) / <alpha-value>)",
+	three: "color-mix(in srgb, var(--three) calc(<alpha-value> * 100%), transparent)",
+} } } }
+`)
+	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
+a.html:1:11: "hover:bg-one/90" has no CSS, because its color is "var(--one)", without <alpha-value>; did you mean "hover:bg-one"?
+a.html:1:49: "border-current/30" has no CSS, because its color is "currentColor", without <alpha-value>; did you mean "border-current"?
+a.html:1:74: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
+`)
+}
+
 // TestCheckTheme has themes with values of their own in place of Tailwind's, and
 // pages that still use some of those.
 func TestCheckTheme(t *testing.T) {
@@ -904,7 +929,7 @@ func TestCouldBeClass(t *testing.T) {
 		"flx": true, "hover:flx": true, "[&>a]:flx": true, "before:content[';']": true, "@container": true, "@lg:flx": true, "w-1/7": true,
 		"|": false, "-": false, "bg-": false, "$classes": false, "{classes}": false, "@if(on)": false, "@Model.Class": false,
 		"&nbsp;x": false, `a\n`: false, "a=b": false, "<b>": false,
-		"flx'": true, "'flx": true, "flx',": false, "font-['a']": true,
+		"flx'": true, "'flx": true, "flx',": false, "font-['a']": true, "@active,": false, "::Class": false,
 	} {
 		if got := couldBeClass(word); got != want {
 			t.Errorf("couldBeClass(%q) = %v", word, got)

@@ -46,20 +46,25 @@ var startRenames = renames(`
 	place- place-items-
 	place- place-content-
 	space- justify-
+	flex-self- self-
 	flex-center items-center
 	flex-center justify-center
 	flex- justify-
 	flex-direction- flex-
 	flex-no-shrink shrink-0
 	flex-no-grow grow-0
+	flex-0 flex-none
+	flex-0 flex-[0]
 	width- w-
 	height- h-
 	min-width- min-w-
 	max-width- max-w-
 	min-height- min-h-
 	max-height- max-h-
-	min-w- max-w-
-	min-h- max-h-
+	min-w-none min-w-0
+	min-h-none min-h-0
+	max-w-auto max-w-none
+	max-h-auto max-h-none
 	w-min- min-w-
 	w-max- max-w-
 	h-min- min-h-
@@ -67,6 +72,16 @@ var startRenames = renames(`
 	min-vh-100 min-h-screen
 	vw-100 w-screen
 	vh-100 h-screen
+	mw- max-w-
+	mh-100 max-h-full
+	s- size-
+	g- gap-
+	gx- gap-x-
+	gy- gap-y-
+	mh- mx-
+	mv- my-
+	ph- px-
+	pv- py-
 	margin-top- mt-
 	margin-right- mr-
 	margin-bottom- mb-
@@ -81,6 +96,9 @@ var startRenames = renames(`
 	padding-x- px-
 	padding-y- py-
 	padding- p-
+	p-auto m-auto
+	px-auto mx-auto
+	py-auto my-auto
 	background-color- bg-
 	background- bg-
 	bg-blur backdrop-blur
@@ -96,6 +114,15 @@ var startRenames = renames(`
 	border-radius- rounded-
 	border-rounded rounded
 	border-rounded- rounded-
+	border-px border
+	border-x-none border-x-0
+	border-y-none border-y-0
+	border-t-none border-t-0
+	border-r-none border-r-0
+	border-b-none border-b-0
+	border-l-none border-l-0
+	border-s-none border-s-0
+	border-e-none border-e-0
 	border-top border-t
 	border-top- border-t-
 	border-right border-r
@@ -149,9 +176,31 @@ var startRenames = renames(`
 	z-index- z-
 	list-style- list-
 	list-reset list-none
+	resize-v resize-y
+	resize-vertical resize-y
+	resize-h resize-x
+	resize-horizontal resize-x
+	inset-top- top-
+	inset-t- top-
+	inset-right- right-
+	inset-r- right-
+	inset-bottom- bottom-
+	inset-b- bottom-
+	inset-left- left-
+	inset-l- left-
 	overflow-none overflow-hidden
+	overflow-x-none overflow-x-hidden
+	overflow-y-none overflow-y-hidden
+	overflow-auto-x overflow-x-auto
+	overflow-auto-y overflow-y-auto
+	overflow-hidden-x overflow-x-hidden
+	overflow-hidden-y overflow-y-hidden
+	overflow-scroll-x overflow-x-scroll
+	overflow-scroll-y overflow-y-scroll
+	overscroll-hidden overscroll-none
 	overflow-wrap-anywhere wrap-anywhere
 	underline-none no-underline
+	decoration-none no-underline
 	leading-tighter leading-tight
 	font-md font-medium
 	cursor-base cursor-default
@@ -166,6 +215,7 @@ var startRenames = renames(`
 	grid-col- grid-cols-
 	grid-row- grid-rows-
 	cols- grid-cols-
+	col- col-span-
 	column-span- col-span-
 	grid-span- col-span-
 	cols-span- col-span-
@@ -183,7 +233,29 @@ var startRenames = renames(`
 	animation- animate-
 	easing- ease-
 	pointer cursor-pointer
+	col-resize cursor-col-resize
+	row-resize cursor-row-resize
+	n-resize cursor-n-resize
+	e-resize cursor-e-resize
+	s-resize cursor-s-resize
+	w-resize cursor-w-resize
+	ne-resize cursor-ne-resize
+	nw-resize cursor-nw-resize
+	se-resize cursor-se-resize
+	sw-resize cursor-sw-resize
+	ew-resize cursor-ew-resize
+	ns-resize cursor-ns-resize
+	nesw-resize cursor-nesw-resize
+	nwse-resize cursor-nwse-resize
 	blur-0 blur-none
+	shadow-0 shadow-none
+	opacity-1 opacity-100
+	scale-1 scale-100
+	scale-x-1 scale-x-100
+	scale-y-1 scale-y-100
+	text-m text-base
+	text-justify- text-
+	justify-text text-justify
 	backdrop-blur-0 backdrop-blur-none
 	hide hidden
 	bold font-bold
@@ -240,12 +312,16 @@ var partRenames = renames(`
 	hide hidden
 `)
 
+// foreign are the first words of the classes above that are also those of
+// Bootstrap and others, which a page can have next to Tailwind.
+var foreign = set(`col d fw g gx gy mh mv mw ph pv s`)
+
 // unlisted4 are the classes that Tailwind 4 has kept from version 3, or for its
 // upgrade tool, without listing them.
 const unlisted4 = `backdrop-blur backdrop-filter backdrop-filter-none bg-gradient-to-b bg-gradient-to-bl bg-gradient-to-br
 	bg-gradient-to-l bg-gradient-to-r bg-gradient-to-t bg-gradient-to-tl bg-gradient-to-tr bg-left-bottom bg-left-top bg-right-bottom
 	bg-right-top blur break-words decoration-clone decoration-slice drop-shadow filter filter-none flex-grow flex-grow-0 flex-shrink
-	flex-shrink-0 object-left-bottom object-left-top object-right-bottom object-right-top order-none overflow-ellipsis rounded rounded-b
+	flex-shrink-0 max-w-screen object-left-bottom object-left-top object-right-bottom object-right-top order-none overflow-ellipsis rounded rounded-b
 	rounded-bl rounded-br rounded-e rounded-ee rounded-es rounded-l rounded-r rounded-s rounded-se rounded-ss rounded-t rounded-tl
 	rounded-tr shadow`
 
@@ -304,6 +380,20 @@ var ordinary = set(`able action actions alien alt are auth back bake ball based 
 	srow stable stack star start stat state stick sticker stop store strike sun svg swap table tablet tall tap team tent test text time tip
 	to tone town tracked transfer trap trow turn unset usb vase vine visa visit void wait wall want washed wave way well white wild will
 	win wine wing winner wire word write wrow xing yard zero zone`)
+
+// widths and heights are the utilities that differ in the names they have for a
+// length: max-w-sm is there, and in Tailwind 3 neither min-w-sm nor min-w-1/2.
+var widths, heights = set(`basis max-w min-w size w`), set(`h max-h min-h`)
+
+// ratios are the utilities for shares of the space that is left. Two of them are
+// not close when their numbers are.
+var ratios = set(`flex flex-grow flex-shrink grow shrink`)
+
+// units are those that only some utilities take, by their first word.
+var units = map[string]map[string]bool{
+	"s": set(`animate delay duration transition`), "ms": set(`animate delay duration transition`),
+	"deg": set(`backdrop bg from hue rotate skew to via`), "fr": set(`auto grid`),
+}
 
 // takesVariable are the utilities that take the value of a variable, in Tailwind
 // 3 as bg-[--x]. It is not what transition-[--x] is for: that takes its name.
