@@ -8,6 +8,7 @@ package scanner
 
 import (
 	"cmp"
+	"iter"
 	"maps"
 	"os"
 	"runtime"
@@ -64,6 +65,9 @@ func Find(sources []tailwind4.Source, read func(name string) ([]byte, error)) (*
 
 // RealPath returns the path of one of the files without links.
 func (s *Search) RealPath(file string) string { return cmp.Or(s.walk.links[file], file) }
+
+// Folders returns the folders that the search went through, in no order.
+func (s *Search) Folders() iter.Seq[string] { return maps.Keys(s.walk.folders) }
 
 // Globs say where new files can come to the others, sorted by folder. They are for
 // programs that watch files: not everything that they match is one of them.

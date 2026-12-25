@@ -16,12 +16,16 @@ import (
 // what is missing end when it is there.
 func TestWatchTailwind4(t *testing.T) {
 	p := newProject(t, map[string]string{
-		"app.css":     "@import 'tailwindcss/utilities' source('./web');\n@import './css/theme';\n",
-		"other.html":  "p-9",
-		"web/a.templ": "p-1",
+		"app.css":         "@import 'tailwindcss/utilities' source('./web');\n@import './css/theme';\n",
+		"other.html":      "p-9",
+		"later/a.templ":   "p-1",
+		"other/theme.css": "@theme { --spacing: 1px; }\n",
 	})
-	if err := os.Rename(p.path("web"), p.path("later")); err != nil {
-		t.Fatal(err)
+	comes := func(folder, name string) { // all at once, with what is in it
+		t.Helper()
+		if err := os.Rename(p.path(folder), p.path(name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	events := p.watch(NewBuilder(Options{Dir: p.dir, Input: p.path("app.css")}))
 	want := func(changed, errText, classes string) string {
@@ -31,13 +35,12 @@ func TestWatchTailwind4(t *testing.T) {
 		return e.CSS
 	}
 	want("", "Can't resolve './css/theme' in '"+p.dir+"'", "")
-	p.write("css/theme.css", "@theme { --spacing: 1px; }\n")
+	comes("other", "css")
 	want("", "The `source(./web)` does not exist or is not a directory.", "")
-	if err := os.Rename(p.path("later"), p.path("web")); err != nil {
-		t.Fatal(err)
-	}
+	comes("later", "web")
 	want("", "", "p-1")
 
+	p.saved["web/a.templ"], p.saved["css/theme.css"] = p.saved["later/a.templ"], p.saved["other/theme.css"]
 	p.write("web/a.templ", "p-2") // the class from before must go
 	want("web/a.templ", "", "p-2")
 	p.write("web/new/b.vue", `<p class="p-3">`)
