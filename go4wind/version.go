@@ -45,7 +45,7 @@ func (b *Builder) loadVersion() error {
 	if err == nil {
 		// Nothing of the other version is of use
 		b.version, b.missing, b.stale = version, missing, true
-		b.config, b.cfg, b.cfgPath, b.input, b.engine, b.unused = nil, nil, "", nil, nil, ""
+		b.config, b.cfg, b.cfgPath, b.input, b.names, b.engine, b.unused = nil, nil, "", nil, nil, nil, ""
 		b.find, b.found, b.all, b.files, b.content = nil, nil, false, nil, nil
 	}
 	return err
