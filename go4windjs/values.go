@@ -183,6 +183,9 @@ func (c *converter) convert(v goja.Value) any {
 func (e *engine) configFunc(o *goja.Object) tailwind.ConfigFunc {
 	f, _ := goja.AssertFunction(o)
 	return func(a *tailwind.FuncArgs) (out any) {
+		if e.answers(o) {
+			return o
+		}
 		e.run(func() { out = e.toGo(e.call(f, e.sectionArgs(a)...)) })
 		return out
 	}
@@ -192,6 +195,9 @@ func (e *engine) configFunc(o *goja.Object) tailwind.ConfigFunc {
 func (e *engine) jsFunc(o *goja.Object) tailwind.JSFunc {
 	f, _ := goja.AssertFunction(o)
 	return func(args ...any) (out any) {
+		if e.answers(o) {
+			return o
+		}
 		e.run(func() {
 			js := make([]goja.Value, len(args))
 			for i, a := range args {
@@ -209,11 +215,45 @@ func (e *engine) jsFunc(o *goja.Object) tailwind.JSFunc {
 }
 
 func (e *engine) call(f goja.Callable, args ...goja.Value) goja.Value {
-	v, err := f(goja.Undefined(), args...)
+	return e.callAs(goja.Undefined(), f, args)
+}
+
+func (e *engine) callAs(this goja.Value, f goja.Callable, args []goja.Value) goja.Value {
+	v, err := f(this, args...)
 	if err != nil {
 		panic(err)
 	}
 	return v
+}
+
+// themeCall is a call from JavaScript of a function that is in Go, which call does. That can
+// be one of a theme that JavaScript made: a plugin has it from theme(), and can call it with
+// anything, but in Go it knows only what Tailwind calls it with. So e.asking makes such a
+// function answer with itself, to be called as it is.
+func (e *engine) themeCall(c goja.FunctionCall, call func() any) any {
+	ask := func() any {
+		e.asking, e.answer = true, nil
+		defer func() { e.asking = false }()
+		return call()
+	}
+	v := ask()
+	switch own, ok := v.(*goja.Object); {
+	case e.answer == nil:
+		return v
+	case ok && own == e.answer:
+		f, _ := goja.AssertFunction(own)
+		return e.callAs(c.This, f, c.Arguments)
+	}
+	return call() // one in Go that calls one from JavaScript
+}
+
+// answers reports whether the function o has to return itself, see themeCall.
+func (e *engine) answers(o *goja.Object) bool {
+	if !e.asking {
+		return false
+	}
+	e.asking, e.answer = false, o
+	return true
 }
 
 // ---- to JavaScript ----
@@ -274,22 +314,26 @@ func (e *engine) toJS(v any) goja.Value {
 	case *tailwind.FuncArgs:
 		return e.themeArgument(x)
 	case tailwind.JSFunc:
-		return e.goFunction(x, func(args []goja.Value) any {
-			list := make([]any, len(args))
-			for i, a := range args {
+		return e.goFunction(x, func(c goja.FunctionCall) any {
+			list := make([]any, len(c.Arguments))
+			for i, a := range c.Arguments {
 				list[i] = e.argument(a)
 			}
 			return x(list...)
 		})
 	case tailwind.ConfigFunc:
-		return e.goFunction(x, func(args []goja.Value) any { return x(e.funcArgs(args)) })
+		return e.goFunction(x, func(c goja.FunctionCall) any {
+			return e.themeCall(c, func() any { return x(e.funcArgs(c.Arguments)) })
+		})
 	case tailwind.ColorFunc:
-		return e.goFunction(x, func(args []goja.Value) any {
-			v, err := x(e.funcArgs(args).ColorOptions)
-			if err != nil {
-				panic(err)
-			}
-			return v
+		return e.goFunction(x, func(c goja.FunctionCall) any {
+			return e.themeCall(c, func() any {
+				v, err := x(e.funcArgs(c.Arguments).ColorOptions)
+				if err != nil {
+					panic(err)
+				}
+				return v
+			})
 		})
 	case *tailwind.RegExp:
 		o, err := e.vm.New(e.vm.Get("RegExp"), e.vm.ToValue(x.Source), e.vm.ToValue(x.Flags))
@@ -308,8 +352,8 @@ func (e *engine) toJS(v any) goja.Value {
 }
 
 // goFunction is the function v of the core for JavaScript.
-func (e *engine) goFunction(v any, call func(args []goja.Value) any) goja.Value {
-	o := e.function("", func(c goja.FunctionCall) goja.Value { return e.toJS(call(c.Arguments)) })
+func (e *engine) goFunction(v any, call func(c goja.FunctionCall) any) goja.Value {
+	o := e.function("", func(c goja.FunctionCall) goja.Value { return e.toJS(call(c)) })
 	e.setGoValue(o, v)
 	return o
 }

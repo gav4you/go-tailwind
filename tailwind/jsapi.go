@@ -133,13 +133,6 @@ func (r *jsRun) invoke(f any, args ...any) any {
 		if f.m != nil {
 			return f.m.call(f.at, f, args)
 		}
-	case ConfigFunc, ColorFunc:
-		var o ColorOptions
-		if len(args) > 0 {
-			o = r.colorOptions(args[0])
-		}
-		v, _ := callColor(f, o)
-		return v
 	}
 	fail("config: this function cannot be used here")
 	return nil
@@ -224,7 +217,12 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		}
 	case *jsFunc, *jsNative:
 		if !api {
-			return ConfigFunc(func(a *FuncArgs) any { return r.value(r.invoke(x, r.funcArgs(a)...)) })
+			return ConfigFunc(func(a *FuncArgs) any {
+				if a.own != nil {
+					return a.own(x)
+				}
+				return r.value(r.invoke(x, r.funcArgs(a)...))
+			})
 		}
 		if n, ok := x.(*jsNative); ok && n.f != nil {
 			return n.f
