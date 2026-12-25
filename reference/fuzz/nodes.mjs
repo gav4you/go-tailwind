@@ -85,6 +85,19 @@ const STYLE_STEPS = lines(`
   return true
   return 5
 `)
+/** Plugins put marks on nodes, such as one for what they have seen. go4wind reads none of these. */
+const MARK_STEPS = lines(`
+  if (n.seen) return; n.seen = true; log(n.seen)
+  n.seen = (n.seen || 0) + 1; log([n.seen, n.clone().seen])
+  n.raws.seen = (n.raws.seen || 0) + 1; log([n.raws.seen, n.clone().raws.seen])
+  n[Symbol.for('seen')] = i; log([n[Symbol.for('seen')], n.clone()[Symbol.for('seen')]])
+  log([n.clone({ seen: i }).seen, n.seen, n.raws.seen, n[Symbol.for('seen')]])
+  log(['seen' in n, 'x' in n, 'seen' in n.raws, Object.keys(n).includes('seen'), Object.keys(n.raws).includes('seen')])
+  n.selector = '.s'; n.value = 'v'; log([n.selector, n.value])
+  delete n.seen; delete n.raws.seen; log(n.seen)
+  n.assign({ seen: 'x', prop: 'p' }); log([n.seen, n.prop])
+  if (n.parent) { const p = n.parent; n.parent = undefined; log([n.next(), n.root() === n]); n.parent = p; log(n.next()) }
+`)
 /** What it can do with the list of nodes that n has, which changes with n. NEW is a new node, and STEP one of the steps above. */
 const LIST_STEPS = lines(`
   { const l = n.nodes; STEP; log([l, l === n.nodes, l && l.length]) }
@@ -163,7 +176,7 @@ function sheets(r) {
     () => `[postcss.decl({ prop: 'a', value: 'b' }), postcss.comment({ text: 'c' })]`,
   ])()
   const filled = (step) => step.replace(/ADD|NEW|STEP|LIST/g, (what) => ({ ADD: added, NEW: one, STEP: () => filled(pick(STYLE_STEPS)), LIST: () => filled(pick(LIST_STEPS)) })[what]())
-  const step = () => filled(pick(chance(0.25) ? LIST_STEPS : STYLE_STEPS))
+  const step = () => filled(pick(chance(0.04) ? MARK_STEPS : chance(0.25) ? LIST_STEPS : STYLE_STEPS))
   const walk = () => {
     const name = pick(words('walkDecls walkDecls walkRules walkRules walkAtRules walkComments walk each'))
     const filters = { walkDecls: ['/^--/', "'color'", '/a/g'], walkRules: ['/a/', "'.a'"], walkAtRules: ["'media'", '/^(media|layer)$/'] }[name]
@@ -231,6 +244,50 @@ export function plugins(r) {
     [1, () => `return show(js.objectify(root))`],
     [2, () => `return show(js.sync(${all()})(${pick([() => object(0), () => 'js.objectify(root)'])()}))`],
   ])} })`
+}
+
+// ---- variants ----
+
+/** What the function of a variant does in plugins. own() gives the selector the class with the variant in front. */
+const VARIANT_STEPS = lines(`
+  modifySelectors(({ className }) => \`.\${e(name + separator + className)}:hover\`)
+  modifySelectors(({ className }) => \`.on .\${e(name + separator + className)}\`)
+  modifySelectors(({ selector }) => own(selector) + ' > *')
+  modifySelectors(({ selector }) => \`:is(.x, .y) \${selector}\`)
+  container.walkRules((rule) => { rule.selector = own(rule.selector) + ' > * + *' })
+  container.walkRules((rule) => { rule.selector = \`.peer:checked ~ \${own(rule.selector)}, .on \${own(rule.selector)}\` })
+  container.walkRules((rule) => { rule.selectors = rule.selectors.map((s) => own(s) + ':focus') })
+  container.walkRules((rule) => { rule.selector += '::before' })
+  container.each((rule) => { rule.selector = \`\${rule.selector}.\${name}\` })
+  container.walkDecls((decl) => { decl.important = true })
+  container.walkDecls((decl) => { decl.value = \`calc(\${decl.value} * 2)\` })
+  container.walkDecls(/color/, (decl) => { decl.cloneBefore({ prop: '--c', value: decl.value }) })
+  container.walkDecls((decl) => { if (decl.prop.startsWith('--')) decl.remove() })
+  container.walkDecls((decl) => { decl.replaceWith(decl.clone({ prop: '-x-' + decl.prop }), decl) })
+  container.walkRules((rule) => { rule.append({ prop: 'outline', value: '0' }) })
+  container.walkRules((rule) => { rule.prepend(postcss.decl({ prop: 'content', value: '""' })) })
+  container.walkRules((rule) => { rule.append('color: red; /* c */') })
+  container.walkRules((rule) => { rule.nodes = rule.nodes.filter((n) => n.type === 'decl' && !n.variable) })
+  container.walkRules((rule) => { rule.nodes = [...rule.nodes, postcss.decl({ prop: 'outline', value: '0' })] })
+  container.walkRules((rule) => { rule.nodes = rule.nodes.flatMap((n) => [n.clone({ prop: '-x-' + n.prop }), n]) })
+  container.walkRules((rule) => { rule.before(rule.clone({ selector: own(rule.selector) + ':focus' })) })
+  container.walkRules((rule) => { const at = postcss.atRule({ name: 'media', params: 'print' }); rule.replaceWith(at); at.append(rule) })
+  const at = postcss.atRule({ name: 'supports', params: '(display: grid)' }); at.append(container.nodes); container.append(at)
+  const at = postcss.atRule({ name: 'media', params: '(min-width: 5px)', nodes: container.nodes }); container.removeAll(); container.append(at)
+  const at = new postcss.AtRule({ name: 'supports', params: 'not (a: b)' }); container.each((rule) => { at.append(rule.clone()) }); container.removeAll(); container.append(at)
+  const media = postcss.parse('@media print { @supports (a: b) {} }').first; media.first.append(container.nodes); container.append(media)
+  container.nodes = [postcss.atRule({ name: 'media', params: 'print', nodes: container.nodes })]
+  container.walkAtRules((at) => { at.params += ' and (min-width: 1px)' })
+  container.append(postcss.rule({ selector: '.x', nodes: [postcss.decl({ prop: 'top', value: '0' })] }))
+  container.removeAll()
+`)
+const VARIANT_RESULTS = ['', '', '', '', "return '&:active'", "return ['&:active', '@media (min-height: 1px)']", "return '@supports (x: y) { &:active }'", 'return null', 'return container']
+
+/** Returns the function of a variant that changes the container. It needs e and postcss of the plugin API. */
+export function variant(r, name) {
+  const { rootStep } = sheets(r)
+  const steps = r.list(1, 2, () => (r.chance(0.85) ? r.pick(VARIANT_STEPS) : `let root = container, left = 25; const log = () => {}, more = () => left-- > 0, CLASSES = [], METHODS = []; ${rootStep()}`))
+  return `({ container, separator, modifySelectors }) => { const name = '${name}', own = (selector) => \`.\${e(name + separator)}\${selector.slice(1)}\`; ${steps.map((step) => `{ ${step} }`).join(' ')} ${r.pick(VARIANT_RESULTS)} }`
 }
 
 // ---- selectors ----

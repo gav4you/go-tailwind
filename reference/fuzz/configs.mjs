@@ -1,6 +1,7 @@
 // Random configs for Tailwind 3, as the source of a tailwind.config.js. They
-// use what go4wind reads without a JavaScript engine: no loops and no methods.
+// use what go4wind reads without a JavaScript engine.
 import { createRequire } from 'node:module'
+import { variant } from './nodes.mjs'
 import { lines, words } from './random.mjs'
 
 const require = createRequire(import.meta.url)
@@ -265,6 +266,11 @@ export function config(r) {
       const name = r.pick(['hocus', 'optional', 'on', 'a-b'])
       names.variants.push(name)
       return `({ addVariant }) => { addVariant('${name}', ${r.pick(["'&:optional'", "['&:hover', '&:focus']", "'@media (inverted-colors: inverted)'", "'@supports (display: grid) { &:hover }'", "'.on &'", "'& > *'", "'&::part(x)'", "() => '.fn &'", "':merge(.group):optional &'", "'@media print { @supports (a: b) { &:hover } }'", "'&'"])}${r.chance(0.2) ? `, { before: ${r.pick(["'hover'", "'first-letter'", "['focus', 'even']", "'nothing'", '[]'])} }` : ''}) }`
+    }],
+    [1, () => {
+      const name = r.pick(['kids', 'or-so', 'x'])
+      names.variants.push(name)
+      return `({ addVariant, e, postcss }) => { addVariant('${name}', ${variant(r, name)}) }`
     }],
     [1, () => {
       const name = r.pick(['nth', 'tall'])

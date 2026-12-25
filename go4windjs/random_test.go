@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/dop251/goja"
@@ -64,6 +65,8 @@ func TestRandomProjects(t *testing.T) {
 			switch {
 			case err != nil && strings.Contains(err.Error(), "a function where Tailwind needs a plain value"):
 				t.Skip(err) // Tailwind writes the JavaScript into the CSS
+			case err != nil && strings.Contains(err.Error(), needsPostCSS):
+				t.Skip(err)
 			case (err != nil) != (p.PostCSS == nil):
 				t.Errorf("%v\nwant %s\n%s\n%s", err, p.Error, p.Config, p.CSS)
 			case err == nil && res.CSS != *p.PostCSS:
@@ -74,19 +77,29 @@ func TestRandomProjects(t *testing.T) {
 	}
 }
 
-// TestConfigPrograms runs random expressions with JavaScript's own functions, and expects
-// what Node makes of them. The other programs of the recording need packages from npm, or
-// are about the order of steps and the like, where the engine differs in rare cases.
+// TestConfigPrograms runs random programs, and expects what Node makes of them: those with
+// JavaScript's own functions, and those that change stylesheets as plugins do, with the
+// engine's own nodes. It may refuse a few of these. The other programs of the recording need
+// packages from npm, or are about the order of steps and the like, where the engine differs
+// in rare cases.
 func TestConfigPrograms(t *testing.T) {
 	var data struct {
 		Start string
 		Cases []struct{ Name, Src, Want, Error string }
 	}
 	readRandom(t, "programs.json.gz", "CONFIG_PROGRAMS", &data)
-	start := regexp.MustCompile(`require\('.*'\)`).ReplaceAllString(data.Start, "null") // these need none
+	start := regexp.MustCompile(`require\('(?:lodash|postcss-js|postcss-selector-parser)'\)`).ReplaceAllString(data.Start, "null")
+	var styles, refused atomic.Int32
+	t.Cleanup(func() {
+		if refused.Load() > styles.Load()/20 {
+			t.Errorf("the engine refuses %d of %d programs that change stylesheets", refused.Load(), styles.Load())
+		}
+	})
 	for _, c := range data.Cases {
 		// The second kind searches long texts, for which the engine can take minutes.
-		if !strings.HasPrefix(c.Src, "show(") || strings.HasPrefix(c.Src, "show(((re, t)") {
+		functions := strings.HasPrefix(c.Src, "show(") && !strings.HasPrefix(c.Src, "show(((re, t)")
+		changes := strings.HasPrefix(c.Src, "changed(styleText)") && !strings.Contains(c.Src, ".process(") && !strings.Contains(c.Src, "js.")
+		if !functions && !changes {
 			continue
 		}
 		t.Run(c.Name, func(t *testing.T) {
@@ -100,6 +113,13 @@ func TestConfigPrograms(t *testing.T) {
 				})
 				return nil
 			}()
+			if changes {
+				styles.Add(1)
+				if err != nil && strings.Contains(err.Error(), needsPostCSS) {
+					refused.Add(1)
+					t.Skip(err)
+				}
+			}
 			if (err != nil) != (c.Error != "") || got != c.Want {
 				t.Errorf("%s\ngot  %s %v\nwant %s %s", c.Src, got, err, c.Want, c.Error)
 			}

@@ -2921,7 +2921,7 @@ func (pr *apProcessor) remove(root *Node) {
 				if strings.Contains(rawBefore(decl), "\n") {
 					pr.reduceSpaces(decl)
 				}
-				rule.removeChild(decl)
+				rule.RemoveChild(decl)
 				return
 			}
 		}
@@ -2931,7 +2931,7 @@ func (pr *apProcessor) remove(root *Node) {
 			}
 			u := c.unprefixed
 			if p.group(decl, 1, func(o *Node) bool { return strings.Contains(o.Value, u) }) {
-				rule.removeChild(decl)
+				rule.RemoveChild(decl)
 				return
 			}
 		}
