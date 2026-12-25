@@ -4,19 +4,25 @@ import fs from 'node:fs'
 import Module, { createRequire } from 'node:module'
 import path from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { angles } from './angles.mjs'
 import { answer, runAll } from './random.mjs'
 
 const require = createRequire(new URL('../package.json', import.meta.url))
 const postcss = require('postcss')
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 
-/** Loads a new copy of them, after change has changed their code. */
+/**
+ * Loads a new copy of them, after change has changed their code. It calculates as on x64
+ * everywhere.
+ */
 export function peers(change = (code) => code) {
   const file = require.resolve('tailwindcss/peers/index.js')
   const module = new Module(file)
   module.filename = file
   module.paths = Module._nodeModulePaths(path.dirname(file))
-  module._compile(change(fs.readFileSync(file, 'utf8')), file)
+  module.angles = angles
+  const math = `'use strict'; var Math = Object.assign(Object.create(globalThis.Math), module.angles);`
+  module._compile(math + change(fs.readFileSync(file, 'utf8')), file)
   return module.exports
 }
 
@@ -55,16 +61,16 @@ export function mistaken(css, minified) {
     rules(';').some((statement) => rules('{').includes(statement)) ||
     // A namespace that is empty, "|" in a class and the like, and zeros: |a, .b|c
     /(^|[^\w*|\x80-\uffff-])\|(?!\|)|[.#:][\w-]+\||\0.*\|/.test(simple) ||
-    // [a/**/|b] becomes [ab]
-    /\*\/\|(?!=)/.test(css) ||
+    // [a/**/|b] becomes [ab], and so does [a|/**/b] at times
+    /\*\/\|(?!=)|\|\/\*/.test(css) ||
     // The third value and those after it are lost, which is invalid anyway
     /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(short) ||
     // go4wind can't write hosts such as é.com in ASCII
     /\/\/[^\s"'()/]*[^\x00-\x7f]/.test(css) ||
     // Older versions of Node leave the ".." in http://a.b/c/.d/../e and file:///C:a/../b, and the "^" in //a.b/^
     (parseInt(process.versions.node) < 24 && /\/\.[^\s"'()/.][^\s"'()]*\/\.\.?(?![^\s"'()/?#])|file:\/*[a-z]:[^\s"'()/]|\/\/[^\s"'()?#]*\^/i.test(css)) ||
-    // Ratios of what are no numbers
-    (/NaN/.test(minified) && !/NaN/.test(css))
+    // Attributes with a name of white space, and ratios of what are no numbers
+    ['[undefined', 'NaN'].some((wrong) => minified.includes(wrong) && !css.includes(wrong))
   )
 }
 

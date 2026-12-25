@@ -71,24 +71,24 @@ func mediaQuery(screen any) string {
 	}
 	var queries []string
 	for _, screen := range list {
-		if width, ok := screen.(string); ok {
+		switch width := screen.(type) {
+		case string:
 			screen = tailwind.NewObj("min", width)
-		}
-		o, ok := screen.(*tailwind.Obj)
-		if !ok {
+		case *tailwind.Obj, []any:
+		default:
 			continue
 		}
-		if raw, ok := o.Get("raw"); ok {
+		if raw, ok := own(screen, "raw"); ok {
 			if truthy(raw) {
 				queries = append(queries, jsString(raw))
 			}
 			continue
 		}
 		query := "width"
-		if max, _ := o.Get("max"); max != nil {
+		if max, _ := own(screen, "max"); max != nil {
 			query = jsString(max) + " >= " + query
 		}
-		if min, _ := o.Get("min"); min != nil {
+		if min, _ := own(screen, "min"); min != nil {
 			query += " >= " + jsString(min)
 		}
 		queries = append(queries, "("+query+")")
@@ -108,6 +108,9 @@ func (ds *designSystem) applyVariantValues(theme *mergedTheme) {
 		ds.variants.functional(name, core.compounds, func(n *node, v *variant) bool {
 			if v.value != nil && !v.value.arbitrary {
 				if value, ok := own(values, v.value.value); ok {
+					if value == any(tailwind.Null{}) {
+						return false
+					}
 					arbitrary := *v
 					arbitrary.value = &variantValue{arbitrary: true, value: jsString(value)}
 					v = &arbitrary
@@ -179,8 +182,8 @@ func (ds *designSystem) containerNodes(container any) []*node {
 		nodes = append(nodes, decl("margin-inline", "auto"))
 	}
 	if s, ok := padding.(string); ok {
-		nodes = append(nodes, decl("padding-inline", s))
-	} else if value, ok := own(padding, "DEFAULT"); ok {
+		nodes, padding = append(nodes, decl("padding-inline", s)), nil
+	} else if value, _ := own(padding, "DEFAULT"); !isNullish(value) {
 		nodes = append(nodes, decl("padding-inline", jsString(value)))
 	}
 
@@ -209,21 +212,22 @@ func (ds *designSystem) containerNodes(container any) []*node {
 	}
 
 	var paddings []breakpoint
-	values := map[string]string{}
+	values := map[string][]*node{}
 	for name, value := range entries(padding) {
 		if name != "DEFAULT" {
 			width, _ := ds.theme.resolveValue(name, "--breakpoint")
 			paddings = append(paddings, breakpoint{name, width})
-			values[name] = jsString(value)
+			if !isNullish(value) {
+				values[name] = []*node{decl("padding-inline", jsString(value))}
+			}
 		}
 	}
 	sortBreakpoints(paddings)
 	for _, p := range paddings {
-		value := decl("padding-inline", values[p.name])
 		if replaced == nil {
-			nodes = append(nodes, atRule("@media", "(width >= theme(--breakpoint-"+p.name+"))", value))
+			nodes = append(nodes, atRule("@media", "(width >= theme(--breakpoint-"+p.name+"))", values[p.name]...))
 		} else if rule, ok := replaced.get(p.name); ok {
-			rule.nodes = append(rule.nodes, value)
+			rule.nodes = append(rule.nodes, values[p.name]...)
 		}
 	}
 	if replaced != nil {

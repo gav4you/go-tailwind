@@ -16,23 +16,24 @@ import (
 // LoadModule loads a plugin or a config, as tailwind4.LoadModule does.
 type LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
 
+// test4 is a stylesheet that was compiled with Tailwind 4, and what it was built with.
+type test4 struct {
+	Test, CSS, Base, Error string
+	Polyfills              *int
+	JS                     bool
+	Sheets                 []struct{ ID, From, Base, Content string }
+	Modules                []module
+	Builds                 []struct {
+		Candidates []string
+		CSS, Error string
+	}
+}
+
 // Tailwind4 returns what is recorded of the compiler of Tailwind 4 in the folder
 // testdata, to build with package tailwind4. The tests of that package read the
 // other recordings: the scanner's, and random stylesheets.
 func Tailwind4(testdata string, load LoadModule) ([]Suite, error) {
-	type sheet struct{ ID, From, Base, Content string }
-	type test struct {
-		Test, CSS, Base, Error string
-		Polyfills              *int
-		JS                     bool
-		Sheets                 []sheet
-		Modules                []module
-		Builds                 []struct {
-			Candidates []string
-			CSS, Error string
-		}
-	}
-	var tests struct{ Files map[string][]test }
+	var tests struct{ Files map[string][]test4 }
 	if err := read(filepath.Join(testdata, "tailwind4/upstream.json.gz"), tailwind4.Version, &tests); err != nil {
 		return nil, err
 	}
@@ -42,47 +43,15 @@ func Tailwind4(testdata string, load LoadModule) ([]Suite, error) {
 			// These need the functions of the test, or something that only the
 			// package's own test can do: other polyfills, a stylesheet in place of
 			// one that is built in, no way to load a plugin, a function as config.
-			if t.JS || t.Polyfills != nil || slices.ContainsFunc(t.Sheets, func(s sheet) bool { return strings.HasPrefix(s.ID, "tailwindcss") }) ||
-				strings.HasPrefix(t.Error, "No `loadModule` function") || slices.ContainsFunc(t.Modules, module.isOddConfig) {
+			if t.JS || t.Polyfills != nil || slices.ContainsFunc(t.Modules, module.isOddConfig) || strings.HasPrefix(t.Error, "No `loadModule` function") {
 				continue
 			}
-			compile := func() (*tailwind4.Compiler, error) {
-				return tailwind4.Compile(t.CSS, tailwind4.Options{Base: t.Base, LoadStylesheet: func(id, base string) (tailwind4.Stylesheet, error) {
-					for _, s := range t.Sheets {
-						if s.ID == id && s.From == base {
-							return tailwind4.Stylesheet{Content: s.Content, Base: s.Base}, nil
-						}
-					}
-					return tailwind4.Stylesheet{}, fmt.Errorf("no stylesheet %s", id)
-				}, LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
-					for _, m := range t.Modules {
-						if m.Kind == r.Kind && m.ID == r.ID && m.From == r.Base {
-							return m.load(load)
-						}
-					}
-					return tailwind4.LoadModule(r)
-				}})
+			builtIn := false
+			for _, s := range t.Sheets {
+				builtIn = builtIn || strings.HasPrefix(s.ID, "tailwindcss")
 			}
-			name := file + ": " + t.Test
-			if t.Error != "" || len(t.Builds) == 0 {
-				own.Cases = append(own.Cases, Case{Name: name, Error: t.Error, Build: func() (string, error) {
-					_, err := compile()
-					return "", withoutFolder(err)
-				}})
-				continue
-			}
-			for i, b := range t.Builds {
-				c := Case{Name: name, Want: b.CSS, Error: b.Error, Build: func() (css string, err error) {
-					c, err := compile()
-					for j := 0; err == nil && j <= i; j++ {
-						css, err = c.Build(t.Builds[j].Candidates)
-					}
-					return css, withoutFolder(err)
-				}}
-				if i > 0 {
-					c.Name += fmt.Sprintf(" (build %d)", i+1)
-				}
-				own.Cases = append(own.Cases, c)
+			if !builtIn {
+				own.Cases = append(own.Cases, t.cases(file+": "+t.Test, load)...)
 			}
 		}
 	}
@@ -105,6 +74,67 @@ func Tailwind4(testdata string, load LoadModule) ([]Suite, error) {
 		}}})
 	}
 	return suites, nil
+}
+
+// Configs returns projects for Tailwind 4 with a config or with plugins of their
+// own, made by reference/tailwind4/configs.mjs. The variable TAILWIND4_CONFIGS
+// can name another recording.
+func Configs(testdata string, load LoadModule) ([]Case, error) {
+	path := os.Getenv("TAILWIND4_CONFIGS")
+	if path == "" {
+		path = filepath.Join(testdata, "tailwind4/configs.json.gz")
+	}
+	var data struct{ Cases []test4 }
+	if err := read(path, tailwind4.Version, &data); err != nil {
+		return nil, err
+	}
+	var cases []Case
+	for _, t := range data.Cases {
+		cases = append(cases, t.cases(t.Test, load)...)
+	}
+	return cases, nil
+}
+
+// cases returns a case for each build.
+func (t test4) cases(name string, load LoadModule) []Case {
+	compile := func() (*tailwind4.Compiler, error) {
+		return tailwind4.Compile(t.CSS, tailwind4.Options{Base: t.Base, LoadStylesheet: func(id, base string) (tailwind4.Stylesheet, error) {
+			for _, s := range t.Sheets {
+				if s.ID == id && s.From == base {
+					return tailwind4.Stylesheet{Content: s.Content, Base: s.Base}, nil
+				}
+			}
+			return tailwind4.Stylesheet{}, fmt.Errorf("no stylesheet %s", id)
+		}, LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+			for _, m := range t.Modules {
+				if m.Kind == r.Kind && m.ID == r.ID && m.From == r.Base {
+					return m.load(load)
+				}
+			}
+			return tailwind4.LoadModule(r)
+		}})
+	}
+	if t.Error != "" || len(t.Builds) == 0 {
+		return []Case{{Name: name, Error: t.Error, Build: func() (string, error) {
+			_, err := compile()
+			return "", withoutFolder(err)
+		}}}
+	}
+	var cases []Case
+	for i, b := range t.Builds {
+		c := Case{Name: name, Want: b.CSS, Error: b.Error, Build: func() (css string, err error) {
+			c, err := compile()
+			for j := 0; err == nil && j <= i; j++ {
+				css, err = c.Build(t.Builds[j].Candidates)
+			}
+			return css, withoutFolder(err)
+		}}
+		if i > 0 {
+			c.Name += fmt.Sprintf(" (build %d)", i+1)
+		}
+		cases = append(cases, c)
+	}
+	return cases
 }
 
 // module is a plugin or config of a test.

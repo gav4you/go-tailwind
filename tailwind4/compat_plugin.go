@@ -224,6 +224,10 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 		for i, name := range t {
 			types[i] = jsString(name)
 		}
+	default:
+		if truthy(t) { // not a name, so no arbitrary value is of this type
+			types = []string{jsString(t)}
+		}
 	}
 	values, modifiers := a.ds.budget.letters(option("values")), option("modifiers")
 	if modifiers != "any" {
@@ -296,6 +300,7 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 	switch v := c.value; {
 	case v == nil:
 		value, _ = m.value("DEFAULT", isColor)
+		value = orNull(value)
 	case v.arbitrary:
 		value = v.value
 	default:
@@ -314,11 +319,11 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 			if v.fraction != "" {
 				fraction = v.fraction
 			}
-			value = call(bare, tailwind.NewObj("kind", "named", "value", v.value, "fraction", fraction))
+			value = orNull(call(bare, tailwind.NewObj("kind", "named", "value", v.value, "fraction", fraction)))
 			ignoreModifier = v.fraction != "" && strings.Contains(jsString(value), "/")
 		}
 	}
-	if isNullish(value) {
+	if value == any(tailwind.Null{}) { // with undefined as a value, Tailwind goes on
 		return nil, nil, false
 	}
 
@@ -333,11 +338,11 @@ func (m *matchedUtility) resolve(c *candidate) (value, modifier any, ok bool) {
 		case isColor && toNumber(c.modifier.value) == toNumber(c.modifier.value):
 			modifier = c.modifier.value + "%"
 		}
-		if isNullish(modifier) && !ignoreModifier {
+		if modifier == any(tailwind.Null{}) && !ignoreModifier {
 			return value, nil, false
 		}
 	}
-	if isColor && !isNullish(modifier) {
+	if isColor && modifier != any(tailwind.Null{}) {
 		value = withAlpha(jsString(value), jsString(modifier))
 	}
 	return value, modifier, true
@@ -372,8 +377,10 @@ func (a *pluginAPI) addVariant(name string, variant any) {
 		}
 		return
 	}
-	if _, isFunction := variant.(tailwind.JSFunc); isFunction {
-		return // Tailwind 4 has no such variants, and says nothing
+	switch variant.(type) {
+	case string, []any, tailwind.Null:
+	default: // Tailwind 4 has no functions as variants, and says nothing
+		return
 	}
 	selectors := variantSelectors(variant)
 	if slices.ContainsFunc(selectors, isMerge) {
@@ -389,6 +396,9 @@ func (a *pluginAPI) addVariant(name string, variant any) {
 func isMerge(selector string) bool { return strings.Contains(selector, ":merge(") }
 
 func hasMerge(css any) bool {
+	if _, ok := css.(string); ok {
+		return false
+	}
 	for key, value := range entries(css) {
 		if isMerge(key) || hasMerge(value) {
 			return true
@@ -481,13 +491,17 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 				o.Set("value", value)
 				return o
 			}
-			order, _ := number(call(sort, extra(aValue, a.modifier), extra(zValue, z.modifier)))
+			result := call(sort, extra(aValue, a.modifier), extra(zValue, z.modifier))
+			order, isNumber := number(result)
+			if !isNumber {
+				order = anyNumber(result)
+			}
 			switch {
 			case order < 0:
 				return -1
 			case order > 0:
 				return 1
-			case order == 0:
+			case order == 0 && isNumber:
 				return 0
 			}
 			return notComparable

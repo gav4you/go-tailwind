@@ -631,33 +631,31 @@ func (n *node) applyTransform() {
 		return
 	}
 	m := multiplyAll(parseTransforms(value))
-	valid := len(m) >= 6 && !slices.ContainsFunc(m[:6], func(x float64) bool { return x != x })
-	if !valid && data().PathElems[n.name] {
+	a, b, c, d := at(m, 0), at(m, 1), at(m, 2), at(m, 3)
+	stroke, _ := n.style("stroke")
+	stroked := stroke != "" && stroke != "none"
+	if stroked && (a != d || b != -c) && (a != -d || b != c) {
+		return
+	}
+	defer n.del("transform")
+	if valid := len(m) >= 6 && !slices.ContainsFunc(m[:6], func(x float64) bool { return x != x }); valid {
+		transformPath(n.commands(), m)
+	} else if data().PathElems[n.name] {
 		return // svgo makes a path of NaN here.
 	}
-	a, b, c, d := at(m, 0), at(m, 1), at(m, 2), at(m, 3)
-	if stroke, _ := n.style("stroke"); stroke != "" && stroke != "none" {
-		if (a != d || b != -c) && (a != -d || b != c) {
-			return
+	if scale := jsmath.Fixed(math.Sqrt(float64(a*a)+float64(b*b)), 5); stroked && scale != 1 && n.attr("vector-effect") != "non-scaling-stroke" {
+		width, _ := n.style("stroke-width")
+		if width == "" {
+			width = "1"
 		}
-		if scale := jsmath.Fixed(math.Sqrt(float64(a*a)+float64(b*b)), 5); scale != 1 && n.attr("vector-effect") != "non-scaling-stroke" {
-			width, _ := n.style("stroke-width")
-			if width == "" {
-				width = "1"
-			}
-			for _, a := range []attr{{"stroke-width", width}, {"stroke-dashoffset", n.attr("stroke-dashoffset")}, {"stroke-dasharray", n.attr("stroke-dasharray")}} {
-				if a.name == "stroke-width" || n.has(a.name) {
-					n.set(a.name, anyNumber.ReplaceAllStringFunc(trim(a.value), func(s string) string {
-						return formatNumber(jsmath.Number(s) * scale)
-					}))
-				}
+		for _, a := range []attr{{"stroke-width", width}, {"stroke-dashoffset", n.attr("stroke-dashoffset")}, {"stroke-dasharray", n.attr("stroke-dasharray")}} {
+			if a.name == "stroke-width" || n.has(a.name) {
+				n.set(a.name, anyNumber.ReplaceAllStringFunc(trim(a.value), func(s string) string {
+					return formatNumber(jsmath.Number(s) * scale)
+				}))
 			}
 		}
 	}
-	if valid {
-		transformPath(n.commands(), m)
-	}
-	n.del("transform")
 }
 
 // transformPath changes the points of a path in place.

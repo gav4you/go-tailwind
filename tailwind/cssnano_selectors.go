@@ -101,7 +101,9 @@ func (n *spNode) minifyAttribute() {
 		a.spaces[spValue].after = " "
 		a.spaces[spFlag].before, a.spaces[spFlag].after = "", ""
 	}
-	n.setName(jsTrim(a.name))
+	if name := jsTrim(a.name); name != "" || n.hasNamespace { // The original writes [\c] as [undefined].
+		n.setName(name)
+	}
 }
 
 var (
