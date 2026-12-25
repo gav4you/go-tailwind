@@ -11,7 +11,7 @@ closed: 2026-12-24
 because: answered
 decision: build
 outcome: Only a page in our README. Tailwind's own language server works in templ and gomponents after one setting, also in a project without npm packages. A server of our own, or a command that sorts classes, would repeat what is there.
-reopen: Tailwind's language server stops working for templ or without npm packages, or people who use gotw ask for sorting.
+reopen: Tailwind's language server stops working for templ or without npm packages, or people who use go4wind ask for sorting.
 ---
 
 ## Measured
@@ -19,8 +19,8 @@ reopen: Tailwind's language server stops working for templ or without npm packag
 [data/editors-2026-12-24.md](../data/editors-2026-12-24.md) (S100):
 
 - With `"tailwindCSS.includeLanguages": {"templ": "html"}`, Tailwind's language server completes 19,274 names in templ files, shows their CSS and warns of two classes for one property. Without it nothing happens. For gomponents it also takes a pattern. It needs no Tailwind in the project.
-- It never finds class names in plain Go strings, and it doesn't report names that don't exist. `gotw check` does both.
-- **A gap that go4wind makes itself:** a project without `node_modules` has no hints for daisyUI, and with version 3 it loses its own theme in the editor too, without a word. With `@plugin "./daisyui.mjs"`, the file that daisyUI publishes for people without Node, both the hints and `gotw` work. The stylesheet has to leave the file out with `@source not`, which this answer first forgot to say (Q24).
+- It never finds class names in plain Go strings, and it doesn't report names that don't exist. `go4wind check` does both.
+- **A gap that go4wind makes itself:** a project without `node_modules` has no hints for daisyUI, and with version 3 it loses its own theme in the editor too, without a word. With `@plugin "./daisyui.mjs"`, the file that daisyUI publishes for people without Node, both the hints and `go4wind` work. The stylesheet has to leave the file out with `@source not`, which this answer first forgot to say (Q24).
 - 35 of 950 projects share these settings, all with the line for templ.
 - 25 of 590 projects (4%) have nine of ten class lists in the order of Tailwind's plugin for Prettier.
 - rustywind sorts without Node and gives Tailwind's order in 97% of 20,000 lists. It finds plain `class="…"` in templ, and that is 89% of the lists there. go4wind's stylesheet gives the right order for all 20,000.

@@ -79,7 +79,7 @@ func minifyFor(css, browsers string) (minified string, err error) {
 	return Format(root), nil
 }
 
-// TestMinifyOtherwise has CSS that gotw minifies in another way than cssnano on
+// TestMinifyOtherwise has CSS that go4wind minifies in another way than cssnano on
 // purpose (NOTES.md, "The minifier for Tailwind 3").
 func TestMinifyOtherwise(t *testing.T) {
 	for _, c := range []struct{ css, want string }{
@@ -112,7 +112,7 @@ func TestMinifyOtherwise(t *testing.T) {
 		{`a { b: url("data:image/svg+xml,<svg><path transform='rotate(c)' d='M0 0h1'/></svg>") }`, `a{b:url('data:image/svg+xml;charset=utf-8,<svg><path d="M0 0h1"/></svg>')}`},
 		// It writes a string that ends in the middle.
 		{"a { b: url(data:image/svg+xml,<svg><text>c\nd</text></svg>) }", "a{b:url(data:image/svg+xml,<svg><text>c\nd</text></svg>)}"},
-		// It makes them shorter, and gotw doesn't.
+		// It makes them shorter, and go4wind doesn't.
 		{"a { b: url(http://é.com/c/../d) url(http://[::1]/c/../d) url(http://0x7f.1/c/../d) }", "a{b:url(http://é.com/c/../d) url(http://[::1]/c/../d) url(http://0x7f.1/c/../d)}"},
 		{`a { b: url("data:image/svg+xml,%3Csvg%3E%3Cstyle%3Ea{b:c}%3C/style%3E%3C/svg%3E") }`, `a{b:url("data:image/svg+xml,%3Csvg%3E%3Cstyle%3Ea{b:c}%3C/style%3E%3C/svg%3E")}`},
 		{"a { b: calc(1px" + strings.Repeat(" + 1px", maxCalcTokens/2) + ") }", "a{b:calc(1px" + strings.Repeat(" + 1px", maxCalcTokens/2) + ")}"},

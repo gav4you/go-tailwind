@@ -1,6 +1,6 @@
 // What real Tailwind 3 makes of the config files in testdata/config/,
 // the oracle for reading a config without Node (TestConfigFiles in tailwind/),
-// and of those in gotwjs/testdata/config/, which need a JavaScript engine.
+// and of those in go4windjs/testdata/config/, which need a JavaScript engine.
 // Each directory there is a small project: a config file (tailwind.config.*
 // in it or in its config/ directory), content, and input.css (when missing:
 // input.css in the directory above). For each one this writes
@@ -9,7 +9,7 @@
 //                  sections that differ from the default theme
 //   expected.css   the Tailwind CLI's output, run in the directory
 // It also writes expected-NAME.json, the value of each property that a file
-// exports, for the files of testdata/config-values and gotwjs/testdata/values that
+// exports, for the files of testdata/config-values and go4windjs/testdata/values that
 // are named below.
 // Run: cd reference && node make-config-fixtures.cjs [name ...]
 const fs = require('fs'), path = require('path')
@@ -26,7 +26,7 @@ const resolveConfig = require('tailwindcss/resolveConfig')
 const top = path.join(__dirname, '..')
 const only = process.argv.slice(2)
 const defaults = resolveConfig({ content: [] }).theme
-const projects = ['testdata/config', 'gotwjs/testdata/config'].flatMap((root) => fs.readdirSync(path.join(top, root)).sort().map((name) => path.join(top, root, name)))
+const projects = ['testdata/config', 'go4windjs/testdata/config'].flatMap((root) => fs.readdirSync(path.join(top, root)).sort().map((name) => path.join(top, root, name)))
 for (const dir of projects) {
   const name = path.basename(dir)
   if ((only.length && !only.includes(name)) || !fs.statSync(dir).isDirectory()) continue
@@ -46,7 +46,7 @@ for (const dir of projects) {
 process.env.GO4WIND_TEST = process.env.NODE_ENV = 'set'
 for (const file of [
   'testdata/config-values/values.ts', 'testdata/config-values/modules.ts', 'testdata/config-values/files.js', 'testdata/config-values/lodash.js',
-  ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'gotwjs/testdata/values/' + f),
+  ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'go4windjs/testdata/values/' + f),
   'testdata/config-values/library.js', // it changes Tailwind's own colors, which the others read
 ]) {
   const name = path.parse(file).name

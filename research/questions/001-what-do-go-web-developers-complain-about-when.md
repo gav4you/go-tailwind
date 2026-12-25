@@ -22,7 +22,7 @@ From the survey (S10):
 - 24% start two or more watchers next to each other in development.
 - 20% have no build at all and load Tailwind in the browser, which Tailwind advises against (S22).
 
-Tried with `gotw` for this answer: it keeps watching when its input is closed. It also looks at the files itself in place of waiting for the system to report a change. That is what Tailwind's `--poll` does, the known way out for folders that are shared with a container (S73).
+Tried with `go4wind` for this answer: it keeps watching when its input is closed. It also looks at the files itself in place of waiting for the system to report a change. That is what Tailwind's `--poll` does, the known way out for folders that are shared with a container (S73).
 
 ## Reported
 
@@ -31,7 +31,7 @@ The complaints, most often heard first, and what go4wind has for each today:
 | Complaint | Where | go4wind |
 |---|---|---|
 | Node or npm only for Tailwind | S1, S2, S15, S16, S31, S77 | nothing but Go is needed |
-| Several watchers, reloads that come too early or not at all | S4, S26, S32, S33, S66 | `gotwdev` builds and reloads inside the Go app |
+| Several watchers, reloads that come too early or not at all | S4, S26, S32, S33, S66 | `go4winddev` builds and reloads inside the Go app |
 | Watch mode stops with its input, hangs, or misses changes in containers | S19, S73, S74, S84 | does none of these |
 | The standalone program: another file for each platform, CSS missing in emulated containers, a wrong program on Alpine | S20, S21, S23, S81 | one Go program |
 | Moving from version 3 to 4: `@apply`, configs, plugins | S14, S18, S71, S80 | builds both versions, but doesn't move a project |
@@ -40,7 +40,7 @@ The complaints, most often heard first, and what go4wind has for each today:
 | Hints and sorting in templ files | S6, S7, S8, S24, S25, S83 | nothing yet |
 | daisyUI without npm | S78, S85 | not yet, it is being built |
 | Memory: 210 MB for each watcher, up to 15 GB for a build in 2026 | S38, S76 | 15 MB for half of 80 projects, 44 MB at most |
-| A new stylesheet that visitors' browsers don't fetch | S70 | `gotwhttp` puts a hash in its name |
+| A new stylesheet that visitors' browsers don't fetch | S70 | `go4windhttp` puts a hash in its name |
 | The theme's values can't be read by a program | S75 | nothing yet |
 
 ## Opinion

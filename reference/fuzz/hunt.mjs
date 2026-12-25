@@ -23,7 +23,7 @@ const root = path.join(here, '../..')
 // random cases, and the Go test that reads the recording named by a variable.
 // The others are Go fuzz tests, which mostly look for crashes.
 const HUNTS = {
-  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'gotw', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
+  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'go4wind', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
@@ -33,16 +33,16 @@ const HUNTS = {
   texts: { title: 'Tailwind 4: scanned texts', script: '../tailwind4/texts.mjs', count: 60000, cases: 'texts', pkg: 'tailwind4/scanner', test: 'TestTexts', variable: 'TAILWIND4_TEXTS' },
   trees: { title: 'Tailwind 4: scanned folders', script: '../tailwind4/trees.mjs', count: 3000, cases: 'trees', pkg: 'tailwind4/scanner', test: 'TestTrees', variable: 'TAILWIND4_TREES' },
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
-  loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'gotwjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
+  loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'go4windjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
-  check: { title: 'Crashes: gotw check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
-  judge: { title: 'Crashes: gotw check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
-  has: { title: 'Crashes: gotw check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },
-  merge: { title: 'Merging classes', pkg: 'gotwmerge', test: 'FuzzMerge' },
+  check: { title: 'Crashes: go4wind check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
+  judge: { title: 'Crashes: go4wind check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
+  has: { title: 'Crashes: go4wind check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },
+  merge: { title: 'Merging classes', pkg: 'go4windmerge', test: 'FuzzMerge' },
   compile: { title: 'Crashes: Tailwind 4', pkg: 'tailwind4', test: 'FuzzCompile' },
   extract: { title: 'Crashes: Tailwind 4 scanner', pkg: 'tailwind4/scanner', test: 'FuzzExtract' },
   pattern: { title: 'Crashes: Tailwind 4 file patterns', pkg: 'tailwind4/scanner', test: 'FuzzPattern' },
@@ -79,7 +79,7 @@ const binaries = {}
 function binary(pkg) {
   if (!binaries[pkg]) {
     binaries[pkg] = path.join(temp, pkg.replaceAll('/', '-') + '.test')
-    must('go', ['test', '-c', '-o', binaries[pkg], '.'], { cwd: path.join(root, pkg) }) // gotwjs is a module of its own
+    must('go', ['test', '-c', '-o', binaries[pkg], '.'], { cwd: path.join(root, pkg) }) // go4windjs is a module of its own
   }
   return binaries[pkg]
 }

@@ -34,7 +34,7 @@ function cssnano() {
   return lazyCssnano()({ preset: ['default', { cssDeclarationSorter: false }] })
 }
 
-/** Whether cssnano makes a mistake in this stylesheet that gotw doesn't repeat (NOTES.md, "The minifier for Tailwind 3"). */
+/** Whether cssnano makes a mistake in this stylesheet that go4wind doesn't repeat (NOTES.md, "The minifier for Tailwind 3"). */
 export function mistaken(css, minified) {
   const rules = (end) => [...css.matchAll(/(@[^@;{}]+)([;{])/g)].filter((m) => m[2] === end).map((m) => m[1].trim().replace(/\s+/g, ' '))
   // Without escapes, comments and attributes
@@ -55,7 +55,7 @@ export function mistaken(css, minified) {
     /(^|[^\w*|\x80-\uffff-])\|(?!\|)|[.#:][\w-]+\||\0.*\|/.test(simple) ||
     // The third value and those after it are lost, which is invalid anyway
     /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(css) ||
-    // gotw can't write hosts such as é.com in ASCII
+    // go4wind can't write hosts such as é.com in ASCII
     /\/\/[^\s"'()/]*[^\x00-\x7f]/.test(css) ||
     // Older versions of Node leave the ".." in http://a.b/c/.d/../e and file:///C:a/../b
     (parseInt(process.versions.node) < 24 && /\/\.[^\s"'()/.][^\s"'()]*\/\.\.?(?![^\s"'()/?#])|file:\/*[a-z]:[^\s"'()/]/i.test(css)) ||

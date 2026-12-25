@@ -1,6 +1,6 @@
-# The first `git diff` after a build with `gotw`
+# The first `git diff` after a build with `go4wind`
 
-Measured on 2026-12-24 with go4wind from main at 996e3c4. 374 public Go projects publish 384 stylesheets that Tailwind wrote, and `gotw` builds them ([how they were found](published-2026-12-24.md)). What would their people see in `git diff` after they ran `gotw` in place of Tailwind for the first time?
+Measured on 2026-12-24 with go4wind from main at 996e3c4. 374 public Go projects publish 384 stylesheets that Tailwind wrote, and `go4wind` builds them ([how they were found](published-2026-12-24.md)). What would their people see in `git diff` after they ran `go4wind` in place of Tailwind for the first time?
 
     go run ./compare first DIR
 
@@ -22,10 +22,10 @@ The new stylesheet is minified if the old one is. The first line of the old one 
 
 154 are minified to one line or a few. There the diff only says that the file is another one, unless nothing changes:
 
-- **All 8 that Tailwind 4.3.5 wrote stay as they are, byte for byte.** So for all 10 stylesheets of strangers from that version, minified or not, the first build with `gotw` changes nothing.
-- **6 of the 7 that Tailwind 3.4.19 wrote stay as they are too**, since main at e6ee741, where `gotw` minifies for version 3 as Tailwind's own command does. The seventh is out of date: its pages have other classes than when it was built, and Tailwind's own command changes it in the same way, byte for byte.
+- **All 8 that Tailwind 4.3.5 wrote stay as they are, byte for byte.** So for all 10 stylesheets of strangers from that version, minified or not, the first build with `go4wind` changes nothing.
+- **6 of the 7 that Tailwind 3.4.19 wrote stay as they are too**, since main at e6ee741, where `go4wind` minifies for version 3 as Tailwind's own command does. The seventh is out of date: its pages have other classes than when it was built, and Tailwind's own command changes it in the same way, byte for byte.
 
-**Only 17 of 384 come from the newest version.** For all others the first build with `gotw` is also a step to a newer Tailwind, and that is what changes the file. For version 3 it is at least 220 lines from 3.4.13 or older, because the variables at the beginning and the way to write colours are different. The same diff comes from Tailwind's own command in its newest version, and `gotw` doesn't say so.
+**Only 17 of 384 come from the newest version.** For all others the first build with `go4wind` is also a step to a newer Tailwind, and that is what changes the file. For version 3 it is at least 220 lines from 3.4.13 or older, because the variables at the beginning and the way to write colours are different. The same diff comes from Tailwind's own command in its newest version, and `go4wind` doesn't say so.
 
 ## What this doesn't show
 

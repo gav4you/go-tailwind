@@ -234,7 +234,7 @@ func readdirSync(c *jsCall) any {
 		c.m.unsupported(c.at, "fs.readdirSync() with this encoding")
 	}
 	// The slash at the end says that it is about the names in the folder: see deps.read
-	// in gotw.
+	// in go4wind.
 	_, isFolder := c.mustLookUp(given, abs+string(filepath.Separator))
 	if !isFolder {
 		c.m.unsupported(c.at, "the names in "+given)

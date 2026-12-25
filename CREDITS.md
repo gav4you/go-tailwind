@@ -56,9 +56,9 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
 | the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**, `python.txt`) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `timsort.go` |
 
-## gotwjs/
+## go4windjs/
 
-The module `gotwjs/` uses these Go modules. None of their code is in this repository, but it is in a program that is built with `gotwjs`, which then has to carry their licences. A dash marks a part of the module above it that comes from somewhere else.
+The module `go4windjs/` uses these Go modules. None of their code is in this repository, but it is in a program that is built with `go4windjs`, which then has to carry their licences. A dash marks a part of the module above it that comes from somewhere else.
 
 | Module | Licence | Copyright | For |
 |---|---|---|---|
@@ -77,15 +77,15 @@ The module `gotwjs/` uses these Go modules. None of their code is in this reposi
 | [pprof](https://github.com/google/pprof) | Apache-2.0 | Google Inc. | used by goja |
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | BSD-3-Clause | The Go Authors | used by esbuild |
 
-Its tests use three npm packages, unchanged in `gotwjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle), [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs; the npm package has no licence file, the text is in `licenses/tailwindcss-container-queries.txt`) and [tailwindcss-view-transitions](https://github.com/ekafyi/tailwindcss-view-transitions) 0.1.1 (MIT, Eka). What `gotwjs migrate` makes of the last one is in `gotwjs/testdata/migrated/packages.js`. The package `postcss` in `gotwjs/testdata/config/installed-postcss/` was written for the tests.
+Its tests use three npm packages, unchanged in `go4windjs/testdata/node_modules/`: [tailwindcss-animate](https://github.com/jamiebuilds/tailwindcss-animate) 1.0.7 (MIT, Jamie Kyle), [@tailwindcss/container-queries](https://github.com/tailwindlabs/tailwindcss-container-queries) 0.1.1 (MIT, Tailwind Labs; the npm package has no licence file, the text is in `licenses/tailwindcss-container-queries.txt`) and [tailwindcss-view-transitions](https://github.com/ekafyi/tailwindcss-view-transitions) 0.1.1 (MIT, Eka). What `go4windjs migrate` makes of the last one is in `go4windjs/testdata/migrated/packages.js`. The package `postcss` in `go4windjs/testdata/config/installed-postcss/` was written for the tests.
 
 ## tailwind4/ (MIT)
 
-The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `gotw/tailwind4.go` is one of its command, and `gotw/stdio_tailwind4.go` with `gotw/postcss.cjs` and `gotw/vite.js` one of its plugins for PostCSS and Vite. The licence texts are in `licenses/`.
+The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler and the scanner of Tailwind CSS 4, `go4wind/tailwind4.go` is one of its command, and `go4wind/stdio_tailwind4.go` with `go4wind/postcss.cjs` and `go4wind/vite.js` one of its plugins for PostCSS and Vite. The licence texts are in `licenses/`.
 
 | Project | Version | Copyright | Ported into |
 |---|---|---|---|
-| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `gotw/tailwind4.go`, `gotw/stdio_tailwind4.go`, `gotw/postcss.cjs`, `gotw/vite.js`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `go4wind/tailwind4.go`, `go4wind/stdio_tailwind4.go`, `go4wind/postcss.cjs`, `go4wind/vite.js`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 | [Vite](https://github.com/vitejs/vite) | as adapted in tailwindcss 4.3.5 | VoidZero Inc. and Vite contributors | `urls.go` |

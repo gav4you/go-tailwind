@@ -113,7 +113,7 @@ func warnOfVersion(pkg, name, version string, plugin PluginWithOptions) PluginWi
 	if have == nil || want == nil || have[1] == want[1] && (have[1] != "0" || have[2] == want[2] || want[2] == "") {
 		return plugin
 	}
-	hint := "The add-on gotwjs runs the plugin that is installed."
+	hint := "The add-on go4windjs runs the plugin that is installed."
 	if name == flowbiteName {
 		hint = "It uses the plugin itself if that is installed."
 	}

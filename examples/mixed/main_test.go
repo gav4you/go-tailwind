@@ -34,7 +34,7 @@ func TestStylesheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != string(want) {
-		t.Errorf("gotw writes another stylesheet than Tailwind:\n%s", got)
+		t.Errorf("go4wind writes another stylesheet than Tailwind:\n%s", got)
 	}
 }
 

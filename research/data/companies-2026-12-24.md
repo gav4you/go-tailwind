@@ -8,15 +8,15 @@ The rules are those of the Open Source Security Foundation (its [guide](https://
 
 | What they ask | go4wind |
 |---|---|
-| Does it bring other modules along? (three of the four) | None. `go.mod` has no `require`. The add-on `gotwjs` has 4, and 3 behind them |
-| Licence (all four) | Apache-2.0, and MPL-2.0 for the minifier. What comes into an app is in the README, and `NOTICE` has all texts. The CNCF takes Apache-2.0 without a review. MPL-2.0 is not on its list, so a program with `gotw` inside needs an exception there, and one with `gotwhttp` or `gotwmerge` does not |
+| Does it bring other modules along? (three of the four) | None. `go.mod` has no `require`. The add-on `go4windjs` has 4, and 3 behind them |
+| Licence (all four) | Apache-2.0, and MPL-2.0 for the minifier. What comes into an app is in the README, and `NOTICE` has all texts. The CNCF takes Apache-2.0 without a review. MPL-2.0 is not on its list, so a program with `go4wind` inside needs an exception there, and one with `go4windhttp` or `go4windmerge` does not |
 | Is it the original, or a fork? Is there one with nearly the same name? | The original. No other project on GitHub has `go4wind` in its name |
 | Tests that run by themselves, and what they reach | On every change, on Linux, Windows and ARM, a few times a day on Macs, and each week on three BSDs and more processors. They reach 95.4% of the statements. Each night 958 stylesheets of public projects are compared with Tailwind's |
 | Known weaknesses | None: `govulncheck` finds nothing. It runs on `main` and each week |
 | Static analysis | CodeQL runs on `main` and each week. `staticcheck` has 12 remarks, and 6 of them are functions that nobody calls. `gosec` has 842: 750 of them are about writes into memory, which can't fail. None of the others that I read is a weakness |
 | Is the interface stable? | [A list](../../tools/api/v1.txt) of everything that version 1 keeps, and a test that fails when something in it changes |
 | What does it do on a computer? Does it start or send something? | See below |
-| Does it do work as soon as it is imported (`init`)? | 0.1 ms for `gotwhttp` and `gotwmerge`, 0.7 ms for `gotw` |
+| Does it do work as soon as it is imported (`init`)? | 0.1 ms for `go4windhttp` and `go4windmerge`, 0.7 ms for `go4wind` |
 | Unfinished places | 1 `TODO` in 120,000 lines |
 | Are the releases signed? | The programs will be, with GitHub's attestations. There is no release yet |
 | Are the tools of the build pinned? | All actions by their hash, with rights to read only |
@@ -25,10 +25,10 @@ Google's [capslock](https://github.com/google/capslock) follows all calls and li
 
 | Package | Network | Start programs | Files | Unsafe memory, C, system calls |
 |---|---|---|---|---|
-| `gotwmerge` | no | no | no | no |
-| `gotwhttp` | answers requests | no | no | no |
+| `go4windmerge` | no | no | no | no |
+| `go4windhttp` | answers requests | no | no | no |
 | `tailwind`, `tailwind4` | no | no | yes | no |
-| `gotw` and the command | no | `go list` | yes | no |
+| `go4wind` and the command | no | `go list` | yes | no |
 
 This agrees with what the documentation promises about [projects that you don't trust](../../docs/limits.md#projects-you-dont-trust).
 

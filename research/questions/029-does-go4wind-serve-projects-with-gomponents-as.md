@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Nearly. All 32 public projects with gomponents and Tailwind 3 or 4 get the same stylesheet as from Tailwind. Only libraries of components that are made with gomponents aren't found when they are imported, and gotw doesn't say so. It is a small repair for a small group.
+outcome: Nearly. All 32 public projects with gomponents and Tailwind 3 or 4 get the same stylesheet as from Tailwind. Only libraries of components that are made with gomponents aren't found when they are imported, and go4wind doesn't say so. It is a small repair for a small group.
 reopen: Another way to write HTML in Go gets as many users.
 ---
 
@@ -27,5 +27,5 @@ reopen: Another way to write HTML in Go gets as many users.
 
 ## Opinion
 
-1. **An imported package that uses gomponents should count as one with components,** as one that uses templ does (`hasComponents` in `gotw/libraries.go`). Names like `maragu.dev/gomponents-htmx` that only bring attributes add nothing, so it costs nothing.
+1. **An imported package that uses gomponents should count as one with components,** as one that uses templ does (`hasComponents` in `go4wind/libraries.go`). Names like `maragu.dev/gomponents-htmx` that only bring attributes add nothing, so it costs nothing.
 2. **The README's sentence that such a module isn't scanned** goes away, and gomponents gets a word next to templ where the README says which files are read.

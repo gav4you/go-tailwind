@@ -2,7 +2,7 @@
 // that share one Tailwind theme and one stylesheet.
 //
 // Go renders the page in views/orders.gohtml. The form on it is the React
-// component in web/src. The theme of both is web/tailwind.config.js, and gotw
+// component in web/src. The theme of both is web/tailwind.config.js, and go4wind
 // writes the stylesheet for both, static/app.css.
 package main
 
@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-//go:generate go run github.com/gav4you/go4wind/cmd/gotw -frontend web -o static/app.css
+//go:generate go run github.com/gav4you/go4wind/cmd/go4wind -frontend web -o static/app.css
 
 type order struct {
 	Item     string `json:"item"`
@@ -22,7 +22,7 @@ type order struct {
 	Sent     bool   `json:"-"`
 }
 
-// StatusClass is the colour of the order's status label. gotw finds class
+// StatusClass is the colour of the order's status label. go4wind finds class
 // names in Go code as well.
 func (o order) StatusClass() string {
 	if o.Sent {

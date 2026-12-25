@@ -19,7 +19,7 @@ reopen: Someone asks for it, or a project with Tailwind's classes in its mails t
 [data/emails-2026-12-24.md](../data/emails-2026-12-24.md) (S141):
 
 - 134 of 1,323 public Go projects with Tailwind send mail. 65 have HTML for it, 40 of those with styles, and none with Tailwind's classes.
-- `gotw`'s stylesheet for version 3 works with go-premailer as it is. With three settings in the config every colour is a hex value and nothing in the elements needs variables, but for shadows.
+- `go4wind`'s stylesheet for version 3 works with go-premailer as it is. With three settings in the config every colour is a hex value and nothing in the elements needs variables, but for shadows.
 - The one for version 4 doesn't: go-premailer skips layers, and the values are variables, `calc()`, `oklch()` and `padding-inline`.
 
 ## Reported

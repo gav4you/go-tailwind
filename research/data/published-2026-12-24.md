@@ -4,7 +4,7 @@ A Go project can keep the finished stylesheet in its repository, or build it whe
 
     go run ./compare stale DIR
 
-This builds each stylesheet again with `gotw` and compares it with the one that the project publishes. A class counts as missing if a page has it in a `class` attribute, the new stylesheet has a rule for it, and no finished stylesheet in the project does.
+This builds each stylesheet again with `go4wind` and compares it with the one that the project publishes. A class counts as missing if a page has it in a `class` attribute, the new stylesheet has a rule for it, and no finished stylesheet in the project does.
 
 ## The stylesheet is in the repository: 381 projects
 
@@ -25,7 +25,7 @@ Only 6 of the 109 tell people in their README to use `go install` or `go run`.
 
 ## When two people change the pages at the same time
 
-Both build the stylesheet, and git has to merge the two files. I tried that with the class names of 150 public projects with Tailwind 4: one person adds some classes that the project doesn't have yet, another person adds others, both build with `gotw`, and `git merge-file` puts the two stylesheets together. The classes are common ones, taken from the other projects.
+Both build the stylesheet, and git has to merge the two files. I tried that with the class names of 150 public projects with Tailwind 4: one person adds some classes that the project doesn't have yet, another person adds others, both build with `go4wind`, and `git merge-file` puts the two stylesheets together. The classes are common ones, taken from the other projects.
 
 | Each of the two adds | Merged without a conflict, as it is or with `-optimize` | With `-minify` |
 |---|---:|---:|

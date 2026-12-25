@@ -2,29 +2,29 @@
 
 Tailwind 3 and 4, written in Go, for Go developers.
 
-`gotw` reads your templates and your Tailwind config, and writes the stylesheet that Tailwind's own command writes, byte for byte. You don't need Node. It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](docs/config.md#configs-that-run-code) has an engine for configs that need one.)
+`go4wind` reads your templates and your Tailwind config, and writes the stylesheet that Tailwind's own command writes, byte for byte. You don't need Node. It is pure standard Go: no cgo, no JavaScript engine, no wasm. ([An add-on](docs/config.md#configs-that-run-code) has an engine for configs that need one.)
 
-    go install github.com/gav4you/go4wind/cmd/gotw@latest
-    gotw init
-    gotw -i input.css -o static/app.css -watch
+    go install github.com/gav4you/go4wind/cmd/go4wind@latest
+    go4wind init
+    go4wind -i input.css -o static/app.css -watch
 
-If your project has Tailwind already, start with [Moving to gotw](docs/moving.md). [The other pages](#documentation) have every option, the config, and what Go apps need.
+If your project has Tailwind already, start with [Moving to go4wind](docs/moving.md). [The other pages](#documentation) have every option, the config, and what Go apps need.
 
-- **Quick to start.** [`gotw init`](#start-a-project) writes the files that a project needs for its first build. If your pages load Tailwind with its [script for the browser](docs/moving.md#in-place-of-the-browser-script), it takes over the settings that they have for that.
+- **Quick to start.** [`go4wind init`](#start-a-project) writes the files that a project needs for its first build. If your pages load Tailwind with its [script for the browser](docs/moving.md#in-place-of-the-browser-script), it takes over the settings that they have for that.
 - **Both versions of Tailwind.** One command builds for Tailwind 3 and 4, and [works out](docs/config.md#tailwind-3-or-4) which one a project uses.
 - **Your config as it is.** It reads [`tailwind.config.js` and `.ts`](docs/config.md#config-for-tailwind-3), the `@theme` in a stylesheet, and has [common plugins](docs/config.md#plugins) built in.
 - **Made for Go apps.** It finds the classes in templ, html/template and Go files, and in the [component libraries](docs/go.md#component-libraries) that you import. Build the stylesheet with [`go generate`](docs/go.md#go-package), or let [your web server](docs/go.md#serve-it-from-a-go-web-app) build and serve it, so that open pages follow your edits. An app can also [build it by itself](docs/go.md#build-it-inside-your-app), from the templates in its binary or from pages in a database. Components can [merge classes](docs/go.md#merge-conflicting-classes), so that a page's `p-4` replaces their `p-2`. It builds for [Hugo sites](docs/front-ends.md#in-a-hugo-site) too.
-- **Finds mistakes.** [`gotw check`](docs/check.md) reports misspelled classes and those that Tailwind doesn't see, also as one of your tests. `gotw -diff` says when a stylesheet that you keep in the repository [is out of date](docs/go.md#publish-the-stylesheet-or-not).
-- **Runs nothing from your project.** `gotw` only works out the values in a config. Harmful code in a [project you don't trust](docs/limits.md#projects-you-dont-trust), or in a new release of a plugin, does nothing.
-- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](docs/front-ends.md#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `gotw`](docs/front-ends.md#in-a-node-build). If Node only has small jobs in your project, Go tools [can do them](docs/moving.md#what-else-node-did).
+- **Finds mistakes.** [`go4wind check`](docs/check.md) reports misspelled classes and those that Tailwind doesn't see, also as one of your tests. `go4wind -diff` says when a stylesheet that you keep in the repository [is out of date](docs/go.md#publish-the-stylesheet-or-not).
+- **Runs nothing from your project.** `go4wind` only works out the values in a config. Harmful code in a [project you don't trust](docs/limits.md#projects-you-dont-trust), or in a new release of a plugin, does nothing.
+- **Works with Node too.** A front end in React, Vue or Svelte can [share the stylesheet](docs/front-ends.md#a-go-back-end-with-a-node-front-end) with your Go pages, or keep its own build and get its CSS [from `go4wind`](docs/front-ends.md#in-a-node-build). If Node only has small jobs in your project, Go tools [can do them](docs/moving.md#what-else-node-did).
 
 The tests compare its CSS with what Tailwind 3.4.19 and 4.3.5 write, for hundreds of thousands of classes, for Tailwind's own tests and for whole projects. Every day [a workflow](tools/releases/README.md) does the same with the newest Tailwind. The [known limits](docs/limits.md#known-limits) list what is different or missing. In [some cases](docs/moving.md#when-tailwinds-own-command-is-the-better-choice) Tailwind's own command is the better choice.
 
-You can check it on your own project. Let Tailwind build the stylesheet, and `gotw` compare it with its own:
+You can check it on your own project. Let Tailwind build the stylesheet, and `go4wind` compare it with its own:
 
     $ tailwindcss -i input.css -o theirs.css --minify
-    $ gotw -i input.css -o theirs.css -minify -diff
-    gotw: theirs.css is up to date
+    $ go4wind -i input.css -o theirs.css -minify -diff
+    go4wind: theirs.css is up to date
 
 [This is how](docs/moving.md#compare-the-two-on-your-project) to get the right version of Tailwind for that.
 
@@ -34,32 +34,32 @@ go4wind is a project of its own. It is not made or endorsed by Tailwind Labs. If
 
 You need Go 1.24 or later. In a project with a `go.mod`:
 
-    go get -tool github.com/gav4you/go4wind/cmd/gotw@latest
-    go tool gotw -version
+    go get -tool github.com/gav4you/go4wind/cmd/go4wind@latest
+    go tool go4wind -version
 
-The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool gotw` where the documentation has `gotw`.
+The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool go4wind` where the documentation has `go4wind`.
 
 If your `go.mod` asks for an older Go, `go get` raises it to 1.24. Then your Dockerfile and your workflows need Go 1.24 or later too: an older one stops with `unknown directive: tool`.
 
-To leave `go.mod` as it is, for example in a library, write this in place of `gotw`:
+To leave `go.mod` as it is, for example in a library, write this in place of `go4wind`:
 
-    go run github.com/gav4you/go4wind/cmd/gotw@v1.1.0
+    go run github.com/gav4you/go4wind/cmd/go4wind@v1.1.0
 
 To try it out, or for a project without a `go.mod`:
 
-    go install github.com/gav4you/go4wind/cmd/gotw@latest
+    go install github.com/gav4you/go4wind/cmd/go4wind@latest
 
 Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wind/releases) has the commands ready to run on Windows, Mac, Linux, FreeBSD, NetBSD and OpenBSD.
 
 ## Start a project
 
-    $ gotw init
-    gotw: Tailwind 4, because nothing in the project is for Tailwind 3
-    gotw: created input.css
+    $ go4wind init
+    go4wind: Tailwind 4, because nothing in the project is for Tailwind 3
+    go4wind: created input.css
 
     This builds the stylesheet:
 
-        gotw -i input.css -o static/app.css
+        go4wind -i input.css -o static/app.css
 
     This loads it in a page, if the app serves the folder static:
 
@@ -67,7 +67,7 @@ Without Go: from version 1.0 on, each [release](https://github.com/gav4you/go4wi
 
 It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](docs/config.md#config-for-tailwind-3) for Tailwind 3, and never changes a file that is there. If a project has them already, it says what they lack, such as the `content` of a config that is still empty. If they are in a folder such as `web`, it writes nothing, and prints the command for that folder:
 
-    gotw -cwd web -i src/input.css -o ../static/app.css
+    go4wind -cwd web -i src/input.css -o ../static/app.css
 
 `-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
@@ -77,15 +77,15 @@ The finished `static/app.css` can be in your repository or not: [this is how to 
 
 | Page | What is in it |
 |---|---|
-| [Moving to gotw](docs/moving.md) | [in place of Tailwind's command](docs/moving.md#in-place-of-tailwinds-command), [compare the two](docs/moving.md#compare-the-two-on-your-project), [if your Tailwind was older](docs/moving.md#if-your-tailwind-was-older), [rewrite a config that runs code](docs/moving.md#rewrite-a-config-that-runs-code), [what else Node did](docs/moving.md#what-else-node-did), [in place of the browser script](docs/moving.md#in-place-of-the-browser-script), [when Tailwind's own command is the better choice](docs/moving.md#when-tailwinds-own-command-is-the-better-choice) |
+| [Moving to go4wind](docs/moving.md) | [in place of Tailwind's command](docs/moving.md#in-place-of-tailwinds-command), [compare the two](docs/moving.md#compare-the-two-on-your-project), [if your Tailwind was older](docs/moving.md#if-your-tailwind-was-older), [rewrite a config that runs code](docs/moving.md#rewrite-a-config-that-runs-code), [what else Node did](docs/moving.md#what-else-node-did), [in place of the browser script](docs/moving.md#in-place-of-the-browser-script), [when Tailwind's own command is the better choice](docs/moving.md#when-tailwinds-own-command-is-the-better-choice) |
 | [Command](docs/command.md) | [every option](docs/command.md), [watch mode](docs/command.md#watch-mode), [when no classes are found](docs/command.md#when-no-classes-are-found), [older browsers](docs/command.md#older-browsers) |
-| [Config and plugins](docs/config.md) | [Tailwind 3 or 4](docs/config.md#tailwind-3-or-4), <a name="tailwind-4"></a>[Tailwind 4](docs/config.md#tailwind-4), [the config for Tailwind 3](docs/config.md#config-for-tailwind-3), [what `gotw` reads in JavaScript](docs/config.md#what-it-reads-in-a-javascript-or-typescript-config), <a name="configs-that-run-code"></a>[configs that run code](docs/config.md#configs-that-run-code), [plugins](docs/config.md#plugins), [your own CSS](docs/config.md#your-own-css) |
+| [Config and plugins](docs/config.md) | [Tailwind 3 or 4](docs/config.md#tailwind-3-or-4), <a name="tailwind-4"></a>[Tailwind 4](docs/config.md#tailwind-4), [the config for Tailwind 3](docs/config.md#config-for-tailwind-3), [what `go4wind` reads in JavaScript](docs/config.md#what-it-reads-in-a-javascript-or-typescript-config), <a name="configs-that-run-code"></a>[configs that run code](docs/config.md#configs-that-run-code), [plugins](docs/config.md#plugins), [your own CSS](docs/config.md#your-own-css) |
 | [In a Go app](docs/go.md) | [the Go package](docs/go.md#go-package), [serve the stylesheet](docs/go.md#serve-it-from-a-go-web-app), [component libraries](docs/go.md#component-libraries), [publish the stylesheet or not](docs/go.md#publish-the-stylesheet-or-not), [Docker and GitHub workflows](docs/go.md#in-a-dockerfile-or-a-github-workflow), [build it inside your app](docs/go.md#build-it-inside-your-app), [merge conflicting classes](docs/go.md#merge-conflicting-classes) |
 | [Node front ends and Hugo](docs/front-ends.md) | [one stylesheet for both sides](docs/front-ends.md#a-go-back-end-with-a-node-front-end), <a name="in-a-node-build"></a>[Vite, Next.js and other Node builds](docs/front-ends.md#in-a-node-build), [Hugo](docs/front-ends.md#in-a-hugo-site) |
 | [Check class names](docs/check.md) | [misspelled and unknown classes](docs/check.md), [classes that Tailwind does not see](docs/check.md#classes-that-tailwind-does-not-see), [rules of your own](docs/check.md#rules-of-your-own), [editors](docs/check.md#in-an-editor), [AI assistants](docs/check.md#for-ai-assistants) |
 | [Safety and limits](docs/limits.md) | [projects you don't trust](docs/limits.md#projects-you-dont-trust), [known limits](docs/limits.md#known-limits) |
 
-<!-- Messages of gotw, also of older versions, have the addresses of the three anchors in this table. So they have to stay. -->
+<!-- Messages of go4wind, also of older versions, have the addresses of the three anchors in this table. So they have to stay. -->
 
 ## Versions
 
@@ -93,8 +93,8 @@ go4wind has version numbers of its own, which follow [semantic versioning](https
 
 These stay the same in every release of version 1, apart from additions:
 
-- the commands `gotw` and `gotwjs` with their options, and the plugins that `gotw` writes for a [Node build](docs/front-ends.md#in-a-node-build): a file from an older release works with a newer `gotw`;
-- the packages `gotw`, `gotwhttp`, `gotwhttp/gotwdev`, `gotwmerge` and `gotwjs`;
+- the commands `go4wind` and `go4windjs` with their options, and the plugins that `go4wind` writes for a [Node build](docs/front-ends.md#in-a-node-build): a file from an older release works with a newer `go4wind`;
+- the packages `go4wind`, `go4windhttp`, `go4windhttp/go4winddev`, `go4windmerge` and `go4windjs`;
 - what a config or a plugin in Go is written with in the packages `tailwind` and `tailwind4`. Their documentation says what that is: [tailwind](tailwind/doc.go), [tailwind4](tailwind4/compiler.go).
 
 [This list](tools/api/v1.txt) has every name and option that is released, and a test fails when one of them is gone or has changed.
@@ -102,11 +102,11 @@ These stay the same in every release of version 1, apart from additions:
 These can change in any release:
 
 - the CSS, because it follows Tailwind;
-- the rest of these two packages, and `tailwind4/scanner`, which `gotw` is built on;
+- the rest of these two packages, and `tailwind4/scanner`, which `go4wind` is built on;
 - what the commands print to standard error;
 - the oldest version of Go that works.
 
-The add-on `gotwjs` always needs the same version of go4wind. Update both at once, with [its `go get` line](docs/config.md#configs-that-run-code).
+The add-on `go4windjs` always needs the same version of go4wind. Update both at once, with [its `go get` line](docs/config.md#configs-that-run-code).
 
 ## Licence
 
@@ -114,8 +114,8 @@ Copyright 2026 gav4you. go4wind is under the [Apache License 2.0](LICENSE), exce
 
 What of it comes into your app depends on what you use:
 
-- the command `gotw`, to build a stylesheet: nothing;
-- the packages `gotwhttp` and `gotwmerge`: only code under the Apache License;
-- the packages that build one, such as `gotw` and `gotwdev`: the minifier too, and code ported from some 60 other projects, most of them under the MIT License. If you pass on a program with one of these packages in it, pass on [NOTICE](NOTICE) as well. It has the licences of all of them, and tools such as [go-licenses](https://github.com/google/go-licenses) find it.
+- the command `go4wind`, to build a stylesheet: nothing;
+- the packages `go4windhttp` and `go4windmerge`: only code under the Apache License;
+- the packages that build one, such as `go4wind` and `go4winddev`: the minifier too, and code ported from some 60 other projects, most of them under the MIT License. If you pass on a program with one of these packages in it, pass on [NOTICE](NOTICE) as well. It has the licences of all of them, and tools such as [go-licenses](https://github.com/google/go-licenses) find it.
 
 [CREDITS.md](CREDITS.md) lists the projects this code is ported from, with their licences. [THIRD-PARTY.md](THIRD-PARTY.md) covers the test data, which is not part of the Go package.

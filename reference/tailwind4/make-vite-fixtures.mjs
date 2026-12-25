@@ -1,6 +1,6 @@
-// Compares gotw's Vite plugin with npm @tailwindcss/vite, and records what that
+// Compares go4wind's Vite plugin with npm @tailwindcss/vite, and records what that
 // one does, so that the Go tests need no Node:
-//   vite.json.gz   for the cases in vite-cases.mjs: what gotw's plugin and gotw
+//   vite.json.gz   for the cases in vite-cases.mjs: what go4wind's plugin and go4wind
 //                  write to each other, and what npm's makes of the same stylesheet
 //
 // It builds these cases, the projects in ../../testdata/tailwind4/projects and the
@@ -32,7 +32,7 @@ const matches = (list, id) => [list].flat().some((ids) => ids.test(id))
 async function run(plugin, folder, { from = 'src/app.css', id = from, text, root = '.', command, config, edits = [] }) {
   const short = shortener(folder)
   const resolved = await vite.resolveConfig(settings(folder, config, { root: path.join(folder, root), plugins: [plugin] }), command)
-  const { transform } = resolved.plugins.find(({ name, transform }) => transform && /^(gotw|@tailwindcss\/vite)/.test(name))
+  const { transform } = resolved.plugins.find(({ name, transform }) => transform && /^(go4wind|@tailwindcss\/vite)/.test(name))
   const file = path.join(folder, from)
   if (id[0] !== '\0') id = vite.normalizePath(path.join(folder, id))
 
@@ -68,7 +68,7 @@ async function run(plugin, folder, { from = 'src/app.css', id = from, text, root
       step.error = message
       step.at = e.loc?.line ? `${short(e.loc.file ?? file)}:${e.loc.line}:${e.loc.column + 1}` : place
     }
-    // npm's adds files several times, and Tailwind's own stylesheets, which are in gotw
+    // npm's adds files several times, and Tailwind's own stylesheets, which are in go4wind
     step.files = [...new Set([...watched].filter(path.isAbsolute).map(short))].filter((name) => !name.startsWith('tailwindcss/')).sort()
     step.globs = [...watched].filter((name) => !path.isAbsolute(name)).sort()
     steps.push(step)
@@ -78,7 +78,7 @@ async function run(plugin, folder, { from = 'src/app.css', id = from, text, root
 }
 
 /** Builds a case with both plugins, and returns what the Go tests need of it. */
-async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ...c }) {
+async function compare(go4wind, { name, files, dir = '.', at = UNKNOWN, options, ...c }) {
   const folder = write(files)
   process.chdir(path.join(folder, dir))
   const inputs = { root: dir, ...c }
@@ -88,7 +88,7 @@ async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ..
   }
   writeFiles(folder, files)
   talk.length = 0
-  const got = await run(gotw(options), folder, inputs)
+  const got = await run(go4wind(options), folder, inputs)
   for (const [i, step] of want.entries()) {
     const css = c.text ?? files[c.from ?? 'src/app.css']
     const [first, second] = [step, got[i]].map(({ error }) => error?.match(/^Can't resolve '(.*?)'/)?.[1])
@@ -96,7 +96,7 @@ async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ..
     if (step.error?.match(/^(ENOENT|Cannot read properties of undefined)/)) step.error = got[i].error // which npm does not expect
     if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
     if (step.map === CHANGED) got[i].map = CHANGED
-    if (step.error && got[i].unchanged && !css.includes('@')) got[i] = step // gotw doesn't look for mistakes where nothing is of Tailwind
+    if (step.error && got[i].unchanged && !css.includes('@')) got[i] = step // go4wind doesn't look for mistakes where nothing is of Tailwind
     check(i ? `${name}, edit ${i}` : name, step, got[i])
   }
   process.chdir(top)
@@ -134,27 +134,27 @@ async function visit(plugin, folder, { config, ask }, command) {
   return out
 }
 
-const [program = buildProgram('-vite-plugin', 'gotw.mjs'), part, parts] = process.argv.slice(2)
-const { default: plugin } = await import(pathToFileURL(path.join(path.dirname(program), 'gotw.mjs')))
-const gotw = (options) => plugin({ ...options, command: program })
+const [program = buildProgram('-vite-plugin', 'go4wind.mjs'), part, parts] = process.argv.slice(2)
+const { default: plugin } = await import(pathToFileURL(path.join(path.dirname(program), 'go4wind.mjs')))
+const go4wind = (options) => plugin({ ...options, command: program })
 const WAYS = [{ command: 'serve', config: { css: { devSourcemap: true } } }, { command: 'build' }, { command: 'build', options: { optimize: { minify: false } } }]
 let ok = true
 if (parts) {
-  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(gotw, { ...c, ...WAYS[i % 3] })
+  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, ...WAYS[i % 3] })
 } else {
-  for (const c of projects()) for (const way of WAYS) await compare(gotw, { ...c, ...way, name: `${c.name} ${JSON.stringify(way)}` })
+  for (const c of projects()) for (const way of WAYS) await compare(go4wind, { ...c, ...way, name: `${c.name} ${JSON.stringify(way)}` })
   const cases = []
   for (const c of VITE_CASES) {
     for (const way of WAYS.slice(0, 2)) {
       const config = (folder) => ({ ...way.config, ...(typeof c.config === 'function' ? c.config(folder) : c.config) })
-      cases.push(await compare(gotw, { ...c, ...way, config, name: `${c.name}, ${way.command}` }))
+      cases.push(await compare(go4wind, { ...c, ...way, config, name: `${c.name}, ${way.command}` }))
     }
   }
   if (path.sep === '/') writeFixture('vite', { cases }) // on Windows the paths are others
   for (const { name, files, ...site } of SITES) {
     for (const command of site.ask ? ['build', 'serve'] : ['build']) {
       const folder = write(files)
-      check(`${name}, ${command}`, await visit(tailwindcss(), folder, site, command), await visit(gotw(), folder, site, command))
+      check(`${name}, ${command}`, await visit(tailwindcss(), folder, site, command), await visit(go4wind(), folder, site, command))
       fs.rmSync(folder, { recursive: true })
     }
   }

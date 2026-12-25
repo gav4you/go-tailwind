@@ -1,5 +1,5 @@
 name: The stylesheet comes out wrong
-description: gotw leaves out a class, writes other CSS than Tailwind, or stops with an error where Tailwind has none.
+description: go4wind leaves out a class, writes other CSS than Tailwind, or stops with an error where Tailwind has none.
 labels: [bug]
 body:
   - type: markdown
@@ -17,7 +17,7 @@ body:
   - type: textarea
     id: diff
     attributes:
-      label: What gotw -diff says
+      label: What go4wind -diff says
       description: If Tailwind's own command can build your project too, [compare the two](https://github.com/gav4you/go4wind/blob/main/docs/moving.md#compare-the-two-on-your-project). Otherwise leave this empty.
       render: text
   - type: textarea
@@ -30,7 +30,7 @@ body:
     id: stylesheet
     attributes:
       label: Your stylesheet
-      description: The one that `gotw` reads, such as `input.css`, and the files that it imports.
+      description: The one that `go4wind` reads, such as `input.css`, and the files that it imports.
       render: css
     validations:
       required: true
@@ -44,10 +44,10 @@ body:
     id: command
     attributes:
       label: The command and the version
-      description: With the Go package, your options in place of the command. `gotw -version` prints the version.
+      description: With the Go package, your options in place of the command. `go4wind -version` prints the version.
       placeholder: |
-        gotw -i input.css -minify -o app.css
-        gotw v1.0.0, a port of Tailwind CSS 3.4.19 and 4.3.5
+        go4wind -i input.css -minify -o app.css
+        go4wind v1.0.0, a port of Tailwind CSS 3.4.19 and 4.3.5
       render: text
     validations:
       required: true

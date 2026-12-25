@@ -1,4 +1,4 @@
-// Compares gotw's PostCSS plugin with tailwindcss 3.
+// Compares go4wind's PostCSS plugin with tailwindcss 3.
 // Run: cd reference && node make-postcss-plugin-fixtures.cjs
 // (.github/workflows/node-builds.yml does, on Linux and on Windows)
 //   reads  ../testdata/postcss-plugin/cases.json {files, cases}
@@ -7,7 +7,7 @@
 //          styles/app.css, or of no file; config: the option of the plugin;
 //          imports: postcss-import runs first)
 //   writes ../testdata/postcss-plugin/expected.json {name: {request, ...}}: the
-//          CSS that the plugin sends to gotw, and what tailwindcss makes of it:
+//          CSS that the plugin sends to go4wind, and what tailwindcss makes of it:
 //          css, sources (for each node of css, the byte in the request where the
 //          node begins that it comes from), files and globs (what to watch), or
 //          reason and offset of the error. The project's directory is DIR.
@@ -19,10 +19,10 @@ const fs = require('fs'), path = require('path'), os = require('os'), { execFile
 const postcss = require('postcss'), atImport = require('postcss-import')
 
 const top = path.join(__dirname, '..'), modules = path.join(__dirname, 'node_modules')
-const command = ['go', 'run', '-C', top, './cmd/gotw']
-const plugin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-')), 'gotw.cjs')
+const command = ['go', 'run', '-C', top, './cmd/go4wind']
+const plugin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-')), 'go4wind.cjs')
 execFileSync(command[0], [...command.slice(1), '-postcss-plugin', '-o', plugin], { stdio: 'inherit' })
-const gotw = require(plugin)
+const go4wind = require(plugin)
 process.env.NODE_PATH = modules // for the configs
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1'
 require('module').Module._initPaths()
@@ -82,10 +82,10 @@ async function build(plugin, { css, from, imports }) {
 let count = 0
 const differing = []
 async function compare(name, config, sheet) {
-  const want = await build(tailwindcss(config), sheet), got = await build(gotw({ config, command }), sheet)
+  const want = await build(tailwindcss(config), sheet), got = await build(go4wind({ config, command }), sheet)
   const problems = []
   for (const key of ['reason', 'css', 'places']) {
-    if (key === 'places' && !want.places) continue // gotw says more
+    if (key === 'places' && !want.places) continue // go4wind says more
     const w = String(want[key]), g = String(got[key])
     let i = 0
     while (i < w.length && w[i] === g[i]) i++
@@ -102,7 +102,7 @@ async function compare(name, config, sheet) {
 }
 
 function project(files) {
-  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-postcss-'))) // native: without RUNNER~1
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-postcss-'))) // native: without RUNNER~1
   for (const [file, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
     fs.writeFileSync(path.join(dir, file), text)
@@ -117,7 +117,7 @@ function remove(dir) {
   try {
     fs.rmSync(dir, { recursive: true })
   } catch (e) {
-    if (e.code !== 'EBUSY' && e.code !== 'EPERM') throw e // on Windows, the folder where gotw was started
+    if (e.code !== 'EBUSY' && e.code !== 'EPERM') throw e // on Windows, the folder where go4wind was started
   }
 }
 

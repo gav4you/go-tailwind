@@ -48,7 +48,7 @@ jobs:
       # The add-on is a module of its own, and needs Go 1.26.
       - run: go vet ./...
         if: matrix.go == 'stable'
-        working-directory: gotwjs
+        working-directory: go4windjs
       - run: go test -count=1 ./...
         if: matrix.go == 'stable'
-        working-directory: gotwjs
+        working-directory: go4windjs

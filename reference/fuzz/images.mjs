@@ -23,7 +23,7 @@ function optimize(svg) {
   }
 }
 
-/** Records a random image. Where a number can't be read, svgo writes NaN, but gotw leaves the path as it is. */
+/** Records a random image. Where a number can't be read, svgo writes NaN, but go4wind leaves the path as it is. */
 function again({ svg }) {
   const result = optimize(svg)
   return result.optimized?.includes('NaN') ? null : result

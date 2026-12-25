@@ -21,7 +21,7 @@ reopen: Tailwind 4.3.6 or 4.4 is released.
 
 - All 420 stylesheets of public Go projects are the same as with 4.3.5, byte for byte.
 - 8 of Tailwind's own tests give something else than go4wind does now: mixins in `@apply`, relative selectors in `@scope`, colors that are `inherit` with an opacity, and rare functions in brackets.
-- `gotw -watch` has none of the five mistakes that Tailwind repaired in its own watch mode.
+- `go4wind -watch` has none of the five mistakes that Tailwind repaired in its own watch mode.
 
 ## Reported
 

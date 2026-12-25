@@ -1,49 +1,49 @@
-# Moving to gotw
+# Moving to go4wind
 
 [All pages](../README.md#documentation)
 
 ## In place of Tailwind's command
 
-In a Makefile, a script or the config of a tool such as air, write `gotw` in place of all that is before the first option, such as `npx tailwindcss`, `npx @tailwindcss/cli` or `./bin/tailwindcss`. The options stay as they are, for Tailwind 3 and 4:
+In a Makefile, a script or the config of a tool such as air, write `go4wind` in place of all that is before the first option, such as `npx tailwindcss`, `npx @tailwindcss/cli` or `./bin/tailwindcss`. The options stay as they are, for Tailwind 3 and 4:
 
 ```diff
  css:
 -	npx tailwindcss -i ./input.css -o ./static/app.css --minify
-+	gotw -i ./input.css -o ./static/app.css --minify
++	go4wind -i ./input.css -o ./static/app.css --minify
 ```
 
-If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, the command is `gotw -i input.css -o static/app.css`, with `--minify` if cssnano is in the PostCSS config. `gotw` also does what `postcss-import` and `autoprefixer` do there. With other plugins, keep PostCSS and let it [get its CSS from `gotw`](front-ends.md#in-a-node-build).
+If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, the command is `go4wind -i input.css -o static/app.css`, with `--minify` if cssnano is in the PostCSS config. `go4wind` also does what `postcss-import` and `autoprefixer` do there. With other plugins, keep PostCSS and let it [get its CSS from `go4wind`](front-ends.md#in-a-node-build).
 
-`gotw` [was tried](../NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
+`go4wind` [was tried](../NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
-- **The version of Tailwind** is 3.4.19 or 4.3.5. If yours was older, the first diff in git can be large, and `gotw` says why. [This is what changes](#if-your-tailwind-was-older).
-- **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `gotw`.
-- **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `gotw` inlines imports and adds vendor prefixes without it.
+- **The version of Tailwind** is 3.4.19 or 4.3.5. If yours was older, the first diff in git can be large, and `go4wind` says why. [This is what changes](#if-your-tailwind-was-older).
+- **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `go4wind`.
+- **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `go4wind` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off. So without a terminal, as in most Docker containers, it ends at once, with no stylesheet and no error.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
-- **Without a config,** `gotw` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
+- **Without a config,** `go4wind` scans all files for Tailwind 3 too. Tailwind's command then finds no class, and gives a warning.
 - **What Go puts into a project** isn't scanned: compiled programs, go4wind's own source in `vendor`, and Go's caches, which a CI job can have there. They are full of class names that no page uses.
-- **`tailwindcss init`** writes a config that has to be filled in. The one from [`gotw init`](../README.md#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
-- **Tailwind's program without Node,** for version 4, writes the base styles with other quotes and line breaks than the npm package. `gotw` writes them as the npm package does. With `--minify` all three are the same.
+- **`tailwindcss init`** writes a config that has to be filled in. The one from [`go4wind init`](../README.md#start-a-project) is complete. In a project that has nothing for Tailwind 3 yet, add `-tailwind 3`. A PostCSS config, which `-p` asks for, isn't needed.
+- **Tailwind's program without Node,** for version 4, writes the base styles with other quotes and line breaks than the npm package. `go4wind` writes them as the npm package does. With `--minify` all three are the same.
 
 ## Compare the two on your project
 
     $ npx tailwindcss@3.4.19 -i input.css -o theirs.css --minify
-    $ gotw -i input.css -o theirs.css -minify -diff
-    gotw: theirs.css is up to date
+    $ go4wind -i input.css -o theirs.css -minify -diff
+    go4wind: theirs.css is up to date
 
-Tailwind's command writes the stylesheet into another file, and `gotw` compares it with its own. If they differ, it names the classes that only one of them has, or the first place that is different. When that is none of the [known limits](limits.md#known-limits), please [report it](https://github.com/gav4you/go4wind/issues/new?template=wrong-stylesheet.yml).
+Tailwind's command writes the stylesheet into another file, and `go4wind` compares it with its own. If they differ, it names the classes that only one of them has, or the first place that is different. When that is none of the [known limits](limits.md#known-limits), please [report it](https://github.com/gav4you/go4wind/issues/new?template=wrong-stylesheet.yml).
 
-- **Tailwind has to be at 3.4.19 or 4.3.5,** like `gotw`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
+- **Tailwind has to be at 3.4.19 or 4.3.5,** like `go4wind`. For version 4, `npx` only works if the project has it: run `npm install --no-save tailwindcss@4.3.5 @tailwindcss/cli@4.3.5` first, and then `npx tailwindcss`. Or take [Tailwind's program](https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5), which needs no Node.
 - **If the project has Tailwind 3.4.19 installed, and `autoprefixer` or `cssnano` too,** Tailwind's command takes these in place of its own. Newer ones leave out prefixes such as `-webkit-backdrop-filter`, or put more rules together. `npm uninstall --no-save autoprefixer cssnano` takes them out until the next `npm install`.
 - **If Tailwind's file lacks a rule, run its command again.** The minifier of version 4 [loses one now and then](../NOTES.md#tailwind-4s-own-minify-step), with some stylesheets in about one of 100 runs.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](go.md#component-libraries).
 
-The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte. 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
+The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte. 2 have a config that needs [`go4windjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
 
 ## If your Tailwind was older
 
-`gotw` is at Tailwind 3.4.19 and 4.3.5, so your first build is also an update to that version. From 3.4 and 4.0 on, pages look the same after it, apart from classes that the older version didn't know. This was tried in a browser with 24,000 elements from public Go projects. Two things can change:
+`go4wind` is at Tailwind 3.4.19 and 4.3.5, so your first build is also an update to that version. From 3.4 and 4.0 on, pages look the same after it, apart from classes that the older version didn't know. This was tried in a browser with 24,000 elements from public Go projects. Two things can change:
 
 **The default font** is another one since Tailwind 4.3.3. It looks the same on macOS, and on Windows in most languages, but not on Linux. If your pages set no font of their own, these lines in the input CSS keep the old one:
 
@@ -53,17 +53,17 @@ The tests do this [every night](../research/bench) with 958 stylesheets of publi
 }
 ```
 
-**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. If your pages are written for version 4, [`gotw check`](check.md) finds the class names that version 5 dropped. The add-on [`gotwjs`](config.md#configs-that-run-code) takes the daisyUI that is installed instead.
+**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. If your pages are written for version 4, [`go4wind check`](check.md) finds the class names that version 5 dropped. The add-on [`go4windjs`](config.md#configs-that-run-code) takes the daisyUI that is installed instead.
 
-**The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: of the 17 stylesheets in public Go projects that Tailwind 3.4.19 and 4.3.5 had written, 16 come out of `gotw` the same, byte for byte. The other one was out of date, and Tailwind's own command changes it in the same way.
+**The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `go4wind` says so when it replaces such a file. From the same version nothing changes: of the 17 stylesheets in public Go projects that Tailwind 3.4.19 and 4.3.5 had written, 16 come out of `go4wind` the same, byte for byte. The other one was out of date, and Tailwind's own command changes it in the same way.
 
 ## Rewrite a config that runs code
 
-A project that was built with Node keeps its config: `gotw` reads it as it is, or `gotwjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `gotwjs migrate` rewrite such a config for Tailwind 3 once, so that `gotw` can read it:
+A project that was built with Node keeps its config: `go4wind` reads it as it is, or `go4windjs` does if it runs code. To have neither an engine nor packages from npm in the build, let `go4windjs migrate` rewrite such a config for Tailwind 3 once, so that `go4wind` can read it:
 
-    go run github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest migrate -i input.css -o tailwind.config.js
+    go run github.com/gav4you/go4wind/go4windjs/cmd/go4windjs@latest migrate -i input.css -o tailwind.config.js
 
-It keeps the file with its names, comments and order. Only what `gotw` can't read is replaced, by what that gave: a color that a package works out by the color, a plugin from npm by the styles and variants that it adds.
+It keeps the file with its names, comments and order. Only what `go4wind` can't read is replaced, by what that gave: a color that a package works out by the color, a plugin from npm by the styles and variants that it adds.
 
 ```diff
    theme: {
@@ -101,10 +101,10 @@ Of 717 public Go projects with a `package.json`, 273 have Node for nothing but t
 
 | Node did this | Without Node |
 |---|---|
-| The stylesheet | `gotw` |
+| The stylesheet | `go4wind` |
 | Scripts for the page, such as htmx and Alpine | Download each file once, into the folder that the app serves |
 | Bundling your own scripts, or TypeScript | [esbuild](https://github.com/evanw/esbuild), which is written in Go, as a tool in `go.mod` |
-| Running and reloading | [`gotwdev`](go.md#serve-it-from-a-go-web-app) in the app, or [`gotw -watch`](command.md#watch-mode) beside [`templ generate --watch`](https://templ.guide/developer-tools/live-reload-with-other-tools) or [air](https://github.com/air-verse/air) |
+| Running and reloading | [`go4winddev`](go.md#serve-it-from-a-go-web-app) in the app, or [`go4wind -watch`](command.md#watch-mode) beside [`templ generate --watch`](https://templ.guide/developer-tools/live-reload-with-other-tools) or [air](https://github.com/air-verse/air) |
 
 This gets esbuild and runs it:
 
@@ -119,11 +119,11 @@ Then `package.json`, the lock file and `node_modules` can go, and so can the sta
 
 ## In place of the browser script
 
-Many projects start with Tailwind's script, which makes the styles in the browser. Tailwind says that it is [not for production](https://tailwindcss.com/docs/installation/play-cdn): each page has to load it, 75 KB for version 4 and 123 KB for version 3, and shows later. `gotw` makes a stylesheet with the same styles from the files of the project:
+Many projects start with Tailwind's script, which makes the styles in the browser. Tailwind says that it is [not for production](https://tailwindcss.com/docs/installation/play-cdn): each page has to load it, 75 KB for version 4 and 123 KB for version 3, and shows later. `go4wind` makes a stylesheet with the same styles from the files of the project:
 
-    $ gotw init
-    gotw: Tailwind 3, because templates/base.html loads it in the browser
-    gotw: created tailwind.config.js with the settings of templates/base.html:7
+    $ go4wind init
+    go4wind: Tailwind 3, because templates/base.html loads it in the browser
+    go4wind: created tailwind.config.js with the settings of templates/base.html:7
 
 It finds the pages with the script and the settings that they have for it, writes the files for a build, and prints the command for the stylesheet. Then put a link in place of the script and its settings:
 
@@ -142,15 +142,15 @@ This is where the settings go:
 | `?plugins=forms,typography` in the address | `plugins: [require('@tailwindcss/forms'), require('@tailwindcss/typography')]` in that file. Nothing has to be installed. |
 | `<style type="text/tailwindcss">` | An input CSS for `-i`, with its text after `@import "tailwindcss";`, or for version 3 after `@tailwind base; @tailwind components; @tailwind utilities;` |
 
-All pages share the stylesheet, and so they share the settings. `gotw init` warns about a page with other settings than most, and about settings that your app puts together while it runs, such as a colour from a database.
+All pages share the stylesheet, and so they share the settings. `go4wind init` warns about a page with other settings than most, and about settings that your app puts together while it runs, such as a colour from a database.
 
 The script sees all classes that the page has in the end. A build only sees the text of your files, so write out class names that the app puts together, such as `"w-" + size`.
 
 ## When Tailwind's own command is the better choice
 
-- **You want each release of Tailwind on the day it comes out.** `gotw` is a port of it, so new versions come here later.
-- **You want what many people have used for years.** `gotw` is new.
+- **You want each release of Tailwind on the day it comes out.** `go4wind` is a port of it, so new versions come here later.
+- **You want what many people have used for years.** `go4wind` is new.
 - **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it.
 - **You keep thousands of files in watch mode.** With 6,600 files, a save shows up after half a second to a second, and after a tenth of a second with Tailwind's command. With a few hundred files you don't notice a difference.
-- **You need a source map of the minified stylesheet.** `gotw` only has one without `-minify`.
-- **Your config or a plugin has to start a program or use the network.** It can't with `gotw`, nor with the add-on [for configs that run code](config.md#configs-that-run-code).
+- **You need a source map of the minified stylesheet.** `go4wind` only has one without `-minify`.
+- **Your config or a plugin has to start a program or use the network.** It can't with `go4wind`, nor with the add-on [for configs that run code](config.md#configs-that-run-code).

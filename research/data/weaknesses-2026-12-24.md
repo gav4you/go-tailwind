@@ -10,7 +10,7 @@ npm was asked about all versions of 109 packages (S277). 21 of them have reports
 |---|---:|---|---|
 | vite | 31 | Its server for development gives out files, or runs what a website sends | Not ported |
 | picomatch, micromatch, braces, brace-expansion, minimatch, glob-parent | 27 | A pattern for files takes forever, or all memory | **Here too**, see below |
-| lodash, lodash.merge | 12 | An object changes what all others have, and code gets into a template | Not ported: `gotw` has some of the functions, not `template`, and its objects end with the config |
+| lodash, lodash.merge | 12 | An object changes what all others have, and code gets into a template | Not ported: `go4wind` has some of the functions, not `template`, and its objects end with the config |
 | css-what, domutils, nth-check | 12 | Deep or long selectors and documents, in the SVG images that SVGO reads | Doesn't happen |
 | postcss | 7 | Long comments, a carriage return in a comment, the end of a `<style>` element in the result, and reading other files as source maps | Doesn't happen, and gives the same CSS as PostCSS does today |
 | nanoid | 5 | Random names that repeat, or never come | Not ported |
@@ -18,19 +18,19 @@ npm was asked about all versions of 109 packages (S277). 21 of them have reports
 | postcss-selector-parser | 3 | Deep or long selectors | Doesn't happen |
 | browserslist | 3 | Long questions, a list that never forgets, and a file with statistics | Doesn't happen: `-browsers` only takes names with versions |
 | yaml | 2 | Deep lists | Not ported |
-| normalize-url, colord, source-map-js | 3 | Long addresses and colors, and source maps in parts | Doesn't happen. `gotw` never reads a source map |
+| normalize-url, colord, source-map-js | 3 | Long addresses and colors, and source maps in parts | Doesn't happen. `go4wind` never reads a source map |
 
 "Doesn't happen" was tried with texts up to a million characters. The time grows with the length, and not with its square. A million levels of `:not(` take one second with Tailwind 3, and with Tailwind 4 more than 1,000 are an error. The slowest was a stylesheet with 40,000 lines of `@import url(…)`, which takes 6 seconds with Tailwind 3.
 
 ## Texts that strangers send to an app
 
-`gotw.BuildText` promises to hold against those. 72 texts of 100 KB, one for each way that was reported and made for Tailwind 4, took 0.17 seconds and 69 MB at most. Patterns for files do nothing there.
+`go4wind.BuildText` promises to hold against those. 72 texts of 100 KB, one for each way that was reported and made for Tailwind 4, took 0.17 seconds and 69 MB at most. Patterns for files do nothing there.
 
 ## Patterns for files in a project
 
 These stand in `content` for Tailwind 3 and in `@source` for Tailwind 4. The project had a file with a name of 200 letters.
 
-| Pattern | `gotw` | Tailwind from npm |
+| Pattern | `go4wind` | Tailwind from npm |
 |---|---:|---:|
 | Tailwind 3, `*a` 5 times, then `b.html` | 0.04 s | 22 s |
 | Tailwind 3, `*?` 5 times, then `b.html` | 0.04 s | 17 s |
@@ -47,9 +47,9 @@ Nobody writes these by mistake. Of the patterns in 1,022 stylesheets and configs
 
 ## A small difference on the way
 
-If the input CSS for Tailwind 3 ends with `/*# sourceMappingURL=input.css.map */` and that file is there, as after a build with Sass, PostCSS writes a new source map next to the result and puts its name into that line. `gotw` leaves the line as it was. No style depends on it, and none of the public projects has it.
+If the input CSS for Tailwind 3 ends with `/*# sourceMappingURL=input.css.map */` and that file is there, as after a build with Sass, PostCSS writes a new source map next to the result and puts its name into that line. `go4wind` leaves the line as it was. No style depends on it, and none of the public projects has it.
 
 ## What this doesn't show
 
 - Weaknesses that nobody has reported. For those there are the [random tests](../../NOTES.md#random-input-every-night), which run each night.
-- The add-on `gotwjs`, which runs JavaScript. Its limits are on [the same page](../../docs/limits.md#projects-you-dont-trust).
+- The add-on `go4windjs`, which runs JavaScript. Its limits are on [the same page](../../docs/limits.md#projects-you-dont-trust).

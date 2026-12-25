@@ -9,17 +9,17 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/outfile"
 )
 
 // watch builds the stylesheet, and again after each save, until ctx is done. It
 // prints a line about every build to news, and the version of Tailwind CSS and
 // the warnings if the one before did not have them. After an error it goes on.
-func watch(ctx context.Context, o gotw.Options, to target, news, stderr io.Writer) error {
+func watch(ctx context.Context, o go4wind.Options, to target, news, stderr io.Writer) error {
 	version := 0
 	var warnings []string
-	return gotw.Watch(ctx, o, func(e gotw.Event) {
+	return go4wind.Watch(ctx, o, func(e go4wind.Event) {
 		if e.Version != version {
 			fmt.Fprintln(news, chosen(e.Result))
 			version = e.Version

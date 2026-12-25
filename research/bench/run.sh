@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the stylesheets of all projects in projects.csv with Tailwind, gotw and
-# gotwjs, as they are and minified, and compares the results:
+# Builds the stylesheets of all projects in projects.csv with Tailwind, go4wind and
+# go4windjs, as they are and minified, and compares the results:
 #
 #	research/bench/run.sh /tmp/bench /tmp/results
 #
@@ -9,7 +9,7 @@
 # the rules. This takes ten minutes on four cores and 6 GB in the first folder.
 # It needs Linux, Go, Node, and root or sudo.
 #
-# Tailwind and gotwjs run the configs and plugins of the projects, and those are
+# Tailwind and go4windjs run the configs and plugins of the projects, and those are
 # programs of people nobody here knows. So all builds have no network, no
 # variables of this shell, and a user that can write to a few folders only.
 #
@@ -17,7 +17,7 @@
 #
 #	research/bench/run.sh /tmp/bench /tmp/results /tmp/copy
 #
-# It then compares with that, and only builds with gotw, which runs nothing from
+# It then compares with that, and only builds with go4wind, which runs nothing from
 # a project.
 set -euo pipefail
 
@@ -29,17 +29,17 @@ mkdir -p "$1/bin" "$2"
 bench=$(absolute "$1")
 results=$(absolute "$2")
 copy=
-tools="gotw gotwjs"
+tools="go4wind go4windjs"
 if [ $# = 3 ]; then
 	copy=$(absolute "$3")
-	tools=gotw
+	tools=go4wind
 fi
 sudo=
 if [ "$(id -u)" != 0 ]; then sudo=sudo; fi
 
 go -C "$root/research" build -o "$bench/bin/" ./compare
-go -C "$root" build -o "$bench/bin/" ./cmd/gotw
-go -C "$root/gotwjs" build -o "$bench/bin/" ./cmd/gotwjs
+go -C "$root" build -o "$bench/bin/" ./cmd/go4wind
+go -C "$root/go4windjs" build -o "$bench/bin/" ./cmd/go4windjs
 
 build() { # FOLDER TOOL PROGRAM [OPTION...]
 	if [ "$copy" ]; then
@@ -96,7 +96,7 @@ for version in 3 4; do
 	done
 	if [ ! "$copy" ]; then
 		# In one of 128 processes, Tailwind's minifier loses a rule. So look twice
-		build "$folder" tailwind.min "node $folder/$cli --minify" -unlike gotwjs.min
+		build "$folder" tailwind.min "node $folder/$cli --minify" -unlike go4windjs.min
 	fi
 done
 

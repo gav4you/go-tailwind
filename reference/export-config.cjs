@@ -1,4 +1,4 @@
-// Exports a fully resolved Tailwind config (theme etc.) as the JSON gotw reads.
+// Exports a fully resolved Tailwind config (theme etc.) as the JSON go4wind reads.
 // Run: node export-config.cjs tailwind.config.js tailwind.json  -> any project's config (.js, .cjs, .mjs or .ts)
 //      node export-config.cjs                                   -> Postiz's, to ../testdata/postiz-resolved-config.json
 //
@@ -15,7 +15,7 @@ const OPACITY_VARIABLES = ['bg', 'text', 'border', 'divide', 'placeholder', 'rin
 // What fn returns for the opacities of a config: a text for each kind of call,
 // with ${opacityValue} and ${opacityVariable} where those were, or a table of
 // the theme's own opacities if fn computes with the number. A kind that is
-// missing makes gotw stop with an error when a class needs it.
+// missing makes go4wind stop with an error when a class needs it.
 function colorFunction(fn, opacities) {
   const call = (options) => {
     let result;
@@ -40,9 +40,9 @@ function colorFunction(fn, opacities) {
   const value = (opacityValue) => ({ opacityValue });
   const out = {
     plain: call({})?.result,
-    variable: text(variable('--gotw-probe'), OPACITY_VARIABLES.map(variable)),
+    variable: text(variable('--go4wind-probe'), OPACITY_VARIABLES.map(variable)),
     number: text(value('0.4713'), [...opacities.filter((o) => o !== 0), '0', '0.07', '1'].map(value)),
-    text: text(value('var(--gotw-probe)'), ['50%', '1e', 'var(--x, 0.5)', 'calc(1 / 3)'].map(value)),
+    text: text(value('var(--go4wind-probe)'), ['50%', '1e', 'var(--x, 0.5)', 'calc(1 / 3)'].map(value)),
     zero: call(value(0))?.result,
   };
   // Most functions put the opacity in the same text whatever it is.

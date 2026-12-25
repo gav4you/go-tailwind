@@ -1,11 +1,11 @@
-// Compares gotw's PostCSS plugin with npm @tailwindcss/postcss, and records what
+// Compares go4wind's PostCSS plugin with npm @tailwindcss/postcss, and records what
 // that one does, so that the Go tests need no Node:
-//   postcss.json.gz   for the cases in postcss-cases.mjs: what gotw's plugin asks
+//   postcss.json.gz   for the cases in postcss-cases.mjs: what go4wind's plugin asks
 //                     for, and what npm's makes of the same stylesheet
 //   urls.json.gz      what npm does to the addresses in imported stylesheets
 //   pipelines.json.gz what npm's makes of the projects in
 //                     ../../testdata/tailwind4/projects, and Next.js 16 of that in a
-//                     production build, for `gotw -pipeline`
+//                     production build, for `go4wind -pipeline`
 //
 // It builds these cases, the projects and the stylesheets that harvest-tests.mjs and
 // make-fixtures.mjs recorded with both plugins, and prints where the CSS, the source
@@ -80,7 +80,7 @@ function next(css) {
 }
 
 /** Builds a case with both plugins, and returns what the Go tests need of it. */
-async function compare(gotw, { name, files, css, dir = '.', imports, options = {}, at, ...rest }) {
+async function compare(go4wind, { name, files, css, dir = '.', imports, options = {}, at, ...rest }) {
   const from = 'from' in rest ? rest.from : 'src/app.css'
   const folder = write(files)
   process.chdir(path.join(folder, dir))
@@ -88,7 +88,7 @@ async function compare(gotw, { name, files, css, dir = '.', imports, options = {
   if (options.base) options = { ...options, base: path.join(folder, options.base) }
   const want = await run(tailwindcss(options), folder, sheet)
   talk.length = 0
-  const got = await run(gotw(options), folder, sheet)
+  const got = await run(go4wind(options), folder, sheet)
   if (want.error) want.at = at === UNKNOWN ? got.at : at
   if (want.error?.startsWith('Cannot read properties of undefined')) want.error = got.error // a mistake that npm does not expect
   check(name, want, got)
@@ -101,27 +101,27 @@ async function compare(gotw, { name, files, css, dir = '.', imports, options = {
   return { css: output, test: { name, files, requests: withoutFolders(talk, folder).map(({ id, ...request }) => request), want: recorded } }
 }
 
-const [program = buildProgram('-postcss-plugin', 'gotw.cjs'), part, parts] = process.argv.slice(2)
-const plugin = createRequire(import.meta.url)(path.join(path.dirname(program), 'gotw.cjs'))
+const [program = buildProgram('-postcss-plugin', 'go4wind.cjs'), part, parts] = process.argv.slice(2)
+const plugin = createRequire(import.meta.url)(path.join(path.dirname(program), 'go4wind.cjs'))
 const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
 let ok = true
 if (parts) {
-  const gotw = (options) => plugin({ ...options, command: [program, '-tailwind', '4'] })
-  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(gotw, { ...c, options: OPTIONS[i % 3] })
+  const go4wind = (options) => plugin({ ...options, command: [program, '-tailwind', '4'] })
+  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, options: OPTIONS[i % 3] })
 } else {
-  const gotw = (options) => plugin({ ...options, command: program })
+  const go4wind = (options) => plugin({ ...options, command: program })
   const pipelines = []
   for (const c of projects()) {
     const built = []
     for (const options of OPTIONS) {
       const name = `${c.name} ${JSON.stringify(options)}`
-      built.push((await compare(gotw, { ...c, name, options })).css)
-      await compare(gotw, { ...c, name: `${name}, after postcss-import`, options, imports: true })
+      built.push((await compare(go4wind, { ...c, name, options })).css)
+      await compare(go4wind, { ...c, name: `${name}, after postcss-import`, options, imports: true })
     }
     if (built[0]) pipelines.push({ project: c.name, postcss: built[0], next: next(built[1]) })
   }
   const cases = []
-  for (const c of CASES) cases.push((await compare(gotw, c)).test)
+  for (const c of CASES) cases.push((await compare(go4wind, c)).test)
   if (path.sep === '/') { // on Windows the paths are others
     writeFixture('postcss', { cases })
     writeFixture('pipelines', { pipelines })

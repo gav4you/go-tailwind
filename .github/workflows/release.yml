@@ -1,4 +1,4 @@
-# When a version is tagged, builds gotw and gotwjs for each system, tries them
+# When a version is tagged, builds go4wind and go4windjs for each system, tries them
 # there, and puts them into a draft of the release. Nobody else sees them before
 # someone publishes that draft. RELEASING.md has the other steps.
 #
@@ -17,7 +17,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - "**/LICENSE"
-      - gotwjs/go.mod
+      - go4windjs/go.mod
       - tools/programs/**
   schedule:
     - cron: "19 5 * * 3"
@@ -82,18 +82,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, name: gotw-linux-x64 }
-          - { os: ubuntu-24.04-arm, name: gotw-linux-arm64 }
-          - { os: windows-latest, name: gotw-windows-x64 }
-          - { os: windows-11-arm, name: gotw-windows-arm64 }
-          - { os: macos-latest, name: gotw-macos-arm64 }
-          - { os: macos-15-intel, name: gotw-macos-x64 }
-          - { os: ubuntu-latest, name: gotw-linux-x86 }
+          - { os: ubuntu-latest, name: go4wind-linux-x64 }
+          - { os: ubuntu-24.04-arm, name: go4wind-linux-arm64 }
+          - { os: windows-latest, name: go4wind-windows-x64 }
+          - { os: windows-11-arm, name: go4wind-windows-arm64 }
+          - { os: macos-latest, name: go4wind-macos-arm64 }
+          - { os: macos-15-intel, name: go4wind-macos-x64 }
+          - { os: ubuntu-latest, name: go4wind-linux-x86 }
           # GitHub has no machines for these
-          - { os: ubuntu-latest, name: gotw-linux-arm, emulated: true }
-          - { os: ubuntu-latest, name: gotw-linux-ppc64le, emulated: true }
-          - { os: ubuntu-latest, name: gotw-linux-riscv64, emulated: true }
-          - { os: ubuntu-latest, name: gotw-linux-s390x, emulated: true }
+          - { os: ubuntu-latest, name: go4wind-linux-arm, emulated: true }
+          - { os: ubuntu-latest, name: go4wind-linux-ppc64le, emulated: true }
+          - { os: ubuntu-latest, name: go4wind-linux-riscv64, emulated: true }
+          - { os: ubuntu-latest, name: go4wind-linux-s390x, emulated: true }
     defaults:
       run:
         shell: bash
@@ -122,23 +122,23 @@ jobs:
       - name: Tailwind 3
         working-directory: testdata/config/forms
         run: |
-          "$RUNNER_TEMP/$NAME/gotw" -version | tee version.txt
-          "$RUNNER_TEMP/$NAME/gotwjs" -version | tee -a version.txt
-          grep --fixed-strings "gotw $TAG" version.txt
-          grep --fixed-strings "gotwjs $TAG" version.txt
-          "$RUNNER_TEMP/$NAME/gotw" -i input.css -o out.css
+          "$RUNNER_TEMP/$NAME/go4wind" -version | tee version.txt
+          "$RUNNER_TEMP/$NAME/go4windjs" -version | tee -a version.txt
+          grep --fixed-strings "go4wind $TAG" version.txt
+          grep --fixed-strings "go4windjs $TAG" version.txt
+          "$RUNNER_TEMP/$NAME/go4wind" -i input.css -o out.css
           cmp out.css expected.css
       - name: Tailwind 3, with a config that is a program
-        working-directory: gotwjs/testdata/config/program
+        working-directory: go4windjs/testdata/config/program
         run: |
-          "$RUNNER_TEMP/$NAME/gotwjs" -o out.css
+          "$RUNNER_TEMP/$NAME/go4windjs" -o out.css
           echo >> out.css # the stylesheet that expected.css was made of ends with a line end
           cmp out.css expected.css
       - name: Tailwind 4
         working-directory: ${{ runner.temp }}
         run: |
           echo '@import "tailwindcss";' > input.css
-          "$NAME/gotw" -cwd "$GITHUB_WORKSPACE/testdata/config/forms" -i "$RUNNER_TEMP/input.css" | tee out.css
+          "$NAME/go4wind" -cwd "$GITHUB_WORKSPACE/testdata/config/forms" -i "$RUNNER_TEMP/input.css" | tee out.css
           grep --fixed-strings 'border-radius: var(--radius-md);' out.css
 
   draft:
@@ -158,7 +158,7 @@ jobs:
       - id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: programs/gotw-*
+          subject-path: programs/go4wind-*
       - run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "::error::There is a release $TAG already, or a draft of it. A draft can be deleted to have it made again."

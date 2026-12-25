@@ -88,7 +88,7 @@ const project = {
     ['.', './**/*.templ', './**/*.go', '!./**/node_modules'],
     ['.', './**/*.templ', './**/*.go', '!**/node_modules/**', '!vendor'],
     ['.', './**/*.{templ,go,gohtml,tmpl}', './web/src/**/*.{tsx,jsx,vue,svelte}'],
-    // what gotw.Options{Frontend: {"web"}} scans, without and with globs in web/'s config
+    // what go4wind.Options{Frontend: {"web"}} scans, without and with globs in web/'s config
     ['.', './**/*.{templ,go,gohtml,gotmpl,tmpl,tpl,html}', '!./**/node_modules', 'web/**/*.{html,js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,astro,md,mdx}',
       '!web/{public,static}/**/*.{js,mjs,cjs}', '!web/**/node_modules', '!web/{dist,build,out,coverage}'],
     ['.', 'web/index.html', 'web/src/**/*.{js,ts,jsx,tsx}', 'web/node_modules/flowbite/**/*.js', './**/*.{templ,go,gohtml,gotmpl,tmpl,tpl,html}', '!./**/node_modules',

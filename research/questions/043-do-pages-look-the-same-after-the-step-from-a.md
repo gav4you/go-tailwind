@@ -1,6 +1,6 @@
 ---
 id: 43
-question: Do pages look the same after the step from a project's own Tailwind version to that of gotw?
+question: Do pages look the same after the step from a project's own Tailwind version to that of go4wind?
 status: closed
 reach: 5
 impact: 3
@@ -10,8 +10,8 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Yes, but for the font. Of 24,000 elements from real pages none looks different with 3.4.19 than with 3.4.1 and later, and hardly any with 4.3.5 than with 4.1.18 and later. But Tailwind 4.3.3 has another default font, and 4 of 10 projects with version 4 would get it with their first build. Nothing tells them that this isn't a mistake of gotw.
-reopen: A new version of Tailwind changes how a class looks, or somebody's page looks different after the step to gotw.
+outcome: Yes, but for the font. Of 24,000 elements from real pages none looks different with 3.4.19 than with 3.4.1 and later, and hardly any with 4.3.5 than with 4.1.18 and later. But Tailwind 4.3.3 has another default font, and 4 of 10 projects with version 4 would get it with their first build. Nothing tells them that this isn't a mistake of go4wind.
+reopen: A new version of Tailwind changes how a class looks, or somebody's page looks different after the step to go4wind.
 ---
 
 ## Measured
@@ -28,6 +28,6 @@ reopen: A new version of Tailwind changes how a class looks, or somebody's page 
 
 ## Opinion
 
-**Build**, a few lines of text and no code: say in "Moving a project from Node" that the first build is also a step to 3.4.19 or 4.3.5, that pages look the same from 3.4 and 4.1 on, and that the default font is another one since 4.3.3, with the lines that keep the old one. `gotw init` could say it to the projects that it concerns: the header of their old stylesheet names the version, and the new one shows if the default font is in use.
+**Build**, a few lines of text and no code: say in "Moving a project from Node" that the first build is also a step to 3.4.19 or 4.3.5, that pages look the same from 3.4 and 4.1 on, and that the default font is another one since 4.3.3, with the lines that keep the old one. `go4wind init` could say it to the projects that it concerns: the header of their old stylesheet names the version, and the new one shows if the default font is in use.
 
-**Drop:** older versions of Tailwind as an option of gotw. There is next to nothing that they would show in another way.
+**Drop:** older versions of Tailwind as an option of go4wind. There is next to nothing that they would show in another way.
