@@ -152,6 +152,60 @@ func TestWatch(t *testing.T) {
 	w.stop()
 }
 
+// TestWatchLog: what the command prints can go into a file of the project, as with
+// nohup. With Tailwind 4 that is one of the files that it watches.
+func TestWatchLog(t *testing.T) {
+	w := newWatched(t)
+	w.save("input.css", "@import 'tailwindcss';")
+	w.save("a.html", "p-1")
+	log, err := os.Create(filepath.Join(w.dir, "nohup.out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	w.cmd = command(ctx, w.dir, "-watch", "-i", "input.css", "-o", "app.css")
+	w.cmd.Stdout, w.cmd.Stderr = log, log
+	if err := w.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	want := "go4wind: Tailwind 4, because input.css has @import \"tailwindcss\"\n"
+	for _, step := range []struct{ file, text, line string }{
+		{"", "", "go4wind: 3 files, 1 candidates: wrote app.css in TIME"},
+		{"a.html", "p-1 text", "go4wind: a.html: app.css is up to date (TIME)"},
+		{"a.html", "p-2", "go4wind: a.html: wrote app.css in TIME"},
+		{"input.css", "@import 'tailwindcss'; .x { @apply nope }", "go4wind: input.css:1:36: Cannot apply unknown utility class `nope`"},
+		{"input.css", "@import 'tailwindcss';", "go4wind: input.css: app.css is up to date (TIME)"},
+	} {
+		if step.file != "" {
+			w.save(step.file, step.text)
+		}
+		want += step.line + "\n"
+		got := ""
+		for range 50 { // it prints the line soon, and then nothing more
+			time.Sleep(100 * time.Millisecond)
+			text, err := os.ReadFile(log.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := got
+			if got = took.ReplaceAllString(string(text), "TIME"); strings.HasPrefix(got, want) && got == before {
+				break
+			}
+		}
+		if got != want {
+			t.Fatalf("printed\n%s\nwant\n%s", got[:min(len(got), 2000)], want)
+		}
+	}
+	if err := w.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cmd.Wait(); err != nil {
+		t.Errorf("stopped with %v", err)
+	}
+}
+
 func TestWatchFlags(t *testing.T) {
 	for _, args := range []string{"-c x.json -watch", "-c x.json -w -o app.css -candidates list.txt", "-postcss-plugin -o go4wind.cjs -w", "-vite-plugin -o go4wind.js -w", "-webpack-loader -o go4wind-loader.cjs -w"} {
 		out, err := command(context.Background(), t.TempDir(), strings.Fields(args)...).CombinedOutput()

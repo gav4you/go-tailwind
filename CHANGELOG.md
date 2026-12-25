@@ -71,6 +71,7 @@
 - With Tailwind 4, watch mode and Node builds notice when a name in the stylesheet leads to another file, such as after an update of a package with pnpm. Until now they used the old file until the next edit of the stylesheet. And `go4wind -watch` says when the folder in `source(…)` is gone.
 - In development with htmx 1 or 2 and `hx-boost` or `hx-push-url`, a page showed its old text after someone went back to it, if its template had changed. And with htmx and Turbo, the message about a mistake in the stylesheet went away with the next link.
 - In watch mode, the reason why a stylesheet has no classes no longer counts pages that are gone.
+- When the messages of `go4wind -watch` go into a file of the project, as with `nohup`, each message was a change to that file and led to the next message, without end, as with Tailwind's own command. Only a name with `.log` at its end prevented it. Now `go4wind` sees that the change is its own message.
 
 ## v1.1.0 (2026-12-25)
 
