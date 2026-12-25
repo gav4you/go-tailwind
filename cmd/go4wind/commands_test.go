@@ -158,7 +158,7 @@ func TestMessages(t *testing.T) {
 		{"-i in.css -o out.css --postcss", "go4wind: the plugins of a PostCSS config are written in JavaScript, which go4wind does not run. Without -postcss it inlines imports and adds vendor prefixes by itself\n", 2},
 		{"-i in.css -o ./in.css -silent", "go4wind: the input CSS and the output are the same file, ./in.css\n", 2},
 		{"-i - < in.css", "go4wind: Tailwind 3, because stdin.css has @tailwind components\ngo4wind: 1 files, 1 candidates\n", 0},
-		{"-i -", "go4wind: Tailwind 3, because nothing in stdin.css is only for Tailwind 4\n" +
+		{"-i -", "go4wind: Tailwind 3, because stdin.css has no @import \"tailwindcss\" and nothing else of Tailwind\n" +
 			"go4wind: warning: stdin.css is empty, so the stylesheet is too. For Tailwind 4, write @import \"tailwindcss\"; in it\ngo4wind: 1 files, 1 candidates\n", 0},
 		{"-i - -silent < wrong.css", "go4wind: stdin.css:2:21: Cannot apply unknown utility class `b`", 1},
 		{"-i in.css -watch", "go4wind: -watch needs -o and cannot be used with -candidates, -postcss-plugin, -vite-plugin or -webpack-loader\n", 2},
