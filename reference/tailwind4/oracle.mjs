@@ -2,8 +2,9 @@
 // stylesheets make Tailwind run forever, so the work is done in threads that
 // can be stopped.
 //
-// A case is {css, base, sheets: [{id, from, base, content}], builds: [{candidates}], plugins},
-// where plugins says that the stylesheet uses some of those that are installed here.
+// A case is {css, base, sheets: [{id, from, base, content}], modules: [{kind, id, from, base, source}],
+// builds: [{candidates}], plugins}, where modules are the plugins and configs of the project, and plugins
+// says that the stylesheet uses some of those that are installed here.
 // It gets `error`, or `features`, `root`, `sources` and the `css` of each build.
 // The last build has an `error` instead when Tailwind throws one there.
 import { availableParallelism } from 'node:os'
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { compile } from 'tailwindcss'
 import { loadModule, loadStylesheet } from './lib.mjs'
+import { run as runModule } from './modules.mjs'
 
 const LIMIT = 4000 // milliseconds for one case
 
@@ -21,9 +23,13 @@ async function run(c) {
     const sheet = c.sheets?.find((s) => s.id === id && s.from === base)
     return sheet ? Promise.resolve({ path: id, ...sheet }) : loadStylesheet(id)
   }
+  const loadOwn = async (id, base, kind) => {
+    const module = c.modules.find((m) => m.id === id && m.from === base && m.kind === kind)
+    return { path: id, base: module.base, module: runModule(module.source) }
+  }
   let last
   try {
-    const compiled = await compile(c.css, { base: c.base, loadStylesheet: load, loadModule: c.plugins ? loadModule : undefined })
+    const compiled = await compile(c.css, { base: c.base, loadStylesheet: load, loadModule: c.modules ? loadOwn : c.plugins ? loadModule : undefined })
     c.features = compiled.features
     c.root = compiled.root
     c.sources = compiled.sources

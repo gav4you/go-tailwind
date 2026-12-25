@@ -234,6 +234,10 @@ A, DIV.B, LI:HOVER, a:Hover, A::BEFORE, a::After { color: red }
 
 .c:is([a-b], [a/**/-b], [a-b=/**/], [a-b ~= /**/], [ a-b/**/ |= ], [a-b /**/==], [a|b=/**/], [a|b], [a-b=/**/c]) { left: 0 }
 
+[a-b="c"~/**/], [/**/a^=b *.], [$é|a^=*/**/], [ a é|b], [/* c */a+^=b+*--c] { left: 0 }
+
+[a=b] (\62), [a="b c"] (d\20 e), [a=b] (var(--c\d)), [a] (b), .a (\62), [\62 |a=b] ("c") { left: 0 }
+
 a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }
 
 a::before, a::after, a::first-letter, a::first-line, a::placeholder, a::selection, a::marker { color: red }
@@ -275,6 +279,8 @@ a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b ,
 @media screen and (min-width : 100px) , print { a { color: red } } @media  ALL { a { color: red } } @media all and (color) { a { color: red } }
 
 @media (min-aspect-ratio: 1280/720), (aspect-ratio: 16 / 9), (min-width: 640.0px), (width >= 10px), (10px<=width<20px) { a { color: red } }
+
+@media (éin-aspect-ratio: 1280/720), (m😀-aspect-ratio: 1280/720), (😀in-aspect-ratio: 1280/720) { a { color: red } }
 
 @media not all and (monochrome), only screen and (max-width: 0px), (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 1.50) { a { color: red } }
 
@@ -344,6 +350,12 @@ a { background: url("a.png") url('b c.png') url( d.png ) url("e(1).png") url("./
 a { background: url(http://x.com:80/a) url(https://x.com:443/) url(HTTP://X.COM/A/../B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/%7Ea%2Fb/é) url(http://u:p@x.com/) }
 
 a { background: url(view-source://x.com:y/a//b/) url(view-source://x.com/a//b/) url(foo://x.com:y/a/) url(Ht-Tp://u@/a) url(a.b://x.com:99999) }
+
+a { background: url(http://0/a) url(http://0X7f.1/) url(http://256/) url(http://010.8/) url(http://1.2.3.4./a) url(http://0x/) url(http://4294967295/) url(file://127.1/a) url(http://a%62c.de/) url(http://%31.2/) }
+
+a { background: url(http://1.2.3.4.5/) url(http://1.2.3.256/) url(http://256.1/) url(http://08/) url(http://a.0x/) url(http://1..2/) url(http://4294967296/) url(http://a%zz/) }
+
+a { background: url(http://[1:0:0:2:0:0:0:3]:80/a) url(http://[::FFFF:1.2.3.4]/) url(//[FE80::1]:8080/) url(http://[::1%25eth0]/) url(http://[1:2]/) url(http://[::1/) url(a.b://[::1]:99999) url(a.b://[1:2]/) }
 
 a { background: url(data:image/png;base64,iVBORw0KGgo=) url("data:font/woff2;base64,d09G") url(chrome-extension://a/b) url(about:blank) url(#a) url("#b c") url(/a/./b/../c) url(a/../../b) url(..) }
 

@@ -3,6 +3,8 @@
 //   classes.json.gz       lists of class names, with the default stylesheet
 //   class-lists.json.gz   what editors suggest for unusual stylesheets
 //   stylesheets.json.gz   examples and unusual stylesheets
+//   configs.json.gz       projects with a config, as Tailwind 3 has it, and with plugins of
+//                         their own
 //   theme-paths.json.gz   every path that `theme(…)` can have
 //   source-maps.json.gz   where the CSS for the stylesheets above comes from, and for
 //                         those in upstream.json.gz and ../lightningcss/upstream.json,
@@ -14,6 +16,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { classLists } from './class-lists.mjs'
 import { suggestedVariants, suggestions, utilities, variants } from './classes.mjs'
+import { compiledConfigs, compiledPlaces } from './configs.mjs'
 import { EXAMPLES } from './examples.mjs'
 import { load, random, readFixture, writeFixture } from './lib.mjs'
 import { runAll } from './oracle.mjs'
@@ -94,5 +97,6 @@ async function sourceMaps() {
 writeFixture('classes', await classes())
 writeFixture('class-lists', { lists: await classLists() })
 writeFixture('stylesheets', await stylesheets())
+writeFixture('configs', { cases: [...(await compiledPlaces()), ...(await compiledConfigs(300, 1))] })
 writeFixture('theme-paths', await paths())
 writeFixture('source-maps', await sourceMaps())

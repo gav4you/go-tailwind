@@ -36,3 +36,17 @@ func TestLoading(t *testing.T) {
 		t.Errorf("read %d projects, before it was %d", read, atLeast)
 	}
 }
+
+// TestConfigs builds random projects with a config or with plugins of their own.
+func TestConfigs(t *testing.T) {
+	cases, err := recorded.Configs("../testdata", tailwind4.LoadModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			c.Test(t)
+		})
+	}
+}

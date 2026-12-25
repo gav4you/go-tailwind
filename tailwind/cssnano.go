@@ -322,7 +322,7 @@ func (m *cssnano) minifiedParams(name, params string) string {
 			if len(n.nodes) > 0 && len(n.nodes) < 3 && n.nodes[0].typ == "word" && strings.HasPrefix(n.nodes[0].value, "--") {
 				n.after = " "
 			}
-			if len(n.nodes) > 4 && strings.HasPrefix(strings.ToLower(n.nodes[0].value[min(3, len(n.nodes[0].value)):]), "-aspect-ratio") {
+			if len(n.nodes) > 4 && isAspectRatio(n.nodes[0].value) {
 				a, b := jsmath.Number(n.nodes[2].value), jsmath.Number(n.nodes[4].value)
 				if divisor := gcd(a, b); a == a && b == b && divisor != 0 {
 					n.nodes[2].value, n.nodes[4].value = jsmath.Format(a/divisor), jsmath.Format(b/divisor)
@@ -350,6 +350,13 @@ func (m *cssnano) minifiedParams(name, params string) string {
 		list = append(list, vpStringify(arg))
 	}
 	return strings.Join(sortedSet(list), ",")
+}
+
+// isAspectRatio reports whether -aspect-ratio comes after three characters, as in
+// min-aspect-ratio.
+func isAspectRatio(feature string) bool {
+	before, _, found := strings.Cut(strings.ToLower(feature), "-aspect-ratio")
+	return found && utf16Len(before) == 3
 }
 
 func gcd(a, b float64) float64 {

@@ -1,4 +1,5 @@
 // Plugins and configs as source text, so that other engines can run them too.
+import { createRequire } from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import { compile } from 'tailwindcss'
 import colors from 'tailwindcss/colors'
@@ -49,14 +50,12 @@ function expression(value) {
   return Object.is(value, -0) ? '-0' : JSON.stringify(value) ?? String(value)
 }
 
-/** Runs the text of a module. */
+const installed = createRequire(import.meta.url)
+
+/** Runs the text of a module. It can use what is in `names`, and packages that are installed here. */
 export function run(source) {
   const module = { exports: {} }
-  const require = (id) => {
-    const found = Object.values(names).find(([, text]) => text === `require('${id}')`)
-    if (!found) throw new Error(`Cannot find module '${id}'`)
-    return found[0]
-  }
+  const require = (id) => Object.values(names).find(([, text]) => text === `require('${id}')`)?.[0] ?? installed(id)
   new Function('module', 'exports', 'require', source)(module, module.exports, require)
   return module.exports
 }

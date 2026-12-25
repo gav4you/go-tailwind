@@ -68,6 +68,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `go4windjs` | the CSS for 1,107 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. Without an engine 783 of them are read, and the others are an `UnsupportedError`. |
+| `TestConfigs`, here and in `go4windjs` | the CSS for 1,379 projects, each with one of 22 values, such as `null`, a list or a number, in one of 87 places of a config for Tailwind 3 or of a plugin; and for 265 random ones with configs and plugins of their own |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
@@ -85,7 +86,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 
 The scripts in `reference/tailwind4` make the recordings in `testdata/tailwind4`. For the scanner and the imports they also have examples of what random input misses. These were found by changing the Go code in one place at a time, to see which changes no test noticed.
 
-The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. 5,100 random stylesheets with the three plugins, half of them with a config that changes typography, gave the same CSS or the same error. So did all but three of 11,800 random projects whose plugin or config imports files, with `go4windjs`; the three are below. To try others:
+The scripts can make larger sets too. Before the first commit the output was also the same for 290,000 unusual class names and for 80,000 unusual stylesheets, and the scanner found the same in 2.6 million random texts, in 72,000 random folders, and in 267,000 files of real projects. 547,200 imports in 22,800 random projects found the same stylesheets, and the two commands wrote the same files for 1,350 random projects. 5,100 random stylesheets with the three plugins, half of them with a config that changes typography, gave the same CSS or the same error. So did 22,000 random projects with configs and plugins of their own, with both commands, but for some that take a colour function for a text: Tailwind writes the source of the function into the CSS, and `go4wind` and `go4windjs` stop. So did all but three of 11,800 random projects whose plugin or config imports files, with `go4windjs`; the three are below. To try others:
 
     cd reference/tailwind4 && npm ci
     node stylesheets.mjs 20000 7 /tmp/stylesheets.json.gz
@@ -94,6 +95,7 @@ The scripts can make larger sets too. Before the first commit the output was als
     node patterns.mjs 5000 7 /tmp/patterns.json.gz
     node imports.mjs 1000 7 /tmp/imports.json.gz
     node loading.mjs 2000 7 /tmp/loading.json.gz
+    node configs.mjs 3000 7 /tmp/configs.json.gz
     TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz go test -run TestStylesheets ../../tailwind4
     TAILWIND4_TEXTS=/tmp/texts.json.gz go test -run TestTexts ../../tailwind4/scanner
     TAILWIND4_TREES=/tmp/trees.json.gz go test -run TestTrees ../../tailwind4/scanner
@@ -101,6 +103,8 @@ The scripts can make larger sets too. Before the first commit the output was als
     TAILWIND4_IMPORTS=/tmp/imports.json.gz go test -run TestFindFiles ../../tailwind4
     TAILWIND4_LOADING=/tmp/loading.json.gz go test -run TestLoading ../../tailwind4
     TAILWIND4_LOADING=/tmp/loading.json.gz go -C ../../go4windjs test -run TestLoading
+    TAILWIND4_CONFIGS=/tmp/configs.json.gz go test -run TestConfigs ../../tailwind4
+    TAILWIND4_CONFIGS=/tmp/configs.json.gz go -C ../../go4windjs test -run TestConfigs
 
 These look for crashes and endless loops:
 

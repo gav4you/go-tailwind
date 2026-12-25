@@ -592,6 +592,16 @@
    "minified": ".c:is([a-b],[a-b],[a-b],[a-b],[a|b],[a-b=c]){left:0}"
   },
   {
+   "css": "[a-b=\"c\"~/**/], [/**/a^=b *.], [$é|a^=*/**/], [ a é|b], [/* c */a+^=b+*--c] { left: 0 }",
+   "browsers": "defaults",
+   "minified": "[*|a^=b--c],[*|a^=b.],[\\E9|a],[a-b=c]{left:0}"
+  },
+  {
+   "css": "[a=b] (\\62), [a=\"b c\"] (d\\20 e), [a=b] (var(--c\\d)), [a] (b), .a (\\62), [\\62 |a=b] (\"c\") { left: 0 }",
+   "browsers": "defaults",
+   "minified": ".a(\\62),[\\62 |a=b(\"c\")],[a=\"b c\"(d\\20 e)],[a=b(b)],[a=b(var(--c\r))],[a]{left:0}"
+  },
+  {
    "css": "a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }",
    "browsers": "defaults",
    "minified": "a:first-child,a:first-of-type,a:last-child,a:last-of-type,a:nth-child(-n+3),a:nth-child(2n),a:nth-child(2n+1 of b),a:nth-child(ODD),a:nth-child(n+3),a:nth-child(odd){color:red}"
@@ -695,6 +705,11 @@
    "css": "@media (min-aspect-ratio: 1280/720), (aspect-ratio: 16 / 9), (min-width: 640.0px), (width >= 10px), (10px<=width<20px) { a { color: red } }",
    "browsers": "defaults",
    "minified": "@media (10px<=width<20px),(aspect-ratio:16/9),(min-aspect-ratio:16/9),(min-width:640.0px),(width >= 10px){a{color:red}}"
+  },
+  {
+   "css": "@media (éin-aspect-ratio: 1280/720), (m😀-aspect-ratio: 1280/720), (😀in-aspect-ratio: 1280/720) { a { color: red } }",
+   "browsers": "defaults",
+   "minified": "@media (m😀-aspect-ratio:16/9),(éin-aspect-ratio:16/9),(😀in-aspect-ratio:1280/720){a{color:red}}"
   },
   {
    "css": "@media not all and (monochrome), only screen and (max-width: 0px), (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 1.50) { a { color: red } }",
@@ -850,6 +865,21 @@
    "css": "a { background: url(view-source://x.com:y/a//b/) url(view-source://x.com/a//b/) url(foo://x.com:y/a/) url(Ht-Tp://u@/a) url(a.b://x.com:99999) }",
    "browsers": "defaults",
    "minified": "a{background:url(http://view-source/x.com:y/a/b) url(view-source://x.com/a//b/) url(foo://x.com:y/a/) url(http://ht-tp/u@/a) url(http://a.b/x.com:99999)}"
+  },
+  {
+   "css": "a { background: url(http://0/a) url(http://0X7f.1/) url(http://256/) url(http://010.8/) url(http://1.2.3.4./a) url(http://0x/) url(http://4294967295/) url(file://127.1/a) url(http://a%62c.de/) url(http://%31.2/) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(http://0.0.0.0/a) url(http://127.0.0.1) url(http://0.0.1.0) url(http://8.0.0.8) url(http://1.2.3.4/a) url(http://0.0.0.0) url(http://255.255.255.255) url(file://127.0.0.1/a) url(http://abc.de) url(http://1.0.0.2)}"
+  },
+  {
+   "css": "a { background: url(http://1.2.3.4.5/) url(http://1.2.3.256/) url(http://256.1/) url(http://08/) url(http://a.0x/) url(http://1..2/) url(http://4294967296/) url(http://a%zz/) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(http://1.2.3.4.5/) url(http://1.2.3.256/) url(http://256.1/) url(http://08/) url(http://a.0x/) url(http://1..2/) url(http://4294967296/) url(http://a%zz/)}"
+  },
+  {
+   "css": "a { background: url(http://[1:0:0:2:0:0:0:3]:80/a) url(http://[::FFFF:1.2.3.4]/) url(//[FE80::1]:8080/) url(http://[::1%25eth0]/) url(http://[1:2]/) url(http://[::1/) url(a.b://[::1]:99999) url(a.b://[1:2]/) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(http://[1:0:0:2::3]/a) url(http://[::ffff:102:304]) url(//[fe80::1]:8080) url(http://[::1%25eth0]/) url(http://[1:2]/) url(http://[::1/) url(http://a.b/[::1]:99999) url(http://a.b/[1:2])}"
   },
   {
    "css": "a { background: url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(\"#b c\") url(/a/./b/../c) url(a/../../b) url(..) }",

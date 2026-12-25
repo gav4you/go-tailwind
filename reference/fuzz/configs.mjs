@@ -88,7 +88,7 @@ const ROOTS = {
   textDecorationThickness: ['decoration'], hueRotate: ['hue-rotate'], divideWidth: ['divide-x'], placeholderColor: ['placeholder'], fill: ['fill'],
 }
 /** The plugins from npm that go4wind has in Go: with what options, and the class names that take the values of a section that only the plugin has. */
-const PACKAGES = {
+export const PACKAGES = {
   'tailwindcss-animate': { options: [''], sections: {
     animationDelay: ['delay'], animationDuration: ['duration'], animationTimingFunction: ['ease'], animationFillMode: ['fill-mode'], animationDirection: ['direction'],
     animationOpacity: words('fade-in fade-out'), animationTranslate: words('slide-in-from-top slide-in-from-right slide-out-to-bottom slide-out-to-left'),
@@ -118,14 +118,16 @@ const JOINED = words('fontSize fontFamily boxShadow transitionProperty backgroun
 
 /**
  * Returns a config and what it adds, for classNames:
- * {source, names: {values, variants, classes, prefix, separator}}.
+ * {source, names: {values, variants, classes, prefix, separator}}. packages are the
+ * plugins from npm that it can have, and addedBy returns what one of them adds.
+ * functions says whether colours can be functions.
  */
-export function config(r) {
+export function config(r, { packages: all = PACKAGES, addedBy = add, functions = true } = {}) {
   const names = { values: [], variants: [], classes: [], prefix: '', separator: ':' }
-  const packages = r.chance(0.3) ? [...new Set(r.list(1, 2, () => r.pick(Object.keys(PACKAGES))))] : []
+  const packages = r.chance(0.3) ? [...new Set(r.list(1, 2, () => r.pick(Object.keys(all))))] : []
   const length = () => quote(r.pick(LENGTHS))
   // tailwindcss-rtl writes a function in the spacing as its source
-  const color = () => (r.chance(0.1) && !packages.includes('tailwindcss-rtl') ? r.pick(COLOR_FUNCTIONS) : quote(r.pick(COLORS)))
+  const color = () => (r.chance(0.1) && functions && !packages.includes('tailwindcss-rtl') ? r.pick(COLOR_FUNCTIONS) : quote(r.pick(COLORS)))
   const entries = (max, value) => {
     const used = new Set(r.list(1, max, () => r.pick(KEYS)))
     return [...used].map((name) => [name, value(name)])
@@ -303,7 +305,7 @@ export function config(r) {
   // What the plugins from npm add
   const settingsOf = {}
   for (const name of packages) {
-    const { classes, variants } = add(name)
+    const { classes, variants } = addedBy(name)
     names.classes.push(...r.list(5, 25, () => r.pick(classes)))
     if (variants.length) names.variants.push(...r.list(2, 6, () => r.pick(variants)))
     for (const [section, roots] of Object.entries(PACKAGES[name].sections ?? {})) {

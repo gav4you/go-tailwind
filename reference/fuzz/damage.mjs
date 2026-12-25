@@ -37,6 +37,7 @@ export function rewriter(next, rules) {
     const n = next()
     if (n < 0.2) css = css.replaceAll('\n', '\r\n')
     else if (n < 0.25) css = css.replaceAll('\n', () => pick(['\n', '\r\n', '\r', '\f']))
-    return chance(0.1) ? '\ufeff' + css : css
+    if (chance(0.1)) css = '\ufeff' + css
+    return css.toWellFormed() // A file has no halves of characters
   }
 }
