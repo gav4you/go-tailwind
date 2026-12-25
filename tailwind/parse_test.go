@@ -2,7 +2,9 @@ package tailwind
 
 import (
 	"cmp"
+	"compress/gzip"
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"slices"
@@ -91,13 +93,21 @@ func TestSelectorFixtures(t *testing.T) {
 	}
 }
 
+// readJSON reads a file of testdata, which is compressed if its name ends in .gz.
 func readJSON(t testing.TB, path string, v any) {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(b, v); err != nil {
+	defer f.Close()
+	var r io.Reader = f
+	if strings.HasSuffix(path, ".gz") {
+		if r, err = gzip.NewReader(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := json.NewDecoder(r).Decode(v); err != nil {
 		t.Fatal(err)
 	}
 }

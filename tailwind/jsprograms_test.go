@@ -1,8 +1,7 @@
 package tailwind
 
 import (
-	"compress/gzip"
-	"encoding/json"
+	"cmp"
 	"errors"
 	"maps"
 	"os"
@@ -14,27 +13,12 @@ import (
 // in another one that CONFIG_PROGRAMS names. The reader may refuse a program,
 // but not many.
 func TestConfigPrograms(t *testing.T) {
-	path := "../testdata/random/programs.json.gz"
-	if other := os.Getenv("CONFIG_PROGRAMS"); other != "" {
-		path = other
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var data struct {
 		Start string
 		Files map[string]string // others that the programs can read
 		Cases []struct{ Name, Src, Want, Error string }
 	}
-	if err := json.NewDecoder(z).Decode(&data); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, cmp.Or(os.Getenv("CONFIG_PROGRAMS"), "../testdata/random/programs.json.gz"), &data)
 	refused := map[string]int{}
 	n := 0
 	for _, c := range data.Cases {
