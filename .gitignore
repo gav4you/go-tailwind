@@ -13,5 +13,5 @@ examples/*/web/package-lock.json
 # the packages that config files in this test import
 !testdata/config-values/node_modules/
 !testdata/config/*/node_modules/
-!gotwjs/testdata/node_modules/
-!gotwjs/testdata/config/*/node_modules/
+!go4windjs/testdata/node_modules/
+!go4windjs/testdata/config/*/node_modules/

@@ -10,8 +10,8 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Today by guessing. 8% of the version 3 projects have pages with Tailwind classes that are in none of their stylesheets, because no content pattern covers the page, and Tailwind never says so. gotw check should name such pages, and names that are put together while the app runs.
-reopen: gotw check has both, and people still ask why a class is missing.
+outcome: Today by guessing. 8% of the version 3 projects have pages with Tailwind classes that are in none of their stylesheets, because no content pattern covers the page, and Tailwind never says so. go4wind check should name such pages, and names that are put together while the app runs.
+reopen: go4wind check has both, and people still ask why a class is missing.
 ---
 
 ## Measured
@@ -36,5 +36,5 @@ With `go run ./compare unseen -n 12 DIR`, on the published state of public Go pr
 
 ## Opinion
 
-- Two messages are enough: "views/home.templ has 9 Tailwind classes, but no content pattern covers it" and "bg-…-200 is put together while the app runs, so Tailwind can't see it". `gotw check` reads all of that already.
+- Two messages are enough: "views/home.templ has 9 Tailwind classes, but no content pattern covers it" and "bg-…-200 is put together while the app runs, so Tailwind can't see it". `go4wind check` reads all of that already.
 - It is a small thing that shows what a tool can do that knows Go: beginners meet this first, and Tailwind leaves them alone with it.

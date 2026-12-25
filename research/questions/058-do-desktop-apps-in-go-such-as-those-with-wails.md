@@ -1,6 +1,6 @@
 ---
 id: 58
-question: Do desktop apps in Go, such as those with Wails, use Tailwind, and can gotw build for them?
+question: Do desktop apps in Go, such as those with Wails, use Tailwind, and can go4wind build for them?
 status: closed
 reach: 2
 impact: 3
@@ -20,4 +20,4 @@ reopen: A Go toolkit for desktop apps with templ or html/template gets popular.
 
 ## Opinion
 
-**Drop.** gotw works in a Node build too, but these projects gain nothing from it.
+**Drop.** go4wind works in a Node build too, but these projects gain nothing from it.

@@ -72,7 +72,7 @@ jobs:
           path: results
           retention-days: 14
 
-  # Tailwind and gotwjs run what strangers wrote in the configs of these projects.
+  # Tailwind and go4windjs run what strangers wrote in the configs of these projects.
   # run.sh does that without network and as another user. Besides, this job has no
   # secrets, may only read, and saves nothing that another one would run.
   projects:
@@ -105,7 +105,7 @@ jobs:
           path: /tmp/bench/*/out/tailwind*
           retention-days: 1
 
-  # The same projects where paths and files work in another way. Only gotw builds
+  # The same projects where paths and files work in another way. Only go4wind builds
   # them there, and it runs nothing from a project.
   projects-windows:
     name: Public projects on Windows
@@ -152,7 +152,7 @@ jobs:
           cache: false
       - run: go test -race -count=1 -timeout 30m ./...
       - run: go test -race -count=1 -timeout 30m ./...
-        working-directory: gotwjs
+        working-directory: go4windjs
 
   # GitHub starts scheduled runs late or never. This workflow is started by hand
   # then, and so starts the other one that has to run each day.

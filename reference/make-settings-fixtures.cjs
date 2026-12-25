@@ -70,7 +70,7 @@ const colorClasses = colorNames.flatMap((n) => [
   ...colorUtilities.flatMap((u) => [`${u}-${n}`, `${u}-${n}/50`]),
   `bg-${n}/0`, `bg-${n}/15`, `bg-${n}/100`, `hover:text-${n}/50`,
   `bg-${n}/[var(--o)]`, `bg-${n}/[50%]`,
-  ...(n === 'computed' ? [] : [`bg-${n}/[0.33]`, `from-${n}/[.7]`])]).join('\n'); // gotw can't compute these
+  ...(n === 'computed' ? [] : [`bg-${n}/[0.33]`, `from-${n}/[.7]`])]).join('\n'); // go4wind can't compute these
 const opacity = { 0: 0, 15: 0.15, 25: '0.25', 50: '0.5', 100: '1' };
 const colorCSS = colorNames.map((n) => [n, n === 'nested' ? 'nested.DEFAULT' : n.replace('-', '.')]).map(([n, p]) => `.${n} {
   color: theme('colors.${p}');

@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 )
 
 var checkConfig, _ = filepath.Abs("../../testdata/default-resolved-config.json")
 
 func checkWith(args ...string) (status int, stdout, stderr string) {
 	var out, errs bytes.Buffer
-	command = "gotw"
-	status = runCheck(gotw.Options{}, args, &out, &errs)
+	command = "go4wind"
+	status = runCheck(go4wind.Options{}, args, &out, &errs)
 	return status, out.String(), errs.String()
 }
 
@@ -42,17 +42,17 @@ func TestRunCheck(t *testing.T) {
 		status         int
 		stdout, stderr string // stderr has to contain it
 	}{
-		{"problems", append(base, "-content", "./*.templ"), 1, flx, "gotw: 1 problem in 2 files\n"},
-		{"two globs", append(base, "-content", "./*.{html,htm},./*.templ"), 1, flx + filepath.Join(dir, "more.html") + `:1:16: unknown class "mb-22"; did you mean "mb-20", "mb-24" or "mb-[5.5rem]"?` + "\n", "gotw: 2 problems in 3 files\n"},
-		{"files", append(base, filepath.Join(dir, "good.templ")), 0, "", "gotw: 0 problems in 1 file\n"},
-		{"strict", append(base, "-strict", "-ignore", "js-*, flx", home), 1, home + `:1:27: unknown class "card"` + "\n", "gotw: 1 problem in 1 file\n"},
-		{"no content", base, 2, "", "gotw: no classes to check, because there are no content patterns\n"},
-		{"no files", append(base, "-content", "./*.none"), 2, "", `gotw: no classes to check, because the content patterns match no file: "./*.none"` + "\n"},
+		{"problems", append(base, "-content", "./*.templ"), 1, flx, "go4wind: 1 problem in 2 files\n"},
+		{"two globs", append(base, "-content", "./*.{html,htm},./*.templ"), 1, flx + filepath.Join(dir, "more.html") + `:1:16: unknown class "mb-22"; did you mean "mb-20", "mb-24" or "mb-[5.5rem]"?` + "\n", "go4wind: 2 problems in 3 files\n"},
+		{"files", append(base, filepath.Join(dir, "good.templ")), 0, "", "go4wind: 0 problems in 1 file\n"},
+		{"strict", append(base, "-strict", "-ignore", "js-*, flx", home), 1, home + `:1:27: unknown class "card"` + "\n", "go4wind: 1 problem in 1 file\n"},
+		{"no content", base, 2, "", "go4wind: no classes to check, because there are no content patterns\n"},
+		{"no files", append(base, "-content", "./*.none"), 2, "", `go4wind: no classes to check, because the content patterns match no file: "./*.none"` + "\n"},
 		{"no such file", append(base, filepath.Join(dir, "none.templ")), 2, "", "none.templ"},
 		{"no such plugin", append(base, "-plugins", "flowbite"), 2, "", "flowbite"},
-		{"no such version", []string{"-cwd", dir, "-tailwind", "5"}, 2, "", "gotw: Version must be 3 or 4, not 5"},
-		{"no such option", append(base, "-nothing"), 2, "", "gotw check: there is no option -nothing\nRun gotw check -h for the options.\n"},
-		{"options after a file", append(base, home, "-ignore", "flx", "--strict"), 1, home + `:1:15: unknown class "js-menu"` + "\n" + home + `:1:27: unknown class "card"` + "\n", "gotw: 2 problems in 1 file\n"},
+		{"no such version", []string{"-cwd", dir, "-tailwind", "5"}, 2, "", "go4wind: Version must be 3 or 4, not 5"},
+		{"no such option", append(base, "-nothing"), 2, "", "go4wind check: there is no option -nothing\nRun go4wind check -h for the options.\n"},
+		{"options after a file", append(base, home, "-ignore", "flx", "--strict"), 1, home + `:1:15: unknown class "js-menu"` + "\n" + home + `:1:27: unknown class "card"` + "\n", "go4wind: 2 problems in 1 file\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			status, stdout, stderr := checkWith(tt.args...)
@@ -65,7 +65,7 @@ func TestRunCheck(t *testing.T) {
 
 func TestCheckHelp(t *testing.T) {
 	status, stdout, stderr := checkWith("-h")
-	if status != 0 || !strings.HasPrefix(stdout, "Usage: gotw check [options] [files]\n") || !strings.Contains(stdout, "\n  -i, -input file\n      input CSS file, or - for standard input; ") || stderr != "" {
+	if status != 0 || !strings.HasPrefix(stdout, "Usage: go4wind check [options] [files]\n") || !strings.Contains(stdout, "\n  -i, -input file\n      input CSS file, or - for standard input; ") || stderr != "" {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s", status, stdout, stderr)
 	}
 }
@@ -94,12 +94,12 @@ func TestRunCheckConfig(t *testing.T) {
 ` + home + `:1:70: unknown class "hover:btm"; did you mean "hover:btn"?
 ` + home + `:1:80: unknown class "text-brnd"; did you mean "text-brand"?
 `
-	if status != 1 || stdout != want || stderr != "gotw: Tailwind 3, because there is "+config+"\ngotw: 3 problems in 1 file\n" {
+	if status != 1 || stdout != want || stderr != "go4wind: Tailwind 3, because there is "+config+"\ngo4wind: 3 problems in 1 file\n" {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nwant\n%s", status, stdout, stderr, want)
 	}
 
 	write(config, `module.exports = { content: eval('["./*.html"]') }`)
-	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, "eval() can't be read without a JavaScript engine\nThe command gotwjs has one") {
+	if status, stdout, stderr = checkWith("-cwd", dir); status != 2 || stdout != "" || !strings.Contains(stderr, "eval() can't be read without a JavaScript engine\nThe command go4windjs has one") {
 		t.Errorf("status %d, stdout\n%s\nstderr\n%s\nfor a config that needs an engine", status, stdout, stderr)
 	}
 }
@@ -126,9 +126,9 @@ func TestRunCheckTailwind4(t *testing.T) {
 		args           []string
 		stdout, stderr string
 	}{
-		{[]string{"-i", input}, brnd, "gotw: Tailwind 4, because " + input + ` has @import "tailwindcss"` + "\ngotw: 2 problems in 2 files\n"},
-		{[]string{"-tailwind", "4"}, brnd, "gotw: Tailwind 4\ngotw: 2 problems in 2 files\n"},
-		{[]string{"-tailwind", "3", home}, "", "gotw: Tailwind 3\ngotw: 0 problems in 1 file\n"}, // app.css has the others
+		{[]string{"-i", input}, brnd, "go4wind: Tailwind 4, because " + input + ` has @import "tailwindcss"` + "\ngo4wind: 2 problems in 2 files\n"},
+		{[]string{"-tailwind", "4"}, brnd, "go4wind: Tailwind 4\ngo4wind: 2 problems in 2 files\n"},
+		{[]string{"-tailwind", "3", home}, "", "go4wind: Tailwind 3\ngo4wind: 0 problems in 1 file\n"}, // app.css has the others
 	} {
 		status, stdout, stderr := checkWith(append([]string{"-cwd", dir}, tt.args...)...)
 		if status != min(1, len(tt.stdout)) || stdout != tt.stdout || stderr != tt.stderr {
@@ -158,7 +158,7 @@ func TestRunCheckRemark(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	remark := " KB of CSS are only for class names in " + notes + ". If your app does not use them, add this at the end of " + input + `: @source not "./notes.md";` + "\ngotw: 0 problems in 1 file\n"
+	remark := " KB of CSS are only for class names in " + notes + ". If your app does not use them, add this at the end of " + input + `: @source not "./notes.md";` + "\ngo4wind: 0 problems in 1 file\n"
 	for _, tt := range []struct {
 		option, stdout string
 	}{{"-tailwind=4", ""}, {"-json", "[]\n"}} {
@@ -207,7 +207,7 @@ func TestRunCheckJSON(t *testing.T) {
 
 	write(`<p class="[&>a]:flx"></p>`)
 	status, stdout, _ := checkWith(args...)
-	var got []gotw.Problem
+	var got []go4wind.Problem
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatal(err)
 	}

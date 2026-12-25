@@ -20,7 +20,7 @@ fs.writeFileSync(path.join(td, 'default-resolved-config.json'), JSON.stringify(
 const bin = path.join(__dirname, 'node_modules', 'tailwindcss', 'lib', 'cli.js');
 const postcss = require('postcss');
 const tailwindcss = require('tailwindcss');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-apply-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-apply-'));
 // An error's text as postcss writes it for CSS that is in no file.
 const message = s => s.replace('tailwindcss: ', '').replace(path.join(tmp, 'in.css'), '<css input>');
 (async () => {

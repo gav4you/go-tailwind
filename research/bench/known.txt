@@ -1,27 +1,27 @@
-# The stylesheets of these projects that gotw or gotwjs builds in another way
+# The stylesheets of these projects that go4wind or go4windjs builds in another way
 # than Tailwind, or not at all, and why. The nightly run only reports others.
 # When it says that one is the same by now, take it off this list.
 
 # A compiled program lies in the project. Tailwind takes words in it for class
-# names, and gotw leaves it out.
-gotw differs github.com_aydenstechdungeon_gospa@styles_main.css
-gotw differs github.com_stukennedy_irgo@cmd_irgo_templates_static_css_input.css
-gotw differs github.com_stukennedy_irgo@static_css_input.css
-gotwjs differs github.com_aydenstechdungeon_gospa@styles_main.css
-gotwjs differs github.com_stukennedy_irgo@cmd_irgo_templates_static_css_input.css
-gotwjs differs github.com_stukennedy_irgo@static_css_input.css
+# names, and go4wind leaves it out.
+go4wind differs github.com_aydenstechdungeon_gospa@styles_main.css
+go4wind differs github.com_stukennedy_irgo@cmd_irgo_templates_static_css_input.css
+go4wind differs github.com_stukennedy_irgo@static_css_input.css
+go4windjs differs github.com_aydenstechdungeon_gospa@styles_main.css
+go4windjs differs github.com_stukennedy_irgo@cmd_irgo_templates_static_css_input.css
+go4windjs differs github.com_stukennedy_irgo@static_css_input.css
 
-# Without a config, Tailwind 3 reads no files. gotw reads all of them.
-gotw differs github.com_RazvanBerbece_ant.dev@static_css_style.css
-gotw differs github.com_g0ulartleo_mirante@static_css_custom.css
-gotw differs github.com_josephschec_go-htmx@view_css_app.css
-gotwjs differs github.com_RazvanBerbece_ant.dev@static_css_style.css
-gotwjs differs github.com_g0ulartleo_mirante@static_css_custom.css
-gotwjs differs github.com_josephschec_go-htmx@view_css_app.css
+# Without a config, Tailwind 3 reads no files. go4wind reads all of them.
+go4wind differs github.com_RazvanBerbece_ant.dev@static_css_style.css
+go4wind differs github.com_g0ulartleo_mirante@static_css_custom.css
+go4wind differs github.com_josephschec_go-htmx@view_css_app.css
+go4windjs differs github.com_RazvanBerbece_ant.dev@static_css_style.css
+go4windjs differs github.com_g0ulartleo_mirante@static_css_custom.css
+go4windjs differs github.com_josephschec_go-htmx@view_css_app.css
 
 # The pattern for the files has three stars. With them Tailwind 3 finds nothing
 # when there is a dot in the path of the project, as there is here.
-gotw differs github.com_David-Kalashir_crs-front@api_cmd_services_crsfront_static_css_input.css
-gotw differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static_css_input.css
-gotwjs differs github.com_David-Kalashir_crs-front@api_cmd_services_crsfront_static_css_input.css
-gotwjs differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static_css_input.css
+go4wind differs github.com_David-Kalashir_crs-front@api_cmd_services_crsfront_static_css_input.css
+go4wind differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static_css_input.css
+go4windjs differs github.com_David-Kalashir_crs-front@api_cmd_services_crsfront_static_css_input.css
+go4windjs differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static_css_input.css

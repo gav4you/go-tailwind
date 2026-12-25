@@ -33,6 +33,6 @@ distinct: Q54 was about the work to keep up with Tailwind, and this is about whe
 **Nothing to build.** What it means for go4wind:
 
 - **It follows a project that is alive,** used 110 million times a week by npm's count (S225), and moves slowly enough to follow. The daily comparison with the newest Tailwind takes care of the rest.
-- **It would survive without it.** `gotw` has the whole of versions 3 and 4 in it, under licences that nobody can take back, and its tests have the expected stylesheets with them.
+- **It would survive without it.** `go4wind` has the whole of versions 3 and 4 in it, under licences that nobody can take back, and its tests have the expected stylesheets with them.
 - **One person carries most of Tailwind now.** go4wind has one maintainer too. That is a risk for both, and no reason to choose the one or the other.
-- **Whoever wants ready-made components can't buy Tailwind's any more.** That speaks for the free ones that Go projects import, such as templUI and daisyUI, and `gotw` builds both without Node.
+- **Whoever wants ready-made components can't buy Tailwind's any more.** That speaks for the free ones that Go projects import, such as templUI and daisyUI, and `go4wind` builds both without Node.

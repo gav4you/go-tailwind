@@ -47,7 +47,7 @@ func (c *comparison) markdown() string {
 	c.addTests(r)
 	if c.Version != c.Engine {
 		r.add("## How to bring the engine to %s\n\n%s\n\nThe first command names the new version everywhere, installs it, and writes the data and the recordings. The changes in Tailwind's source are then ported to Go by hand, until the tests pass. In the pull request the comparison runs again, and it has to find the engine the same as npm tailwindcss %[1]s before the merge.",
-			c.Version, fence("sh", "go run ./tools/releases update "+c.Version+"\ngo test ./... && (cd gotwjs && go test ./...)"))
+			c.Version, fence("sh", "go run ./tools/releases update "+c.Version+"\ngo test ./... && (cd go4windjs && go test ./...)"))
 	}
 	if c.Run != "" {
 		r.add("The whole report is with [the run that made it](%s).", c.Run)
@@ -87,7 +87,7 @@ func (c *comparison) table() string {
 		fmt.Fprintf(&b, "| Other tests, with the new recordings | %s | %s | |\n", number(c.TestsRan), number(n))
 	}
 	if unread > 0 {
-		fmt.Fprintf(&b, "\n%s of the stylesheets have a config that needs a JavaScript engine. The Go tests of %s build them.", number(unread), code("gotwjs"))
+		fmt.Fprintf(&b, "\n%s of the stylesheets have a config that needs a JavaScript engine. The Go tests of %s build them.", number(unread), code("go4windjs"))
 	}
 	return strings.TrimSpace(b.String())
 }

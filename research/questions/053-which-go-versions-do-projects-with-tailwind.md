@@ -25,4 +25,4 @@ reopen: People report that they can't move to Go 1.24.
 
 ## Opinion
 
-**Drop** support for older versions. `go tool` needs 1.24 anyway, and it is the best way to install gotw. The other way round, there is no reason to ask for more than 1.24 either, as long as nothing in the code needs it.
+**Drop** support for older versions. `go tool` needs 1.24 anyway, and it is the best way to install go4wind. The other way round, there is no reason to ask for more than 1.24 either, as long as nothing in the code needs it.

@@ -19,7 +19,7 @@ GitHub starts some scheduled runs late or never. The page of the workflow has a 
 You need Node for this. The issue about the release says which files of Tailwind's source have changed, and what differs.
 
 1. `go run ./tools/releases update <version>` installs the release in `reference/`, or in `reference/tailwind4/` for version 4. It writes the engine's data and all recordings again, and changes the version in the code.
-2. Port the changes to Go, until `go test ./...` passes, here and in `gotwjs/`. A build that Tailwind now does like the engine, although it is in the list of known gaps in `internal/recorded`, fails too: take it off the list. When Tailwind itself now crashes on an input, the recording has an error such as `Cannot read properties of undefined`: move the input to a Go test that says what the engine does instead.
+2. Port the changes to Go, until `go test ./...` passes, here and in `go4windjs/`. A build that Tailwind now does like the engine, although it is in the list of known gaps in `internal/recorded`, fails too: take it off the list. When Tailwind itself now crashes on an input, the recording has an error such as `Cannot read properties of undefined`: move the input to a Go test that says what the engine does instead.
 3. Change the version where the documentation has it (`git grep -F <old version>`), and say in the engine's notes what the release changed.
 4. Open a pull request. The workflow records everything once more and compares.
 

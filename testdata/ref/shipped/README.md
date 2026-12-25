@@ -13,7 +13,7 @@ This is the reference for decision 8's shipped-CSS check. The Postiz Go port's P
 "Loaded by" counts the `*_client-reference-manifest.js` files under `.next/server/app` that name the file.
 
 ## Comparing
-- Next 16's production build minified this file. Normalize both sides before comparing rule by rule with `gotw -pipeline postcss`.
+- Next 16's production build minified this file. Normalize both sides before comparing rule by rule with `go4wind -pipeline postcss`.
 - The main sheet holds 79 `-webkit-` strings, although Postiz runs no autoprefixer. Check where they come from: the sources (preflight, global.scss, the bundled CSS) or Next's own minifier.
 
 ## Licences

@@ -1,4 +1,4 @@
-// Package cli is the gotw command, shared by cmd/gotw and by gotwjs, which adds
+// Package cli is the go4wind command, shared by cmd/go4wind and by go4windjs, which adds
 // a JavaScript engine for the config.
 package cli
 
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/outfile"
 	"github.com/gav4you/go4wind/tailwind"
@@ -30,7 +30,7 @@ import (
 
 // Main runs the program name with the arguments of this process. o has what no
 // argument sets, and more are the commands that only this program has.
-func Main(name string, o gotw.Options, more ...Command) {
+func Main(name string, o go4wind.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
@@ -63,7 +63,7 @@ Tailwind's own command, so %[1]s can be written wherever that says tailwindcss.
 
 // runBuild runs the command without a name, or with the name build, and returns
 // its exit status. o has what no argument sets.
-func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
+func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	input := f.String("i, input", "", "input CSS `file`, or - for standard input (default: only Tailwind's own styles)")
 	output := f.String("o, output", "", "output `file` (default: standard output)")
@@ -80,15 +80,15 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	noLibraries := f.Bool("no-libraries", "do not scan the packages with templ or gomponents components that the scanned files import")
 	plugins := f.String("plugins", "", "comma-separated `names` of Go plugins to use with Tailwind 3 besides the config's ("+strings.Join(tailwind.PluginNames(), ", ")+")")
 	noPrefix := f.Bool("no-autoprefixer", "leave out the vendor prefixes that Tailwind 3's command adds")
-	pipeline := f.String("pipeline", string(gotw.CLI), "`name` of the tool whose output to write: cli for Tailwind's command (default), postcss for its plugin in a bundler's PostCSS config, without vendor prefixes, or next for a production build of Next 16, which also minifies")
+	pipeline := f.String("pipeline", string(go4wind.CLI), "`name` of the tool whose output to write: cli for Tailwind's command (default), postcss for its plugin in a bundler's PostCSS config, without vendor prefixes, or next for a production build of Next 16, which also minifies")
 	inlineImports := f.Bool("inline-imports", "put the CSS files that the input imports in the output of the pipelines postcss and next too, as Tailwind 4 always does")
 	candidates := f.String("candidates", "", "`file` with a class name on each line, to use in place of scanning files")
 	sourceMap := f.Optional("map", "add a source map for the developer tools of a browser, with Tailwind 4 (-map=`file`: in a file of its own)", isAnything)
 	silent := f.Bool("silent", "print only errors")
 	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
-	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o gotw.cjs")
-	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o gotw.js, or gotw.ts in a project with TypeScript")
-	webpackLoader := f.Bool("webpack-loader", "write the loader that does the same for webpack, Rspack and Turbopack without PostCSS, in place of @tailwindcss/webpack or @tailwindcss/turbopack, e.g. with -o gotw-loader.cjs")
+	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o go4wind.cjs")
+	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o go4wind.js, or go4wind.ts in a project with TypeScript")
+	webpackLoader := f.Bool("webpack-loader", "write the loader that does the same for webpack, Rspack and Turbopack without PostCSS, in place of @tailwindcss/webpack or @tailwindcss/turbopack, e.g. with -o go4wind-loader.cjs")
 	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects
@@ -133,7 +133,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 
 	o.Version, o.Input, o.ConfigPath, o.Dir = *version, PathIn(*cwd, *input), PathIn(*cwd, *config), *cwd
 	o.Minify, o.Optimize, o.SourceMap, o.NoLibraries = *minify, *optimize, sourceMap.Given, *noLibraries
-	o.Pipeline, o.NoAutoprefixer, o.InlineImports = gotw.Pipeline(*pipeline), *noPrefix, *inlineImports
+	o.Pipeline, o.NoAutoprefixer, o.InlineImports = go4wind.Pipeline(*pipeline), *noPrefix, *inlineImports
 	if *plugins != "" {
 		o.Plugins = strings.Split(*plugins, ",")
 	}
@@ -199,7 +199,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 
 	switch {
 	case *diff:
-		res, err := gotw.Diff(o, to.stylesheet)
+		res, err := go4wind.Diff(o, to.stylesheet)
 		report(res.Result, err, o, news)
 		if err != nil {
 			return fail(noBuild, err)
@@ -222,13 +222,13 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 			// comes from standard input: reading from it takes one of these.
 			runtime.GOMAXPROCS(2)
 		}
-		err = gotw.Stdio(o, os.Stdin, stdout)
+		err = go4wind.Stdio(o, os.Stdin, stdout)
 	case *postcssPlugin:
-		err = save(to.stylesheet, gotw.PostCSSPlugin, stdout)
+		err = save(to.stylesheet, go4wind.PostCSSPlugin, stdout)
 	case *vitePlugin:
-		err = save(to.stylesheet, gotw.VitePlugin, stdout)
+		err = save(to.stylesheet, go4wind.VitePlugin, stdout)
 	case *webpackLoader:
-		err = save(to.stylesheet, gotw.WebpackLoader, stdout)
+		err = save(to.stylesheet, go4wind.WebpackLoader, stdout)
 	default:
 		err = build(o, to, stdout, news)
 	}
@@ -241,7 +241,7 @@ func runBuild(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 // readStandardInput has a build take its input CSS from standard input, for "-i -".
 // Imports start in the current folder then, also with -cwd, as with Tailwind's own
 // commands.
-func readStandardInput(o *gotw.Options) error {
+func readStandardInput(o *go4wind.Options) error {
 	css, err := io.ReadAll(os.Stdin)
 	o.Input, o.InputCSS = "stdin.css", cmp.Or(string(css), "\n")
 	return err
@@ -260,12 +260,12 @@ func overwrites(cwd, input, output string) bool {
 
 // build builds the stylesheet once and saves it. It prints what it was made of
 // and the warnings to news.
-func build(o gotw.Options, to target, stdout, news io.Writer) error {
+func build(o go4wind.Options, to target, stdout, news io.Writer) error {
 	// The garbage collector runs each time the memory in use has doubled, which
 	// is often in a program that has just started. It counts these 32 MB too,
 	// although the system provides no memory for them, as nothing writes there.
 	head := make([]byte, 32<<20)
-	res, err := gotw.Build(o)
+	res, err := go4wind.Build(o)
 	runtime.KeepAlive(head)
 	report(res, err, o, news)
 	if err != nil {
@@ -287,7 +287,7 @@ func build(o gotw.Options, to target, stdout, news io.Writer) error {
 
 // report prints what a stylesheet was made of and the warnings. err is that of
 // the build.
-func report(res gotw.Result, err error, o gotw.Options, news io.Writer) {
+func report(res go4wind.Result, err error, o go4wind.Options, news io.Writer) {
 	if res.Version != 0 {
 		fmt.Fprintln(news, chosen(res))
 	}
@@ -310,7 +310,7 @@ type target struct {
 
 // addSourceMap returns the stylesheet with its source map, if it has one, or with
 // the name of the file that it saves that in.
-func (t target) addSourceMap(res gotw.Result) (css string, err error) {
+func (t target) addSourceMap(res go4wind.Result) (css string, err error) {
 	if t.sourceMap == "" || res.SourceMap == "" {
 		return res.WithSourceMap(), nil
 	}
@@ -334,13 +334,13 @@ func (t target) addSourceMap(res gotw.Result) (css string, err error) {
 }
 
 // usesTailwind3 says whether a project is one for Tailwind 3.
-func usesTailwind3(o gotw.Options) bool {
+func usesTailwind3(o go4wind.Options) bool {
 	o.Candidates = []string{} // so that there is not much to do
-	res, _ := gotw.Build(o)
+	res, _ := go4wind.Build(o)
 	return res.Version == 3
 }
 
-// Misused prints what is wrong with the options of a command such as "gotw
+// Misused prints what is wrong with the options of a command such as "go4wind
 // check", and returns the exit status for that.
 func Misused(stderr io.Writer, name string, err error) int {
 	fmt.Fprintf(stderr, "%[1]s: %[2]v\nRun %[1]s -h for the options.\n", name, err)
@@ -427,7 +427,7 @@ func save(path, text string, stdout io.Writer) error {
 }
 
 // scanned says what a stylesheet was built from.
-func scanned(res gotw.Result) string {
+func scanned(res go4wind.Result) string {
 	s := fmt.Sprintf("%d files, %d candidates", len(res.Files), res.Candidates)
 	if len(res.Libraries) > 0 {
 		s += ", with components from " + strings.Join(res.Libraries, ", ")
@@ -436,7 +436,7 @@ func scanned(res gotw.Result) string {
 }
 
 // chosen says which version of Tailwind CSS is in use, and why.
-func chosen(res gotw.Result) string {
+func chosen(res go4wind.Result) string {
 	s := fmt.Sprintf("%s: Tailwind %d", command, res.Version)
 	if res.VersionReason != "" {
 		s += ", because " + shortPaths(res.VersionReason)
@@ -473,10 +473,10 @@ var (
 )
 
 func message(err error) string {
-	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "gotw: "))
+	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "go4wind: "))
 	var needsEngine *tailwind.UnsupportedError
 	if errors.As(err, &needsEngine) {
-		s += "\nThe command gotwjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code"
+		s += "\nThe command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code"
 	}
 	return s
 }

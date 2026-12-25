@@ -1,6 +1,6 @@
 // What make-postcss-fixtures.mjs, make-vite-fixtures.mjs and
 // make-webpack-fixtures.mjs share. They build projects with one of npm's plugins for
-// Node and with the one that gotw has for the same build.
+// Node and with the one that go4wind has for the same build.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -15,7 +15,7 @@ const modules = path.dirname(installed)
 /** Whether the Go tests can use what the plugins do here. */
 export const isForRecords = path.sep === '/' && !process.versions.bun // on Windows the paths are others, and in Bun there is no talk
 
-/** What gotw's plugin and gotw wrote to each other. */
+/** What go4wind's plugin and go4wind wrote to each other. */
 export const talk = []
 
 const { spawn } = childProcess
@@ -39,11 +39,11 @@ childProcess.spawn = (file, args, options) => {
 }
 syncBuiltinESMExports()
 
-/** Builds gotw, and has it write one of its plugins. */
+/** Builds go4wind, and has it write one of its plugins. */
 export function buildProgram(option, name) {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-'))
-  const program = path.join(folder, 'gotw.exe')
-  childProcess.execFileSync('go', ['build', '-o', program, './cmd/gotw'], { cwd: top, stdio: 'inherit' })
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-'))
+  const program = path.join(folder, 'go4wind.exe')
+  childProcess.execFileSync('go', ['build', '-o', program, './cmd/go4wind'], { cwd: top, stdio: 'inherit' })
   childProcess.execFileSync(program, [option, '-o', path.join(folder, name)], { stdio: 'inherit' })
   return program
 }
@@ -89,7 +89,7 @@ export function undoEdits(folder, files, edits = []) {
 
 /** Returns a function that shortens the name of a file in a project. */
 export function shortener(folder) {
-  // Tailwind's own stylesheets are in gotw, and have no folder there
+  // Tailwind's own stylesheets are in go4wind, and have no folder there
   const own = [fs.realpathSync(modules), process.cwd()].map((folder) => path.join(folder, 'tailwindcss') + path.sep)
   return (file) => {
     if (!file) return '<no file>'
@@ -156,7 +156,7 @@ export function check(name, want, got) {
 /** Prints how many cases were the same, and ends. */
 export function finish(ok = true) {
   console.log(`${count} stylesheets, ${differing.length} not the same`)
-  process.exit(ok && !differing.length ? 0 : 1) // gotw is still running
+  process.exit(ok && !differing.length ? 0 : 1) // go4wind is still running
 }
 
 /** The messages of V8, and of Bun's engine, for a mistake that npm's plugins do not expect. */

@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -77,7 +77,7 @@ func run() error {
 		}
 		e, shares, err := look(root, j, leaveOut)
 		if err != nil {
-			continue // gotw can't build it, or Tailwind neither
+			continue // go4wind can't build it, or Tailwind neither
 		}
 		built++
 		for name, s := range shares {
@@ -122,11 +122,11 @@ type extra struct {
 
 func look(root string, j job, leaveOut func(kind, file string) bool) (extra, map[string]*share, error) {
 	dir := filepath.Join(root, j.Dir)
-	options := gotw.Options{Dir: dir, Input: filepath.Join(dir, j.Input), NoLibraries: true}
+	options := go4wind.Options{Dir: dir, Input: filepath.Join(dir, j.Input), NoLibraries: true}
 	if j.Config != "" {
 		options.ConfigPath = filepath.Join(dir, j.Config)
 	}
-	full, err := gotw.Build(options)
+	full, err := go4wind.Build(options)
 	if err != nil {
 		return extra{}, nil, err
 	}
@@ -184,7 +184,7 @@ func look(root string, j job, leaveOut func(kind, file string) bool) (extra, map
 		}
 	}
 	options.Version = full.Version
-	part, err := gotw.Build(options)
+	part, err := go4wind.Build(options)
 	if err != nil {
 		return extra{}, nil, err
 	}

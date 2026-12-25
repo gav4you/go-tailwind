@@ -1,8 +1,8 @@
 // Command trust builds small projects as a stranger with bad intentions could
 // have written them, and says what came of it.
 //
-//	go run ./trust [-only REGEXP] [-modules DIR] 3 'gotw' 'node …/tailwindcss/lib/cli.js'
-//	go run ./trust [-only REGEXP] [-modules DIR] 4 'gotw' 'node …/@tailwindcss/cli/dist/index.mjs'
+//	go run ./trust [-only REGEXP] [-modules DIR] 3 'go4wind' 'node …/tailwindcss/lib/cli.js'
+//	go run ./trust [-only REGEXP] [-modules DIR] 4 'go4wind' 'node …/@tailwindcss/cli/dist/index.mjs'
 //
 // DIR is a node_modules folder with that version of Tailwind, for the programs
 // that need one.
@@ -243,8 +243,8 @@ func explain(log string, err error) string {
 }
 
 var (
-	message = regexp.MustCompile(`^(?:gotw(?:js)?|\w*Error|error): (.*)`)
+	message = regexp.MustCompile(`^(?:go4wind(?:js)?|\w*Error|error): (.*)`)
 	colours = regexp.MustCompile(`\x1b\[\d*m`)
-	// notice is what gotw says about every build.
+	// notice is what go4wind says about every build.
 	notice = regexp.MustCompile(`^Tailwind [34], because|^warning:|^\d+ files`)
 )

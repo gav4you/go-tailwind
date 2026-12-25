@@ -18,7 +18,7 @@ reopen: Version 1.0.0 is out, or somebody wants to build styles in Go code that 
 
 [data/browser-2026-12-24.md](../data/browser-2026-12-24.md#go4wind-itself-in-the-browser) (S103):
 
-- A program of 25 lines runs `gotw.BuildText` in Chromium. It has 3.1 MB with brotli, starts in 0.11 seconds and builds a page in 10 to 60 ms.
+- A program of 25 lines runs `go4wind.BuildText` in Chromium. It has 3.1 MB with brotli, starts in 0.11 seconds and builds a page in 10 to 60 ms.
 - For the classes of 24 projects it makes the same rules as Tailwind's script for the browser (S245), side by side in the same page.
 - 15 of 950 projects have Go code for the browser.
 

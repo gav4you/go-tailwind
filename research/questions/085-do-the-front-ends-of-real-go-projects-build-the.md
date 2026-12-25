@@ -1,6 +1,6 @@
 ---
 id: 85
-question: Do the front ends of real Go projects build the same with gotw's plugin for Vite?
+question: Do the front ends of real Go projects build the same with go4wind's plugin for Vite?
 status: open
 reach: 4
 impact: 3

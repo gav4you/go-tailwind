@@ -1,0 +1,713 @@
+package go4wind
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/classcheck"
+	"github.com/gav4you/go4wind/internal/classfind"
+	"github.com/gav4you/go4wind/internal/filekind"
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
+)
+
+// CheckOptions says what [Check] goes by, besides the build's own [Options].
+type CheckOptions struct {
+	// Files are checked instead of those that a build finds. Unlike content
+	// globs, their names are relative to the working directory.
+	Files []string
+	// CSS are globs, relative to Dir, of more stylesheets whose classes the
+	// project uses: ones outside Dir or in node_modules.
+	CSS []string
+	// Ignore are classes not to report. A * stands for any text: "js-*".
+	Ignore []string
+	// Forbid are classes to report although they exist, except for those that
+	// Ignore names. "text-[*" is for all sizes of text that are not in the theme,
+	// md:text-[11px] and text-[11px]! too, and "dark:*" for all classes with that
+	// variant.
+	Forbid []string
+	// Strict also reports the classes that do not look like Tailwind's.
+	Strict bool
+}
+
+// Problem is something that [Check] or [Diff] found, at a place in a file.
+type Problem struct {
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"` // counted in characters, from 1
+	// Class is the class that it is about, or "bg-*-500" when a part of it is only
+	// known at run time. It is empty when Diff found something else.
+	Class       string   `json:"class"`
+	Message     string   `json:"message"`
+	Suggestions []string `json:"suggestions,omitempty"` // classes that exist, the likeliest first
+}
+
+// String returns "file:line:column: message", which editors turn into a link.
+func (p Problem) String() string {
+	return fmt.Sprintf("%s:%d:%d: %s", p.File, p.Line, p.Column, p.Message)
+}
+
+// CheckResult is what [Check] found.
+type CheckResult struct {
+	Problems []Problem // in the order of Files, from the top of each
+	Files    []string  // the files checked, and then the pages that no content glob matches
+	Classes  int       // the classes in them
+	// Remarks are about the stylesheet and need not be mistakes. With Tailwind 4
+	// there is one when a large part of the CSS is only for class names in files
+	// that are no pages, such as a plugin or instructions for an AI assistant. It
+	// has the line that leaves them out.
+	Remarks []string
+	// Version and VersionReason are the same as in Result.
+	Version       int
+	VersionReason string
+}
+
+// Check looks for misspelled and unknown classes, ones that Tailwind makes no
+// CSS for and that are not the project's own, and for classes that Tailwind does
+// not see. In a test:
+//
+//	res, err := go4wind.Check(options, go4wind.CheckOptions{})
+//	if err != nil {
+//		t.Fatal(err)
+//	}
+//	for _, p := range res.Problems {
+//		t.Error(p)
+//	}
+//
+// It checks the files that a build finds: those that the content globs match
+// or, with Tailwind 4 or without a config, all those that Tailwind 4 looks for
+// classes in, except documents and data such as Markdown and JSON. Tests and
+// files in node_modules and vendor are left out, and so are generated Go files
+// and the scripts of bundlers and minifiers. In the others it reads class
+// attributes, the arguments of class helpers such as templ.KV and clsx, fields
+// and variables named for classes, and other strings that are plainly lists of
+// classes.
+//
+// Without an Input it uses the stylesheet in the project that loads Tailwind 4,
+// if there is one. It is an error if there are several, if the stylesheet does
+// not build, or if there is nothing to check because the files have no classes.
+//
+// The project's own classes are those in the input CSS, in the stylesheets
+// and <style> elements under Dir and in the folders of its front ends, and in
+// the selectors that its scripts look up. Those that a variant looks for, such
+// as dark, are known as well. So are the classes that the project has from
+// Tailwind in another way: with a stylesheet or a config that is not the one
+// checked, or from a server, as with Tailwind's script or daisyUI's stylesheet.
+//
+// A class that is in none of these is reported when it looks like one of
+// Tailwind's: it has a variant, a value in brackets, a number or a colour that
+// the config or the theme lacks, only Tailwind's default theme has it, or it is a
+// letter away from a class that exists. When the project has daisyUI, a class that
+// only an older version of that has is reported too, such as form-control. A name
+// like card-title or js-toggle is only reported with Strict. The message says so
+// when the theme lacks the colour, or when the class is from a plugin that is not
+// loaded.
+//
+// It also says why a class that exists is not in the stylesheet of a build with
+// these options:
+//
+//   - It is put together at run time, as in "bg-" + color, and no file has the
+//     whole class. What the values can be is looked up in the code. If that does
+//     not tell, the class is reported as bg-*, unless it can be a name of the
+//     project's own.
+//   - With Tailwind 4, it touches a ${...} in a template string.
+//   - It is in a page that no content glob or @source matches. That is only
+//     reported if the app uses the page, and if the classes can come from nowhere
+//     else: not for examples, tests and emails, and not in a project with several
+//     stylesheets that load Tailwind.
+//
+// It says nothing about that when the options do not tell which files a build
+// scans, or when the page may be in a file that a build writes and git ignores.
+func Check(o Options, co CheckOptions) (res CheckResult, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("go4wind: %v", r)
+		}
+	}()
+	if err := o.check(); err != nil {
+		return res, err
+	}
+	// The config and the files are those of a build
+	b := NewBuilder(o)
+	if err := b.loadVersion(); err != nil {
+		return res, err
+	}
+	if !o.hasInput() && o.Version != 3 && !o.isForTailwind3() {
+		// It has the last word on the version, and the theme of Tailwind 4
+		if o.Input, err = b.o.findInput(b.version); err != nil {
+			return res, err
+		}
+		b = NewBuilder(o)
+		if err := b.loadVersion(); err != nil {
+			return res, err
+		}
+	}
+	res.Version, res.VersionReason = b.res.Version, b.res.VersionReason
+	load := b.checker3
+	if b.version == 4 {
+		load = b.checker4
+	}
+	c, files, err := load(co)
+	if err != nil {
+		return res, err
+	}
+	c.others = &others{missing: c.missing}
+	c.forbid, c.allow = c.rules(co.Forbid), c.rules(co.Ignore)
+	var found [][]Problem // in each of the files
+	for _, file := range files {
+		text, err := jsmodule.FromDisk(file)
+		if err != nil {
+			return res, err
+		}
+		if filekind.Skip(file, text) {
+			continue
+		}
+		problems, classes := c.check(file, string(text))
+		found = append(found, problems)
+		res.Classes += classes
+		res.Files = append(res.Files, file)
+	}
+	if res.Classes == 0 && len(co.Files) == 0 {
+		if why, misses := b.whyNone(b.found.files); misses || len(res.Files) == 0 {
+			return res, errors.New("go4wind: no classes to check, because " + why)
+		}
+	}
+	pages, err := c.missing.pages(c, co.Files)
+	for _, p := range pages {
+		i := -1
+		if len(co.Files) > 0 { // it can be one of them
+			i = slices.IndexFunc(res.Files, func(file string) bool { return realSlashPath(file) == p.name })
+		}
+		if i < 0 {
+			i = len(found)
+			found = append(found, nil)
+			res.Files = append(res.Files, filepath.FromSlash(p.name))
+		}
+		found[i] = append(found[i], p.problem)
+		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
+	}
+	res.Problems = slices.Concat(found...)
+	if e, ok := b.engine.(*tailwind4Engine); ok && len(co.Files) == 0 && err == nil {
+		res.Remarks = c.remarks(e.compile)
+	}
+	return res, err
+}
+
+// findInput returns the stylesheet in the project that loads Tailwind, for
+// options that name no input CSS and that version was chosen for. It is "" when
+// there is none, or when the project has all that Tailwind 3 needs in its
+// config.
+func (o Options) findInput(version int) (string, error) {
+	inputs := map[filekind.Kind][]string{}
+	err := o.walk(func(file string, copied bool) {
+		if copied || !filekind.IsStylesheet(file) {
+			return
+		}
+		if css, err := jsmodule.FromDisk(file); err == nil {
+			s, _ := filekind.FindSign(string(css))
+			inputs[s.Kind] = append(inputs[s.Kind], file)
+		}
+	})
+	for3, for4 := inputs[filekind.Loads3], inputs[filekind.Loads4]
+	switch {
+	case err != nil:
+		return "", err
+	case len(for3) > 0 && version == 3:
+		return "", nil
+	case len(for4) == 1:
+		return for4[0], nil
+	case len(for4) > 1:
+		others := ""
+		if n := len(for4) - 3; n > 0 {
+			for4, others = for4[:3], fmt.Sprintf(" and %d more", n)
+		}
+		return "", fmt.Errorf("go4wind: the input CSS is not named, and it can be any of %s%s", strings.Join(for4, ", "), others)
+	case len(for3) > 0:
+		return for3[0], nil
+	}
+	return "", nil
+}
+
+// checker3 returns the files to check for Tailwind 3, and what to check them
+// with.
+func (b *Builder) checker3(co CheckOptions) (c *checker, files []string, err error) {
+	if err := b.loadInput(); err != nil {
+		return nil, nil, err
+	}
+	if _, err := b.loadConfig(); err != nil {
+		return nil, nil, err
+	}
+	if err := b.tryInput(); err != nil {
+		return nil, nil, err
+	}
+	b.found, err = search(b.find)
+	scanned := b.found.files
+	if files = co.Files; len(files) == 0 {
+		if err != nil {
+			return nil, nil, err
+		}
+		files = b.ownFiles(scanned)
+		if b.all {
+			files = slices.DeleteFunc(files, filekind.IsDocument)
+		}
+	}
+	var sheets []string
+	if b.o.Input != "" && b.o.InputCSS == "" {
+		sheets = append(sheets, b.o.Input)
+	}
+	own, err := findOwnClasses(b.o, co, b.cfg.Prefix, sheets)
+	if err != nil {
+		return nil, nil, err
+	}
+	own.add(classfind.Styles{Classes: append(slices.Clone(b.cfg.Safelist), b.cfg.Blocklist...)})
+	build := func(classes []string) (string, error) {
+		return tailwind.Build(b.cfg, "@tailwind components; @tailwind utilities;", classes)
+	}
+	c = &checker{
+		Checker: classcheck.Tailwind3(b.cfg, own.has), strict: co.Strict, separator: b.cfg.Separator, build: build, plugins: b.cfgPath,
+		missing: b.newMissing(3, own, scanned, b.input, b.config),
+	}
+	c.missing.content = b.cfg.Content
+	if b.o.Content != nil {
+		// They may be only for this check when the config has its own
+		if cfg, _, err := b.o.readConfig(b.at, jsmodule.FromDisk); err != nil || len(cfg.Content) > 0 {
+			c.missing.scanned = nil
+		}
+	}
+	return c, files, own.addVariants(c)
+}
+
+// tryInput returns the error that stops a build with Tailwind 3. No class is in a
+// stylesheet then. A bundler can have Sass for it, though, and its own way to find
+// what is imported, as with ~bootstrap/scss/grid.
+func (b *Builder) tryInput() error {
+	switch filepath.Ext(b.o.inputName()) {
+	case ".scss", ".sass", ".less", ".styl":
+		return nil
+	}
+	opts := b.o.engineOptions()
+	opts.Autoprefixer = false
+	_, err := tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	if err != nil && notFoundRe.MatchString(err.Error()) {
+		opts.PostCSS = true // it leaves the imports alone
+		_, err = tailwind.BuildWith(b.cfg, b.css, nil, opts)
+	}
+	return b.explain3(err)
+}
+
+var notFoundRe = lazyregexp.New(`^Failed to find '[^.]`)
+
+// checker4 is checker3 for Tailwind 4.
+func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err error) {
+	b.input = deps{}
+	if err := b.compile(); err != nil {
+		return nil, nil, err
+	}
+	if b.o.Content != nil {
+		return nil, nil, errors.New("go4wind: Tailwind 4 has no content globs, so name the files to check in place of them")
+	}
+	if b.o.ConfigPath != "" && b.unused != "" {
+		return nil, nil, errors.New("go4wind: " + b.withoutEffect()[0])
+	}
+	compiled := b.engine.(*tailwind4Engine).compiled
+	b.found, err = search(b.find)
+	scanned := b.found.files
+	if files = co.Files; len(files) == 0 {
+		if err != nil {
+			return nil, nil, err
+		}
+		files = slices.DeleteFunc(b.ownFiles(scanned), filekind.IsDocument)
+	}
+	prefix := compiled.Prefix()
+	if prefix != "" {
+		prefix += ":"
+	}
+	var sheets []string
+	for file := range b.input {
+		if file == b.o.Input || filekind.IsStylesheet(file) { // not the configs that it looked for
+			sheets = append(sheets, file)
+		}
+	}
+	own, err := findOwnClasses(b.o, co, prefix, sheets)
+	if err != nil {
+		return nil, nil, err
+	}
+	own.names["not-prose"] = true // the typography plugin looks for it without the prefix
+	c = &checker{
+		Checker: classcheck.Tailwind4(compiled, own.has), strict: co.Strict, separator: ":", build: compiled.Build, plugins: b.o.Input,
+		missing: b.newMissing(4, own, scanned, b.input),
+	}
+	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
+	return c, files, own.addVariants(c)
+}
+
+// ownFiles returns those of the content files that are the project's own and no
+// tests, and the templ files of the Go files among them that templ generates.
+func (b *Builder) ownFiles(scanned []string) []string {
+	files := slices.DeleteFunc(slices.Clone(scanned), func(file string) bool {
+		rel, err := filepath.Rel(b.o.Dir, filepath.FromSlash(file))
+		if err != nil {
+			return false
+		}
+		rel = filepath.ToSlash(rel)
+		return filekind.IsTest(rel) || slices.ContainsFunc(strings.Split(rel, "/"), filekind.IsOthers)
+	})
+	for _, file := range files {
+		if name, ok := strings.CutSuffix(file, "_templ.go"); ok {
+			if _, err := os.Stat(name + ".templ"); err == nil {
+				files = append(files, name+".templ")
+			}
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
+}
+
+// ---- checking a file ----
+
+type checker struct {
+	*classcheck.Checker
+	strict    bool
+	separator string
+	build     func(classes []string) (string, error) // their CSS
+	plugins   string                                 // the file that says which plugins there are, or ""
+	missing   *missing
+	others    *others
+
+	forbid, allow []rule
+}
+
+// list is a list of classes and how many of them there are.
+type list struct {
+	classfind.List
+	exist      int
+	utilities  int              // those that can be nothing but Tailwind's: p-4, hover:flex
+	properties []classfind.Word // [color:red] in code, where it can be a variant as well
+}
+
+var rowRe = lazyregexp.New(`<tr\s[^<>]*$`)
+
+// with returns what a class of the list is written with, for Judge.
+func (l list) with(src string, w classfind.Word) []string {
+	var out []string
+	for _, w := range l.Words {
+		out = append(out, w.Text)
+	}
+	if strings.HasSuffix(w.Text, "hover") && rowRe.MatchString(src[:w.Pos]) { // tw:hover too
+		out = append(out, classcheck.Row)
+	}
+	return out
+}
+
+// hasFull reports whether the list has a class for this value of CSS, which is one
+// of the suggestions: "cursor-n-resize": "n-resize".
+func (l list) hasFull(value string, suggestions []string) bool {
+	return slices.ContainsFunc(l.Words, func(w classfind.Word) bool {
+		return strings.HasSuffix(w.Text, "-"+value) && slices.Contains(suggestions, w.Text)
+	})
+}
+
+// isClasses reports whether a text, if it is one, is a list of classes: half of
+// its words exist, and two can only be Tailwind's. One is enough unless the text
+// can be CSS: "text-decoration: line-through", "opacity 1s, color 1s ease-in-out".
+func (l list) isClasses() bool {
+	switch {
+	case l.Kind != classfind.Text && l.Kind != classfind.Loose:
+		return true
+	case l.utilities == 0 || l.exist*2 < len(l.Words):
+		return false
+	case l.utilities > 1:
+		return true
+	}
+	return l.Kind == classfind.Text && !slices.ContainsFunc(l.Words, func(w classfind.Word) bool {
+		text, _, _ := strings.Cut(w.Text, "[")
+		return strings.Contains(text, ",") || strings.HasSuffix(text, ":")
+	})
+}
+
+// lists returns the lists of classes in a file.
+func (c *checker) lists(file, src string) []list {
+	var out []list
+	for _, found := range classfind.Find(file, src) {
+		l := list{List: found}
+		if l.Kind != classfind.Attr {
+			l.Words = slices.DeleteFunc(l.Words, func(w classfind.Word) bool {
+				isVariant := strings.HasSuffix(w.Text, "]") && c.IsVariant(w.Text)
+				if isVariant && c.Has(w.Text) {
+					l.properties = append(l.properties, w)
+				}
+				return isVariant || selectorRe.MatchString(w.Text)
+			})
+		}
+		for _, w := range l.Words {
+			if c.Exists(w.Text) {
+				l.exist++
+				if strings.ContainsAny(w.Text, "-:/[") && c.Has(w.Text) {
+					l.utilities++
+				}
+			}
+		}
+		if !l.isClasses() {
+			continue
+		}
+		if l.Kind == classfind.Code && l.utilities == 0 && l.exist*2 < len(l.Words) && slices.ContainsFunc(l.Words, func(w classfind.Word) bool { return proseRe.MatchString(w.Text) }) {
+			continue // "file_classes": "By class, all in one group (CSV)"
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// check returns the problems in a file and how many classes it has.
+func (c *checker) check(file, src string) (problems []Problem, classes int) {
+	lists := c.lists(file, src)
+	exist, utilities := 0, 0
+	for _, l := range lists {
+		classes += len(l.Words)
+		exist += l.exist
+		utilities += l.utilities
+	}
+	mostExist := utilities >= 5 && exist*5 >= classes*4
+
+	type found struct {
+		pos int
+		Problem
+	}
+	var all []found
+	for _, l := range lists {
+		for _, b := range l.Built {
+			if p, ok := c.missing.name(c, file, src, b); ok {
+				all = append(all, found{b.Pos, p})
+			}
+		}
+		for i := 0; i < len(l.Words); i++ {
+			w := l.Words[i]
+			if c.Exists(w.Text) {
+				continue
+			}
+			class, f, ok := c.spaced(src, l.Words[i:])
+			if ok {
+				i += strings.Count(class, " ")
+			} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
+				continue
+			} else if f = c.Judge(w.Text, l.with(src, w)...); l.Kind == classfind.Loose && l.hasFull(w.Text, f.Suggestions) {
+				continue
+			} else if !f.Likely {
+				// Next to Tailwind's classes, or in a file of them, one that is
+				// close to another of them is a slip as well, and text-heading
+				// needs a color that the theme lacks. And prose is that of
+				// Tailwind's plugin.
+				lacks := f.Lacks != "" && l.Kind != classfind.Loose && !ownStartRe.MatchString(w.Text)
+				near := (len(f.Suggestions) > 0 || f.Default || lacks) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
+				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
+				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
+					continue
+				}
+			}
+			if l.Kind != classfind.Attr && l.exist == 0 && bracketRe.MatchString(class) && !bracketedRe.MatchString(class) {
+				continue // it can be anything: "[text](url)"
+			}
+			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
+				continue
+			}
+			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}})
+		}
+		for _, w := range slices.Concat(l.Words, l.properties) {
+			if pattern, ok := c.forbidden(w.Text); ok && !isCode(w.Text) {
+				all = append(all, found{w.Pos, Problem{Class: w.Text, Message: `"` + w.Text + `" is forbidden by "` + pattern + `"`}})
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b found) int { return a.pos - b.pos })
+	name := display(file)
+	line, start, at := 1, 0, 0
+	for i, p := range all {
+		if i > 0 && p.pos == all[i-1].pos {
+			continue // it is in two lists, or unknown and forbidden
+		}
+		for ; at < p.pos; at++ {
+			if src[at] == '\n' {
+				line, start = line+1, at+1
+			}
+		}
+		p.File, p.Line, p.Column = name, line, utf8.RuneCountInString(src[start:p.pos])+1
+		problems = append(problems, p.Problem)
+	}
+	return problems, classes
+}
+
+// hasFamily reports whether a class is one of a set that is not Tailwind's,
+// going by the class it is written with: "bi bi-repeat", "card card-title",
+// "fe-row fe-500".
+func (c *checker) hasFamily(l list, class string) bool {
+	family, _, ok := strings.Cut(class, "-")
+	return ok && !c.Has(family) && slices.ContainsFunc(l.Words, func(w classfind.Word) bool {
+		return w.Text == family || w.Text != class && strings.HasPrefix(w.Text, family+"-") && !c.IsFamily(family) &&
+			!c.Exists(w.Text) && len(c.Judge(w.Text).Suggestions) == 0
+	})
+}
+
+// isPartOf reports whether a class is in the CSS of others, as step is in that
+// of daisyUI's steps. Tailwind 3 makes CSS for such a class itself.
+func (c *checker) isPartOf(class string, others []string) bool {
+	if c.missing.version == 3 || len(others) == 0 || strings.ContainsAny(class, ":[(") {
+		return false
+	}
+	css, err := c.build(others)
+	return err == nil && slices.Contains(classfind.Styled("", css).Classes, class)
+}
+
+// The classes that start with a bracket are [color:red] and [&_svg]:flex.
+var (
+	bracketRe   = lazyregexp.New(`^!?[\[\]]`)
+	bracketedRe = lazyregexp.New(`^!?\[(?:[a-z-]+:|.*\]:[-!\[a-z*@])`)
+)
+
+var functionRe = lazyregexp.New(`(?:^|[-:!])(?:calc|min|max|clamp|minmax|repeat|rgba?|hsla?|url|var)\(`)
+
+// spaced puts together a class that is written with spaces in it, which HTML
+// takes for several: w-[calc(100% - 2rem)] or hover: underline. ok is false
+// when the first word stands on its own.
+func (c *checker) spaced(src string, words []classfind.Word) (class string, f classcheck.Finding, ok bool) {
+	first := words[0].Text
+	class = first
+	isOpen := func(s string) bool {
+		if strings.Contains(first, "[") {
+			return strings.Count(s, "[") > strings.Count(s, "]")
+		}
+		return functionRe.MatchString(first) && strings.Count(s, "(") > strings.Count(s, ")")
+	}
+	variant := strings.HasSuffix(first, c.separator)
+	if !isOpen(first) && !variant {
+		return class, f, false
+	}
+	joined, end := first, words[0].Pos+len(first)
+	for _, w := range words[1:] {
+		if strings.TrimSpace(src[end:w.Pos]) != "" {
+			break
+		}
+		class += " " + w.Text
+		end = w.Pos + len(w.Text)
+		if variant {
+			joined += w.Text
+			ok = c.Exists(joined)
+			break
+		}
+		joined += "_" + w.Text
+		if ok = !isOpen(joined); ok {
+			break
+		}
+	}
+	if !ok {
+		return first, f, false
+	}
+	if c.Exists(joined) {
+		f.Suggestions = []string{joined}
+	} else {
+		f = c.Judge(joined) // something else is wrong with it too
+	}
+	f.Likely = true
+	return class, f, true
+}
+
+var (
+	letterRe    = lazyregexp.New(`\pL`)
+	entityRe    = lazyregexp.New(`&#?\w+;`)
+	directiveRe = lazyregexp.New(`^@[\w.]*(?:[(,;]|$)`)
+	selectorRe  = lazyregexp.New(`^[.#]|^\[[^:]*\]$`)
+	proseRe     = lazyregexp.New(`^\pL+[,.;!?]$`)
+	// ownStartRe matches classes that take a color and that often are one's own:
+	// from-left, to-top.
+	ownStartRe = lazyregexp.New(`^(?:from|via|to|accent)-`)
+	// regexpRe matches the pieces of a regular expression that looks for classes:
+	// class="(btn-[^"]+)", class="text-[a-z]+".
+	regexpRe = lazyregexp.New(`^\(|\[\^|\][+*?]$`)
+)
+
+// couldBeClass reports whether a word is a class as it is written: not a sign
+// between classes, half a class, code of the template, or text with escapes.
+func couldBeClass(word string) bool {
+	if !letterRe.MatchString(word) || regexpRe.MatchString(word) || strings.HasSuffix(word, "-") || strings.Contains(word, `\`) || entityRe.MatchString(word) {
+		return false
+	}
+	if word != "@container" && directiveRe.MatchString(word) || strings.HasPrefix(word, "::") { // @if(...), @Model.Class, ::Class
+		return false
+	}
+	depth := 0
+	for i, r := range word {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		case '<', '>', '=', '"', ';', '{', '}', '$':
+			if depth == 0 {
+				return false
+			}
+		case '\'', '`': // a string that ends or starts there
+			if depth == 0 && i > 0 && i < len(word)-1 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (c *checker) message(class string, f classcheck.Finding) string {
+	why := ""
+	switch {
+	case f.Lacks != "":
+		why = ": the theme has no " + f.Lacks
+	case f.Plugin != "" && c.plugins != "":
+		why = ": it is in the plugin " + f.Plugin + ", which " + display(c.plugins) + " doesn't load"
+	case f.Plugin != "":
+		why = ": it is in the plugin " + f.Plugin + ", which is not loaded"
+	case f.Default:
+		why = ": only Tailwind's default theme has it"
+	}
+	m := `unknown class "` + class + `"` + why
+	switch {
+	case f.Variant != "":
+		m = `unknown variant "` + f.Variant + `" in "` + class + `"` + why
+	case strings.Contains(class, " "):
+		m = `"` + class + `" has a space in it`
+	case f.Reason != "":
+		m = `"` + class + `" ` + f.Reason
+	}
+	switch n := len(f.Suggestions); n {
+	case 0:
+		return m
+	case 1:
+		return m + `; did you mean "` + f.Suggestions[0] + `"?`
+	default:
+		return m + `; did you mean "` + strings.Join(f.Suggestions[:n-1], `", "`) + `" or "` + f.Suggestions[n-1] + `"?`
+	}
+}
+
+// display returns a file's path from the working directory, or in full when it
+// is not under it.
+func display(file string) string {
+	abs, err := filepath.Abs(filepath.FromSlash(file))
+	if err != nil {
+		return file
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return abs
+	}
+	real, _ := filepath.EvalSymlinks(wd) // Tailwind 4 finds files by their real paths
+	for _, dir := range []string{wd, real} {
+		if rel, err := filepath.Rel(dir, abs); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
+	}
+	return abs
+}
