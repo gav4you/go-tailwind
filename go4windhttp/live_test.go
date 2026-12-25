@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -331,13 +333,58 @@ func TestLiveOutlastsTimeouts(t *testing.T) {
 	}
 }
 
+// A page hears the state again when nothing changes, so that it can tell when
+// the connection is dead.
+func TestLivePulse(t *testing.T) {
+	t.Parallel()
+	_, src, url := liveServer(t, nil)
+	src.set("a{}", nil, false)
+	states := follow(t, url)
+	if first, again := next(t, states), next(t, states); again != first {
+		t.Errorf("without a change, the state went from %+v to %+v", first, again)
+	}
+}
+
+// Some proxies pass on what the app sends, and never flush.
+func TestLiveBehindProxy(t *testing.T) {
+	_, src, url := liveServer(t, nil)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		req, err := http.NewRequestWithContext(r.Context(), "GET", url+r.URL.Path, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer res.Body.Close()
+		maps.Copy(w.Header(), res.Header)
+		io.Copy(w, res.Body) // until the page leaves
+	}))
+	t.Cleanup(proxy.Close)
+	states := follow(t, proxy.URL)
+	next(t, states)
+	for _, css := range []string{"a{}", "b{}", "c{}"} {
+		start := time.Now()
+		src.set(css, nil, false)
+		if st, want := next(t, states), newSheet(css).file; st.CSS != want {
+			t.Errorf("state = %+v, want %s", st, want)
+		}
+		if d := time.Since(start); d > pulse/2 {
+			t.Errorf("the state came after %v", d)
+		}
+	}
+}
+
 // Behind middleware that cannot stream, a page gets the state and an end, and
 // connects again.
 func TestLiveWithoutStreaming(t *testing.T) {
 	s := Live(t.Context(), "/styles/", &testSource{})
 	w := httptest.NewRecorder()
 	s.ServeHTTP(struct{ http.ResponseWriter }{w}, httptest.NewRequest("GET", "/styles/live", nil))
-	if got := w.Body.String(); !strings.HasPrefix(got, ":") || !strings.Contains(got, "\ndata: {") || !strings.HasSuffix(got, "}\n\n") {
+	if got := w.Body.String(); !strings.Contains(got, "\ndata: {") || !strings.HasSuffix(got, "\n\n") {
 		t.Errorf("body = %q", got)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,6 +122,33 @@ func TestNew(t *testing.T) {
 }
 
 // Pages ignore edits of Go files, but not one that puts an error right.
+// New has to open what hears about saves before it returns, and so before the app
+// listens on its port. Otherwise that port can still be taken when a tool stops the app
+// and starts the next one (see notify.Early).
+func TestNewOpensEarly(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("this looks into /proc")
+	}
+	isOpen := func() bool {
+		files, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(files, func(f os.DirEntry) bool {
+			to, _ := os.Readlink("/proc/self/fd/" + f.Name())
+			return strings.HasSuffix(to, "inotify")
+		})
+	}
+	eventually(t, "the end of the tests before", func() bool { return !isOpen() })
+	input := filepath.Join(t.TempDir(), "input.css")
+	write(t, input, "@tailwind utilities;")
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1)) // so that nothing else opens it
+	New(t.Context(), "/styles/", go4wind.Options{Input: input})
+	if !isOpen() {
+		t.Error("nothing hears about saves yet")
+	}
+}
+
 func TestErrorInGoFile(t *testing.T) {
 	heard := 0
 	see := (&source{}).follow(func(pages bool) { heard++ })

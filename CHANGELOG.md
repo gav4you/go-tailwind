@@ -22,12 +22,9 @@
 - A theme copied from [shadcn/ui](https://ui.shadcn.com) builds without Node. The stylesheets that it imports, `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1, [are part of `go4wind`](docs/config.md#tailwind-4). A project that has these packages gets its own.
 - When a stylesheet imports a package that isn't installed, the message says how to go on without Node. If there is a file with that name, it says to write `./` in front of it.
 - `go4wind -watch` and `go4wind.Watch` hear about a save from the system, on Linux, macOS, Windows and the BSDs. With 300 files a save is in the stylesheet after 0.03 s, which took 0.08, and with 6,600 after 0.06, which took 0.27. After the first save, waiting takes next to no time of the processor. Where the system says nothing, as on network drives, `go4wind` finds a save by itself, as before.
-<<<<<<< HEAD
 - `go4wind` warns about an `@import` or a `@tailwind` rule without its semicolon. With `@import "tailwindcss"` and another rule in the next line, browsers pass over all of Tailwind's CSS, and Tailwind's own command says nothing. With Tailwind 4 `go4wind check` has a remark about it too. There is also a warning when the input CSS is empty, and the first line of the output says when it has nothing of Tailwind.
 - `go4wind check` finds a misspelled class that stands alone in more places of Go and JavaScript code: after the attribute's name, as in `SetAttr("class", "text-smm")`, `html.Attribute{Key: "class", Val: "text-smm"}` and `el.Call("setAttribute", "class", "text-smm")`, in `el.Get("classList").Call("add", "text-smm")`, and in variables and fields called `cls`.
-=======
 - With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
->>>>>>> origin/main
 
 ### Fixed
 
@@ -50,6 +47,7 @@
 - With Tailwind 3, a config that was written on Windows, with `content: ['.\\views\\**\\*.html']`, finds its pages on Linux and macOS too, as with `tailwindcss`. Before, the stylesheet had no classes there.
 - Some rare things in configs and stylesheets for Tailwind 3 are as with `tailwindcss` now: a list as the path in `theme(['spacing', '1.5'])`, what a plugin gets from `config('content')` and `theme('')`, and `theme("spacing[1/2]")` in a stylesheet, which is an error and gave the value of `spacing[1]`. The comment `/* autoprefixer grid: on */` stops a build only where Internet Explorer needs something that `go4wind` can't write, and the message says what to do.
 - In watch mode, an edit of the input CSS or the config that brings in other files, such as with a new `@source`, named all of these as changed. With `go4winddev`, open pages then loaded again, and now they only get the new styles.
+- In development, a page with `go4winddev` stopped following your edits after its connection died without a word: behind the proxy of Vite or Browsersync when the app was restarted, and on a phone that changed its network. Behind the proxy of air before v1.64, new styles and errors never got to the page. Now they do.
 
 ## v1.1.0 (2026-12-25)
 

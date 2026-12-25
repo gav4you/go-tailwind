@@ -9,7 +9,8 @@
   const started = performance.now();
   let page = script.dataset.page;
   let failure = ''; // why this page did not load again
-  let events, retry, notice;
+  let heard = ''; // the state that this page follows
+  let events, retry, silence, notice;
 
   // This tab remembers in sessionStorage:
   //   - by address, what a page leaves for the one that comes after it from
@@ -64,7 +65,10 @@
     const link = last.cloneNode();
     link.href = href;
     link.onload = () => old.forEach((l) => l.remove());
-    link.onerror = () => link.remove();
+    link.onerror = () => {
+      link.remove();
+      heard = ''; // try again when the app says it once more
+    };
     last.after(link);
   }
 
@@ -87,7 +91,8 @@
         ' Load it yourself if you want that.';
     } else if (files.includes(state.file)) {
       why = `${what} changes whenever a page loads, so this page did not load again.` +
-        ' Put files that the app writes into .gitignore. After a change of your own, load the page yourself.';
+        ' Put files that the app writes into .gitignore, or with Tailwind 3 take them out of content in its config.' +
+        ' After a change of your own, load the page yourself.';
     }
     if (why) {
       failure = why;
@@ -125,16 +130,32 @@
   function connect() {
     disconnect();
     events = new EventSource(at('live'));
-    events.onmessage = (e) => follow(JSON.parse(e.data));
+    events.onmessage = ({ data }) => {
+      wait();
+      if (data === heard) return;
+      heard = data;
+      follow(JSON.parse(data));
+    };
     // The browser reconnects by itself when a connection drops, but gives up on
     // an error page, such as a proxy's while the app restarts.
     events.onerror = () => {
       if (events.readyState === EventSource.CLOSED) retry = setTimeout(connect, 1000);
     };
+    wait();
+  }
+
+  // A connection can be dead without an error: after a phone changed its
+  // network, or when the app is gone and a proxy such as Vite's keeps quiet
+  // about it. The app says something every two seconds (see pulse in live.go),
+  // so connect again after five without a word.
+  function wait() {
+    clearTimeout(silence);
+    silence = setTimeout(connect, 5000);
   }
 
   function disconnect() {
     clearTimeout(retry);
+    clearTimeout(silence);
     events?.close();
   }
 

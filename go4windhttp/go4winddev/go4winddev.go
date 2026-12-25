@@ -41,6 +41,7 @@ import (
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/go4windhttp"
+	"github.com/gav4you/go4wind/internal/notify"
 )
 
 // New builds and serves the stylesheet that o describes, and follows its
@@ -49,7 +50,7 @@ import (
 // which version of Tailwind CSS the project uses, warnings, and a build that
 // fails, which shows in the page too.
 func New(ctx context.Context, prefix string, o go4wind.Options) *go4windhttp.Styles {
-	return go4windhttp.Live(ctx, prefix, &source{o: o, b: go4wind.NewBuilder(o)})
+	return go4windhttp.Live(notify.Early(ctx), prefix, &source{o: o, b: go4wind.NewBuilder(o)})
 }
 
 // source makes a go4wind.Builder a go4windhttp.Source.
