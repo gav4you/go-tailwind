@@ -12,11 +12,17 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { rewriter } from './damage.mjs'
 import { nextMinify } from './next.mjs'
 import { minify, mistaken } from './peers.mjs'
 import { answer, random, runAll } from './random.mjs'
 
 const require = createRequire(import.meta.url)
+
+// What damage can put into any place of a stylesheet, see damage.mjs
+const RULES = ['@', '@media', '@charset "x"', '@layer a{', '@layer components{', '@apply flex', '@tailwind utilities', '@screen md{', '@variants hover{', '@responsive{', 'theme(', 'screen(']
+// With one of these a stylesheet is for Tailwind 4. Damage can make one of `@variants`.
+const FOR_4 = /@(?:theme|utility|variant|custom-variant|source|plugin|reference)(?![\w-])/
 
 /** Returns project number index of a seed: {name, config, css, extension, content}. */
 async function project(seed, index) {
@@ -25,7 +31,12 @@ async function project(seed, index) {
   const { stylesheet } = await import('./sheets.mjs')
   const r = random(seed, index)
   const { source, names } = r.chance(0.75) ? config(r) : { source: '', names: { values: [], variants: [], classes: [], prefix: '', separator: ':' } }
-  const css = r.chance(0.55) ? stylesheet(r, names) : `${r.chance(0.04) ? '@tailwind base;\n' : ''}@tailwind components;\n@tailwind utilities;\n`
+  let css = r.chance(0.55) ? stylesheet(r, names) : `${r.chance(0.04) ? '@tailwind base;\n' : ''}@tailwind components;\n@tailwind utilities;\n`
+  const other = random(~seed, index) // so that the stylesheets that are not rewritten stay the same
+  if (other.chance(0.25)) {
+    const rewritten = rewriter(other.next, RULES)(css)
+    if (!FOR_4.test(rewritten)) css = rewritten
+  }
   const className = classNames(r, names)
   const around = r.pick([
     (list) => `<p class="${list.join(' ')}"></p>\n`,
@@ -40,9 +51,12 @@ async function project(seed, index) {
   return { name: `${seed}-${index}`, config: source, css, extension, content }
 }
 
+let runs = 0
+
 /**
  * Adds what Tailwind gives for a project: the CSS of each pipeline, and of its
- * command with --minify, or an error.
+ * command with --minify. error is for those that have none, or cliError for the
+ * command if that says something else.
  */
 async function build(p) {
   const postcss = require('postcss')
@@ -54,24 +68,37 @@ async function build(p) {
   // The page is given as text, so that nothing has to be written
   const { content, ...config } = module.exports
   config.content = { files: [{ raw: p.content, extension: p.extension }] }
+  // With the config and the stylesheet of the last run, Tailwind would go on with what
+  // it has from that one, and leave the rules in @layer where they are
+  const tailwind = () => tailwindcss({ ...config, run: runs++ })
   const run = (css, ...plugins) => postcss(plugins).process(css, { from: undefined })
-  try {
-    let built = await run(p.css, tailwindcss(config))
+  let built, crashed = false
+  const attempt = async (error, make) => {
+    try {
+      await make()
+    } catch (e) {
+      // Not an answer but a crash, for example "Cannot read properties of
+      // undefined", a class name such as `[&}]:flex` that stops the build,
+      // @apply rules that go round in a circle until the selector is too deep, or
+      // `@supports (:x)` without a property
+      crashed ||= /^(Type|Range|Reference|Syntax)Error$/.test(e.constructor.name) || /unbalanced|nesting depth|Unknown node type/.test(e.message)
+      p[error] = e.message.replace(/^tailwindcss: /, '')
+    }
+  }
+  await attempt('error', async () => {
+    built = await run(p.css, tailwind())
     p.postcss = built.css
     p.next = nextMinify(require('lightningcss'), built.css)
+  })
+  await attempt('cliError', async () => {
     const imported = await run(p.css, loadPostcssImport())
-    if (imported.css !== p.css) built = await run(imported.root, tailwindcss(config))
+    if (!built || imported.css !== p.css) built = await run(imported.root, tailwind())
     p.cli = (await run(built.root.clone(), formatNodes, loadAutoprefixer())).css
     p.minified = await minify(unprinted(built.root), 'defaults', loadAutoprefixer())
     if (p.minified === null || mistaken(p.cli, p.minified)) delete p.minified
-  } catch (e) {
-    // Not an answer but a crash, for example "Cannot read properties of
-    // undefined", a class name such as `[&}]:flex` that stops the build, or
-    // @apply rules that go round in a circle until the selector is too deep
-    if (/^(Type|Range|Reference|Syntax)Error$/.test(e.constructor.name) || /unbalanced|nesting depth/.test(e.message)) return null
-    p.error = e.message.replace(/^tailwindcss: /, '')
-  }
-  return p
+  })
+  if (p.cliError === p.error) delete p.cliError
+  return crashed ? null : p
 }
 
 /**
