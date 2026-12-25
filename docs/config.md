@@ -176,3 +176,5 @@ When `@apply` names a class that doesn't exist, the message says what the class 
 It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
 
 Put the `@import url("https://…")` of a font at the top, above `@import "tailwindcss"` or `@tailwind base`. Browsers pass over it when other rules come before it. `go4wind` warns about that, with Tailwind 4 from version 1.2 on.
+
+End each `@import` with a semicolon. Without one, it goes on with the rule after it, and browsers pass over all that it imports. After `@import "tailwindcss"` that is all of Tailwind's CSS, so the page has no styles. From version 1.2 on, `go4wind` warns about that too, also with Tailwind 3.

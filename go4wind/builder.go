@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -420,6 +421,9 @@ func (b *Builder) build(content []entry) error {
 		b.warnings = slices.Clone(b.cfg.Warnings)
 	}
 	b.warnings = append(append(b.warnings, b.withoutEffect()...), b.otherVersion()...)
+	if b.version == 3 && b.o.hasInput() && strings.TrimSpace(b.css) == "" {
+		b.warnings = append(b.warnings, b.o.inputName()+` is empty, so the stylesheet is too. For Tailwind 4, write @import "tailwindcss"; in it`)
+	}
 	var libs []string
 	if b.libs.last != nil {
 		libs = b.libs.last.modules

@@ -1,6 +1,9 @@
 package tailwind4
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Port of at-import.ts: `@import` and `@reference` put other stylesheets in the
 // tree.
@@ -60,7 +63,7 @@ const maxImportDepth = 100
 // substituteImports replaces the imports in a tree, and those in what they
 // import. It reports whether there were any.
 func substituteImports(ast *[]*node, base string, load loaders) (found bool) {
-	imports, found := findImports(ast, base)
+	imports, found := findImports(ast, base, load.open)
 	load.stylesheet = load.stylesheet.once()
 	defer func() {
 		r := recover()
@@ -86,14 +89,19 @@ type foundImport struct {
 }
 
 // findImports takes the imports out of a tree, but for those that are for the
-// browser. found is also set when there are only such.
-func findImports(ast *[]*node, base string) (imports []*foundImport, found bool) {
+// browser. found is also set when there are only such. open gets the places of
+// those without a semicolon at the end, if it is not nil.
+func findImports(ast *[]*node, base string, open *[]*Place) (imports []*foundImport, found bool) {
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
 		if n.kind != atRuleNode || n.name != "@import" && n.name != "@reference" {
 			return nodeAction{}
 		}
 		defer locate(n.src)
-		i := parseImport(parseValue(n.params))
+		params := parseValue(n.params)
+		if open != nil && isOpen(n, params) {
+			*open = append(*open, n.src)
+		}
+		i := parseImport(params)
 		if i == nil {
 			return nodeAction{}
 		}
@@ -111,6 +119,12 @@ func findImports(ast *[]*node, base string) (imports []*foundImport, found bool)
 		return nodeAction{kind: walkReplaceSkip, nodes: []*node{place}}
 	}, nil)
 	return imports, found
+}
+
+// isOpen reports whether an import has no semicolon at the end, so that it goes on
+// with the rule after it: `@import "tailwindcss" @theme { … }`.
+func isOpen(n *node, params []*valueNode) bool {
+	return len(n.nodes) > 0 || slices.ContainsFunc(params, func(v *valueNode) bool { return v.kind == wordValue && v.value[0] == '@' })
 }
 
 // read returns what is imported, the folder it is in, and how much that takes from
@@ -133,7 +147,7 @@ func (i *foundImport) resolve(load loaders, depth int) {
 	}
 	ast, base, size := i.read(load, load.budget.left())
 	load.budget.spend(size) // the same one can be imported many times
-	imports, _ := findImports(&ast, base)
+	imports, _ := findImports(&ast, base, load.open)
 	for _, i := range imports {
 		i.resolve(load, depth+1)
 	}
@@ -166,7 +180,7 @@ func throwNearest(imports []*foundImport, load loaders) {
 		}
 		imports = nil
 		for _, s := range sheets {
-			inner, _ := findImports(&s.ast, s.base)
+			inner, _ := findImports(&s.ast, s.base, nil)
 			imports = append(imports, inner...)
 		}
 	}

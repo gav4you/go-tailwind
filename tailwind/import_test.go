@@ -2,10 +2,12 @@ package tailwind
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -138,6 +140,33 @@ func TestImportWarnings(t *testing.T) {
 				t.Errorf("want\n%s\ngot\n%s", strings.Join(tc.want, "\n"), strings.Join(got, "\n"))
 			}
 		})
+	}
+}
+
+// TestOpenRules: an @import or @tailwind without its semicolon is reported.
+func TestOpenRules(t *testing.T) {
+	const missing = ": a semicolon is missing at the end of this `@%s`, so browsers pass over it and over the rule after it."
+	cfg := fixtureConfig{}.load(t)
+	dir := writeSheets(t, map[string]string{"a.css": ".a { color: red }"})
+	for _, tc := range []struct{ css, at, name string }{
+		{"@import './a.css' /* @b */ screen;\n@tailwind base;\n@media print {\n  @tailwind utilities\n}\n", "", ""},
+		{"@import url('https://example.com/a@b.css');@import 'https://example.com/@a.css';\n@tailwind utilities", "", ""},
+		{"@tailwind base\n@tailwind components;\n@tailwind utilities;\n", "1:1", "tailwind"},
+		{"@tailwind base;\n@tailwind utilities\n.a { color: red }\n", "2:1", "tailwind"},
+		{"@charset 'utf-8';\n@import './a.css'\n@tailwind utilities;\n", "2:1", "import"},
+	} {
+		var got []string
+		file := filepath.Join(dir, "in.css")
+		if _, err := BuildWith(cfg, tc.css, []string{"p-1"}, Options{From: file, Warn: func(m string) { got = append(got, m) }}); err != nil {
+			t.Fatal(tc.css, err)
+		}
+		var want []string
+		if tc.at != "" {
+			want = []string{file + ":" + tc.at + fmt.Sprintf(missing, tc.name)}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", tc.css, got, want)
+		}
 	}
 }
 

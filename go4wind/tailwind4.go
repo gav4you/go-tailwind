@@ -382,6 +382,9 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.warn(message)
 	}
 	e.last = c
+	for _, message := range openImports(c) {
+		e.warn(message)
+	}
 	if !e.forNode {
 		for _, message := range lateImports(c) {
 			e.warn(message)
@@ -402,6 +405,16 @@ func lateImports(c *tailwind4.Compiler) (warnings []string) {
 	for _, place := range c.LateImports() {
 		late := tailwind4.Error{Message: "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS", Place: place}
 		warnings = append(warnings, late.Error())
+	}
+	return warnings
+}
+
+// openImports returns a warning for each `@import` that lacks its semicolon. Tailwind
+// writes CSS that browsers can't use then, and says nothing.
+func openImports(c *tailwind4.Compiler) (warnings []string) {
+	for _, place := range c.OpenImports() {
+		open := tailwind4.Error{Message: "a semicolon is missing at the end of this rule, so browsers pass over all that it imports and over the rule after it", Place: place}
+		warnings = append(warnings, open.Error())
 	}
 	return warnings
 }

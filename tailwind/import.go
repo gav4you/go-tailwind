@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -95,6 +96,21 @@ func (c *Context) inlineImportsCLI(root *Node) {
 			n.Remove()
 		}
 		return true
+	})
+}
+
+// warnOpen reports the @tailwind and @import rules without a semicolon at the
+// end. Each goes on with the rule after it, as in "@tailwind base @tailwind
+// components;", and is no rule that Tailwind or a browser knows. Tailwind says
+// nothing.
+func (c *Context) warnOpen(root *Node) {
+	root.WalkAtRules(func(n *Node) {
+		if n.Name != "tailwind" && n.Name != "import" {
+			return
+		}
+		if n.HasBody || slices.ContainsFunc(vpParse(n.Params), func(v *vpNode) bool { return v.typ == "word" && v.value[0] == '@' }) {
+			c.warnAt(n, "a semicolon is missing at the end of this `@%s`, so browsers pass over it and over the rule after it.", n.Name)
+		}
 	})
 }
 

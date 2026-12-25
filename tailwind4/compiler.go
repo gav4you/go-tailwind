@@ -78,6 +78,7 @@ type loaders struct {
 	module     func(ModuleRequest) (Module, error)
 	budget     *budget
 	replaced   map[int]*tailwind.PluginDef // see usePort
+	open       *[]*Place                   // see OpenImports
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -171,7 +172,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	if o.NoPropertyFallback {
 		polyfills = colorMixPolyfill
 	}
-	return compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced}, polyfills), use
+	return compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, nil}, polyfills), use
 }
 
 // IsEmpty reports whether there is nothing of Tailwind in the stylesheet, so that
@@ -220,6 +221,11 @@ func (c *Compiler) LateImports() (places []*Place) {
 	find(c.tree)
 	return places
 }
+
+// OpenImports returns the places of the `@import` and `@reference` rules without a
+// semicolon at the end. Such a rule goes on with the one after it, as in
+// `@import "tailwindcss" .a { color: red }`, so that browsers pass over both.
+func (c *Compiler) OpenImports() []*Place { return slices.Clone(c.open) }
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.

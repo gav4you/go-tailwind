@@ -96,6 +96,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	}
 	root := parseCSSFile(inputCSS, from)
 	root.src.input = true
+	c.warnOpen(root)
 	if !c.opts.PostCSS {
 		c.inlineImportsCLI(root)
 	} else if c.opts.InlineImports {

@@ -58,6 +58,7 @@ type stylesheet struct {
 	customUtilities []*node
 	customVariants  orderedMap[string, *customVariant]
 	warnings        []string
+	open            []*Place // see OpenImports
 	budget          *budget
 	replaced        map[int]*tailwind.PluginDef // see usePort
 }
@@ -80,6 +81,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 		}
 	}
 
+	load.open = &s.open
 	use(usesImport, substituteImports(&s.ast, base, load))
 	walk(&s.ast, s.readAtRule, nil)
 
