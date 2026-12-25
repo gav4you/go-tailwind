@@ -58,3 +58,44 @@ function edit(run) {
 }
 
 for (let run = 0; run < 250; run++) exports['tree' + run] = edit(run)
+
+// What plugins set on nodes for themselves.
+const own = (f) => { const log = [], root = postcss.parse('.a { color: red } .b { margin: 0 }'); f(root.first, root, (...v) => { log.push(v.map(String).join(' ')) }); return log }
+Object.assign(exports, {
+  marks: own((a, root, log) => {
+    a.mark = a.raws.mark = 'x'
+    log(a.mark, a.raws.mark, a, 'mark' in a, 'mark' in a.raws, 'selector' in a, 'other' in a, a.hasOwnProperty('mark'), Object.keys(a).includes('mark'))
+    log(root.last.mark, root.last.raws.mark, root.nodes[0].mark, JSON.parse(JSON.stringify(a)).mark)
+    a.none = undefined
+    log('none' in a, a.none, a.other)
+    delete a.mark
+    delete a.raws.mark
+    log(a.mark, a.raws.mark, 'mark' in a, 'mark' in a.raws)
+  }),
+  marksOfClones: own((a, root, log) => {
+    a.mark = a.raws.mark = 1
+    const copy = root.clone()
+    copy.first.mark++
+    log(copy.first.mark, copy.first.raws.mark, copy.last.mark, a.mark, a.raws.mark)
+    log(a.clone({ mark: 3 }).mark, a.assign({ mark: 4 }).mark, postcss.rule({ selector: '.c', mark: 5 }).mark)
+    log(Object.assign(copy.last, { raws: a.raws }).raws.mark, Object.assign(copy.last, { raws: { mark: 6, before: '\n' } }).raws.mark, copy)
+  }),
+  symbols: own((a, root, log) => {
+    const seen = Symbol('seen')
+    a[seen] = true
+    log(a[seen], root.first[seen], root.last[seen], a.clone()[seen], a)
+  }),
+  othersNames: own((a, root, log) => { // of nodes of another type
+    a.value = a.params = 'x'
+    const decl = a.first.clone({ nodes: [postcss.comment({ text: 'c' })], selector: '.s' })
+    log(a, a.value, a.params, decl, decl.nodes, decl.selector)
+    a.toString = () => 'mine'
+    log(a, root)
+  }),
+  parents: own((a, root, log) => {
+    a.parent = undefined
+    log(a.parent, a.next(), a.root() === a, root.first === a, root)
+    a.parent = root
+    log(a.next(), a.root() === root, a.proxyOf === a)
+  }),
+})

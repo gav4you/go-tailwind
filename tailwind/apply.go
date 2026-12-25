@@ -100,7 +100,7 @@ func partitionApplyRules(root *Node) {
 			clone := shallowCloneNode(rule)
 			for _, n := range groups[gi] {
 				if n.Parent != nil {
-					n.Parent.removeChild(n)
+					n.Parent.RemoveChild(n)
 				}
 			}
 			clone.Append(groups[gi]...)
