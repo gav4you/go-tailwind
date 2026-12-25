@@ -28,6 +28,27 @@ function later(n: number): number
 function later(n: string): string
 function later(n: any) { return n + 1 }
 const type = 'type', declare = 'declare', get = 'get', set = 'set', async = 'async', of = 'of', from = 'from', as = 'as'
+abstract class Palette<T extends string = string> implements Iterable<T> {
+  static readonly kinds: string[] = ['light', 'dark']
+  private steps: number[] = [50, 500]
+  protected readonly last = this.steps.length - 1
+  declare unset?: string;
+  [key: string]: any
+  abstract shade(n: number): T
+  get first(): T { return this.shade(this.steps[0]) }
+  set first(n: any) { this.steps = [n, ...this.steps] }
+  all(): Record<string, T>
+  all(prefix: string): Record<string, T>
+  public all(prefix = ''): Record<string, T> { return Object.fromEntries(this.steps.map((n) => [prefix + n, this.shade(n)])) }
+  [Symbol.iterator](): Iterator<T> { return this.steps.map((n) => this.shade(n))[Symbol.iterator]() }
+}
+class Blue extends Palette<'blue'> {
+  constructor(public_?: number) { super(); if (public_) this.first = public_ }
+  override shade(n: number) { return `blue-${n}` as any }
+}
+function Mixed(this: any, v: number) { this.v = v }
+Mixed.prototype.add = function (this: any, n: number) { return new (Mixed as any)(this.v + n) }
+const mixin = <C extends Ctor>(Base: C) => { abstract class Mixin extends Base { mixed() { return Base === (Blue as any) } } return Mixin as any }
 const { a, b: { c = 'dflt', ...cRest } = {} as any, ['x' + 1]: computed, ...others } = { a: 1, b: { d: 4, e: 5 }, x1: 'X', f: 6, g: 7 } as any
 const [first, , third = 'third', [nested] = ['n'], ...tail] = [1, 2, undefined, undefined, 5, 6] as any[]
 const [emoji, letter] = '😀b'
@@ -100,5 +121,6 @@ b', '\/\d\a', 'é ß 日本 😀', "\u2028"],
   comments: [/* a */ 1, // b
     2 /* c
     */, 3],
+  classes: [new Blue().first, new Blue().all(), new Blue(7).all('x-'), [...new Blue(1)], Blue.kinds, new Blue() instanceof Palette, Object.keys(new Blue()), new (Mixed as any)(1).add(2).v, new (mixin(Blue))(3).mixed(), typeof Palette, Blue.length],
   trailing: { list: [1, 2,], call: sum(1, 2,), },
 } as unknown as Config /* satisfies nothing */

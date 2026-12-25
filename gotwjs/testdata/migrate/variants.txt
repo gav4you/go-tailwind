@@ -37,12 +37,7 @@ module.exports = {
 }
 -- next.js --
 // Gives f(), in a way that gotw can't.
-exports.next = (f) => {
-  class Next {
-    value = f()
-  }
-  return new Next().value
-}
+exports.next = (f) => new Function('f', 'return f()')(f)
 -- new --
 // tailwind.config.js:7: the plugin gives other CSS for d:space-x-1, i:space-x-1, i:p-1 and another one
 module.exports = {

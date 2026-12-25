@@ -8,6 +8,7 @@ import (
 	"io"
 	"iter"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"sort"
@@ -74,7 +75,7 @@ func (o *Obj) set(k string, v any) {
 	}
 	if _, ok := o.values[k]; !ok {
 		o.insertKey(k)
-		if o.js != nil {
+		if o.js != nil && o.js.names != nil {
 			o.js.names.Set(k, nil)
 		}
 	}
@@ -83,7 +84,7 @@ func (o *Obj) set(k string, v any) {
 
 // Delete removes a key.
 func (o *Obj) Delete(k string) {
-	if o.remove(k) && o.js != nil {
+	if o.remove(k) && o.js != nil && o.js.names != nil {
 		o.js.names.Delete(k)
 	}
 }
@@ -183,17 +184,17 @@ func convert(v any, budget *int) (any, bool) {
 
 // isArrayIndex reports whether k is a canonical array index ("0", "12", not "01").
 func isArrayIndex(k string) (uint64, bool) {
-	if k == "" || len(k) > 10 || k[0] < '0' || k[0] > '9' {
+	if k == "" || len(k) > 10 || len(k) > 1 && k[0] == '0' {
 		return 0, false
 	}
-	if len(k) > 1 && k[0] == '0' {
-		return 0, false
+	var n uint64
+	for _, c := range []byte(k) {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + uint64(c-'0')
 	}
-	n, err := strconv.ParseUint(k, 10, 32)
-	if err != nil || n == 4294967295 {
-		return 0, false
-	}
-	return n, true
+	return n, n < math.MaxUint32
 }
 
 func (o *Obj) insertKey(k string) {

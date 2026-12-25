@@ -121,7 +121,7 @@ func (c *jsCall) call(args ...any) any { return c.m.call(c.at, c.arg(0), args) }
 // items are those of the list that a method belongs to, as it is now.
 func (c *jsCall) items() []any {
 	if a, ok := c.this.(*jsArguments); ok {
-		return a.items
+		return a.list()
 	}
 	l, _ := listOf(c.this)
 	return l
@@ -181,6 +181,17 @@ func (l *jsList) extend(n int) {
 	}
 	l.items = append(l.items, make([]any, n-i)...)
 	for ; i < n && l.left != nil; i++ {
+		l.left[i] = true
+	}
+}
+
+// remove takes an item away, whose place stays empty.
+func (l *jsList) remove(i int) {
+	if !l.holes {
+		l.holes, l.left = true, map[int]bool{}
+	}
+	l.items[i] = nil
+	if l.left != nil {
 		l.left[i] = true
 	}
 }
@@ -643,7 +654,11 @@ func arrayMethod(name string) func(c *jsCall) any {
 				c.m.fail(c.at, "Array.from() needs a list")
 			case float64, bool:
 			case *Obj:
-				out.items = c.m.likeList(c.at, x)
+				if _, ok := c.m.run.find(x, iteratorName); ok {
+					out.items = c.m.iterate(c.at, x)
+				} else {
+					out.items = c.m.likeList(c.at, x)
+				}
 			default:
 				out.items = slices.Clone(c.m.iterate(c.at, x))
 			}
@@ -702,10 +717,21 @@ func (m *jsModule) newItems(at jsread.Stmt, n float64) {
 // properties lists what a value has: what { ...v } copies.
 func (m *jsModule) properties(at jsread.Stmt, v any) []keyVal {
 	kvs := m.listed(at, v)
-	for i := range kvs {
-		kvs[i].v = m.run.read(v, kvs[i].v)
+	o, isObj := v.(*Obj)
+	isObj = isObj && o.js != nil // a getter can have changed the others by now
+	out := kvs[:0]
+	for _, kv := range kvs {
+		ok := true
+		if isObj {
+			kv.v, ok = o.prop(kv.k)
+			ok = ok && o.attrs(kv.k)&hidden == 0
+		}
+		if ok {
+			kv.v = m.run.read(v, kv.v)
+			out = append(out, kv)
+		}
 	}
-	return kvs
+	return out
 }
 
 // listed is properties for the names. A value can be a jsGetter.
@@ -735,11 +761,11 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		m.notClass(at, x)
 		return m.given(x)
 	case *jsArguments:
-		return m.listed(at, &jsList{items: x.items})
+		return m.listed(at, &jsList{items: x.list()})
 	case nil, jsread.Null, float64, bool, jsSymbol, jsread.BigInt, ConfigFunc, ColorFunc, *RegExp, *jsMap, *jsIter:
 		return nil
 	case *jsNative:
-		if !x.partly && (x.props.Len() == 0 || x.names != nil) {
+		if !x.partly && (x.props.Len() == 0 || x.names != nil) && !isLibrary(x, jsErrors[0]) {
 			return append(forIn(x.props), m.given(x)...)
 		}
 	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
@@ -898,6 +924,19 @@ func objectMethod(name string) func(c *jsCall) any {
 			}
 			return c.arg(0)
 		}
+	case "isFrozen":
+		return func(c *jsCall) any {
+			switch v := c.arg(0).(type) {
+			case *Obj:
+				return v.js != nil && v.js.frozen
+			case *jsList:
+				return v.frozen
+			}
+			if isAnyObject(c.arg(0)) {
+				c.m.unsupported(c.at, "this Object.isFrozen()")
+			}
+			return true
+		}
 	case "fromEntries":
 		return func(c *jsCall) any {
 			out := ownObj()
@@ -947,14 +986,8 @@ func objectMethod(name string) func(c *jsCall) any {
 		}
 	case "setPrototypeOf":
 		return func(c *jsCall) any {
-			o, ok := c.arg(0).(*Obj)
-			if !ok || !o.own || c.arg(1) != any(objectPrototype) && c.arg(1) != (jsread.Null{}) || o.js != nil && o.js.odd != nil {
-				c.m.unsupported(c.at, "this Object.setPrototypeOf()")
-			}
-			if o.shape().proto = nil; c.arg(1) != any(objectPrototype) {
-				o.js.proto = c.arg(1)
-			}
-			return o
+			c.m.setPrototype(c.at, c.arg(0), c.arg(1))
+			return c.arg(0)
 		}
 	case "hasOwn":
 		return func(c *jsCall) any {

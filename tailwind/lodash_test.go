@@ -67,7 +67,7 @@ func TestLodashErrors(t *testing.T) {
 		{"_.cloneDeep(new Map())", "lodash.cloneDeep() of such an object"},
 		{"_([1, 2]).map((x) => x).first()", "lodash().first"},
 		{"_([1, 2]).push(3)", "lodash().push"},
-		{"_.set({}, '__proto__.x', 1).x + _.fromPairs([['__proto__', 1]])", "the prototype of an object (__proto__)"},
+		{"_.set({}, '__proto__.x', 1).x + _.zipObject(['__proto__'], [1])", "a property with the name __proto__"},
 		{"_.merge({}, { constructor: { x: 1 } })", "lodash.merge() of an object with a constructor"},
 		{"_.range(1e9)", "a text or list of that length"},
 		{"_.flattenDeep(((a) => { a.push(a); return a })([]))", "lodash.flattenDeep() of lists that are nested so deeply"},

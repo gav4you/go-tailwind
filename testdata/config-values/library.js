@@ -89,6 +89,7 @@ module.exports = {
   random: run((log) => {
     let start = Date.now(), name = `n${-Math.floor(Math.random() * 1e6)}`.slice(0, 5)
     start = 5
+    console.log(start) // has a value now
     for (let i = 0, now = +(Date.now() / 1e3).toFixed(2); i < 2; i++) { const key = Math.random().toString(36).substring(2, 9); log(i) }
     return [start, typeof idOf]
   }),

@@ -1,7 +1,7 @@
 // Package jsread parses the JavaScript and TypeScript that config files are
 // written in. It does not run anything: it returns a syntax tree. TypeScript
-// types are read over and left out. Syntax a config has no use for (classes,
-// generators, ...) is parsed far enough to go on after it and kept as an
+// types are read over and left out. Syntax a config has no use for (generators,
+// decorators, ...) is parsed far enough to go on after it and kept as an
 // Unsupported node, so whoever walks the tree can say what and where it is.
 package jsread
 
@@ -43,6 +43,15 @@ type (
 	}
 	// This is the word this.
 	This struct{ At }
+	// Super is the word super in super(x), super.x and super[x].
+	Super struct{ At }
+	// NewTarget is new.target.
+	NewTarget struct{ At }
+	// Private is the name in `#x in y`. In y.#x it is the Name of a Member.
+	Private struct {
+		At
+		Name string // begins with #
+	}
 	// Literal is a string, float64, bool, BigInt or Null.
 	Literal struct {
 		At
@@ -91,7 +100,7 @@ type (
 		At
 		Test, Then, Else Node
 	}
-	// Member is X.Name, or X[Index] when Index is set.
+	// Member is X.Name, or X[Index] when Index is set. Name can be a private one: #x.
 	Member struct {
 		At
 		X        Node
@@ -137,11 +146,27 @@ type (
 		Body   []Stmt
 		Result Node
 		Vars   []string // what the var statements in Body declare
-		Arrow  bool
-		Plain  bool // made with the word function, and neither async nor a generator
-		Async  bool
-		Class  bool // a class, which Body says can't be used
-		Strict bool // Body begins with "use strict"
+		// Hoisted are the functions in the blocks of Body that the code around the block
+		// can use as well. That is so only without strict mode.
+		Hoisted  []string
+		Defaults bool // a parameter has an expression: a default value or a computed name
+		Arrow    bool
+		Plain    bool // made with the word function, and neither async nor a generator
+		Method   bool // a method, getter or setter, which can use super
+		Async    bool
+		Yields   bool // a generator, whose Body stops
+		Class    bool // the constructor of a class. Without one, there is no Body
+		Super    Node // the first super() in the constructor of a class, a *Call
+		Unread   bool // a class that can't be read, as Body says
+		Strict   bool // Body begins with "use strict", or it is in a class
+	}
+	// Class is `class Name extends Extends { ... }`.
+	Class struct {
+		At
+		Name        string
+		Extends     Node // nil without
+		Constructor *Func
+		Members     []ClassMember // without the constructor
 	}
 	// Unsupported is syntax that is only read over.
 	Unsupported struct {
@@ -166,6 +191,18 @@ type Prop struct {
 	Getter   bool
 	Setter   bool
 	Proto    bool
+}
+
+// ClassMember is a part of a class. Value is the function of a method, a getter or a
+// setter. For a field and for static { ... } it is a function that works out the value,
+// or nil for a field without one.
+type ClassMember struct {
+	At
+	Prop
+	Static  bool
+	Private bool // Name begins with #
+	Field   bool
+	Block   bool // static { ... }
 }
 
 // Pattern is what a value is bound to: a name, { a, b: c = 1, ...rest } or
@@ -235,8 +272,9 @@ type (
 	// FuncDecl is a function declaration.
 	FuncDecl struct {
 		At
-		Func   *Func
-		Export bool
+		Func    *Func
+		Export  bool
+		Hoisted bool // see Hoisted of Func
 	}
 	// ExprStmt is an expression on its own.
 	ExprStmt struct {
@@ -337,6 +375,7 @@ type File struct {
 	Name    string
 	Body    []Stmt
 	Vars    []string // what its var statements declare, also those in loops and blocks
+	Hoisted []string // as that of a Func
 	Types   bool     // it has syntax that only TypeScript has
 	Modules bool     // it has import or export statements, or import.meta
 	Strict  bool     // it begins with "use strict"

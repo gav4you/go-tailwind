@@ -39,7 +39,7 @@ Tailwind's command writes the stylesheet into another file, and `gotw` compares 
 - **If Tailwind's file lacks a rule, run its command again.** The minifier of version 4 [loses one now and then](../NOTES.md#tailwind-4s-own-minify-step), with some stylesheets in about one of 100 runs.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](go.md#component-libraries).
 
-The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte, and 948 from version 1.2 on. 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code), and the others differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
+The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte, and 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code). From version 1.2 on, 950 are the same, and none needs it. The others differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
 
 ## If your Tailwind was older
 
