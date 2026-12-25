@@ -10,11 +10,15 @@
 // webpack. npm @tailwindcss/turbopack is the same loader. Needs Go.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-webpack-fixtures.mjs
+//
+// To build other random stylesheets with both plugins, and only these:
+//   node stylesheets.mjs 6000 7 /tmp/stylesheets.json.gz
+//   TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz node make-webpack-fixtures.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, CRASH, finish, isForRecords, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, others, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { CASES } from './postcss-cases.mjs'
 import { VITE_CASES } from './vite-cases.mjs'
 
@@ -73,7 +77,7 @@ async function compare(go4wind, { name, files, dir = '.', options = {}, at = UNK
   const css = c.css ?? files[c.from ?? 'src/app.css']
   if (css.includes('@variant') && want[0].unchanged && !got[0].unchanged) {
     // npm's loader does nothing if only this is of Tailwind, as its plugins for PostCSS and Vite once did
-    want = await run(tailwindcss, folder, { ...c, options, css: `${css}\n@tailwind utilities source(none);` })
+    want = await run(tailwindcss, folder, { ...c, options, css: `${css}\n@utility only-here { top: --theme(--only-here, 0); }` })
   }
   for (const [i, step] of want.entries()) {
     if (step.error) step.at ??= at === UNKNOWN ? got[i].at : at
@@ -106,6 +110,8 @@ const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
 let ok = true
 if (parts) {
   for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, options: OPTIONS[i % 3] })
+} else if (others) {
+  ok = await runParts(import.meta.url, [program])
 } else {
   for (const c of projects()) for (const options of OPTIONS) await compare(go4wind, { ...c, options, name: `${c.name} ${JSON.stringify(options)}` })
   const cases = []

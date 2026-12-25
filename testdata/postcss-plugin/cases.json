@@ -9,7 +9,10 @@
   "styles/parts/card.css": "@layer components {\n  .card { background: url(./card.png); @apply p-2 md:m-2; }\n}\n@media screen(md) { .q { color: theme('colors.brand') } }",
   "styles/parts/fonts.css": "@font-face {\n  font-family: Inter;\n  src: url(./inter.woff2);\n}\n",
   "base.config.js": "module.exports = { content: ['./src/missing.html', './src'] }\n",
-  "styles/parts/bad.css": ".ok { color: red }\n.bad {\n  @apply nope;\n}\n"
+  "styles/parts/bad.css": ".ok { color: red }\n.bad {\n  @apply nope;\n}\n",
+  "clones.config.js": "module.exports = {\n  content: [{ raw: 'flex twice:flex hover:twice:underline' }],\n  plugins: [\n    ({ addVariant }) =>\n      addVariant('twice', ({ container, modifySelectors }) => {\n        container.walkRules((rule) => {\n          rule.nodes = rule.nodes.flatMap((node) => [node.clone({ prop: '-x-' + node.prop }), node])\n        })\n        modifySelectors(({ className }) => '.twice\\\\:' + className)\n      }),\n  ],\n}\n",
+  "wrong.config.js": "module.exports = { content: [{ raw: '[@media_print]:top-[theme(nope.x)]' }] }\n",
+  "empty.config.js": "module.exports = { presets: [], content: [{ raw: '' }] }\n"
  },
  "sheets": [
   {
@@ -300,6 +303,33 @@
    ],
    "file": "src/Card.vue?vue&type=style&index=0&lang.css",
    "css": ".card { @apply btn }\n"
+  },
+  {
+   "name": "line ends of Windows",
+   "css": "@tailwind utilities;\r\n\r\n.a {\r\n  color: red;\r\n  @apply p-1 md:m-1;\r\n}\r\n"
+  },
+  {
+   "name": "declarations for old browsers",
+   "css": "@tailwind utilities;\n.a { *zoom: 1; _height: 1px; color: red; @apply p-1 }\n"
+  },
+  {
+   "name": "nodes without a parent, from a plugin",
+   "config": "./clones.config.js",
+   "css": "@tailwind utilities;\n.a { @apply twice:p-1 }\n"
+  },
+  {
+   "name": "nodes without a parent, from @apply",
+   "css": ".b { @apply a }\n@tailwind utilities;\n@media print { @supports (top: 0) { @media screen { .a { top: 0 } } } }\n"
+  },
+  {
+   "name": "unknown theme value in a class with a variant",
+   "config": "./wrong.config.js",
+   "css": "\n@tailwind utilities;\n"
+  },
+  {
+   "name": "unknown value of an empty theme",
+   "config": "./empty.config.js",
+   "css": "@tailwind utilities;\n.a { top: theme('nope.x') }\n"
   }
  ]
 }

@@ -139,6 +139,7 @@ export const VITE_CASES = [
   ...IDS.map(([from, end]) => ({ name: `the id ${from}${end}`, files: { ...tailwind, [from]: from === sheet ? tailwind[from] : component }, from, id: from + end })),
   { name: 'the id of a stylesheet that is no file', files: tailwind, id: '\0virtual:app.css', text: '@reference "./src/app.css"; .a { @apply p-1 }' },
   { name: 'a comment inside the name of a rule', files: { ...page, 'src/app.css': '@tail/* c */wind utilities;' } },
+  { name: 'a mistake in a stylesheet that Tailwind has nothing to do with', files: { ...page, 'src/app.css': '.a { color: red }\n.b { color: blue\n' }, at: 'src/app.css:2:1' },
   { name: 'the id of a stylesheet that Tailwind has nothing to do with', files: { ...page, 'src/b.css': '@import "./c.css"; @theme { --a: b }', 'src/c.css': styled('c') }, from: 'src/b.css' },
   { name: 'a folder of its own for the front end', files: { ...tree, 'web/src/app.css': app }, from: 'web/src/app.css', root: 'web' },
   { name: 'files outside of it', files: { ...tree, 'web/src/app.css': `${app}@source "../../lib";\n@source "../../lib/**/*.vue";\n@source not "../public";` }, from: 'web/src/app.css', root: 'web' },

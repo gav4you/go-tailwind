@@ -12,17 +12,20 @@ import (
 // example keeps two declarations that differ only in their raws, and Tailwind gives
 // none to those that it makes.
 type postcssNode struct {
-	Type      string        `json:"type"` // the function of PostCSS that makes one
-	Selector  *string       `json:"selector,omitempty"`
-	Name      string        `json:"name,omitempty"`
-	Params    *string       `json:"params,omitempty"`
-	Prop      string        `json:"prop,omitempty"`
-	Value     *string       `json:"value,omitempty"`
-	Important *bool         `json:"important,omitempty"`
-	Text      *string       `json:"text,omitempty"`
-	Raws      postcssRaws   `json:"raws"`
-	Source    int           `json:"source"` // tailwind.Node.SourceOffset
-	Nodes     []postcssNode `json:"nodes,omitzero"`
+	Type      string      `json:"type"` // the function of PostCSS that makes one
+	Selector  *string     `json:"selector,omitempty"`
+	Name      string      `json:"name,omitempty"`
+	Params    *string     `json:"params,omitempty"`
+	Prop      string      `json:"prop,omitempty"`
+	Value     *string     `json:"value,omitempty"`
+	Important *bool       `json:"important,omitempty"`
+	Text      *string     `json:"text,omitempty"`
+	Raws      postcssRaws `json:"raws"`
+	Source    int         `json:"source"` // tailwind.Node.SourceOffset
+	// Orphan is for one without a parent: a plugin of the config has put it into a list
+	// by hand, or it comes from @apply. PostCSS prints it without looking at the others.
+	Orphan bool          `json:"orphan,omitempty"`
+	Nodes  []postcssNode `json:"nodes,omitzero"`
 }
 
 // postcssRaws is the text around the parts of a node, as far as PostCSS knows it. It
@@ -58,7 +61,7 @@ func asPostCSS(root *tailwind.Node) json.RawMessage {
 }
 
 func newPostCSSNode(n *tailwind.Node) postcssNode {
-	p := postcssNode{Source: n.SourceOffset()}
+	p := postcssNode{Source: n.SourceOffset(), Orphan: n.Up() == nil && n.Type != tailwind.RootNode}
 	raws := &p.Raws
 	raws.Before = known(&n.Before, n.BeforeSet)
 	raws.Between = known(&n.Open, n.OpenSet)
