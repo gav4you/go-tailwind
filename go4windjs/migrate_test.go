@@ -37,6 +37,13 @@ func TestMigrate(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				o := project(t, dir)
 				m, err := Migrate(filepath.ToSlash(o.ConfigPath)) // for the notes
+				if name == "called-functions" {
+					// Its plugin as go4wind reads it can't call the engine's functions like that.
+					if err == nil || !strings.HasSuffix(err.Error(), "the plugin does something that needs a JavaScript engine") {
+						t.Errorf("error %v", err)
+					}
+					return
+				}
 				if err != nil {
 					t.Fatal(err)
 				}
