@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,8 @@ func (s *testSource) Watch(ctx context.Context, changed func(pages bool)) {
 		}
 	}
 }
+
+func (s *testSource) Page() string { return "home.html" }
 
 // set changes what Build returns, and returns once the server knows of it.
 func (s *testSource) set(css string, err error, pages bool) {
@@ -148,7 +151,7 @@ func TestLiveUpdates(t *testing.T) {
 	s, src, url := liveServer(t, nil)
 	states := follow(t, url)
 	first := next(t, states)
-	if first.CSS != "" || first.Error != "" || first.Page == "" {
+	if first.CSS != "" || first.Error != "" || first.Page == "" || first.File != "" {
 		t.Errorf("before the first build: %+v", first)
 	}
 	if tags := string(s.Tags()); !strings.Contains(tags, `href="/styles/app.css"`) || !strings.Contains(tags, `data-page="`+first.Page+`"`) {
@@ -186,7 +189,7 @@ func TestLiveUpdates(t *testing.T) {
 
 	// The pages changed: they have to load again.
 	src.set("b{}", nil, true)
-	if st := next(t, states); st.Error != "" || st.CSS != b.CSS || st.Page == b.Page {
+	if st := next(t, states); st.Error != "" || st.CSS != b.CSS || st.Page == b.Page || st.File != "home.html" {
 		t.Errorf("after a template change: %+v, before: %+v", st, b)
 	}
 
@@ -204,6 +207,17 @@ func TestLiveUpdates(t *testing.T) {
 	src.set("b{}", nil, false)
 	if st := next(t, follow(t, url)); st.Page == first.Page || st.CSS != b.CSS {
 		t.Errorf("after a restart: %+v, before: %+v", st, first)
+	}
+}
+
+// When a page loads again, and when it must not.
+func TestLiveScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("this test needs Node")
+	}
+	if out, err := exec.Command(node, "testdata/live.mjs").CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
 

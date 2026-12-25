@@ -176,33 +176,44 @@ func TestConcerns(t *testing.T) {
 		abs, _ := filepath.Abs(name)
 		return filepath.ToSlash(abs)
 	}
-	named := go4wind.Options{ConfigPath: "tailwind.json"}
+	dir := t.TempDir()
+	database, text := filepath.Join(dir, "shop.db-wal"), filepath.Join(dir, "visits.txt")
+	write(t, database, "7\x7f\x06\x82\x00-\xe2\x18")
+	write(t, text, "12")
+	named := go4wind.Options{ConfigPath: "theme.txt"}
 	for _, tt := range []struct {
-		o             go4wind.Options
-		changed       []string
-		err           error
-		styles, pages bool
+		o       go4wind.Options
+		changed []string
+		err     error
+		styles  bool
+		page    string
 	}{
-		{named, nil, nil, true, false},
-		{named, []string{"/app/input.css"}, nil, true, false},
-		{named, []string{path("tailwind.json")}, nil, true, false},
-		{go4wind.Options{}, []string{path("tailwind.config.json")}, nil, true, false},
-		{go4wind.Options{Dir: "web"}, []string{path("web/tailwind.config.json")}, nil, true, false},
-		{go4wind.Options{}, []string{"/app/tailwind.config.js"}, nil, true, false},
-		{go4wind.Options{}, []string{"/app/tailwind.config.mts", "/app/theme.cjs"}, nil, true, false},
-		{named, []string{"/app/index.html"}, nil, false, true},
-		{named, []string{"/app/index.gohtml"}, nil, false, true},
-		{named, []string{"/app/other.json"}, nil, false, true},
-		{named, []string{"/app/index.html", "/app/input.css"}, nil, true, true},
-		{named, []string{"/app/page.templ", "/app/page_templ.go"}, nil, false, false},
-		{named, []string{"/app/go.mod", "/app/go.sum", "/go.work"}, nil, false, false},
-		{named, []string{"/app/page.templ", "/app/page_templ.go"}, errors.New("unsupported value"), true, false},
-		{named, []string{"/app/input.css", "/app/main.go"}, nil, true, false},
-		{named, []string{"/web/src/App.tsx"}, nil, true, false},
+		{named, nil, nil, true, ""},
+		{named, []string{"/app/input.css"}, nil, true, ""},
+		{named, []string{path("theme.txt")}, nil, true, ""},
+		{go4wind.Options{}, []string{"/app/tailwind.config.json"}, nil, true, ""},
+		{go4wind.Options{}, []string{"/app/tailwind.config.js"}, nil, true, ""},
+		{go4wind.Options{}, []string{"/app/tailwind.config.mts", "/app/theme.cjs"}, nil, true, ""},
+		{named, []string{"/app/index.html"}, nil, false, "/app/index.html"},
+		{named, []string{"/app/index.gohtml"}, nil, false, "/app/index.gohtml"},
+		{named, []string{path("web/index.html")}, nil, false, "web/index.html"},
+		{named, []string{"/app/index.html", "/app/input.css", "/app/menu.html"}, nil, true, "/app/index.html"},
+		{named, []string{"/app/page.templ", "/app/page_templ.go"}, nil, false, ""},
+		{named, []string{"/app/go.mod", "/app/go.sum", "/go.work"}, nil, false, ""},
+		{named, []string{"/app/page.templ", "/app/page_templ.go"}, errors.New("unsupported value"), true, ""},
+		{named, []string{"/app/input.css", "/app/main.go"}, nil, true, ""},
+		{named, []string{"/web/src/App.tsx"}, nil, true, ""},
+
+		// The app writes these next to its code, or an editor while someone types.
+		{named, []string{"/app/orders.json", "/app/events.jsonl", "/app/data/list.csv"}, nil, true, ""},
+		{named, []string{filepath.ToSlash(database)}, nil, true, ""},
+		{named, []string{filepath.ToSlash(database), "/app/index.html"}, nil, true, "/app/index.html"},
+		{named, []string{"/app/.index.html.swp", "/app/#index.html#", "/app/index.html~"}, nil, true, ""},
+		{named, []string{filepath.ToSlash(text)}, nil, false, filepath.ToSlash(text)},
 	} {
-		styles, pages := (&source{o: tt.o}).concerns(go4wind.Event{Changed: tt.changed, Err: tt.err})
-		if styles != tt.styles || pages != tt.pages {
-			t.Errorf("concerns(%s, %v) = %v, %v, want %v, %v", tt.changed, tt.err, styles, pages, tt.styles, tt.pages)
+		styles, page := (&source{o: tt.o}).concerns(go4wind.Event{Changed: tt.changed, Err: tt.err})
+		if styles != tt.styles || page != tt.page {
+			t.Errorf("concerns(%s, %v) = %v, %q, want %v, %q", tt.changed, tt.err, styles, page, tt.styles, tt.page)
 		}
 	}
 }

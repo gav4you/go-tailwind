@@ -25,11 +25,15 @@
 package go4winddev
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/go4windhttp"
@@ -41,14 +45,19 @@ import (
 // which version of Tailwind CSS the project uses, warnings, and a build that
 // fails, which shows in the page too.
 func New(ctx context.Context, prefix string, o go4wind.Options) *go4windhttp.Styles {
-	return go4windhttp.Live(ctx, prefix, &source{o, go4wind.NewBuilder(o)})
+	return go4windhttp.Live(ctx, prefix, &source{o: o, b: go4wind.NewBuilder(o)})
 }
 
 // source makes a go4wind.Builder a go4windhttp.Source.
 type source struct {
-	o go4wind.Options
-	b *go4wind.Builder
+	o    go4wind.Options
+	b    *go4wind.Builder
+	page string // the file that pages had to load again for last
 }
+
+// Page is for go4windhttp, which names the file in a page that did not load
+// again.
+func (s *source) Page() string { return s.page }
 
 func (s *source) Build() (css string, err error) {
 	res, err := s.b.Build()
@@ -84,23 +93,22 @@ func (s *source) follow(changed func(pages bool)) func(go4wind.Event) {
 			dir, _ := filepath.Abs(s.o.Dir)
 			slog.Warn("go4winddev: no files match the content globs, so there are no utility classes", "dir", dir)
 		}
-		styles, pages := s.concerns(e)
-		if styles || pages || failed {
-			changed(pages)
+		styles, page := s.concerns(e)
+		if page != "" {
+			s.page = page
+		}
+		if styles || page != "" || failed {
+			changed(page != "")
 		}
 		failed = e.Err != nil
 	}
 }
 
 // concerns says what open pages need after a build: the styles (or why there
-// are no new ones), or to load again.
-func (s *source) concerns(e go4wind.Event) (styles, pages bool) {
+// are no new ones), or to load again because of the file that page names.
+func (s *source) concerns(e go4wind.Event) (styles bool, page string) {
 	styles = e.Err != nil || len(e.Changed) == 0 // the first build lists no files
-	config := s.o.ConfigPath
-	if config == "" {
-		config = filepath.Join(s.o.Dir, "tailwind.config.json")
-	}
-	config, _ = filepath.Abs(config)
+	config, _ := filepath.Abs(s.o.ConfigPath)
 	for _, file := range e.Changed {
 		switch filepath.Ext(file) {
 		case ".go", ".templ", ".mod", ".sum", ".work":
@@ -113,13 +121,48 @@ func (s *source) concerns(e go4wind.Event) (styles, pages bool) {
 			// The config, or a front end with a dev server of its own that
 			// sees to the pages.
 			styles = true
+		case ".json", ".jsonl", ".csv":
+			// A config, or data. If the app itself writes it, whenever it serves
+			// a page, pages would load again for ever.
+			styles = true
 		default:
-			if file == filepath.ToSlash(config) {
+			if file == filepath.ToSlash(config) || isData(file) {
 				styles = true
-			} else {
-				pages = true
+			} else if page == "" {
+				page = short(file)
 			}
 		}
 	}
-	return styles, pages
+	return styles, page
+}
+
+// isData reports whether a file is no template, although Tailwind reads it for
+// classes: a database or another binary file, which the app may write next to
+// its code, or one that an editor keeps while someone types.
+func isData(file string) bool {
+	name := filepath.Base(file)
+	if name[0] == '.' || name[0] == '#' || strings.HasSuffix(name, "~") {
+		return true
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return false // removed, perhaps a template
+	}
+	defer f.Close()
+	start, _ := io.ReadAll(io.LimitReader(f, 8000)) // git looks at as much
+	return bytes.IndexByte(start, 0) >= 0
+}
+
+// short returns the path of a file from the folder that the app runs in, if
+// the file is in there.
+func short(file string) string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return file
+	}
+	rel, err := filepath.Rel(dir, file)
+	if err != nil || !filepath.IsLocal(rel) {
+		return file
+	}
+	return filepath.ToSlash(rel)
 }
