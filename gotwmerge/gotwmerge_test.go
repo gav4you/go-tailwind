@@ -436,8 +436,9 @@ func TestLongList(t *testing.T) {
 		return d
 	}
 	// 500 names tell how fast the machine is. 200 times as many take some 500 times as
-	// long, and 40,000 times if each name looks through all others.
-	short, long := took(500), took(100_000)
+	// long, and 40,000 times if each name looks through all others. The clock of Windows
+	// can miss less than a millisecond.
+	short, long := max(took(500), time.Millisecond), took(100_000)
 	if long > 5_000*short {
 		t.Errorf("took %v, and only %v with 500 names", long, short)
 	}
