@@ -1,0 +1,458 @@
+package go4windjs
+
+// Whether two configs are the same: one that go4wind has read and one from the
+// engine. Data is compared, functions are called, and plugins build the classes
+// they add.
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/dop251/goja"
+
+	"github.com/gav4you/go4wind/internal/cssdiff"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/tailwind"
+)
+
+// sameConfig reports whether got has what want has.
+func (g *migration) sameConfig(got, want *tailwind.Obj) bool {
+	for k, w := range want.All() {
+		v, _ := got.Get(k)
+		same := sameData
+		switch k {
+		case "theme":
+			same = func(v, w any) bool { return g.sameTheme(v, w, true) }
+		case "plugins":
+			same = items(g.samePlugin)
+		case "presets":
+			same = items(g.samePreset)
+		case "content", "purge":
+			same = inContent.same
+		case "darkMode":
+			same = sameDarkMode
+		}
+		if !same(v, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// items compares lists by their items.
+func items(same func(got, want any) bool) func(got, want any) bool {
+	return func(got, want any) bool {
+		v, ok1 := got.([]any)
+		w, ok2 := want.([]any)
+		if !ok1 || !ok2 {
+			return sameData(got, want)
+		}
+		return slices.EqualFunc(v, w, same)
+	}
+}
+
+func (g *migration) samePreset(got, want any) bool {
+	config := func(v any) *tailwind.Obj {
+		if f, ok := v.(tailwind.ConfigFunc); ok {
+			v = f(&tailwind.FuncArgs{})
+		}
+		o, _ := v.(*tailwind.Obj)
+		return o
+	}
+	v, w := config(got), config(want)
+	if v == nil || w == nil {
+		return v == w
+	}
+	return g.sameConfig(v, w)
+}
+
+func (g *migration) sameTheme(got, want any, top bool) bool {
+	v, ok1 := got.(*tailwind.Obj)
+	w, ok2 := want.(*tailwind.Obj)
+	if !ok1 || !ok2 {
+		return sameData(got, want)
+	}
+	if !sameKeys(v, w) {
+		return false
+	}
+	args := &tailwind.FuncArgs{Theme: g.theme}
+	for k, w := range w.All() {
+		v, _ := v.Get(k)
+		if k == "extend" && top {
+			if !g.sameTheme(v, w, false) {
+				return false
+			}
+			continue
+		}
+		if f, ok := v.(tailwind.ConfigFunc); ok {
+			v = f(args)
+		}
+		if f, ok := w.(tailwind.ConfigFunc); ok {
+			w = f(args)
+		}
+		if !equal(v, w, sameColor) {
+			return false
+		}
+	}
+	return true
+}
+
+// same compares the content setting, or its options, but for the functions that
+// go4wind can't call. They are left out.
+func (p place) same(got, want any) bool {
+	v, ok1 := got.(*tailwind.Obj)
+	w, ok2 := want.(*tailwind.Obj)
+	if !ok1 || !ok2 {
+		return sameData(got, want)
+	}
+	for k, w := range w.All() {
+		same := sameData
+		switch in := p.in(k); in {
+		case inReaders:
+			same = func(v, _ any) bool { return v == nil }
+		case inOptions:
+			same = in.same
+		}
+		if v, _ := v.Get(k); !same(v, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameDarkMode compares what the dark variant makes.
+func sameDarkMode(got, want any) bool {
+	css := func(darkMode any) string {
+		cfg, err := tailwind.ResolveConfig(tailwind.NewObj("darkMode", darkMode))
+		if err != nil {
+			return err.Error()
+		}
+		css, err := tailwind.Build(cfg, "@tailwind utilities;", []string{"dark:flex", "hover:dark:flex", "dark:divide-x"})
+		if err != nil {
+			return err.Error()
+		}
+		return css
+	}
+	return css(got) == css(want)
+}
+
+// opacities are what Tailwind calls a colour with.
+var opacities = []tailwind.ColorOptions{
+	{},
+	{OpacityValue: "0.5"},
+	{OpacityValue: "1"},
+	{OpacityValue: "0"},
+	{OpacityValue: "75%"},
+	{OpacityValue: "var(--a)"},
+	{OpacityVariable: "--tw-bg-opacity", OpacityValue: "var(--tw-bg-opacity, 1)"},
+}
+
+// sameColor compares functions that are colours.
+func sameColor(got, want any) bool {
+	color := func(v any, o tailwind.ColorOptions) (any, bool) {
+		switch f := v.(type) {
+		case tailwind.ConfigFunc:
+			return f(&tailwind.FuncArgs{ColorOptions: o}), true
+		case tailwind.ColorFunc:
+			v, err := f(o)
+			return v, err == nil
+		}
+		return nil, false
+	}
+	for _, o := range opacities {
+		w, _ := color(want, o)
+		if v, ok := color(got, o); !ok || !equal(v, w, sameColor) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameData compares values that are not in the theme. Functions in it are not
+// for Tailwind.
+func sameData(got, want any) bool {
+	return equal(got, want, func(got, _ any) bool {
+		_, ok := got.(tailwind.ConfigFunc)
+		return ok
+	})
+}
+
+// sameKeys reports whether two objects have the same keys in the same order.
+func sameKeys(v, w *tailwind.Obj) bool {
+	keys := func(o *tailwind.Obj) (keys []string) {
+		for k := range o.All() {
+			keys = append(keys, k)
+		}
+		return keys
+	}
+	return slices.Equal(keys(v), keys(w))
+}
+
+// equal compares values, with function for the functions in them.
+func equal(got, want any, function func(got, want any) bool) bool {
+	switch w := want.(type) {
+	case tailwind.ConfigFunc, tailwind.ColorFunc:
+		return function(got, want)
+	case *tailwind.Obj:
+		v, ok := got.(*tailwind.Obj)
+		if !ok || !sameKeys(v, w) {
+			return false
+		}
+		for k, w := range w.All() {
+			if v, _ := v.Get(k); !equal(v, w, function) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		v, ok := got.([]any)
+		return ok && slices.EqualFunc(v, w, func(v, w any) bool { return equal(v, w, function) })
+	case *tailwind.RegExp:
+		v, ok := got.(*tailwind.RegExp)
+		return ok && *v == *w
+	case float64:
+		v, ok := got.(float64)
+		return ok && (v == w || v != v && w != w)
+	case string, bool, nil, jsread.PluginName:
+		return got == w
+	}
+	return false
+}
+
+// ---- plugins ----
+
+// samePlugin compares the CSS that two plugins give for the classes that the
+// second one adds.
+func (g *migration) samePlugin(got, want any) bool {
+	v, ok1 := got.(*tailwind.PluginDef)
+	w, ok2 := want.(*tailwind.PluginDef)
+	if !ok1 || !ok2 {
+		return sameData(got, want)
+	}
+	if v.Config == nil {
+		v = &tailwind.PluginDef{Handler: v.Handler, Config: tailwind.NewObj()}
+	}
+	if w.Config != nil && !g.sameConfig(v.Config, w.Config) {
+		return false
+	}
+	return g.sameHandler(v.Handler, w.Handler)
+}
+
+func (g *migration) sameHandler(got, want tailwind.Plugin) bool {
+	if got == nil || want == nil {
+		return want == nil
+	}
+	r := g.reference(want, g.record(want)...)
+	return g.build(r.with(got), r.classes) == r.css
+}
+
+// reference is the CSS of a plugin for some classes.
+type reference struct {
+	classes []string
+	others  []tailwind.Plugin // that it needs to have
+	css     string
+}
+
+func (r *reference) with(plugin tailwind.Plugin) []tailwind.Plugin {
+	return append(slices.Clone(r.others), plugin)
+}
+
+// reference tries the classes of these calls with a plugin. A plugin can fail
+// for some value in brackets, and it can need classes of the other plugins. The
+// CSS says so when it fails in the project itself too.
+func (g *migration) reference(h tailwind.Plugin, calls ...*apiCall) *reference {
+	r := &reference{classes: g.names(calls)}
+	if r.css = g.build(r.with(h), r.classes); !strings.HasPrefix(r.css, failed) {
+		return r
+	}
+	r.classes = slices.DeleteFunc(r.classes, func(c string) bool { return strings.Contains(strings.ReplaceAll(c, "[--a:b]", ""), "[") })
+	if r.css = g.build(r.with(h), r.classes); strings.HasPrefix(r.css, failed) {
+		r.others = g.cfg.Plugins
+		r.css = g.build(r.with(h), r.classes)
+	}
+	return r
+}
+
+// others returns which of the classes have other CSS when the plugin is x. ok is
+// false when go4wind can't use that.
+func (g *migration) others(x any, r *reference) (classes []string, ok bool) {
+	var css string
+	err := catch(func() {
+		config, err := g.readConfig(g.withConfig(g.style.text(x, "", 0), inPlugin))
+		if err != nil {
+			panic(err)
+		}
+		list, _ := config.Get("plugins")
+		plugins, _ := list.([]any)
+		css = g.build(r.with(plugins[0].(*tailwind.PluginDef).Handler), r.classes)
+	})
+	if err != nil || css != r.css && (strings.HasPrefix(css, failed) || strings.HasPrefix(r.css, failed)) {
+		return nil, false
+	}
+	return otherClasses(css, r.css, r.classes), true
+}
+
+// otherClasses returns the classes that have rules that are not the same in two
+// stylesheets for these classes, or the selectors of such rules.
+func otherClasses(got, want string, of []string) (classes []string) {
+	if got == want {
+		return nil
+	}
+	r := cssdiff.Compare(want, got)
+	blocks := slices.Concat(r.Missing, r.Extra, r.Misordered)
+	for _, b := range r.Changed {
+		blocks = append(blocks, b[0])
+	}
+	for _, b := range blocks {
+		var names []string
+		for _, m := range className.FindAllStringSubmatch(b.Key, -1) {
+			names = append(names, unescape(m[1]))
+		}
+		known := func(c string) bool { return slices.Contains(of, c) }
+		if slices.ContainsFunc(names, known) {
+			names = slices.DeleteFunc(names, func(c string) bool { return !known(c) })
+		} else if names == nil {
+			names = []string{b.Key}
+		}
+		for _, n := range names {
+			if !slices.Contains(classes, n) {
+				classes = append(classes, n)
+			}
+		}
+	}
+	return classes
+}
+
+// replay is a plugin that makes one call.
+func (g *migration) replay(c *apiCall) tailwind.Plugin {
+	return func(api *tailwind.PluginAPI) {
+		g.e.run(func() {
+			f, _ := goja.AssertFunction(g.e.pluginAPI(api).(*goja.Object).Get(c.name))
+			g.e.call(f, c.args...)
+		})
+	}
+}
+
+// failed is what the CSS of a build that failed starts with.
+const failed = "failed: "
+
+// build is the CSS for classes in the project if it had just these plugins.
+func (g *migration) build(plugins []tailwind.Plugin, classes []string) string {
+	css, err := g.buildCSS("@tailwind base;\n@tailwind components;\n@tailwind utilities;", plugins, classes)
+	if err != nil {
+		return failed + err.Error()
+	}
+	return css
+}
+
+func (g *migration) buildCSS(css string, plugins []tailwind.Plugin, classes []string) (string, error) {
+	cfg := *g.cfg
+	cfg.Plugins = plugins
+	cfg.Safelist, cfg.SafelistPatterns = nil, nil
+	return tailwind.BuildWith(&cfg, css, classes, tailwind.Options{PostCSS: true})
+}
+
+var (
+	className = regexp.MustCompile(`\.((?:[\w-]|[^\x00-\x7f]|\\[0-9a-fA-F]{1,6}\s?|\\.)+)`)
+	cssEscape = regexp.MustCompile(`\\(?:([0-9a-fA-F]{1,6})\s?|(.))`)
+	// inBrackets are values that a class can have besides those of a theme.
+	inBrackets = []string{"[1px]", "[50%]", "[0.5]", "[1s]", "[#123456]", "[red]", "[url(a.png)]", "[var(--a)]", "[length:var(--a)]", "[color:var(--a)]", "[a_b]"}
+	// inVariants are the same for variants.
+	inVariants = []string{"[1px]", "[10rem]", "[&>p]", "[a=b]", "[(width:10px)]", "[1]", "[a]"}
+)
+
+// names are classes that these calls add, with other variants too.
+func (g *migration) names(calls []*apiCall) []string {
+	var names, variants []string
+	add := func(name string) {
+		names = append(names, name, g.cfg.Prefix+name)
+		if rest, ok := strings.CutPrefix(name, "-"); ok && g.cfg.Prefix != "" {
+			names = append(names, "-"+g.cfg.Prefix+rest)
+		}
+	}
+	for _, c := range calls {
+		switch c.name {
+		case "addUtilities", "addComponents":
+			each(c.x[0], func(x any) {
+				o, _ := x.(object)
+				for _, p := range o {
+					key, _ := p.key.(str)
+					for _, m := range className.FindAllStringSubmatch(string(key), -1) {
+						add(unescape(m[1]))
+					}
+				}
+			})
+		case "matchUtilities", "matchComponents":
+			fns, _ := c.x[0].(object)
+			for _, p := range fns {
+				name := string(p.key.(str))
+				for _, k := range append(keysOf(c, 1), inBrackets...) {
+					full := name + "-" + k
+					if k == "DEFAULT" {
+						full = name
+					}
+					for _, n := range []string{full, "-" + full, full + "/50", full + "/[0.3]"} {
+						add(n)
+					}
+				}
+			}
+		case "addVariant":
+			variants = append(variants, c.args[0].String())
+		case "matchVariant":
+			name := c.args[0].String()
+			for _, k := range append(keysOf(c, 2), inVariants...) {
+				full := name + "-" + k
+				if name == "@" {
+					full = name + k
+				}
+				if k == "DEFAULT" {
+					full = name
+				}
+				variants = append(variants, full, full+"/a")
+			}
+		}
+	}
+	sep := g.cfg.Separator
+	for _, v := range variants {
+		for _, class := range []string{"[--a:b]", g.cfg.Prefix + "underline", g.cfg.Prefix + "space-x-1", "hover" + sep + "[--a:b]", "group-hover" + sep + "[--a:b]", "before" + sep + "[--a:b]"} {
+			names = append(names, v+sep+class)
+		}
+		names = append(names, "hover"+sep+v+sep+"[--a:b]", "md"+sep+v+sep+"[--a:b]")
+	}
+	for _, n := range names[:min(len(names), 50)] {
+		names = append(names, "hover"+sep+n, "!"+n)
+	}
+	return names
+}
+
+// keysOf are the names of the values that an option of a call has.
+func keysOf(c *apiCall, i int) []string {
+	if i < len(c.args) {
+		if options, ok := c.args[i].(*goja.Object); ok {
+			if o, ok := options.Get("values").(*goja.Object); ok {
+				return o.Keys()
+			}
+		}
+	}
+	return nil
+}
+
+// unescape is the name of a class in a selector.
+func unescape(s string) string {
+	return cssEscape.ReplaceAllStringFunc(s, func(e string) string {
+		m := cssEscape.FindStringSubmatch(e)
+		if n, err := strconv.ParseInt(m[1], 16, 32); err == nil {
+			return string(rune(n))
+		}
+		return m[2]
+	})
+}
+
+// escapeClass is a class in a selector.
+func escapeClass(name string) string {
+	m, _ := tailwind.JSModule("tailwindcss/lib/util/escapeClassName")
+	escape, _ := m.(*tailwind.Obj).Get("default")
+	return escape.(tailwind.JSFunc)(name).(string)
+}

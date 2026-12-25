@@ -1,6 +1,6 @@
 ---
 id: 47
-question: Do people need Tailwind 4 to work in older browsers, and could gotw build for them?
+question: Do people need Tailwind 4 to work in older browsers, and could go4wind build for them?
 status: closed
 reach: 4
 impact: 4
@@ -36,4 +36,4 @@ reopen: Tailwind writes these fallbacks itself, or Chrome 109 falls below 0.1% o
 
 **Build**, small and only on request: an option that names the oldest browsers, for instance `chrome 99, safari 15.4`, and passes them to the minifier. Without it the output has to stay the same as Tailwind's. Tailwind's own command has no such option, and none of the other engines in Go that we tried has one. The port needs only one more thing for it, `-webkit-min-device-pixel-ratio` for Safari before 16.
 
-**Drop** building without cascade layers. It changes which rule wins, for half a percent of page views that Tailwind 3 serves well. The README should say so in one sentence: which browsers Tailwind 4 needs, and that gotw builds version 3 for older ones.
+**Drop** building without cascade layers. It changes which rule wins, for half a percent of page views that Tailwind 3 serves well. The README should say so in one sentence: which browsers Tailwind 4 needs, and that go4wind builds version 3 for older ones.

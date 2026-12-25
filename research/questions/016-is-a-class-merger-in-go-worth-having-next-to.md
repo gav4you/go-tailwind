@@ -38,10 +38,10 @@ reopen: One of the two packages gets a release that works with version 4 and wit
 - templUI's successor, shadcn-templ, wraps tailwind-merge-go in 100 lines, because it doesn't know the syntax of version 4 and returns the classes in random order: "a merge that reorders turns the next merge over its own output into a silent loss" (S102).
 - "TwMerge drops class names" (S64): it did what it should, and nobody could tell why.
 
-**What was built from it:** `gotwmerge` gets 97.8% of the lists right with version 4 and 97.3% with version 3, npm's 96.7% and 96.0% of the same lists. The lists of the bench showed two mistakes in its first state, both fixed since.
+**What was built from it:** `go4windmerge` gets 97.8% of the lists right with version 4 and 97.3% with version 3, npm's 96.7% and 96.0% of the same lists. The lists of the bench showed two mistakes in its first state, both fixed since.
 
 ## Opinion
 
 - It is a feature that Go developers use already, and that is better in Go than in JavaScript: the server has the stylesheet, so a merger can see that `text-tiny` is a size and `text-brand` a colour. npm's needs a config for that.
-- It belongs next to `gotwhttp`, which has the stylesheet in the program already.
+- It belongs next to `go4windhttp`, which has the stylesheet in the program already.
 - 7% of all templ projects with Tailwind use a merger today. That is not many, but more than for any other idea on the list about Go only.

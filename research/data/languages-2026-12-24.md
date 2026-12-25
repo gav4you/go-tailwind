@@ -26,14 +26,14 @@ Measured on 2026-12-24 with go4wind from main at 2e1456d. The numbers from GitHu
 
 I wrote the same page in 21 template languages and with eight ways to write HTML in Go code, each with a class that Tailwind has and one with a mistake in it:
 
-- `gotw` found the classes of all 29. It reads any text file, as Tailwind 4 does.
-- `gotw check` found the mistake in 24. The five others are ace, amber, HAML, Slim and Pug, where a class can be written as `div.flex.p-4`. It reads their `class="…"`, but not that short form. goht has it too. On GitHub four Go repositories use ace, amber or goht with Tailwind. For the other three, the search can't tell Go projects from others.
-- `gotw init` understood 19 of 19 kinds of files with a page that loads Tailwind in the browser. The config that it writes names the ending of the project's own templates, such as `.jet` or `.vugu`.
+- `go4wind` found the classes of all 29. It reads any text file, as Tailwind 4 does.
+- `go4wind check` found the mistake in 24. The five others are ace, amber, HAML, Slim and Pug, where a class can be written as `div.flex.p-4`. It reads their `class="…"`, but not that short form. goht has it too. On GitHub four Go repositories use ace, amber or goht with Tailwind. For the other three, the search can't tell Go projects from others.
+- `go4wind init` understood 19 of 19 kinds of files with a page that loads Tailwind in the browser. The config that it writes names the ending of the project's own templates, such as `.jet` or `.vugu`.
 
-**Classes that depend on something,** such as `class={ "p-4", templ.KV("bg-red-500", failed) }`, written in 16 ways: `gotw check` found the mistake in 11. It misses a condition in jet, a class that is handed to another template, one in a variable of a template, `Classes{…}` of gomponents and a short list in a Go variable. In the projects here these are rare: `Classes{…}` is in five, and the ones for templates in four.
+**Classes that depend on something,** such as `class={ "p-4", templ.KV("bg-red-500", failed) }`, written in 16 ways: `go4wind check` found the mistake in 11. It misses a condition in jet, a class that is handed to another template, one in a variable of a template, `Classes{…}` of gomponents and a short list in a Go variable. In the projects here these are rare: `Classes{…}` is in five, and the ones for templates in four.
 
-**A false alarm:** `gotw check` knows the classes that a page defines in its own `<style>`. But it looks for that only in files with a known ending. In `.gsx`, `.vugu`, `.goht`, `.pongo2`, `.template`, `.got` and `.ego` it reports such a class as unknown. With version 3 it doesn't say either when no pattern in `content` covers a page of these kinds. Both use the same list of endings, `IsCode` in `internal/filekind`.
+**A false alarm:** `go4wind check` knows the classes that a page defines in its own `<style>`. But it looks for that only in files with a known ending. In `.gsx`, `.vugu`, `.goht`, `.pongo2`, `.template`, `.got` and `.ego` it reports such a class as unknown. With version 3 it doesn't say either when no pattern in `content` covers a page of these kinds. Both use the same list of endings, `IsCode` in `internal/filekind`.
 
 ## Imported components
 
-`gotw` looks for components in the packages that an app imports if they are made with templ or gomponents. Libraries with Tailwind classes in another language exist (gsxui), but no other public package imports one.
+`go4wind` looks for components in the packages that an app imports if they are made with templ or gomponents. Libraries with Tailwind classes in another language exist (gsxui), but no other public package imports one.

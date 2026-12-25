@@ -1,4 +1,4 @@
-// Test data for package gotwmerge: which of two classes npm's tailwind-merge
+// Test data for package go4windmerge: which of two classes npm's tailwind-merge
 // keeps, for Tailwind 3 (its version 2) and Tailwind 4 (its version 3).
 // Run: node make-merge-fixtures.cjs
 //   reads ../testdata/merge/tailwind3.txt and tailwind4.txt, which have at least

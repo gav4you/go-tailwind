@@ -43,6 +43,6 @@ GitHub says that a README should only have what is needed to get started, and th
 
 The README keeps its first 66 lines, a short list of what else there is with a link for each, and versions and licence. That is about 1,300 words.
 
-- **The heading "In a Node build" stays in the README,** with a link. `gotw` writes that address into other people's projects.
-- **The tests come along:** `cmd/gotw/readme_test.go` takes its code from the README, and the changelog links to 27 headings.
+- **The heading "In a Node build" stays in the README,** with a link. `go4wind` writes that address into other people's projects.
+- **The tests come along:** `cmd/go4wind/readme_test.go` takes its code from the README, and the changelog links to 27 headings.
 - **When:** at a moment when no other change of the README is open, and best before 1.1.0. After that, people link to headings.

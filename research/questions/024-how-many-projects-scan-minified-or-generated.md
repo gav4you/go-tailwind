@@ -1,6 +1,6 @@
 ---
 id: 24
-question: How many projects scan minified or generated files, and should gotw warn about them?
+question: How many projects scan minified or generated files, and should go4wind warn about them?
 status: closed
 reach: 3
 impact: 3
@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Nearly half of the version 4 projects do, and for most it costs a millisecond and a few hundred bytes. So a warning for each such file would only be noise. But for one project in 40, a single file that is no page makes a fifth or more of the stylesheet, up to 85%. It is mostly daisyUI's plugin, or its text for AI assistants. gotw check can name that file and the line that leaves it out.
+outcome: Nearly half of the version 4 projects do, and for most it costs a millisecond and a few hundred bytes. So a warning for each such file would only be noise. But for one project in 40, a single file that is no page makes a fifth or more of the stylesheet, up to 85%. It is mostly daisyUI's plugin, or its text for AI assistants. go4wind check can name that file and the line that leaves it out.
 reopen: People report slow builds or large stylesheets for another reason, or Tailwind leaves such files out itself.
 ---
 
@@ -31,7 +31,7 @@ reopen: People report slow builds or large stylesheets for another reason, or Ta
 
 ## Opinion
 
-1. **`gotw check` should say where a large part of a stylesheet comes from,** when it is one file that is no page: "`.github/instructions/daisyui.instructions.md` alone asks for 312 of 369 KB. If that is not meant, add `@source not "../.github/instructions";`". One of the ten projects made such a list on purpose, so it is a remark and no error.
+1. **`go4wind check` should say where a large part of a stylesheet comes from,** when it is one file that is no page: "`.github/instructions/daisyui.instructions.md` alone asks for 312 of 369 KB. If that is not meant, add `@source not "../.github/instructions";`". One of the ten projects made such a list on purpose, so it is a remark and no error.
 2. **The stylesheet stays as Tailwind's.** Leaving such files out without being asked would be smaller and wrong.
 3. **No warning for minified scripts as such,** and none about time.
-4. **A line for the README:** with `gotw` nobody needs daisyUI's file, `@plugin "daisyui"` is enough.
+4. **A line for the README:** with `go4wind` nobody needs daisyUI's file, `@plugin "daisyui"` is enough.

@@ -27,7 +27,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -106,11 +106,11 @@ func look(root string, j job) (r result, err error) {
 	if err := os.Chdir(dir); err != nil {
 		return r, err
 	}
-	options := gotw.Options{Dir: dir, Input: filepath.Join(dir, j.Input), Minify: true}
+	options := go4wind.Options{Dir: dir, Input: filepath.Join(dir, j.Input), Minify: true}
 	if j.Config != "" {
 		options.ConfigPath = filepath.Join(dir, j.Config)
 	}
-	built, err := gotw.Build(options)
+	built, err := go4wind.Build(options)
 	if err != nil {
 		return r, err
 	}
@@ -140,7 +140,7 @@ func look(root string, j job) (r result, err error) {
 				r.Unused[i].File = strings.TrimPrefix(r.Unused[i].File, dir+string(filepath.Separator))
 			}
 		}
-		if built, err = gotw.Build(options); err != nil {
+		if built, err = go4wind.Build(options); err != nil {
 			return r, err
 		}
 		r.Size[step+1], r.Gzip[step+1] = len(built.CSS), zipped(built.CSS)

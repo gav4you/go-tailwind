@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: The main claim can be shown to anybody: build with Tailwind's own command, and let gotw -diff compare. For 950 of 969 real stylesheets it says that they are the same. The README doesn't say how. One claim is out of date, because the engine now makes a program 9 to 14 MB larger, not 7 to 10.
+outcome: The main claim can be shown to anybody: build with Tailwind's own command, and let go4wind -diff compare. For 950 of 969 real stylesheets it says that they are the same. The README doesn't say how. One claim is out of date, because the engine now makes a program 9 to 14 MB larger, not 7 to 10.
 reopen: Somebody shows that a claim in the README is wrong.
 ---
 
@@ -18,7 +18,7 @@ reopen: Somebody shows that a claim in the README is wrong.
 
 [data/readme-2026-12-24.md](../data/readme-2026-12-24.md#the-claims-checked-again) (S178):
 
-- `gotw -diff` was tried on what Tailwind's own command wrote for 969 stylesheets. With `-no-libraries` it calls 950 up to date, says for 12 what is different, and names 7 configs that need `gotwjs`.
+- `go4wind -diff` was tried on what Tailwind's own command wrote for 969 stylesheets. With `-no-libraries` it calls 950 up to date, says for 12 what is different, and names 7 configs that need `go4windjs`.
 - The example apps grow by 11.7 and 13.5 MB with the engine, and by 8.7 and 9.9 MB without debug information. The README says 7 to 10 and about 10.
 - Two sentences in `NOTES.md` are out of date: that no other Go project has an engine for version 3, and what waiting costs in large projects.
 

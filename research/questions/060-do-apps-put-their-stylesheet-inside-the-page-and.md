@@ -1,17 +1,17 @@
 ---
 id: 60
-question: Do apps put their stylesheet inside the page, and should gotwhttp be able to?
+question: Do apps put their stylesheet inside the page, and should go4windhttp be able to?
 status: closed
 reach: 3
 impact: 2
 effort: 1
-from: S179: a preview in one file needed the styles inside the page, and gotwhttp only gives a link
+from: S179: a preview in one file needed the styles inside the page, and go4windhttp only gives a link
 opened: 2026-12-24
 distinct: Q22 is about emails, where each element needs its styles. This is about a style element in a page
 closed: 2026-12-24
 because: answered
 decision: drop
-outcome: 6 of 948 public Go projects put their finished stylesheet into the page. Each does it with one line of its own, because the CSS is a string in the app already. There is nothing for gotwhttp to add.
+outcome: 6 of 948 public Go projects put their finished stylesheet into the page. Each does it with one line of its own, because the CSS is a string in the app already. There is nothing for go4windhttp to add.
 reopen: Somebody asks for it, or for a page in one file with its fonts in it.
 ---
 

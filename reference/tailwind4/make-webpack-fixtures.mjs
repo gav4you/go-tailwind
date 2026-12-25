@@ -1,6 +1,6 @@
-// Compares gotw's loader for webpack with npm @tailwindcss/webpack, and records what
+// Compares go4wind's loader for webpack with npm @tailwindcss/webpack, and records what
 // that one does, so that the Go tests need no Node:
-//   webpack.json.gz   for the cases below: what gotw's loader asks for, and what
+//   webpack.json.gz   for the cases below: what go4wind's loader asks for, and what
 //                     npm's makes of the same stylesheet
 //
 // It builds these cases, the projects in ../../testdata/tailwind4/projects and the
@@ -52,7 +52,7 @@ async function run(loader, folder, { from = 'src/app.css', query = '', css, opti
       step.error = message
       step.at = place
     }
-    // npm's adds Tailwind's own stylesheets, which are in gotw
+    // npm's adds Tailwind's own stylesheets, which are in go4wind
     step.files = [...new Set([...files].map(short))].filter((name) => !name.startsWith('tailwindcss/')).sort()
     step.folders = [...folders].map(short).sort()
     steps.push(step)
@@ -62,14 +62,14 @@ async function run(loader, folder, { from = 'src/app.css', query = '', css, opti
 }
 
 /** Builds a case with both loaders, and returns what the Go tests need of it. */
-async function compare(gotw, { name, files, dir = '.', options = {}, at = UNKNOWN, ...c }) {
+async function compare(go4wind, { name, files, dir = '.', options = {}, at = UNKNOWN, ...c }) {
   const folder = write(files)
   process.chdir(path.join(folder, dir))
   if (options.base) options = { ...options, base: path.join(folder, options.base) }
   let want = await run(tailwindcss, folder, { ...c, options })
   undoEdits(folder, files, c.edits)
   talk.length = 0
-  const got = await run(gotw.loader, folder, { ...c, options: { ...options, command: gotw.command } })
+  const got = await run(go4wind.loader, folder, { ...c, options: { ...options, command: go4wind.command } })
   const css = c.css ?? files[c.from ?? 'src/app.css']
   if (css.includes('@variant') && want[0].unchanged && !got[0].unchanged) {
     // npm's loader does nothing if only this is of Tailwind, as its plugins for PostCSS and Vite once did
@@ -100,16 +100,16 @@ const WEBPACK_CASES = [
   { name: 'a production build that only optimizes', files: app, mode: 'production', options: { optimize: {} } },
 ]
 
-const [program = buildProgram('-webpack-loader', 'gotw-loader.cjs'), part, parts] = process.argv.slice(2)
-const gotw = { command: program, loader: require(path.join(path.dirname(program), 'gotw-loader.cjs')) }
+const [program = buildProgram('-webpack-loader', 'go4wind-loader.cjs'), part, parts] = process.argv.slice(2)
+const go4wind = { command: program, loader: require(path.join(path.dirname(program), 'go4wind-loader.cjs')) }
 const OPTIONS = [{}, { optimize: true }, { optimize: { minify: false } }]
 let ok = true
 if (parts) {
-  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(gotw, { ...c, options: OPTIONS[i % 3] })
+  for (const [i, c] of recorded().entries()) if (i % parts === Number(part)) await compare(go4wind, { ...c, options: OPTIONS[i % 3] })
 } else {
-  for (const c of projects()) for (const options of OPTIONS) await compare(gotw, { ...c, options, name: `${c.name} ${JSON.stringify(options)}` })
+  for (const c of projects()) for (const options of OPTIONS) await compare(go4wind, { ...c, options, name: `${c.name} ${JSON.stringify(options)}` })
   const cases = []
-  for (const c of WEBPACK_CASES) cases.push(await compare(gotw, c))
+  for (const c of WEBPACK_CASES) cases.push(await compare(go4wind, c))
   if (isForRecords) writeFixture('webpack', { cases })
   ok = await runParts(import.meta.url, [program])
 }

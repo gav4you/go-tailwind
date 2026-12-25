@@ -22,8 +22,8 @@ After changing the theme, or a class name on either side, build the stylesheet a
 
 This runs the line at the top of [main.go](main.go):
 
-    gotw -frontend web -o static/app.css
+    go4wind -frontend web -o static/app.css
 
 To work on the app, keep two commands running: `npm run dev` in `web`, which rebuilds the script on every save, and in this folder the same for the stylesheet:
 
-    go run github.com/gav4you/go4wind/cmd/gotw -frontend web -o static/app.css -watch
+    go run github.com/gav4you/go4wind/cmd/go4wind -frontend web -o static/app.css -watch

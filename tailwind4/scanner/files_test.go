@@ -240,12 +240,12 @@ func TestFoldersToSkip(t *testing.T) {
 	t.Setenv("GOMODCACHE", filepath.Join(folder, "go", "pkg", "mod"))
 	t.Setenv("GOCACHE", filepath.Join(folder, "go-build"))
 	for name, text := range map[string]string{
-		"page.html":                                              "page",
-		"vendor/example.com/ui/button.go":                        "button",
-		"vendor/github.com/gav4you/go4wind/gotw/gotw.go":         "own-1",
-		"app/vendor/github.com/gav4you/go4wind/gotwjs/gotwjs.go": "own-2",
-		"go/pkg/mod/example.com/ui@v1.0.0/card.go":               "card",
-		"go-build/00/00-d":                                       "compiled",
+		"page.html":                       "page",
+		"vendor/example.com/ui/button.go": "button",
+		"vendor/github.com/gav4you/go4wind/go4wind/go4wind.go":         "own-1",
+		"app/vendor/github.com/gav4you/go4wind/go4windjs/go4windjs.go": "own-2",
+		"go/pkg/mod/example.com/ui@v1.0.0/card.go":                     "card",
+		"go-build/00/00-d": "compiled",
 	} {
 		write(t, folder, name, text)
 	}

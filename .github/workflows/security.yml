@@ -1,6 +1,6 @@
 # Looks for security problems. CodeQL reads the Go code, the scripts and the
 # workflows; what it finds is on the repository's Security tab. govulncheck
-# knows the reported problems in Go and in the modules that gotwjs uses. A pull
+# knows the reported problems in Go and in the modules that go4windjs uses. A pull
 # request is only checked when it changes these modules or a workflow.
 name: security
 
@@ -51,8 +51,8 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           config: |
-            paths-ignore: [testdata, gotwjs/testdata, reference/tailwind-tests]
-      - run: go build ./... && go -C gotwjs build ./...
+            paths-ignore: [testdata, go4windjs/testdata, reference/tailwind-tests]
+      - run: go build ./... && go -C go4windjs build ./...
         if: matrix.language == 'go'
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
@@ -72,4 +72,4 @@ jobs:
       - run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       - run: govulncheck ./...
       - run: govulncheck ./...
-        working-directory: gotwjs
+        working-directory: go4windjs

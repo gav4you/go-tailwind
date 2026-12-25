@@ -13,8 +13,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/gav4you/go4wind/gotw"
-	"github.com/gav4you/go4wind/gotwhttp"
+	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/go4windhttp"
 )
 
 //go:embed input.css
@@ -32,7 +32,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("listening on http://%s", *addr)
-	log.Fatal(http.ListenAndServe(*addr, handler(gotwhttp.New("/styles/", css))))
+	log.Fatal(http.ListenAndServe(*addr, handler(go4windhttp.New("/styles/", css))))
 }
 
 // stylesheet builds the CSS for the classes in the templates.
@@ -49,11 +49,11 @@ func stylesheet() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := gotw.BuildText(gotw.TextOptions{CSS: inputCSS, Content: pages, Minify: true})
+	res, err := go4wind.BuildText(go4wind.TextOptions{CSS: inputCSS, Content: pages, Minify: true})
 	return res.CSS, err
 }
 
-func handler(styles *gotwhttp.Styles) http.Handler {
+func handler(styles *go4windhttp.Styles) http.Handler {
 	pages := template.Must(template.ParseFS(templates, "templates/*.html", "templates/*/*.html"))
 	mux := http.NewServeMux()
 	mux.Handle("GET /styles/", styles)
