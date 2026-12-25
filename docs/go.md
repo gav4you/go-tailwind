@@ -205,6 +205,8 @@ Without Go, take the program from a [release](https://github.com/gav4you/go4wind
 
     curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/go4wind-linux-x64.tar.gz | tar -xz --strip-components=1 go4wind-linux-x64/go4wind
 
+On a server with less than 1 GB of memory, Go can stop while it compiles `go4wind`, with `compile: signal: killed`. With `GOGC=25 GOFLAGS=-p=1` in front of the command, such as `GOGC=25 GOFLAGS=-p=1 go generate ./...`, less than 400 MB are enough, and it takes about half as long again. The program from a release needs no compiling, and builds most stylesheets with 64 MB.
+
 **Or have no such file at all:** the app can [build the stylesheet when it starts](#build-it-inside-your-app), from the templates in its binary. That works with `go install` too, and nothing can be out of date.
 
 ## Build it inside your app
