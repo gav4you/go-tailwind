@@ -193,6 +193,21 @@ export function stylesheets(sheets) {
     return r.list(2, 9, () => rule(0)).join('')
   }
 
+  /** Rules in each other, for lists of selectors that some browsers know only in part, and in at-rules that repeat. */
+  function nesting(r) {
+    const selector = () => (r.chance(0.7) ? r.pick(SIMPLE) : print(r.pick(SELECTORS.get('all'))).trim())
+    const declarations = r.list(1, 6, () => print(anyOf(r, DECLARATIONS)))
+    const outer = r.list(1, 3, () => r.pick(AT_RULES.get(r.pick(OUTER)) ?? AT_RULES.get('@media')))
+    const around = (rules) => print({ ...r.pick(outer), close: `{${rules}}` })
+    const rule = (depth) => `${r.list(1, 3, selector).join(',')}{${block(depth)}}`
+    const block = (depth) => r.list(1, 3, () => {
+      if (depth > 3 || r.chance(0.5)) return r.pick(declarations)
+      return r.chance(0.3) ? around(block(depth + 1)) : rule(depth + 1)
+    }).join('')
+    const rules = r.list(1, 4, () => rule(0))
+    return r.list(1, 6, () => (r.chance(0.7) ? around(r.pick(rules)) : r.pick(rules))).join('')
+  }
+
   /** Puts something in that doesn't belong there. */
   function damaged(r, css) {
     const at = r.upTo(css.length)
@@ -200,7 +215,7 @@ export function stylesheets(sheets) {
   }
 
   return (r) => {
-    const css = r.choose([[1, () => changed(r)], [1, () => invented(r)], [1, () => repeating(r)]])
+    const css = r.choose([[1, () => changed(r)], [1, () => invented(r)], [1, () => repeating(r)], [1, () => nesting(r)]])
     return r.chance(0.1) ? damaged(r, css) : css
   }
 }

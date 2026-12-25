@@ -23,7 +23,7 @@ It can't protect you from everything:
 
 These stop with an error:
 
-- More than 1,000 levels of brackets inside each other, and with Tailwind 4 more than 100 MB of CSS.
+- More than 1,000 levels of brackets inside each other, with Tailwind 4 more than 100 MB of CSS, and nested rules of which `-minify` or `-optimize` would make more than 10 MB.
 - A range such as `{1..3}` in a content glob. Write `{1,2,3}`.
 - Configs that run code, and JavaScript plugins that do, other than those [that are part of go4wind](config.md#plugins). The add-on [`gotwjs`](config.md#configs-that-run-code) builds with them, or [rewrites them](moving.md#rewrite-a-config-that-runs-code) for `gotw`.
 - `safelist` patterns with `\p{...}`, `\u{...}`, the `v` flag, modifiers such as `(?i:...)` or something rarer that [the notes](../NOTES.md#config-settings) list.

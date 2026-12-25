@@ -10,6 +10,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -145,7 +146,7 @@ func (c *jsCall) lodashStep(name string) any {
 	case "assign":
 		to := c.target()
 		for _, from := range c.sources() {
-			c.m.copyEach(c.at, from, func(name string, v any) {
+			c.copyEach(from, func(name string, v any) {
 				if !isSymbol(name) {
 					c.put(to, name, v)
 				}
@@ -298,7 +299,7 @@ func (c *jsCall) lodashStep(name string) any {
 		return out
 	case "omit":
 		of, out := c.arg(0), ownObj()
-		c.m.copyEach(c.at, of, func(name string, v any) { c.put(out, name, v) })
+		c.copyEach(of, func(name string, v any) { c.put(out, name, v) })
 		for _, path := range c.flat(nil, c.args[min(1, len(c.args)):], 1) {
 			names := c.pathNames(of, path)
 			if len(names) != 1 {
@@ -309,7 +310,7 @@ func (c *jsCall) lodashStep(name string) any {
 		return out
 	case "omitBy", "pickBy":
 		f, out := c.iteratee(1), ownObj()
-		c.m.copyEach(c.at, c.arg(0), func(k string, v any) {
+		c.copyEach(c.arg(0), func(k string, v any) {
 			key := any(k)
 			if isSymbol(k) {
 				key = jsSymbol(k)
@@ -665,12 +666,31 @@ func (c *jsCall) names(v any) []string {
 	if isText(v) {
 		c.m.unsupported(c.at, "lodash."+c.name+"() of a text")
 	}
-	kvs := c.m.listed(c.at, v)
-	names := make([]string, len(kvs))
-	for i, kv := range kvs {
-		names[i] = kv.k
+	var names []string
+	var kvs []keyVal
+	if l, ok := v.(*jsList); ok && l.holes && l.props == nil { // to lodash nothing is left out
+		for i := range l.items {
+			names = append(names, strconv.Itoa(i))
+		}
+		kvs = forIn(c.m.run.props(l))
+	} else {
+		kvs = c.m.listed(c.at, v)
+	}
+	for _, kv := range kvs {
+		names = append(names, kv.k)
 	}
 	return names
+}
+
+// copyEach calls f for the properties that lodash copies from a value.
+func (c *jsCall) copyEach(from any, f func(name string, v any)) {
+	if l, ok := from.(*jsList); ok && l.holes {
+		for name, v := range c.named(l) {
+			f(name, v)
+		}
+		return
+	}
+	c.m.copyEach(c.at, from, f)
 }
 
 // hasLength tells of the objects that lodash takes for a list.
@@ -887,13 +907,17 @@ func (c *jsCall) getPath(of any, names []string) any {
 // hasPath reports whether there is something at the path, by itself or also from the
 // prototype of an object.
 func (c *jsCall) hasPath(of any, names []string, inherited bool) bool {
-	for _, name := range names {
+	for k, name := range names {
 		has := false
 		switch {
 		case isNullish(of):
 		case isAnyObject(of):
 			_, _, has = c.m.own(c.at, of, name)
 			has = has || inherited && c.m.inherits(c.at, of, name)
+			if l, ok := of.(*jsList); ok && k == len(names)-1 { // at the end also what was left out
+				i, isIndex := isArrayIndex(name)
+				has = has || isIndex && i < uint64(len(l.items))
+			}
 		case inherited:
 			has = c.m.property(of, name, c.at) != nil
 		case isText(of):

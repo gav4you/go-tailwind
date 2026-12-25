@@ -43,7 +43,11 @@ func (m *image) convertPathData() {
 			hasCaps:    stroked && hasLinecap && linecap != "butt",
 			canClose:   !stroked || linecap == "round" && linejoin == "round",
 		}
-		n.setCommands(mixedPath(s.run()))
+		if path := s.run(); s.err != nil {
+			m.err = s.err
+		} else {
+			n.setCommands(mixedPath(path))
+		}
 	})
 }
 
@@ -102,6 +106,7 @@ type simplifier struct {
 	at, start  point    // where the rounded path has got to, and where its last part starts
 	control    point    // of the curve before, for "t"
 	hasControl bool
+	err        error
 }
 
 func (s *simplifier) get(i int) *segment {
@@ -123,7 +128,7 @@ func (s *simplifier) run() []*segment {
 			if s.prev.name|0x20 == 'z' {
 				continue
 			}
-		} else if !s.simplify(item, control) {
+		} else if !s.simplify(item, control, hasControl) {
 			continue
 		}
 		if item.name|0x20 == 'z' && s.canClose && math.Abs(item.base[0]-item.end[0]) < tolerance/10 && math.Abs(item.base[1]-item.end[1]) < tolerance/10 {
@@ -146,7 +151,7 @@ func (s *simplifier) run() []*segment {
 
 // simplify makes the next command shorter. It returns false if the path is the
 // same without it. control is where a "q" before it has its control point.
-func (s *simplifier) simplify(item *segment, control point) bool {
+func (s *simplifier) simplify(item *segment, control point, hasControl bool) bool {
 	prev, next := s.prev, s.get(1)
 	curve := item.args
 	if item.name == 's' {
@@ -249,6 +254,11 @@ func (s *simplifier) simplify(item *segment, control point) bool {
 		return false
 	}
 
+	if name == 'q' && prev.name == 't' && !hasControl {
+		// There was a command between the two, and svgo has forgotten the point.
+		s.err = errSVGO
+		return false
+	}
 	if (name == 'c' || name == 'q') && s.isSmooth(name, args, item.base, control) {
 		if name == 'c' {
 			name = 's'
@@ -621,10 +631,11 @@ func (n *node) applyTransform() {
 		return
 	}
 	m := multiplyAll(parseTransforms(value))
-	if len(m) < 6 || slices.ContainsFunc(m[:6], func(x float64) bool { return x != x }) {
-		return // It isn't valid. svgo makes a path of NaN here.
+	valid := len(m) >= 6 && !slices.ContainsFunc(m[:6], func(x float64) bool { return x != x })
+	if !valid && data().PathElems[n.name] {
+		return // svgo makes a path of NaN here.
 	}
-	a, b, c, d := m[0], m[1], m[2], m[3]
+	a, b, c, d := at(m, 0), at(m, 1), at(m, 2), at(m, 3)
 	if stroke, _ := n.style("stroke"); stroke != "" && stroke != "none" {
 		if (a != d || b != -c) && (a != -d || b != c) {
 			return
@@ -643,7 +654,9 @@ func (n *node) applyTransform() {
 			}
 		}
 	}
-	transformPath(n.commands(), m)
+	if valid {
+		transformPath(n.commands(), m)
+	}
 	n.del("transform")
 }
 

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/gav4you/go4wind/gotw"
 )
 
 // inDocs returns the code in the documentation that is in the language lang and
@@ -305,4 +307,30 @@ import (
 	run("go test .")
 	save(t, filepath.Join(dir, "AGENTS.md"), text)
 	run(commands[2]) // fails if the stylesheet would be another one now
+}
+
+// TestDocsBaseStyles builds with the config that keeps Tailwind's base styles in a part of
+// the page.
+func TestDocsBaseStyles(t *testing.T) {
+	dir := t.TempDir()
+	for path, text := range (files{
+		"tailwind.config.js": inDocs(t, "js", "preflight.css"),
+		"input.css":          "@tailwind base;\n@tailwind utilities;",
+		"views/index.html":   `<main class="app p-4">`,
+	}) {
+		save(t, filepath.Join(dir, path), text)
+	}
+	res, err := gotw.Build(gotw.Options{Dir: dir, Input: filepath.Join(dir, "input.css")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(res.CSS)
+	for _, want := range []string{".app h1,\n", ".app ::before,\n", ".app {\n", ".p-4 {\n"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("the stylesheet lacks %q", want)
+		}
+	}
+	if all := regexp.MustCompile(`(?m)^\s*(html|:host|body|h1)\b.*[,{]$`).FindString(css); all != "" {
+		t.Errorf("a base style is for the whole page: %q", all)
+	}
 }

@@ -1,4 +1,5 @@
-// Package jsuri has JavaScript's functions for the %-escapes in addresses.
+// Package jsuri has JavaScript's functions for what addresses are written with:
+// %-escapes and base64.
 package jsuri
 
 import (

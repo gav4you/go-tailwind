@@ -85,6 +85,9 @@ func Optimize(svg string) (string, error) {
 
 var errStyle = errors.New("a style that this package can't make smaller")
 
+// errSVGO is for the images at which svgo stops because of a mistake in it.
+var errSVGO = errors.New("svgo has a mistake here, and stops")
+
 // JavaScript's \s and \S.
 const (
 	spaceChars = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`

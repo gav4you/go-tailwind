@@ -19,6 +19,9 @@ import (
 //go:embed preflight.css
 var preflightCSS string
 
+// Preflight returns Tailwind's base styles, the file preflight.css in its package.
+func Preflight() string { return preflightCSS }
+
 //go:embed static_plugins.json
 var staticPluginsJSON []byte
 

@@ -85,6 +85,8 @@ module.exports = {
     for (let i = 0, now = +(Date.now() / 1e3).toFixed(2); i < 2; i++) { const key = Math.random().toString(36).substring(2, 9); log(i) }
     return [start, typeof idOf]
   }),
+  timed: run(() => { const start = Date.now(), part = Math.random(); console.log(`read in ${Date.now() - start} ms`, part, { start }); return 'timed' }),
+  escapedNames: run(() => { const \u03b1 = 1, B\u{63}d = 2, o = { \u0061_: 3, get é\u0062() { return 4 }, a\u200d1: 5 }; return [α, Bcd, o.a_, o.\u00e9b, o['a\u200d1'], \u{3b1} + 1] }),
   hoisted: run((log) => { log(typeof v); if (true) { var v = 1 } var v; log(v); return inner(); function inner() { return v + 1 } }),
 
   lists: {
@@ -104,6 +106,11 @@ module.exports = {
     reduce: [n.reduce((a, b) => a + b), n.reduceRight((a, b) => a + '>' + b, ''), words.reduce((o, w, i) => { o[w] = i; return o }, {})],
     slice: [n.slice(1), n.slice(-2), n.slice(1, -1), n.slice()],
     sort: [[...n].sort(), [...n].sort((a, b) => a - b), [...words].sort(), [...words].sort((a, b) => parseInt(a) - parseInt(b)), [3, 1, 2].sort((a, b) => a > b), n.toSorted((a, b) => b - a), ['é', 'z', 'a', 'Z', undefined, null].sort()],
+    holes: run((log) => {
+      const l = [1, , 3]; l[5] = 6; l[1] = undefined
+      l.forEach((x, i) => log(i)); l.map((x) => log(x))
+      return [l.length, 1 in l, 3 in l, l.find((x, i) => i === 4) ?? 'found', l.findIndex((x) => x === undefined), l.filter(() => true).length, l.indexOf(undefined), Object.keys(l), l.some((x, i) => i === 3), [...l].map((x) => typeof x)]
+    }),
     copies: [n.toReversed(), n.toSpliced(1, 1, 'x'), n.with(0, 'first'), n],
   },
   texts: {
@@ -112,12 +119,15 @@ module.exports = {
     change: ['aBc'.toUpperCase(), 'aBc'.toLowerCase(), 'ab'.repeat(3), '5'.padStart(3, '0'), 'ab'.padEnd(7, '12'), 'a'.concat('b', 1), 'straße'.toUpperCase()],
     split: ['a-b-c'.split('-'), 'a-b-c'.split('-', 2), 'abc'.split(''), 'a1b22c'.split(/\d+/), 'a1b'.split(/(\d)/), ''.split(','), 'abc'.split()],
     replace: ['a-b-c'.replace('-', '+'), 'a-b-c'.replaceAll('-', '+'), 'a-b-c'.replace(/-(\w)/g, (_, c) => c.toUpperCase()), '&:hover'.replace(/&(\S+)/, '.group$1 &'), 'aaa'.replace(/a/g, '[$&]'), '2024-05'.replace(/(?<y>\d+)-(?<m>\d+)/, '$<m>/$<y>')],
+    encoded: [encodeURI('/a b?c=é&d#[1]'), decodeURI('/a%20b%3Fc%C3%A9'), decodeURIComponent('%F0%9F%98%80%2F'), btoa('a>b?'), atob('YT5iPw=='), atob(' YQ '), run((log) => ['%', '%80', 'é'].map((s, i) => { try { return (i < 2 ? decodeURIComponent : btoa)(s) } catch { return 'wrong' } }))],
     codes: ['aé😀'.length, 'é'.charCodeAt(0), '😀'.codePointAt(0), encodeURIComponent("a b&c/d'é"), 'a'.localeCompare('a')],
     match: ['sm:md:x'.match(/\w+(?=:)/g), 'x'.match(/y/), 'k: v'.match(/(\w): (\w)/).slice(1), [...'a1b2'.matchAll(/[a-z](\d)/g)].map((m) => [m[0], m[1], m.index]), 'v1.2'.match(/v(?<major>\d)/).groups.major],
   },
   regexps: run((log) => { const re = /\d/g; let m; while ((m = re.exec('a1b2')) !== null) log(m[0] + m.index); return [/^\d+$/.test('12'), new RegExp('^' + words[0], 'i').test('SMALL'), new RegExp('a/b').source, /a/gi.flags] }),
   numbers: [(1.005).toFixed(2), (1.45).toFixed(1), (0).toFixed(2), (-1.5).toFixed(0), (255).toString(16), (12).toString(), Math.round(2.5), Math.round(-2.5), Math.floor(-1.5), Math.ceil(1.2), Math.max(1, 3, 2), Math.min(...n), Math.abs(-3), Math.trunc(-1.7), Math.sign(-3), Math.sqrt(16), Math.pow(2, 0.5), Math.PI,
     Number.isInteger(5), Number.isNaN('a'), isNaN('a'), isFinite('12'), parseInt('0x1f'), parseInt('101', 2), parseFloat('1.5rem') * 2, Number.parseFloat('.5'), +'1e3', Math.max() < 0],
+  angles: [Math.sin(1), Math.cos(-2.5), Math.tan(0.1), Math.asin(0.5), Math.acos(-1), Math.atan(3), Math.atan2(1, -2), Math.hypot(1, 2, 3), Math.hypot(), Math.sin(Math.PI), Math.cos(1000)],
+  powers: [Math.exp(1.5), Math.log(10), Math.log2(8), Math.log2(5), Math.log10(1000), Math.log(0) < 0, Math.fround(0.1), Math.imul(0xffffffff, 5), Math.clz32(256)],
   objects: {
     keys: [Object.keys(nested), Object.values({ a: 1, b: 2 }), Object.entries({ a: 1, 2: 'b' }), Object.entries('ab'), Object.keys([7, 8])],
     has: [nested.hasOwnProperty('primary'), Object.hasOwn(nested, 'x'), 'accent' in nested, Boolean({}.x)],
@@ -134,6 +144,13 @@ module.exports = {
     for (const [k, v] of m) log(typeof k + v)
     return [[...s].map(String), [...m.keys()].length, Object.fromEntries(new Map([['x', 1]]))]
   }),
+  compiled: run((log) => { // what esbuild writes for require where there may be none
+    const load = new Proxy((x) => { throw Error('no ' + x) }, { get: (f, name) => (typeof require !== 'undefined' ? require : f)[name] })
+    try { load('fs') } catch (e) { log([e.message, e instanceof Error]) }
+    const made = [TypeError('a'), RangeError('b')]
+    return [typeof load, typeof load.resolve, load === load, made.map((e) => [e.message, e instanceof Error])]
+  }),
+  comparedFunctions: ((f) => [f === f, f === run, f == 1, f === undefined, Math.max === Math.max, [f].includes(f), [run, f].indexOf(f), text.trim === 'a'.trim, words.map === n.map])((x) => x),
   comparing: [1 == '1', '' == 0, null == 0, [1] == 1, 'a' == ['a'], ({}) == '[object Object]', '10' > 9, [2] > 1, 'b' > 'a', null >= 0],
   tailwind: run(() => { colors.brand = '#abc'; delete colors.lightBlue; defaultTheme.fontFamily.sans.unshift('Inter'); return [require('tailwindcss/colors').brand, 'lightBlue' in colors, require('tailwindcss/defaultTheme').fontFamily.sans.slice(0, 2)] }),
 }

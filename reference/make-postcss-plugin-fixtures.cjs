@@ -57,6 +57,7 @@ async function build(plugin, { css, from, imports }) {
       }
       add(root)
       root.walk((n) => {
+        if (n.type === 'root') return // from addBase(postcss.parse(...)). gotw puts its nodes there
         out.sources.push(starts.get(n.source) ?? -1)
         add(n)
       })

@@ -128,6 +128,11 @@ export const EXAMPLES = [
     @tailwind utilities;
   `, 'twice:text-red/50'),
   example('a body on @tailwind utilities stays until there is a utility', '@tailwind utilities { color: red; }', '', 'nope', 'flex'),
+  example('a selector is taken for an at-rule when its * before an @ is dropped', `
+    .a { *@b(c) & { color: red; } *@b(c) & { top: 0; } }
+    .b { @apply [*@media(b)_&]:flex; }
+    @tailwind utilities;
+  `, '[*@a:where(b)_&]:flex hover:[*@a_&]:flex in-[.x]:[*@a(b)_&]:flex'),
 
   // Mistakes
   ...[

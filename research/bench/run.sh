@@ -95,8 +95,11 @@ for version in 3 4; do
 		build "$folder" "$program.min" "$bench/bin/$program -no-libraries -minify"
 	done
 	if [ ! "$copy" ]; then
-		# In one of 128 processes, Tailwind's minifier loses a rule. So look twice
-		build "$folder" tailwind.min "node $folder/$cli --minify" -unlike gotwjs.min
+		# In one of 128 processes, and more often in a long stylesheet, Tailwind's
+		# minifier loses a rule. So what differs is built again, a few times
+		for _ in 1 2 3 4; do
+			build "$folder" tailwind.min "node $folder/$cli --minify" -unlike gotwjs.min
+		done
 	fi
 done
 

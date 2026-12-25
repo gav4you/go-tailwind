@@ -428,7 +428,7 @@ func (f *flattener) emit(n *node) {
 			f.duplicates[f.nodes] = true
 			return
 		}
-		root = styleRule(r.selector, n)
+		root = rule(r.selector, n) // the original takes one that starts with an `@` for an at-rule
 		root.src = r.src
 		f.nodes = &root.nodes
 	}

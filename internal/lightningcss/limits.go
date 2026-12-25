@@ -23,6 +23,7 @@ const (
 	maxConditions = 1_000_000
 	tooMuchMedia  = "Custom media queries stand for more than 1000000 conditions"
 	tooMuchCSS    = "Nested rules make more than 10 MB of CSS"
+	tooManyCopies = "Lists of selectors make more than 1000000 copies of rules and declarations"
 	tooSlow       = "Nested brackets take too long to read"
 )
 
@@ -31,6 +32,11 @@ const (
 // that has & twice gets the selector of the rule around it twice, the rule in it
 // four times, and so on.
 func maxOutput(size int) int { return 10_000_000 + 10*size }
+
+// maxCopies is how many rules, selectors and declarations can be copies, for a style
+// sheet of this size. A rule with a selector that not all browsers know is split,
+// so each part has what was in it. In nested rules these copies multiply.
+func maxCopies(size int) int { return 1_000_000 + size }
 
 // maxTokens is how many tokens can be read of a style sheet of this size. Real
 // ones need less than two for each character. But some functions are read once

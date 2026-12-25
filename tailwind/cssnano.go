@@ -625,7 +625,7 @@ func (m *cssnano) uniqueSelectors(root *Node) {
 			return true
 		}
 		n.RawText, n.RawOf = "", ""
-		if slices.ContainsFunc([]string{")(", " )", "]("}, func(s string) bool { return strings.Contains(n.Selector, s) }) {
+		if slices.ContainsFunc([]string{")(", " )", "](", "|"}, func(s string) bool { return strings.Contains(n.Selector, s) }) {
 			// The original reads all of them, but changes no others.
 			if selector, ok := spParse(n.Selector); ok {
 				n.Selector = selector.String()

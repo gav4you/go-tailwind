@@ -10,13 +10,20 @@ import (
 	"strconv"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
-	"github.com/gav4you/go4wind/internal/jsread"
 )
 
 const prepareStack = "prepareStackTrace"
 
-// newError is what new Error(message) makes.
-func (m *jsModule) newError(at jsread.Node, message string) *jsHost {
+// newError is what Error(message) makes, with new or without.
+func newError(c *jsCall) any {
+	if len(c.args) > 1 {
+		c.m.unsupported(c.at, c.name+"() with options")
+	}
+	message := ""
+	if c.arg(0) != nil {
+		message = c.str(0)
+	}
+	m, at := c.m, c.at
 	e := &jsHost{name: jsErrorName, props: NewObj("message", message), names: errorNames}
 	if set := m.run.prepareStack; set != nil {
 		if prepare, ok := (*set).(*jsFunc); ok {
