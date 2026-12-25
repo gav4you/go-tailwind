@@ -362,7 +362,7 @@ This is the same for Tailwind 3 and 4. Version 4 scans the folder that the app r
 `go4winddev` builds the stylesheet from its sources, again whenever you save one of them, and open pages follow:
 
 - new styles show without loading the page again;
-- the page loads again when a template changes or the app restarts;
+- the page loads again when a template changes or the app restarts, but not by itself when it is the answer to a form, because that would send the form once more;
 - an error in the CSS or in a template shows in the page until it is fixed.
 
 [`examples/webapp`](examples/webapp) does both, with Tailwind 4. Try it with `go run . -dev` in that folder, then edit `templates/index.html` or `input.css`.
@@ -372,6 +372,7 @@ Good to know:
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` is out of date.
 - If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
 - `go4winddev` brings the CSS engine, about 10 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), and develop with `go run -tags dev .`.
+- Put files that your app writes next to its code, such as sessions and uploads, into `.gitignore`. Tailwind 4 scans all others, so pages load again when one changes. If that happens again and again, the page stops and names the file. JSON, CSV and binary files, such as a database, don't make pages load again.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 
