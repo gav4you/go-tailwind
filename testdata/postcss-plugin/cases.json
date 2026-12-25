@@ -93,6 +93,11 @@
    "css": "/* nothing */"
   },
   {
+   "name": "comments of only space",
+   "config": "./base.config.js",
+   "css": ":host {\n  color: red;\n  /*  */\n}\n/**/\n@tailwind base;\n/*\n\n*/\n"
+  },
+  {
    "name": "byte order mark",
    "css": "﻿@tailwind utilities;\n.é { content: \"→ 😀\"; color: red }\n.b { @apply p-1 }"
   },

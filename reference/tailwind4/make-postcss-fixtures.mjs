@@ -122,6 +122,14 @@ if (parts) {
   }
   const cases = []
   for (const c of CASES) cases.push((await compare(go4wind, c)).test)
+
+  // A Docker image for Node has no Go. Then the plugin runs the tool itself
+  const { PATH } = process.env
+  process.env.PATH = path.dirname(program)
+  const command = ['go', 'tool', path.basename(program)]
+  await compare((options) => plugin({ ...options, command }), { ...CASES[0], name: 'without Go' })
+  process.env.PATH = PATH
+
   if (isForRecords) {
     writeFixture('postcss', { cases })
     writeFixture('pipelines', { pipelines })

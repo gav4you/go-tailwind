@@ -13,10 +13,14 @@
 // stylesheets there and back. `go4wind -webpack-loader` prints it.
 //
 // Options:
-//   command   the program, or a list of the program and its arguments (default: 'go4wind')
+//   command   the program, or a list of the program and its arguments (default: the one
+//             that wrote this file)
 //   base      the folder of the project, if it isn't the working directory
 //   optimize  whether to optimize and minify the CSS, or { minify: false } to only
 //             optimize it (default: when NODE_ENV is 'production')
+
+/* eslint-disable */
+// @ts-nocheck
 'use strict'
 
 const { spawn } = require('child_process')
@@ -31,7 +35,7 @@ async function build(loader, css) {
   const options = loader.getOptions() ?? {}
   const optimize = options.optimize ?? process.env.NODE_ENV === 'production'
   const { resource, resourcePath } = loader
-  const answer = await ask(options.command ?? 'go4wind', {
+  const answer = await ask(options.command ?? go4wind, {
     css,
     from: resource,
     dir: resolve(options.base ?? '.'),

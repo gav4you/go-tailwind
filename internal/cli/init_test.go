@@ -185,6 +185,123 @@ func TestInitOptions(t *testing.T) {
 	}
 }
 
+// TestInitNodeBuild sets projects up in which a tool in Node builds the stylesheet.
+func TestInitNodeBuild(t *testing.T) {
+	const loads = `@import "tailwindcss";`
+	for _, tt := range []struct {
+		name  string
+		files map[string]string
+		args  string
+		want  string
+	}{
+		{"Vite", map[string]string{
+			"go.mod":             "module a\n\ntool github.com/gav4you/go4wind/cmd/go4wind\n",
+			"views/home.templ":   `<p class="p-1">`,
+			"web/package.json":   "{}",
+			"web/vite.config.ts": "import tailwindcss from \"@tailwindcss/vite\"\n",
+			"web/src/app.css":    loads + "\n@import './missing.css';",
+			"Dockerfile":         "FROM node:24-alpine AS web\n",
+			"web2/package.json":  `{"dependencies": {"next": "16"}}`,
+			"web2/postcss.config.mjs": `export default {
+  plugins: { "@tailwindcss/postcss": {} },
+}`,
+		}, "", `go4wind: Tailwind 4, because web/src/app.css loads it
+go4wind: web/src/app.css already exists
+
+web/vite.config.ts builds web/src/app.css with @tailwindcss/vite. This writes a file that takes its place:
+
+    go tool go4wind -vite-plugin -o web/go4wind.ts
+
+Then change this in web/vite.config.ts:
+
+    - import tailwindcss from "@tailwindcss/vite"
+    + import tailwindcss from "./go4wind"
+
+The same goes for web2/postcss.config.mjs. With -cwd and the folder, this command says what to change there.
+
+Dockerfile has a stage for Node, without go4wind. This is how to add it:
+
+    https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-a-dockerfile
+
+For templates outside web, such as views/home.templ, this makes a stylesheet in the same design:
+
+    go tool go4wind -frontend web -i web/src/app.css -o static/app.css
+`},
+		{"no stylesheet known", map[string]string{
+			"web/package.json":       `{"dependencies": {"next": "14"}}`,
+			"web/postcss.config.js":  "module.exports = {\n  plugins: {\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n}",
+			"web/tailwind.config.js": "module.exports = { content: ['./*.html'] }",
+			"web/app.scss":           "@tailwind utilities;",
+		}, "-cwd web", `go4wind: Tailwind 3, because there is web/tailwind.config.js
+go4wind: web/tailwind.config.js already exists
+
+web/postcss.config.js builds the stylesheet with tailwindcss. This writes a file that takes its place:
+
+    go4wind -postcss-plugin -o web/go4wind.cjs
+
+Then change this in web/postcss.config.js:
+
+    - tailwindcss: {},
+    + [process.cwd() + '/go4wind.cjs']: {},
+`},
+		{"a stylesheet of its own too", map[string]string{
+			"views/app.css":      loads,
+			"views/a.html":       `<p class="p-1">`,
+			"web/package.json":   "{}",
+			"web/vite.config.js": "import tailwindcss from './go4wind.js'\n",
+			"web/app.css":        loads,
+		}, "", `go4wind: Tailwind 4, because views/app.css loads it
+go4wind: views/app.css already exists
+
+This builds the stylesheet:
+
+    go4wind -i views/app.css -o static/app.css
+
+This loads it in a page, if the app serves the folder static:
+
+    <link rel="stylesheet" href="/static/app.css">
+
+web/vite.config.js builds web/app.css with web/go4wind.js, so its CSS comes from go4wind already.
+`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			for name, text := range tt.files {
+				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			status, stdout, stderr := initWith(strings.Fields(tt.args)...)
+			if status != 0 || stdout != tt.want || stderr != "" {
+				t.Errorf("status %d\n%s\n%s\nwant\n%s", status, stdout, stderr, tt.want)
+			}
+		})
+	}
+}
+
+// TestInitNodeBuildEngine: a config that needs a JavaScript engine stops the front end's
+// build too, so it is said here.
+func TestInitNodeBuildEngine(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for name, text := range map[string]string{
+		"package.json":       `{"dependencies": {"next": "14"}}`,
+		"postcss.config.js":  "module.exports = { plugins: { tailwindcss: {} } }",
+		"tailwind.config.js": "module.exports = { content: ['*.html'], theme: { colors: require('child_process').execSync('colors') } }",
+		"app.css":            "@tailwind utilities;\n@tailwind base;",
+	} {
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, stdout, stderr := initWith()
+	if want := "go4wind -postcss-plugin -o go4wind.cjs"; status != 1 || !strings.Contains(stdout, want) || !strings.Contains(stderr, "tailwind.config.js:1:") {
+		t.Errorf("status %d, %s\n%s", status, stdout, stderr)
+	}
+}
+
 // TestInitTool: a project that has the command as a tool in go.mod need not have
 // it installed.
 func TestInitTool(t *testing.T) {

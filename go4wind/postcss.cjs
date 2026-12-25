@@ -16,7 +16,8 @@
 // With Tailwind 4, autoprefixer isn't needed.
 //
 // Options:
-//   command  the program, or a list of the program and its arguments (default: 'go4wind')
+//   command  the program, or a list of the program and its arguments (default: the one
+//            that wrote this file)
 //   base     the folder of the project, if it isn't the working directory
 // For Tailwind 3:
 //   config   the path of the Tailwind config, if it isn't in that folder
@@ -35,7 +36,7 @@ const { resolve } = require('path')
 
 module.exports = (options = {}) => {
   if (typeof options === 'string') options = { config: options }
-  const command = options.command ?? 'go4wind'
+  const command = options.command ?? go4wind
   const base = options.base ?? '.'
   const config = options.config ?? ''
   const optimize = options.optimize ?? process.env.NODE_ENV === 'production'
