@@ -61,5 +61,8 @@
  },
  "media-commas": {
   "css": "@media screen, print {\n  .a {\n    color: red;\n  }\n}\n\n@media (min-width:1px), (max-width: 2px) and (orientation:portrait) {\n  .b {\n    color: red;\n  }\n}\n\n.c {\n  @media print,screen {\n    color: red;\n  }\n}\n"
+ },
+ "grid-on": {
+  "css": "/* autoprefixer grid: autoplace */\n\n.a {\n  display: grid;\n  grid-template-columns: 1fr 2fr;\n  grid-gap: 1px;\n  justify-self: end;\n  align-self: center;\n}\n\n.b {\n  display: inline-grid;\n  grid-template-areas: \"a b\";\n  place-items: center;\n  grid-row: 1 / span 2;\n}\n\n.c {\n  /* autoprefixer grid: off */\n  display: grid;\n  justify-items: end;\n  -webkit-user-select: none;\n     -moz-user-select: none;\n          user-select: none;\n}\n"
  }
 }

@@ -469,8 +469,16 @@ func (r *jsRun) funcArgs(a *FuncArgs) []any {
 	return []any{theme, utils}
 }
 
+// path is the path for theme(). With Tailwind 3 it can be a list, such as
+// ["spacing", "1.5"], which is [spacing][1.5] here.
 func (c *jsCall) path() string {
 	p, ok := c.arg(0).(string)
+	if list, isList := listOf(c.arg(0)); isList && c.m.run.reader == nil {
+		for _, part := range list {
+			p += "[" + c.m.str(c.at, part) + "]"
+		}
+		ok = true
+	}
 	if !ok {
 		c.m.reject(c.at, "%s() needs a path", c.name)
 	}

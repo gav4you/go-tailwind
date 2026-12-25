@@ -12,8 +12,9 @@ package tailwind
 // Two differences from fast-glob, neither of which loses a class: a file is
 // listed once even when links give it several paths, and a link that leads
 // back to a folder above it is not followed round and round. One from
-// Tailwind: except on Windows, a backslash escapes the next character
-// (Tailwind turns it into a slash). EscapeGlob writes what works everywhere.
+// Tailwind: except on Windows, a backslash escapes the next character. Tailwind
+// turns it into a slash, which slashGlob does for the globs of a config file.
+// EscapeGlob writes what works everywhere.
 //
 // And one that keeps class names out: see filekind.FoldersToSkip.
 
@@ -87,6 +88,10 @@ func splitBraceAlts(s string) []string {
 	}
 	return append(out, s[last:])
 }
+
+// slashGlob returns a content glob of a config file as Tailwind reads it. It may have
+// been written on Windows, as .\views\**\*.html, and is the same on every system.
+func slashGlob(p string) string { return strings.ReplaceAll(p, `\`, "/") }
 
 // EscapeGlob returns the content glob that matches just the file or folder with
 // this path, also when its name has characters that mean something in globs.

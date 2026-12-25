@@ -397,7 +397,14 @@ func (e *engine) sectionArgs(a *tailwind.FuncArgs) []goja.Value {
 func (e *engine) themeFunction(name string, a *tailwind.FuncArgs) *goja.Object {
 	theme := tailwind.JSFunc(func(args ...any) any { return a.Theme(args[0].(string), args[1]) })
 	return e.function(name, func(c goja.FunctionCall) goja.Value {
-		v, own := theme.WithDefault(c.Argument(0).String(), nil, nil)
+		path := c.Argument(0).String()
+		if list, ok := c.Argument(0).(*goja.Object); ok && list.ClassName() == "Array" && !e.v4 {
+			path = "" // ["spacing", "1.5"] is [spacing][1.5]
+			for _, i := range list.Keys() {
+				path += "[" + list.Get(i).String() + "]"
+			}
+		}
+		v, own := theme.WithDefault(path, nil, nil)
 		if own {
 			return c.Argument(1)
 		}

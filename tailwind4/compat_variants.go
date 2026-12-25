@@ -154,8 +154,8 @@ func (a *pluginAPI) addDarkVariant(warn func(string)) {
 				valid = false
 			}
 		}
-		if valid {
-			a.addVariant("dark", selector)
+		if valid && list != nil {
+			a.addVariant("dark", list)
 		}
 	}
 }

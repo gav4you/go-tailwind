@@ -39,7 +39,7 @@ func flowbitePlugin(options *Obj) (*PluginDef, error) {
 	// Without the package there are no files, but its classes are needed.
 	d.configured = func(cfg *Config) {
 		for _, pattern := range cfg.Content {
-			if strings.Contains(pattern, "node_modules/flowbite/") && pattern[0] != '!' {
+			if strings.Contains(slashGlob(pattern), "node_modules/flowbite/") && pattern[0] != '!' {
 				cfg.RawContent = append(cfg.RawContent, RawContent{Raw: flowbiteClasses})
 				return
 			}

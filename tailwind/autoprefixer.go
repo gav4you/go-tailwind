@@ -10,7 +10,7 @@ package tailwind
 // reference/export-autoprefixer.cjs into autoprefixer_data.json (caniuse-lite
 // data, CC BY 4.0). Warnings are not reproduced (they do not change output).
 // Add-side code for IE grid is not ported: only /* autoprefixer grid: on */ asks
-// for it, which fails loudly instead of printing something wrong.
+// for it, which is an error where there is something to add.
 
 import (
 	_ "embed"
@@ -1198,7 +1198,7 @@ func (d *apDecl) insert(decl *Node, prefix string, prefixes []string) bool {
 	switch d.kind {
 	case "grid-end", "grid-area", "place-self", "grid-template", "grid-row-column", "grid-rows-columns", "grid-template-areas":
 		if prefix == "-ms-" {
-			fail("go4wind autoprefixer: IE grid prefixing (%s) is not ported", decl.Prop)
+			noGridForIE(decl)
 		}
 	case "flex-flow", "flex-direction":
 		spec, fp := flexSpec(prefix)
@@ -2582,6 +2582,29 @@ func (pr *apProcessor) disabled(n *Node) bool {
 	return value
 }
 
+// gridArea returns the first grid-area for which autoprefixer's insertAreas could
+// have something to do, or nil.
+func gridArea(root *Node) *Node {
+	var area *Node
+	template := false
+	apWalk(root, func(n *Node) {
+		if n.Type == DeclNode {
+			template = template || strings.HasSuffix(n.Prop, "grid-template") || strings.HasSuffix(n.Prop, "grid-template-areas")
+			if area == nil && n.Prop == "grid-area" {
+				area = n
+			}
+		}
+	})
+	if !template {
+		return nil
+	}
+	return area
+}
+
+func noGridForIE(decl *Node) {
+	decl.fail("go4wind can't write %s for Internet Explorer, which \"autoprefixer grid\" asks for. No other browser needs it, so take that comment out", decl.Prop)
+}
+
 func (pr *apProcessor) gridStatus(n *Node) string {
 	if n == nil {
 		return "false"
@@ -2770,7 +2793,9 @@ func (pr *apProcessor) add(root *Node) {
 		}
 	})
 	if pr.gridStatus(root) != "false" {
-		fail("go4wind autoprefixer: grid areas (autoprefixer grid on) are not ported")
+		if area := gridArea(root); area != nil {
+			noGridForIE(area)
+		}
 	}
 	apWalk(root, func(decl *Node) {
 		if decl.Type != DeclNode || pr.disabledValue(decl) {
