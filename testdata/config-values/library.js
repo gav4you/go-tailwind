@@ -20,7 +20,7 @@ let optional
 try { optional = require('./not-there') } catch { optional = { fallback: true } }
 
 function* unused() { yield 1 } // only what runs has to be read
-const id = 'id-' + Date.now().toString(16) + (Math.random() * 16777216 | 0).toString(16), idOf = (x) => id + x // and only what is used has a value
+const id = 'id-' + Date.now().toString(16) + (Math.random() * 16777216 | 0).toString(16), idOf = (x) => id + x
 
 module.exports = {
   flatten: flatten(nested),

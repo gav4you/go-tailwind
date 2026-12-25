@@ -1974,3 +1974,116 @@ const m = Object.freeze(/a/.exec('ba')); try { m.index = 3; log(m.index) } catch
 const l = Object.assign([3, 1, 2], { by: 'me' }); const same = [...l]; log([Object.keys(same), l.concat().by, l.slice().by, l.map((x) => x).by])
 l.sort(); log([l, l.by]); l.reverse(); l.push(0); log([Object.entries(l), l.length]); l.splice(0, 2); log(Object.keys(l))
 const { by, ...rest } = l; log([by, rest]); return [Object.fromEntries(Object.entries(l)), Object.keys(l.flat()), l.filter(Boolean).by]
+
+# Simple values as objects, and as this
+
+// ---- objects of simple values
+const s = Object('héy'), n = Object(5), b = Object(false), y = Object(Symbol.iterator)
+log([typeof s, typeof n, typeof b, typeof y, s === Object('héy'), s == 'héy', n == 5, b == false, !b, Object(s) === s])
+log([s.length, s[1], s[9], s.toUpperCase(), n.toFixed(1), b.toString(), String(s), String(n), String(b)])
+log([s + 1, n + 1, b + 1, -n, +b, n * 2, `${s}`, n < 6, s < 'i', [s, n, b].join()])
+log([Object.keys(s), Object.keys(n), Object.entries(s), { ...s }, { ...n }, Object.getOwnPropertyNames(s), Object.getOwnPropertyNames(b)])
+log([s.valueOf(), n.valueOf(), b.valueOf(), y.valueOf() === Symbol.iterator, typeof s.valueOf(), typeof Object.prototype.valueOf.call(1)])
+return [JSON.stringify([s, n, b, y, { s, y }]), 0 in s, 9 in s, 'length' in s, 'toFixed' in n, 'x' in n]
+
+// ---- objects of simple values, what they are
+const all = [Object('a'), Object(1), Object(true), Object(Symbol('q')), new String('b'), new Number('7'), new Boolean(0), new String(), new Number()]
+const text = Object.prototype.toString
+log(all.map((x) => text.call(x))); log(all.map((x) => [x instanceof String, x instanceof Number, x instanceof Boolean, x instanceof Object, x instanceof Symbol]))
+log(all.map((x) => Object.getPrototypeOf(x) === String.prototype)); log(all.map((x) => x.constructor.name))
+log(all.map((x) => typeof x)); log(all.slice(4).map((x) => x.valueOf())); log(all.map((x) => Object.getPrototypeOf(x) === x.__proto__))
+return [new Boolean(false) ? 'yes' : 'no', new Number(NaN) == NaN, new String('a') == new String('a'), new String('a') + new String('b')]
+
+// ---- the word this for simple values
+function kind() { return [typeof this, this instanceof Object, this == this.valueOf()] }
+function strict() { 'use strict'; return [typeof this, this === 5] }
+function same() { const a = this; return a === this && (() => this)() === a }
+log([kind.call('a'), kind.call(5), kind.call(true), strict.call(5), strict.call('a'), strict.call(), same.call('x'), same.call(1)])
+function part(from) { return this.slice(from) + this.length } function plus(n) { return this + n }
+log([part.call('hello', 2), plus.call(3, 4), plus.call('a', 4), [1, 2].map(plus, 10), [1, 2].map(function () { return typeof this }, 'x')])
+const o = { get me() { return typeof this }, m() { return typeof this } }; log([o.me, o.m.call(1), o.m.apply('s'), o.m.bind(2)()])
+class C { m() { return typeof this } static s() { return typeof this } } log([new C().m.call(1), C.s.call('a')])
+return [1, 'a', false].map(function (x) { return function () { return this.valueOf() === x }.call(x) })
+
+// ---- lists made of texts
+const slice = Array.prototype.slice, each = Array.prototype.forEach, map = [].map
+log([slice.call('abc'), slice.call('abc', 1), map.call('abc', (c, i) => c + i), [].filter.call('a1b2', (c) => c > '9'), [].join.call('abc', '-')])
+log([[].indexOf.call('abc', 'c'), [].includes.call('abc', 'b'), [].at.call('abc', -1), [].lastIndexOf.call('abca', 'a'), [].some.call('ab', (c) => c === 'b'), [].every.call('', Boolean)])
+each.call('ab', (c, i, all) => log([c, i, typeof all, all.length, all[0]])); log([].reduce.call('abc', (a, c) => c + a)); log([].reduceRight.call('abc', (a, c) => a + c, ''))
+log([[].find.call('abc', (c) => c > 'a'), [].findIndex.call('abc', (c) => c > 'a'), [].findLast.call('abc', (c) => c < 'c'), [].flatMap.call('ab', (c) => [c, c])])
+return [slice.call(Object('xy')), Array.from('aé'), [...Object('zw')], Array.from(Object('ab'), (c) => c + c), Object.assign({}, 'ab', 5, true)]
+
+// ---- lists made of objects with a length
+const like = { length: 3, 0: 'a', 2: 'c' }
+log([[].slice.call(like), [].join.call(like, '+'), [].indexOf.call(like, undefined), [].includes.call(like, undefined), [].at.call(like, -1), [].lastIndexOf.call(like, 'a')])
+log([[].slice.call({ length: 2 }).length, [].slice.call({}).length, [].join.call({ length: '2', 0: 1, 1: null }), [].at.call({}, 0)])
+return [[].slice.call(5), [].slice.call(true), [].join.call({ length: 2, 0: 'x', 1: 'y', toString: null })]
+
+# Arrays of numbers
+
+// ---- arrays of numbers of one kind
+const a = new Uint8Array(4); log([a.length, a[0], a[4], typeof a, a.byteLength, a.BYTES_PER_ELEMENT])
+a[0] = 5; a[1] = 257; a[2] = -1; a[3] = 2.9; a[4] = 9; log([...a]); log([a.length, a[4], 3 in a, 4 in a, Object.keys(a)])
+a[0]++; a[1] += 10; a[2] = 'x'; a[3] = '7'; log([a[0], a[1], a[2], a[3], String(a), `${a}`, a + '']); let sum = 0; for (const x of a) sum += x; for (const k in a) sum += k; log(sum)
+const i8 = new Int8Array([127, 128, 255, 256, -129, NaN, Infinity, 1e10]), u16 = new Uint16Array([65535, 65536, -1]), i16 = new Int16Array([32768, -32769])
+const u32 = new Uint32Array([-1, 4294967296, 1.9]), i32 = new Int32Array([2147483648, 4294967295]), c = new Uint8ClampedArray([-5, 300, 1.5, 2.5, 0.5, NaN, 254.5])
+log([i8, u16, i16, u32, i32, c].map((x) => [...x].join())); log([...new Float32Array([0.1, 1e40, 16777217])]); log([...new Float64Array([0.1, -0])])
+return [JSON.stringify(a), Object.entries(a), Array.from(a), [].concat(a).length, [].slice.call(a, 1), Array.isArray(a), a instanceof Uint8Array, a instanceof Object, a instanceof Int8Array]
+
+// ---- a stack of brackets, as Tailwind 4 has it
+const GREATER = new Uint8Array(256)
+const split = (input, separator) => {
+  let depth = 0; const parts = []; let last = 0
+  for (let i = 0; i < input.length; i++) { const c = input.charCodeAt(i)
+    if (depth === 0 && input[i] === separator) { parts.push(input.slice(last, i)); last = i + 1; continue }
+    switch (c) { case 40: GREATER[depth] = 41; depth++; break; case 91: GREATER[depth] = 93; depth++; break; case 41: case 93: if (depth > 0 && c === GREATER[depth - 1]) depth-- } }
+  parts.push(input.slice(last)); return parts }
+return [split('a(b,c),d[e,f],g)', ','), split('[a,b', ','), split('', ','), GREATER[0], GREATER[1]]
+
+// ---- arrays of numbers, what they are
+const all = [new Uint8Array(1), new Float64Array(1), new DataView(new ArrayBuffer(1)), new ArrayBuffer(2), Promise.resolve(), Promise.resolve(5)]
+log(all.map((x) => Object.prototype.toString.call(x))); log(all.map((x) => x[Symbol.toStringTag])); log(all.map((x) => Symbol.toStringTag in x)); log(all.map((x) => typeof x))
+log(all.map((x) => Object.prototype.hasOwnProperty.call(x, Symbol.toStringTag))); log(all.map((x) => Object.getOwnPropertySymbols(x).length)); log(all.slice(2).map((x) => Object.keys(x)))
+log(all.slice(2).map((x) => JSON.stringify(x))); log(all.slice(2).map(String)); log(all.map((x) => { try { x[Symbol.toStringTag] = 'mine'; return x[Symbol.toStringTag] } catch (e) { return 'threw' } }))
+log(all.map((x) => { try { return delete x[Symbol.toStringTag] } catch (e) { return 'threw' } })); for (const make of [() => Uint8Array(1), () => new Uint8Array(-1), () => DataView(1), () => ArrayBuffer(1)]) { try { make(); log('made') } catch (e) { log(e instanceof Error) } }
+return [all[4] instanceof Promise, all[3] instanceof ArrayBuffer, all[2] instanceof DataView, all[4] instanceof Object, all[0] instanceof Promise]
+
+# What code asks about a value
+
+// ---- the tags of values
+const map = new Map(), all = [map, new Set(), new WeakMap(), Symbol('a'), JSON, Math, Reflect, (function* () {})(), [], {}, () => 1, class {}, null, undefined, 5, 'a', true, new Error('x')]
+log(all.map((x) => Object.prototype.toString.call(x))); log(all.map((x) => x?.[Symbol.toStringTag])); log(all.filter((x) => x != null).map((x) => Symbol.toStringTag in Object(x)))
+log(all.map((x) => { if (x == null) return; const own = Object.prototype.hasOwnProperty.call(x, Symbol.toStringTag), tag = x[Symbol.toStringTag]; let unmasked; try { x[Symbol.toStringTag] = undefined; unmasked = true } catch (e) {}
+  const result = Object.prototype.toString.call(x); if (unmasked) { if (own) x[Symbol.toStringTag] = tag; else delete x[Symbol.toStringTag] } return result }))
+return [String(map), `${new Set()}`, map + '', Object.prototype.toString.call(async () => 1), Object.prototype.toString.call(function* () {})]
+
+// ---- the symbols that values have
+function args() { return arguments } const list = [Object(1), Object('a'), new Map(), /a/, args(1), Object.prototype, new Uint8Array(1), [], {}, () => 1, Number.prototype]
+log(list.map((x) => Object.getOwnPropertySymbols(x).map((s) => s === Symbol.iterator))); const a = args(1, 2)
+log([Object.prototype.propertyIsEnumerable.call(a, Symbol.iterator), Object.prototype.hasOwnProperty.call(a, Symbol.iterator), Symbol.toStringTag in a, a[Symbol.toStringTag], a[Symbol.iterator] === [][Symbol.iterator], Symbol.iterator in a])
+log([{ [Symbol.for('k')]: 1 }.hasOwnProperty(Symbol.for('k')), ({ [Symbol.for('k')]: 1 }).propertyIsEnumerable(Symbol.for('k')), {}.hasOwnProperty(Symbol.for('k'))])
+return [Array.isArray.call(Object, []), Array.isArray.call(() => 1, 5), Object.getOwnPropertyNames(new Map()), Object.getOwnPropertyDescriptor(new Map(), 'size'), delete new Map().x]
+
+// ---- the time and random numbers
+const t = Date.now(), r = Math.random(); log([typeof t, t > 1.6e12, Number.isInteger(t), Date.now() >= t, r >= 0 && r < 1, Math.random() === Math.random()])
+log([Date.now === Date.now, Math.random === Math.random, Date.now.name, Math.random.length, typeof Date.now(), Date.now().toString().length, Math.floor(Math.random() * 1)])
+let count = 0; const once = (f) => { let last = 0; return () => { const now = Date.now(); if (now - last > 16) { last = now; return f() } return 'waits' } }; const f = once(() => ++count); log(f())
+return [Array.from({ length: 50 }, () => Math.random()).every((x) => x >= 0 && x < 1), new Set(Array.from({ length: 50 }, Math.random)).size > 1]
+
+# lodash's own code
+
+// ---- what a plugin calls
+const _ = own(), theme = { a: { DEFAULT: { css: [{ color: 'red' }, { p: { margin: '1px' } }] } } }
+log(_.merge({}, theme, { a: { DEFAULT: { css: [{ color: 'blue' }, { p: { padding: 0 } }] }, sm: undefined } })); log(theme)
+log([_.VERSION, _.isPlainObject(theme), _.isPlainObject(new Map()), _.isEqual(_.cloneDeep(theme), theme), _.cloneDeep(theme) === theme, _.get(theme, 'a.DEFAULT.css[1].p.margin')])
+log([_.kebabCase('fooBar baz'), _.camelCase('--foo-bar'), _.startCase('fooBar'), _.words('a-bC d'), _.template === undefined, typeof _.runInContext])
+return _(theme.a.DEFAULT.css).map(_.keys).flatten().reverse().value()
+
+// ---- values of every kind
+const _ = own(), map = new Map([['a', { x: 1 }], [NaN, [2]]]), set = new Set([1, { y: 2 }]), sym = Symbol('s')
+const all = [map, set, new WeakMap(), /a+/gi, Object(1), Object('ab'), Object(sym), new Uint8Array([1, 2]), new Float32Array(1), new Error('e'), () => 1, class {}, [1, , 3], { [sym]: 1, a: 2 }, Object.create({ b: 1 }), Object.create(null), sym, null, undefined, NaN, -0, '']
+const is = Object.keys(_).filter((name) => /^is[A-Z]/.test(name) && !/^is(Buffer|EqualWith|MatchWith|Native)$/.test(name))
+log(is.length); all.forEach((x) => log(is.filter((name) => { try { return _[name](x) } catch (e) { return false } }).map((name) => name.slice(2)).join(' ')))
+const copies = all.filter((x) => !_.isTypedArray(x)).map((x) => { try { return _.cloneDeep(x) } catch (e) { return 'threw' } }); log(copies.map((x, i) => [_.isTypedArray(all[i]), x === all[i], _.isEqual(x, all[i]), Object.prototype.toString.call(x)]))
+log([copies[0].get('a'), copies[0].get('a') === map.get('a'), copies[0].size, [...copies[1]], copies[3].flags, copies[4] + 1, copies[5].length, copies[10], Object.getOwnPropertySymbols(copies[11]).length])
+return [_.size(map), _.size('abc'), _.size({ a: 1 }), _.toArray(map).length, _.toArray('aé😀'), _.map(new Uint8Array([3, 4]), (x) => x * 2), _.toPlainObject(Object.create({ b: 1 })), _.keys('ab'), _.keysIn(Object.create({ b: 1 }))]

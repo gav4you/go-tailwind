@@ -191,7 +191,10 @@ func (m *jsModule) remove(at jsread.Stmt, v any, name string) bool {
 		if x, ok := x.(*jsNative); ok && x.bound != nil {
 			bound = true
 		} else if isAnyObject(v) {
-			m.unsupported(at, "this delete")
+			if _, _, ok := m.own(at, v, name); ok {
+				m.unsupported(at, "this delete")
+			}
+			return true
 		}
 	}
 	_, attrs, ok := m.own(at, v, name)

@@ -421,7 +421,8 @@ func stringify(c *jsCall) any {
 // toJSON says that itself.
 func (w *jsonWriter) read(holder, v any, key string) any {
 	m, at := w.c.m, w.c.at
-	asks := isAnyObject(v) && !isPlain(v)
+	h, isHost := v.(*jsHost)
+	asks := isAnyObject(v) && !isPlain(v) && !(isHost && h.name != bufferName && h.tag() != "")
 	if _, ok := v.(jsread.BigInt); ok || asks {
 		if f := m.property(v, "toJSON", at); isFunction(f) {
 			v = m.callWith(at, f, v, []any{key})
@@ -468,6 +469,9 @@ func (w *jsonWriter) value(v any) bool {
 		return false
 	}
 	v = behind(v)
+	if value, ok := inBox(v); ok && jsTypeof(value) != "symbol" {
+		return w.value(value)
+	}
 	switch v { // the prototypes of these classes are of the class too
 	case stringPrototype:
 		return w.value("")

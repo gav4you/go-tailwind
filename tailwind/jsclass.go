@@ -177,6 +177,16 @@ func (m *jsModule) inherited(at jsread.Stmt, v any, name string) (value any, att
 	}
 }
 
+// gotFrom reports whether custom finds a property.
+func (m *jsModule) gotFrom(at jsread.Stmt, v any, name string) bool {
+	_, ok := m.run.props(v).prop(name)
+	if !ok && inheritsMore(v) {
+		_, _, end := m.inherited(at, v, name)
+		ok = end == nil
+	}
+	return ok
+}
+
 // custom is a property that v has from the config: from the start, or because it inherits
 // it from something that the config made.
 func (m *jsModule) custom(at jsread.Stmt, v any, name string) (any, bool) {
@@ -520,10 +530,29 @@ func (m *jsModule) evalClass(s *jsScope, x *jsread.Class) any {
 		}
 		names = append(names, d.Computed)
 	}
-	if !s.onlyReads(names...) {
+	if !onlyReads(names...) {
 		panic(err)
 	}
 	return &jsFunc{m: m, fn: x.Constructor, scope: s, more: &jsParts{stops: err}}
+}
+
+// onlyReads reports whether expressions are names, properties and the like, which change nothing.
+func onlyReads(list ...jsread.Node) bool {
+	for _, n := range list {
+		ok := false
+		switch x := n.(type) {
+		case nil, *jsread.Ident, *jsread.Literal:
+			ok = true
+		case *jsread.Template:
+			ok = onlyReads(x.Exprs...)
+		case *jsread.Member:
+			ok = onlyReads(x.X) && (x.Index == nil || onlyReads(x.Index))
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // later runs f, and returns the error if that needs an engine.
@@ -1022,7 +1051,7 @@ func (m *jsModule) simple(at jsread.Node, v any, want string) any {
 			if isObj && name == "toString" {
 				switch m.endsAt(at, o) {
 				case any(objectPrototype), any(generatorPrototype):
-					return m.tagged(at, o)
+					return "[object " + m.kind(at, o) + "]"
 				case jsread.Null{}:
 				default:
 					m.unsupported(at, "the text of "+describeNode(at))
@@ -1040,18 +1069,4 @@ func (m *jsModule) simple(at jsread.Node, v any, want string) any {
 		m.fail(at, "an object without a function toString() has no text")
 	}
 	return m.plainText(at, v)
-}
-
-// tagged is what Object.prototype.toString() makes of an object.
-func (m *jsModule) tagged(at jsread.Stmt, o *Obj) string {
-	if tag, ok := m.custom(at, o, tagName); ok && isText(tag) {
-		return "[object " + tag.(string) + "]"
-	}
-	if o.js != nil && o.js.isError {
-		return "[object Error]"
-	}
-	if m.endsAt(at, o) == any(generatorPrototype) {
-		return "[object Generator]"
-	}
-	return "[object Object]"
 }

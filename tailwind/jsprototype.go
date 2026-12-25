@@ -278,8 +278,8 @@ func (m *jsModule) libraryOwn(at jsread.Stmt, v any, name string) (value any, at
 	return nil, 0, false
 }
 
-// tagOf is what Object.prototype.toString() calls one of JavaScript's or Node's own objects,
-// or "".
+// tagOf is what Object.prototype.toString() calls one of JavaScript's or Node's own objects, or
+// an object of one of their classes, or "".
 func (m *jsModule) tagOf(h *jsHost) string {
 	switch h {
 	case globalThis:
@@ -292,7 +292,7 @@ func (m *jsModule) tagOf(h *jsHost) string {
 	class, isProto := isPrototype(h)
 	switch {
 	case !h.library || class == "Iterator":
-		return ""
+		return h.tag()
 	case !isProto:
 		return h.name
 	case class == "Date" || class == "RegExp":
@@ -361,11 +361,8 @@ func prototypeMethod(class, name string) (method func(c *jsCall) any, fits func(
 	switch class {
 	case "Array":
 		method, fits = listMethod(name), fitsList(name)
-	case "Boolean":
-		fits = isBoolean
-		if name == "valueOf" {
-			method = func(c *jsCall) any { return c.this == true }
-		}
+	case "Boolean", "Symbol":
+		fits = func(v any) bool { return classOf(v) == class }
 	case "Function":
 		return functionMethod(name), isFunction
 	case "Generator":
