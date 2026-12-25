@@ -454,7 +454,7 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.o.finish(built, b.version); err != nil {
+		if css, err = b.o.finish(built, b.version, 0); err != nil {
 			return err
 		}
 	}
@@ -520,15 +520,16 @@ func (o Options) withoutLayers() []string {
 	return []string{"the stylesheet does nothing in " + enumerate(none) + ", because Tailwind 4 needs cascade layers. Tailwind 3 is for browsers without them"}
 }
 
-// finish is what the options do to the output of that version of Tailwind.
-func (o Options) finish(css string, version int) (string, error) {
+// finish is what the options do to the output of that version of Tailwind. It is an error
+// when the minified CSS gets longer than most bytes, unless that is 0.
+func (o Options) finish(css string, version, most int) (string, error) {
 	older, err := o.olderBrowsers()
 	if err != nil {
 		return "", err
 	}
 	small := css
 	if version == 4 && o.isOptimized() {
-		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next, older)
+		small, err = lightningcss.OptimizeUpTo(most, css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
 		small, err = runLightningCSS(small, lightningcss.NextTargets)

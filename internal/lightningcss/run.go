@@ -15,7 +15,7 @@ import (
 // left out, as browsers do. An error is an *Error: the style sheet is over one
 // of the limits, which are far above what real ones need.
 func Run(css string, t Targets) (string, error) {
-	return transform(strings.TrimPrefix(css, "\ufeff"), 0, t, true)
+	return transform(strings.TrimPrefix(css, "\ufeff"), 0, t, true, maxOutput(len(css)))
 }
 
 // Tailwind4Targets are the browsers that Tailwind CSS 4 is made for, with what
@@ -36,14 +36,24 @@ var Tailwind4Targets = Targets{
 // The result also works in the browsers in older, as far as lightningcss can see to
 // that. Tailwind itself has no such option.
 func Optimize(css string, minify bool, older Browsers) (string, error) {
+	return OptimizeUpTo(0, css, minify, older)
+}
+
+// OptimizeUpTo is Optimize for a style sheet that others wrote: it is also an error when
+// the CSS gets longer than most bytes, unless that is 0.
+func OptimizeUpTo(most int, css string, minify bool, older Browsers) (string, error) {
 	targets := Tailwind4Targets
 	browsers := targets.Browsers.With(older)
 	targets.Browsers = &browsers
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
 	for range 2 {
+		longest := maxOutput(len(css))
+		if most > 0 {
+			longest = min(longest, most)
+		}
 		var err error
-		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, targets, minify); err != nil {
+		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, targets, minify, longest); err != nil {
 			return "", err
 		}
 	}

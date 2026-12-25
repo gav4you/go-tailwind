@@ -151,6 +151,7 @@ func TestTooLarge(t *testing.T) {
 		"spacing with itself":  {"@theme reference { --spacing: " + repeat(10_000, "b ") + "--spacing(2); } .a { b: --spacing(2) }"},
 		"fallbacks":            {"@theme inline { --a: var(--b)" + repeat(3000, ", var(--b)") + "; } .a { b: --theme(--a, " + repeat(20_000, "c ") + ") }"},
 		"alternatives":         {".a { " + strings.Repeat("@variant hover, focus { ", 40) + "color: red" + strings.Repeat("}", 40) + "}"},
+		"two places":           {".a { " + strings.Repeat("@variant not-hover { b { ", 40) + "color: red" + strings.Repeat("}}", 40) + "}"},
 		"stacked":              {"@custom-variant b { &:hover { @slot; } &:focus { @slot; } } .a { @variant " + strings.Repeat("b:", 60) + "b { color: red } }"},
 		"slots in a row":       {"@custom-variant b { @slot; @slot; } .a { @variant " + strings.Repeat("b:", 60) + "b { color: red } }"},
 		"slots":                {"@custom-variant b {" + repeat(3000, "&:hover { @slot; }") + "} @utility c {" + repeat(3000, "aN: b;") + "}", "b:c"},
@@ -167,6 +168,7 @@ func TestTooLarge(t *testing.T) {
 		"selectors":            {".a" + repeat(5000, ", .aN") + "{" + repeat(3000, "&:hover { b: c }") + "}"},
 		"selectors in a scope": {".a" + repeat(5000, ", .aN") + "{ @scope (&" + repeat(5000, ", &N") + ") { c { d: e } } }"},
 		"media":                {repeat(900, "@media print {") + repeat(10_000, ".aN { b: c }") + strings.Repeat("}", 900)},
+		"mixed colors":         {".a { color: " + strings.Repeat("color-mix(in lab, ", 900) + "red" + strings.Repeat(")", 900) + " }"},
 		"shadows":              {"@theme { --shadow-b: 0 0 red" + strings.Repeat(", 0 0 red", 3000) + "; }", repeat(3000, "shadow-b/N ")},
 	} {
 		t.Run(name, func(t *testing.T) {

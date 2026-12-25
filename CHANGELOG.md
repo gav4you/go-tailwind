@@ -25,8 +25,6 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - `gotwjs` builds with configs that use Node's `AsyncLocalStorage`, such as the one that Nuxt's module for Tailwind 3 writes. Functions given to `queueMicrotask()` and `process.nextTick()` run in the order of Node.
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, `arguments` as a text, and a name that is used above the line with its `let` or `const`. Now they get Node's, or `gotw` says that it can't read them.
 - `gotw` stopped at a function that a config declares in a block and calls after it, and at a variable that first had the time or a random number and then got another value.
-- `-minify` and `-optimize` could take hours for a stylesheet of a few hundred bytes, with lists of selectors nested in each other 20 or 30 times. Now it is [an error](docs/limits.md#known-limits).
-- With `-browsers`, the form of a color that older browsers know could be missing in nested rules.
 - With Tailwind 3, `-minify` wrote a few rare things in another way than Tailwind's command: selectors with a namespace or with a comment in an attribute, addresses with a `^` in them, and SVG images with a path or a `transform` that isn't valid. Random tests found them. No public project that we tried has one.
 
 ## v1.1.0 (not released yet)
@@ -72,6 +70,7 @@ With the add-on, this updates both:
 - `gotw check` also says why a class that exists [is not in the stylesheet](docs/check.md#classes-that-tailwind-does-not-see): it is put together at run time, as in `"bg-" + color`, or it is in a page that no content pattern matches.
 - `gotw check` says [what the stylesheet lacks](docs/check.md) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded.
 - `gotw check` reports [class names that daisyUI 5 dropped](docs/check.md), such as `form-control` and `input-bordered`, and says what to write in their place. More than half of the public Go projects with daisyUI 5 still have some. So if `gotw check` is one of your tests, it can start to fail.
+- When there are no classes to check, `gotw check` says why and ends with status 2. Version 1.0 said "0 problems", so a test that looked in the wrong folder passed.
 - `gotw check -forbid "text-[*"` reports classes that exist and that you don't want, for [rules of your own](docs/check.md#rules-of-your-own). That page also says how to allow only the colors of your theme.
 - With Tailwind 4, `gotw check` also names a file that is no page and makes a large part of the stylesheet, such as daisyUI's plugin or its instructions for AI assistants, and gives [the line that leaves it out](docs/check.md).
 - With Tailwind 3 and `tailwindcss-animate`, a class such as `duration-[500ms]` has no CSS, because the plugin has utilities of the same name. `gotw check` now says so and what to write instead. Until now it called the class unknown.
@@ -97,8 +96,9 @@ With the add-on, this updates both:
 
 ### Fixed
 
-- With Tailwind 4, some stylesheets of a few lines used up all memory, and thousands of brackets inside each other could end the program. Both are [an error](docs/limits.md#known-limits) now.
+- With Tailwind 4, some stylesheets of a few lines used up all memory or took hours, and thousands of brackets inside each other could end the program. Both are [an error](docs/limits.md#known-limits) now.
 - `-minify` and `-optimize` took minutes for some stylesheets of 200 KB, such as one with thousands of `@media` rules in a row. Now they take half a second at most, for the same output.
+- With `-pipeline next`, rules inside one with a selector that not all browsers know, such as `::-moz-color-swatch`, could have other colors for older browsers than in Next.js.
 - `gotw check` gives far fewer false alarms. It [knows the classes](docs/check.md) that a project has from another Tailwind stylesheet or config, or from Tailwind, daisyUI or Bootstrap on a CDN, and it leaves out tests and bundled scripts. In 835 public projects it now reports 5,600 classes in place of 13,700, without those of daisyUI above. Of 200 of them, picked at random, 199 have no CSS anywhere in the project.
 - It had no files to look at when the build only scans the Go files that templ generates.
 - It said `0 problems` when it found no files with classes for Tailwind 4, and when a stylesheet for Tailwind 3 doesn't build, for example because `@apply` has a class that doesn't exist. Both are an error now, with the reason.
