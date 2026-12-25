@@ -182,5 +182,86 @@
   "request": ".a { @apply group }",
   "reason": "@apply should not be used with the 'group' utility",
   "offset": 5
+ },
+ "classes of the main stylesheet": {
+  "request": ".card { @apply btn hover:btn md:tight -m-1 from-base; color: theme('colors.brand') }\n@media print { .x { @apply btn-big !tight } }\n",
+  "sources": [ 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 0, 54, 85, 105, 105, 105 ],
+  "css": ".card { color: red; padding: 0.5rem; --tw-text-opacity: 1; color: rgb(18 52 86 / var(--tw-text-opacity, 1)) }\n  @media (min-width: 768px) {\n .card { margin: 0.5rem } }\n  .card:hover { font-size: 2em }\n  .card > .icon { width: 1em }\n  @media print { .card { display: none } }\n.card { margin: -0.25rem }\n  .card:hover { padding: 0.5rem; --tw-text-opacity: 1; color: rgb(18 52 86 / var(--tw-text-opacity, 1)) }\n  @media (min-width: 768px) {\n .card:hover { margin: 0.5rem } }\n  .card:hover:hover { font-size: 2em }\n  .card:hover > .icon { width: 1em }\n  @media print { .card:hover { display: none } }\n@media (min-width: 768px) { .card { letter-spacing: -1px } }.card { color: #123456 }\n@media print {\n  .x { font-size: 2em; letter-spacing: -1px !important } }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the main stylesheet that is in no layer": {
+  "request": ".card { @apply loose }\n",
+  "reason": "The `loose` class does not exist. If `loose` is a custom class, make sure it is defined within a `@layer` directive.",
+  "offset": 8
+ },
+ "classes of the newest stylesheet": {
+  "request": ".card { @apply btn menu }\n",
+  "sources": [ 8, 8, 8 ],
+  "css": ".card { color: green; top: 0 }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the one before it": {
+  "request": ".card { @apply p-1 tight }\n",
+  "reason": "The `tight` class does not exist. If `tight` is a custom class, make sure it is defined within a `@layer` directive.",
+  "offset": 8
+ },
+ "a class that it had before": {
+  "request": ".title { @apply btn tight }\n",
+  "sources": [ 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 ],
+  "css": ".title { padding: 0.5rem; --tw-text-opacity: 1; color: rgb(18 52 86 / var(--tw-text-opacity, 1)) }\n@media (min-width: 768px) {\n .title { margin: 0.5rem } }\n  .title:hover { font-size: 2em }\n  .title > .icon { width: 1em }\n  @media print { .title { display: none } } .title { letter-spacing: -1px }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the newest after the main stylesheet came again": {
+  "request": ".card { @apply menu }\n",
+  "sources": [ 8, 8 ],
+  "css": ".card { top: 0 }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the main stylesheet after an edit": {
+  "request": ".card { @apply btn }\n",
+  "sources": [ 8, 8 ],
+  "css": ".card { color: blue }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the main stylesheet with a mistake": {
+  "request": ".card { @apply btn }\n",
+  "sources": [ 8, 8 ],
+  "css": ".card { color: red }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the main stylesheet after one without layers": {
+  "request": ".card { @apply btn }\n",
+  "reason": "The `btn` class does not exist. If `btn` is a custom class, make sure it is defined within a `@layer` directive.",
+  "offset": 8
+ },
+ "a class of the main stylesheet after one with a comment": {
+  "request": ".card { @apply btn }\n",
+  "reason": "The `btn` class does not exist. If `btn` is a custom class, make sure it is defined within a `@layer` directive.",
+  "offset": 8
+ },
+ "a class of the main stylesheet after a component": {
+  "request": ".card { @apply btn }\n",
+  "sources": [ 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 ],
+  "css": ".card { padding: 0.5rem; --tw-text-opacity: 1; color: rgb(18 52 86 / var(--tw-text-opacity, 1)) }\n@media (min-width: 768px) {\n .card { margin: 0.5rem } }\n  .card:hover { font-size: 2em }\n  .card > .icon { width: 1em }\n  @media print { .card { display: none } }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of a stylesheet with the imports of Tailwind 2": {
+  "request": ".card { @apply old }\n",
+  "sources": [ 8, 8 ],
+  "css": ".card { top: 0 }\n",
+  "files": [ "DIR/tailwind.config.js", "DIR/colors.js" ],
+  "globs": []
+ },
+ "a class of the main stylesheet that comes later": {
+  "request": ".card { @apply btn }\n",
+  "reason": "The `btn` class does not exist. If `btn` is a custom class, make sure it is defined within a `@layer` directive.",
+  "offset": 8
  }
 }
