@@ -57,7 +57,7 @@ type pseudoState struct {
 	fn     func(v *VariantCtx) string
 }
 
-var supportsRawRe = lazyregexp.New(`^[\w-]*\s*\(`)
+var supportsRawRe = lazyregexp.New(jsRe(`^[\w-]*\s*\(`))
 var supportsOpRe = lazyregexp.New(`\b(and|or|not)\b`)
 
 var variantPlugins = map[string]Plugin{

@@ -19,9 +19,10 @@ import (
 // real Tailwind makes of it: the CSS of each pipeline, or an error.
 type randomProject struct {
 	Name, Config, CSS, Extension, Content string
-	PostCSS, CLI, Next                    *string // nil: not to be compared
+	PostCSS, CLI, Next                    *string
 	Minified                              *string // the CLI's with Minify
-	Error                                 string
+	Error                                 string  // of the pipelines without CSS
+	CLIError                              string  // if it is another one
 }
 
 // TestRandomProjects builds random projects and expects what real Tailwind
@@ -68,13 +69,18 @@ func (p *randomProject) check(t *testing.T) {
 		}
 	}
 	input := filepath.Join(dir, "input.css")
+	cliError := p.CLIError
+	if cliError == "" && p.CLI == nil {
+		cliError = p.Error
+	}
 	for _, c := range []struct {
 		pipeline Pipeline
 		minify   bool
 		want     *string
-	}{{PostCSS, false, p.PostCSS}, {CLI, false, p.CLI}, {CLI, true, p.Minified}, {Next, false, p.Next}} {
-		if c.want == nil && p.Error == "" {
-			continue
+		err      string
+	}{{PostCSS, false, p.PostCSS, p.Error}, {CLI, false, p.CLI, cliError}, {CLI, true, p.Minified, cliError}, {Next, false, p.Next, p.Error}} {
+		if c.want == nil && c.err == "" {
+			continue // not to be compared
 		}
 		res, err := Build(Options{Dir: dir, Input: input, Content: []string{"./index." + p.Extension}, Pipeline: c.pipeline, Minify: c.minify})
 		var unsupported *tailwind.UnsupportedError
@@ -89,19 +95,17 @@ func (p *randomProject) check(t *testing.T) {
 			t.Skip(err) // Tailwind writes the JavaScript into the CSS
 		}
 		switch {
-		case err != nil && p.Error == "":
+		case err != nil && c.want != nil:
 			t.Fatalf("%s: %v\n%s", name, err, p)
-		case err == nil && p.Error != "":
-			t.Fatalf("%s: no error, want %s\n%s", name, p.Error, p)
 		case err != nil:
-			if got, want := errorText(err.Error()), errorText(p.Error); got != want {
+			if got, want := errorText(err.Error()), errorText(c.err); got != want {
 				t.Fatalf("%s: %s\nwant %s\n%s", name, got, want, p)
 			}
-		default:
-			if res.CSS != *c.want {
-				r := cssdiff.Compare(*c.want, res.CSS)
-				t.Fatalf("%s: %s\n%s\n%s", name, r.Summary(), r.Report(3), p)
-			}
+		case c.want == nil:
+			t.Fatalf("%s: no error, want %s\n%s", name, c.err, p)
+		case res.CSS != *c.want:
+			r := cssdiff.Compare(*c.want, res.CSS)
+			t.Fatalf("%s: %s\n%s\n%s", name, r.Summary(), r.Report(3), p)
 		}
 	}
 }

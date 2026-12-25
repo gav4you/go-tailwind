@@ -567,7 +567,7 @@ func dynamicPlugins() map[string]Plugin {
 	p["blur"] = single("blur", "blur", func(v any, _ any) []*Obj {
 		s := jsString(v)
 		b := "blur(" + s + ")"
-		if strings.TrimSpace(s) == "" {
+		if jsTrim(s) == "" {
 			b = " "
 		}
 		return []*Obj{NewObj("--tw-blur", b, "@defaults filter", emptyObj(), "filter", cssFilterValue)}
@@ -595,7 +595,7 @@ func dynamicPlugins() map[string]Plugin {
 	p["backdropBlur"] = single("backdrop-blur", "backdropBlur", func(v any, _ any) []*Obj {
 		s := jsString(v)
 		b := "blur(" + s + ")"
-		if strings.TrimSpace(s) == "" {
+		if jsTrim(s) == "" {
 			b = " "
 		}
 		return []*Obj{NewObj("--tw-backdrop-blur", b, "@defaults backdrop-filter", emptyObj(),
@@ -709,14 +709,14 @@ func containerPlugin(api *PluginAPI) {
 	api.AddComponents(objs, nil)
 }
 
-var leadingIntRe = lazyregexp.New(`^\s*[+-]?\d+`)
+var leadingIntRe = lazyregexp.New(jsRe(`^\s*[+-]?\d+`))
 
 func parseIntJS(s string) (int, bool) {
 	m := leadingIntRe.FindString(s)
 	if m == "" {
 		return 0, false
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(m))
+	n, err := strconv.Atoi(jsTrim(m))
 	return n, err == nil
 }
 
@@ -805,7 +805,7 @@ func parseAnimationValue(input string) []animation {
 	fillModes := map[string]bool{"none": true, "forwards": true, "backwards": true, "both": true}
 	timings := map[string]bool{"linear": true, "ease": true, "ease-in": true, "ease-out": true, "ease-in-out": true, "step-start": true, "step-end": true}
 	for _, anim := range splitOutsideParens(input, ',', false) {
-		value := strings.TrimSpace(anim)
+		value := jsTrim(anim)
 		res := animation{value: value}
 		seen := map[string]bool{}
 		for _, part := range splitOutsideParens(value, ' ', true) {
