@@ -503,13 +503,15 @@ type minifyContext struct {
 	// as upstream does (stylesheet.rs). Handler state that finalize leaves
 	// behind (the logical/physical category, the prefix handler's indices)
 	// carries over from one rule to the next there too.
-	normal, important  *declarationHandler
-	extra              extraDecls
-	customMedia        map[string]*CustomMediaRule // nil if they are not compiled
-	conditions         int                         // that they stood for so far, see maxConditions
-	repeats            int                         // what was minified more than once so far, see maxRepeats
-	copies, mostCopies int                         // what was copied so far, and how much can be, see maxCopies
-	noShortcuts        bool                        // for a test: minify all of it again, as upstream does
+	normal, important *declarationHandler
+	extra             extraDecls
+	customMedia       map[string]*CustomMediaRule // nil if they are not compiled
+	conditions        int                         // that they stood for so far, see maxConditions
+	// What was minified more than once so far, and how much can be, see maxRepeats
+	repeats, mostRepeats int
+	// What was copied so far, and how much can be, see maxCopies
+	copies, mostCopies int
+	noShortcuts        bool // for a test: minify all of it again, as upstream does
 	// err is the first error, of the rule at errPos.
 	err    *Error
 	errPos int
@@ -542,7 +544,7 @@ func (ctx *minifyContext) additionalRules(r *StyleRule) []Rule {
 		panic(err)
 	}
 	style := &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)),
-		Decls: DeclarationBlock{Normal: append([]Property(nil), ctx.extra.dark...)}}
+		Decls: DeclarationBlock{Normal: append([]Property(nil), ctx.extra.dark...), size: r.Decls.size}}
 	return []Rule{&MediaRule{Query: q, Rules: []Rule{style}}}
 }
 
@@ -560,7 +562,7 @@ func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
 func (s *Stylesheet) Minify(t Targets) error { return s.minify(&minifyContext{targets: t}) }
 
 func (s *Stylesheet) minify(ctx *minifyContext) error {
-	ctx.mostCopies = maxCopies(len(s.source))
+	ctx.mostRepeats, ctx.mostCopies = maxRepeats(len(s.source)), maxCopies(len(s.source))
 	if s.flags&flagCustomMedia != 0 && ctx.targets.ShouldCompile("CustomMediaQueries", FeatCustomMediaQueries) {
 		ctx.customMedia = customMediaRules(s.Rules)
 	}
@@ -985,7 +987,8 @@ func (r *StyleRule) isDuplicate(o *StyleRule) bool {
 func mergeStyleRules(style, last *StyleRule, compatible compatibleRules, ctx *minifyContext) bool {
 	if listEqual(style.Selectors, last.Selectors) && compatible.has(style, ctx.targets) &&
 		compatible.has(last, ctx.targets) && len(style.Rules) == 0 && len(last.Rules) == 0 && ctx.mayRepeat() {
-		ctx.repeats += last.Decls.Len()
+		ctx.repeats += last.Decls.weight()
+		last.Decls.size += style.Decls.size
 		last.Decls.Normal = append(last.Decls.Normal, style.Decls.Normal...)
 		last.Decls.Important = append(last.Decls.Important, style.Decls.Important...)
 		style.Decls = DeclarationBlock{}
