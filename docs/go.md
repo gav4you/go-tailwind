@@ -108,8 +108,9 @@ Good to know:
 - Run `go generate` before `go build`. The example has a test that fails when `app.css` [is out of date](#publish-the-stylesheet-or-not).
 - If git doesn't ignore `app.css`, keep Tailwind 4 from [scanning it](config.md#tailwind-4): write `@source not "./app.css";` in `input.css`, or name the folder with your templates, `@import "tailwindcss" source("./templates");`.
 - `go4winddev` brings the CSS engine, 11 to 15 MB, into the binary. To leave it out of production, put the two calls in files with opposite build tags (`//go:build dev` and `//go:build !dev`), each in a function that returns a `*go4windhttp.Styles`. Then develop with `go run -tags dev .`.
-- Put files that your app writes next to its code, such as sessions and uploads, into `.gitignore`. Tailwind scans all others, so pages load again when one changes. If that happens again and again, the page stops and names the file. JSON, CSV and binary files, such as a database, don't make pages load again.
+- Put files that your app writes next to its code, such as sessions and uploads, into `.gitignore`. Tailwind scans all others, so pages load again when one changes. With a config for Tailwind 3, no pattern in `content` may match them. If that happens again and again, the page stops and names the file. JSON, CSV and binary files, such as a database, don't make pages load again.
 - With templ, run `templ generate --watch --proxy=http://localhost:8080 --cmd="go run -tags dev ."` and open the address it prints. Edits of `.templ` and Go files then show by themselves too.
+- With [air](https://github.com/air-verse/air), you don't need its proxy. Pages notice by themselves that the app was restarted.
 - The stylesheet is under `/styles/`, so write addresses in `url()` in full: `url(/images/logo.svg)`.
 - If your app sends a `Content-Security-Policy`, it has to allow `'self'` in `script-src`, `style-src` and `connect-src` for `go4winddev`. With nonces alone, the browser blocks the script that follows your edits. In production `style-src 'self'` is enough.
 

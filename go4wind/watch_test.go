@@ -463,7 +463,7 @@ func TestWatchTold(t *testing.T) {
 // TestWatchListens: Watch sees a save as soon as the system tells about it. Here it has
 // nothing else to go by, because it never gets to a look of its own.
 func TestWatchListens(t *testing.T) {
-	if l := notify.New(); l == nil {
+	if l := notify.New(t.Context()); l == nil {
 		t.Skip("nothing tells about changes on " + runtime.GOOS)
 	} else {
 		l.Close()

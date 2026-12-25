@@ -8,6 +8,7 @@
 package notify
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,8 +22,19 @@ type Listener struct {
 	system
 }
 
+type early struct{}
+
+// Early opens the Listener that New returns for this context. A server has to call it
+// before it listens on its port. When a program is killed, Linux ends first what the
+// program opened last, and takes some 15 ms for a Listener. If the port has to wait for
+// that, the next run of the program can find it taken.
+func Early(ctx context.Context) context.Context { return context.WithValue(ctx, early{}, New(ctx)) }
+
 // New returns nil if the system can't tell about changes.
-func New() *Listener {
+func New(ctx context.Context) *Listener {
+	if l, ok := ctx.Value(early{}).(*Listener); ok {
+		return l
+	}
 	s, ok := open()
 	if !ok {
 		return nil
