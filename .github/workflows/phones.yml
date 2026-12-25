@@ -44,16 +44,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           tools=$ANDROID_HOME/cmdline-tools/latest/bin
-          ls "$ANDROID_HOME" "$ANDROID_HOME/licenses"
-          "$tools/sdkmanager" --list 2>/dev/null | grep -o 'system-images;[^ ]*;google_apis;x86_64' | sort -uV | tail -5
+          export ANDROID_AVD_HOME=$HOME/avd
+          mkdir -p "$ANDROID_AVD_HOME"
           image='system-images;android-36;google_apis;x86_64'
-          "$tools/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tail -5
+          "$tools/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tr '\r' '\n' | tail -1
           "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7 < /dev/null
+          df -h / /mnt | tail -2; ls -la "$ANDROID_AVD_HOME" /dev/kvm
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.txt 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
-          for _ in $(seq 150); do
-            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ] && break
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat /tmp/emulator.txt; exit 1; }
+          for _ in $(seq 100); do
+            [ "$(timeout 10 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ] && break
             sleep 2
           done
           tail -5 /tmp/emulator.txt
@@ -64,7 +65,7 @@ jobs:
           phone=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b | tail -3
-      - name: Before
-        run: /tmp/before ${{ matrix.phone }}
       - name: After
         run: PICTURES=1 /tmp/after ${{ matrix.phone }}
+      - name: Before
+        run: /tmp/before ${{ matrix.phone }}
