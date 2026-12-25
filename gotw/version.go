@@ -114,7 +114,9 @@ func (b *Builder) otherVersion() (warnings []string) {
 // versionOfSheet returns the version of Tailwind CSS for one of the stylesheets
 // in a Node build. Many have no sign of it: those of components and CSS modules
 // only use what the main one has, and a plugin such as postcss-import can have
-// replaced the imports. So the packages of the project tell it too.
+// replaced the imports. So the packages of the project tell it too. One that asks
+// for Tailwind 4 has that also for a stylesheet with `@tailwind base`, which does
+// nothing there: many projects are updated only half.
 func (o Options) versionOfSheet(css, file string) int {
 	if o.Version != 0 {
 		return o.Version
@@ -123,6 +125,13 @@ func (o Options) versionOfSheet(css, file string) int {
 		return 3
 	}
 	files, folder := deps{}, o.Dir
+	is3, is4 := false, false
+	if text, err := files.read(filepath.Join(o.Dir, "package.json")); err == nil {
+		is3, is4 = packageWith3.Match(text), packageWith4.Match(text)
+	}
+	if is4 && !is3 {
+		return 4
+	}
 	if file != "" {
 		folder = filepath.Dir(file)
 	}
@@ -130,14 +139,8 @@ func (o Options) versionOfSheet(css, file string) int {
 	if version := s.Kind.Version(); version != 0 {
 		return version
 	}
-	if text, err := files.read(filepath.Join(o.Dir, "package.json")); err == nil {
-		is3, is4 := packageWith3.Match(text), packageWith4.Match(text)
-		if is3 && !is4 {
-			return 3
-		}
-		if is4 && !is3 {
-			return 4
-		}
+	if is3 && !is4 {
+		return 3
 	}
 	for dir := o.Dir; ; dir = filepath.Dir(dir) {
 		text, err := files.read(filepath.Join(dir, "node_modules", "tailwindcss", "package.json"))

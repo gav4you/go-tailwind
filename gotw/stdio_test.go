@@ -3,6 +3,7 @@ package gotw
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -138,10 +139,12 @@ func TestStdio(t *testing.T) {
 		}
 	}
 	var in struct {
-		Files map[string]string
-		Cases []struct {
-			Name, Config string
-			NoFile       bool
+		Files  map[string]string
+		Sheets []struct{ Name, File, CSS string }
+		Cases  []struct {
+			Name, Config, File string
+			NoFile             bool
+			After              []string // the names of the sheets that are built before it
 		}
 	}
 	read("cases.json", &in)
@@ -161,7 +164,17 @@ func TestStdio(t *testing.T) {
 	for _, c := range in.Cases {
 		want := expected[c.Name]
 		want.CSS = strings.TrimPrefix(want.CSS, "\ufeff") // the plugin keeps it
-		req := stdioRequest{CSS: want.Request, From: p.path("styles/app.css"), Dir: p.dir, Config: c.Config}
+		if len(c.After) > 0 {
+			p = newProject(t, in.Files)
+		}
+		for _, name := range c.After {
+			for _, sheet := range in.Sheets {
+				if sheet.Name == name {
+					b.ask(stdioRequest{CSS: sheet.CSS, From: p.path(sheet.File), Dir: p.dir, Config: c.Config})
+				}
+			}
+		}
+		req := stdioRequest{CSS: want.Request, From: p.path(cmp.Or(c.File, "styles/app.css")), Dir: p.dir, Config: c.Config}
 		if c.NoFile {
 			req.From = ""
 		}
@@ -203,6 +216,51 @@ func TestStdio(t *testing.T) {
 			t.Errorf("%s: watches %v %v, want %v %v", c.Name, got.Files, got.Globs, want.Files, want.Globs)
 		}
 	}
+}
+
+// TestStdioLayers: with Tailwind 3, the stylesheet of a component can use the classes
+// in the @layer rules of the main one, when a build asks for all at once and after
+// each edit in a dev server.
+func TestStdioLayers(t *testing.T) {
+	t.Parallel()
+	config := func(brand string) string {
+		return "module.exports = { theme: { colors: { brand: '" + brand + "' } } }"
+	}
+	p := newProject(t, map[string]string{"tailwind.config.js": config("red")})
+	request := func(name, css string) stdioRequest {
+		return stdioRequest{CSS: css, From: p.path(name), Dir: p.dir}
+	}
+	main := func(rules string) stdioRequest {
+		return request("app.css", "@tailwind components;\n@layer components { .btn { @apply fill-brand; "+rules+" } }")
+	}
+	component := func(i int) stdioRequest {
+		return request(fmt.Sprintf("%d.vue?vue&type=style&index=0&lang.css", i), ".title { @apply btn }")
+	}
+	b := startStdio(t, Options{})
+	requests := []stdioRequest{main("top: 0")}
+	for i := range 40 {
+		requests = append(requests, component(i))
+	}
+	check := func(what string, got stdioAnswer, want string) {
+		t.Helper()
+		if css := strings.Join(strings.Fields(got.CSS), " "); got.Error != nil || css != want {
+			t.Errorf("%s: error %+v, CSS %s, want %s", what, got.Error, css, want)
+		}
+	}
+	for i, got := range b.askAtOnce(requests, nil)[1:] {
+		check(fmt.Sprintf("component %d", i), got, ".title { fill: red; top: 0 }")
+	}
+
+	b.ask(main("left: 0"))
+	check("after an edit", b.ask(component(1)), ".title { fill: red; left: 0 }")
+	if got := b.ask(main("bottom: 0 } } .a { .b { @apply nope")); got.Error == nil {
+		t.Error("no error for an unknown class")
+	}
+	check("after a mistake", b.ask(component(1)), ".title { fill: red; left: 0 }")
+	p.write("tailwind.config.js", config("blue"))
+	check("after an edit of the config, before the main stylesheet", b.ask(component(1)), ".title { fill: blue; left: 0 }")
+	b.ask(main("right: 0"))
+	check("after the main stylesheet", b.ask(component(1)), ".title { fill: blue; right: 0 }")
 }
 
 // TestStdioEdits: a Stdio that builds several stylesheets while the project is
