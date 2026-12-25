@@ -78,13 +78,14 @@ func (t Token) isParseError() bool {
 }
 
 type tokenizer struct {
-	input  string
-	pos    int
-	flags  parserFlags
-	tokens int       // that have been read, see maxTokens
-	parts  int       // of selectors that have been read, see maxParts
-	terms  int       // of sums in the declaration, see maxTerms
-	lists  TokenList // see parseTokenList
+	input string
+	start int // of the input in the style sheet
+	pos   int
+	flags parserFlags
+	all   *reading
+	parts int       // of selectors that have been read, see maxParts
+	terms int       // of sums in the declaration, see maxTerms
+	lists TokenList // see parseTokenList
 	// arbitrary substitution function tracking (var()/env())
 	lookingFor []string
 	seenSubst  bool
@@ -92,6 +93,15 @@ type tokenizer struct {
 
 	skipped []Skipped // see Parser.skip
 }
+
+// reading is what the parsers over a style sheet and over parts of it have together.
+type reading struct {
+	tokens, most int                 // how many have been read, see maxTokens
+	features     map[string]Features // of the declarations in conditions
+}
+
+// place is where it is in the style sheet.
+func (t *tokenizer) place() int { return t.start + t.pos }
 
 func (t *tokenizer) eof() bool             { return t.pos >= len(t.input) }
 func (t *tokenizer) hasAtLeast(n int) bool { return t.pos+n < len(t.input) }
@@ -129,6 +139,8 @@ func (t *tokenizer) seeFunction(name string) {
 }
 
 func (t *tokenizer) skipWhitespace() {
+	start := t.pos
+space:
 	for !t.eof() {
 		switch t.input[t.pos] {
 		case ' ', '\t':
@@ -136,14 +148,16 @@ func (t *tokenizer) skipWhitespace() {
 		case '\n', '\x0C', '\r':
 			t.consumeNewline()
 		case '/':
-			if t.startsWith("/*") {
-				t.consumeComment()
-			} else {
-				return
+			if !t.startsWith("/*") {
+				break space
 			}
+			t.consumeComment()
 		default:
-			return
+			break space
 		}
+	}
+	if t.pos-start >= tokenLength {
+		t.count(start)
 	}
 }
 
@@ -183,150 +197,162 @@ func (t *tokenizer) next() (Token, bool) {
 	if t.eof() {
 		return Token{}, false
 	}
-	if t.tokens++; t.tokens > maxTokens(len(t.input)) {
-		panic(tooMuch{tooSlow, t.pos})
+	start := t.pos
+	token := t.token()
+	t.count(start)
+	return token, true
+}
+
+// count adds what is between start and the position to the tokens that were read.
+func (t *tokenizer) count(start int) {
+	t.all.tokens += 1 + (t.pos-start)/tokenLength
+	if t.all.tokens > t.all.most {
+		panic(tooMuch{tooSlow, t.start + start})
 	}
+}
+
+func (t *tokenizer) token() Token {
 	b := t.input[t.pos]
 	switch {
 	case b == ' ' || b == '\t':
-		return t.consumeWhitespace(false), true
+		return t.consumeWhitespace(false)
 	case b == '\n' || b == '\x0C' || b == '\r':
-		return t.consumeWhitespace(true), true
+		return t.consumeWhitespace(true)
 	case b == '"':
-		return t.consumeString(false), true
+		return t.consumeString(false)
 	case b == '#':
 		t.pos++
 		if t.isIdentStart() {
-			return Token{Type: TIDHash, Value: t.consumeName()}, true
+			return Token{Type: TIDHash, Value: t.consumeName()}
 		}
 		if !t.eof() && (isDigit(t.input[t.pos]) || t.input[t.pos] == '-') {
-			return Token{Type: THash, Value: t.consumeName()}, true
+			return Token{Type: THash, Value: t.consumeName()}
 		}
-		return Token{Type: TDelim, Delim: '#'}, true
+		return Token{Type: TDelim, Delim: '#'}
 	case b == '$':
 		if t.startsWith("$=") {
 			t.pos += 2
-			return Token{Type: TSuffixMatch}, true
+			return Token{Type: TSuffixMatch}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '$'}, true
+		return Token{Type: TDelim, Delim: '$'}
 	case b == '\'':
-		return t.consumeString(true), true
+		return t.consumeString(true)
 	case b == '(':
 		t.pos++
-		return Token{Type: TParenthesisBlock}, true
+		return Token{Type: TParenthesisBlock}
 	case b == ')':
 		t.pos++
-		return Token{Type: TCloseParenthesis}, true
+		return Token{Type: TCloseParenthesis}
 	case b == '*':
 		if t.startsWith("*=") {
 			t.pos += 2
-			return Token{Type: TSubstringMatch}, true
+			return Token{Type: TSubstringMatch}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '*'}, true
+		return Token{Type: TDelim, Delim: '*'}
 	case b == '+':
 		if (t.hasAtLeast(1) && isDigit(t.byteAt(1))) || (t.hasAtLeast(2) && t.byteAt(1) == '.' && isDigit(t.byteAt(2))) {
-			return t.consumeNumeric(), true
+			return t.consumeNumeric()
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '+'}, true
+		return Token{Type: TDelim, Delim: '+'}
 	case b == ',':
 		t.pos++
-		return Token{Type: TComma}, true
+		return Token{Type: TComma}
 	case b == '-':
 		if (t.hasAtLeast(1) && isDigit(t.byteAt(1))) || (t.hasAtLeast(2) && t.byteAt(1) == '.' && isDigit(t.byteAt(2))) {
-			return t.consumeNumeric(), true
+			return t.consumeNumeric()
 		}
 		if t.startsWith("-->") {
 			t.pos += 3
-			return Token{Type: TCDC}, true
+			return Token{Type: TCDC}
 		}
 		if t.isIdentStart() {
-			return t.consumeIdentLike(), true
+			return t.consumeIdentLike()
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '-'}, true
+		return Token{Type: TDelim, Delim: '-'}
 	case b == '.':
 		if t.hasAtLeast(1) && isDigit(t.byteAt(1)) {
-			return t.consumeNumeric(), true
+			return t.consumeNumeric()
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '.'}, true
+		return Token{Type: TDelim, Delim: '.'}
 	case b == '/':
 		if t.startsWith("/*") {
-			return Token{Type: TComment, Value: t.consumeComment()}, true
+			return Token{Type: TComment, Value: t.consumeComment()}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '/'}, true
+		return Token{Type: TDelim, Delim: '/'}
 	case isDigit(b):
-		return t.consumeNumeric(), true
+		return t.consumeNumeric()
 	case b == ':':
 		t.pos++
-		return Token{Type: TColon}, true
+		return Token{Type: TColon}
 	case b == ';':
 		t.pos++
-		return Token{Type: TSemicolon}, true
+		return Token{Type: TSemicolon}
 	case b == '<':
 		if t.startsWith("<!--") {
 			t.pos += 4
-			return Token{Type: TCDO}, true
+			return Token{Type: TCDO}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '<'}, true
+		return Token{Type: TDelim, Delim: '<'}
 	case b == '@':
 		t.pos++
 		if t.isIdentStart() {
-			return Token{Type: TAtKeyword, Value: t.consumeName()}, true
+			return Token{Type: TAtKeyword, Value: t.consumeName()}
 		}
-		return Token{Type: TDelim, Delim: '@'}, true
+		return Token{Type: TDelim, Delim: '@'}
 	case (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || b == 0:
-		return t.consumeIdentLike(), true
+		return t.consumeIdentLike()
 	case b == '[':
 		t.pos++
-		return Token{Type: TSquareBracketBlock}, true
+		return Token{Type: TSquareBracketBlock}
 	case b == '\\':
 		if !t.hasNewlineAt(1) {
-			return t.consumeIdentLike(), true
+			return t.consumeIdentLike()
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '\\'}, true
+		return Token{Type: TDelim, Delim: '\\'}
 	case b == ']':
 		t.pos++
-		return Token{Type: TCloseSquareBracket}, true
+		return Token{Type: TCloseSquareBracket}
 	case b == '^':
 		if t.startsWith("^=") {
 			t.pos += 2
-			return Token{Type: TPrefixMatch}, true
+			return Token{Type: TPrefixMatch}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '^'}, true
+		return Token{Type: TDelim, Delim: '^'}
 	case b == '{':
 		t.pos++
-		return Token{Type: TCurlyBracketBlock}, true
+		return Token{Type: TCurlyBracketBlock}
 	case b == '|':
 		if t.startsWith("|=") {
 			t.pos += 2
-			return Token{Type: TDashMatch}, true
+			return Token{Type: TDashMatch}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '|'}, true
+		return Token{Type: TDelim, Delim: '|'}
 	case b == '}':
 		t.pos++
-		return Token{Type: TCloseCurlyBracket}, true
+		return Token{Type: TCloseCurlyBracket}
 	case b == '~':
 		if t.startsWith("~=") {
 			t.pos += 2
-			return Token{Type: TIncludeMatch}, true
+			return Token{Type: TIncludeMatch}
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: '~'}, true
+		return Token{Type: TDelim, Delim: '~'}
 	default:
 		if b >= 0x80 {
-			return t.consumeIdentLike(), true
+			return t.consumeIdentLike()
 		}
 		t.pos++
-		return Token{Type: TDelim, Delim: rune(b)}, true
+		return Token{Type: TDelim, Delim: rune(b)}
 	}
 }
 

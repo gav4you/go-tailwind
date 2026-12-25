@@ -26,6 +26,13 @@ func TestLimits(t *testing.T) {
 		}
 		return b.String() + fmt.Sprintf("@custom-media --m%d %s;\n@media (--m0) { a { top: 0 } }", n, last)
 	}
+	numbered := func(n int, rule string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(rule, "N", fmt.Sprint(i)))
+		}
+		return b.String()
+	}
 	const deep = 300_000
 	for _, c := range []struct {
 		name, css string
@@ -55,6 +62,11 @@ func TestLimits(t *testing.T) {
 		{"a long list that is split, and a long selector", strings.Repeat("a::-moz-b, ", 1000) + "c {" + strings.Repeat(".d ", 1000) + "{ top: 0 } }", 1, tooManyCopies},
 		{"a very long selector", "a { " + strings.Repeat("&", 700_000) + "{ top: 0 } }", 1, tooManyParts},
 		{"times that double", "a { rotate: " + nested(20, "atan2(sin(", "x", "), 1)") + " }", 1, tooSlow},
+		{"a long name that is read often", "a { rotate: " + nested(10, "atan2(sin(", strings.Repeat("x", 100_000), "), 1)") + " }", 1, tooSlow},
+		{"a long comment that is read often", "a { rotate: " + nested(10, "atan2(sin(", "x /*"+strings.Repeat("x", 100_000)+"*/", "), 1)") + " }", 1, tooSlow},
+		// Not many for one of these, but all of them count together
+		{"times that double in conditions", "b { top: 0 }\n" + numbered(50, "@supports (color: "+nested(16, "light-dark(a ", "bN", ")")+") { a { top: 0 } } "), 2, tooSlow},
+		{"times that double in registered properties", "b { top: 0 }\n" + numbered(50, "@property --N { syntax: '*'; inherits: false; initial-value: "+nested(16, "light-dark(a ", "b", ")")+" } "), 2, tooSlow},
 		{"sums", "a { width: calc(1px" + strings.Repeat(" + 1em + 1vw", deep*2) + ") }", 1, tooLong},
 	} {
 		t.Run(c.name, func(t *testing.T) {

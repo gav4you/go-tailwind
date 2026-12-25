@@ -59,6 +59,7 @@ func (f *themeFunction) lookup(keys []string) any {
 	}
 
 	if config, ok := config.(*tailwind.Obj); ok {
+		f.theme.budget.spend(objectSize(entries(css), config.Len()))
 		return mergeCSSValues(css, config)
 	}
 
@@ -109,9 +110,14 @@ func mergeCSSValues(css any, config *tailwind.Obj) *tailwind.Obj {
 		for key := range entries(options) {
 			value, _ := config.Get(key)
 			values.Set(key, value)
-			merged.Delete(key)
 		}
 		css = values
+		merged = tailwind.NewObj()
+		for key, value := range config.All() {
+			if !values.Has(key) {
+				merged.Set(key, value)
+			}
+		}
 	}
 	for key, value := range entries(css) {
 		if key == cssValues {
@@ -145,6 +151,7 @@ func (t *theme) lookup(keys []string) (value, options any) {
 	}
 	name = "--" + name
 	variables := t.namespace(name)
+	t.budget.spend(int64(t.values.len()/4) + objectSize(variables.all(), 0))
 	if variables.len() == 0 {
 		return nil, 0.0
 	}

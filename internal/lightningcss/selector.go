@@ -341,7 +341,7 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 	}
 	for {
 		if p.t.parts++; p.t.parts > maxParts(len(p.t.input)) {
-			panic(tooMuch{tooManyParts, p.t.pos})
+			panic(tooMuch{tooManyParts, p.t.place()})
 		}
 		c, ok, err := parseSimple(p, state)
 		if err != nil {
