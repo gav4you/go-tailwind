@@ -44,7 +44,7 @@ module.exports = {
   numbers: [_.range(4), _.range(1, 5, 2), _.range(-3), _.range(0, 1, 0.25), _.range(1, 4, 0), _.range(5, 1), _.times(3, (i) => i * i), _.times(2)],
   paths: ['a[0].b', ['a', 0, 'b'], 'a.0.b', 'a[0]["b"]', 'a.b', 'x.y', '', 'a[1].b'].map((path) => _.get({ a: [{ b: 1 }], 'x.y': 2, x: { y: 3 } }, path, 'none')),
   pathsOfNothing: [_.get(null, 'a', 1), _.get({ a: null }, 'a', 1), _.get({ a: undefined }, 'a', 1), _.get('text', 'length'), _.has({ a: { b: undefined } }, 'a.b'), _.has({ a: 1 }, 'a.b'), _.has([1], 0), _.has({}, 'toString')],
-  names: ['a[0].b["c.d"]', '.a', 'a..b', "['x y']", '', 'a[-1]', 'a[b]'].map((path) => _.toPath(path)),
+  names: ['a[0].b["c.d"]', '.a', 'a..b', "['x y']", '', 'a[-1]', 'a[b]', ['a.b', 0]].map((path) => _.toPath(path)),
   put: [_.set({}, 'a[0].b', 1), _.set({ a: 1 }, 'a.b', 2), _.set([0], '[1]', 'x'), _.set({}, ['a', 'b.c'], 3), _.set(null, 'a', 1)],
 
   words: ['fooBar', '--foo-bar--', 'Foo Bar', '__FOO_BAR__', 'fooBar2xl', '2ndXML3', "don't stop", 'text-red-500', ''].map((s) => [_.camelCase(s), _.kebabCase(s), _.snakeCase(s), _.startCase(s), _.lowerCase(s), _.upperCase(s), kebabPackage(s)]),

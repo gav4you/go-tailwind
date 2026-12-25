@@ -35,6 +35,10 @@
   "\n@media (min-width: 10px) {\n  .m {\n    padding: 0.25rem\n  }\n  @media (min-width: 640px) {\n    .m {\n      padding: 0.5rem\n    }\n  }\n}\n",
   "@media (min-width:10px){.m{padding:.25rem}@media (min-width:640px){.m{padding:.5rem}}}"
  ],
+ "apply/nested-at-rules": [
+  "@media print {\n  @media (min-width: 1px){\n    @supports (display: grid) {\n      .z{top: 1px;left: 2px;display: flex; color: red}\n    }\n  }\n  @supports (color: red) { .z {padding: 0.5rem;font-weight: 700\n    } } @media (min-width: 1px) { .z { left: 0; }\n    @supports (display: grid) {\n      .a{top: 1px;left: 2px}\n      .b {display: flex; color: red\n      }\n    } }\n  @supports (color: red) { .c {padding: 0.5rem;font-weight: 700\n    } }\n  @media (min-width: 1px){\n    @supports (display: grid) {\n      .w{top: 1px;left: 2px}\n    } .w { left: 0; } .a { left: 0; }\n  }\n}\n",
+  "@media print{@media (min-width:1px){@supports (display:grid){.z{color:red;display:flex;top:1px;left:2px}}}@supports (color:red){.z{padding:.5rem;font-weight:700}}@media (min-width:1px){.z{left:0}@supports (display:grid){.a{top:1px;left:2px}.b{color:red;display:flex}}}@supports (color:red){.c{padding:.5rem;font-weight:700}}@media (min-width:1px){@supports (display:grid){.w{top:1px;left:2px}}.w,.a{left:0}}}"
+ ],
  "apply/screen": [
   "@media (min-width: 768px) {\n  .s { color: red; }\n}\n@media (min-width: 1024px) {\n  .t { color: blue; }\n}\n",
   "@media (min-width:768px){.s{color:red}}@media (min-width:1024px){.t{color:#00f}}"
@@ -75,6 +79,10 @@
   "﻿.a { color: red; }\n.p-1 { padding: 0.25rem; }\n",
   ".a{color:red}.p-1{padding:.25rem}"
  ],
+ "apply/windows-line-breaks": [
+  "\r\n  /* Two\r\n     lines */\r\n  .btn {\r\n    padding: 0.25rem;\r\n}\r\n  .btn:hover {\r\n    padding: 0.5rem;\r\n}\r\n  .btn {\r\n    color: red;\r\n  }\r\n.p-1 {\r\n    padding: 0.25rem;\r\n}\r\n.a {\r\n  margin: 0\r\n    1px;\r\n}\r\n",
+  ".btn{padding:.25rem}.btn:hover{padding:.5rem}.btn{color:red}.p-1{padding:.25rem}.a{margin:0 1px}"
+ ],
  "autoprefixer/user-select": [
   ".a { user-select: none; }\n.b { user-select: contain; }\n.c { user-select: all; }\n.d { user-select: var(--s); }\n.e { user-select: text !important; }\n",
   ".a{-webkit-user-select:none;user-select:none}.b{-webkit-user-select:contain;user-select:contain}.c{-webkit-user-select:all;user-select:all}.d{user-select:var(--s)}.e{-webkit-user-select:text!important;user-select:text!important}"
@@ -108,8 +116,8 @@
   ".a{transition:opacity .3s,-webkit-backdrop-filter 1s,backdrop-filter 1s}.b{transition-property:-webkit-user-select,user-select,-webkit-mask,mask,color}.c{transition:-webkit-transform 1s}.d{transition:all .2s}.e{transition:-webkit-backdrop-filter 1s,backdrop-filter 1s}.f::-moz-selection{transition:-webkit-user-select 1s,user-select 1s}"
  ],
  "autoprefixer/remove": [
-  ".a {\n  -webkit-border-radius: 3px;\n  border-radius: 3px;\n}\n.b {\n  -webkit-box-shadow: 0 0 1px red;\n  box-shadow: 0 0 1px red;\n}\n.c {\n  display: -webkit-box;\n  display: -ms-flexbox;\n  display: flex;\n}\n.d {\n  background: -webkit-linear-gradient(top, red, blue);\n  background: linear-gradient(red, blue);\n}\n.e {\n  -ms-user-select: none;\n  user-select: none;\n}\n.f {\n  -webkit-transition: -webkit-transform 1s;\n  transition: transform 1s;\n}\n.g { -webkit-transform: none; }\n.h:-ms-input-placeholder { color: red; }\n.h::placeholder { color: red; }\n.i:-ms-input-placeholder { color: red; }\n@-webkit-keyframes spin { to { color: red; } }\n@keyframes spin { to { color: red; } }\n.j {\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n.k {\n  -webkit-background-clip: text;\n  background-clip: text;\n}\n.l {\n  -webkit-flex: 1;\n  -ms-flex: 1;\n  flex: 1;\n  -webkit-box-flex: 1;\n}\n",
-  ".a{border-radius:3px}.b{box-shadow:0 0 1px red}.c{display:flex}.d{background:linear-gradient(red,#00f)}.e{-webkit-user-select:none;user-select:none}.f{-webkit-transition:-webkit-transform 1s;transition:transform 1s}.g{-webkit-transform:none}.h:-ms-placeholder-shown{color:red}.h::placeholder{color:red}.i:-ms-placeholder-shown{color:red}@keyframes spin{to{color:red}}.j{-webkit-line-clamp:2;-webkit-box-orient:vertical}.k{-webkit-background-clip:text;background-clip:text}.l{-webkit-box-flex:1;flex:1}"
+  ".a {\n  -webkit-border-radius: 3px;\n  border-radius: 3px;\n}\n.b {\n  -webkit-box-shadow: 0 0 1px red;\n  box-shadow: 0 0 1px red;\n}\n.c {\n  display: -webkit-box;\n  display: -ms-flexbox;\n  display: flex;\n}\n.d {\n  background: -webkit-linear-gradient(top, red, blue);\n  background: linear-gradient(red, blue);\n}\n.e {\n  -ms-user-select: none;\n  user-select: none;\n}\n.f {\n  -webkit-transition: -webkit-transform 1s;\n  transition: transform 1s;\n}\n.g { -webkit-transform: none; }\n.h:-ms-input-placeholder { color: red; }\n.h::placeholder { color: red; }\n.i:-ms-input-placeholder { color: red; }\n@-webkit-keyframes spin { to { color: red; } }\n@keyframes spin { to { color: red; } }\n.j {\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n.k {\n  -webkit-background-clip: text;\n  background-clip: text;\n}\n.l {\n  -webkit-flex: 1;\n  -ms-flex: 1;\n  flex: 1;\n  -webkit-box-flex: 1;\n}\n.m {\n  background: -webkit-repeating-linear-gradient(red, blue 5px);\n  background: repeating-linear-gradient(red, blue 5px);\n}\n.n {\n  background: -webkit-radial-gradient(circle, red, blue);\n  background: radial-gradient(circle, red, blue);\n}\n.o {\n  background: -webkit-repeating-radial-gradient(red, blue 5px);\n  background: repeating-radial-gradient(red, blue 5px);\n}\n",
+  ".a{border-radius:3px}.b{box-shadow:0 0 1px red}.c{display:flex}.d{background:linear-gradient(red,#00f)}.e{-webkit-user-select:none;user-select:none}.f{-webkit-transition:-webkit-transform 1s;transition:transform 1s}.g{-webkit-transform:none}.h:-ms-placeholder-shown{color:red}.h::placeholder{color:red}.i:-ms-placeholder-shown{color:red}@keyframes spin{to{color:red}}.j{-webkit-line-clamp:2;-webkit-box-orient:vertical}.k{-webkit-background-clip:text;background-clip:text}.l{-webkit-box-flex:1;flex:1}.m{background:repeating-linear-gradient(red,#00f 5px)}.n{background:radial-gradient(circle,red,#00f)}.o{background:repeating-radial-gradient(red,#00f 5px)}"
  ],
  "autoprefixer/control-comments": [
   ".a {\n  /* autoprefixer: off */\n  user-select: none;\n}\n.b {\n  /* autoprefixer: ignore next */\n  user-select: none;\n  appearance: none;\n}\n/* autoprefixer: ignore next */\n.c::placeholder { color: red; }\n.d { user-select: none; }\n@media print {\n  /* autoprefixer: off */\n  .e { user-select: none; }\n}\n",
@@ -158,6 +166,10 @@
  "autoprefixer/media-commas": [
   "@media screen,print { .a { color: red; } }\n@media (min-width:1px) , (max-width: 2px) and (orientation:portrait) { .b { color: red; } }\n.c { @media print,screen { color: red; } }\n",
   "@media screen,print{.a{color:red}}@media (min-width:1px),(max-width:2px) and (orientation:portrait){.b{color:red}}@media print,screen{.c{color:red}}"
+ ],
+ "autoprefixer/grid-on": [
+  "/* autoprefixer grid: autoplace */\n.a { display: grid; grid-template-columns: 1fr 2fr; grid-gap: 1px; justify-self: end; align-self: center; }\n.b { display: inline-grid; grid-template-areas: \"a b\"; place-items: center; grid-row: 1 / span 2; }\n.c { /* autoprefixer grid: off */ display: grid; justify-items: end; user-select: none; }\n",
+  ".a{grid-gap:1px;grid-template-columns:1fr 2fr;place-self:center end;display:grid}.b{grid-row:1/span 2;grid-template-areas:\"a b\";place-items:center;display:inline-grid}.c{-webkit-user-select:none;user-select:none;justify-items:end;display:grid}"
  ],
  "extractor-e2e/php-arrays": [
   ".max-w-\\[16rem\\] {\n    max-width: 16rem\n}",

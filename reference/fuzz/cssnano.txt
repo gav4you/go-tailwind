@@ -41,6 +41,8 @@ a { background: linear-gradient(rgba(0, 0, 0, .5) 0%, transparent 100%), url(a.p
 
 a { background: radial-gradient(red, blue 5px, green 5px), -webkit-radial-gradient(rgba(0, 0, 0, .5) 10%, blue 5%, red 5px), -webkit-radial-gradient(red calc(10%), blue 5%) }
 
+a { background: -webkit-radial-gradient(red 5%, blue 0, green 3%), -webkit-radial-gradient(red 5%, blue 1, green 3%), -webkit-radial-gradient(red 5%, blue 0dvh, green 3%) }
+
 # postcss-reduce-initial
 
 a { min-width: initial; color: initial; transform-box: initial; opacity: initial; display: INITIAL; quotes: initial; border-image-slice: initial }
