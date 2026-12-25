@@ -1,7 +1,7 @@
 // The part of the plugins for PostCSS and Vite that starts go4wind and asks it for
 // stylesheets.
 
-// The programs that are running, by command. Each ends with this process. Vite
+// The programs that were started, by command. Each ends with this process. Vite
 // loads its config anew when that is edited, and this file too, but goes on with
 // the same programs.
 const programs = (globalThis[Symbol.for('go4wind')] ??= new Map())
@@ -23,8 +23,7 @@ function start([file, ...args], onEnd) {
   const waiting = new Map()
   let lastId = 0
 
-  // The program keeps this process running only while there is an answer to
-  // wait for.
+  // Node waits for the program only while there is an answer to come.
   for (const part of [child, child.stdin, child.stdout]) part.unref()
 
   let ended = false
