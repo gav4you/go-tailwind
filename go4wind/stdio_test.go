@@ -30,14 +30,9 @@ type nodeBuild struct {
 
 func startStdio(t *testing.T, o Options) *nodeBuild {
 	t.Helper()
-	in, requests, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	answers, out, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// These hold nothing, and those of the system not much, 4 KB on Windows
+	in, requests := io.Pipe()
+	answers, out := io.Pipe()
 	done := make(chan error)
 	go func() {
 		err := Stdio(o, in, out)
