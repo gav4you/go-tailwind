@@ -7,6 +7,7 @@
 //   TAILWIND4_STYLESHEETS=/tmp/stylesheets.json.gz go test -run TestStylesheets ../../tailwind4
 import fs from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import { rewriter } from '../fuzz/damage.mjs'
 import { VERSION, random, readFixture } from './lib.mjs'
 import { runAll } from './oracle.mjs'
 import { recordSourceMaps } from './source-maps.mjs'
@@ -654,56 +655,19 @@ const VARIANTS = words(`hover focus foo foo-bar dark md sm lg max-md min-[10px] 
   data-foo data-[x=y] aria-checked supports-[a:b] before after file marker *  ** @md @foo @[10px] @max-md @md/x [&_p] [@media_print] [.x_&] nth-2 starting group-hover/x not-data-foo
   rtl even first noscript @min-foo group-not-foo not-group-foo has-[a] motion-safe portrait nope 2xl`)
 
-/** What a random generator is used with. */
-function tools(next) {
-  const int = (n) => Math.floor(next() * n)
-  return {
-    next,
-    int,
-    pick: (list) => list[int(list.length)],
-    chance: (p) => next() < p,
-    times: (min, max, f) => Array.from({ length: min + int(max - min + 1) }, f),
-  }
-}
-
-const SPACE = ['', ' ', ' ', ' ', '\n', '\r\n', '\t', '\f', '  ', '/**/ ']
-const DAMAGE = [
-  ...['\r', '\r\n', '\n', '\t', '\f', '\0', '\ufeff', '\u2028', '\u00a0', 'é', '😀', ' ', '  ', '\\', '\\\n', '\\\r\n', '\\26 '],
-  ...['"', "'", '`', '(', ')', '[', ']', '{', '}', '{}', ';', ';;', ':', ',', '.', '&', '#', '%', '-', '_', '0', 'a', '~', '|', '*', '+', '>', '=', '$', '?', '^', '!'],
-  ...['/*', '*/', '/**/', '/* c */', '/*! c */', '/*;*/', '//', '<!--', '-->', '!important', '--', '--x:', '--x:{', '--x: {a:b}', 'url(', 'url(a;b)'],
-  ...['@', '@media', '@charset "x"', '@layer a{', '@theme{', '@slot', '@apply flex', '@tailwind utilities', 'theme(', '--theme(', '--value(', '--spacing(', '--alpha('],
-]
-
-/** Returns what writes a stylesheet in another way: with other white space and line ends, and half the time with damage. */
-function rewriter({ next, int, pick, chance, times }) {
-  return (css) => {
-    if (chance(0.4)) css = css.replace(/\s+/g, () => pick(SPACE))
-    else if (chance(0.3)) css = css.replace(/\s*([{};:])\s*/g, '$1')
-    if (chance(0.5)) times(1, 2, () => {
-      const at = () => int(css.length + 1)
-      const n = next()
-      const i = at()
-      const from = at()
-      if (n < 0.55) css = css.slice(0, i) + pick(DAMAGE) + css.slice(i)
-      else if (n < 0.65) css = css.slice(0, i) + pick(DAMAGE) + css.slice(i + 1 + int(2))
-      else if (n < 0.85) css = css.slice(0, i) + css.slice(i + 1 + int(3))
-      else if (n < 0.95) css = css.slice(0, i) + css.slice(from, from + int(30)) + css.slice(i)
-      else css = css.slice(0, i)
-    })
-    const n = next()
-    if (n < 0.2) css = css.replaceAll('\n', '\r\n')
-    else if (n < 0.25) css = css.replaceAll('\n', () => pick(['\n', '\r\n', '\r', '\f']))
-    return chance(0.1) ? '\ufeff' + css : css
-  }
-}
+/** What damage can put into any place of a stylesheet, see ../fuzz/damage.mjs. */
+const RULES = ['@', '@media', '@charset "x"', '@layer a{', '@theme{', '@slot', '@apply flex', '@tailwind utilities', 'theme(', '--theme(', '--value(', '--spacing(', '--alpha(']
 
 /** Makes cases without results. */
 function stylesheets(count, seed) {
   const recorded = Object.values(readFixture('upstream').files).flat().filter((c) => !c.js && !c.modules && !c.polyfills)
-  const { next, int, pick, chance, times } = tools(random(seed))
-  // Another generator, so that the other stylesheets stay the same
-  const other = tools(random(~seed))
-  const rewrite = rewriter(other)
+  const next = random(seed)
+  const int = (n) => Math.floor(next() * n)
+  const pick = (list) => list[int(list.length)]
+  const chance = (p) => next() < p
+  const times = (min, max, f) => Array.from({ length: min + int(max - min + 1) }, f)
+  const other = random(~seed) // so that the stylesheets that are not rewritten stay the same
+  const rewrite = rewriter(other, RULES)
 
   const small = recorded.filter((c) => c.css.length < 4000)
   const parsed = small.map((c) => parse(c.css))
@@ -803,9 +767,9 @@ function stylesheets(count, seed) {
       if (chance(0.2)) nodes.unshift(...times(1, 2, () => ({ head: pick(IMPORTS) })))
     }
     let css = print(nodes)
-    if (other.chance(0.25)) {
+    if (other() < 0.25) {
       css = rewrite(css)
-      for (const id of Object.keys(sheets)) if (other.chance(0.3)) sheets[id] = rewrite(sheets[id])
+      for (const id of Object.keys(sheets)) if (other() < 0.3) sheets[id] = rewrite(sheets[id])
     }
     out.push({ css, base: '/base', sheets: used(css, sheets), builds: builds(own) })
   }
@@ -834,6 +798,8 @@ export async function compiledStylesheets(count, seed) {
 if (process.argv[1]?.endsWith('stylesheets.mjs')) {
   const [, , count, seed, out] = process.argv
   const cases = await compiledStylesheets(+count, +seed)
+  // Of several imports with a mistake, Tailwind only waits for the first
+  process.on('unhandledRejection', () => {})
   for (const [i, maps] of (await recordSourceMaps(cases)).entries()) cases[i].maps = maps
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases })))
   console.log(`${cases.length} stylesheets, ${cases.filter((c) => c.error === undefined).length} without a mistake`)

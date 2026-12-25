@@ -72,7 +72,7 @@ func (v *VariantCtx) Modifier() any { return v.api.args.modifier }
 
 var atRuleVariantRe = lazyregexp.New(`@(\S*)( .+|[({].*)?`)
 var newlinesRe = lazyregexp.New(`\n+`)
-var spacesRe = lazyregexp.New(`\s+`)
+var spacesRe = lazyregexp.New(jsRe(`\s+`))
 
 func isValidVariantFormatString(f string) bool {
 	return strings.HasPrefix(f, "@") || strings.Contains(f, "&")
@@ -97,20 +97,20 @@ func parseVariantFormatString(input string) (out []string, ok bool) {
 			}
 		case c == '{':
 			depth++
-			parts = append(parts, strings.TrimSpace(cur.String()))
+			parts = append(parts, jsTrim(cur.String()))
 			cur.Reset()
 		case c == '}':
 			if depth--; depth < 0 {
 				return nil, false
 			}
-			parts = append(parts, strings.TrimSpace(cur.String()))
+			parts = append(parts, jsTrim(cur.String()))
 			cur.Reset()
 		default:
 			cur.WriteByte(c)
 		}
 	}
 	if cur.Len() > 0 {
-		parts = append(parts, strings.TrimSpace(cur.String()))
+		parts = append(parts, jsTrim(cur.String()))
 	}
 	for _, p := range parts {
 		if p != "" {
@@ -126,7 +126,7 @@ func parseVariantFormatString(input string) (out []string, ok bool) {
 // `}` is in there, the class has no CSS here, and the function is nil.
 func parseVariant(variant string, args *variantArgs) variantFn {
 	variant = newlinesRe.ReplaceAllString(variant, "")
-	variant = strings.TrimSpace(spacesRe.ReplaceAllString(variant, " "))
+	variant = jsTrim(spacesRe.ReplaceAllString(variant, " "))
 	strs, ok := parseVariantFormatString(variant)
 	if !ok {
 		if args != nil {
@@ -145,7 +145,7 @@ func parseVariant(variant string, args *variantArgs) variantFn {
 			continue
 		}
 		m := atRuleVariantRe.FindStringSubmatch(s)
-		name, params := m[1], strings.TrimSpace(m[2])
+		name, params := m[1], jsTrim(m[2])
 		fns = append(fns, func(api *variantAPI) {
 			api.wrap(&Node{Type: AtRuleNode, Name: name, Params: params, HasBody: true})
 		})
@@ -237,7 +237,7 @@ func (c *Context) applyVariant(variant string, matches []*match) []*match {
 		}
 		var recs []*variantTuple
 		for i, s := range sels {
-			fn := parseVariant(strings.TrimSpace(s), &variantArgs{value: s})
+			fn := parseVariant(jsTrim(s), &variantArgs{value: s})
 			if fn == nil {
 				return nil
 			}

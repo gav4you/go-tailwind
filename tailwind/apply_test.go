@@ -67,6 +67,26 @@ func TestGridForIE(t *testing.T) {
 	}
 }
 
+// TestSupportsMistakes: Tailwind's autoprefixer ends at these too, with "Unknown node type in
+// node creation" or "Cannot read properties of undefined".
+func TestSupportsMistakes(t *testing.T) {
+	cfg, err := ResolveConfig(NewObj())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for params, want := range map[string]string{
+		"(: grid)":             `There is no property in "(: grid)" of @supports`,
+		"not (:has(a)) or (b)": `There is no property in "(:has(a))" of @supports`,
+		"( )":                  `There is no property in "( )" of @supports`,
+		"(display: grid))":     `There is a closing bracket too many in "@supports (display: grid))"`,
+	} {
+		_, err := BuildWith(cfg, ".a { top: 0 }\n\t@supports "+params+" { .b { top: 0 } }", nil, Options{Autoprefixer: true})
+		if want = "<css input>:2:2: " + want; err == nil || err.Error() != want {
+			t.Errorf("%s: got the error %v\nwant %s", params, err, want)
+		}
+	}
+}
+
 // TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
 func TestPostCSSFixtures(t *testing.T) {

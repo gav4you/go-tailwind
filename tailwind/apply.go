@@ -206,7 +206,7 @@ func nestedClone(rule *Node) *Node {
 	return node
 }
 
-var applySplitRe = lazyregexp.New(`[\s\t\n]+`)
+var applySplitRe = lazyregexp.New(jsRe(`\s+`))
 
 func extractApplyCandidates(params string) ([]string, bool) {
 	c := applySplitRe.Split(params, -1)

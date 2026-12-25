@@ -171,15 +171,19 @@ func (d *apDataT) withPrefix(value string) bool {
 
 // ---------------------------------------------------------------- regexps
 
-// jsWS is JavaScript's \s.
-const jsWS = `[\t\n\v\f\r \x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`
+// jsWS is JavaScript's \s, and jsDot its dot.
+const (
+	jsWS  = `[\t\n\v\f\r \x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`
+	jsDot = `[^\n\r\x{2028}\x{2029}]`
+)
 
-// jsRe is the Go source of a JS regexp, with \s mapped to JS's whitespace set
-// both outside and inside character classes.
+// jsRe is the Go source of a JS regexp, where \s and the dot are the ones of JS. In a
+// character class only \s changes, and in (?s:…) the dot stays.
 func jsRe(src string) string {
 	inner := jsWS[1 : len(jsWS)-1]
 	var b strings.Builder
 	inClass := false
+	depth, dotAll := 0, 0 // how many groups are open, up to the one with (?s:
 	for i := 0; i < len(src); i++ {
 		c := src[i]
 		switch {
@@ -196,10 +200,23 @@ func jsRe(src string) string {
 			}
 			i++
 			continue
-		case c == '[' && !inClass:
+		case inClass:
+			inClass = c != ']'
+		case c == '[':
 			inClass = true
-		case c == ']' && inClass:
-			inClass = false
+		case c == '(':
+			depth++
+			if dotAll == 0 && strings.HasPrefix(src[i:], "(?s:") {
+				dotAll = depth
+			}
+		case c == ')':
+			if depth == dotAll {
+				dotAll = 0
+			}
+			depth--
+		case c == '.' && dotAll == 0:
+			b.WriteString(jsDot)
+			continue
 		}
 		b.WriteByte(c)
 	}
@@ -2060,7 +2077,9 @@ type brNode struct {
 	isL  bool
 }
 
-func brParse(s string) []*brNode {
+// brParse reads the parameters of an @supports rule.
+func brParse(rule *Node) []*brNode {
+	s := rule.Params
 	cur := &brNode{isL: true, list: []*brNode{{}}}
 	stack := []*brNode{cur}
 	from := 0 // the start of the last string
@@ -2080,7 +2099,7 @@ func brParse(s string) []*brNode {
 			continue
 		}
 		if stack = stack[:len(stack)-1]; len(stack) == 0 {
-			fail("There is a closing bracket too many in \"@supports %s\"", s)
+			rule.fail("There is a closing bracket too many in \"@supports %s\"", s)
 		}
 		cur = stack[len(stack)-1]
 		cur.list = append(cur.list, &brNode{})
@@ -2101,7 +2120,10 @@ func brStringify(ast []*brNode) string {
 	return b.String()
 }
 
-type apSupports struct{ all *apPrefixes }
+type apSupports struct {
+	all  *apPrefixes
+	rule *Node // the one that process works on
+}
 
 func (s *apSupports) prefixer() *apPrefixes {
 	if s.all.supportsP == nil {
@@ -2141,6 +2163,9 @@ func (s *apSupports) disabled(prop, value string) bool {
 
 func (s *apSupports) prefixed(str string) []*Node {
 	prop, value := s.parse(str)
+	if prop == "" {
+		s.rule.fail("There is no property in \"(%s)\" of @supports", str) // the original stops here too
+	}
 	rule := &Node{Type: RuleNode, Selector: "a"}
 	decl := &Node{Type: DeclNode, Prop: prop, Value: value, BeforeSet: true}
 	rule.Append(decl)
@@ -2276,7 +2301,8 @@ func (s *apSupports) cleanBrackets(nodes []*brNode) []*brNode {
 }
 
 func (s *apSupports) process(rule *Node) {
-	ast := brParse(rule.Params)
+	s.rule = rule
+	ast := brParse(rule)
 	ast = s.normalize(ast)
 	ast = s.remove(ast, rule.Params)
 	ast = s.add(ast)

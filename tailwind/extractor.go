@@ -352,7 +352,7 @@ func allowedClassChar(ch string) bool {
 	return false
 }
 
-var svelteClassRe = lazyregexp.New(`(^|\s)class:`)
+var svelteClassRe = lazyregexp.New(jsRe(`(^|\s)class:`))
 
 // ExtractFiles reads files and returns the candidate set Tailwind would
 // collect from them. [Content] keeps such a set up to date while files are
