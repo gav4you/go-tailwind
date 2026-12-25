@@ -78,6 +78,9 @@ func (r *recorded) load(id, base string) (Stylesheet, error) {
 	if css, _, ok := builtIn(id); ok {
 		return Stylesheet{Content: css}, nil
 	}
+	if sheet, ok := PackageStylesheet(id); ok {
+		return Stylesheet{Content: sheet.Content}, nil
+	}
 	return Stylesheet{}, fmt.Errorf("no stylesheet %s", id)
 }
 

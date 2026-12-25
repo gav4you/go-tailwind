@@ -120,6 +120,7 @@ var engines = []engine{
 			{{file: "make-command-fixtures.mjs"}},
 			{{file: "plugins.mjs"}},
 			{{file: "daisyui.mjs"}},
+			{{file: "packages.mjs"}},
 		},
 		names:    []string{"reference/tailwind4/package.json", "reference/tailwind4/lib.mjs", "tailwind4/*.go"},
 		ported:   []string{"packages/tailwindcss/src", "packages/@tailwindcss-node/src", "packages/@tailwindcss-cli/src", "packages/@tailwindcss-postcss/src", "packages/@tailwindcss-vite/src", "packages/@tailwindcss-webpack/src", "packages/@tailwindcss-turbopack/src", "packages/tailwindcss/index.css", "packages/tailwindcss/preflight.css", "packages/tailwindcss/theme.css", "packages/tailwindcss/utilities.css", "crates"},
@@ -157,6 +158,7 @@ var otherScripts = map[string]string{
 	"reference/make-sort-cases.cjs":            "is about how JavaScript sorts",
 	"reference/export-daisyui.cjs":             "is about daisyUI",
 	"reference/tailwind4/export-daisyui.mjs":   "is about daisyUI",
+	"reference/tailwind4/export-packages.mjs":  "is about tw-animate-css and shadcn",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
 	"reference/make-merge-fixtures.cjs":        "is about tailwind-merge",
 }

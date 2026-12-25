@@ -15,8 +15,8 @@ type File struct {
 	Path string `json:"path"`
 	Text string `json:"text"`
 
-	// imported is where another stylesheet imports it. Only those of Tailwind
-	// itself have it: a mistake cannot be in them, but in their import.
+	// imported is where another stylesheet imports it. Only those that are built in
+	// have it: a mistake cannot be in them, but in their import.
 	imported *Place
 
 	js func() *text // nil in a file that is not from newFile
@@ -49,8 +49,8 @@ func (p *Place) Position() (line, column int) {
 	return line + 1, column + 1
 }
 
-// ofUser returns the place, or where Tailwind's own stylesheet with it is
-// imported.
+// ofUser returns the place, or where the stylesheet with it is imported, when that is
+// built in.
 func (p *Place) ofUser() *Place {
 	for p != nil && p.File.imported != nil {
 		p = p.File.imported

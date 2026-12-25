@@ -1,6 +1,7 @@
 package tailwind4
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 )
@@ -12,6 +13,13 @@ type Error struct {
 	// Err is the reason when a file that the stylesheet names can't be used. Place
 	// is that of the name then.
 	Err error
+	// NotFound is set when there is no file for a name in the stylesheet.
+	NotFound bool
+}
+
+func isNotFound(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.NotFound
 }
 
 func (e *Error) Unwrap() error { return e.Err }
