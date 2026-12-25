@@ -160,7 +160,7 @@ func WithoutComments(src string) string {
 
 // nameRe matches a name that ends in class, classes, className, classNames,
 // classList or cls, and the operator that gives it a value.
-var nameRe = lazyregexp.New(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?|CLASS(?:ES|_NAMES?)?|(?:\b|_)cls|Cls)["'\]]*\??[ \t]*(:=|\+=|=>|=|:)\s*`)
+var nameRe = lazyregexp.New(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?|CLASS(?:ES|_NAMES?)?|[cC]ls)["'\]]*\??[ \t]*(:=|\+=|=>|=|:)\s*`)
 
 var directiveRe = lazyregexp.New(`^[^\s=>{"'/]+`)
 
@@ -177,6 +177,9 @@ func (f *finder) named() {
 		c := f.src[p]
 		if op == "=" && (c == '=' || c == '>') || op == ":" && c == ':' {
 			continue // a comparison, or Foo::bar
+		}
+		if before != "" && strings.HasPrefix(f.src[m[3]:], "cls") && before[len(before)-1] != '_' && isNameByte(before[len(before)-1]) {
+			continue // acls
 		}
 		touching := p == m[5]
 		if f.svelte && op == ":" && touching && strings.HasSuffix(f.src[:m[4]], "class") {
@@ -322,27 +325,34 @@ func (f *finder) calls() {
 	}
 }
 
-// pairRe matches an attribute's name that is a string, with the classes in the
-// next one: SetAttr("class", "..."), html.Attribute{Key: "class", Val: "..."},
-// xml.Attr{Name: xml.Name{Local: "class"}, Value: "..."}.
-var pairRe = lazyregexp.New("[\"'`]class(?:Name)?[\"'`]\\s*(?:\\}\\s*,\\s*Val(?:ue)?\\s*:|,(?:\\s*Val(?:ue)?\\s*:)?)\\s*")
+// pairRe matches the rest of an attribute's name that is a string, up to the
+// classes in the next one: SetAttr("class", "..."), html.Attribute{Key: "class",
+// Val: "..."}, xml.Attr{Name: xml.Name{Local: "class"}, Value: "..."}.
+var pairRe = lazyregexp.New("^(?:Name)?[\"'`]\\s*(?:\\}\\s*,\\s*Val(?:ue)?\\s*:|,(?:\\s*Val(?:ue)?\\s*:)?)\\s*")
 
-// listCallRe matches what Go calls JavaScript's classList.add with:
-// el.Get("classList").Call("add", "...").
-var listCallRe = lazyregexp.New(`[cC]lassList(?:"\))?\s*\.\s*Call\(\s*"(?:add|remove|toggle|replace|contains)"\s*,`)
+// listCallRe matches what follows the name classList where Go calls one of its
+// methods: el.Get("classList").Call("add", "...").
+var listCallRe = lazyregexp.New(`^(?:"\))?\s*\.\s*Call\(\s*"(?:add|remove|toggle|replace|contains)"\s*,`)
 
 // pairs reads the classes that follow the name of their attribute.
 func (f *finder) pairs() {
-	if !strings.Contains(f.src, "class") {
-		return
-	}
-	for _, m := range pairRe.FindAllStringIndex(f.src, -1) {
-		if p := m[1]; p < len(f.src) && !f.done[p] {
-			f.expression(p, Code, nil)
+	const name, list = "lass", "List"
+	for at := 0; ; {
+		i := strings.Index(f.src[at:], name)
+		if i < 0 {
+			return
 		}
-	}
-	for _, m := range listCallRe.FindAllStringIndex(f.src, -1) {
-		f.expression(m[1], Code, []frame{{classes: true}})
+		at += i + len(name)
+		rest := f.src[at:min(len(f.src), at+maxExpression)]
+		if strings.HasPrefix(rest, list) {
+			if m := listCallRe.FindStringIndex(rest[len(list):]); m != nil {
+				f.expression(at+len(list)+m[1], Code, []frame{{classes: true}})
+			}
+		} else if start := at - len("class"); start > 0 && f.src[start] == 'c' && isQuote(f.src[start-1]) {
+			if m := pairRe.FindStringIndex(rest); m != nil && at+m[1] < len(f.src) && !f.done[at+m[1]] {
+				f.expression(at+m[1], Code, nil)
+			}
+		}
 	}
 }
 

@@ -25,7 +25,7 @@ type Stylesheet struct {
 func (s Stylesheet) parse(imported *Place) []*node {
 	var file *File
 	if s.Path != "" {
-		file = &File{Path: s.Path, Text: s.Content}
+		file = newFile(s.Path, s.Content)
 		if s.isBuiltIn {
 			file.imported = imported
 		}

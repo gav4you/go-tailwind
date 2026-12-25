@@ -626,9 +626,6 @@ func (p *spParser) attribute() {
 		return in[i].kind
 	}
 	a := &spAttr{}
-	if written := p.source[p.starts[start-1] : p.starts[p.i]+1]; strings.Contains(written, "/*") {
-		a.source = written
-	}
 	n := &spNode{kind: spAttribute, attr: a}
 	const nothing = -1
 	last := nothing // the part that was read last
@@ -636,7 +633,11 @@ func (p *spParser) attribute() {
 	raws := false   // something is written in another way than its value says
 	early := false  // and that was in front of a namespace that starts with "*"
 	space := ""     // in front of the first part
+	operator := 0   // the token that the operator starts with
 	for i, t := range in {
+		if a.operator == "" {
+			operator = i
+		}
 		switch t.kind {
 		case ' ':
 			if spaced = true; last == nothing {
@@ -723,6 +724,12 @@ func (p *spParser) attribute() {
 			p.fail()
 		}
 		spaced = false
+	}
+	if written := p.source[p.starts[start-1] : p.starts[p.i]+1]; strings.Contains(written, "/*") {
+		a.source = written
+		if a.operator != "" && !a.hasValue { // The original only prints an operator that has a value.
+			a.source = p.source[p.starts[start-1]:p.starts[start+operator]] + "]"
+		}
 	}
 	if strings.Contains(a.name, `\`) {
 		a.name, a.rawName, raws = unesc(a.name), a.name, true

@@ -69,6 +69,8 @@ func TestNodeBuild(t *testing.T) {
 			"3 | in.css"},
 		{"the same with a tool that has its own", files{"package.json": `{"devDependencies": {"postcss": "8", "react-scripts": "5"}}`, "postcss.config.js": postCSS3, "tailwind.config.js": config3, "in.css": base3}, Options{},
 			"3 | in.css"},
+		{"the same with both", files{"package.json": `{"scripts": {"build": "react-scripts build"}, "devDependencies": {"react-scripts": "5", "webpack": "5"}}`, "postcss.config.js": postCSS3, "tailwind.config.js": config3, "in.css": base3}, Options{},
+			"3 | in.css"},
 		{"another stylesheet too", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.css": base4, "views/app.css": base4}, Options{},
 			"4 | views/app.css | web/vite.config.js makes web/src/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
 		{"another one for 3", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.css": base4, "tailwind.config.js": below, "views/app.css": base3}, Options{},

@@ -212,6 +212,11 @@
    "minified": "a{background:url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'>  <path d='M0 0h5v5z'/>  <text>it\\'s</text></svg>\"),url(\"data:image/svg+xml;charset=utf-8,<svg/>\") url(\"data:image/svg+xml;charset=utf-8,<svg><text>e&apos;f&quot;g</text></svg>\") url(\"data:image/svg+xml;charset=utf-8,<svg><text>e</text></svg>\") url(\"data:image/svg+xml;charset=utf-8,<svg><text>e</text></svg>\") url('data:image/svg+xml;charset=utf-8,<svg><text font-family=\"x &quot;y&quot;\">e</text></svg>')}"
   },
   {
+   "css": "a { background: url(\"data:image/svg+xml,%3Csvg%3E%3Cimage href='data:image/svg+xml;base64,PHN2Zy8+'/%3E%3C/svg%3E\") url(\"data:image/svg+xml,<svg><text>a data:image/svg+xml;BASE64,</text></svg>\") url(\"data:image/svg+xml,<svg><text>a data:image/svg+xml,</text></svg>\") url(\"data:image/svg+xml,PHN2Zz48Zy8+PC9zdmc+=data:image/svg+xml;base64,\") }",
+   "browsers": "defaults",
+   "minified": "a{background:url(\"data:image/svg+xml,%3Csvg%3E%3Cimage href='data:image/svg+xml;base64,PHN2Zy8+'/%3E%3C/svg%3E\") url(\"data:image/svg+xml,<svg><text>a data:image/svg+xml;BASE64,</text></svg>\") url(\"data:image/svg+xml;charset=utf-8,<svg><text>a data:image/svg+xml,</text></svg>\") url(\"data:image/svg+xml;base64,PHN2Zy8+\")}"
+  },
+  {
    "css": "a { transform: matrix3d(20, 20, 0, 0, 40, 40, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1) }",
    "browsers": "defaults",
    "minified": "a{transform:matrix(20,20,40,40,0,0) matrix3d(1,0,0,0,0,1,0,0,0,0,2,0,0,0,0,1)}"
@@ -575,6 +580,11 @@
    "css": ".x[a-b] { left: 0 } @media print { b { left: 0 } } .x[a/**/-b], .x[a-b], .c:is([a/**/-b], [a-b], [a-b=\"c\"/**/], [a-b=c], [/**/a-b], [a-b/**/=c i/**/]) { left: 0 } .x[a/**/-b] { left: 0 }",
    "browsers": "chrome 120",
    "minified": "@media print{b{left:0}}.c:is([a-b],[a-b],[a-b=c],[a-b=c],[a-b],[a-b=c i]),.x[a-b]{left:0}"
+  },
+  {
+   "css": ".c:is([a-b], [a/**/-b], [a-b=/**/], [a-b ~= /**/], [ a-b/**/ |= ], [a-b /**/==], [a|b=/**/], [a|b], [a-b=/**/c]) { left: 0 }",
+   "browsers": "defaults",
+   "minified": ".c:is([a-b],[a-b],[a-b],[a-b],[a|b],[a-b=c]){left:0}"
   },
   {
    "css": "a:nth-child(1), a:nth-child(2n + 1), a:nth-child(even), a:nth-child(ODD), a:nth-child( 2n ), a:nth-child(n+3), a:nth-last-child(1), a:nth-of-type(1), a:nth-last-of-type(1), a:nth-child(2n+1 of b), a:nth-child(-n + 3) { color: red }",
