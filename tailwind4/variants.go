@@ -806,6 +806,9 @@ func (ds *designSystem) substituteSlots(ast *[]*node, nodes []*node) {
 func (ds *designSystem) substituteVariants(ast *[]*node) bool {
 	found := false
 	walk(ast, func(n *node, _ *visit[*node]) nodeAction {
+		// A variant can put its nodes in more than one place. They are replaced only
+		// once, but the walk goes through all of these places.
+		ds.budget.spend(stepSize)
 		if n.kind != atRuleNode || n.name != "@variant" {
 			return nodeAction{}
 		}

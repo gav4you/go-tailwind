@@ -144,7 +144,7 @@ func TestSkipped(t *testing.T) {
 		{"@page { top: 0; left 0; @top-left { left 0 } }", []string{"declaration 1:17 left 0", "declaration 1:37 left 0"}},
 		{"a { width: 1foo; b: c; d:hover { top: var(--b) } } @e { f } a::g { top: 0 } @media h { a { top: 0 } }", nil},
 	} {
-		out, skipped, err := OptimizeAndNote(c.css, true, Browsers{})
+		out, skipped, err := OptimizeUpTo(0, c.css, true, Browsers{})
 		var got []string
 		for _, s := range skipped {
 			what := "declaration"

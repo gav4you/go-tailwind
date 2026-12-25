@@ -455,7 +455,7 @@ func (b *Builder) build(content []entry) error {
 	css := b.res.CSS
 	if first || built != b.built {
 		var skipped []lightningcss.Skipped
-		if css, skipped, err = b.o.finish(built, b.version); err != nil {
+		if css, skipped, err = b.o.finish(built, b.version, 0); err != nil {
 			return err
 		}
 		b.leftOut = nil
@@ -527,15 +527,16 @@ func (o Options) withoutLayers() []string {
 }
 
 // finish is what the options do to the output of that version of Tailwind. It also
-// returns what they leave out of it.
-func (o Options) finish(css string, version int) (small string, skipped []lightningcss.Skipped, err error) {
+// returns what they leave out of it. It is an error when the minified CSS gets longer than
+// most bytes, unless that is 0.
+func (o Options) finish(css string, version, most int) (small string, skipped []lightningcss.Skipped, err error) {
 	older, err := o.olderBrowsers()
 	if err != nil {
 		return "", nil, err
 	}
 	small = css
 	if version == 4 && o.isOptimized() {
-		small, skipped, err = lightningcss.OptimizeAndNote(css, o.Minify || o.Pipeline == Next, older)
+		small, skipped, err = lightningcss.OptimizeUpTo(most, css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
 		small, err = runLightningCSS(small, lightningcss.NextTargets)

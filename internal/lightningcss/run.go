@@ -15,7 +15,8 @@ import (
 // left out, as browsers do. An error is an *Error: the style sheet is over one
 // of the limits, which are far above what real ones need.
 func Run(css string, t Targets) (string, error) {
-	out, _, err := transform(strings.TrimPrefix(css, "\ufeff"), 0, t, true)
+	css = strings.TrimPrefix(css, "\ufeff")
+	out, _, err := transform(css, 0, t, true, maxOutput(len(css)))
 	return out, err
 }
 
@@ -37,23 +38,32 @@ var Tailwind4Targets = Targets{
 // The result also works in the browsers in older, as far as lightningcss can see to
 // that. Tailwind itself has no such option.
 func Optimize(css string, minify bool, older Browsers) (string, error) {
-	out, _, err := OptimizeAndNote(css, minify, older)
+	out, _, err := OptimizeUpTo(0, css, minify, older)
 	return out, err
 }
 
-// OptimizeAndNote is Optimize, and also returns what it leaves out of the style sheet.
-func OptimizeAndNote(css string, minify bool, older Browsers) (out string, skipped []Skipped, err error) {
+// OptimizeUpTo is Optimize for a style sheet that others wrote: it is also an error when
+// the CSS gets longer than most bytes, unless that is 0. And it returns what it leaves out
+// of the style sheet.
+func OptimizeUpTo(most int, css string, minify bool, older Browsers) (out string, skipped []Skipped, err error) {
 	targets := Tailwind4Targets
 	browsers := targets.Browsers.With(older)
 	targets.Browsers = &browsers
-	const flags = flagCustomMedia | flagDeepCombinator
-	if out, skipped, err = transform(css, flags, targets, minify); err != nil {
-		return "", nil, err
-	}
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
-	if out, _, err = transform(out, flags, targets, minify); err != nil {
-		return "", nil, err
+	out = css
+	for again := range 2 {
+		longest := maxOutput(len(out))
+		if most > 0 {
+			longest = min(longest, most)
+		}
+		var left []Skipped
+		if out, left, err = transform(out, flagCustomMedia|flagDeepCombinator, targets, minify, longest); err != nil {
+			return "", nil, err
+		}
+		if again == 0 {
+			skipped = left // and not where it is in the output of the first time
+		}
 	}
 	// For browsers that only know the media queries of level 3
 	return strings.ReplaceAll(out, "@media not (", "@media not all and ("), skipped, nil
