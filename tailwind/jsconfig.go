@@ -193,6 +193,7 @@ type jsRun struct {
 	readFile func(string) ([]byte, error)
 	modules  map[string]*jsModule // by absolute path
 	level    int                  // of the code that runs, see enter
+	base     int                  // the level at which somebody asked the generator that runs for a value
 	depth    int                  // of function calls and imports, 0 when nothing runs
 	calls    []*jsModule          // where the functions that run are from, nil for one that a config did not make
 	steps    int                  // expressions worked out since something runs
@@ -215,6 +216,8 @@ type jsRun struct {
 	parsed          map[string]*jsread.File
 	trying          int             // the calls of tryNode that run
 	symbols         int             // how many were made with Symbol()
+	generators      map[*jsGen]bool // those that have started and not ended
+	waiting         int             // the levels of code that those keep which wait
 	unseen          int             // what runs is for the console, see consoleObject
 	warn            func(string)    // gets what the plugin that runs writes there, or nil
 	api             *PluginAPI      // what the plugin that runs got
@@ -377,7 +380,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	r.depth++
 	done := false
 	defer func() {
-		r.depth--
+		r.left()
 		if !done {
 			delete(r.modules, abs) // the next require() runs it again
 		}

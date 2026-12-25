@@ -614,7 +614,7 @@ func (m *jsModule) namedGroups(at jsread.Stmt, in []uint16, found []int, names [
 	if names == nil {
 		return nil
 	}
-	o := ownObj()
+	o := m.create(at, jsread.Null{})
 	for g, name := range names {
 		if name != "" {
 			o.Set(name, m.group(at, in, found[2*g:]))
@@ -628,7 +628,7 @@ func (s *jsSearch) result(m []int) any {
 	if m == nil {
 		return jsread.Null{}
 	}
-	out := &jsList{props: NewObj("index", float64(m[0]), "input", s.text, "groups", s.m.namedGroups(s.at, s.in, m, s.names))}
+	out := &jsList{props: ownObj("index", float64(m[0]), "input", s.text, "groups", s.m.namedGroups(s.at, s.in, m, s.names))}
 	for g := 0; g < len(m); g += 2 {
 		out.items = append(out.items, s.group(m[g:]))
 	}

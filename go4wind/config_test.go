@@ -522,12 +522,15 @@ func TestContentFuncsFile(t *testing.T) {
 		{"content: { files, extract: { json: (line) => line ? JSON.parse(line).list : null } }", "p-1 p-2 p-3 p-4 p-5"},
 		{"content: { files, transform: { html: (text) => text.replace('p-1', ''), DEFAULT: () => 'p-6' } }", "p-2 p-6"},
 		{"content: { files, extract: undefined, transform: { html: null } }", "p-1 p-2 p-3 p-4 p-5"},
+		{"content: { files, extract: function* (line) { for (const [name] of line.matchAll(/p-[135]/g)) yield name } }", "p-1 p-3 p-5"},
+		{"content: { files, extract: { html: (line) => new Set(line.match(/p-2/)).values() } }", "p-2 p-3 p-4 p-5"},
 		// As with Tailwind 2.
 		{"purge: { content: files, options: { defaultExtractor: () => ['p-7'] } }", "p-7"},
 		{"purge: { content: files, options: { extractors: [{ extensions: ['html', 'txt'], extractor: () => ['p-8'] }] } }", "p-3 p-4 p-8"},
 
 		{"content: { files, extract: { txt: () => null } }", "config: a function of content.extract does not return a list of class names"},
 		{"content: { files, extract: { txt: () => [5] } }", "config: a function of content.extract returns a value of the type number, not a text"},
+		{"content: { files, extract: { txt: function* () { yield 'p-1'; null.x } } }", "tailwind.config.js:2:86: cannot read \"x\" of this value (null)"},
 		{"content: { files, transform: () => {} }", "config: a function of content.transform returns a value of the type undefined, not a text"},
 		{"content: { files, transform: () => { throw new Error('no') } }", "tailwind.config.js:2:57: no"},
 		{"content: { files, transform: { txt: () => fetch('/') } }", "tailwind.config.js:2:62: JavaScript's fetch can't be read without a JavaScript engine"},

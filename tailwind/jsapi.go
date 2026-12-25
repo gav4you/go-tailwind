@@ -417,7 +417,7 @@ func (r *jsRun) content(v any) any {
 		case "extract", "extractors", "defaultExtractor":
 			out.Set(k, r.contentFuncs(e, func(f any) any {
 				return func(line string) (found []string) {
-					list, ok := listOf(r.ofText(f, line))
+					list, ok := r.listFrom(f, r.ofText(f, line))
 					if !ok && !r.asking {
 						fail("config: a function of content.%s does not return a list of class names", k)
 					}
@@ -449,6 +449,20 @@ func (r *jsRun) ofText(f any, text string) any {
 		return n.f(text) // from Tailwind's defaultExtractor()
 	}
 	return r.invoke(f, text)
+}
+
+// listFrom is the list that a function of the content returned. From Node 22 on Tailwind takes a
+// generator or another iterator as well, because they have filter() there.
+func (r *jsRun) listFrom(f, returned any) (list []any, ok bool) {
+	fn, isFunc := f.(*jsFunc)
+	_, isIter := returned.(*jsIter)
+	if !isFunc || !isIter && r.generator(returned, "") == nil {
+		return listOf(returned)
+	}
+	r.push(fn.m, fn.fn)
+	defer r.pop()
+	fn.m.each(fn.fn, returned, func(v any) { list = append(list, v) })
+	return list, true
 }
 
 // askContent finds the function of a config file that a function of the content is, or nil.

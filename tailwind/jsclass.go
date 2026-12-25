@@ -70,6 +70,10 @@ func (f *jsFunc) parts() *jsParts {
 // isConstructor reports whether new can make something of the function.
 func (f *jsFunc) isConstructor() bool { return f.fn.Plain || f.fn.Class }
 
+// hasPrototype reports whether the function has a property prototype. An async generator
+// function has one too, but nothing can use that.
+func (f *jsFunc) hasPrototype() bool { return f.isConstructor() || f.fn.Yields && !f.fn.Async }
+
 // canConstruct reports whether new can call a function, as far as that is known.
 func canConstruct(fn any) bool {
 	switch f := function(fn).(type) {
@@ -88,12 +92,17 @@ func canConstruct(fn any) bool {
 
 func (f *jsFunc) derived() bool { return f.more != nil && f.more.class != nil && f.more.class.derived }
 
-// prototype is F.prototype, which the objects inherit from that new F() makes.
+// prototype is F.prototype, which the objects inherit from that new F() makes, or the call of
+// a generator function.
 func (f *jsFunc) prototype() any {
 	p := f.parts()
 	if !p.made {
 		o := ownObj()
-		o.put("constructor", f, hidden)
+		if f.fn.Yields {
+			o.js = &jsShape{proto: generatorPrototype, from: jsPlace{f.m, f.fn}}
+		} else {
+			o.put("constructor", f, hidden)
+		}
 		p.prototype, p.made = o, true
 	}
 	return p.prototype
@@ -448,7 +457,7 @@ func (m *jsModule) madeBy(at jsread.Stmt, v any, f *jsFunc) bool {
 		return false
 	}
 	var p any
-	if f.isConstructor() {
+	if f.hasPrototype() {
 		p = behind(f.prototype())
 	}
 	if !isAnyObject(p) {
@@ -1012,7 +1021,7 @@ func (m *jsModule) simple(at jsread.Node, v any, want string) any {
 		if !ok {
 			if isObj && name == "toString" {
 				switch m.endsAt(at, o) {
-				case any(objectPrototype):
+				case any(objectPrototype), any(generatorPrototype):
 					return m.tagged(at, o)
 				case jsread.Null{}:
 				default:
@@ -1040,6 +1049,9 @@ func (m *jsModule) tagged(at jsread.Stmt, o *Obj) string {
 	}
 	if o.js != nil && o.js.isError {
 		return "[object Error]"
+	}
+	if m.endsAt(at, o) == any(generatorPrototype) {
+		return "[object Generator]"
 	}
 	return "[object Object]"
 }

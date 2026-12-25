@@ -75,12 +75,12 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
 - from version 1.2 on, functions for the content: `content.transform`, for example to make HTML of Markdown first, `content.extract`, and the `extractors` of Tailwind 2;
-- from version 1.2 on, classes, constructor functions and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
+- from version 1.2 on, classes, constructor functions, generators and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
 - most functions of [lodash](https://lodash.com) 4 that plugins use, such as `merge`, `mapValues` and `kebabCase`. They are in `go4wind`, so lodash doesn't have to be installed;
 - from version 1.2 on, what plugins do with [PostCSS](https://postcss.org/api/) 8, [postcss-js](https://github.com/postcss/postcss-js) and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) to change stylesheets and selectors, such as `walkRules()`, `append()`, `rule.nodes.filter()` and `processSync()`. A config can also run a plugin for PostCSS on styles of its own, with `postcss([plugin]).process(css).css`. These three don't have to be installed either;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, dates, random numbers, generators, and libraries that need these:
+Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, `await`, dates, random numbers, and libraries that need these:
 
     go4wind: tailwind.config.js:7:19: new Date() can't be read without a JavaScript engine
 
