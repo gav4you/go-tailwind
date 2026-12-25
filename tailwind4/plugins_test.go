@@ -158,7 +158,10 @@ func TestDaisyUIFile(t *testing.T) {
 		css     = `@plugin "./%s" { themes: false; include: button; } @plugin "./%s" { name: mine; --color-primary: red; } @tailwind utilities;`
 		without = " is not defined. So it uses its own port of 5.8.3, and some styles can differ."
 	)
-	folder := t.TempDir()
+	folder, err := filepath.EvalSymlinks(t.TempDir()) // messages have it like this
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range map[string]string{
 		"daisyui.mjs":           fmt.Sprintf(plugin, daisyUIVersion) + broken,
 		"old/daisyui.js":        fmt.Sprintf(plugin, "5.0.43") + fmt.Sprintf(works, "the old one"),
