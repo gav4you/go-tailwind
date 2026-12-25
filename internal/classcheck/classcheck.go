@@ -221,6 +221,8 @@ type Finding struct {
 	Default bool
 	// Suggestions are classes that exist and are close, the closest first.
 	Suggestions []string
+	// Cause is what the finding can have in common with others.
+	Cause Cause
 }
 
 const (
@@ -236,10 +238,10 @@ const Row = "<tr>"
 func (c *Checker) Judge(class string, others ...string) Finding {
 	c.prepare()
 	if f, ok := c.opacity(class, others); ok {
-		return f
+		return c.withCause(class, f)
 	}
 	if f, ok := c.daisyUI(class, others); ok {
-		return f
+		return c.withCause(class, f)
 	}
 	f, ok := c.judged[class]
 	if !ok {
@@ -251,6 +253,7 @@ func (c *Checker) Judge(class string, others ...string) Finding {
 			f = c.judge(name)
 			f.Suggestions = c.withLead(f.Suggestions...)
 		}
+		f = c.withCause(class, f)
 		c.judged[class] = f
 	}
 	return f
@@ -317,7 +320,7 @@ func cutSign(name string) (sign, bare string) {
 
 func (c *Checker) judge(class string) Finding {
 	if fixed := c.outdated(class); fixed != "" && c.has(class) {
-		return Finding{Likely: true, Reason: "does nothing in Tailwind 4", Suggestions: []string{fixed}}
+		return Finding{Likely: true, Reason: "does nothing in Tailwind 4", Suggestions: []string{fixed}, Cause: Cause{Kind: Outdated, What: "Tailwind"}}
 	}
 	if c.version == 3 && strings.HasPrefix(class, "@") { // @container and @lg:flex, which need a plugin
 		f := Finding{Likely: true}
@@ -372,6 +375,7 @@ func (c *Checker) judge(class string) Finding {
 	}
 	if exists && !c.has(name) {
 		f.Reason = `does nothing, because "` + name + `" is not a @utility`
+		f.Cause = Cause{Kind: NotUtility, Name: name}
 	}
 	f.Suggestions = c.together(variants, before, f.Suggestions, after)
 	return f

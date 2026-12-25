@@ -142,7 +142,7 @@ func (c *Checker) daisyUI(class string, others []string) (f Finding, ok bool) {
 		}
 		now.class = next.class
 	}
-	f = Finding{Likely: true, Reason: fmt.Sprintf("is not in daisyUI %d", version)}
+	f = Finding{Likely: true, Reason: fmt.Sprintf("is not in daisyUI %d", version), Cause: Cause{Kind: Outdated, What: "daisyUI"}}
 	if now.how != "" {
 		f.Reason += ", " + fmt.Sprintf(now.how, `"`+full(now.class)+`"`)
 	} else if s := c.join(variants, before+c.full("", now.class)+after); c.has(s) {
