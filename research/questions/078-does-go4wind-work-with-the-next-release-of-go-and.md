@@ -18,8 +18,8 @@ reopen: Go 1.28 is out and differs from its test version, or go4wind needs Go 1.
 
 [data/next-go-2026-12-24.md](../data/next-go-2026-12-24.md) (S271), with go1.28rc1 (S270):
 
-- Everything builds without a remark. All tests pass but one, which compares `gotw`'s choice of Go files with that of the go command. Go 1.28 has a new processor, `wasm32`, and `gotw` didn't know it.
-- For 984 stylesheets with `gotw` and 986 with `gotwjs`, the programs from both versions of Go write the same bytes.
+- Everything builds without a remark. All tests pass but one, which compares `go4wind`'s choice of Go files with that of the go command. Go 1.28 has a new processor, `wasm32`, and `go4wind` didn't know it.
+- For 984 stylesheets with `go4wind` and 986 with `go4windjs`, the programs from both versions of Go write the same bytes.
 - A build takes 3% longer than with Go 1.27, and the first compilation takes the same time. A version for the browser would be 7% smaller, or 17% with a new setting that needs a new browser.
 
 ## Reported
@@ -32,6 +32,6 @@ reopen: Go 1.28 is out and differs from its test version, or go4wind needs Go 1.
 
 **Built:** the missing word, and a weekly test on GitHub with the next version of Go. It costs nothing and gives two months to fix what it finds.
 
-**In February:** half a sentence in the README's section on projects that you don't trust. `gotw` starts `go list` there, and passes `GORESTRICTEDBUILD=1` on to it.
+**In February:** half a sentence in the README's section on projects that you don't trust. `go4wind` starts `go list` there, and passes `GORESTRICTEDBUILD=1` on to it.
 
 **Not worth it:** anything that is new in Go 1.28. It would shut out everybody with an older Go (Q53).

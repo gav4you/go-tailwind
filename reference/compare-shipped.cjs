@@ -4,7 +4,7 @@
 // (testdata/ref/postiz-pipeline.css) and left 25 rules different. The causes
 // were found later (NOTES.md, "Shipped CSS"): Postiz builds from *compressed*
 // Sass, and Turbopack passes include = MediaRangeSyntax | Nesting. The exact
-// chain is reference/make-shipped.cjs; in Go it is `gotw -pipeline next`.
+// chain is reference/make-shipped.cjs; in Go it is `go4wind -pipeline next`.
 //
 // Next 16.4.6 builds with Turbopack, which minifies CSS with the Rust crate
 // lightningcss 1.0.0-alpha.72 (the path is in @next/swc-win32-x64-msvc

@@ -21,7 +21,7 @@ reopen: A framework tries it and lacks something else.
 - 590 lines of Go go away and 110 come in. The download, the names of the systems, the process and its log file are gone.
 - GoWDK's own site and a page of Pola get the same bytes. OpenRun's page with daisyUI has the same rules with other quotes, as Tailwind's npm package writes them. Gothic's page for version 3 has the same bytes, but not when it is minified.
 - The first stylesheet is there after 5 to 45 ms. With Tailwind's program it takes 90 to 1,747 ms. After a save both take about as long.
-- `--watch` of Tailwind's program ends without a stylesheet when its input is closed, as it is for a program that Go starts. Pola's watch mode never worked for this reason. `gotw -watch` goes on.
+- `--watch` of Tailwind's program ends without a stylesheet when its input is closed, as it is for a program that Go starts. Pola's watch mode never worked for this reason. `go4wind -watch` goes on.
 - The framework's program gets 7 to 8 MB larger.
 
 ## Reported
@@ -37,5 +37,5 @@ reopen: A framework tries it and lacks something else.
 
 1. **The release comes before everything else.** Each framework and starter needs a version that `go.mod` can name. Until then the 76 projects here can't use go4wind even if they want to.
 2. **One option for an input that is a text,** with the folder that its imports start from. It is the function that Q14 asks for, made so that it can also look for class names in files.
-3. **An example for `gotw.Watch` that writes the file,** because all four needed the same lines.
+3. **An example for `go4wind.Watch` that writes the file,** because all four needed the same lines.
 4. **No packages for single frameworks.** Hugo has its guide (Q10). Of the others only go-blueprint, OpenRun and Andurel have more than 200 stars, and Andurel's second version builds its pages with Vite (S134). Offering them a change is a choice of the project's owner.

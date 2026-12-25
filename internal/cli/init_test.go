@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 )
 
 func initWith(args ...string) (status int, stdout, stderr string) {
 	var out, errs bytes.Buffer
-	command = "gotw"
-	status = runInit(gotw.Options{}, args, &out, &errs)
+	command = "go4wind"
+	status = runInit(go4wind.Options{}, args, &out, &errs)
 	return status, out.String(), errs.String()
 }
 
@@ -47,13 +47,13 @@ func TestRunInit(t *testing.T) {
 	}
 
 	status, stdout, stderr := initWith("-cwd", "web")
-	want := `gotw: Tailwind 3, because web/a.html loads it in the browser
-gotw: created web/tailwind.config.js with the settings of web/a.html:2
-gotw: created web/input.css with the styles of web/a.html:2
+	want := `go4wind: Tailwind 3, because web/a.html loads it in the browser
+go4wind: created web/tailwind.config.js with the settings of web/a.html:2
+go4wind: created web/input.css with the styles of web/a.html:2
 
 This builds the stylesheet:
 
-    gotw -cwd web -i input.css -o static/app.css
+    go4wind -cwd web -i input.css -o static/app.css
 
 This loads it in a page, if the app serves the folder static:
 
@@ -66,13 +66,13 @@ Put that in place of the script and its settings in
 	if got := filepath.ToSlash(stdout); status != 0 || got != want {
 		t.Errorf("status %d, %s\nwant %s", status, got, want)
 	}
-	want = "gotw: warning: web/b.html:1 loads Tailwind 4 in the browser, so the stylesheet is not for that page\n"
+	want = "go4wind: warning: web/b.html:1 loads Tailwind 4 in the browser, so the stylesheet is not for that page\n"
 	if got := filepath.ToSlash(stderr); got != want {
 		t.Errorf("warnings %s\nwant %s", got, want)
 	}
 
 	var out, errs bytes.Buffer
-	if status := runBuild(gotw.Options{}, strings.Fields("-cwd web -i input.css -o static/app.css"), &out, &errs); status != 0 {
+	if status := runBuild(go4wind.Options{}, strings.Fields("-cwd web -i input.css -o static/app.css"), &out, &errs); status != 0 {
 		t.Fatalf("status %d, %s", status, &errs)
 	}
 	css, err := os.ReadFile("web/static/app.css")
@@ -97,13 +97,13 @@ func TestInitBelow(t *testing.T) {
 		command, stderr string
 	}{
 		{"for its folder", map[string]string{"web/tailwind.config.js": config, "web/src/a.css": "@tailwind base; @tailwind utilities;", "web/views/a.html": "text-brand", "static/a.svg": ""}, "",
-			"gotw -cwd web -i src/a.css -o ../static/app.css", ""},
+			"go4wind -cwd web -i src/a.css -o ../static/app.css", ""},
 		{"for all", map[string]string{"conf/tailwind.config.js": config, "conf/a.css": "@tailwind base; @tailwind utilities;", "views/a.html": "text-brand"}, "",
-			"gotw -c conf/tailwind.config.js -i conf/a.css -o static/app.css", ""},
+			"go4wind -c conf/tailwind.config.js -i conf/a.css -o static/app.css", ""},
 		{"in another project", map[string]string{"app/web/tailwind.config.js": config, "app/web/views/a.html": "text-brand"}, "-cwd app",
-			"gotw -cwd app/web -o static/app.css", ""},
+			"go4wind -cwd app/web -o static/app.css", ""},
 		{"with a plugin that is missing", map[string]string{"web/tailwind.config.js": strings.Replace(config, "content", "plugins: [require('ours')], content", 1), "web/views/a.html": "text-brand"}, "",
-			"gotw -cwd web -o static/app.css", "gotw: web/tailwind.config.js:1:29: cannot find \"ours\""},
+			"go4wind -cwd web -o static/app.css", "go4wind: web/tailwind.config.js:1:29: cannot find \"ours\""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -129,7 +129,7 @@ func TestInitBelow(t *testing.T) {
 			args := strings.Fields(tt.command)[1:]
 			args[len(args)-1] = "-"
 			var out, errs bytes.Buffer
-			if status := runBuild(gotw.Options{}, args, &out, &errs); status != 0 || !strings.Contains(out.String(), ".text-brand {") {
+			if status := runBuild(go4wind.Options{}, args, &out, &errs); status != 0 || !strings.Contains(out.String(), ".text-brand {") {
 				t.Errorf("status %d, %s%s", status, &out, &errs)
 			}
 		})
@@ -140,7 +140,7 @@ func TestInitBelow(t *testing.T) {
 func TestInitNoClasses(t *testing.T) {
 	for page, want := range map[string]string{
 		"<p>":                 "",
-		`<p class="text-sm">`: "gotw: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file: \"./web/*.html\"\n",
+		`<p class="text-sm">`: "go4wind: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file: \"./web/*.html\"\n",
 	} {
 		t.Chdir(t.TempDir())
 		for name, text := range map[string]string{"tailwind.config.js": "module.exports = {content: ['./web/*.html']}", "a.html": page} {
@@ -161,18 +161,18 @@ func TestInitOptions(t *testing.T) {
 		status         int
 		stdout, stderr string // they have to begin with it
 	}{
-		{"", 0, "gotw: Tailwind 4, because nothing in the project is for Tailwind 3\ngotw: created input.css\n" + next + "gotw -i input.css -o static/app.css\n", ""},
-		{"-tailwind 3", 0, "gotw: Tailwind 3\ngotw: created tailwind.config.js\n" + next + "gotw -o static/app.css\n", ""},
-		{"-tailwind 3 -i a/b.css -c c.mjs", 0, "gotw: Tailwind 3\ngotw: created c.mjs\ngotw: created a/b.css\n" + next + "gotw -c c.mjs -i a/b.css -o static/app.css\n", ""},
+		{"", 0, "go4wind: Tailwind 4, because nothing in the project is for Tailwind 3\ngo4wind: created input.css\n" + next + "go4wind -i input.css -o static/app.css\n", ""},
+		{"-tailwind 3", 0, "go4wind: Tailwind 3\ngo4wind: created tailwind.config.js\n" + next + "go4wind -o static/app.css\n", ""},
+		{"-tailwind 3 -i a/b.css -c c.mjs", 0, "go4wind: Tailwind 3\ngo4wind: created c.mjs\ngo4wind: created a/b.css\n" + next + "go4wind -c c.mjs -i a/b.css -o static/app.css\n", ""},
 		// As for tailwindcss init
-		{"-p --full", 0, "gotw: Tailwind 4,", "gotw: warning: ignoring --full, because there is no such option\ngotw: warning: ignoring -postcss, because gotw needs no PostCSS config\n"},
-		{"tailwind.config.ts", 0, "gotw: Tailwind 3, because tailwind.config.ts is a config for it\ngotw: created tailwind.config.ts\n" + next + "gotw -c tailwind.config.ts -o static/app.css\n", ""},
-		{"-tailwind 4 -c a.js", 0, "gotw: Tailwind 4\ngotw: created input.css\n" + next + "gotw -i input.css -o static/app.css\n", "gotw: warning: a.js is not used, because Tailwind 4 needs @config in the input CSS for that\n"},
+		{"-p --full", 0, "go4wind: Tailwind 4,", "go4wind: warning: ignoring --full, because there is no such option\ngo4wind: warning: ignoring -postcss, because go4wind needs no PostCSS config\n"},
+		{"tailwind.config.ts", 0, "go4wind: Tailwind 3, because tailwind.config.ts is a config for it\ngo4wind: created tailwind.config.ts\n" + next + "go4wind -c tailwind.config.ts -o static/app.css\n", ""},
+		{"-tailwind 4 -c a.js", 0, "go4wind: Tailwind 4\ngo4wind: created input.css\n" + next + "go4wind -i input.css -o static/app.css\n", "go4wind: warning: a.js is not used, because Tailwind 4 needs @config in the input CSS for that\n"},
 		// Wrong ones
-		{"-tailwind 2", 2, "", "gotw init: there is no Tailwind 2 here, only 3 and 4\nRun gotw init -h for the options.\n"},
-		{"-c a.json", 1, "", "gotw: a new config has to be a .js file or the like, not a.json\n"},
-		{"-cwd none", 1, "", "gotw: "},
-		{"-h", 0, "Usage: gotw init [options]\n\nWrites the files that a project needs", ""},
+		{"-tailwind 2", 2, "", "go4wind init: there is no Tailwind 2 here, only 3 and 4\nRun go4wind init -h for the options.\n"},
+		{"-c a.json", 1, "", "go4wind: a new config has to be a .js file or the like, not a.json\n"},
+		{"-cwd none", 1, "", "go4wind: "},
+		{"-h", 0, "Usage: go4wind init [options]\n\nWrites the files that a project needs", ""},
 	} {
 		t.Run(tt.line, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -188,12 +188,12 @@ func TestInitOptions(t *testing.T) {
 // TestInitTool: a project that has the command as a tool in go.mod need not have
 // it installed.
 func TestInitTool(t *testing.T) {
-	const tool = "github.com/gav4you/go4wind/cmd/gotw"
+	const tool = "github.com/gav4you/go4wind/cmd/go4wind"
 	for _, tt := range []struct{ name, mod, want string }{
-		{"one tool", "module a\r\n\r\ntool " + tool + "\r\n", "go tool gotw"},
-		{"several", "module a\n\ntool (\n\tgithub.com/a-h/templ/cmd/templ\n\t" + tool + " // for the CSS\n)\n", "go tool gotw"},
-		{"another tool", "module a\n\ntool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs\n\nrequire github.com/gav4you/go4wind v1.1.0\n", "gotw"},
-		{"a comment", "module a\n\n// tool " + tool + "\n", "gotw"},
+		{"one tool", "module a\r\n\r\ntool " + tool + "\r\n", "go tool go4wind"},
+		{"several", "module a\n\ntool (\n\tgithub.com/a-h/templ/cmd/templ\n\t" + tool + " // for the CSS\n)\n", "go tool go4wind"},
+		{"another tool", "module a\n\ntool github.com/gav4you/go4wind/go4windjs/cmd/go4windjs\n\nrequire github.com/gav4you/go4wind v1.1.0\n", "go4wind"},
+		{"a comment", "module a\n\n// tool " + tool + "\n", "go4wind"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()

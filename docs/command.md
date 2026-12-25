@@ -2,9 +2,9 @@
 
 [All pages](../README.md#documentation)
 
-    gotw -i input.css -o static/app.css -minify
+    go4wind -i input.css -o static/app.css -minify
 
-It builds once and exits, unless you add `-watch`. If `gotw` is [in your `go.mod`](../README.md#install), write `go tool gotw`. Tailwind's own command has most of these options too, with the same meaning, so `gotw` can [take its place](moving.md#in-place-of-tailwinds-command).
+It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.mod`](../README.md#install), write `go tool go4wind`. Tailwind's own command has most of these options too, with the same meaning, so `go4wind` can [take its place](moving.md#in-place-of-tailwinds-command).
 
 | Option | Meaning |
 |---|---|
@@ -31,7 +31,7 @@ It builds once and exits, unless you add `-watch`. If `gotw` is [in your `go.mod
 | `-postcss-plugin` | Write the PostCSS plugin for a [Node build](front-ends.md#in-a-node-build), and exit. |
 | `-vite-plugin` | Write the plugin for [Vite](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
 | `-webpack-loader` | From version 1.2 on: write the loader for [webpack, Rspack and Turbopack](front-ends.md#in-a-node-build) with Tailwind 4, and exit. |
-| `-version`, `-help` | Print the versions of `gotw` and of Tailwind, or all options. |
+| `-version`, `-help` | Print the versions of `go4wind` and of Tailwind, or all options. |
 
 Two dashes work as well: `--minify`.
 
@@ -47,20 +47,20 @@ With Tailwind 3, `cli` writes vendor prefixes for the browsers in the project's 
 
 ## Watch mode
 
-With `-watch`, `gotw` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
+With `-watch`, `go4wind` keeps running. Each time you save a content file, the config, the input CSS or a file that one of these two imports, it updates the stylesheet:
 
-    gotw -i input.css -o static/app.css -watch
+    go4wind -i input.css -o static/app.css -watch
 
 - A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. With thousands of files it can take a second. The result is always the same, byte for byte, as that of a new build.
 - It follows [component libraries](go.md#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
-- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `gotw` goes on.
+- After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `go4wind` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.
-- Start it as `gotw` or [`go tool gotw`](../README.md#install), not with `go run`: a script or a container that ends `go run` leaves `gotw` running.
+- Start it as `go4wind` or [`go tool go4wind`](../README.md#install), not with `go run`: a script or a container that ends `go run` leaves `go4wind` running.
 
-From Go, `gotw.Watch` calls a function after each build:
+From Go, `go4wind.Watch` calls a function after each build:
 
 ```go
-err := gotw.Watch(ctx, options, func(e gotw.Event) {
+err := go4wind.Watch(ctx, options, func(e go4wind.Event) {
 	if e.Err != nil {
 		log.Print(e.Err) // and the last good stylesheet stays
 		return
@@ -73,18 +73,18 @@ err := gotw.Watch(ctx, options, func(e gotw.Event) {
 
 It returns when `ctx` ends. `e.Changed` lists the files that were saved. The function can do anything else with the stylesheet too, such as tell the open pages about it.
 
-To build when you ask for it instead, such as for each page load in development, keep a `gotw.NewBuilder(options)` and call its `Build` method.
+To build when you ask for it instead, such as for each page load in development, keep a `go4wind.NewBuilder(options)` and call its `Build` method.
 
 ## When no classes are found
 
-If the stylesheet asks for classes and the files have none, `gotw` says why:
+If the stylesheet asks for classes and the files have none, `go4wind` says why:
 
     $ cd web
-    $ gotw -i input.css -o ../static/app.css
-    gotw: Tailwind 3, because input.css has @tailwind base
-    gotw: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file. They start in the folder where the build runs, so run it in /home/me/app with -c web/tailwind.config.js -i web/input.css. In Go, set Dir to that folder
+    $ go4wind -i input.css -o ../static/app.css
+    go4wind: Tailwind 3, because input.css has @tailwind base
+    go4wind: warning: the stylesheet has no classes, because the content patterns in tailwind.config.js match no file. They start in the folder where the build runs, so run it in /home/me/app with -c web/tailwind.config.js -i web/input.css. In Go, set Dir to that folder
 
-That is the most common reason. Others are a slip in a pattern, pages in a folder that no pattern is for, and with Tailwind 4 pages that git ignores. The warning names the pattern or one of the pages, and says what to write. [`gotw check`](check.md) stops with the same reason.
+That is the most common reason. Others are a slip in a pattern, pages in a folder that no pattern is for, and with Tailwind 4 pages that git ignores. The warning names the pattern or one of the pages, and says what to write. [`go4wind check`](check.md) stops with the same reason.
 
 There is no warning if the pages only use classes of your own, or if the stylesheet has `source(none)` because it needs none.
 
@@ -92,12 +92,12 @@ There is no warning if the pages only use classes of your own, or if the stylesh
 
 Tailwind 4 is made for Chrome 111, Safari 16.4 and Firefox 128. Chrome 109, the last one for Windows 7 and 8, doesn't know the colours of its theme: text is black, and buttons have no background. If your pages have to work in such browsers, name the oldest ones:
 
-    gotw -i input.css -o static/app.css -minify -browsers "chrome 99, safari 15.4"
+    go4wind -i input.css -o static/app.css -minify -browsers "chrome 99, safari 15.4"
 
 The stylesheet then also has colours that these know, and the vendor prefixes that they need. New browsers show the same as before. Of 4,000 elements from public Go projects, 13.5% looked wrong in Chrome 109, and 0.8% with this option. The compressed file gets about 5% larger.
 
 The names are `android`, `chrome`, `edge`, `firefox`, `ie`, `ios_saf` (Safari on iPhones and iPads), `opera`, `safari` and `samsung`. Some things can't be mended:
 
-- **Before Chrome 99, Safari 15.4 and Firefox 97** nothing of Tailwind 4 works, because it needs cascade layers. Stay with Tailwind 3 for such browsers, which `gotw` builds [as well](config.md#tailwind-3-or-4). There the option adds vendor prefixes.
+- **Before Chrome 99, Safari 15.4 and Firefox 97** nothing of Tailwind 4 works, because it needs cascade layers. Stay with Tailwind 3 for such browsers, which `go4wind` builds [as well](config.md#tailwind-3-or-4). There the option adds vendor prefixes.
 - **Before Chrome 104** `translate-x-1/2`, `scale-95` and `rotate-45` do nothing, and before 108 neither does `min-h-dvh`.
 - **Before Chrome 111** `bg-gradient-to-r`, the name from Tailwind 3, gives no background. `bg-linear-to-r` does. And where a colour in a variable is mixed with another, as in many components of daisyUI 5, the result is often too dark.

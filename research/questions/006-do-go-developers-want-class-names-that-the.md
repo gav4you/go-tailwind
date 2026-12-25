@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: drop
-outcome: No sign of it. Three Go packages offer it, and no public package of anybody else uses them. What people miss is a warning about a wrong class, and gotw check gives that without another way to write classes.
+outcome: No sign of it. Three Go packages offer it, and no public package of anybody else uses them. What people miss is a warning about a wrong class, and go4wind check gives that without another way to write classes.
 reopen: Someone who isn't its author builds on a typed class package in Go, or people ask for one here.
 ---
 
@@ -34,5 +34,5 @@ pkg.go.dev knows only public code.
 
 ## Opinion
 
-- Typed class names fix misspelling at a high price: other code than every example, component library and AI assistant writes, and editor hints for Tailwind stop working. `gotw check` finds the same mistakes in the classes that people have.
+- Typed class names fix misspelling at a high price: other code than every example, component library and AI assistant writes, and editor hints for Tailwind stop working. `go4wind check` finds the same mistakes in the classes that people have.
 - Stars show that the idea is liked, importers show that it isn't used.

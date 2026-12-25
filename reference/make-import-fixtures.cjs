@@ -14,7 +14,7 @@ const { execFile } = require('child_process');
 const postcss = require('postcss'), atImport = require('postcss-import'), tailwindcss = require('tailwindcss');
 const td = path.join(__dirname, '..', 'testdata', 'imports');
 const pkg = path.join(__dirname, 'node_modules', 'tailwindcss');
-const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gotw-import-')));
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-import-')));
 const cases = JSON.parse(fs.readFileSync(path.join(td, 'cases.json'), 'utf8'));
 const config = c => ({ content: [{ raw: c.content || '' }], corePlugins: { preflight: false } });
 const put = (file, write) => { fs.mkdirSync(path.dirname(file), { recursive: true }); write(file); };

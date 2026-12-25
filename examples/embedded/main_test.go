@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go4wind/gotwhttp"
+	"github.com/gav4you/go4wind/go4windhttp"
 )
 
 // TestPage also says when there is a mistake in input.css, before the app starts
@@ -16,7 +16,7 @@ func TestPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := handler(gotwhttp.New("/styles/", css))
+	h := handler(go4windhttp.New("/styles/", css))
 	get := func(path string) string {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

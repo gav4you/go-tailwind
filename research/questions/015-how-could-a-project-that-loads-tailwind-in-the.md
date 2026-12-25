@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: With gotw it already can, and nobody says so. One command gives the same bytes as Tailwind for all 180 projects that have no settings, and for the rest a small program can take the settings out of the page. A section in the README comes first, then gotw init.
+outcome: With go4wind it already can, and nobody says so. One command gives the same bytes as Tailwind for all 180 projects that have no settings, and for the rest a small program can take the settings out of the page. A section in the README comes first, then go4wind init.
 reopen: Few people use the command once it is described, or the script gets settings that a program can't take out.
 ---
 
@@ -20,7 +20,7 @@ reopen: Few people use the command once it is described, or the script gets sett
 
 - 247 of 1,361 public Go projects with Tailwind (18%) have the script and no other way to get Tailwind. 229 of them are on version 3.
 - 207 give it no settings. 28 have a `tailwind.config` object, 10 plugins in the address, 5 a style element.
-- With these settings written into files, `gotw` builds the same bytes as Tailwind for all 255 stylesheets that Tailwind can build, without a JavaScript engine.
+- With these settings written into files, `go4wind` builds the same bytes as Tailwind for all 255 stylesheets that Tailwind can build, without a JavaScript engine.
 - 5 projects put class names together while the app runs. Only these would lose styles.
 - The script is 75 KB compressed for version 4 and 123 KB for version 3. Half of the stylesheets have at most 4.3 KB. A page of a shop shows after 440 instead of 956 ms on a phone.
 
@@ -39,6 +39,6 @@ What they did about it: one put Node into its Docker build (S106), one committed
 
 These projects chose the script to have no build. So the way out has to be as short as the script. With `go generate` it can keep that promise: the build is a line in a Go file, and needs neither Node nor a program to download.
 
-1. **A section in the README, "From the browser script".** For version 4, `gotw -o static/styles.css`. For version 3, the same with `-tailwind 3 -content './**/*.{templ,go,html}'`. Then a `<link>` in place of the script. This is all that 3 in 4 of them need.
-2. **`gotw -tailwind 3` without a config should look at the files as version 4 does.** Today it writes a stylesheet without classes and ends without an error. Tailwind 3 does that too, but it helps nobody.
-3. **`gotw init`** for the others: find the script, write the settings into a config and an input file, build once, and say which line to put in place of the script. It should name the class names that are put together while the app runs. The program that did it for the measurement has 250 lines.
+1. **A section in the README, "From the browser script".** For version 4, `go4wind -o static/styles.css`. For version 3, the same with `-tailwind 3 -content './**/*.{templ,go,html}'`. Then a `<link>` in place of the script. This is all that 3 in 4 of them need.
+2. **`go4wind -tailwind 3` without a config should look at the files as version 4 does.** Today it writes a stylesheet without classes and ends without an error. Tailwind 3 does that too, but it helps nobody.
+3. **`go4wind init`** for the others: find the script, write the settings into a config and an input file, build once, and say which line to put in place of the script. It should name the class names that are put together while the app runs. The program that did it for the measurement has 250 lines.

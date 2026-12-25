@@ -6,8 +6,8 @@
 // negative and arbitrary values.
 // The classes go in a .templ file; Tailwind (PostCSS plugin, default theme,
 // content ./**/*.templ, cwd = testdata/templ-variants) and npm lightningcss
-// 1.33.0 with Turbopack's options give the oracle that `gotw -pipeline
-// next` must match (TestTemplVariants in gotw/).
+// 1.33.0 with Turbopack's options give the oracle that `go4wind -pipeline
+// next` must match (TestTemplVariants in go4wind/).
 // Run: cd reference && node make-variant-fixture.cjs
 // Writes ../testdata/templ-variants/variants.templ and expected.json
 //   ({candidates: classes written, css, nextCss}).

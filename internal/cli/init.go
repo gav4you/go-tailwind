@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/setup"
 )
@@ -25,7 +25,7 @@ is taken, and nothing is written.
 
 // runInit runs the command's init and returns its exit status. o has what no
 // argument sets.
-func runInit(o gotw.Options, args []string, stdout, stderr io.Writer) int {
+func runInit(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	f := NewFlags()
 	version := f.Int("tailwind", "`version` of Tailwind CSS, 3 or 4 (default: the one that the project is made for or loads in the browser, and otherwise 4)")
 	input := f.String("i, input", "", "input CSS `file` to write (default: input.css, for Tailwind 3 only if there are styles for it)")
@@ -61,7 +61,7 @@ func runInit(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, message(err))
 		return 1
 	}
-	fmt.Fprintln(stdout, chosen(gotw.Result{Version: r.Version, VersionReason: r.Reason}))
+	fmt.Fprintln(stdout, chosen(go4wind.Result{Version: r.Version, VersionReason: r.Reason}))
 	for _, done := range r.Done {
 		fmt.Fprintf(stdout, "%s: %s\n", command, done)
 	}
@@ -75,7 +75,7 @@ func runInit(o gotw.Options, args []string, stdout, stderr io.Writer) int {
 	if !r.Classes {
 		o.Candidates = []string{} // or it warns that there are none
 	}
-	res, err := gotw.Build(o)
+	res, err := go4wind.Build(o)
 	for _, w := range res.Warnings {
 		fmt.Fprintln(stderr, warning(w))
 	}
@@ -114,7 +114,7 @@ This loads it in a page, if the app serves the folder %s:
 // howToRun returns what to type for this command: its name, or that after "go tool"
 // in a project that has it as a tool in go.mod, as it need not be installed there.
 func howToRun() string {
-	tool := regexp.MustCompile(`(?m)^\s*(?:tool\s+)?github\.com/gav4you/go4wind/(?:gotwjs/)?cmd/` + command + `\s*(?://.*)?$`)
+	tool := regexp.MustCompile(`(?m)^\s*(?:tool\s+)?github\.com/gav4you/go4wind/(?:go4windjs/)?cmd/` + command + `\s*(?://.*)?$`)
 	for dir, _ := filepath.Abs("."); ; dir = filepath.Dir(dir) {
 		text, err := jsmodule.FromDisk(filepath.Join(dir, "go.mod"))
 		if tool.Match(text) {

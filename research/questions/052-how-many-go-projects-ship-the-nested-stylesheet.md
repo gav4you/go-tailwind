@@ -26,4 +26,4 @@ reopen: Never: browsers without nesting only get fewer.
 
 **Build**, one sentence in the README, under "Publish the stylesheet or not?". It says "Leave out `-minify`, so that git can merge the changes of two people". It should say to take `-optimize` in place of `-minify`: the lines stay, and all browsers that Tailwind supports can read the file.
 
-A warning from `gotw` would be too much. Tailwind gives none, and for most visitors nothing is wrong.
+A warning from `go4wind` would be too much. Tailwind gives none, and for most visitors nothing is wrong.

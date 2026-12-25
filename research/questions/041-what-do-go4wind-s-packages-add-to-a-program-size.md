@@ -5,7 +5,7 @@ status: closed
 reach: 3
 impact: 2
 effort: 1
-from: Q14 and Q33: apps import gotwhttp and BuildText
+from: Q14 and Q33: apps import go4windhttp and BuildText
 opened: 2026-12-24
 closed: 2026-12-24
 because: answered
@@ -18,8 +18,8 @@ reopen: Somebody says that the engine makes their program too large.
 
 [data/packages-2026-12-24.md](../data/packages-2026-12-24.md) (S197):
 
-- An app of 13.4 MB gets 0.4 MB larger with `gotwhttp`, 0.1 MB with `gotwmerge`, 9.9 MB with `BuildText` and 11.8 MB with `gotwdev`. `tailwind-merge-go` adds 0.3 MB.
-- None of them makes the start more than 0.7 ms longer. With the stylesheet of half of the projects, `gotwhttp.New` takes 4 ms and `gotwmerge.New` 2 ms.
+- An app of 13.4 MB gets 0.4 MB larger with `go4windhttp`, 0.1 MB with `go4windmerge`, 9.9 MB with `BuildText` and 11.8 MB with `go4winddev`. `tailwind-merge-go` adds 0.3 MB.
+- None of them makes the start more than 0.7 ms longer. With the stylesheet of half of the projects, `go4windhttp.New` takes 4 ms and `go4windmerge.New` 2 ms.
 - The module is 2.0 MB to download and needs no others. The engine adds 6 seconds to the first build of the app, and 0.1 to the later ones.
 - `mux.Handle("/styles/", styles)`, as the README has it, makes the app panic beside a route such as `GET /`. 96 of 444 public projects with Go's own router have one.
 
@@ -29,6 +29,6 @@ Nothing about go4wind, because there is no release yet.
 
 ## Opinion
 
-**Build:** `mux.Handle("GET /styles/", styles)` in the README, the documentation of `gotwhttp` and `gotwdev`, and the examples. It works beside every route that the 444 projects have.
+**Build:** `mux.Handle("GET /styles/", styles)` in the README, the documentation of `go4windhttp` and `go4winddev`, and the examples. It works beside every route that the 444 projects have.
 
 **Drop:** splitting the engine to make it smaller. Its largest parts are code that a build needs, and an app that only serves a stylesheet doesn't have them.

@@ -36,13 +36,13 @@ A rule in such a file is mostly there because something went wrong. These are th
 - Don't start the command that watches, because it never ends. Three projects say so.
 - The program for Tailwind is a different file on each system and isn't in the repository. One project has a chapter on how to find or load the right one.
 
-## Would these projects build with gotw?
+## Would these projects build with go4wind?
 
-Yes. In 75 of the 81 projects that give a command, `gotw` writes the same bytes as Tailwind for all stylesheets. Two have nothing that can be built from the published module. In three it takes its own daisyUI in place of the older copy that they bring, and says so. One needs `gotwjs`.
+Yes. In 75 of the 81 projects that give a command, `go4wind` writes the same bytes as Tailwind for all stylesheets. Two have nothing that can be built from the published module. In three it takes its own daisyUI in place of the older copy that they bring, and says so. One needs `go4windjs`.
 
-For an assistant it is simpler than what the files describe today. There is nothing to install or to find, because `go tool gotw` is in go.mod. A build takes a fraction of a second, so nothing has to watch. And `gotw check` and `gotw -diff` find the two mistakes that the rules are about: a class without CSS, and a stylesheet that is out of date.
+For an assistant it is simpler than what the files describe today. There is nothing to install or to find, because `go tool go4wind` is in go.mod. A build takes a fraction of a second, so nothing has to watch. And `go4wind check` and `go4wind -diff` find the two mistakes that the rules are about: a class without CSS, and a stylesheet that is out of date.
 
-But `gotw` has no release yet, so no assistant can know it. Without a word in such a file, an assistant will use what it knows, such as `npx tailwindcss`.
+But `go4wind` has no release yet, so no assistant can know it. Without a word in such a file, an assistant will use what it knows, such as `npx tailwindcss`.
 
 ## A text to copy
 
@@ -51,17 +51,17 @@ This is what the README could offer. I ran the commands in a new project, as the
 ```md
 ## Stylesheet
 
-`static/app.css` is made by `go tool gotw` from `app.css` and the class names in the pages. After a change of either, run:
+`static/app.css` is made by `go tool go4wind` from `app.css` and the class names in the pages. After a change of either, run:
 
-    go tool gotw -i app.css -o static/app.css -m
+    go tool go4wind -i app.css -o static/app.css -m
 
 Commit the result, and don't edit it by hand. There is no Node here, and nothing to install.
 
-- `go tool gotw check` finds class names that give no CSS. Run it after you write a page.
+- `go tool go4wind check` finds class names that give no CSS. Run it after you write a page.
 - Write class names in full. `"text-" + color` gives no CSS.
-- `go tool gotw -i app.css -o static/app.css -m -diff` says whether the file is out of date.
+- `go tool go4wind -i app.css -o static/app.css -m -diff` says whether the file is out of date.
 ```
 
 ## The instructions are scanned too
 
-Tailwind 4 takes class names from all text files, so it finds those in the instructions as well, even in "never use `bg-zinc-900`". I built 200 stylesheets of these projects with and without the files. 170 are the same. 27 grow by less than 4 KB, minified. The other three have daisyUI's text for assistants in the project, and that makes them 68, 183 and 293 KB larger, up to 86% of the stylesheet. `gotw check` finds these and gives the line that leaves the file out, since pull request 74.
+Tailwind 4 takes class names from all text files, so it finds those in the instructions as well, even in "never use `bg-zinc-900`". I built 200 stylesheets of these projects with and without the files. 170 are the same. 27 grow by less than 4 KB, minified. The other three have daisyUI's text for assistants in the project, and that makes them 68, 183 and 293 KB larger, up to 86% of the stylesheet. `go4wind check` finds these and gives the line that leaves the file out, since pull request 74.

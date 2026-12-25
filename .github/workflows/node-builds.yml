@@ -1,8 +1,8 @@
 name: Node builds
 
-# Builds stylesheets in Node with gotw's plugins for PostCSS and Vite and its loader
+# Builds stylesheets in Node with go4wind's plugins for PostCSS and Vite and its loader
 # for webpack, and with tailwindcss 3, @tailwindcss/postcss 4, @tailwindcss/vite 4 and
-# @tailwindcss/webpack 4. They must agree. The Go tests compare gotw's side without
+# @tailwindcss/webpack 4. They must agree. The Go tests compare go4wind's side without
 # Node. Those for version 4 run in Bun too, in which some front ends are built.
 
 on:

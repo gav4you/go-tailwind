@@ -7,13 +7,13 @@ Nothing is tagged or published yet. The first release is v1.0.0. [CHANGELOG.md](
 ## Before v1.0.0
 
 1. **Rename the repository on GitHub** to `go4wind`, under Settings, General. The code has that import path already, and Go only finds a module in a repository with the same name. Then give it a description and topics, on its front page next to "About", because GitHub's search only looks at these and the name: "Tailwind CSS 3 and 4 in pure Go, without Node", and `tailwindcss`, `go`, `golang`, `css`, `templ` and `hugo`.
-2. **Look at the public API once more,** because version 1 promises to keep it. [tools/api/v1.txt](tools/api/v1.txt) lists it, and `go doc -all ./gotw` prints that of a package with its documentation.
+2. **Look at the public API once more,** because version 1 promises to keep it. [tools/api/v1.txt](tools/api/v1.txt) lists it, and `go doc -all ./go4wind` prints that of a package with its documentation.
 3. **Start from the right commit.** What belongs in v1.0.0 was settled on 24 December 2026: commit `5acb806`, then only fixes, the last changes to the public API, the programs for more systems, the licences in [NOTICE](NOTICE), and what the documentation promises about [projects you don't trust](docs/limits.md#projects-you-dont-trust). Everything else that came to `main` later is for v1.1.0. So make this release on a branch, as described below.
-4. **Release v1.1.0 on the same day.** GitHub shows the README of `main`, which tells people to install the latest release and to type `gotw init`. v1.0.0 doesn't have that. What belongs in v1.1.0 was settled on 24 December 2026 as well: commit `64e38a0`, then only corrections. Everything else is for v1.2.0. [This is how to do both](#two-releases-on-one-day).
+4. **Release v1.1.0 on the same day.** GitHub shows the README of `main`, which tells people to install the latest release and to type `go4wind init`. v1.0.0 doesn't have that. What belongs in v1.1.0 was settled on 24 December 2026 as well: commit `64e38a0`, then only corrections. Everything else is for v1.2.0. [This is how to do both](#two-releases-on-one-day).
 
 ## Each release
 
-A release has two Go modules with the same version: go4wind itself, and the add-on in `gotwjs/`. Always release both. The add-on uses internal packages of go4wind, so an older one may not build with a newer go4wind.
+A release has two Go modules with the same version: go4wind itself, and the add-on in `go4windjs/`. Always release both. The add-on uses internal packages of go4wind, so an older one may not build with a newer go4wind.
 
 If `main` already has something that should wait for a later version, make a branch at the last commit that belongs in this one. Do the steps there instead of on `main`, and take over only fixes. The checks don't run there by themselves: start the workflow `test` for the branch, under Actions. What you correct on the branch has to come to `main` too, each time as a commit of its own. When the release is out, put its date into the `CHANGELOG.md` of `main`, and take the branch in with `git merge -s ours`. That changes no file, but makes the tag a part of `main`. Without it, `go get …@main` would give a version that is older than the release.
 
@@ -30,21 +30,21 @@ If `main` already has something that should wait for a later version, make a bra
 5. **Publish it on GitHub.** The tag starts the same workflow, which now also makes a draft of the release, with the notes and the programs. Read the draft under Releases, and publish it.
 6. **Try it** from another folder:
 
-       go install github.com/gav4you/go4wind/cmd/gotw@v1.0.0
-       gotw -version
+       go install github.com/gav4you/go4wind/cmd/go4wind@v1.0.0
+       go4wind -version
 
 7. **Tag the add-on,** on a commit that only the tag has. `go install` refuses a module with a `replace` in its `go.mod`, which `main` needs to build the add-on with the code next to it.
 
-       cd gotwjs
+       cd go4windjs
        go mod edit -dropreplace=github.com/gav4you/go4wind -require=github.com/gav4you/go4wind@v1.0.0
        go mod tidy
        go test ./...
-       git commit -am "gotwjs v1.0.0"
-       git tag -a gotwjs/v1.0.0 -m "gotwjs v1.0.0"
-       git push origin gotwjs/v1.0.0
+       git commit -am "go4windjs v1.0.0"
+       git tag -a go4windjs/v1.0.0 -m "go4windjs v1.0.0"
+       git push origin go4windjs/v1.0.0
 
-8. **Try that too:** `go install github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@v1.0.0`
-9. **Open the next version** on `main`: a new section in `CHANGELOG.md`, and in `gotwjs/` the version just released with `go mod edit -require=github.com/gav4you/go4wind@v1.0.0`.
+8. **Try that too:** `go install github.com/gav4you/go4wind/go4windjs/cmd/go4windjs@v1.0.0`
+9. **Open the next version** on `main`: a new section in `CHANGELOG.md`, and in `go4windjs/` the version just released with `go mod edit -require=github.com/gav4you/go4wind@v1.0.0`.
 
 ## Two releases on one day
 
@@ -69,4 +69,4 @@ GitHub shows the documentation of `main`, and people install the latest release.
 - The project's own code is under the [Apache License 2.0](LICENSE). `internal/lightningcss/` stays under [MPL-2.0](internal/lightningcss/LICENSE).
 - A program that is built from this code has other people's code in it, so whoever hands it on has to add their licences. They are all in [NOTICE](NOTICE). `go run ./tools/notice` makes it from [CREDITS.md](CREDITS.md) and `licenses/`, and a test fails when it is out of date.
 - Test data under other licences, such as the AGPL-3.0 files made from Postiz, is listed in [THIRD-PARTY.md](THIRD-PARTY.md). The licence texts are kept with the data.
-- `testdata/` and `gotwjs/testdata/` have a `go.mod` of their own, so the released Go modules leave them out. The source archive that GitHub adds to a release still contains them, licence texts included.
+- `testdata/` and `go4windjs/testdata/` have a `go.mod` of their own, so the released Go modules leave them out. The source archive that GitHub adds to a release still contains them, licence texts included.

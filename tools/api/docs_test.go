@@ -17,7 +17,7 @@ func unreleased(now []string, released string) map[string]*regexp.Regexp {
 		if strings.Contains(released, "\n"+line+"\n") {
 			continue
 		}
-		// Such as "command gotw, -diff bool" and "package gotw, type Options struct, Dir string"
+		// Such as "command go4wind, -diff bool" and "package go4wind, type Options struct, Dir string"
 		of, what, _ := strings.Cut(line, ", ")
 		kind, name, _ := strings.Cut(of, " ")
 		words := strings.FieldsFunc(what, func(r rune) bool { return strings.ContainsRune(" ,(", r) })

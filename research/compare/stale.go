@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/classfind"
 )
 
@@ -66,11 +66,11 @@ func stale(root string, show int) error {
 			}
 			// Build takes the names of files from where this program runs.
 			folder := filepath.Join(source, c.folder)
-			o := gotw.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true}
+			o := go4wind.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true}
 			if config := optionValue(c.words, "-c", "--config"); config != "" {
 				o.ConfigPath = filepath.Join(folder, config)
 			}
-			res, err := gotw.Build(o)
+			res, err := go4wind.Build(o)
 			if err != nil {
 				continue
 			}

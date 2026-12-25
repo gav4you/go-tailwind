@@ -29,4 +29,4 @@ Nothing. No source of this log asks for it, and the one project of Q35 has its o
 
 ## Opinion
 
-**Drop.** `gotw check` could find these rules with what it knows already. But it would save next to nothing, and it would be wrong wherever a script from a server sets the class. What does help is Tailwind's own way, which works in gotw: a class in an `@utility` is only in the CSS when a page has it.
+**Drop.** `go4wind check` could find these rules with what it knows already. But it would save next to nothing, and it would be wrong wherever a script from a server sets the class. What does help is Tailwind's own way, which works in go4wind: a class in an `@utility` is only in the CSS when a page has it.

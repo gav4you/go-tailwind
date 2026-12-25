@@ -24,6 +24,6 @@ reopen: in June 2027, with the same searches
 
 ## Opinion
 
-The number that grows sixteenfold is not the number that counts. A project with React builds its stylesheet with the rest of the front end, and `gotw`'s plugin for Vite saves it nothing that it would miss. For go4wind the second number counts: projects that write HTML in Go. That one doubles each year, on a small base.
+The number that grows sixteenfold is not the number that counts. A project with React builds its stylesheet with the rest of the front end, and `go4wind`'s plugin for Vite saves it nothing that it would miss. For go4wind the second number counts: projects that write HTML in Go. That one doubles each year, on a small base.
 
 **What follows for go4wind:** Tailwind 4 comes first, since only one of four new projects starts with version 3. Version 3 stays important for those that exist. And a page that explains go4wind should speak to people who write their pages in Go, not to everybody with Go and Tailwind.
