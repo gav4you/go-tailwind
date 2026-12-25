@@ -12,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -403,6 +404,56 @@ func lateImports(c *tailwind4.Compiler) (warnings []string) {
 		warnings = append(warnings, late.Error())
 	}
 	return warnings
+}
+
+// leftOut returns the warnings about CSS of the project that is not in the minified
+// stylesheet, because it is not valid.
+func leftOut(c *tailwind4.Compiler, skipped []lightningcss.Skipped) (warnings []string) {
+	starts := make([]int, len(skipped))
+	for i, s := range skipped {
+		starts[i] = s.Pos
+	}
+	type warning struct{ file, message string }
+	var all []warning
+	places := map[warning][]*tailwind4.Place{}
+	late := c.LateImports() // lateImports has a warning about them
+	for i, place := range c.PlacesAt(starts) {
+		// Any text can have what looks like a class, such as `bg-[var(...)]`
+		if place == nil || slices.ContainsFunc(late, func(p *tailwind4.Place) bool { return p.File == place.File && p.Start == place.Start }) {
+			continue
+		}
+		s, why := skipped[i], "it is not valid CSS"
+		if strings.HasPrefix(s.Text, "@") {
+			why = "it is not valid there"
+		} else if s.IsRule {
+			why = "this selector is not valid"
+		}
+		message := "left out `" + oneLine(s.Text) + "`, because " + why
+		if len(s.Lost) > 0 {
+			message += ", and with it the declarations before it: " + enumerate(s.Lost)
+		}
+		w := warning{place.File.Path, message}
+		if places[w] = append(places[w], place); len(places[w]) == 1 {
+			all = append(all, w)
+		}
+	}
+	for _, w := range all {
+		message := w.message
+		if more := len(places[w]) - 1; more > 0 {
+			message += fmt.Sprintf(" (and %d more like it in this file)", more)
+		}
+		warnings = append(warnings, (&tailwind4.Error{Message: message, Place: places[w][0]}).Error())
+	}
+	return warnings
+}
+
+// oneLine returns a piece of CSS for a message.
+func oneLine(css string) string {
+	css = strings.Join(strings.Fields(css), " ")
+	if len(css) > 200 {
+		css = strings.ToValidUTF8(css[:200], "") + "…"
+	}
+	return css
 }
 
 // sources returns where to look for the class names of a stylesheet for Tailwind 4.

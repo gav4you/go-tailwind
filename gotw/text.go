@@ -109,14 +109,15 @@ func (o TextOptions) build(res *Result) error {
 		return err
 	}
 	last := Options{Minify: o.Minify, Optimize: o.Optimize, Browsers: o.Browsers}
-	if css, err = last.finish(css, 4); err != nil {
+	css, skipped, err := last.finish(css, 4)
+	if err != nil {
 		return err
 	}
 	*res = Result{
 		CSS:        styleEnd.ReplaceAllString(css, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   slices.Concat(c.Warnings(), lateImports(c), unusedSources(c), last.withoutLayers()),
+		Warnings:   slices.Concat(c.Warnings(), lateImports(c), unusedSources(c), last.withoutLayers(), leftOut(c, skipped)),
 	}
 	return nil
 }

@@ -9,7 +9,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -63,6 +62,7 @@ type Builder struct {
 	warnings  []string // of the engine's last build
 	noClasses bool     // it has a place for classes and got none
 	built     string   // what the engine built for res
+	leftOut   []string // warnings about what is in built and not in res
 	res       Result   // the last good build
 	loadErr   error    // why the files could not be read
 	buildErr  error    // why the last build failed
@@ -454,10 +454,16 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.o.finish(built, b.version); err != nil {
+		var skipped []lightningcss.Skipped
+		if css, skipped, err = b.o.finish(built, b.version); err != nil {
 			return err
 		}
+		b.leftOut = nil
+		if len(skipped) > 0 {
+			b.leftOut = leftOut(e.last, skipped)
+		}
 	}
+	b.warnings = append(b.warnings, b.leftOut...)
 	b.built, b.res.SourceMap = built, ""
 	if e != nil {
 		b.res.SourceMap = e.sourceMap
@@ -520,15 +526,16 @@ func (o Options) withoutLayers() []string {
 	return []string{"the stylesheet does nothing in " + enumerate(none) + ", because Tailwind 4 needs cascade layers. Tailwind 3 is for browsers without them"}
 }
 
-// finish is what the options do to the output of that version of Tailwind.
-func (o Options) finish(css string, version int) (string, error) {
+// finish is what the options do to the output of that version of Tailwind. It also
+// returns what they leave out of it.
+func (o Options) finish(css string, version int) (small string, skipped []lightningcss.Skipped, err error) {
 	older, err := o.olderBrowsers()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	small := css
+	small = css
 	if version == 4 && o.isOptimized() {
-		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next, older)
+		small, skipped, err = lightningcss.OptimizeAndNote(css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
 		small, err = runLightningCSS(small, lightningcss.NextTargets)
@@ -536,13 +543,9 @@ func (o Options) finish(css string, version int) (string, error) {
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
 		// Nobody sees these lines, so the place is what is on it
-		text := wrong.Text
-		if len(text) > 200 {
-			text = strings.ToValidUTF8(text[:200], "") + "…"
-		}
-		return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, text)
+		return "", nil, fmt.Errorf("gotw: %s, in %q", wrong.Message, oneLine(wrong.Text))
 	}
-	return small, err
+	return small, skipped, err
 }
 
 // note records that a file changed.

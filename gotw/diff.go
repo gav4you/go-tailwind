@@ -152,7 +152,7 @@ func (b *Builder) madeOtherwise(old string) string {
 		return "" // these options have no effect
 	}
 	isFrom := func(o Options) bool {
-		css, err := o.finish(b.built, b.version)
+		css, _, err := o.finish(b.built, b.version)
 		return err == nil && normalized(css) == old
 	}
 	switch {

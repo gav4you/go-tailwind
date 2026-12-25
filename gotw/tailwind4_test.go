@@ -282,6 +282,64 @@ func TestTailwind4Options(t *testing.T) {
 	}
 }
 
+// The minifier loses CSS that is not valid. Tailwind's command shows that part of the
+// output, and gotw says where it is in the project.
+func TestLeftOut(t *testing.T) {
+	folder := t.TempDir()
+	file := func(name, content string) string {
+		path := filepath.Join(folder, name)
+		must(t, os.WriteFile(path, []byte(content), 0o644))
+		return path
+	}
+	input := file("app.css", `@import "tailwindcss";
+@import "./fonts.css" layer(base);
+@theme static { --color-a: var(...); }
+@layer components {
+	.a { @apply flex; color: var(...); }
+}
+[data-theme=90s] { --color-b: red; }
+@utility b { color: var(...); }
+`)
+	file("fonts.css", `/* ä */ @media print { a { @font-face { src: url(a); } @font-face { src: url(b); } } }`)
+	page := file("app.html", `<p class="b top-[var(...)]">`)
+	want := []string{
+		"app.css:3:17: left out `--color-a: var(...)`, because it is not valid CSS, and with it the declarations before it: --font-sans, --font-mono and 2 more",
+		"app.css:8:14: left out `color: var(...)`, because it is not valid CSS",
+		"fonts.css:1:28: left out `@font-face`, because it is not valid there (and 1 more like it in this file)",
+		"app.css:5:20: left out `color: var(...)`, because it is not valid CSS, and with it the declarations before it: display",
+		"app.css:7:1: left out `[data-theme=90s]`, because this selector is not valid",
+	}
+	for _, o := range []gotw.Options{{Minify: true}, {Optimize: true}, {Browsers: []string{"chrome 99"}}, {}} {
+		if !o.Minify && !o.Optimize && o.Browsers == nil {
+			want = nil
+		}
+		o.Dir, o.Input = folder, input
+		b := gotw.NewBuilder(o)
+		var css []string
+		for _, text := range []string{`<p class="b top-[var(...)]">`, `<p class="b top-[var(...)]"> and more`, `<p class="b flex">`} {
+			must(t, os.WriteFile(page, []byte(text), 0o644))
+			res, err := b.Build()
+			must(t, err)
+			css = append(css, res.CSS)
+			var got []string
+			for _, w := range res.Warnings {
+				got = append(got, strings.TrimPrefix(w, filepath.ToSlash(folder)+"/"))
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%+v, %s:\ngot  %q\nwant %q", o, text, got, want)
+			}
+		}
+		if css[0] != css[1] || css[1] == css[2] {
+			t.Errorf("%+v: the second text should give the same stylesheet as the first, and the third another one", o)
+		}
+	}
+	res, err := gotw.BuildText(gotw.TextOptions{CSS: `@import "tailwindcss"; a { color: red; top: var(...) }`, Content: []string{"flex"}, Minify: true})
+	must(t, err)
+	if want := []string{"input.css:1:40: left out `top: var(...)`, because it is not valid CSS, and with it the declarations before it: color"}; !slices.Equal(res.Warnings, want) {
+		t.Errorf("BuildText: warnings %q, want %q", res.Warnings, want)
+	}
+}
+
 // A program that is built in the folder of the project is not a file to scan.
 func TestProgramIsNotScanned(t *testing.T) {
 	program, err := os.Executable()
