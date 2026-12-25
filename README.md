@@ -69,6 +69,8 @@ It writes an input CSS for Tailwind 4, or a [`tailwind.config.js`](docs/config.m
 
     go4wind -cwd web -i src/input.css -o ../static/app.css
 
+If Vite, Next.js, webpack or a tool like them builds the stylesheet there, it says from version 1.2 on what to change, so that this build gets its CSS [from `go4wind`](docs/front-ends.md#in-a-node-build).
+
 `-tailwind 3` sets up a project for Tailwind 3, `-i` and `-c` name other files than the usual ones, and `-cwd` another folder.
 
 The finished `static/app.css` can be in your repository or not: [this is how to decide](docs/go.md#publish-the-stylesheet-or-not). If AI assistants work on your project, [this text](docs/check.md#for-ai-assistants) tells them how its stylesheet is made.
@@ -81,7 +83,7 @@ The finished `static/app.css` can be in your repository or not: [this is how to 
 | [Command](docs/command.md) | [every option](docs/command.md), [watch mode](docs/command.md#watch-mode), [when no classes are found](docs/command.md#when-no-classes-are-found), [older browsers](docs/command.md#older-browsers) |
 | [Config and plugins](docs/config.md) | [Tailwind 3 or 4](docs/config.md#tailwind-3-or-4), <a name="tailwind-4"></a>[Tailwind 4](docs/config.md#tailwind-4), [the config for Tailwind 3](docs/config.md#config-for-tailwind-3), [what `go4wind` reads in JavaScript](docs/config.md#what-it-reads-in-a-javascript-or-typescript-config), <a name="configs-that-run-code"></a>[configs that run code](docs/config.md#configs-that-run-code), [plugins](docs/config.md#plugins), [your own CSS](docs/config.md#your-own-css) |
 | [In a Go app](docs/go.md) | [the Go package](docs/go.md#go-package), [serve the stylesheet](docs/go.md#serve-it-from-a-go-web-app), [component libraries](docs/go.md#component-libraries), [publish the stylesheet or not](docs/go.md#publish-the-stylesheet-or-not), [Docker and GitHub workflows](docs/go.md#in-a-dockerfile-or-a-github-workflow), [build it inside your app](docs/go.md#build-it-inside-your-app), [merge conflicting classes](docs/go.md#merge-conflicting-classes) |
-| [Node front ends and Hugo](docs/front-ends.md) | [one stylesheet for both sides](docs/front-ends.md#a-go-back-end-with-a-node-front-end), <a name="in-a-node-build"></a>[Vite, Next.js and other Node builds](docs/front-ends.md#in-a-node-build), [Hugo](docs/front-ends.md#in-a-hugo-site) |
+| [Node front ends and Hugo](docs/front-ends.md) | [one stylesheet for both sides](docs/front-ends.md#a-go-back-end-with-a-node-front-end), <a name="in-a-node-build"></a>[Vite, Next.js and other Node builds](docs/front-ends.md#in-a-node-build), [in a Dockerfile](docs/front-ends.md#in-a-dockerfile), [on Vercel, Netlify or Cloudflare](docs/front-ends.md#on-vercel-netlify-or-cloudflare), [Hugo](docs/front-ends.md#in-a-hugo-site) |
 | [Check class names](docs/check.md) | [misspelled and unknown classes](docs/check.md), [classes that Tailwind does not see](docs/check.md#classes-that-tailwind-does-not-see), [rules of your own](docs/check.md#rules-of-your-own), [editors](docs/check.md#in-an-editor), [AI assistants](docs/check.md#for-ai-assistants) |
 | [Safety and limits](docs/limits.md) | [projects you don't trust](docs/limits.md#projects-you-dont-trust), [known limits](docs/limits.md#known-limits) |
 

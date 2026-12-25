@@ -61,5 +61,8 @@
  },
  "media-commas": {
   "css": "@media screen,print { .a { color: red; } }\n@media (min-width:1px) , (max-width: 2px) and (orientation:portrait) { .b { color: red; } }\n.c { @media print,screen { color: red; } }\n"
+ },
+ "grid-on": {
+  "css": "/* autoprefixer grid: autoplace */\n.a { display: grid; grid-template-columns: 1fr 2fr; grid-gap: 1px; justify-self: end; align-self: center; }\n.b { display: inline-grid; grid-template-areas: \"a b\"; place-items: center; grid-row: 1 / span 2; }\n.c { /* autoprefixer grid: off */ display: grid; justify-items: end; user-select: none; }\n"
  }
 }

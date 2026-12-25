@@ -1,0 +1,130 @@
+package setup
+
+import (
+	"fmt"
+	"maps"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestNodeBuild has projects with front ends that a tool in Node builds. It compares
+// what they get for the package of Tailwind there.
+func TestNodeBuild(t *testing.T) {
+	const (
+		vite      = `{"devDependencies": {"@tailwindcss/vite": "^4", "vite": "^8"}}`
+		next      = `{"dependencies": {"next": "16"}, "devDependencies": {"tailwindcss": "^3.4.1"}}`
+		viteFile  = "import { defineConfig } from 'vite'\nimport tailwindcss from '@tailwindcss/vite'\n\nexport default defineConfig({\n  optimizeDeps: { exclude: ['@tailwindcss/vite'] },\n  plugins: [tailwindcss()],\n})\n"
+		viteOwn   = "import tailwindcss from './go4wind.js'\n\nexport default {\n  plugins: [tailwindcss()],\n}\n"
+		postCSS3  = "module.exports = {\n  plugins: {\n    'postcss-import': {},\n    'tailwindcss/nesting': {},\n    tailwindcss: {},\n    autoprefixer: {},\n  },\n}\n"
+		postCSS4  = "export default {\n  plugins: [\"@tailwindcss/postcss\"],\n}\n"
+		config3   = "module.exports = { content: ['./src/**/*.tsx'] }"
+		vite4     = "@tailwindcss/vite | -vite-plugin -o "
+		postCSS   = "[process.cwd() + '/go4wind.cjs']"
+		forVite   = " | import tailwindcss from '@tailwindcss/vite' > import tailwindcss from './go4wind"
+		forLayout = `<body class="p-1">{{ block "main" . }}</body>`
+	)
+	for _, tt := range []struct {
+		name    string
+		project files
+		o       Options
+		want    string // version | input | node build | changes | other builds | template | Dockerfiles
+	}{
+		{"Vite", files{"web/package.json": vite, "web/vite.config.ts": viteFile, "web/src/app.css": base4}, Options{},
+			"4 | web/src/app.css | web/vite.config.ts makes web/src/app.css with " + vite4 + "web/go4wind.ts" + forVite + "'"},
+		{"in its folder", files{"web/package.json": vite, "web/vite.config.mjs": viteFile, "web/src/app.css": base4}, Options{Dir: "web"},
+			"4 | web/src/app.css | web/vite.config.mjs makes web/src/app.css with " + vite4 + "web/go4wind.mjs" + forVite + ".mjs'"},
+		{"a given stylesheet", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/a.css": base4, "web/src/b.css": base4}, Options{Input: "web/src/b.css"},
+			"4 | web/src/b.css | web/vite.config.js makes web/src/b.css with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
+		{"PostCSS, with Tailwind 3", files{"package.json": next, "postcss.config.js": postCSS3, "tailwind.config.js": config3, "src/app.css": base3}, Options{},
+			"3 | src/app.css | postcss.config.js makes src/app.css with tailwindcss | -postcss-plugin -o go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
+		{"a list of plugins", files{"web/package.json": next, "web/postcss.config.mjs": postCSS4, "web/app/a.css": base4}, Options{},
+			`4 | web/app/a.css | web/postcss.config.mjs makes web/app/a.css with @tailwindcss/postcss | -postcss-plugin -o web/go4wind.cjs | plugins: ["@tailwindcss/postcss"], > plugins: [process.cwd() + '/go4wind.cjs'],`},
+		{"JSON", files{"web/package.json": `{"devDependencies": {"@angular/build": "22"}}`, "web/.postcssrc.json": `{ "plugins": { "@tailwindcss/postcss": {} } }`, "web/src/a.css": base4}, Options{},
+			`4 | web/src/a.css | web/.postcssrc.json makes web/src/a.css with @tailwindcss/postcss | -postcss-plugin -o web/go4wind.cjs | { "plugins": { "@tailwindcss/postcss": {} } } > { "plugins": { "./go4wind.cjs": {} } }`},
+		{"PostCSS in the config of Vite", files{"package.json": `{"dependencies": {"vite": "8"}}`, "tailwind.config.ts": "import type {Config} from 'tailwindcss'\nexport default {content: ['*.vue']} satisfies Config",
+			"vite.config.ts": "// import tailwindcss from 'tailwindcss'\nimport tailwindcss from 'tailwindcss'\nexport default { css: { postcss: { plugins: [tailwindcss()] } } }", "a.css": base3}, Options{},
+			"3 | a.css | vite.config.ts makes a.css with tailwindcss | -postcss-plugin -o go4wind.cjs | import tailwindcss from 'tailwindcss' > import tailwindcss from './go4wind.cjs'"},
+		{"a config in a folder", files{"web/package.json": next, "web/conf/postcss.config.cjs": "module.exports = { plugins: [require('tailwindcss')('./tw.js'), require('autoprefixer')] }", "web/conf/a.css": base3}, Options{},
+			"3 | web/conf/a.css | web/conf/postcss.config.cjs makes web/conf/a.css with tailwindcss | -postcss-plugin -o web/go4wind.cjs | module.exports = { plugins: [require('tailwindcss')('./tw.js'), require('autoprefixer')] } > module.exports = { plugins: [require('../go4wind.cjs')('./tw.js'), require('autoprefixer')] }"},
+		{"a loader", files{"web/package.json": "{}", "web/webpack.config.js": "module.exports = {\n  module: { rules: [{ test: /\\.css$/, use: [\n    'css-loader',\n    { loader: '@tailwindcss/webpack' },\n  ] }] },\n}", "web/a.css": base4}, Options{},
+			"4 | web/a.css | web/webpack.config.js makes web/a.css with @tailwindcss/webpack | -webpack-loader -o web/go4wind-loader.cjs | { loader: '@tailwindcss/webpack' }, > { loader: './go4wind-loader.cjs' },"},
+		{"the package of 4, and the stylesheet of 3", files{"web/package.json": next, "web/postcss.config.mjs": postCSS4, "web/tailwind.config.js": config3, "web/a.css": base3}, Options{},
+			`4 | web/a.css | web/postcss.config.mjs makes web/a.css with @tailwindcss/postcss | -postcss-plugin -o web/go4wind.cjs | plugins: ["@tailwindcss/postcss"], > plugins: [process.cwd() + '/go4wind.cjs'],`},
+		{"two configs", files{"package.json": vite, "vite.config.js": viteFile, "postcss.config.cjs": postCSS3, "a.css": base4}, Options{},
+			"4 | a.css | vite.config.js makes a.css with " + vite4 + "go4wind.js" + forVite + ".js'"},
+
+		// Without a stylesheet in CSS
+		{"SCSS", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.scss": base4}, Options{},
+			"4: web/vite.config.js is for it | | web/vite.config.js makes something with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
+		{"SCSS, with Tailwind 3", files{"web/package.json": next, "web/postcss.config.js": postCSS3, "web/conf/tw.js": config3, "web/src/app.scss": base3}, Options{},
+			"3: web/postcss.config.js is for it | | web/postcss.config.js makes something with tailwindcss | -postcss-plugin -o web/go4wind.cjs | tailwindcss: {}, > " + postCSS + ": {},"},
+
+		// Something else
+		{"the plugin is there", files{"web/package.json": vite, "web/vite.config.js": viteOwn, "web/app.css": base4}, Options{},
+			"4 | web/app.css | web/vite.config.js makes web/app.css with web/go4wind.js"},
+		{"the plugin for PostCSS is there", files{"package.json": next, "postcss.config.js": strings.Replace(postCSS3, "tailwindcss:", postCSS+":", 1), "tailwind.config.js": config3, "app.css": base3}, Options{},
+			"3 | app.css | postcss.config.js makes app.css with go4wind.cjs"},
+		{"a config for PostCSS that nothing reads", files{"package.json": `{"scripts": {"css": "tailwindcss -i in.css -o out.css"}, "dependencies": {"vite": "8"}}`, "postcss.config.js": postCSS3, "tailwind.config.js": config3, "in.css": base3}, Options{},
+			"3 | in.css"},
+		{"the same with a tool that has its own", files{"package.json": `{"devDependencies": {"postcss": "8", "react-scripts": "5"}}`, "postcss.config.js": postCSS3, "tailwind.config.js": config3, "in.css": base3}, Options{},
+			"3 | in.css"},
+		{"another stylesheet too", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.css": base4, "views/app.css": base4}, Options{},
+			"4 | views/app.css | web/vite.config.js makes web/src/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
+		{"another one for 3", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/src/app.css": base4, "tailwind.config.js": below, "views/app.css": base3}, Options{},
+			"3 | views/app.css | web/vite.config.js makes web/src/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js'"},
+		{"several front ends", files{"a/package.json": vite, "a/vite.config.js": viteFile, "a/app.css": base4, "b/package.json": next, "b/postcss.config.mjs": postCSS4, "b/app.css": base4, "c/package.json": vite, "c/vite.config.js": viteFile, "c/vitest.config.js": viteFile}, Options{},
+			"4 | a/app.css | a/vite.config.js makes a/app.css with " + vite4 + "a/go4wind.js" + forVite + ".js' | b/postcss.config.mjs, c/vite.config.js"},
+		{"templates", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/app.css": base4, "web/index.html": forLayout, "docs/a.html": `<p class="p-1">`, "views/layout.html": forLayout, "views/a.templ": `<p class="p-1">`}, Options{},
+			"4 | web/app.css | web/vite.config.js makes web/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js' | | views/a.templ static/app.css"},
+		{"Dockerfiles", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/app.css": base4,
+			"Dockerfile": "FROM golang:1.27 AS build\nFROM --platform=$BUILDPLATFORM docker.io/library/node:24-alpine AS web\n", "Containerfile": "ARG GO=1.27\nfrom oven/bun:1\n", "web/Dockerfile.dev": "FROM ${NODE_IMAGE}\n",
+			"docker/ready.Dockerfile": "FROM node:24\nCOPY --from=go /go4wind /usr/local/bin/\n", "docker/Dockerfile": "# FROM node:24\nFROM ubuntu:24.04\nCOPY --from=node:24 /a /b\n"}, Options{},
+			"4 | web/app.css | web/vite.config.js makes web/app.css with " + vite4 + "web/go4wind.js" + forVite + ".js' | | | Containerfile, Dockerfile, web/Dockerfile.dev"},
+		{"pages with the script", files{"web/package.json": vite, "web/vite.config.js": viteFile, "web/app.scss": base4, "a.html": script4 + "<p class='p-1'>"}, Options{},
+			"4: web/vite.config.js is for it | input.css"},
+	} {
+		dir := write(t, tt.project)
+		if tt.o.Dir = filepath.Join(dir, tt.o.Dir); tt.o.Input != "" {
+			tt.o.Input = filepath.Join(dir, tt.o.Input)
+		}
+		r, err := Init(tt.o)
+		if err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+			continue
+		}
+		version := fmt.Sprint(r.Version)
+		if strings.HasSuffix(r.Reason, ".js is for it") {
+			version += ": " + r.Reason
+		}
+		parts := []string{version, r.Input, "", "", "", "", strings.Join(r.Dockerfiles, ", ")}
+		if b := r.Node; b != nil {
+			stylesheet := b.Stylesheet
+			if stylesheet == "" {
+				stylesheet = "something"
+			}
+			parts[2] = b.Config + " makes " + stylesheet + " with " + b.Plugin
+			if b.Package != "" {
+				parts[2] = b.Config + " makes " + stylesheet + " with " + b.Package + " | " + b.Option + " -o " + b.Plugin
+			}
+			var changes []string
+			for _, c := range b.Changes {
+				changes = append(changes, c.Old+" > "+c.New)
+			}
+			parts[3], parts[4] = strings.Join(changes, "; "), strings.Join(r.More, ", ")
+			if r.Template != "" {
+				parts[5] = r.Template + " " + r.Output
+			}
+		}
+		for parts[len(parts)-1] == "" {
+			parts = parts[:len(parts)-1]
+		}
+		got := filepath.ToSlash(strings.ReplaceAll(strings.Join(parts, " | "), dir+string(filepath.Separator), ""))
+		if got = strings.ReplaceAll(got, "  ", " "); got != tt.want {
+			t.Errorf("%s:\n%s\nwant\n%s", tt.name, got, tt.want)
+		}
+		if after := read(t, dir); r.Node != nil && r.Node.Stylesheet == r.Input && !maps.Equal(after, tt.project) {
+			t.Errorf("%s: it changed the files", tt.name)
+		}
+	}
+}

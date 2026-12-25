@@ -137,8 +137,16 @@ func TestAllFiles(t *testing.T) {
 		}
 	}
 	check("p-1 p-2", "")
+	const unused = "/tailwind.config.js is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go"
 	p.write("web/tailwind.config.js", "module.exports = { content: ['./a.html'] }")
-	check("p-1 p-2", "web/tailwind.config.js is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+	check("p-1 p-2", "web"+unused)
+	for _, dir := range []string{"a", "b", "c", "d"} {
+		p.write(dir+"/tailwind.config.js", "module.exports = {}")
+	}
+	check("p-1 p-2", "a"+unused+"\nb"+unused+"\nc"+unused+"\n2 more configs in other folders are not used either")
+	for _, dir := range []string{"a", "b", "c", "d"} {
+		p.remove(dir + "/tailwind.config.js")
+	}
 	p.write("tailwind.config.js", "module.exports = { content: ['./c.html'] }")
 	check("p-3", "")
 	p.write("tailwind.config.js", "module.exports = {}")

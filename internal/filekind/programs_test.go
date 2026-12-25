@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestIsProgram(t *testing.T) {
+func TestHasNoClasses(t *testing.T) {
 	for start, want := range map[string]bool{
 		"\x7fELF\x02\x01\x01":                     true,
 		"\xcf\xfa\xed\xfe\x07":                    true,
@@ -15,16 +15,18 @@ func TestIsProgram(t *testing.T) {
 		"#!/bin/sh":                               false,
 		"ELF":                                     false,
 		"":                                        false,
+		"// The Vite plugin of go4wind, which":    true,
+		"// The Vite plugin that we use":          false,
 	} {
 		content := start + strings.Repeat("\x00", 2000)
 		if start == "" {
 			content = ""
 		}
-		if got := IsProgram(content); got != want {
-			t.Errorf("IsProgram(%q…) = %v", start, got)
+		if got := HasNoClasses(content); got != want {
+			t.Errorf("HasNoClasses(%q…) = %v", start, got)
 		}
-		if got := IsProgram([]byte(start)); got != want {
-			t.Errorf("IsProgram(%q) = %v", start, got)
+		if got := HasNoClasses([]byte(start)); got != want {
+			t.Errorf("HasNoClasses(%q) = %v", start, got)
 		}
 	}
 }

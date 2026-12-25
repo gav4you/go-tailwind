@@ -43,6 +43,30 @@ func TestApplyOutsideRule(t *testing.T) {
 	}
 }
 
+// TestGridForIE: Internet Explorer's own grid is not there. A stylesheet can ask for it
+// with a comment, which is an error where Tailwind would write something.
+func TestGridForIE(t *testing.T) {
+	cfg, err := ResolveConfig(NewObj())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const areas = ".a { grid-template-areas: 'a b' }\n.b { grid-area: a }"
+	for css, want := range map[string]string{
+		areas:                                    "",
+		"/* autoprefixer grid: on */\n" + areas:  "<css input>:3:6: go4wind can't write grid-area for Internet Explorer, which \"autoprefixer grid\" asks for. No other browser needs it, so take that comment out",
+		"/* autoprefixer grid: off */\n" + areas: "",
+		"/* autoprefixer grid: on */\n.b { grid-area: a }": "",
+	} {
+		got := ""
+		if _, err := BuildWith(cfg, css, nil, Options{Autoprefixer: true}); err != nil {
+			got = err.Error()
+		}
+		if got != want {
+			t.Errorf("%s\ngot the error %q\nwant %q", css, got, want)
+		}
+	}
+}
+
 // TestPostCSSFixtures runs all fixture inputs through the PostCSS-plugin
 // pipeline (expected-postcss.json: postcss([tailwindcss(config)]) output).
 func TestPostCSSFixtures(t *testing.T) {

@@ -43,6 +43,17 @@ type Result struct {
 	Warnings []string // what they lack
 	Pages    []string // the files with something for the script, and the lines
 	Classes  bool     // whether a file of the project has classes already
+
+	// Node is the build of a front end that makes Input. If something else has to make
+	// that, it is one that makes another stylesheet. It is nil if there is none.
+	Node *NodeBuild
+	// More are the configs of the other front ends with such a build.
+	More []string
+	// Template is one with classes that is not in the folder of the front end for Input,
+	// or "".
+	Template string
+	// Dockerfiles are those with a stage for Node that does not have this command yet.
+	Dockerfiles []string
 }
 
 // Init writes the files that are not there yet. It never changes one. If the project
@@ -52,7 +63,8 @@ func Init(o Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Result{Dir: o.Dir, Version: o.Version, Config: o.Config, Input: o.Input, Classes: p.classes}
+	p.findNodeBuilds()
+	r := &Result{Dir: o.Dir, Version: o.Version, Config: o.Config, Input: o.Input, Classes: p.classes, Dockerfiles: p.dockerfiles}
 	if r.Version == 0 {
 		r.Version, r.Reason = p.version(o)
 	}
@@ -67,6 +79,8 @@ func Init(o Options) (*Result, error) {
 		r.Dir = p.runsIn(r.Config)
 	case r.Config == "" && p.config != "":
 		r.Config = p.config
+	case r.Config == "" && len(p.pages) == 0 && p.nodeBuild(3) != nil:
+		// It has one with another name, which that build knows
 	case r.Config == "":
 		r.Config = filepath.Join(o.Dir, "tailwind.config.js")
 	case filepath.Ext(r.Config) == ".json" && !exists(r.Config):
@@ -78,7 +92,7 @@ func Init(o Options) (*Result, error) {
 		r.Pages = append(r.Pages, page.String())
 	}
 
-	if r.Version == 3 {
+	if r.Version == 3 && r.Config != "" {
 		there, err := r.create(r.Config, s.configText(r.Config, p.content(), p.isModule(r.Config)), "settings", s.set)
 		switch {
 		case err != nil:
@@ -106,6 +120,15 @@ func Init(o Options) (*Result, error) {
 		r.Dir = p.folderOf(r.Input)
 	}
 	r.Output, r.Address = p.output(r.Dir)
+	if r.Node, r.More = p.nodeBuildFor(r.Input, r.Version); r.Node != nil && r.Node.Stylesheet == r.Input {
+		if r.Input == "" {
+			r.Dir = r.Node.Folder
+			return r, nil
+		}
+		if r.Template = p.templateOutside(r.Node.Folder); r.Template != "" {
+			r.Output, _ = p.output(o.Dir)
+		}
+	}
 	if r.Input == "" && len(s.styles) > 0 && isBelow {
 		r.Warnings = append(r.Warnings, "the styles of "+listed(s.styled)+" are in no stylesheet yet")
 	} else if r.Input == "" && (r.Version == 4 || len(s.styles) > 0) {
@@ -167,10 +190,11 @@ func listed(pages []*page) string {
 	for _, p := range pages {
 		names = append(names, p.String())
 	}
-	return inWords(names)
+	return InWords(names)
 }
 
-func inWords(names []string) string {
+// InWords lists the first of these names, and counts the others.
+func InWords(names []string) string {
 	if n := len(names) - 3; n > 0 {
 		names = append(names[:3], fmt.Sprintf("%d more", n))
 	}
@@ -197,6 +221,8 @@ type project struct {
 	dir     string
 	config  string           // the config for Tailwind 3, or ""
 	inputs  map[int][]string // the stylesheets that load Tailwind, by its version
+	builds  []*NodeBuild     // the builds of front ends that make stylesheets
+	byNode  []*NodeBuild     // the same by stylesheet
 	below   []string         // the configs in folders of the project
 	needs3  string           // a package.json that asks for Tailwind 3, or ""
 	copied3 string           // a copy of the script for version 3, or ""
@@ -205,6 +231,9 @@ type project struct {
 	pages   []*page
 	exts    []string // of the files with classes
 	classes bool     // there are such files
+
+	templates   []string // those for Go that have classes
+	dockerfiles []string // those with a stage for Node, but not this command
 }
 
 var (
@@ -214,7 +243,8 @@ var (
 	moduleRe   = lazyregexp.New(`"type"\s*:\s*"module"`)
 )
 
-// look reads the files of a project that Tailwind 4 would look for classes in.
+// look reads the files of a project that Tailwind 4 would look for classes in, and the
+// Dockerfiles.
 func look(dir string) (*project, error) {
 	p := &project{dir: dir, inputs: map[int][]string{}}
 	for _, name := range tailwind.ConfigFiles {
@@ -230,7 +260,10 @@ func look(dir string) (*project, error) {
 		p.modules = moduleRe.Match(text)
 	}
 
-	files, err := scanner.Files([]tailwind4.Source{{Base: dir, Pattern: "**/*"}})
+	files, err := scanner.Files([]tailwind4.Source{
+		{Base: dir, Pattern: "**/*"},
+		{Base: dir, Pattern: "**/{Dockerfile,Containerfile}"}, // have no extension, so they are not in the line above
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +282,19 @@ func look(dir string) (*project, error) {
 		}
 		path := filepath.ToSlash(rel)
 		p.node = p.node || filepath.Base(file) == "package.json"
-		if filekind.IsTest(path) || strings.Contains("/"+path, "/.") || slices.ContainsFunc(strings.Split(path, "/"), filekind.IsOthers) || filekind.IsDocument(path) {
+		if filekind.IsTest(path) || slices.ContainsFunc(strings.Split(path, "/"), filekind.IsOthers) {
+			continue
+		}
+		if b := readNodeBuild(filepath.Join(dir, rel)); b != nil && b.isUsed() {
+			p.builds = append(p.builds, b)
+		}
+		if strings.Contains("/"+path, "/.") {
+			continue
+		}
+		if isDockerfileForNode(file) {
+			p.dockerfiles = append(p.dockerfiles, filepath.Join(dir, rel))
+		}
+		if filekind.IsDocument(path) {
 			continue
 		}
 		text, err := jsmodule.FromDisk(file)
@@ -277,6 +322,9 @@ func look(dir string) (*project, error) {
 		}
 		if ext := filepath.Ext(file); ext != "" && ext != ".svg" && ext != ".xml" && classRe.Match(text) {
 			exts[ext[1:]] = true
+			if isTemplate(ext, text) {
+				p.templates = append(p.templates, file)
+			}
 		}
 	}
 	p.classes = len(exts) > 0
@@ -308,12 +356,16 @@ func (p *project) version(o Options) (version int, reason string) {
 		return 3, o.Config + " is a config for it"
 	case len(p.inputs[4]) > 0:
 		return 4, p.inputs[4][0] + " loads it"
+	case len(p.inputs[3]) == 0 && p.nodeBuild(4) != nil:
+		return 4, p.nodeBuild(4).Config + " is for it"
 	case p.config != "":
 		return 3, "there is " + p.config
 	case len(p.below) > 0:
 		return 3, "there is " + p.below[0]
 	case len(p.inputs[3]) > 0:
 		return 3, p.inputs[3][0] + " loads it"
+	case p.nodeBuild(3) != nil:
+		return 3, p.nodeBuild(3).Config + " is for it"
 	case p.needs3 != "":
 		return 3, p.needs3 + " asks for it"
 	}
@@ -352,7 +404,7 @@ func (p *project) onlyBelow() (config string, err error) {
 	}
 	configs := slices.Sorted(maps.Values(folders))
 	if len(configs) > 1 {
-		return "", fmt.Errorf("there are several setups: %s. Name the folder of one with -cwd, or a new config with -c", inWords(configs))
+		return "", fmt.Errorf("there are several setups: %s. Name the folder of one with -cwd, or a new config with -c", InWords(configs))
 	}
 	return configs[0], nil
 }

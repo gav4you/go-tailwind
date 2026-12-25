@@ -1,20 +1,31 @@
 // The part that the plugins for PostCSS and Vite and the loader for webpack share: it
 // starts go4wind and asks it for stylesheets.
 
-// The programs that are running, by command. Each ends with this process. Vite
+// The command that wrote this file, as this project runs it.
+const go4wind = 'go4wind'
+
+// The programs that were started, by command. Each ends with this process. Vite
 // loads its config anew when that is edited, and this file too, but goes on with
 // the same programs.
 const programs = (globalThis[Symbol.for('go4wind')] ??= new Map())
 
 // ask returns the answer to a request. The program can ask back for a file, which
 // find has to look for.
-function ask(command, request, find) {
+async function ask(command, request, find) {
   command = [].concat(command)
   const key = JSON.stringify(command)
   if (!programs.has(key)) {
     programs.set(key, start(command, () => programs.delete(key)))
   }
-  return programs.get(key)(request, find)
+  try {
+    return await programs.get(key)(request, find)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    const at = command[0] === 'go' ? command.indexOf('tool') : -1
+    if (at < 0) throw new Error(notFound(command[0]))
+    // A Docker image for Node has no Go, but it can have the tool itself
+    return ask(command.slice(at + 1), request, find)
+  }
 }
 
 // start runs a program and returns the function that asks it for a stylesheet.
@@ -23,8 +34,8 @@ function start([file, ...args], onEnd) {
   const waiting = new Map()
   let lastId = 0
 
-  // The program keeps this process running only while there is an answer to
-  // wait for. In Bun, stdin never does, and has no unref.
+  // Node waits for the program only while there is an answer to come. In Bun,
+  // nothing waits for stdin, and it has no unref.
   for (const part of [child, child.stdin, child.stdout]) part.unref?.()
 
   let ended = false
@@ -34,9 +45,7 @@ function start([file, ...args], onEnd) {
     onEnd()
     for (const { reject } of waiting.values()) reject(error)
   }
-  child.on('error', (error) => {
-    end(error.code === 'ENOENT' ? new Error(notFound(file)) : error)
-  })
+  child.on('error', end)
   child.on('close', (code, signal) => {
     end(new Error(`go4wind: ${[file, ...args].join(' ')} -stdio ended (${signal || `exit code ${code}`})`))
   })
@@ -76,5 +85,6 @@ function start([file, ...args], onEnd) {
 }
 
 const notFound = (file) => `go4wind: the program ${file} was not found. Install it with
-  go install github.com/gav4you/go4wind/cmd/go4wind@latest
-or say how to run it with the option \`command\`, such as ['go', 'tool', 'go4wind'].`
+  go install github.com/gav4you/go4wind/${file === 'go4windjs' ? 'go4windjs/cmd/go4windjs' : 'cmd/go4wind'}@latest
+or say how to run it with the option \`command\`, such as ['go', 'tool', 'go4wind'].
+For Docker images and hosts such as Vercel: https://github.com/gav4you/go4wind/blob/main/docs/front-ends.md#in-a-dockerfile`

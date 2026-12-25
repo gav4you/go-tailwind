@@ -179,6 +179,8 @@ ENTRYPOINT ["/app"]
 
 The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves.
 
+If a stage with Node builds a front end, it can get its CSS from `go4wind` too: [this is how](front-ends.md#in-a-dockerfile).
+
 A workflow, such as `.github/workflows/test.yml`:
 
 ```yaml

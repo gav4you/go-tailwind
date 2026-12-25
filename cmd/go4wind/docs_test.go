@@ -229,12 +229,31 @@ func main() {
 	}
 }
 
-// TestDocsDeploy runs the commands in the Dockerfile and in the GitHub workflow of
+// TestDocsDeploy runs the commands in the Dockerfiles and in the GitHub workflow of
 // the documentation, without Docker and GitHub.
 func TestDocsDeploy(t *testing.T) {
-	app := filepath.Join(t.TempDir(), "app.exe")
-	for lang, command := range map[string]string{"dockerfile": "RUN ", "yaml": "- run: "} {
-		t.Run(lang, func(t *testing.T) {
+	programs := t.TempDir()
+	// run starts the commands of a line in dir. A Dockerfile puts the programs into /.
+	run := func(t *testing.T, dir, line string) {
+		for part := range strings.SplitSeq(line, " && ") {
+			words := strings.Fields(part)
+			if i := slices.Index(words, "-o"); i >= 0 && words[i+1][0] == '/' {
+				words[i+1] = filepath.Join(programs, words[i+1]+".exe")
+			}
+			var env []string
+			for len(words) > 0 && strings.Contains(words[0], "=") {
+				env, words = append(env, words[0]), words[1:]
+			}
+			if len(words) > 0 {
+				output(t, dir, env, words[0], words[1:]...)
+			}
+		}
+	}
+	for name, tt := range map[string]struct{ lines, command string }{
+		"Dockerfile": {inDocs(t, "dockerfile", "-o /app"), "RUN "},
+		"workflow":   {inDocs(t, "yaml", "- run: "), "- run: "},
+	} {
+		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			for path, text := range (files{
 				"go.mod":               goMod(t),
@@ -244,21 +263,9 @@ func TestDocsDeploy(t *testing.T) {
 			}) {
 				save(t, filepath.Join(dir, path), text)
 			}
-			for line := range strings.Lines(inDocs(t, lang, command)) {
-				_, line, _ = strings.Cut(strings.TrimSpace(line), command)
-				for part := range strings.SplitSeq(line, " && ") {
-					words := strings.Fields(part)
-					if i := slices.Index(words, "/app"); i >= 0 {
-						words[i] = app
-					}
-					var env []string
-					for len(words) > 0 && strings.Contains(words[0], "=") {
-						env, words = append(env, words[0]), words[1:]
-					}
-					if len(words) > 0 {
-						output(t, dir, env, words[0], words[1:]...)
-					}
-				}
+			for line := range strings.Lines(tt.lines) {
+				_, line, _ = strings.Cut(strings.TrimSpace(line), tt.command)
+				run(t, dir, line)
 			}
 			css, err := os.ReadFile(filepath.Join(dir, "static", "app.css"))
 			if err != nil || !strings.Contains(string(css), `.md\:flex{display:flex}`) {
@@ -266,9 +273,17 @@ func TestDocsDeploy(t *testing.T) {
 			}
 		})
 	}
-	if _, err := os.Stat(app); err != nil {
+	if _, err := os.Stat(filepath.Join(programs, "app.exe")); err != nil {
 		t.Error("the Dockerfile builds no program:", err)
 	}
+
+	// Of that for a front end, the stage without Node, which has only go.mod
+	dir := t.TempDir()
+	save(t, filepath.Join(dir, "go.mod"), goMod(t))
+	lines, _, _ := strings.Cut(inDocs(t, "dockerfile", "npm run build"), "\nFROM node:")
+	_, line, _ := strings.Cut(lines, "\nRUN ")
+	run(t, dir, line)
+	output(t, dir, nil, filepath.Join(programs, "go4wind.exe"), "-version")
 }
 
 // TestDocsAssistants runs the commands in the text for AI assistants, and the test
