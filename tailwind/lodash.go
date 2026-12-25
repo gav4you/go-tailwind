@@ -171,6 +171,7 @@ func (c *jsCall) lodashStep(name string) any {
 			c.m.unsupported(c.at, "lodash.defaults() for this value")
 		}
 		for _, from := range c.sources() {
+			c.onlyOwn(from)
 			for k, v := range c.named(from) {
 				if c.m.run.get(to, k) == nil {
 					c.m.setProperty(c.at, to, k, v, false)
@@ -275,7 +276,7 @@ func (c *jsCall) lodashStep(name string) any {
 				}
 				v = &jsList{items: []any{v}}
 			}
-			c.m.setProperty(c.at, out, k, v, false)
+			c.give(out, k, v)
 		}
 		return out
 	case "intersection":
@@ -294,11 +295,12 @@ func (c *jsCall) lodashStep(name string) any {
 			} else {
 				k = c.m.propertyKey(c.at, r)
 			}
-			c.m.setProperty(c.at, out, k, v, false)
+			c.give(out, k, v)
 		}
 		return out
 	case "omit":
 		of, out := c.arg(0), ownObj()
+		c.onlyOwn(of)
 		c.copyEach(of, func(name string, v any) { c.put(out, name, v) })
 		for _, path := range c.flat(nil, c.args[min(1, len(c.args)):], 1) {
 			names := c.pathNames(of, path)
@@ -310,6 +312,7 @@ func (c *jsCall) lodashStep(name string) any {
 		return out
 	case "omitBy", "pickBy":
 		f, out := c.iteratee(1), ownObj()
+		c.onlyOwn(c.arg(0))
 		c.copyEach(c.arg(0), func(k string, v any) {
 			key := any(k)
 			if isSymbol(k) {
@@ -622,17 +625,14 @@ func (c *jsCall) lodashIs(name string) bool {
 // each value. How many there are is settled at the start, and a value is read when its
 // turn comes.
 func (c *jsCall) each(v any) iter.Seq2[any, any] {
-	if a, ok := v.(*jsArguments); ok {
-		v = &jsList{items: a.items}
-	}
 	if o, ok := v.(*Obj); ok && c.hasLength(o) {
 		c.m.unsupported(c.at, "lodash."+c.name+"() of an object with a length")
 	}
 	return func(yield func(key, value any) bool) {
-		if items, ok := listOf(v); ok {
+		if items, ok := itemsOf(v); ok {
 			for i := range items {
 				var item any
-				if now, _ := listOf(v); i < len(now) {
+				if now, _ := itemsOf(v); i < len(now) {
 					item = now[i]
 				}
 				if !yield(float64(i), item) {
@@ -666,6 +666,7 @@ func (c *jsCall) names(v any) []string {
 	if isText(v) {
 		c.m.unsupported(c.at, "lodash."+c.name+"() of a text")
 	}
+	c.notPrototype(v)
 	var names []string
 	var kvs []keyVal
 	if l, ok := v.(*jsList); ok && l.holes && l.props == nil { // to lodash nothing is left out
@@ -690,7 +691,27 @@ func (c *jsCall) copyEach(from any, f func(name string, v any)) {
 		}
 		return
 	}
+	c.notPrototype(from)
 	c.m.copyEach(c.at, from, f)
+}
+
+// notPrototype stops for the prototype of a function, whose property constructor lodash
+// does not list.
+func (c *jsCall) notPrototype(v any) {
+	o, ok := v.(*Obj)
+	if !ok || !o.Has("constructor") {
+		return
+	}
+	if f, ok := c.m.run.get(o, "constructor").(*jsFunc); ok && f.isConstructor() && f.prototype() == any(o) {
+		c.m.unsupported(c.at, "lodash."+c.name+"() of the prototype of a function")
+	}
+}
+
+// onlyOwn stops for an object of which lodash also takes the properties that it inherits.
+func (c *jsCall) onlyOwn(v any) {
+	if inheritsMore(v) && len(c.m.enumerable(c.at, v)) > len(c.m.listed(c.at, v)) {
+		c.m.unsupported(c.at, "lodash."+c.name+"() of an object that inherits properties")
+	}
 }
 
 // hasLength tells of the objects that lodash takes for a list.
@@ -719,7 +740,7 @@ func listOfTexts(texts []string) *jsList {
 // itemsOf is listOf for lodash, to which the arguments of a function are a list too.
 func itemsOf(v any) ([]any, bool) {
 	if a, ok := v.(*jsArguments); ok {
-		return a.items, true
+		return a.list(), true
 	}
 	return listOf(v)
 }
@@ -832,8 +853,15 @@ func (c *jsCall) sources() []any {
 // put sets a property, unless it has this value.
 func (c *jsCall) put(to any, name string, v any) {
 	if old, _, ok := c.m.own(c.at, to, name); !ok || !sameKey(c.m.read(c.at, to, old), v) {
-		c.m.setProperty(c.at, to, name, v, false)
+		c.give(to, name, v)
 	}
+}
+
+func (c *jsCall) give(to any, name string, v any) {
+	if name == "__proto__" { // to lodash that is a name as any other
+		c.m.unsupported(c.at, "a property with the name __proto__")
+	}
+	c.m.setProperty(c.at, to, name, v, false)
 }
 
 // ---- paths ----
@@ -1023,7 +1051,13 @@ func (c *jsCall) isPlain(v any) bool {
 	switch x := behind(v).(type) {
 	case *Obj:
 		_, tagged := x.prop(tagName)
-		return (x.js == nil || x.js.proto == nil || x.js.proto == (jsread.Null{})) && !(tagged && x.attrs(tagName)&readOnly != 0)
+		if inheritsMore(x) && x.js.proto != (jsread.Null{}) {
+			if class, _ := c.m.run.props(x.js.proto).prop("constructor"); isLibrary(class, "Object") {
+				c.m.unsupported(c.at, "lodash."+c.name+"() with such an object")
+			}
+			return false
+		}
+		return !(tagged && x.attrs(tagName)&readOnly != 0)
 	case *PluginDef:
 		return true
 	case *jsNamedPlugin:
@@ -1066,6 +1100,7 @@ func (g *lodashMerge) merge(to, from any) {
 		g.m.unsupported(g.at, "lodash."+g.name+"() of objects that are nested so deeply")
 	}
 	defer func() { g.m.run.depth-- }()
+	g.onlyOwn(from)
 	for name, v := range g.named(from) {
 		if name == "constructor" {
 			g.m.unsupported(g.at, "lodash."+g.name+"() of an object with a constructor")

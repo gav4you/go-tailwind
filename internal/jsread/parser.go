@@ -11,10 +11,14 @@ type parser struct {
 	ambient      bool      // in a `declare`, which gives no values
 	layout       *Layout   // nil: nobody asked for it
 	vars         *[]string // Vars of the function or file
+	inner        int       // how many statements of the function or file are around this place
+	hoists       bool      // there was a function in one of them
+	super        Node      // the first super() in this part of a class
 	generator    bool      // in a generator function, where yield is an operator
 	async        bool      // in an async function, where await is one
 	types        bool      // there is syntax of TypeScript
 	modules      bool      // there is syntax of ES modules
+	accessible   bool      // a parameter with a word like private came, which makes it a property
 
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
@@ -120,6 +124,9 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 		if layout != nil {
 			layout.Stmts = append(layout.Stmts, StmtRange{start, p.last, stmts})
 		}
+	}
+	if p.hoists {
+		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
 	return f, nil
@@ -287,12 +294,95 @@ func (p *parser) block() []Stmt {
 
 // body parses what a function runs.
 func (p *parser) body(f *Func, generator bool) {
-	defer func(vars *[]string, generator, async bool) {
-		p.vars, p.generator, p.async = vars, generator, async
-	}(p.vars, p.generator, p.async)
-	p.vars, p.generator, p.async = &f.Vars, generator, f.Async
+	defer func(vars *[]string, generator, async, hoists bool, inner int) {
+		p.vars, p.generator, p.async, p.hoists, p.inner = vars, generator, async, hoists, inner
+	}(p.vars, p.generator, p.async, p.hoists, p.inner)
+	p.vars, p.generator, p.async, p.hoists, p.inner = &f.Vars, generator, f.Async, false, 0
 	f.Body = p.block()
+	if p.hoists {
+		f.Hoisted = hoisted(f.Body, f.names()...)
+	}
 	f.Strict = p.strict(f.Body)
+}
+
+// names are those of the parameters.
+func (f *Func) names() (names []string) {
+	for _, p := range f.Params {
+		names = append(names, p.Names()...)
+	}
+	if f.Rest != nil {
+		names = append(names, f.Rest.Names()...)
+	}
+	return names
+}
+
+// hoisted finds the functions in the blocks of a body that belong to the whole body as well,
+// and marks them. Browsers did so before there were functions in blocks: a function is there
+// for all if a var statement with its name could stand in its place, and if no parameter has
+// the name.
+func hoisted(body []Stmt, params ...string) (names []string) {
+	var block func(body []Stmt, taken []string, inner bool)
+	block = func(body []Stmt, taken []string, inner bool) {
+		around := taken // what the blocks around this one declare for themselves
+		taken = slices.Clip(taken)
+		for _, st := range body {
+			switch d := st.(type) {
+			case *VarDecl:
+				if d.Kind != "var" {
+					taken = append(taken, d.Target.Names()...)
+				}
+			case *FuncDecl:
+				if inner && !d.Func.Plain { // Node lets other functions with the same name take the place
+					taken = append(taken, d.Func.Name)
+				}
+			}
+		}
+		taken = slices.Clip(taken)
+		for _, st := range body {
+			switch d := st.(type) {
+			case *FuncDecl:
+				if name := d.Func.Name; inner && d.Func.Plain && !slices.Contains(around, name) && !slices.Contains(params, name) {
+					d.Hoisted = true
+					names = append(names, name)
+				}
+			case *Block:
+				block(d.Body, taken, true)
+			case *If:
+				block(d.Then, taken, true)
+				block(d.Else, taken, true)
+			case *Loop:
+				taken := taken
+				for _, st := range d.Init {
+					if v, ok := st.(*VarDecl); ok && v.Kind != "var" {
+						taken = append(taken, v.Target.Names()...)
+					}
+				}
+				block(d.Body, taken, true)
+			case *ForOf:
+				if d.Kind == "" || d.Kind == "var" {
+					block(d.Body, taken, true)
+				} else {
+					block(d.Body, append(taken, d.Target.Names()...), true)
+				}
+			case *Switch:
+				var all []Stmt
+				for _, c := range d.Cases {
+					all = append(all, c.Body...)
+				}
+				block(all, taken, true)
+			case *Try:
+				block(d.Body, taken, true)
+				if d.Param != nil && d.Param.Kind != NamePattern {
+					block(d.Catch, append(taken, d.Param.Names()...), true)
+				} else {
+					block(d.Catch, taken, true)
+				}
+				block(d.Finally, taken, true)
+			}
+		}
+	}
+	block(body, nil, false)
+	return names
 }
 
 // hoist notes what a var statement declares.
@@ -308,6 +398,8 @@ func one(s Stmt) []Stmt { return []Stmt{s} }
 // variable, a type declaration nothing.
 func (p *parser) statement() []Stmt {
 	defer p.leave(p.enter(4))
+	p.inner++
+	defer func() { p.inner-- }()
 	at := p.at()
 	if p.tok.kind == tokPunct {
 		switch p.tok.text {
@@ -419,15 +511,13 @@ func (p *parser) statement() []Stmt {
 		}
 		return one(s)
 	case "class":
-		c := p.class()
-		if f, ok := c.(*Func); ok && f.Name != "" {
-			return one(&VarDecl{At: at, Kind: "let", Target: &Pattern{At: at, Name: f.Name}, Init: f})
+		c, name := p.class()
+		if name != "" {
+			return one(&VarDecl{At: at, Kind: "let", Target: &Pattern{At: at, Name: name}, Init: c})
 		}
 		return one(&ExprStmt{at, c})
 	case "abstract":
-		if p.peek().is("class") {
-			p.types = true
-			p.next()
+		if p.atClass() {
 			return p.statement()
 		}
 	case "enum", "namespace", "module":
@@ -724,6 +814,13 @@ func (p *parser) exportDeclaration() []Stmt {
 				return one(&ExportDefault{at, f})
 			}
 			return []Stmt{&FuncDecl{At: f.At, Func: f}, &ExportDefault{at, &Ident{at, f.Name}}}
+		case p.atClass():
+			start := p.at()
+			c, name := p.class()
+			if name == "" {
+				return one(&ExportDefault{at, c})
+			}
+			return []Stmt{&VarDecl{At: start, Kind: "let", Target: &Pattern{At: start, Name: name}, Init: c}, &ExportDefault{at, &Ident{at, name}}}
 		case p.tok.is("interface"):
 			p.typeDeclaration()
 			return nil
@@ -795,6 +892,7 @@ func (p *parser) functionDeclaration() []Stmt {
 	if d.Func.Body == nil {
 		return nil
 	}
+	p.hoists = p.hoists || p.inner > 1
 	return one(d)
 }
 
@@ -816,6 +914,7 @@ func (p *parser) function(bodyless bool) *Func {
 	}
 	p.body(f, generator)
 	if generator {
+		f.Yields = true
 		f.stops(p.unsupported(f.At, "a generator function"))
 	}
 	return f
@@ -845,8 +944,8 @@ func (p *parser) parameters(f *Func) {
 			p.next()
 			p.typeAnnotation()
 		} else {
-			for (p.tok.is("public") || p.tok.is("private") || p.tok.is("readonly")) && p.peek().kind == tokName {
-				p.types = true
+			for slices.Contains(memberWords, p.tok.text) && p.tok.kind == tokName && p.peek().kind == tokName {
+				p.types, p.accessible = true, true
 				p.next()
 			}
 			param := p.pattern()
@@ -861,6 +960,13 @@ func (p *parser) parameters(f *Func) {
 			p.expect(",")
 		}
 	}
+	f.Defaults = slices.ContainsFunc(f.Params, (*Pattern).computes) || f.Rest.computes()
+}
+
+// computes reports whether there is an expression in a pattern.
+func (pt *Pattern) computes() bool {
+	return pt != nil && (pt.Default != nil || pt.Rest.computes() || slices.ContainsFunc(pt.Elems, (*Pattern).computes) ||
+		slices.ContainsFunc(pt.Props, func(p PatternProp) bool { return p.Computed != nil || p.Target.computes() }))
 }
 
 func (p *parser) pattern() *Pattern {
@@ -1231,10 +1337,14 @@ func (p *parser) postfix(x Node) Node {
 				x = &Member{At: at, X: x, Index: p.expression(), Optional: true}
 				p.expect("]")
 			default:
-				x = &Member{At: at, X: x, Name: p.name(), Optional: true}
+				x = &Member{At: at, X: x, Name: p.memberName(), Optional: true}
 			}
 		case p.tok.is("("):
+			_, super := x.(*Super)
 			x = &Call{At(x.Offset()), x, p.arguments(), false}
+			if super && p.super == nil {
+				p.super = x
+			}
 		case p.tok.is("`"):
 			p.template()
 			x = &Unsupported{at, "a tagged template"}
@@ -1266,9 +1376,16 @@ func (p *parser) member(x Node) Node {
 		return m
 	}
 	p.expect(".")
-	p.eat("#")
-	m.Name = p.name()
+	m.Name = p.memberName()
 	return m
+}
+
+// memberName parses the name after a dot, which can be a private one.
+func (p *parser) memberName() string {
+	if p.eat("#") {
+		return "#" + p.name()
+	}
+	return p.name()
 }
 
 func (p *parser) arguments() []Node {
@@ -1315,12 +1432,16 @@ func (p *parser) primary() Node {
 				return p.function(false)
 			}
 		case "class":
-			return p.class()
+			c, _ := p.class()
+			return c
 		case "new":
 			p.next()
-			if p.eat(".") { // new.target
-				p.name()
-				return &Unsupported{at, "new.target"}
+			if p.eat(".") {
+				if !p.tok.is("target") {
+					p.unexpected()
+				}
+				p.next()
+				return &NewTarget{at}
 			}
 			n := &New{At: at, Fn: p.primary()}
 			for p.tok.is(".") || p.tok.is("[") {
@@ -1348,7 +1469,10 @@ func (p *parser) primary() Node {
 			return &This{at}
 		case "super":
 			p.next()
-			return &Unsupported{at, "super"}
+			if !p.tok.is("(") && !p.tok.is(".") && !p.tok.is("[") {
+				p.unexpected()
+			}
+			return &Super{at}
 		}
 		if slices.Contains(reserved, p.tok.text) {
 			p.unexpected()
@@ -1383,6 +1507,12 @@ func (p *parser) primary() Node {
 		case "<": // <T>x: a type assertion
 			p.skipTypeBrackets()
 			return p.unary()
+		case "#": // #x in y
+			x := &Private{at, p.memberName()}
+			if !p.tok.is("in") {
+				p.unexpected()
+			}
+			return x
 		}
 	}
 	p.unexpected()
@@ -1432,7 +1562,7 @@ func (p *parser) property(at At) Prop {
 	key := p.src[start:p.last]
 	switch {
 	case p.tok.is("(") || p.tok.is("<"):
-		f := &Func{At: at, Async: what == "an async function"}
+		f := &Func{At: at, Method: true, Async: what == "an async function"}
 		p.signature(f)
 		p.body(f, what == "a generator function")
 		prop.Value = f
@@ -1442,6 +1572,7 @@ func (p *parser) property(at At) Prop {
 		case "a setter":
 			prop.Setter = true
 		case "a generator function":
+			f.Yields = true
 			f.Body = p.unsupported(at, what)
 		}
 	case p.eat(":"):
@@ -1504,19 +1635,51 @@ func (p *parser) template() Node {
 	}
 }
 
-// class moves over a class. What it gives stops when it is used. One with static
-// parts, which can do anything when the class is made, stops at once.
-func (p *parser) class() Node {
-	f := &Func{At: p.at(), Class: true}
+// ---- classes ----
+
+// atClass reports whether a class starts here, and moves over the word abstract before it.
+func (p *parser) atClass() bool {
+	if p.tok.is("abstract") && p.peek().is("class") {
+		p.types = true
+		p.next()
+	}
+	return p.tok.is("class")
+}
+
+// class parses a class, and also returns its name. One with syntax that is not known
+// here, such as decorators, is a function that stops when it is used. If it has static
+// parts, which can do anything when the class is made, it stops at once.
+func (p *parser) class() (c Node, name string) {
+	if p.try("a class", func() {
+		x := &Class{At: p.at()}
+		x.Name, x.Extends = p.classHead()
+		p.classBody(x)
+		c, name = x, x.Name
+	}) {
+		return c, name
+	}
+	f := &Func{At: p.at(), Class: true, Unread: true}
+	f.Name, _ = p.classHead()
+	start := p.tok.start
+	p.skipBalancedAt("{")
+	f.stops(p.unsupported(f.At, "a class"))
+	if strings.Contains(p.src[start:p.last], "static") {
+		return &Unsupported{f.At, "a class"}, ""
+	}
+	return f, f.Name
+}
+
+// classHead parses `class Name<T> extends X<T> implements Y`.
+func (p *parser) classHead() (name string, extends Node) {
 	p.expect("class")
 	if p.tok.kind == tokName && !p.tok.is("extends") && !p.tok.is("implements") {
-		f.Name = p.name()
+		name = p.name()
 	}
 	if p.tok.is("<") {
 		p.skipTypeBrackets()
 	}
 	if p.eat("extends") {
-		p.postfix(p.primary())
+		extends = p.postfix(p.primary())
 		if p.tok.is("<") {
 			p.skipTypeBrackets()
 		}
@@ -1525,13 +1688,147 @@ func (p *parser) class() Node {
 		p.types = true
 		p.skipTypeList()
 	}
-	start := p.tok.start
-	p.skipBalancedAt("{")
-	f.stops(p.unsupported(f.At, "a class"))
-	if strings.Contains(p.src[start:p.last], "static") {
-		return &Unsupported{f.At, "a class"}
+	return name, extends
+}
+
+func (p *parser) classBody(c *Class) {
+	defer func(generator, async bool) { p.generator, p.async = generator, async }(p.generator, p.async)
+	open := p.tok
+	p.expect("{")
+	for !p.closes(open, "}") {
+		if p.eat(";") {
+			continue
+		}
+		p.generator, p.async = false, false
+		p.classMember(c)
 	}
-	return f
+	if c.Constructor == nil {
+		c.Constructor = &Func{At: c.At, Name: c.Name, Class: true, Strict: true}
+	}
+}
+
+// memberWords are TypeScript's words before a part of a class.
+var memberWords = []string{"abstract", "declare", "override", "private", "protected", "public", "readonly"}
+
+// classMember parses one part of a class. It leaves out what has only types.
+func (p *parser) classMember(c *Class) {
+	defer p.leave(p.enter(4))
+	m := ClassMember{At: p.at()}
+	typeOnly := false
+words:
+	for p.tok.kind == tokName {
+		next := p.peek()
+		named := next.kind == tokName || next.kind == tokString || next.kind == tokNumber || next.is("[") || next.is("#") || next.is("*")
+		switch {
+		case p.tok.is("static") && !m.Static && (named || next.is("{")):
+			m.Static = true
+		case slices.Contains(memberWords, p.tok.text) && named && !next.newline:
+			p.types = true
+			typeOnly = typeOnly || p.tok.is("abstract") || p.tok.is("declare")
+		case p.tok.is("accessor") && named && !next.newline:
+			p.unexpected()
+		default:
+			break words
+		}
+		p.next()
+	}
+	if m.Static && p.tok.is("{") {
+		f := &Func{At: p.at(), Method: true}
+		p.body(f, false)
+		f.Strict = true
+		m.Block, m.Value = true, f
+		c.Members = append(c.Members, m)
+		return
+	}
+	f := &Func{At: m.At, Method: true}
+	what := ""
+	if next := p.peek(); next.kind == tokName || next.kind == tokString || next.kind == tokNumber || next.is("[") || next.is("#") {
+		m.Getter, m.Setter = p.tok.is("get"), p.tok.is("set")
+		f.Async = p.tok.is("async") && !next.newline
+	} else if next.is("*") {
+		f.Async = p.tok.is("async") && !next.newline
+	}
+	if m.Getter || m.Setter || f.Async {
+		what = p.tok.text
+		p.next()
+	}
+	generator := p.eat("*")
+	if p.tok.is("[") && p.indexSignature() {
+		return
+	}
+	if p.tok.is("#") {
+		m.Private, m.Name = true, p.memberName()
+	} else {
+		m.Number = p.tok.kind == tokNumber
+		m.Prop.Name, m.Computed = p.propertyName()
+	}
+	p.types = p.eat("?") || p.eat("!") || p.types
+	named := func(name string) bool { return m.Name == name && m.Computed == nil }
+	if !p.tok.is("(") && !p.tok.is("<") {
+		if what != "" || generator || named("constructor") || m.Static && named("prototype") || m.Name == "#constructor" {
+			p.unexpected()
+		}
+		p.typeAnnotation()
+		m.Field = true
+		if p.eat("=") {
+			f.At, f.Strict = p.at(), true
+			f.Result = p.assignment()
+			m.Value = f
+		}
+		p.semicolon()
+		if !typeOnly {
+			c.Members = append(c.Members, m)
+		}
+		return
+	}
+	constructor := named("constructor") && !m.Static
+	if constructor && (what != "" || generator || c.Constructor != nil && !typeOnly) || m.Static && named("prototype") || m.Name == "#constructor" {
+		p.unexpected()
+	}
+	p.accessible = false
+	defer func(outside Node) { p.super = outside }(p.super)
+	p.super = nil
+	p.signature(f)
+	if p.accessible {
+		p.unexpected() // the parameter would be a property too
+	}
+	if !p.tok.is("{") { // only its type
+		p.types = true
+		p.semicolon()
+		return
+	}
+	if m.Getter && (len(f.Params) > 0 || f.Rest != nil) || m.Setter && (len(f.Params) != 1 || f.Rest != nil) {
+		p.unexpected()
+	}
+	p.body(f, generator)
+	f.Strict = true
+	if generator {
+		f.Yields = true
+		f.stops(p.unsupported(m.At, "a generator function"))
+	}
+	if constructor {
+		f.Name, f.Method, f.Class, f.Super = c.Name, false, true, p.super
+		c.Constructor = f
+		return
+	}
+	m.Value = f
+	c.Members = append(c.Members, m)
+}
+
+// indexSignature moves over TypeScript's `[name: string]: type;`, if that is next.
+func (p *parser) indexSignature() bool {
+	saved := p.lexer
+	p.next()
+	p.next()
+	is := p.tok.is(":")
+	if p.lexer = saved; !is {
+		return false
+	}
+	p.types = true
+	p.skipBalanced()
+	p.typeAnnotation()
+	p.semicolon()
+	return true
 }
 
 // ---- types ----

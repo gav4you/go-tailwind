@@ -46,6 +46,10 @@ func TestDepth(t *testing.T) {
 		{"x = ", "a<", ""},
 		{"x = ", "class extends ", "{}"},
 		{"x = class{a=", "[", "]}"},
+		{"x = ", "class{a=", "}"},
+		{"x = ", "class{static a(){return ", "}}"},
+		{"x = ", "class{[", "](){}}"},
+		{"", "class b{static{", "}}"},
 		{"", "{", "}"},
 		{"", "if(a)", ""},
 		{"", "if(a);else ", ""},
@@ -82,7 +86,7 @@ func TestDepth(t *testing.T) {
 				return c[0] + strings.Repeat(c[1], n) + "a" + strings.Repeat(c[2], n) + end
 			}
 			some := 3_300
-			if strings.Contains(c[1], "return") || strings.Contains(c[1], "yield") {
+			if strings.Contains(c[1], "return") || strings.Contains(c[1], "yield") || strings.Contains(c[1], "class") && c[2] != "{}" {
 				some = 1_000
 			} else if slices.Contains(slow, c[1]) {
 				some = 300

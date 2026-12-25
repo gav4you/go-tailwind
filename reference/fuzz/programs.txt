@@ -1,0 +1,1149 @@
+# Classes and constructor functions
+
+class A { constructor(x) { this.x = x } get double() { return this.x * 2 } set double(v) { this.x = v / 2 } static of(x) { return new this(x) } sum(y) { return this.x + y } }
+const a = new A(3)
+a.double = 10
+return [a.x, a.double, A.of(7).x, a.sum(1), a instanceof A, Object.keys(a), a.constructor === A, A.name, A.length, typeof A]
+
+class A { constructor() { this.n = 1 } hi() { return 'A' + this.n } }
+class B extends A { constructor() { super(); this.n = 2 } hi() { return 'B' + super.hi() } }
+return [new B().hi(), new B() instanceof A, B.__proto__ === A, Object.getPrototypeOf(B.prototype) === A.prototype]
+
+function Color(v) { if (!(this instanceof Color)) return new Color(v); this.v = v }
+Color.prototype.lighten = function (n) { return new Color(this.v + n) }
+Color.prototype.toString = function () { return '#' + this.v }
+return [Color(3).lighten(4).v, `${new Color(5)}`, new Color(1) + '', String(Color(2).lighten(1))]
+
+function Color(v) { this.v = v }
+Color.prototype = { lighten() { return this.v + 1 } }
+return [new Color(3).lighten(), new Color(1).constructor === Object, new Color(1).constructor === Color]
+
+function A() {}
+A.prototype.x = 1
+const a = new A()
+const l = []
+for (const k in a) l.push(k)
+a.x = 2
+for (const k in a) l.push(k)
+return [l, a.x, A.prototype.x, 'x' in a, 'y' in a, a.hasOwnProperty('x'), delete a.x, a.x]
+
+class A { x = 1; y = this.x + 1; static z = 5; ['a' + 'b'] = 3 }
+return [new A(), A.z, Object.keys(new A())]
+
+class A { #x = 1; get x() { return this.#x } inc() { this.#x++; return this } static has(o) { return #x in o } #m() { return this.#x * 10 } m() { return this.#m() } }
+return [new A().inc().x, A.has(new A()), A.has({}), new A().m(), Object.keys(new A())]
+
+class A extends Error { constructor(m) { super(m); this.name = 'A' } }
+const e = new A('no')
+return [e.message, e instanceof A, e instanceof Error, e instanceof TypeError, `${e}`, Object.keys(e), e.name]
+
+const o = Object.create({ a: 1, f() { return this.b } }, { b: { value: 2, enumerable: true } })
+return [o.a, o.b, o.f(), Object.keys(o), { ...o }, Object.assign({}, o), JSON.stringify(o)]
+
+const o = { __proto__: { a: 1 }, b: 2 }
+return [o.a, o.b, Object.keys(o), o.__proto__.a, 'a' in o]
+
+const o = {}
+o.__proto__ = { a: 1 }
+return [o.a, Object.keys(o)]
+
+return [{} instanceof Object, [] instanceof Array, [] instanceof Object, (() => 1) instanceof Function, Object.create(null) instanceof Object]
+
+function F() { return { a: 1 } }
+function G() { this.b = 2; return 3 }
+return [new F(), new G().b]
+
+class A { static #n = 0; static next() { return ++A.#n } }
+A.next()
+return A.next()
+
+class A { valueOf() { return 5 } toString() { return 'text' } }
+const a = new A()
+return [a + 1, `${a}`, a * 2, a > 4, a == 5, a + '', [a] + '', ({ text: 1 })[a]]
+
+const o = { valueOf: () => 3, toString: () => 'z' }
+return [o + 1, `${o}`, o * 2, o > 2, o < 3, [o].join()]
+
+return tries(() => { class A { constructor() { throw 'mine' } } new A() })
+
+class A {}
+return [tries(() => A()), tries(() => new (() => 1)()), tries(() => new ({ f() {} }).f()), tries(() => { class B extends A { constructor() { } } new B() })]
+
+class A { static a = 1 }
+class B extends A {}
+B.b = 2
+return [B.a, Object.keys(B), Object.getOwnPropertyNames(B), 'a' in B, B.hasOwnProperty('a')]
+
+const A = class Named { who() { return Named.name } }
+return [A.name, new A().who()]
+
+function F(a, b = 1, c) {}
+return [F.length, F.name, F.prototype.constructor === F, Object.keys(F.prototype), Object.getOwnPropertyNames(F.prototype)]
+
+class A extends Error { constructor(m) { super(m); this.name = 'A' } }
+const e = new A('no')
+return [e.message, e instanceof A, e instanceof Error, e instanceof TypeError, `${e}`, Object.keys(e), e.name]
+
+class A { static create() { return new this() } }
+class B extends A { get kind() { return 'b' } }
+return [B.create().kind, A.create().kind]
+
+function A() { this.a = 1 }
+function B() { A.call(this); this.b = 2 }
+B.prototype = Object.create(A.prototype)
+B.prototype.constructor = B
+A.prototype.sum = function () { return this.a + (this.b || 0) }
+const b = new B()
+return [b.sum(), b instanceof A, b instanceof B, b.constructor === B, Object.keys(b), Object.keys(B.prototype)]
+
+function A() { this.a = 1 }
+function B() { A.apply(this, arguments); this.b = 2 }
+B.prototype = Object.create(A.prototype, { constructor: { value: B, writable: true, configurable: true } })
+Object.setPrototypeOf(B, A)
+A.helper = () => 'h'
+return [new B(), B.helper(), Object.keys(B.prototype)]
+
+const proto = { get full() { return this.a + this.b }, set full(v) { [this.a, this.b] = v.split(' ') } }
+const o = Object.create(proto)
+o.full = 'x y'
+return [o.full, o, Object.keys(o)]
+
+const proto = Object.defineProperty({}, 'x', { value: 1 })
+const o = Object.create(proto)
+o.x = 2
+return [o.x, Object.keys(o), tries(() => { 'use strict'; o.x = 3 })]
+
+const base = { a: { b: 1 }, list: [1] }
+const o = Object.create(base)
+o.a.b = 5
+o.list.push(2)
+return [base, o, o.a === base.a]
+
+class A { f() { return this } }
+const f = new A().f
+return [f() === undefined, typeof f]
+
+function f() { return this === undefined }
+const o = { f() { return this === o } }
+const g = o.f
+return [o.f()]
+
+const o = { a: 1, toString() { return 'A' } }
+return ['' + o, `${o}`, o + 1, [o, o].join('-'), String(o), 'x'.concat(o), ({ A: 5 })[o]]
+
+const o = { [Symbol.toPrimitive](hint) { return hint } }
+return ['' + o, `${o}`, o * 1, o + 1, String(o), [o].join(), o == 'default']
+
+return ['' + { a: 1 }, `${{}}`, {} + 1, String({}), [{}, []].join('|'), isNaN(+{})]
+
+const o = Object.create(null)
+return [tries(() => `${o}`), tries(() => o + ''), typeof o, Object.keys(o), o.toString, 'toString' in o]
+
+class A { static #p = 1; static get p() { return A.#p } static set p(v) { A.#p = v * 2 } }
+A.p = 4
+return A.p
+
+class Counter { static count = 0; id = ++Counter.count; constructor() { this.after = this.id } }
+new Counter()
+return [new Counter(), Counter.count]
+
+class A { static { this.x = 3; A.y = 4 } static z = this.x + A.y }
+return [A.x, A.y, A.z]
+
+class A { constructor() { this.t = new.target === A; this.n = new.target.name } }
+class B extends A {}
+function F() { return new.target === undefined }
+return [new A(), new B(), F()]
+
+class A { get [Symbol.toStringTag]() { return 'Mine' } }
+return [`${new A()}`, Object.prototype.toString.call(new A())]
+
+function A() { }
+A.prototype.m = function () { return 1 }
+const a = new A()
+A.prototype.m = function () { return 2 }
+const old = a.m()
+A.prototype = { m() { return 3 } }
+return [old, a.m(), new A().m(), a instanceof A]
+
+class A { a() { return 1 } b() { return this.a() + 1 } }
+const { b } = new A()
+return tries(() => b())
+
+const a = new (class { x = 1 })()
+return [a, new (function () { this.y = 2 })(), new class { z = 3 }]
+
+var _createClass = (function () { function defineProperties(target, props) { for (var i = 0; i < props.length; i++) { var descriptor = props[i]; descriptor.enumerable = descriptor.enumerable || false; descriptor.configurable = true; if ("value" in descriptor) descriptor.writable = true; Object.defineProperty(target, descriptor.key, descriptor); } } return function (Constructor, protoProps, staticProps) { if (protoProps) defineProperties(Constructor.prototype, protoProps); if (staticProps) defineProperties(Constructor, staticProps); return Constructor; }; })();
+function _classCallCheck(instance, Constructor) { if (!(instance instanceof Constructor)) { throw new TypeError("Cannot call a class as a function"); } }
+function _possibleConstructorReturn(self, call) { if (!self) { throw new ReferenceError("this hasn't been initialised - super() hasn't been called"); } return call && (typeof call === "object" || typeof call === "function") ? call : self; }
+function _inherits(subClass, superClass) { if (typeof superClass !== "function" && superClass !== null) { throw new TypeError("Super expression must either be null or a function, not " + typeof superClass); } subClass.prototype = Object.create(superClass && superClass.prototype, { constructor: { value: subClass, enumerable: false, writable: true, configurable: true } }); if (superClass) Object.setPrototypeOf ? Object.setPrototypeOf(subClass, superClass) : subClass.__proto__ = superClass; }
+var A = (function () { function A(x) { _classCallCheck(this, A); this.x = x } _createClass(A, [{ key: 'double', value: function double() { return this.x * 2 } }, { key: 'half', get: function get() { return this.x / 2 } }], [{ key: 'of', value: function of(x) { return new this(x) } }]); return A })()
+var B = (function (_A) { _inherits(B, _A); function B(x) { _classCallCheck(this, B); return _possibleConstructorReturn(this, (B.__proto__ || Object.getPrototypeOf(B)).call(this, x + 1)) } return B })(A)
+return [new B(3).double(), B.of(5).half, new B(1) instanceof A, tries(() => B(1)), Object.keys(new B(2))]
+
+const a = [1, 2]
+a.toString = () => 'mine'
+return ['' + a, `${a}`, String(a), [a, 1].join('-')]
+
+const a = [1, 2]
+a.join = () => 'joined'
+return ['' + a, `${a}`]
+
+const f = () => 1
+f.toString = () => 'fn'
+return ['' + f, `${f}`, String(f), [f].join()]
+
+const f = () => 1
+f.valueOf = () => 7
+return [f + 1, f * 2, f > 3]
+
+return Reflect.apply((a, b) => [a, b], null, { length: 2, 0: 'x', 1: 'y' })
+
+var marker = {}, bad = Object.defineProperty({}, 'length', { get: function () { throw marker } })
+try { Reflect.apply(function () { throw 42 }, null, bad) } catch (_) { return _ === marker }
+
+return Array.prototype.slice.call({ length: 2, 0: 'x', 1: 'y' })
+
+return (function () { return Array.prototype.slice.call(arguments, 1).concat(Object.prototype.toString.call(arguments)) })(1, 2, 3)
+
+function isNativeReflectConstruct() { try { var t = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function () {})) } catch (t) {} return (isNativeReflectConstruct = function () { return !!t })() }
+return isNativeReflectConstruct()
+
+class A { constructor(x) { this.x = x } }
+class B { constructor() { this.y = 1 } }
+const o = Reflect.construct(A, [5], B)
+return [o.x, o instanceof A, o instanceof B]
+
+const o = { get a() { return this.b }, b: 1 }
+return [Reflect.get(o, 'a', { b: 5 }), Reflect.get(o, 'a'), Reflect.has(o, 'a'), Reflect.ownKeys(class { static a() {} })]
+
+class A { a() {} static b() {} get c() { return 1 } }
+return [Object.getOwnPropertyNames(A), Object.getOwnPropertyNames(A.prototype), Object.keys(A), Object.keys(A.prototype), Object.getOwnPropertyDescriptor(A.prototype, 'a').enumerable, Object.getOwnPropertyDescriptor(A, 'prototype').writable]
+
+function f() {}
+f.a = 1
+delete f.a
+return [Object.keys(f), 'a' in f, f.a]
+
+class A { static a = 1 }
+return [delete A.a, A.a, tries(() => { 'use strict'; delete A.prototype })]
+
+const o = { a: 1 }
+const p = Object.create(o)
+return [delete p.a, p.a, delete p.zz]
+
+'use strict'
+const o = Object.freeze(Object.create({ a: 1 }))
+return [tries(() => { o.a = 2 }), o.a, tries(() => { o.b = 2 })]
+
+class A { get x() { return 1 } }
+return [tries(() => { 'use strict'; new A().x = 2 }), new A().x]
+
+class A { x() { return 1 } }
+const a = new A()
+a.x = 5
+return [a.x, Object.keys(a), typeof A.prototype.x]
+
+const m = new Map([[{}, 1]])
+class K {}
+const k = new K()
+m.set(k, 2)
+return [m.get(k), m.size, new Set([k, k]).size, [k].includes(k), [k].indexOf(k)]
+
+class A { constructor() { return [1, 2] } }
+class B extends A { constructor() { super(); this.b = 1 } }
+return [new B().length, new B().b]
+
+class A { static s() { return 's' } static get g() { return this.s() + 'g' } }
+class B extends A { static s() { return super.s() + 'b' } static get g() { return super.g + '!' } }
+return [B.s(), B.g, A.g]
+
+const base = { hi() { return 'base ' + this.n } }
+const o = { __proto__: base, n: 1, hi() { return super.hi() + '!' } }
+return o.hi()
+
+const parent = { get v() { return this.k } }
+const o = { k: 3, get w() { return super.v } }
+Object.setPrototypeOf(o, parent)
+return [o.w, o.v]
+
+class A { constructor() { this.init() } init() { this.a = 1 } }
+class B extends A { b = 2; init() { super.init(); this.c = this.b === undefined } }
+return new B()
+
+class A { *gen() { yield 1 } async as() { return 1 } }
+return [typeof new A().gen, typeof new A().as]
+
+class R { constructor(n) { this.n = n } [Symbol.iterator]() { let i = 0; const n = this.n; return { next: () => (i < n ? { value: i++, done: false } : { value: undefined, done: true }) } } }
+return [[...new R(3)], Array.from(new R(2)), Math.max(...new R(4))]
+
+class A { static [Symbol.hasInstance](x) { return x === 1 } }
+return [1 instanceof A, 2 instanceof A]
+
+const o = { a: 1 }
+Object.prototype.hasOwnProperty.call(o, 'a')
+return [Object.prototype.isPrototypeOf(o), Object.prototype.isPrototypeOf.call(Object.prototype, []), Function.prototype.isPrototypeOf(() => 1)]
+
+class A {}
+A.prototype.list = []
+new A().list.push(1)
+return [new A().list, A.prototype.list.length]
+
+// d3-color's way
+function define(constructor, factory, prototype) { constructor.prototype = factory.prototype = prototype; prototype.constructor = constructor }
+function extend(parent, definition) { var prototype = Object.create(parent.prototype); for (var key in definition) prototype[key] = definition[key]; return prototype }
+function Color() {}
+define(Color, color, { copy(channels) { return Object.assign(new this.constructor, this, channels) }, displayable() { return this.rgb().displayable() }, toString: color_formatRgb })
+function color_formatRgb() { return this.rgb().formatRgb() }
+function color(format) { return format === 'red' ? new Rgb(255, 0, 0, 1) : null }
+function Rgb(r, g, b, opacity) { this.r = +r; this.g = +g; this.b = +b; this.opacity = +opacity }
+function rgb(r, g, b, opacity) { return new Rgb(r, g, b, opacity == null ? 1 : opacity) }
+define(Rgb, rgb, extend(Color, { brighter(k) { k = k == null ? 1.5 : Math.pow(1.5, k); return new Rgb(this.r * k, this.g * k, this.b * k, this.opacity) }, rgb() { return this }, displayable() { return (-0.5 <= this.r && this.r < 255.5) && (0 <= this.opacity && this.opacity <= 1) }, formatRgb() { return `rgb(${this.r}, ${this.g}, ${this.b})` } }))
+const c = color('red')
+return [c instanceof Color, c instanceof Rgb, c instanceof rgb, c + '', c.copy({ g: 5 }), c.brighter().displayable(), rgb(1, 2, 3).toString(), Object.keys(Rgb.prototype)]
+
+class Zod { constructor(def) { this._def = def; this.parse = this.parse.bind(this); this.optional = this.optional.bind(this) } parse(x) { return this._parse(x) } optional() { return Opt.create(this) } }
+class Str extends Zod { _parse(x) { if (typeof x !== 'string') throw new TypeError('no string'); return x } }
+Str.create = () => new Str({ typeName: 'Str' })
+class Opt extends Zod { _parse(x) { return x === undefined ? undefined : this._def.inner._parse(x) } unwrap() { return this._def.inner } }
+Opt.create = (inner) => new Opt({ inner, typeName: 'Opt' })
+const s = Str.create().optional()
+return [s.parse('a'), s.parse(undefined), tries(() => s.parse(1)), s.unwrap() instanceof Str, Object.keys(s)]
+
+const o = { a: 1, b: { c: 2 } }
+class Wrapper { constructor(o) { Object.assign(this, o) } keys() { return Object.keys(this) } entries() { return Object.entries(this) } *it() {} }
+const w = new Wrapper(o)
+return [w.keys(), w.entries(), { ...w }, JSON.stringify(w), w.b === o.b]
+
+class A { toJSON() { return { mine: 1 } } }
+return [JSON.stringify(new A()), JSON.stringify({ a: new A(), b: [new A()] }), JSON.stringify(Object.create({ a: 1 }))]
+
+class A { x = 1 }
+return [JSON.stringify(new A()), JSON.stringify({ a: new A() }, null, 1)]
+
+function P(n) { this.n = n }
+P.prototype.valueOf = function () { return this.n }
+return [[new P(3), new P(1), new P(2)].sort((a, b) => a - b).map((p) => p.n), new P(1) < new P(2), Math.max(new P(4), new P(9)), new P(3) + new P(4)]
+
+const F = function () {}
+F.prototype = null
+return [new F() instanceof Object, Object.getPrototypeOf(new F()) === Object.prototype, tries(() => ({}) instanceof F)]
+
+const F = function () {}
+F.prototype = 5
+return [F.prototype, Object.getPrototypeOf(new F()) === Object.prototype]
+
+function f() {}
+const before = f.prototype
+const o = new f()
+return [before === f.prototype, Object.getPrototypeOf(o) === before, o.constructor === f, before.constructor === f, 'constructor' in o, o.hasOwnProperty('constructor')]
+
+const arrow = () => 1, method = { m() {} }.m
+return [arrow.prototype, method.prototype, 'prototype' in arrow, arrow.hasOwnProperty('prototype'), (async function () {}).prototype]
+
+class A { static create(...a) { return Reflect.construct(this, a) } constructor(...a) { this.a = a } }
+return A.create(1, 2)
+
+let calls = 0
+class A { get lazy() { calls++; Object.defineProperty(this, 'lazy', { value: 5 }); return 5 } }
+const a = new A()
+return [a.lazy + a.lazy, calls, Object.keys(a)]
+
+class A { constructor() { Object.defineProperty(this, 'hidden', { value: 1 }); this.shown = 2; Object.freeze(this) } }
+const a = new A()
+return [a, a.hidden, Object.isFrozen(a), tries(() => { 'use strict'; a.shown = 3 })]
+
+const s = Symbol('x')
+class A { [s] = 1 }
+return new A()[s]
+
+class Base { static registry = {}; static register(name) { this.registry[name] = this; return this } }
+class X extends Base { }
+X.register('x')
+return [Object.keys(Base.registry), Base.registry.x === X, X.registry === Base.registry, X.hasOwnProperty('registry')]
+
+class A { a = 1; b = () => this.a; c = function () { return this.a } }
+const { b } = new A()
+return [b(), new A().c(), Object.keys(new A())]
+
+class A { 'quoted name' = 1; 5 = 2; static 'x y' = 3; [`t${1}`]() { return 4 } }
+return [new A(), A['x y'], new A().t1()]
+
+class A { async = 1; get = 2; set = 3; static = 4; static static = 5; static async = 6; static get = 7 }
+return [new A(), A.static, A.async, A.get]
+
+class A { constructor({ a = 1, b } = {}, ...rest) { Object.assign(this, { a, b, rest }) } }
+return [new A(), new A({ b: 2 }, 3, 4)]
+
+const Named = (Base) => class extends Base { name() { return 'named ' + super.name() } }
+class A { name() { return 'a' } }
+class B extends Named(Named(A)) {}
+return [new B().name(), Object.getPrototypeOf(B) !== A]
+
+const mixin = { say() { return 'say ' + this.x } }
+class A { x = 1 }
+Object.assign(A.prototype, mixin)
+return [new A().say(), Object.keys(A.prototype)]
+
+class A { constructor() { this.x = 1 } }
+const a = new A()
+const copy = Object.assign(Object.create(Object.getPrototypeOf(a)), a)
+return [copy instanceof A, copy]
+
+const _ = require('./lodash.js')
+return 1
+
+class A { a = 1 }
+const { a, ...rest } = Object.assign(new A(), { b: 2 })
+return [a, rest]
+
+class A { a = [1, 2] }
+return [[new A()].flat()[0], [new A()].concat(new A()).length, Array.isArray(new A())]
+
+function A() { this.items = [] }
+A.prototype.add = function (x) { this.items.push(x); return this }
+A.prototype.end = function () { return this.items.join() }
+return new A().add(1).add(2).end()
+
+var Sub = (function (Super) { Sub.prototype = new Super('x'); function Sub() { Super.call(this, 'y'); this.own = 1 } Sub.prototype.constructor = Sub; return Sub })(function (n) { this.n = n })
+const s = new Sub()
+return [s, s.n, Object.keys(Sub.prototype), Object.getPrototypeOf(Sub.prototype).constructor === Object]
+
+function A() {}
+A.prototype.a = 1
+function B() {}
+B.prototype.__proto__ = A.prototype
+return [new B().a, new B() instanceof A]
+
+var extendStatics = function (d, b) { extendStatics = Object.setPrototypeOf || ({ __proto__: [] } instanceof Array && function (d, b) { d.__proto__ = b; }) || function (d, b) { for (var p in b) if (Object.prototype.hasOwnProperty.call(b, p)) d[p] = b[p]; }; return extendStatics(d, b); };
+var __extends = function (d, b) { if (typeof b !== "function" && b !== null) throw new TypeError("Class extends value " + String(b) + " is not a constructor or null"); extendStatics(d, b); function __() { this.constructor = d; } d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __()); };
+var A = (function () { function A(x) { this.x = x } A.prototype.twice = function () { return this.x * 2 }; A.make = function (x) { return new this(x) }; return A })();
+var B = (function (_super) { __extends(B, _super); function B() { return _super !== null && _super.apply(this, arguments) || this } B.prototype.twice = function () { return _super.prototype.twice.call(this) + 1 }; return B })(A);
+return [B.make(2).twice(), new B(1) instanceof A, Object.keys(new B(5)), new B(1).constructor === B]
+
+class A { static #count = 0; #id; constructor() { this.#id = ++A.#count } get id() { return this.#id } equals(o) { return #id in o && o.#id === this.#id } }
+const a = new A(), b = new A()
+return [a.id, b.id, a.equals(a), a.equals(b), a.equals({}), tries(() => A.prototype.id)]
+
+class A { constructor(x) { this.x = x } }
+return [new A(1) === new A(1), new A(1) == '[object Object]', [new A(1), new A(2)].map(({ x }) => x), [new A(3)].find((a) => a.x === 3).x]
+
+class Color { constructor(r) { this.r = r } toString() { return `c${this.r}` } }
+const theme = {}
+theme[new Color(5)] = 1
+return [theme, `${[new Color(1), new Color(2)]}`, new Color(7) + '', 'x' + new Color(8)]
+
+class Temp { static from(x) { const t = Object.create(this.prototype); t.x = x; return t } get y() { return this.x + 1 } }
+return [Temp.from(1).y, Temp.from(1) instanceof Temp]
+
+const o = Object.create({ inherited: 1 }, { own: { value: 2, enumerable: true } })
+const l = []
+for (const k in o) l.push([k, o.hasOwnProperty(k)])
+return [l, 'inherited' in o, Object.keys(o), Object.values(o), Object.entries(o)]
+
+const a = {}, b = Object.create(a)
+return [a.isPrototypeOf(b), Object.getPrototypeOf(b) === a, tries(() => Object.setPrototypeOf(a, b))]
+
+class Q { constructor() { this.l = [] } push(x) { return this.l.push(x) } get length() { return this.l.length } set length(n) { this.l.length = n } }
+const q = new Q()
+q.push(1); q.push(2); q.length -= 1; q.length++
+return [q.length, q]
+
+class A { get x() { return this._x || 0 } set x(v) { this._x = v } }
+const a = new A()
+a.x += 5; a.x++; a.x ??= 7; a.x ||= 8; a.x &&= a.x * 2
+return [a.x, a, Object.keys(a), 'x' in a, a.hasOwnProperty('x')]
+
+class A { static x = 1; static y() { return this.x } }
+const { y } = A
+return [A.y(), tries(() => y())]
+
+class V { constructor(x) { this.x = x } plus(o) { return new this.constructor(this.x + o.x) } static zero = new V(0) }
+return V.zero.plus(new V(4)).x
+
+class A { m() { return () => this.v } v = 9 }
+return new A().m()()
+
+const calls = []
+class A { constructor() { calls.push('A') } }
+class B extends A { f = calls.push('field'); constructor() { calls.push('before'); super(); calls.push('after') } }
+new B()
+return calls
+
+class A { constructor(x) { if (x) return { other: x }; this.x = 0 } }
+class B extends A { y = 1 }
+return [new B(), new B(5)]
+
+return [new Error('a').message, new TypeError('b').name, new Error('x') instanceof Error, new TypeError('x') instanceof Error, String(new RangeError('no')), Object.keys(new Error('a')), new Error('a', { cause: 5 }).cause, 'message' in new Error(), new Error().hasOwnProperty('message')]
+
+class V extends TypeError { constructor(m, extra) { super(m); this.extra = extra; Error.captureStackTrace(this, V) } get name() { return 'V' } }
+const v = new V('m', 1)
+return [v.name, v.message, v.extra, String(v), v instanceof TypeError, v instanceof RangeError, Object.keys(v)]
+
+try { throw Object.assign(new Error('a'), { code: 'X' }) } catch (e) { return [e.code, e.message, e instanceof Error] }
+
+function E(m) { this.message = m }
+E.prototype = Object.create(Error.prototype)
+E.prototype.name = 'E'
+return [String(new E('x')), new E('x') instanceof Error, new E('x') instanceof E, Object.prototype.toString.call(new E('x')), Object.prototype.toString.call(new Error('x'))]
+
+return [Object.isFrozen(Object.freeze({})), Object.isFrozen({}), Object.isFrozen(1), Object.isFrozen([])]
+
+class A { constructor() { this.x = 1 } m() { return 1 } }
+const a = new A()
+return [_.isPlainObject(a), _.isPlainObject({}), _.isPlainObject(Object.create(null)), _.isPlainObject(Object.create({})), _.isObject(A), _.isFunction(A), _.isObjectLike(a), _.isEmpty(a), _.isEmpty(new (class {})())]
+
+class A { constructor() { this.x = 1 } m() { return 1 } }
+const a = new A()
+const merged = _.merge({ k: { y: 1 } }, { k: a })
+return [merged.k === a, merged, _.merge({}, a), _.assign({}, a), _.keys(a), _.values(a), _.toPairs(a), _.mapValues(a, (x) => x + 1)]
+
+function P() { this.x = 1 }
+P.prototype.y = 2
+return [_.keys(new P()), _.has(new P(), 'y'), _.get(new P(), 'y'), _.pick(new P(), ['x', 'y'])]
+
+function P() { this.x = 1 }
+return [_.omit(new P(), 'q'), _.pickBy(new P(), () => true), _.map(new P(), (v, k) => k + v), _.cloneDeep({ a: 1 })]
+
+class P { get x() { return 1 } }
+return [_.get(new P(), 'x'), _.has(new P(), 'x'), _.set(new (class { y = 1 })(), 'y', 5)]
+
+return [(() => 1).constructor === Function, (class {}).constructor === Function, ({}).constructor === Object, [].constructor === Array, ''.constructor === String]
+
+class A { constructor() { this.x = 1 } }
+const o = new A()
+return [o.constructor.name, ({}).constructor.name, [].constructor.name, (() => 1).constructor.name]
+
+# Fields of classes
+
+class A { x = 1; y = this.x + 1 } return new A()
+
+class A { x = 1; constructor() { this.z = this.x } } return new A()
+
+class B { constructor(v) { this.v = v } } class A extends B { x = this.v; constructor(v) { const t = v + 1; super(t); this.z = this.x } } return new A(1)
+
+class B { constructor(v) { this.v = v } } class A extends B { x = this.v; constructor(v) { if (v) { super(1) } else { super(2) } this.z = this.x } } return [new A(1), new A(0)]
+
+class B { constructor(v) { this.v = v } } class A extends B { constructor(v) { if (v) { super(1) } else { super(2) } this.z = this.x } } return [new A(1), new A(0)]
+
+class B { constructor(v) { this.v = v } } class A extends B { x = this.v; constructor(v) { const f = () => super(v); f() } } return [new A(1), new A(0)]
+
+class B { set x(v) { this.set = v } } class A extends B { x = 1 } const a = new A(); return [a.x, a.set]
+
+class B { get x() { return 5 } } class A extends B { x = 1 } const a = new A(); return [a.x, a.set]
+
+class A { static name = 'q' } return A.name
+
+class A { static length = 7 } return A.length
+
+class A { static x = A.name } return A.x
+
+class A { static x = 1; static y = this.x + 1 } return [A.x, A.y]
+
+class B { static x = 1 } class A extends B { static x = 2; static z = super.x } return [A.x, B.x, A.z]
+
+class B { static set x(v) { this.q = v } } class A extends B { static x = 2 } return [A.x, A.q]
+
+class B { x() { return 1 } } class A extends B { x = 2 } return new A().x
+
+class B { x() { return 1 } } class A extends B { x = super.x() } return new A().x
+
+class A { 'a b' = 1; 5 = 2 } return new A()
+
+class A { x = () => this; y = 1 } const a = new A(); return a.x.call(null) === a
+
+class A { x = [1]; } return new A().x === new A().x
+
+class A { #p = 1; get p() { return this.#p } } return new A().p
+
+class A { #p = 1; x = 2; get p() { return this.#p } } return [new A().p, new A().x]
+
+class A { x; y = 1 } return new A()
+
+const A = class { x = 1 }; return new A()
+
+return new (class { x = 1; m() { return this.x } })().m()
+
+class A { x = 1 } class B extends A { y = 2; constructor() { super() } } class C extends B { z = 3 } return new C()
+
+class B { constructor() { return { own: 1 } } } class A extends B { x = 1 } return new A()
+
+class A { constructor() { this.x = 5 } } class B extends A { x = 1 } return new B()
+
+class A { m = this.n(); n() { return 4 } } return new A().m
+
+let n = 0; class A { x = ++n; static make() { return [new A().x, new A().x] } } return A.make()
+
+class A { ['x' + 1] = 1 } return new A()
+
+class B { constructor(a) { this.a = a } } class A extends B { x = 1; constructor(a = 3) { super(a); super.m?.() } } return new A()
+
+# The arguments of a function
+
+return (function () { return Array.prototype.slice.call(arguments, 1) })(1, 2, 3)
+
+return (function () { return [].slice.call(arguments, 1) })(1, 2, 3)
+
+return (function () { return Array.prototype.slice.call(arguments) })(1, 2, 3)
+
+return (function () { return Array.prototype.slice.call(arguments, 1).concat(4) })(1, 2, 3)
+
+return [1, 2, 3].slice(1).concat(4)
+
+return [1, 2, 3].slice(1).concat('[object')
+
+return (function () { return Array.prototype.slice.call(arguments, 1) })(1, 2, 3)
+
+return (function () { return Array.prototype.map.call(arguments, (x) => x + 1) })(1, 2, 3)
+
+return (function () { return Array.prototype.join.call(arguments, '-') })(1, 2, 3)
+
+return (function () { return [].concat.apply([], arguments) })([1], 2, 3)
+
+return (function () { let n = 0; Array.prototype.forEach.call(arguments, (x) => { n += x }); return n })(1, 2, 3)
+
+return (function () { return [].indexOf.call(arguments, 2) })(1, 2, 3)
+
+return (function () { return [].includes.call(arguments, 2) })(1, 2, 3)
+
+return (function () { return [].filter.call(arguments, (x) => x > 1) })(1, 2, 3)
+
+return (function () { return [].reduce.call(arguments, (a, x) => a + x, 0) })(1, 2, 3)
+
+return (function () { return [].some.call(arguments, (x) => x > 1) })(1, 2, 3)
+
+return (function () { return [].every.call(arguments, (x) => x > 1) })(1, 2, 3)
+
+return (function () { return [].pop.call(arguments) })(1, 2, 3)
+
+return (function () { return [].shift.call(arguments) })(1, 2, 3)
+
+return (function () { return [].concat.call(arguments, 4).length })(1, 2, 3)
+
+return (function () { return [].at.call(arguments, 1) })(1, 2, 3)
+
+return (function () { return [].reverse.call(arguments)[0] })(1, 2, 3)
+
+return (function () { return [].find.call(arguments, (x) => x > 1) })(1, 2, 3)
+
+return (function () { return [].flat.call(arguments) })(1, [2], 3)
+
+return (function () { return [].toString.call(arguments) })(1, [2], 3)
+
+return [].slice.call('abc', 1)
+
+return (function () { return [].flat.call(arguments) })(1, [2], 3)
+
+return (function () { return [].flatMap.call(arguments, (x) => [x, x]) })(1, [2], 3)
+
+return (function () { return [...[].entries.call(arguments)] })(1, [2], 3)
+
+return (function () { return [...[].keys.call(arguments)] })(1, [2], 3)
+
+return (function () { return [...[].values.call(arguments)] })(1, [2], 3)
+
+return (function () { return [].with.call(arguments, 1, 5) })(1, [2], 3)
+
+return (function () { return [].toSpliced.call(arguments, 1, 1, 7, 8) })(1, [2], 3)
+
+return (function () { return [].toSorted.call(arguments) })(3, 2, 1)
+
+return (function () { return [].toReversed.call(arguments) })(3, 2, 1)
+
+return (function () { return [].findLast.call(arguments, (x) => x > 1) })(3, 2, 1)
+
+return (function () { return [].findLastIndex.call(arguments, (x) => x > 1) })(3, 2, 1)
+
+return (function () { return [].findIndex.call(arguments, (x) => x < 3) })(3, 2, 1)
+
+return (function () { return [].lastIndexOf.call(arguments, 2) })(3, 2, 1, 2)
+
+return (function () { return [].reduceRight.call(arguments, (a, x) => a + x, '') })(3, 2, 1, 2)
+
+return (function () { return [].concat.call(arguments, 1)[1] })(3, 2, 1, 2)
+
+return (function () { return [].map.call(arguments, function (x, i, all) { return all.length + i + x }) })(3, 2, 1, 2)
+
+return (function () { return Object.keys(arguments).concat(Object.values(arguments), JSON.stringify(arguments), Array.isArray(arguments), typeof arguments) })(3, 2)
+
+return (function () { return [].fill.call(arguments, 0) })(3, 2)
+
+return (function () { return [].sort.call(arguments) })(3, 2)
+
+return (function () { return [].splice.call(arguments, 0, 1) })(3, 2)
+
+return (function () { return [].push.call(arguments, 0, 1) })(3, 2)
+
+return (function () { return [].unshift.call(arguments, 0, 1) })(3, 2)
+
+return (function () { return [].toString.call(arguments) })(3, 2)
+
+return [].slice.call({ length: 2, 0: 'a' })
+
+return [].slice.call(new Map([[1, 2]]).values())
+
+return (function (a, b) { var args = arguments; a = a || 5; return [args[0], args.length, args[1]] })(0, 2)
+
+return (function (a, b) { 'use strict'; var args = arguments; a = a || 5; return [args[0], args.length, args[1]] })(0, 2)
+
+return (function (a, b) { var args = arguments; b = 7; return [args[1], args.length, 1 in args] })(0)
+
+return (function (a, b) { var args = arguments; args[0] = 'x'; return [a, args[0], [...args]] })(0, 1)
+
+return (function (a, b) { var args = arguments; args[1] = 'x'; b = 'y'; return [b, args[1], [].slice.call(args)] })(0, 1, 2)
+
+return (function (a) { a = 1; return arguments === arguments && arguments[0] })(0)
+
+return (function (a, a) { a = 9; return [arguments[0], arguments[1]] })(1, 2)
+
+return (function ({ a }, b) { b = 9; return [arguments[1], arguments[0]] })({ a: 1 }, 2)
+
+return (function (a, ...r) { a = 9; return [arguments[0], arguments.length, r] })(1, 2, 3)
+
+return (function () { return [].shift.call(arguments) })(1, 2)
+
+return (function () { var first = [].shift.call(arguments); return [first, arguments.length, arguments[0]] })(1, 2)
+
+return (function () { var last = [].pop.call(arguments); return [last, arguments.length, arguments[0]] })(1, 2)
+
+return (function () { [].push.call(arguments, 3); return [arguments.length, arguments[2]] })(1, 2)
+
+return (function () { [].reverse.call(arguments); return [arguments.length, arguments[0]] })(1, 2)
+
+return (function () { [].sort.call(arguments); return [arguments.length, arguments[0]] })(2, 1)
+
+return (function () { [].splice.call(arguments, 0, 1); return [arguments.length, arguments[0]] })(2, 1)
+
+return (function () { [].unshift.call(arguments, 9); return [arguments.length, arguments[0]] })(2, 1)
+
+return (function () { [].fill.call(arguments, 9); return [arguments.length, arguments[0]] })(2, 1)
+
+return (function (a) { [].fill.call(arguments, 9); return [arguments.length, a] })(2, 1)
+
+return (function (a) { function a() {} return typeof arguments[0] })(2, 1)
+
+return (function (a) { var a = 3; return arguments[0] })(2, 1)
+
+return (function (a) { var a; return arguments[0] })(2, 1)
+
+return (function (a) { var f = () => arguments[0]; a = 8; return f() })(2, 1)
+
+return (function (a) { var f = () => { a = 6 }; f(); return arguments[0] })(2, 1)
+
+const list = [1, 2]; (function (a) { a = 5; arguments[1] = 6 }).apply(null, list); return list
+
+const list = [1, 2]; return [(function (a) { a = 5; return [...arguments] }).apply(null, list), list]
+
+return (function (a) { const l = [arguments]; a = 3; return l[0][0] })(1)
+
+return (function (a) { const o = { arguments }; a = 3; return o.arguments[0] })(1)
+
+return (function (a) { a = 3; return Array.from(arguments) })(1)
+
+return (function (a) { a = 3; return Array.prototype.map.call(arguments, (x) => x + 1) })(1)
+
+return (function (a) { a = 3; return Object.keys(arguments) })(1, 2)
+
+return (function (a) { a = 3; return Object.assign({}, arguments) })(1, 2)
+
+return (function (a) { a = 3; return { ...arguments } })(1, 2)
+
+return (function (a) { a = 3; return JSON.stringify(arguments) })(1, 2)
+
+return (function (a) { a = 3; return Object.entries(arguments) })(1, 2)
+
+return (function (a) { let out = []; for (const k in arguments) out.push(k, arguments[k]); return out })(1, 2)
+
+return (function (a) { let out = []; for (const x of arguments) { out.push(x); arguments[1] = 7 } return out })(1, 2)
+
+return (function (a) { return (function () { return arguments.length })(...arguments, 1) })(1, 2)
+
+return (function (a) { return (function () { return arguments.length }).apply(this, arguments) })(1, 2)
+
+return (function f(n) { if (n) f(n - 1); return arguments[0] })(3)
+
+return (function (a, b) { return [typeof arguments, arguments instanceof Object, Array.isArray(arguments)] })(3)
+
+return (function (a) { const [x, y] = arguments; return [x, y] })(3, 4)
+
+return (function (a) { const { 0: x, length } = arguments; return [x, length] })(3, 4)
+
+return (function (a) { return arguments.hasOwnProperty('0') })(3, 4)
+
+return (function (a) { return 0 in arguments })(3, 4)
+
+return (function (a) { return String(arguments) + arguments })(3, 4)
+
+return (function (a) { return [].concat(arguments).length })(3, 4)
+
+return (function (a) { return [].concat.apply([], arguments) })([3], [4])
+
+return (function (a) { return Math.max.apply(null, arguments) })(3, 4)
+
+return (function (a, b = () => arguments[0]) { a = 5; return b() })(3)
+
+return (function (a = 5) { return [a, arguments.length, arguments[0]] })()
+
+return (function (a = arguments.length) { return a })(undefined, 1)
+
+return (function () { return (() => arguments[0])(5) })(7)
+
+return { m() { return arguments[0] } }.m(4)
+
+return { get g() { return arguments.length } }.g
+
+class A { constructor() { this.n = arguments.length } } return new A(1, 2, 3).n
+
+class A { constructor() { this.n = [...arguments] } } class B extends A {} return new B(1, 2, 3).n
+
+var u = 5; return (function () { return [u, (u = 1), u]; var u })()
+
+# Names: where they are declared, and when they have a value
+
+let x = 1, l = []; { try { l.push(x) } catch { l.push('err') } let x = 2; l.push(x) } return l
+
+let x = 1, l = []; { try { x = 5 } catch { l.push('err') } let x = 2; l.push(x) } l.push(x); return l
+
+let x = 1, l = []; { try { l.push(typeof x) } catch { l.push('err') } let x = 2 } l.push(x); return l
+
+let l = []; try { l.push(typeof y) } catch { l.push('err') } let y = 2; return l
+
+let l = []; const f = () => y; try { l.push(f()) } catch { l.push('err') } let y = 2; l.push(f()); return l
+
+let y = 1; return (() => { let l = []; const f = () => y; try { l.push(f()) } catch { l.push('err') } let y = 2; l.push(f()); return l })()
+
+let l = [], x = [1, 2]; try { for (const x of x) l.push(x) } catch { l.push('err') } return l
+
+let l = [], x = [1, 2]; try { for (const y of x) { const x = y; l.push(x) } } catch { l.push('err') } return l
+
+let l = [], x = 3; try { for (let x = x; x < 5; x++) l.push(x) } catch { l.push('err') } return l
+
+let b = 7, l = []; const f = (a = b, b = 1) => [a, b]; try { l.push(f()) } catch { l.push('err') } l.push(f(1)); return l
+
+let b = 7, l = []; const f = (a, b = a) => [a, b]; l.push(f(3)); return l
+
+let l = []; const f = function (a, g = () => a) { var a = 5; return [a, g()] }; return f(1)
+
+let l = []; const f = function (a, g = () => a) { a = 5; return [a, g()] }; return f(1)
+
+let l = []; const f = function (a, g = () => a) { var a; return [a, g()] }; return f(1)
+
+let x = 1; const f = function (g = () => x) { var x = 5; return [x, g()] }; return f()
+
+let x = 1; const f = function (g = () => x) { let x = 5; return [x, g()] }; return f()
+
+let x = 1; const f = function (g = () => h) { function h() {} return typeof g() }; try { return f() } catch { return 'err' }
+
+let x = 1; const f = function ({ x: y = x } = {}, x) { return [y, x] }; try { return f() } catch { return 'err' }
+
+let x = 1; const f = function ([a = x, x]) { return [a, x] }; try { return f([undefined, 2]) } catch { return 'err' }
+
+let l = []; switch (1) { case 0: let x; case 1: try { x = 1; l.push(x) } catch { l.push('err') } } return l
+
+let l = [], x = 9; switch (1) { case 0: let x = 5; case 1: try { l.push(x) } catch { l.push('err') } } return l
+
+let l = []; switch (1) { case 0: function f() { return 'f' } case 1: l.push(f()) } return l
+
+let l = [], x = 9; switch (x) { case 0: let x = 5; default: l.push('default') } return l
+
+let l = [], x = 9; try { switch (9) { case x: l.push('case'); break; case 1: let x = 5; default: l.push('default') } } catch { l.push('err') } return l
+
+let l = []; l.push(typeof f); { l.push(typeof f); function f() {} } l.push(typeof f); return l
+
+let l = []; { function f() { return 1 } f = 2; l.push(f) } l.push(typeof f); return l
+
+'use strict'; let l = []; { function f() { return 1 } } l.push(typeof f); return l
+
+return (function () { 'use strict'; let l = []; { function f() { return 1 } } l.push(typeof f); return l })()
+
+let l = []; if (true) { function g() { return 1 } } l.push(g()); return l
+
+let l = []; if (false) { function g() { return 1 } } l.push(typeof g); return l
+
+let l = []; const g = 1; { function g() { return 1 } l.push(typeof g) } l.push(typeof g); return l
+
+let l = []; try { new A() } catch { l.push('err') } class A {} l.push(typeof new A()); return l
+
+let A = 1, l = []; { try { new A() } catch { l.push('err') } class A {} l.push(typeof new A()) } return l
+
+let l = []; try { class A extends A {} } catch { l.push('err') } return l
+
+let l = []; try { class A { [A.name]() {} } } catch { l.push('err') } return l
+
+let l = []; try { class A { static x = A.y ?? 'none' } l.push(A.x) } catch { l.push('err') } return l
+
+let l = []; const C = class A { static x = typeof A }; l.push(C.x, typeof A); return l
+
+let l = []; try { const { a = b, b } = { b: 1 }; l.push(a) } catch { l.push('err') } return l
+
+let l = []; try { const { b, a = b } = { b: 1 }; l.push(a) } catch { l.push('err') } return l
+
+let l = []; try { const a = a } catch { l.push('err') } return l
+
+let l = []; try { const a = () => a; l.push(typeof a()) } catch { l.push('err') } return l
+
+let l = []; for (let i = 0; i < 3; i++) { const f = () => i; l.push(f); i += 0 } return l.map((f) => f())
+
+let l = []; for (let i = 0, f = () => i; i < 3; i++) l.push(f()); return l
+
+let l = []; for (var i = 0; i < 3; i++) { l.push(() => i) } return l.map((f) => f())
+
+let l = []; let i = 0; while (i < 3) { let j = i; l.push(() => j++); i++ } return l.map((f) => f() + f())
+
+let l = []; try { throw 1 } catch (e) { var e = 2; l.push(e) } l.push(e); return l
+
+let l = []; try { throw 1 } catch (e) { { let e = 3; l.push(e) } l.push(e) } return l
+
+let l = []; try { throw [1, 2] } catch ([a, b]) { l.push(a, b) } return l
+
+var x = 1; { var x = 2 } return x
+
+var f = 1; function f() {} return typeof f
+
+var f; function f() {} return typeof f
+
+return typeof f; var f = 1; function f() {}
+
+return (function f() { f = 1; return typeof f })()
+
+return (function f() { 'use strict'; try { f = 1 } catch { return 'err' } return typeof f })()
+
+return (function f() { var f = 1; return typeof f })()
+
+return (function f(f) { return typeof f })()
+
+return (function (a, a) { return a })(1, 2)
+
+return (function (a) { var a; return a })(1)
+
+return (function (a) { function a() {} return typeof a })(1)
+
+return (function (a) { arguments[0] = 5; return a })(1)
+
+return (function (a) { a = 5; return arguments[0] })(1)
+
+return (function (a, b = 1) { a = 5; return arguments[0] })(1)
+
+return (function () { var arguments = 5; return arguments })(1)
+
+return (function () { var arguments; return arguments.length })(1)
+
+return (function (arguments) { return arguments })(1)
+
+return (function () { let arguments = 3; return arguments })(1)
+
+let l = []; { l.push(f()); function f() { return 1 } } return l
+
+let l = []; { function f() { return 1 } function f() { return 2 } l.push(f()) } return l
+
+let l = []; function f() { return 1 } function f() { return 2 } l.push(f()); return l
+
+let undefined = 5; return undefined
+
+let l = []; const o = { get x() { return y } }; try { l.push(o.x) } catch { l.push('err') } const y = 1; l.push(o.x); return l
+
+let l = []; try { l.push(z?.a) } catch { l.push('err') } let z = 1; return l
+
+let l = []; try { z++ } catch { l.push('err') } let z = 1; l.push(z); return l
+
+let l = []; try { z ??= 1 } catch { l.push('err') } let z = 1; l.push(z); return l
+
+let l = []; try { [z] = [1] } catch { l.push('err') } let z = 2; l.push(z); return l
+
+let l = []; try { for (z of [1]) l.push(z) } catch { l.push('err') } let z = 2; l.push(z); return l
+
+let l = []; try { ({ z }) } catch { l.push('err') } let z = 2; l.push({ z }); return l
+
+# What comes first, also when it fails
+
+let l = []; try { null.x = l.push(1) } catch (e) { l.push('err') } return l
+
+let l = [], o = null; try { o[(l.push('k'), 'k')] = l.push(1) } catch (e) { l.push('err') } return l
+
+let l = [], o; try { o.x += l.push(1) } catch { l.push('err') } return l
+
+let l = [], o; try { o[l.push('k')] } catch { l.push('err') } return l
+
+let l = [], o; try { o[l.push('k')]() } catch { l.push('err') } return l
+
+let l = [], o; try { o[l.push('k')](l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], o = {}; try { o[l.push('k')](l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], o; try { o[l.push('k')]++ } catch { l.push('err') } return l
+
+let l = [], o; try { delete o[l.push('k')] } catch { l.push('err') } return l
+
+let l = [], o; try { o?.[l.push('k')] } catch { l.push('err') } return l
+
+return (function () { 'use strict'; let l = []; try { nopeNope = l.push(1) } catch { l.push('err') } return l })()
+
+const c = 1; let l = []; try { c = l.push(1) } catch { l.push('err') } return l
+
+const c = 1; let l = []; try { c += l.push(1) } catch { l.push('err') } return l
+
+const c = 1; let l = []; try { c ||= l.push(1) } catch { l.push('err') } return l
+
+const c = 0; let l = []; try { c ||= l.push(1) } catch { l.push('err') } return l
+
+const c = 0; let l = []; try { c++ } catch { l.push('err') } return l
+
+class A { #p = 1; static t(o, l) { o.#p = l.push(1) } } let l = []; try { A.t({}, l) } catch { l.push('err') } return l
+
+class A { #p = 1; static t(o, l) { o.#p = l.push(1) } } let l = []; try { A.t(null, l) } catch { l.push('err') } return l
+
+class A { #p = 1; static t(o, l) { o.#p = l.push(1) } } let l = []; try { A.t(1, l) } catch { l.push('err') } return l
+
+class A { #p = 1; static t(o, l) { o.#p += l.push(1) } } let l = []; try { A.t({}, l) } catch { l.push('err') } return l
+
+class A { #p = 1; static t(o, l) { o.#p ??= l.push(1) } } let l = []; try { A.t({}, l) } catch { l.push('err') } return l
+
+class A { #p() {} static t(o, l) { o.#p = l.push(1) } } let l = []; try { A.t({}, l) } catch { l.push('err') } try { A.t(new A(), l) } catch { l.push('err2') } return l
+
+class A { get #p() { return 1 } static t(o, l) { o.#p = l.push(1) } } let l = []; try { A.t({}, l) } catch { l.push('err') } try { A.t(new A(), l) } catch { l.push('err2') } return l
+
+class A { get #p() { return 1 } static t(o, l) { o.#p += l.push(1) } } let l = []; try { A.t({}, l) } catch { l.push('err') } try { A.t(new A(), l) } catch { l.push('err2') } return l
+
+let l = []; try { x = l.push(1); let x } catch { l.push('err') } return l
+
+let l = [], o; try { [o.x] = [l.push(1)] } catch { l.push('err') } return l
+
+let l = [], o; try { ({ a: o[l.push('k')] } = { get a() { l.push('a') } }) } catch { l.push('err') } return l
+
+let l = [], o = {}; try { ({ a: o[l.push('k')] } = { get a() { l.push('a') } }) } catch { l.push('err') } return l
+
+let l = [], o = {}; ({ [(l.push('n'), 'a')]: o[l.push('k')] = l.push('d') } = { get a() { l.push('a') } }); return l
+
+let l = [], o; try { for (o.x of [l.push(1), 2]) l.push('body') } catch { l.push('err') } return l
+
+let l = [], o; try { [o[l.push('k')]] = { [Symbol.iterator]() { l.push('it'); return { next() { l.push('next'); return { done: true } } } } } } catch { l.push('err') } return l
+
+let l = [], o = {}; try { [o[l.push('k')], ...o[l.push('r')]] = { [Symbol.iterator]() { l.push('it'); return { next() { l.push('next'); return { done: true } } } } } } catch { l.push('err') } return l
+
+let l = []; class A { #p; static t(o) { ({ a: o.#p } = { get a() { l.push('a'); return 1 } }) } } try { A.t({}) } catch { l.push('err') } return l
+
+let l = []; class A { #p; static t(o) { ({ a: o.#p } = { get a() { l.push('a'); return 1 } }); return o.#p } } return [A.t(new A()), l]
+
+let l = []; class Base { constructor(o) { return o } } class A extends Base { #p = 1; static has(o) { return #p in o } static set(o) { o.#p = (new A(o), l.push('v')); return o.#p } } const o = {}; return [A.has(o), A.set(o), A.has(o), l]
+
+let l = [], o = null; try { o.a.b = l.push(1) } catch { l.push('err') } return l
+
+let l = [], o = null; try { o[{ toString() { l.push('key'); return 'x' } }] = l.push(1) } catch { l.push('err') } return l
+
+let l = [], o = {}; o[{ toString() { l.push('key'); return 'x' } }] = l.push(1); return [o, l]
+
+let l = [], o = {}; o[{ toString() { l.push('key'); return 'x' } }] += l.push(1); return [o, l]
+
+let l = [], o = { x: 1 }; o[{ toString() { l.push('key'); return 'x' } }]++; return [o, l]
+
+let l = [], o = { x: 1 }; o[{ toString() { l.push('key'); return 'x' } }] ??= l.push(1); return [o, l]
+
+let l = [], o = { }; o[{ toString() { l.push('key'); return 'x' } }] ??= l.push(1); return [o, l]
+
+let l = [], o = null; try { o[{ toString() { l.push('key'); return 'x' } }] } catch { l.push('err') } return l
+
+let l = [], o = null; try { o[{ toString() { l.push('key'); return 'x' } }]++ } catch { l.push('err') } return l
+
+let l = [], o = { x() { l.push('call') } }; o[{ toString() { l.push('key'); return 'x' } }](l.push('arg')); return l
+
+let l = [], o = { x: 1 }; delete o[{ toString() { l.push('key'); return 'x' } }]; return [l, o]
+
+let l = []; const o = { [{ toString() { l.push('key'); return 'x' } }]: l.push('v'), [(l.push('k2'), 'y')]: l.push('v2') }; return [l, o]
+
+let l = []; class A { static [{ toString() { l.push('key'); return 'x' } }] = l.push('v'); static [(l.push('k2'), 'y')] = l.push('v2') } return [l, A.x, A.y]
+
+let l = [], o; try { o.f(l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], o = {}; try { o.f(l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], o = {}; try { o.f.g(l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], f; try { f(l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], f; try { new f(l.push('arg')) } catch { l.push('err') } return l
+
+let l = [], f = () => 1; try { new f(l.push('arg')) } catch { l.push('err') } return l
+
+let l = []; try { l.push(l.push('a'), ...null, l.push('b')) } catch { l.push('err') } return l
+
+let l = [], o = Object.freeze({ a: 1 }); (function () { 'use strict'; try { o.a = l.push('v') } catch { l.push('err') } })(); return l
+
+let l = [], a = [1, 2]; let i = 0; a[i++] = i++; a[i] = i = 5; return [a, i]
+
+let l = [], a = { v: 1 }; const b = a; a.x = a = { n: 2 }; return [a, b]
+
+let x = 1; x += (x = 5, 10); return x
+
+let o = { x: 1 }; o.x += (o.x = 5, 10); return o.x
+
+let o = { get x() { l.push('get'); return 1 }, set x(v) { l.push('set ' + v) } }, l = []; o.x += l.push('v'); o.x++; o.x ||= 5; o.x &&= 6; return l
+
+# Functions in blocks, which the code after the block can use
+
+{ function f() { return 1 } { function f() { return 2 } } } return f()
+
+{ { function f() { return 2 } } function f() { return 1 } } return f()
+
+let l = []; for (let f of [1]) { function f() {} } l.push(typeof f); return l
+
+let l = []; for (let f = 0; f < 1; f++) { { function f() {} } } l.push(typeof f); return l
+
+let l = []; try { throw 1 } catch (f) { { function f() { return 3 } } l.push(typeof f) } l.push(typeof f); return l
+
+let l = []; try { throw { f: 1 } } catch ({ f }) { { function f() { return 3 } } l.push(typeof f) } l.push(typeof f); return l
+
+let l = []; const g = 1; switch (g) { case 1: function f() { return 3 } } l.push(typeof f); return l
+
+let l = []; const f = 1; switch (f) { case 1: { function f() { return 3 } } } l.push(typeof f); return l
+
+return (function (f) { { function f() {} } return typeof f })(1)
+
+return (function (...f) { { function f() {} } return typeof f })(1)
+
+return (function ({ f }) { { function f() {} } return typeof f })({ f: 1 })
+
+return (function () { { async function f() {} } return typeof f })()
+
+return (function () { { function* f() {} } return typeof f })()
+
+return (function () { { function f() {} } { function f() { return 5 } } return f() })()
+
+return (function () { if (0) { function f() { return 5 } } return typeof f })()
+
+return (function () { var out = typeof f; if (1) { out += typeof f; f = 3; function f() { return 5 } out += typeof f } return out + typeof f })()
+
+return (function () { while (true) { function f() { return 5 } break } return f() })()
+
+return (function () { do { function f() { return 5 } } while (0); return f() })()
+
+return (function () { for (const k in { a: 1 }) { function f() { return k } } return f() })()
+
+return (() => { { function f() { return 5 } } return f() })()
+
+return { m() { { function f() { return 5 } } return f() } }.m()
+
+class A { m() { { function f() { return 5 } } return typeof f } } return new A().m()
+
+return (function () { { function f() { return typeof f } } return f() })()
+
+return (function () { { function f() { return f = 1, typeof f } } return [f(), typeof f] })()
+
+{ function f() { return 1 } } { let f = 2; { function f() { return 3 } } } return f()
+
+{ function f() { return 1 } } function f() { return 4 } return f()
+
+return typeof f; { function f() { return 1 } }
+
+var f = 3; { function f() { return 1 } } return typeof f
+
+var f = 3; { let l = typeof f; f = 5; function f() { return 1 } return [l, f] }
+
+let l = []; { let a = 1; { function g() { return a++ } } l.push(g(), g()) } l.push(g()); return l
+
+return (function () { { async function f() { return 1 } { function f() { return 2 } } } return typeof f })()
+
+return (function () { { function f() { return 1 } { function f() { return 2 } } f = 3 } return f() })()
+
+return (function () { { function f() { return 1 } { let f = 1; { function f() { return 2 } } } } return f() })()
+
+return (function () { { class f {} { function f() { return 2 } } } return typeof f })()

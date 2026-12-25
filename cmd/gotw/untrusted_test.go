@@ -65,7 +65,7 @@ func TestRunsNothing(t *testing.T) {
 			"node_modules/preset/main.js":        `module.exports = require('./lib/setup')`,
 			"node_modules/preset/lib/setup.js":   `class Setup { static { ` + harm + `} } module.exports = {}`,
 			"node_modules/preset/postinstall.js": harm,
-		}, `the package "preset" (a class at node_modules/preset/lib/setup.js:1) can't be read`},
+		}, `the package "preset" (process.env.SECRET at node_modules/preset/lib/setup.js:1) can't be read`},
 		{"a harmful release of a plugin that gotw has", files{
 			"tailwind.config.js":                           `module.exports = { content: ['./page.html'], plugins: [require('@tailwindcss/forms')] }`,
 			"node_modules/@tailwindcss/forms/package.json": `{"name": "@tailwindcss/forms", "version": "0.5.99", "main": "index.js"}`,

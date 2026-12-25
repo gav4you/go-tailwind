@@ -20,7 +20,7 @@ const CLASSES = ['Rule', 'AtRule', 'Declaration', 'Comment', 'Root', 'Container'
 const METHODS = ['append', 'each', 'walkDecls', 'some', 'index', 'removeAll', 'remove', 'before', 'clone', 'next']
 `
 
-const quote = JSON.stringify
+const quote = (text) => JSON.stringify(text).replace(/[<>\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
 
 // ---- stylesheets ----
 
