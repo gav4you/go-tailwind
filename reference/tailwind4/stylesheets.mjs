@@ -798,9 +798,8 @@ export async function compiledStylesheets(count, seed) {
 if (process.argv[1]?.endsWith('stylesheets.mjs')) {
   const [, , count, seed, out] = process.argv
   const cases = await compiledStylesheets(+count, +seed)
-  // Of several imports with a mistake, Tailwind only waits for the first
-  process.on('unhandledRejection', () => {})
-  for (const [i, maps] of (await recordSourceMaps(cases)).entries()) cases[i].maps = maps
+  const { plain, optimized } = await recordSourceMaps(cases)
+  for (const [i, c] of cases.entries()) c.maps = { plain: plain[i], optimized: optimized[i] }
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, cases })))
   console.log(`${cases.length} stylesheets, ${cases.filter((c) => c.error === undefined).length} without a mistake`)
 }

@@ -21,6 +21,7 @@
 - A theme copied from [shadcn/ui](https://ui.shadcn.com) builds without Node. The stylesheets that it imports, `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1, [are part of `go4wind`](docs/config.md#tailwind-4). A project that has these packages gets its own.
 - When a stylesheet imports a package that isn't installed, the message says how to go on without Node. If there is a file with that name, it says to write `./` in front of it.
 - `go4wind -watch` and `go4wind.Watch` hear about a save from the system, on Linux, macOS, Windows and the BSDs. With 300 files a save is in the stylesheet after 0.03 s, which took 0.08, and with 6,600 after 0.06, which took 0.27. After the first save, waiting takes next to no time of the processor. Where the system says nothing, as on network drives, `go4wind` finds a save by itself, as before.
+- With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
 
 ### Fixed
 
@@ -40,6 +41,7 @@
 - When a page imports a package of the project itself that isn't there, because a tool such as sqlc has yet to write it, the warning said to add it with `go get`. Now it says to run that tool first, and the build doesn't wait for the `go` command.
 - With Tailwind 3, a config that was written on Windows, with `content: ['.\\views\\**\\*.html']`, finds its pages on Linux and macOS too, as with `tailwindcss`. Before, the stylesheet had no classes there.
 - Some rare things in configs and stylesheets for Tailwind 3 are as with `tailwindcss` now: a list as the path in `theme(['spacing', '1.5'])`, what a plugin gets from `config('content')` and `theme('')`, and `theme("spacing[1/2]")` in a stylesheet, which is an error and gave the value of `spacing[1]`. The comment `/* autoprefixer grid: on */` stops a build only where Internet Explorer needs something that `go4wind` can't write, and the message says what to do.
+- In watch mode, an edit of the input CSS or the config that brings in other files, such as with a new `@source`, named all of these as changed. With `go4winddev`, open pages then loaded again, and now they only get the new styles.
 
 ## v1.1.0 (2026-12-25)
 

@@ -15,6 +15,7 @@ import (
 
 // CustomMediaRule is @custom-media.
 type CustomMediaRule struct {
+	loc
 	Name  string // with its hyphens
 	Query MediaList
 }

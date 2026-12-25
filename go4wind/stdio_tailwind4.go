@@ -105,7 +105,8 @@ func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 		o := s.o
 		o.Version, o.Dir = 4, req.Dir
 		o.Optimize, o.Minify = o.Optimize || req.Optimize, o.Minify || req.Minify
-		o.SourceMap = (key.vite.SourceMap || key.webpack.SourceMap) && !o.isOptimized() // Vite has none in a build anyway
+		// Vite only makes use of one in development, where nothing is optimized
+		o.SourceMap = key.webpack.SourceMap || key.vite.SourceMap && !o.isOptimized()
 		b = NewBuilder(o)
 		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs, shared: &s.modules, modules: map[moduleFile]*loadedModule{}}
 		switch {

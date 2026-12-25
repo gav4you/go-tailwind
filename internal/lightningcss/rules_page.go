@@ -10,6 +10,7 @@ package lightningcss
 
 // PageRule is @page.
 type PageRule struct {
+	loc
 	Selectors []pageSelector
 	Decls     DeclarationBlock
 	Margins   []pageMarginRule
@@ -23,6 +24,7 @@ type pageSelector struct {
 }
 
 type pageMarginRule struct {
+	loc
 	Box   string
 	Decls DeclarationBlock
 }
@@ -78,14 +80,14 @@ func parsePagePrelude(p *Parser) []pageSelector {
 func parsePageBody(p *Parser, r *PageRule) {
 	parseRuleBody(p, func(name string, p *Parser) error {
 		return parseDeclaration(name, p, &r.Decls)
-	}, func(name string, p *Parser) (atRulePrelude, error) {
+	}, func(name string, at loc, p *Parser) (atRulePrelude, error) {
 		box := keywordIn(name)
 		if !pageMarginBoxes[box] {
 			return atRulePrelude{}, errInvalidValue
 		}
 		return atRulePrelude{block: func(p *Parser) (Rule, error) {
 			decls, _ := parseDeclarationBlock(p)
-			r.Margins = append(r.Margins, pageMarginRule{Box: box, Decls: decls})
+			r.Margins = append(r.Margins, pageMarginRule{loc: at, Box: box, Decls: decls})
 			return nil, nil
 		}}, nil
 	})
@@ -137,6 +139,7 @@ func (p *Printer) writePage(r *PageRule) {
 				}
 				p.Newline()
 			}
+			p.start(m.loc)
 			p.WriteByte('@')
 			p.WriteString(m.Box)
 			p.writeDeclarationBlock(&m.Decls)

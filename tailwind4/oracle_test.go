@@ -36,11 +36,13 @@ type recorded struct {
 	Features int
 	Root     json.RawMessage
 	Sources  []Source
-	Builds   []struct {
-		Candidates []string
-		CSS, Error string
-	}
-	Maps string // see checkSourceMaps; the fixtures have these in another file
+	Builds   []recordedBuild
+	Maps     struct{ Plain, Optimized string } // see checkSourceMaps; the fixtures have these in another file
+}
+
+type recordedBuild struct {
+	Candidates []string
+	CSS, Error string
 }
 
 func readRecorded(t testing.TB, path string, data any) {
@@ -223,8 +225,8 @@ func TestStylesheets(t *testing.T) {
 	for i, r := range data.Cases {
 		t.Run(fmt.Sprintf("%d %s", i, r.Test), func(t *testing.T) {
 			r.check(t)
-			if r.Maps != "" {
-				r.checkSourceMaps(t, "source maps", r.Maps)
+			if r.Maps.Plain != "" {
+				r.checkSourceMaps(t, "source maps")
 			}
 		})
 	}

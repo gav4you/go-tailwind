@@ -181,7 +181,7 @@ func TestBuildRecoversPanics(t *testing.T) {
 	}
 	saved := runLightningCSS
 	defer func() { runLightningCSS = saved }()
-	runLightningCSS = func(string, lightningcss.Targets) (string, []lightningcss.Skipped, error) { panic("not ported") }
+	runLightningCSS = func(string, lightningcss.Targets) (lightningcss.Output, error) { panic("not ported") }
 	if _, err := Build(opts); err == nil || !strings.Contains(err.Error(), "not ported") {
 		t.Fatalf("want the panic as an error, got %v", err)
 	}
