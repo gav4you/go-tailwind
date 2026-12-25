@@ -16,7 +16,7 @@ func TestInstalledPlugin(t *testing.T) {
 		reads  = "module.exports = plugin.withOptions(({ strategy }) => ({ addUtilities }) => addUtilities({ '.mine': { order: strategy } }))"
 		own    = "order: class"
 		port   = ".form-input"
-		engine = "Intl.NumberFormat can't be read without a JavaScript engine"
+		engine = "Intl.Segmenter can't be read without a JavaScript engine"
 	)
 	for _, c := range []struct {
 		name, version, plugin string
@@ -25,11 +25,11 @@ func TestInstalledPlugin(t *testing.T) {
 	}{
 		{"another version", "0.5.2", reads, "", ""},
 		{"no version", "", reads, "", ""},
-		{"the same version", "0.5.11", "module.exports = plugin(() => new Intl.NumberFormat())", "", ""},
-		{"needs an engine", "0.5.2", "new Intl.NumberFormat()", engine, ""},
-		{"needs an engine for its options", "0.5.2", "module.exports = plugin.withOptions(() => new Intl.NumberFormat())", engine, ""},
-		{"needs an engine when it runs", "0.5.2", "module.exports = plugin.withOptions(() => () => new Intl.NumberFormat())", engine, ""},
-		{"needs an engine for the theme", "0.5.2", "module.exports = plugin.withOptions(() => () => {}, () => ({ theme: { extend: { spacing: () => new Intl.NumberFormat() } } }))", engine, ""},
+		{"the same version", "0.5.11", "module.exports = plugin(() => new Intl.Segmenter())", "", ""},
+		{"needs an engine", "0.5.2", "new Intl.Segmenter()", engine, ""},
+		{"needs an engine for its options", "0.5.2", "module.exports = plugin.withOptions(() => new Intl.Segmenter())", engine, ""},
+		{"needs an engine when it runs", "0.5.2", "module.exports = plugin.withOptions(() => () => new Intl.Segmenter())", engine, ""},
+		{"needs an engine for the theme", "0.5.2", "module.exports = plugin.withOptions(() => () => {}, () => ({ theme: { extend: { spacing: () => new Intl.Segmenter() } } }))", engine, ""},
 		{"a mistake", "0.5.2", "module.exports = plugin.withOptions(() => () => missing)", "missing is not defined", ""},
 		{"a mistake for the API", "0.5.2", "module.exports = plugin.withOptions(() => ({ addVariant }) => addVariant('a b', 'mine'))", "a b", ""},
 		{"throws", "0.5.2", "module.exports = plugin.withOptions(() => () => { throw new Error('too old') })", "too old", ""},
@@ -89,7 +89,7 @@ func TestInstalledPluginTwice(t *testing.T) {
 -- node_modules/@tailwindcss/forms/package.json --
 { "version": "0.5.2" }
 -- node_modules/@tailwindcss/forms/index.js --
-module.exports = require('tailwindcss/plugin').withOptions(() => ({ theme }) => { if (theme('spacing.mine')) new Intl.NumberFormat() })
+module.exports = require('tailwindcss/plugin').withOptions(() => ({ theme }) => { if (theme('spacing.mine')) new Intl.Segmenter() })
 -- node_modules/tailwindcss-animate/package.json --
 { "version": "0.9.0" }
 -- node_modules/tailwindcss-animate/index.js --

@@ -24,11 +24,11 @@ const NAMES = ['zeta', 'alpha', 'mid', 'Beta', '_x']
 // The spacing of a project is what it imported, so the classes tell what is in
 // that. The objects that stand for a module or a JSON file are copied, because
 // Tailwind crashes at some of them.
-const KEYS = [...NAMES, 'default', 'module.exports', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+const KEYS = [...NAMES, 'default', 'module.exports', 'a', 'b', 'c', 'd', 'e', 'f', 'g', '0', '1', '2', '3', '4']
 const MODULES = ['m0', 'm1', 'm2']
 export const CANDIDATES = [
   ...KEYS, ...MODULES.flatMap((m) => [m, ...KEYS.flatMap((key) => [`${m}-${key}`, ...KEYS.map((inner) => `${m}-${key}-${inner}`)])]),
-].map((name) => `p-${name}`)
+].map((name) => `p-${name}`).concat('p-a/0', 'p-a/any', 'v:p-a', 'v-0:p-a', 'v-a:p-a')
 
 // What a config or a plugin in an ES module can be, with the type of its package. Only the
 // first two are for every version of Node; the others can be for jiti.
@@ -404,6 +404,89 @@ export default {
 }
 `,
   }),
+  // What require() gives of them. jiti has a proxy, with a default export and __esModule.
+  // Node has no require() in an ES module, and an object without them in CommonJS.
+  ...['main.cjs', 'main.js', 'main.ts'].flatMap((main) => ['module.exports =', 'export default'].flatMap((exports) => [
+    `const flat = require('tailwindcss/lib/util/flattenColorPalette').default`,
+    `const { default: flat } = require('tailwindcss/lib/util/flattenColorPalette')`,
+    `const flat = ((all) => all.default ?? all)(require('tailwindcss/lib/util/flattenColorPalette'))`,
+    `const flat = ((name) => typeof require === 'undefined' ? String : require(name).default)('tailwindcss/lib/util/flattenColorPalette')`,
+    `const { default: flat } = ${STAR}(require('tailwindcss/lib/util/flattenColorPalette'))`,
+    `const { default: flat } = ${DEFAULT}(require('tailwindcss/lib/util/flattenColorPalette'))`,
+  ].flatMap((line) => [
+    `{ theme: { spacing: flat({ m0: { alpha: '1px' } }) } }`,
+    `{ plugins: [({ matchUtilities }) => matchUtilities({ p: (padding) => ({ padding }) }, { values: flat({ m0: { alpha: '1px' } }) })] }`,
+  ].map((made) => config(main, { [main]: `${line}\n${exports} ${made}\n` }))))),
+  ...['main.cjs', 'main.js', 'main.ts'].flatMap((main) => ['module.exports =', 'export default'].flatMap((exports) => [
+    `const colors = require('tailwindcss/colors')\nconst b = colors.default ? '1px' : '2px', c = colors.__esModule ? '3px' : '4px'`,
+    `const { default: colors, ...rest } = require('tailwindcss/colors')\nconst b = colors.black + '1px', c = Object.keys(rest).length + 'px'`,
+    `const colors = { ...require('tailwindcss/colors') }\nconst b = 'default' in colors ? '1px' : '2px', c = Object.keys(colors).length + 'px'`,
+    `const { withOptions, default: plugin } = require('tailwindcss/plugin')\nconst b = typeof withOptions, c = typeof plugin.withOptions`,
+    `const theme = require('tailwindcss/defaultTheme').default\nconst b = theme.spacing[4], c = theme.fontFamily.sans.length + 'px'`,
+    `const { basename } = require('path').default\nconst b = basename('x/1px'), c = '2px'`,
+  ].map((lines) => config(main, { [main]: `${lines}\n${exports} { theme: { spacing: { a: '0', b, c } } }\n` })))),
+  // What a plugin gives to Tailwind's functions that is no object: a text has its
+  // letters, and other values have nothing. A plugin can catch what they throw
+  ...[
+    `addBase('ab')`, `addBase('a', { b: { c: 'd' } })`, `addBase(['a', { b: { c: 'd' } }, [['e']]])`, `addBase({ a: ['b', ['cd']], b: 'e' })`, `addBase('é😀')`,
+    `addBase(5)`, `addBase(true)`, `addBase([])`, `addBase('')`, `addBase(() => ({ a: { b: 'c' } }))`, `addBase({ a: 5, b: true, c: false, d: null, e: undefined })`,
+    `addUtilities('ab')`, `addUtilities('')`, `addUtilities(5)`, `addUtilities({ '.p-a': 'bc' })`, `addUtilities({ '.p-a': ['b', { c: 'd' }] })`, `addUtilities(() => ({}))`,
+    `matchUtilities('ab')`, `matchUtilities({ p: () => 'ab' }, { values: { a: '1px' } })`,
+    ...[`{ values: 'ab' }`, `{ values: ['1px', '2px'] }`, `{ values: 5 }`, `{ values: () => ({ a: '1px' }) }`, `{ values: { a: '1px' }, modifiers: 'ab' }`, `{ values: { a: '1px' }, modifiers: ['3px'] }`]
+      .map((options) => `matchUtilities({ p: (padding, { modifier }) => ({ padding, margin: modifier }) }, ${options})`),
+    ...[`{ values: 'ab' }`, `{ values: ['&:hover'] }`, `{ values: { a: 'b' }, sort: 'c' }`]
+      .map((options) => `addUtilities({ '.p-a': { padding: '1px' } })\nmatchVariant('v', (value) => \`&:is(\${value})\`, ${options})`),
+    `addUtilities({ '.p-a': { padding: '1px' } })\naddVariant('v', () => '&:hover')`,
+    ...[`addUtilities({ '.p-a': { padding: '1px' }, 'p': { padding: '2px' } })`, `addUtilities({ '@keyframes k': { to: { color: 'red' } }, '.-p': {} })`, `addComponents([{ '.P': {} }])`,
+      `matchUtilities({ p: (padding) => ({ padding }), P: () => ({}) }, { values: { a: '1px' } })`, `addVariant('~', '&:hover')`]
+      .flatMap((call) => [
+        call, `try { ${call} } catch {}`, `try { ${call} } catch (e) { addBase({ a: { b: String(e), c: [e.name, e instanceof Error, e.constructor === Error, Object.keys(e).length].join() } }) }`,
+        `try { ${call} } finally { addBase({ a: { b: 'c' } }) }`, `try { ${call} } catch (e) { throw new Error('d', { cause: e }) }`, `try { ${call} } catch (e) { throw e }`,
+      ]),
+  ].map((call) => config('main.js', {
+    'main.js': `module.exports = { plugins: [({ addBase, addUtilities, addComponents, addVariant, matchUtilities, matchVariant }) => {\n${call}\n}] }\n`,
+  })),
+  // A function in the theme makes values such as the 7 in border-7. It gets into the CSS
+  // when a plugin makes a class for each value
+  ...[`theme(name)`, `Object.fromEntries(Object.entries(theme(name)).map(([key, value]) => [key, \`calc(\${value})\`]))`].map((values) => config('main.js', {
+    'main.js': `
+const sections = ['aspectRatio', 'borderWidth', 'columns', 'colors', 'gridTemplateRows', 'opacity', 'rotate', 'spacing', 'transitionDelay']
+module.exports = {
+  plugins: [({ addBase, addUtilities, theme }) => {
+    for (const name of sections) {
+      const values = ${values}
+      addBase({ [name]: { bare: values.__BARE_VALUE__ } })
+      addUtilities(Object.entries(values).map(([key, value]) => ({ [\`.p-\${key.replace(/[^a-z]/g, '')}\`]: { [name]: value } })))
+    }
+  }],
+}
+`,
+  })),
+  ...[`theme('own').get`, `theme('own').list[0]`, `theme('own.bare').__BARE_VALUE__`, `config('theme.own').get`].flatMap((f) => [
+    `addBase({ a: { b: ${f} } })`, `addBase({ a: { b: String(${f}) } })`, `addBase({ a: { b: typeof ${f}, c: ${f} === ${f}, d: ${f} === get, e: ${f}.length } })`,
+    `addBase({ a: { b: ${f}({ value: '7' }) } })`,
+  ]).map((call) => config('main.js', {
+    'main.js': `
+function get({ value } = {}) { return [this?.size, value].join() }
+module.exports = {
+  theme: { own: { size: '1px', get, list: [get], bare: { __BARE_VALUE__: ({ value }) => value } } },
+  plugins: [({ addBase, config, theme }) => ${call}],
+}
+`,
+  })),
+  // Which names of CommonJS there are, when Node or jiti runs the file
+  ...MAINS.flatMap(([main, type = 'commonjs']) => [
+    `const has = [typeof require, typeof module, typeof exports, typeof __filename, typeof __dirname]`,
+    `import './empty'\nconst has = [typeof require, typeof module, typeof exports, typeof __filename, typeof __dirname]`,
+    `const { sep } = require('path')\nconst has = [typeof require, typeof module, typeof exports, typeof __filename, typeof __dirname]`,
+    `const has = [__dirname.length > 1 ? '1px' : '2px', typeof require]`,
+    `let has = []\ntry { has = [require('path').basename('x/1px')] } catch { has = ['2px'] }`,
+    `const load = ((x) => typeof require !== 'undefined' ? require : typeof Proxy !== 'undefined' ? new Proxy(x, { get: (a, b) => (typeof require !== 'undefined' ? require : a)[b] }) : x)(function (x) { return '1px' })\nconst has = [typeof load]`,
+  ].map((has) => config(main, {
+    'package.json': `{ "type": "${type}" }`,
+    [main]: `${has}\nexport default { theme: { spacing: { ...[has].flat().map(String) }, extend: { spacing: { a: () => typeof require } } } }\n`,
+    'empty.mjs': '',
+  }))),
   // Packages that find a Tailwind of their own, as npm gives it to one that needs
   // another version. An import with no extension only jiti finds.
   ...['tailwindcss/colors.js', 'tailwindcss/colors'].map((colors) => config('main.mjs', {

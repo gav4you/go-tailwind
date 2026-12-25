@@ -31,6 +31,7 @@ func (e *engine) config(o *goja.Object) *tailwind.Obj {
 			}
 		}
 	}
+	e.madeOf(out, o)
 	return out
 }
 
@@ -77,6 +78,7 @@ func (e *engine) list(v goja.Value, convert func(goja.Value) any) any {
 	for i := range list {
 		list[i] = convert(o.GetIdx(int64(i)))
 	}
+	e.madeOf(e.listKey(list), o)
 	return list
 }
 
@@ -126,9 +128,15 @@ func (e *engine) content(v goja.Value) any {
 // contentFuncs converts a function of text, an object of them by file
 // extension, or a list of { extractor, extensions }.
 func (e *engine) contentFuncs(v goja.Value, convert func(o *goja.Object) any) any {
-	o, _ := v.(*goja.Object)
-	if o == nil || isFunction(o) {
-		return convert(o)
+	one := func(v goja.Value) any {
+		if isFunction(v) {
+			return convert(v.(*goja.Object))
+		}
+		return e.toGo(v)
+	}
+	o, ok := v.(*goja.Object)
+	if !ok || isFunction(o) {
+		return one(v)
 	}
 	if o.ClassName() == "Array" {
 		return e.list(v, func(v goja.Value) any {
@@ -136,31 +144,29 @@ func (e *engine) contentFuncs(v goja.Value, convert func(o *goja.Object) any) an
 			if !ok {
 				return e.toGo(v)
 			}
-			f, _ := o.Get("extractor").(*goja.Object)
-			return tailwind.NewObj("extensions", e.toGo(o.Get("extensions")), "extractor", convert(f))
+			return tailwind.NewObj("extensions", e.toGo(o.Get("extensions")), "extractor", one(o.Get("extractor")))
 		})
 	}
 	out := tailwind.NewObj()
 	for _, ext := range o.Keys() {
-		f, _ := o.Get(ext).(*goja.Object)
-		out.Set(ext, convert(f))
+		out.Set(ext, one(o.Get(ext)))
 	}
 	return out
 }
 
 func (e *engine) extractor(o *goja.Object) any {
-	f, ok := goja.AssertFunction(o)
-	if !ok {
-		return nil
-	}
+	f, _ := goja.AssertFunction(o)
 	return func(content string) (found []string) {
+		if e.answers(o) {
+			return nil
+		}
 		e.run(func() {
 			v := e.call(f, e.vm.ToValue(content))
-			if isNullish(v) {
+			if o, ok := v.(*goja.Object); !ok || o.ClassName() != "Array" {
 				e.throw("a content extractor returned %s, not a list of class names", v)
 			}
 			e.vm.ForOf(v, func(v goja.Value) bool {
-				found = append(found, v.String())
+				found = append(found, e.textFor(v, "a content extractor"))
 				return true
 			})
 		})
@@ -169,14 +175,22 @@ func (e *engine) extractor(o *goja.Object) any {
 }
 
 func (e *engine) transformer(o *goja.Object) any {
-	f, ok := goja.AssertFunction(o)
-	if !ok {
-		return nil
-	}
+	f, _ := goja.AssertFunction(o)
 	return func(content string) (out string) {
-		e.run(func() { out = e.call(f, e.vm.ToValue(content)).String() })
+		if e.answers(o) {
+			return ""
+		}
+		e.run(func() { out = e.textFor(e.call(f, e.vm.ToValue(content)), "a function of content.transform") })
 		return out
 	}
+}
+
+// textFor is a text that a function for the content returned.
+func (e *engine) textFor(v goja.Value, from string) string {
+	if !goja.IsString(v) {
+		e.throw("%s returned %s where Tailwind needs a text", from, v)
+	}
+	return v.String()
 }
 
 // ---- plugins ----
@@ -188,6 +202,41 @@ func (e *engine) plugin(v goja.Value) any {
 	if e.v4 {
 		v = exported(v, isPlugin)
 	}
+	p := e.toPlugin(v)
+	if d, ok := p.(*tailwind.PluginDef); ok {
+		e.entries[d] = v
+	}
+	return p
+}
+
+// entry is a plugin in the list that a plugin gets with config('plugins').
+func (e *engine) entry(d *tailwind.PluginDef) goja.Value {
+	v := e.entries[d]
+	if v == nil {
+		v = e.pluginObject("a plugin in Go", d, nil)
+		e.entries[d] = v
+	}
+	if !e.v4 {
+		return v
+	}
+	// Tailwind 4 makes an object of each one.
+	out := e.vm.NewObject()
+	if f, ok := goja.AssertFunction(v); ok {
+		if !isTrue(v.(*goja.Object).Get("__isOptionsFunction")) {
+			set(out, "handler", v)
+			return out
+		}
+		v = e.call(f)
+	}
+	if o, ok := v.(*goja.Object); ok {
+		for _, k := range o.Keys() {
+			set(out, k, o.Get(k))
+		}
+	}
+	return out
+}
+
+func (e *engine) toPlugin(v goja.Value) any {
 	o, ok := v.(*goja.Object)
 	if !ok {
 		if isNullish(v) || v.StrictEquals(e.vm.ToValue(false)) { // `condition && plugin`
@@ -353,22 +402,7 @@ func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.V
 		if err != nil {
 			e.throw("%s: %v", name, err)
 		}
-		o := e.vm.NewObject()
-		set(o, "__options", c.Argument(0))
-		set(o, "handler", e.function("handler", func(c goja.FunctionCall) goja.Value {
-			api, ok := e.goValueOf(c.Argument(0)).(*tailwind.PluginAPI)
-			if !ok {
-				e.throw("%s needs Tailwind's own plugin API", name)
-			}
-			d.Handler(api)
-			return goja.Undefined()
-		}))
-		if d.Config != nil {
-			e.lazy(o, "config", sync.OnceValue(func() goja.Value { return e.toJS(d.Config) }))
-		} else {
-			set(o, "config", e.vm.NewObject())
-		}
-		e.setGoValue(o, d)
+		o := e.pluginObject(name, d, c.Argument(0))
 		e.made[o] = f
 		return o
 	})
@@ -380,6 +414,39 @@ func (e *engine) goPlugin(name string, plugin tailwind.PluginWithOptions) goja.V
 	}
 	set(f, "__isOptionsFunction", true)
 	return f
+}
+
+// pluginObject is a plugin in Go as JavaScript has it: with the options that it was called
+// with, or nil if it was not.
+func (e *engine) pluginObject(name string, d *tailwind.PluginDef, options goja.Value) *goja.Object {
+	o := e.vm.NewObject()
+	if options != nil {
+		set(o, "__options", options)
+	}
+	set(o, "handler", e.function("handler", func(c goja.FunctionCall) goja.Value {
+		if d.Handler == nil {
+			return goja.Undefined()
+		}
+		api, ok := e.goValueOf(c.Argument(0)).(*tailwind.PluginAPI)
+		if !ok {
+			// A plugin can call it with functions of its own.
+			functions, isObject := e.argument(c.Argument(0)).(*tailwind.Obj)
+			if port := tailwind.FindPort(name); !isObject || port != nil && !port.SameCalls() {
+				e.throw("%s needs Tailwind's own plugin API", name)
+			}
+			colors, _ := e.toGo(e.builtin(nil, "tailwindcss/colors").exports).(*tailwind.Obj)
+			api = tailwind.NewPluginAPI(functions, colors, e.console)
+		}
+		d.Handler(api)
+		return goja.Undefined()
+	}))
+	if d.Config != nil {
+		e.lazy(o, "config", sync.OnceValue(func() goja.Value { return e.toJS(d.Config) }))
+	} else {
+		set(o, "config", e.vm.NewObject())
+	}
+	e.setGoValue(o, d)
+	return o
 }
 
 // postcssPlugin stands in for a plugin of PostCSS. Tailwind calls it when a

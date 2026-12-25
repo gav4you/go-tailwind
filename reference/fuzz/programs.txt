@@ -1778,3 +1778,8 @@ log([f.bind().name, (() => {}).bind().name, (function () {}).bind().bind().name,
 f.name = 'x'; log(f.name)
 Object.defineProperty(f, 'name', { value: 'y' })
 return [f.name, Object.assign(() => {}, { a: 1 }).name, `${(() => {}).name || 'anonymous'}`]
+
+// ---- the prototypes of a few classes are of these classes too
+log([JSON.stringify([Array.prototype, String.prototype, Number.prototype, Boolean.prototype, Object.prototype, Map.prototype, Function.prototype])])
+log([Array.isArray(Array.prototype), [1].concat(Array.prototype, [2]), [...Array.prototype].length, [[Array.prototype]].flat(2).length])
+return [JSON.stringify({ a: Array.prototype }, null, 2), Array.isArray(Object.create(Array.prototype)), JSON.stringify(Object.create(Array.prototype))]

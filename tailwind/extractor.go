@@ -208,10 +208,31 @@ func (e *Extractor) transform(ext, content string) string {
 func (e *Extractor) extractor(ext string) (candidates func(line string) iter.Seq[string], key string) {
 	for _, key := range []string{ext, "DEFAULT"} {
 		if f := e.cfg.Extract[key]; f != nil {
-			return func(line string) iter.Seq[string] { return withoutBareStar(f(line)) }, key
+			return func(line string) iter.Seq[string] {
+				if line == "" {
+					return emptyLine(f)
+				}
+				return withoutBareStar(f(line))
+			}, key
 		}
 	}
 	return e.candidates, "."
+}
+
+// emptyLine is what an extractor finds in an empty line. Tailwind gives each line that is in
+// several files to one of their extractors only, whichever comes first, and nearly every file
+// has an empty one. So it is no mistake if this one can't read it.
+func emptyLine(f func(line string) []string) iter.Seq[string] {
+	var found []string
+	err := func() (err error) {
+		defer catchBuildError(&err)
+		found = f("")
+		return nil
+	}()
+	if err != nil {
+		found = nil
+	}
+	return withoutBareStar(found)
 }
 
 func extension(file string) string { return strings.TrimPrefix(filepath.Ext(file), ".") }

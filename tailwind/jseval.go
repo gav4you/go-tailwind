@@ -26,6 +26,7 @@ type posError struct {
 	thrown bool   // by a throw statement, which threw value
 	value  any
 	final  bool // see reject
+	byFile bool // final only because an import ran the file with it
 }
 
 func (e *posError) Error() string { return e.msg }
@@ -64,6 +65,8 @@ type (
 		bound *jsBound
 		m     *jsModule
 		at    jsread.Node
+
+		port *jsPort // for the handler of a plugin that is written in Go
 	}
 	// jsHost is an object of JavaScript or Node of which props and methods are a
 	// part.
@@ -514,11 +517,7 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 		if d.Param != nil {
 			v := thrown.value
 			if !thrown.thrown { // a mistake, for which Node has another text
-				e := &jsHost{name: jsErrorName, props: NewObj(), names: []string{"stack", "message", "name"}}
-				if thrown.code != "" {
-					e.props.Set("code", thrown.code)
-				}
-				v = e
+				v = errorValue(thrown.code)
 			}
 			m.bind(s, d.Param, v, "let")
 		}
@@ -533,6 +532,15 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 		panic(thrown)
 	}
 	return result, end
+}
+
+// errorValue is an error of Node's, whose text is not known.
+func errorValue(code string) *jsHost {
+	e := &jsHost{name: jsErrorName, props: NewObj(), names: []string{"stack", "message", "name"}}
+	if code != "" {
+		e.props.Set("code", code)
+	}
+	return e
 }
 
 // catch runs f and gives the mistake that a catch gets, if there is one.
@@ -588,8 +596,8 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 		if from == nil {
 			defer func() {
 				e := recover()
-				if e, ok := e.(*posError); ok {
-					e.final = true // Node loads all files before it runs this one
+				if e, ok := e.(*posError); ok && !e.final {
+					e.final, e.byFile = true, true // Node loads all files before it runs this one
 				}
 				if e != nil {
 					panic(e)
@@ -1202,10 +1210,8 @@ func (m *jsModule) evalLink(s *jsScope, n jsread.Node) (v, this any, short bool)
 		if isPrivate(x) {
 			return m.privateMember(s, x, obj, name), obj, false
 		}
-		if e, ok := obj.(*jsExports); ok {
-			if v, def, ok := e.onlyInJiti(m, name, x); ok {
-				return v, def, false
-			}
+		if v, this, ok := m.onlyInJiti(x, obj, name); ok {
+			return v, this, false
 		}
 		return m.property(obj, name, x), obj, false
 	case *jsread.Call:
@@ -1247,7 +1253,7 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 		}
 		return m.runFunc(at, f, &jsFrame{fn: f.fn, f: f, this: this, args: args})
 	case *jsNative:
-		c := &jsCall{name: f.name, m: m, at: at, args: args}
+		c := &jsCall{name: f.name, m: m, at: at, this: this, args: args}
 		if f.library && slices.Contains(needNew, f.name) {
 			m.fail(at, "%s can only be called with new", f.name)
 		}
@@ -1260,7 +1266,6 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 			}
 			m.unsupported(at, "."+f.name+"() of another value")
 		}
-		c.this = this
 		return f.run(c)
 	case *jsProxy:
 		if trap := f.trap(m, at, "apply"); trap != nil && isFunction(f.of) {
@@ -1268,7 +1273,7 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 		}
 		return m.callWith(at, f.of, this, args)
 	case *jsNamedPlugin:
-		return m.namedPlugin(at, f, args)
+		return m.portWith(at, f.name, f.make, args)
 	case *jsPluginWithOptions:
 		return f.make(m, at, args)
 	case ConfigFunc, ColorFunc:
@@ -1292,7 +1297,7 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 	}
 	mistake := m.mistake(at, "%s is not a function", name)
 	if p := r.exportedOther(fn); p != nil { // an old version, which took no options
-		return m.namedPlugin(at, p.instead(r.orPort(func() { panic(mistake) })), args)
+		return m.portWith(at, p.Name, p.insteadOf(r.orPort(func() { panic(mistake) })), args)
 	}
 	panic(mistake)
 }
@@ -1416,7 +1421,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 	if e, ok := m.run.props(v).prop(name); ok {
 		return m.read(at, v, e)
 	}
-	m.onlyInJiti(at, v, name)
+	if v, ok := m.ofProxy(at, v, name); ok {
+		return v
+	}
 	end := above(v) // where what the config made ends
 	if f, ok := v.(*jsFunc); ok && slices.Contains(sloppyFunction, name) {
 		if e, _, ok := m.own(at, f, name); ok {
@@ -1486,6 +1493,9 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 		switch {
 		case x == globalThis:
 			return m.globalProperty(name, at)
+		case x == m.run.env && !isSymbol(name) && !slices.Contains(objectMethods, name):
+			value, _ := m.environment(at, name)
+			return value
 		case name == "hasOwnProperty" || name == "propertyIsEnumerable" || x.library && slices.Contains(objectMethods, name):
 			return m.fromClass(v, "Object", name, at)
 		case slices.Contains(objectMethods, name):
@@ -1612,7 +1622,7 @@ func (m *jsModule) property(v any, name string, at jsread.Stmt) any {
 		if slices.Contains(functionMethods, name) && functionMethod(name) == nil {
 			m.unsupported(at, "."+name)
 		}
-	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
+	case *jsNamedPlugin, *jsPluginWithOptions:
 		if slices.Contains(m.firstNames(at, v), name) {
 			if name == "__isOptionsFunction" {
 				return true
@@ -1664,7 +1674,11 @@ func (m *jsModule) evalUnary(s *jsScope, x *jsread.Unary) any {
 		}
 		return gone
 	case "typeof":
-		if id, ok := x.X.(*jsread.Ident); ok && s.find(id.Name) == nil {
+		id, ok := x.X.(*jsread.Ident)
+		if ok && m.maybeES() && m.ofCommonJS(id.Name, s.find(id.Name)) {
+			m.unsupported(x, "typeof "+id.Name+", for which the versions of Node differ,")
+		}
+		if ok && s.find(id.Name) == nil {
 			if f, _ := s.frame(); id.Name == "arguments" && f.fn != nil {
 				return "object"
 			}
@@ -1717,12 +1731,10 @@ func jsTypeof(v any) string {
 
 func isFunction(v any) bool {
 	switch x := v.(type) {
-	case *jsFunc, *jsNative, *jsPluginWithOptions, ConfigFunc, ColorFunc:
+	case *jsFunc, *jsNative, *jsNamedPlugin, *jsPluginWithOptions, ConfigFunc, ColorFunc:
 		return true
 	case *jsProxy:
 		return isFunction(x.of)
-	case *jsNamedPlugin:
-		return len(npmPluginNames[x.name]) != len(pluginNames)
 	case *jsExports:
 		return isFunction(x.raw)
 	}
@@ -1842,7 +1854,7 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 			if class.library {
 				return m.isInstance(at, l, class.name)
 			} else if class.make != nil {
-				return m.isCSS(at, l, class.name)
+				return ofIntl(l, class.name) || m.isCSS(at, l, class.name)
 			} else if class.bound != nil {
 				return m.operate(at, op, l, class.bound.fn)
 			}
@@ -2148,10 +2160,8 @@ func isNullish(v any) bool { return v == nil || v == jsread.Null{} }
 
 func isObject(v any) bool {
 	switch v.(type) {
-	case *Obj, *jsList, []any, *PluginDef:
+	case *Obj, *jsList, []any:
 		return true
-	case *jsNamedPlugin:
-		return !isFunction(v)
 	}
 	return false
 }
@@ -2255,7 +2265,7 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 	case *jsList, []any:
 		items, _ := listOf(x)
 		return m.join(at, items, ",")
-	case *Obj, *PluginDef, *jsNamedPlugin:
+	case *Obj:
 		return "[object Object]"
 	case jsSymbol:
 		m.unsupported(at, "the text of a symbol")
@@ -2282,26 +2292,40 @@ func (m *jsModule) plainText(at jsread.Node, v any) string {
 	return jsToString(v)
 }
 
-// functionText is the text of a function: what the file has if Node runs that as it is.
 func (m *jsModule) functionText(at jsread.Node, v any) string {
+	text, ok := textOfFunction(v)
+	if _, isOwn := v.(*jsFunc); isOwn && !ok {
+		m.unsupported(at, "the text of a function")
+	} else if !ok {
+		m.unsupported(at, "the text of this function")
+	}
+	return text
+}
+
+// textOfFunction is the text of a function, if that is known: what the file has if Node runs
+// that as it is.
+func textOfFunction(v any) (text string, ok bool) {
 	name := ""
 	switch f := function(v).(type) {
 	case *jsFunc:
-		if f.m.byNode {
-			return f.m.file.Text(f.fn)
+		if !f.m.byNode {
+			return "", false
 		}
-		m.unsupported(at, "the text of a function")
+		return f.m.file.Text(f.fn), true
 	case *jsNative:
-		if !f.v8 {
-			m.unsupported(at, "the text of this function")
+		if f.name == bareValue && f.f != nil {
+			text = f.f.BareValueText()
+			return text, text != ""
+		} else if !f.v8 {
+			return "", false
 		} else if f.bound == nil {
 			name = f.name
 		}
 	case *jsHost, *jsProxy:
 	default:
-		m.unsupported(at, "the text of this function")
+		return "", false
 	}
-	return "function " + name + "() { [native code] }"
+	return "function " + name + "() { [native code] }", true
 }
 
 // primitive makes a simple value of an object or a function, as an operator does.

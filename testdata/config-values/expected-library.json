@@ -17,6 +17,7 @@
  "thisInLists": [[["2rem","4rem","6rem"],[[3],3,2,3,2,true,false],[[1,"rem",2,"rem",3,"rem"],["a0rem","b1rem"]]],[{"size":8,"unit":"rem","a":1,"b":8},[true,true,true],[true,true,true],3]],
  "arguments": [[1,[2],3],[[2],3],["1px","2px","3px"],"1 2 3",[1,2,3],"123",[[2],3],2,true,[[0,1],[1,[2]],[2,3]],[1,[2],3]],
  "async": [["in 0","finally","end","in 1","caught","finally",1,"async","a b","a00","inner","b12","inner","no await","one","expression","after"],[["object","object","object","object","object","object","object","object","object","object"],true,false,false,"function",["length","name"],"[object AsyncFunction]","[object AsyncFunction]","[object Function]",true,5]],
+ "safeIntegers": [true,true,true,false,false,false,false,false],
  "updates": [[4,5,3],[19,{"n":3,"l":[2,3]},-20,1,9,15]],
  "random": [[0,1],[5,"function"]],
  "timed": [[],"timed"],
@@ -45,5 +46,8 @@
  "comparedObjects": [false,false,false,false,true,true,true,true,false,false,true],
  "quiet": [["function"],true],
  "comparing": [true,true,false,true,true,true,true,true,true,true],
+ "inLanguage": [["","#x","10xl","2xl","a","A","a_1","a-1","a10","a2","b","B"],["p_2","p-","p-2","P-2","p-02","p-10"],["A","a","B","b"],0,-1,"BIG","big","1,234,567.892","-0"],
+ "defining": [true,false,false,1,[]],
+ "resolved": [[[false,false,false,true,true],[false,true,true,"x1",true,true,true,true,false],[false,0,2,true,true,["relative","files","extract","transform"],{},""],[{"1":"red","2":"blue"},null,["a.html","b.html"],2,{"a":1,"b":2},{"a":1,"b":2},{"1":"1px","5":"5px"},{"1":"red","2":"blue"},null]],[{"1":"1px","5":"5px"},{"1":"1px","5":"5px"},null,{"1":"1px","5":"5px"}]],
  "tailwind": [[],["#abc",false,["Inter","ui-sans-serif"]]]
 }

@@ -75,6 +75,8 @@ func listOf(v any) (items []any, ok bool) {
 		return l.items, true
 	case []any:
 		return l, true
+	case *jsHost:
+		return nil, l == arrayPrototype
 	}
 	return nil, false
 }
@@ -710,11 +712,18 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	}
 	switch x := behind(v).(type) {
 	case *Obj:
+		m.sure(at, x, "")
 		m.grow(at, x.Len(), entrySize*x.Len())
+		kvs := forIn(x)
 		if _, ok := v.(*jsExports); ok && x.Has("default") {
-			m.property(v, "default", at) // stops if jiti has another one
+			def := m.property(v, "default", at) // stops if jiti has another one than Node
+			for i := range kvs {
+				if kvs[i].k == "default" {
+					kvs[i].v = def
+				}
+			}
 		}
-		return forIn(x)
+		return kvs
 	case string:
 		units := m.units(at, x)
 		m.grow(at, len(units), entrySize*len(units))
@@ -743,7 +752,7 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		if !x.partly && (x.props.Len() == 0 || x.names != nil) && !isLibrary(x, jsErrors[0]) {
 			return append(forIn(x.props), m.given(x)...)
 		}
-	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
+	case *jsNamedPlugin, *jsPluginWithOptions:
 		var kvs []keyVal
 		for _, k := range m.ownNames(at, v) {
 			if value, attrs, _ := m.own(at, v, k); attrs&hidden == 0 {
@@ -798,7 +807,7 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 		if !x.frozen {
 			return
 		}
-	case *jsFunc, *jsPluginWithOptions, *PluginDef:
+	case *jsFunc, *jsPluginWithOptions:
 		return
 	case *jsNative:
 		if x.bound != nil {
@@ -905,7 +914,7 @@ func objectMethod(name string) func(c *jsCall) any {
 					c.m.changes(c.at, v, "")
 				}
 				v.frozen = true
-			case []any, *jsFunc, *jsPluginWithOptions, *PluginDef:
+			case []any, *jsFunc, *jsPluginWithOptions:
 				c.m.unsupported(c.at, "this Object.freeze()")
 			case *RegExp:
 				if strings.ContainsAny(v.Flags, "gy") { // using it changes its lastIndex
@@ -1002,6 +1011,7 @@ func (m *jsModule) has(at jsread.Stmt, v any, name string) bool {
 	case float64, bool, *jsMap, *jsIter:
 		return slices.ContainsFunc(m.properties(at, v), func(kv keyVal) bool { return kv.k == name })
 	}
+	m.sure(at, v, name)
 	_, _, ok := m.own(at, v, name)
 	return ok
 }

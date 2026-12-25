@@ -211,14 +211,7 @@ func stringMethod(name string) func(c *jsCall) any {
 			return float64(i)
 		}
 	case "localeCompare":
-		return func(c *jsCall) any {
-			a, b := c.this.(string), c.str(0)
-			if a == b {
-				return 0.0
-			}
-			c.m.unsupported(c.at, "."+name)
-			return nil
-		}
+		return (*jsCall).localeCompare
 	case "match", "matchAll", "search":
 		return func(c *jsCall) any {
 			re, ok := c.arg(0).(*RegExp)
@@ -324,6 +317,8 @@ func stringMethod(name string) func(c *jsCall) any {
 			from, to := clamp(c.integer(0, 0)), clamp(c.integer(1, float64(len(s))))
 			return c.m.text(c.at, s[min(from, to):max(from, to)])
 		}
+	case "toLocaleLowerCase", "toLocaleUpperCase":
+		return func(c *jsCall) any { return c.inLanguage(name) }
 	case "toLowerCase", "toUpperCase":
 		return func(c *jsCall) any {
 			if name == "toLowerCase" {
@@ -732,6 +727,8 @@ func escapeSlashes(s string) string {
 
 func numberMethod(name string) func(c *jsCall) any {
 	switch name {
+	case "toLocaleString":
+		return (*jsCall).localeNumber
 	case "toFixed":
 		return func(c *jsCall) any {
 			digits := c.integer(0, 0)
@@ -754,16 +751,11 @@ func numberMethod(name string) func(c *jsCall) any {
 		}
 	case "toString":
 		return func(c *jsCall) any {
-			x, base := c.this.(float64), c.integer(0, 10)
-			switch {
-			case base < 2 || base > 36:
+			base := c.integer(0, 10)
+			if base < 2 || base > 36 {
 				c.m.fail(c.at, "toString() needs a base from 2 to 36")
-			case base == 10 || x-x != 0:
-				return jsmath.Format(x)
-			case x != math.Trunc(x) || math.Abs(x) > 1<<53:
-				c.m.unsupported(c.at, "."+name+" of such a number with a base")
 			}
-			return strconv.FormatInt(int64(x), int(base))
+			return jsmath.ToBase(c.this.(float64), int(base))
 		}
 	}
 	return nil
@@ -781,6 +773,8 @@ func numberFunction(name string) func(c *jsCall) any {
 		return is(func(x float64) bool { return x-x == 0 && x == math.Trunc(x) })
 	case "isNaN":
 		return is(func(x float64) bool { return x != x })
+	case "isSafeInteger":
+		return is(func(x float64) bool { return x == math.Trunc(x) && math.Abs(x) <= maxSafeInteger })
 	case "parseFloat":
 		return (*jsCall).parseFloat
 	case "parseInt":

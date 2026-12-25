@@ -1,0 +1,33 @@
+In a file that is written anew, a function for the content stays when it needs nothing but
+its arguments.
+-- tailwind.config.js --
+const { readdirSync } = require('fs')
+const words = (text) => text.split(/[.\s]/)
+
+const config = {
+  content: {
+    files: [{ raw: 'p-1.m-1', extension: 'slim' }, { raw: 'P-2 M-2', extension: 'md' }],
+    extract: { slim: (text) => text.split('.') },
+    transform: {
+      md(text) { return text.toLowerCase() },
+    },
+  },
+  theme: { extend: { spacing: {} } },
+}
+for (const file of readdirSync(__dirname + '/icons', { recursive: true })) config.theme.extend.spacing[file.slice(0, -4)] = '1px'
+module.exports = config
+-- icons/car.svg --
+<svg />
+-- new --
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: {
+    files: [
+      { raw: 'p-1.m-1', extension: 'slim' },
+      { raw: 'P-2 M-2', extension: 'md' },
+    ],
+    extract: { slim: (text) => text.split('.') },
+    transform: { md: function md(text) { return text.toLowerCase() } },
+  },
+  theme: { extend: { spacing: { car: '1px' } } },
+}

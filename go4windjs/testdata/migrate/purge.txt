@@ -1,11 +1,12 @@
-The extractors of Tailwind 2 are left out too, and a function in darkMode becomes the selectors that it returns.
+The extractors of Tailwind 2 are left out too when go4wind can't read one of them, and a function in darkMode becomes the selectors that it returns.
 -- tailwind.config.js --
 const { readFileSync } = require('fs')
+const { split } = require('split-text')
 
 module.exports = {
   purge: {
     content: [{ raw: 'dark:p-1 dark:hover:p-1' }],
-    options: { safelist: ['p-2'], extractors: [{ extensions: ['pug'], extractor: (text) => text.split(/[.\s]/) }] },
+    options: { safelist: ['p-2'], extractors: [{ extensions: ['pug'], extractor: (text) => split(text) }] },
     // for Svelte
     options2: { defaultExtractor: 1 },
   },
@@ -14,8 +15,12 @@ module.exports = {
 -- formats.txt --
 .dark
 .night
+-- node_modules/split-text/package.json --
+{ "name": "split-text" }
+-- node_modules/split-text/index.js --
+exports.split = (text) => text.split(/[.\s]/)
 -- new --
-// tailwind.config.js:6: go4wind can't use extractors, so they are left out
+// tailwind.config.js:7: go4wind can't read extractors, so they are left out
 module.exports = {
   purge: {
     content: [{ raw: 'dark:p-1 dark:hover:p-1' }],

@@ -27,6 +27,12 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		if m.isES {
 			return nil, false
 		}
+		if m.maybeES() && !m.run.loaded {
+			if m.run.tries > 0 {
+				m.unsupported(id, id.Name+", for which the versions of Node differ,")
+			}
+			m.run.failed = true
+		}
 	}
 	switch id.Name {
 	case "undefined":
@@ -79,6 +85,23 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		m.unsupported(id, "JavaScript's "+id.Name)
 	}
 	return nil, false
+}
+
+// maybeES reports whether some versions of Node run this file as an ES module. jiti runs
+// it in the others, and gives it require, module, exports, __filename and __dirname, for
+// which Node stops. That is so in all of them if Node has stopped before.
+func (m *jsModule) maybeES() bool { return m.run.withJiti() && !m.run.failed && m.file.Modules }
+
+// ofCommonJS reports whether a name is one of these, and not a variable v of the file.
+func (m *jsModule) ofCommonJS(name string, v *jsVar) bool {
+	switch name {
+	case "require", "__filename", "__dirname":
+		_, ok := m.run.made[name]
+		return v == nil && !ok
+	case "module", "exports":
+		return v != nil && (v.value == any(m.module) || v.value == any(m.exports))
+	}
+	return false
 }
 
 // isGlobal reports whether globalThis has a property.
@@ -234,11 +257,10 @@ var jsGlobals = strings.Fields(`AbortController AbortSignal Blob BroadcastChanne
 // stylesheet, for everybody to see, and other variables can hold secrets.
 func (r *jsRun) nodeProcess() *jsHost {
 	if r.process == nil {
-		var mode any
-		if v, ok := os.LookupEnv("NODE_ENV"); ok {
-			mode = v
+		r.env = &jsHost{name: "process.env", props: NewObj()}
+		if mode, ok := os.LookupEnv("NODE_ENV"); ok {
+			r.env.props.Set("NODE_ENV", mode)
 		}
-		r.env = &jsHost{name: "process.env", props: NewObj("NODE_ENV", mode)}
 		r.process = &jsHost{name: "process", props: NewObj(
 			"env", r.env,
 			"cwd", &jsNative{name: "cwd", call: func(c *jsCall) any {
@@ -248,9 +270,30 @@ func (r *jsRun) nodeProcess() *jsHost {
 				}
 				return wd
 			}},
+			"platform", jsmodule.Platform(), "arch", jsmodule.Arch(),
 		)}
 	}
 	return r.process
+}
+
+// openVariables are the variables of the environment that say how programs run.
+var openVariables = strings.Fields("CI COLORTERM DEBUG FORCE_COLOR JEST_WORKER_ID NODE_DEBUG NODE_DISABLE_COLORS NO_COLOR TERM")
+
+// environment is process.env[name] for a name other than NODE_ENV. A stylesheet is there for
+// everyone to read, so a config gets only what can't be a password: that a variable is not
+// set, and openVariables.
+func (m *jsModule) environment(at jsread.Stmt, name string) (value any, ok bool) {
+	if file, ok := m.run.dotenv[name]; ok {
+		m.unsupported(at, "process.env."+name+", which has a value in "+file+",")
+	}
+	v, ok := os.LookupEnv(name)
+	if !ok {
+		return nil, false
+	}
+	if !slices.Contains(openVariables, name) {
+		m.unsupported(at, "process.env."+name+", which has a value here,")
+	}
+	return v, true
 }
 
 // ---- the global names ----
@@ -282,6 +325,8 @@ func libraryGlobal(name string) any {
 		return of(newError, nil)
 	case "Function":
 		return of(notHere(name).call, nil)
+	case "Intl":
+		return newIntl()
 	case "JSON":
 		return &jsHost{name: name, library: true, methods: jsonMethod}
 	case "Math":
@@ -424,6 +469,10 @@ func reflectMethod(name string) func(c *jsCall) any {
 				return &jsHost{name: booleanObject} // Babel's helpers look whether Reflect.construct() works with that
 			}
 			return c.m.construct(c.at, class, args, target)
+		}
+	case "defineProperty":
+		return func(c *jsCall) any {
+			return c.m.canDefine(c.at, target(c), c.m.propertyKey(c.at, c.arg(1)), c.arg(2)) == ""
 		}
 	case "deleteProperty":
 		return func(c *jsCall) any { return c.m.remove(c.at, target(c), c.m.propertyKey(c.at, c.arg(1))) }

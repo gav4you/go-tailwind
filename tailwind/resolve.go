@@ -9,7 +9,6 @@ package tailwind
 import (
 	_ "embed"
 	"fmt"
-	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -63,6 +62,7 @@ func (r *RegExp) String() string { return "/" + r.Source + "/" + r.Flags }
 
 type defaultData struct {
 	config       *Obj // stubs/config.full.js
+	theme        *Obj // that of the config, with expressions in place of functions
 	colors       *Obj // tailwindcss/colors
 	colorAliases *Obj // deprecated name -> current name
 }
@@ -77,8 +77,9 @@ var loadDefaults = sync.OnceValue(func() *defaultData {
 	for _, k := range d.colorAliases.names {
 		d.colors.Set(k, d.colors.lookup(d.colorAliases.lookup(k).(string)))
 	}
+	d.theme = o.lookup("theme").(*Obj)
 	theme := NewObj()
-	for k, v := range o.lookup("theme").(*Obj).All() {
+	for k, v := range d.theme.All() {
 		theme.Set(k, decodeThemeExpr(v))
 	}
 	d.config.Set("theme", theme)
@@ -112,7 +113,27 @@ func isThemeExpr(o *Obj) bool {
 	return o.Len() == 1 && (o.Has("$theme") || o.Has("$breakpoints") || o.Has("$merge"))
 }
 
+func hasThemeExpr(v any) bool {
+	switch x := v.(type) {
+	case []any:
+		return slices.ContainsFunc(x, hasThemeExpr)
+	case *Obj:
+		if isThemeExpr(x) {
+			return true
+		}
+		for _, e := range x.All() {
+			if hasThemeExpr(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func evalThemeExpr(v any, a *FuncArgs) any {
+	if !hasThemeExpr(v) {
+		return v
+	}
 	switch x := v.(type) {
 	case []any:
 		out := makeList(len(x))
@@ -429,27 +450,34 @@ func callColor(v any, o ColorOptions) (result any, ok bool) {
 
 // colorFuncs makes ColorFuncs of the functions left in a resolved theme. The
 // objects around them are copied, because configs and the defaults share them.
-func colorFuncs(v any) (out any, changed bool) {
+// copied, if it is not nil, gets to know each copy.
+func colorFuncs(v any, copied func(from, to any)) (out any, changed bool) {
 	switch x := v.(type) {
 	case []any:
 		list := append([]any{}, x...)
 		for i, e := range x {
-			if f, ok := colorFuncs(e); ok {
+			if f, ok := colorFuncs(e, copied); ok {
 				list[i], changed = f, true
 			}
 		}
 		if changed {
+			if copied != nil {
+				copied(x, list)
+			}
 			return list, true
 		}
 	case *Obj:
 		o := x
 		for k, e := range x.All() {
-			if f, ok := colorFuncs(e); ok {
+			if f, ok := colorFuncs(e, copied); ok {
 				if !changed {
 					o, changed = x.Clone(), true
 				}
 				o.Set(k, f)
 			}
+		}
+		if changed && copied != nil {
+			copied(x, o)
 		}
 		return o, changed
 	case ConfigFunc:
@@ -524,7 +552,9 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 type configResolver struct {
 	configs  []*Obj // that of the user and its presets
 	plugins  map[*Obj][]*PluginDef
-	withPort []*PluginDef // those of the plugins that have a port
+	entries  map[*Obj][]any     // the plugins as JavaScript has them, see Config.JS
+	withPort []*PluginDef       // those of the plugins that have a port
+	copied   func(from, to any) // see colorFuncs
 	warnings []string
 	known    []string // the warnings before the config is resolved
 }
@@ -543,6 +573,10 @@ func (r *configResolver) warn(format string, a ...any) {
 // for plugins [Plugin], [*PluginDef], the name of a Go plugin ([PluginNames]) or
 // ["name", options]. plugins are enabled besides the config's own.
 func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
+	return resolveConfig(user, nil, plugins...)
+}
+
+func resolveConfig(user *Obj, copied func(from, to any), plugins ...any) (cfg *Config, err error) {
 	defer catchBuildError(&err)
 	if user == nil {
 		user = NewObj()
@@ -555,7 +589,7 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 		user = user.Clone()
 		user.Set("plugins", append(list[:len(list):len(list)], plugins...))
 	}
-	r := &configResolver{configs: getAllConfigs(user, 0), plugins: map[*Obj][]*PluginDef{}}
+	r := &configResolver{configs: getAllConfigs(user, 0), plugins: map[*Obj][]*PluginDef{}, entries: map[*Obj][]any{}, copied: copied}
 	r.withPluginConfigs(r.configs, 0) // to find all plugins
 	r.known = r.warnings
 	for {
@@ -633,13 +667,17 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 			themes = append(themes, t)
 		}
 	}
-	theme, _ := colorFuncs(resolveThemeFunctions(mergeThemes(themes)))
+	theme, _ := colorFuncs(resolveThemeFunctions(mergeThemes(themes)), r.copied)
 	resolved := NewObj("theme", theme)
 	enabled, changed := corePluginList, false
 	for i := len(all) - 1; i >= 0; i-- {
 		if v := all[i].lookup("corePlugins"); v != nil {
 			enabled, changed = configurePlugins(v, enabled), true
 		}
+	}
+	corePlugins := make([]any, len(enabled))
+	for i, name := range enabled {
+		corePlugins[i] = name
 	}
 	resolved.Set("corePlugins", nil)
 	resolved.Set("plugins", nil)
@@ -651,15 +689,13 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 		}
 	}
 	if changed {
-		list := make([]any, len(enabled))
-		for i, p := range enabled {
-			list[i] = p
-		}
-		resolved.Set("corePlugins", list)
+		resolved.Set("corePlugins", corePlugins)
 	}
 	cfg = r.newConfig(resolved)
 	// Preset plugins run before the plugins of the config that uses them.
+	entries := []any{}
 	for i := len(r.configs) - 1; i >= 0; i-- {
+		entries = append(entries, r.entries[r.configs[i]]...)
 		for _, p := range r.pluginsOf(r.configs[i]) {
 			defs = append(defs, p)
 			if p.Handler != nil {
@@ -679,6 +715,9 @@ func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
 		}
 	}
 	cfg.Warnings = r.warnings
+	cfg.js = resolved.Clone()
+	cfg.js.Set("plugins", entries)
+	cfg.js.Set("corePlugins", corePlugins)
 	return cfg, defs
 }
 
@@ -747,24 +786,31 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 		return defs
 	}
 	var defs []*PluginDef
+	var entries []any
 	switch list := c.lookup("plugins").(type) {
 	case nil, float64: // a resolved config exported as JSON holds a count
 	case []any:
 		for i, v := range list {
-			if d := r.pluginDef(v, i); d != nil {
-				if d.Handler == nil && d.Config == nil {
-					r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
+			d := r.pluginDef(v, i)
+			if d == nil {
+				if name, ok := v.(jsread.PluginName); ok {
+					v = string(name)
 				}
-				defs = append(defs, d)
-				if d.Port != nil {
-					r.withPort = append(r.withPort, d)
-				}
+				entries = append(entries, v)
+				continue
+			}
+			if d.Handler == nil && d.Config == nil {
+				r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
+			}
+			defs, entries = append(defs, d), append(entries, d)
+			if d.Port != nil {
+				r.withPort = append(r.withPort, d)
 			}
 		}
 	default:
 		fail("config: plugins is not a list")
 	}
-	r.plugins[c] = defs
+	r.plugins[c], r.entries[c] = defs, entries
 	return defs
 }
 
@@ -977,30 +1023,24 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 		return nil
 	}
 	contentOptions, _ := content.lookup("options").(*Obj)
-	c.addContentFuncs("extract", firstOf(purgeOptions.lookup("defaultExtractor"), contentOptions.lookup("defaultExtractor")))
-	c.addContentFuncs("extract", firstOf(purge.lookup("extract"), content.lookup("extract"), purgeOptions.lookup("extractors"), contentOptions.lookup("extractors")))
-	c.addContentFuncs("transform", firstOf(purge.lookup("transform"), content.lookup("transform")))
+	extract, transform := NewObj(), NewObj()
+	c.addContentFuncs("extract", extract, firstOf(purgeOptions.lookup("defaultExtractor"), contentOptions.lookup("defaultExtractor")))
+	c.addContentFuncs("extract", extract, firstOf(purge.lookup("extract"), content.lookup("extract"), purgeOptions.lookup("extractors"), contentOptions.lookup("extractors")))
+	c.addContentFuncs("transform", transform, firstOf(purge.lookup("transform"), content.lookup("transform")))
 	// For config() in a plugin, which has these in one form, however they are written.
 	o.Set("safelist", safelist)
 	o.Set("blocklist", blocklist)
 	o.Set("prefix", c.Prefix)
-	o.Set("content", NewObj("relative", c.contentRelative, "files", files, "extract", byExtension(c.Extract), "transform", byExtension(c.Transform)))
+	o.Set("content", NewObj("relative", c.contentRelative, "files", files, "extract", extract, "transform", transform))
 	return c
-}
-
-func byExtension[F any](funcs map[string]F) *Obj {
-	o := NewObj()
-	for _, ext := range slices.Sorted(maps.Keys(funcs)) {
-		o.Set(ext, funcs[ext])
-	}
-	return o
 }
 
 // addContentFuncs reads content.extract and content.transform: a function, or
 // an object of functions by file extension. The extractors of Tailwind 2 are a
-// list of { extractor, extensions }.
-func (c *Config) addContentFuncs(name string, v any) {
+// list of { extractor, extensions }. They are in all by their extensions then.
+func (c *Config) addContentFuncs(name string, all *Obj, v any) {
 	add := func(ext string, f any) {
+		all.Set(ext, f)
 		if isNullish(f) {
 			return
 		}
@@ -1039,7 +1079,7 @@ func (c *Config) addContentFuncs(name string, v any) {
 		for ext, f := range o.All() {
 			add(ext, f)
 		}
-	} else if !isList {
+	} else if !isList && v != nil {
 		add("DEFAULT", v)
 	}
 }

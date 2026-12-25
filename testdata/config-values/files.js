@@ -66,6 +66,11 @@ module.exports = {
   pathMistakes: [() => path.basename(), () => path.extname(1), () => path.relative('a'), () => path.parse(null)].map((f) => attempt(f)[0]),
   urls: [url.pathToFileURL('/a b/(c)/[d]/ü#?%.js').href, url.pathToFileURL('/x/').href, String(url.pathToFileURL('/x')), url.fileURLToPath('file:///a%20b/%C3%BC'), url.fileURLToPath(new URL('./a b.js', url.pathToFileURL('/x/y.js')))],
   newURL: ['./x', 'x/y.js', '../z', '.', './', '../../../w', '.x', 'a b(c)'].slice(0, 7).map((ref) => new URL(ref, 'file:///a/(b)/c%20d.js').href),
+  addresses: ['/a/b.js', '///a/b.js', '/a b/(c)/[d]/ü😀~+@$&=,;\'!*"<>`{}.js', 'C:/Users/a.js', '/C:/a', '/'].map((path) => new URL('file:' + path).href),
+  shims: [
+    (() => typeof document === 'undefined' ? new (require('url'.replace('', '')).URL)('file:' + __filename).href : document.currentScript && document.currentScript.src || new URL('main.js', document.baseURI).href)(),
+    'u' < typeof document ? new URL(`file:${__filename}`).href : (document.currentScript && document.currentScript.src) || new URL('main.js', document.baseURI).href,
+  ].map((href) => [url.fileURLToPath(href) === __filename, require('module').createRequire(href)('./data.json').nested.a.b]),
   urlParts: [new URL('x.js', 'file:///a/b').pathname, new URL('x.js', 'file:///a/b').protocol, `${new URL('x.js', 'file:///a/b')}`],
   noURL: ['http://x.y/z', '/a/b', ''].map((u) => attempt(() => url.fileURLToPath(u))[0]),
 
@@ -74,6 +79,15 @@ module.exports = {
   resolveNode: [require.resolve('fs'), require.resolve('node:path'), require.resolve('path')],
   resolveNothing: ['./nope', 'no-such-package', 'no-such-package/x.json', ''].map((name) => attempt(() => require.resolve(name))),
   require: [typeof require, typeof require.resolve],
+  system: [typeof process.platform, process.platform === 'aix', typeof process.arch],
+  util: (() => {
+    const { deprecate, inherits, promisify, inspect } = require('util')
+    const old = deprecate(function (a) { return [this.x, a] }, 'old')
+    function Shape() { this.a = 1 }
+    function Box() { Shape.call(this) }
+    inherits(Box, Shape)
+    return [old.call({ x: 1 }, 2), new Box() instanceof Shape, { ...new Box() }, Box.super_ === Shape, Object.keys(Box), typeof promisify(() => {}), typeof inspect]
+  })(),
   stack: (() => {
     const before = Error.prepareStackTrace
     const calls = () => { Error.prepareStackTrace = (_, calls) => calls; try { return new Error('x').stack } finally { Error.prepareStackTrace = before } }

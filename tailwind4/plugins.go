@@ -97,7 +97,7 @@ func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
 	}
 	d, err := plugin(options)
 	if err != nil {
-		panic(thrown{err})
+		panic(thrown{err: err})
 	}
 	return d
 }

@@ -5,6 +5,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 // Limits for what would otherwise take all memory, never end or fill the stack,
@@ -117,6 +118,22 @@ func (b *budget) spendTree(nodes []*node) { b.spend(treeSize(nodes, b.left())) }
 func (b *budget) clone(nodes []*node) []*node {
 	b.spendTree(nodes)
 	return cloneNodes(nodes)
+}
+
+// letters is a text as the list of its letters: JavaScript sees that where a plugin has a
+// text instead of an object. It returns other values as they are.
+func (b *budget) letters(v any) any {
+	s, ok := v.(string)
+	if !ok {
+		return v
+	}
+	b.spend(nodeSize * int64(len(s)))
+	units := utf16.Encode([]rune(s))
+	list := make([]any, len(units))
+	for i, u := range units {
+		list[i] = string(rune(u))
+	}
+	return list
 }
 
 // parseValue reads what a function in a value is replaced by.

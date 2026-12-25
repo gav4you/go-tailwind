@@ -62,6 +62,19 @@ const ORDERS = lines(`
   (a, b) => (a * 7 + b) % 5 - 2
   (a) => a - 3
   () => -1
+  (a, b) => String(a).localeCompare(b, 'en')
+  (a, b) => String(a).localeCompare(b, 'en', { numeric: true })
+`)
+const COMPARISONS = lines(`
+  undefined
+  { numeric: true }
+  { sensitivity: 'base' }
+  { numeric: 1, sensitivity: 'base' }
+  { caseFirst: 'upper' }
+  { caseFirst: 'lower', numeric: false }
+  { sensitivity: 'accent', caseFirst: 'upper' }
+  { sensitivity: 'case', caseFirst: 'upper' }
+  { ignorePunctuation: true, usage: 'sort' }
 `)
 
 /** Returns functions that make an expression each, of a depth, by its kind. */
@@ -103,6 +116,7 @@ export function expressions(r) {
       () => `${string(d)}.search(${pick(REGEXPS)})`,
       () => `${array(d)}.reduce((a, b) => a + Number(b), ${number(0)})`,
       () => `new Set(${array(d)}).size`,
+      () => `${string(d)}.localeCompare(${string(d)}, ${pick([`'en'`, `'en-US'`, `'de'`, `['sv', 'da']`])}${chance(0.5) ? `, ${pick(COMPARISONS)}` : ''})`,
     )
   }
 

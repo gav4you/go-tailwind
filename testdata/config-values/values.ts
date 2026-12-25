@@ -46,6 +46,15 @@ class Blue extends Palette<'blue'> {
   constructor(public_?: number) { super(); if (public_) this.first = public_ }
   override shade(n: number) { return `blue-${n}` as any }
 }
+class Filled { a; b?: number; constructor(a: any) { this.a = a ?? {}; this.b = [a].length; (this as any).c = 3 } }
+class Late {
+  options: any
+  size = 3
+  kept;
+  constructor(size?: number) { if (size) this.size = size; this.options = { size } }
+  get() { return (this.kept ??= [this.size]).length + this.size }
+}
+class Later extends Late { extra; constructor() { super(7); this.extra = 'e' + this.size } }
 function Mixed(this: any, v: number) { this.v = v }
 Mixed.prototype.add = function (this: any, n: number) { return new (Mixed as any)(this.v + n) }
 const mixin = <C extends Ctor>(Base: C) => { abstract class Mixin extends Base { mixed() { return Base === (Blue as any) } } return Mixin as any }
@@ -122,5 +131,6 @@ b', '\/\d\a', 'é ß 日本 😀', "\u2028"],
     2 /* c
     */, 3],
   classes: [new Blue().first, new Blue().all(), new Blue(7).all('x-'), [...new Blue(1)], Blue.kinds, new Blue() instanceof Palette, Object.keys(new Blue()), new (Mixed as any)(1).add(2).v, new (mixin(Blue))(3).mixed(), typeof Palette, Blue.length],
+  emptyFields: [{ ...new Filled(1) }, Object.keys(new Filled(null)), new Late().get(), new Late(5).options, new Later().get(), new Later().extra, 'size' in new Late(), 'options' in new Late(), 'other' in new Later()],
   trailing: { list: [1, 2,], call: sum(1, 2,), },
 } as unknown as Config /* satisfies nothing */
