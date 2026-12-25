@@ -48,6 +48,7 @@
 - Some rare things in configs and stylesheets for Tailwind 3 are as with `tailwindcss` now: a list as the path in `theme(['spacing', '1.5'])`, what a plugin gets from `config('content')` and `theme('')`, and `theme("spacing[1/2]")` in a stylesheet, which is an error and gave the value of `spacing[1]`. The comment `/* autoprefixer grid: on */` stops a build only where Internet Explorer needs something that `go4wind` can't write, and the message says what to do.
 - In watch mode, an edit of the input CSS or the config that brings in other files, such as with a new `@source`, named all of these as changed. With `go4winddev`, open pages then loaded again, and now they only get the new styles.
 - In development, a page with `go4winddev` stopped following your edits after its connection died without a word: behind the proxy of Vite or Browsersync when the app was restarted, and on a phone that changed its network. Behind the proxy of air before v1.64, new styles and errors never got to the page. Now they do.
+- In development with htmx 1 or 2 and `hx-boost` or `hx-push-url`, a page showed its old text after someone went back to it, if its template had changed. And with htmx and Turbo, the message about a mistake in the stylesheet went away with the next link.
 
 ## v1.1.0 (2026-12-25)
 
