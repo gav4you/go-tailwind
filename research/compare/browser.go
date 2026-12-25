@@ -144,7 +144,7 @@ func browserProject(r row, dir string) ([]page, []job, error) {
 	}
 	var jobs []job
 	for i, p := range found {
-		in := fmt.Sprintf("gotw-%d", i)
+		in := fmt.Sprintf("go4wind-%d", i)
 		if err := os.MkdirAll(filepath.Join(root, in), 0o755); err != nil {
 			return nil, nil, err
 		}

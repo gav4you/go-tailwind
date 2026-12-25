@@ -41,4 +41,4 @@ From the survey (S10), templ projects by the year of their last change:
 
 - There is a real gap, and go4wind could fill it as nobody else can, because it has both versions: it could build a page's classes with each and show what looks different. That is worth more than renaming classes.
 - It is a tool that each project needs once, and there are fewer such projects every month. What go4wind lacks for version 4 today concerns five times as many.
-- `gotw check` for version 4 will find `bg-opacity-50` anyway, as a class that doesn't exist.
+- `go4wind check` for version 4 will find `bg-opacity-50` anyway, as a class that doesn't exist.

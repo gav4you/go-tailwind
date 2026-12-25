@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 )
 
 // A goProgram is a file that go build writes in a project.
@@ -121,9 +121,9 @@ func withProgram(source string, commands []ownCommand, p goProgram) string {
 	aside := name + ".aside.exe" // Tailwind leaves .exe out
 	for _, c := range commands {
 		folder := filepath.Join(source, c.folder)
-		o := gotw.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true}
+		o := go4wind.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true}
 		start := time.Now()
-		with, err := gotw.Build(o)
+		with, err := go4wind.Build(o)
 		took := time.Since(start)
 		if err != nil || with.Version != 4 || !slices.ContainsFunc(with.Files, func(f string) bool { return f == name || filepath.Join(folder, f) == name }) {
 			continue
@@ -132,7 +132,7 @@ func withProgram(source string, commands []ownCommand, p goProgram) string {
 			return err.Error()
 		}
 		start = time.Now()
-		without, err := gotw.Build(o)
+		without, err := go4wind.Build(o)
 		took2 := time.Since(start)
 		if err != nil {
 			return err.Error()
@@ -186,7 +186,7 @@ func scannedPlaces(source string, commands []ownCommand, places []goProgram) (sc
 	scanned = map[string]bool{}
 	for _, c := range commands {
 		folder := filepath.Join(source, c.folder)
-		res, err := gotw.Build(gotw.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true})
+		res, err := go4wind.Build(go4wind.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true})
 		if err != nil || res.Version != 4 {
 			continue
 		}

@@ -24,10 +24,10 @@ import (
 
 // These commands and lines are in the guide.
 const (
-	build  = "gotw -i assets/css/main.css -o assets/css/site.css"
+	build  = "go4wind -i assets/css/main.css -o assets/css/site.css"
 	watch  = build + " -watch"
-	theme4 = "gotw -i themes/NAME/assets/css/main.css -o assets/css/site.css"
-	theme3 = `gotw -c themes/NAME/tailwind.config.js -content "./{layouts,content,themes}/**/*.{html,js,md}" -i themes/NAME/assets/css/main.css -o assets/css/site.css`
+	theme4 = "go4wind -i themes/NAME/assets/css/main.css -o assets/css/site.css"
+	theme3 = `go4wind -c themes/NAME/tailwind.config.js -content "./{layouts,content,themes}/**/*.{html,js,md}" -i themes/NAME/assets/css/main.css -o assets/css/site.css`
 
 	importTheme = "@import \"../../themes/NAME/assets/css/main.css\";\n@source \"../..\";"
 )
@@ -64,7 +64,7 @@ func TestStylesheet(t *testing.T) {
 	bothVersions(t, func(t *testing.T, s *site) {
 		s.run(build)
 		if got, want := s.read("assets/css/site.css"), read(t, fmt.Sprintf("testdata/tailwind%d.css", s.tailwind)); got != want {
-			t.Errorf("Tailwind writes another stylesheet than gotw:\n%s", got)
+			t.Errorf("Tailwind writes another stylesheet than go4wind:\n%s", got)
 		}
 	})
 }
@@ -73,14 +73,14 @@ func TestStylesheet(t *testing.T) {
 func TestPublish(t *testing.T) {
 	needHugo(t)
 	bothVersions(t, func(t *testing.T, s *site) {
-		s.fail("hugo", "assets/css/site.css is missing: run gotw first")
+		s.fail("hugo", "assets/css/site.css is missing: run go4wind first")
 		for _, build := range []string{build, build + " -minify"} {
 			s.run(build)
 			s.run("hugo")
 			css := s.read("assets/css/site.css")
 			for _, page := range []string{"index.html", "posts/moss/index.html"} {
 				if link, got := s.stylesheet(page); got != css {
-					t.Errorf("%s: %s links to %s, which is not what gotw wrote", build, page, link)
+					t.Errorf("%s: %s links to %s, which is not what go4wind wrote", build, page, link)
 				}
 			}
 		}
@@ -120,7 +120,7 @@ func TestPublish(t *testing.T) {
 	})
 }
 
-// TestWork follows "Work on the site": it edits the site while gotw and Hugo
+// TestWork follows "Work on the site": it edits the site while go4wind and Hugo
 // run side by side, and asks the server for the page and the stylesheet.
 func TestWork(t *testing.T) {
 	needHugo(t)
@@ -272,18 +272,18 @@ func TestBuildStats(t *testing.T) {
 	})
 }
 
-// gotw is the command, built for these tests.
-var gotw string
+// go4wind is the command, built for these tests.
+var go4wind string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "hugo-example-")
 	if err == nil {
-		gotw = filepath.Join(dir, "gotw")
+		go4wind = filepath.Join(dir, "go4wind")
 		if runtime.GOOS == "windows" {
-			gotw += ".exe"
+			go4wind += ".exe"
 		}
 		var out []byte
-		if out, err = exec.Command("go", "build", "-o", gotw, "../../cmd/gotw").CombinedOutput(); err != nil {
+		if out, err = exec.Command("go", "build", "-o", go4wind, "../../cmd/go4wind").CombinedOutput(); err != nil {
 			err = fmt.Errorf("%w\n%s", err, out)
 		}
 	}
@@ -399,12 +399,12 @@ func (s *site) stylesheet(page string) (link, css string) {
 // command makes a command of the guide ready to run in the site's folder.
 func (s *site) command(line string) *exec.Cmd {
 	words := strings.Fields(strings.ReplaceAll(line, `"`, ""))
-	if words[0] == "gotw" {
-		words[0] = gotw
+	if words[0] == "go4wind" {
+		words[0] = go4wind
 	}
 	cmd := exec.Command(words[0], words[1:]...)
 	cmd.Dir = s.dir
-	cmd.Env = append(os.Environ(), "HUGO_CACHEDIR="+filepath.Join(filepath.Dir(gotw), "cache"))
+	cmd.Env = append(os.Environ(), "HUGO_CACHEDIR="+filepath.Join(filepath.Dir(go4wind), "cache"))
 	return cmd
 }
 
@@ -427,7 +427,7 @@ func (s *site) fail(line, message string) {
 // the command printed.
 func (s *site) start(line string) {
 	s.Helper()
-	log, err := os.CreateTemp(filepath.Dir(gotw), "log-")
+	log, err := os.CreateTemp(filepath.Dir(go4wind), "log-")
 	if err != nil {
 		s.Fatal(err)
 	}

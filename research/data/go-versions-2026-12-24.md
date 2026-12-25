@@ -25,12 +25,12 @@ Their newest releases, as the Go module proxy has them:
 
 ## What happens in an older project
 
-`go get -tool github.com/gav4you/go4wind/cmd/gotw`, in a project that says `go 1.22`:
+`go get -tool github.com/gav4you/go4wind/cmd/go4wind`, in a project that says `go 1.22`:
 
     go: upgraded go 1.22 => 1.24
     go: added github.com/gav4you/go4wind v1.1.0
 
-After that `go tool gotw` works. Go 1.21 and later fetch a newer Go by themselves when a project needs it.
+After that `go tool go4wind` works. Go 1.21 and later fetch a newer Go by themselves when a project needs it.
 
 The official Docker images don't, because they set `GOTOOLCHAIN=local`. 126 of 926 projects have both an older `go.mod` and an older image, such as `golang:1.22`. Their next build would stop with "unknown directive: tool", as [tried later](moving-2026-12-24.md) with Go 1.22, or with "go.mod requires go >= 1.24" if they only import a package of go4wind. Among the 166 that changed in 2026 it's 6.
 

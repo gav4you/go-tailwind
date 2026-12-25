@@ -31,7 +31,7 @@ reopen: Somebody outside the project uses a name that is hard to keep.
 **Build,** and before v1.0.0 is tagged, because afterwards the first two can't be done any more:
 
 1. Hide `Obj.Keys` and `Obj.M`. The methods for them are there.
-2. Take `postiz-child` out of the public list. That app's config has the two variants itself, and `gotw` reads it.
+2. Take `postiz-child` out of the public list. That app's config has the two variants itself, and `go4wind` reads it.
 3. A test with a list of the promised names, as Go has for itself in `api/go1.txt`. It fails when one is missing or different.
 
 A sentence in the README should say that `-pipeline next` follows Next and may change with it.

@@ -9,10 +9,10 @@ on:
     branches: [main]
     paths: &paths
       - .github/workflows/hugo.yml
-      - cmd/gotw/**
+      - cmd/go4wind/**
       - examples/hugo/**
       - go.mod
-      - gotw/**
+      - go4wind/**
       - internal/**
       - tailwind/**
       - tailwind4/**

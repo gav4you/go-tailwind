@@ -22,8 +22,8 @@ reopen: Somebody copies something from the README and it doesn't work.
 - All 62 pieces of code work as they stand, and print what the README shows.
 - The table of routers holds for the standard library, chi 5, echo 4 and 5, fiber 2 and 3, gorilla/mux and gin.
 - 245 links between the pages of the documentation were checked, and none is broken.
-- One thing is left to guess: the type `*gotwhttp.Styles`, which both files with build tags need.
-- `gotw check` names only the second color when a variable is declared with one and an `if` sets another. In 937 real stylesheets this never hides a report.
+- One thing is left to guess: the type `*go4windhttp.Styles`, which both files with build tags need.
+- `go4wind check` names only the second color when a variable is declared with one and an `if` sets another. In 937 real stylesheets this never hides a report.
 
 ## Opinion
 

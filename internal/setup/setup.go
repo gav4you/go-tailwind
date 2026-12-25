@@ -295,7 +295,7 @@ func exists(file string) bool {
 }
 
 // version returns the version of Tailwind CSS that the project is made for, and
-// what tells that. The order is that of a build: package gotw has the reasons.
+// what tells that. The order is that of a build: package go4wind has the reasons.
 func (p *project) version(o Options) (version int, reason string) {
 	if o.Input != "" {
 		text, _ := jsmodule.FromDisk(o.Input)

@@ -1,180 +1,180 @@
 # What version 1 of go4wind keeps in every release. "go run ./tools/api" adds what
 # is new. Nothing here can be changed or taken out: that would be version 2.
 
-command gotw check, -c string
-command gotw check, -config string
-command gotw check, -content string
-command gotw check, -css string
-command gotw check, -cwd string
-command gotw check, -forbid string
-command gotw check, -frontend string
-command gotw check, -i string
-command gotw check, -ignore string
-command gotw check, -input string
-command gotw check, -json bool
-command gotw check, -plugins string
-command gotw check, -strict bool
-command gotw check, -tailwind int
-command gotw init, -c string
-command gotw init, -config string
-command gotw init, -cwd string
-command gotw init, -i string
-command gotw init, -input string
-command gotw init, -p bool
-command gotw init, -postcss bool
-command gotw init, -tailwind int
-command gotw, -browsers string
-command gotw, -c string
-command gotw, -candidates string
-command gotw, -config string
-command gotw, -content string
-command gotw, -cwd string
-command gotw, -diff bool
-command gotw, -frontend string
-command gotw, -i string
-command gotw, -inline-imports bool
-command gotw, -input string
-command gotw, -m bool
-command gotw, -map optional
-command gotw, -minify bool
-command gotw, -no-autoprefixer bool
-command gotw, -no-libraries bool
-command gotw, -o string
-command gotw, -optimize bool
-command gotw, -output string
-command gotw, -p optional
-command gotw, -pipeline string
-command gotw, -plugins string
-command gotw, -poll optional
-command gotw, -postcss optional
-command gotw, -postcss-plugin bool
-command gotw, -purge string
-command gotw, -silent bool
-command gotw, -stdio bool
-command gotw, -tailwind int
-command gotw, -version bool
-command gotw, -vite-plugin bool
-command gotw, -w optional
-command gotw, -watch optional
-command gotwjs migrate, -c string
-command gotwjs migrate, -config string
-command gotwjs migrate, -content string
-command gotwjs migrate, -cwd string
-command gotwjs migrate, -i string
-command gotwjs migrate, -input string
-command gotwjs migrate, -o string
-command gotwjs migrate, -output string
-package gotw, const CLI Pipeline = "cli"
-package gotw, const Next Pipeline = "next"
-package gotw, const PostCSS Pipeline = "postcss"
-package gotw, func Build(Options) (Result, error)
-package gotw, func BuildText(TextOptions) (Result, error)
-package gotw, func Check(Options, CheckOptions) (CheckResult, error)
-package gotw, func Diff(Options, string) (DiffResult, error)
-package gotw, func NewBuilder(Options) *Builder
-package gotw, func Stdio(Options, io.Reader, io.Writer) error
-package gotw, func Watch(context.Context, Options, func(Event)) error
-package gotw, func Write(Options, string) error
-package gotw, method (*Builder) Build() (Result, error)
-package gotw, method (*Builder) Watch(context.Context, func(Event)) error
-package gotw, method (Problem) String() string
-package gotw, method (Result) WithSourceMap() string
-package gotw, type Builder struct
-package gotw, type CheckOptions struct
-package gotw, type CheckOptions struct, CSS []string
-package gotw, type CheckOptions struct, Files []string
-package gotw, type CheckOptions struct, Forbid []string
-package gotw, type CheckOptions struct, Ignore []string
-package gotw, type CheckOptions struct, Strict bool
-package gotw, type CheckResult struct
-package gotw, type CheckResult struct, Classes int
-package gotw, type CheckResult struct, Files []string
-package gotw, type CheckResult struct, Problems []Problem
-package gotw, type CheckResult struct, Remarks []string
-package gotw, type CheckResult struct, Version int
-package gotw, type CheckResult struct, VersionReason string
-package gotw, type DiffResult struct
-package gotw, type DiffResult struct, Problems []Problem
-package gotw, type DiffResult struct, embedded Result
-package gotw, type Event struct
-package gotw, type Event struct, Changed []string
-package gotw, type Event struct, Err error
-package gotw, type Event struct, Took time.Duration
-package gotw, type Event struct, embedded Result
-package gotw, type Options struct
-package gotw, type Options struct, Browsers []string
-package gotw, type Options struct, Candidates []string
-package gotw, type Options struct, Config *tailwind.Obj
-package gotw, type Options struct, ConfigPath string
-package gotw, type Options struct, Content []string
-package gotw, type Options struct, Dir string
-package gotw, type Options struct, Frontend []string
-package gotw, type Options struct, InlineImports bool
-package gotw, type Options struct, Input string
-package gotw, type Options struct, InputCSS string
-package gotw, type Options struct, LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
-package gotw, type Options struct, Minify bool
-package gotw, type Options struct, NoAutoprefixer bool
-package gotw, type Options struct, NoLibraries bool
-package gotw, type Options struct, Optimize bool
-package gotw, type Options struct, Pipeline Pipeline
-package gotw, type Options struct, Plugins []string
-package gotw, type Options struct, ReadConfig func(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
-package gotw, type Options struct, SourceMap bool
-package gotw, type Options struct, Version int
-package gotw, type Pipeline string
-package gotw, type Problem struct
-package gotw, type Problem struct, Class string with json:"class"
-package gotw, type Problem struct, Column int with json:"column"
-package gotw, type Problem struct, File string with json:"file"
-package gotw, type Problem struct, Line int with json:"line"
-package gotw, type Problem struct, Message string with json:"message"
-package gotw, type Problem struct, Suggestions []string with json:"suggestions,omitempty"
-package gotw, type Result struct
-package gotw, type Result struct, CSS string
-package gotw, type Result struct, Candidates int
-package gotw, type Result struct, Files []string
-package gotw, type Result struct, Libraries []string
-package gotw, type Result struct, SourceMap string
-package gotw, type Result struct, Version int
-package gotw, type Result struct, VersionReason string
-package gotw, type Result struct, Warnings []string
-package gotw, type TextOptions struct
-package gotw, type TextOptions struct, Browsers []string
-package gotw, type TextOptions struct, CSS string
-package gotw, type TextOptions struct, Content []string
-package gotw, type TextOptions struct, FS fs.FS
-package gotw, type TextOptions struct, Minify bool
-package gotw, type TextOptions struct, Optimize bool
-package gotw, var PostCSSPlugin string
-package gotw, var TemplContent []string
-package gotw, var VitePlugin string
-package gotwdev, func New(context.Context, string, gotw.Options) *gotwhttp.Styles
-package gotwhttp, func Live(context.Context, string, Source) *Styles
-package gotwhttp, func New(string, string) *Styles
-package gotwhttp, method (*Styles) Explain(...string) []gotwmerge.Replaced
-package gotwhttp, method (*Styles) Href() string
-package gotwhttp, method (*Styles) Merge(...string) string
-package gotwhttp, method (*Styles) Render(context.Context, io.Writer) error
-package gotwhttp, method (*Styles) ServeHTTP(http.ResponseWriter, *http.Request)
-package gotwhttp, method (*Styles) Tags() template.HTML
-package gotwhttp, type Source interface{Build() (string, error); Watch(context.Context, func(bool))}
-package gotwhttp, type Styles struct
-package gotwjs, func LoadModule(tailwind4.ModuleRequest) (tailwind4.Module, error)
-package gotwjs, func Migrate(string) (*Migration, error)
-package gotwjs, func ReadConfig(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
-package gotwjs, method (*Migration) ReadConfig(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
-package gotwjs, type Migration struct
-package gotwjs, type Migration struct, Changed bool
-package gotwjs, type Migration struct, Config string
-package gotwjs, type Migration struct, Notes []string
-package gotwmerge, func New(string) *Merger
-package gotwmerge, method (*Merger) Explain(...string) []Replaced
-package gotwmerge, method (*Merger) Merge(...string) string
-package gotwmerge, type Merger struct
-package gotwmerge, type Replaced struct
-package gotwmerge, type Replaced struct, By []string
-package gotwmerge, type Replaced struct, Class string
+command go4wind check, -c string
+command go4wind check, -config string
+command go4wind check, -content string
+command go4wind check, -css string
+command go4wind check, -cwd string
+command go4wind check, -forbid string
+command go4wind check, -frontend string
+command go4wind check, -i string
+command go4wind check, -ignore string
+command go4wind check, -input string
+command go4wind check, -json bool
+command go4wind check, -plugins string
+command go4wind check, -strict bool
+command go4wind check, -tailwind int
+command go4wind init, -c string
+command go4wind init, -config string
+command go4wind init, -cwd string
+command go4wind init, -i string
+command go4wind init, -input string
+command go4wind init, -p bool
+command go4wind init, -postcss bool
+command go4wind init, -tailwind int
+command go4wind, -browsers string
+command go4wind, -c string
+command go4wind, -candidates string
+command go4wind, -config string
+command go4wind, -content string
+command go4wind, -cwd string
+command go4wind, -diff bool
+command go4wind, -frontend string
+command go4wind, -i string
+command go4wind, -inline-imports bool
+command go4wind, -input string
+command go4wind, -m bool
+command go4wind, -map optional
+command go4wind, -minify bool
+command go4wind, -no-autoprefixer bool
+command go4wind, -no-libraries bool
+command go4wind, -o string
+command go4wind, -optimize bool
+command go4wind, -output string
+command go4wind, -p optional
+command go4wind, -pipeline string
+command go4wind, -plugins string
+command go4wind, -poll optional
+command go4wind, -postcss optional
+command go4wind, -postcss-plugin bool
+command go4wind, -purge string
+command go4wind, -silent bool
+command go4wind, -stdio bool
+command go4wind, -tailwind int
+command go4wind, -version bool
+command go4wind, -vite-plugin bool
+command go4wind, -w optional
+command go4wind, -watch optional
+command go4windjs migrate, -c string
+command go4windjs migrate, -config string
+command go4windjs migrate, -content string
+command go4windjs migrate, -cwd string
+command go4windjs migrate, -i string
+command go4windjs migrate, -input string
+command go4windjs migrate, -o string
+command go4windjs migrate, -output string
+package go4wind, const CLI Pipeline = "cli"
+package go4wind, const Next Pipeline = "next"
+package go4wind, const PostCSS Pipeline = "postcss"
+package go4wind, func Build(Options) (Result, error)
+package go4wind, func BuildText(TextOptions) (Result, error)
+package go4wind, func Check(Options, CheckOptions) (CheckResult, error)
+package go4wind, func Diff(Options, string) (DiffResult, error)
+package go4wind, func NewBuilder(Options) *Builder
+package go4wind, func Stdio(Options, io.Reader, io.Writer) error
+package go4wind, func Watch(context.Context, Options, func(Event)) error
+package go4wind, func Write(Options, string) error
+package go4wind, method (*Builder) Build() (Result, error)
+package go4wind, method (*Builder) Watch(context.Context, func(Event)) error
+package go4wind, method (Problem) String() string
+package go4wind, method (Result) WithSourceMap() string
+package go4wind, type Builder struct
+package go4wind, type CheckOptions struct
+package go4wind, type CheckOptions struct, CSS []string
+package go4wind, type CheckOptions struct, Files []string
+package go4wind, type CheckOptions struct, Forbid []string
+package go4wind, type CheckOptions struct, Ignore []string
+package go4wind, type CheckOptions struct, Strict bool
+package go4wind, type CheckResult struct
+package go4wind, type CheckResult struct, Classes int
+package go4wind, type CheckResult struct, Files []string
+package go4wind, type CheckResult struct, Problems []Problem
+package go4wind, type CheckResult struct, Remarks []string
+package go4wind, type CheckResult struct, Version int
+package go4wind, type CheckResult struct, VersionReason string
+package go4wind, type DiffResult struct
+package go4wind, type DiffResult struct, Problems []Problem
+package go4wind, type DiffResult struct, embedded Result
+package go4wind, type Event struct
+package go4wind, type Event struct, Changed []string
+package go4wind, type Event struct, Err error
+package go4wind, type Event struct, Took time.Duration
+package go4wind, type Event struct, embedded Result
+package go4wind, type Options struct
+package go4wind, type Options struct, Browsers []string
+package go4wind, type Options struct, Candidates []string
+package go4wind, type Options struct, Config *tailwind.Obj
+package go4wind, type Options struct, ConfigPath string
+package go4wind, type Options struct, Content []string
+package go4wind, type Options struct, Dir string
+package go4wind, type Options struct, Frontend []string
+package go4wind, type Options struct, InlineImports bool
+package go4wind, type Options struct, Input string
+package go4wind, type Options struct, InputCSS string
+package go4wind, type Options struct, LoadModule func(tailwind4.ModuleRequest) (tailwind4.Module, error)
+package go4wind, type Options struct, Minify bool
+package go4wind, type Options struct, NoAutoprefixer bool
+package go4wind, type Options struct, NoLibraries bool
+package go4wind, type Options struct, Optimize bool
+package go4wind, type Options struct, Pipeline Pipeline
+package go4wind, type Options struct, Plugins []string
+package go4wind, type Options struct, ReadConfig func(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package go4wind, type Options struct, SourceMap bool
+package go4wind, type Options struct, Version int
+package go4wind, type Pipeline string
+package go4wind, type Problem struct
+package go4wind, type Problem struct, Class string with json:"class"
+package go4wind, type Problem struct, Column int with json:"column"
+package go4wind, type Problem struct, File string with json:"file"
+package go4wind, type Problem struct, Line int with json:"line"
+package go4wind, type Problem struct, Message string with json:"message"
+package go4wind, type Problem struct, Suggestions []string with json:"suggestions,omitempty"
+package go4wind, type Result struct
+package go4wind, type Result struct, CSS string
+package go4wind, type Result struct, Candidates int
+package go4wind, type Result struct, Files []string
+package go4wind, type Result struct, Libraries []string
+package go4wind, type Result struct, SourceMap string
+package go4wind, type Result struct, Version int
+package go4wind, type Result struct, VersionReason string
+package go4wind, type Result struct, Warnings []string
+package go4wind, type TextOptions struct
+package go4wind, type TextOptions struct, Browsers []string
+package go4wind, type TextOptions struct, CSS string
+package go4wind, type TextOptions struct, Content []string
+package go4wind, type TextOptions struct, FS fs.FS
+package go4wind, type TextOptions struct, Minify bool
+package go4wind, type TextOptions struct, Optimize bool
+package go4wind, var PostCSSPlugin string
+package go4wind, var TemplContent []string
+package go4wind, var VitePlugin string
+package go4winddev, func New(context.Context, string, go4wind.Options) *go4windhttp.Styles
+package go4windhttp, func Live(context.Context, string, Source) *Styles
+package go4windhttp, func New(string, string) *Styles
+package go4windhttp, method (*Styles) Explain(...string) []go4windmerge.Replaced
+package go4windhttp, method (*Styles) Href() string
+package go4windhttp, method (*Styles) Merge(...string) string
+package go4windhttp, method (*Styles) Render(context.Context, io.Writer) error
+package go4windhttp, method (*Styles) ServeHTTP(http.ResponseWriter, *http.Request)
+package go4windhttp, method (*Styles) Tags() template.HTML
+package go4windhttp, type Source interface{Build() (string, error); Watch(context.Context, func(bool))}
+package go4windhttp, type Styles struct
+package go4windjs, func LoadModule(tailwind4.ModuleRequest) (tailwind4.Module, error)
+package go4windjs, func Migrate(string) (*Migration, error)
+package go4windjs, func ReadConfig(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package go4windjs, method (*Migration) ReadConfig(string, func(string) ([]byte, error)) (*tailwind.Obj, error)
+package go4windjs, type Migration struct
+package go4windjs, type Migration struct, Changed bool
+package go4windjs, type Migration struct, Config string
+package go4windjs, type Migration struct, Notes []string
+package go4windmerge, func New(string) *Merger
+package go4windmerge, method (*Merger) Explain(...string) []Replaced
+package go4windmerge, method (*Merger) Merge(...string) string
+package go4windmerge, type Merger struct
+package go4windmerge, type Replaced struct
+package go4windmerge, type Replaced struct, By []string
+package go4windmerge, type Replaced struct, Class string
 package tailwind, func Breakpoints(any) *Obj
 package tailwind, func Colors() *Obj
 package tailwind, func DefaultConfig() *Obj

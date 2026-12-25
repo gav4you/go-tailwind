@@ -22,7 +22,7 @@ reopen: A company says why it did not take go4wind.
 [data/companies-2026-12-24.md](../data/companies-2026-12-24.md) (S256), with the points of the Open Source Security Foundation (S257), Kubernetes (S259), GitLab (S260) and the CNCF (S261):
 
 - go4wind brings no other modules along, its tests reach 95.4% of the statements, `govulncheck` finds nothing, and importing it costs less than a millisecond.
-- Google's capslock confirms that `gotwmerge` can't touch files, programs or the network, that `gotwhttp` only answers requests, and that `gotw` has no network of its own and starts only `go list` (S262).
+- Google's capslock confirms that `go4windmerge` can't touch files, programs or the network, that `go4windhttp` only answers requests, and that `go4wind` has no network of its own and starts only `go list` (S262).
 - There is no `SECURITY.md`, and private reports are switched off on GitHub. 144 of the 200 most popular Go projects have such a file.
 - The scorecard that deps.dev shows would give 5.7 of 10 after the release, 7.4 with three small files, and 8.2 once the repository is 90 days old (S258).
 

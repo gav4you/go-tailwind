@@ -1,4 +1,4 @@
-// Command misses says which wrong classes gotw check doesn't report.
+// Command misses says which wrong classes go4wind check doesn't report.
 //
 //	go run ./misses [-only REGEXP] [-files N] [-part I/N] [-built] DIR > misses.jsonl
 //
@@ -21,7 +21,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/classfind"
 	"github.com/gav4you/go4wind/internal/filekind"
 )
@@ -103,11 +103,11 @@ func look(root string, j job, most int, afterBuild bool, random *rand.Rand) (mis
 	if err := os.Chdir(dir); err != nil {
 		return nil, err
 	}
-	options := gotw.Options{Dir: dir, Input: filepath.Join(dir, j.Input), NoLibraries: true}
+	options := go4wind.Options{Dir: dir, Input: filepath.Join(dir, j.Input), NoLibraries: true}
 	if j.Config != "" {
 		options.ConfigPath = filepath.Join(dir, j.Config)
 	}
-	built, err := gotw.Build(options)
+	built, err := go4wind.Build(options)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func look(root string, j job, most int, afterBuild bool, random *rand.Rand) (mis
 		}
 		defer os.Remove(name)
 	}
-	before, err := gotw.Check(options, gotw.CheckOptions{})
+	before, err := go4wind.Check(options, go4wind.CheckOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -161,11 +161,11 @@ func look(root string, j job, most int, afterBuild bool, random *rand.Rand) (mis
 	if len(mistakes) == 0 {
 		return nil, nil
 	}
-	after, err := gotw.Check(options, gotw.CheckOptions{})
+	after, err := go4wind.Check(options, go4wind.CheckOptions{})
 	if err != nil {
 		return nil, err
 	}
-	built, err = gotw.Build(options)
+	built, err = go4wind.Build(options)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func look(root string, j job, most int, afterBuild bool, random *rand.Rand) (mis
 	if !again {
 		return mistakes, nil
 	}
-	if after, err = gotw.Check(options, gotw.CheckOptions{}); err != nil {
+	if after, err = go4wind.Check(options, go4wind.CheckOptions{}); err != nil {
 		return nil, err
 	}
 	for i := range mistakes {
@@ -200,8 +200,8 @@ func look(root string, j job, most int, afterBuild bool, random *rand.Rand) (mis
 	return mistakes, nil
 }
 
-func reports(r gotw.CheckResult, dir string, m mistake) bool {
-	return slices.ContainsFunc(r.Problems, func(p gotw.Problem) bool {
+func reports(r go4wind.CheckResult, dir string, m mistake) bool {
+	return slices.ContainsFunc(r.Problems, func(p go4wind.Problem) bool {
 		return p.Line == m.Line && strings.Contains(p.Class, m.After) && absolute(p.File) == filepath.Join(dir, m.File)
 	})
 }

@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: 28 of 381, or 7%. And of 318 projects that don't publish theirs, 28 can't be compiled without it and 78 come out with no styles at all. Go projects wrote about each of these cases in 2026. gotw should be able to say that a stylesheet is out of date and which classes it lacks, and the README should say when to publish it. An app that builds its own stylesheet when it starts has none of these problems, and only a Tailwind in Go can offer that.
+outcome: 28 of 381, or 7%. And of 318 projects that don't publish theirs, 28 can't be compiled without it and 78 come out with no styles at all. Go projects wrote about each of these cases in 2026. go4wind should be able to say that a stylesheet is out of date and which classes it lacks, and the README should say when to publish it. An app that builds its own stylesheet when it starts has none of these problems, and only a Tailwind in Go can offer that.
 reopen: The option is there and nobody uses it, or Go gets a way to run a generator before a build.
 ---
 
@@ -31,6 +31,6 @@ reopen: The option is there and nobody uses it, or Go gets a way to run a genera
 
 ## Opinion
 
-1. **An option that builds, writes nothing, and ends with an error if the file on disk is another one,** as `go mod tidy -diff` does. It should name the classes that are missing and where they are used: "static/app.css is out of date: `text-xl` in views/device.templ:95 has no style". The parts for that are in `gotw check` already. It needs neither Node nor git.
+1. **An option that builds, writes nothing, and ends with an error if the file on disk is another one,** as `go mod tidy -diff` does. It should name the classes that are missing and where they are used: "static/app.css is out of date: `text-xl` in views/device.templ:95 has no style". The parts for that are in `go4wind check` already. It needs neither Node nor git.
 2. **A short section in the README: publish the stylesheet or not?** Publish it if anybody installs the program with `go install` or imports the module, and check it in a test or in CI. Don't minify it then, so that git can merge it. Otherwise leave it out, and name the file itself in `//go:embed` and not only its folder, so that a build without it stops.
 3. **The third way is the one that only go4wind has:** an app that has its templates in it can build the stylesheet when it starts, in 20 to 80 milliseconds. Then there is no generated file, nothing to check, and `go install` works. It costs about 5 MB in the program. Q14 found few projects that build while they run. This is a better reason for the same function.
