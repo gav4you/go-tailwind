@@ -120,7 +120,7 @@ func (o TextOptions) build(res *Result) error {
 		return err
 	}
 	names := content.Candidates()
-	if css, err = c.Build(names); err != nil {
+	if css, err = c.Build((&tailwind4Engine{}).classesIn(names, c)); err != nil {
 		return err
 	}
 	last := Options{Minify: o.Minify, Optimize: o.Optimize, Browsers: o.Browsers}

@@ -29,6 +29,29 @@ func (c *Compiler) HasClass(class string) bool {
 	return has && err == nil
 }
 
+// IsWord reports whether a name is only a word, so that Build does nothing with it: no
+// utility has a name that it could begin with. In the files of a project, 19 of 20 names
+// are words.
+func (c *Compiler) IsWord(name string) bool {
+	// A variable of the theme is in the CSS when it is used, and the order of rules can
+	// depend on every variant, also on that of a name which is no class
+	return !strings.HasPrefix(name, "--") && !strings.Contains(name, ":") && len(c.ds.parse(name)) == 0
+}
+
+// HasSameWords reports whether IsWord always says the same for two stylesheets, because
+// their utilities have the same names.
+func (c *Compiler) HasSameWords(other *Compiler) bool {
+	if c.ds.theme.prefix != other.ds.theme.prefix {
+		return false
+	}
+	for kind, utilities := range c.ds.utilities.byName {
+		if !maps.EqualFunc(utilities, other.ds.utilities.byName[kind], func(_, _ []utility) bool { return true }) {
+			return false
+		}
+	}
+	return true
+}
+
 // ClassList returns the class names that Tailwind suggests in editors: those
 // without variants, modifiers and brackets. Of the numbers and fractions that a
 // class name can have, it has only the common ones.

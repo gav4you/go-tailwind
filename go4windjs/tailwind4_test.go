@@ -163,6 +163,30 @@ func TestBuilder4(t *testing.T) {
 	}
 }
 
+// TestBuilderLists has a plugin that lists a folder. Nobody sees that change, so the
+// plugin has to run each time that a page changes.
+func TestBuilderLists(t *testing.T) {
+	folder := write(t, map[string]string{
+		"app.css":    "@plugin './icons.js'; @tailwind utilities;",
+		"index.html": "icon-a icon-b",
+		"icons.js":   "const fs = require('fs')\nmodule.exports = ({ addUtilities }) => { for (const name of fs.readdirSync(__dirname + '/icons')) addUtilities({ [`.icon-${name}`]: { content: name } }) }",
+		"icons/a":    "",
+	})
+	b := go4wind.NewBuilder(go4wind.Options{Dir: folder, Input: filepath.Join(folder, "app.css"), LoadModule: go4windjs.LoadModule})
+	for _, isThere := range []bool{false, true} {
+		if isThere {
+			writeTo(t, folder, map[string]string{"icons/b": "", "index.html": "icon-a icon-b and only words"})
+		}
+		res, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(res.CSS, ".icon-a {") || strings.Contains(res.CSS, ".icon-b {") != isThere {
+			t.Errorf("with icons/b: %v, but the stylesheet is\n%s", isThere, res.CSS)
+		}
+	}
+}
+
 // write makes a folder with these files.
 func write(t *testing.T, files ...map[string]string) string {
 	t.Helper()

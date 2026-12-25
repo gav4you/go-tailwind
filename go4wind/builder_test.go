@@ -3,6 +3,7 @@ package go4wind
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/internal/lightningcss"
+	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // configJSON is Tailwind's default config with some keys changed.
@@ -468,6 +471,76 @@ func TestBuilderSkips(t *testing.T) {
 	}
 }
 
+// In all tests but the next one, no program has a plugin of its own.
+func init() { hasRegistered = func() bool { return false } }
+
+// TestBuilderSkips4: with Tailwind 4, an edit that leaves the classes as they were gives
+// the last stylesheet again, and the same warnings. A plugin that a program has in Go can
+// do something else each time, so it is asked again.
+func TestBuilderSkips4(t *testing.T) {
+	before := hasRegistered
+	hasRegistered = tailwind4.HasRegistered
+	defer func() { hasRegistered = before }()
+	icons := []any{"icon-a"}
+	tailwind4.RegisterPlugin("test-icons", func(*tailwind.Obj) (*tailwind.PluginDef, error) {
+		return &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+			for _, icon := range icons {
+				api.AddUtilities(tailwind.NewObj("."+icon.(string), tailwind.NewObj("color", "red")), nil)
+			}
+		}}, nil
+	})
+	const css = "@import 'tailwindcss/utilities';\n@import url(x.css) layer(x)\n;"
+	for _, tt := range []struct {
+		name, css string
+		every     bool // each edit compiles it again
+	}{
+		{"alone", css, false},
+		{"with a plugin", css + "@plugin 'test-icons';", true},
+	} {
+		p := newProject(t, map[string]string{"input.css": tt.css, "a.html": "p-1", "b.html": "text"})
+		o := Options{Dir: p.dir, Input: p.path("input.css"), Version: 4}
+		b := NewBuilder(o)
+		builds := 0
+		for i, step := range []struct {
+			text  string // of b.html
+			isNew bool
+		}{
+			{"text", true}, // the first one compiles it to know where the files are
+			{"text", false},
+			{"other text p-1", false},
+			{"p-2 icon-b", true},
+			{"icon-b, p-2 again", false},
+			{"hover:text p-2", true}, // no class, but a variant
+			{"text", true},
+			{"--spacing", true},
+			{"icon-b", true},
+		} {
+			p.write("b.html", step.text)
+			if i == 8 {
+				icons = append(icons, "icon-b")
+			}
+			got, err := b.Build()
+			want, wantErr := Build(o)
+			if diff := buildDiff(got, err, want, wantErr); diff != "" {
+				t.Errorf("%s, step %d: %s", tt.name, i, diff)
+			}
+			e := b.engine.(*tailwind4Engine)
+			if i == 0 {
+				compile := e.compile
+				e.compile = func() (*tailwind4.Compiler, error) {
+					builds++
+					return compile()
+				}
+				continue
+			}
+			if isNew := builds > 0; isNew != (step.isNew || tt.every && i > 1) {
+				t.Errorf("%s, step %d: compiled %d times", tt.name, i, builds)
+			}
+			builds = 0
+		}
+	}
+}
+
 // TestPrograms: class names in a compiled program don't count. It can be in the
 // folder of its pages, and it is full of words that are class names too.
 func TestPrograms(t *testing.T) {
@@ -598,6 +671,9 @@ func BenchmarkBuilder(b *testing.B) {
 	for i, line := range strings.Split(read("candidates-hit.txt")+read("candidates-miss.txt"), "\n") {
 		large[fmt.Sprintf("views/%d.templ", i%741)] += line + "\n"
 	}
+	large4 := maps.Clone(large)
+	delete(large4, "tailwind.json")
+	large4["input.css"] = `@import "tailwindcss";`
 	for _, project := range []struct {
 		name    string
 		files   map[string]string
@@ -605,10 +681,14 @@ func BenchmarkBuilder(b *testing.B) {
 	}{
 		{"small", small, nil},
 		{"large", large, []string{"tailwind-scrollbar", "tailwindcss-rtl"}},
+		{"large4", large4, nil},
 	} {
 		p := newProject(b, project.files)
 		for _, pipeline := range []Pipeline{CLI, PostCSS, Next} {
 			o := p.options()
+			if project.files["tailwind.json"] == "" {
+				o = Options{Dir: p.dir, Input: o.Input}
+			}
 			o.Pipeline, o.Plugins = pipeline, project.plugins
 			builder := NewBuilder(o)
 			for _, save := range []struct {
