@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -427,5 +428,25 @@ func TestPrepare(t *testing.T) {
 				t.Errorf("it left the commit %s", r.git("log", "-1", "--oneline"))
 			}
 		})
+	}
+}
+
+// TestCheckout: "publish.sh check" goes by the commit that the run of a workflow is for,
+// so the run has to test that one. With github.ref it would take the newest commit that
+// the branch has when a job starts.
+func TestCheckout(t *testing.T) {
+	workflows, err := filepath.Glob("../../.github/workflows/*.yml")
+	if err != nil || len(workflows) == 0 {
+		t.Fatalf("there are no workflows: %v", err)
+	}
+	branch := regexp.MustCompile(`(?m)^\s*ref:.*\bgithub\.(ref|ref_name|head_ref)\b.*`)
+	for _, workflow := range workflows {
+		data, err := os.ReadFile(workflow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range branch.FindAllString(string(data), -1) {
+			t.Errorf("%s can test another commit than the one that the run is for:\n%s", workflow, line)
+		}
 	}
 }
