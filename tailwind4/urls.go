@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
@@ -199,8 +198,7 @@ func rebaseURL(address, source string, replace func(url string) string) string {
 	quote := ""
 	if address != "" && (address[0] == '"' || address[0] == '\'') {
 		quote = address[:1]
-		_, last := utf8.DecodeLastRuneInString(address) // which can be another one in a mistake
-		address = slice(address, 1, len(address)-last)
+		address = inner(address, 1)
 	}
 	if address == "" || address[0] != '.' && !isWord(address[0]) || externalURL.MatchString(address) ||
 		strings.HasPrefix(asciiLower(address), "data:") || functionCall.MatchString(address) {

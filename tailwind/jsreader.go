@@ -331,9 +331,18 @@ func (r *jsRun) namespace(names *Obj) *Obj {
 func (m *jsModule) imported(name string, at jsread.Node, file *jsModule) *jsImported {
 	r, names := m.run, NewObj()
 	single := func(o *Obj, raw any) any { return &jsExports{jsHost{name: name, props: o}, m, at, raw} }
+	// The values stay what they are when somebody reads them first, because jiti keeps
+	// them. If files import each other, that can be before one of them has run.
 	list := func(o *Obj, keys []string) {
 		for _, k := range keys {
-			names.put(k, &jsGetter{of: func() any { return r.get(o, k) }}, 0)
+			var v any
+			known := false
+			names.put(k, &jsGetter{of: func() any {
+				if !known {
+					v, known = r.get(o, k), true
+				}
+				return v
+			}}, 0)
 		}
 	}
 	if file.esm {

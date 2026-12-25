@@ -122,10 +122,33 @@ func (f *walkFrame[T]) after() []T {
 }
 
 // finish puts the new nodes in the list.
-func (f *walkFrame[T]) finish() {
-	if f.new != nil {
-		slices.Reverse(f.new.added)
-		*f.nodes = slices.Concat(f.new.done, f.new.added, (*f.nodes)[f.offset:])
+func (f *walkFrame[T]) finish(changed changedLists[T]) {
+	if f.new == nil {
+		return
+	}
+	old := *f.nodes
+	slices.Reverse(f.new.added)
+	*f.nodes = slices.Concat(f.new.done, f.new.added, old[f.offset:])
+	if changed != nil && len(old) > 0 {
+		changed[&old[0]] = changedList[T]{old, *f.nodes}
+	}
+}
+
+// changedLists has the lists where nodes were replaced, by the first element of the
+// old ones. In JavaScript several nodes can have one array of children, and what takes
+// the place of a node in it is then the same for all of them. That matters for a source
+// map, which has only the last place of a node.
+type changedLists[T any] map[*T]changedList[T]
+
+type changedList[T any] struct{ old, new []T }
+
+// update changes a list that is one of the old ones.
+func (c changedLists[T]) update(list *[]T) {
+	if len(c) == 0 || len(*list) == 0 {
+		return
+	}
+	if l, ok := c[&(*list)[0]]; ok && len(l.old) == len(*list) {
+		*list = l.new
 	}
 }
 
@@ -154,21 +177,26 @@ func (v *visit[T]) path() []T {
 // nodes are replaced only changes when the walk is through with it, so that many of
 // them don't take the square of their number.
 func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T]) {
+	walkShared(ast, nil, enter, exit)
+}
+
+// walkShared is walk for a tree with lists that several nodes share: what replaces a
+// node is the same for all of them.
+func walkShared[T treeNode[T]](ast *[]T, changed changedLists[T], enter, exit func(T, *visit[T]) walkAction[T]) {
+	changed.update(ast)
 	at := &visit[T]{stack: make([]walkFrame[T], 1, 4)}
 	at.stack[0] = walkFrame[T]{nodes: ast}
 
 	stop := func() {
 		for i := range at.stack {
-			at.stack[i].finish()
+			at.stack[i].finish(changed)
 		}
 	}
 	frame := &at.stack[0]
 	for {
 		n, ok := frame.next()
 		if !ok {
-			if frame.new != nil {
-				frame.finish()
-			}
+			frame.finish(changed)
 			at.stack = at.stack[:len(at.stack)-1]
 			if len(at.stack) == 0 {
 				return
@@ -189,6 +217,7 @@ func walk[T treeNode[T]](ast *[]T, enter, exit func(T, *visit[T]) walkAction[T])
 					if len(at.stack) == maxTreeDepth {
 						throw(tooDeep)
 					}
+					changed.update(children)
 					frame.entered = true
 					at.stack = append(at.stack, walkFrame[T]{nodes: children, parent: n})
 					frame = &at.stack[len(at.stack)-1]
