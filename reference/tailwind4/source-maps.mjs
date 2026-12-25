@@ -2,8 +2,10 @@
 // step makes of them, and the mistakes in stylesheets that it has a line and a column for.
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { optimize, toSourceMap } from '@tailwindcss/node'
 import { compile } from 'tailwindcss'
+import { answer, runSurely } from '../fuzz/random.mjs'
 import { loadStylesheet } from './lib.mjs'
 import { run } from './modules.mjs'
 
@@ -69,22 +71,28 @@ export async function sourceMaps(record) {
 }
 
 /**
- * The same for many records: a hash of the maps, or the message, and a hash of the optimized
- * maps. The second is "minified …" where only the minified ones can be compared.
+ * The same as a hash of the maps, or the message, and a hash of the optimized maps. The
+ * second is "minified …" where only the minified ones can be compared.
  */
-export async function recordSourceMaps(records) {
+async function hashes(record) {
   const hash = (maps, length) => createHash('sha256').update(maps.join('\n')).digest('hex').slice(0, length)
-  const plain = []
-  const optimized = []
-  const { warn } = console
+  const { error, plain, minified, pretty } = await sourceMaps(record)
+  if (error) return { plain: error, optimized: '' }
+  let optimized = hash([...minified, ...pretty], 8)
+  if (minified.includes(undefined)) optimized = ''
+  else if (pretty.includes(undefined)) optimized = `minified ${hash(minified, 8)}`
+  return { plain: hash(plain, 16), optimized }
+}
+
+/** The hashes for many records. They are empty where the real tools crash. */
+export async function recordSourceMaps(records) {
+  const results = await runSurely(fileURLToPath(import.meta.url), records)
+  return { plain: results.map((r) => r?.plain ?? ''), optimized: results.map((r) => r?.optimized ?? '') }
+}
+
+if (process.argv[1]?.endsWith('/source-maps.mjs')) {
   console.warn = () => {} // about CSS that is not valid
-  for (const record of records) {
-    const maps = await sourceMaps(record)
-    plain.push(maps.error ?? hash(maps.plain, 16))
-    if (maps.error || maps.minified.includes(undefined)) optimized.push('')
-    else if (maps.pretty.includes(undefined)) optimized.push(`minified ${hash(maps.minified, 8)}`)
-    else optimized.push(hash([...maps.minified, ...maps.pretty], 8))
-  }
-  console.warn = warn
-  return { plain, optimized }
+  // Of several imports with a mistake, Tailwind only waits for the first
+  process.on('unhandledRejection', () => {})
+  answer(hashes)
 }

@@ -83,8 +83,11 @@ async function sourceMaps() {
     stylesheets: readFixture('stylesheets').cases,
     lightningcss: lightningcss.map(([css]) => ({ css, builds: [{ candidates: [] }] })),
   }
+  const { plain, optimized } = await recordSourceMaps(Object.values(all).flat())
   const files = {}
-  for (const [name, records] of Object.entries(all)) files[name] = await recordSourceMaps(records)
+  for (const [name, { length }] of Object.entries(all)) {
+    files[name] = { plain: plain.splice(0, length), optimized: optimized.splice(0, length) }
+  }
   return { files }
 }
 
