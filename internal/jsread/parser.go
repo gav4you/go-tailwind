@@ -1,6 +1,7 @@
 package jsread
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -128,6 +129,7 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 			layout.Stmts = append(layout.Stmts, StmtRange{start, p.last, stmts})
 		}
 	}
+	p.declaredOnce(nil, f.Body)
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
@@ -292,7 +294,52 @@ func (p *parser) block() []Stmt {
 	for !p.closes(open, "}") {
 		out = append(out, p.statement()...)
 	}
+	p.declaredOnce(nil, out)
 	return out
+}
+
+// declaredOnce stops at a name that the statements of a block declare twice. Only var
+// statements and functions can do that. taken are names that parameters have.
+func (p *parser) declaredOnce(taken []string, blocks ...[]Stmt) {
+	declared, own := len(taken), false // about how many names, and whether one can't be there twice
+	for _, body := range blocks {
+		for _, st := range body {
+			switch d := st.(type) {
+			case *VarDecl:
+				if declared++; d.Target.Kind != NamePattern {
+					declared++
+				}
+				own = own || d.Kind != "var"
+			case *FuncDecl:
+				declared++
+			}
+		}
+	}
+	if !own || declared < 2 {
+		return
+	}
+	shared := map[string]bool{}
+	for _, name := range taken {
+		shared[name] = true
+	}
+	declare := func(at At, name string, share bool) {
+		if before, ok := shared[name]; ok && !(before && share) {
+			p.fail(int(at), fmt.Sprintf("%q is declared twice", name))
+		}
+		shared[name] = share
+	}
+	for _, body := range blocks {
+		for _, st := range body {
+			switch d := st.(type) {
+			case *VarDecl:
+				for _, name := range d.Target.Names() {
+					declare(d.At, name, d.Kind == "var")
+				}
+			case *FuncDecl:
+				declare(d.At, d.Func.Name, true)
+			}
+		}
+	}
 }
 
 // body parses what a function runs.
@@ -302,6 +349,7 @@ func (p *parser) body(f *Func, generator bool) {
 	}(p.vars, p.generator, p.async, p.hoists, p.inner, p.labels)
 	p.vars, p.generator, p.async, p.hoists, p.inner, p.labels = &f.Vars, generator, f.Async, false, 0, nil
 	f.Body = p.block()
+	p.declaredOnce(f.names(), f.Body)
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, f.names()...)
 	}
@@ -489,6 +537,9 @@ func (p *parser) statement() []Stmt {
 				p.expect(")")
 			}
 			t.Catch = p.block()
+			if t.Param != nil {
+				p.declaredOnce(t.Param.Names(), t.Catch)
+			}
 		}
 		if t.Catch == nil && !p.tok.is("finally") {
 			p.unexpected()
@@ -681,6 +732,11 @@ func (p *parser) switchStatement() []Stmt {
 		}
 		s.Cases = append(s.Cases, c)
 	}
+	bodies := make([][]Stmt, len(s.Cases))
+	for i, c := range s.Cases {
+		bodies[i] = c.Body
+	}
+	p.declaredOnce(nil, bodies...)
 	return one(s)
 }
 
@@ -722,6 +778,9 @@ func (p *parser) declarations(kind string, at At, target *Pattern) (out []Stmt) 
 		p.typeAnnotation()
 		if p.eat("=") {
 			d.Init = p.assignment()
+			if target.Kind == NamePattern {
+				giveName(d.Init, target.Name, false)
+			}
 		} else if (kind == "const" || d.Target.Kind != NamePattern) && !p.ambient {
 			p.expect("=")
 		}
@@ -857,6 +916,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			case f.Body == nil:
 				return nil
 			case f.Name == "":
+				giveName(f, "default", true)
 				return one(&ExportDefault{at, f})
 			}
 			return []Stmt{&FuncDecl{At: f.At, Func: f}, &ExportDefault{at, &Ident{at, f.Name}}}
@@ -864,6 +924,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			start := p.at()
 			c, name := p.class()
 			if name == "" {
+				giveName(c, "default", true)
 				return one(&ExportDefault{at, c})
 			}
 			return []Stmt{&VarDecl{At: start, Kind: "let", Target: &Pattern{At: start, Name: name}, Init: c}, &ExportDefault{at, &Ident{at, name}}}
@@ -872,6 +933,7 @@ func (p *parser) exportDeclaration() []Stmt {
 			return nil
 		}
 		d := &ExportDefault{at, p.assignment()}
+		giveName(d.X, "default", true)
 		p.semicolon()
 		return one(d)
 	case p.eat("="):
@@ -913,6 +975,9 @@ func (p *parser) exportDeclaration() []Stmt {
 		switch d := s.(type) {
 		case *VarDecl:
 			d.Export = true
+			if d.Target.Kind == NamePattern {
+				giveName(d.Init, d.Target.Name, true)
+			}
 		case *FuncDecl:
 			d.Export = true
 		}
@@ -998,9 +1063,7 @@ func (p *parser) parameters(f *Func) {
 			param := p.pattern()
 			p.types = p.eat("?") || p.types
 			p.typeAnnotation()
-			if p.eat("=") {
-				param.Default = p.assignment()
-			}
+			p.defaultValue(param)
 			f.Params = append(f.Params, param)
 		}
 		if !p.tok.is(")") {
@@ -1014,6 +1077,16 @@ func (p *parser) parameters(f *Func) {
 func (pt *Pattern) computes() bool {
 	return pt != nil && (pt.Default != nil || pt.Rest.computes() || slices.ContainsFunc(pt.Elems, (*Pattern).computes) ||
 		slices.ContainsFunc(pt.Props, func(p PatternProp) bool { return p.Computed != nil || p.Target.computes() }))
+}
+
+// defaultValue parses what a pattern has after an =, if there is one.
+func (p *parser) defaultValue(pt *Pattern) {
+	if p.eat("=") {
+		pt.Default = p.assignment()
+		if pt.Kind == NamePattern {
+			giveName(pt.Default, pt.Name, false)
+		}
+	}
 }
 
 func (p *parser) pattern() *Pattern {
@@ -1040,9 +1113,7 @@ func (p *parser) pattern() *Pattern {
 			} else {
 				p.expect(":")
 			}
-			if p.eat("=") {
-				prop.Target.Default = p.assignment()
-			}
+			p.defaultValue(prop.Target)
 			pt.Props = append(pt.Props, prop)
 			if !p.tok.is("}") {
 				p.expect(",")
@@ -1061,9 +1132,7 @@ func (p *parser) pattern() *Pattern {
 				break
 			}
 			e := p.pattern()
-			if p.eat("=") {
-				e.Default = p.assignment()
-			}
+			p.defaultValue(e)
 			pt.Elems = append(pt.Elems, e)
 			if !p.tok.is("]") {
 				p.expect(",")
@@ -1164,7 +1233,11 @@ func (p *parser) assignment() (x Node) {
 		}
 		op := p.tok.text
 		p.next()
-		return &Assign{at, op, x, p.assignment()}
+		a := &Assign{at, op, x, p.assignment()}
+		if id, ok := x.(*Ident); ok && id.At == at && slices.Contains([]string{"=", "&&=", "||=", "??="}, op) {
+			giveName(a.Value, id.Name, true)
+		}
+		return a
 	}
 	return x
 }
@@ -1637,9 +1710,13 @@ func (p *parser) property(at At) Prop {
 		prop.Value = &Ident{at, prop.Name}
 		if p.eat("=") {
 			prop.Default = p.assignment()
+			giveName(prop.Default, prop.Name, true)
 		}
 	default:
 		p.unexpected()
+	}
+	if prop.Computed == nil && !prop.Proto {
+		giveName(prop.Value, prop.given(prop.Name), false)
 	}
 	if p.layout != nil {
 		if _, ok := p.layout.Exprs[prop.Value]; !ok {
@@ -1867,6 +1944,9 @@ words:
 		if p.eat("=") {
 			f.At, f.Strict = p.at(), true
 			f.Result = p.assignment()
+			if m.Computed == nil {
+				giveName(f.Result, m.Name, !m.Private)
+			}
 			m.Value = f
 		}
 		p.semicolon()
@@ -1906,6 +1986,9 @@ words:
 		return
 	}
 	m.Value = f
+	if m.Computed == nil {
+		f.Given = m.given(m.Name)
+	}
 	c.Members = append(c.Members, m)
 }
 

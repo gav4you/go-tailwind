@@ -102,6 +102,7 @@ Of 717 public Go projects with a `package.json`, 273 have Node for nothing but t
 | Node did this | Without Node |
 |---|---|
 | The stylesheet | `go4wind` |
+| Plugins for Tailwind | The most common ones are [part of `go4wind`](config.md#plugins). Download [any other](config.md#plugins-from-npm) once |
 | Scripts for the page, such as htmx and Alpine | Download each file once, into the folder that the app serves |
 | Bundling your own scripts, or TypeScript | [esbuild](https://github.com/evanw/esbuild), which is written in Go, as a tool in `go.mod`, or [in a Go program](front-ends.md#with-esbuild) that also builds the stylesheets |
 | Running and reloading | [`go4winddev`](go.md#serve-it-from-a-go-web-app) in the app, or [`go4wind -watch`](command.md#watch-mode) beside [`templ generate --watch`](https://templ.guide/developer-tools/live-reload-with-other-tools) or [air](https://github.com/air-verse/air) |
@@ -111,7 +112,7 @@ This gets esbuild and runs it:
     go get -tool github.com/evanw/esbuild/cmd/esbuild@latest
     go tool esbuild js/app.ts --bundle --minify --outfile=static/app.js
 
-Then `package.json`, the lock file and `node_modules` can go, and so can the stage for Node [in a Dockerfile](go.md#in-a-dockerfile-or-a-github-workflow).
+Then `package.json`, the lock file and what npm has put into `node_modules` can go, and so can the stage for Node [in a Dockerfile](go.md#in-a-dockerfile-or-a-github-workflow).
 
 - **You still need Node** for a front end in React, Vue or Svelte, which [can share the stylesheet](front-ends.md#a-go-back-end-with-a-node-front-end) with your Go pages, and for checks and tests that run in it, such as Prettier and Playwright.
 - **If your stylesheet imports a package from npm,** put a copy of the package's stylesheet next to it, and import that by its path: `@import "./swiper.css";`. The packages `tw-animate-css` and `shadcn` are [part of go4wind](config.md#tailwind-4) from version 1.2 on.

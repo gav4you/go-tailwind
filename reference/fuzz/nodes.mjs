@@ -1,5 +1,6 @@
 // Makes programs that change stylesheets with postcss, and selectors with
-// postcss-selector-parser, as plugins do in the functions of variants.
+// postcss-selector-parser, as plugins do in the functions of variants. Others run
+// plugins of PostCSS on stylesheets, and with postcss-js on objects.
 import { lines, words } from './random.mjs'
 
 /** What the programs of this kind also start with. */
@@ -121,9 +122,9 @@ const STYLESHEET_STEPS = lines(`
   log([root.every((n) => n.type === 'rule'), root.some((n) => n.type === 'atrule')])
 `)
 
-/** Returns a program that changes a stylesheet. */
-export function styles(r) {
-  const { pick, chance, upTo } = r
+/** Makes random stylesheets, and random steps that change one. */
+function sheets(r) {
+  const { pick, chance } = r
   const space = () => pick(['\n', '\n  ', ' ', '', '\n\n', '\n    '])
   const declaration = () => pick(PROPERTIES) + pick([': ', ':', ' : ']) + pick(VALUES) + (chance(0.15) ? pick([' !important', '!important']) : '')
   const body = (depth) => r.list(0, 3, () => space() + r.choose([
@@ -168,13 +169,68 @@ export function styles(r) {
     const filters = { walkDecls: ['/^--/', "'color'", '/a/g'], walkRules: ['/a/', "'.a'"], walkAtRules: ["'media'", '/^(media|layer)$/'] }[name]
     return `root.${name}(${filters && chance(0.25) ? pick(filters) + ', ' : ''}(n, i) => { if (!more()) return false; ${r.list(1, 3, step).join('; ')} })`
   }
-  const steps = r.list(1, 3, () => r.choose([
+  const rootStep = () => r.choose([
     [4, walk],
     [1, () => `log(${walk()})`],
     [4, () => filled(pick(STYLESHEET_STEPS))],
     [1, () => `log(postcss.list.${pick(['comma', 'space'])}(${quote(pick(LISTS))}))`],
-  ]))
-  return `changed(styleText)(postcss.parse(${quote(sheet())}), (root, log, more) => { ${steps.join('; ')}; return root })`
+  ])
+  return { sheet, step, rootStep }
+}
+
+/** Returns a program that changes a stylesheet. */
+export function styles(r) {
+  const { sheet, rootStep } = sheets(r)
+  return `changed(styleText)(postcss.parse(${quote(sheet())}), (root, log, more) => { ${r.list(1, 3, rootStep).join('; ')}; return root })`
+}
+
+// ---- plugins of PostCSS ----
+
+const EVENTS = words('Once OnceExit Root RootExit Rule RuleExit AtRule AtRuleExit Declaration DeclarationExit Comment CommentExit')
+const FILTERS = { AtRule: ['media', 'Layer', "'font-face'", "'*'"], Declaration: ['color', "'--x'", 'Margin', "'*'"] }
+/** What only a function of a plugin can do. */
+const PLUGIN_STEPS = lines(`
+  result.warn('w' + result.messages.length)
+  log([result.root === root, n === root.first, n === n.proxyOf, n.parent === root])
+  if (n.first) log([n.first === n.nodes[0], n.first.parent === n, n.index(n.first), n.some((m) => m === n.last)])
+  if (n.nodes) n.nodes.push(5)
+  if (n.type === 'decl') n.value = 'v'
+  if (n.type === 'rule') n.selector = '.v'
+`)
+const NAMES = words('color zIndex lineHeight WebkitTransform MozX msFilter --a --aB -webkit-x cssFloat float flex opacity font-size fontSize a1B x-1 z-index tab-size')
+const NAMES_OF_RULES = ['.a', '.b', '.a, .b', '&:hover', 'a .b', ':root', '50%', 'from', '@media print', '@layer a, b', '@font-face', '@supports (b)', '@Media  (a) ']
+const NAMED = ["'red'", "'1px'", '1', '0', '1.5', '-3', "'5'", "'0.50'", "''", "'x !important'", "'5!IMPORTANT '", 'true', 'false', 'null', 'undefined', '1e21', 'NaN', "['a', 2]", '[]']
+
+/** Returns a program that runs plugins of PostCSS. */
+export function plugins(r) {
+  const { pick, chance } = r
+  const { sheet, step, rootStep } = sheets(r)
+  const start = "if (!more()) return; let root = n.root(), i = 0; "
+  const handler = (event) => {
+    const steps = r.list(1, 2, () => (chance(0.2) ? pick(PLUGIN_STEPS) : /^(Once|Root)/.test(event) ? rootStep() : step()))
+    return `(n, { result }) => { ${start}log('${event} ' + styleText(n)); ${steps.join('; ')} }`
+  }
+  const plugin = () => {
+    if (chance(0.15)) return `(n, result) => { ${start}${rootStep()} }`
+    const events = r.list(1, 3, () => pick(EVENTS)).map((event) => {
+      const filters = FILTERS[event]
+      return `${event}: ${filters && chance(0.4) ? `{ ${r.list(1, 2, () => `${pick(filters)}: ${handler(event)}`).join(', ')} }` : handler(event)}`
+    })
+    return `{ postcssPlugin: 'p', ${chance(0.2) ? `prepare: (result) => ({ ${events.join(', ')} })` : events.join(', ')} }`
+  }
+  const all = () => `[${r.list(1, 3, plugin).join(', ')}]`
+  const object = (depth) => `{ ${r.list(0, 4, () => (depth < 3 && chance(0.5)
+    ? `${quote(pick(NAMES_OF_RULES))}: ${object(depth + 1)}`
+    : `${quote(pick(NAMES))}: ${pick(NAMED)}`)).join(', ')} }`
+  const TOLD = 'log(tries(() => it.css)); log(tries(() => it.messages.map(String)))'
+  const [first, last] = chance(0.5) ? [TOLD, ''] : ['', TOLD]
+  return `changed(styleText)(postcss.parse(${quote(sheet())}), (root, log, more) => { ${r.choose([
+    [5, () => `const it = postcss(${all()}).process(${pick(['root', 'String(root)'])}); ${TOLD}; return tries(() => it.root)`],
+    [2, () => `const it = postcss(${all()}).process(root); ${first}; const next = tries(() => postcss(${all()}).process(${pick(['it', 'it.root', 'it.css', 'it.sync()'])})); log(tries(() => next.css)); ${last}; return root`],
+    [1, () => `const o = ${object(0)}; root = js.parse(o); log(show(js.objectify(root))); return root`],
+    [1, () => `return show(js.objectify(root))`],
+    [2, () => `return show(js.sync(${all()})(${pick([() => object(0), () => 'js.objectify(root)'])()}))`],
+  ])} })`
 }
 
 // ---- selectors ----

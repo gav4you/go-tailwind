@@ -1109,8 +1109,11 @@ func (s *jsMap) get(c *jsCall, key any) *jsEntry {
 }
 
 func (s *jsMap) put(c *jsCall, key, value any) {
-	if s.weak && !isObject(key) && !isFunction(key) {
+	if _, ok := key.(jsSymbol); s.weak && ok { // only new versions of Node take one
 		c.m.unsupported(c.at, "this key of a WeakMap or WeakSet")
+	}
+	if s.weak && !isAnyObject(key) {
+		c.m.fail(c.at, "a WeakMap or WeakSet only takes objects")
 	}
 	if e := s.get(c, key); e != nil {
 		if !s.set {

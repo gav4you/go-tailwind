@@ -817,12 +817,11 @@ func (c *jsCall) isItem(i int) bool {
 	if !isObject(of) {
 		return false
 	}
-	name, ok := c.arg(i + 1).(string)
-	if n, isIndex := c.arg(i + 1).(float64); isIndex {
-		if _, ok = listOf(of); ok {
-			name = jsToString(n)
-		}
+	if n, ok := c.arg(i + 1).(float64); ok {
+		list, _ := listOf(of)
+		return n >= 0 && n < float64(len(list)) && n == math.Trunc(n) && sameKey(c.m.read(c.at, of, list[int(n)]), c.arg(i))
 	}
+	name, ok := c.arg(i + 1).(string)
 	if !ok {
 		return false
 	}

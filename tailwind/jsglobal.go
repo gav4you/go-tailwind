@@ -212,7 +212,7 @@ var globalTypes = func() map[string]string {
 		EvalError Float32Array Float64Array Function Int16Array Int32Array Int8Array Map Promise Proxy RangeError ReferenceError
 		RegExp Set SharedArrayBuffer SyntaxError TextDecoder TextEncoder TypeError URIError URL URLSearchParams Uint16Array
 		Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakRef WeakSet clearImmediate clearInterval clearTimeout decodeURI
-		decodeURIComponent encodeURI escape eval queueMicrotask setImmediate setInterval setTimeout unescape`) {
+		decodeURIComponent encodeURI escape eval queueMicrotask setImmediate setInterval setTimeout structuredClone unescape`) {
 		types[name] = "function"
 	}
 	return types
@@ -220,14 +220,14 @@ var globalTypes = func() map[string]string {
 
 // inNode are the functions among them that are written in JavaScript.
 var inNode = strings.Fields(`Buffer TextDecoder TextEncoder URL URLSearchParams atob btoa clearImmediate clearInterval clearTimeout
-	queueMicrotask setImmediate setInterval setTimeout`)
+	queueMicrotask setImmediate setInterval setTimeout structuredClone`)
 
 // jsGlobals are the other global names in Node.
 var jsGlobals = strings.Fields(`AbortController AbortSignal Blob BroadcastChannel ByteLengthQueuingStrategy CompressionStream
 	CountQueuingStrategy Crypto CryptoKey CustomEvent DOMException DecompressionStream Event EventTarget File FinalizationRegistry
 	FormData Headers Iterator MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver
 	ReadableStream Request Response SubtleCrypto TransformStream WebSocket WritableStream arguments crypto fetch
-	navigator performance structuredClone`)
+	navigator performance`)
 
 // nodeProcess is Node's process. Of the environment it only has NODE_ENV, as it is
 // now, and what the config sets itself: what a config reads can end up in the
@@ -346,8 +346,56 @@ func libraryGlobal(name string) any {
 		return of((*jsCall).parseFloat, nil)
 	case "parseInt":
 		return of((*jsCall).parseInt, nil)
+	case "structuredClone":
+		return of(func(c *jsCall) any {
+			if len(c.args) != 1 {
+				c.m.unsupported(c.at, "structuredClone() with these arguments")
+			}
+			return c.structured(c.args[0], map[any]any{})
+		}, nil)
 	}
 	return nil
+}
+
+// structured is a copy of a value with all that is in it, as structuredClone() makes it. seen
+// has the copies so far.
+func (c *jsCall) structured(v any, seen map[any]any) any {
+	if _, ok := v.(jsSymbol); ok || isFunction(v) {
+		c.m.fail(c.at, "structuredClone() can't copy a %s", jsTypeof(v))
+	}
+	if !isAnyObject(v) {
+		return v
+	}
+	key := identity(v)
+	if copied, ok := seen[key]; ok && key != nil {
+		return copied
+	}
+	if c.m.run.depth++; c.m.run.depth > maxCallDepth {
+		c.m.unsupported(c.at, "structuredClone() of values that are nested so deeply")
+	}
+	defer func() { c.m.run.depth-- }()
+	l, isOwn := v.(*jsList)
+	if items, ok := listOf(v); ok && !(isOwn && (l.holes || l.props != nil)) {
+		c.m.grow(c.at, len(items), itemSize*len(items))
+		out := &jsList{}
+		seen[key] = out
+		for _, item := range items {
+			out.items = append(out.items, c.structured(item, seen))
+		}
+		return out
+	}
+	o, ok := v.(*Obj)
+	if !ok || inheritsMore(o) {
+		c.m.unsupported(c.at, "structuredClone() of this value")
+	}
+	out := ownObj()
+	seen[key] = out
+	c.m.copyEach(c.at, o, func(name string, v any) {
+		if !isSymbol(name) {
+			c.m.assign(c.at, out, name, c.structured(v, seen), 0)
+		}
+	})
+	return out
 }
 
 // reflectMethod finds what Reflect has.

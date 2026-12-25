@@ -37,6 +37,22 @@ func TestMessage(t *testing.T) {
 	if want := "go4wind: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "go4windjs") {
 		t.Errorf("got %q, want %q and where to find go4windjs", got, want)
 	}
+
+	dir := t.TempDir()
+	for file, text := range map[string]string{"tailwind.config.js": "module.exports = { plugins: [require('tailwindcss-more')] }", "4.css": "@plugin 'tailwindcss-more';"} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, o := range []go4wind.Options{{Version: 3, Dir: dir}, {Version: 4, Dir: dir, Input: filepath.Join(dir, "4.css")}} {
+		_, err := go4wind.Build(o)
+		if err == nil {
+			t.Fatalf("Tailwind %d builds with a plugin that isn't there", o.Version)
+		}
+		if got := message(err); !strings.Contains(got, "'tailwindcss-more'") && !strings.Contains(got, `"tailwindcss-more"`) || !strings.HasSuffix(got, "\nHow to get it, with npm or without: https://github.com/gav4you/go4wind/blob/main/docs/config.md#plugins-from-npm") {
+			t.Errorf("Tailwind %d: got %q, want how to get the plugin", o.Version, got)
+		}
+	}
 }
 
 // TestOlderStylesheet replaces stylesheets that an older Tailwind made. The first

@@ -48,7 +48,7 @@ func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 //	console.log(`╰─ ${messages[Math.floor(Math.random() * messages.length)]}`)
 var consoleObject = func() *jsHost {
 	o := NewObj()
-	for _, k := range []string{"debug", "info", "log"} {
+	for _, k := range []string{"debug", "dir", "group", "groupCollapsed", "groupEnd", "info", "log", "table", "time", "timeEnd"} {
 		o.Set(k, &jsNative{name: k, call: func(*jsCall) any { return nil }})
 	}
 	for _, k := range []string{"error", "warn"} {
@@ -225,6 +225,8 @@ func (m *jsModule) random(s *jsScope, n jsread.Node) (typ string, from jsread.No
 		switch typ + "." + f.Name {
 		case "number.toString":
 			least, most = 2, 36
+		case "number.toPrecision":
+			least = 1
 		case "number.toFixed", "string.slice", "string.substring", "string.substr":
 		default:
 			return "", nil

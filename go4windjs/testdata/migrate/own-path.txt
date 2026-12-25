@@ -15,7 +15,7 @@ const tokens = Object.fromEntries(readFileSync(path.join(__dirname, 'tokens.yaml
 export default {
   content: [path.join(__dirname, 'pages/*.html'), __filename, { raw: 'p-side' }],
   theme: { extend: { spacing: tokens } },
-  plugins: ['a-name', [], { default: structuredClone(['1']) }],
+  plugins: ['a-name', [], { default: new Function('v', 'return v')(['1']) }],
 }
 -- tokens.yaml --
 side: 3px
