@@ -54,6 +54,8 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		return m.run.nodeProcess(), true
 	case "console":
 		return consoleObject, true
+	case "performance":
+		return performanceObject, true
 	case "global", "globalThis":
 		return globalThis, true
 	}
@@ -173,16 +175,6 @@ func (m *jsModule) libraryProperty(has any, name string, at jsread.Stmt) any {
 	_, known := libraryNames[of]
 	function, other := libraryHas(of, name)
 	switch {
-	case of == "Error" && name == "captureStackTrace":
-		return &jsNative{name: name, partly: true, v8: true, of: has, call: func(c *jsCall) any {
-			e, ok := c.arg(0).(*Obj)
-			if !ok {
-				c.m.unsupported(c.at, "Error."+name+"() of this value")
-			}
-			c.m.changes(c.at, e, "stack")
-			c.m.captureStack(c.at, e)
-			return nil
-		}}
 	case of == "Error" && name == prepareStack:
 		if set := m.run.prepareStack; set != nil {
 			return *set
@@ -192,14 +184,58 @@ func (m *jsModule) libraryProperty(has any, name string, at jsread.Stmt) any {
 		return prototypes[of]
 	case !known || name == "prototype" || other:
 		m.unsupported(at, of+"."+name)
-	case m.run.unseen > 0 && of+"."+name == "Date.now":
-		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return float64(time.Now().UnixMilli()) }}
-	case m.run.unseen > 0 && of+"."+name == "Math.random":
-		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return rand.Float64() }}
 	case function:
 		f := notHere(of + "." + name)
+		if call := libraryCall(of, name); call != nil {
+			f.call = call
+		}
 		f.name, f.of, f.v8 = libraryName(of, name), has, v8
 		return f
+	}
+	return nil
+}
+
+// performanceObject is performance, a clock.
+var performanceObject = func() *jsHost {
+	start := time.Now()
+	return &jsHost{name: "performance", props: NewObj("now", &jsNative{name: "now", partly: true, call: func(*jsCall) any {
+		return float64(time.Since(start)) / float64(time.Millisecond)
+	}})}
+}()
+
+// libraryCall finds one of these functions that is here. The time and random numbers are other
+// ones in each build, with Tailwind too.
+func libraryCall(of, name string) func(c *jsCall) any {
+	switch of + "." + name {
+	case "Buffer.isBuffer":
+		return func(c *jsCall) any {
+			if _, ok := c.arg(0).(*jsProxy); ok {
+				c.m.unsupported(c.at, "Buffer.isBuffer() of a Proxy")
+			}
+			h, ok := c.arg(0).(*jsHost)
+			return ok && h.name == bufferName
+		}
+	case "Date.now":
+		return func(*jsCall) any { return float64(time.Now().UnixMilli()) }
+	case "Error.captureStackTrace":
+		return func(c *jsCall) any {
+			e, ok := c.arg(0).(*Obj)
+			if !ok {
+				c.m.unsupported(c.at, "Error."+name+"() of this value")
+			}
+			c.m.changes(c.at, e, "stack")
+			c.m.captureStack(c.at, e)
+			return nil
+		}
+	case "Math.random":
+		return func(*jsCall) any { return rand.Float64() }
+	case "Promise.resolve":
+		return func(c *jsCall) any {
+			if isAnyObject(c.arg(0)) {
+				c.m.unsupported(c.at, "Promise.resolve() of an object")
+			}
+			return &jsHost{name: promiseName}
+		}
 	}
 	return nil
 }
@@ -250,7 +286,7 @@ var jsGlobals = strings.Fields(`AbortController AbortSignal Blob BroadcastChanne
 	CountQueuingStrategy Crypto CryptoKey CustomEvent DOMException DecompressionStream Event EventTarget File FinalizationRegistry
 	FormData Headers Iterator MessageChannel MessageEvent MessagePort Navigator Performance PerformanceEntry PerformanceObserver
 	ReadableStream Request Response SubtleCrypto TransformStream WebSocket WritableStream arguments crypto fetch
-	navigator performance`)
+	navigator`)
 
 // nodeProcess is Node's process. Of the environment it only has NODE_ENV, as it is
 // now, and what the config sets itself: what a config reads can end up in the
@@ -271,6 +307,7 @@ func (r *jsRun) nodeProcess() *jsHost {
 				return wd
 			}},
 			"platform", jsmodule.Platform(), "arch", jsmodule.Arch(),
+			"binding", &jsNative{name: "binding", partly: true, call: processBinding},
 		)}
 	}
 	return r.process
@@ -344,11 +381,10 @@ func libraryGlobal(name string) any {
 			switch v := c.arg(0); {
 			case isNullish(v):
 				return ownObj()
-			case isObject(v) || isFunction(v):
+			case isAnyObject(v):
 				return v
 			}
-			c.m.unsupported(c.at, "Object() of this value")
-			return nil
+			return boxed(c.arg(0))
 		}, objectMethod)
 	case "Reflect":
 		return &jsHost{name: name, library: true, methods: reflectMethod}
@@ -475,7 +511,7 @@ func reflectMethod(name string) func(c *jsCall) any {
 				}
 			}
 			if f, ok := class.(*jsNative); ok && f.library && f.name == "Boolean" && len(args) == 0 {
-				return &jsHost{name: booleanObject} // Babel's helpers look whether Reflect.construct() works with that
+				return boxed(false) // Babel's helpers look whether Reflect.construct() works with that
 			}
 			return c.m.construct(c.at, class, args, target)
 		}
@@ -537,6 +573,12 @@ func (m *jsModule) isInstance(at jsread.Stmt, v any, class string) bool {
 	case nil, jsread.Null, string, float64, bool, jsSymbol, jsread.BigInt:
 		return false
 	case *jsHost:
+		if value, ok := inBox(x); ok {
+			return class == "Object" || class == classOf(value)
+		}
+		if tag := x.tag(); tag != "" {
+			return class == "Object" || class == tag || class == "Buffer" && x.name == bufferName
+		}
 		if x.name != jsErrorName || slices.Contains(jsErrors[1:], class) {
 			m.unsupported(at, "the instanceof operator here")
 		}
@@ -573,29 +615,44 @@ func (m *jsModule) isInstance(at jsread.Stmt, v any, class string) bool {
 	return class == "Object"
 }
 
-// booleanObject is the name of what new Boolean() gives.
-const booleanObject = "a Boolean object"
-
-func isBoolean(v any) bool {
-	h, ok := v.(*jsHost)
-	return v == true || v == false || ok && h.name == booleanObject
-}
-
 // jsClass finds what new makes something of.
 func jsClass(name string) func(c *jsCall) any {
 	switch name {
 	case "Array":
 		return newArray
+	case "ArrayBuffer":
+		return newArrayBuffer
+	case "Boolean":
+		return func(c *jsCall) any { return boxed(truthy(c.arg(0))) }
+	case "DataView":
+		return newDataView
 	case "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
 		return newError
 	case "Map", "Set", "WeakMap", "WeakSet":
 		return newMap
+	case "Number":
+		return func(c *jsCall) any {
+			if len(c.args) == 0 {
+				return boxed(0.0)
+			}
+			return boxed(c.m.num(c.at, c.arg(0)))
+		}
 	case "Proxy":
 		return newProxy
 	case "RegExp":
 		return newRegExp
+	case "String":
+		return func(c *jsCall) any {
+			if len(c.args) == 0 {
+				return boxed("")
+			}
+			return boxed(c.str(0))
+		}
 	case "URL":
 		return newURL
+	}
+	if _, ok := typedArrays[name]; ok {
+		return newTyped
 	}
 	return nil
 }

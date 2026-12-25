@@ -202,6 +202,7 @@ type jsRun struct {
 	configs  int                  // presets and configs of plugins around the one that config converts
 	process  *jsHost              // see nodeProcess
 	util     *jsHost              // see newUtil
+	types    *jsHost              // see utilTypes
 	env      *jsHost              // process.env
 	dotenv   map[string]string    // the variables that come from a file, with its name
 	fs       *jsHost              // see fsModule
@@ -218,7 +219,6 @@ type jsRun struct {
 	symbols         int             // how many were made with Symbol()
 	generators      map[*jsGen]bool // those that have started and not ended
 	waiting         int             // the levels of code that those keep which wait
-	unseen          int             // what runs is for the console, see consoleObject
 	warn            func(string)    // gets what the plugin that runs writes there, or nil
 	api             *PluginAPI      // what the plugin that runs got
 	apiValue        *Obj            // and that as a value
@@ -394,9 +394,10 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	}
 	f := r.parse(abs, shown, src)
 	m.file = f
-	for _, k := range []string{"children", "constructor", "filename", "id", "isPreloading", "loaded", "parent", "path", "paths", "require"} {
+	for _, k := range []string{"children", "constructor", "filename", "id", "isPreloading", "loaded", "parent", "path", "paths"} {
 		m.module.put(k, &jsGetter{m: m, no: "module." + k}, hidden)
 	}
+	m.module.put("require", &jsNative{name: "module.require", partly: true, call: m.requireFunction().call}, hidden)
 	m.isES = r.nodeOnly && f.Modules
 	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
@@ -866,7 +867,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return urlModule, true
 	case "util":
 		if m.run.util == nil {
-			m.run.util = newUtil()
+			m.run.util = m.run.newUtil()
 		}
 		return m.run.util, true
 	case "module":
@@ -1096,33 +1097,6 @@ var urlModule = &jsHost{
 			return fileURL(href)
 		}},
 	),
-}
-
-// newUtil makes what packages use of Node's util module when they are loaded.
-func newUtil() *jsHost {
-	o := NewObj(
-		"deprecate", &jsNative{name: "deprecate", partly: true, call: func(c *jsCall) any {
-			f := c.arg(0)
-			if !isFunction(f) {
-				c.m.unsupported(c.at, "util.deprecate() without a function")
-			}
-			return &jsNative{name: "deprecated", partly: true, call: func(c *jsCall) any { return c.m.callWith(c.at, f, c.this, c.args) }}
-		}},
-		"inherits", &jsNative{name: "inherits", partly: true, call: func(c *jsCall) any {
-			prototype := func(i int) any { return c.m.property(c.arg(i), "prototype", c.at) }
-			if !isFunction(c.arg(0)) || !isFunction(c.arg(1)) || !isAnyObject(prototype(0)) || !isAnyObject(prototype(1)) {
-				c.m.unsupported(c.at, "util.inherits() with these arguments")
-			}
-			c.m.assign(c.at, c.arg(0), "super_", c.arg(1), hidden)
-			c.m.setPrototype(c.at, prototype(0), prototype(1))
-			return nil
-		}},
-		"promisify", &jsNative{name: "promisify", partly: true, call: func(c *jsCall) any { return notHere("util.promisify()") }},
-	)
-	for _, name := range strings.Fields("callbackify debuglog format inspect isDeepStrictEqual parseArgs stripVTControlCharacters toUSVString") {
-		o.Set(name, notHere("util."+name))
-	}
-	return &jsHost{name: "util", props: o}
 }
 
 // urlName is the name of the jsHost that is the URL of a file.

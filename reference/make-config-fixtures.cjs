@@ -46,7 +46,7 @@ for (const dir of projects) {
 process.env.GO4WIND_TEST = process.env.NODE_ENV = 'set'
 for (const file of [
   'testdata/config-values/values.ts', 'testdata/config-values/modules.ts', 'testdata/config-values/files.js', 'testdata/config-values/lodash.js',
-  'testdata/config-values/nodes.js', 'testdata/config-values/postcss.js',
+  'testdata/config-values/nodes.js', 'testdata/config-values/postcss.js', 'testdata/config-values/bundled.js',
   ...['node.js', 'language.js', 'edits.js', 'imports.ts'].map((f) => 'go4windjs/testdata/values/' + f),
   'testdata/config-values/library.js', // it changes Tailwind's own colors, which the others read
 ]) {

@@ -67,7 +67,7 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js", "bundled.js"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -340,25 +340,18 @@ func TestConfigErrors(t *testing.T) {
 			"a generator that goes on after the call in which it started" + engine},
 		{"function* f(i) { yield 1; yield* f(i) }\nconst all = []\nfor (let i = 0; i < 1e5; i++) { const g = f(i); g§.next(); all.push(g) }",
 			"so many generators at the same time" + engine},
-		{"function f() { return §this }\nmodule.exports = { x: f.call(1) }", "this" + engine},
+		{"Object('a')§.x = 1", "this assignment" + engine},
+		{"module.exports = { x: new Uint8Array(2)§.fill(1) }", ".fill of a typed array" + engine},
+		{"module.exports = { x: Uint8Array§.from([1]) }", "Uint8Array.from" + engine},
+		{"module.exports = { x: new DataView(new ArrayBuffer(2))§.getInt8(0) }", "DataView.prototype.getInt8()" + engine},
+		{"module.exports = { x: process§.binding('fs') }", "process.binding() of this" + engine},
+		{"module.exports = { x: require('util').types§.isMapIterator(new Map().keys()) }", "util.types.isMapIterator() of this value" + engine},
 		{"'use strict'; [§a] = [1]", "a is not defined"},
 		{"module.exports = { x: Object§.create({ y: 1 }) }", "a value that inherits from another one" + engine},
 		{"module.exports = { x: §new Date() }", "new Date()" + engine},
 		{"module.exports = { x: JSON§.stringify({}, new Proxy(['a'], {})) }", "JSON.stringify() with a Proxy to choose values" + engine},
 		{"module.exports = { x: JSON§.parse('1', (k, v, { source }) => source) }", "JSON.parse() with this function" + engine},
-		{"module.exports = { x: Math§.random() }", "Math.random()" + engine},
-		{"const id = 'a' + Math§.random().toString(36).slice(2) + Date.now()\nmodule.exports = { x: () => 1, [id]: 1 }", "Math.random()" + engine},
-		{"var n = 9, f = Math§.random() * n & 3 ? function () { return 1 } : function () { return 2 }\nmodule.exports = { x: f() }", "Math.random()" + engine},
-		{"let now = `at ${Date§.now()}`\nnow += 1", "Date.now()" + engine},
-		{"let now = -Date§.now()\nnow++", "Date.now()" + engine},
-		{"var now = Date§.now(), kind = typeof now", "Date.now()" + engine},
-		{"const now = Date§.now()\ntry { [now] } catch {}", "Date.now()" + engine},
-		{"for (let i = 0, now = Date§.now(); i < 2; i++) { if (i) now }", "Date.now()" + engine},
-		{"(function (a) { var a = Date§.now(); [...arguments] })(1)", "Date.now()" + engine},
 		{"const now = Date.now()\n§now = 1", "now is a constant"},
-		{"let n = 0\nconst id = Date§.now() + n++", "Date.now()" + engine},
-		{"const id = Date§.now().toString(1)", "Date.now()" + engine},
-		{"const id = Date§.now().slice(1)", "Date.now()" + engine},
 		{"const log = require('debug')('a')\nmodule.exports = { x: log§.enabled }", "debug.enabled" + engine},
 		{"module.exports = { x: require('debug')§.humanize(1000) }", "debug.humanize()" + engine},
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
@@ -422,8 +415,8 @@ func TestConfigErrors(t *testing.T) {
 		{"async function f() { §for await (const x of []) f() }\nf()", "for await" + engine},
 		{"const f = §async function* () { yield 1 }\nf()", "an async generator function" + engine},
 		{"const o = { §async *f() { yield /a/ } }\no.f()", "an async generator function" + engine},
-		{"const f = async () => 1\nf()§.then(() => {})", ".then of a promise" + engine},
-		{"const f = async () => 1\nmodule.exports = { x: `${§f()}` }", "the text of f()" + engine},
+		{"const f = async () => 1\nf()§.then(() => {})", "Promise.prototype.then()" + engine},
+		{"module.exports = { x: `${['a']§.values()}` }", "the text of this value.values()" + engine},
 		{"const f = async () => 1\nmodule.exports = { x: Object§.getPrototypeOf(f) }", "the prototype of such a function" + engine},
 		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (new Date() at /p/node_modules/fancy/lib/index.js:2)` + engine},
 		{"module.exports = { plugins: [({ postcss }) => postcss§.fromJSON([])] }", "postcss.fromJSON()" + engine},

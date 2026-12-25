@@ -22,6 +22,10 @@ type File struct {
 	js func() *text // nil in a file that is not from newFile
 }
 
+// IsBuiltIn reports whether the stylesheet is a part of this package. Then Path is only
+// a name for it.
+func (f *File) IsBuiltIn() bool { return f.imported != nil }
+
 // newFile returns a file that reads its text only once for all places in it.
 func newFile(path, css string) *File {
 	return &File{Path: path, Text: css, js: sync.OnceValue(func() *text { return newText(css) })}
