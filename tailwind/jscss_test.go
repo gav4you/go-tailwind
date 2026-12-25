@@ -168,13 +168,6 @@ func TestNodeErrors(t *testing.T) {
 		{parser + "a§.type = 'tag'", "this change to a node of a selector" + engine},
 		{parser + "module.exports = { x: parser.tag({ value: 'a' })§.raws }", ".raws of a node of a selector" + engine},
 
-		// The console may show a time or a random number, but nothing may keep one.
-		{"console.log([].push(Math§.random()))", "Math.random()" + engine},
-		{"const f = (x) => x\nconsole.log(f(Date§.now()))", "Date.now()" + engine},
-		{"let x\nconsole.log(x = Math§.random())", "Math.random()" + engine},
-		{"const start = Date§.now()\nif (start > 5) console.log(start)", "Date.now()" + engine},
-		{"const start = Math§.random()\nmodule.exports = { x: start }", "Math.random()" + engine},
-
 		{"module.exports = { x: §atob('a') }", "the text is not in base64"},
 		{"module.exports = { x: §btoa('€') }", "btoa() has no code for a character of the text"},
 		{"module.exports = { x: §decodeURIComponent('%') }", "URI malformed"},

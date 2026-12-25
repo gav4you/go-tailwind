@@ -35,7 +35,7 @@ All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of
 - It is version 5.8.3. daisyUI changes styles in small releases too, so a project that has another one gets that. The reader can read all of them: every class of 212 versions on npm, in four stylesheets each, gave the same CSS as npm `@tailwindcss/cli`. One more, 5.7.5, lacks a file there, and `go4wind` takes the port.
 - A stylesheet can also name one of the two files that daisyUI has for projects without Node, such as `@plugin "./daisyui.mjs"`. The version is in the file, and `LoadModule` returns the port for the same one, or else reads the file. When there is no such file, the port is used, with a warning: many projects download it when they build, and git ignores it.
 
-**Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 13 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2 and 4.0.1, and with the themes of the last two, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
+**Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 21 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2, 4.0.1 and 5.0.0, and with the themes of the last three, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
 
 The module `go4windjs` has a `LoadModule` with a JavaScript engine (`go4windjs/tailwind4.go`). It runs every file that is not JSON. When a plugin that is here in Go is installed, or a project has the file `daisyui.mjs`, it runs that one, and otherwise it takes the one in Go. The command `go4windjs` uses it. "Configs that run code" in the main `NOTES.md` is about the engine.
 
