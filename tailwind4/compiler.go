@@ -107,7 +107,7 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 		return ast
 	}, css)
 	if c.input = css; options.From != "" {
-		c.file = &File{Path: options.From, Text: css}
+		c.file = newFile(options.From, css)
 	}
 	if unclosed != nil {
 		c.unclosed = append(c.unclosed, unclosed)

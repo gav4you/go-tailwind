@@ -6,10 +6,45 @@
   const script = document.currentScript;
   const at = (file) => new URL(file, script.src).href;
   const sheets = at('app.');
-  const reloaded = 'go4wind reloaded ' + sheets; // in sessionStorage: the last mark this tab loaded again for
+  const started = performance.now();
   let page = script.dataset.page;
-  let failure = ''; // what the app answers instead of this page
+  let failure = ''; // why this page did not load again
   let events, retry, notice;
+
+  // This tab remembers in sessionStorage:
+  //   - by address, what a page leaves for the one that comes after it from
+  //     there: { page, times } when it loads itself again, for which mark and
+  //     how many times in a row, or { form }, when it sent a form there;
+  //   - by the id of an entry in the tab's history, that this page answers a
+  //     form, for when someone goes back to it or loads it again. The browser
+  //     does not tell the page;
+  //   - the files that change whenever a page loads.
+  const key = (name) => `go4wind ${sheets} ${name}`;
+  const recall = (name) => JSON.parse(sessionStorage.getItem(key(name)));
+  const remember = (name, value) => sessionStorage.setItem(key(name), JSON.stringify(value));
+  const forget = (name) => sessionStorage.removeItem(key(name));
+  let before = {}; // what the page before left for this one
+  let answer = false; // this page answers a form
+  let files = [];
+  try {
+    const { type, redirectCount } = performance.getEntriesByType('navigation')[0];
+    const entry = window.navigation?.currentEntry?.id;
+    before = recall(location.href) ?? {};
+    forget(location.href);
+    // The note is an old one if the answer had no script, such as an error. Then
+    // someone went back, or opened the page once more.
+    const asked = Date.now() - started;
+    if (type === 'navigate' ? Math.abs(asked - before.form) < 1000 : type === 'reload' && before.form) remember(entry, true);
+    if (redirectCount) forget(entry); // the answer led to this page, which has a request of its own
+    answer = recall(entry) ?? false;
+    if (type === 'reload' && !before.page) forget('files'); // someone loads the page again
+    files = recall('files') ?? [];
+  } catch {
+    // The browser keeps nothing for this page. New styles show all the same.
+  }
+  window.navigation?.addEventListener('navigate', ({ destination, formData }) => {
+    if (formData) remember(destination.url, { form: Date.now() });
+  });
 
   function follow(state) {
     if (state.page !== page) {
@@ -38,13 +73,34 @@
   // it shows in this page instead. Until then the page keeps its stylesheet:
   // the new one may lack what the page still uses.
   async function reload(state) {
+    // A file that the app writes for every page would make this one load for
+    // ever. Nobody saves ten times in a row that fast.
+    const times = performance.now() - started < 2000 ? (before.times ?? 0) + 1 : 1;
+    if (times > 10) {
+      files.push(state.file);
+      remember('files', files);
+    }
+    const what = state.file || 'The app or a template';
+    let why = '';
+    if (answer) {
+      why = `${what} changed. This page answers a form, so it did not load again: that would send the form once more.` +
+        ' Load it yourself if you want that.';
+    } else if (files.includes(state.file)) {
+      why = `${what} changes whenever a page loads, so this page did not load again.` +
+        ' Put files that the app writes into .gitignore. After a change of your own, load the page yourself.';
+    }
+    if (why) {
+      failure = why;
+      if (state.css) load(at(state.css));
+      return;
+    }
     const res = await fetch(location.href, { headers: { Accept: 'text/html' }, redirect: 'manual' });
     const text = await res.text();
     if (res.type !== 'opaqueredirect' && !/live\.js"? data-page=/.test(text)) {
       failure = 'This page did not load again, because the app now answers:\n\n' + text.slice(0, 5000);
       show(failure);
-    } else if (sessionStorage.getItem(reloaded) !== state.page) {
-      sessionStorage.setItem(reloaded, state.page);
+    } else if (before.page !== state.page) {
+      remember(location.href, { page: state.page, times });
       location.reload();
     } else if (state.css) {
       // It came back with an old mark, so it was cached on the way, and loading

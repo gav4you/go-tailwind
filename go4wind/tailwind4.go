@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -382,12 +381,11 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.warn(message)
 	}
 	e.last = c
-	at := positions{}
-	for _, message := range unclosed(c, at) {
+	for _, message := range unclosed(c) {
 		e.warn(message)
 	}
 	if !e.forNode {
-		for _, message := range lateImports(c, at) {
+		for _, message := range lateImports(c) {
 			e.warn(message)
 		}
 	}
@@ -400,36 +398,11 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	return css, nil
 }
 
-// positions has where the lines of stylesheets start, in UTF-16 code units, because that
-// is how a place counts. Without it each of many places would read its whole file.
-type positions map[*tailwind4.File][]int
-
-// of returns the "file:line:column" of a place.
-func (p positions) of(place *tailwind4.Place) string {
-	lines := p[place.File]
-	if lines == nil {
-		lines = []int{0}
-		units := 0
-		for _, r := range place.File.Text {
-			units += utf16.RuneLen(r)
-			if r == '\n' {
-				lines = append(lines, units)
-			}
-		}
-		p[place.File] = lines
-	}
-	line, isStart := slices.BinarySearch(lines, place.Start)
-	if !isStart {
-		line--
-	}
-	return fmt.Sprintf("%s:%d:%d", place.File.Path, line+1, place.Start-lines[line]+1)
-}
-
 // unclosed returns a warning for each `(` that takes the rest of its file along.
-func unclosed(c *tailwind4.Compiler, at positions) (warnings []string) {
+func unclosed(c *tailwind4.Compiler) (warnings []string) {
 	for _, place := range c.Unclosed() {
-		message := at.of(place) + ": Missing closing ), so this rule and all that comes after it in the file are not in the stylesheet"
-		if !slices.Contains(warnings, message) { // a file can be imported twice
+		missing := tailwind4.Error{Message: "Missing closing ), so this rule and all that comes after it in the file are not in the stylesheet", Place: place}
+		if message := missing.Error(); !slices.Contains(warnings, message) { // a file can be imported twice
 			warnings = append(warnings, message)
 		}
 	}
@@ -440,19 +413,20 @@ const lateImport = "browsers pass over this @import, because other rules come be
 
 // lateImports returns a warning for each `@import` that has no effect, such as that of
 // a font after `@import "tailwindcss"`.
-func lateImports(c *tailwind4.Compiler, at positions) (warnings []string) {
+func lateImports(c *tailwind4.Compiler) (warnings []string) {
 	for _, place := range c.LateImports() {
-		warnings = append(warnings, at.of(place)+": "+lateImport)
+		late := tailwind4.Error{Message: lateImport, Place: place}
+		warnings = append(warnings, late.Error())
 	}
 	return warnings
 }
 
 // places4 returns where the CSS of the project is that is not in the minified
 // stylesheet, for leftOut.
-func places4(c *tailwind4.Compiler, starts []int, at positions) []string {
+func places4(c *tailwind4.Compiler, starts []int) []string {
 	type start struct {
 		file *tailwind4.File
-		unit int
+		at   int
 	}
 	late := map[start]bool{} // lateImports has a warning about them
 	for _, place := range c.LateImports() {
@@ -461,7 +435,8 @@ func places4(c *tailwind4.Compiler, starts []int, at positions) []string {
 	places := make([]string, len(starts))
 	for i, place := range c.PlacesAt(starts) {
 		if place != nil && !late[start{place.File, place.Start}] {
-			places[i] = at.of(place)
+			line, column := place.Position()
+			places[i] = fmt.Sprintf("%s:%d:%d", place.File.Path, line, column)
 		}
 	}
 	return places

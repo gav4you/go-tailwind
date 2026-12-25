@@ -467,7 +467,7 @@ func (b *Builder) build(content []entry) error {
 		if len(skipped) > 0 {
 			var places []string
 			if e != nil {
-				places = places4(e.last, starts(skipped), positions{})
+				places = places4(e.last, starts(skipped))
 			} else {
 				places = tailwind.PlacesAt(b.tree, starts(skipped))
 				for i, place := range places {

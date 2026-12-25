@@ -26,8 +26,7 @@ type designSystem struct {
 	compounds      int                          // how many compound variants the one that is read is in
 	tooDeep        bool                         // it is in too many
 	compiled       map[compiledKey][]compiledRule
-	order          map[*variant]int
-	orderSize      int // how many variants there were when order was made
+	order          map[*variant]int // nil when there is a new variant
 	tracked        map[string]bool
 }
 
@@ -64,7 +63,7 @@ func (ds *designSystem) parse(class string) []*candidate {
 // variantOrder numbers all variants that were parsed. Variants that are equal
 // for the order of rules have the same number.
 func (ds *designSystem) variantOrder() map[*variant]int {
-	if ds.order != nil && ds.orderSize == ds.parsedVariants.len() {
+	if ds.order != nil {
 		return ds.order
 	}
 
@@ -91,7 +90,7 @@ func (ds *designSystem) variantOrder() map[*variant]int {
 		}
 		order[v] = n
 	}
-	ds.order, ds.orderSize = order, ds.parsedVariants.len()
+	ds.order = order
 	return order
 }
 

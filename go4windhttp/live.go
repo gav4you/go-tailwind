@@ -60,6 +60,7 @@ type live struct {
 	merge   *go4windmerge.Merger // for it, nil until a page needs one
 	err     error                // why the last build failed
 	reloads int
+	reason  string        // the file that the last of them was for
 	changed chan struct{} // closed, and replaced, when any of these changes
 	servers map[*http.Server]<-chan struct{}
 	pages   []chan struct{} // one for each page that follows, oldest first
@@ -73,9 +74,14 @@ const maxPages = 4
 // state is what a page is told; live.js acts on it.
 type state struct {
 	Page  string `json:"page"`  // differs once open pages have to load again
+	File  string `json:"file"`  // the file that changed then, "" if that is not known
 	CSS   string `json:"css"`   // the current stylesheet, "" if there is none
 	Error string `json:"error"` // why the last build failed, "" if it did not
 }
+
+// namer is a [Source] that can name the file that pages had to load again for
+// last. Watch calls changed right after it changed.
+type namer interface{ Page() string }
 
 func (l *live) update(pages bool) {
 	css, err := l.src.Build()
@@ -90,6 +96,9 @@ func (l *live) update(pages bool) {
 	l.err = err
 	if pages {
 		l.reloads++
+		if src, ok := l.src.(namer); ok {
+			l.reason = src.Page()
+		}
 	}
 	close(l.changed)
 	l.changed = make(chan struct{})
@@ -99,7 +108,7 @@ func (l *live) update(pages bool) {
 func (l *live) state() (state, <-chan struct{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	st := state{Page: fmt.Sprintf("%s.%d", l.run, l.reloads), CSS: l.file}
+	st := state{Page: fmt.Sprintf("%s.%d", l.run, l.reloads), File: l.reason, CSS: l.file}
 	if l.err != nil {
 		st.Error = l.err.Error()
 	}
