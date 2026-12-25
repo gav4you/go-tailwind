@@ -222,6 +222,21 @@ func (b *Builder) update(l listing) {
 		b.stale = false
 		b.buildErr = guard(func() error { return b.build(l.content) })
 	}
+	b.res.Inputs = b.inputs()
+}
+
+// inputs returns the files for Result.Inputs.
+func (b *Builder) inputs() []string {
+	var files []string
+	for _, d := range []deps{b.versionOf, b.config, b.input} {
+		for path, s := range d {
+			if s.isForServer(path) {
+				files = append(files, filepath.ToSlash(path))
+			}
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
 }
 
 // load brings the input CSS, the config and the candidates up to date.

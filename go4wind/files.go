@@ -89,7 +89,7 @@ func (s *source) refresh(e entry) (data []byte, changed bool, err error) {
 	return data, changed, nil
 }
 
-// isForServer reports whether a dev server watches a file that a config or a plugin has read.
+// isForServer reports whether a dev server should watch the file, which a build has read.
 func (s *source) isForServer(path string) bool {
 	return s.read && !endsInSlash(path) && !strings.Contains(filepath.ToSlash(path), "/node_modules/")
 }

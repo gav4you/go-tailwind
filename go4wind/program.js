@@ -35,8 +35,10 @@ function start([file, ...args], onEnd) {
   let lastId = 0
 
   // Node waits for the program only while there is an answer to come. In Bun,
-  // nothing waits for stdin, and it has no unref.
-  for (const part of [child, child.stdin, child.stdout]) part.unref?.()
+  // nothing waits for stdin, and it has no unref. In Deno, that is an error if the
+  // program was not found.
+  const isThere = child.pid !== undefined
+  if (isThere) for (const part of [child, child.stdin, child.stdout]) part.unref?.()
 
   let ended = false
   const end = (error) => {
@@ -79,7 +81,7 @@ function start([file, ...args], onEnd) {
     new Promise((resolve, reject) => {
       const id = ++lastId
       waiting.set(id, { resolve, reject, find })
-      child.ref()
+      if (isThere) child.ref()
       send({ id, cwd: process.cwd(), ...request })
     })
 }
