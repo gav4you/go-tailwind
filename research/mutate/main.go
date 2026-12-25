@@ -45,6 +45,7 @@ func main() {
 type change struct {
 	File, Func string
 	Line       int
+	Column     int
 	Kind       string
 	Old, New   string
 	Text       string // the line as it was
@@ -55,7 +56,7 @@ type change struct {
 // result is what became of a change.
 type result struct {
 	change
-	Noticed string // the step that noticed it, "compiler", or "" for none
+	Noticed string // the step that noticed it, "compiler", "killed", or "" for none
 	By      string `json:",omitempty"` // the first test that failed
 	Seconds float64
 }
@@ -67,6 +68,7 @@ func run() error {
 	files := flag.String("files", "", "change only files whose name matches this `regexp`")
 	timeout := flag.Duration("timeout", 10*time.Minute, "stop a step after this time, which counts as noticed")
 	skip := flag.Int("skip", 0, "leave out the first changes")
+	list := flag.Bool("list", false, "only print the changes, without trying them")
 	flag.Parse()
 	if flag.NArg() < 3 {
 		return errors.New("name the folder, the package and the tests")
@@ -101,9 +103,11 @@ func run() error {
 		if i == *n {
 			break
 		}
-		r, err := try(dir, scratch, c, flag.Args()[2:], *timeout)
-		if err != nil {
-			return err
+		r := result{change: c}
+		if !*list {
+			if r, err = try(dir, scratch, c, flag.Args()[2:], *timeout); err != nil {
+				return err
+			}
 		}
 		if err := out.Encode(r); err != nil {
 			return err
@@ -187,7 +191,7 @@ func find(dir, pkg string, wanted *regexp.Regexp, ran map[string][]block) ([]cha
 					return
 				}
 				start, end := p.Offset, set.Position(to).Offset
-				out = append(out, change{File: rel, Func: fn.Name.Name, Line: p.Line, Kind: kind, Old: string(src[start:end]), New: text,
+				out = append(out, change{File: rel, Func: fn.Name.Name, Line: p.Line, Column: p.Column, Kind: kind, Old: string(src[start:end]), New: text,
 					Text: strings.TrimSpace(lines[p.Line-1]), start: start, end: end})
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -270,6 +274,8 @@ func try(dir, scratch string, c change, steps []string, timeout time.Duration) (
 			r.Noticed = step
 			if m := failedRe.FindStringSubmatch(out); m != nil {
 				r.By = m[1]
+			} else if strings.Contains(out, "signal: killed") {
+				r.Noticed = "killed" // the change, or something else, took all the memory
 			} else {
 				r.By = strings.TrimSpace(out[max(0, len(out)-200):])
 			}
