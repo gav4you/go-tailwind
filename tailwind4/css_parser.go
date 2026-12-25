@@ -374,6 +374,21 @@ func slice(s string, start, end int) string {
 	return s[start:end]
 }
 
+// inner is s.slice(start, -1), where start is 1 or behind a word in ASCII. That is how
+// the original takes quotes and brackets away, also where something else is in their
+// place. Of a character that counts as two in JavaScript a half can stay, which gets
+// printed as "\ufffd".
+func inner(s string, start int) string {
+	if end := len(s) - 1; start <= end && s[0] < utf8.RuneSelf && s[end] < utf8.RuneSelf {
+		return s[start:end]
+	}
+	code := utf16.Encode([]rune(s))
+	if end := len(code) - 1; start < end {
+		return string(utf16.Decode(code[start:end]))
+	}
+	return ""
+}
+
 // trimValue trims whitespace, but not a space that is escaped, as in
 // `--x: \ ;`.
 func trimValue(value string) string {

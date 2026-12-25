@@ -196,11 +196,10 @@ func (s *stylesheet) readTailwind(n *node, context contextValues) nodeAction {
 		return nodeAction{kind: walkReplace}
 	}
 	for _, param := range segment(n.params, ' ') {
-		path, ok := strings.CutPrefix(param, "source(")
-		if !ok {
+		if !strings.HasPrefix(param, "source(") {
 			continue
 		}
-		path = slice(path, 0, len(path)-1)
+		path := inner(param, len("source("))
 		if path == "none" {
 			s.root = &Root{None: true, Place: n.src.ofUser()}
 			continue
@@ -241,7 +240,7 @@ func (s *stylesheet) readSource(path, base string) {
 	path, not := strings.CutPrefix(path, "not ")
 	path, inline := strings.CutPrefix(path, "inline(")
 	if inline {
-		path = trim(slice(path, 0, len(path)-1))
+		path = trim(inner(path, 0))
 	}
 	if isUnquoted(path) {
 		throw("`@source` paths must be quoted.")
@@ -292,7 +291,7 @@ func (s *stylesheet) readCustomVariant(n *node) {
 	}
 
 	// @custom-variant hocus (&:hover, &:focus);
-	list := segment(slice(selector, 1, len(selector)-1), ',')
+	list := segment(inner(selector, 1), ',')
 	var selectors, atRules []string
 	usesScope := false
 	for _, selector := range list {
@@ -356,14 +355,14 @@ func (s *stylesheet) readMedia(n *node, base string) nodeAction {
 				if child.kind != atRuleNode || child.name != "@tailwind" || child.params != "utilities" {
 					return nodeAction{}
 				}
-				child.params += " source(" + slice(param, 7, len(param)-1) + ")"
+				child.params += " source(" + inner(param, len("source(")) + ")"
 				return nodeAction{kind: walkReplaceStop, nodes: []*node{
 					context(contextValues{sourceBase: base, hasSource: true}, child),
 				}}
 			}, nil)
 
 		case strings.HasPrefix(param, "theme("):
-			options := slice(param, 6, len(param)-1)
+			options := inner(param, len("theme("))
 			addToTheme(options, func(*node) {
 				if strings.Contains(options, "reference") {
 					throw("Files imported with `@import \"…\" theme(reference)` must only contain `@theme` blocks.\nUse `@reference \"…\";` instead.")
@@ -371,7 +370,7 @@ func (s *stylesheet) readMedia(n *node, base string) nodeAction {
 			})
 
 		case strings.HasPrefix(param, "prefix("):
-			addToTheme("prefix("+slice(param, 7, len(param)-1)+")", func(*node) {})
+			addToTheme("prefix("+inner(param, len("prefix("))+")", func(*node) {})
 
 		case param == "important":
 			s.important = true

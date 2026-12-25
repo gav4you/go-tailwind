@@ -133,6 +133,14 @@ export const EXAMPLES = [
     .b { @apply [*@media(b)_&]:flex; }
     @tailwind utilities;
   `, '[*@a:where(b)_&]:flex hover:[*@a_&]:flex in-[.x]:[*@a(b)_&]:flex'),
+  example('what is in the place of a bracket is lost', '@custom-variant foo &:hoveré; @custom-variant bar [&:focus😀; @tailwind utilities;', 'foo:flex bar:flex'),
+  example('a source map has only the last place of a rule that is in several places', `
+    @custom-variant blue { @scope (.blue) { @slot; } }
+    .a { @variant not-hover { @apply flex; } }
+    .b { @variant not-hover { @variant blue, focus { color: red; } } }
+    @tailwind utilities;
+  `),
+  example('a line separator', '.a::before { content: "\u2028\\u2029\u2029"; } @tailwind utilities;'),
 
   // Mistakes
   ...[
@@ -147,6 +155,7 @@ export const EXAMPLES = [
     '.a { color: --alpha(red); }', '.a { color: --alpha(red / 50%, 1); }', '.a { margin: --spacing(); }', '.a { margin: --spacing(1); }', '@theme { --spacing: 1px; } .a { margin: --spacing(1, 2); }',
     '.a { color: --theme(color-red); }', '.a { color: --theme(--color-red); }', '.a { color: theme(--color-red); }', '.a { color: theme(colors.red.500); }', ".a { color: theme('colors.red.500'); }",
     '.a { color: theme(); }', '@import "tailwindcss/theme"; .a { color: theme(colors.red); }', '@import "tailwindcss/theme"; .a { color: theme(colors[red); }', '@import "tailwindcss/theme"; .a { color: theme(fontSize.nope); }',
+    '.a { @apply nope 500 01 7 text-xs; }', '@import "nope.css"é;', '@import "nope.css"😀;', '@media prefix(tw)é { @theme { --a: b; } }', '@media theme(static)😀 { @theme { --a: b; } }',
   ].map((css) => example('a mistake', css, 'flex')),
 
   // Tailwind reads all imports at the same time, so of several mistakes it shows

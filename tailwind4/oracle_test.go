@@ -40,6 +40,7 @@ type recorded struct {
 		Candidates []string
 		CSS, Error string
 	}
+	Maps string // see checkSourceMaps; the fixtures have these in another file
 }
 
 func readRecorded(t testing.TB, path string, data any) {
@@ -220,6 +221,11 @@ func TestStylesheets(t *testing.T) {
 	var data struct{ Cases []recorded }
 	readRecorded(t, path, &data)
 	for i, r := range data.Cases {
-		t.Run(fmt.Sprintf("%d %s", i, r.Test), r.check)
+		t.Run(fmt.Sprintf("%d %s", i, r.Test), func(t *testing.T) {
+			r.check(t)
+			if r.Maps != "" {
+				r.checkSourceMaps(t, "source maps", r.Maps)
+			}
+		})
 	}
 }

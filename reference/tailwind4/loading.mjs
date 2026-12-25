@@ -272,6 +272,16 @@ export default { theme: { spacing: { a, b } } }
     'one.cjs': `exports.alpha = '1px'\nexports.zeta = require('./two.cjs').zeta\nexports.alpha = '2px'\n`,
     'two.cjs': `const one = require('./one.cjs')\nconst early = one.alpha\nexports.zeta = () => 'calc(' + early + ' + ' + one.alpha + ')'\n`,
   }),
+  // jiti keeps what a file reads from another one before that has run
+  config('main.mjs', {
+    'main.mjs': `import { early as a, late as b } from './one'\nexport default { theme: { spacing: { a, b: b() } } }\n`,
+    'one.mjs': `import { zeta } from './two'\nexport const early = zeta()\nexport const alpha = '1px'\nexport const late = () => zeta()\n`,
+    'two.mjs': `import * as one from './one'\nexport const zeta = () => 'calc(2px + ' + (one.alpha ?? '3px') + ')'\n`,
+  }),
+  config('main.mjs', {
+    'main.mjs': `import m0 from './one'\nexport default { theme: { spacing: { a: '1px', m0 } } }\n`,
+    'one.mjs': `import { alpha as own } from './one'\nexport const zeta = own\nexport const alpha = '2px'\nexport default own\n`,
+  }),
 
   // Plugins and configs that were compiled to CommonJS
   plugin('main.js', {
