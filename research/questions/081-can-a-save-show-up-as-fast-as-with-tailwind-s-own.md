@@ -8,20 +8,23 @@ effort: 3
 from: Q55: the README names large projects in watch mode as a case where Tailwind's own command is better
 opened: 2026-12-24
 distinct: Q23 was about the cost while nothing changes and about missed saves
-closed: 2026-12-24
+closed: 2026-12-25
 because: answered
-decision: drop
-outcome: Nearly, with a few lines more. But only one of 937 projects has so many files that somebody would notice.
-reopen: Somebody with thousands of files finds watch mode slow.
+decision: build
+outcome: Yes, on main since pull request 177. The system tells go4wind about a save. With 6,655 files it shows up after 59 ms, which took 272, and Tailwind's command needs 55. With 300 files go4wind is faster than Tailwind's command.
+reopen: Somebody's saves show up late or not at all, or the 3 to 5% of a core before the first save bother someone with thousands of files.
 ---
 
-**Measured** (S146)
+## Measured
 
-- With 3,395 files a save shows up after 0.16 seconds, and with 6,655 files after 0.59. Tailwind's program takes 0.06 and 0.08.
-- Of 982 stylesheets of public Go projects, 25 read more than 1,000 files, and 7 more than 2,000. Only one project has more than 5,000.
-- `go4wind` looks at the files over and over, and rests 50 times as long as a look takes. In the largest project that is most of the time that a save takes.
+[data/watch-2026-12-25.md](../data/watch-2026-12-25.md) (S299):
 
-**Opinion**
+- **In made-up projects** with 50 to 6,655 files a save is in the stylesheet after 30 to 59 ms. With version 1.1 it took 66 to 272, and with Tailwind's command it takes 55 in all of them.
+- **In the two largest real projects** it is 0.07 and 0.27 seconds on a busy machine, in place of 0.28 and 1.04.
+- **No save is missed** in 180 quick ones, on Linux, Windows, macOS and three BSDs.
 
-- It could look at the files that were saved last every tenth of a second, and at the others as now. These are mostly the ones that are saved again. That is a small change, but watch mode has many cases that are easy to break, and one project of 937 isn't worth that.
-- Notifications from the system, as Tailwind uses them, need code of their own for each system, and miss changes on network drives and in some containers. They aren't worth it for this either.
+On the day before (S146), of 982 stylesheets of public Go projects 25 read more than 1,000 files, 7 more than 2,000, and one project more than 5,000.
+
+## Opinion
+
+The first answer to this question was to leave it: one project of 937 would notice, and code for each system is a risk in a part that is easy to break. Another thread built it all the same, and the numbers are better than expected: small projects gain too, and waiting costs next to nothing after the first save. The risk was met with a test on each system, and by going on to look at the files where the system says nothing.
