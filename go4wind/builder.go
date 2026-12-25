@@ -51,6 +51,7 @@ type Builder struct {
 	bundled bool               // the program that asks for the CSS has to know which files it is made from
 	sheet   *nodeSheet         // the stylesheet for Tailwind 4 when a Node build has it, or nil
 	loaded  []string           // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
+	names   []named            // what is in it instead of their paths
 	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
 	libs    libraryTracker     // the component libraries that content files import
 	files   map[string]*source // the content files, libraries included
@@ -151,15 +152,16 @@ func (b *Builder) err() error {
 // listing is the files the stylesheet is built from, as they are on disk now.
 type listing struct {
 	deps    []entry
-	found   []entry // the content files that the search found
-	content []entry // these and the files of the libraries
-	sources []entry // the files that decide which libraries there are
+	names   []string // where Builder.names lead
+	found   []entry  // the content files that the search found
+	content []entry  // these and the files of the libraries
+	sources []entry  // the files that decide which libraries there are
 	err     error
 	took    time.Duration // without the search
 }
 
 func (l listing) equal(m listing) bool {
-	return slices.Equal(l.deps, m.deps) && slices.Equal(l.content, m.content) && slices.Equal(l.sources, m.sources)
+	return slices.Equal(l.deps, m.deps) && slices.Equal(l.names, m.names) && slices.Equal(l.content, m.content) && slices.Equal(l.sources, m.sources)
 }
 
 // empty returns the files that are empty.
@@ -211,6 +213,10 @@ func (b *Builder) look(everywhere bool) listing {
 		}
 	}
 	slices.SortFunc(l.deps, func(x, y entry) int { return cmp.Compare(x.path, y.path) })
+	for _, n := range b.names {
+		path, _ := n.find()
+		l.names = append(l.names, path)
+	}
 	l.took = time.Since(start)
 	return l
 }
@@ -246,6 +252,10 @@ func (b *Builder) inputs() []string {
 
 // load brings the input CSS, the config and the candidates up to date.
 func (b *Builder) load(l *listing) error {
+	if !b.missing && b.namesOther(l.names) {
+		b.input.changed(b.note)
+		b.names, b.versionOf, b.input = nil, nil, nil // to read them again
+	}
 	if err := b.loadVersion(); err != nil {
 		return err
 	}

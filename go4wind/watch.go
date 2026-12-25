@@ -146,7 +146,7 @@ type watcher struct {
 	news   <-chan struct{}  // from it
 	stale  bool             // the files can be others than those that it listens to
 	all    bool             // it listens to all of them
-	fresh  bool             // only since the last look, or that has files of a new search
+	fresh  bool             // only since the last look, or that has files of a new search or of names that lead to others
 	told   bool             // it told about a change since the last look
 	idle   int              // how many looks in a row it asked for although nothing had changed
 	deaf   time.Duration    // how long nobody listens to it after this look
@@ -201,6 +201,7 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 	defer b.mu.Unlock()
 	w.listen()
 	l := b.look(false)
+	w.fresh = w.fresh || !slices.Equal(l.names, w.last.names)
 	if w.moved(l) && w.started && w.pauses < maxPauses {
 		w.pauses, w.deaf = w.pauses+1, pause
 		return e, false, pause

@@ -246,11 +246,11 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 		return engine, nil
 	}
 	a.Files, a.Globs = b.watchedFiles()
-	if a.Unchanged {
-		return engine, nil
+	if a.Unchanged || err != nil { // then res is that of the last good build
+		return engine, err
 	}
-	if err == nil && b.isForVite() && engine.last.HasUtilities() {
-		if err = isFolder(engine.last.Root()); err != nil {
+	if b.isForVite() && engine.last.HasUtilities() {
+		if err := isFolder(engine.last.Root()); err != nil {
 			return engine, err
 		}
 	}
@@ -267,10 +267,8 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 		}
 		a.Warnings = append(a.Warnings, w)
 	}
-	if err == nil {
-		a.CSS, a.Map = res.CSS, res.SourceMap
-	}
-	return engine, err
+	a.CSS, a.Map = res.CSS, res.SourceMap
+	return engine, nil
 }
 
 // isFolder is a check that only npm @tailwindcss/vite has: `source(…)` can have no

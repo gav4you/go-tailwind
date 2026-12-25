@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +116,72 @@ func TestWatchTailwind4Modules(t *testing.T) {
 	want("plugins/a.js", "", "color: blue;")
 	if n := len(loaded); n != 3*2 {
 		t.Errorf("loaded %d modules, not both of them three times", n)
+	}
+	quiet(t, events)
+}
+
+// TestWatchNames: a name in the stylesheet can lead to another file while Watch runs, for
+// example after an update of a package. The files from before may still be there.
+func TestWatchNames(t *testing.T) {
+	const plugin = "module.exports = ({ addUtilities }) => addUtilities({ '.own': { color: '%s' } })\n"
+	p := newProject(t, map[string]string{
+		"app.css":                  "@import 'pkg';\n@import 'tailwindcss/utilities' source('./web');\n@plugin './own';\n",
+		"web/page.html":            "p-pkg own",
+		"own/index.js":             fmt.Sprintf(plugin, "red"),
+		"store/pkg@1/package.json": `{ "style": "a.css" }`,
+		"store/pkg@1/a.css":        "@theme { --spacing-pkg: 1px; }\n",
+		"store/pkg@1/b.css":        "@theme { --spacing-pkg: 2px; }\n",
+		"store/pkg@2/index.css":    "@theme { --spacing-pkg: 3px; }\n",
+		"node_modules/x/x.css":     "",
+	})
+	rename := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(p.path(from), p.path(to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install := func(version string) error { // as pnpm does it
+		if err := os.Symlink(p.path("store/pkg@"+version), p.path("node_modules/new")); err != nil {
+			return err
+		}
+		return os.Rename(p.path("node_modules/new"), p.path("node_modules/pkg"))
+	}
+	pkg, noLinks := "store/pkg@1", install("1")
+	if noLinks != nil {
+		pkg = "node_modules/pkg"
+		rename("store/pkg@1", pkg)
+	}
+
+	o := Options{Dir: p.dir, Input: p.path("app.css")}
+	events := p.watch(NewBuilder(o))
+	want := func(changed, errText, css string) {
+		t.Helper()
+		e := next(t, events)
+		if got := p.names(e); slices.Contains(strings.Split(changed, " or "), got) {
+			changed = got
+		}
+		p.check(e, changed, errText, "")
+		if !strings.Contains(e.CSS, css) {
+			t.Errorf("no %q in\n%s", css, e.CSS)
+		}
+		if clean, err := Build(o); (err == nil) != (e.Err == nil) || err == nil && !reflect.DeepEqual(clean, e.Result) {
+			t.Errorf("%v, and not the same as from a new build:\n%+v\nwant\n%+v", err, e.Result, clean)
+		}
+	}
+	want("", "", "--spacing-pkg: 1px;")
+	p.write(pkg+"/package.json", `{ "style": "b.css" }`)
+	want(pkg+"/b.css or "+pkg+"/a.css", "", "--spacing-pkg: 2px;") // this if package.json was read half written
+	p.write("own.js", fmt.Sprintf(plugin, "blue"))                 // comes before the folder with that name
+	want("own.js", "", "color: blue;")
+	rename("web", "pages")
+	want("web", "The `source(./web)` does not exist or is not a directory.", "")
+	rename("pages", "web")
+	want("", "", "color: blue;")
+	if noLinks == nil {
+		if err := install("2"); err != nil {
+			t.Fatal(err)
+		}
+		want("store/pkg@2/index.css", "", "--spacing-pkg: 3px;")
 	}
 	quiet(t, events)
 }
