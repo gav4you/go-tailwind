@@ -124,16 +124,17 @@ type engine struct {
 	builtins map[string]*builtin
 	// goValue is the property of a JavaScript object that has the Go value
 	// it stands for.
-	goValue   *goja.Symbol
-	nodes     map[tailwind.NodeType]*goja.Object // the classes of CSS nodes
-	collators map[string]*collate.Collator
-	console   func(text string)
-	start     time.Time
-	depth     int                  // see deeper
-	given     map[any]*goja.Object // what give made, by the object or list of Go
-	giving    bool
-	asking    bool // see themeCall
-	answer    *goja.Object
+	goValue                   *goja.Symbol
+	nodes                     map[tailwind.NodeType]*goja.Object // the classes of CSS nodes, and what these have in common:
+	nodeClass, containerClass *goja.Object
+	collators                 map[string]*collate.Collator
+	console                   func(text string)
+	start                     time.Time
+	depth                     int                  // see deeper
+	given                     map[any]*goja.Object // what give made, by the object or list of Go
+	giving                    bool
+	asking                    bool // see themeCall
+	answer                    *goja.Object
 	// missing is set when a package is not installed. go4wind has some itself that
 	// this engine does not have, such as lodash, and may be able to read the file.
 	missing bool
