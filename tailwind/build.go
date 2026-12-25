@@ -307,7 +307,7 @@ func (c *Context) resolveCall(n *Node, v *vpNode) {
 	v.typ = "word"
 }
 
-var themeAlphaRe = lazyregexp.New(`^(\S+)(?:\s*/\s*([^/\s]+))$`)
+var themeAlphaRe = lazyregexp.New(jsRe(`^([^\s]+)(?:\s*/\s*([^/\s]+))$`))
 
 func (c *Context) themeFn(n *Node, args []string) string {
 	path := quoteTrimRe.ReplaceAllString(args[0], "")
@@ -406,11 +406,11 @@ func collapseAdjacentRules(root *Node) {
 	}
 }
 
-var wsRunRe = lazyregexp.New(`\s+`)
+var wsRunRe = lazyregexp.New(jsRe(`\s+`))
 
 func normWS(s string) string { return wsRunRe.ReplaceAllString(s, " ") }
 
-var unitRe = lazyregexp.New(`^-?\d*.?\d+([\w%]+)?$`)
+var unitRe = lazyregexp.New(jsRe(`^-?\d*.?\d+([\w%]+)?$`))
 
 func collapseDuplicateDeclarations(root *Node) {
 	root.WalkRules(func(rule *Node) {
