@@ -129,7 +129,6 @@ func TestMissingPlugins(t *testing.T) {
 		"@plugin './none.js';":             "css/app.css:2:1: Can't resolve './none.js' in 'css'",
 		"@config './none.js';":             "css/app.css:2:1: Can't resolve './none.js' in 'css'",
 		"@config 'none';":                  "css/app.css:2:1: Can't resolve 'none' in 'css'",
-		"@import 'none';":                  "css/app.css:2:1: Can't resolve 'none' in 'css'",
 		"@plugin '../own.js';":             "own.js:1:11: cannot find \"chroma-js\": it is not installed" + names,
 		"@plugin '../local.js';":           "local.js:1:18: cannot find \"./chroma-js\"",
 		"@config '../tailwind.config.js';": "tailwind.config.js:2:13: cannot find \"daisy-ui\": it is not installed" + names,
@@ -168,6 +167,7 @@ func TestNodeBuildErrors(t *testing.T) {
 		".a { @apply bg-brand; }": "Cannot apply unknown utility class `bg-brand`",
 		".a { @apply btn; }":      "Cannot apply unknown utility class `btn`",
 		"@plugin 'daisy-ui';":     "Can't resolve 'daisy-ui' in '" + p.dir + "'",
+		"@import 'ui/theme.css';": "Can't resolve 'ui/theme.css' in '" + p.dir + "'",
 		"@plugin './own.js';":     p.path("own.js") + ":1:18: cannot find \"chroma-js\": it is not installed",
 	} {
 		css = "@import 'tailwindcss';\n.btn { top: 0 }\n" + css

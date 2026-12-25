@@ -87,6 +87,8 @@ The packages `tailwind4/` and `tailwind4/scanner/` are a Go port of the compiler
 |---|---|---|---|
 | [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | 4.3.5 | Tailwind Labs, Inc. | both packages, `go4wind/tailwind4.go`, `go4wind/stdio_tailwind4.go`, `go4wind/postcss.cjs`, `go4wind/vite.js`, `go4wind/webpack.cjs`; `css/` (verbatim), `fixed_utilities.css` and `default_theme.json` (exported data) |
 | [daisyUI](https://github.com/saadeghi/daisyui) | 5.8.3 | Pouya Saadeghi | `daisyui.go`; `daisyui/*.json` (its styles and themes, exported by `reference/tailwind4/export-daisyui.mjs`) |
+| [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 1.5.0 | Wombosvideo (Luca Bosin) | `css/tw-animate-css/` (its stylesheets, unchanged, copied by `reference/tailwind4/export-packages.mjs`) |
+| [shadcn](https://github.com/shadcn-ui/ui) | 4.24.1 | shadcn | `css/shadcn/` (its stylesheet, unchanged, copied by `reference/tailwind4/export-packages.mjs`) |
 | [postcss-import](https://github.com/postcss/postcss-import) | as adapted in tailwindcss 4.3.5 | Maxime Thirouin, Jason Campbell, Kevin Mårtensson | `parseImport` in `at_import.go` |
 | [Vite](https://github.com/vitejs/vite) | as adapted in tailwindcss 4.3.5 | VoidZero Inc. and Vite contributors | `urls.go` |
 | [enhanced-resolve](https://github.com/webpack/enhanced-resolve) | 5.27.3 | JS Foundation and other contributors | `resolve.go` |

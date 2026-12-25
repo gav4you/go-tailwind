@@ -130,6 +130,16 @@ func TestDaisyUI(t *testing.T) {
 	}
 }
 
+// TestPackageStylesheets compares what is made of the stylesheets of other packages
+// with npm.
+func TestPackageStylesheets(t *testing.T) {
+	var data struct{ Cases []recorded }
+	readRecorded(t, "../testdata/tailwind4/packages.json.gz", &data)
+	for _, r := range data.Cases {
+		t.Run(r.Test, r.check)
+	}
+}
+
 // TestDaisyUIOptions has the options that daisyUI fails on, with another message.
 func TestDaisyUIOptions(t *testing.T) {
 	for options, want := range map[string]string{

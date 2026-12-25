@@ -259,7 +259,7 @@ res, err := go4wind.BuildText(go4wind.TextOptions{
 
 - Embed all files that have class names. With templ these are the `.templ` files, and the `.go` files if they have some too. [Component libraries](#component-libraries) are not in your folders, so an app that imports one needs a finished stylesheet.
 - `//go:embed css` leaves out files whose names start with `_` or `.`. If you have some, write `//go:embed all:css`.
-- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package.
+- `@plugin` can only name the [plugins that are part of go4wind](config.md#tailwind-4). Another one is an error, and so are `@config` and the `@import` of an npm package. From version 1.2 on, `tw-animate-css` and `shadcn/tailwind.css` work, because they are part of go4wind too.
 - Call `stylesheet` in a test as well. Then you see a mistake in `input.css` before the app starts with it.
 - While you work on the app, `go4winddev.New` [follows your edits](#serve-it-from-a-go-web-app), as for any other app.
 

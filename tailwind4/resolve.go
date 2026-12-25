@@ -3,6 +3,7 @@ package tailwind4
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,10 +23,14 @@ import (
 //
 // base is the folder of the other stylesheet. "./button.css" starts from there.
 // "ui" and "ui/button.css" are in the package ui, in a node_modules folder there
-// or above.
+// or above. When there is none, LoadFile returns the one of [PackageStylesheet], if
+// that has it.
 func LoadFile(id, base string) (sheet Stylesheet, err error) {
 	path, err := stylesheets.find(id, base)
 	if err != nil {
+		if builtIn, ok := PackageStylesheet(id); ok && isNotFound(err) {
+			return builtIn, nil
+		}
 		return sheet, err
 	}
 	content, err := jsmodule.FromDisk(path)
@@ -69,7 +74,7 @@ func (kind fileKind) find(id, base string) (path string, err error) {
 	}
 	path = r.find(id, false)
 	if path == "" {
-		throw("Can't resolve '%s' in '%s'", id, base)
+		return "", &Error{Message: fmt.Sprintf("Can't resolve '%s' in '%s'", id, base), NotFound: true}
 	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real

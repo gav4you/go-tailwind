@@ -182,19 +182,17 @@ func (d deps) findSign(css, file, base string) (best filekind.Sign, missing bool
 			continue
 		}
 		sheet, err := tailwind4.LoadFile(name, base)
+		if err == nil {
+			if d[sheet.Path] != nil {
+				continue
+			}
+			err = d.readStylesheet(&sheet, name, base)
+		}
 		if err != nil {
 			missing = true
 			continue
 		}
-		if d[sheet.Path] != nil {
-			continue
-		}
-		css, err := d.read(sheet.Path)
-		if err != nil {
-			missing = true
-			continue
-		}
-		s, more := d.findSign(string(css), sheet.Path, sheet.Base)
+		s, more := d.findSign(sheet.Content, sheet.Path, sheet.Base)
 		if s.Kind > best.Kind {
 			best = s
 		}

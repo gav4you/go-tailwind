@@ -161,7 +161,7 @@ Other editors use the same server. It needs Node there: `npm install -g @tailwin
 
 The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any other must be in your project for it, even if [`go4wind` has it in Go](config.md#plugins):
 
-- **With Tailwind 4** the classes of a missing plugin are unknown in the editor. For daisyUI, put the file [`daisyui.mjs`](https://daisyui.com/docs/install/standalone/) next to the stylesheet and write `@plugin "./daisyui.mjs";` and `@source not "./daisyui.mjs";`. Then the editor and `go4wind` both know them, without Node. The second line keeps `go4wind` from taking every class name in the file for one that you use.
+- **With Tailwind 4** the classes of a missing plugin are unknown in the editor. For daisyUI, put the file [`daisyui.mjs`](https://daisyui.com/docs/install/standalone/) next to the stylesheet and write `@plugin "./daisyui.mjs";` and `@source not "./daisyui.mjs";`. Then the editor and `go4wind` both know them, without Node. The second line keeps `go4wind` from taking every class name in the file for one that you use. The same goes for the stylesheets [`tw-animate-css`](https://github.com/Wombosvideo/tw-animate-css) and `shadcn/tailwind.css`: import a copy, such as `@import "./tw-animate.css";`.
 - **With Tailwind 3** a missing plugin makes the server leave out your whole config, with your own colours, and it doesn't say so. Install the plugins that the config names, only for the editor.
 
 **The problems that `go4wind check` finds** can be listed in the editor too. For Visual Studio Code, put this in `.vscode/tasks.json`. The task "Check class names" then shows them in the Problems panel.
