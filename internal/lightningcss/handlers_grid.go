@@ -15,6 +15,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 func parseCustomIdentStr(p *Parser) (string, error) {
@@ -752,7 +753,7 @@ func parseAreaString(s string, tokens *[]*string) (int, bool) {
 			*tokens = append(*tokens, nil)
 			continue
 		}
-		r := []rune(rest)[0]
+		r, _ := utf8.DecodeRuneInString(rest)
 		if !isNameCodePoint(r) {
 			return 0, false
 		}

@@ -168,6 +168,7 @@ func TestTooLarge(t *testing.T) {
 		"selectors":            {".a" + repeat(5000, ", .aN") + "{" + repeat(3000, "&:hover { b: c }") + "}"},
 		"selectors in a scope": {".a" + repeat(5000, ", .aN") + "{ @scope (&" + repeat(5000, ", &N") + ") { c { d: e } } }"},
 		"media":                {repeat(900, "@media print {") + repeat(10_000, ".aN { b: c }") + strings.Repeat("}", 900)},
+		"mixed colors":         {".a { color: " + strings.Repeat("color-mix(in lab, ", 900) + "red" + strings.Repeat(")", 900) + " }"},
 		"shadows":              {"@theme { --shadow-b: 0 0 red" + strings.Repeat(", 0 0 red", 3000) + "; }", repeat(3000, "shadow-b/N ")},
 	} {
 		t.Run(name, func(t *testing.T) {

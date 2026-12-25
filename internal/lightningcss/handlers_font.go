@@ -261,18 +261,19 @@ func parseFamilyName(p *Parser) (fontFamily, error) {
 	if s, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectString() }); err == nil {
 		return fontFamily{Name: s}, nil
 	}
-	v, err := p.ExpectIdent()
+	first, err := p.ExpectIdent()
 	if err != nil {
 		return fontFamily{}, err
 	}
+	names := []string{first}
 	for {
 		id, err := TryParse(p, func(p *Parser) (string, error) { return p.ExpectIdent() })
 		if err != nil {
 			break
 		}
-		v += " " + id
+		names = append(names, id)
 	}
-	return fontFamily{Name: v}, nil
+	return fontFamily{Name: strings.Join(names, " ")}, nil
 }
 
 type fontFamilyList []fontFamily
