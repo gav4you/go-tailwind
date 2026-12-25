@@ -31,13 +31,13 @@ func Main(name string, o gotw.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
-		if args[0] == "check" {
-			run, args = runCheck, args[1:]
-		}
 		for _, c := range more {
 			if args[0] == c.Name {
 				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
 			}
+		}
+		if args[0] == "check" {
+			run, args = runCheck, args[1:]
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))

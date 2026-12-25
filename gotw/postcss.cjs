@@ -15,6 +15,9 @@
 // Options:
 //   config   the path of the Tailwind config, if it isn't in the working directory
 //   command  the program, or a list of the program and its arguments (default: 'gotw')
+
+/* eslint-disable */
+// @ts-nocheck
 'use strict'
 
 const { spawn } = require('child_process')
