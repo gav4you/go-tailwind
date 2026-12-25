@@ -46,8 +46,13 @@ func maxCopies(size int) int { return 500_000 + size/2 }
 
 // maxTokens is how many tokens can be read of a style sheet of this size. Real
 // ones need less than two for each character. But some functions are read once
-// for each type that they can have, and in each other these times multiply.
+// for each type that they can have, and in each other these times multiply. So
+// each time counts.
 func maxTokens(size int) int { return 5_000_000 + 10*size }
+
+// tokenLength is after how many bytes a token, or the space before it, counts once
+// more: they take as long to read as another one.
+const tokenLength = 16
 
 // tooMuch is the panic for a style sheet that is over a limit.
 type tooMuch struct {

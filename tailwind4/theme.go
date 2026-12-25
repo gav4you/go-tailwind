@@ -27,6 +27,7 @@ type theme struct {
 	prefix    string
 	values    orderedMap[string, *themeValue]
 	keyframes []*node
+	budget    *budget
 }
 
 // ignoredThemeKeys are namespaces that start like another one but are not part
@@ -90,7 +91,7 @@ func (t *theme) get(keys ...string) (string, bool) {
 
 // clone returns a copy that later changes do not reach.
 func (t *theme) clone() *theme {
-	c := &theme{prefix: t.prefix}
+	c := &theme{prefix: t.prefix, budget: t.budget}
 	for key, v := range t.values.all() {
 		c.values.set(key, &themeValue{v.value, v.options, v.src})
 	}

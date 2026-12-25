@@ -70,7 +70,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	if load.budget == nil {
 		load.budget = newBudget(0)
 	}
-	s := &stylesheet{theme: &theme{}, polyfills: polyfills, budget: load.budget}
+	s := &stylesheet{theme: &theme{budget: load.budget}, polyfills: polyfills, budget: load.budget}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
