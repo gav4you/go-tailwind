@@ -79,3 +79,34 @@ func TestLoadModule(t *testing.T) {
 		}
 	}
 }
+
+// TestDarkMode has the settings for dark: that a config can have, and what Tailwind
+// makes of them. It passes over the wrong ones, some of them with a warning.
+func TestDarkMode(t *testing.T) {
+	const media = "@media (prefers-color-scheme: dark) {\n  .dark\\:flex {"
+	for setting, want := range map[string]string{
+		`"media"`:                             media,
+		`"class"`:                             ".dark\\:flex:is(.dark *) {",
+		`["class", ".night"]`:                 ".dark\\:flex:is(.night *) {",
+		`"selector"`:                          ".dark\\:flex:where(.dark, .dark *) {",
+		`["selector", ".night"]`:              ".dark\\:flex:where(.night, .night *) {",
+		`["variant", "&:is(.night *)"]`:       ".dark\\:flex:is(.night *) {",
+		`["variant", ["&.night", ".dark"]]`:   media,
+		`["variant", { "&.night": "@slot" }]`: media,
+		`["variant", 5]`:                      media,
+		`["variant"]`:                         media,
+		`[]`:                                  media,
+	} {
+		config := filepath.Join(t.TempDir(), "config.js")
+		if err := os.WriteFile(config, []byte("module.exports = { darkMode: "+setting+" }"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Compile(`@config "./config.js"; @tailwind utilities;`, Options{Base: filepath.Dir(config), LoadModule: LoadModule})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if css, err := c.Build([]string{"dark:flex"}); err != nil || !strings.Contains(css, want) {
+			t.Errorf("%s: %v\n%s\nwant %s", setting, err, css, want)
+		}
+	}
+}

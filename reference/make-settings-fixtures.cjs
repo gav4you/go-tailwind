@@ -147,6 +147,7 @@ const cases = [
   { name: 'theme-lists', css: listCSS, config: { content: raw(listClasses), theme: lists } },
   { name: 'theme-lists-extend', css: listCSS, config: { content: raw(listClasses + ' p-4 bg-red-500 shadow-1 animate-1'), theme: { extend: { ...lists, boxShadow: ['none', '0 1px red'], animation: ['none', 'a 1s'] } } } },
   { name: 'theme-lists-safelist', config: { content: raw(''), theme: { spacing: lists.spacing, colors: lists.colors }, safelist: [{ pattern: /^-?m-|^fill-/ }] } },
+  { name: 'theme-fraction-in-brackets', css: 'a {\n  width: theme("width[1/2]");\n  margin: theme("spacing[1/2]");\n}\n', config: { content: raw('') } },
   { name: 'theme-list-without-key', css: 'a {\n  margin: theme(spacing.9);\n}\n', config: { content: raw(''), theme: { spacing: lists.spacing } } },
   { name: 'theme-list-as-text', config: { content: raw('shadow-1'), theme: { boxShadow: ['none', '0 1px red'] } } },
   { name: 'theme-text', config: { content: raw('rounded'), theme: { borderRadius: '4px' } } },

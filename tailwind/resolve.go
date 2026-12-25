@@ -9,6 +9,7 @@ package tailwind
 import (
 	_ "embed"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -433,7 +434,8 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 		return def
 	}
 	paths := []themePath{{parts: parts}}
-	if m := themePathAlphaRe.FindStringSubmatch(key); m != nil {
+	// A path that was a list has no opacity. It starts with a bracket.
+	if m := themePathAlphaRe.FindStringSubmatch(key); m != nil && key[0] != '[' {
 		paths = append(paths, themePath{toPath(m[1]), m[2], true})
 	}
 	for _, p := range paths {
@@ -888,21 +890,21 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 		}
 		return nil
 	}
-	r.addSafelist(c, firstList(o.values["safelist"], content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist")))
-	if b := o.values["blocklist"]; b != nil {
-		list, ok := b.([]any)
-		for _, v := range list {
-			s, isStr := v.(string)
-			ok = ok && isStr
-			c.Blocklist = append(c.Blocklist, s)
-		}
-		if !ok {
-			c.Blocklist = nil
-			r.warn("The `blocklist` option must be an array of strings.")
-		}
+	safelist := firstList(o.values["safelist"], content.lookup("safelist"), purge.lookup("safelist"), purgeOptions.lookup("safelist"))
+	r.addSafelist(c, safelist)
+	blocklist, ok := o.values["blocklist"].([]any)
+	for _, v := range blocklist {
+		s, isStr := v.(string)
+		ok = ok && isStr
+		c.Blocklist = append(c.Blocklist, s)
+	}
+	if !ok && o.values["blocklist"] != nil {
+		c.Blocklist, blocklist = nil, nil
+		r.warn("The `blocklist` option must be an array of strings.")
 	}
 	c.contentRelative = content.lookup("relative") == true || c.flagEnabled("relativeContentPathsByDefault")
-	for _, f := range firstList(o.values["purge"], purge.lookup("content"), o.values["content"], content.lookup("content"), content.lookup("files")) {
+	files := firstList(o.values["purge"], purge.lookup("content"), o.values["content"], content.lookup("content"), content.lookup("files"))
+	for _, f := range files {
 		switch x := f.(type) {
 		case string:
 			c.Content = append(c.Content, x)
@@ -928,7 +930,20 @@ func (r *configResolver) newConfig(o *Obj) *Config {
 	c.addContentFuncs("extract", firstOf(purgeOptions.lookup("defaultExtractor"), contentOptions.lookup("defaultExtractor")))
 	c.addContentFuncs("extract", firstOf(purge.lookup("extract"), content.lookup("extract"), purgeOptions.lookup("extractors"), contentOptions.lookup("extractors")))
 	c.addContentFuncs("transform", firstOf(purge.lookup("transform"), content.lookup("transform")))
+	// For config() in a plugin, which has these in one form, however they are written.
+	o.Set("safelist", safelist)
+	o.Set("blocklist", blocklist)
+	o.Set("prefix", c.Prefix)
+	o.Set("content", NewObj("relative", c.contentRelative, "files", files, "extract", byExtension(c.Extract), "transform", byExtension(c.Transform)))
 	return c
+}
+
+func byExtension[F any](funcs map[string]F) *Obj {
+	o := NewObj()
+	for _, ext := range slices.Sorted(maps.Keys(funcs)) {
+		o.Set(ext, funcs[ext])
+	}
+	return o
 }
 
 // addContentFuncs reads content.extract and content.transform: a function, or

@@ -485,10 +485,18 @@ func (b *Builder) withoutEffect() (warnings []string) {
 		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it")
 	}
 	if b.all && b.found != nil {
+		var configs []string
 		for _, file := range b.found.files {
 			if b.files[file] != nil && slices.Contains(tailwind.ConfigFiles, path.Base(file)) {
-				warnings = append(warnings, file+" is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+				configs = append(configs, file)
 			}
+		}
+		const named = 3 // a folder with many projects can have hundreds
+		for _, file := range configs[:min(len(configs), named)] {
+			warnings = append(warnings, file+" is not used, because it is not in the project's own folder. The option -config can name it, or ConfigPath in Go")
+		}
+		if more := len(configs) - named; more > 0 {
+			warnings = append(warnings, fmt.Sprintf("%d more configs in other folders are not used either", more))
 		}
 	}
 	if b.version == 4 && b.o.Content != nil {

@@ -331,7 +331,7 @@ func (c *Context) themeFn(n *Node, args []string) string {
 	value, ok := try(path, nil)
 	var alpha any
 	if !ok {
-		if m := themeAlphaRe.FindStringSubmatch(path); m != nil && !dotInsideLaterBracket(m[1], len(m[1])-1) {
+		if m := themeAlphaRe.FindStringSubmatch(path); m != nil && !dotInsideLaterBracket(path, len(m[1])-1) {
 			if v, ok2 := try(m[1], m[2]); ok2 {
 				value, ok, alpha = v, true, m[2]
 			}

@@ -71,12 +71,16 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 }
 
 // ResolveConfigFile is [ResolveConfig] for a config that comes from the file
-// name, as [ReadConfigFile] returns it. The content globs of a config with
+// name, as [ReadConfigFile] returns it. In the content globs a backslash is a
+// slash, as Tailwind reads it on every system. Those of a config with
 // content.relative are absolute in the result.
 func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) {
 	cfg, err := ResolveConfig(user, plugins...)
 	if err != nil {
 		return nil, atFile(jsmodule.RelPath(name), err)
+	}
+	for i, p := range cfg.Content {
+		cfg.Content[i] = slashGlob(p)
 	}
 	if cfg.contentRelative {
 		abs, err := filepath.Abs(name)

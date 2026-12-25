@@ -315,7 +315,14 @@ func (e *engine) sectionArgs(a *tailwind.FuncArgs) []goja.Value {
 		return []goja.Value{o}
 	}
 	theme := e.function("resolvePath", func(c goja.FunctionCall) goja.Value {
-		return e.toJS(a.Theme(c.Argument(0).String(), e.toGo(c.Argument(1))))
+		path := c.Argument(0).String()
+		if list, ok := c.Argument(0).(*goja.Object); ok && list.ClassName() == "Array" && !e.v4 {
+			path = "" // ["spacing", "1.5"] is [spacing][1.5]
+			for _, i := range list.Keys() {
+				path += "[" + list.Get(i).String() + "]"
+			}
+		}
+		return e.toJS(a.Theme(path, e.toGo(c.Argument(1))))
 	})
 	utils := e.vm.NewObject()
 	colors := e.builtin(nil, "tailwindcss/colors").exports
