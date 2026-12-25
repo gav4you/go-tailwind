@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gav4you/go4wind/internal/jssort"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -690,7 +691,7 @@ func containerPlugin(api *PluginAPI) {
 	add(base, 0.0)
 	objs := []*Obj{NewObj(".container", base)}
 	seen := map[any]bool{}
-	for _, width := range v8Sort(minWidths, func(a, b any) int {
+	for _, width := range jssort.Sort(minWidths, func(a, b any) int {
 		x, okX := parseIntJS(jsString(a))
 		y, okY := parseIntJS(jsString(b))
 		if !okX || !okY {

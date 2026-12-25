@@ -23,6 +23,7 @@ import (
 	"sync"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
+	"github.com/gav4you/go4wind/internal/jssort"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -407,7 +408,7 @@ func (p *apPrefixes) selectPrefixes() (addNames []string, add map[string][]strin
 				a = append(a, pr)
 			}
 		}
-		a = v8Sort(uniqStrings(a), func(x, y string) int {
+		a = jssort.Sort(uniqStrings(a), func(x, y string) int {
 			xl, yl := len(removeNote(x)), len(removeNote(y))
 			if xl == yl {
 				return len(y) - len(x)

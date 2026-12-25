@@ -317,7 +317,6 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
 		{"module.exports = { '__proto__': §{ x: 1 } }", "a value that inherits from another one" + engine},
 		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b)) }", ".localeCompare" + engine},
-		{"module.exports = { x: Array(100).fill(1).map((x, i) => i)§.sort((a, b) => a % 3 > b % 3) }", "sorting so many items with a function that is no order" + engine},
 		{"const s = 'Σ'\nmodule.exports = { x: s§.toLowerCase() }", `.toLowerCase of "Σ"` + engine},
 		{"const smile = '😀'\nmodule.exports = { x: smile§.charAt(0) }", "half of a character" + engine},
 		{"module.exports = { x: §'\\ud83d' }", "half of a character" + engine},

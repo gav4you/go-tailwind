@@ -1,5 +1,5 @@
 // Records in which order Array.prototype.sort leaves lists when the comparison
-// contradicts itself, for TestSort in tailwind/timsort_test.go, which makes the
+// contradicts itself, for TestSort in internal/jssort/jssort_test.go, which makes the
 // same lists. Node 20 to 26 do the same.
 //
 // Run: node make-sort-cases.cjs

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jssort"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
@@ -516,7 +517,7 @@ func resortSelector(nodes []*selNode) []*selNode {
 		}
 		return 0 // original order (stable)
 	}
-	return v8Sort(nodes, cmp)
+	return jssort.Sort(nodes, cmp)
 }
 
 var elementProperties = map[string][]string{
