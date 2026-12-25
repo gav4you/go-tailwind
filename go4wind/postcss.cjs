@@ -25,6 +25,9 @@
 //                       optimize it (default: when NODE_ENV is 'production')
 //   transformAssetUrls  whether to change the addresses in url(…) that come from other
 //                       stylesheets, so that they start from this one (default: true)
+
+/* eslint-disable */
+// @ts-nocheck
 'use strict'
 
 const { spawn } = require('child_process')
