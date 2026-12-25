@@ -93,8 +93,10 @@ function compare(result, seed) {
   const recorder = path.relative(root, path.join(here, script))
   const attempt = () => {
     // Node reads TypeScript with WebAssembly, for which it takes more addresses than
-    // the limit allows, unless it has this option
-    must('node', ['--disable-wasm-trap-handler', recorder, count, seed, recording])
+    // the limit allows, unless it has the first option. The second is for the few
+    // random programs that fill 2 GB in the one second that they get: by default
+    // Node gives up there on a machine with 16 GB
+    must('node', ['--disable-wasm-trap-handler', '--max-old-space-size=8000', recorder, count, seed, recording])
     return run(binary(pkg), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, pkg), env: { [variable]: recording } })
   }
   let { ok, output } = attempt()

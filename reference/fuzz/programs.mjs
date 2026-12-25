@@ -250,6 +250,12 @@ const PACKAGES = { _: 'lodash', postcss: 'postcss', parser: 'postcss-selector-pa
 Object.assign(globalThis, { postcss, parser })
 const cases = []
 
+// The prototypes of JavaScript here, and the functions on them. Every program has
+// its own, but lodash makes its arrays with these, and its defaultsDeep() writes to
+// the functions that it finds: defaultsDeep([], [[]], [{ at: { x: 1 } }]) sets [].at.x
+const own = [Array, Object, Function, String, Number, Boolean].flatMap(({ prototype }) =>
+  [prototype, ...Object.values(Object.getOwnPropertyDescriptors(prototype)).map(({ value }) => value).filter((f) => typeof f === 'function')])
+
 /** Records what a program gives, and returns false for one that is of no use. */
 function record(name, src, nodes) {
   let script
@@ -265,6 +271,9 @@ function record(name, src, nodes) {
   } catch (e) {
     if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return false
     c.error = `${e.name}: ${e.message}`
+  } finally {
+    // The next program would find what this one has left there
+    for (const o of own) for (const key of Object.keys(o)) delete o[key]
   }
   return cases.push(c)
 }
