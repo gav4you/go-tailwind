@@ -13,10 +13,12 @@ package tailwind
 // for it, which is an error where there is something to add.
 
 import (
+	"cmp"
 	_ "embed"
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,37 +34,52 @@ var autoprefixerJSON []byte
 
 // ---------------------------------------------------------------- data
 
+// An apFeature is a property, a value, a selector or an at-rule that has a prefix in some browsers.
 type apFeature struct {
-	browsers []string
-	props    []string
+	name     string
+	needs    *apNeeds
+	props    []string // that a value belongs to
 	selector bool
-	mistakes []string
+	mistakes []string // prefixes that no browser had, but stylesheets have
+}
+
+// apNeeds are the browsers that need a prefix. Many features have the same.
+type apNeeds struct {
+	browsers []apBrowsers
+	prefixes []string // of these browsers
+	notes    []string // the prefixes with their notes
+}
+
+// apBrowsers are versions of a browser that follow each other.
+type apBrowsers struct {
+	versions []apVersion
+	note     string // what autoprefixer puts after their prefix, such as 2009
 }
 
 type apAgent struct {
-	name       string
-	prefix     string
-	exceptions map[string]string
-	versions   []apVersion
+	name     string
+	versions []apVersion
 }
 
 type apVersion struct {
 	name     string
+	index    int    // its place among all versions of all browsers
+	prefix   string // such as -webkit-
 	released bool
 	date     float64 // when, in seconds since 1970
 	usage    float64 // its share of all browsers, in percent
 }
 
 type apDataT struct {
-	selected    []string // what browserslist's defaults select
-	dead        []string // and its queries dead
-	firefoxESR  []string // and Firefox ESR
-	agents      map[string]*apAgent
-	agentNames  []string
-	allPrefixes []string // Browsers.prefixes(): uniq, longest first
-	names       []string // feature order
-	features    map[string]*apFeature
-	fqSupported map[string]bool
+	selected       []string // what browserslist's defaults select
+	dead           []string // and its queries dead
+	firefoxESR     []string // and Firefox ESR
+	agents         map[string]*apAgent
+	agentNames     []string
+	versions       int          // how many there are, of all browsers
+	allPrefixes    []string     // Browsers.prefixes(): uniq, longest first
+	features       []*apFeature // in autoprefixer's order
+	featureQueries []apBrowsers // which have @supports
 }
 
 var loadAPData = sync.OnceValue(func() *apDataT {
@@ -71,7 +88,7 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 		panic(err)
 	}
 	o := v.(*Obj)
-	d := &apDataT{agents: map[string]*apAgent{}, features: map[string]*apFeature{}, fqSupported: map[string]bool{}}
+	d := &apDataT{agents: map[string]*apAgent{}}
 	strs := func(x any) []string {
 		var out []string
 		if a, ok := x.([]any); ok {
@@ -88,34 +105,67 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 	esr, _ := o.Get("firefoxESR")
 	d.firefoxESR = strs(esr)
 	ag, _ := o.Get("agents")
+	type browser struct{ name, version string }
+	places := map[browser]int{} // among the versions of the browser
 	var order []string
 	for _, e := range ag.([]any) {
 		t := e.([]any)
-		a := &apAgent{name: t[0].(string), prefix: t[1].(string)}
-		if ex, ok := t[2].(*Obj); ok {
-			a.exceptions = map[string]string{}
-			for _, k := range ex.names {
-				a.exceptions[k] = ex.values[k].(string)
-			}
-		}
-		for _, e := range t[3].([]any) {
+		a := &apAgent{name: t[0].(string)}
+		prefix := "-" + t[1].(string) + "-"
+		exceptions, _ := t[2].(*Obj)
+		for i, e := range t[3].([]any) {
 			v := e.([]any)
-			date, released := v[1].(float64)
-			a.versions = append(a.versions, apVersion{v[0].(string), released, date, v[2].(float64)})
+			version := apVersion{name: v[0].(string), index: d.versions, prefix: prefix, usage: v[2].(float64)}
+			version.date, version.released = v[1].(float64)
+			if exceptions != nil {
+				if other, ok := exceptions.Get(version.name); ok {
+					version.prefix = "-" + other.(string) + "-"
+				}
+			}
+			a.versions = append(a.versions, version)
+			places[browser{a.name, version.name}] = i
+			d.versions++
 		}
 		d.agents[a.name] = a
 		d.agentNames = append(d.agentNames, a.name)
-		order = append(order, "-"+a.prefix+"-")
+		order = append(order, prefix)
 	}
 	d.allPrefixes = uniqStrings(order)
 	sort.SliceStable(d.allPrefixes, func(i, j int) bool { return len(d.allPrefixes[i]) > len(d.allPrefixes[j]) })
+	// "chrome 4..20 2009, chrome 21"
+	browsers := func(text any) (list []apBrowsers) {
+		for _, some := range strings.Split(text.(string), ", ") {
+			name, versions, _ := strings.Cut(some, " ")
+			versions, note, _ := strings.Cut(versions, " ")
+			first, last, more := strings.Cut(versions, "..")
+			if !more {
+				last = first
+			}
+			from, to := places[browser{name, first}], places[browser{name, last}]
+			list = append(list, apBrowsers{d.agents[name].versions[from : to+1], note})
+		}
+		return list
+	}
+	var needs []*apNeeds
+	lists, _ := o.Get("browsers")
+	for _, text := range lists.([]any) {
+		n := &apNeeds{browsers: browsers(text)}
+		for _, some := range n.browsers {
+			for _, v := range some.versions {
+				n.prefixes = addString(n.prefixes, v.prefix)
+				if some.note != "" {
+					n.notes = addString(n.notes, v.prefix+" "+some.note)
+				}
+			}
+		}
+		needs = append(needs, n)
+	}
 	pf, _ := o.Get("prefixes")
 	po := pf.(*Obj)
 	for _, name := range po.names {
 		fo := po.values[name].(*Obj)
-		f := &apFeature{}
-		b, _ := fo.Get("browsers")
-		f.browsers = strs(b)
+		list, _ := fo.Get("browsers")
+		f := &apFeature{name: name, needs: needs[int(list.(float64))]}
 		if p, ok := fo.Get("props"); ok {
 			f.props = strs(p)
 		}
@@ -125,15 +175,20 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 		if m, ok := fo.Get("mistakes"); ok {
 			f.mistakes = strs(m)
 		}
-		d.names = append(d.names, name)
-		d.features[name] = f
+		d.features = append(d.features, f)
 	}
 	fq, _ := o.Get("featureQueriesSupported")
-	for _, s := range strs(fq) {
-		d.fqSupported[s] = true
-	}
+	d.featureQueries = browsers(fq)
 	return d
 })
+
+// addString adds a string to a short list that doesn't have it.
+func addString(list []string, s string) []string {
+	if slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}
 
 func uniqStrings(a []string) []string {
 	seen := map[string]bool{}
@@ -145,20 +200,6 @@ func uniqStrings(a []string) []string {
 		}
 	}
 	return out
-}
-
-func (d *apDataT) browserPrefix(browser string) string {
-	parts := strings.Split(browser, " ")
-	name, version := parts[0], ""
-	if len(parts) > 1 {
-		version = parts[1]
-	}
-	a := d.agents[name]
-	p := a.exceptions[version]
-	if p == "" {
-		p = a.prefix
-	}
-	return "-" + p + "-"
 }
 
 func (d *apDataT) withPrefix(value string) bool {
@@ -235,12 +276,10 @@ func apRe(src string) *regexp.Regexp {
 	return r
 }
 
-// utilsRegexp is autoprefixer utils.regexp: (^|[\s,(])(word($|[\s(,])), gi.
-func utilsRegexp(word string, escape bool) *regexp.Regexp {
-	if escape {
-		word = regexp.QuoteMeta(word)
-	}
-	return apRe(`(?i)(^|[\s,(])(` + word + `($|[\s(,]))`)
+// utilsRegexp is autoprefixer's utils.regexp, for apRe: the expression for a word in a
+// value. The word is an expression as well.
+func utilsRegexp(word string) string {
+	return `(?i)(^|[\s,(])(` + word + `($|[\s(,]))`
 }
 
 func vendorPrefix(prop string) string {
@@ -348,7 +387,7 @@ func someChild(n *Node, fn func(c *Node) bool) bool {
 
 type apPrefixes struct {
 	d         *apDataT
-	selected  map[string]bool
+	selected  []bool // by the index of a version
 	addDecl   map[string]*apDecl
 	addValues map[string][]*apValue
 	addSel    []*apSelector
@@ -363,125 +402,114 @@ type apPrefixes struct {
 	cleanerP  *apPrefixes
 }
 
-func newAPPrefixes(d *apDataT, selected []string) *apPrefixes {
-	p := &apPrefixes{d: d, selected: map[string]bool{}, addDecl: map[string]*apDecl{}, addValues: map[string][]*apValue{},
-		addAt: map[string]*apAtRule{}, rmFlag: map[string]bool{}, rmValues: map[string][]*apOldValue{}, declCache: map[string]*apDecl{}}
-	for _, s := range selected {
-		p.selected[s] = true
+// newAPPrefixes makes the tables for browsers such as "chrome 129".
+func newAPPrefixes(d *apDataT, browsers []string) *apPrefixes {
+	selected := make([]bool, d.versions)
+	for _, browser := range browsers {
+		name, version, _ := strings.Cut(browser, " ")
+		for _, v := range d.agents[name].versions {
+			if v.name == version {
+				selected[v.index] = true
+			}
+		}
 	}
-	addNames, add, rmNames, rm := p.selectPrefixes()
-	p.preprocess(addNames, add, rmNames, rm)
+	return d.prefixesFor(selected)
+}
+
+func (d *apDataT) prefixesFor(selected []bool) *apPrefixes {
+	p := &apPrefixes{d: d, selected: selected, addDecl: map[string]*apDecl{}, addValues: map[string][]*apValue{},
+		addAt: map[string]*apAtRule{}, rmFlag: map[string]bool{}, rmValues: map[string][]*apOldValue{}, declCache: map[string]*apDecl{}}
+	p.preprocess(p.selectPrefixes())
 	return p
 }
 
+// apChosen are the prefixes that a feature gets, or loses.
+type apChosen struct {
+	*apFeature
+	prefixes []string
+}
+
 // selectPrefixes is Prefixes#select.
-func (p *apPrefixes) selectPrefixes() (addNames []string, add map[string][]string, rmNames []string, rm map[string][]string) {
-	add, rm = map[string][]string{}, map[string][]string{}
-	for _, name := range p.d.names {
-		f := p.d.features[name]
-		type bn struct{ browser, note string }
-		var entries []bn
-		for _, b := range f.browsers {
-			parts := strings.Split(b, " ")
-			e := bn{browser: parts[0] + " " + parts[1]}
-			if len(parts) > 2 {
-				e.note = parts[2]
-			}
-			entries = append(entries, e)
-		}
-		var notes []string
-		for _, e := range entries {
-			if e.note != "" {
-				notes = append(notes, p.d.browserPrefix(e.browser)+" "+e.note)
-			}
-		}
-		notes = uniqStrings(notes)
-		var a []string
-		for _, e := range entries {
-			if !p.selected[e.browser] {
-				continue
-			}
-			pr := p.d.browserPrefix(e.browser)
-			if e.note != "" {
-				a = append(a, pr+" "+e.note)
-			} else {
-				a = append(a, pr)
-			}
-		}
-		a = jssort.Sort(uniqStrings(a), func(x, y string) int {
-			xl, yl := len(removeNote(x)), len(removeNote(y))
-			if xl == yl {
-				return len(y) - len(x)
-			}
-			return yl - xl
-		})
-		var all []string
-		for _, b := range f.browsers {
-			all = append(all, p.d.browserPrefix(b))
-		}
-		all = append(all, f.mistakes...)
-		all = append(all, notes...)
-		all = uniqStrings(all)
-		if len(a) > 0 {
-			addNames = append(addNames, name)
-			add[name] = a
-			if len(a) < len(all) {
-				var r []string
-				for _, x := range all {
-					if !containsStr(a, x) {
-						r = append(r, x)
+func (p *apPrefixes) selectPrefixes() (add, remove []apChosen) {
+	needed := map[*apNeeds][]string{} // by the selected browsers
+	for _, f := range p.d.features {
+		needs := f.needs
+		prefixes, ok := needed[needs]
+		if !ok {
+			for _, some := range needs.browsers {
+				for _, v := range some.versions {
+					if !p.selected[v.index] {
+						continue
+					}
+					if some.note != "" {
+						prefixes = addString(prefixes, v.prefix+" "+some.note)
+					} else {
+						prefixes = addString(prefixes, v.prefix)
 					}
 				}
-				rmNames = append(rmNames, name)
-				rm[name] = r
 			}
-		} else {
-			rmNames = append(rmNames, name)
-			rm[name] = all
+			prefixes = jssort.Sort(prefixes, func(x, y string) int {
+				xl, yl := len(removeNote(x)), len(removeNote(y))
+				if xl == yl {
+					return len(y) - len(x)
+				}
+				return yl - xl
+			})
+			needed[needs] = prefixes
+		}
+		if len(prefixes) > 0 {
+			add = append(add, apChosen{f, prefixes})
+		}
+		var others []string
+		for _, list := range [][]string{needs.prefixes, f.mistakes, needs.notes} {
+			for _, prefix := range list {
+				if !slices.Contains(prefixes, prefix) {
+					others = addString(others, prefix)
+				}
+			}
+		}
+		if len(others) > 0 {
+			remove = append(remove, apChosen{f, others})
 		}
 	}
-	return
+	return add, remove
 }
 
 // preprocess is Prefixes#preprocess.
-func (p *apPrefixes) preprocess(addNames []string, add map[string][]string, rmNames []string, rm map[string][]string) {
-	for _, name := range addNames {
-		prefixes := add[name]
-		f := p.d.features[name]
+func (p *apPrefixes) preprocess(add, remove []apChosen) {
+	for _, f := range add {
 		switch {
-		case name == "@keyframes" || name == "@viewport":
-			p.addAt[name] = &apAtRule{p: p, name: name, prefixes: prefixes}
-		case name == "@resolution":
-			p.addRes = &apResolution{p: p, name: name, prefixes: prefixes}
+		case f.name == "@keyframes" || f.name == "@viewport":
+			p.addAt[f.name] = &apAtRule{p: p, name: f.name, prefixes: f.prefixes}
+		case f.name == "@resolution":
+			p.addRes = &apResolution{p: p, name: f.name, prefixes: f.prefixes}
 		case f.selector:
-			p.addSel = append(p.addSel, newAPSelector(p, name, prefixes))
+			p.addSel = append(p.addSel, newAPSelector(p, f.name, f.prefixes))
 		case f.props != nil:
-			v := newAPValue(p, name, prefixes)
+			v := newAPValue(p, f.name, f.prefixes)
 			for _, prop := range f.props {
 				p.addValues[prop] = append(p.addValues[prop], v)
 			}
 		default:
-			p.addDecl[name] = newAPDecl(p, name, prefixes)
+			p.addDecl[f.name] = newAPDecl(p, f.name, f.prefixes)
 		}
 	}
-	for _, name := range rmNames {
-		prefixes := rm[name]
-		f := p.d.features[name]
+	for _, f := range remove {
 		switch {
 		case f.selector:
-			s := newAPSelector(p, name, prefixes)
-			for _, pr := range prefixes {
+			s := newAPSelector(p, f.name, f.prefixes)
+			for _, pr := range f.prefixes {
 				p.rmSel = append(p.rmSel, s.old(pr))
 			}
-		case name == "@keyframes" || name == "@viewport":
-			for _, pr := range prefixes {
-				p.rmFlag["@"+pr+name[1:]] = true
+		case f.name == "@keyframes" || f.name == "@viewport":
+			for _, pr := range f.prefixes {
+				p.rmFlag["@"+pr+f.name[1:]] = true
 			}
-		case name == "@resolution":
-			p.rmRes = &apResolution{p: p, name: name, prefixes: prefixes}
+		case f.name == "@resolution":
+			p.rmRes = &apResolution{p: p, name: f.name, prefixes: f.prefixes}
 		case f.props != nil:
-			v := newAPValue(p, name, nil)
-			for _, pr := range prefixes {
+			v := newAPValue(p, f.name, nil)
+			for _, pr := range f.prefixes {
 				if old := v.old(pr); old != nil {
 					for _, prop := range f.props {
 						p.rmValues[prop] = append(p.rmValues[prop], old)
@@ -489,10 +517,10 @@ func (p *apPrefixes) preprocess(addNames []string, add map[string][]string, rmNa
 				}
 			}
 		default:
-			for _, pr := range prefixes {
-				olds := p.decl(name).old(name, pr)
-				if name == "align-self" {
-					if a := p.addDecl[name]; a != nil && a.prefixes != nil {
+			for _, pr := range f.prefixes {
+				olds := p.decl(f.name).old(f.name, pr)
+				if f.name == "align-self" {
+					if a := p.addDecl[f.name]; a != nil && a.prefixes != nil {
 						if pr == "-webkit- 2009" && containsStr(a.prefixes, "-webkit-") {
 							continue
 						} else if pr == "-webkit-" && containsStr(a.prefixes, "-webkit- 2009") {
@@ -572,7 +600,7 @@ func (p *apPrefixes) rmValuesFor(prop string) []*apOldValue {
 
 func (p *apPrefixes) cleaner() *apPrefixes {
 	if p.cleanerP == nil {
-		if len(p.selected) == 0 {
+		if !slices.Contains(p.selected, true) {
 			return p
 		}
 		p.cleanerP = newAPPrefixes(p.d, nil)
@@ -998,8 +1026,11 @@ func (d *apDecl) set(decl *Node, prefix string) *Node {
 	switch d.kind {
 	case "flex":
 		if spec == "2009" {
-			decl.Value = listSpace(decl.Value)[0]
-			decl.Value = mapOr(flexOldValues, decl.Value)
+			first := "undefined" // which autoprefixer writes for `flex: ;`
+			if values := listSpace(decl.Value); len(values) > 0 {
+				first = values[0]
+			}
+			decl.Value = mapOr(flexOldValues, first)
 			return base()
 		}
 		if spec == "2012" {
@@ -1011,7 +1042,8 @@ func (d *apDecl) set(decl *Node, prefix string) *Node {
 		return base()
 	case "order":
 		if spec == "2009" && apRe(`\d`).MatchString(decl.Value) {
-			decl.Value = strconv.Itoa(jsParseInt(decl.Value) + 1)
+			n, _ := parseInt(decl.Value, 0)
+			decl.Value = jsmath.Format(n + 1) // NaN for calc(1 * -1)
 		}
 		return base()
 	case "flex-wrap":
@@ -1121,25 +1153,6 @@ func replaceFirstRe(re *regexp.Regexp, s, repl string) string {
 	var dst []byte
 	dst = re.ExpandString(dst, repl, s, loc)
 	return s[:loc[0]] + string(dst) + s[loc[1]:]
-}
-
-func jsParseInt(s string) int {
-	s = jsTrim(s)
-	i := 0
-	neg := false
-	if i < len(s) && (s[i] == '-' || s[i] == '+') {
-		neg = s[i] == '-'
-		i++
-	}
-	n := 0
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		n = n*10 + int(s[i]-'0')
-		i++
-	}
-	if neg {
-		n = -n
-	}
-	return n
 }
 
 func (d *apDecl) needCascade(decl *Node) bool {
@@ -1449,23 +1462,19 @@ func (d *apDecl) process(decl *Node) {
 
 // ---------------------------------------------------------------- values
 
+// An apOldValue is a value with a prefix that no selected browser needs. A stylesheet
+// has few of them, so the expressions for them are compiled when it has one.
 type apOldValue struct {
 	unprefixed, prefixed, str string
-	re                        *regexp.Regexp
+	re                        string // for apRe
 }
 
-func newOldValue(unprefixed, prefixed, str string, re *regexp.Regexp) *apOldValue {
-	if str == "" {
-		str = prefixed
-	}
-	if re == nil {
-		re = utilsRegexp(prefixed, true)
-	}
-	return &apOldValue{unprefixed, prefixed, str, re}
+func newOldValue(unprefixed, prefixed, str, re string) *apOldValue {
+	return &apOldValue{unprefixed, prefixed, cmp.Or(str, prefixed), cmp.Or(re, utilsRegexp(regexp.QuoteMeta(prefixed)))}
 }
 
 func (o *apOldValue) check(value string) bool {
-	return strings.Contains(value, o.str) && o.re.MatchString(value)
+	return strings.Contains(value, o.str) && apRe(o.re).MatchString(value)
 }
 
 var apValueKinds = map[string]string{
@@ -1501,7 +1510,7 @@ func (v *apValue) regexp() *regexp.Regexp {
 	if v.kind == "intrinsic" {
 		return apRe(`(?i)(^|[\s,(])(` + regexp.QuoteMeta(v.name) + `($|[\s),]))`)
 	}
-	return utilsRegexp(v.name, true)
+	return apRe(utilsRegexp(regexp.QuoteMeta(v.name)))
 }
 
 func (v *apValue) isStretch() bool {
@@ -1548,7 +1557,7 @@ func (v *apValue) old(prefix string) *apOldValue {
 			case "repeating-radial-gradient":
 				typ = "repeating-radial"
 			}
-			re := utilsRegexp(`-webkit-(`+typ+`-gradient|gradient\(\s*`+typ+`)`, false)
+			re := utilsRegexp(`-webkit-(` + typ + `-gradient|gradient\(\s*` + typ + `)`)
 			return newOldValue(v.name, prefix+v.name, "-gradient", re)
 		}
 	case "intrinsic":
@@ -1560,18 +1569,18 @@ func (v *apValue) old(prefix string) *apOldValue {
 				prefixed = "-webkit-fill-available"
 			}
 		}
-		return newOldValue(v.name, prefixed, prefixed, apRe(`(?i)(^|[\s,(])(`+regexp.QuoteMeta(prefixed)+`($|[\s),]))`))
+		return newOldValue(v.name, prefixed, "", `(?i)(^|[\s,(])(`+regexp.QuoteMeta(prefixed)+`($|[\s),]))`)
 	case "pixelated":
 		if prefix == "-webkit-" {
-			return newOldValue(v.name, "-webkit-optimize-contrast", "", nil)
+			return newOldValue(v.name, "-webkit-optimize-contrast", "", "")
 		}
 		if prefix == "-moz-" {
-			return newOldValue(v.name, "-moz-crisp-edges", "", nil)
+			return newOldValue(v.name, "-moz-crisp-edges", "", "")
 		}
 	case "display-flex":
-		return newOldValue(v.name, v.displayFlexPrefixed(prefix), "", nil)
+		return newOldValue(v.name, v.displayFlexPrefixed(prefix), "", "")
 	}
-	return newOldValue(v.name, prefix+v.name, "", nil)
+	return newOldValue(v.name, prefix+v.name, "", "")
 }
 
 // replace returns the value with the prefix applied. Gradients have their own
@@ -1805,21 +1814,20 @@ func isWordByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-func (s *apSelector) regexp(prefix string) *regexp.Regexp {
-	name := s.name
-	if prefix != "" {
-		name = s.prefixedName(prefix)
-	}
+func (s *apSelector) regexp(name string) *regexp.Regexp {
 	return apRe(`(?i)(^|[^:"'=])` + regexp.QuoteMeta(name))
 }
 
-func (s *apSelector) replace(selector, prefix string) string {
-	return s.regexp("").ReplaceAllString(selector, "${1}"+strings.ReplaceAll(s.prefixedName(prefix), "$", "$$"))
+// in says if a selector has the name of s, with or without a prefix.
+func (s *apSelector) in(selector, name string) bool {
+	return strings.Contains(selector, name) && s.regexp(name).MatchString(selector)
 }
 
-func (s *apSelector) check(rule *Node) bool {
-	return strings.Contains(rule.Selector, s.name) && s.regexp("").MatchString(rule.Selector)
+func (s *apSelector) replace(selector, prefix string) string {
+	return s.regexp(s.name).ReplaceAllString(selector, "${1}"+strings.ReplaceAll(s.prefixedName(prefix), "$", "$$"))
 }
+
+func (s *apSelector) check(rule *Node) bool { return s.in(rule.Selector, s.name) }
 
 func (s *apSelector) prefixeds(rule *Node) []apKV {
 	stt := st(rule)
@@ -1904,51 +1912,31 @@ func (s *apSelector) process(rule *Node) {
 	}
 }
 
+// An apOldSelector is a selector with a prefix that no selected browser needs.
 type apOldSelector struct {
-	prefix, prefixed, unprefixed string
-	re, nameRe                   *regexp.Regexp
-	prefixeds                    []struct {
-		s  string
-		re *regexp.Regexp
-	}
+	*apSelector
+	prefix, prefixed string
 }
 
 func (s *apSelector) old(prefix string) *apOldSelector {
-	o := &apOldSelector{prefix: prefix, prefixed: s.prefixedName(prefix), re: s.regexp(prefix), unprefixed: s.name, nameRe: s.regexp("")}
-	for _, x := range s.possible() {
-		o.prefixeds = append(o.prefixeds, struct {
-			s  string
-			re *regexp.Regexp
-		}{s.prefixedName(x), s.regexp(x)})
-	}
-	return o
+	return &apOldSelector{s, prefix, s.prefixedName(prefix)}
 }
 
 func (o *apOldSelector) check(rule *Node) bool {
-	if !strings.Contains(rule.Selector, o.prefixed) || !o.re.MatchString(rule.Selector) {
-		return false
-	}
-	return !o.isHack(rule)
+	return o.in(rule.Selector, o.prefixed) && !o.isHack(rule)
 }
 
 func (o *apOldSelector) isHack(rule *Node) bool {
 	rules := rule.Parent.Nodes
 	for i := rule.Parent.Index(rule) + 1; i < len(rules); i++ {
-		if rules[i].Type != RuleNode || rules[i].Selector == "" {
+		before := rules[i].Selector
+		if rules[i].Type != RuleNode || before == "" {
 			return true
 		}
-		before := rules[i].Selector
-		if strings.Contains(before, o.unprefixed) && o.nameRe.MatchString(before) {
+		if o.in(before, o.name) {
 			return false
 		}
-		some := false
-		for _, x := range o.prefixeds {
-			if strings.Contains(before, x.s) && x.re.MatchString(before) {
-				some = true
-				break
-			}
-		}
-		if !some {
+		if !slices.ContainsFunc(o.possible(), func(prefix string) bool { return o.in(before, o.prefixedName(prefix)) }) {
 			return true
 		}
 	}
@@ -2128,13 +2116,13 @@ type apSupports struct {
 
 func (s *apSupports) prefixer() *apPrefixes {
 	if s.all.supportsP == nil {
-		var filtered []string // only used as a set
-		for b := range s.all.selected {
-			if s.all.d.fqSupported[b] {
-				filtered = append(filtered, b)
+		selected := make([]bool, len(s.all.selected))
+		for _, some := range s.all.d.featureQueries {
+			for _, v := range some.versions {
+				selected[v.index] = s.all.selected[v.index]
 			}
 		}
-		s.all.supportsP = newAPPrefixes(s.all.d, filtered)
+		s.all.supportsP = s.all.d.prefixesFor(selected)
 	}
 	return s.all.supportsP
 }
@@ -2921,7 +2909,7 @@ func (pr *apProcessor) remove(root *Node) {
 				if strings.Contains(rawBefore(decl), "\n") {
 					pr.reduceSpaces(decl)
 				}
-				rule.removeChild(decl)
+				rule.RemoveChild(decl)
 				return
 			}
 		}
@@ -2931,7 +2919,7 @@ func (pr *apProcessor) remove(root *Node) {
 			}
 			u := c.unprefixed
 			if p.group(decl, 1, func(o *Node) bool { return strings.Contains(o.Value, u) }) {
-				rule.removeChild(decl)
+				rule.RemoveChild(decl)
 				return
 			}
 		}

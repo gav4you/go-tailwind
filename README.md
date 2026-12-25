@@ -37,7 +37,7 @@ You need Go 1.24 or later. In a project with a `go.mod`:
     go get -tool github.com/gav4you/go4wind/cmd/go4wind@latest
     go tool go4wind -version
 
-The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool go4wind` where the documentation has `go4wind`.
+The version is in `go.mod` then, so everybody who works on the project gets the same one, and so does a server that builds it. Dependabot and Renovate update it as they do your other modules. Nobody has to install anything, and no other modules come along. The first run takes longer, because Go compiles the command. Write `go tool go4wind` where the documentation has `go4wind`.
 
 If your `go.mod` asks for an older Go, `go get` raises it to 1.24. Then your Dockerfile and your workflows need Go 1.24 or later too: an older one stops with `unknown directive: tool`.
 

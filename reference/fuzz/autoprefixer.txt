@@ -1,0 +1,424 @@
+# CSS with prefixes, for autoprefixer.mjs: what autoprefixer adds and takes out, by kind.
+# The random stylesheets are made of their parts. The parts between blank lines are
+# stylesheets of their own, and those that begin with "# " are titles.
+
+# Flexible boxes, in the syntaxes of 2009, 2012 and today
+
+.a { display: flex; }
+.b { display: inline-flex; flex: 1; }
+.c { display: flex !important; }
+
+.a { display: -webkit-box; display: -webkit-flex; display: -moz-box; display: -ms-flexbox; display: flex; }
+.b { display: -ms-inline-flexbox; display: inline-flex; }
+
+.a { flex: 1 1 auto; }
+.b { flex: 0 0 50%; }
+.c { flex: none; }
+.d { flex: auto; }
+.e { flex: initial; }
+.f { flex: 1 1 calc(1em + 1px); }
+.g { flex: 2 2; }
+.h { flex: 1 30px; }
+.i { flex: 1 1 0; }
+.j { flex: 1 1 0px; }
+.k { flex: 0 auto; }
+.l { flex: var(--flex); }
+
+.a { flex-direction: row; }
+.b { flex-direction: row-reverse; }
+.c { flex-direction: column; }
+.d { flex-direction: column-reverse; }
+.e { flex-direction: inherit; }
+
+.a { flex-wrap: wrap; }
+.b { flex-wrap: nowrap; }
+.c { flex-wrap: wrap-reverse; }
+
+.a { flex-flow: row wrap; }
+.b { flex-flow: column-reverse wrap-reverse; }
+.c { flex-flow: column; }
+.d { flex-flow: wrap; }
+.e { -webkit-box-orient: vertical; flex-flow: row nowrap; }
+
+.a { flex-grow: 1; flex-shrink: 0; flex-basis: auto; }
+.b { flex-basis: 0; flex-shrink: 1; }
+.c { flex-basis: calc(100% / 3); flex-grow: 0; }
+
+.a { justify-content: flex-start; }
+.b { justify-content: flex-end; }
+.c { justify-content: center; }
+.d { justify-content: space-between; }
+.e { justify-content: space-around; }
+.f { justify-content: space-evenly; }
+.g { display: grid; justify-content: start; }
+
+.a { align-items: flex-start; align-content: flex-start; align-self: flex-start; }
+.b { align-items: flex-end; align-content: flex-end; align-self: flex-end; }
+.c { align-items: center; align-content: center; align-self: center; }
+.d { align-items: baseline; align-content: space-between; align-self: baseline; }
+.e { align-items: stretch; align-content: space-around; align-self: stretch; }
+.f { align-self: auto; align-content: stretch; }
+
+.a { order: 1; }
+.b { order: -1; }
+.c { -webkit-box-ordinal-group: 2; -ms-flex-order: 1; order: 1; }
+
+.a { order: calc(4 * -1); }
+.b { order: calc(var(--order) * -1); }
+.c { order: -9999; }
+.d { order: 2.5; }
+
+.a { flex: ; }
+
+.a { -webkit-box-pack: justify; -ms-flex-pack: justify; justify-content: space-between; -webkit-box-align: center; -ms-flex-align: center; align-items: center; }
+.b { -webkit-box-orient: vertical; -webkit-box-direction: normal; -ms-flex-direction: column; flex-direction: column; }
+.c { -webkit-box-flex: 1; -webkit-flex: 1; -ms-flex: 1; flex: 1; }
+.d { -webkit-box-flex: 1; -ms-flex-positive: 1; flex-grow: 1; -ms-flex-negative: 0; flex-shrink: 0; -ms-flex-preferred-size: 1px; flex-basis: 1px; }
+.e { -ms-flex-line-pack: center; align-content: center; -ms-flex-item-align: end; align-self: flex-end; -ms-grid-row-align: center; }
+
+.a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.b { -webkit-line-clamp: 2; -webkit-box-orient: vertical; display: flex; }
+
+# Grids: without the comment that asks for it, Internet Explorer gets nothing
+
+.a { display: grid; grid-template-columns: 1fr max-content; grid-template-rows: min-content auto; }
+.b { grid-row: 1 / span 2; grid-column: 2 / 4; justify-self: center; align-self: end; }
+.c { grid-area: a; place-self: center end; }
+.d { display: inline-grid; grid-template: "a b" 1fr "c d" 2fr / 1fr 1fr; }
+.e { grid-template-areas: "a b" "c d"; grid-gap: 1px 2px; }
+
+.a { display: -ms-grid; display: grid; -ms-grid-columns: 1fr 1fr; grid-template-columns: repeat(2, 1fr); }
+.b { -ms-grid-row: 1; -ms-grid-row-span: 2; grid-row: 1 / 3; -ms-grid-column-align: center; justify-self: center; }
+
+.a { grid-template-columns: [full-start] minmax(1em, 1fr) [main-start] minmax(0, 40em) [main-end] fit-content(20em); grid-auto-columns: min-content; grid-auto-rows: max-content; }
+
+# Transitions and animations
+
+.a { transition: transform 1s; }
+.b { transition: opacity 0.3s ease, transform 200ms cubic-bezier(0.4, 0, 0.2, 1) 0.1s; }
+.c { transition-property: transform, opacity, filter; transition-duration: 1s; }
+.d { transition: all 0.2s; }
+.e { transition: none; }
+.f { transition: color 1s, -webkit-transform 1s, transform 1s; }
+
+.a { -webkit-transition: -webkit-transform 1s; transition: transform 1s; }
+.b { -webkit-transition: opacity 1s; -o-transition: opacity 1s; transition: opacity 1s; }
+.c { -moz-transition: all 1s ease-in; transition: all 1s ease-in; }
+.d { transition: mask 1s, clip-path 2s, user-select 1s, backdrop-filter 1s; }
+.e { transition-timing-function: ease-in-out; transition-delay: 1ms; }
+.f { transition: flex 1s, order 1s, align-items 2s; }
+.g { transition: width 1s, , height 1s; }
+
+.a { animation: spin 1s linear infinite; }
+.b { animation-name: spin; animation-duration: 1s; animation-direction: reverse; animation-fill-mode: both; }
+.c { animation-direction: alternate-reverse; animation-iteration-count: 2; animation-play-state: paused; }
+.d { -webkit-animation: a 1s; animation: a 1s; }
+.e { animation-timing-function: steps(2, end); animation-delay: -1s; }
+
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+@-webkit-keyframes a { 0% { -webkit-transform: none; } 100% { -webkit-transform: scale(2); } }
+@keyframes a { 0% { transform: none; } 100% { transform: scale(2); animation-timing-function: ease; } }
+
+@-moz-keyframes b { to { color: red; } }
+@-o-keyframes b { to { color: red; } }
+@keyframes b { to { color: red; } }
+
+@media print { @keyframes c { 50% { box-shadow: 0 0 1px red; user-select: none; } } }
+
+# Transforms
+
+.a { transform: rotate(45deg); }
+.b { transform: translate3d(0, 0, 0); }
+.c { transform: rotateX(1deg) translateZ(1px); transform-style: preserve-3d; }
+.d { transform-origin: top left; perspective: 100px; perspective-origin: 50% 50%; }
+.e { transform-origin: 0 0 1px; backface-visibility: hidden; }
+.f { -ms-transform: scale(2); transform: scale(2); }
+.g { -webkit-transform: none; -moz-transform: none; -ms-transform: none; -o-transform: none; transform: none; }
+.h { transform: perspective(1px) matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); }
+
+# Borders, shadows, sizes
+
+.a { border-radius: 5px; }
+.b { border-top-left-radius: 1px; border-top-right-radius: 2px; border-bottom-right-radius: 3px 4px; border-bottom-left-radius: 0; }
+.c { -webkit-border-radius: 3px; -moz-border-radius: 3px; -khtml-border-radius: 3px; border-radius: 3px; }
+.d { -moz-border-radius-topleft: 1px; -webkit-border-top-left-radius: 1px; border-top-left-radius: 1px; }
+.e { -webkit-border-radius: 3px; }
+
+.a { box-shadow: 0 0 1px rgba(0, 0, 0, 0.5), inset 0 1px red; }
+.b { -webkit-box-shadow: none; -moz-box-shadow: none; box-shadow: none; }
+.c { box-sizing: border-box; }
+.d { -moz-box-sizing: border-box; box-sizing: border-box; box-sizing: content-box; }
+
+.a { border-image: url(a.png) 30 30 round; }
+.b { border-image: linear-gradient(red, blue) 1 fill / 2px stretch; }
+.c { -webkit-border-image: url(a.png) 1; border-image: url(a.png) 1; }
+
+.a { background-size: 100% 100%; background-origin: border-box; background-clip: padding-box; }
+.b { background-size: 10px; background-clip: text; }
+.c { background-size: cover; background-clip: border-box, text; }
+.d { background-size: 10px, 20px 30px; -webkit-background-clip: text; background-clip: text; }
+.e { -webkit-background-size: 10px 10px; background-size: 10px; }
+
+.a { width: max-content; }
+.b { min-width: min-content; height: fit-content; }
+.c { width: stretch; width: fill-available; width: fill; }
+.d { width: -webkit-max-content; width: -moz-max-content; width: max-content; }
+.e { max-inline-size: fit-content; block-size: stretch; min-block-size: max-content; }
+.f { width: -moz-available; width: -webkit-fill-available; }
+.g { width: calc(100% - max-content); padding: max-content; }
+
+.a { width: calc(100% - 2px); }
+.b { margin: calc(-1 * calc(1px + 2px)) auto; }
+.c { width: -webkit-calc(1px + 2px); width: -moz-calc(1px + 2px); width: calc(1px + 2px); }
+
+# Images and gradients
+
+.a { background: linear-gradient(to right, red, blue); }
+.b { background-image: linear-gradient(red, blue 50%, green); }
+.c { background: linear-gradient(45deg, rgba(0, 0, 0, 0.5) 25%, transparent 25%), url(a.png) no-repeat; }
+.d { background-image: linear-gradient(to top left, red 10px, hsl(1, 2%, 3%) 90%); }
+.e { background: repeating-linear-gradient(-45deg, red, red 5px, blue 5px, blue 10px); }
+.f { background: linear-gradient(0.25turn, red, blue), linear-gradient(100grad, red, blue), linear-gradient(1.57rad, red, blue); }
+
+.a { background: radial-gradient(red, blue); }
+.b { background: radial-gradient(circle at 50% 50%, red 0%, blue 100%); }
+.c { background: radial-gradient(farthest-side at top left, red, blue); }
+.d { background: repeating-radial-gradient(circle, red, blue 5px); }
+.e { background-image: radial-gradient(ellipse closest-corner at 1px 2px, var(--a), var(--b)); }
+.f { background: radial-gradient(at center, red, blue), linear-gradient(red, blue); }
+
+.a { background: -webkit-gradient(linear, left top, left bottom, from(red), to(blue)); background: -webkit-linear-gradient(top, red, blue); background: -moz-linear-gradient(top, red, blue); background: -o-linear-gradient(top, red, blue); background: linear-gradient(to bottom, red, blue); }
+.b { background-image: -webkit-linear-gradient(45deg, red, blue); background-image: linear-gradient(45deg, red, blue); }
+.c { background: -webkit-radial-gradient(center, circle, red, blue); background: radial-gradient(circle at center, red, blue); }
+
+.a { background: linear-gradient(left, red, blue); }
+.b { background: linear-gradient(top right, red, blue); }
+.c { background: linear-gradient(0deg, red, blue); }
+.d { background: linear-gradient(180deg, red 0, blue); }
+.e { background: linear-gradient(red, green, 30%, blue); }
+.f { background: linear-gradient(red); }
+.g { background: linear-gradient(to left bottom, red, blue) 0 0 / 10px 10px repeat-x, url("a, b.png"); }
+
+.a { mask: linear-gradient(black, transparent); }
+.b { list-style-image: linear-gradient(red, blue); list-style: url(a.png) linear-gradient(red, blue); }
+.c { content: linear-gradient(red, blue); }
+.d { border-image: repeating-linear-gradient(45deg, red, blue 5%) 5; }
+.e { --image: linear-gradient(red, blue); }
+
+.a { background-image: image-set(url(a.png) 1x, url(b.png) 2x); }
+.b { background-image: image-set("a.png" 1x, "b.png" 2x, 'c.png' 600dpi); }
+.c { background: image-set("a.avif" type("image/avif"), "a.png" type("image/png")); cursor: image-set("a.png" 1x, "b.png" 2x), auto; }
+.d { background: -webkit-image-set(url(a.png) 1x); background: image-set(url(a.png) 1x); }
+
+.a { background-image: cross-fade(url(a.png), url(b.png), 50%); }
+.b { background-image: cross-fade(url(a.png), url(b.png)); }
+.c { background-image: cross-fade(25% url(a.png), 75% url(b.png)); }
+.d { background-image: -webkit-cross-fade(url(a.png), url(b.png), 0.25); background-image: cross-fade(url(a.png) 25%, url(b.png)); }
+
+.a { background: element(#a); }
+.b { background: -moz-element(#a); background: element(#a) 1px 2px; }
+
+# Filters and masks
+
+.a { filter: blur(5px); }
+.b { filter: grayscale(100%) drop-shadow(0 0 1px red); }
+.c { filter: progid:DXImageTransform.Microsoft.gradient(startColorstr='#80000000', endColorstr='#80000000'); }
+.d { filter: alpha(opacity=50); }
+.e { -webkit-filter: blur(5px); filter: blur(5px); backdrop-filter: blur(1px); }
+.f { background: filter(url(a.png), blur(1px)); }
+.g { filter: none; filter: url(a.svg#b); }
+
+.a { mask: url(mask.svg); }
+.b { mask: url(a.svg) add, url(b.svg) intersect, url(c.svg) subtract; }
+.c { mask-composite: exclude; }
+.d { mask-composite: subtract, add; mask-image: url(m.png); mask-size: cover; mask-repeat: no-repeat; mask-position: center; }
+.e { mask: url(a.svg) exclude luminance; mask-mode: alpha; mask-clip: content-box; mask-origin: padding-box; }
+.f { -webkit-mask: url(a.svg); mask: url(a.svg); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+.a { mask-border: url(b.png) 30; }
+.b { mask-border-source: url(b.png); mask-border-width: 1px; mask-border-slice: 30; mask-border-repeat: round; mask-border-outset: 1; }
+.c { -webkit-mask-box-image: url(b.png) 30; mask-border: url(b.png) 30; }
+
+.a { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.b { -webkit-clip-path: none; clip-path: none; shape-outside: circle(50%); shape-margin: 1em; shape-image-threshold: 0.5; }
+
+# Text
+
+.a { user-select: none; }
+.b { user-select: contain; }
+.c { user-select: all; }
+.d { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+.e { user-select: text; user-select: element; }
+
+.a { text-decoration: underline; }
+.b { text-decoration: underline dotted red; }
+.c { text-decoration: none; text-decoration-color: red; text-decoration-line: overline; text-decoration-style: wavy; }
+.d { text-decoration-skip: ink; text-decoration-skip-ink: auto; }
+.e { text-decoration-skip-ink: none; text-decoration-skip-ink: all; }
+.f { -webkit-text-decoration: underline 1px; text-decoration: underline 1px; text-decoration: line-through; }
+
+.a { text-emphasis: "x" red; }
+.b { text-emphasis-position: under left; text-emphasis-style: open dot; text-emphasis-color: red; }
+.c { text-emphasis-position: over right; }
+.d { text-emphasis-position: under; }
+
+.a { hyphens: auto; tab-size: 4; text-align-last: center; text-overflow: ellipsis; text-size-adjust: none; }
+.b { font-feature-settings: "smcp", "liga" 0; font-kerning: normal; font-variant-ligatures: none; font-language-override: "SRB"; }
+.c { -moz-tab-size: 8; tab-size: 8; -webkit-hyphens: none; -ms-hyphens: none; hyphens: none; -webkit-text-size-adjust: 100%; }
+.d { box-decoration-break: clone; text-orientation: mixed; text-spacing: trim-start; }
+
+.a { writing-mode: vertical-rl; }
+.b { writing-mode: vertical-lr; direction: rtl; }
+.c { writing-mode: horizontal-tb; direction: ltr; }
+.d { direction: rtl; writing-mode: horizontal-tb; }
+.e { writing-mode: tb-rl; writing-mode: sideways-rl; }
+.f { -ms-writing-mode: tb-lr; writing-mode: vertical-lr; }
+
+.a { unicode-bidi: isolate; }
+.b { unicode-bidi: plaintext; }
+.c { unicode-bidi: isolate-override; }
+
+# Columns and pages
+
+.a { columns: 2; }
+.b { columns: 10em 3; column-gap: 1em; column-rule: 1px solid red; column-span: all; }
+.c { column-count: 3; column-width: 10em; column-fill: balance; column-rule-color: red; column-rule-width: 1px; column-rule-style: dotted; }
+.d { break-inside: avoid; }
+.e { break-inside: avoid-column; break-before: column; break-after: always; }
+.f { break-inside: avoid-page; break-before: page; break-after: avoid; }
+.g { -webkit-column-break-inside: avoid; page-break-inside: avoid; break-inside: avoid; }
+.h { -moz-columns: 2; columns: 2; column-gap: normal; }
+
+# Logical sides, and what belongs to a few browsers
+
+.a { margin-inline-start: 1px; margin-inline-end: 2px; padding-inline-start: 3px; padding-inline-end: 4px; }
+.b { border-inline-start: 1px solid red; border-inline-end: none; }
+.c { margin-block-start: 1px; margin-block-end: 2px; padding-block-start: 3px; padding-block-end: 4px; }
+.d { border-block-start: 1px solid red; border-block-end: none; }
+.e { -webkit-margin-start: 1px; -moz-margin-start: 1px; margin-inline-start: 1px; -webkit-margin-before: 1px; margin-block-start: 1px; }
+
+.a { appearance: none; }
+.b { -webkit-appearance: button; -moz-appearance: button; appearance: auto; }
+.c { appearance: textfield; }
+
+.a { cursor: grab; }
+.b { cursor: zoom-in; cursor: zoom-out; }
+.c { cursor: -webkit-grabbing; cursor: grabbing; cursor: url(a.cur), grab; }
+
+.a { position: sticky; top: 0; }
+.b { position: -webkit-sticky; position: sticky; }
+.c { position: relative; }
+
+.a { image-rendering: pixelated; }
+.b { image-rendering: crisp-edges; image-rendering: auto; }
+.c { -ms-interpolation-mode: nearest-neighbor; image-rendering: -webkit-optimize-contrast; image-rendering: -o-crisp-edges; image-rendering: pixelated; }
+
+.a { object-fit: cover; object-position: top; touch-action: pan-x; }
+.b { overscroll-behavior: contain; }
+.c { overscroll-behavior: none; overscroll-behavior: auto; overscroll-behavior: contain auto; }
+.d { print-color-adjust: exact; color-adjust: exact; }
+.e { -webkit-print-color-adjust: exact; color-adjust: exact; }
+.f { scroll-snap-type: mandatory; scroll-snap-coordinate: 0 0; scroll-snap-destination: 0 0; scroll-snap-points-x: repeat(100%); scroll-snap-points-y: none; }
+.g { flow-into: a; flow-from: a; region-fragment: break; }
+
+# Selectors
+
+::placeholder { color: gray; }
+input::placeholder, textarea::placeholder { color: red; opacity: 1; }
+.a::placeholder:hover { color: blue; }
+
+input:-ms-input-placeholder { color: red; }
+input::-webkit-input-placeholder { color: red; }
+input::-moz-placeholder { color: red; }
+input::placeholder { color: red; }
+
+input:placeholder-shown { color: red; }
+.a:placeholder-shown + .b { color: blue; }
+
+::selection { color: red; }
+.a::-moz-selection { color: red; }
+.a::selection { color: red; }
+
+:fullscreen { color: red; }
+.a:fullscreen .b, .c { color: red; }
+::backdrop { color: red; }
+.a:-webkit-full-screen { color: red; }
+
+input:autofill { color: red; }
+input::file-selector-button { border: 0; }
+.a::-webkit-file-upload-button { border: 0; }
+
+:read-only { color: red; }
+.a:read-write, .b { color: red; }
+a:any-link { color: red; }
+.a:-webkit-any-link { color: red; }
+.a:not(:read-only)::placeholder { color: red; }
+
+# At-rules
+
+@supports (display: flex) { .a { display: flex; } }
+
+@supports (transform: none) and (not (user-select: none)) { .a { color: red; } }
+@supports ((position: -webkit-sticky) or (position: sticky)) { .a { color: red; } }
+@supports not ((mask: none) or (-webkit-mask: none)) { .a { color: red; } }
+@supports selector(::placeholder) or (appearance: none) { .a { color: red; } }
+@supports (display: grid) and (grid-template-columns: subgrid) { .a { color: red; } }
+@supports (background: linear-gradient(red, blue)) { .a { color: red; } }
+@supports (--a: b) { .a { color: red; } }
+
+@media (min-resolution: 2dppx) { .a { color: red; } }
+@media (-webkit-min-device-pixel-ratio: 1.5), (min-resolution: 1.5dppx) { .a { color: red; } }
+@media (max-resolution: 96dpi) and (min-width: 1px), print and (min-resolution: 118dpcm) { .a { color: red; } }
+@media (resolution: 1x) { .a { color: red; } }
+@media (min-resolution: 1.3dppx) { .a::placeholder { user-select: none; } }
+
+@viewport { width: device-width; }
+@-ms-viewport { width: device-width; }
+@-o-viewport { width: device-width; }
+
+@font-face { font-family: a; src: url(a.woff); font-feature-settings: "liga"; }
+@page { margin: 1cm; hyphens: auto; }
+@layer a { .a { user-select: none; } }
+@container (min-width: 1px) { .a { appearance: none; } }
+
+# Comments that switch it off or on
+
+.a { /* autoprefixer: off */ user-select: none; }
+.b { user-select: none; }
+
+.a { /* autoprefixer: ignore next */ user-select: none; appearance: none; }
+/* autoprefixer: ignore next */
+.b::placeholder { user-select: none; }
+
+/* autoprefixer: off */
+.a { display: flex; }
+@media print { /* autoprefixer: on */ .b { display: flex; } }
+
+.a { /* autoprefixer: on */ /*! autoprefixer: off */ display: flex; }
+.b { display: grid; /* autoprefixer grid: off */ }
+
+# How the lines stand, which decides how the added ones stand
+
+.a {
+  user-select: none;
+  color: red;
+    transform: none;
+}
+
+.a {
+        -webkit-transform: none;
+     -moz-transform: none;
+          transform: none;
+  -webkit-user-select: none;
+          user-select: none;
+}
+
+.a { color: red; /* a */ user-select: none; /* b */ }
+.b
+{
+	display : flex ;
+	transform:none
+}
+
+.a { &:hover { user-select: none; } .b & { transform: none; } @media print { display: flex; } }

@@ -378,7 +378,8 @@ func TestWatchWaits(t *testing.T) {
 // depends on whether the system told about the changes that the looks find.
 func TestWatchTold(t *testing.T) {
 	p := newProject(t, map[string]string{
-		"input.css": "@import 'tailwindcss/utilities';\n@theme { --spacing: 1px; }\n", "a.html": "p-1", "b.html": "text", "far/away/x.png": "",
+		"input.css": "@import 'tailwindcss/utilities';\n@import 'pkg';\n@theme { --spacing: 1px; }\n", "a.html": "p-1", "b.html": "text", "far/away/x.png": "",
+		"node_modules/pkg/index.css": ".a {}", "node_modules/pkg/new.css": ".b {}",
 	})
 	news := make(chan struct{}, 1)
 	w := &watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir, Input: p.path("input.css")}), news: news, all: true}
@@ -435,6 +436,11 @@ func TestWatchTold(t *testing.T) {
 	w.next = time.Time{}
 	w.search()
 	want(1, "far/away/c.html", "p-4 p-5")
+	wait(calm, calm)
+
+	// Nobody asks for messages about where a name leads
+	p.write("node_modules/pkg/package.json", `{ "style": "new.css" }`)
+	want(2, "node_modules/pkg/new.css", "p-4 p-5")
 	wait(calm, calm)
 
 	// Messages about other files. The first can be about the stylesheet
