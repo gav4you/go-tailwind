@@ -6,6 +6,8 @@ github.com/dop251/goja v0.0.0-20261220122146-9812e7653544 h1:Y8GveTOlIk1pFEnqOmX
 github.com/dop251/goja v0.0.0-20261220122146-9812e7653544/go.mod h1:L1yoLBco9M3b2Gdh1UZHg+BIePeAdV1bwknaLLxAgoc=
 github.com/evanw/esbuild v0.28.2 h1:A2uETn4jrQTcXaT/shwTDTYBxDjl7fV7nXmUrJxfA2w=
 github.com/evanw/esbuild v0.28.2/go.mod h1:D2vIQZqV/vIf/VRHtViaUtViZmG7o+kKmlBfVQuRi48=
+github.com/gav4you/go4wind v1.1.0 h1:RroxLiMspeB00kcXr8LzwwpfUc59ZAs9QQSbJH2Kivk=
+github.com/gav4you/go4wind v1.1.0/go.mod h1:yJgP0Rz1gLmsot9hMRrFYbacm1dncR6Ky9Im4ewZKUI=
 github.com/go-sourcemap/sourcemap v2.1.4+incompatible h1:a+iTbH5auLKxaNwQFg0B+TCYl6lbukKPc7b5x0n1s6Q=
 github.com/go-sourcemap/sourcemap v2.1.4+incompatible/go.mod h1:F8jJfvm2KbVjc5NqelyYJmf/v5J0dwNLS2mL4sNA1Jg=
 github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=
