@@ -404,17 +404,27 @@ func TestBuildTextLimits(t *testing.T) {
 // first, which took 8 seconds.
 func TestManyWarnings(t *testing.T) {
 	const many = 10_000
-	took := func(declaration string, warnings int) time.Duration {
-		start := time.Now()
-		res, err := go4wind.BuildText(go4wind.TextOptions{CSS: "a {" + numbered(declaration, many) + "}", Minify: true})
-		if err != nil || len(res.Warnings) != warnings {
-			t.Fatalf("%s: %d warnings, want %d, error %v", declaration, len(res.Warnings), warnings, err)
+	folder := t.TempDir()
+	for name, build := range map[string]func(css string) (go4wind.Result, error){
+		"a text": func(css string) (go4wind.Result, error) {
+			return go4wind.BuildText(go4wind.TextOptions{CSS: css, Minify: true})
+		},
+		"Tailwind 3, for Next.js": func(css string) (go4wind.Result, error) {
+			return go4wind.Build(go4wind.Options{Dir: folder, InputCSS: "@tailwind base;" + css, Content: []string{"*.html"}, Pipeline: go4wind.Next})
+		},
+	} {
+		took := func(declaration string, warnings int) time.Duration {
+			start := time.Now()
+			res, err := build("a {" + numbered(declaration, many) + "}")
+			if err != nil || len(res.Warnings) != warnings {
+				t.Fatalf("%s, %s: %d warnings, want %d, error %v", name, declaration, len(res.Warnings), warnings, err)
+			}
+			return time.Since(start)
 		}
-		return time.Since(start)
-	}
-	valid := took("color%d: red;", 0)
-	if wrong := took("color%d: red !ie;", many); wrong > 20*valid {
-		t.Errorf("took %v, and without a warning %v", wrong, valid)
+		valid := took("color%d: red;", 0)
+		if wrong := took("color%d: red !ie;", many); wrong > 20*valid {
+			t.Errorf("%s took %v, and without a warning %v", name, wrong, valid)
+		}
 	}
 }
 
