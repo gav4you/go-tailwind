@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 )
@@ -59,5 +61,29 @@ module.exports = {
 	out, err := cmd.Output()
 	if want := `{"id":1,"css":".fill-brand {\n    fill: tomato\n}"`; err != nil || !strings.HasPrefix(string(out), want) {
 		t.Errorf("go4wind -stdio: %v, answered\n%s\nwant\n%s", err, out, want)
+	}
+}
+
+// TestNodeBuildAtOnce: Node and the command never wait for each other, although a pipe
+// between them holds only a part of one of these stylesheets.
+func TestNodeBuildAtOnce(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs Node")
+	}
+	dir := t.TempDir()
+	save(t, filepath.Join(dir, "build.cjs"), go4wind.PostCSSPlugin+`
+const css = Array.from({ length: 10000 }, (_, i) => '.a' + i + ' { top: 0 }\n').join('')
+const request = (i) => ({ css, from: __dirname + '/' + i + '.css', dir: __dirname })
+Promise.all(Array.from({ length: 40 }, (_, i) => ask(process.argv[2], request(i)))).then((answers) => {
+  console.log(answers.filter((a) => a.css === css).length)
+})
+`)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, node, "build.cjs", os.Args[0])
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "GO4WIND_TEST_MAIN=1")
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "40\n" {
+		t.Errorf("%v, printed %s", err, out)
 	}
 }

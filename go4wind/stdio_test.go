@@ -24,7 +24,7 @@ import (
 // nodeBuild asks a Stdio for stylesheets, as the PostCSS plugin does.
 type nodeBuild struct {
 	t   *testing.T
-	in  *json.Encoder
+	in  chan<- []byte // written while the answers are read, as Node does it
 	out *bufio.Reader
 }
 
@@ -45,14 +45,24 @@ func startStdio(t *testing.T, o Options) *nodeBuild {
 		out.Close()
 		done <- err
 	}()
-	t.Cleanup(func() {
+	lines, written := make(chan []byte, 1000), make(chan error)
+	go func() {
+		var err error
+		for line := range lines {
+			_, e := requests.Write(line)
+			err = cmp.Or(err, e)
+		}
 		requests.Close()
-		if err := <-done; err != nil {
+		written <- err
+	}()
+	t.Cleanup(func() {
+		close(lines)
+		if err := cmp.Or(<-done, <-written); err != nil {
 			t.Error(err)
 		}
 		answers.Close()
 	})
-	return &nodeBuild{t, json.NewEncoder(requests), bufio.NewReader(answers)}
+	return &nodeBuild{t, lines, bufio.NewReader(answers)}
 }
 
 func (b *nodeBuild) ask(req stdioRequest) (a stdioAnswer) {
@@ -71,7 +81,7 @@ func (b *nodeBuild) askWith(req stdioRequest, find func(fileQuestion) string) (a
 	return a
 }
 
-// askAtOnce asks for all of the stylesheets before it reads the first answer.
+// askAtOnce asks for all of the stylesheets at once.
 func (b *nodeBuild) askAtOnce(requests []stdioRequest, find func(fileQuestion) string) []stdioAnswer {
 	b.t.Helper()
 	for i, req := range requests {
@@ -110,9 +120,11 @@ func (b *nodeBuild) answer(find func(fileQuestion) string) (a stdioAnswer) {
 
 func (b *nodeBuild) write(req stdioRequest) {
 	b.t.Helper()
-	if err := b.in.Encode(req); err != nil {
+	line, err := json.Marshal(req)
+	if err != nil {
 		b.t.Fatal(err)
 	}
+	b.in <- append(line, '\n')
 }
 
 func (b *nodeBuild) read() []byte {
@@ -411,6 +423,31 @@ func TestStdioOptions(t *testing.T) {
 	in.CloseWithError(errors.New("no more room"))
 	if err := Stdio(Options{}, strings.NewReader(asJSON(req)), full); err == nil || err.Error() != "no more room" {
 		t.Errorf("error %v when an answer can't be written", err)
+	}
+}
+
+// TestStdioUnread: Stdio goes on to read requests while an answer waits for the Node
+// build, which may write all of them first.
+func TestStdioUnread(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"a.html": "p-[1px]"})
+	in, requests := io.Pipe()
+	answers, out := io.Pipe()
+	go func() { out.CloseWithError(Stdio(Options{}, in, out)) }()
+	defer time.AfterFunc(time.Minute, func() { requests.Close() }).Stop()
+	var first [1]byte
+	for id := range 3 {
+		req := stdioRequest{ID: id, CSS: "@tailwind utilities;", From: p.path("app.css"), Dir: p.dir, Vite: &viteRequest{File: p.path("app.css")}}
+		if _, err := io.WriteString(requests, asJSON(req)); err != nil {
+			t.Fatalf("request %d: %v", id, err)
+		}
+		if id == 0 {
+			io.ReadFull(answers, first[:]) // the rest of the answer waits now
+		}
+	}
+	requests.Close()
+	if rest, err := io.ReadAll(answers); err != nil || bytes.Count(rest, []byte("padding: 1px")) != 3 {
+		t.Errorf("error %v, after %s%s", err, first, rest)
 	}
 }
 

@@ -30,7 +30,11 @@ func TestVersion(t *testing.T) {
 		{css(loads3), Options{}, "3, app.css has @tailwind base"},
 		{css(`@import "tailwindcss/base"; @import "tailwindcss/utilities";`), Options{}, `3, app.css has @import "tailwindcss/base"`},
 		{css("@tailwind utilities;"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
-		{css(""), Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css("a { b: theme(colors.red.500) }"), Options{}, "3, nothing in app.css is only for Tailwind 4"},
+		{css(""), Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},
+		{css("/* @tailwind base; */ @import 'https://a.b/c.css'; a { color: red }"), Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},
+		{files{"app.css": "@import './a.css';", "a.css": "a { color: red }"}, Options{}, `3, app.css has no @import "tailwindcss" and nothing else of Tailwind`},
+		{files{"app.css": "@import './a.css';", "a.css": "a { @apply flex }"}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
 
 		// Projects on Tailwind 3 have some of what only Tailwind 4 knows, and
 		// those on Tailwind 4 may still have rules of Tailwind 3.
@@ -89,7 +93,7 @@ func TestVersion(t *testing.T) {
 		// A stylesheet as a text, which can stand for a file
 		{nil, Options{InputCSS: loads4}, `4, input.css has @import "tailwindcss"`},
 		{nil, Options{InputCSS: loads3}, "3, input.css has @tailwind base"},
-		{nil, Options{InputCSS: " "}, "3, nothing in input.css is only for Tailwind 4"},
+		{nil, Options{InputCSS: " "}, `3, input.css has no @import "tailwindcss" and nothing else of Tailwind`},
 		{files{"a.css": loads4}, Options{InputCSS: "@import './a.css';"}, `4, a.css has @import "tailwindcss"`},
 		{css(loads3), Options{InputCSS: loads4}, `4, app.css has @import "tailwindcss"`},
 

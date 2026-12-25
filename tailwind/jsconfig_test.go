@@ -67,7 +67,7 @@ func TestConfigFiles(t *testing.T) {
 // write them, and expects Node's values (reference/make-config-fixtures.cjs).
 func TestConfigValues(t *testing.T) {
 	t.Setenv("NODE_ENV", "set")
-	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js"} {
+	for _, file := range []string{"values.ts", "library.js", "modules.ts", "files.js", "lodash.js", "nodes.js", "postcss.js"} {
 		name, _, _ := strings.Cut(file, ".")
 		t.Run(name, func(t *testing.T) {
 			got, err := ReadConfigFile("../testdata/config-values/"+file, nil)
@@ -317,7 +317,6 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
 		{"module.exports = { '__proto__': §{ x: 1 } }", "a value that inherits from another one" + engine},
 		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b)) }", ".localeCompare" + engine},
-		{"module.exports = { x: Array(100).fill(1).map((x, i) => i)§.sort((a, b) => a % 3 > b % 3) }", "sorting so many items with a function that is no order" + engine},
 		{"const s = 'Σ'\nmodule.exports = { x: s§.toLowerCase() }", `.toLowerCase of "Σ"` + engine},
 		{"const smile = '😀'\nmodule.exports = { x: smile§.charAt(0) }", "half of a character" + engine},
 		{"module.exports = { x: §'\\ud83d' }", "half of a character" + engine},
@@ -336,7 +335,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: { ...process§.env } }", "all of process.env" + engine},
 		{"module.exports = { x: Object§.assign({}, process.env) }", "all of process.env" + engine},
 		{"module.exports = { x: Object§.groupBy }", "Object.groupBy" + engine},
-		{"module.exports = { x: (() => 1)§.name }", ".name" + engine},
+		{"const s = Symbol()\nmodule.exports = { x: { [s]: () => 1 }[s]§.name }", ".name of this function" + engine},
+		{"class A { a = () => 1 }\nexport default { x: new A().a§.name }", ".name of this function" + engine}, // the loader makes this.a = () => 1 of it
 		{"module.exports = { x: (async () => 1)§.constructor }", ".constructor" + engine},
 		{"module.exports = { x: {} §instanceof require('fs').Stats }", "the instanceof operator here" + engine},
 		{"export default { x: `${(§() => 1)}` }", "the text of a function" + engine}, // as the loader compiles it
@@ -374,7 +374,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
 		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
 		{"module.exports = { content: { options: { extractors: [{ extractor: §(s) => [], extensions: ['pug'] }] } } }", "content.options.extractors" + engine},
-		{"module.exports = { plugins: [({ postcss }) => §postcss([])] }", "postcss()" + engine},
+		{"module.exports = { plugins: [({ postcss }) => postcss§.fromJSON([])] }", "postcss.fromJSON()" + engine},
 
 		// what never ends, or fills the memory
 		{"let s = 'x'; while (true) §s += s", "a text or list of that length" + engine},

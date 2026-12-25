@@ -1748,3 +1748,33 @@ const l = [1, 2, 3]
 log(JSON.stringify([{ toJSON() { l.push(4); l[1] = 'c'; return 0 } }, l]))
 const m = [{ toJSON() { m.length = 1; return 5 } }, 2]
 return JSON.stringify(m)
+
+# The names that functions and classes get from where they are
+
+const f = () => {}, g = function () {}, h = class {}, i = async () => {}, j = (() => {}), k = ((0, () => {})), l = f
+let m, n, o, p = false, q = 1; m = () => {}; (n) = () => {}; o ??= function () {}; p ||= () => {}; q &&= () => {}
+var r = function s() {}, t = class u {}
+return [f, g, h, i, j, k, l, m, n, o, p, q, r, t, true ? () => {} : 0, null || (() => {}), [() => {}][0], () => {}, class {}].map((x) => [x.name, Object.getOwnPropertyNames(x).join()])
+
+const { a = () => {}, b: c = () => {} } = {}, [d = () => {}] = [], { ['e' + 1]: e = class {} } = {}
+let f, g; ({ f = () => {}, x: g = () => {} } = {}); [f, g = () => {}] = [f, undefined]
+const h = (i = () => {}, { j = () => {} } = {}, [k = function () {}] = []) => [i.name, j.name, k.name]
+for (const x = () => {}; ;) { log(x.name); break }
+for (const x of [() => {}]) log(x.name)
+return [a, c, d, e, f, g].map((x) => x.name).concat(h())
+
+const y = { a: () => {}, b: function () {}, c() {}, get d() { return 1 }, set d(x) {}, ['e' + 1]: () => {}, 5: () => {}, 'g-h': class {}, [Symbol.iterator]: () => {}, j: function named() {}, async k() {}, ['l']() {}, get ['m' + 1]() { return 1 } }
+const z = {}; z.a = () => {}; z['b'] = function () {}
+const d = Object.getOwnPropertyDescriptor(y, 'd'), m = Object.getOwnPropertyDescriptor(y, 'm1')
+return [y.a, y.b, y.c, d.get, d.set, y.e1, y[5], y['g-h'], y[Symbol.iterator], y.j, y.k, y.l, m.get, z.a, z.b, { __proto__: () => {} }, Object.getPrototypeOf({ __proto__: function () {} })].map((x) => x.name)
+
+class A { a = () => {}; static b = () => {}; #c = () => {}; static d = class {}; e() { return this.#c.name } get f() { return 1 } static set g(x) {} static #h() {} static i() { return A.#h.name } ['j' + 1] = () => {}; static ['k'] = function () {}; static ['l' + 1]() {} }
+const a = new A(), B = class extends A {}, c = { ['x' + 1]: class { static y = this.name; static z() { return this.name } } }
+log([a.a, A.b, A.d, a.j1, A.k, A.l1, Object.getOwnPropertyDescriptor(A.prototype, 'f').get, Object.getOwnPropertyDescriptor(A, 'g').set, A.prototype.e, B, new B().constructor].map((x) => x.name))
+return [a.e(), A.i(), c.x1.y, c.x1.z(), c.x1.name, typeof class { static name() {} }.name, class { static name = 'x' }.name, class { static ['na' + 'me'] = 'x' }.name]
+
+const f = () => {}
+log([f.bind().name, (() => {}).bind().name, (function () {}).bind().bind().name, JSON.stringify(Object.getOwnPropertyDescriptor(f, 'name')), 'name' in (() => {}), Object.keys(f).length])
+f.name = 'x'; log(f.name)
+Object.defineProperty(f, 'name', { value: 'y' })
+return [f.name, Object.assign(() => {}, { a: 1 }).name, `${(() => {}).name || 'anonymous'}`]

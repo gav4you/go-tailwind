@@ -11,10 +11,15 @@ input: web/app.css
 @config "../tailwind.config.ts";
 @theme {
   --color-brand-dark: var(--color-sky-900);
+  --font-mono: "Fira Code", monospace;
 }
 .card {
   color: theme(colors.brand.light);
+  font-family: --theme(--default-font-family);
   @apply rounded-card p-gutter;
+}
+.code {
+  font-family: --theme(--default-mono-font-family);
 }
 -- tailwind.config.ts --
 import type { Config } from 'tailwindcss'
@@ -36,7 +41,7 @@ export default {
       colors: {
         brand: { light: colors.sky[100], DEFAULT: '#0369a1', dark: 'red' },
       },
-      fontFamily: { sans: ['Inter', ...defaultTheme.fontFamily.sans] },
+      fontFamily: { sans: ['Inter', ...defaultTheme.fontFamily.sans], mono: ['Courier', 'monospace'] },
       maxWidth: ({ theme }) => ({ page: `calc(100% - ${theme('spacing.gutter')})` }),
       keyframes: { blink: { '50%': { opacity: '0' } } },
       animation: { blink: 'blink 1s infinite' },
@@ -71,7 +76,9 @@ templ page() {
 @layer theme, utilities;
 @layer theme {
   :root, :host {
+    --font-mono: "Fira Code", monospace;
     --color-sky-900: oklch(39.1% 0.09 240.876);
+    --default-mono-font-family: var(--font-mono);
     --color-brand-dark: var(--color-sky-900);
   }
 }
@@ -196,8 +203,12 @@ templ page() {
 }
 .card {
   color: oklch(95.1% 0.026 236.824);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   border-radius: 1rem;
   padding: 1.5rem;
+}
+.code {
+  font-family: var(--default-mono-font-family);
 }
 @keyframes blink {
   50% {

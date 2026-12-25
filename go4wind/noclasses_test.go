@@ -5,11 +5,28 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gav4you/go4wind/tailwind"
 )
+
+// TestEmptyInput: an empty stylesheet stays empty, with a warning.
+func TestEmptyInput(t *testing.T) {
+	p := newProject(t, map[string]string{"page.html": "p-1"})
+	for css, isEmpty := range map[string]bool{"": true, "\n \n": true, "a { top: 0 }": false, "@import 'tailwindcss';": false} {
+		p.write("app.css", css)
+		res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		warned := slices.ContainsFunc(res.Warnings, func(w string) bool { return strings.Contains(w, "app.css is empty, so the stylesheet is too.") })
+		if warned != isEmpty || isEmpty != (strings.TrimSpace(res.CSS) == "") {
+			t.Errorf("%q: warnings %q, CSS %q", css, res.Warnings, res.CSS)
+		}
+	}
+}
 
 // TestNoClasses: a build that finds no classes says why, and so does Check. Where
 // they say what to do, the stylesheet has classes once that is done.

@@ -9,6 +9,7 @@ package lightningcss
 
 // FontPaletteValuesRule is @font-palette-values: its descriptors in order.
 type FontPaletteValuesRule struct {
+	loc
 	Name  string
 	Props []descriptor
 }
@@ -158,8 +159,8 @@ func (r *FontPaletteValuesRule) lowerColors(t Targets) []Rule {
 	low, newer := f.forRuleCopies()
 	var rules []Rule
 	for _, kind := range newer {
-		c := &FontPaletteValuesRule{Name: r.Name, Props: r.withColors(kind)}
-		rules = append(rules, &SupportsRule{Condition: kind.supportsCondition(), Rules: []Rule{c}})
+		c := &FontPaletteValuesRule{loc: r.loc, Name: r.Name, Props: r.withColors(kind)}
+		rules = append(rules, &SupportsRule{loc: r.loc, Condition: kind.supportsCondition(), Rules: []Rule{c}})
 	}
 	if low != 0 {
 		r.Props = r.withColors(low)

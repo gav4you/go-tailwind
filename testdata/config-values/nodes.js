@@ -77,6 +77,11 @@ module.exports = {
   classes: selector('.a:hover > .b\\/2, #c .d', (root) => { root.walkClasses((c) => { c.value = `tw-${c.value}` }) }),
   escaped: selector('.a', (root) => { root.walkClasses((c) => { c.value = 'md:w-1/2.5' }); root.first.append(parser.className({ value: '1x' }), parser.id({ value: 'a:b' })) }),
   kinds: noted((log) => { parser((root) => { root.walk((n) => { log([n.type, n.type === 'attribute' ? String(n) : n.value]) }) }).processSync('a.b#c > *::before:not(.d) [e=f] &:nth-child(2n + 1)') }),
+  walkInWalk: noted((log) => { parser((root) => root.first.each((n, i) => {
+    log(`${n}${i}`)
+    root.first.each((other) => { if (n.value === 'b' && other.type === 'pseudo') other.remove() })
+    if (n.value === 'a') n.remove()
+  })).processSync('.a.b:hover.c.d') }),
   toTheEnd: ['.a::before', '.a:hover::after, .b', 'a'].map((s) => selector(s, (root) => root.each((sel) => {
     const at = sel.nodes.findIndex((n) => parser.isPseudoElement(n))
     const state = parser.pseudo({ value: ':focus' })

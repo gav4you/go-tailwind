@@ -387,8 +387,8 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 			return x.prototype(), attrs, true
 		case name == "length":
 			return x.length(), hidden | readOnly, true
-		case name == "name" && x.fn.Name != "":
-			return x.fn.Name, hidden | readOnly, true
+		case name == "name":
+			return m.functionName(at, x), hidden | readOnly, true
 		}
 	case *jsNative:
 		if x.v8 && x.bound == nil {
@@ -422,6 +422,20 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		return true, 0, true
 	}
 	return unknown(), 0, true
+}
+
+// functionName is the name that a function has from the start.
+func (m *jsModule) functionName(at jsread.Stmt, f *jsFunc) any {
+	name, symbol, isSymbol := strings.Cut(f.fn.Given, symbolStart)
+	switch {
+	case f.fn.Name != "":
+		return f.fn.Name
+	case f.fn.Unsure && !f.m.byNode, isSymbol && strings.HasPrefix(symbol, "("):
+		return &jsGetter{m: m, at: jsread.At(at.Offset()), no: ".name of this function"}
+	case isSymbol:
+		return name + "[Symbol." + symbol + "]"
+	}
+	return name
 }
 
 // symbols are the symbols among the names of what v has.

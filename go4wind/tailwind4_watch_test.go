@@ -173,6 +173,48 @@ func TestLateImports(t *testing.T) {
 	}
 }
 
+// TestOpenImports: there is a warning for each `@import` and `@reference` without its
+// semicolon, also in a stylesheet that is imported, and the check has it too.
+func TestOpenImports(t *testing.T) {
+	const font = "@import url('https://example.com/a.css')"
+	p := newProject(t, map[string]string{"page.html": "p-1", "@b/page.html": "p-1", "theme.css": "@import 'tailwindcss/theme'\n@theme { --spacing: 1px }\n", "empty.css": ""})
+	for _, test := range []struct{ css, open string }{
+		{"@import 'tailwindcss';\n.a { top: 0 }", ""},
+		{"@import 'tailwindcss'", ""},
+		{"@import 'tailwindcss' /* @theme */\n\tlayer(a) source('./@b') screen and (width >= 9px);\n" + font + ";", ""},
+		{"@import 'tailwindcss'\n.a { top: 0 }", "app.css:1:1"},
+		{"/* ü */ @import 'tailwindcss'\n@theme { --spacing: 1px }", "app.css:1:9"},
+		{"@import 'tailwindcss'\n\n@plugin './plugin.js';", "app.css:1:1"},
+		{"@import 'tailwindcss' prefix(tw)\n@import './theme.css';", "app.css:1:1"},
+		{font + "\n@import './empty.css'\n@import 'tailwindcss';", "app.css:1:1"},
+		{"@import './empty.css'\n@theme { --spacing: 1px }\n@import 'tailwindcss' @source './views';", "app.css:1:1 app.css:3:1"},
+		{"@import './theme.css';\n@import 'tailwindcss/utilities';\n", "theme.css:1:1"},
+		{"@import 'tailwindcss';\n@reference './theme.css'\n.a { @apply p-1 }", "app.css:2:1 theme.css:1:1"},
+	} {
+		p.write("app.css", test.css)
+		o := Options{Version: 4, Dir: p.dir, Input: p.path("app.css")}
+		built, err := Build(o)
+		if err != nil {
+			t.Fatal(test.css, err)
+		}
+		checked, err := Check(o, CheckOptions{})
+		if err != nil {
+			t.Fatal(test.css, err)
+		}
+		for by, warnings := range map[string][]string{"build": built.Warnings, "check": checked.Remarks} {
+			var open []string
+			for _, w := range warnings {
+				if place, ok := strings.CutSuffix(w, ": a semicolon is missing at the end of this rule, so browsers pass over all that it imports and over the rule after it"); ok {
+					open = append(open, strings.TrimPrefix(filepath.ToSlash(place), filepath.ToSlash(p.dir)+"/"))
+				}
+			}
+			if got := strings.Join(open, " "); got != test.open {
+				t.Errorf("%s: %s\nopen %q, want %q in %q", by, test.css, got, test.open, warnings)
+			}
+		}
+	}
+}
+
 // TestMinify edits a stylesheet that is minified. An error in that step says what
 // is wrong, and ends when the mistake is gone.
 func TestMinify(t *testing.T) {

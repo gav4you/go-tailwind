@@ -76,7 +76,7 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
 - from version 1.2 on, classes, constructor functions and `Proxy`, and so the packages for colors that are made of them, such as [chroma-js](https://github.com/gka/chroma.js), [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord), [polished](https://github.com/styled-components/polished) and [tinycolor2](https://github.com/bgrins/TinyColor);
 - what plugins use of [lodash](https://lodash.com) 4, such as `merge`, `mapValues` and `kebabCase`. These functions are in `go4wind`, so lodash doesn't have to be installed;
-- from version 1.2 on, what plugins do with [PostCSS](https://postcss.org/api/) 8 and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) to change stylesheets and selectors, such as `walkRules()`, `append()`, `rule.nodes.filter()` and `processSync()`. These two don't have to be installed either;
+- from version 1.2 on, what plugins do with [PostCSS](https://postcss.org/api/) 8, [postcss-js](https://github.com/postcss/postcss-js) and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) to change stylesheets and selectors, such as `walkRules()`, `append()`, `rule.nodes.filter()` and `processSync()`. A config can also run a plugin for PostCSS on styles of its own, with `postcss([plugin]).process(css).css`. These three don't have to be installed either;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
 Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, dates, random numbers, generators, and libraries that need these:
@@ -130,13 +130,24 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `go4wind` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`go4wind` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 93 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`go4windjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`go4wind` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 94 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`go4windjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+
+### Plugins from npm
+
+A plugin that isn't in the table has to be in `node_modules`. `npm install tailwindcss-animated` puts it there, and so do two lines without npm:
+
+    mkdir -p node_modules/tailwindcss-animated
+    curl -fsSL https://registry.npmjs.org/tailwindcss-animated/-/tailwindcss-animated-2.1.0.tgz | tar -xz --strip-components 1 -C node_modules/tailwindcss-animated
+
+For a name with a `/` the file has only its second half: `https://registry.npmjs.org/@catppuccin/tailwindcss/-/tailwindcss-1.0.0.tgz`. If the plugin needs another package, the build names it, and you get that in the same way. Two in three need none. Keep these folders in your repository, so that every build has the same versions.
 
 ### Another version of a plugin
 
 Plugins change their styles now and then, in small releases too. So from version 1.2 on, a project that has another version of one of these plugins gets the one that it has: the package in `node_modules`, or the file `daisyui.mjs`. Its pages look as they do with Tailwind's own command, and stay like that until you update the plugin.
 
-For that, `go4wind` reads the plugin's code. It can't read daisyUI 3 and 4 with the option `prefix`. For these it uses its own version and says so. [`go4windjs`](#configs-that-run-code) runs them all.
+For that, `go4wind` reads the plugin's code. We tried it with 214 versions of these plugins for Tailwind 3 and 342 for Tailwind 4. Where Tailwind's own command works with one, the CSS is the same, byte for byte. If `go4wind` can't read the code, such as after a change of yours, it uses its own version and says so, and [`go4windjs`](#configs-that-run-code) can run it.
+
+A build with a daisyUI before 4.3 takes a second or two, because its code works out all colours each time. With Tailwind's own command it is one to three. In [watch mode](command.md#watch-mode) that is only the first build, and one after a change of the config.
 
 `go4wind` still uses its own for a plugin that is in `package.json` and not installed, and for the names in a JSON config and in `-plugins`. Version 1.1 does so for all of them. There is a warning when `package.json` has another major version.
 
@@ -176,3 +187,5 @@ When `@apply` names a class that doesn't exist, the message says what the class 
 It can also `@import` other CSS files, and packages from `node_modules`. Their styles are in the output, as with the `tailwindcss` command. Only the pipelines `postcss` and `next` for Tailwind 3 leave the `@import` for a bundler and print a warning, unless there is `-inline-imports` (`InlineImports: true` in Go). That is like `postcss-import` before `tailwindcss` in a PostCSS config.
 
 Put the `@import url("https://…")` of a font at the top, above `@import "tailwindcss"` or `@tailwind base`. Browsers pass over it when other rules come before it. `go4wind` warns about that, with Tailwind 4 from version 1.2 on.
+
+End each `@import` with a semicolon. Without one, it goes on with the rule after it, and browsers pass over all that it imports. After `@import "tailwindcss"` that is all of Tailwind's CSS, so the page has no styles. From version 1.2 on, `go4wind` warns about that too, also with Tailwind 3.

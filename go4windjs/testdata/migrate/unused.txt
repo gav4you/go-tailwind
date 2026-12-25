@@ -18,7 +18,7 @@ const more = Object.entries(sizes).map(([k, v]) => v)
 
 export default {
   content: [{ raw: 'p-a text-b' }],
-  theme: { extend: { spacing: { a: more[0] + read('unit.txt').trim() }, colors: { b: colors.red[500] }, fontFamily: { theme: structuredClone(theme.fontFamily.sans).concat('x') } } },
+  theme: { extend: { spacing: { a: more[0] + read('unit.txt').trim() }, colors: { b: colors.red[500] }, fontFamily: { theme: new Function('v', 'return v')(theme.fontFamily.sans).concat('x') } } },
 }
 -- unit.txt --
 px

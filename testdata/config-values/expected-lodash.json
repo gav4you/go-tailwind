@@ -27,7 +27,7 @@
  "numbers": [[0,1,2,3],[1,3],[0,-1,-2],[0,0.25,0.5,0.75],[1,1,1],[5,4,3,2],[0,1,4],[0,1]],
  "paths": [1,1,1,1,"none",2,"none","none"],
  "pathsOfNothing": [1,null,1,4,true,false,true,false],
- "names": [["a","0","b","c.d"],["","a"],["a","","b"],["x y"],[],["a","-1"],["a","b"]],
+ "names": [["a","0","b","c.d"],["","a"],["a","","b"],["x y"],[],["a","-1"],["a","b"],["a.b","0"]],
  "put": [{"a":[{"b":1}]},{"a":{"b":2}},[0,"x"],{"a":{"b.c":3}},null],
  "words": [["fooBar","foo-bar","foo_bar","Foo Bar","foo bar","FOO BAR","foo-bar"],["fooBar","foo-bar","foo_bar","Foo Bar","foo bar","FOO BAR","foo-bar"],["fooBar","foo-bar","foo_bar","Foo Bar","foo bar","FOO BAR","foo-bar"],["fooBar","foo-bar","foo_bar","FOO BAR","foo bar","FOO BAR","foo-bar"],["fooBar2Xl","foo-bar-2-xl","foo_bar_2_xl","Foo Bar 2 Xl","foo bar 2 xl","FOO BAR 2 XL","foo-bar-2-xl"],["2ndXml3","2nd-xml-3","2nd_xml_3","2nd XML 3","2nd xml 3","2ND XML 3","2-nd-xml-3"],["dontStop","dont-stop","dont_stop","Dont Stop","dont stop","DONT STOP","dont-stop"],["textRed500","text-red-500","text_red_500","Text Red 500","text red 500","TEXT RED 500","text-red-500"],["","","","","","",""]],
  "letters": ["Fred x","Fred X","fRED","a b",true,false,"","12-5"],

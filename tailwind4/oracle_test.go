@@ -36,11 +36,13 @@ type recorded struct {
 	Features int
 	Root     json.RawMessage
 	Sources  []Source
-	Builds   []struct {
-		Candidates []string
-		CSS, Error string
-	}
-	Maps string // see checkSourceMaps; the fixtures have these in another file
+	Builds   []recordedBuild
+	Maps     struct{ Plain, Optimized string } // see checkSourceMaps; the fixtures have these in another file
+}
+
+type recordedBuild struct {
+	Candidates []string
+	CSS, Error string
 }
 
 func readRecorded(t testing.TB, path string, data any) {
@@ -110,7 +112,7 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	load := loaders{r.load, r.loadModule, newBudget(0), nil, new([]*Place)}
+	load := loaders{r.load, r.loadModule, newBudget(0), nil, nil, new([]*Place)}
 	if from != "" {
 		load.stylesheet = func(id, base string) (Stylesheet, error) {
 			s, err := r.load(id, base)
@@ -223,8 +225,8 @@ func TestStylesheets(t *testing.T) {
 	for i, r := range data.Cases {
 		t.Run(fmt.Sprintf("%d %s", i, r.Test), func(t *testing.T) {
 			r.check(t)
-			if r.Maps != "" {
-				r.checkSourceMaps(t, "source maps", r.Maps)
+			if r.Maps.Plain != "" {
+				r.checkSourceMaps(t, "source maps")
 			}
 		})
 	}

@@ -79,6 +79,7 @@ type loaders struct {
 	module     func(ModuleRequest) (Module, error)
 	budget     *budget
 	replaced   map[int]*tailwind.PluginDef // see usePort
+	open       *[]*Place                   // see Compiler.OpenImports
 	unclosed   *[]*Place                   // see Compiler.Unclosed
 }
 
@@ -185,7 +186,7 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 		polyfills = colorMixPolyfill
 	}
 	var unclosed []*Place
-	c = compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, &unclosed}, polyfills)
+	c = compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, nil, &unclosed}, polyfills)
 	c.unclosed = unclosed
 	return c, use
 }
@@ -247,6 +248,11 @@ func (c *Compiler) LateImports() (places []*Place) {
 	find(c.tree)
 	return places
 }
+
+// OpenImports returns the places of the `@import` and `@reference` rules without a
+// semicolon at the end. Such a rule goes on with the one after it, as in
+// `@import "tailwindcss" .a { color: red }`, so that browsers pass over both.
+func (c *Compiler) OpenImports() []*Place { return slices.Clone(c.open) }
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.

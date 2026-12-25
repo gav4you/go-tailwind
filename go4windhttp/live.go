@@ -71,6 +71,10 @@ type live struct {
 // frames together, and needs some of them to load anything else.
 const maxPages = 4
 
+// pulse is how often a page hears the state when nothing changes, so that it
+// can tell a dead connection from a quiet one.
+const pulse = 2 * time.Second
+
 // state is what a page is told; live.js acts on it.
 type state struct {
 	Page  string `json:"page"`  // differs once open pages have to load again
@@ -189,19 +193,21 @@ func (l *live) follow(w http.ResponseWriter, r *http.Request) {
 	closing := l.closing(r)
 	turn := l.join()
 	defer l.leave(turn)
-	// Some middleware holds back the first kilobyte or so, to see if it is worth
-	// compressing. The comment fills that, so that every state arrives at once.
-	fmt.Fprintf(w, ":%2048s\n", "")
 	fmt.Fprint(w, "retry: 500\n") // connect again soon after the app restarts
 	for {
 		st, changed := l.state()
 		data, _ := json.Marshal(st) // three strings always encode
-		fmt.Fprintf(w, "data: %s\n\n", data)
+		// Some middleware holds back the first kilobyte or so, to see if it is
+		// worth compressing, and proxies that never flush hold back the last six,
+		// such as air's before v1.64. The comment fills both, so that every state
+		// arrives at once.
+		fmt.Fprintf(w, "data: %s\n\n:%8192s\n\n", data, "")
 		if rc.Flush() != nil {
 			return // this writer cannot stream: the page connects again instead
 		}
 		select {
 		case <-changed:
+		case <-time.After(pulse):
 		case <-turn:
 			fmt.Fprint(w, "retry: 2000\n") // let others have theirs
 			return

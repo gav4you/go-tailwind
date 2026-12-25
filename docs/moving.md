@@ -17,7 +17,7 @@ If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, 
 `go4wind` [was tried](../NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
 - **The version of Tailwind** is 3.4.19 or 4.3.5. If yours was older, the first diff in git can be large, and `go4wind` says why. [This is what changes](#if-your-tailwind-was-older).
-- **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `go4wind`.
+- **`--map`** names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `go4wind`. Otherwise the source map is the same. With `--minify` or `--optimize`, there is one from version 1.2 on.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `go4wind` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off. So without a terminal, as in most Docker containers, it ends at once, with no stylesheet and no error.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
@@ -102,6 +102,7 @@ Of 717 public Go projects with a `package.json`, 273 have Node for nothing but t
 | Node did this | Without Node |
 |---|---|
 | The stylesheet | `go4wind` |
+| Plugins for Tailwind | The most common ones are [part of `go4wind`](config.md#plugins). Download [any other](config.md#plugins-from-npm) once |
 | Scripts for the page, such as htmx and Alpine | Download each file once, into the folder that the app serves |
 | Bundling your own scripts, or TypeScript | [esbuild](https://github.com/evanw/esbuild), which is written in Go, as a tool in `go.mod`, or [in a Go program](front-ends.md#with-esbuild) that also builds the stylesheets |
 | Running and reloading | [`go4winddev`](go.md#serve-it-from-a-go-web-app) in the app, or [`go4wind -watch`](command.md#watch-mode) beside [`templ generate --watch`](https://templ.guide/developer-tools/live-reload-with-other-tools) or [air](https://github.com/air-verse/air) |
@@ -111,7 +112,7 @@ This gets esbuild and runs it:
     go get -tool github.com/evanw/esbuild/cmd/esbuild@latest
     go tool esbuild js/app.ts --bundle --minify --outfile=static/app.js
 
-Then `package.json`, the lock file and `node_modules` can go, and so can the stage for Node [in a Dockerfile](go.md#in-a-dockerfile-or-a-github-workflow).
+Then `package.json`, the lock file and what npm has put into `node_modules` can go, and so can the stage for Node [in a Dockerfile](go.md#in-a-dockerfile-or-a-github-workflow).
 
 - **You still need Node** for a front end in React, Vue or Svelte, which [can share the stylesheet](front-ends.md#a-go-back-end-with-a-node-front-end) with your Go pages, and for checks and tests that run in it, such as Prettier and Playwright.
 - **If your stylesheet imports a package from npm,** put a copy of the package's stylesheet next to it, and import that by its path: `@import "./swiper.css";`. The packages `tw-animate-css` and `shadcn` are [part of go4wind](config.md#tailwind-4) from version 1.2 on.
@@ -152,5 +153,4 @@ The script sees all classes that the page has in the end. A build only sees the 
 - **You want each release of Tailwind on the day it comes out.** `go4wind` is a port of it, so new versions come here later.
 - **You want what many people have used for years.** `go4wind` is new.
 - **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it.
-- **You need a source map of the minified stylesheet.** `go4wind` only has one without `-minify`.
 - **Your config or a plugin has to start a program or use the network.** It can't with `go4wind`, nor with the add-on [for configs that run code](config.md#configs-that-run-code).

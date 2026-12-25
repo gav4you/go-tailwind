@@ -421,7 +421,7 @@ func colorFuncs(v any) (out any, changed bool) {
 	return v, false
 }
 
-var themePathAlphaRe = lazyregexp.New(`^(.*?)\s*/\s*([^/]+)$`)
+var themePathAlphaRe = lazyregexp.New(jsRe(`^(.*?)\s*/\s*([^/]+)$`))
 
 func (r *themeResolver) resolvePath(key string, def any) any {
 	type themePath struct {

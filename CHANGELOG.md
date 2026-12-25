@@ -2,21 +2,17 @@
 
 ## v1.2.0 (not released yet)
 
-Version 1.1.0 is settled and only gets corrections, so what is new goes here.
-
 ### New
 
-- Configs and plugins can have classes and constructor functions, so they can use the packages for colors that are made of them, such as `chroma-js`, `color`, `colord`, `tinycolor2`, `polished` and `d3-color`. Until now these needed `go4windjs`. Of the 109 plugins from npm that we tried, 93 work with `go4wind` alone now, 70 before.
-- Plugins that change stylesheets with PostCSS, or selectors with postcss-selector-parser, no longer need `go4windjs` either. Neither package has to be installed. `tailwindcss-children`, `tailwindcss-named-groups`, `tailwindcss-scoped-preflight` and `tailwindcss-touch` are among the new ones.
+- Configs and plugins can have classes and constructor functions, so they can use the packages for colors that are made of them, such as `chroma-js`, `color`, `colord`, `tinycolor2`, `polished` and `d3-color`. Until now these needed `go4windjs`. Of the 109 plugins from npm that we tried, 94 work with `go4wind` alone now, 70 before.
+- Plugins that change stylesheets with PostCSS, or selectors with postcss-selector-parser, no longer need `go4windjs` either. Neither do configs that run a plugin for PostCSS of their own, as in `postcss([plugin]).process(css)`, or use postcss-js. None of these packages has to be installed. `tailwindcss-children`, `tailwindcss-named-groups`, `tailwindcss-scoped-preflight` and `tailwindcss-touch` are among the new ones.
 - Tailwind's base styles [for a part of the page only](docs/config.md#base-styles-for-a-part-of-the-page), without npm: with `tailwindcss-scoped-preflight`, or with ten lines in a config for Tailwind 3.
 - A project that has another version of a plugin than `go4wind` gets [the one that it has](docs/config.md#another-version-of-a-plugin), such as an installed daisyUI 4.10, or an older file `daisyui.mjs`. Until now `go4wind` used its own daisyUI, forms or typography for every project. So the stylesheet of such a project can change when you update `go4wind`, and is then the same as with Tailwind's own command. If `go4wind` can't read the project's plugin, it uses its own and says so.
-- `go4wind` reads more of JavaScript in configs: `Proxy`, templates with a function in front, `JSON` with a function that changes the values, labels, the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, and messages on the console with the time in them.
+- `go4wind` reads more of JavaScript in configs: `Proxy`, templates with a function in front, `JSON` with a function that changes the values, labels, the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, `structuredClone()`, `toPrecision()`, the names of functions, and messages on the console with the time in them.
+- When a plugin is missing, the message says [how to get it](docs/config.md#plugins-from-npm), with npm or without.
 - `go4windjs` builds with packages that `go4wind` has itself, such as lodash, when they are not installed. Its `Math.exp()`, `Math.log()` and `Math.atan2()` give the last digit that Node gives.
 - Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `go4wind` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
 - When a plugin has something to say, `go4wind` passes it on, such as `Cannot find "mdi--hom". Bad icon name?` from `@iconify/tailwind`. With Tailwind 4 such a name can end the build. Then the reason is with the error now, which was only "Cannot convert undefined or null to object".
-- With Tailwind 4, `go4wind` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
-- `go4wind` says which broken CSS it leaves out of the stylesheet, and where it is: with Tailwind 4 for `-minify`, `-optimize` and `-browsers`, and with both versions for `-pipeline next`. One wrong value can take more along: in `@theme` it is every variable before it, as with Tailwind, and only in the minified stylesheet.
-- With Tailwind 4, a missing `)`, as in `@media (width >= 640px {`, takes the rest of the file along. Tailwind's own command doesn't say so, and `go4wind` has a warning now.
 - `go4wind check` reports each name that lacks a color or a font in your theme when it stands next to other classes of Tailwind's, such as `border-input` in a component that was copied from somewhere else, or `font-inter`. It kept some of them to itself. So if it is one of your tests, it can start to fail.
 - `go4wind check` suggests the right class more often. For `min-w-sm` it had `max-w-sm`, which does the opposite, and has `min-w-[24rem]` now. For `hidden xs:block` it had `max-sm:block`, and now says that the theme has no breakpoint `xs`. With Tailwind 3 it says why `bg-brand/90` has no CSS when `bg-brand` has.
 - [A loader for webpack, Rspack and Turbopack](docs/front-ends.md#in-a-node-build) with Tailwind 4, which `go4wind -webpack-loader` writes. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`, and the CSS is the same. It also has source maps, and says where a mistake is.
@@ -26,6 +22,9 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - A theme copied from [shadcn/ui](https://ui.shadcn.com) builds without Node. The stylesheets that it imports, `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1, [are part of `go4wind`](docs/config.md#tailwind-4). A project that has these packages gets its own.
 - When a stylesheet imports a package that isn't installed, the message says how to go on without Node. If there is a file with that name, it says to write `./` in front of it.
 - `go4wind -watch` and `go4wind.Watch` hear about a save from the system, on Linux, macOS, Windows and the BSDs. With 300 files a save is in the stylesheet after 0.03 s, which took 0.08, and with 6,600 after 0.06, which took 0.27. After the first save, waiting takes next to no time of the processor. Where the system says nothing, as on network drives, `go4wind` finds a save by itself, as before.
+- `go4wind` warns about an `@import` or a `@tailwind` rule without its semicolon. With `@import "tailwindcss"` and another rule in the next line, browsers pass over all of Tailwind's CSS, and Tailwind's own command says nothing. With Tailwind 4 `go4wind check` has a remark about it too. There is also a warning when the input CSS is empty, and the first line of the output says when it has nothing of Tailwind.
+- `go4wind check` finds a misspelled class that stands alone in more places of Go and JavaScript code: after the attribute's name, as in `SetAttr("class", "text-smm")`, `html.Attribute{Key: "class", Val: "text-smm"}` and `el.Call("setAttribute", "class", "text-smm")`, in `el.Get("classList").Call("add", "text-smm")`, and in variables and fields called `cls`.
+- With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
 
 ### Fixed
 
@@ -38,15 +37,19 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - With Tailwind 3 in a Node build, the comment with Tailwind's licence had other spaces than from `tailwindcss` if the first comment in the stylesheet has no text. Then a tool that minifies the CSS after it, such as esbuild, could keep the comment.
 - `go4windjs` builds with configs that use Node's `AsyncLocalStorage`, such as the one that Nuxt's module for Tailwind 3 writes. Functions given to `queueMicrotask()` and `process.nextTick()` run in the order of Node.
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, `arguments` as a text, half of a character such as `'\ud83d'`, and a name that is used above the line with its `let` or `const`. Now they get Node's, or `go4wind` says that it can't read them.
-- With Tailwind 3, a function in the theme that a plugin calls itself, as in `theme('glow').soft(2)`, got an empty object in place of the 2. So the stylesheet had values such as `[object Object]px`, with `tailwindcss-shadow` for example.
+- `go4windjs` put items that count as equal in another order than Node when a config sorts from large to small with a minus sign, as in `sort((a, b) => -(a.size - b.size))`. The rules in the CSS could then be in another order. Random tests found it. And `go4wind` itself no longer stops at a list with 64 items or more and a function that is no real order, such as `(a, b) => a > b`.
 - When a plugin asks `theme()` or `config()` for something that is not there, it gets its own default value back. It was a copy, so `go4windjs` gave other CSS for a plugin that compares it or changes it, and `go4wind` stopped at the change.
+- A config that declares a name twice in the same place, as in `const a = 1; let a = 2`, stops the build and gets a message with the line, as in Node. Before, the second value counted.
 - `go4wind` stopped at a function that a config declares in a block and calls after it, and at a variable that first had the time or a random number and then got another value.
 - With Tailwind 3, `-minify` wrote a few rare things in another way than Tailwind's command: selectors with a namespace or with a comment in an attribute, addresses with a `^` or a wrong port in them, a few rules that `@apply` puts in one `@media` inside another, and SVG images with a path or a `transform` that isn't valid. Random tests found them. No public project that we tried has one.
+- With Tailwind 3, `@apply` with a no-break space between two classes stopped the build and said that the class does not exist. Text that was copied from a web page can have such spaces. Now they separate the classes, as with `tailwindcss`, and `theme()`, colors, shadows and variants take them too. And `@supports (: grid)`, without a property, stops the build with a message, where Tailwind's command stops too.
 - When a page imports a package of the project itself that isn't there, because a tool such as sqlc has yet to write it, the warning said to add it with `go get`. Now it says to run that tool first, and the build doesn't wait for the `go` command.
 - With Tailwind 3, a config that was written on Windows, with `content: ['.\\views\\**\\*.html']`, finds its pages on Linux and macOS too, as with `tailwindcss`. Before, the stylesheet had no classes there.
 - Some rare things in configs and stylesheets for Tailwind 3 are as with `tailwindcss` now: a list as the path in `theme(['spacing', '1.5'])`, what a plugin gets from `config('content')` and `theme('')`, and `theme("spacing[1/2]")` in a stylesheet, which is an error and gave the value of `spacing[1]`. The comment `/* autoprefixer grid: on */` stops a build only where Internet Explorer needs something that `go4wind` can't write, and the message says what to do.
+- In watch mode, an edit of the input CSS or the config that brings in other files, such as with a new `@source`, named all of these as changed. With `go4winddev`, open pages then loaded again, and now they only get the new styles.
+- In development, a page with `go4winddev` stopped following your edits after its connection died without a word: behind the proxy of Vite or Browsersync when the app was restarted, and on a phone that changed its network. Behind the proxy of air before v1.64, new styles and errors never got to the page. Now they do.
 
-## v1.1.0 (not released yet)
+## v1.1.0 (2026-12-25)
 
 `go4wind init` writes the files for a first build. Most configs and plugins that needed the add-on `go4windjs` no longer do. Front ends with Tailwind 4 can get their CSS from `go4wind` in Vite, Next.js and other Node builds. An app can build its stylesheet by itself, and its components can merge classes. `go4wind -diff` says when a stylesheet is out of date. Builds take about half as long.
 
@@ -71,7 +74,8 @@ With the add-on, this updates both:
 - With Tailwind 3, `-minify` gives the same file as that option of Tailwind's own command, byte for byte, and with the SVG images in it made smaller too. Version 1.0 only takes out white space and comments there, so the file is now often 5% to 20% smaller. [The notes](NOTES.md#the-minifier-for-tailwind-3) say how it is checked.
 - `-browsers "chrome 99, safari 15.4"` makes the stylesheet work in [older browsers](docs/command.md#older-browsers) as well. With Tailwind 4 the colours of the theme are missing in Chrome before 111, and Tailwind's own command has no option for that.
 - Source maps with Tailwind 4: `go4wind -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `go4winddev` can add them too.
-- Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
+- Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`. Warnings about CSS that is lost always name the line, also for what an `@apply` brings.
+- With Tailwind 4, `go4wind` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
 - When `go4wind` replaces a stylesheet that another version of Tailwind wrote, it says so. Then lines change that nobody touched, because each version writes some CSS in another way.
 
 #### Configs and plugins
@@ -145,7 +149,7 @@ With the add-on, this updates both:
 - When a config changes an object after it gave that to `plugin()`, the change was lost, and with it the classes that need it. Tailwind reads the object later, and now `go4wind` does too.
 - `Node.SetSelectors`, for plugins written in Go, puts between the selectors what PostCSS puts there. Until now that was a comma and a space, also for a rule without a space before its brace.
 
-## v1.0.0 (not released yet)
+## v1.0.0 (2026-12-25)
 
 The first release of go4wind: Tailwind CSS 3.4.19 and 4.3.5, written in Go for Go developers. It needs no Node, JavaScript engine, cgo or wasm, and has no dependencies. The same config, classes and input CSS give the stylesheet that Tailwind itself writes, byte for byte, apart from the [known limits](docs/limits.md#known-limits).
 
@@ -160,6 +164,7 @@ The [README](README.md) shows how to use it, and says [what stays the same](READ
 - For Tailwind 3, it reads the project's own `tailwind.config.js` or `.ts` in Go. The config can also be JSON or a Go value.
 - For [Tailwind 4](docs/config.md#tailwind-4), it reads the stylesheet with `@import "tailwindcss"` and the config in it, and finds the files to scan by itself. Unlike Tailwind, it leaves out [what Go puts into a project](docs/moving.md#in-place-of-tailwinds-command), such as compiled programs.
 - `-minify` for production. With Tailwind 4 it gives the same file as that option of Tailwind's own command, and so does `-optimize`.
+- Warnings about CSS that is lost. The minifier leaves out what is not valid, such as `color: var(...)`, and the declarations before it in the same rule, as Tailwind's own does. `go4wind` says what that is, and where. With Tailwind 4, it also says when a missing `)` takes the rest of a file along.
 - Three pipelines for Tailwind 3: `cli` matches the `tailwindcss` command, `postcss` is plain Tailwind output for a bundler, and `next` is minified the way a Next 16 production build does it.
 - It [runs nothing from the project](docs/limits.md#projects-you-dont-trust) that it builds, and writes only the stylesheet. So harmful code in a config or a plugin does nothing.
 - Scanning of any text file for class names with Tailwind's own rules, templ and Go files included.

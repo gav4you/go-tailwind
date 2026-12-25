@@ -12,7 +12,7 @@ import (
 // listener starts a Listener, or skips the test on a system that can't tell about changes.
 func listener(t *testing.T) *Listener {
 	t.Helper()
-	l := New()
+	l := New(Early(t.Context()))
 	if l == nil {
 		if slices.Contains([]string{"linux", "windows", "darwin", "freebsd", "netbsd", "openbsd", "dragonfly"}, runtime.GOOS) {
 			t.Fatal("the system should tell about changes, and New returned nil")

@@ -7,17 +7,18 @@
 // licenses/python.txt. Changed: it is in Go, and sorts a slice, without the steps
 // for arrays with holes or ones that change meanwhile.
 
-package tailwind
+// Package jssort sorts lists as JavaScript does in Node.
+package jssort
 
 import "slices"
 
-// v8Sort sorts a copy of list as Array.prototype.sort does in Node 11 to 26.
+// Sort sorts a copy of list as Array.prototype.sort does in Node 11 to 26.
 //
 // Every stable sort has the same result, unless cmp contradicts itself: a
 // before b, b before c and c before a. Tailwind's comparison of two rules with
 // several variants can. The result then depends on which items are compared,
 // so this is TimSort as V8 has it, comparison by comparison.
-func v8Sort[T any](list []T, cmp func(a, b T) int) []T {
+func Sort[T any](list []T, cmp func(a, b T) int) []T {
 	s := timSort[T]{items: slices.Clone(list), cmp: cmp, minGallop: gallopWins}
 	// Runs of 32 to 64 items, so that their number is a power of 2 or just less
 	n, minRun, odd := len(list), len(list), 0

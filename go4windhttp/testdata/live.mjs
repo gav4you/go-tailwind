@@ -9,15 +9,17 @@ class Tab {
   stored = new Map()
   entries = 0
   time = 1e12
+  timers = 0
   loads = 0 // how often a page loaded itself again
+  answer = '<script src="live.js" data-page="1">' // what the app has for the page now
 
   // open shows a page that the app made when its mark was that one.
   open(address, mark, { type = 'navigate', redirectCount = 0, entry = ++this.entries } = {}) {
     const tab = this
     const asked = this.time
     this.time += 300
-    const page = { address, mark, entry, says: '' }
-    const link = { href: 'http://localhost/styles/app.1.css', cloneNode: () => ({ remove() {} }), after: (l) => (page.styles = l.href) }
+    const page = { address, mark, entry, says: '', timers: new Map(), connections: [] }
+    const link = { href: 'http://localhost/styles/app.1.css', cloneNode: () => ({ remove() {} }), after: (l) => (page.styles = l) }
     const globals = {
       document: {
         currentScript: { src: 'http://localhost/styles/live.js', dataset: { page: mark } },
@@ -35,8 +37,14 @@ class Tab {
       },
       window: { navigation: { currentEntry: { id: `entry ${entry}` }, addEventListener: (_, f) => (page.navigate = f) } },
       location: { href: address, reload: () => (page.gone = true) },
-      fetch: async () => ({ type: 'basic', text: async () => '<script src="live.js" data-page="1">' }),
-      EventSource: class { set onmessage(f) { page.message = f } },
+      fetch: async () => ({ type: 'basic', text: async () => tab.answer }),
+      EventSource: class {
+        constructor() { page.connections.push(this) }
+        set onmessage(f) { page.message = f }
+        close() { this.closed = true }
+      },
+      setTimeout: (f, ms) => (page.timers.set(++this.timers, { f, at: tab.time + ms }), this.timers),
+      clearTimeout: (id) => page.timers.delete(id),
     }
     new Function(...Object.keys(globals), script)(...Object.values(globals))
     this.page = page
@@ -54,6 +62,16 @@ class Tab {
     this.loads++
     this.open(page.address, cached, { type: 'reload', entry: page.entry })
     return true
+  }
+
+  // wait lets time pass in which the app says nothing.
+  wait(ms) {
+    this.time += ms
+    for (const [id, { f, at }] of this.page.timers) {
+      if (at > this.time) continue
+      this.page.timers.delete(id)
+      f()
+    }
   }
 
   // send sends a form, without opening the answer.
@@ -77,7 +95,7 @@ const tests = {
     tab.open(home, 'a.1')
     assert.equal(await tab.tell('a.2', 'home.html', { cached: 'a.1' }), true)
     assert.equal(await tab.tell('a.2', 'home.html', { cached: 'a.1' }), false)
-    assert.match(tab.page.styles, /app\.2\.css$/)
+    assert.match(tab.page.styles.href, /app\.2\.css$/)
     assert.equal(await tab.tell('a.3', 'home.html'), true)
   },
   async 'back to a page from before a change'() { // issue 156
@@ -95,7 +113,7 @@ const tests = {
     const answer = tab.open(order, 'a.1')
     assert.equal(await tab.tell('a.2', 'templates/order.html'), false)
     assert.match(answer.says, /^templates\/order\.html changed\. This page answers a form/)
-    assert.match(answer.styles, /app\.2\.css$/)
+    assert.match(answer.styles.href, /app\.2\.css$/)
     // Someone loads it again, and later comes back to it.
     tab.open(order, 'a.2', { type: 'reload', entry: answer.entry })
     assert.equal(await tab.tell('a.3', 'templates/order.html'), false)
@@ -142,6 +160,39 @@ const tests = {
     // Once someone has loaded the page, it counts again.
     tab.open(order, 'a.53', { type: 'reload' })
     assert.equal(await tab.tell('a.54', 'visits.txt'), true)
+  },
+  async 'an error in place of the page'() {
+    const tab = new Tab()
+    const page = tab.open(home, 'a.1')
+    tab.answer = 'no database'
+    for (let i = 0; i < 3; i++) assert.equal(await tab.tell('a.2', 'home.html'), false)
+    assert.match(page.says, /the app now answers:\n\nno database$/)
+    assert.equal(page.styles, undefined) // the new ones may lack something that this page has
+  },
+  async 'a stylesheet that did not load'() {
+    const tab = new Tab()
+    const page = tab.open(home, 'a.1')
+    await tab.tell('a.1', '')
+    const { styles } = page
+    await tab.tell('a.1', '')
+    assert.equal(page.styles, styles)
+    styles.onerror()
+    await tab.tell('a.1', '')
+    assert.notEqual(page.styles, styles)
+  },
+  async 'a dead connection'() {
+    const tab = new Tab()
+    const { connections } = tab.open(home, 'a.1')
+    for (let i = 0; i < 9; i++) {
+      tab.wait(2000)
+      await tab.tell('a.1', '')
+    }
+    assert.equal(connections.length, 1)
+    tab.wait(6000)
+    assert.deepEqual(connections.map((c) => c.closed), [true, undefined])
+    tab.wait(6000) // the app is still away
+    assert.deepEqual(connections.map((c) => c.closed), [true, true, undefined])
+    assert.equal(await tab.tell('b.0', ''), true) // it was restarted
   },
   async 'someone who saves often'() {
     const tab = new Tab()

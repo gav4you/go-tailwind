@@ -15,7 +15,7 @@ It builds once and exits, unless you add `-watch`. If `go4wind` is [in your `go.
 | `-m`, `-minify` | Make the output small, for production. |
 | `-optimize` | Only rewrite new CSS for the browsers that [Tailwind 4](config.md#tailwind-4) supports. |
 | `-browsers` | [Older browsers](#older-browsers) in which the stylesheet has to work as well, each with its oldest version, separated by commas: `-browsers "chrome 99, safari 15.4"`. Not with `-pipeline next`. |
-| `-map` | With Tailwind 4, add a source map: the developer tools of a browser then show which line of which file a style comes from. `-map=static/app.css.map` puts it in a file of its own. Not together with `-minify`, `-optimize` or `-browsers` yet. |
+| `-map` | With Tailwind 4, add a source map: the developer tools of a browser then show which line of which file a style comes from. `-map=static/app.css.map` puts it in a file of its own. From version 1.2 on also together with `-minify`, `-optimize` or `-browsers`. |
 | `-c`, `-config` | The [config](config.md#config-for-tailwind-3) for Tailwind 3. Default: the one in the current folder, or else in a `-frontend` folder. |
 | `-content` | Globs of the files to scan with Tailwind 3, separated by commas. Default: the config's `content`, or all files if there is no config. |
 | `-cwd` | The folder to work in, if it is not the current one. The paths in the other options start there. |

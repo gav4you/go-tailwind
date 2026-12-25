@@ -111,6 +111,22 @@ export const EXAMPLES = [
     @tailwind utilities source(none);
     @source "./a/**/*.html"; @source not './b'; @source inline("p-{1..5} {a,b{c,d}}"); @source not inline("p-3");
   `, 'p-2 p-3 [a:b]'),
+  example('backslashes before a space and before !important', String.raw`
+    .a { --b: \\\ ; --c: \\ ; --d: \\\\\ ; --e: x\\\!important; color: red\\!important; }
+    @tailwind utilities;
+  `),
+  example('comments with a licence', `
+    /*! The licence of this file. */
+    @tailwind utilities;
+    .a { /*! Of this rule: */ color: red; /* gone */ }
+    /*!*/ .b { color: red; } /*!x*/
+  `, 'flex'),
+  example('signs after a math function', '@tailwind utilities;', 'w-[calc(1px+2px)+3px] [mask:calc(1px+2px)_a-b] [grid-area:min(1,2)/a-b/max(1,2)*3]'),
+  example('numbers that JavaScript reads as hexadecimal', `
+    @theme { --color-red: red; }
+    .a { color: --theme(--color-red / 0x1); fill: --theme(--color-red / 0b10); stroke: --theme(--color-red / 0o7); top: --theme(--color-red / 0xg); }
+    @tailwind utilities;
+  `, 'font-stretch-0x64% font-stretch-0b1100100% font-stretch-0o144% font-stretch-0XC8% font-stretch-0x31% font-stretch-0b2% font-stretch-0x% bg-red/0x32'),
 
   // Tailwind 4.3.5 gets these wrong, and so does this port
   example('the second of two equal at-rules loses all but its first declaration',

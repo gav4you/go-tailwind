@@ -23,8 +23,9 @@ type Kind int
 const (
 	// Attr is a class attribute: class="...", className={...}, :class="...".
 	Attr Kind = iota
-	// Code is a class helper's argument, or a field or variable named for
-	// classes: templ.KV("..."), clsx("..."), Class: "...", baseClasses := "...".
+	// Code is a class helper's argument, a field or variable named for classes,
+	// or what follows the attribute's name: templ.KV("..."), clsx("..."),
+	// Class: "...", baseClasses := "...", SetAttr("class", "...").
 	Code
 	// Text is any other quoted text of two words or more. It may well not be
 	// about classes, so judge it by its words.
@@ -77,6 +78,7 @@ func Find(name, src string) []List {
 	}
 	f.named()
 	f.calls()
+	f.pairs()
 	f.quoted()
 	lists := *f.lists
 	sort.SliceStable(lists, func(i, j int) bool { return lists[i].pos() < lists[j].pos() })
@@ -156,15 +158,15 @@ func WithoutComments(src string) string {
 
 // ---- where classes are written ----
 
-// nameRe matches a name that ends in class, classes, className, classNames or
-// classList, and the operator that gives it a value.
-var nameRe = lazyregexp.New(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?|CLASS(?:ES|_NAMES?)?)["'\]]*\??[ \t]*(:=|\+=|=>|=|:)\s*`)
+// nameRe matches a name that ends in class, classes, className, classNames,
+// classList or cls, and the operator that gives it a value.
+var nameRe = lazyregexp.New(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?|CLASS(?:ES|_NAMES?)?|[cC]ls)["'\]]*\??[ \t]*(:=|\+=|=>|=|:)\s*`)
 
 var directiveRe = lazyregexp.New(`^[^\s=>{"'/]+`)
 
 // named reads the values of attributes, fields and variables named for classes.
 func (f *finder) named() {
-	if !strings.Contains(f.src, "lass") && !strings.Contains(f.src, "LASS") {
+	if !strings.Contains(f.src, "lass") && !strings.Contains(f.src, "LASS") && !strings.Contains(f.src, "cls") && !strings.Contains(f.src, "Cls") {
 		return // most files of a project, without the time the expression takes
 	}
 	for _, m := range nameRe.FindAllStringSubmatchIndex(f.src, -1) {
@@ -176,8 +178,11 @@ func (f *finder) named() {
 		if op == "=" && (c == '=' || c == '>') || op == ":" && c == ':' {
 			continue // a comparison, or Foo::bar
 		}
+		if before != "" && strings.HasPrefix(f.src[m[3]:], "cls") && before[len(before)-1] != '_' && isNameByte(before[len(before)-1]) {
+			continue // acls
+		}
 		touching := p == m[5]
-		if f.svelte && op == ":" && touching {
+		if f.svelte && op == ":" && touching && strings.HasSuffix(f.src[:m[4]], "class") {
 			if d := directiveRe.FindString(f.src[p:]); d != "" {
 				f.add(Attr, []Word{{d, p}}, nil)
 			}
@@ -316,6 +321,37 @@ func (f *finder) calls() {
 			f.expression(open, Code, nil)
 		case c == '(' && isClassFunc(name):
 			f.expression(open+1, Code, []frame{callFrame(name)})
+		}
+	}
+}
+
+// pairRe matches the rest of an attribute's name that is a string, up to the
+// classes in the next one: SetAttr("class", "..."), html.Attribute{Key: "class",
+// Val: "..."}, xml.Attr{Name: xml.Name{Local: "class"}, Value: "..."}.
+var pairRe = lazyregexp.New("^(?:Name)?[\"'`]\\s*(?:\\}\\s*,\\s*Val(?:ue)?\\s*:|,(?:\\s*Val(?:ue)?\\s*:)?)\\s*")
+
+// listCallRe matches what follows the name classList where Go calls one of its
+// methods: el.Get("classList").Call("add", "...").
+var listCallRe = lazyregexp.New(`^(?:"\))?\s*\.\s*Call\(\s*"(?:add|remove|toggle|replace|contains)"\s*,`)
+
+// pairs reads the classes that follow the name of their attribute.
+func (f *finder) pairs() {
+	const name, list = "lass", "List"
+	for at := 0; ; {
+		i := strings.Index(f.src[at:], name)
+		if i < 0 {
+			return
+		}
+		at += i + len(name)
+		rest := f.src[at:min(len(f.src), at+maxExpression)]
+		if strings.HasPrefix(rest, list) {
+			if m := listCallRe.FindStringIndex(rest[len(list):]); m != nil {
+				f.expression(at+len(list)+m[1], Code, []frame{{classes: true}})
+			}
+		} else if start := at - len("class"); start > 0 && f.src[start] == 'c' && isQuote(f.src[start-1]) {
+			if m := pairRe.FindStringIndex(rest); m != nil && at+m[1] < len(f.src) && !f.done[at+m[1]] {
+				f.expression(at+m[1], Code, nil)
+			}
 		}
 	}
 }

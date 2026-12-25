@@ -36,7 +36,7 @@ func dashify(s string) string {
 	return out
 }
 
-var importantRe = lazyregexp.New(`(?i)\s*!important\s*$`)
+var importantRe = lazyregexp.New(jsRe(`(?i)\s*!important\s*$`))
 
 func jsDecl(parent *Node, name string, value any) {
 	if value == nil {
@@ -77,7 +77,7 @@ func jsDecl(parent *Node, name string, value any) {
 	parent.Append(d)
 }
 
-var atNameRe = lazyregexp.New(`^@(\S+)(\s+([\s\S]*)\s*)?`)
+var atNameRe = lazyregexp.New(jsRe(`^@([^\s]+)(\s+((?s:.*))\s*)?`))
 
 func jsParse(obj *Obj, parent *Node) {
 	for _, name := range obj.names {
@@ -322,4 +322,4 @@ func joinSelectors(existing string, sels []string) string {
 	return strings.Join(sels, sep)
 }
 
-var commaSepRe = lazyregexp.New(`,\s*`)
+var commaSepRe = lazyregexp.New(jsRe(`,\s*`))

@@ -13,18 +13,14 @@ import (
 // of the tree, cached per root like root.rawCache. The Tailwind CLI's
 // formatNodes pass (formatNodes below) is applied by [Build] before this in
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
-func Format(root *Node) string {
-	s := &stringifier{}
-	s.format(root)
-	return s.b.String()
-}
+func Format(root *Node) string { return root.write(&stringifier{}) }
 
 // PlacesAt returns where parts of the CSS that [Format] makes of root come from, for the
 // bytes where they start, as "file:line:column". What comes from a class name, a plugin
 // or Tailwind itself, and not from the project's CSS, has "".
 func PlacesAt(root *Node, starts []int) []string {
 	s := &stringifier{starts: map[int]*Node{}}
-	s.format(root)
+	root.write(s)
 	places := make([]string, len(starts))
 	// The last place in each file. Most come one after the other, so each part of a file
 	// is read once, and not again for every place after it
@@ -57,11 +53,12 @@ func PlacesAt(root *Node, starts []int) []string {
 
 // String returns the node as CSS, like PostCSS's toString(): without the space
 // before it or a semicolon after it.
-func (n *Node) String() string {
-	if n.Type == RootNode {
-		return Format(n)
+func (n *Node) String() string { return n.write(&stringifier{}) }
+
+func (n *Node) write(s *stringifier) string {
+	if n.Type == RootNode && n.HasBOM {
+		s.b.WriteString("\ufeff")
 	}
-	s := &stringifier{}
 	s.stringify(n, false)
 	return s.b.String()
 }
@@ -115,16 +112,10 @@ func escapeHTMLInCSS(s string) string {
 type stringifier struct {
 	b      strings.Builder
 	starts map[int]*Node // which node starts at a byte, or nil
-}
-
-func (s *stringifier) format(root *Node) {
-	if root.HasBOM {
-		s.b.WriteString("\ufeff")
-	}
-	s.body(root)
-	if root.AfterSet && root.After != "" {
-		s.b.WriteString(escapeHTMLInCSS(root.After))
-	}
+	// proxied is for a node that is a proxy, as the plugins of PostCSS get them. PostCSS
+	// compares it with the nodes themselves then, which it never is.
+	proxied bool
+	postcss postcssVersion
 }
 
 // up is the node's parent in postcss, which an orphan has none of.
@@ -224,7 +215,7 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 	}
 	parent := n.up()
 	if detect == "before" {
-		if parent == nil || (parent.Type == RootNode && parent.first() == n) {
+		if parent == nil || (parent.Type == RootNode && parent.first() == n && (!s.proxied || parent.hasProxy(0))) {
 			return ""
 		}
 	}
@@ -252,13 +243,15 @@ func (s *stringifier) raw(n *Node, own, detect string) any {
 	case "beforeOpen":
 		value = rawBeforeOpen(root)
 	case "beforeRule":
-		value = rawBeforeRule(root)
+		value = s.rawBeforeRule(root)
 	case "colon":
 		value = rawColon(root)
 	case "emptyBody":
 		value = rawEmptyBody(root)
 	case "indent":
-		value = rawIndent(root)
+		if !s.proxied {
+			value = rawIndent(root)
+		}
 	case "semicolon":
 		value = rawSemicolon(root)
 	default: // commentLeft / commentRight: the first raws.left / raws.right
@@ -393,10 +386,10 @@ func rawBeforeOpen(root *Node) any {
 	return value
 }
 
-func rawBeforeRule(root *Node) any {
+func (s *stringifier) rawBeforeRule(root *Node) any {
 	var value any
 	root.Walk(func(i *Node) bool {
-		if hasNodes(i) && (i.up() != root || root.first() != i) && i.BeforeSet {
+		if hasNodes(i) && (s.proxied || i.up() != root || root.first() != i) && i.BeforeSet {
 			value = lastLineCut(i.Before)
 			return false
 		}
@@ -469,17 +462,20 @@ func (s *stringifier) body(n *Node) {
 		last--
 	}
 	semicolon, _ := s.raw(n, "semicolon", "").(bool)
+	proxied := s.proxied
 	for i, c := range n.Nodes {
+		s.proxied = proxied || n.hasProxy(i)
 		semi := last != i || semicolon
-		if !semi && i < len(n.Nodes)-1 &&
-			((c.Type == AtRuleNode && !c.HasBody) || (c.Type == DeclNode && strings.HasPrefix(c.Prop, "--"))) {
-			semi = true
+		if !semi && i < len(n.Nodes)-1 {
+			semi = c.Type == AtRuleNode && !c.HasBody && !s.postcss.before(5, 21) ||
+				c.Type == DeclNode && strings.HasPrefix(c.Prop, "--") && !s.postcss.before(5, 22)
 		}
 		if before := s.rawStr(c, "before", ""); before != "" {
 			s.b.WriteString(escapeHTMLInCSS(before))
 		}
 		s.stringify(c, semi)
 	}
+	s.proxied = proxied
 }
 
 func (s *stringifier) atruleStart(n *Node) string {
@@ -493,7 +489,7 @@ func (s *stringifier) atruleStart(n *Node) string {
 		if params != "" {
 			afterName = " "
 		}
-	} else if n.AfterName == "" && params != "" && !atNameEndRe.MatchString(params[:1]) {
+	} else if n.AfterName == "" && params != "" && !atNameEndRe.MatchString(params[:1]) && !s.postcss.before(5, 20) {
 		afterName = " "
 	} else {
 		afterName = n.AfterName

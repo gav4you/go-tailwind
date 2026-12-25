@@ -88,7 +88,7 @@ func (b *Builder) Watch(ctx context.Context, fn func(Event)) error {
 	}
 	b.addWatcher(1)
 	defer b.addWatcher(-1)
-	w := watcher{b: b, system: notify.New()}
+	w := watcher{b: b, system: notify.New(ctx)}
 	if w.system != nil {
 		w.news = w.system.C
 		defer w.system.Close()

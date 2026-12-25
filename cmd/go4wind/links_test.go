@@ -17,6 +17,7 @@ var (
 	heading   = regexp.MustCompile(`(?m)^#{1,6} (.+)$|<a name="([^"]+)">`)
 	link      = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
 	address   = regexp.MustCompile(`https://github\.com/gav4you/go4wind[\w./?=#-]*`)
+	conflict  = regexp.MustCompile(`(?m)^(<{7}|>{7}) .*`)
 )
 
 // anchors returns the addresses that GitHub gives the headings of a Markdown file,
@@ -43,7 +44,8 @@ func anchors(text string) map[string]bool {
 }
 
 // TestLinks follows the links from one file of the repository to another, and the
-// addresses of the documentation in its code, such as those in messages.
+// addresses of the documentation in its code, such as those in messages. It also
+// finds the marks that a merge left in a page.
 func TestLinks(t *testing.T) {
 	root := os.DirFS("../..")
 	if _, err := fs.Stat(root, "research"); err != nil {
@@ -101,6 +103,9 @@ func TestLinks(t *testing.T) {
 			text := codeSpan.ReplaceAllString(codeBlock.ReplaceAllString(read(t, "../../"+file), ""), "")
 			for _, m := range link.FindAllStringSubmatch(text, -1) {
 				follow(file, m[2])
+			}
+			if mark := conflict.FindString(text); mark != "" {
+				t.Errorf("%s has a conflict that nobody solved: %s", file, mark)
 			}
 		case ".go", ".js", ".cjs", ".yml":
 			for _, target := range address.FindAllString(read(t, "../../"+file), -1) {

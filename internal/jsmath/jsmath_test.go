@@ -31,6 +31,19 @@ func TestFormat(t *testing.T) {
 	})
 }
 
+func TestToPrecision(t *testing.T) {
+	texts(t, "precision", func(x float64, text string) {
+		digits, want, _ := strings.Cut(text, " ")
+		n, err := strconv.Atoi(digits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ToPrecision(x, n); got != want {
+			t.Errorf("ToPrecision(%v, %d) = %q, Node gives %q", x, n, got, want)
+		}
+	})
+}
+
 func TestNumber(t *testing.T) {
 	texts(t, "number", func(x float64, text string) {
 		if got := Number(text); !same(got, x) {

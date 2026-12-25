@@ -148,3 +148,48 @@ func ToFixed(x float64, digits int) string {
 	}
 	return strconv.FormatFloat(x+0, 'f', digits, 64) // -0 is 0 there
 }
+
+// ToPrecision is x.toPrecision(digits), with at least one digit.
+func ToPrecision(x float64, digits int) string {
+	if x-x != 0 {
+		return Format(x)
+	}
+	// All digits of the number, which has fewer than 800: halfway between two
+	// results, JavaScript takes the larger one, and Go the even one.
+	all, exp, _ := strings.Cut(strconv.FormatFloat(math.Abs(x), 'e', 800, 64), "e")
+	d := []byte("0" + all[:1] + all[2:])
+	e, _ := strconv.Atoi(exp)
+	up := d[digits+1] >= '5'
+	d = d[:digits+1]
+	for i := digits; up; i-- {
+		if up = d[i] == '9'; up {
+			d[i] = '0'
+		} else {
+			d[i]++
+		}
+	}
+	if d[0] == '0' {
+		d = d[1:]
+	} else { // 9.99 with two digits is 10
+		d, e = d[:digits], e+1
+	}
+	s := string(d)
+	switch {
+	case e < -6 || e >= digits:
+		if digits > 1 {
+			s = s[:1] + "." + s[1:]
+		}
+		if s += "e"; e > 0 {
+			s += "+"
+		}
+		s += strconv.Itoa(e)
+	case e < 0:
+		s = "0." + strings.Repeat("0", -e-1) + s
+	case e < digits-1:
+		s = s[:e+1] + "." + s[e+1:]
+	}
+	if x < 0 {
+		s = "-" + s
+	}
+	return s
+}

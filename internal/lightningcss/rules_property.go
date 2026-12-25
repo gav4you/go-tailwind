@@ -11,6 +11,7 @@ import "strings"
 
 // PropertyRule is @property.
 type PropertyRule struct {
+	loc
 	Name     string
 	Syntax   syntaxString
 	Inherits bool

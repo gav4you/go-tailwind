@@ -30,6 +30,7 @@
  "classes": ".tw-a:hover > .tw-b\\/2, #c .tw-d",
  "escaped": ".md\\:w-1\\/2\\.5.1x",
  "kinds": [[["selector",null],["tag","a"],["class","b"],["id","c"],["combinator",">"],["universal","*"],["pseudo","::before"],["pseudo",":not"],["selector",null],["class","d"],["combinator"," "],["attribute","[e=f]"],["combinator"," "],["nesting","&"],["pseudo",":nth-child"],["selector",null],["tag","2n"],["combinator","+"],["tag","1"]],null],
+ "walkInWalk": [[".a0",".b0",".c1",".d2"],null],
  "toTheEnd": [".a:focus::before",".a:hover:focus::after, .b:focus","a:focus"],
  "inside": [":where(.a)",":where(.a .b)"],
  "scoped": ".scope .a,.scope  .b > .c",

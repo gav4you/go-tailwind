@@ -5,6 +5,7 @@ const colors = require('tailwindcss/colors')
 const defaultTheme = require('tailwindcss/defaultTheme')
 
 const text = '  Hello World-wide_web 2xl  ', words = ['sm', 'lg', '2xl', 'md'], n = [3, 1, 10, 2]
+const sizes = [['b', 1], ['a', 1], ['c', 0], ['d', 1], ['e', 2]], many = Array.from({ length: 100 }, (_, i) => (i * 37) % 64)
 const nested = { primary: { DEFAULT: '#123456', dark: '#000' }, 2: 'two', accent: 'red', 1: 'one' }
 const run = (f) => { const log = []; const end = f((x) => { log.push(x); return x }); return [log, end] }
 
@@ -124,6 +125,16 @@ module.exports = {
     reduce: [n.reduce((a, b) => a + b), n.reduceRight((a, b) => a + '>' + b, ''), words.reduce((o, w, i) => { o[w] = i; return o }, {})],
     slice: [n.slice(1), n.slice(-2), n.slice(1, -1), n.slice()],
     sort: [[...n].sort(), [...n].sort((a, b) => a - b), [...words].sort(), [...words].sort((a, b) => parseInt(a) - parseInt(b)), [3, 1, 2].sort((a, b) => a > b), n.toSorted((a, b) => b - a), ['é', 'z', 'a', 'Z', undefined, null].sort()],
+    // -0 is not less than 0, so equal items stay in their order. The functions after that are no order:
+    // what they give depends on which items are compared, and Node has two ways for that, by the length
+    falling: [sizes.toSorted((a, b) => -(a[1] - b[1])), [...sizes].sort((a, b) => (a[1] - b[1]) * -1)],
+    unordered: [
+      ['3xl', ...words, 'px', '0', '1.5', '10', '-1'].sort((a, b) => parseInt(a) - parseInt(b)), [3, 1, NaN, 2].sort((a, b) => b - a).map(String), [2, 1, 3].sort((a, b) => a < b),
+      many.toSorted((a, b) => (a * 7 + b) % 5 - 2), many.toSorted((a, b) => (a < b ? -1 : 1)), many.toSorted((a, b) => (a % 7 ? a - b : NaN)),
+    ],
+    compared: run((log) => [5, 1, 4, 2, 3].sort((a, b) => { log([a, b]); return a - b })),
+    compare: [null, undefined, '1', '-1', true, 'x', []].map((x) => [1, 2, 3].sort(() => x)),
+    last: run((log) => { const l = [3, undefined, 1, undefined, 2]; log(l.toSorted((a, b) => b - a).map(String)); log(l.sort((a, b) => log(a) - b) === l); return l.map(String) }),
     holes: run((log) => {
       const l = [1, , 3]; l[5] = 6; l[1] = undefined
       l.forEach((x, i) => log(i)); l.map((x) => log(x))
@@ -144,6 +155,7 @@ module.exports = {
   regexps: run((log) => { const re = /\d/g; let m; while ((m = re.exec('a1b2')) !== null) log(m[0] + m.index); return [/^\d+$/.test('12'), new RegExp('^' + words[0], 'i').test('SMALL'), new RegExp('a/b').source, /a/gi.flags] }),
   numbers: [(1.005).toFixed(2), (1.45).toFixed(1), (0).toFixed(2), (-1.5).toFixed(0), (255).toString(16), (12).toString(), Math.round(2.5), Math.round(-2.5), Math.floor(-1.5), Math.ceil(1.2), Math.max(1, 3, 2), Math.min(...n), Math.abs(-3), Math.trunc(-1.7), Math.sign(-3), Math.sqrt(16), Math.pow(2, 0.5), Math.PI,
     Number.isInteger(5), Number.isNaN('a'), isNaN('a'), isFinite('12'), parseInt('0x1f'), parseInt('101', 2), parseFloat('1.5rem') * 2, Number.parseFloat('.5'), +'1e3', Math.max() < 0],
+  precision: [(1.25).toPrecision(2), (1.35).toPrecision(2), (0).toPrecision(3), (-123456).toPrecision(2), (123456).toPrecision(6), (1e21).toPrecision(5), (0.00000123).toPrecision(2), (1.2e-9).toPrecision(4), (1 / 3).toPrecision(18), (5).toPrecision(), (99.99).toPrecision(3), NaN.toPrecision(1) == 'NaN'],
   angles: [Math.sin(1), Math.cos(-2.5), Math.tan(0.1), Math.asin(0.5), Math.acos(-1), Math.atan(3), Math.atan2(1, -2), Math.hypot(1, 2, 3), Math.hypot(), Math.sin(Math.PI), Math.cos(1000)],
   powers: [Math.exp(1.5), Math.log(10), Math.log2(8), Math.log2(5), Math.log10(1000), Math.log(0) < 0, Math.fround(0.1), Math.imul(0xffffffff, 5), Math.clz32(256)],
   objects: {
@@ -193,6 +205,8 @@ module.exports = {
   json: [JSON.stringify(nested, ['primary', 'dark']), JSON.stringify({ a: 1, b: [2, 'x'] }, (k, v) => (typeof v === 'number' ? v + 'px' : v)), JSON.stringify({ a: 1, b: 2 }, function (k, v) { return k === 'a' ? Object.keys(this) : v }, 1), JSON.parse('{"a":1,"b":[2]}', (k, v) => (typeof v === 'number' ? v * 2 : v))],
   urls: [require('url').URL === URL, typeof require('node:url').URL],
   comparedFunctions: ((f) => [f === f, f === run, f == 1, f === undefined, Math.max === Math.max, [f].includes(f), [run, f].indexOf(f), text.trim === 'a'.trim, words.map === n.map])((x) => x),
+  comparedObjects: ((o, f) => [o == null, null == o, o == 'null', o == 0, o == o, o != {}, f == 'a', 'a' == f, f == o, [o] == '', [[1]] == 1])({ toString: () => null, valueOf: () => null }, Object.assign(() => {}, { toString: () => 'a' })),
+  quiet: run((log) => { console.group('a'); console.info('b'); console.table([{ c: 1 }]); console.time('d'); console.timeEnd('d'); console.debug('e'); console.groupEnd(); log(typeof console.dir); return console.log('f') === undefined }),
   comparing: [1 == '1', '' == 0, null == 0, [1] == 1, 'a' == ['a'], ({}) == '[object Object]', '10' > 9, [2] > 1, 'b' > 'a', null >= 0],
   tailwind: run(() => { colors.brand = '#abc'; delete colors.lightBlue; defaultTheme.fontFamily.sans.unshift('Inter'); return [require('tailwindcss/colors').brand, 'lightBlue' in colors, require('tailwindcss/defaultTheme').fontFamily.sans.slice(0, 2)] }),
 }

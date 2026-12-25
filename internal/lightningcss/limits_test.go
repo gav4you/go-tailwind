@@ -73,7 +73,7 @@ func TestLimits(t *testing.T) {
 			t.Parallel()
 			for name, run := range map[string]func() (string, error){
 				"Optimize": func() (string, error) { return Optimize(c.css, true, Browsers{}) },
-				"Run":      func() (string, error) { out, _, err := Run(c.css, NextTargets); return out, err },
+				"Run":      func() (string, error) { out, err := Run(c.css, NextTargets); return out.CSS, err },
 			} {
 				if name == "Run" && strings.HasPrefix(c.name, "custom media") {
 					continue // Next does not compile them

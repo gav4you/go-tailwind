@@ -26,6 +26,7 @@ export function random(seed, index = 0) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
   const r = {
+    next,
     chance: (p) => next() < p,
     /** A whole number from 0 to max. */
     upTo: (max) => Math.floor(next() * (max + 1)),

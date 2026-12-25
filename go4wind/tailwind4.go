@@ -41,7 +41,7 @@ func (o Options) scansInput() bool { return !o.isForBundler() }
 // loadTailwind4 is load for Tailwind 4.
 func (b *Builder) loadTailwind4(l *listing) error {
 	if b.input == nil || b.input.changed(b.note) || b.missing {
-		b.input, b.missing, b.engine, b.find, b.found, b.stale = deps{}, false, nil, nil, nil, true
+		b.input, b.missing, b.engine, b.find, b.found, b.stale, b.renewed = deps{}, false, nil, nil, nil, true, true
 		b.cssErr = guard(b.compile)
 		if b.cssErr == nil {
 			*l = b.look(true)
@@ -119,7 +119,7 @@ func (b *Builder) compile() error {
 	engine := &tailwind4Engine{
 		compile:  func() (*tailwind4.Compiler, error) { return compile(options) },
 		warn:     func(message string) { b.warnings = append(b.warnings, message) },
-		withMap:  b.o.SourceMap && !b.o.isOptimized(),
+		withMap:  b.o.SourceMap,
 		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.isOptimized(),
 		forNode:  b.sheet != nil,
 	}
@@ -402,7 +402,7 @@ type tailwind4Engine struct {
 	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 
 	// Of the last build
-	sourceMap string
+	sourceMap *tailwind4.SourceMap
 	tree      *tailwind4.Tree
 	last      *tailwind4.Compiler
 }
@@ -428,7 +428,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.warn(message)
 	}
 	e.last = c
-	for _, message := range unclosed(c) {
+	for _, message := range slices.Concat(unclosed(c), openImports(c)) {
 		e.warn(message)
 	}
 	if !e.forNode {
@@ -437,7 +437,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		}
 	}
 	if e.withMap {
-		e.sourceMap = c.SourceMap().String()
+		e.sourceMap = c.SourceMap()
 	}
 	if e.withTree {
 		e.tree = c.Tree()
@@ -464,6 +464,16 @@ func lateImports(c *tailwind4.Compiler) (warnings []string) {
 	for _, place := range c.LateImports() {
 		late := tailwind4.Error{Message: lateImport, Place: place}
 		warnings = append(warnings, late.Error())
+	}
+	return warnings
+}
+
+// openImports returns a warning for each `@import` that lacks its semicolon. Tailwind
+// writes CSS that browsers can't use then, and says nothing.
+func openImports(c *tailwind4.Compiler) (warnings []string) {
+	for _, place := range c.OpenImports() {
+		open := tailwind4.Error{Message: "a semicolon is missing at the end of this rule, so browsers pass over all that it imports and over the rule after it", Place: place}
+		warnings = append(warnings, open.Error())
 	}
 	return warnings
 }

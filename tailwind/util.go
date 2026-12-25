@@ -246,7 +246,7 @@ func normalizeR(value, property string, isRoot bool) string {
 	}
 	value = replaceUnderscores(value)
 	if isRoot {
-		value = strings.TrimSpace(value)
+		value = jsTrim(value)
 	}
 	return addWhitespaceAroundMathOperators(value)
 }
@@ -349,7 +349,7 @@ func addWhitespaceAroundMathOperators(input string) string {
 	return string(result)
 }
 
-var attrEqRe = lazyregexp.New(`=.*`)
+var attrEqRe = lazyregexp.New(jsRe(`=.*`))
 
 func normalizeAttributeSelectors(value string) string {
 	if !strings.Contains(value, "=") {
@@ -537,12 +537,12 @@ type boxShadow struct {
 	valid                                   bool
 }
 
-var shadowLengthRe = lazyregexp.New(`^-?(\d+|\.\d+)(.*?)$`)
+var shadowLengthRe = lazyregexp.New(jsRe(`^-?(\d+|\.\d+)(.*?)$`))
 
 func parseBoxShadowValue(input string) []*boxShadow {
 	var out []*boxShadow
 	for _, sh := range splitAtTopLevelOnly(input, ",") {
-		value := strings.TrimSpace(sh)
+		value := jsTrim(sh)
 		r := &boxShadow{raw: value}
 		seen := map[string]bool{}
 		for _, part := range splitSpacesOutsideParens(value) {
@@ -613,13 +613,13 @@ var (
 	cSep       = `(?:\s*,\s*|\s+)`
 	cAlphaSep  = `\s*[,/]\s*`
 	cCustom    = `var\(--(?:[^ )]*?)(?:,(?:[^ )]*?|var\(--[^ )]*?\)))?\)`
-	rgbRe      = lazyregexp.New(`^(rgba?)\(\s*(` + cValue + `|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`)
-	hslRe      = lazyregexp.New(`^(hsla?)\(\s*((?:` + cValue + `)(?:deg|rad|grad|turn)?|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`)
-	varOnlyRe  = lazyregexp.New(`^var\(.*?\)$`)
+	rgbRe      = lazyregexp.New(jsRe(`^(rgba?)\(\s*(` + cValue + `|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`))
+	hslRe      = lazyregexp.New(jsRe(`^(hsla?)\(\s*((?:` + cValue + `)(?:deg|rad|grad|turn)?|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`))
+	varOnlyRe  = lazyregexp.New(jsRe(`^var\(.*?\)$`))
 )
 
 func parseColor(value string, loose bool) *parsedColor {
-	value = strings.TrimSpace(value)
+	value = jsTrim(value)
 	if value == "transparent" {
 		return &parsedColor{mode: "rgb", color: []string{"0", "0", "0"}, alpha: "0", hasAlpha: true}
 	}

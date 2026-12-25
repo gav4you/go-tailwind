@@ -73,6 +73,9 @@ func (o Options) version(files deps) (version int, reason string, missing bool, 
 			return 4, s.String(), missing, nil // Tailwind 3 could only stop
 		}
 		// Tailwind 4 makes no use of a stylesheet that has nothing of it
+		if s.Kind == filekind.NoSign && !missing { // no class gets its styles
+			return 3, o.inputName() + ` has no @import "tailwindcss" and nothing else of Tailwind`, false, nil
+		}
 		return 3, "nothing in " + o.inputName() + " is only for Tailwind 4", missing, nil
 
 	case o.isForTailwind3():

@@ -8,14 +8,15 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [Preflight](https://github.com/tailwindlabs/tailwindcss/tree/v3.4.19/src/css), the base styles in tailwindcss | as shipped with it | Nicolas Gallagher, Jonathan Neal, Sindre Sorhus, Adam Wathan, Jonathan Reinink | `preflight.css` (verbatim); the one in `tailwind4/css/` is a later version of it |
 | [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) | as shipped with that tailwindcss | Ben Briggs | `selector.go`, `selectorerrors.go`, `spparser.go`, `unesc`; `jsselector.go` (6.1.6 and 7.2.1, for plugins) |
 | [cssesc](https://mths.be/cssesc) (vendored in postcss-selector-parser) | 3.0.0 | Mathias Bynens | `cssescIdentifier` in `util.go` |
-| [postcss-js](https://github.com/postcss/postcss-js) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (object styles to CSS) |
+| [postcss-js](https://github.com/postcss/postcss-js) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (object styles to CSS); `jsstyles.go` (4.1.0, for plugins) |
+| [camelcase-css](https://github.com/stevenvachon/camelcase-css) (a dependency of postcss-js) | 2.0.1 | Steven Vachon | `camelCase` in `jsstyles.go` |
 | [postcss-nested](https://github.com/postcss/postcss-nested) | as shipped with that tailwindcss | Andrey Sitnik | `style.go` (nesting) |
 | [autoprefixer](https://github.com/postcss/autoprefixer) | bundled in that tailwindcss, `peers/index.js` (^10.4.20) | Andrey Sitnik | `autoprefixer.go`, `autoprefixer_gradient.go` |
 | [browserslist](https://github.com/browserslist/browserslist) | bundled (^4.24.0) | Andrey Sitnik | `browserslist.go`; `autoprefixer_data.json` (selected browsers, exported by `reference/export-autoprefixer.cjs`) |
 | [caniuse-lite](https://github.com/browserslist/caniuse-lite) (data **CC BY 4.0**, from caniuse.com by Alexis Deveria; this is a selection of it) | bundled | Ben Briggs | `autoprefixer_data.json` (agents, their versions and prefix data) |
 | [fraction.js](https://github.com/rawify/Fraction.js) | bundled (4.x) | Robert Eisele | `frac` in `autoprefixer.go` |
 | [postcss-value-parser](https://github.com/TrySound/postcss-value-parser) | 4.2.0 | Bogdan Chadkin | `vparser.go`; `vpUnit` and `vpWalk` in `cssnano_values.go` |
-| [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`); `jscss.go` (its nodes, for plugins) |
+| [postcss](https://github.com/postcss/postcss) | 8.5.26 (tokenizer, parser, Stringifier, Container/Root normalize); `list` as bundled (8.4.47) | Andrey Sitnik | `print.go`, `parse.go`, `css.go`, `vparser.go` (`listSplit`); `jscss.go`, `jspostcss.go` (its nodes and how it runs plugins, for configs) |
 | [cssnano](https://github.com/cssnano/cssnano), with stylehacks and the plugins of its default preset that are not listed by themselves | bundled (^6.1.2) | Ben Briggs | `cssnano*.go`; `cssnano_data.json` (exported by `reference/export-cssnano.cjs`) |
 | [postcss-minify-font-values](https://github.com/cssnano/cssnano/tree/master/packages/postcss-minify-font-values) | bundled with cssnano | Bogdan Chadkin | `cssnano_values.go` |
 | [postcss-minify-params](https://github.com/cssnano/cssnano/tree/master/packages/postcss-minify-params) and postcss-normalize-charset | bundled with cssnano | Bogdan Chadkin | `cssnano.go` |
@@ -54,7 +55,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence) | the angle functions, logarithms and `exp` of 5.3, as V8 has them | Sun Microsystems, Inc. | `internal/jsmath/angles.go`, `logs.go` |
 | [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines) (MIT OR Apache-2.0 WITH LLVM-exception; used under MIT), which glibc has | 25.01 (`pow.c`) | Arm Limited | `internal/jsmath/pow.go`, `powtables.go` |
 | [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
-| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**, `python.txt`) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `timsort.go` |
+| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**, `python.txt`) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `internal/jssort/jssort.go` |
 
 ## go4windjs/
 
