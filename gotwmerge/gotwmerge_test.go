@@ -422,17 +422,24 @@ func TestLists(t *testing.T) {
 // The classes can come from outside of the app, so a long list may not take long.
 func TestLongList(t *testing.T) {
 	m := gotwmerge.New(".p-2{padding:.5rem}.p-4{padding:1rem}")
-	var list strings.Builder
-	for i := range 100_000 {
-		fmt.Fprintf(&list, "mark-%d p-2 ", i)
+	took := func(names int) time.Duration {
+		var list strings.Builder
+		for i := range names {
+			fmt.Fprintf(&list, "mark-%d p-2 ", i)
+		}
+		start := time.Now()
+		got := m.Merge(list.String(), list.String(), "p-4")
+		d := time.Since(start)
+		if want := strings.ReplaceAll(list.String(), "p-2 ", "") + "p-4"; got != want {
+			t.Errorf("%d bytes became %d, want %d", 2*list.Len(), len(got), len(want))
+		}
+		return d
 	}
-	start := time.Now()
-	got := m.Merge(list.String(), list.String(), "p-4")
-	if d := time.Since(start); d > 5*time.Second {
-		t.Errorf("took %v", d)
-	}
-	if want := strings.ReplaceAll(list.String(), "p-2 ", "") + "p-4"; got != want {
-		t.Errorf("%d bytes became %d, want %d", 2*list.Len(), len(got), len(want))
+	// 500 names tell how fast the machine is. 200 times as many take some 500 times as
+	// long, and 40,000 times if each name looks through all others.
+	short, long := took(500), took(100_000)
+	if long > 5_000*short {
+		t.Errorf("took %v, and only %v with 500 names", long, short)
 	}
 }
 
