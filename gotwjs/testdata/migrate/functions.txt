@@ -20,12 +20,7 @@ module.exports = {
 }
 -- next.js --
 // Gives f(), in a way that gotw can't.
-exports.next = (f) => {
-  class Next {
-    value = f()
-  }
-  return new Next().value
-}
+exports.next = (f) => new Function('f', 'return f()')(f)
 -- new --
 const { next } = require('./next')
 const theirs = ({ opacityValue }) => `hsl(0 0% 0% / ${opacityValue ?? 1})`

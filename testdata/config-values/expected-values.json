@@ -28,6 +28,7 @@
  "lists": [[1,2,3,4,[5]],"a---b,c-1","x,y",""],
  "converting": ["12","null",31,12,0,"NaN",1.5,5,"-Infinity",12,-7,"NaN"],
  "comments": [1,2,3],
+ "classes": ["blue-50",{"50":"blue-50","500":"blue-500"},{"x-7":"blue-7","x-50":"blue-50","x-500":"blue-500"},["blue-1","blue-50","blue-500"],["light","dark"],true,["steps","last"],3,true,"function",1],
  "trailing": {"list":[1,2],"call":3},
  "named": "an export"
 }

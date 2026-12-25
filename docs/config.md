@@ -74,11 +74,12 @@ The file is read in Go. There is no JavaScript engine; the reader knows the part
 - what makes values out of others: loops, regular expressions, `Map`, `Set` and `JSON`, and the functions of lists, objects, texts and numbers, such as `.map()`, `Object.fromEntries()`, `.replace()` and `.toFixed()`;
 - presets, and `import` or `require` of other files, JSON, installed packages, `tailwindcss/colors`, `tailwindcss/defaultTheme` and `tailwindcss/plugin`;
 - what plugins for icons and configs with design tokens need of Node: `readFileSync()`, `readdirSync()`, `existsSync()` and `statSync()` from `fs`, `path`, file URLs, `require.resolve()` and `import.meta`;
+- from version 1.2 on, classes and constructor functions, and so the packages for colors that are made of them, such as [color](https://github.com/Qix-/color), [colord](https://github.com/omgovich/colord) and [tinycolor2](https://github.com/bgrins/TinyColor);
 - what plugins use of [lodash](https://lodash.com) 4, such as `merge`, `mapValues` and `kebabCase`. These functions are in `gotw`, so lodash doesn't have to be installed;
 - from version 1.2 on, what plugins do with [PostCSS](https://postcss.org/api/) 8 and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser) to change stylesheets and selectors, such as `walkRules()`, `append()`, `rule.nodes.filter()` and `processSync()`. These two don't have to be installed either;
 - what compilers make of all that. Most plugins on npm are written by one, such as TypeScript, Babel, SWC, esbuild, Rollup or webpack.
 
-Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, objects of your own classes, dates, and libraries that are made of these, such as [color](https://github.com/Qix-/color):
+Anything else stops with an error that says where, never with wrong CSS. That is code with other parts of Node, dates, random numbers, generators, and libraries that need these:
 
     gotw: tailwind.config.js:7:19: new Date() can't be read without a JavaScript engine
 
@@ -88,7 +89,7 @@ A stylesheet is there for everyone to read, so a config doesn't get all that it 
 
 ## Configs that run code
 
-`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same options, still needs no Node, and runs the whole config: classes, the parts of Node below, and the JavaScript plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
+`gotwjs` is `gotw` with a JavaScript engine that is written in Go as well ([goja](https://github.com/dop251/goja), with [esbuild](https://github.com/evanw/esbuild) for TypeScript). It takes the same options, still needs no Node, and runs the whole config: all of JavaScript, the parts of Node below, and the plugins and other packages that it imports. With Tailwind 4 it does so for what `@plugin` and `@config` name.
 
     go get -tool github.com/gav4you/go4wind/gotwjs/cmd/gotwjs@latest
     go tool gotwjs -i input.css -o static/app.css
@@ -129,13 +130,13 @@ Their options stay where they are: those of daisyUI are in the config under `dai
 
 A config for [Flowbite](https://flowbite.com) also has `./node_modules/flowbite/**/*.js` in its `content`, for the classes in Flowbite's scripts. `gotw` knows these classes, so the page can load the script from somewhere else, and the package doesn't have to be there.
 
-Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 81 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
+Plugins written in the config work too, and so do those installed from npm whose code [`gotw` can read](#what-it-reads-in-a-javascript-or-typescript-config): 70 of the 109 for Tailwind 3 that we tried, and 91 from version 1.2 on. Those for icons are among them, such as `@iconify/tailwind`, `@iconify/tailwind4` and `@egoist/tailwindcss-icons` with the icon sets of [Iconify](https://iconify.design), and the plugin for Heroicons that Phoenix comes with. Others need [`gotwjs`](#configs-that-run-code). From Go, a plugin is a `tailwind.Plugin`.
 
 ### Another version of a plugin
 
 Plugins change their styles now and then, in small releases too. So from version 1.2 on, a project that has another version of one of these plugins gets the one that it has: the package in `node_modules`, or the file `daisyui.mjs`. Its pages look as they do with Tailwind's own command, and stay like that until you update the plugin.
 
-For that, `gotw` reads the plugin's code. It can't read daisyUI 3, nor daisyUI 4 with the option `prefix`. For these it uses its own version and says so. [`gotwjs`](#configs-that-run-code) runs them all.
+For that, `gotw` reads the plugin's code. It can't read daisyUI 3 and 4 with the option `prefix`. For these it uses its own version and says so. [`gotwjs`](#configs-that-run-code) runs them all.
 
 `gotw` still uses its own for a plugin that is in `package.json` and not installed, and for the names in a JSON config and in `-plugins`. Version 1.1 does so for all of them. There is a warning when `package.json` has another major version.
 

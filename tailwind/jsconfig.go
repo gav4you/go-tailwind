@@ -10,6 +10,7 @@ package tailwind
 // it) is an UnsupportedError that says where it is, never a guess.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -201,7 +202,8 @@ type jsRun struct {
 	postcss  *jsNative            // see postcssModule
 	// postcssFolders are where the copies of it are that the files and Tailwind have.
 	postcssFolders map[string]bool
-	extras         map[any]*Obj // the properties of functions and other values, see props
+	extras         map[any]*Obj    // the properties of functions and other values, see props
+	errors         map[string]*Obj // see errorPrototype
 	parsed         map[string]*jsread.File
 	trying         int             // the calls of tryNode that run
 	symbols        int             // how many were made with Symbol()
@@ -242,6 +244,7 @@ type jsModule struct {
 	require *jsNative // see requireFunction
 
 	byNode     bool // Node runs it, see start
+	babel      bool // Tailwind 3's loader compiles it with Babel, which knows import.meta
 	isES       bool // and as an ES module, see howInNode
 	strictFile bool // all of it is in strict mode
 	done       bool // it has run
@@ -368,6 +371,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 		m.module.put(k, &jsGetter{m: m, no: "module." + k}, hidden)
 	}
 	m.isES = r.nodeOnly && f.Modules
+	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
 	m.scope = &jsScope{call: &jsFrame{}}
 	if !m.isES {
@@ -377,7 +381,10 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	if byNode && !m.isES {
 		m.scope.call.this = exports
 	}
-	m.scope.declareVars(f.Vars)
+	m.declareVars(m.scope, f.Vars)
+	if f.Hoisted != nil && !m.strict(m.scope, nil) {
+		m.declareVars(m.scope, f.Hoisted)
+	}
 	m.esm = slices.ContainsFunc(f.Body, isExport)
 	if m.esm {
 		exports.put("__esModule", true, hidden|readOnly|permanent)
@@ -485,7 +492,7 @@ func isExportAll(d *jsread.ExportNames) bool {
 // export makes a variable of the file an export.
 func (m *jsModule) export(name, variable string, at jsread.At) {
 	m.exports.put(name, &jsGetter{of: func() any {
-		if !m.done && m.scope.find(variable) == nil {
+		if v := m.scope.find(variable); !m.done && (v == nil || v.unready) {
 			return nil // not yet, for files that import each other
 		}
 		return m.lookup(m.scope, &jsread.Ident{At: at, Name: variable})
