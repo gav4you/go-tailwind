@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
@@ -396,6 +397,24 @@ func TestBuildTextLimits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestManyWarnings: to find its line, each of these read the whole stylesheet again at
+// first, which took 8 seconds.
+func TestManyWarnings(t *testing.T) {
+	const many = 10_000
+	took := func(declaration string, warnings int) time.Duration {
+		start := time.Now()
+		res, err := go4wind.BuildText(go4wind.TextOptions{CSS: "a {" + numbered(declaration, many) + "}", Minify: true})
+		if err != nil || len(res.Warnings) != warnings {
+			t.Fatalf("%s: %d warnings, want %d, error %v", declaration, len(res.Warnings), warnings, err)
+		}
+		return time.Since(start)
+	}
+	valid := took("color%d: red;", 0)
+	if wrong := took("color%d: red !ie;", many); wrong > 20*valid {
+		t.Errorf("took %v, and without a warning %v", wrong, valid)
 	}
 }
 

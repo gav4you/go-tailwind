@@ -2,6 +2,7 @@ package tailwind4
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -187,22 +188,28 @@ func TestTooLarge(t *testing.T) {
 
 // TestLongTexts has what took the square of its length, up to minutes for these.
 func TestLongTexts(t *testing.T) {
-	took := func(t *testing.T, start, repeat, end string) time.Duration {
-		css := "@tailwind utilities; " + start + strings.Repeat(repeat, 300_000/len(repeat)) + end
+	took := func(t *testing.T, start, repeat, end, want string) time.Duration {
+		var css strings.Builder
+		css.WriteString("@tailwind utilities; " + start)
+		for i := 0; css.Len() < 300_000; i++ {
+			css.WriteString(strings.ReplaceAll(repeat, "N", strconv.Itoa(i)))
+		}
+		css.WriteString(end)
 		begin := time.Now()
-		if got := buildError(css); got != "" {
-			t.Errorf("got the error %.200q", got)
+		if got := buildError(css.String()); (got == "") != (want == "") || !strings.HasSuffix(got, want) {
+			t.Errorf("got the error %.200q, want %q", got, want)
 		}
 		return time.Since(begin)
 	}
-	ordinary := took(t, "", ".a { b: c }", "") // to know how fast the machine is
-	for _, c := range []struct{ start, repeat, end string }{
-		{"a { ", "&:b", " { c: d } }"},
-		{"a { b: theme(a", ".a", ", c) }"},
-		{"@theme default { --color", "-a", ": b } a { b: theme(colors, c) }"},
+	ordinary := took(t, "", ".a { b: c }", "", "") // to know how fast the machine is
+	for _, c := range []struct{ start, repeat, end, want string }{
+		{"a { ", "&:b", " { c: d } }", ""},
+		{"a { b: theme(a", ".a", ", c) }", ""},
+		{"@theme default { --color", "-a", ": b } a { b: theme(colors, c) }", ""},
+		{"a { @apply ", "N:", "flex }", "variants do not exist."},
 	} {
 		t.Run(c.repeat, func(t *testing.T) {
-			if d := took(t, c.start, c.repeat, c.end); d > 50*ordinary {
+			if d := took(t, c.start, c.repeat, c.end, c.want); d > 20*ordinary {
 				t.Errorf("took %v, and an ordinary stylesheet %v", d, ordinary)
 			}
 		})

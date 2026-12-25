@@ -12,21 +12,42 @@ import { paragraphs, random } from './random.mjs'
 
 const EXAMPLES = paragraphs(new URL('images.txt', import.meta.url))
 
-let svgo
-/** Returns the image and what it is afterwards, or only the image if svgo can't read it. */
-function optimize(svg) {
-  svgo ??= peers((code) => `${code}\nmodule.exports.svgo = require_svgo_node();`).svgo
+/** Loads svgo, with sines, cosines and angles that are off by this share. */
+function load(off) {
+  const math = `var Math = Object.create(globalThis.Math)
+for (const name of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan']) {
+  Math[name] = (x) => {
+    const y = globalThis.Math[name](x)
+    return Number.isInteger(y) ? y : y * (1 + ${off})
+  }
+}`
+  return peers((code) => `${math}\n${code}\nmodule.exports.svgo = require_svgo_node();`).svgo
+}
+
+let svgos
+/**
+ * Returns the image and what it is afterwards, or only the image if svgo can't read
+ * it. which is 0, or 1 and 2 for angles whose last bits are others.
+ */
+function optimize(svg, which = 0) {
+  svgos ??= [0, 2 ** -52, -(2 ** -53)].map(load)
   try {
-    return { svg, optimized: svgo.optimize(svg).data }
+    return { svg, optimized: svgos[which].optimize(svg).data }
   } catch {
     return { svg }
   }
 }
 
-/** Records a random image. Where a number can't be read, svgo writes NaN, but go4wind leaves the path as it is. */
+/**
+ * Records a random image, if there is something to compare. Where a number can't be
+ * read, svgo writes NaN, but go4wind leaves the path as it is. And in few images,
+ * such as with an ellipse of 100000 to 1, the last bit of an angle decides, which
+ * isn't the same on ARM.
+ */
 function again({ svg }) {
   const result = optimize(svg)
-  return result.optimized?.includes('NaN') ? null : result
+  if (result.optimized?.includes('NaN')) return null
+  return [1, 2].some((which) => optimize(svg, which).optimized !== result.optimized) ? null : result
 }
 
 /** The elements of images, with their attributes, and the values of these. */
@@ -99,4 +120,4 @@ function example(seed, i) {
   return again({ svg: `<svg${spaces}${start}>${r.list(1, 5, () => element(1)).join('')}</svg>` })
 }
 
-await record({ examples: () => EXAMPLES.map(optimize), random: example, again })
+await record({ examples: () => EXAMPLES.map((svg) => optimize(svg)), random: example, again })

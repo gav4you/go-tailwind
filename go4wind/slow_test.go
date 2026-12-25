@@ -21,13 +21,13 @@ import (
 
 // FuzzSlowTexts looks for texts that keep BuildText busy, or that need more memory
 // than there is. It puts them together out of parts of the examples that other tests
-// have, repeated side by side and in each other. GitHub does that every night, see
-// reference/fuzz/hunt.mjs.
+// have, repeated side by side and in each other, or it repeats one thing only. GitHub
+// does that every night, see reference/fuzz/hunt.mjs.
 func FuzzSlowTexts(f *testing.F) {
-	const tooLong = time.Minute // the slowest that we know takes 4 seconds on a PC
-	texts := 5
+	texts, tooLong := 5, 10*time.Minute // for the slowest machine
 	if flag.Lookup("test.fuzz").Value.String() != "" {
-		texts = 3000 // to begin with
+		texts = 3000               // to begin with
+		tooLong = 30 * time.Second // the slowest that we know takes 3 seconds on a PC
 	}
 	for i := range texts {
 		choices := make([]byte, 100)
@@ -168,6 +168,11 @@ func makeSlowText(choices []byte) go4wind.TextOptions {
 	c, parts := slowChoices(choices), slowParts()
 	o := go4wind.TextOptions{Minify: c.below(2) == 0, Optimize: c.oneOf(2)}
 	o.Browsers = [][]string{nil, nil, {"chrome 111"}, {"safari 12"}, {"ie 6"}, {"firefox 60", "safari 14"}}[c.below(6)]
+	if c.oneOf(2) {
+		css, page := c.oneThing()
+		o.CSS, o.Content = "@import 'tailwindcss/theme';@tailwind utilities;"+css, []string{"flex " + page}
+		return o
+	}
 	lines := func(most int) string {
 		var b strings.Builder
 		for range c.below(most + 1) {
@@ -208,6 +213,222 @@ func makeSlowText(choices []byte) go4wind.TextOptions {
 	}
 	o.Content = []string{page}
 	return o
+}
+
+// slowPlaces are where one thing is repeated: § stands for it. After "class" it is in a
+// class name.
+var slowPlaces = strings.Split(strings.TrimSpace(`
+§
+§{a:b}
+a§{b:c}
+a{§}
+a{§{b:c}}
+a{&§{b:c}}
+a{§:b}
+a{b:§}
+a{--a:§}
+a:is(§){b:c}
+a:not(§){b:c}
+a:nth-child(§){b:c}
+a[§]{b:c}
+@§;
+@§{a{b:c}}
+@media §{a{b:c}}
+@media (§){a{b:c}}
+@media (width>§){a{b:c}}
+@supports §{a{b:c}}
+@supports (a:§){a{b:c}}
+@supports selector(§){a{b:c}}
+@container §{a{b:c}}
+@container style(§){a{b:c}}
+@layer §;
+@layer §{a{b:c}}
+@scope (§) to (b){a{b:c}}
+@scope (a) to (§){a{b:c}}
+@keyframes §{from{a:b}}
+@keyframes a{§{a:b}}
+@font-face{font-family:a;src:§}
+@font-face{unicode-range:§}
+@font-palette-values --a{font-family:a;override-colors:§}
+@font-feature-values §{@styleset{a:1}}
+@page §{a:b}
+@property --a{syntax:"§";inherits:false;initial-value:a}
+@property --a{syntax:"*";inherits:false;initial-value:§}
+@property --a{syntax:"<color>";inherits:false;initial-value:§}
+@counter-style a{symbols:§}
+@custom-media --a §;@media (--a){a{b:c}}
+@theme{--a:§}
+@theme{--§:a}
+@theme §{--a:b}
+@theme{--color-a:§}.a{color:--alpha(var(--color-a)/50%);background:theme(colors.a/10%)}
+@theme{--a:b;@keyframes a{§{b:c}}}
+@utility §{a:b}
+@utility u{§}
+@utility v-*{a:§}
+@utility v-*{a:--value(§)}
+@custom-variant a (§);
+@custom-variant a{§{@slot}}
+a{@variant §{b:c}}
+a{@apply §}
+@source inline("§");
+@plugin "@tailwindcss/typography"{§}
+@plugin "@tailwindcss/typography"{className:§}
+a{b:--alpha(§)}
+a{b:--theme(§)}
+a{b:--theme(--a,§)}
+a{b:--spacing(§)}
+a{b:theme(§)}
+a{b:theme(§,1)}
+a{b:theme(a,§)}
+a{b:var(--a,§)}
+a{b:url(§)}
+a{width:calc(§)}
+a{width:min(§)}
+a{color:rgb(§)}
+a{color:color-mix(in srgb,§)}
+a{background-image:linear-gradient(§)}
+a{background-image:image-set(§)}
+a{transform:matrix(§)}
+a{transition-timing-function:linear(§)}
+class §
+class [§]
+class [a:§]
+class [&§]:flex
+class [@media(§)]:flex
+class bg-[§]
+class bg-(§)
+class bg-red-500/[§]
+class text-[§]/[§]
+class w-§
+class u-§
+class §:flex
+class flex/§
+class data-[§]:flex
+class supports-[§]:flex
+class has-[§]:flex
+class not-[§]:flex
+class group-[§]:flex
+class group-hover/§:flex
+class min-[§]:flex
+class @[§]:flex
+class v-[§]
+class grid-cols-[§]
+class shadow-[§]
+class mask-[§]
+class bg-linear-[§]
+class content-[§]
+class prose-[§]:flex
+`), "\n")
+
+// slowProperties are those with a grammar of their own in the minifier.
+var slowProperties = strings.Fields(`
+all animation animation-name aspect-ratio background background-image background-position
+background-size border border-color border-image border-image-slice border-radius box-shadow
+clip-path color color-scheme composes container container-type cursor display filter flex font
+font-family font-feature-settings grid grid-area grid-auto-flow grid-template
+grid-template-areas grid-template-columns inset line-height list-style margin mask mask-border
+mask-image min-width offset overflow padding position-try quotes rotate scale stroke-dasharray
+text-decoration text-emphasis text-shadow transform transition transition-property
+transition-timing-function translate unicode-range user-select vertical-align
+view-transition-name -webkit-box-shadow -webkit-mask-composite width will-change z-index`)
+
+// slowPieces are what CSS and class names consist of. N is a number that counts up.
+var slowPieces = strings.Fields(`
+a b red none auto initial and or not to from in linear infinity nan é \ \a \31
+- -- _ _ _ , , / ( ) [ ] { } & : :: ; * > + ~ | || = ! ? % ^ $ .. " ' /**/ /* */ <!-- -->
+1 0 .5 1e3 -1 1px 1% 1s 1x 1fr 1deg #fff #a .a @a --a "a" 'a' u+1 2n+1
+N aN .aN --aN a-N N% Npx "aN_bN" (width>N)
+(a) [a] {a} (a: (a:b) [a=b] {a:b} {a,b} {1..3} a:b; a{ <a> <length>
+:hover ::before :is( :not( :has( :where(&) :nth-child(2n+1) @media @apply @slot;
+var( var(--a) var(--a, calc( calc(1px_+_ sin( hypot( url( url(a) rgb(1_2_3) rgb(from_red_r_g_b)
+oklch( color-mix(in_srgb, light-dark( linear-gradient( minmax(1px,1fr) repeat(2,1fr)
+theme(a) theme( --theme(--a) --alpha(red/50%) --spacing(1) --value(integer) --value(--a-*)
+hover: group- flex red-500 inline !important`)
+
+// oneThing repeats one thing in one place as often as it fits, or puts it in itself:
+// a part of an example, something in it, or a few pieces.
+func (c *slowChoices) oneThing() (css, page string) {
+	const size = 200_000
+	var place, thing string
+	parts := slowParts()
+	switch c.below(5) {
+	case 0:
+		place, thing = "§{a:b}", c.any(parts.preludes)+c.any([]string{",", " ", ">", ""})
+	case 1:
+		place, thing = "a{§}", c.any(parts.lines)+";"
+	case 2:
+		place, thing = "§", c.any(parts.statements)
+	case 3:
+		text := c.any([]string{c.any(parts.preludes) + "{a:b}", "a{" + c.any(parts.lines) + "}", "class " + c.any(parts.classes)})
+		tokens := slowToken.FindAllString(text, -1)
+		from := c.below(len(tokens))
+		to := min(len(tokens), from+1+c.below(4))
+		place = strings.Join(tokens[:from], "") + "§" + strings.Join(tokens[from:], "")
+		thing = strings.Join(tokens[from:to], "") + c.any([]string{"", " ", ","})
+	case 4:
+		if place = c.any(slowPlaces); c.oneOf(4) {
+			place = "a{" + c.any(slowProperties) + ":§}"
+		}
+		for range 1 + c.below(4) {
+			thing += c.any(slowPieces)
+		}
+		if !strings.HasPrefix(place, "class ") {
+			thing = strings.ReplaceAll(thing, "_", " ")
+		}
+	}
+
+	var closed []byte
+	for _, b := range []byte(thing) {
+		switch i := strings.IndexByte("([{)]}", b); {
+		case i >= 3 && len(closed) > 0:
+			closed = closed[:len(closed)-1]
+		case i >= 0 && i < 3:
+			closed = append(closed, ")]}"[i])
+		}
+	}
+	slices.Reverse(closed)
+	text := ""
+	if len(closed) > 0 && !c.oneOf(4) { // in itself
+		n := min([]int{12, 25, 200, 900}[c.below(4)], size/(len(thing)+len(closed)))
+		text = c.count(thing, n*len(thing))
+		if c.oneOf(2) { // with much in the middle
+			text += c.count(c.any(slowPieces)+c.any([]string{" ", ","}), size-n*(len(thing)+len(closed)))
+		}
+		text += "a" + strings.Repeat(string(closed), n)
+	} else {
+		text = c.count(thing, size)
+	}
+	css = strings.ReplaceAll(place, "§", text)
+	if class, ok := strings.CutPrefix(css, "class "); ok {
+		class = strings.ReplaceAll(class, " ", "_")
+		if c.oneOf(4) {
+			return ".x{@apply " + class + "}", ""
+		}
+		return "", class
+	}
+	return css, "u v-1 v-a hover:u"
+}
+
+func (c *slowChoices) any(list []string) string { return list[c.below(len(list))] }
+
+// count repeats a text up to a size, with a number that counts up for each N, and
+// sometimes one after a name in it.
+func (c *slowChoices) count(text string, size int) string {
+	if !strings.Contains(text, "N") {
+		tokens := slowToken.FindAllString(text, -1)
+		if i := slices.IndexFunc(tokens, slowName.MatchString); i >= 0 && c.oneOf(2) {
+			tokens[i] += "N"
+		}
+		text = strings.Join(tokens, "")
+	}
+	if !strings.Contains(text, "N") {
+		return strings.Repeat(text, 1+size/(len(text)+1))
+	}
+	var b strings.Builder
+	for i := 0; b.Len() < size; i++ {
+		b.WriteString(strings.ReplaceAll(text, "N", strconv.Itoa(i)))
+	}
+	return b.String()
 }
 
 // part returns one of the list, sometimes with something in it many times.
