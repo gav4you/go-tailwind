@@ -139,7 +139,7 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
 
 ## In an editor
 
-**Class names, their CSS and colours while you type** come from Tailwind's own language server. For Visual Studio Code that is the extension [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss). It works for Tailwind 3 and 4 and without npm packages in your project. It only needs these lines in `.vscode/settings.json`:
+**Class names, their CSS and colours while you type** come from Tailwind's own language server. For Visual Studio Code that is the extension [Tailwind CSS IntelliSense](https://marketplace.visualstudio.com/items?itemName=bradlc.vscode-tailwindcss). It works for Tailwind 3 and 4 and without npm packages in your project. It needs these lines in `.vscode/settings.json`:
 
 ```json
 {
@@ -151,10 +151,13 @@ This also works for sizes of text, corners, shadows and fonts. In `@theme` they 
 
 `templ` is for templ files, and `gotmpl` for templates whose names end in `.tmpl` or `.gotmpl`. `go` and `classFunctions` are for Go code with [gomponents](https://www.gomponents.com), such as `Class("px-4 flex")`.
 
+With Tailwind 3 it also needs a `tailwind.config.js`, `.cjs`, `.mjs` or `.ts`. `go4wind` builds without one, and with a `tailwind.config.json`, but then the editor shows nothing.
+
 The extension also warns when two classes set the same property. It doesn't look into other Go strings and doesn't report names that don't exist. `go4wind check` does both.
 
 Other editors use the same server. It needs Node there: `npm install -g @tailwindcss/language-server`.
 
+- **GoLand** comes with the server, and [wants](https://www.jetbrains.com/help/go/tailwind-css.html) Node and the npm package `tailwindcss` in the project, only for the editor. The settings are under Languages & Frameworks > Style Sheets > Tailwind CSS: add `"templ": "html"` to `includeLanguages`. For Go code with gomponents, its [starter kit](https://github.com/maragudk/gomponents-starter-kit#readme) has the lines.
 - **Neovim:** `nvim-lspconfig` has the line for templ already.
 - **Zed:** its [page on Go](https://zed.dev/docs/languages/go) has the settings for templ.
 - **Helix** starts only templ's own server for templ files. `tailwindcss-ls` and the line for templ have to be added in `languages.toml`.
@@ -184,6 +187,8 @@ The server has Tailwind's own plugins, such as `@tailwindcss/typography`. Any ot
 In Vim and Neovim, `:make` lists them with this setting, and `:cnext` goes to the next one.
 
     :set makeprg=go4wind\ check\ -i\ input.css
+
+**Sorting class names** as Tailwind's plugin for Prettier does is not part of `go4wind`. [rustywind](https://github.com/avencera/rustywind) sorts those in `class="…"` without Node, in templ files too: `rustywind --write .`
 
 ## For AI assistants
 

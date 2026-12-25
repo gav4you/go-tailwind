@@ -178,7 +178,7 @@ ENTRYPOINT ["/app"]
 
 `go tool go4wind -version` compiles `go4wind` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](moving.md#what-else-node-did), can be compiled there too.
 
-The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves.
+The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves. The smaller `golang:1.27-alpine` works as well.
 
 If a stage with Node builds a front end, it can get its CSS from `go4wind` too: [this is how](front-ends.md#in-a-dockerfile).
 
