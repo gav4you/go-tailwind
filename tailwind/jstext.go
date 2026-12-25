@@ -792,8 +792,17 @@ func numberFunction(name string) func(c *jsCall) any {
 func (c *jsCall) parseFloat() any { return jsmath.ParseFloat(c.str(0)) }
 
 func (c *jsCall) parseInt() any {
-	s, base := jsTrim(c.str(0)), toInt32(c.m.num(c.at, orZero(c.arg(1))))
-	digits, negative := strings.CutPrefix(s, "-")
+	x, exact := parseInt(c.str(0), toInt32(c.m.num(c.at, orZero(c.arg(1)))))
+	if !exact {
+		c.m.unsupported(c.at, "parseInt with so large a number")
+	}
+	return x
+}
+
+// parseInt is JavaScript's parseInt. exact is false for a number with another base
+// than 10 that is so large that Node rounds it in a way of its own.
+func parseInt(s string, base int32) (x float64, exact bool) {
+	digits, negative := strings.CutPrefix(jsTrim(s), "-")
 	if !negative {
 		digits = strings.TrimPrefix(digits, "+")
 	}
@@ -805,7 +814,7 @@ func (c *jsCall) parseInt() any {
 		}
 	}
 	if base < 2 || base > 36 {
-		return math.NaN()
+		return math.NaN(), true
 	}
 	end := strings.IndexFunc(digits, func(r rune) bool {
 		_, err := strconv.ParseInt(string(r), int(base), 32)
@@ -816,16 +825,13 @@ func (c *jsCall) parseInt() any {
 	}
 	n, ok := new(big.Int).SetString(digits, int(base))
 	if !ok {
-		return math.NaN()
+		return math.NaN(), true
 	}
-	if n.BitLen() > 53 && base != 10 {
-		c.m.unsupported(c.at, "parseInt with so large a number")
-	}
-	f, _ := new(big.Float).SetInt(n).Float64()
+	x, _ = new(big.Float).SetInt(n).Float64()
 	if negative {
-		f = -f
+		x = -x
 	}
-	return f
+	return x, n.BitLen() <= 53 || base == 10
 }
 
 func orZero(v any) any {
