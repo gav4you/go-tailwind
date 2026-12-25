@@ -11,6 +11,8 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - `gotw` reads more of JavaScript in configs: the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, and messages on the console with the time in them.
 - `gotwjs` builds with packages that `gotw` has itself, such as lodash, when they are not installed. Its `Math.exp()`, `Math.log()` and `Math.atan2()` give the last digit that Node gives.
 - Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `gotw` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
+- With Tailwind 4, `gotw` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
+- `gotw check` reports each name that lacks a color or a font in your theme when it stands next to other classes of Tailwind's, such as `border-input` in a component that was copied from somewhere else, or `font-inter`. It kept some of them to itself. So if it is one of your tests, it can start to fail.
 
 ### Fixed
 
@@ -18,6 +20,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - `-minify` and `-optimize` could take hours for a stylesheet of a few hundred bytes, with lists of selectors nested in each other 20 or 30 times. Now it is [an error](docs/limits.md#known-limits).
 - With `-browsers`, the form of a color that older browsers know could be missing in nested rules.
 - With Tailwind 3, `-minify` wrote a few rare things in another way than Tailwind's command: selectors with a namespace or with a comment in an attribute, addresses with a `^` in them, and SVG images with a path or a `transform` that isn't valid. Random tests found them. No public project that we tried has one.
+- When a page imports a package of the project itself that isn't there, because a tool such as sqlc has yet to write it, the warning said to add it with `go get`. Now it says to run that tool first, and the build doesn't wait for the `go` command.
 
 ## v1.1.0 (not released yet)
 
@@ -45,7 +48,6 @@ With the add-on, this updates both:
 - `-browsers "chrome 99, safari 15.4"` makes the stylesheet work in [older browsers](docs/command.md#older-browsers) as well. With Tailwind 4 the colours of the theme are missing in Chrome before 111, and Tailwind's own command has no option for that.
 - Source maps with Tailwind 4: `gotw -map`, or `SourceMap: true` in Go. The developer tools of a browser then show which line of which file a style comes from. `gotwdev` can add them too.
 - Messages about a mistake in a stylesheet for Tailwind 4 say where it is, for example `input.css:3:10: Cannot apply unknown utility class`.
-- With Tailwind 4, `gotw` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
 - When `gotw` replaces a stylesheet that another version of Tailwind wrote, it says so. Then lines change that nobody touched, because each version writes some CSS in another way.
 
 #### Configs and plugins
@@ -61,7 +63,7 @@ With the add-on, this updates both:
 #### Check class names
 
 - `gotw check` also says why a class that exists [is not in the stylesheet](docs/check.md#classes-that-tailwind-does-not-see): it is put together at run time, as in `"bg-" + color`, or it is in a page that no content pattern matches.
-- `gotw check` says [what the stylesheet lacks](docs/check.md) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded, and next to other classes of Tailwind's any name that lacks a color or a font, such as `border-input` or `font-inter`.
+- `gotw check` says [what the stylesheet lacks](docs/check.md) when a class is right and only needs a color, as `bg-muted` does, or a plugin, as `animate-in` does. In public projects that is more than half of the unknown classes. It also reports `prose` when the typography plugin isn't loaded.
 - `gotw check` reports [class names that daisyUI 5 dropped](docs/check.md), such as `form-control` and `input-bordered`, and says what to write in their place. More than half of the public Go projects with daisyUI 5 still have some. So if `gotw check` is one of your tests, it can start to fail.
 - `gotw check -forbid "text-[*"` reports classes that exist and that you don't want, for [rules of your own](docs/check.md#rules-of-your-own). That page also says how to allow only the colors of your theme.
 - With Tailwind 4, `gotw check` also names a file that is no page and makes a large part of the stylesheet, such as daisyUI's plugin or its instructions for AI assistants, and gives [the line that leaves it out](docs/check.md).
@@ -115,7 +117,6 @@ With the add-on, this updates both:
 - A config that computes a lot was refused after 20 million steps. Now it can take five times as many, and one that never ends needs less memory.
 - `require('x')` of a package that has its plugin as `exports.default` gave that plugin. In Node it gives all exports, and Tailwind adds nothing for those until the config says `require('x').default`. Now `gotw` does the same, with a warning.
 - When a config changes an object after it gave that to `plugin()`, the change was lost, and with it the classes that need it. Tailwind reads the object later, and now `gotw` does too.
-- When a page imports a package of the project itself that isn't there, because a tool such as sqlc has yet to write it, the warning said to add it with `go get`. Now it says to run that tool first, and the build doesn't wait for the `go` command.
 - `Node.SetSelectors`, for plugins written in Go, puts between the selectors what PostCSS puts there. Until now that was a comma and a space, also for a rule without a space before its brace.
 
 ## v1.0.0 (not released yet)

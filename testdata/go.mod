@@ -3,4 +3,6 @@
 // THIRD-PARTY.md). The tests that read it need a checkout of the repository.
 module github.com/gav4you/go4wind/testdata
 
-go 1.24
+go 1.26.0
+
+require github.com/a-h/templ v0.3.1118
