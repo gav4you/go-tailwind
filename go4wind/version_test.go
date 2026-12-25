@@ -59,6 +59,8 @@ func TestVersion(t *testing.T) {
 		// itself says enough.
 		{files{"app.css": `@import "./css/a.css";`, "css/a.css": `@import "./b";`, "css/b.css": loads4}, Options{}, `4, css/b.css has @import "tailwindcss"`},
 		{files{"app.css": `@import "ui"; @tailwind utilities;`, "node_modules/ui/index.css": "@theme {}"}, Options{}, "4, node_modules/ui/index.css has @theme"},
+		{css(`@import "tw-animate-css"; @tailwind utilities;`), Options{}, "4, tw-animate-css/tw-animate.css has @theme"},
+		{files{"app.css": `@import "tw-animate-css"; @tailwind utilities;`, "node_modules/tw-animate-css/index.css": "a {}"}, Options{}, "3, nothing in app.css is only for Tailwind 4"},
 		{files{"app.css": `@import "./a.css"; @theme {}`, "a.css": loads3}, Options{}, "3, a.css has @tailwind base"},
 		{files{"app.css": `@import "./a.css";` + loads3, "a.css": loads4}, Options{}, "3, app.css has @tailwind base"},
 		{files{"app.css": `@import "./a.css"; @import "./b.css";`, "a.css": "@import './a.css'; @theme {}", "b.css": "@utility a {}"}, Options{}, "4, a.css has @theme"},

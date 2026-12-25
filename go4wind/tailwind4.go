@@ -86,9 +86,10 @@ func (b *Builder) compile() error {
 			b.missing = true
 			return sheet, err
 		}
-		b.loaded = append(b.loaded, sheet.Path)
-		content, err := b.input.read(sheet.Path)
-		sheet.Content = string(content)
+		if !sheet.IsBuiltIn() {
+			b.loaded = append(b.loaded, sheet.Path)
+		}
+		err = b.input.readStylesheet(&sheet, id, base)
 		if b.sheet != nil && b.sheet.tree != nil {
 			sheet.Content = strings.TrimPrefix(sheet.Content, "\ufeff") // PostCSS counts from after it
 		}
@@ -263,9 +264,10 @@ func withOurs(err error, r tailwind4.ModuleRequest) error {
 		return nil
 	}
 	ours := ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
-	if _, notFound := tailwind4.FindModule(r.ID, r.Base); notFound != nil && err.Error() == notFound.Error() {
+	var e *tailwind4.Error
+	if errors.As(err, &e) && e.NotFound {
 		if r.Kind == tailwind4.PluginModule && !jsmodule.IsLocal(r.ID) {
-			return &tailwind4.Error{Message: err.Error() + notInstalled + ours}
+			return &tailwind4.Error{Message: e.Message + notInstalled + ours}
 		}
 	} else if strings.HasSuffix(err.Error(), notInstalled) {
 		return fmt.Errorf("%w%s", err, ours)
@@ -283,12 +285,55 @@ func (b *Builder) findStylesheet(id, base string) (sheet tailwind4.Stylesheet, e
 	if path != "" {
 		sheet = tailwind4.Stylesheet{Base: filepath.Dir(path), Path: path}
 	} else if sheet, err = tailwind4.LoadFile(id, base); err != nil {
+		if b.sheet == nil {
+			err = howToImport(err, id, base)
+		}
 		return sheet, err
 	}
-	if b.isForVite() {
+	if b.isForVite() && !sheet.IsBuiltIn() {
 		sheet.Path = filepath.ToSlash(sheet.Path)
 	}
 	return sheet, nil
+}
+
+// readStylesheet reads a stylesheet that one in the folder base imports as id. For one
+// that is built in it looks for the package, because that is used once it is there.
+func (d deps) readStylesheet(sheet *tailwind4.Stylesheet, id, base string) error {
+	if sheet.IsBuiltIn() {
+		installed(d.read, id, base)
+		return nil
+	}
+	content, err := d.read(sheet.Path)
+	sheet.Content = string(content)
+	return err
+}
+
+// installed reports whether there is a package for a name in a stylesheet of the folder
+// base.
+func installed(read jsmodule.ReadFile, name, base string) bool {
+	base, err := filepath.Abs(base)
+	if err != nil {
+		return false
+	}
+	_, ok := read.Installed(base, name)
+	return ok
+}
+
+// howToImport adds to the error for an import without a file what to write in place of
+// it. A name that doesn't start with ./ or ../ is that of a package.
+func howToImport(err error, id, base string) error {
+	var e *tailwind4.Error
+	if !errors.As(err, &e) || !e.NotFound || jsmodule.IsLocal(id) || strings.HasPrefix(id, "#") {
+		return err
+	}
+	why := ""
+	if _, err := tailwind4.LoadFile("./"+id, base); err == nil {
+		why = fmt.Sprintf(": without ./ this is the name of a package. For the file, write @import %q", "./"+id)
+	} else if !installed(jsmodule.FromDisk, id, base) {
+		file := strings.TrimSuffix(path.Base(strings.TrimSuffix(id, "/css")), ".css") + ".css"
+		why = fmt.Sprintf("%s. Without Node, put the stylesheet of the package next to this one and write @import %q", notInstalled, "./"+file)
+	}
+	return &tailwind4.Error{Message: e.Message + why, NotFound: true}
 }
 
 // findFile asks the Node build for a file, if it can answer. The path is "" when

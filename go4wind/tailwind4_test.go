@@ -116,7 +116,8 @@ func TestTailwind4Projects(t *testing.T) {
 			res, err := go4wind.Build(options)
 			if err != nil {
 				got := filepath.ToSlash(strings.ReplaceAll(err.Error(), folder, "/ROOT")) + "\n"
-				got = regexp.MustCompile("(unknown utility class `[^`]+`)\\. .*").ReplaceAllString(got, "$1") // TestApplyReasons has the rest
+				// TestApplyReasons and TestMissingPackages have the rest
+				got = regexp.MustCompile("(unknown utility class `[^`]+`)\\. .*|(Can't resolve '[^']+' in '[^']+'): .*").ReplaceAllString(got, "$1$2")
 				// npm's command says only for a mistake in the syntax where it is
 				place := regexp.MustCompile(`^/ROOT/\S+\.css:\d+:\d+: `).FindString(got)
 				if place == "" || got != want["error"] && got != place+want["error"] {

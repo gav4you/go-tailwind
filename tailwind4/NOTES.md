@@ -69,6 +69,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
 | `TestLoading`, here and in `go4windjs` | the CSS for 1,107 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. Without an engine 783 of them are read, and the others are an `UnsupportedError`. |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
+| `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |
 | `TestClasses` | the 23,286 utilities that Tailwind suggests in editors, alone and with every modifier (336,085 class names); the 398 suggested variants with 12 utilities each; 52,000 unusual class names, most of them not valid |
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
@@ -147,6 +148,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - A custom variant that uses itself in a list or a stack, such as `@custom-variant a { @variant hover:a { @slot; } }`, is an error that says so. In Tailwind that is "Maximum call stack size exceeded" too.
 - A rule without a selector that has nested rules is compiled. Tailwind crashes.
 - Tailwind's own stylesheets are built in, so `LoadStylesheet` is not asked for them.
+- `LoadFile` finds `tw-animate-css` and `shadcn/tailwind.css`, which themes of shadcn/ui import, also when they are not installed. `css/` has the files of versions 1.5.0 and 4.24.1, unchanged (`node export-packages.mjs` in `reference/tailwind4`). A source map names them `tw-animate-css/tw-animate.css` and `shadcn/tailwind.css`. A mistake that has to do with them is at the `@import`, as with Tailwind's own.
 - Tailwind prints a warning about a `@utility` with a type in `--value(…)` that does not exist. Here that value is left out without one.
 - The command also scans the templ component libraries that the project imports, see "Component libraries" in the main `NOTES.md`. `-no-libraries` leaves them out.
 - Watch mode always has what a new build gives. Tailwind's command keeps classes that are no longer in any file, and does not see that `.gitignore` changed, until a stylesheet is saved.

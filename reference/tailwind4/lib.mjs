@@ -13,14 +13,15 @@ export const root = path.dirname(require.resolve('tailwindcss/package.json'))
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 if (version !== VERSION) throw new Error(`tailwindcss is ${version}, need ${VERSION}`)
 
-const SHEETS = { tailwindcss: 'index.css' }
+/** The files of the stylesheets that an `@import` can name. */
+export const SHEETS = { tailwindcss: path.join(root, 'index.css') }
 for (const name of ['theme', 'preflight', 'utilities']) {
-  SHEETS[`tailwindcss/${name}`] = SHEETS[`tailwindcss/${name}.css`] = `${name}.css`
+  SHEETS[`tailwindcss/${name}`] = SHEETS[`tailwindcss/${name}.css`] = path.join(root, `${name}.css`)
 }
 
 export async function loadStylesheet(id) {
   if (!Object.hasOwn(SHEETS, id)) throw new Error(`no stylesheet ${id}`)
-  return { path: id, base: '', content: fs.readFileSync(path.join(root, SHEETS[id]), 'utf8') }
+  return { path: id, base: '', content: fs.readFileSync(SHEETS[id], 'utf8') }
 }
 
 /** Loads a plugin that is installed here. */
