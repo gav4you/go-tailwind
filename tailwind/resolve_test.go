@@ -35,7 +35,7 @@ func TestResolveDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := jsonFile(t, "../testdata/default-resolved-config.json").values["theme"]
+	want := jsonFile(t, "../testdata/default-resolved-config.json").lookup("theme")
 	if got, want := toJSON(t, cfg.Theme), toJSON(t, want); got != want {
 		t.Fatalf("theme differs\ngot  %.2000s\nwant %.2000s", got, want)
 	}
@@ -50,7 +50,7 @@ func TestResolveResolved(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := toJSON(t, cfg.Theme), toJSON(t, o.values["theme"]); got != want {
+		if got, want := toJSON(t, cfg.Theme), toJSON(t, o.lookup("theme")); got != want {
 			t.Errorf("%s: theme changed\ngot  %.2000s\nwant %.2000s", f, got, want)
 		}
 	}

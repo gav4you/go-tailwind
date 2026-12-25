@@ -123,8 +123,8 @@ func (o *Obj) put(name string, v any, attrs jsAttrs) {
 		s.names.set(name, nil)
 	case s.hidden.Has(name):
 		s.hidden.Delete(name)
-		o.values[name] = v
-		o.names = slices.DeleteFunc(slices.Clone(s.names.names), s.hidden.Has)
+		o.set(name, v)
+		o.order(slices.DeleteFunc(slices.Clone(s.names.names), s.hidden.Has))
 	default:
 		o.set(name, v)
 	}
@@ -166,7 +166,7 @@ func (r *jsRun) get(o *Obj, name string) any {
 func (r *jsRun) all(o *Obj) iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
 		for _, k := range slices.Clone(o.keys()) {
-			if !yield(k, r.read(o, o.values[k])) {
+			if !yield(k, r.read(o, o.lookup(k))) {
 				return
 			}
 		}

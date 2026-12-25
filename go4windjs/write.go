@@ -146,7 +146,13 @@ func (g *migration) function(o *goja.Object, p place) any {
 				}
 				return code("(" + m[1] + ": any) =>" + m[2])
 			},
-			func() any { return g.value(g.e.call(f, args...), inColors, 0) })
+			func() any {
+				x := g.value(g.e.call(f, args...), inColors, 0)
+				if !reflect.DeepEqual(g.value(g.e.call(f, args...), inColors, 0), x) {
+					return noted{"a function that gives something else each time always gives the same now", x}
+				}
+				return x
+			})
 	case inColors:
 		return g.color(o, f)
 	case inDark:
