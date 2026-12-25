@@ -270,7 +270,7 @@ To give each customer other colours you don't need a stylesheet for each. The cl
 
 A few lines can ask for more CSS than fits into the memory, and a text with a million brackets inside each other can end a Go program that reads it. `BuildText` returns an error for both, so nobody can stop your app that way. Three things are up to you:
 
-- **Limit the length of the texts, and how many builds run at once.** A harmful text of 100 KB can still take two seconds and 600 MB.
+- **Limit the length of the texts, and how many builds run at once.** A harmful text of 100 KB can still take three seconds and 1 GB, and one of 1 MB ten seconds and 3 GB.
 - **Put only files into `FS` that they may see,** if they write the stylesheet too. An `@import` can show them each one.
 - **Decide who may change your pages.** A class name can hold any CSS, such as `bg-[url(https://example.com/a.png)]`. So a page with the stylesheet can look different, and load pictures from anywhere. The CSS can't end the `<style>` element that you put it in.
 

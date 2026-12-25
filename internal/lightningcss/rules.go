@@ -811,10 +811,7 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 			var incompatibleRules []*StyleRule
 			var incompatibleSupports, incompatibleLogical [][]Rule
 			for _, s := range incompatible {
-				if ctx.copies += 1 + r.Decls.Len() + weights(r.Rules); ctx.copies > ctx.mostCopies {
-					panic(tooMuch{tooManyCopies, r.pos})
-				}
-				c := r.cloneFor(SelectorList{s})
+				c := ctx.copyRule(r, SelectorList{s})
 				c.updatePrefix(ctx)
 				incompatibleRules = append(incompatibleRules, c)
 				incompatibleSupports = append(incompatibleSupports, ctx.supportsRules(c))
@@ -861,38 +858,43 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 	return rules
 }
 
-// cloneFor returns a copy of the rule with these selectors.
-func (r *StyleRule) cloneFor(selectors SelectorList) *StyleRule {
-	return &StyleRule{Selectors: selectors, Decls: r.Decls.clone(), Rules: cloneRules(r.Rules), VendorPrefix: r.VendorPrefix, pos: r.pos}
+// copyRule returns a copy of a style rule with these selectors. Both can be minified
+// again without a change to the other.
+func (ctx *minifyContext) copyRule(r *StyleRule, selectors SelectorList) *StyleRule {
+	if ctx.copies += 1 + r.Decls.Len() + countParts(selectors); ctx.copies > ctx.mostCopies {
+		panic(tooMuch{tooManyCopies, r.pos})
+	}
+	return &StyleRule{Selectors: selectors, Decls: r.Decls.clone(), Rules: ctx.copyRules(r.Rules), VendorPrefix: r.VendorPrefix, pos: r.pos}
 }
 
-// cloneRules returns copies of the rules in a style rule. They can be minified again
-// without a change to the others. Minifying leaves the kinds that are not here as
-// they are.
-func cloneRules(rules []Rule) []Rule {
+// copyRules does it for the rules in a style rule. Minifying leaves the kinds that are
+// not here as they are.
+func (ctx *minifyContext) copyRules(rules []Rule) []Rule {
+	ctx.copies += len(rules)
 	rules = slices.Clone(rules)
 	for i, rule := range rules {
 		switch r := rule.(type) {
 		case *StyleRule:
-			rules[i] = r.cloneFor(cloneList(r.Selectors))
+			rules[i] = ctx.copyRule(r, cloneList(r.Selectors))
 		case *NestRule:
-			rules[i] = &NestRule{r.Style.cloneFor(cloneList(r.Style.Selectors))}
+			rules[i] = &NestRule{ctx.copyRule(r.Style, cloneList(r.Style.Selectors))}
 		case *NestedDeclarationsRule:
+			ctx.copies += r.Decls.Len()
 			rules[i] = &NestedDeclarationsRule{r.Decls.clone()}
 		case *MediaRule:
-			rules[i] = &MediaRule{Query: slices.Clone(r.Query), Rules: cloneRules(r.Rules), pos: r.pos}
+			rules[i] = &MediaRule{Query: slices.Clone(r.Query), Rules: ctx.copyRules(r.Rules), pos: r.pos}
 		case *SupportsRule:
-			rules[i] = &SupportsRule{Condition: r.Condition, Rules: cloneRules(r.Rules)}
+			rules[i] = &SupportsRule{Condition: r.Condition, Rules: ctx.copyRules(r.Rules)}
 		case *ContainerRule:
-			rules[i] = &ContainerRule{Name: r.Name, Condition: r.Condition, Rules: cloneRules(r.Rules)}
+			rules[i] = &ContainerRule{Name: r.Name, Condition: r.Condition, Rules: ctx.copyRules(r.Rules)}
 		case *LayerBlockRule:
-			rules[i] = &LayerBlockRule{Name: r.Name, Rules: cloneRules(r.Rules)}
+			rules[i] = &LayerBlockRule{Name: r.Name, Rules: ctx.copyRules(r.Rules)}
 		case *StartingStyleRule:
-			rules[i] = &StartingStyleRule{cloneRules(r.Rules)}
+			rules[i] = &StartingStyleRule{ctx.copyRules(r.Rules)}
 		case *ScopeRule:
-			rules[i] = &ScopeRule{Start: r.Start, End: r.End, Rules: cloneRules(r.Rules)}
+			rules[i] = &ScopeRule{Start: r.Start, End: r.End, Rules: ctx.copyRules(r.Rules)}
 		case *MozDocumentRule:
-			rules[i] = &MozDocumentRule{cloneRules(r.Rules)}
+			rules[i] = &MozDocumentRule{ctx.copyRules(r.Rules)}
 		}
 	}
 	return rules
@@ -1098,7 +1100,12 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
-	p := &Printer{Minify: minify, Targets: t, limit: maxOutput(len(s.source))}
+	return s.toCSS(minify, t, maxOutput(len(s.source)))
+}
+
+// toCSS prints up to most bytes.
+func (s *Stylesheet) toCSS(minify bool, t Targets, most int) string {
+	p := &Printer{Minify: minify, Targets: t, limit: most}
 	p.Grow(len(s.source))
 	for _, c := range s.LicenseComments {
 		p.WriteString("/*" + c + "*/\n")
@@ -1140,7 +1147,17 @@ func (p *Printer) writeRules(rules []Rule) {
 	}
 }
 
+// checkLimit stops when the output gets too long, see maxOutput. Nested rules
+// multiply in two ways: a selector is written wherever a rule in it has &, and a
+// rule with vendor prefixes, with all that is in it, once for each of them.
+func (p *Printer) checkLimit() {
+	if p.limit > 0 && p.Len() > p.limit {
+		panic(tooMuch{tooMuchCSS, p.pos})
+	}
+}
+
 func (p *Printer) writeRule(r Rule) {
+	p.checkLimit()
 	switch r := r.(type) {
 	case *StyleRule:
 		if r.VendorPrefix == 0 {

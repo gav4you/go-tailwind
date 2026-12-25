@@ -120,6 +120,18 @@ func (s Selector) clone() Selector {
 	return out
 }
 
+// countParts is how many components the selectors have, with those in functions.
+func countParts(list []Selector) int {
+	n := 0
+	for _, s := range list {
+		n += len(s)
+		for i := range s {
+			n += countParts(s[i].list)
+		}
+	}
+	return n
+}
+
 func cloneList(l []Selector) []Selector {
 	out := make([]Selector, len(l))
 	for i, s := range l {
@@ -328,6 +340,9 @@ func parseCompound(p *Parser, state *uint16, sel Selector) (Selector, bool, erro
 		empty = false
 	}
 	for {
+		if p.t.parts++; p.t.parts > maxParts(len(p.t.input)) {
+			panic(tooMuch{tooManyParts, p.t.pos})
+		}
 		c, ok, err := parseSimple(p, state)
 		if err != nil {
 			return nil, false, err
@@ -1711,9 +1726,7 @@ func serializeSelectorList(p *Printer, list []Selector, ctx *styleContext, isRel
 }
 
 func serializeNesting(p *Printer, ctx *styleContext, first bool) {
-	if p.limit > 0 && p.Len() > p.limit {
-		panic(tooMuch{tooMuchCSS, p.pos})
-	}
+	p.checkLimit()
 	if ctx != nil {
 		if len(ctx.selectors) == 1 && (first || (!hasTypeSelector(ctx.selectors[0]) && isSimple(ctx.selectors[0]))) {
 			serializeSelector(p, ctx.selectors[0], ctx.parent, false)
