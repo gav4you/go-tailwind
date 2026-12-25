@@ -1,5 +1,5 @@
-// The part of the plugins for PostCSS and Vite that starts gotw and asks it for
-// stylesheets.
+// The part that the plugins for PostCSS and Vite and the loader for webpack share: it
+// starts gotw and asks it for stylesheets.
 
 // The programs that are running, by command. Each ends with this process. Vite
 // loads its config anew when that is edited, and this file too, but goes on with

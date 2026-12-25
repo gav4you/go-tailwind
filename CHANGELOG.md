@@ -12,6 +12,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - `gotw` reads more of JavaScript in configs: the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, and messages on the console with the time in them.
 - `gotwjs` builds with packages that `gotw` has itself, such as lodash, when they are not installed. Its `Math.exp()`, `Math.log()` and `Math.atan2()` give the last digit that Node gives.
 - Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `gotw` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
+- [A loader for webpack, Rspack and Turbopack](docs/front-ends.md#in-a-node-build) with Tailwind 4, which `gotw -webpack-loader` writes. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`, and the CSS is the same. It also has source maps, and says where a mistake is.
 
 ### Fixed
 

@@ -164,7 +164,7 @@ func (o Options) versionOfSheet(css, file string) int {
 // asks for 4, and that of Tailwind 3 or older itself.
 var (
 	packageWith3   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*[0-3]\b`)
-	packageWith4   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*([4-9]|\d\d)|"@tailwindcss/(postcss|vite|cli|webpack|node)"\s*:`)
+	packageWith4   = lazyregexp.New(`"tailwindcss"\s*:\s*"[^"\d]*([4-9]|\d\d)|"@tailwindcss/(postcss|vite|cli|webpack|turbopack|node)"\s*:`)
 	versionBefore4 = lazyregexp.New(`"version"\s*:\s*"[0-3]\.`)
 )
 

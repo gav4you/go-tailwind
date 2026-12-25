@@ -446,7 +446,7 @@ func TestStdioTailwind4Places(t *testing.T) {
 // TestPluginWords: Tailwind 4 looks for class names in all files of a project, so
 // in the one with a plugin for Node too. It has none.
 func TestPluginWords(t *testing.T) {
-	p := newProject(t, map[string]string{"gotw.cjs": PostCSSPlugin, "gotw.js": VitePlugin, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
+	p := newProject(t, map[string]string{"gotw.cjs": PostCSSPlugin, "gotw.js": VitePlugin, "gotw-loader.cjs": WebpackLoader, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
 	res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
 	if err != nil || strings.Contains(res.CSS, "{") {
 		t.Errorf("error %v, stylesheet:\n%s", err, res.CSS)
