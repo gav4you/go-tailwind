@@ -116,6 +116,9 @@ func (c *jsCall) needsFunction() {
 
 func (c *jsCall) call(args ...any) any { return c.m.call(c.at, c.arg(0), args) }
 
+// callFor is call for a method that can also get what this is in the function.
+func (c *jsCall) callFor(args ...any) any { return c.m.callWith(c.at, c.arg(0), c.arg(1), args) }
+
 // ---- lists ----
 
 // items are those of the list that a method belongs to, as it is now.
@@ -224,7 +227,7 @@ func (c *jsCall) visit(f func(i int, item, result any) bool) {
 		} else if !all {
 			continue // the function took it away; find() sees undefined
 		}
-		if !f(i, item, c.call(item, float64(i), c.this)) {
+		if !f(i, item, c.callFor(item, float64(i), c.this)) {
 			return
 		}
 	}
@@ -667,7 +670,7 @@ func arrayMethod(name string) func(c *jsCall) any {
 					c.m.fail(c.at, "Array.from() needs a function as its second argument")
 				}
 				for i, v := range out.items {
-					out.items[i] = c.m.call(c.at, f, []any{v, float64(i)})
+					out.items[i] = c.m.callWith(c.at, f, c.arg(2), []any{v, float64(i)})
 				}
 			}
 			return out
@@ -1166,7 +1169,7 @@ func (s *jsMap) method(name string) func(c *jsCall) any {
 					return nil
 				}
 				kv := e.(*jsList).items
-				c.call(kv[1], kv[0], s)
+				c.callFor(kv[1], kv[0], s)
 			}
 		}
 	case "get":
