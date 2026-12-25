@@ -3,12 +3,15 @@ package go4wind
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/notify"
 )
 
 // project is a small project in a temporary folder.
@@ -370,6 +373,211 @@ func TestWatchWaits(t *testing.T) {
 	}
 }
 
+// TestWatchTold goes through the looks of Watch one by one, to see how long it waits. That
+// depends on whether the system told about the changes that the looks find.
+func TestWatchTold(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"input.css": "@import 'tailwindcss/utilities';\n@theme { --spacing: 1px; }\n", "a.html": "p-1", "b.html": "text", "far/away/x.png": "",
+	})
+	news := make(chan struct{}, 1)
+	w := &watcher{b: NewBuilder(Options{Version: 4, Dir: p.dir, Input: p.path("input.css")}), news: news, all: true}
+	want := p.looks(w)
+	// wait is for a look without a change, after the time for a search has come
+	wait := func(least, most time.Duration) {
+		t.Helper()
+		w.next = time.Time{}
+		w.search()
+		e, report, wait := w.look()
+		if report || wait < least || wait > most {
+			t.Fatalf("event %v for %q, looks again after %v, want %v to %v", report, p.names(e), wait, least, most)
+		}
+	}
+	tell := func() { news <- struct{}{} }
+	want(0, "", "p-1")
+	wait(pace, time.Second)
+
+	// What changed while the listener began to listen says nothing about it
+	p.write("a.html", "p-2")
+	w.fresh = true
+	want(1, "a.html", "p-2")
+	wait(pace, time.Second)
+
+	// Now it listens. It is enough if the message comes shortly after the change
+	p.write("a.html", "p-3")
+	w.look()
+	tell()
+	want(0, "a.html", "p-3")
+	wait(calm, calm)
+	for _, folder := range []string{"", "far", "far/away"} { // a new one could have more files within the same step of its clock
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(p.path(folder), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait(calm, calm)
+	searched := w.b.found
+	p.write("a.html", "p-4")
+	tell()
+	want(1, "a.html", "p-4")
+	wait(calm, calm)
+	if w.b.found != searched {
+		t.Error("searched for new files although the folders have the same as before")
+	}
+
+	// A new file farther away
+	p.write("far/away/c.html", "p-5")
+	tell()
+	_, report, d := w.look()
+	if report || d > time.Second {
+		t.Fatalf("event %v, looks again after %v", report, d)
+	}
+	w.next = time.Time{}
+	w.search()
+	want(1, "far/away/c.html", "p-4 p-5")
+	wait(calm, calm)
+
+	// Messages about other files. The first can be about the stylesheet
+	for i := range 3 {
+		tell()
+		w.look()
+		if w.idle != i+1 || i == 0 && w.deaf != 0 {
+			t.Errorf("does not listen for %v after message %d of %d without a change", w.deaf, w.idle, i+1)
+		}
+	}
+	wait(calm, calm)
+	if w.idle != 0 || w.deaf != 0 {
+		t.Errorf("does not listen for %v after a look of its own", w.deaf)
+	}
+
+	// Nobody told about this one, so there can be more of the kind
+	p.write("a.html", "p-6")
+	want(1, "a.html", "p-5 p-6")
+	wait(pace, time.Second)
+	p.write("a.html", "p-7")
+	tell()
+	want(1, "a.html", "p-5 p-7")
+	wait(pace, time.Second)
+}
+
+// TestWatchListens: Watch sees a save as soon as the system tells about it. Here it has
+// nothing else to go by, because it never gets to a look of its own.
+func TestWatchListens(t *testing.T) {
+	if l := notify.New(); l == nil {
+		t.Skip("nothing tells about changes on " + runtime.GOOS)
+	} else {
+		l.Close()
+	}
+	t.Cleanup(func() { after = time.After })
+	after = func(d time.Duration) <-chan time.Time {
+		if d == pace || d >= calm {
+			return nil
+		}
+		return time.After(d)
+	}
+	for _, version := range []int{3, 4} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			files := map[string]string{"input.css": "@import 'tailwindcss/utilities';\n@theme { --spacing: 1px; }\n", "web/a.html": "p-1", "web/sub/b.html": "text", "far/away/x.png": ""}
+			if version == 3 {
+				files["input.css"] = "@tailwind utilities;\n"
+			}
+			p := newProject(t, files)
+			events := p.watch(NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("input.css")}))
+			want := func(changed, classes string) {
+				t.Helper()
+				p.check(next(t, events), changed, "", classes)
+			}
+			want("", "p-1")
+			time.Sleep(4 * pause) // it begins to listen after the first event
+			p.write("web/a.html", "p-2")
+			want("web/a.html", "p-2")
+			p.write("web/a.tmp~", "p-3")
+			if err := os.Rename(p.path("web/a.tmp~"), p.path("web/a.html")); err != nil {
+				t.Fatal(err)
+			}
+			want("web/a.html", "p-3")
+			p.write("web/a.html", "")
+			p.write("web/a.html", "p-4")
+			want("web/a.html", "p-4")
+			p.write("web/c.html", "p-5")
+			want("web/c.html", "p-4 p-5")
+			p.write("web/c.html", "p-6")
+			want("web/c.html", "p-4 p-6")
+			p.remove("web/c.html")
+			want("web/c.html", "p-4")
+			p.write("new/d.html", "p-7")
+			want("new/d.html", "p-4 p-7")
+			p.write("new/d.html", "p-8")
+			want("new/d.html", "p-4 p-8")
+			p.write("far/away/e.html", "p-9")
+			want("far/away/e.html", "p-4 p-8 p-9")
+		})
+	}
+}
+
+// TestWatchSaves saves again and again in the ways in which editors do that. Watch misses no
+// save, and the last stylesheet is that of a clean build.
+func TestWatchSaves(t *testing.T) {
+	ways := map[string]func(path, text string) error{
+		"in place": func(path, text string) error {
+			f, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			if _, err := f.WriteString(text); err != nil {
+				return err
+			}
+			return f.Truncate(int64(len(text)))
+		},
+		"emptied first": func(path, text string) error {
+			if err := os.WriteFile(path, nil, 0o644); err != nil {
+				return err
+			}
+			time.Sleep(time.Duration(rand.IntN(5)) * time.Millisecond)
+			return os.WriteFile(path, []byte(text), 0o644)
+		},
+		"another file in its place": func(path, text string) error {
+			if err := os.WriteFile(path+"~", []byte(text), 0o644); err != nil {
+				return err
+			}
+			for start := time.Now(); ; time.Sleep(time.Millisecond) { // on Windows not while it is read
+				if err := os.Rename(path+"~", path); err == nil || time.Since(start) > 5*time.Second {
+					return err
+				}
+			}
+		},
+	}
+	for name, save := range ways {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"input.css": "@import 'tailwindcss/utilities';\n"}
+			for i := range 30 {
+				files[fmt.Sprintf("part%d/page%d.html", i/10, i)] = "text"
+			}
+			p := newProject(t, files)
+			o := Options{Version: 4, Dir: p.dir, Input: p.path("input.css")}
+			events := p.watch(NewBuilder(o))
+			e := next(t, events)
+			for i := range 60 {
+				n := rand.IntN(30)
+				// Some systems only have steps of a hundredth of a second, or longer ones, and
+				// then the size has to tell that a file is another one.
+				text := fmt.Sprintf("w-[%dpx]%*s", i+100, i+1, "")
+				if err := save(p.path(fmt.Sprintf("part%d/page%d.html", n/10, n)), text); err != nil {
+					t.Fatal(err)
+				}
+				for !strings.Contains(e.CSS, fmt.Sprintf("width: %dpx", i+100)) {
+					e = next(t, events)
+				}
+				time.Sleep(time.Duration(rand.IntN(30)) * time.Millisecond)
+			}
+			if res, err := Build(o); err != nil || e.Err != nil || res.CSS != e.CSS {
+				t.Errorf("err %v and %v, the last stylesheet is\n%s\nnot\n%s", err, e.Err, e.CSS, res.CSS)
+			}
+		})
+	}
+}
+
 // TestWatchHalfSaves: a save can begin at any moment, also between two steps
 // of a look. No event shows a file that was emptied and not written yet, or
 // that was half written during the look.
@@ -527,23 +735,41 @@ func TestWatchFolders(t *testing.T) {
 // once. Whoever is the first to see a save, every Watch reports it. Run it
 // with -race.
 func TestWatchAndBuild(t *testing.T) {
-	p := newProject(t, map[string]string{
-		"input.css": "@tailwind utilities;\n", "tailwind.json": configJSON(t, nil), "a.templ": "p-1",
-	})
-	b := NewBuilder(p.options())
-	watches := []<-chan Event{p.watch(b), p.watch(b)}
-	for _, events := range watches {
-		p.check(next(t, events), "", "", "p-1")
-	}
-	p.write("a.templ", "p-2")
-	for range 50 {
-		if res, err := b.Build(); err != nil || !strings.Contains(res.CSS, ".p-2 {") {
-			t.Errorf("Build missed the save: err %v, CSS\n%s", err, res.CSS)
-		}
-		time.Sleep(time.Millisecond)
-	}
-	for _, events := range watches {
-		p.check(next(t, events), "a.templ", "", "p-2")
-		quiet(t, events)
+	for version, css := range map[int]string{
+		3: "@tailwind utilities;\n",
+		4: "@import 'tailwindcss/utilities';\n@theme { --spacing: 1px; }\n",
+	} {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			t.Parallel()
+			p := newProject(t, map[string]string{"input.css": css, "a.templ": "p-1", "sub/b.templ": "text"})
+			b := NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("input.css")})
+			watches := []<-chan Event{p.watch(b), p.watch(b)}
+			for _, events := range watches {
+				p.check(next(t, events), "", "", "p-1")
+			}
+			p.write("a.templ", "p-2")
+			for i := range 50 {
+				if i == 25 {
+					p.write("sub/c.templ", "p-3") // the next Build searches for it
+				}
+				if res, err := b.Build(); err != nil || !strings.Contains(res.CSS, ".p-2 {") || (i >= 25) != strings.Contains(res.CSS, ".p-3 {") {
+					t.Errorf("Build missed a save: err %v, CSS\n%s", err, res.CSS)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			for _, events := range watches {
+				var e Event
+				changed := "" // in one event or two
+				for !strings.Contains(e.CSS, ".p-3 {") {
+					e = next(t, events)
+					changed += p.names(e) + " "
+				}
+				p.check(e, p.names(e), "", "p-2 p-3")
+				if changed != "a.templ sub/c.templ " {
+					t.Errorf("changed %q", changed)
+				}
+				quiet(t, events)
+			}
+		})
 	}
 }

@@ -224,6 +224,10 @@ func TestFind(t *testing.T) {
 	}; !slices.Equal(found.Files, want) {
 		t.Errorf("found the wrong files\n%s", difference(found.Files, want))
 	}
+	folders := slices.Sorted(found.Folders())
+	if want := []string{app, filepath.Join(app, "c"), filepath.Join(app, "lib")}; !slices.Equal(folders, want) {
+		t.Errorf("went through other folders\n%s", difference(folders, want))
+	}
 	slices.Sort(read)
 	if want := []string{
 		".git/info/exclude", ".gitignore", ".ignore", "app/.git/info/exclude", "app/.gitignore", "app/.ignore",

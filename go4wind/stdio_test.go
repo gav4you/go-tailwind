@@ -24,7 +24,7 @@ import (
 // nodeBuild asks a Stdio for stylesheets, as the PostCSS plugin does.
 type nodeBuild struct {
 	t   *testing.T
-	in  *json.Encoder
+	in  chan<- []byte // written while the answers are read, as Node does it
 	out *bufio.Reader
 }
 
@@ -45,14 +45,24 @@ func startStdio(t *testing.T, o Options) *nodeBuild {
 		out.Close()
 		done <- err
 	}()
-	t.Cleanup(func() {
+	lines, written := make(chan []byte, 1000), make(chan error)
+	go func() {
+		var err error
+		for line := range lines {
+			_, e := requests.Write(line)
+			err = cmp.Or(err, e)
+		}
 		requests.Close()
-		if err := <-done; err != nil {
+		written <- err
+	}()
+	t.Cleanup(func() {
+		close(lines)
+		if err := cmp.Or(<-done, <-written); err != nil {
 			t.Error(err)
 		}
 		answers.Close()
 	})
-	return &nodeBuild{t, json.NewEncoder(requests), bufio.NewReader(answers)}
+	return &nodeBuild{t, lines, bufio.NewReader(answers)}
 }
 
 func (b *nodeBuild) ask(req stdioRequest) (a stdioAnswer) {
@@ -71,7 +81,7 @@ func (b *nodeBuild) askWith(req stdioRequest, find func(fileQuestion) string) (a
 	return a
 }
 
-// askAtOnce asks for all of the stylesheets before it reads the first answer.
+// askAtOnce asks for all of the stylesheets at once.
 func (b *nodeBuild) askAtOnce(requests []stdioRequest, find func(fileQuestion) string) []stdioAnswer {
 	b.t.Helper()
 	for i, req := range requests {
@@ -110,9 +120,11 @@ func (b *nodeBuild) answer(find func(fileQuestion) string) (a stdioAnswer) {
 
 func (b *nodeBuild) write(req stdioRequest) {
 	b.t.Helper()
-	if err := b.in.Encode(req); err != nil {
+	line, err := json.Marshal(req)
+	if err != nil {
 		b.t.Fatal(err)
 	}
+	b.in <- append(line, '\n')
 }
 
 func (b *nodeBuild) read() []byte {

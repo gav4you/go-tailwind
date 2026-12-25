@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
 // entry is a file as the file system lists it. Its size is -1 if there is
@@ -183,11 +184,13 @@ type found struct {
 	missed  map[string]bool    // those that the last search did not find, and whether they were there
 	ignore  deps               // the ignore files, such as .gitignore, as the search read them
 	folders map[string]*folder // with content, above those, and in all of these; nil if they were not listed
+	scan    *scanner.Search    // the same as Tailwind 4's scanner has it, or nil if it did not search
 	took    time.Duration
 }
 
-// A finder finds the content files, and says which ignore files it read.
-type finder func() (files []string, ignore deps, err error)
+// A finder finds the content files. It says which ignore files it read, and has the scan if
+// it is Tailwind 4's.
+type finder func() (*found, error)
 
 // folder is a folder as it was last listed. It is not changed afterwards.
 type folder struct {
@@ -196,13 +199,15 @@ type folder struct {
 }
 
 // search finds the content files.
-func search(find finder) (*found, error) {
+func search(find finder) (f *found, err error) {
 	start := time.Now()
-	f := &found{}
-	err := guard(func() (err error) {
-		f.files, f.ignore, err = find()
+	err = guard(func() (err error) {
+		f, err = find()
 		return err
 	})
+	if err != nil {
+		f = &found{}
+	}
 	f.took = time.Since(start)
 	return f, err
 }
@@ -222,7 +227,7 @@ func (f *found) again(dir string, find finder) (*found, error) {
 		if err != nil {
 			return nil, err
 		}
-		now.files, now.missed, now.ignore = s.files, map[string]bool{}, s.ignore
+		now.files, now.missed, now.ignore, now.scan = s.files, map[string]bool{}, s.ignore, s.scan
 		if sums := s.ignore.sums(); !maps.Equal(sums, rules) {
 			// A file that comes back can be content now, although it was not
 			// when its name was new.
@@ -258,6 +263,18 @@ func (f *found) isOld() bool {
 		old = old || stat(file).size >= 0
 	}
 	return old
+}
+
+// namesChanged reports whether a name can have come or gone since the search, which began
+// at that time, in one of the folders that it went through.
+func (f *found) namesChanged(since time.Time) bool {
+	for path := range f.scan.Folders() {
+		st, err := os.Stat(path)
+		if err != nil || st.ModTime().After(since) || !settled(st.ModTime().UnixNano(), since) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasNews lists the folders again and reports whether there is anything in

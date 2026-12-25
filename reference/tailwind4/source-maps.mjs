@@ -15,7 +15,10 @@ export async function sourceMaps(record) {
       from: 'input.css',
       ...(record.base !== undefined && { base: record.base }),
       ...(record.polyfills !== undefined && { polyfills: record.polyfills }),
-      loadStylesheet: async (id, base) => ({ ...(find(record.sheets, id, base) ?? (await loadStylesheet(id))), path: id }),
+      loadStylesheet: (id, base) => {
+        const sheet = find(record.sheets, id, base)
+        return sheet ? Promise.resolve({ ...sheet, path: id }) : loadStylesheet(id) // as in oracle.mjs
+      },
       loadModule: async (id, base, kind) => {
         const module = record.modules.find((m) => m.id === id && m.from === base && m.kind === kind)
         return { path: '', base: module.base, module: run(module.source) }

@@ -203,7 +203,7 @@ func parseImport(params []*valueNode) *importRule {
 			if n.value[0] != '"' && n.value[0] != '\'' {
 				return nil
 			}
-			i.uri = slice(n.value, 1, len(n.value)-1)
+			i.uri = inner(n.value, 1)
 			continue
 		}
 		name := asciiLower(n.value)

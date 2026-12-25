@@ -51,7 +51,8 @@ With `-watch`, `go4wind` keeps running. Each time you save a content file, the c
 
     go4wind -i input.css -o static/app.css -watch
 
-- A save shows up in the stylesheet after about 0.15 seconds, because only what changed is done again. With thousands of files it can take a second. The result is always the same, byte for byte, as that of a new build.
+- A save shows up in the stylesheet after about 0.03 seconds, and after 0.06 with thousands of files, because only what changed is done again. The result is always the same, byte for byte, as that of a new build.
+- The system tells `go4wind` about a save. Where it doesn't, as on network drives, in some containers and for files on a Windows drive in WSL, `go4wind` finds the save by itself. That takes about 0.1 seconds, and up to half a second with thousands of files.
 - It follows [component libraries](go.md#component-libraries) too: a new import, another version in `go.mod`, and edits in a library that you work on beside the app.
 - After an error, such as an unknown class in `@apply`, the last good stylesheet stays and `go4wind` goes on.
 - The file is written only when the CSS changed. Stop with Ctrl-C.

@@ -400,7 +400,7 @@ func (m *cssnano) discardOverridden(root *Node) {
 			return
 		}
 		scope := strings.ToLower(n.Name) + "|" + n.Params
-		for p := n.Parent; p != nil; p = p.Parent {
+		for p := n.up(); p != nil; p = p.up() {
 			if name := vendorUnprefixed(strings.ToLower(p.Name)); name == "media" || name == "supports" {
 				scope = p.Name + " " + p.Params + "|" + scope
 			}

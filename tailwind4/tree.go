@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
 // This file is for builds in Node, where PostCSS reads and writes the
@@ -53,7 +55,8 @@ var tailwindRules = []string{"import", "reference", "theme", "variant", "config"
 // MayHaveTailwind reports whether there can be something in a stylesheet that
 // Tailwind would replace, which takes less time than to parse it.
 func MayHaveTailwind(css string) bool {
-	return slices.ContainsFunc(tailwindWords, func(word string) bool { return strings.Contains(css, word) })
+	return slices.ContainsFunc(tailwindWords, func(word string) bool { return strings.Contains(css, word) }) ||
+		strings.Contains(css, "/*") && splitWord.MatchString(css)
 }
 
 // Those of tailwindRules, and what is of use only next to them, but can have a
@@ -62,6 +65,10 @@ var tailwindWords = []string{
 	"@import", "@reference", "@theme", "@variant", "@config", "@plugin", "@apply", "@tailwind",
 	"@utility", "@custom-variant", "@source", "@slot", "theme(", "--spacing(", "--alpha(",
 }
+
+// splitWord matches a comment inside a word, such as `@tail/**/wind`. Tailwind reads that
+// without the comment.
+var splitWord = lazyregexp.New(`[@\w-]/\*(?s:.*?)\*/[\w(-]`)
 
 // Rebase is for a tree that has rules of other stylesheets in it, because a
 // plugin such as postcss-import put them there. The paths in the rules @source,
@@ -99,7 +106,7 @@ func (n *TreeNode) rebaseParams(folder, root string) {
 		return
 	}
 	quote := n.Params[:1]
-	path, isNot := strings.CutPrefix(slice(n.Params, 1, len(n.Params)-1), "!")
+	path, isNot := strings.CutPrefix(inner(n.Params, 1), "!")
 	if !strings.HasPrefix(path, "./") && !strings.HasPrefix(path, "../") {
 		return
 	}

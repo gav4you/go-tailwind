@@ -1,7 +1,10 @@
 package tailwind4
 
 import (
+	"cmp"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,8 +44,9 @@ func (ds *designSystem) substituteApply(ast *[]*node) bool {
 	for parent := range a.parents.all() {
 		a.visit(parent, nil)
 	}
+	changed := changedLists[*node]{}
 	for _, parent := range a.sorted {
-		walk(&parent.nodes, func(n *node, _ *visit[*node]) nodeAction {
+		walkShared(&parent.nodes, changed, func(n *node, _ *visit[*node]) nodeAction {
 			if n.kind != atRuleNode || n.name != "@apply" {
 				return nodeAction{}
 			}
@@ -196,6 +200,9 @@ func (ds *designSystem) apply(n *node) nodeAction {
 	case len(n.nodes) > 0:
 		throw("The rule `@apply %s` must not have a body.", strings.Join(classes, " "))
 	}
+	// If several classes are unknown, the message names the first one. The original has
+	// them as the keys of an object, where numbers come before all others.
+	slices.SortStableFunc(classes, func(a, z string) int { return cmp.Compare(keyOrder(a), keyOrder(z)) })
 
 	places := classPlaces(n)
 	var nodes []*node
@@ -212,6 +219,19 @@ func (ds *designSystem) apply(n *node) nodeAction {
 		}
 	}
 	return nodeAction{kind: walkReplace, nodes: nodes}
+}
+
+// keyOrder is the place that a key has in a JavaScript object: a number for one that is
+// an index of a list, and else math.MaxUint64, which means after these.
+func keyOrder(key string) uint64 {
+	if key == "" || key[0] < '0' || key[0] > '9' {
+		return math.MaxUint64
+	}
+	n, err := strconv.ParseUint(key, 10, 32)
+	if err != nil || n == math.MaxUint32 || key[0] == '0' && key != "0" {
+		return math.MaxUint64
+	}
+	return n
 }
 
 // classPlaces returns the places of the class names in an `@apply` rule: that of the

@@ -161,19 +161,18 @@ func (b *Builder) findIn(sources []tailwind4.Source) finder {
 	if program, err := os.Executable(); err == nil {
 		sources = append(sources, tailwind4.Source{Base: filepath.Dir(program), Pattern: filepath.Base(program), Negated: true})
 	}
-	return func() ([]string, deps, error) {
-		ignore := deps{}
-		found, err := scanner.Find(sources, ignore.read)
+	return func() (*found, error) {
+		f := &found{ignore: deps{}}
+		scan, err := scanner.Find(sources, f.ignore.read)
 		if err != nil {
-			return nil, ignore, err
+			return nil, err
 		}
-		b.scan = found
-		files := make([]string, len(found.Files))
-		for i, file := range found.Files {
-			files[i] = filepath.ToSlash(file)
+		f.scan, f.files = scan, make([]string, len(scan.Files))
+		for i, file := range scan.Files {
+			f.files[i] = filepath.ToSlash(file)
 		}
-		slices.Sort(files) // on Windows the order can be another one now
-		return files, ignore, nil
+		slices.Sort(f.files) // on Windows the order can be another one now
+		return f, nil
 	}
 }
 
@@ -182,9 +181,12 @@ func (b *Builder) findIn(sources []tailwind4.Source) finder {
 // one that is built has the class names of the last time.
 func (b *Builder) findAll() finder {
 	find := b.findIn([]tailwind4.Source{{Base: b.o.Dir, Pattern: "**/*"}})
-	return func() ([]string, deps, error) {
-		files, ignore, err := find()
-		return slices.DeleteFunc(files, filekind.IsStylesheet), ignore, err
+	return func() (*found, error) {
+		f, err := find()
+		if err == nil {
+			f.files = slices.DeleteFunc(f.files, filekind.IsStylesheet)
+		}
+		return f, err
 	}
 }
 

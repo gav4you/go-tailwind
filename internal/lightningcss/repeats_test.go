@@ -32,35 +32,42 @@ func TestRepeats(t *testing.T) {
 			"font:1px a|font-weight:700|background:red|background-image:url(a)|mask:url(a)|display:flex|user-select:none|direction:rtl|color:rgb(none 1 2)|margin:1px!important"
 		others = "@layer x{.a{b:c}}|@layer x,y;|@keyframes k{to{color:red}}|@property --p{syntax:\"*\";inherits:false}|.a{}|.a{b:c;&:hover{b:d}b:e}|@media print{}"
 	)
-	minify := func(css string, noShortcuts bool) (both string) {
+	minify := func(css string, targets Targets, noShortcuts bool) (both string) {
 		for range 2 { // as Optimize
 			s := parseStylesheet(css, flagCustomMedia|flagDeepCombinator)
-			if err := s.minify(&minifyContext{targets: Tailwind4Targets, noShortcuts: noShortcuts}); err != nil {
+			if err := s.minify(&minifyContext{targets: targets, noShortcuts: noShortcuts}); err != nil {
 				return err.Error()
 			}
-			css = s.ToCSS(false, Tailwind4Targets)
+			css = s.ToCSS(false, targets)
 			both += css + "\n"
 		}
 		return both
 	}
 	compare := func(css string) {
 		t.Helper()
-		if got, want := minify(css, false), minify(css, true); got != want {
-			t.Fatalf("%s\ngot %s\nwant %s", css, got, want)
+		for _, targets := range []Targets{Tailwind4Targets, NextTargets} {
+			if got, want := minify(css, targets, false), minify(css, targets, true); got != want {
+				t.Fatalf("%s\ngot %s\nwant %s", css, got, want)
+			}
 		}
 	}
 	// Two that many random ones found: what a rule does depends on the one before.
 	compare("@media print { a { @supports (top: 0) { b { border-inline-start: solid } } } c { border: solid; border-left: solid } } @media print {} @media print { {} }")
 	compare("@media print { a { inset-inline-start: 1px } b { all: unset } c { inset: 0; inset: 0 } } @media print { b { all: unset } } @media print { d { top: 0 } }")
-	for range 4000 {
+	for range 2000 {
 		query, inner := pick(around), pick(around)
 		var some []string
 		for range 2 + r.IntN(6) {
 			some = append(some, pick(selectors)+"{"+pick(decls)+";"+pick(decls)+"}", pick(selectors)+"{"+pick(decls)+"}")
 		}
+		start, end := "@custom-media --m (width>2px);", ""
+		if r.IntN(2) == 0 { // all in a rule, where a declaration needs no selector
+			start, end = start+pick(selectors)+"{", "}"
+			some = append(some, inner+"{"+pick(decls)+"}", inner+"{--x:lab(50% 20 30)}", "--x:lab(50% 20 30);")
+		}
 		some = append(some, inner+"{"+some[0]+"}", inner+"{"+some[1]+"}", pick(others))
 		var b strings.Builder
-		b.WriteString("@custom-media --m (width>2px);")
+		b.WriteString(start)
 		for range 3 + r.IntN(20) {
 			body := some[r.IntN(len(some))] + some[r.IntN(len(some))]
 			if r.IntN(10) > 0 {
@@ -68,7 +75,7 @@ func TestRepeats(t *testing.T) {
 			}
 			b.WriteString(body)
 		}
-		compare(b.String())
+		compare(b.String() + end)
 	}
 }
 

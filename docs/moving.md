@@ -153,6 +153,5 @@ The script sees all classes that the page has in the end. A build only sees the 
 - **You want each release of Tailwind on the day it comes out.** `go4wind` is a port of it, so new versions come here later.
 - **You want what many people have used for years.** `go4wind` is new.
 - **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it.
-- **You keep thousands of files in watch mode.** With 6,600 files, a save shows up after half a second to a second, and after a tenth of a second with Tailwind's command. With a few hundred files you don't notice a difference.
 - **You need a source map of the minified stylesheet.** `go4wind` only has one without `-minify`.
 - **Your config or a plugin has to start a program or use the network.** It can't with `go4wind`, nor with the add-on [for configs that run code](config.md#configs-that-run-code).

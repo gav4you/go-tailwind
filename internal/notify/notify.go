@@ -1,0 +1,79 @@
+// Package notify has the system tell when files change, with nothing but the standard
+// library: inotify on Linux, kqueue on macOS and the BSDs, change notifications on
+// Windows.
+//
+// It only says that something changed, and not what. A program has to look at its files
+// from time to time anyway: the system tells nothing about changes that another
+// computer makes on a network drive, and little in some containers and in WSL.
+package notify
+
+import (
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// A Listener hears of changes to files. All but C is for one goroutine at a time.
+type Listener struct {
+	// C gets a value when something changed since the last value was taken.
+	C    chan struct{}
+	done chan struct{}
+	system
+}
+
+// New returns nil if the system can't tell about changes.
+func New() *Listener {
+	s, ok := open()
+	if !ok {
+		return nil
+	}
+	l := &Listener{make(chan struct{}, 1), make(chan struct{}), s}
+	go func() {
+		l.listen()
+		close(l.done)
+	}()
+	return l
+}
+
+// Close ends the Listener. It can't be used any more then.
+func (l *Listener) Close() {
+	l.end()
+	<-l.done
+}
+
+// Files are what a Listener listens to, as full paths. If they are too many for the
+// system, it listens to the first ones.
+type Files struct {
+	// Tree is a folder with most of them in it. On Windows the Listener listens to all
+	// that is in it, because a program that listens to a folder in it keeps others from
+	// renaming that.
+	Tree string
+	// Folders are those to listen to. That is for the names in them and for the files in
+	// them, but not for what is in the folders in them. One that isn't there counts from
+	// when it comes.
+	Folders []string
+	// Files are the files in them that matter. macOS and the BSDs only tell about these
+	// when a program writes to a file.
+	Files []string
+}
+
+// nearest returns a folder, or the first one above it that is there: it can come in that.
+func nearest(folder string) string {
+	for folder != filepath.Dir(folder) {
+		if info, err := os.Stat(folder); err == nil && info.IsDir() {
+			break
+		}
+		folder = filepath.Dir(folder)
+	}
+	return folder
+}
+
+// told says that something changed. More changes often follow at once, and are worth
+// nothing more.
+func (l *Listener) told() {
+	select {
+	case l.C <- struct{}{}:
+	default:
+	}
+	time.Sleep(10 * time.Millisecond)
+}

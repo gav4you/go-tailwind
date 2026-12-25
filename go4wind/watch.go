@@ -5,7 +5,11 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"path/filepath"
+	"slices"
 	"time"
+
+	"github.com/gav4you/go4wind/internal/notify"
 )
 
 // Event is one build of [Watch].
@@ -41,11 +45,16 @@ func Watch(ctx context.Context, o Options, fn func(Event)) error {
 	return NewBuilder(o).Watch(ctx, fn)
 }
 
-// Watch looks at the files instead of asking the system for notifications:
-// those need different code on each system, and do not come through
-// everywhere (network drives, containers, WSL).
+// Watch looks at the files as soon as the system tells it that something changed. It also
+// looks when nobody told it anything, because the system doesn't know of every change: on
+// network drives, in some containers and in WSL.
 const (
 	pace = 100 * time.Millisecond // the time between two looks
+
+	// calm is the time between two looks as long as the system told of every change, and
+	// calmSearch the time between two searches.
+	calm       = 2 * time.Second
+	calmSearch = time.Minute
 
 	// When something changed, Watch looks again after a short pause, until
 	// nothing moves any more: editors put a new file in the place of the old,
@@ -60,6 +69,8 @@ const (
 	// share of the time, and so does searching everywhere for new ones.
 	share = 50
 )
+
+var after = time.After // tests replace it, to wait for the system alone
 
 // rest is the time to wait after a look or a search that took this long. It
 // has an upper limit, because one can also take long only once, when the
@@ -77,19 +88,39 @@ func (b *Builder) Watch(ctx context.Context, fn func(Event)) error {
 	}
 	b.addWatcher(1)
 	defer b.addWatcher(-1)
-	w := watcher{b: b}
+	w := watcher{b: b, system: notify.New()}
+	if w.system != nil {
+		w.news = w.system.C
+		defer w.system.Close()
+	}
 	for ctx.Err() == nil {
 		w.search()
 		e, report, wait := w.look()
 		if report {
 			fn(e)
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait):
+		if w.follow() {
+			wait = pause // something can have changed until now
 		}
+		w.wait(ctx, wait)
 	}
 	return nil
+}
+
+// wait waits for the next look: this long, or until the system tells that something
+// changed.
+func (w *watcher) wait(ctx context.Context, d time.Duration) {
+	sleep := func(d time.Duration, news <-chan struct{}) {
+		select {
+		case <-ctx.Done():
+		case <-after(d):
+		case <-news:
+			w.told = true
+		}
+	}
+	deaf := min(w.deaf, d)
+	sleep(deaf, nil)
+	sleep(d-deaf, w.news)
 }
 
 func (b *Builder) addWatcher(n int) {
@@ -110,7 +141,24 @@ type watcher struct {
 	took    time.Duration // for the updates since the last event
 	rev     int           // the update that the last event reported
 	failed  string        // and its error
+
+	system *notify.Listener // which tells about changes, or nil
+	news   <-chan struct{}  // from it
+	stale  bool             // the files can be others than those that it listens to
+	all    bool             // it listens to all of them
+	fresh  bool             // only since the last look, or that has files of a new search
+	told   bool             // it told about a change since the last look
+	idle   int              // how many looks in a row it asked for although nothing had changed
+	deaf   time.Duration    // how long nobody listens to it after this look
+	heard  bool             // it told of a change that a look found then
+	missed bool             // it did not tell of one
+
+	searched time.Time // when the last search began
+	wanted   bool      // something changed since then
 }
+
+// isCalm reports whether the system tells of every change, as far as one can see.
+func (w *watcher) isCalm() bool { return w.all && w.heard && !w.missed }
 
 // search searches for new files if it is time to. That can take a while in a
 // large tree, so a Build is not kept waiting meanwhile.
@@ -126,16 +174,22 @@ func (w *watcher) search() {
 		b.mu.Unlock()
 		return
 	}
+	if w.isCalm() && last.scan != nil && start.Before(w.searched.Add(calmSearch)) && !(w.wanted && last.namesChanged(w.searched)) {
+		w.wanted = false
+		b.mu.Unlock()
+		return
+	}
 	before := *last
 	before.folders = maps.Clone(last.folders) // a Build changes them
 	b.mu.Unlock()
 
 	f, err := before.again(b.o.Dir, find)
-	w.next = start.Add(rest(time.Since(start), time.Second, time.Minute))
+	w.searched, w.wanted, w.next = start, false, start.Add(rest(time.Since(start), time.Second, time.Minute))
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err == nil && b.found == last { // or a Build has searched since
-		b.found = f
+		b.found, b.scan = f, f.scan
+		w.fresh = w.fresh || !slices.Equal(f.files, last.files)
 	}
 }
 
@@ -145,9 +199,10 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 	b := w.b
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	w.listen()
 	l := b.look(false)
 	if w.moved(l) && w.started && w.pauses < maxPauses {
-		w.pauses++
+		w.pauses, w.deaf = w.pauses+1, pause
 		return e, false, pause
 	}
 
@@ -171,13 +226,104 @@ func (w *watcher) look() (e Event, report bool, wait time.Duration) {
 		var pathErr *fs.PathError
 		locked := b.unread > w.unread || failed != w.failed && errors.As(e.Err, &pathErr)
 		if w.started && (moved || locked) {
-			w.pauses++
+			w.pauses, w.deaf = w.pauses+1, pause
 			return e, false, pause
 		}
 	}
+	wait = w.settle(l)
 	w.started, w.rev, w.failed = true, b.rev, failed
 	w.pauses, w.took, w.empty, w.unread = 0, 0, w.last.empty(), b.unread
-	return e, report, rest(l.took, pace, time.Second)
+	return e, report, wait
+}
+
+// listen takes what the system told until now.
+func (w *watcher) listen() {
+	select {
+	case <-w.news:
+		w.told = true
+	default:
+	}
+}
+
+// settle ends a look after which nothing moves any more. It returns how long to wait
+// before the next one.
+func (w *watcher) settle(l listing) (wait time.Duration) {
+	w.listen()
+	told, changed := w.told, w.pauses > 0
+	switch {
+	case w.fresh || !w.all:
+	case changed && told:
+		w.heard = true
+	case changed:
+		w.missed = true
+	}
+	w.idle, w.deaf = w.idle+1, 0
+	if changed || !told {
+		w.idle = 0
+	} else if w.idle > 1 { // the first can be for the stylesheet, which fn has written
+		w.deaf = rest(l.took, 0, time.Second)
+	}
+	if !w.started || changed || told {
+		w.stale, w.wanted = true, true
+	}
+	w.told, w.fresh = false, false
+
+	wait = rest(l.took, pace, time.Second)
+	if w.isCalm() {
+		wait = calm
+		if w.wanted {
+			wait = min(wait, max(0, time.Until(w.next)))
+		}
+	}
+	return wait
+}
+
+// follow has the system tell about the files of the last look. It reports whether that is
+// more than before.
+func (w *watcher) follow() (isNew bool) {
+	if w.system == nil || !w.stale {
+		return false
+	}
+	w.b.mu.Lock()
+	files := w.b.toFollow(w.last)
+	w.b.mu.Unlock()
+	w.all, isNew = w.system.Follow(files)
+	w.stale, w.fresh = false, w.fresh || isNew
+	return isNew
+}
+
+// toFollow returns the files of a listing and the folders in which others can come to
+// them.
+func (b *Builder) toFollow(l listing) notify.Files {
+	f := notify.Files{Tree: b.o.Dir}
+	folders := map[string]bool{}
+	add := func(folder string) {
+		if !folders[folder] {
+			folders[folder] = true
+			f.Folders = append(f.Folders, folder)
+		}
+	}
+	for _, list := range [][]entry{l.content, l.deps, l.sources} {
+		for _, e := range list {
+			path := filepath.FromSlash(e.path)
+			if e.size >= 0 && !endsInSlash(path) {
+				f.Files = append(f.Files, path)
+			}
+			add(filepath.Dir(path))
+		}
+	}
+	add(b.o.Dir)
+	if b.found != nil {
+		for folder := range b.found.folders {
+			add(folder)
+		}
+	}
+	if b.found != nil && b.found.scan != nil {
+		for folder := range b.found.scan.Folders() {
+			add(folder)
+		}
+	}
+	return f
 }
 
 // moved reports whether the files are not as they were at the last look, or
