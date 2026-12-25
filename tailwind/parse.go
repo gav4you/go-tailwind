@@ -3,6 +3,7 @@ package tailwind
 // Port of postcss 8.5.26 (MIT) lib/tokenize.js and lib/parser.js.
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -38,16 +39,17 @@ type cssSource struct {
 	input bool // it is the input of the build, and not a file that it imports
 }
 
+// name is the file as postcss's messages print it.
+func (s *cssSource) name() string {
+	return cmp.Or(s.file, "<css input>")
+}
+
 // at is the "file:line:column" of an offset, as postcss's messages print it.
 func (s *cssSource) at(pos int) string {
-	file := s.file
-	if file == "" {
-		file = "<css input>"
-	}
 	before := s.css[:pos]
 	line := strings.LastIndexByte(before, '\n') + 1
 	column := len(utf16Units([]rune(before[line:]))) + 1
-	return fmt.Sprintf("%s:%d:%d", file, strings.Count(before, "\n")+1, column)
+	return fmt.Sprintf("%s:%d:%d", s.name(), strings.Count(before, "\n")+1, column)
 }
 
 // where is the "file:line:column" of the node, or else of the one whose place it

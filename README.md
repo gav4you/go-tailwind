@@ -561,7 +561,9 @@ These stop with an error:
 
 `next` is checked byte for byte against npm lightningcss 1.33.0 on Postiz's sheet, Tailwind's full utility set and all its variants, Bootstrap, Pico, Open Props, Bulma, 734 cases of modern colours, lightningcss's own 2,614 test inputs, and hundreds of thousands of random rules. The one known difference is the last digit of some calculated colours, such as `.0704765` instead of `.0704825`: about 1 in 1,000 random colours has it, and 4 of the test inputs. If something fails in the minifier, you get an error, not CSS.
 
-`next` leaves out CSS that is not valid, such as a rule with a mistake in its selector, and so do `-minify` and `-optimize` with Tailwind 4. The original tools do that too, but print a warning.
+With Tailwind 4, `-minify` and `-optimize` leave out CSS that is not valid, such as a rule with a mistake in its selector, as Tailwind's own command does. When a declaration is not valid, such as `color: var(...)`, those before it in the same rule are lost with it, although browsers would read them. In `@theme` that can be most of the theme. A warning names the file, and mostly the line. `next` does the same with Tailwind 3.
+
+With Tailwind 4, a missing `)` between the rules, as in `@media (width >= 640px {`, takes the rest of the file along, as in Tailwind's own command. There is a warning about that too.
 
 ## Versions
 

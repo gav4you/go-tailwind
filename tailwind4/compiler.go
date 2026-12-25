@@ -51,8 +51,22 @@ type Options struct {
 
 // loaders are what a stylesheet is read with.
 type loaders struct {
-	stylesheet loadStylesheet
+	stylesheet func(id, base string) (Stylesheet, error)
 	module     func(ModuleRequest) (Module, error)
+	unclosed   *[]Unclosed // see Compiler.Unclosed
+}
+
+// note adds a `(` that nothing closes, unless it is -1.
+func (l loaders) note(path string, unclosed int) {
+	if unclosed >= 0 {
+		*l.unclosed = append(*l.unclosed, Unclosed{path, unclosed})
+	}
+}
+
+// Unclosed is a `(` that nothing closes.
+type Unclosed struct {
+	Path string // Stylesheet.Path, or "" for the stylesheet that Compile was given
+	Pos  int    // where it is in that, in bytes
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -60,6 +74,7 @@ type loaders struct {
 type Compiler struct {
 	input string // the stylesheet as it was given
 	*stylesheet
+	unclosed []Unclosed
 
 	candidates orderedMap[string, struct{}] // the class names so far
 	changed    bool                         // there are class names from the stylesheet
@@ -80,7 +95,10 @@ func Compile(css string, options Options) (c *Compiler, err error) {
 		}
 		return options.LoadStylesheet(id, base)
 	}
-	return compile(css, options.Base, loaders{load, options.LoadModule}, atPropertyPolyfill|colorMixPolyfill), nil
+	var unclosed []Unclosed
+	c = compile(css, options.Base, loaders{load, options.LoadModule, &unclosed}, atPropertyPolyfill|colorMixPolyfill)
+	c.unclosed = unclosed
+	return c, nil
 }
 
 // Sources returns the places that the stylesheet names to find class names in.
@@ -88,6 +106,16 @@ func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
 
 // Warnings returns what Tailwind says about the configs and plugins.
 func (c *Compiler) Warnings() []string { return slices.Clone(c.warnings) }
+
+// Unclosed returns each `(` between the rules that nothing closes, as in
+// `@media (width >= 640px {`. That rule and what comes after it in the same file are not
+// in the CSS, and Tailwind itself doesn't say so.
+func (c *Compiler) Unclosed() []Unclosed {
+	if c.features == 0 { // Build returns the stylesheet as it is
+		return nil
+	}
+	return slices.Clone(c.unclosed)
+}
 
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.

@@ -128,7 +128,7 @@ func check(t *testing.T, name, css string) {
 	}
 	for _, targets := range []lightningcss.Targets{{}, lightningcss.NextTargets} {
 		run := func(css string) string {
-			out, err := lightningcss.Run(css, targets)
+			out, _, err := lightningcss.Run(css, targets)
 			if err != nil {
 				t.Errorf("%s: %v", name, err)
 			}

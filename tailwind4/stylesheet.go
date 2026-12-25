@@ -63,14 +63,16 @@ type customVariant struct {
 
 func readStylesheet(css, base string, load loaders, polyfills polyfills) *stylesheet {
 	s := &stylesheet{theme: &theme{}, polyfills: polyfills}
-	s.ast = []*node{context(contextValues{base: base, hasBase: true}, parseCSS(css)...)}
+	ast, unclosed := parseSheet(css)
+	load.note("", unclosed)
+	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {
 			s.features |= f
 		}
 	}
 
-	use(usesImport, substituteImports(&s.ast, base, load.stylesheet, 0))
+	use(usesImport, substituteImports(&s.ast, base, load, 0))
 	walk(&s.ast, s.readAtRule, nil)
 
 	s.ds = newDesignSystem(s.theme)

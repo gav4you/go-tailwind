@@ -37,8 +37,9 @@ type Builder struct {
 	config  deps             // the files cfg comes from
 	cfg     *tailwind.Config // nil for Tailwind 4
 	cfgErr  error
-	input   deps   // the files css comes from, with those it imports
-	css     string // only for Tailwind 3
+	input   deps     // the files css comes from, with those it imports
+	css     string   // only for Tailwind 3
+	sheets  []*sheet // only for Tailwind 4: the texts of these files
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
@@ -48,13 +49,15 @@ type Builder struct {
 	syntax  syntax             // what content was read with
 	unused  string             // a config that no @config names, for Tailwind 4, or ""
 
-	stale    bool     // something changed since the last build
-	engine   engine   // for cfg and css, nil when either changed
-	warnings []string // of the engine's last build
-	built    string   // what the engine built for res
-	res      Result   // the last good build
-	loadErr  error    // why the files could not be read
-	buildErr error    // why the last build failed
+	stale    bool           // something changed since the last build
+	engine   engine         // for cfg and css, nil when either changed
+	warnings []string       // of the engine's last build
+	built    string         // what the engine built for res
+	tree     *tailwind.Node // of built, for the pipeline next
+	leftOut  []string       // warnings about what is in built and not in res
+	res      Result         // the last good build
+	loadErr  error          // why the files could not be read
+	buildErr error          // why the last build failed
 
 	rev      int            // counts the updates
 	unread   int            // how many files the last update could not find or read, without a PathError
@@ -366,6 +369,9 @@ func (b *Builder) build(content []entry) error {
 		opts := b.o.engineOptions()
 		opts.ReadFile = b.input.read
 		opts.Warn = func(message string) { b.warnings = append(b.warnings, message) }
+		if b.o.Pipeline == Next {
+			opts.Tree = func(root *tailwind.Node) { b.tree = root }
+		}
 		b.engine = tailwind.NewBuilder(b.cfg, b.css, opts)
 	}
 	b.warnings = nil
@@ -397,10 +403,28 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.finish(built); err != nil {
+		var skipped []lightningcss.Skipped
+		if css, skipped, err = b.finish(built); err != nil {
 			return err
 		}
+		b.leftOut = nil
+		if len(skipped) > 0 {
+			var places []string
+			if e, ok := b.engine.(*tailwind4Engine); ok {
+				places = b.places4(e, built, skipped)
+			} else {
+				places = tailwind.PlacesAt(b.tree, starts(skipped))
+				for i, place := range places {
+					if slices.ContainsFunc(b.warnings, func(w string) bool { return strings.HasPrefix(w, place+": ") }) {
+						places[i] = "" // an @import that is not inlined
+					}
+				}
+			}
+			b.leftOut = leftOut(skipped, places)
+		}
+		b.tree = nil
 	}
+	b.warnings = append(b.warnings, b.leftOut...)
 	b.built = built
 	b.res.CSS, b.res.Files, b.res.Candidates, b.res.Libraries, b.res.Warnings = css, files, len(cands), libs, b.warnings
 	return nil
@@ -426,27 +450,24 @@ func (b *Builder) withoutEffect() (warnings []string) {
 	return warnings
 }
 
-// finish is what the options do to Tailwind's output.
-func (b *Builder) finish(css string) (string, error) {
-	small, err := css, error(nil)
+// finish is what the options do to Tailwind's output. It also returns what they leave out
+// of it.
+func (b *Builder) finish(css string) (small string, skipped []lightningcss.Skipped, err error) {
+	small = css
 	switch {
 	case b.o.Pipeline == Next:
-		small, err = runLightningCSS(css, lightningcss.NextTargets)
+		small, skipped, err = runLightningCSS(css, lightningcss.NextTargets)
 	case b.version == 3 && b.o.Minify:
 		small = cssmin.Minify(css)
 	case b.version == 4 && (b.o.Minify || b.o.Optimize):
-		small, err = lightningcss.Optimize(css, b.o.Minify)
+		small, skipped, err = lightningcss.Optimize(css, b.o.Minify)
 	}
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
 		// Nobody sees these lines, so the place is what is on it
-		text := wrong.Text
-		if len(text) > 200 {
-			text = strings.ToValidUTF8(text[:200], "") + "…"
-		}
-		return "", fmt.Errorf("go4wind: %s, in %q", wrong.Message, text)
+		return "", nil, fmt.Errorf("go4wind: %s, in %q", wrong.Message, oneLine(wrong.Text))
 	}
-	return small, err
+	return small, skipped, err
 }
 
 // note records that a file changed.

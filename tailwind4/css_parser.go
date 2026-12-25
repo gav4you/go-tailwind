@@ -4,13 +4,22 @@ import "strings"
 
 // Port of css-parser.ts.
 
-// parseCSS reads a stylesheet. License comments (`/*! … */`) are kept and come
-// first; other comments are dropped.
+// parseCSS reads a stylesheet that is not from a file.
 func parseCSS(input string) []*node {
-	// Skip a byte order mark
-	input = strings.TrimPrefix(input, "\uFEFF")
+	ast, _ := parseSheet(input)
+	return ast
+}
 
-	var ast, licenses []*node
+// parseSheet reads a stylesheet. License comments (`/*! … */`) are kept and come
+// first; other comments are dropped. unclosed is the byte with a `(` between the rules
+// that nothing closes, or -1. What comes after it is lost then.
+func parseSheet(input string) (ast []*node, unclosed int) {
+	// Skip a byte order mark
+	size := len(input)
+	input = strings.TrimPrefix(input, "\uFEFF")
+	unclosed = -1
+
+	var licenses []*node
 	add := func(parent, n *node) {
 		if parent != nil {
 			parent.nodes = append(parent.nodes, n)
@@ -23,6 +32,7 @@ func parseCSS(input string) []*node {
 	var parent *node
 	var buffer []byte   // what was read since the last node
 	var brackets []byte // the brackets that are open, as the ones that close them
+	outermost := 0      // where the first of them is
 	inParens := func() bool { return len(brackets) > 0 && brackets[len(brackets)-1] == ')' }
 
 	at := func(i int) byte {
@@ -159,6 +169,9 @@ func parseCSS(input string) []*node {
 			buffer = buffer[:0]
 
 		case c == '(':
+			if len(brackets) == 0 {
+				outermost = i
+			}
 			brackets = append(brackets, ')')
 			buffer = append(buffer, '(')
 
@@ -195,8 +208,11 @@ func parseCSS(input string) []*node {
 		}
 		throw("Missing closing } at %s %s", parent.name, parent.params)
 	}
+	if len(brackets) > 0 {
+		unclosed = size - len(input) + outermost
+	}
 
-	return append(licenses, ast...)
+	return append(licenses, ast...), unclosed
 }
 
 // customPropertyEnd finds the end of the custom property that starts at start:

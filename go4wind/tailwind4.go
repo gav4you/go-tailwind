@@ -70,29 +70,32 @@ func (b *Builder) compile() error {
 		return err
 	}
 	css, base := `@import "tailwindcss";`, b.o.Dir
+	b.sheets = nil
 	if b.o.Input != "" {
 		content, err := b.input.read(b.o.Input)
 		if err != nil {
 			return err
 		}
 		css, base = string(content), filepath.Dir(b.o.Input)
+		b.sheets = append(b.sheets, &sheet{path: b.o.Input, css: css})
 	}
 	type name struct{ id, base string }
 	imported := map[name]tailwind4.Stylesheet{}
 	loadStylesheet := func(id, base string) (tailwind4.Stylesheet, error) {
-		sheet, ok := imported[name{id, base}]
+		s, ok := imported[name{id, base}]
 		if ok {
-			return sheet, nil
+			return s, nil
 		}
-		sheet, err := tailwind4.LoadFile(id, base)
+		s, err := tailwind4.LoadFile(id, base)
 		if err != nil {
 			b.missing = true
-			return sheet, err
+			return s, err
 		}
-		content, err := b.input.read(sheet.Path)
-		sheet.Content = string(content)
-		imported[name{id, base}] = sheet
-		return sheet, err
+		content, err := b.input.read(s.Path)
+		s.Content = string(content)
+		imported[name{id, base}] = s
+		b.sheets = append(b.sheets, &sheet{path: s.Path, css: s.Content})
+		return s, err
 	}
 	type moduleName struct {
 		kind tailwind4.ModuleKind
@@ -162,7 +165,7 @@ func (b *Builder) compile() error {
 		slices.Sort(files) // on Windows the order can be another one now
 		return files, ignore, err
 	}
-	engine.compiled = c
+	engine.compiled, engine.prefix, engine.unclosed = c, c.Prefix(), b.unclosed(c)
 	b.engine = engine
 	return nil
 }
@@ -192,6 +195,9 @@ type tailwind4Engine struct {
 	compile  func() (*tailwind4.Compiler, error)
 	compiled *tailwind4.Compiler // for the next build, or nil
 	warn     func(message string)
+	prefix   string         // of the class names
+	unclosed []string       // warnings that the stylesheet has in every build
+	plain    map[string]int // see withoutClasses
 }
 
 func (e *tailwind4Engine) Build(names []string) (css string, err error) {
@@ -202,7 +208,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 			return "", err
 		}
 	}
-	for _, message := range c.Warnings() {
+	for _, message := range slices.Concat(c.Warnings(), e.unclosed) {
 		e.warn(message)
 	}
 	return c.Build(names)

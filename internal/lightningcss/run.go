@@ -12,10 +12,15 @@ import (
 // Run is the whole lightningcss step of Next's Turbopack build: parse with
 // error recovery, minify for the targets t and print minified. With
 // NextTargets it is what Next 16 does to a CSS module's output. Invalid CSS is
-// left out, as browsers do. An error is an *Error: the style sheet is over one
-// of the limits, which are far above what real ones need.
-func Run(css string, t Targets) (string, error) {
-	return transform(strings.TrimPrefix(css, "\ufeff"), 0, t, true)
+// left out, as browsers do, and returned. An error is an *Error: the style sheet is
+// over one of the limits, which are far above what real ones need.
+func Run(css string, t Targets) (out string, skipped []Skipped, err error) {
+	text := strings.TrimPrefix(css, "\ufeff")
+	out, skipped, err = transform(text, 0, t, true)
+	for i := range skipped {
+		skipped[i].Pos += len(css) - len(text)
+	}
+	return out, skipped, err
 }
 
 // Tailwind4Targets are the browsers that Tailwind CSS 4 is made for, with what
@@ -29,20 +34,58 @@ var Tailwind4Targets = Targets{
 // Optimize is the last step of a production build with Tailwind CSS 4:
 // optimize() in npm @tailwindcss/node. Tailwind's command does it with --minify,
 // or without minifying with --optimize, and its plugins for Vite and PostCSS do
-// it when they build for production. Invalid CSS is left out, as browsers do. An
-// error is an *Error. It comes from @custom-media rules, or the style sheet is
-// over one of the limits, which are far above what real ones need.
-func Optimize(css string, minify bool) (string, error) {
+// it when they build for production. Invalid CSS is left out, as browsers do, and
+// returned. An error is an *Error. It comes from @custom-media rules, or the style
+// sheet is over one of the limits, which are far above what real ones need.
+func Optimize(css string, minify bool) (out string, skipped []Skipped, err error) {
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
-	for range 2 {
-		var err error
-		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, Tailwind4Targets, minify); err != nil {
-			return "", err
+	out = css
+	for again := range 2 {
+		var left []Skipped
+		if out, left, err = transform(out, flagCustomMedia|flagDeepCombinator, Tailwind4Targets, minify); err != nil {
+			return "", nil, err
+		}
+		if again == 0 {
+			skipped = left // and not where it is in the output of the first time
 		}
 	}
 	// For browsers that only know the media queries of level 3
-	return strings.ReplaceAll(css, "@media not (", "@media not all and ("), nil
+	return strings.ReplaceAll(out, "@media not (", "@media not all and ("), skipped, nil
+}
+
+// Skipped is a rule or a declaration that is not in the output, because it is not
+// valid CSS.
+type Skipped struct {
+	Pos    int    // where it starts in the style sheet, in bytes
+	Text   string // of a declaration, or of a rule up to its block
+	IsRule bool
+	// IsLateImport is set for an @import that is only not valid because of the rules
+	// before it.
+	IsLateImport bool
+	// Lost are the properties of the declarations before it in the same rule. They
+	// are not in the output either, although browsers read them.
+	Lost []string
+}
+
+// skip notes that the parser leaves out what starts at pos, and these declarations
+// with it. The parser is after it now.
+func (p *Parser) skip(pos int, lost DeclarationBlock) {
+	t := p.t
+	for n := len(t.skipped); n > 0 && t.skipped[n-1].Pos >= pos; n-- {
+		t.skipped = t.skipped[:n-1] // which was in it
+	}
+	head := NewParser(t.input[pos:])
+	ParseUntilBefore(head, DelimCurlyBracketBlock|DelimSemicolon|closeCurly, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+	next, _ := head.nextByte()
+	text := strings.TrimSpace(head.SliceFrom(0))
+	var names []string
+	for _, list := range [][]Property{lost.Normal, lost.Important} {
+		for _, d := range list {
+			names = append(names, d.ID.Prefix.String()+d.ID.name())
+		}
+	}
+	t.skipped = append(t.skipped, Skipped{Pos: pos, Text: text, IsRule: next == '{' || strings.HasPrefix(text, "@"), Lost: names})
 }
 
 // Error is an error in a style sheet that has no output because of it.

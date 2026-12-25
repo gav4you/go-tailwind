@@ -104,7 +104,7 @@ func (r *recorded) compile() (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	load := loaders{r.load, r.loadModule}
+	load := loaders{r.load, r.loadModule, new([]Unclosed)}
 	if strings.HasPrefix(r.Error, "No `loadModule` function") {
 		load.module = nil
 	}

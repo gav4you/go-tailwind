@@ -54,8 +54,8 @@ func TestLimits(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			for name, run := range map[string]func() (string, error){
-				"Optimize": func() (string, error) { return Optimize(c.css, true) },
-				"Run":      func() (string, error) { return Run(c.css, NextTargets) },
+				"Optimize": func() (string, error) { out, _, err := Optimize(c.css, true); return out, err },
+				"Run":      func() (string, error) { out, _, err := Run(c.css, NextTargets); return out, err },
 			} {
 				if name == "Run" && strings.HasPrefix(c.name, "custom media") {
 					continue // Next does not compile them
@@ -79,7 +79,7 @@ func TestBelowLimits(t *testing.T) {
 		{"calc with a variable", "a{width:" + nested(400, "calc(1px + ", "var(--a)", ")") + "}", "a{width:" + nested(400, "calc(1px + ", "var(--a)", ")") + "}"},
 		{"a value without a type", "a{--a:" + nested(400, "(", "x", ")") + "}", "a{--a:" + nested(400, "(", "x", ")") + "}"},
 	} {
-		if got, err := Optimize(c.css, true); err != nil || got != c.want {
+		if got, _, err := Optimize(c.css, true); err != nil || got != c.want {
 			t.Errorf("%s: %.300s, error %v\nwant %.300s", c.name, got, err, c.want)
 		}
 	}

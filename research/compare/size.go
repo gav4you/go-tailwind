@@ -154,7 +154,7 @@ func stray(root string, j job) (without, all int, err error) {
 		if err != nil {
 			return 0, err
 		}
-		if out, err = lightningcss.Optimize(out, true); err != nil {
+		if out, _, err = lightningcss.Optimize(out, true); err != nil {
 			return 0, err
 		}
 		return compressed(out), nil
