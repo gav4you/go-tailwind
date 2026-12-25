@@ -99,7 +99,7 @@ func (ds *designSystem) variantOrder() map[*variant]int {
 func (ds *designSystem) resolveThemeValue(path string, options themeOptions) (string, bool) {
 	if !strings.HasPrefix(path, "--") {
 		if ds.legacy == nil {
-			ds.useConfigs(nil)
+			ds.useConfigs(nil, nil)
 		}
 		return ds.legacy.resolve(path)
 	}

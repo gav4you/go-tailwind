@@ -20,7 +20,7 @@ var namedPlugins = map[string]func(options *Obj) (*PluginDef, error){
 	"@tailwindcss/aspect-ratio":      aspectRatioPlugin,
 	"@tailwindcss/container-queries": containerQueriesPlugin,
 	"@tailwindcss/forms":             formsPlugin,
-	"@tailwindcss/line-clamp":        lineClampPlugin,
+	lineClampName:                    lineClampPlugin,
 	"@tailwindcss/typography":        typographyPlugin,
 	"daisyui":                        daisyuiPlugin,
 	"tailwind-scrollbar":             scrollbarPlugin,
@@ -33,10 +33,10 @@ var pluginVersions = map[string]string{
 	"@tailwindcss/aspect-ratio":      "0.4.2",
 	"@tailwindcss/container-queries": "0.1.1",
 	"@tailwindcss/forms":             "0.5.11",
-	"@tailwindcss/line-clamp":        "0.4.4",
+	lineClampName:                    "0.4.4",
 	"@tailwindcss/typography":        "0.5.20",
 	"daisyui":                        "4.12.24",
-	"flowbite/plugin":                "2.5.2",
+	flowbiteName:                     "2.5.2",
 	"tailwind-scrollbar":             "3.1.0",
 	"tailwindcss-animate":            "1.0.7",
 	"tailwindcss-rtl":                "0.9.0",
@@ -52,6 +52,8 @@ func handlerOnly(p Plugin) func(*Obj) (*PluginDef, error) {
 }
 
 // ---- @tailwindcss/line-clamp ----
+
+const lineClampName = "@tailwindcss/line-clamp"
 
 func lineClampPlugin(options *Obj) (*PluginDef, error) {
 	d, err := handlerOnly(func(api *PluginAPI) {

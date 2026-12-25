@@ -210,16 +210,15 @@ func TestNoInput(t *testing.T) {
 	}
 }
 
-// TestPluginVersion: there is a warning when the project has a plugin that Go
-// has too in a version that differs from Go's.
+// TestPluginVersion: there is a warning when the package.json of a project asks for another
+// version of a plugin than Go has, and the plugin is not installed.
 func TestPluginVersion(t *testing.T) {
 	const (
-		config    = "module.exports = { content: [{ raw: 'btn' }], plugins: [require('@tailwindcss/forms'), require('daisyui')], daisyui: { themes: ['none'] } }"
-		installed = "node_modules/daisyui/package.json"
-		noTheme   = `daisyUI has no theme "none", so it is left out.`
+		config  = "module.exports = { content: [{ raw: 'btn' }], plugins: [require('@tailwindcss/forms'), require('daisyui')], daisyui: { themes: ['none'] } }"
+		noTheme = `daisyUI has no theme "none", so it is left out.`
 	)
 	other := func(name, has, uses string) string {
-		return "This project has " + name + " " + has + ", but go4wind uses its own port of " + uses + ", so some styles can differ. The add-on gotwjs runs the plugin that is installed."
+		return "This project has " + name + " " + has + ", but go4wind uses its own port of " + uses + ", so some styles can differ. It uses the plugin itself if that is installed."
 	}
 	for _, c := range []struct {
 		name  string
@@ -231,8 +230,7 @@ func TestPluginVersion(t *testing.T) {
 		{"no number", map[string]string{"package.json": `{ "dependencies": { "daisyui": "latest", "@tailwindcss/forms": "workspace:*" } }`}, nil},
 		{"asked for", map[string]string{"package.json": `{ "dependencies": { "daisyui": "^3.9.4", "@tailwindcss/forms": "^0.4.1" } }`},
 			[]string{other("@tailwindcss/forms", "^0.4.1", "0.5.11"), other("daisyui", "^3.9.4", "4.12.24")}},
-		{"installed", map[string]string{installed: `{ "version": "5.0.1" }`, "package.json": `{ "dependencies": { "daisyui": "^4.0.0" } }`}, []string{other("daisyui", "5.0.1", "4.12.24")}},
-		{"installed, the same", map[string]string{installed: `{ "version": "4.4.0" }`, "package.json": `{ "dependencies": { "daisyui": ">=3" } }`}, nil},
+		{"installed, the same", map[string]string{"node_modules/daisyui/package.json": `{ "version": "4.12.24" }`, "package.json": `{ "dependencies": { "daisyui": ">=3" } }`}, nil},
 	} {
 		dir := t.TempDir()
 		c.files = maps.Clone(c.files)

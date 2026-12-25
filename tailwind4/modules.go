@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -12,16 +13,23 @@ import (
 
 // LoadModule reads a plugin or a config the way the Tailwind CLI finds it. It is
 // for [Options.LoadModule]. The files can be JavaScript, TypeScript or JSON, but
-// there is no JavaScript engine: it reads values, short functions and what those
+// there is no JavaScript engine: it reads values, functions and what those
 // import, and returns a [*tailwind.UnsupportedError] for more. Package gotwjs has a
 // LoadModule for all of them.
 //
-// The plugins in [PluginNames] are written in Go. It takes those when a stylesheet
-// or a config names them, even if they are installed. It also takes them for the
-// files with daisyUI that projects without Node download.
+// The plugins in [PluginNames] are written in Go. A stylesheet or a config that names
+// one of them gets it when the package is not installed, or in the same version. Another
+// version is read like any plugin, and only when that fails, the one in Go takes its
+// place, with a warning. This is also so for the files with daisyUI that projects without
+// Node download.
 func LoadModule(r ModuleRequest) (Module, error) {
-	if plugin := goPlugin(r.ID); plugin != nil && r.Kind == PluginModule {
-		return Module{Base: r.Base, PluginWithOptions: plugin}, nil
+	if r.Kind == PluginModule {
+		if plugin := registeredPlugin(r.ID); plugin != nil {
+			return Module{Base: r.Base, PluginWithOptions: plugin}, nil
+		}
+		if port := ports[r.ID]; port != nil {
+			return loadPort(r, port), nil
+		}
 	}
 	path, err := FindModule(r.ID, r.Base)
 	if r.Kind == PluginModule {
@@ -33,6 +41,57 @@ func LoadModule(r ModuleRequest) (Module, error) {
 		return Module{}, err
 	}
 	return readModule(path, r)
+}
+
+func readModule(path string, r ModuleRequest) (module Module, err error) {
+	module.Base = filepath.Dir(path)
+	if r.Kind == ConfigModule {
+		module.Config, err = r.reader().Config(path)
+		return module, err
+	}
+	plugin, err := r.reader().Plugin(path)
+	module.Plugin, _ = plugin.(*tailwind.PluginDef)
+	module.PluginWithOptions, _ = plugin.(tailwind.PluginWithOptions)
+	return module, err
+}
+
+func (r ModuleRequest) reader() *tailwind.JSReader {
+	return &tailwind.JSReader{ReadFile: r.ReadFile, Module: JSModule, Port: findPort}
+}
+
+// readFile is r.ReadFile, or reads from the disk without it.
+func (r ModuleRequest) readFile() jsmodule.ReadFile {
+	if r.ReadFile == nil {
+		return jsmodule.FromDisk
+	}
+	return r.ReadFile
+}
+
+// HasOtherVersion reports whether the plugin is one that is written in Go, and the project
+// has another version of it installed. Then LoadModule reads that one.
+func HasOtherVersion(r ModuleRequest) bool {
+	port := findPort(r.ID)
+	if port == nil || r.Kind != PluginModule {
+		return false
+	}
+	_, ok := port.Other(r.readFile(), r.Base)
+	return ok
+}
+
+// loadPort loads a plugin that go4wind has in Go.
+func loadPort(r ModuleRequest, port *tailwind.Port) Module {
+	version, ok := port.Other(r.readFile(), r.Base)
+	if !ok {
+		return Module{Base: r.Base, PluginWithOptions: port.Plugin}
+	}
+	other := port.InProject(version)
+	path, err := FindModule(r.ID, r.Base)
+	if err != nil {
+		return Module{Base: r.Base, PluginWithOptions: func(options *tailwind.Obj) (*tailwind.PluginDef, error) {
+			return port.InsteadOf(other, options, err)
+		}}
+	}
+	return Module{Base: filepath.Dir(path), PluginWithOptions: r.reader().PluginOr(port, other, path)}
 }
 
 // LoadGoPlugin is [LoadModule] without the disk: it has only the plugins that are
@@ -49,19 +108,6 @@ func LoadGoPlugin(r ModuleRequest) (module Module, ok bool) {
 		module.Warnings = []string{fmt.Sprintf("go4wind uses its own port of daisyUI %s in place of %s.", daisyUIVersion, r.ID)}
 	}
 	return module, ok
-}
-
-func readModule(path string, r ModuleRequest) (module Module, err error) {
-	reader := tailwind.JSReader{ReadFile: r.ReadFile, Module: JSModule}
-	module.Base = filepath.Dir(path)
-	if r.Kind == ConfigModule {
-		module.Config, err = reader.Config(path)
-		return module, err
-	}
-	plugin, err := reader.Plugin(path)
-	module.Plugin, _ = plugin.(*tailwind.PluginDef)
-	module.PluginWithOptions, _ = plugin.(tailwind.PluginWithOptions)
-	return module, err
 }
 
 // JSModule returns what a module of Tailwind 4 exports, for plugins and configs

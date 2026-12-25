@@ -7,11 +7,15 @@
 //                                  and for "more"
 //   testdata/daisyui-colors.json   [colour, then what daisyUI writes for it, for
 //                                  text on it, and for the two darker shades]
+//   testdata/culori.json           the SHA-256 of the file of culori that daisyUI
+//                                  loads, and [colour, colour, t, and the exact
+//                                  results of oklch() for the first one, of
+//                                  wcagContrast() and of interpolate() for both]
 // Two sample projects are in testdata/config/ (make-config-fixtures.cjs).
 // Run: cd reference && node make-daisyui-fixtures.cjs [DIR to write the CSS to]
 const fs = require('fs'), path = require('path'), crypto = require('crypto')
 const postcss = require('postcss'), tailwind = require('tailwindcss'), daisyui = require('daisyui')
-const functions = require('daisyui/src/theming/functions'), { oklch } = require('culori/require')
+const functions = require('daisyui/src/theming/functions'), { oklch, wcagContrast, interpolate } = require('culori/require')
 const { dependencies } = require('./package.json')
 if (['tailwindcss', 'daisyui'].some((name) => require(name + '/package.json').version !== dependencies[name])) throw new Error('run npm ci first')
 
@@ -77,6 +81,25 @@ for (let i = 0; i < 252; i++) {
 }
 fs.writeFileSync(path.join(out, 'daisyui-colors.json'), '[\n' + cases.map((c) => JSON.stringify(c)).join(',\n') + '\n]\n')
 console.log(cases.length, 'colours,', cases.filter((c) => c[1] === false).length, 'that daisyUI can\'t read')
+
+// Numbers are their bits here: some are not JSON, and the last digit counts too.
+const view = new DataView(new ArrayBuffer(8))
+const exact = (v) => {
+  if (typeof v === 'object') return Object.entries(v).map(([k, v]) => `${k}=${exact(v)}`).join(' ')
+  if (typeof v !== 'number' || Number.isNaN(v)) return String(v)
+  view.setFloat64(0, v)
+  return view.getBigUint64(0).toString(16)
+}
+const result = (f) => {
+  try { return exact(f()) } catch { return 'throws' }
+}
+const calls = []
+for (let i = 0; i < 200; i++) {
+  const a = pick(kinds)(), b = int(2) ? pick(kinds)() : pick(['black', 'white']), t = pick([0.07, 0.14, 0.8, random(), random(), 1, 0, 2])
+  calls.push([a, b, t, result(() => oklch(a)), result(() => wcagContrast(a, b)), result(() => interpolate([a, b], 'oklch')(t))])
+}
+const sum = crypto.createHash('sha256').update(fs.readFileSync(require.resolve('culori/require'))).digest('hex')
+fs.writeFileSync(path.join(out, 'culori.json'), `{\n"file": "${sum}",\n"calls": [\n${calls.map((c) => JSON.stringify(c)).join(',\n')}\n]\n}\n`)
 
 ;(async () => {
   const lines = []

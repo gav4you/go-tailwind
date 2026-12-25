@@ -12,17 +12,26 @@ import (
 
 // This file has the plugins that are written in Go.
 
+// ports are those from npm, by their names.
+var ports = func() map[string]*tailwind.Port {
+	ports := map[string]*tailwind.Port{}
+	for _, port := range []*tailwind.Port{
+		withoutOptions("@tailwindcss/aspect-ratio"),
+		withoutOptions("@tailwindcss/container-queries"),
+		tailwind.FindPort("@tailwindcss/forms"),
+		typography(),
+		{Name: "daisyui", Version: daisyUIVersion, Plugin: daisyUI},
+		{Name: "daisyui/theme", Version: daisyUIVersion, Plugin: daisyUITheme},
+		withoutOptions("tailwindcss-animate"),
+	} {
+		ports[port.Name] = port
+	}
+	return ports
+}()
+
 var (
 	pluginsLock sync.RWMutex
-	plugins     = map[string]tailwind.PluginWithOptions{
-		"@tailwindcss/aspect-ratio":      withoutOptions("@tailwindcss/aspect-ratio"),
-		"@tailwindcss/container-queries": withoutOptions("@tailwindcss/container-queries"),
-		"@tailwindcss/forms":             forms,
-		"@tailwindcss/typography":        typography,
-		"daisyui":                        daisyUI,
-		"daisyui/theme":                  daisyUITheme,
-		"tailwindcss-animate":            withoutOptions("tailwindcss-animate"),
-	}
+	registered  = map[string]tailwind.PluginWithOptions{}
 )
 
 // RegisterPlugin gives a plugin that is written in Go a name, which stylesheets
@@ -41,21 +50,43 @@ var (
 func RegisterPlugin(name string, plugin tailwind.PluginWithOptions) {
 	pluginsLock.Lock()
 	defer pluginsLock.Unlock()
-	plugins[name] = plugin
+	registered[name] = plugin
 }
 
 // PluginNames returns the names of the plugins that are written in Go.
 func PluginNames() []string {
 	pluginsLock.RLock()
 	defer pluginsLock.RUnlock()
-	return slices.Sorted(maps.Keys(plugins))
+	names := slices.AppendSeq(slices.Collect(maps.Keys(ports)), maps.Keys(registered))
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// registeredPlugin returns what RegisterPlugin has for a name, or nil.
+func registeredPlugin(name string) tailwind.PluginWithOptions {
+	pluginsLock.RLock()
+	defer pluginsLock.RUnlock()
+	return registered[name]
 }
 
 // goPlugin returns the plugin with a name, or nil.
 func goPlugin(name string) tailwind.PluginWithOptions {
-	pluginsLock.RLock()
-	defer pluginsLock.RUnlock()
-	return plugins[name]
+	if plugin := registeredPlugin(name); plugin != nil {
+		return plugin
+	}
+	if port := ports[name]; port != nil {
+		return port.Plugin
+	}
+	return nil
+}
+
+// findPort returns the port with a name, or nil. One that RegisterPlugin has replaced is no
+// port any more: the project wants that one.
+func findPort(name string) *tailwind.Port {
+	if registeredPlugin(name) != nil {
+		return nil
+	}
+	return ports[name]
 }
 
 // namedPlugin makes a plugin that a config has by its name.
@@ -73,26 +104,34 @@ func namedPlugin(name string, options *tailwind.Obj) *tailwind.PluginDef {
 
 // withoutOptions is a port that package tailwind has, of a plugin that takes no
 // options.
-func withoutOptions(name string) tailwind.PluginWithOptions {
-	return func(options *tailwind.Obj) (*tailwind.PluginDef, error) {
+func withoutOptions(name string) *tailwind.Port {
+	port := tailwind.FindPort(name)
+	plugin := port.Plugin
+	port.Plugin = func(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 		if options != nil {
 			return nil, &Error{Message: fmt.Sprintf("The plugin %q does not accept options", name)}
 		}
-		return tailwind.NewPlugin(name, nil)
+		return plugin(nil)
 	}
-}
-
-func forms(options *tailwind.Obj) (*tailwind.PluginDef, error) {
-	return tailwind.NewPlugin("@tailwindcss/forms", options)
+	return port
 }
 
 // typography is the port that package tailwind has, with other colors: its
 // styles have those of Tailwind 3.
-func typography(options *tailwind.Obj) (*tailwind.PluginDef, error) {
-	d, err := tailwind.NewPlugin("@tailwindcss/typography", options)
-	if err != nil {
-		return nil, err
+func typography() *tailwind.Port {
+	port := tailwind.FindPort("@tailwindcss/typography")
+	plugin := port.Plugin
+	port.Plugin = func(options *tailwind.Obj) (*tailwind.PluginDef, error) {
+		d, err := plugin(options)
+		if err == nil {
+			useNewColors(d)
+		}
+		return d, err
 	}
+	return port
+}
+
+func useNewColors(d *tailwind.PluginDef) {
 	theme, _ := d.Config.Get("theme")
 	styles, _ := own(theme, "typography")
 	before := tailwind.Colors()
@@ -122,5 +161,4 @@ func typography(options *tailwind.Obj) (*tailwind.PluginDef, error) {
 			}
 		}
 	}
-	return d, nil
 }

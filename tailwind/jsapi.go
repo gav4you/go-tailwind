@@ -4,12 +4,7 @@ package tailwind
 // theme() and the helpers of a theme section. Also the conversion of what a
 // config file evaluates to into the values ResolveConfig takes.
 
-import (
-	"fmt"
-
-	"github.com/gav4you/go4wind/internal/jsread"
-	"github.com/gav4you/go4wind/internal/lazyregexp"
-)
+import "github.com/gav4you/go4wind/internal/jsread"
 
 type (
 	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
@@ -71,13 +66,25 @@ func isConfigFunction(v any) bool {
 }
 
 func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any {
+	other := p.m.otherOf()
+	if other == nil {
+		return p.makeOwn(m, at, args)
+	}
+	var plugin *Obj
+	if err := m.run.orPort(func() { plugin = p.makeOwn(m, at, args) }); err != nil {
+		return m.namedPlugin(at, other.instead(err), args)
+	}
+	if m.run.pluginOptions == nil {
+		m.run.pluginOptions = map[any]any{}
+	}
+	m.run.pluginOptions[plugin] = firstOrNil(args)
+	return plugin
+}
+
+func (p *jsPluginWithOptions) makeOwn(m *jsModule, at jsread.Node, args []any) *Obj {
 	plugin := ownObj()
 	if m.run.reader == nil {
-		var options any
-		if len(args) > 0 {
-			options = args[0]
-		}
-		plugin.Set("__options", options)
+		plugin.Set("__options", firstOrNil(args))
 	}
 	plugin.Set("handler", m.call(at, p.plugin, args))
 	var config any = ownObj()
@@ -86,6 +93,13 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 	}
 	plugin.Set("config", config)
 	return plugin
+}
+
+func firstOrNil(args []any) any {
+	if len(args) == 0 {
+		return nil
+	}
+	return args[0]
 }
 
 func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
@@ -103,38 +117,6 @@ func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any
 	}
 	return d
 }
-
-// warnOfVersion makes a plugin in Go warn if the project has a version of its
-// package, pkg, that can differ: another major version, or for 0.x another minor
-// one.
-func warnOfVersion(pkg, name, version string, plugin PluginWithOptions) PluginWithOptions {
-	own := pluginVersions[name]
-	have, want := versionRe.FindStringSubmatch(own), versionRe.FindStringSubmatch(version)
-	if have == nil || want == nil || have[1] == want[1] && (have[1] != "0" || have[2] == want[2] || want[2] == "") {
-		return plugin
-	}
-	hint := "The add-on gotwjs runs the plugin that is installed."
-	if name == flowbiteName {
-		hint = "It uses the plugin itself if that is installed."
-	}
-	return func(options *Obj) (*PluginDef, error) {
-		d, err := plugin(options)
-		if err != nil {
-			return nil, err
-		}
-		warnings := d.warnings
-		d.warnings = func(config *Obj) []string {
-			out := []string{fmt.Sprintf("This project has %s %s, but go4wind uses its own port of %s, so some styles can differ. %s", pkg, version, own, hint)}
-			if warnings != nil {
-				out = append(out, warnings(config)...)
-			}
-			return out
-		}
-		return d, nil
-	}
-}
-
-var versionRe = lazyregexp.New(`(\d+)(?:\.(\d+))?`)
 
 // invoke calls a function of a config file from Go.
 func (r *jsRun) invoke(f any, args ...any) any {
@@ -373,8 +355,19 @@ func (r *jsRun) containsItself(v any, around map[any]bool) bool {
 // plugin converts an entry of plugins. Tailwind 3 calls a function and what an
 // object has as its handler. Anything else adds nothing there, the name of a
 // package too, but undefined and null are errors.
-func (r *jsRun) plugin(v any) any {
+func (r *jsRun) plugin(v any) (d any) {
 	v = together(function(v))
+	p := r.exportedOther(v)
+	if p == nil {
+		return r.toPlugin(v)
+	}
+	if err := r.orPort(func() { d = r.toPlugin(v) }); err != nil {
+		return r.plugin(p.instead(err))
+	}
+	return d
+}
+
+func (r *jsRun) toPlugin(v any) any {
 	own := func(name string) any { return r.get(r.props(v), name) }
 	if truthy(own("__isOptionsFunction")) { // from a plugin.withOptions() that is not go4wind's
 		if !isConfigFunction(v) {
@@ -388,7 +381,7 @@ func (r *jsRun) plugin(v any) any {
 	}
 	switch p := v.(type) {
 	case *jsFunc:
-		return r.pluginDef(p.m, p.fn, p, config)
+		return r.withPort(p, p.m, r.pluginDef(p.m, p.fn, p, config))
 	case *jsNamedPlugin:
 		d, err := p.make(nil)
 		if err != nil {
@@ -404,10 +397,10 @@ func (r *jsRun) plugin(v any) any {
 	case *Obj:
 		switch h := own("handler").(type) {
 		case *jsFunc:
-			return r.pluginDef(h.m, h.fn, h, own("config"))
+			return r.withPort(p, h.m, r.pluginDef(h.m, h.fn, h, own("config")))
 		case *jsNative:
 			if h.m != nil {
-				return r.pluginDef(h.m, h.at, h, own("config"))
+				return r.withPort(p, h.m, r.pluginDef(h.m, h.at, h, own("config")))
 			}
 		}
 	}

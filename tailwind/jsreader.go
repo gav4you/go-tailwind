@@ -29,6 +29,11 @@ type JSReader struct {
 	// tailwindcss/colors. A plugin is a *PluginDef or a PluginWithOptions.
 	// tailwindcss/plugin is not asked for. nil means that there are no others.
 	Module func(name string) (exports any, ok bool)
+
+	// Port returns the plugin from Module that is a port of one from npm, or nil if
+	// that one is no port. If a project has it installed in another version, the port
+	// only takes its place when that can't be used. nil means that none is a port.
+	Port func(name string) *Port
 }
 
 // Config reads a config file. The plugins in it are [*PluginDef], or what a JSON
