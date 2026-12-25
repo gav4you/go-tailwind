@@ -16,7 +16,7 @@ import (
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
 
-// TextOptions says what BuildText builds.
+// TextOptions says what [BuildText] builds.
 type TextOptions struct {
 	// CSS is the input CSS. Empty means `@import "tailwindcss";`.
 	CSS string
@@ -42,19 +42,20 @@ type TextOptions struct {
 //
 //	res, err := gotw.BuildText(gotw.TextOptions{CSS: css, Content: pages, Minify: true})
 //
-// The CSS is the same that Build makes from files. Unlike Build, also with
-// Options.InputCSS, it reads no file but the imports in FS, starts no program and
+// The CSS is the same that [Build] makes from files. Unlike Build, also with
+// [Options.InputCSS], it reads no file but the imports in FS, starts no program and
 // runs no JavaScript, so that the texts can be from people whom you don't trust with
 // that. In CSS, @import can name files of FS, Tailwind's own stylesheets, such as
 // "tailwindcss/theme", and addresses on the web, which are left to the browser, and
-// @plugin the plugins that are written in Go, which tailwind4.PluginNames lists. Any
+// @plugin the plugins that are written in Go, which [tailwind4.PluginNames] lists. Any
 // other name is an error, and so is @config. A folder in source(…) or @source gives a
 // warning.
 //
 // A few lines of CSS can ask for more than a computer can hold. That is an error too:
 // when brackets are nested more than 1,000 levels deep, or when the CSS gets larger
-// than about 10 MB and 100 times the length of the texts. Up to there, a harmful text
-// of 100 KB can still take two seconds and 600 MB, so limit the length of what others
+// than about 10 MB and 100 times the length of the texts, or than 3 MB and 10 times
+// their length with Minify, Optimize or Browsers. Up to there, a harmful text of
+// 100 KB can still take three seconds and 1 GB, so limit the length of what others
 // write, and how many builds run at the same time. After an error, use the stylesheet
 // of the last build that had none.
 //
@@ -75,6 +76,11 @@ func BuildText(o TextOptions) (res Result, err error) {
 // maxTextCSS is the tailwind4.Options.MaxCSS for texts that others wrote.
 const maxTextCSS = 10_000_000
 
+// maxMinified is how long the CSS can get out of texts of this length when it is
+// minified too, which takes up to 250 times its memory. All classes and themes of
+// daisyUI with 5,000 others, 96 KB of names, make 1.8 MB, and 810 KB of names 6 MB.
+func maxMinified(length int) int { return 3_000_000 + 10*length }
+
 func (o TextOptions) build(res *Result) error {
 	css := cmp.Or(o.CSS, `@import "tailwindcss";`)
 	if s, _ := filekind.FindSign(css); s.Kind == filekind.Loads3 {
@@ -82,12 +88,21 @@ func (o TextOptions) build(res *Result) error {
 	}
 	content := foundNames{scanner.NewContent()}
 	content.Set("input.css", css) // it uses variables of the theme
+	length := len(css)
+	for _, text := range o.Content {
+		length += len(text)
+	}
+	imported := map[string]bool{}
 	c, err := tailwind4.Compile(css, tailwind4.Options{
 		From: "input.css",
 		LoadStylesheet: func(id, folder string) (tailwind4.Stylesheet, error) {
 			sheet, err := o.findStylesheet(id, folder)
 			if path.Ext(sheet.Path) == ".css" {
 				content.Set("FS/"+sheet.Path, sheet.Content)
+			}
+			if !imported[sheet.Path] {
+				imported[sheet.Path] = true
+				length += len(sheet.Content)
 			}
 			return sheet, err
 		},
@@ -109,14 +124,19 @@ func (o TextOptions) build(res *Result) error {
 		return err
 	}
 	last := Options{Minify: o.Minify, Optimize: o.Optimize, Browsers: o.Browsers}
-	if css, err = last.finish(css, 4); err != nil {
+	most := maxMinified(length)
+	if last.isOptimized() && len(css) > most {
+		return errors.New("gotw: the CSS gets too large to minify: something in the stylesheet or in a class name repeats itself too many times")
+	}
+	css, skipped, err := last.finish(css, 4, most)
+	if err != nil {
 		return err
 	}
 	*res = Result{
 		CSS:        styleEnd.ReplaceAllString(css, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   slices.Concat(c.Warnings(), unusedSources(c), last.withoutLayers()),
+		Warnings:   slices.Concat(c.Warnings(), lateImports(c), unusedSources(c), last.withoutLayers(), leftOut(c, skipped)),
 	}
 	return nil
 }

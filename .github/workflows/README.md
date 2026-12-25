@@ -9,7 +9,7 @@
 | [`speed`](speed.yml) | pull requests that touch an engine, and `main` each week | Red when a benchmark takes 10% longer than before. |
 | [`nightly`](nightly.yml) | each night | Compares the engines with the real tools on random input for an hour, and on [896 public projects](../../research/bench), on Windows too, and files an issue about what differs. Runs the tests with Go's race detector. |
 | [`mac`](mac.yml) | four times a day, until the newest commit passed | The tests of `test`, on Macs. |
-| [`systems`](systems.yml) | each week | The same tests on Linux with other processors, and on FreeBSD, NetBSD and OpenBSD. |
+| [`systems`](systems.yml) | each week | The same tests on Linux with other processors, on FreeBSD, NetBSD and OpenBSD, and with Go's next version while there is a test version of it. |
 | [`security`](security.yml) | `main`, each week, and pull requests that change Go modules or workflows | CodeQL, and known problems in Go and in the modules of `gotwjs`. |
 | [`release`](release.yml) | a tag such as `v1.0.0`, and each week as a trial | Builds `gotw` and `gotwjs` for each system and tries them there. For a tag it also makes a draft of the release with them. |
 

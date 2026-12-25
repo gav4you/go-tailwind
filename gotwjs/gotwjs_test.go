@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -91,6 +92,59 @@ func TestNodeBuild(t *testing.T) {
 		files := []string{filepath.Join(dir, "colors.js"), filepath.Join(dir, "content.js"), filepath.Join(dir, "package.json"), filepath.Join(dir, "tailwind.config.js")}
 		if answer.ID != i || !strings.Contains(answer.CSS, "caret-color: "+brand) || !slices.Equal(answer.Files, files) {
 			t.Errorf("%s: answered %+v, want %v", brand, answer, files)
+		}
+	}
+}
+
+// TestNodeBuildAtOnce: many stylesheets that a Node build asks for at the same time
+// can use the same plugin.
+func TestNodeBuildAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	plugin := `const orders = new Map()
+module.exports = ({ matchUtilities }) => matchUtilities(
+  { num: (value) => ({ order: orders.set(value, eval(value)).get(value) }) },
+  { values: { three: '1 + 2' } },
+)`
+	if err := os.WriteFile(filepath.Join(dir, "plugin.js"), []byte(plugin), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	in, requests := io.Pipe()
+	answers, out := io.Pipe()
+	defer answers.Close()
+	defer requests.Close()
+	go gotw.Stdio(gotw.Options{LoadModule: LoadModule}, in, out)
+
+	const n = 40
+	messages := make(chan map[string]any, 3*n)
+	go func() {
+		enc := json.NewEncoder(requests)
+		for m := range messages {
+			enc.Encode(m)
+		}
+	}()
+	defer close(messages)
+	for i := range n {
+		file := filepath.Join(dir, fmt.Sprintf("%d.module.css", i))
+		css := fmt.Sprintf("@reference 'tailwindcss';\n@plugin './plugin.js';\n.a%d { @apply num-three }", i)
+		messages <- map[string]any{"id": i, "css": css, "from": file, "dir": dir, "vite": map[string]any{"file": file}}
+	}
+	for lines, left := json.NewDecoder(answers), n; left > 0; {
+		var got struct {
+			ID    int
+			CSS   string
+			Error any
+			Find  *struct{ Name string }
+		}
+		if err := lines.Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Find != nil {
+			messages <- map[string]any{"id": got.ID, "found": ""}
+			continue
+		}
+		left--
+		if want := fmt.Sprintf(".a%d {\n  order: 3;\n}", got.ID); got.Error != nil || !strings.Contains(got.CSS, want) {
+			t.Errorf("error %v, want %s in\n%s", got.Error, want, got.CSS)
 		}
 	}
 }
@@ -412,7 +466,7 @@ func TestLineClamp(t *testing.T) {
 }
 
 // TestDaisyUI runs the daisyUI that is installed, and the one in Go where it is
-// not. A migrated config keeps to the one in Go.
+// not. gotw does the same with a migrated config.
 func TestDaisyUI(t *testing.T) {
 	const config = `const themes = require('daisyui/src/theming/themes')
 module.exports = {
@@ -456,7 +510,7 @@ module.exports = {
 			if res, err = gotw.Build(gotw.Options{}); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(res.CSS, goButton) || !strings.Contains(res.CSS, goPrimary) || (res.Warnings != nil) != (c.files != nil) {
+			if inGo := c.files == nil; res.Warnings != nil || strings.Contains(res.CSS, goButton) != inGo || strings.Contains(res.CSS, goPrimary) != inGo || strings.Contains(res.CSS, "color: tomato") == inGo {
 				t.Errorf("in Go: warnings %q, CSS:\n%s\nconfig:\n%s", res.Warnings, res.CSS, m.Config)
 			}
 		})

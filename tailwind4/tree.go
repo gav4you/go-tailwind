@@ -151,7 +151,7 @@ func (t *Tree) parse() []*node {
 	return parse(t.Nodes)
 }
 
-// Tree returns what Build returned last as a tree. After CompileTree its files
+// Tree returns what Build returned last as a tree. After [CompileTree] its files
 // start with those of the tree that was compiled.
 func (c *Compiler) Tree() *Tree {
 	t := &Tree{Files: slices.Clone(c.files)}

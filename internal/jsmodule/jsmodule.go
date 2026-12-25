@@ -311,6 +311,24 @@ func (r ReadFile) HasPackage(dir, name string) bool {
 	return false
 }
 
+// baseStyles are the names of the file with Tailwind 3's base styles in its package.
+var baseStyles = []string{"tailwindcss/lib/css/preflight.css", "tailwindcss/src/css/preflight.css"}
+
+// IsBaseStyles reports whether a path is that of this file, in a project that does not
+// have the package. Configs read the file to change the styles, and go4wind has it.
+func (r ReadFile) IsBaseStyles(path string) bool {
+	const folder = "/node_modules/"
+	p := filepath.ToSlash(path)
+	i := strings.LastIndex(p, folder)
+	return i >= 0 && slices.Contains(baseStyles, p[i+len(folder):]) && !r.HasPackage(path[:i+1], "tailwindcss")
+}
+
+// BaseStyles returns such a path for require.resolve(name) in a file of the folder dir.
+func (r ReadFile) BaseStyles(dir, name string) (path string, ok bool) {
+	path = filepath.Join(dir, "node_modules", filepath.FromSlash(name))
+	return path, slices.Contains(baseStyles, name) && r.IsBaseStyles(path)
+}
+
 func (r ReadFile) read(p string) []byte {
 	if b, err := r(p); err == nil {
 		return append([]byte{}, b...) // not nil, even when empty
@@ -362,14 +380,14 @@ func (r ReadFile) index(dir string) (string, []byte) {
 	return "", nil
 }
 
-// Version returns the version of a package that the files of the directory dir
-// find in node_modules. If it is not installed, it returns what the nearest
-// package.json asks for, such as "^4.12.0", or "".
-func (r ReadFile) Version(dir, pkg string) string {
-	if p := r.installed(dir, pkg); p != nil {
-		v, _ := p.Version.(string)
+// Version returns the version of the package that the files of the directory dir
+// find in node_modules for a module. If it is not installed, it returns what the
+// nearest package.json asks for, such as "^4.12.0", or "".
+func (r ReadFile) Version(dir, name string) string {
+	if v, ok := r.Installed(dir, name); ok {
 		return v
 	}
+	pkg, _ := packageOf(name)
 	for ; ; dir = filepath.Dir(dir) {
 		if p := r.packageJSON(dir); p != nil {
 			for _, d := range []any{p.Dependencies, p.DevDependencies} {
@@ -385,17 +403,37 @@ func (r ReadFile) Version(dir, pkg string) string {
 	}
 }
 
-// installed returns the package.json of the package that the files of the
-// directory dir find in node_modules, or nil.
-func (r ReadFile) installed(dir, pkg string) *packageJSON {
+// Installed returns the version of that package. ok is false if it is not installed.
+func (r ReadFile) Installed(dir, name string) (version string, ok bool) {
+	pkg, _ := packageOf(name)
+	_, p := r.folder(dir, pkg)
+	if p == nil {
+		return "", false
+	}
+	version, _ = p.Version.(string)
+	return version, true
+}
+
+// Folder is where that package is, links followed, or "" if it is not installed.
+func (r ReadFile) Folder(dir, name string) string {
+	pkg, _ := packageOf(name)
+	folder, p := r.folder(dir, pkg)
+	if p == nil {
+		return ""
+	}
+	return RealPath(folder)
+}
+
+func (r ReadFile) folder(dir, pkg string) (string, *packageJSON) {
 	for ; ; dir = filepath.Dir(dir) {
 		if filepath.Base(dir) != "node_modules" {
-			if p := r.packageJSON(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))); p != nil {
-				return p
+			folder := filepath.Join(dir, "node_modules", filepath.FromSlash(pkg))
+			if p := r.packageJSON(folder); p != nil {
+				return folder, p
 			}
 		}
 		if dir == filepath.Dir(dir) {
-			return nil
+			return "", nil
 		}
 	}
 }
@@ -409,11 +447,7 @@ func (r ReadFile) HasOtherTailwind(file, name, major string) bool {
 		!strings.Contains(filepath.ToSlash(file), "/node_modules/") {
 		return false
 	}
-	p := r.installed(filepath.Dir(file), "tailwindcss")
-	if p == nil {
-		return false
-	}
-	v, _ := p.Version.(string)
+	v, _ := r.Installed(filepath.Dir(file), "tailwindcss")
 	return v != "" && !strings.HasPrefix(v, major+".")
 }
 

@@ -10,7 +10,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
@@ -19,7 +21,14 @@ import (
 // TestStdioVite: the Vite plugin gets what npm @tailwindcss/vite makes of the same
 // stylesheets, with a source map and the files to watch
 // (reference/tailwind4/make-vite-fixtures.mjs).
-func TestStdioVite(t *testing.T) {
+func TestStdioVite(t *testing.T) { testRecordedTexts(t, "vite") }
+
+// TestStdioWebpack: the loader for webpack gets what npm @tailwindcss/webpack makes of
+// them (reference/tailwind4/make-webpack-fixtures.mjs).
+func TestStdioWebpack(t *testing.T) { testRecordedTexts(t, "webpack") }
+
+// testRecordedTexts asks for the stylesheets in the record of a tool that has their text.
+func testRecordedTexts(t *testing.T, tool string) {
 	t.Parallel()
 	var recorded struct {
 		Version string
@@ -33,11 +42,12 @@ func TestStdioVite(t *testing.T) {
 				CSS, Map  string
 				Error, At string
 				Files     []string
-				Globs     []string
+				Globs     []string // for Vite
+				Folders   []string // for webpack
 			}
 		}
 	}
-	ReadRecorded(t, "vite", &recorded)
+	ReadRecorded(t, tool, &recorded)
 	if recorded.Version != tailwind4.Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d cases of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
@@ -48,8 +58,8 @@ func TestStdioVite(t *testing.T) {
 			p := newProject(t, c.Files)
 			dir := filepath.ToSlash(p.dir) // as in Vite
 			short := func(name string) string {
-				if runtime.GOOS == "windows" && strings.Contains(name, `\`) {
-					t.Errorf("Vite has slashes in the names of files, not as in %s", name)
+				if runtime.GOOS == "windows" && strings.Contains(name, `\`) == (tool == "vite") {
+					t.Errorf("%s has other slashes in the names of files than %s", tool, name)
 				}
 				if name, err := filepath.Rel(p.dir, name); err == nil {
 					return filepath.ToSlash(name)
@@ -71,6 +81,9 @@ func TestStdioVite(t *testing.T) {
 				case q.Find != fileQuestion{}:
 					questions = append(questions, q.Find)
 				case req.Vite != nil:
+					requests = append(requests, req)
+				case req.Webpack != nil:
+					req.From, req.Dir, req.Webpack.File = filepath.FromSlash(req.From), filepath.FromSlash(req.Dir), filepath.FromSlash(req.Webpack.File)
 					requests = append(requests, req)
 				default:
 					answers[questions[len(questions)-1]] = req.Found
@@ -102,7 +115,11 @@ func TestStdioVite(t *testing.T) {
 					if reason = strings.ReplaceAll(filepath.ToSlash(e.Reason), dir, "DIR"); e.Line > 0 {
 						file := e.File
 						if file == requests[i].From {
-							file = requests[i].Vite.File
+							if tool == "vite" {
+								file = requests[i].Vite.File
+							} else {
+								file = requests[i].Webpack.File
+							}
 						}
 						at = fmt.Sprintf("%s:%d:%d", short(file), e.Line, e.Column)
 					}
@@ -138,6 +155,12 @@ func TestStdioVite(t *testing.T) {
 					files = append(files, short(file))
 				}
 				for _, g := range got.Globs {
+					if tool == "webpack" { // which has only folders
+						if name := short(g.Dir); !slices.Contains(globs, name) {
+							globs = append(globs, name)
+						}
+						continue
+					}
 					folder, err := filepath.Rel(filepath.FromSlash(requests[i].Dir), g.Dir)
 					if err != nil {
 						t.Error(err)
@@ -146,8 +169,8 @@ func TestStdioVite(t *testing.T) {
 				}
 				slices.Sort(files)
 				slices.Sort(globs)
-				if !slices.Equal(files, want.Files) || !slices.Equal(globs, want.Globs) {
-					t.Errorf("watches %q %q\nwant    %q %q", files, globs, want.Files, want.Globs)
+				if wantGlobs := slices.Concat(want.Globs, want.Folders); !slices.Equal(files, want.Files) || !slices.Equal(globs, wantGlobs) {
+					t.Errorf("watches %q %q\nwant    %q %q", files, globs, want.Files, wantGlobs)
 				}
 				if len(got.Warnings) > 0 {
 					t.Errorf("warnings %q", got.Warnings)
@@ -157,8 +180,38 @@ func TestStdioVite(t *testing.T) {
 	}
 }
 
+// TestStdioWebpackMap: webpack can have the source map that Vite gets, if the CSS is not
+// optimized. npm @tailwindcss/webpack has none.
+func TestStdioWebpackMap(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"colors.css": ".b {\n  color: red;\n}", "a.html": "flex"})
+	name := p.path("app.css")
+	req := stdioRequest{CSS: "@import './colors.css';\n@tailwind utilities;\n.a {\n  @apply p-[1px];\n}", From: name, Dir: p.dir}
+	b := startStdio(t, Options{})
+	ofVite := req
+	ofVite.Vite = &viteRequest{File: name, Environment: "client", SourceMap: true}
+	want := b.askWith(ofVite, func(fileQuestion) string { return "" })
+	if want.Map == "" {
+		t.Fatalf("Vite gets no source map: %s", asJSON(want))
+	}
+	want.Map = strings.ReplaceAll(want.Map, filepath.ToSlash(p.dir)+"/", strings.Trim(asJSON(p.dir+string(filepath.Separator)), `"`))
+
+	req.Webpack = &webpackRequest{File: name, SourceMap: true}
+	if got := b.ask(req); got.CSS != want.CSS || got.Map != want.Map {
+		t.Errorf("CSS\n%s\nmap  %s\nwant %s", got.CSS, got.Map, want.Map)
+	}
+	req.Webpack = &webpackRequest{File: name}
+	if got := b.ask(req); got.CSS != want.CSS || got.Map != "" {
+		t.Errorf("when none is asked for: %s", asJSON(got))
+	}
+	req.Webpack.SourceMap, req.Optimize = true, true
+	if got := b.ask(req); got.CSS == want.CSS || got.Error != nil || got.Map != "" {
+		t.Errorf("for optimized CSS: %s", asJSON(got))
+	}
+}
+
 // TestStdioViteQuestions: Vite says where the files are that a stylesheet names. It
-// can ask for the next stylesheet before that.
+// gets another stylesheet meanwhile.
 func TestStdioViteQuestions(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, map[string]string{"theme.css": "@theme { --spacing: 1px }", "own/b.css": ".b { top: 0 }"})
@@ -169,20 +222,20 @@ func TestStdioViteQuestions(t *testing.T) {
 	first, second := request("a.css", "@import '#theme';\n@tailwind utilities;\n.a { @apply p-1 }"), request("c.css", "@tailwind utilities;\n.c { top: 0 }")
 	first.ID, second.ID = 1, 2
 	b.write(first)
-	b.write(second)
 	if got, want := string(b.read()), `{"id":1,"find":{"kind":"css","name":"#theme","base":`+asJSON(p.dir)+"}}\n"; got != want {
 		t.Errorf("asked %s\nwant  %s", got, want)
 	}
-	b.write(stdioRequest{ID: 1, Found: p.path("theme.css")})
-	wants := map[int]string{1: "padding: var(--spacing)", 2: ".c {"}
-	for range 2 {
+	answered := func(id int, css string) {
+		t.Helper()
 		var got stdioAnswer
-		err := json.Unmarshal(b.read(), &got)
-		if want := wants[got.ID]; err != nil || got.Error != nil || want == "" || !strings.Contains(got.CSS, want) {
+		if err := json.Unmarshal(b.read(), &got); err != nil || got.ID != id || got.Error != nil || !strings.Contains(got.CSS, css) {
 			t.Errorf("%v, answered %s", err, asJSON(got))
 		}
-		delete(wants, got.ID)
 	}
+	b.write(second)
+	answered(2, ".c {")
+	b.write(stdioRequest{ID: 1, Found: p.path("theme.css")})
+	answered(1, "padding: var(--spacing)")
 
 	// It can fail to look
 	first.ID = 3
@@ -212,6 +265,81 @@ func TestStdioViteQuestions(t *testing.T) {
 	asked = 0
 	if got := b.askWith(request("e.css", "@import 'tailwindcss';\n@plugin '@tailwindcss/typography';\n.e { @apply prose }"), find); got.Error != nil || asked != 0 {
 		t.Errorf("with a plugin in Go: %+v, after %d questions", got.Error, asked)
+	}
+}
+
+// TestStdioAtOnce: a Node build can ask for many stylesheets at once, and gets the
+// same as one after the other. A plugin that needs a JavaScript engine is loaded
+// once, and only one build at a time uses it.
+func TestStdioAtOnce(t *testing.T) {
+	t.Parallel()
+	const app = "@import 'tailwindcss';\n@import '@/theme/colors.css';\n@plugin '@/plugin.js';"
+	p := newProject(t, map[string]string{
+		"src/theme/colors.css": "@theme { --color-brand: #663399 }",
+		"src/plugin.js": `let n = 0
+module.exports = ({ addUtilities, matchUtilities }) => {
+  n++
+  addUtilities({ '.of-plugin': { top: '1px' } })
+  matchUtilities({ num: (value) => { n++; return { order: value } } }, { values: { one: '1' } })
+}`,
+		"src/app.css":        app,
+		"src/page.html":      "of-plugin num-one text-brand",
+		"tailwind.config.js": "module.exports = { content: ['./src/*.html'], theme: { colors: { brand: '#639' } } }",
+	})
+	find := func(q fileQuestion) string {
+		if name, ok := strings.CutPrefix(q.Name, "@/"); ok {
+			return p.path("src/" + name)
+		}
+		return ""
+	}
+	var requests []stdioRequest
+	for i := range 30 {
+		name := p.path(fmt.Sprintf("src/%d.module.css", i))
+		css := fmt.Sprintf("@reference './app.css';\n.a%d { @apply of-plugin num-one md:text-brand }", i)
+		if i%10 == 0 {
+			css = app
+		}
+		requests = append(requests,
+			stdioRequest{CSS: css, From: name, Dir: p.dir, Vite: &viteRequest{File: name, Environment: "client"}},
+			stdioRequest{Tree: treeOf(t, strings.ReplaceAll(css, "./app.css", "./theme/colors.css")+"\n@plugin './plugin.js';", name), From: name, Dir: p.dir},
+			stdioRequest{CSS: "@tailwind utilities; .b { @apply text-brand }", From: name, Dir: p.dir})
+	}
+	requests = append(requests, requests[:12]...) // while the first ones are being built
+
+	one, wants := startStdio(t, Options{}), []stdioAnswer{}
+	for _, req := range requests {
+		wants = append(wants, one.askWith(req, find))
+	}
+	loaded, isUsed := atomic.Int32{}, atomic.Bool{}
+	withEngine := Options{LoadModule: func(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		loaded.Add(1)
+		m, err := tailwind4.LoadModule(r)
+		if err != nil {
+			return m, err
+		}
+		run := m.Plugin.Handler
+		m.Plugin = &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+			if isUsed.Swap(true) {
+				t.Error("two builds use the plugin at the same time")
+			}
+			time.Sleep(time.Millisecond)
+			run(api)
+			isUsed.Store(false)
+		}}
+		return m, nil
+	}}
+	for name, o := range map[string]Options{"gotw": {}, "engine": withEngine} {
+		t.Run(name, func(t *testing.T) {
+			for i, got := range startStdio(t, o).askAtOnce(requests, find) {
+				want := wants[i]
+				if got.ID, want.ID = 0, 0; !reflect.DeepEqual(got, want) {
+					t.Errorf("%s\nanswered %s\nwant     %s", asJSON(requests[i]), asJSON(got), asJSON(want))
+				}
+			}
+		})
+	}
+	if n := loaded.Load(); n != 1 {
+		t.Errorf("the plugin was loaded %d times", n)
 	}
 }
 

@@ -110,11 +110,59 @@ func TestMistakes(t *testing.T) {
 		flex-column flex-col
 		display-none hidden
 		justify-content-between justify-between
+		overflow-none overflow-hidden
+		underline-none no-underline
+		leading-tighter leading-tight
+		list-reset list-none
+		origin-top-center origin-top
+		border-box box-border
+		content-box box-content
+		grid-span-2 col-span-2
+		w-max-content w-max
+		md:h-min-content md:h-min
 		flex-center items-center justify-center
 		focus:shadow-outline focus:ring
 		shadow-xs shadow-sm
 		bg-linear-to-r bg-gradient-to-r
 		easing-[ease] ease-[ease]
+		inset-r-0 right-0
+		inset-top-1/2 top-1/2
+		border-l-none border-l-0
+		border-px border
+		rounded-0 rounded-none
+		rounded-tl-0 rounded-tl-none
+		overflow-scroll-y overflow-y-scroll
+		overscroll-hidden overscroll-none
+		decoration-none no-underline
+		flex-self-center self-center justify-self-center
+		resize-v resize-y
+		ew-resize cursor-ew-resize
+		opacity-1 opacity-100
+		scale-x-1 scale-x-100
+
+		min-w-sm min-w-[24rem]
+		min-w-1/2 min-w-[50%]
+		md:min-h-2/3 md:min-h-[66.666667%]
+		min-w-screen min-w-[100vw]
+		max-w-screen max-w-[100vw]
+		max-h-5xl max-h-[64rem] max-w-5xl
+		w-lg w-[32rem] max-w-lg
+		py-1/2 py-0.5 py-[50%]
+		pt-1/3 pt-[33.333333%]
+		flex-0 flex-none flex-[0]
+		flex-2 flex-[2]
+		grow-3 grow-[3]
+		grow-1 grow
+		flex-shrink-1 flex-shrink
+		p-auto m-auto
+		w-240 w-[240px] w-[60rem]
+		max-w-1200 max-w-[1200px]
+		max-w-128 max-w-96 max-w-lg
+		w-11/13 w-10/12 w-11/12 w-[84.615385%]
+		py-2s py-2
+		duration-2s duration-[2s]
+		dark:black dark:text-black dark:bg-black dark:border-black
+		hover:zinc-300/50 hover:text-zinc-300/50 hover:bg-zinc-300/50 hover:border-zinc-300/50
 
 		flex, flex
 		mt4 mt-4
@@ -421,31 +469,42 @@ func TestReasons3(t *testing.T) {
 func TestVariants(t *testing.T) {
 	c := newChecker(t, nil, "card")
 	for class, want := range map[string]string{
-		"hovr:flex":                "hovr hover:flex",
-		"md:hovr:flex":             "hovr md:hover:flex",
-		"hovr:card":                "hovr hover:card",
-		"tablet:flex":              "tablet md:flex",
-		"3xl:flex":                 "3xl 2xl:flex",
-		"dara-[x]:flex":            "dara-[x] data-[x]:flex",
-		"group-hovr/menu:flex":     "group-hovr/menu group-hover/menu:flex",
-		"dark-hover:flex":          "dark-hover dark:hover:flex",
-		"data-open:flex":           "data-open data-[open]:flex",
-		"data-state-open:flex":     "data-state-open data-[state=open]:flex",
-		"aria-invalid:flex":        "aria-invalid aria-[invalid=true]:flex",
-		"has-checked:flex":         "has-checked has-[:checked]:flex",
-		"has-data-[slot=x]:flex":   "has-data-[slot=x] has-[[data-slot=x]]:flex",
-		"min-640px:flex":           "min-640px min-[640px]:flex",
-		"not-last:flex":            "not-last [&:not(:last-child)]:flex",
-		"[data-state=open]:flex":   "[data-state=open] data-[state=open]:flex",
-		"[svg]:flex":               "[svg] [&_svg]:flex",
-		"[.dark]:flex":             "[.dark] [&.dark]:flex",
-		"qwertz:flex":              "qwertz ",
-		"group-has-[:checked]:flx": " group-has-[:checked]:flex", // the class is wrong here, not the variant
+		"hovr:flex":                   "hovr hover:flex",
+		"md:hovr:flex":                "hovr md:hover:flex",
+		"hovr:card":                   "hovr hover:card",
+		"tablet:flex":                 "tablet md:flex",
+		"3xl:flex":                    "3xl ",
+		"xs:flex":                     "xs ",
+		"max-3xl:flex":                "max-3xl ",
+		"xlg:flex":                    "xlg lg:flex xl:flex",
+		"supports-backdrop-blur:flex": "supports-backdrop-blur supports-[backdrop-filter]:flex",
+		"dara-[x]:flex":               "dara-[x] data-[x]:flex",
+		"group-hovr/menu:flex":        "group-hovr/menu group-hover/menu:flex",
+		"dark-hover:flex":             "dark-hover dark:hover:flex",
+		"data-open:flex":              "data-open data-[open]:flex",
+		"data-state-open:flex":        "data-state-open data-[state=open]:flex",
+		"aria-invalid:flex":           "aria-invalid aria-[invalid=true]:flex",
+		"has-checked:flex":            "has-checked has-[:checked]:flex",
+		"has-data-[slot=x]:flex":      "has-data-[slot=x] has-[[data-slot=x]]:flex",
+		"min-640px:flex":              "min-640px min-[640px]:flex",
+		"not-last:flex":               "not-last [&:not(:last-child)]:flex",
+		"[data-state=open]:flex":      "[data-state=open] data-[state=open]:flex",
+		"[svg]:flex":                  "[svg] [&_svg]:flex",
+		"[.dark]:flex":                "[.dark] [&.dark]:flex",
+		"qwertz:flex":                 "qwertz ",
+		"group-has-[:checked]:flx":    " group-has-[:checked]:flex", // the class is wrong here, not the variant
 	} {
 		f := c.Judge(class)
 		if got := f.Variant + " " + strings.Join(f.Suggestions, " "); got != want || !f.Likely {
 			t.Errorf("%s: likely %v, variant and suggestions %q, want %q", class, f.Likely, got, want)
 		}
+	}
+	mixed := newChecker(t, func(cfg *tailwind.Config) { // screens in more than one unit
+		v, _ := cfg.Theme.Get("screens")
+		v.(*tailwind.Obj).Set("wide", "100rem")
+	})
+	if f := mixed.Judge("max-lg:flex"); mixed.Exists("max-lg:flex") || f.Lacks != "" {
+		t.Errorf("max-lg:flex: lacks %s", f.Lacks)
 	}
 	if !c.Exists("md:hover:card") || c.Exists("md:hovr:card") {
 		t.Error("a class of the project's exists with the variants that exist")
@@ -496,7 +555,18 @@ func TestOwnNames(t *testing.T) {
 		from-left
 		font-inter
 		container-fluid
-		col-6
+		col-6 col-span-6
+		col-md-6 md:col-span-6
+		s-8 size-8
+		g-4 gap-4
+		gy-4 gap-y-4
+		mw-100 max-w-full
+		mv-4 my-4
+		ph-4 px-4
+		ph-house
+		d-20
+		black
+		zinc-300
 		h1
 		Flex
 		grid__item

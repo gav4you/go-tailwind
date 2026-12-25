@@ -46,8 +46,9 @@ module.exports = (options = {}) => {
     async Once(root, { result, postcss }) {
       const { from } = result.opts
       const dir = resolve(base)
+      const { rawCache } = root
       const { css, nodes } = print(root, postcss)
-      let answer = await ask(command, { css, from, config, dir, tailwind4: true })
+      let answer = await ask(command, { css, from, config, dir, tailwind4: true, nodes: true })
 
       const isTailwind4 = answer.version === 4
       let inputs = [] // the files of a tree
@@ -75,7 +76,10 @@ module.exports = (options = {}) => {
         if (process.env.ROLLUP_WATCH === 'true') add({ type: 'dependency', file: dir })
         else add({ type: 'dir-dependency', dir, glob })
       }
-      for (const warning of answer.warnings) result.warn(warning)
+      // These are about the config. But Angular needs a node of the stylesheet, and
+      // webpack shows its text, so it is the first directive and not the root.
+      const directive = root.nodes.find(({ type }) => type === 'atrule') || root.first || root
+      for (const warning of answer.warnings) result.warn(warning, { node: directive })
       if (answer.error) {
         const { reason, offset, place } = answer.error
         if (place) {
@@ -86,6 +90,19 @@ module.exports = (options = {}) => {
         throw node ? node.error(reason, { plugin: 'gotw' }) : new Error(reason)
       }
 
+      if (!isTailwind4) {
+        if (!answer.root) throw new Error(tooOld)
+        // Each node gets the source of the one that it comes from. Other plugins
+        // need it to find the files that a url() names, and source maps are made
+        // of it.
+        if (root.source && !root.source.end) root.source.end = root.source.start
+        const sourceOf = (offset) => (nodes.get(offset) || root).source
+        root.raws = { ...root.raws, ...answer.root.raws }
+        root.removeAll()
+        root.append(toNodes(answer.root.nodes, sourceOf, postcss))
+        return
+      }
+
       let built
       if (answer.tree) {
         built = postcss.root()
@@ -93,20 +110,8 @@ module.exports = (options = {}) => {
       } else {
         built = postcss.parse(answer.css, { from })
       }
-      if (isTailwind4) {
-        root.raws.indent = '  '
-      } else {
-        // Each node gets the source of the one that it comes from. Other plugins
-        // need it to find the files that a url() names, and source maps are made
-        // of it.
-        if (root.source && !root.source.end) root.source.end = root.source.start
-        let i = 0
-        built.walk((node) => {
-          const origin = nodes.get(answer.sources[i++])
-          node.source = origin ? origin.source : root.source
-        })
-        root.raws = built.raws
-      }
+      root.rawCache = rawCache // or PostCSS would indent the new nodes like the old ones
+      root.raws.indent = '  '
       root.removeAll()
       root.append(built.nodes)
     },
@@ -120,7 +125,6 @@ function print(root, postcss) {
   let css = ''
   let length = 0
   const nodes = new Map()
-  const { rawCache } = root
   postcss.stringify(root, (text, node, type) => {
     if (node === root) return // a byte order mark, which stays with root
     text = text.replace(/\r\n/g, '\n')
@@ -128,9 +132,20 @@ function print(root, postcss) {
     css += text
     length += Buffer.byteLength(text)
   })
-  root.rawCache = rawCache // or PostCSS would indent the new nodes like the old ones
   return { css, nodes }
 }
+
+// toNodes returns PostCSS's nodes for those that Tailwind 3 made. Each gets its
+// children all at once, or PostCSS would give them the raws of each other.
+function toNodes(list, sourceOf, postcss) {
+  return list.map(({ type, nodes, source, ...parts }) => {
+    const node = postcss[type](parts)
+    node.source = sourceOf(source)
+    return nodes ? node.append(toNodes(nodes, sourceOf, postcss)) : node
+  })
+}
+
+const tooOld = 'gotw: the program is older than this file with the plugin. Update it, or have it write the file again: gotw -postcss-plugin'
 
 // toTree returns the nodes of a stylesheet for Tailwind 4, which tells from where
 // each part of the output comes.

@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"testing"
 )
@@ -28,6 +29,7 @@ func TestConfigPrograms(t *testing.T) {
 	}
 	var data struct {
 		Start string
+		Files map[string]string // others that the programs can read
 		Cases []struct{ Name, Src, Want, Error string }
 	}
 	if err := json.NewDecoder(z).Decode(&data); err != nil {
@@ -36,7 +38,9 @@ func TestConfigPrograms(t *testing.T) {
 	refused := map[string]int{}
 	n := 0
 	for _, c := range data.Cases {
-		read := readFiles(map[string]string{"/p/tailwind.config.js": data.Start + "module.exports = { x: " + c.Src + " }"})
+		files := map[string]string{"/p/tailwind.config.js": data.Start + "module.exports = { x: " + c.Src + " }"}
+		maps.Copy(files, data.Files)
+		read := readFiles(files)
 		config, err := ReadConfigFile("/p/tailwind.config.js", read)
 		var unsupported *UnsupportedError
 		if errors.As(err, &unsupported) {

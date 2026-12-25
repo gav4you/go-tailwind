@@ -134,12 +134,13 @@ func appliedWith(p *tailwind4.Place) []string {
 // inTheme is where a theme has its values, by what classcheck calls them: the start
 // of a variable in @theme, and a section of the config of Tailwind 3.
 var inTheme = map[string][2]string{
-	"color":     {"--color-", "colors"},
-	"image":     {"--background-image-", "backgroundImage"},
-	"size":      {"--text-", "fontSize"},
-	"shadow":    {"--shadow-", "boxShadow"},
-	"font":      {"--font-", "fontFamily"},
-	"animation": {"--animate-", "animation"},
+	"color":      {"--color-", "colors"},
+	"image":      {"--background-image-", "backgroundImage"},
+	"size":       {"--text-", "fontSize"},
+	"shadow":     {"--shadow-", "boxShadow"},
+	"font":       {"--font-", "fontFamily"},
+	"animation":  {"--animate-", "animation"},
+	"breakpoint": {"--breakpoint-", "screens"},
 }
 
 // whyUnknown says what an unknown class needs, or what it can be meant for. It is

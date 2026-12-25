@@ -42,6 +42,8 @@ func TestApplyReasons(t *testing.T) {
 		{3, "font-heading", "", "The theme has no font `heading`: add it to `theme.extend.fontFamily`"},
 		{4, "animate-fade-in", "", "The theme has no animation `fade-in`: add `--animate-fade-in` to `@theme`"},
 		{3, "animate-fade-in", "", "The theme has no animation `fade-in`: add it to `theme.extend.animation`"},
+		{4, "xs:flex", "", "The theme has no breakpoint `xs`: add `--breakpoint-xs` to `@theme`"},
+		{3, "xs:flex", "", "The theme has no breakpoint `xs`: add it to `theme.extend.screens`"},
 
 		// It is for something else
 		{4, "bg-blu-500", "", "Did you mean `bg-blue-500`?"},
@@ -86,8 +88,8 @@ func TestApplyReasons(t *testing.T) {
 		if tt.version == 4 {
 			all = map[string]string{"css/app.css": "@import 'tailwindcss'; " + tt.css + " .a { @apply " + tt.class + "; }"}
 			says = "Cannot apply unknown utility class `" + tt.class + "`"
-			if tt.class == "hovr:flex" {
-				says = "Cannot apply utility class `hovr:flex` because the `hovr` variant does not exist"
+			if variant, _, _ := strings.Cut(tt.class, ":"); variant == "hovr" || variant == "xs" {
+				says = "Cannot apply utility class `" + tt.class + "` because the `" + variant + "` variant does not exist"
 			}
 			if tt.reason != "" {
 				says += "."

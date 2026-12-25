@@ -51,10 +51,7 @@ func (a *variantAPI) format(f string) {
 
 func (a *variantAPI) wrap(w *Node) {
 	nodes := a.clone.Nodes
-	a.clone.Nodes = nil
-	for _, n := range nodes {
-		n.Parent = nil
-	}
+	a.clone.removeAll()
 	w.Append(nodes...)
 	a.clone.Append(w)
 }

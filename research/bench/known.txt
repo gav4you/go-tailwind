@@ -2,13 +2,6 @@
 # than Tailwind, or not at all, and why. The nightly run only reports others.
 # When it says that one is the same by now, take it off this list.
 
-# The project has its own copy of an older daisyUI 5. gotw takes its port of the
-# newest one, and says so.
-gotw differs codeberg.org_arnarg_tmate-mcp@internal_ui_assets_src_css_input.css
-gotw differs github.com_kinnsei_dsx@static_css_input.css
-gotw differs github.com_laenen-partners_dsx@static_css_input.css
-gotw differs github.com_plaenen_webx@static_css_input.css
-
 # A compiled program lies in the project. Tailwind takes words in it for class
 # names, and gotw leaves it out.
 gotw differs github.com_aydenstechdungeon_gospa@styles_main.css
@@ -32,8 +25,3 @@ gotw differs github.com_David-Kalashir_crs-front@api_cmd_services_crsfront_stati
 gotw differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static_css_input.css
 gotwjs differs github.com_David-Kalashir_crs-front@api_cmd_services_crsfront_static_css_input.css
 gotwjs differs github.com_David-Kalashir_crs-front@api_cmd_services_sales_static_css_input.css
-
-# The config uses a package from npm that needs a JavaScript engine. gotwjs has
-# one.
-gotw stops github.com_42core-team_website_relaunch@frontend_styles_globals.css
-gotw stops github.com_Alieksieiev0_feed-templ@static_css_input.css

@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import * as vite from 'vite'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, finish, projects, recorded, runParts, shortener, shortMessage, talk, top, UNKNOWN, withoutFolders, write, writeFiles } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, projects, recorded, runParts, saveEdit, shortener, shortMessage, talk, top, undoEdits, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { SITES, VITE_CASES } from './vite-cases.mjs'
 
 /** The config of a case for Vite, which must not look for other configs. */
@@ -40,9 +40,7 @@ async function run(plugin, folder, { from = 'src/app.css', id = from, text, root
   console.log = console.warn = console.error = () => {}
   const steps = []
   for (const [i, files] of [{}, ...edits].entries()) {
-    writeFiles(folder, files)
-    // The time of a file says that it is another one
-    for (const name of Object.keys(files)) fs.utimesSync(path.join(folder, name), new Date(), new Date(Date.now() + i * 1000))
+    saveEdit(folder, files, i)
     const watched = new Set(), step = { warnings: [] }
     const context = {
       environment: resolved.environments && { name: 'client', config: resolved },
@@ -83,17 +81,14 @@ async function compare(gotw, { name, files, dir = '.', at = UNKNOWN, options, ..
   process.chdir(path.join(folder, dir))
   const inputs = { root: dir, ...c }
   const want = await run(tailwindcss(options), folder, inputs)
-  for (const name of Object.keys(Object.assign({}, ...(c.edits ?? [])))) {
-    if (files[name] === undefined) fs.rmSync(path.join(folder, name))
-  }
-  writeFiles(folder, files)
+  undoEdits(folder, files, c.edits)
   talk.length = 0
   const got = await run(gotw(options), folder, inputs)
   for (const [i, step] of want.entries()) {
     const css = c.text ?? files[c.from ?? 'src/app.css']
     const [first, second] = [step, got[i]].map(({ error }) => error?.match(/^Can't resolve '(.*?)'/)?.[1])
     if (step.error) step.at ??= at === UNKNOWN ? got[i].at : at
-    if (step.error?.match(/^(ENOENT|Cannot read properties of undefined)/)) step.error = got[i].error // which npm does not expect
+    if (step.error?.startsWith('ENOENT') || CRASH.test(step.error)) step.error = got[i].error // which npm does not expect
     if (first && second && css.includes(first) && css.includes(second)) step.error = got[i].error // npm looks for both at the same time
     if (step.map === CHANGED) got[i].map = CHANGED
     if (step.error && got[i].unchanged && !css.includes('@')) got[i] = step // gotw doesn't look for mistakes where nothing is of Tailwind
@@ -150,7 +145,7 @@ if (parts) {
       cases.push(await compare(gotw, { ...c, ...way, config, name: `${c.name}, ${way.command}` }))
     }
   }
-  if (path.sep === '/') writeFixture('vite', { cases }) // on Windows the paths are others
+  if (isForRecords) writeFixture('vite', { cases })
   for (const { name, files, ...site } of SITES) {
     for (const command of site.ask ? ['build', 'serve'] : ['build']) {
       const folder = write(files)

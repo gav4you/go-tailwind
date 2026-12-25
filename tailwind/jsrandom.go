@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsread"
 )
@@ -13,7 +14,7 @@ import (
 //
 // Nobody can tell what Tailwind would write with that, so it needs the engine. But most
 // plugins load such a package for something else. So a variable like this one has no value,
-// and only code that reads it stops the build.
+// and only code that reads it stops the build, except to write it on the console.
 
 // declareRandom declares a variable whose first value depends on the time or a random
 // number. It returns false for any other, and does nothing.
@@ -25,14 +26,130 @@ func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 	if from == nil {
 		return false
 	}
+	var v *jsVar
 	if d.Kind == "var" {
-		s = s.fn
+		v = s.find(d.Target.Name)
+	} else {
+		v = s.own(d.Target.Name)
 	}
-	s.vars.set(d.Target.Name, &jsVar{constant: d.Kind == "const", get: func() any {
-		m.unsupported(from, describeNode(from))
-		return nil
-	}})
+	*v = jsVar{constant: d.Kind == "const", random: true, get: func() any {
+		if m.run.unseen == 0 {
+			m.unsupported(from, describeNode(from))
+		}
+		return m.eval(s, d.Init)
+	}}
 	return true
+}
+
+// consoleObject is console. Only the warnings and errors of a plugin are shown, such as
+// that there is no icon with a name. The rest is thanks and advertisements mostly. So
+// there a random number can be any, as in
+//
+//	console.log(`╰─ ${messages[Math.floor(Math.random() * messages.length)]}`)
+var consoleObject = func() *jsHost {
+	o := NewObj()
+	for _, k := range []string{"debug", "info", "log"} {
+		o.Set(k, &jsNative{name: k, call: func(*jsCall) any { return nil }})
+	}
+	for _, k := range []string{"error", "warn"} {
+		o.Set(k, &jsNative{name: k, call: func(c *jsCall) any {
+			if warn := c.m.run.warn; warn != nil {
+				warn(consoleText(c.args))
+			}
+			return nil
+		}})
+	}
+	return &jsHost{name: "console", props: o}
+}()
+
+// consoleText is what the console shows for values. For an error Node also has where in
+// the code it is from, and for an object what is in it.
+func consoleText(args []any) string {
+	texts := make([]string, len(args))
+	for i, a := range args {
+		texts[i] = jsTypeof(a)
+		switch a := a.(type) {
+		case nil, jsread.Null, string, float64, bool:
+			texts[i] = jsToString(a)
+		case *Obj:
+			if a.js != nil && a.js.isError {
+				texts[i] = jsErrors[0]
+				if message, _ := a.prop("message"); isText(message) && message != "" {
+					texts[i] = message.(string)
+				}
+			}
+		}
+	}
+	return strings.Join(texts, " ")
+}
+
+// forConsole works out what a config writes on the console.
+func (m *jsModule) forConsole(s *jsScope, call *jsread.Call) (args []any) {
+	for i, arg := range call.Args {
+		func() {
+			if s.onlyReads(arg) {
+				m.run.unseen++
+				defer func() { m.run.unseen-- }()
+			}
+			args = append(args, m.evalList(s, call, call.Args[i:i+1])...)
+		}()
+	}
+	return args
+}
+
+// onlyReads reports whether expressions change nothing and call nothing that could keep
+// a value.
+func (s *jsScope) onlyReads(list ...jsread.Node) bool {
+	for _, n := range list {
+		ok := false
+		switch x := n.(type) {
+		case nil, *jsread.Ident, *jsread.Literal: // nil is what a list leaves out
+			ok = true
+		case *jsread.Template:
+			ok = s.onlyReads(x.Exprs...)
+		case *jsread.Array:
+			ok = s.onlyReads(x.Elems...)
+		case *jsread.Object:
+			ok = !slices.ContainsFunc(x.Props, func(p jsread.Prop) bool {
+				return p.Spread || p.Getter || p.Setter || p.Computed != nil || !s.onlyReads(p.Value)
+			})
+		case *jsread.Unary:
+			ok = x.Op != "delete" && s.onlyReads(x.X)
+		case *jsread.Binary:
+			ok = s.onlyReads(x.L, x.R)
+		case *jsread.Cond:
+			ok = s.onlyReads(x.Test, x.Then, x.Else)
+		case *jsread.Member:
+			ok = s.onlyReads(x.X) && (x.Index == nil || s.onlyReads(x.Index))
+		case *jsread.Call:
+			ok = s.onlyGives(x.Fn) && s.onlyReads(x.Args...)
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// onlyGives reports whether the name of a function is that of one of Math, Date.now() or
+// one that colors a text.
+func (s *jsScope) onlyGives(fn jsread.Node) bool {
+	if name, ok := fn.(*jsread.Ident); ok {
+		v := s.find(name.Name)
+		return v != nil && slices.ContainsFunc(picocolors.keys(), func(k string) bool { return v.value == picocolors.values[k] })
+	}
+	f, isMember := fn.(*jsread.Member)
+	if !isMember || f.Index != nil {
+		return false
+	}
+	lib, isName := f.X.(*jsread.Ident)
+	if !isName {
+		return false
+	}
+	if v := s.find(lib.Name); v != nil {
+		return v.value == any(picocolors)
+	}
+	return lib.Name == "Math" || lib.Name == "Date" && f.Name == "now"
 }
 
 // random finds what an expression without a value starts from, the first Date.now() or

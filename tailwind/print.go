@@ -9,7 +9,7 @@ import (
 // Format prints a root the way postcss 8.5.26's Stringifier does (a port of
 // lib/stringifier.js): own raws first, otherwise raws inferred from the rest
 // of the tree, cached per root like root.rawCache. The Tailwind CLI's
-// formatNodes pass (formatNodes below) is applied by Build before this in
+// formatNodes pass (formatNodes below) is applied by [Build] before this in
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
 func Format(root *Node) string {
 	s := &stringifier{}
@@ -98,6 +98,49 @@ func (n *Node) top() *Node {
 		n = p
 	}
 	return n
+}
+
+// SettleOrphans gives the orphans in a tree, and what is in them, the raws that
+// they are printed with. After that they can have a parent and stay as they are.
+func (n *Node) SettleOrphans() {
+	n.Walk(func(n *Node) bool {
+		if n.orphan {
+			(&stringifier{}).settle(n)
+		}
+		return true
+	})
+}
+
+// settle asks for the raws in the order in which stringify does.
+func (s *stringifier) settle(n *Node) {
+	set := func(raw *string, is *bool, own, detect string) {
+		if !*is {
+			*raw, *is = s.rawStr(n, own, detect), true
+		}
+	}
+	set(&n.Before, &n.BeforeSet, "before", "")
+	switch {
+	case n.Type == CommentNode && n.NoRaws:
+		n.Text = s.rawStr(n, "left", "commentLeft") + n.Text + s.rawStr(n, "right", "commentRight")
+		n.NoRaws = false
+	case n.Type == DeclNode:
+		set(&n.Between, &n.BetweenSet, "between", "colon")
+	case hasNodes(n):
+		set(&n.Open, &n.OpenSet, "between", "beforeOpen")
+		detect := "emptyBody"
+		if len(n.Nodes) > 0 {
+			detect = ""
+			if !n.SemiSet {
+				n.Semi, _ = s.raw(n, "semicolon", "").(bool)
+				n.SemiSet = true
+			}
+			for _, c := range n.Nodes {
+				s.settle(c)
+			}
+		}
+		set(&n.After, &n.AfterSet, "after", detect)
+	}
+	n.orphan = false
 }
 
 func hasNodes(n *Node) bool {
@@ -203,10 +246,12 @@ func (s *stringifier) rawStr(n *Node, own, detect string) string {
 
 // commentSides is postcss's parse of a comment's raws.left/right.
 func commentSides(t string) (string, string) {
-	if strings.TrimSpace(t) == "" {
+	text := jsTrim(t)
+	if text == "" {
 		return t, ""
 	}
-	return t[:len(t)-len(strings.TrimLeft(t, " \t\n\r\f"))], t[len(strings.TrimRight(t, " \t\n\r\f")):]
+	i := strings.Index(t, text)
+	return t[:i], t[i+len(text):]
 }
 
 func (s *stringifier) beforeAfter(n *Node, detect string) string {

@@ -52,6 +52,21 @@ func writeValue(b *strings.Builder, ast []*valueNode) {
 	}
 }
 
+// startOfValue returns the beginning of the text of a value, without space before it:
+// up to the first function, or at least 100 bytes.
+func startOfValue(ast []*valueNode) string {
+	text := ""
+	for _, n := range ast {
+		if n.kind == functionValue {
+			return text + n.value + "("
+		}
+		if text = trimStart(text + n.value); len(text) >= 100 {
+			break
+		}
+	}
+	return text
+}
+
 func isValueSeparator(c byte) bool {
 	switch c {
 	case ':', ',', '=', '>', '<', '\n', ' ', '\t':

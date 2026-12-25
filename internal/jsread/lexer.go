@@ -134,16 +134,10 @@ func (l *lexer) next() {
 	case isDigit(c) || c == '.' && l.pos+1 < len(l.src) && isDigit(l.src[l.pos+1]):
 		l.tok.kind = tokNumber
 		l.tok.num = l.readNumber()
-	case isNameStart(r):
-		start := l.pos
-		for l.pos += n; l.pos < len(l.src); l.pos += n {
-			if r, n = utf8.DecodeRuneInString(l.src[l.pos:]); !isNamePart(r) {
-				break
-			}
-		}
-		l.tok.kind, l.tok.text = tokName, l.src[start:l.pos]
+	case isNameStart(r) || c == '\\':
+		l.tok.kind, l.tok.text = tokName, l.readName(r, n)
 		if l.names != nil && !l.isProperty(before) {
-			l.names[start] = l.tok.text
+			l.names[l.tok.start] = l.tok.text
 		}
 	default:
 		for _, p := range punctuators[c] {
@@ -159,6 +153,46 @@ func (l *lexer) next() {
 		}
 		l.fail(l.pos, "unexpected character "+strconv.QuoteRune(r))
 	}
+}
+
+// readName reads a name that begins with the character r, n bytes long.
+func (l *lexer) readName(r rune, n int) string {
+	start := l.pos
+	for ; isNamePart(r); r, n = utf8.DecodeRuneInString(l.src[l.pos:]) {
+		l.pos += n
+	}
+	if !strings.HasPrefix(l.src[l.pos:], `\u`) {
+		if l.pos == start {
+			l.fail(start, "unexpected character "+strconv.QuoteRune(r))
+		}
+		return l.src[start:l.pos]
+	}
+	var b strings.Builder // esbuild writes ε as \u03B5
+	b.WriteString(l.src[start:l.pos])
+	for l.pos < len(l.src) {
+		at, escaped := l.pos, strings.HasPrefix(l.src[l.pos:], `\u`)
+		if r, n = utf8.DecodeRuneInString(l.src[l.pos:]); escaped {
+			var c strings.Builder
+			l.readEscape(&c)
+			r, _ = utf8.DecodeRuneInString(c.String())
+		}
+		half := escaped && r > 0xFFFF && l.src[at+2] != '{' // \ud842\udfb7 are two
+		if b.Len() == 0 && !isNameStart(r) || !isNamePart(r) || half {
+			if escaped {
+				l.fail(at, "invalid escape in a name")
+			}
+			break
+		}
+		if !escaped {
+			l.pos += n
+		}
+		b.WriteRune(r)
+	}
+	plain := func(r rune) bool { return 'a' <= r && r <= 'z' }
+	if strings.TrimLeftFunc(b.String(), plain) == "" {
+		l.fail(start, "an escape in a name that needs none") // a keyword can't have one
+	}
+	return b.String()
 }
 
 func (l *lexer) readNumber() float64 {

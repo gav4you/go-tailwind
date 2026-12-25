@@ -139,7 +139,8 @@ func TestAmbiguous(t *testing.T) {
 }
 
 // TestLongVariant has a variant with rules inside each other, each with two `&`, so that
-// its selector gets very long. It took 25 seconds.
+// its selector gets very long. It took 25 seconds, and takes 0.03 now, or 2 on an emulated
+// processor.
 func TestLongVariant(t *testing.T) {
 	c := classContext(t, nil)
 	start := time.Now()
@@ -147,7 +148,7 @@ func TestLongVariant(t *testing.T) {
 	if !c.HasClass(class) {
 		t.Error("it is a class")
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > 15*time.Second {
 		t.Errorf("took %v", d)
 	}
 }

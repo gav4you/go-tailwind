@@ -3,6 +3,7 @@ package gotw
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +130,42 @@ func TestTailwind4Warnings(t *testing.T) {
 		}
 		if !strings.Contains(res.CSS, "."+class) || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "your selector must contain `&`") {
 			t.Errorf("%s: warnings %q", class, res.Warnings)
+		}
+	}
+}
+
+// TestLateImports: there is a warning for each `@import` that browsers pass over.
+func TestLateImports(t *testing.T) {
+	const tailwind, font = "@import 'tailwindcss';\n", "@import url('https://example.com/a.css');\n"
+	p := newProject(t, map[string]string{"page.html": "p-1", "fonts.css": "@layer a, b;\n" + font})
+	for _, test := range []struct{ css, late string }{
+		{font + font + tailwind, ""},
+		{"/* fonts */\n@charset 'utf-8';\n@layer a, b;\n" + font + tailwind, ""},
+		{"@import './fonts.css';\n" + tailwind, ""},
+		{"@media print {}\n" + font + tailwind, ""}, // the first rule is empty, so it isn't in the CSS
+		{tailwind + font, "app.css:2:1"},
+		{font + tailwind + font + "@import url('b.css');\n", "app.css:3:1 app.css:4:1"},
+		{tailwind + "@import './fonts.css';\n", "fonts.css:2:1"},
+		{".a { top: 0 }\n" + font + tailwind, "app.css:2:1"},
+		{"@layer base {\n  " + font + "}\n" + tailwind, "app.css:2:3"},
+	} {
+		p.write("app.css", test.css)
+		for _, minify := range []bool{false, true} {
+			res, err := Build(Options{Version: 4, Dir: p.dir, Input: p.path("app.css"), Minify: minify})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var late []string
+			for _, w := range res.Warnings {
+				place, ok := strings.CutSuffix(w, ": browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS")
+				if !ok {
+					t.Errorf("%s: warning %q", test.css, w)
+				}
+				late = append(late, strings.TrimPrefix(filepath.ToSlash(place), filepath.ToSlash(p.dir)+"/"))
+			}
+			if got := strings.Join(late, " "); got != test.late {
+				t.Errorf("minify %t: %s\nlate %q, want %q", minify, test.css, got, test.late)
+			}
 		}
 	}
 }

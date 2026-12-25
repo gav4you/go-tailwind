@@ -206,7 +206,7 @@ func TestWatchVersionOfInput(t *testing.T) {
 	p.write("app.css", "@import 'tailwindcs';\n@theme { --spacing: 1px; }\n")
 	want("app.css", "Can't resolve 'tailwindcs'", "p-1", 4, "@theme")
 	p.write("app.css", "@import 'tailwindcss';\n@theme { --spacing: 1px; }\n")
-	unused := p.path("tailwind.config.json") + " is not used, because Tailwind 4 needs @config in the input CSS for that"
+	unused := p.path("tailwind.config.json") + " is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it"
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`, unused)
 	p.remove("tailwind.config.json")
 	want("tailwind.config.json", "", "p-1 p-2", 4, `@import "tailwindcss"`)
@@ -218,8 +218,9 @@ func TestWatchVersionOfInput(t *testing.T) {
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`)
 }
 
-// TestVersionOfSheet: many stylesheets in a Node build have no sign of a version,
-// and then the packages of the project count.
+// TestVersionOfSheet: many stylesheets in a Node build have no sign of a version, or
+// one of Tailwind 3 where Tailwind 4 is installed. Then the packages of the project
+// count.
 func TestVersionOfSheet(t *testing.T) {
 	type files map[string]string
 	installed := func(version string) files {
@@ -232,7 +233,10 @@ func TestVersionOfSheet(t *testing.T) {
 		want    int
 	}{
 		{`@import "tailwindcss";`, files{"package.json": `{"tailwindcss": "3"}`, "tailwind.config.js": ""}, Options{}, 4},
-		{"@tailwind base;", files{"package.json": `{"tailwindcss": "4"}`}, Options{}, 3},
+		{"@tailwind base;", files{"package.json": `{"tailwindcss": "4"}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind base;", files{"package.json": `{"@tailwindcss/vite": "4", "tailwindcss": "3"}`}, Options{}, 3},
+		{"@tailwind base;", installed("4.3.5"), Options{}, 3},
+		{"@tailwind base;", files{"package.json": `{"tailwindcss": "4"}`}, Options{ConfigPath: "a.js"}, 3},
 		{`@reference "./app.css"; .a { @apply p-1 }`, files{"package.json": `{"tailwindcss": "3"}`}, Options{}, 4},
 		{`@import "./b.css";`, files{"src/b.css": "@theme {}", "package.json": `{"tailwindcss": "3"}`}, Options{}, 4},
 		{"@import './b.css';", nil, Options{}, 4},
@@ -240,6 +244,7 @@ func TestVersionOfSheet(t *testing.T) {
 		{".a { @apply p-1 }", files{"package.json": `{"devDependencies": { "tailwindcss" : "^3.4.17" }}`}, Options{}, 3},
 		{".a { @apply p-1 }", files{"package.json": `{"devDependencies": { "tailwindcss" : "~4.1" }}`, "tailwind.config.js": ""}, Options{}, 4},
 		{"@tailwind utilities;", files{"package.json": `{"devDependencies": { "@tailwindcss/postcss": "latest" }}`, "tailwind.config.js": ""}, Options{}, 4},
+		{"@tailwind utilities;", files{"package.json": `{"devDependencies": { "@tailwindcss/turbopack": "latest" }}`, "tailwind.config.js": ""}, Options{}, 4},
 		{"@tailwind utilities;", files{"package.json": `{"tailwindcss": "10.0.0"}`}, Options{}, 4},
 		{"@tailwind utilities;", files{"package.json": `{"tailwindcss": "2"}`, "node_modules/tailwindcss/package.json": `{"version": "4.0.0"}`}, Options{}, 3},
 		{"", installed("3.4.19"), Options{}, 3},

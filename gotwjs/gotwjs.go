@@ -20,7 +20,7 @@
 // modules are built in: tailwindcss/plugin, /colors, /defaultTheme,
 // /defaultConfig, /resolveConfig and the helpers of tailwindcss/lib/util that
 // plugins use, as far as the version of Tailwind has them. So are the plugins
-// that go4wind has in Go (tailwind.PluginNames, tailwind4.PluginNames),
+// that go4wind has in Go ([tailwind.PluginNames], [tailwind4.PluginNames]),
 // mini-svg-data-uri and a small postcss, for projects that do not have those
 // packages installed. Of Node's own modules a config can use what it needs to
 // find and read files; the others are an error when they are used.
@@ -46,15 +46,15 @@ import (
 )
 
 // ReadConfig runs a config file (.js, .cjs, .mjs, .ts, .cts or .mts) and
-// returns the config for tailwind.ResolveConfigFile. A .json file is read as
-// tailwind.ReadConfigFile reads it. It is meant for gotw.Options.ReadConfig.
+// returns the config for [tailwind.ResolveConfigFile]. A .json file is read as
+// [tailwind.ReadConfigFile] reads it. It is meant for gotw.Options.ReadConfig.
 //
 // Files that are imported are read with readFile, by absolute path; nil means
 // os.ReadFile.
 //
 // The functions in the config run in one JavaScript engine, so only one build at
 // a time can use it.
-func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailwind.Obj, err error) {
+func ReadConfig(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error) {
 	if strings.EqualFold(filepath.Ext(name), ".json") {
 		return tailwind.ReadConfigFile(name, readFile)
 	}
@@ -69,9 +69,19 @@ func ReadConfig(name string, readFile func(string) ([]byte, error)) (user *tailw
 	if err != nil {
 		return nil, err
 	}
-	defer inFile(name, &err)
 	e := newEngine(readFile)
-	e.run(func() { user = e.configFile(e.main(jsmodule.RealPath(abs), src)) })
+	user, err := e.readConfig(name, jsmodule.RealPath(abs), src)
+	if err != nil && e.missing {
+		if user, err := tailwind.ReadConfigFile(name, readFile); err == nil {
+			return user, nil
+		}
+	}
+	return user, err
+}
+
+func (e *engine) readConfig(name, file string, src []byte) (user *tailwind.Obj, err error) {
+	defer inFile(name, &err)
+	e.run(func() { user = e.configFile(e.main(file, src)) })
 	return user, nil
 }
 
@@ -120,9 +130,12 @@ type engine struct {
 	console   func(text string)
 	start     time.Time
 	depth     int // see deeper
+	// missing is set when a package is not installed. gotw has some itself that
+	// this engine does not have, such as lodash, and may be able to read the file.
+	missing bool
 
 	// For Migrate (migrate.go):
-	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed
+	ownPlugins bool                          // Tailwind's official ones and daisyUI in Go, also when they are installed: gotw decides that
 	made       map[*goja.Object]*goja.Object // plugins, by which function of options
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)

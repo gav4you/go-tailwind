@@ -3,17 +3,22 @@ package gotw
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/tailwind"
+	"github.com/gav4you/go4wind/tailwind4"
 )
 
 // nodeBuild asks a Stdio for stylesheets, as the PostCSS plugin does.
@@ -60,14 +65,35 @@ func (b *nodeBuild) askWith(req stdioRequest, find func(fileQuestion) string) (a
 	b.t.Helper()
 	req.ID = rand.Int()
 	b.write(req)
+	if a = b.answer(find); a.ID != req.ID {
+		b.t.Fatalf("answer %d to request %d", a.ID, req.ID)
+	}
+	return a
+}
+
+// askAtOnce asks for all of the stylesheets before it reads the first answer.
+func (b *nodeBuild) askAtOnce(requests []stdioRequest, find func(fileQuestion) string) []stdioAnswer {
+	b.t.Helper()
+	for i, req := range requests {
+		req.ID = i
+		b.write(req)
+	}
+	answers := make([]stdioAnswer, len(requests))
+	for range requests {
+		a := b.answer(find)
+		answers[a.ID] = a
+	}
+	return answers
+}
+
+// answer returns the next answer, after it has answered the questions before that.
+func (b *nodeBuild) answer(find func(fileQuestion) string) (a stdioAnswer) {
+	b.t.Helper()
 	for {
 		line := b.read()
 		var q stdioQuestion
 		if err := json.Unmarshal(line, &q); err != nil {
 			b.t.Fatal(err)
-		}
-		if q.ID != req.ID {
-			b.t.Fatalf("answer %d to request %d", q.ID, req.ID)
 		}
 		if q.Find == (fileQuestion{}) {
 			if err := json.Unmarshal(line, &a); err != nil {
@@ -113,10 +139,12 @@ func TestStdio(t *testing.T) {
 		}
 	}
 	var in struct {
-		Files map[string]string
-		Cases []struct {
-			Name, Config string
-			NoFile       bool
+		Files  map[string]string
+		Sheets []struct{ Name, File, CSS string }
+		Cases  []struct {
+			Name, Config, File string
+			NoFile             bool
+			After              []string // the names of the sheets that are built before it
 		}
 	}
 	read("cases.json", &in)
@@ -128,13 +156,25 @@ func TestStdio(t *testing.T) {
 		Globs                []stdioGlob
 	}
 	read("expected.json", &expected)
+	var nodes map[string]any
+	read("nodes.json", &nodes)
 
 	p := newProject(t, in.Files)
 	b := startStdio(t, Options{})
 	for _, c := range in.Cases {
 		want := expected[c.Name]
 		want.CSS = strings.TrimPrefix(want.CSS, "\ufeff") // the plugin keeps it
-		req := stdioRequest{CSS: want.Request, From: p.path("styles/app.css"), Dir: p.dir, Config: c.Config}
+		if len(c.After) > 0 {
+			p = newProject(t, in.Files)
+		}
+		for _, name := range c.After {
+			for _, sheet := range in.Sheets {
+				if sheet.Name == name {
+					b.ask(stdioRequest{CSS: sheet.CSS, From: p.path(sheet.File), Dir: p.dir, Config: c.Config})
+				}
+			}
+		}
+		req := stdioRequest{CSS: want.Request, From: p.path(cmp.Or(c.File, "styles/app.css")), Dir: p.dir, Config: c.Config}
 		if c.NoFile {
 			req.From = ""
 		}
@@ -149,6 +189,16 @@ func TestStdio(t *testing.T) {
 			t.Errorf("%s: CSS\n%s\nwant\n%s", c.Name, got.CSS, want.CSS)
 		} else if !slices.Equal(got.Sources, want.Sources) {
 			t.Errorf("%s: the nodes come from %v, want %v, in\n%s", c.Name, got.Sources, want.Sources, want.Request)
+		}
+		// The plugin of 1.0 and 1.1 asks for that. Newer ones want the nodes.
+		req.Nodes = true
+		var root any
+		if a := b.ask(req); a.CSS != "" || a.Sources == nil || len(a.Sources) > 0 {
+			t.Errorf("%s: the CSS comes with the nodes", c.Name)
+		} else if err := json.Unmarshal(a.Root, &root); err != nil {
+			t.Error(err)
+		} else if !reflect.DeepEqual(root, nodes[c.Name]) {
+			t.Errorf("%s: nodes\n%s\nwant\n%s", c.Name, asJSON(root), asJSON(nodes[c.Name]))
 		}
 		inDir := func(path string) string { return p.path(strings.TrimPrefix(path, "DIR/")) }
 		for i := range want.Files {
@@ -166,6 +216,51 @@ func TestStdio(t *testing.T) {
 			t.Errorf("%s: watches %v %v, want %v %v", c.Name, got.Files, got.Globs, want.Files, want.Globs)
 		}
 	}
+}
+
+// TestStdioLayers: with Tailwind 3, the stylesheet of a component can use the classes
+// in the @layer rules of the main one, when a build asks for all at once and after
+// each edit in a dev server.
+func TestStdioLayers(t *testing.T) {
+	t.Parallel()
+	config := func(brand string) string {
+		return "module.exports = { theme: { colors: { brand: '" + brand + "' } } }"
+	}
+	p := newProject(t, map[string]string{"tailwind.config.js": config("red")})
+	request := func(name, css string) stdioRequest {
+		return stdioRequest{CSS: css, From: p.path(name), Dir: p.dir}
+	}
+	main := func(rules string) stdioRequest {
+		return request("app.css", "@tailwind components;\n@layer components { .btn { @apply fill-brand; "+rules+" } }")
+	}
+	component := func(i int) stdioRequest {
+		return request(fmt.Sprintf("%d.vue?vue&type=style&index=0&lang.css", i), ".title { @apply btn }")
+	}
+	b := startStdio(t, Options{})
+	requests := []stdioRequest{main("top: 0")}
+	for i := range 40 {
+		requests = append(requests, component(i))
+	}
+	check := func(what string, got stdioAnswer, want string) {
+		t.Helper()
+		if css := strings.Join(strings.Fields(got.CSS), " "); got.Error != nil || css != want {
+			t.Errorf("%s: error %+v, CSS %s, want %s", what, got.Error, css, want)
+		}
+	}
+	for i, got := range b.askAtOnce(requests, nil)[1:] {
+		check(fmt.Sprintf("component %d", i), got, ".title { fill: red; top: 0 }")
+	}
+
+	b.ask(main("left: 0"))
+	check("after an edit", b.ask(component(1)), ".title { fill: red; left: 0 }")
+	if got := b.ask(main("bottom: 0 } } .a { .b { @apply nope")); got.Error == nil {
+		t.Error("no error for an unknown class")
+	}
+	check("after a mistake", b.ask(component(1)), ".title { fill: red; left: 0 }")
+	p.write("tailwind.config.js", config("blue"))
+	check("after an edit of the config, before the main stylesheet", b.ask(component(1)), ".title { fill: blue; left: 0 }")
+	b.ask(main("right: 0"))
+	check("after the main stylesheet", b.ask(component(1)), ".title { fill: blue; right: 0 }")
 }
 
 // TestStdioEdits: a Stdio that builds several stylesheets while the project is
@@ -307,6 +402,57 @@ func TestStdioOptions(t *testing.T) {
 	if err := Stdio(Options{}, strings.NewReader("{\"id\": 1}\nnope"), io.Discard); err == nil {
 		t.Error("no error for a request that is no JSON")
 	}
+	vite := asJSON(stdioRequest{CSS: "@import './b.css'; @tailwind utilities;", Dir: p.dir, Vite: &viteRequest{File: p.path("app.css")}})
+	var out bytes.Buffer
+	if err := Stdio(Options{}, strings.NewReader(vite), &out); err != nil || !strings.Contains(out.String(), "unexpected EOF") {
+		t.Errorf("error %v when the Node build ends before it answers a question, after\n%s", err, &out)
+	}
+	in, full := io.Pipe()
+	in.CloseWithError(errors.New("no more room"))
+	if err := Stdio(Options{}, strings.NewReader(asJSON(req)), full); err == nil || err.Error() != "no more room" {
+		t.Errorf("error %v when an answer can't be written", err)
+	}
+}
+
+// TestStdioFolders: each stylesheet is made in the folder that its request names, also
+// when several are made at the same time.
+func TestStdioFolders(t *testing.T) {
+	p := newProject(t, map[string]string{"a/x": "", "b/x": "", "start/x": ""})
+	t.Chdir(p.path("start"))
+	folder := func() string {
+		dir, err := os.Getwd()
+		if err != nil {
+			t.Error(err)
+		}
+		return filepath.Base(dir)
+	}
+	o := Options{LoadModule: func(tailwind4.ModuleRequest) (tailwind4.Module, error) {
+		return tailwind4.Module{Plugin: &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+			before := folder()
+			time.Sleep(time.Millisecond)
+			api.AddUtilities(tailwind.NewObj(".in-"+before+"-"+folder(), tailwind.NewObj("top", "0")), nil)
+		}}}, nil
+	}}
+	var requests []stdioRequest
+	var classes []string
+	for range 10 {
+		for _, dir := range []string{"a", "b", "start"} {
+			class := "in-" + dir + "-" + dir
+			req := stdioRequest{CSS: "@plugin '@tailwindcss/forms'; .x { @apply " + class + " }", Dir: p.dir, Vite: &viteRequest{File: p.path("app.css")}}
+			if dir != "start" { // where the program is without a name
+				req.Cwd = p.path(dir)
+			}
+			requests, classes = append(requests, req), append(classes, class)
+		}
+	}
+	for i, got := range startStdio(t, o).askAtOnce(requests, nil) {
+		if got.Error != nil {
+			t.Errorf("%s: %s", classes[i], got.Error.Reason)
+		}
+	}
+	if got := folder(); got != "start" {
+		t.Errorf("the program is in %s at the end", got)
+	}
 }
 
 // TestStdioLibraries: a Node build gets the classes of the component libraries
@@ -360,6 +506,7 @@ func TestStdioRelease1(t *testing.T) {
 
 	files := []any{p.path("tailwind.config.js")}
 	lines := strings.SplitAfter(out.String(), "\n") // one answer in each
+	slices.Sort(lines[:2])                          // they start with the ID
 	for i, want := range []map[string]any{
 		{
 			"id": 0.0, "css": ".flex {\n    display: flex\n}", "sources": []any{0.0, 0.0}, "warnings": []any{},

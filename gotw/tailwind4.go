@@ -12,6 +12,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/filekind"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/lightningcss"
 	"github.com/gav4you/go4wind/tailwind4"
 	"github.com/gav4you/go4wind/tailwind4/scanner"
 )
@@ -120,6 +121,7 @@ func (b *Builder) compile() error {
 		warn:     func(message string) { b.warnings = append(b.warnings, message) },
 		withMap:  b.o.SourceMap && !b.o.isOptimized(),
 		withTree: b.sheet != nil && b.sheet.tree != nil && !b.o.isOptimized(),
+		forNode:  b.sheet != nil,
 	}
 	c, err := engine.compile()
 	if err != nil {
@@ -204,24 +206,7 @@ type moduleFile struct {
 // anew each time that this stylesheet is compiled again: some plugins list
 // folders, and it isn't known when these change.
 func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
-	if r.Kind != tailwind4.PluginModule || !slices.Contains(tailwind4.PluginNames(), r.ID) {
-		file, err := b.findFile("js", r.ID, r.Base)
-		if err != nil {
-			return &loadedModule{}, err
-		}
-		r.ID = cmp.Or(file, r.ID)
-	}
-	path, notFound := tailwind4.FindModule(r.ID, r.Base)
-	file, isFile := moduleFile{r.Kind, path}, notFound == nil
-	if m := b.shared[file]; m != nil && isFile && m != b.modules[file] && !m.files.isOld() {
-		for path, s := range m.files {
-			b.uses(path, *s)
-		}
-		b.modules[file] = m
-		return m, nil
-	}
-
-	m, err := &loadedModule{files: deps{}, user: b}, error(nil)
+	m := &loadedModule{files: deps{}, user: b}
 	r.ReadFile = func(name string) ([]byte, error) {
 		text, err := m.files.read(name)
 		m.user.uses(name, *m.files[name])
@@ -231,19 +216,39 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 	if load == nil {
 		load = tailwind4.LoadModule
 	}
-	m.Module, err = load(r)
-	switch {
-	case err == nil:
-		if isFile && b.shared != nil {
-			b.shared[file], b.modules[file] = m, m
+	var err error
+	if b.sheet == nil {
+		m.Module, err = load(r)
+		return m, withOurs(err, r)
+	}
+	isOurs := r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID)
+	if !isOurs {
+		id, err := b.findFile("js", r.ID, r.Base)
+		if err != nil {
+			return m, err
 		}
-	case b.sheet != nil: // Tailwind's own words
-	case notFound != nil && err.Error() == notFound.Error():
-		if r.Kind == tailwind4.PluginModule && !jsmodule.IsLocal(r.ID) {
-			err = &tailwind4.Error{Message: err.Error() + notInstalled + notOurs()}
+		r.ID = cmp.Or(id, r.ID)
+	}
+	path, notFound := tailwind4.FindModule(r.ID, r.Base)
+	if isOurs && (notFound != nil || b.o.LoadModule == nil && !tailwind4.HasOtherVersion(r)) {
+		m.Module, err = load(r) // the one in Go, which all can use at the same time
+		return m, err
+	}
+	b.sheet.lockModules()
+	if notFound != nil {
+		m.Module, err = load(r)
+		return m, err
+	}
+	file, shared, own := moduleFile{r.Kind, path}, b.sheet.shared.loaded, b.sheet.modules
+	if m := shared[file]; m != nil && m != own[file] && !m.files.isOld() {
+		for path, s := range m.files {
+			b.uses(path, *s)
 		}
-	case strings.HasSuffix(err.Error(), notInstalled):
-		err = fmt.Errorf("%w%s", err, notOurs())
+		own[file] = m
+		return m, nil
+	}
+	if m.Module, err = load(r); err == nil {
+		shared[file], own[file] = m, m
 	}
 	return m, err
 }
@@ -252,9 +257,21 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 // there.
 const notInstalled = ": it is not installed"
 
-// notOurs is what comes after it, as with Tailwind 3.
-func notOurs() string {
-	return ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
+// withOurs adds the plugins that go4wind has to the error for a package that isn't
+// there, as with Tailwind 3. In a Node build the errors are in Tailwind's own words.
+func withOurs(err error, r tailwind4.ModuleRequest) error {
+	if err == nil {
+		return nil
+	}
+	ours := ", and not one of the plugins that go4wind has (" + strings.Join(tailwind4.PluginNames(), ", ") + ")"
+	if _, notFound := tailwind4.FindModule(r.ID, r.Base); notFound != nil && err.Error() == notFound.Error() {
+		if r.Kind == tailwind4.PluginModule && !jsmodule.IsLocal(r.ID) {
+			return &tailwind4.Error{Message: err.Error() + notInstalled + ours}
+		}
+	} else if strings.HasSuffix(err.Error(), notInstalled) {
+		return fmt.Errorf("%w%s", err, ours)
+	}
+	return err
 }
 
 // findStylesheet finds a stylesheet that another one imports. The content is for
@@ -336,6 +353,7 @@ type tailwind4Engine struct {
 	warn     func(message string)
 	withMap  bool
 	withTree bool
+	forNode  bool // a stylesheet of a Node build, where Vite and webpack move an `@import` to the top
 
 	// Of the last build
 	sourceMap string
@@ -351,13 +369,24 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 			return "", err
 		}
 	}
-	for _, message := range c.Warnings() {
-		e.warn(message)
-	}
-	if css, err = c.Build(names); err != nil {
+	before := len(c.Warnings())
+	css, err = c.Build(names)
+	warnings := c.Warnings()
+	if err != nil {
+		if said := warnings[before:]; len(said) > 0 { // by a plugin that was asked for a class
+			err = fmt.Errorf("%w. The plugin says: %s", err, strings.Join(said, " "))
+		}
 		return "", err
 	}
+	for _, message := range warnings {
+		e.warn(message)
+	}
 	e.last = c
+	if !e.forNode {
+		for _, message := range lateImports(c) {
+			e.warn(message)
+		}
+	}
 	if e.withMap {
 		e.sourceMap = c.SourceMap().String()
 	}
@@ -365,6 +394,66 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.tree = c.Tree()
 	}
 	return css, nil
+}
+
+// lateImports returns a warning for each `@import` that has no effect, such as that of
+// a font after `@import "tailwindcss"`.
+func lateImports(c *tailwind4.Compiler) (warnings []string) {
+	for _, place := range c.LateImports() {
+		late := tailwind4.Error{Message: "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS", Place: place}
+		warnings = append(warnings, late.Error())
+	}
+	return warnings
+}
+
+// leftOut returns the warnings about CSS of the project that is not in the minified
+// stylesheet, because it is not valid.
+func leftOut(c *tailwind4.Compiler, skipped []lightningcss.Skipped) (warnings []string) {
+	starts := make([]int, len(skipped))
+	for i, s := range skipped {
+		starts[i] = s.Pos
+	}
+	type warning struct{ file, message string }
+	var all []warning
+	places := map[warning][]*tailwind4.Place{}
+	late := c.LateImports() // lateImports has a warning about them
+	for i, place := range c.PlacesAt(starts) {
+		// Any text can have what looks like a class, such as `bg-[var(...)]`
+		if place == nil || slices.ContainsFunc(late, func(p *tailwind4.Place) bool { return p.File == place.File && p.Start == place.Start }) {
+			continue
+		}
+		s, why := skipped[i], "it is not valid CSS"
+		if strings.HasPrefix(s.Text, "@") {
+			why = "it is not valid there"
+		} else if s.IsRule {
+			why = "this selector is not valid"
+		}
+		message := "left out `" + oneLine(s.Text) + "`, because " + why
+		if len(s.Lost) > 0 {
+			message += ", and with it the declarations before it: " + enumerate(s.Lost)
+		}
+		w := warning{place.File.Path, message}
+		if places[w] = append(places[w], place); len(places[w]) == 1 {
+			all = append(all, w)
+		}
+	}
+	for _, w := range all {
+		message := w.message
+		if more := len(places[w]) - 1; more > 0 {
+			message += fmt.Sprintf(" (and %d more like it in this file)", more)
+		}
+		warnings = append(warnings, (&tailwind4.Error{Message: message, Place: places[w][0]}).Error())
+	}
+	return warnings
+}
+
+// oneLine returns a piece of CSS for a message.
+func oneLine(css string) string {
+	css = strings.Join(strings.Fields(css), " ")
+	if len(css) > 200 {
+		css = strings.ToValidUTF8(css[:200], "") + "…"
+	}
+	return css
 }
 
 // sources returns where to look for the class names of a stylesheet for Tailwind 4.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,11 +30,32 @@ func (e *engine) setLanguage() {
 	for name, f := range map[string]func(float64) float64{
 		"cbrt": jsmath.Cbrt, "sin": jsmath.Sin, "cos": jsmath.Cos, "tan": jsmath.Tan,
 		"asin": jsmath.Asin, "acos": jsmath.Acos, "atan": jsmath.Atan,
+		"exp": jsmath.Exp, "log": jsmath.Log, "log2": jsmath.Log2, "log10": jsmath.Log10,
 	} {
 		e.hide(class("Math"), name, e.function(name, func(c goja.FunctionCall) goja.Value {
 			return e.vm.ToValue(f(c.Argument(0).ToFloat()))
 		}))
 	}
+	e.hide(class("Math"), "atan2", e.function("atan2", func(c goja.FunctionCall) goja.Value {
+		y, x := c.Argument(0).ToFloat(), c.Argument(1).ToFloat()
+		return e.vm.ToValue(jsmath.Atan2(y, x))
+	}))
+	e.hide(class("Math"), "hypot", e.function("hypot", func(c goja.FunctionCall) goja.Value {
+		n := make([]float64, len(c.Arguments))
+		for i, a := range c.Arguments {
+			n[i] = a.ToFloat()
+		}
+		return e.vm.ToValue(jsmath.Hypot(n...))
+	}))
+	stringify, _ := goja.AssertFunction(class("JSON").Get("stringify"))
+	e.hide(class("JSON"), "stringify", e.function("stringify", func(c goja.FunctionCall) goja.Value {
+		space := c.Argument(2)
+		if space.ExportType() == reflect.TypeFor[float64]() {
+			// What goja takes NaN and Infinity for depends on the processor
+			space = e.vm.ToValue(max(0, min(space.ToInteger(), 10)))
+		}
+		return e.call(stringify, c.Argument(0), c.Argument(1), space)
+	}))
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
 
@@ -82,11 +104,10 @@ func (e *engine) setLanguage() {
 		e.hide(g, name, e.function(name, func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
 	}
 	e.hide(g, "queueMicrotask", e.function("queueMicrotask", func(c goja.FunctionCall) goja.Value {
-		f, ok := goja.AssertFunction(c.Argument(0))
-		if !ok {
+		if !isFunction(c.Argument(0)) {
 			panic(e.vm.NewTypeError("The \"callback\" argument must be of type function. Received %s", c.Argument(0)))
 		}
-		e.later(func() { e.call(f) })
+		e.later(c.Argument(0))
 		return goja.Undefined()
 	}))
 }
@@ -144,19 +165,20 @@ func (e *engine) callSites() goja.Value {
 }
 
 // later calls f when the JavaScript that runs now is done, like the reaction to
-// a promise.
-func (e *engine) later(f func()) {
+// a promise. The engine has to call it: after a call from Go, it would at once do
+// what waits then, and not what has waited longer.
+func (e *engine) later(f goja.Value, args ...goja.Value) {
+	method := func(this goja.Value, name string, args ...goja.Value) goja.Value {
+		m, _ := goja.AssertFunction(this.ToObject(e.vm).Get(name))
+		v, err := m(this, args...)
+		if err != nil {
+			panic(err)
+		}
+		return v
+	}
 	p, resolve, _ := e.vm.NewPromise()
 	_ = resolve(goja.Undefined())
-	promise := e.vm.ToValue(p).(*goja.Object)
-	then, _ := goja.AssertFunction(promise.Get("then"))
-	reaction := e.function("", func(goja.FunctionCall) goja.Value {
-		f()
-		return goja.Undefined()
-	})
-	if _, err := then(promise, reaction); err != nil {
-		panic(err)
-	}
+	method(e.vm.ToValue(p), "then", method(f, "bind", append([]goja.Value{goja.Undefined()}, args...)...))
 }
 
 // regexpSource is the source of a regular expression as Node shows it: a slash

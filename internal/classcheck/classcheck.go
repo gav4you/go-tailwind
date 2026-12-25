@@ -346,31 +346,46 @@ func (c *Checker) judge(class string) Finding {
 		f = c.judgeName(name, f.Likely)
 	}
 	if bad := slices.IndexFunc(variants, func(v string) bool { return !c.IsVariant(v) }); bad >= 0 {
-		fixes, plugin := c.nearVariants(variants[bad]), c.variantPlugin(variants[bad])
-		if plugin != "" {
+		fixes, plugin, lacks := c.nearVariants(variants[bad]), c.variantPlugin(variants[bad]), c.lacksBreakpoint(variants[bad])
+		if plugin != "" || lacks != "" {
 			fixes = nil
 		}
-		f.Likely = (len(fixes) > 0 || plugin != "") && f.Likely || c.has(name)
+		f.Likely = (len(fixes) > 0 || plugin != "" || lacks != "") && f.Likely || c.has(name)
 		if exists {
-			f.Variant, f.Plugin = variants[bad], plugin
+			f.Variant, f.Plugin, f.Lacks = variants[bad], plugin, lacks
 		}
-		if len(fixes) == 0 {
-			f.Suggestions = nil
-			return f
+		names := f.Suggestions
+		f.Suggestions = nil
+		for _, fix := range fixes {
+			if !exists && Distance(variants[bad], fix, 1) > 1 {
+				continue // openai:gpt-5 is not open:pt-5
+			}
+			variants := slices.Clone(variants)
+			variants[bad] = fix
+			f.Suggestions = append(f.Suggestions, c.together(variants, before, names, after)...)
 		}
-		variants = slices.Clone(variants)
-		variants[bad] = fixes[0]
-	} else if exists && !c.has(name) {
+		f.Suggestions = f.Suggestions[:min(len(f.Suggestions), maxSuggestions)]
+		if !exists && len(f.Suggestions) == 0 && f.Lacks+f.Plugin == "" {
+			f.Likely = false // nothing of it is Tailwind's: openai:gpt-5
+		}
+		return f
+	}
+	if exists && !c.has(name) {
 		f.Reason = `does nothing, because "` + name + `" is not a @utility`
 	}
-	out := f.Suggestions[:0:0]
-	for _, s := range f.Suggestions {
+	f.Suggestions = c.together(variants, before, f.Suggestions, after)
+	return f
+}
+
+// together returns those of the names that exist with the variants and the !.
+func (c *Checker) together(variants []string, before string, names []string, after string) []string {
+	out := names[:0:0]
+	for _, s := range names {
 		if s = c.join(variants, before+s+after); c.exists(s) {
 			out = append(out, s)
 		}
 	}
-	f.Suggestions = out
-	return f
+	return out
 }
 
 // cut splits a class at the separators that are not in brackets.

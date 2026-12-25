@@ -24,7 +24,7 @@ Works:
 
 A stylesheet can name a plugin or a config: `@plugin "@tailwindcss/typography" { className: wysiwyg; }`, `@config "./tailwind.config.ts"`. `Options.LoadModule` loads them, as Go values (`tailwind.PluginDef`, `tailwind.Obj`). The function `LoadModule` is one for that, and what `gotw` uses. It has three ways:
 
-- **Plugins in Go.** `RegisterPlugin` gives one a name, and `PluginNames` lists those there are. They go before an installed package of that name, and work in a config too. `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here.
+- **Plugins in Go.** `@tailwindcss/typography`, `@tailwindcss/forms`, `@tailwindcss/aspect-ratio`, `@tailwindcss/container-queries`, `tailwindcss-animate` and daisyUI 5 (`daisyui` and `daisyui/theme`) are here. A project that has another version of one [gets that](../NOTES.md#config-without-node). `RegisterPlugin` gives others a name, and these go before an installed package. All of them work in a config too, and `PluginNames` lists them.
 - **JavaScript and TypeScript** that the reader of the Tailwind 3 engine knows (`tailwind.JSReader`). That is enough for most plugins from npm, also for those that a compiler has written and those that read icons from files. [Config without Node](../NOTES.md#config-without-node) has the details. For more it returns a `*tailwind.UnsupportedError`.
 - **JSON** for a config. The list `plugins` in it can have names, `"@tailwindcss/forms"` or `["@tailwindcss/typography", { "className": "wysiwyg" }]`, of plugins in Go. Tailwind has no such thing.
 
@@ -32,8 +32,8 @@ All but daisyUI are those of the Tailwind 3 engine. Typography has the colors of
 
 **daisyUI 5** (`daisyui.go`, MIT) is mostly data: `daisyui/*.json` has its styles and themes (`node export-daisyui.mjs` in `reference/tailwind4`). What it does to them for each project is done in that script where it is the same for all, such as putting its layers inside the rules, and marks show where the option `prefix` goes. The script checks this with daisyUI's own functions. In Go there are the options and the themes. It adds 360 KB (2.4%) to the program.
 
-- It is one version, 5.8.3, whichever one a project has. daisyUI changes styles in small releases too, so a project with an older one can look a little different.
-- A stylesheet can also name one of the two files that daisyUI has for projects without Node, such as `@plugin "./daisyui.mjs"`. Running them takes a JavaScript engine, so `LoadModule` returns the port. The version is in the file, and there is a warning when it is another one. When there is no such file, the port is used too, with a warning: many projects download it when they build, and git ignores it.
+- It is version 5.8.3. daisyUI changes styles in small releases too, so a project that has another one gets that. The reader can read all of them: every class of 212 versions on npm, in four stylesheets each, gave the same CSS as npm `@tailwindcss/cli`. One more, 5.7.5, lacks a file there, and `gotw` takes the port.
+- A stylesheet can also name one of the two files that daisyUI has for projects without Node, such as `@plugin "./daisyui.mjs"`. The version is in the file, and `LoadModule` returns the port for the same one, or else reads the file. When there is no such file, the port is used, with a warning: many projects download it when they build, and git ignores it.
 
 **Flowbite** is not among them. Its plugin is one that `LoadModule` can read, when it is installed or a file of the project. 13 stylesheets with the plugins of Flowbite 2.5.2, 3.0.0, 3.1.2 and 4.0.1, and with the themes of the last two, gave the same CSS as npm `@tailwindcss/cli`, and one the same error.
 
@@ -122,6 +122,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - An empty `@keyframes` in `@theme` takes the last node of the stylesheet with it, such as the keyframes of another animation.
 - A declaration outside any rule gets no fallback for `color-mix()`.
 - With a `@custom-variant` that has two `@slot` next to each other, only the first gets the fallback for `color-mix()`.
+- In a nested selector such as `*@a(b) &`, which no browser knows, the `*` is dropped. What is left starts with an `@` and is taken for an at-rule: `@a (b) .c`, with a space.
 - The scanner takes a file in a pattern for a folder when the root of the file system has a folder of that name. If `src/etc` is a file, `@source "./src/etc"` searches all of `src`.
 - The command also scans the file that it wrote before, unless git ignores it or the stylesheet has `@source not` for it. A variable of the theme that is in that file stays in it, also when nothing else uses it any more.
 
@@ -130,7 +131,7 @@ The goal is the same CSS, so these are the same as in 4.3.5. Each but the last h
 - A message about a mistake starts with its place, such as `app.css:3:10:`. In Tailwind only those about the syntax do.
 - A source map names Tailwind's own stylesheets `tailwindcss/theme.css` and the like. In Tailwind that is their path in `node_modules`.
 - An error in JavaScript has the words of Go and the place in the file: `config.js:3:9: cannot read "0" of theme() (undefined)`, where Tailwind has "Cannot read properties of undefined (reading '0')".
-- The plugins in Go are used even if another version of the package is installed. `gotwjs` uses the package.
+- When an installed plugin that is here in Go too stops with an error, or needs an engine, that in Go takes its place, with a warning.
 - With a config that has `screens` or `containers`, `Variants` lists `max-tablet`, `@card` and the like. Tailwind suggests those of the theme as it was before the config, though the ones of the config work as well.
 - daisyUI prints its name when it runs, and the option `logs` turns that off. Here it never does. For an option of the wrong kind, such as `themes: true`, the error says what is wrong with it, where daisyUI has "includes is not a function".
 - Tailwind crashes at some of the objects that stand for a module or a JSON file, when a config passes one on as a whole: "Cannot convert a Symbol value to a string", or "Maximum call stack size exceeded". Here they are like other objects.
@@ -184,7 +185,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `js.go`, `ordered.go` | what JavaScript has and Go does not: `Number()`, `String()`, UTF-16 order, `Map` |
 | `tree.go` | `ast.ts` and `postcss-fix-relative-paths/index.ts` in `packages/@tailwindcss-postcss/src` |
 | `urls.go` | `packages/@tailwindcss-node/src/urls.ts` |
-| `../gotw/stdio_tailwind4.go`, `../gotw/postcss.cjs`, `../gotw/vite.js` | `packages/@tailwindcss-postcss/src/index.ts`, `packages/@tailwindcss-vite/src/index.ts` |
+| `../gotw/stdio_tailwind4.go`, `../gotw/postcss.cjs`, `../gotw/vite.js`, `../gotw/webpack.cjs` | `packages/@tailwindcss-postcss/src/index.ts`, `packages/@tailwindcss-vite/src/index.ts`, `packages/@tailwindcss-webpack/src/index.ts` |
 | `resolve.go` | `loadStylesheet` and `loadModule` in `packages/@tailwindcss-node/src/compile.ts`, and what they use of the npm package `enhanced-resolve` |
 | `../gotw/tailwind4.go` | `packages/@tailwindcss-cli/src/commands/build/index.ts` |
 | `scanner/candidate.go` | `crates/oxide/src/extractor`, whose machines are functions here. `scanner/memo.go`, which keeps long lines fast, has no counterpart |

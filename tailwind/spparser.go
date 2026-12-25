@@ -1,9 +1,9 @@
 package tailwind
 
 // Port of postcss-selector-parser 6.1 (MIT, Ben Briggs), for cssnano, which looks
-// at each part of a selector and at the space around it. It leaves comments out.
-// The parser in selector.go is a smaller one, for what Tailwind does with
-// selectors.
+// at each part of a selector and at the space around it. It leaves comments out,
+// but those in an attribute stay until that is minified. The parser in selector.go
+// is a smaller one, for what Tailwind does with selectors.
 
 import (
 	"slices"
@@ -57,6 +57,7 @@ type spAttr struct {
 	insensitive   bool
 	flag          string // raws.insensitiveFlag
 	spaces        [spParts]struct{ before, after string }
+	source        string // printed in place of it all, if there are comments in it
 }
 
 // The parts of an attribute selector that have space around them.
@@ -141,6 +142,10 @@ func (n *spNode) write(b *strings.Builder) {
 
 func (n *spNode) writeAttribute(b *strings.Builder) {
 	a := n.attr
+	if a.source != "" {
+		b.WriteString(a.source)
+		return
+	}
 	part := func(at int, text string) {
 		before := a.spaces[at].before
 		if at == spFlag && text != "" && a.quote == "" && before == "" && a.spaces[spValue].after == "" {
@@ -248,7 +253,8 @@ func (n *spNode) walk(f func(c *spNode) bool) bool {
 
 type spParser struct {
 	source  string
-	tokens  []selToken
+	tokens  []selToken // without the comments
+	starts  []int      // where in source they are
 	i       int
 	current *spNode // the selector that is being read
 	spaces  string  // for the next node
@@ -262,12 +268,14 @@ func spParse(selector string) (root *spNode, ok bool) {
 		return nil, false
 	}
 	p := &spParser{source: selector, current: &spNode{kind: spSelector}}
+	at := 0
 	for _, t := range tokens {
 		if last := len(p.tokens) - 1; t.kind == ' ' && last >= 0 && p.tokens[last].kind == ' ' {
 			p.tokens[last].text += t.text // there was a comment between them
 		} else if t.kind != 'c' {
-			p.tokens = append(p.tokens, t)
+			p.tokens, p.starts = append(p.tokens, t), append(p.starts, at)
 		}
+		at += len(t.text)
 	}
 	root = &spNode{kind: spRoot}
 	root.append(p.current)
@@ -365,8 +373,8 @@ func (n *spNode) setNamespace(text string) {
 
 func (p *spParser) namespace() {
 	before := p.content(-1)
-	if p.i == 0 {
-		before = noNamespace
+	if last := p.kind(-1); last == 0 || last == ',' || last == '(' {
+		before = noNamespace // the original takes a comma or a bracket for one
 	}
 	switch p.i++; p.kind(0) {
 	case 'w':
@@ -618,6 +626,9 @@ func (p *spParser) attribute() {
 		return in[i].kind
 	}
 	a := &spAttr{}
+	if written := p.source[p.starts[start-1] : p.starts[p.i]+1]; strings.Contains(written, "/*") {
+		a.source = written
+	}
 	n := &spNode{kind: spAttribute, attr: a}
 	const nothing = -1
 	last := nothing // the part that was read last

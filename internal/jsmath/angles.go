@@ -2,7 +2,7 @@ package jsmath
 
 import "math"
 
-// Sin, Cos, Tan, Asin, Acos and Atan are JavaScript's functions as V8 (Node)
+// Sin, Cos, Tan, Asin, Acos, Atan and Atan2 are JavaScript's functions as V8 (Node)
 // computes them, with the algorithms of fdlibm:
 //
 // Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -301,21 +301,59 @@ func Atan(x float64) float64 {
 	return math.Copysign(known-((float64(t*s)-knownRest)-t), x)
 }
 
-// Hypot is Math.hypot(x, y).
-func Hypot(x, y float64) float64 {
-	x, y = math.Abs(x), math.Abs(y)
-	if math.IsInf(x, 1) || math.IsInf(y, 1) {
-		return math.Inf(1)
+// Atan2 is Math.atan2(y, x).
+func Atan2(y, x float64) float64 {
+	const piRest = 1.2246467991473531772e-16
+	if x != x || y != y || x == 0 || y == 0 || math.IsInf(x, 0) || math.IsInf(y, 0) {
+		return math.Atan2(y, x) // a part of a turn that nothing has to be worked out for
 	}
-	largest := max(x, y)
-	if largest == 0 || largest != largest {
+	if x == 1 {
+		return Atan(y)
+	}
+	var z float64
+	switch k := int32(high(math.Abs(y))-high(math.Abs(x))) >> 20; {
+	case k > 60:
+		z = halfPi + 0.5*piRest
+		if x < 0 {
+			return math.Copysign(z, y)
+		}
+	case x > 0 || k >= -60:
+		z = Atan(math.Abs(y / x))
+	}
+	if x < 0 {
+		z = math.Pi - (z - piRest)
+	}
+	return math.Copysign(z, y)
+}
+
+// Hypot is Math.hypot(n...).
+func Hypot(n ...float64) float64 {
+	largest, none := 0.0, false
+	for _, x := range n {
+		if x = math.Abs(x); x != x {
+			none = true
+		} else {
+			largest = max(largest, x)
+		}
+	}
+	switch {
+	case math.IsInf(largest, 1):
 		return largest
+	case none:
+		return math.NaN()
+	case largest == 0:
+		return 0
 	}
 	// A sum by Kahan, which keeps what rounding takes away.
-	x, y = x/largest, y/largest
-	sum := float64(x * x)
-	add := float64(y*y) - (sum - float64(x*x))
-	return math.Sqrt(sum+add) * largest
+	sum, tooMuch := 0.0, 0.0
+	for _, x := range n {
+		x /= largest
+		add := float64(x*x) - tooMuch
+		next := sum + add
+		tooMuch = (next - sum) - add
+		sum = next
+	}
+	return math.Sqrt(sum) * largest
 }
 
 // firstHalf is f without the other half of its bits.

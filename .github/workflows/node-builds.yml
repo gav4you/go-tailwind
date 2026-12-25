@@ -1,8 +1,9 @@
 name: Node builds
 
-# Builds stylesheets in Node with gotw's plugins for PostCSS and Vite, and with
-# tailwindcss 3, @tailwindcss/postcss 4 and @tailwindcss/vite 4. They must agree. The
-# Go tests compare gotw's side without Node.
+# Builds stylesheets in Node with gotw's plugins for PostCSS and Vite and its loader
+# for webpack, and with tailwindcss 3, @tailwindcss/postcss 4, @tailwindcss/vite 4 and
+# @tailwindcss/webpack 4. They must agree. The Go tests compare gotw's side without
+# Node. Those for version 4 run in Bun too, in which some front ends are built.
 
 on:
   push:
@@ -44,4 +45,33 @@ jobs:
       - run: node make-vite-fixtures.mjs
         working-directory: reference/tailwind4
         if: ${{ !cancelled() }}
+      - run: node make-webpack-fixtures.mjs
+        working-directory: reference/tailwind4
+        if: ${{ !cancelled() }}
       - run: git diff --exit-code # they wrote what the Go tests compare with
+
+  bun:
+    name: Bun
+    runs-on: ubuntu-latest
+    env:
+      BUN: ../bun/node_modules/@oven/bun-linux-x64/bin/bun
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: npm ci --ignore-scripts
+        working-directory: reference/bun
+      - run: npm ci --ignore-scripts
+        working-directory: reference/tailwind4
+      - run: $BUN make-postcss-fixtures.mjs
+        working-directory: reference/tailwind4
+      - run: $BUN make-vite-fixtures.mjs
+        working-directory: reference/tailwind4
+        if: ${{ !cancelled() }}
+      - run: $BUN make-webpack-fixtures.mjs
+        working-directory: reference/tailwind4
+        if: ${{ !cancelled() }}

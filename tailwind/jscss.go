@@ -1,0 +1,738 @@
+package tailwind
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/lazyregexp"
+)
+
+// This file has the nodes of a stylesheet as PostCSS gives them to plugins: the
+// container that the function of a variant gets, and the package postcss for making
+// and reading styles.
+//
+//	addVariant('children', ({ container }) => container.walkRules((rule) => {
+//	  rule.selector = `${rule.selector} > *`
+//	}))
+//
+// The nodes are those of the build itself. What they have in raws and source needs an
+// engine, and so does running plugins of PostCSS.
+
+// jsCSS is a node as JavaScript sees it: the Object of the node.
+type jsCSS struct {
+	n    *Node
+	host *jsHost
+	// nodes is the list of its nodes, always the same one, once a config has asked for
+	// it. A config can't change that list, only have the node do it.
+	nodes *jsList
+}
+
+var cssTypes = map[NodeType]string{RootNode: "root", RuleNode: "rule", AtRuleNode: "atrule", DeclNode: "decl", CommentNode: "comment"}
+
+// cssOf is what a node has as its Object, always the same for one.
+func cssOf(n *Node) *jsCSS {
+	x, ok := n.Object.(*jsCSS)
+	if !ok {
+		x = &jsCSS{n: n}
+		x.host = &jsHost{name: "a CSS node", node: x, methods: containerMethod}
+		if n.Type == DeclNode || n.Type == CommentNode {
+			x.host.methods = cssMethod
+		}
+		n.Object = x
+	}
+	return x
+}
+
+// cssNode is what JavaScript gets for a node.
+func cssNode(n *Node) any {
+	if n == nil {
+		return nil
+	}
+	return cssOf(n).host
+}
+
+func cssNodes(nodes []*Node) []any {
+	list := make([]any, len(nodes))
+	for i, n := range nodes {
+		list[i] = cssNode(n)
+	}
+	return list
+}
+
+// list is the list of its nodes.
+func (x *jsCSS) list() *jsList {
+	if x.nodes == nil {
+		x.nodes = &jsList{items: cssNodes(x.n.Nodes), css: true}
+	}
+	return x.nodes
+}
+
+func (x *jsCSS) changed(i, del int, added []*Node) {
+	switch {
+	case x.nodes == nil:
+	case i == 0 && len(added) == 0:
+		x.nodes.items = x.nodes.items[del:]
+	default:
+		x.nodes.items = slices.Replace(x.nodes.items, i, i+del, cssNodes(added)...)
+	}
+}
+
+// replaced leaves the list that the node had to the config.
+func (x *jsCSS) replaced() {
+	if x.nodes != nil {
+		x.nodes.css, x.nodes = false, nil
+	}
+}
+
+// setNodes is node.nodes = v. In PostCSS that changes nothing else: new nodes in the list
+// have no parent, which makes them orphans here, and those that are not in it any more
+// still have this one.
+func (x *jsCSS) setNodes(m *jsModule, at jsread.Stmt, v any) {
+	l, ok := v.(*jsList)
+	if ok && l == x.nodes {
+		return
+	}
+	if !ok || !hasNodes(x.n) || l.css || l.frozen || l.holes || l.props != nil {
+		m.unsupported(at, "this change to a CSS node")
+	}
+	m.grow(at, 0, 128*(len(l.items)+len(x.n.Nodes)))
+	nodes, in := make([]*Node, len(l.items)), map[*Node]bool{}
+	for i, v := range l.items {
+		n := cssNodeOf(v)
+		if n == nil || in[n] || n.Type == RootNode || n.Parent != nil && n.Parent != x.n || x.n.isIn(n) {
+			m.unsupported(at, "this change to a CSS node")
+		}
+		nodes[i], in[n] = n, true
+	}
+	for _, n := range x.n.Nodes {
+		if n.orphan && !in[n] {
+			n.Parent = nil
+		}
+	}
+	for _, n := range nodes {
+		if n.Parent == nil {
+			n.Parent, n.orphan = x.n, true
+		}
+	}
+	x.replaced()
+	x.n.Nodes, x.nodes, l.css = nodes, l, true
+}
+
+// isIn says whether n is the other node or somewhere in it.
+func (n *Node) isIn(other *Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n == other {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	// cssProperties are those that some nodes have. The others have undefined there.
+	cssProperties = strings.Fields("first important last name nodes params prop selector selectors text value variable")
+	// containerMethods are what a declaration and a comment have not.
+	containerMethods = strings.Fields(`append each every index insertAfter insertBefore normalize prepend push removeAll removeChild
+		replaceValues some walk walkAtRules walkComments walkDecls walkRules`)
+)
+
+func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
+	n := x.n
+	switch name {
+	case "type":
+		return cssTypes[n.Type], true
+	case "parent":
+		return cssNode(n.up()), true
+	case "nodes", "first", "last":
+		switch {
+		case !hasNodes(n):
+			return nil, true
+		case name == "nodes":
+			return x.list(), true
+		case name == "first":
+			return cssNode(n.first()), true
+		}
+		return cssNode(n.last()), true
+	}
+	switch n.Type {
+	case RuleNode:
+		switch name {
+		case "selector":
+			return n.Selector, true
+		case "selectors":
+			m.grow(at, len(n.Selector), 32*len(n.Selector))
+			list := &jsList{}
+			for _, s := range n.Selectors() {
+				list.items = append(list.items, s)
+			}
+			return list, true
+		}
+	case AtRuleNode:
+		switch name {
+		case "name":
+			return n.Name, true
+		case "params":
+			if n.noParams {
+				return nil, true
+			}
+			return n.Params, true
+		}
+	case DeclNode:
+		switch name {
+		case "prop":
+			return n.Prop, true
+		case "value":
+			return n.Value, true
+		case "important":
+			if n.Important || n.ImportantSet {
+				return n.Important, true
+			}
+		case "variable":
+			return strings.HasPrefix(n.Prop, "--") || strings.HasPrefix(n.Prop, "$"), true
+		}
+	case CommentNode:
+		if name == "text" && n.NoRaws {
+			return n.Text, true
+		} else if name == "text" {
+			return jsTrim(n.Text), true
+		}
+	}
+	return nil, slices.Contains(cssProperties, name) || (n.Type == DeclNode || n.Type == CommentNode) && slices.Contains(containerMethods, name)
+}
+
+func (x *jsCSS) set(m *jsModule, at jsread.Stmt, name string, v any) {
+	n := x.n
+	s, isText := v.(string)
+	b, isBool := v.(bool)
+	switch kind := cssTypes[n.Type]; {
+	case isText && kind == "rule" && name == "selector":
+		n.Selector = s
+	case isText && kind == "atrule" && name == "name":
+		n.Name = s
+	case isText && kind == "atrule" && name == "params":
+		n.Params, n.noParams = s, false
+	case isText && kind == "decl" && name == "prop":
+		n.Prop = s
+	case isText && kind == "decl" && name == "value":
+		n.Value = s
+	case (isBool || v == nil) && kind == "decl" && name == "important":
+		n.Important, n.ImportantSet = b, isBool
+	case kind == "rule" && name == "selectors":
+		items, ok := listOf(v)
+		if !ok {
+			m.unsupported(at, "this change to a CSS node")
+		}
+		list := make([]string, len(items))
+		for i, s := range items {
+			list[i] = m.str(at, s)
+		}
+		n.SetSelectors(list)
+	case name == "nodes":
+		x.setNodes(m, at, v)
+	default:
+		m.unsupported(at, "this change to a CSS node")
+	}
+}
+
+func (x *jsCSS) print(m *jsModule, at jsread.Stmt) string {
+	s := x.n.String()
+	m.grow(at, len(s), 32*len(s))
+	return s
+}
+
+// ---- what a node can do ----
+
+// cssMethod finds a method that every node has.
+func cssMethod(name string) func(c *jsCall) any {
+	switch name {
+	case "after", "before", "cloneAfter", "cloneBefore":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			parent := c.parentCSS(n)
+			if parent == nil {
+				c.m.fail(c.at, "%s() of a CSS node that is in no other", name)
+			}
+			result, v := c.this, c.arg(0)
+			if strings.HasPrefix(name, "clone") {
+				result = cssNode(c.cloneCSS(n))
+				v = result
+			}
+			if name == "before" || name == "cloneBefore" {
+				parent.InsertBefore(n, c.nodesFor(parent, n, v)...)
+			} else {
+				parent.InsertAfter(n, c.nodesFor(parent, n, v)...)
+			}
+			return result
+		})
+	case "clone":
+		return ofCSS(func(c *jsCall, n *Node) any { return cssNode(c.cloneCSS(n)) })
+	case "next", "prev":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			parent := n.up()
+			if parent == nil {
+				return nil
+			}
+			i := c.indexCSS(parent, n) + 1
+			if name == "prev" {
+				i -= 2
+			}
+			if i < 0 || i >= len(parent.Nodes) {
+				return nil
+			}
+			return cssNode(parent.Nodes[i])
+		})
+	case "remove":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			c.leaves(n)
+			n.Remove()
+			return c.this
+		})
+	case "replaceWith":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			parent := c.parentCSS(n)
+			if parent == nil {
+				return c.this
+			}
+			after, found := c.this, false
+			for _, v := range c.args {
+				if v == c.this {
+					found = true
+					continue
+				}
+				nodes := c.nodesFor(parent, n, v)
+				if !found {
+					parent.InsertBefore(n, nodes...)
+					continue
+				}
+				// The next one comes after this argument. PostCSS puts it at the start if that is
+				// styles or a list and not a node.
+				switch ref := cssNodeOf(after); {
+				case after == nil:
+					c.m.fail(c.at, "replaceWith() with something after undefined")
+				case ref != nil && ref.Type != RootNode:
+					parent.InsertAfter(ref, nodes...)
+				default:
+					parent.insertFirst(nodes)
+				}
+				after = v
+			}
+			if !found {
+				n.Remove()
+			}
+			return c.this
+		})
+	case "root":
+		return ofCSS(func(c *jsCall, n *Node) any { return cssNode(n.top()) })
+	case "toString":
+		return ofCSS(func(c *jsCall, n *Node) any { return cssOf(n).print(c.m, c.at) })
+	}
+	return nil
+}
+
+// containerMethod is cssMethod for a node that can have others in it.
+func containerMethod(name string) func(c *jsCall) any {
+	switch name {
+	case "append", "prepend":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			add, args := n.Append, slices.Clone(c.args)
+			if name == "prepend" {
+				add = n.Prepend
+				slices.Reverse(args)
+			}
+			for _, v := range args {
+				if name == "prepend" {
+					c.m.grow(c.at, 0, 8*len(n.Nodes))
+				}
+				add(c.nodesFor(n, nil, v)...)
+			}
+			if n.Type == AtRuleNode {
+				n.HasBody = true
+			}
+			return c.this
+		})
+	case "each":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			if len(n.Nodes) > 0 {
+				c.needsFunction()
+			}
+			return c.eachCSS(n, func(n *Node, i int) any { return c.call(cssNode(n), float64(i)) })
+		})
+	case "every", "some":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			c.hasList(n)
+			return (&jsNative{method: listMethod(name)}).run(&jsCall{name: name, m: c.m, at: c.at, this: cssOf(n).list(), args: c.args})
+		})
+	case "index":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			if i, ok := c.arg(0).(float64); ok {
+				return i
+			}
+			c.hasList(n)
+			return float64(c.indexCSS(n, c.cssNode(c.arg(0))))
+		})
+	case "insertAfter", "insertBefore":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			c.hasList(n)
+			ref := c.child(n, c.arg(0))
+			nodes := c.nodesFor(n, ref, c.arg(1))
+			if name == "insertAfter" {
+				n.InsertAfter(ref, nodes...)
+			} else {
+				n.InsertBefore(ref, nodes...)
+			}
+			return c.this
+		})
+	case "removeAll":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			c.hasList(n)
+			n.removeAll()
+			return c.this
+		})
+	case "removeChild":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			c.hasList(n)
+			child := c.child(n, c.arg(0))
+			c.leaves(child)
+			n.removeChild(child)
+			return c.this
+		})
+	case "walk", "walkAtRules", "walkComments", "walkDecls", "walkRules":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			return c.walkCSS(n, map[string]string{"walkAtRules": "atrule", "walkComments": "comment",
+				"walkDecls": "decl", "walkRules": "rule"}[name])
+		})
+	}
+	return cssMethod(name)
+}
+
+func ofCSS(method func(c *jsCall, n *Node) any) func(c *jsCall) any {
+	return func(c *jsCall) any { return method(c, c.cssNode(c.this)) }
+}
+
+// cssNodeOf is the node that v is, or nil.
+func cssNodeOf(v any) *Node {
+	if h, ok := v.(*jsHost); ok {
+		if x, ok := h.node.(*jsCSS); ok {
+			return x.n
+		}
+	}
+	return nil
+}
+
+func (c *jsCall) cssNode(v any) *Node {
+	n := cssNodeOf(v)
+	if n == nil {
+		c.m.unsupported(c.at, "."+c.name+"() with this for a CSS node")
+	}
+	return n
+}
+
+// hasList stops at an at-rule that ends with a semicolon.
+func (c *jsCall) hasList(n *Node) {
+	if !hasNodes(n) {
+		c.m.fail(c.at, "%s() of an at-rule without a block", c.name)
+	}
+}
+
+// indexCSS is where n is among the nodes of its parent, or -1.
+func (c *jsCall) indexCSS(parent, n *Node) int {
+	from := parent.near
+	i := parent.Index(n)
+	c.m.grow(c.at, 0, 16*max(i-from, from-i))
+	return i
+}
+
+// parentCSS is the parent of n, for a method that changes what is around n.
+func (c *jsCall) parentCSS(n *Node) *Node {
+	parent := n.up()
+	if parent != nil && c.indexCSS(parent, n) < 0 {
+		c.m.unsupported(c.at, "."+c.name+"() of a CSS node that is not in its parent any more")
+	}
+	return parent
+}
+
+// leaves is for a node that is taken out of its parent.
+func (c *jsCall) leaves(n *Node) {
+	if parent := n.up(); parent != nil {
+		i := c.indexCSS(parent, n)
+		if i < 0 {
+			c.m.fail(c.at, "%s() of a CSS node that is not in its parent any more", c.name)
+		}
+		if i > 0 {
+			c.m.grow(c.at, 0, 16*(len(parent.Nodes)-i))
+		}
+	}
+}
+
+// child is the node in n that v is, or whose index it is.
+func (c *jsCall) child(n *Node, v any) *Node {
+	i, ok := v.(float64)
+	if !ok {
+		i = float64(c.indexCSS(n, c.cssNode(v)))
+	}
+	if i < 0 || i >= float64(len(n.Nodes)) || i != float64(int(i)) {
+		c.m.unsupported(c.at, "."+c.name+"() of a CSS node with one that is not in it")
+	}
+	return n.Nodes[int(i)]
+}
+
+// eachCSS calls f for the nodes in n until that returns false. What it returned last is the
+// result.
+func (c *jsCall) eachCSS(n *Node, f func(n *Node, i int) any) (result any) {
+	n.Each(func(n *Node, i int) bool {
+		c.m.grow(c.at, 0, 64)
+		result = f(n, i)
+		return result != false
+	})
+	return result
+}
+
+// walkCSS is a method such as walkDecls(filter, f), for the nodes of a type at any depth.
+func (c *jsCall) walkCSS(n *Node, typ string) any {
+	f, wanted := c.arg(0), func(*Node) bool { return true }
+	if truthy(c.arg(1)) && typ != "" {
+		f = c.arg(1)
+		key := map[string]string{"atrule": "name", "decl": "prop", "rule": "selector"}[typ]
+		wanted = func(n *Node) bool {
+			v, _ := (&jsCSS{n: n}).get(c.m, c.at, key)
+			if re, ok := c.arg(0).(*RegExp); ok {
+				return truthy(regexpMethod("test")(&jsCall{name: "test", m: c.m, at: c.at, this: re, args: []any{v}}))
+			}
+			return v == c.arg(0)
+		}
+	}
+	if !isFunction(f) {
+		c.m.unsupported(c.at, "."+c.name+"() without a function")
+	}
+	var walk func(n *Node) any
+	walk = func(n *Node) any {
+		return c.eachCSS(n, func(n *Node, i int) (result any) {
+			if typ == "" || cssTypes[n.Type] == typ && wanted(n) {
+				result = c.m.call(c.at, f, []any{cssNode(n), float64(i)})
+			}
+			if result != false && n.Type != DeclNode && n.Type != CommentNode {
+				result = walk(n)
+			}
+			return result
+		})
+	}
+	if result := walk(n); result == false || c.m.run.postcssBefore(c.m, walkVersions) {
+		return result
+	}
+	return nil
+}
+
+var (
+	// walkVersions are those before 8.5.17, whose walks return what the function returned last.
+	walkVersions = lazyregexp.New(`^8\.(?:[0-4]|5\.(?:\d|1[0-6]))(?:\.|$)`)
+	// copyVersions are those before 8.5.16. They copy each node of postcss.rule({ nodes }),
+	// and later ones only those that are in another node.
+	copyVersions = lazyregexp.New(`^8\.(?:[0-4]|5\.(?:\d|1[0-5]))(?:\.|$)`)
+)
+
+// postcssBefore says whether the project has one of these versions.
+func (r *jsRun) postcssBefore(m *jsModule, versions *lazyregexp.Regexp) bool {
+	return versions.MatchString(jsmodule.ReadFile(r.readFile).Version(filepath.Dir(m.path), "postcss"))
+}
+
+// ---- making nodes ----
+
+// cloneCSS is a copy of the node, with the properties of the argument.
+func (c *jsCall) cloneCSS(n *Node) *Node {
+	count := 1
+	n.Walk(func(*Node) bool { count++; return true })
+	c.m.grow(c.at, 0, 256*count)
+	copied := n.Clone()
+	for k, v := range c.options() {
+		cssOf(copied).set(c.m, c.at, k, v)
+	}
+	return copied
+}
+
+// nodesFor are the nodes that v stands for, to put them into n: styles as text, a node, a
+// list of nodes, or the properties of a node. If they go before or after a node, that is ref.
+func (c *jsCall) nodesFor(n, ref *Node, v any) (nodes []*Node) {
+	switch x := v.(type) {
+	case nil:
+		return nil
+	case string:
+		nodes = slices.Clone(c.parseCSS(x).Nodes)
+		for _, n := range nodes { // each was the first when it left the others
+			n.Before, n.BeforeSet = nodes[0].Before, nodes[0].BeforeSet
+		}
+		return nodes
+	case *jsList, []any:
+		items, _ := listOf(x)
+		for _, v := range items {
+			nodes = append(nodes, c.cssNode(v))
+		}
+	case *Obj:
+		for _, kind := range [][2]string{{"prop", "decl"}, {"selector", "rule"}, {"selectors", "rule"}, {"name", "atrule"}, {"text", "comment"}} {
+			if v := c.m.run.get(x, kind[0]); truthy(v) {
+				return []*Node{c.newCSS(kind[1], x)}
+			}
+		}
+		c.m.unsupported(c.at, "making this CSS node")
+	default:
+		if nodes = []*Node{c.cssNode(v)}; nodes[0].Type == RootNode {
+			nodes = slices.Clone(nodes[0].Nodes)
+		}
+	}
+	c.m.grow(c.at, 0, 64*len(nodes))
+	for _, x := range nodes {
+		c.leaves(x)
+		// PostCSS does not take an orphan out of where it is, and a node next to itself or in
+		// itself breaks the tree.
+		if x.orphan && x.Parent != nil || x == ref || n.isIn(x) || x.Type == RootNode {
+			c.m.unsupported(c.at, "."+c.name+"() that puts this CSS node here")
+		}
+	}
+	return nodes
+}
+
+// newCSS makes a node with the properties of an object.
+func (c *jsCall) newCSS(typ string, props any) *Node {
+	n := &Node{NoRaws: typ == "comment", Type: -1}
+	for t, name := range cssTypes {
+		if name == typ {
+			n.Type = t
+		}
+	}
+	o, ok := props.(*Obj)
+	if n.Type < 0 || props != nil && (!ok || o.js != nil) {
+		c.m.unsupported(c.at, "making this CSS node")
+	}
+	c.m.grow(c.at, 0, 256)
+	for k, v := range c.m.run.all(o) {
+		switch {
+		case k == "type" && v == typ:
+		case k == "nodes" && isList(v) && n.Type != DeclNode && n.Type != CommentNode:
+			n.HasBody = n.Type == AtRuleNode
+			items, _ := listOf(v)
+			for _, v := range items {
+				if x := cssNodeOf(v); x != nil && (x.up() != nil || c.m.run.postcssBefore(c.m, copyVersions)) {
+					v = cssNode(x.Clone())
+				}
+				n.Append(c.nodesFor(n, nil, v)...)
+			}
+		case k == "text" && n.Type == CommentNode && isText(v):
+			n.Text = v.(string)
+		case k == "value" && n.Type == DeclNode && v != nil:
+			n.Value = c.m.str(c.at, v)
+		default:
+			cssOf(n).set(c.m, c.at, k, v)
+		}
+	}
+	for _, name := range map[NodeType][]string{AtRuleNode: {"name"}, CommentNode: {"text"}, DeclNode: {"prop", "value"}, RuleNode: {"selector"}}[n.Type] {
+		if !o.Has(name) && !(n.Type == RuleNode && o.Has("selectors")) {
+			c.m.unsupported(c.at, "making a CSS node without its "+name)
+		}
+	}
+	n.noParams = n.Type == AtRuleNode && !o.Has("params")
+	return n
+}
+
+// parseCSS reads styles.
+func (c *jsCall) parseCSS(s string) (root *Node) {
+	c.m.grow(c.at, len(s), 64*len(s))
+	if throws(func() { root = ParseCSS(s) }) {
+		c.m.fail(c.at, "%s() of styles that are not valid", c.name)
+	}
+	return root
+}
+
+// ---- the package ----
+
+// postcssVersions are the versions of the package that work like this file.
+var postcssVersions = lazyregexp.New(`^(?:[~^]?8(?:\.|$)|$)`)
+
+// postcss finds the package for the file m. A project need not have it installed.
+func (m *jsModule) postcss() (any, bool) {
+	files, dir := jsmodule.ReadFile(m.run.readFile), filepath.Dir(m.path)
+	if m.run.postcssFolders == nil {
+		m.run.postcssFolders = map[string]bool{}
+	}
+	for _, dir := range []string{dir, files.Folder(dir, "tailwindcss")} {
+		if folder := files.Folder(dir, "postcss"); dir != "" && folder != "" {
+			m.run.postcssFolders[folder] = true
+		}
+	}
+	return m.run.postcssModule(), postcssVersions.MatchString(files.Version(dir, "postcss"))
+}
+
+// cssClasses are the classes of the package for nodes, with the types that each has.
+var cssClasses = map[string][]NodeType{"AtRule": {AtRuleNode}, "Comment": {CommentNode}, "Container": {RootNode, RuleNode, AtRuleNode},
+	"Declaration": {DeclNode}, "Document": {}, "Node": {RootNode, RuleNode, AtRuleNode, DeclNode, CommentNode}, "Root": {RootNode}, "Rule": {RuleNode}}
+
+// isCSS is v instanceof one of those classes.
+func (m *jsModule) isCSS(at jsread.Stmt, v any, class string) bool {
+	n := cssNodeOf(v)
+	if n != nil && len(m.run.postcssFolders) > 1 {
+		m.unsupported(at, "the instanceof operator with two copies of postcss")
+	}
+	return n != nil && slices.Contains(cssClasses[class], n.Type)
+}
+
+// cssClass is one of those classes as a value.
+func cssClass(name string) *jsNative {
+	return &jsNative{name: name, partly: true,
+		call: func(c *jsCall) any {
+			c.m.fail(c.at, "Class constructor %s cannot be invoked without 'new'", name)
+			return nil
+		},
+		make: func(c *jsCall) any {
+			types := cssClasses[name]
+			if len(types) != 1 {
+				c.m.unsupported(c.at, "new "+name+"()")
+			}
+			return cssNode(c.newCSS(cssTypes[types[0]], c.arg(0)))
+		},
+	}
+}
+
+// postcssModule is also the postcss of the plugin API.
+func (r *jsRun) postcssModule() *jsNative {
+	if r.postcss != nil {
+		return r.postcss
+	}
+	postcss := &jsNative{name: "postcss", names: strictFunction, call: notHere("postcss").call}
+	list := func(name string, split func(s string) []string) *jsNative {
+		return &jsNative{name: name, partly: true, call: func(c *jsCall) any {
+			s, ok := c.arg(0).(string)
+			if !ok || strings.Contains(s, "/*") || strings.ContainsAny(s, "\r\f") { // versions differ
+				c.m.unsupported(c.at, "postcss.list."+name+"() of this value")
+			}
+			c.m.grow(c.at, len(s), 32*len(s))
+			out := &jsList{}
+			for _, s := range split(s) {
+				out.items = append(out.items, s)
+			}
+			return out
+		}}
+	}
+	postcss.props = NewObj("plugin", notHere("postcss.plugin"), "stringify", notHere("postcss.stringify"),
+		"parse", &jsNative{name: "parse", partly: true, call: func(c *jsCall) any {
+			s, ok := c.arg(0).(string)
+			if !ok {
+				c.m.unsupported(c.at, "postcss.parse() of this value")
+			}
+			return cssNode(c.parseCSS(s))
+		}},
+		"fromJSON", notHere("postcss.fromJSON"),
+		"list", NewObj("comma", list("comma", listComma), "space", list("space", listSpace), "split", notHere("postcss.list.split")))
+	for _, kind := range [][2]string{{"comment", "comment"}, {"atRule", "atrule"}, {"decl", "decl"}, {"rule", "rule"}, {"root", "root"}} {
+		postcss.props.Set(kind[0], &jsNative{name: kind[0], partly: true, call: func(c *jsCall) any { return cssNode(c.newCSS(kind[1], c.arg(0))) }})
+	}
+	for _, name := range strings.Fields("document CssSyntaxError Declaration Container Processor Document Comment Warning AtRule Result Input Rule Root Node") {
+		if cssClasses[name] != nil {
+			postcss.props.Set(name, cssClass(name))
+		} else {
+			postcss.props.Set(name, notHere("postcss."+name))
+		}
+	}
+	postcss.props.Set("default", postcss)
+	r.postcss = postcss
+	return postcss
+}

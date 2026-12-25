@@ -10,6 +10,7 @@ package tailwind
 // it) is an UnsupportedError that says where it is, never a guess.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,8 +70,8 @@ func LoadConfigFile(name string, readFile func(string) ([]byte, error), plugins 
 	return ResolveConfigFile(name, user, plugins...)
 }
 
-// ResolveConfigFile is ResolveConfig for a config that comes from the file
-// name, as ReadConfigFile returns it. The content globs of a config with
+// ResolveConfigFile is [ResolveConfig] for a config that comes from the file
+// name, as [ReadConfigFile] returns it. The content globs of a config with
 // content.relative are absolute in the result.
 func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) {
 	cfg, err := ResolveConfig(user, plugins...)
@@ -98,7 +99,7 @@ func ResolveConfigFile(name string, user *Obj, plugins ...any) (*Config, error) 
 }
 
 // ReadConfigFile reads a config file without resolving it: the value for
-// ResolveConfig. readFile is as for LoadConfigFile.
+// [ResolveConfig]. readFile is as for [LoadConfigFile].
 func ReadConfigFile(name string, readFile func(string) ([]byte, error)) (user *Obj, err error) {
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
@@ -198,16 +199,24 @@ type jsRun struct {
 	env      *jsHost              // process.env
 	fs       *jsHost              // see fsModule
 	lodash   *jsNative            // see lodashModule
-	extras   map[any]*Obj         // the properties of functions and other values, see props
-	parsed   map[string]*jsread.File
-	trying   int             // the calls of tryNode that run
-	symbols  int             // how many were made with Symbol()
-	reader   *JSReader       // nil for a config for Tailwind 3
-	nodeOnly bool            // Node runs all files, see JSReader.load
-	loaded   bool            // all files that it needs at once have run
-	tries    int             // the try statements and async functions that run
-	failed   bool            // Node has stopped at a mistake, see inBoth
-	required map[string]bool // see findFile
+	postcss  *jsNative            // see postcssModule
+	// postcssFolders are where the copies of it are that the files and Tailwind have.
+	postcssFolders map[string]bool
+	extras         map[any]*Obj    // the properties of functions and other values, see props
+	errors         map[string]*Obj // see errorPrototype
+	parsed         map[string]*jsread.File
+	trying         int             // the calls of tryNode that run
+	symbols        int             // how many were made with Symbol()
+	unseen         int             // what runs is for the console, see consoleObject
+	warn           func(string)    // gets what the plugin that runs writes there, or nil
+	reader         *JSReader       // nil for a config for Tailwind 3
+	nodeOnly       bool            // Node runs all files, see JSReader.load
+	loaded         bool            // all files that it needs at once have run
+	tries          int             // the try statements and async functions that run
+	failed         bool            // Node has stopped at a mistake, see inBoth
+	required       map[string]bool // see findFile
+	others         []*otherPlugin  // the plugins that it imports in place of a port
+	pluginOptions  map[any]any     // what plugins of these were made with
 
 	globals   map[string]any  // see global
 	made      map[string]any  // the global variables that the config made
@@ -235,6 +244,7 @@ type jsModule struct {
 	require *jsNative // see requireFunction
 
 	byNode     bool // Node runs it, see start
+	babel      bool // Tailwind 3's loader compiles it with Babel, which knows import.meta
 	isES       bool // and as an ES module, see howInNode
 	strictFile bool // all of it is in strict mode
 	done       bool // it has run
@@ -361,6 +371,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 		m.module.put(k, &jsGetter{m: m, no: "module." + k}, hidden)
 	}
 	m.isES = r.nodeOnly && f.Modules
+	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
 	m.scope = &jsScope{call: &jsFrame{}}
 	if !m.isES {
@@ -370,7 +381,10 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	if byNode && !m.isES {
 		m.scope.call.this = exports
 	}
-	m.scope.declareVars(f.Vars)
+	m.declareVars(m.scope, f.Vars)
+	if f.Hoisted != nil && !m.strict(m.scope, nil) {
+		m.declareVars(m.scope, f.Hoisted)
+	}
 	m.esm = slices.ContainsFunc(f.Body, isExport)
 	if m.esm {
 		exports.put("__esModule", true, hidden|readOnly|permanent)
@@ -379,6 +393,9 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m.names = exports.Len()
 	m.run.exec(m, m.scope, f.Body)
 	m.done, done = true, true
+	if m.isCulori(src) {
+		m.culoriInGo()
+	}
 	if m.esm && !m.mixed() {
 		for range r.all(exports) { // finds names that are not defined
 		}
@@ -475,7 +492,7 @@ func isExportAll(d *jsread.ExportNames) bool {
 // export makes a variable of the file an export.
 func (m *jsModule) export(name, variable string, at jsread.At) {
 	m.exports.put(name, &jsGetter{of: func() any {
-		if !m.done && m.scope.find(variable) == nil {
+		if v := m.scope.find(variable); !m.done && (v == nil || v.unready) {
 			return nil // not yet, for files that import each other
 		}
 		return m.lookup(m.scope, &jsread.Ident{At: at, Name: variable})
@@ -656,7 +673,15 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 
 // importModule finds a module by the name in require() or import.
 func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
-	if v, ok := m.builtin(name); ok {
+	i, port := m.importOther(name, at)
+	if i != nil {
+		return i
+	}
+	v, ok := any(port), port != nil
+	if !ok {
+		v, ok = m.builtin(name)
+	}
+	if ok {
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
 		}
@@ -668,14 +693,18 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	if jsmodule.IsNode(name) {
 		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")
 	}
-	local := jsmodule.IsLocal(name)
+	return m.importFile(name, at, !jsmodule.IsLocal(name))
+}
+
+// importFile finds the file for a name and loads it. For a package as a whole, an error
+// about code that can't be read names the package.
+func (m *jsModule) importFile(name string, at jsread.Node, asWhole bool) *jsImported {
 	file, src := m.findFile(name, at)
 	if src == nil {
 		m.notFound(name, at)
 	}
 	loaded := func() *jsModule {
-		if !local {
-			// A package that runs code is unsupported as a whole.
+		if asWhole {
 			defer func() {
 				switch e := recover().(type) {
 				case nil:
@@ -713,7 +742,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // notFound stops because no file has this name.
 func (m *jsModule) notFound(name string, at jsread.Node) {
 	e := m.mistake(at, "cannot find %q", name)
-	if !jsmodule.IsLocal(name) {
+	if !jsmodule.IsLocal(name) && m.run.port(name) == nil {
 		e.msg += ": it is not installed"
 		if m.run.reader == nil {
 			e.msg += ", and not one of the plugins that go4wind has (" + strings.Join(PluginNames(), ", ") + ")"
@@ -750,9 +779,9 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 }
 
 // builtin returns the modules go4wind has itself: Tailwind's own, the plugins ported to
-// Go, mini-svg-data-uri, lodash, debug, and of Node path, what fs has for reading files,
-// and what ES modules need to do without __dirname and require. It has plugins of PostCSS
-// too, which add nothing to a config.
+// Go, some packages that plugins use, such as lodash and postcss-selector-parser, and of
+// Node path, what fs has for reading files, and what ES modules need to do without
+// __dirname and require. It has plugins of PostCSS too, which add nothing to a config.
 func (m *jsModule) builtin(name string) (any, bool) {
 	version := "3"
 	if m.run.reader != nil {
@@ -760,6 +789,11 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	}
 	if jsmodule.ReadFile(m.run.readFile).HasOtherTailwind(m.path, name, version) {
 		return nil, false
+	}
+	if strings.TrimSuffix(name, ".js") == daisyuiThemesFile {
+		if _, ok := FindPort("daisyui").Other(m.run.readFile, filepath.Dir(m.path)); ok {
+			return nil, false
+		}
 	}
 	if v, ok := m.run.tailwindModule(name); ok {
 		return v, true
@@ -795,6 +829,16 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return m.run.nodeProcess(), true
 	case "debug":
 		return debugModule, true
+	case "picocolors":
+		return picocolors, true
+	case "postcss":
+		return m.postcss()
+	case "css-selector-tokenizer":
+		return selectorTokenizer, true
+	case "postcss-js":
+		return postcssJS, true
+	case "postcss-selector-parser":
+		return m.selectorParser()
 	}
 	if v, ok := m.lodash(name); ok {
 		return v, true
@@ -804,15 +848,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 			return NewObj("postcssPlugin", name)
 		}, props: NewObj("postcss", true)}, true
 	}
-	if make, ok := namedPlugins[name]; ok && m.run.reader == nil {
-		files, dir, pkg := jsmodule.ReadFile(m.run.readFile), filepath.Dir(m.path), name
-		if name == flowbiteName {
-			if _, src := files.Find(dir, name); src != nil {
-				return nil, false // it can be read, whichever version it is
-			}
-			pkg = "flowbite"
-		}
-		return &jsNamedPlugin{name, warnOfVersion(pkg, name, files.Version(dir, pkg), make)}, true
+	if port := FindPort(name); port != nil && m.run.reader == nil {
+		return &jsNamedPlugin{name, port.inPackageJSON(jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name))}, true
 	}
 	return nil, false
 }
@@ -1055,6 +1092,28 @@ var debugModule = func() *jsNative {
 	return create
 }()
 
+// picocolors is the package picocolors, which colors what a program writes on the
+// terminal. Here it never does, as in Node when the terminal has no colors.
+var picocolors = func() *Obj {
+	o := NewObj("isColorSupported", false, "createColors", notHere("picocolors.createColors"))
+	for _, name := range strings.Fields(`reset bold dim italic underline inverse hidden strikethrough black red green yellow blue magenta
+		cyan white gray bgBlack bgRed bgGreen bgYellow bgBlue bgMagenta bgCyan bgWhite blackBright redBright greenBright yellowBright
+		blueBright magentaBright cyanBright whiteBright bgBlackBright bgRedBright bgGreenBright bgYellowBright bgBlueBright
+		bgMagentaBright bgCyanBright bgWhiteBright`) {
+		o.Set(name, &jsNative{name: "String", partly: true, call: func(c *jsCall) any { return c.str(0) }})
+	}
+	return o
+}()
+
+// postcssJS is the package postcss-js, and selectorTokenizer css-selector-tokenizer. Some
+// plugins, such as daisyUI 4, load them for an option that hardly any project uses.
+var (
+	postcssJS = NewObj("objectify", notHere("postcss-js.objectify"), "parse", notHere("postcss-js.parse"),
+		"async", notHere("postcss-js.async"), "sync", notHere("postcss-js.sync"))
+	selectorTokenizer = NewObj("parse", notHere("css-selector-tokenizer.parse"), "stringify", notHere("css-selector-tokenizer.stringify"),
+		"parseValues", notHere("css-selector-tokenizer.parseValues"), "stringifyValues", notHere("css-selector-tokenizer.stringifyValues"))
+)
+
 // moduleModule is Node's module for ES modules that make a require() of their
 // own.
 func (m *jsModule) moduleModule() *jsHost {
@@ -1125,8 +1184,13 @@ func (m *jsModule) resolve(name string, at jsread.Node, options any, isCall bool
 			return filepath.ToSlash(file)
 		}
 	}
-	// Node has a URL for a missing file too, unless the whole package is missing.
 	files := jsmodule.ReadFile(m.run.readFile)
+	if m.run.reader == nil && len(dirs) > 0 {
+		if file, ok := files.BaseStyles(dirs[0], name); ok {
+			return filepath.ToSlash(file)
+		}
+	}
+	// Node has a URL for a missing file too, unless the whole package is missing.
 	if _, ok := m.builtin(name); ok || !isCall && (jsmodule.IsLocal(name) || files.HasPackage(dirs[0], name)) {
 		m.unsupported(at, fmt.Sprintf("the place of %q, which is missing,", name))
 	}

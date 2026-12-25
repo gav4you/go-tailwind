@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Port of parseCss in index.ts: what the at-rules of Tailwind define.
@@ -58,6 +59,7 @@ type stylesheet struct {
 	customVariants  orderedMap[string, *customVariant]
 	warnings        []string
 	budget          *budget
+	replaced        map[int]*tailwind.PluginDef // see usePort
 }
 
 type customVariant struct {
@@ -70,7 +72,7 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	if load.budget == nil {
 		load.budget = newBudget(0)
 	}
-	s := &stylesheet{theme: &theme{}, polyfills: polyfills, budget: load.budget}
+	s := &stylesheet{theme: &theme{}, polyfills: polyfills, budget: load.budget, replaced: load.replaced}
 	s.ast = []*node{context(contextValues{base: base, hasBase: true}, ast...)}
 	use := func(f features, used bool) {
 		if used {

@@ -24,6 +24,7 @@ import (
 	"github.com/dop251/goja"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jsuri"
 	"github.com/gav4you/go4wind/tailwind"
 )
 
@@ -38,18 +39,18 @@ func (e *engine) setGlobals() {
 		"URL":             e.urlClass(),
 		"structuredClone": e.function("structuredClone", func(c goja.FunctionCall) goja.Value { return e.clone(c.Argument(0)) }),
 		"atob": e.function("atob", func(c goja.FunctionCall) goja.Value {
-			b, err := base64.StdEncoding.DecodeString(c.Argument(0).String())
-			if err != nil {
+			s, ok := jsuri.Atob(c.Argument(0).String())
+			if !ok {
 				e.throw("The string to be decoded is not correctly encoded.")
 			}
-			return e.vm.ToValue(latin1(b))
+			return e.vm.ToValue(s)
 		}),
 		"btoa": e.function("btoa", func(c goja.FunctionCall) goja.Value {
-			b, ok := fromLatin1(c.Argument(0).String())
+			s, ok := jsuri.Btoa(c.Argument(0).String())
 			if !ok {
 				e.throw("Invalid character")
 			}
-			return e.vm.ToValue(base64.StdEncoding.EncodeToString(b))
+			return e.vm.ToValue(s)
 		}),
 		"performance": e.performance(),
 		"TextEncoder": e.textEncoder(),
@@ -137,6 +138,8 @@ func (e *engine) nodeModule(name string) goja.Value {
 		}
 	}
 	switch name {
+	case "async_hooks":
+		set(o, "AsyncLocalStorage", e.asyncLocalStorage())
 	case "buffer":
 		global("Buffer", "atob", "btoa")
 	case "crypto":
@@ -376,6 +379,9 @@ func (e *engine) fsModule() goja.Value {
 				e.throw("%v", err)
 			}
 			b, err := e.readFile(abs)
+			if err != nil && !e.v4 && e.readFile.IsBaseStyles(abs) {
+				b, err = []byte(tailwind.Preflight()), nil
+			}
 			if err != nil {
 				fsError(err, "open", name(c))
 			}
@@ -733,11 +739,10 @@ func (e *engine) process() *goja.Object {
 			return e.vm.NewArray(int64(t/time.Second), int64(t%time.Second))
 		},
 		"nextTick": func(c goja.FunctionCall) goja.Value {
-			f, ok := goja.AssertFunction(c.Argument(0))
-			if !ok {
+			if !isFunction(c.Argument(0)) {
 				panic(e.vm.NewTypeError("The \"callback\" argument must be of type function. Received %s", c.Argument(0)))
 			}
-			e.later(func() { e.call(f, c.Arguments[1:]...) })
+			e.later(c.Argument(0), c.Arguments[1:]...)
 			return goja.Undefined()
 		},
 		"emitWarning": func(c goja.FunctionCall) goja.Value {

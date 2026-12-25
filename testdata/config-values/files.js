@@ -37,7 +37,7 @@ module.exports = {
   parsedIsNew: JSON.parse('[1]') === JSON.parse('[1]'),
   stringify: values.map((v) => attempt(() => JSON.stringify(v))),
   stringifyLines: values.map((v) => attempt(() => JSON.stringify(v, null, 2))),
-  stringifySpace: [1, 12, -1, 0, '--', 'more than ten characters', true, NaN, undefined].map((space) => JSON.stringify({ a: [1, { b: [] }], c: {} }, null, space)),
+  stringifySpace: [1, 12, -1, 0, '--', 'more than ten characters', true, NaN, Infinity, -Infinity, undefined].map((space) => JSON.stringify({ a: [1, { b: [] }], c: {} }, null, space)),
   stringifyNoValue: [typeof JSON.stringify(), typeof JSON.stringify(() => 1), JSON.stringify(undefined) === undefined],
   copies: JSON.parse(JSON.stringify({ colors: { a: '#fff', b: [1, 2, { c: null }] }, gone: undefined })),
   json: [typeof JSON, typeof JSON.parse, JSON.nope],

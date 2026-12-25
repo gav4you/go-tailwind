@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -381,6 +382,9 @@ func TestStdioTailwind4Options(t *testing.T) {
 	if got := ask(Options{}, css); got.Error != nil || len(got.Warnings) > 0 {
 		t.Errorf("without classes, where Tailwind says nothing: %s", asJSON(got))
 	}
+	if got := ask(Options{}, "a { top: 0 } @import url('https://example.com/a.css');"+css); got.Error != nil || len(got.Warnings) > 0 {
+		t.Errorf("with a late @import, which bundlers move: %s", asJSON(got))
+	}
 }
 
 // TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, which
@@ -445,7 +449,7 @@ func TestStdioTailwind4Places(t *testing.T) {
 // TestPluginWords: Tailwind 4 looks for class names in all files of a project, so
 // in the one with a plugin for Node too. It has none.
 func TestPluginWords(t *testing.T) {
-	p := newProject(t, map[string]string{"gotw.cjs": PostCSSPlugin, "gotw.js": VitePlugin, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
+	p := newProject(t, map[string]string{"gotw.cjs": PostCSSPlugin, "gotw.js": VitePlugin, "gotw-loader.cjs": WebpackLoader, "app.css": "@theme { --spacing: 1px }\n@tailwind utilities;"})
 	res, err := Build(Options{Dir: p.dir, Input: p.path("app.css")})
 	if err != nil || strings.Contains(res.CSS, "{") {
 		t.Errorf("error %v, stylesheet:\n%s", err, res.CSS)
@@ -456,7 +460,7 @@ func TestPluginWords(t *testing.T) {
 // the last ones stay in memory.
 func TestStdioTailwind4Many(t *testing.T) {
 	p := newProject(t, nil)
-	s := stdio{modules: map[moduleFile]*loadedModule{}, said: map[string]bool{}}
+	s := newStdio(Options{}, io.Discard)
 	for i := range 3 * maxSheets {
 		if i%3 == 0 {
 			i = 0

@@ -2,7 +2,8 @@ package tailwind
 
 // The colours of daisyUI's themes. daisyUI writes them as OKLCH, and works out
 // those that a theme leaves out, with culori 3.3.0 (MIT, Dan Burzo). This is
-// the part of culori that it uses.
+// the part of culori that it uses. Plugins that load culori itself get it too, see
+// culoriInGo.
 
 import (
 	"math"
@@ -19,6 +20,7 @@ import (
 type culoriColor struct {
 	space string
 	ch    channels
+	alpha bool // it has one, which is not here
 }
 
 type channels [3]float64
@@ -37,11 +39,26 @@ func toFixed6(x float64) float64 {
 	return jsmath.Fixed(x, 6)
 }
 
-// toward mixes an OKLCH colour with black or white, which have no hue:
-// interpolate([c, "black"], "oklch")(t).
+// toward mixes two OKLCH colours: interpolate([c, end], "oklch")(t), for a t that is more
+// than 0. What only one of them has, the result gets from that, such as the hue when the
+// other is black or white.
 func (c channels) toward(end channels, t float64) channels {
-	mix := func(a, b float64) float64 { return a + float64(t*(b-a)) }
-	return channels{mix(c[0], end[0]), mix(c[1], end[1]), normalizeHue(c[2])}
+	c[2], end[2] = normalizeHue(c[2]), normalizeHue(end[2])
+	if turn := end[2] - c[2]; turn == turn {
+		if math.Abs(turn) > 180 {
+			turn -= float64(360 * sign(turn))
+		}
+		end[2] = turn + c[2]
+	}
+	for i := range c {
+		switch {
+		case c[i] != c[i]:
+			c[i] = end[i]
+		case end[i] == end[i]:
+			c[i] += float64(t * (end[i] - c[i]))
+		}
+	}
+	return c
 }
 
 func normalizeHue(h float64) float64 {
@@ -77,17 +94,19 @@ var culoriProfiles = map[string]string{
 // without its "#" too, and leaves out the colour spaces for color() that only
 // culori has, such as --hsv.
 func parseCuloriColor(s string) (c culoriColor, ok bool) {
-	if name, profile, args, ok := parseCuloriFunction(s); ok {
-		return culoriFunction(name, profile, args)
+	if name, profile, args, alpha, ok := parseCuloriFunction(s); ok {
+		c, ok = culoriFunction(name, profile, args)
+		c.alpha = alpha
+		return c, ok
 	}
 	if hex, ok := parseCuloriHex(s); ok {
 		return hex, true
 	}
 	if m := culoriRGBRe.FindStringSubmatch(s); m != nil {
-		return culoriColor{"rgb", channels{atof(m[1]) / 255, atof(m[2]) / 255, atof(m[3]) / 255}}, true
+		return culoriColor{"rgb", channels{atof(m[1]) / 255, atof(m[2]) / 255, atof(m[3]) / 255}, m[4] != ""}, true
 	}
 	if m := culoriRGBPercentRe.FindStringSubmatch(s); m != nil {
-		return culoriColor{"rgb", channels{atof(m[1]) / 100, atof(m[2]) / 100, atof(m[3]) / 100}}, true
+		return culoriColor{"rgb", channels{atof(m[1]) / 100, atof(m[2]) / 100, atof(m[3]) / 100}, m[4] != ""}, true
 	}
 	if m := culoriHSLRe.FindStringSubmatch(s); m != nil {
 		h := atof(m[1])
@@ -99,12 +118,12 @@ func parseCuloriColor(s string) (c culoriColor, ok bool) {
 		case "turn":
 			h *= 360
 		}
-		return culoriColor{"hsl", channels{h, min(max(0, atof(m[3])/100), 1), min(max(0, atof(m[4])/100), 1)}}, true
+		return culoriColor{"hsl", channels{h, min(max(0, atof(m[3])/100), 1), min(max(0, atof(m[4])/100), 1)}, m[5] != ""}, true
 	}
 	if rgb, ok := namedColors[strings.ToLower(s)]; ok {
-		return culoriColor{"rgb", channels{float64(rgb[0]) / 255, float64(rgb[1]) / 255, float64(rgb[2]) / 255}}, true
+		return culoriColor{space: "rgb", ch: channels{float64(rgb[0]) / 255, float64(rgb[1]) / 255, float64(rgb[2]) / 255}}, true
 	}
-	return culoriColor{"rgb", channels{}}, s == "transparent"
+	return culoriColor{space: "rgb", alpha: true}, s == "transparent"
 }
 
 // The functions as they were before CSS had a syntax for them without commas.
@@ -129,7 +148,7 @@ func parseCuloriHex(s string) (c culoriColor, ok bool) {
 	if err != nil || !slices.Contains([]int{3, 4, 6, 8}, len(s)) {
 		return c, false
 	}
-	c.space = "rgb"
+	c.space, c.alpha = "rgb", len(s)%4 == 0
 	for i := range c.ch {
 		if len(s) < 6 {
 			c.ch[i] = float64(n>>(4*(len(s)-1-i))&0xf*0x11) / 255
@@ -141,7 +160,7 @@ func parseCuloriHex(s string) (c culoriColor, ok bool) {
 }
 
 // parseCuloriFunction reads a colour function in the syntax with spaces.
-func parseCuloriFunction(s string) (name, profile string, args [3]culoriArg, ok bool) {
+func parseCuloriFunction(s string) (name, profile string, args [3]culoriArg, alpha, ok bool) {
 	p := culoriParser{jsTrim(s)}
 	if name = p.ident(); strings.HasPrefix(name, "-") || !p.skip("(") {
 		return
@@ -159,16 +178,16 @@ func parseCuloriFunction(s string) (name, profile string, args [3]culoriArg, ok 
 		}
 	}
 	p.space()
-	if p.skip("/") {
+	if alpha = p.skip("/"); alpha {
 		p.space()
-		if alpha, isArg := p.arg(); !isArg || alpha.unit == 'h' {
-			return name, profile, args, false
+		if a, isArg := p.arg(); !isArg || a.unit == 'h' {
+			return name, profile, args, alpha, false
 		}
 		p.space()
 	}
 	p.skip(")")
 	p.space()
-	return name, profile, args, p.s == ""
+	return name, profile, args, alpha, p.s == ""
 }
 
 // culoriParser has the rest of a colour function in s.
@@ -227,7 +246,7 @@ func (p *culoriParser) arg() (a culoriArg, ok bool) {
 func culoriFunction(name, profile string, args [3]culoriArg) (c culoriColor, ok bool) {
 	hue := -1 // the argument that is a hue; only that can have a unit such as deg
 	each := func(space string, full1, full2, full3 float64) {
-		c = culoriColor{space, channels{args[0].of(full1), args[1].of(full2), args[2].of(full3)}}
+		c = culoriColor{space: space, ch: channels{args[0].of(full1), args[1].of(full2), args[2].of(full3)}}
 	}
 	switch name {
 	case "rgb", "rgba":
@@ -460,14 +479,14 @@ func lchToLab(c channels) channels {
 		return channels{c[0], 0, 0}
 	}
 	h := c[2] / 180 * math.Pi
-	return channels{c[0], c[1] * math.Cos(h), c[1] * math.Sin(h)}
+	return channels{c[0], c[1] * jsmath.Cos(h), c[1] * jsmath.Sin(h)}
 }
 
 func labToLCH(lab channels) channels {
 	c := math.Sqrt(float64(lab[1]*lab[1]) + float64(lab[2]*lab[2]))
 	h := math.NaN()
 	if c > 0 {
-		h = normalizeHue(math.Atan2(lab[2], lab[1]) * 180 / math.Pi)
+		h = normalizeHue(jsmath.Atan2(lab[2], lab[1]) * 180 / math.Pi)
 	}
 	return channels{lab[0], c, h}
 }

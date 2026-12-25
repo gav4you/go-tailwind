@@ -1,7 +1,11 @@
 // Makes random programs of the kind that config files have, and records what
 // Node gives for each: expressions with JavaScript's own functions
 // (expressions.mjs) and lodash's (lodash.mjs), statements inside each other,
-// properties of objects (objects.mjs), and regular expressions on longer texts.
+// properties of objects (objects.mjs), classes and what they inherit
+// (prototypes.mjs), names that are declared again and again and the order of
+// steps (names.mjs), regular expressions on longer texts, and changes to
+// stylesheets and selectors (nodes.mjs). Before these come the examples in
+// programs.txt, which are not random.
 // The same count and seed give the same programs.
 //
 // To compare the reader of configs on other ones than those in the fixture:
@@ -11,10 +15,17 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import _ from 'lodash'
+import postcss from 'postcss'
+import parser from 'postcss-selector-parser'
 import { expressions, START } from './expressions.mjs'
 import { lodash, LODASH } from './lodash.mjs'
+import { names, NAMES, order } from './names.mjs'
+import { NODES, selectors, styles } from './nodes.mjs'
 import { objects, OBJECTS } from './objects.mjs'
-import { random, words } from './random.mjs'
+import { prototypes, PROTOTYPES } from './prototypes.mjs'
+import { paragraphs, random, words } from './random.mjs'
+
+const EXAMPLES = paragraphs(new URL('programs.txt', import.meta.url))
 
 /**
  * Runs a function with statements, and writes down what it gives to log, what it
@@ -25,11 +36,12 @@ const RUN = `
 const run = (f) => {
   const out = [], box = { a: 1, b: 'x' }, kept = []
   const log = (v) => { if (out.length > 300) throw 'too much'; out.push(show(v)); return v }
-  try { out.push('returned ' + show(f(log, box, kept))) } catch (e) { out.push('threw ' + (e && typeof e.message === 'string' ? 'an error' : show(e))) }
+  try { out.push('returned ' + show(f(log, box, kept))) } catch (e) { out.push('threw ' + (e instanceof Error ? 'an error' : show(e))) }
   out.push('box ' + show(box))
   kept.forEach((k) => { try { out.push('kept ' + show(k())) } catch { out.push('kept one that throws') } })
   return out.join('; ')
 }
+const tries = (f) => { try { return f() } catch (e) { return typeof e === 'string' ? 'threw ' + e : 'threw' } }
 `
 
 /** Returns a function with statements. */
@@ -223,32 +235,45 @@ function search(r) {
 }
 
 const [, , count, seed, out] = process.argv
-const start = START + RUN + OBJECTS + LODASH
+const start = START + RUN + OBJECTS + PROTOTYPES + NAMES + LODASH + NODES
+const PACKAGES = { _: 'lodash', postcss: 'postcss', parser: 'postcss-selector-parser' }
+Object.assign(globalThis, { postcss, parser })
 const cases = []
-for (let i = 0; cases.length < count; i++) {
+
+/** Records what a program gives, and returns false for one that is of no use. */
+function record(name, src, nodes) {
+  let script
+  try {
+    script = new vm.Script(nodes ? `(() => { ${start}return ${src} })()` : start + src)
+  } catch {
+    return false // -1 ** 2, for example, is not allowed
+  }
+  const c = { name, src }
+  try {
+    c.want = nodes ? script.runInThisContext({ timeout: 1000 }) : script.runInNewContext({ _ }, { timeout: 1000 })
+    if (c.want.length > 10000) return false
+  } catch (e) {
+    if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return false
+    c.error = `${e.name}: ${e.message}`
+  }
+  return cases.push(c)
+}
+EXAMPLES.forEach((body, i) => {
+  if (!record(`example-${i + 1}`, `run((log, box, kept) => {\n${body}\n})`)) throw new Error('this example does not work:\n' + body)
+})
+for (let i = 0; cases.length < +count + EXAMPLES.length; i++) {
   const r = random(+seed, i)
-  const src = r.choose([
+  const nodes = r.chance(0.2) // they run here, because postcss looks for a RegExp of its own context
+  const src = nodes ? r.pick([styles, selectors])(r) : r.choose([
     [55, () => `show(${expressions(r)(1 + r.upTo(3))})`],
     [35, () => `run(${statements(r)})`],
     [30, () => `run(${objects(r)})`],
+    [30, () => `run(${prototypes(r)})`],
+    [30, () => `run(${names(r)})`],
+    [30, () => `run(${order(r)})`],
     [10, () => `show(${search(r)})`],
     [30, () => `noted(${lodash(r)})`],
   ])
-  if (src.length > 2000) continue
-  let script
-  try {
-    script = new vm.Script(start + src)
-  } catch {
-    continue // -1 ** 2, for example, is not allowed
-  }
-  const c = { name: `${seed}-${i}`, src }
-  try {
-    c.want = script.runInNewContext({ _ }, { timeout: 1000 })
-    if (c.want.length > 10000) continue
-  } catch (e) {
-    if (e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') continue
-    c.error = `${e.name}: ${e.message}`
-  }
-  cases.push(c)
+  if (src.length <= 3000) record(`${seed}-${i}`, src, nodes)
 }
-fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: `const _ = require('lodash')\n` + start, cases }), { level: 9 }))
+fs.writeFileSync(out, gzipSync(JSON.stringify({ version: process.version, start: Object.entries(PACKAGES).map(([name, from]) => `const ${name} = require('${from}')\n`).join('') + start, cases }), { level: 9 }))

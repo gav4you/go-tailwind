@@ -48,6 +48,12 @@ func TestLimits(t *testing.T) {
 		{"custom media queries that double", media(40, "(NEXT) and (NEXT)", "(width > 1px)"), 42, tooMuchMedia},
 		{"selectors that double", "b { top: 0 }\na { " + nested(30, "& & {", "top: 0", "}") + " }", 2, tooMuchCSS},
 		{"lists that double", nested(30, "a, b {", "top: 0", "}"), 1, tooMuchCSS},
+		{"lists that are split", "b { top: 0 }\n" + nested(30, "a, b::-moz-c {", "top: 0", "}"), 2, tooManyCopies},
+		{"lists that are split again", "@media print {\n" + nested(30, "a, b::-moz-c {", "top: 0", "}") + "}\n" +
+			strings.Repeat("@media print { d { top: 0 } }\n", 3), 2, tooManyCopies},
+		{"a long list that is split", strings.Repeat("a::-moz-b, ", 2000) + "c {" + strings.Repeat("top: 0; d: e;", 1000) + "}", 1, tooManyCopies},
+		{"a long list that is split, and a long selector", strings.Repeat("a::-moz-b, ", 1000) + "c {" + strings.Repeat(".d ", 1000) + "{ top: 0 } }", 1, tooManyCopies},
+		{"a very long selector", "a { " + strings.Repeat("&", 700_000) + "{ top: 0 } }", 1, tooManyParts},
 		{"times that double", "a { rotate: " + nested(20, "atan2(sin(", "x", "), 1)") + " }", 1, tooSlow},
 		{"sums", "a { width: calc(1px" + strings.Repeat(" + 1em + 1vw", deep*2) + ") }", 1, tooLong},
 	} {
@@ -66,6 +72,18 @@ func TestLimits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestPrefixLimits has rules that are written once for each vendor prefix, with all
+// that is in them. So each level of nesting doubles what is in the middle, also when
+// that has no selector.
+func TestPrefixLimits(t *testing.T) {
+	for _, middle := range []string{"top: 0", "@scope {}", "@property --x { syntax: '*'; inherits: false }"} {
+		_, err := Optimize("b { top: 0 }\n"+nested(35, "a:fullscreen {", middle, "}"), true, CascadeLayers)
+		if e := (*Error)(nil); !errors.As(err, &e) || e.Line != 2 || e.Message != tooMuchCSS {
+			t.Errorf("%s: error %.200v, want line 2: %s", middle, err, tooMuchCSS)
+		}
 	}
 }
 

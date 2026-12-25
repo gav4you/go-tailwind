@@ -102,6 +102,9 @@ func (e *engine) find(from *module, name string, isImport bool) (file string, sr
 	dir := filepath.Dir(from.file)
 	switch {
 	case !e.v4:
+		if file, ok := e.readFile.BaseStyles(dir, name); ok {
+			return file, []byte(tailwind.Preflight())
+		}
 		return e.readFile.Find(dir, name)
 	case from.loader != node:
 		return e.readFile.Find4(dir, name, isImport)
@@ -115,6 +118,7 @@ func (e *engine) notFound(from *module, name string) {
 	msg := "Cannot find module '" + name + "'"
 	if !jsmodule.IsLocal(name) {
 		msg += ": it is not installed, and not one that gotwjs has itself"
+		e.missing = true
 	}
 	err := e.newError(msg)
 	_ = err.Set("code", "MODULE_NOT_FOUND")
@@ -640,7 +644,7 @@ func (e *engine) builtin(from *module, name string) *builtin {
 	if from != nil && e.readFile.HasOtherTailwind(from.file, name, version) {
 		return nil
 	}
-	if e.replaceable(name) {
+	if e.replaceable(from, name) {
 		if _, src := e.find(from, name, from.compiled); src != nil {
 			return nil
 		}
@@ -660,10 +664,14 @@ func (e *engine) builtin(from *module, name string) *builtin {
 // replaceable reports whether a built-in module only stands in for a package
 // that is not installed. Tailwind's own modules are always the built-in ones,
 // because those are of the version that go4wind is.
-func (e *engine) replaceable(name string) bool {
+func (e *engine) replaceable(from *module, name string) bool {
 	daisyui := name == "daisyui" || strings.HasPrefix(name, "daisyui/")
 	if e.ownPlugins && (daisyui || strings.HasPrefix(name, "@tailwindcss/")) {
-		return false
+		if name == "daisyui" || !daisyui {
+			return false
+		}
+		_, ok := tailwind.FindPort("daisyui").Other(e.readFile, filepath.Dir(from.file))
+		return ok // the themes in it can be others
 	}
 	plugins := tailwind.PluginNames
 	if e.v4 {

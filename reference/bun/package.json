@@ -1,0 +1,8 @@
+{
+  "name": "go4wind-reference-bun",
+  "private": true,
+  "description": "Bun, which builds some front ends in the place of Node",
+  "dependencies": {
+    "bun": "1.4.5"
+  }
+}

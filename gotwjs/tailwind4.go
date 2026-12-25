@@ -16,10 +16,10 @@ import (
 
 // LoadModule runs a plugin or a config that a stylesheet for Tailwind 4 names,
 // in JavaScript or TypeScript. It finds the file the way the Tailwind CLI does
-// and is meant for gotw.Options.LoadModule or tailwind4.Options.LoadModule.
+// and is meant for gotw.Options.LoadModule or [tailwind4.Options.LoadModule].
 //
 // A JSON file, and a plugin that is not installed but that go4wind has in Go
-// (tailwind4.PluginNames), is what tailwind4.LoadModule makes of it.
+// ([tailwind4.PluginNames]), is what [tailwind4.LoadModule] makes of it.
 func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	path, err := tailwind4.FindModule(r.ID, r.Base)
 	if err != nil || strings.EqualFold(filepath.Ext(path), ".json") {
@@ -33,7 +33,14 @@ func LoadModule(r tailwind4.ModuleRequest) (tailwind4.Module, error) {
 	if err != nil {
 		return tailwind4.Module{}, err
 	}
-	return newEngine4(readFile).module(path, src, r.Kind)
+	e := newEngine4(readFile)
+	module, err := e.module(path, src, r.Kind)
+	if err != nil && e.missing {
+		if module, err := tailwind4.LoadModule(r); err == nil {
+			return module, nil
+		}
+	}
+	return module, err
 }
 
 func newEngine4(readFile func(string) ([]byte, error)) *engine {

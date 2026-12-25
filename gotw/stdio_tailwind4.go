@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
@@ -16,22 +17,36 @@ import (
 )
 
 // This file is the part of Stdio for Tailwind 4. It does what npm
-// @tailwindcss/postcss 4.3.5 and @tailwindcss/vite 4.3.5 do. The first one takes
-// and returns the tree that PostCSS makes of a stylesheet, so that each rule keeps
-// the place that it comes from. The second one has the text.
+// @tailwindcss/postcss, @tailwindcss/vite and @tailwindcss/webpack 4.3.5 do. The
+// first one takes and returns the tree that PostCSS makes of a stylesheet, so that
+// each rule keeps the place that it comes from. The others have the text.
+
+// nodeTool is what asks for a stylesheet in a Node build.
+type nodeTool int
+
+const (
+	postCSS nodeTool = iota
+	vite
+	webpack // Rspack and Turbopack too
+)
 
 // nodeSheet is a stylesheet in a Node build.
 type nodeSheet struct {
+	tool  nodeTool
 	given []byte          // the text, or the tree as JSON
-	tree  *tailwind4.Tree // nil for Vite
-	from  string          // what the build calls it: its file, for Vite with a query, or ""
+	tree  *tailwind4.Tree // only for PostCSS
+	from  string          // what the build calls it: its file, for Vite and webpack with a query, or ""
 	file  string          // or ""
 
 	rebaseURLs bool
 
 	// findFile asks Vite for a file that the stylesheet names. It returns "" when
-	// that finds none. It is nil for PostCSS.
+	// that finds none. It is nil for the others.
 	findFile func(kind, name, base string) (string, error)
+
+	shared  *sharedModules
+	hasLock bool                         // of these, during a build
+	modules map[moduleFile]*loadedModule // those of this stylesheet
 }
 
 func (s *nodeSheet) compile(o tailwind4.Options) (*tailwind4.Compiler, error) {
@@ -46,7 +61,7 @@ func (s *nodeSheet) options(dir string) tailwind4.Options {
 	o := tailwind4.Options{Base: dir, From: s.from, RebaseURLs: s.rebaseURLs}
 	if s.file != "" {
 		o.Base = filepath.Dir(s.file)
-		o.NoPropertyFallback = s.tree != nil && strings.HasSuffix(s.file, ".module.css")
+		o.NoPropertyFallback = s.tool != vite && strings.HasSuffix(s.file, ".module.css")
 	}
 	return o
 }
@@ -61,44 +76,85 @@ type sheetKey struct {
 	dir, from                    string
 	optimize, minify, rebaseURLs bool
 	vite                         viteRequest
+	webpack                      webpackRequest
 }
 
 // maxSheets is how many stylesheets a Stdio remembers, the same number as in npm
 // @tailwindcss/postcss.
 const maxSheets = 50
 
-func (s *stdio) builderFor(req stdioRequest) *Builder {
+// builderFor returns the builder for a stylesheet, for one build. done has to be
+// called after it.
+func (s *stdio) builderFor(req stdioRequest) (b *Builder, done func()) {
 	key := sheetKey{dir: req.Dir, from: req.From, optimize: req.Optimize, minify: req.Minify, rebaseURLs: req.RebaseURLs}
 	if req.Vite != nil {
 		key.vite = *req.Vite
 	}
-	i := slices.IndexFunc(s.sheets, func(b sheetBuilder) bool { return b.sheetKey == key })
-	var b sheetBuilder
-	if i >= 0 {
-		b = s.sheets[i]
+	if req.Webpack != nil {
+		key.webpack = *req.Webpack
+	}
+	isSame := func(b sheetBuilder) bool { return b.sheetKey == key }
+
+	s.mu.Lock()
+	if i := slices.IndexFunc(s.sheets, isSame); i >= 0 {
+		b = s.sheets[i].Builder
 		s.sheets = slices.Delete(s.sheets, i, i+1)
-	} else {
+	}
+	s.mu.Unlock()
+	if b == nil {
 		o := s.o
 		o.Version, o.Dir = 4, req.Dir
 		o.Optimize, o.Minify = o.Optimize || req.Optimize, o.Minify || req.Minify
-		o.SourceMap = key.vite.SourceMap && !o.isOptimized() // Vite has none in a build anyway
-		b = sheetBuilder{key, NewBuilder(o)}
-		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs}
-		if req.Vite != nil {
-			b.sheet.file, b.sheet.rebaseURLs = filepath.FromSlash(req.Vite.File), true
+		o.SourceMap = (key.vite.SourceMap || key.webpack.SourceMap) && !o.isOptimized() // Vite has none in a build anyway
+		b = NewBuilder(o)
+		b.sheet = &nodeSheet{from: req.From, file: req.From, rebaseURLs: req.RebaseURLs, shared: &s.modules, modules: map[moduleFile]*loadedModule{}}
+		switch {
+		case req.Vite != nil:
+			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = vite, filepath.FromSlash(req.Vite.File), true
+		case req.Webpack != nil:
+			b.sheet.tool, b.sheet.file, b.sheet.rebaseURLs = webpack, req.Webpack.File, true
 		}
-		b.shared, b.modules = s.modules, map[moduleFile]*loadedModule{}
 	}
-	if len(s.sheets) == maxSheets {
-		s.sheets = slices.Delete(s.sheets, 0, 1)
+	if len(b.sheet.modules) > 0 {
+		b.sheet.lockModules()
 	}
-	s.sheets = append(s.sheets, b)
-	return b.Builder
+	return b, func() {
+		b.sheet.unlockModules()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.sheets = append(slices.DeleteFunc(s.sheets, isSame), sheetBuilder{key, b}) // there can be one from a build at the same time
+		if len(s.sheets) > maxSheets {
+			s.sheets = slices.Delete(s.sheets, 0, 1)
+		}
+	}
+}
+
+// sharedModules are the plugins and configs of all stylesheets, because loading one
+// can take seconds. A build that uses any has them until its end: JavaScript does one
+// thing after the other.
+type sharedModules struct {
+	sync.Mutex
+	loaded map[moduleFile]*loadedModule
+}
+
+func (s *nodeSheet) lockModules() {
+	if !s.hasLock {
+		s.shared.Lock()
+		s.hasLock = true
+	}
+}
+
+func (s *nodeSheet) unlockModules() {
+	if s.hasLock {
+		s.hasLock = false
+		s.shared.Unlock()
+	}
 }
 
 // buildTree is for a stylesheet that PostCSS has parsed.
 func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
-	b := s.builderFor(req)
+	b, done := s.builderFor(req)
+	defer done()
 	if !bytes.Equal(b.sheet.given, req.Tree) {
 		tree := &tailwind4.Tree{}
 		if err := json.Unmarshal(req.Tree, tree); err != nil {
@@ -135,21 +191,26 @@ func (s *stdio) buildTree(req stdioRequest, a *stdioAnswer) error {
 	return err
 }
 
-// buildText is for a stylesheet that Vite has read.
+// buildText is for a stylesheet that Vite or webpack has read.
 func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
-	if !tailwind4.MayHaveTailwind(req.CSS) {
+	if !tailwind4.MayHaveTailwind(req.CSS) || req.Webpack != nil && !webpackRules.MatchString(req.CSS) {
 		a.Unchanged = true
 		return nil
 	}
-	b := s.builderFor(req)
+	b, done := s.builderFor(req)
+	defer done()
 	if css := []byte(req.CSS); !bytes.Equal(b.sheet.given, css) {
 		b.give(css, nil)
 	}
-	b.sheet.findFile = func(kind, name, base string) (string, error) {
-		return s.ask(stdioQuestion{req.ID, fileQuestion{kind, name, base}})
+	if b.isForVite() {
+		b.sheet.findFile = func(kind, name, base string) (string, error) {
+			return s.ask(stdioQuestion{req.ID, fileQuestion{kind, name, base}})
+		}
 	}
 	_, err := s.buildSheet(b, a)
-	a.Files = slices.DeleteFunc(a.Files, crashesVite.MatchString)
+	if b.isForVite() {
+		a.Files = slices.DeleteFunc(a.Files, crashesVite.MatchString)
+	}
 	if wrong := (*tailwind4.Error)(nil); errors.As(err, &wrong) {
 		a.Error = &stdioError{Reason: wrong.Message, Offset: -1}
 		if at := wrong.Place; at != nil {
@@ -159,6 +220,10 @@ func (s *stdio) buildText(req stdioRequest, a *stdioAnswer) error {
 	}
 	return err
 }
+
+// webpackRules matches what a stylesheet needs to have for npm @tailwindcss/webpack,
+// which leaves one as it is that has only functions like `theme(…)`.
+var webpackRules = lazyregexp.New(`@(import|reference|theme|variant|config|plugin|apply|tailwind)\b`)
 
 // crashesVite matches a file that npm @tailwindcss/vite does not watch, because Vite
 // can't: https://github.com/tailwindlabs/tailwindcss/issues/16877
@@ -183,7 +248,7 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 	if a.Unchanged {
 		return engine, nil
 	}
-	if err == nil && !isTree && engine.last.HasUtilities() {
+	if err == nil && b.isForVite() && engine.last.HasUtilities() {
 		if err = isFolder(engine.last.Root()); err != nil {
 			return engine, err
 		}
@@ -191,10 +256,13 @@ func (s *stdio) buildSheet(b *Builder, a *stdioAnswer) (*tailwind4Engine, error)
 	for _, w := range res.Warnings {
 		if b.libs.last != nil && slices.Contains(b.libs.last.warnings, w) {
 			// It is about the project, not about this stylesheet
-			if s.said[w] {
+			s.mu.Lock()
+			wasSaid := s.said[w]
+			s.said[w] = true
+			s.mu.Unlock()
+			if wasSaid {
 				continue
 			}
-			s.said[w] = true
 		}
 		a.Warnings = append(a.Warnings, w)
 	}
@@ -233,7 +301,7 @@ func (b *Builder) watchedFiles() (files []string, globs []stdioGlob) {
 		for _, g := range b.scan.Globs() {
 			// Next.js would build without an end if this folder counted, when its output
 			// is in one with a name of its own
-			if g.Pattern != "*" || g.Folder != dir || b.sheet.tree == nil {
+			if g.Pattern != "*" || g.Folder != dir || b.isForVite() {
 				globs = append(globs, stdioGlob{g.Folder, g.Pattern})
 			}
 		}
@@ -250,4 +318,4 @@ func (b *Builder) watchedFiles() (files []string, globs []stdioGlob) {
 
 // isForVite reports whether Vite gets the names of files. It has slashes in them on
 // Windows too, and so do source maps.
-func (b *Builder) isForVite() bool { return b.sheet != nil && b.sheet.tree == nil }
+func (b *Builder) isForVite() bool { return b.sheet != nil && b.sheet.tool == vite }

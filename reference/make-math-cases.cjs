@@ -44,6 +44,7 @@ for (const f of ['asin', 'acos']) write(f + '.txt', ratios, Math[f])
 const lengths = special.flatMap((x) => special.map((y) => [x, y]))
 for (let i = 0; i < 300; i++) lengths.push([Math.round(random() * 20000 - 10000) / 100, Math.round(random() * 20000 - 10000) / 100], [random() * 10 ** Math.round(random() * 40 - 20), random()])
 write('hypot.txt', lengths, Math.hypot)
+write('atan2.txt', lengths, Math.atan2)
 
 const numbers = special.map((x) => [x])
 for (const x of [1.5, 2.5, 0.49999999999999994, 4503599627370497.5, 1e21, 1e-7, 123456789012345680000]) numbers.push([x], [-x])
@@ -58,3 +59,11 @@ const parsed = ['', ' ', '0', '-0', '+1', '1.', '.5', '.', '-.5e3', '1e400', '-1
 texts('number.txt', parsed.map((s) => [bits(Number(s)), JSON.stringify(s)]))
 texts('parse.txt', [...parsed, 'a', 'px', '-', '.e1', '1e333px', ' \t-1.5e+3deg', '1.2.3', '+.5%', '1e5e5', '1e-5-5', '-Infinitypx', '+ 1', '\u00a08,9']
   .map((s) => [bits(parseFloat(s)), JSON.stringify(s)]))
+
+const powers = special.map((x) => [x])
+for (let i = -12; i <= 12; i++) powers.push([i / 4], [2 ** i], [10 ** i], [i * Math.LN2])
+for (let i = 0; i < 300; i++) powers.push([random() * 2], [(random() - 0.5) * 1500], [random() * 10 ** Math.round(random() * 600 - 300)], [1 + (random() - 0.5) * 10 ** -Math.round(random() * 14)])
+for (const f of ['exp', 'log', 'log2', 'log10']) write(f + '.txt', powers, Math[f])
+const several = [[], [3], [-3], [NaN], [NaN, 1, Infinity], [0, -0, 0]]
+for (let i = 0; i < 300; i++) several.push(Array.from({ length: 1 + (i % 6) }, () => (random() - 0.5) * 10 ** Math.round(random() * 4)))
+write('hypots.txt', several, Math.hypot)

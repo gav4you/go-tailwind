@@ -20,7 +20,7 @@ import atImport from 'postcss-import'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
 import { writeFixture } from './lib.mjs'
-import { buildProgram, check, finish, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
+import { buildProgram, check, CRASH, finish, isForRecords, projects, recorded, runParts, shortener, talk, top, UNKNOWN, withoutFolders, write } from './node-builds.mjs'
 import { CASES } from './postcss-cases.mjs'
 import * as urls from './urls.mjs'
 
@@ -90,7 +90,7 @@ async function compare(gotw, { name, files, css, dir = '.', imports, options = {
   talk.length = 0
   const got = await run(gotw(options), folder, sheet)
   if (want.error) want.at = at === UNKNOWN ? got.at : at
-  if (want.error?.startsWith('Cannot read properties of undefined')) want.error = got.error // a mistake that npm does not expect
+  if (CRASH.test(want.error)) want.error = got.error // a mistake that npm does not expect
   check(name, want, got)
   process.chdir(top)
   fs.rmSync(folder, { recursive: true })
@@ -122,7 +122,7 @@ if (parts) {
   }
   const cases = []
   for (const c of CASES) cases.push((await compare(gotw, c)).test)
-  if (path.sep === '/') { // on Windows the paths are others
+  if (isForRecords) {
     writeFixture('postcss', { cases })
     writeFixture('pipelines', { pipelines })
     writeFixture('urls', { values: await urls.rewrite([...urls.EXAMPLES, ...urls.randomValues(3000, 1)]) })

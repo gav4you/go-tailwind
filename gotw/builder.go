@@ -9,7 +9,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -47,24 +46,23 @@ type Builder struct {
 	cssErr  error
 	find    finder // nil without a config
 	found   *found
-	all     bool                         // Tailwind 3 has no config, so find looks in all files
-	bundled bool                         // the program that asks for the CSS has to know which files it is made from
-	sheet   *nodeSheet                   // the stylesheet for Tailwind 4 when a Node build has it, or nil
-	loaded  []string                     // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
-	scan    *scanner.Search              // the last search of Tailwind 4's scanner, or nil
-	shared  map[moduleFile]*loadedModule // the plugins and configs of all stylesheets in a Node build, or nil
-	modules map[moduleFile]*loadedModule // those of this one
-	libs    libraryTracker               // the component libraries that content files import
-	files   map[string]*source           // the content files, libraries included
-	content content                      // their candidates
-	syntax  syntax                       // what content was read with
-	unused  string                       // a config that no @config names, for Tailwind 4, or ""
+	all     bool               // Tailwind 3 has no config, so find looks in all files
+	bundled bool               // the program that asks for the CSS has to know which files it is made from
+	sheet   *nodeSheet         // the stylesheet for Tailwind 4 when a Node build has it, or nil
+	loaded  []string           // the files that the stylesheet for Tailwind 4 names, but none of an installed plugin
+	scan    *scanner.Search    // the last search of Tailwind 4's scanner, or nil
+	libs    libraryTracker     // the component libraries that content files import
+	files   map[string]*source // the content files, libraries included
+	content content            // their candidates
+	syntax  syntax             // what content was read with
+	unused  string             // a config that no @config names, for Tailwind 4, or ""
 
 	stale     bool     // something changed since the last build
 	engine    engine   // for cfg and css, nil when either changed
 	warnings  []string // of the engine's last build
 	noClasses bool     // it has a place for classes and got none
 	built     string   // what the engine built for res
+	leftOut   []string // warnings about what is in built and not in res
 	res       Result   // the last good build
 	loadErr   error    // why the files could not be read
 	buildErr  error    // why the last build failed
@@ -105,7 +103,7 @@ type syntax struct {
 	functions         bool // the config's own, which can't be compared
 }
 
-// NewBuilder returns a Builder for o. It reads no file before the first Build
+// NewBuilder returns a [Builder] for o. It reads no file before the first Build
 // or Watch.
 func NewBuilder(o Options) *Builder {
 	if o.Dir == "" {
@@ -124,7 +122,7 @@ func NewBuilder(o Options) *Builder {
 
 // Build brings the stylesheet up to date with the files on disk and returns
 // it. If none of them changed, that is the result of the last build. With an
-// error, the Result is the last one that built, or has only the version of
+// error, the [Result] is the last one that built, or has only the version of
 // Tailwind CSS when none has yet.
 func (b *Builder) Build() (Result, error) {
 	if err := b.o.check(); err != nil {
@@ -407,7 +405,7 @@ func (b *Builder) build(content []entry) error {
 		opts.Warn = func(message string) {
 			if message == tailwind.NoUtilities {
 				b.noClasses = true
-			} else {
+			} else if !slices.Contains(b.warnings, message) { // a plugin can say it for each class
 				b.warnings = append(b.warnings, message)
 			}
 		}
@@ -456,10 +454,16 @@ func (b *Builder) build(content []entry) error {
 	}
 	css := b.res.CSS
 	if first || built != b.built {
-		if css, err = b.o.finish(built, b.version); err != nil {
+		var skipped []lightningcss.Skipped
+		if css, skipped, err = b.o.finish(built, b.version, 0); err != nil {
 			return err
 		}
+		b.leftOut = nil
+		if len(skipped) > 0 {
+			b.leftOut = leftOut(e.last, skipped)
+		}
 	}
+	b.warnings = append(b.warnings, b.leftOut...)
 	b.built, b.res.SourceMap = built, ""
 	if e != nil {
 		b.res.SourceMap = e.sourceMap
@@ -478,7 +482,7 @@ const noContent = "The `content` option in your Tailwind CSS configuration is mi
 // They are no errors, because its own command takes them without a word.
 func (b *Builder) withoutEffect() (warnings []string) {
 	if b.unused != "" {
-		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that")
+		warnings = append(warnings, b.unused+" is not used, because Tailwind 4 needs @config in the input CSS for that. If your pages look right, delete it")
 	}
 	if b.all && b.found != nil {
 		for _, file := range b.found.files {
@@ -522,15 +526,17 @@ func (o Options) withoutLayers() []string {
 	return []string{"the stylesheet does nothing in " + enumerate(none) + ", because Tailwind 4 needs cascade layers. Tailwind 3 is for browsers without them"}
 }
 
-// finish is what the options do to the output of that version of Tailwind.
-func (o Options) finish(css string, version int) (string, error) {
+// finish is what the options do to the output of that version of Tailwind. It also
+// returns what they leave out of it. It is an error when the minified CSS gets longer than
+// most bytes, unless that is 0.
+func (o Options) finish(css string, version, most int) (small string, skipped []lightningcss.Skipped, err error) {
 	older, err := o.olderBrowsers()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	small := css
+	small = css
 	if version == 4 && o.isOptimized() {
-		small, err = lightningcss.Optimize(css, o.Minify || o.Pipeline == Next, older)
+		small, skipped, err = lightningcss.OptimizeUpTo(most, css, o.Minify || o.Pipeline == Next, older)
 	}
 	if err == nil && o.Pipeline == Next {
 		small, err = runLightningCSS(small, lightningcss.NextTargets)
@@ -538,13 +544,9 @@ func (o Options) finish(css string, version int) (string, error) {
 	var wrong *lightningcss.Error
 	if errors.As(err, &wrong) {
 		// Nobody sees these lines, so the place is what is on it
-		text := wrong.Text
-		if len(text) > 200 {
-			text = strings.ToValidUTF8(text[:200], "") + "…"
-		}
-		return "", fmt.Errorf("gotw: %s, in %q", wrong.Message, text)
+		return "", nil, fmt.Errorf("gotw: %s, in %q", wrong.Message, oneLine(wrong.Text))
 	}
-	return small, err
+	return small, skipped, err
 }
 
 // note records that a file changed.

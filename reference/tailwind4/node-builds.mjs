@@ -1,6 +1,6 @@
-// What make-postcss-fixtures.mjs and make-vite-fixtures.mjs share. Both build
-// projects with one of npm's plugins for Node and with the one that gotw has for
-// the same build.
+// What make-postcss-fixtures.mjs, make-vite-fixtures.mjs and
+// make-webpack-fixtures.mjs share. They build projects with one of npm's plugins for
+// Node and with the one that gotw has for the same build.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,6 +11,9 @@ import { readFixture, root as installed } from './lib.mjs'
 
 export const top = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const modules = path.dirname(installed)
+
+/** Whether the Go tests can use what the plugins do here. */
+export const isForRecords = path.sep === '/' && !process.versions.bun // on Windows the paths are others, and in Bun there is no talk
 
 /** What gotw's plugin and gotw wrote to each other. */
 export const talk = []
@@ -70,6 +73,20 @@ export function writeFiles(folder, files) {
   }
 }
 
+/** Saves some files of a project. Their time says that they are others than before. */
+export function saveEdit(folder, files, number) {
+  writeFiles(folder, files)
+  for (const name of Object.keys(files)) fs.utimesSync(path.join(folder, name), new Date(), new Date(Date.now() + number * 1000))
+}
+
+/** Takes back all edits. */
+export function undoEdits(folder, files, edits = []) {
+  for (const name of Object.keys(Object.assign({}, ...edits))) {
+    if (files[name] === undefined) fs.rmSync(path.join(folder, name))
+  }
+  writeFiles(folder, files)
+}
+
 /** Returns a function that shortens the name of a file in a project. */
 export function shortener(folder) {
   // Tailwind's own stylesheets are in gotw, and have no folder there
@@ -119,6 +136,8 @@ export function check(name, want, got) {
   // npm looks for all files that a stylesheet names at the same time, and stops at the
   // first one that is missing. Which of the others it has reported by then varies.
   if (want.error && want.files?.every((file) => got.files.includes(file))) want.files = got.files
+  // npm prints most of what its minifier leaves out to the console, in other words
+  got.warnings = got.warnings?.filter((text) => !text.includes(': left out `'))
   const problems = []
   for (const key of new Set([...Object.keys(want), ...Object.keys(got)])) {
     const [w, g] = [want[key], got[key]].map((v) => (Array.isArray(v) ? v.join('\n') : String(v)))
@@ -139,6 +158,9 @@ export function finish(ok = true) {
   console.log(`${count} stylesheets, ${differing.length} not the same`)
   process.exit(ok && !differing.length ? 0 : 1) // gotw is still running
 }
+
+/** The messages of V8, and of Bun's engine, for a mistake that npm's plugins do not expect. */
+export const CRASH = /^(Cannot read properties of undefined|undefined is not an object)/
 
 /** For a mistake of which the case doesn't say where it is. */
 export const UNKNOWN = 'nobody knows where'

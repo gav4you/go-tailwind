@@ -8,7 +8,7 @@ import "strings"
 // JSModule returns what require(name) gives for a module of Tailwind: its
 // colours, its default theme and config, and the helpers in lib/util that
 // plugins use. It has mini-svg-data-uri and the themes of daisyUI too. Values
-// are as for JSFunc. A module with a default export is an object with the key
+// are as for [JSFunc]. A module with a default export is an object with the key
 // "default".
 // tailwindcss/plugin and tailwindcss/resolveConfig are not here: they take
 // functions and configs, which are the business of the JavaScript engine.
@@ -22,7 +22,7 @@ func JSModule(name string) (exports any, ok bool) {
 		), true
 	}
 	name = strings.TrimSuffix(name, ".js")
-	if name == "daisyui/src/theming/themes" {
+	if name == daisyuiThemesFile {
 		return daisyuiData("themes", ""), true
 	}
 	name, ok = strings.CutPrefix(name, "tailwindcss/")
@@ -51,6 +51,9 @@ func JSModule(name string) (exports any, ok bool) {
 	}
 	return o, true
 }
+
+// daisyuiThemesFile is the file from which many configs take a theme of daisyUI to change it.
+const daisyuiThemesFile = "daisyui/src/theming/themes"
 
 // jsHelpers are the functions that modules of Tailwind export.
 var jsHelpers = map[string][]jsHelper{

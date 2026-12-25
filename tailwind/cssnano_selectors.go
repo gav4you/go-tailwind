@@ -87,6 +87,7 @@ func minifiedSelector(selector string) string {
 
 func (n *spNode) minifyAttribute() {
 	a := n.attr
+	a.source = ""
 	if n.value != "" {
 		n.raw = jsTrim(strings.ReplaceAll(n.raw, "\\\n", ""))
 		if canUnquote(n.value) {

@@ -14,6 +14,7 @@
  "base64": ["aOk=","hé",true],
  "clone": {"a":[1,{"b":2}],"d":"1970-01-01T00:00:00.000Z","r":"x"},
  "events": ["first","first",true,true,103,2,["add"],false,"twice",["RangeError","unheard"],[]],
+ "storage": [[null,null],[1,null,"x","y"],[[1,2],[3,null],[null,null,"z"],[1,null]],[null,null],[6,null],[4,null,"bound"],[5,null,"inside"],["RangeError","thrown"],"TypeError",[6,null],[null,null],[9,null],"AsyncLocalStorage",true],
  "assert": [["AssertionError","ERR_ASSERTION"],true,["AssertionError","ERR_ASSERTION"],["TypeError","own"]],
  "hash": ["128fda53c8c07c8c66f2a4812187d92f","c6324935eb63d2b03c64e9b9e57f98134ef8bea8","561951c2b8c47984b8b4b8ae1f173a03d9c703f66cf36f145e27bc6145499f74","3907aac6e55fd4d02257edfc6398eb0c1e8543c66d297b5052cbee7a2fa43a969abe629a540338a226f3e003a05f40b0d283a4535d92755b8fb86b3f9bb51689","DMF1ucDxtqgxw5niaXcmYQ==","0cc175b9c0f1b6a831c399e269772661"],
  "util": ["a of 5% {\"b\":[1]} more","function","function",2,true,"symbol"],

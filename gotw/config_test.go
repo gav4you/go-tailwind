@@ -49,6 +49,46 @@ func TestConfigFiles(t *testing.T) {
 	}
 }
 
+// TestPluginWarnings has a plugin that writes on the console when it has no icon for a
+// name. If it returns nothing then, the build ends with Tailwind 4. With Tailwind 3 the
+// plugin runs only once, and is asked only once for a name.
+func TestPluginWarnings(t *testing.T) {
+	const config = `module.exports = { content: ["*.html"], plugins: [({ matchComponents }) => {
+  console.log("Thank you!")
+  console.warn("Old option:", null, 5, {})
+  matchComponents({ icon: name => {
+    if (name === "home") return { width: "1em" }
+    if (name === "none") console.error("No icon:", new Error(name))
+    else console.warn("No icon:", new (class extends TypeError {})(name), new Error())
+    return name === "none" ? undefined : {}
+  }})
+}] }`
+	const old = "Old option: null 5 object, "
+	for version, project := range map[int]struct{ css, second, third string }{
+		3: {"@tailwind components;", "No icon: hose Error", "No icon: none"},
+		4: {"@import 'tailwindcss/utilities';\n@config './tailwind.config.js';", old + "No icon: hose Error", "Cannot convert undefined or null to object. The plugin says: No icon: none"},
+	} {
+		p := newProject(t, map[string]string{"tailwind.config.js": config, "app.css": project.css})
+		b := NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("app.css")})
+		for _, step := range []struct{ page, want string }{
+			{"icon-[home] icon-[hom] hover:icon-[hom]", old + "No icon: hom Error"},
+			{"icon-[home] icon-[hose]", project.second},
+			{"icon-[home] icon-[none]", project.third},
+		} {
+			p.write("a.html", step.page)
+			var got string
+			if res, err := b.Build(); err != nil {
+				got = err.Error()
+			} else {
+				got = strings.Join(res.Warnings, ", ")
+			}
+			if got != step.want {
+				t.Errorf("Tailwind %d, %s:\ngot  %s\nwant %s", version, step.page, got, step.want)
+			}
+		}
+	}
+}
+
 // TestLineClamp expects that the plugin @tailwindcss/line-clamp is left out
 // where Tailwind runs as a PostCSS plugin. TestConfigFiles has what the command
 // makes of it.
@@ -210,16 +250,15 @@ func TestNoInput(t *testing.T) {
 	}
 }
 
-// TestPluginVersion: there is a warning when the project has a plugin that Go
-// has too in a version that differs from Go's.
+// TestPluginVersion: there is a warning when the package.json of a project asks for another
+// version of a plugin than Go has, and the plugin is not installed.
 func TestPluginVersion(t *testing.T) {
 	const (
-		config    = "module.exports = { content: [{ raw: 'btn' }], plugins: [require('@tailwindcss/forms'), require('daisyui')], daisyui: { themes: ['none'] } }"
-		installed = "node_modules/daisyui/package.json"
-		noTheme   = `daisyUI has no theme "none", so it is left out.`
+		config  = "module.exports = { content: [{ raw: 'btn' }], plugins: [require('@tailwindcss/forms'), require('daisyui')], daisyui: { themes: ['none'] } }"
+		noTheme = `daisyUI has no theme "none", so it is left out.`
 	)
 	other := func(name, has, uses string) string {
-		return "This project has " + name + " " + has + ", but go4wind uses its own port of " + uses + ", so some styles can differ. The add-on gotwjs runs the plugin that is installed."
+		return "This project has " + name + " " + has + ", but go4wind uses its own port of " + uses + ", so some styles can differ. It uses the plugin itself if that is installed."
 	}
 	for _, c := range []struct {
 		name  string
@@ -231,8 +270,7 @@ func TestPluginVersion(t *testing.T) {
 		{"no number", map[string]string{"package.json": `{ "dependencies": { "daisyui": "latest", "@tailwindcss/forms": "workspace:*" } }`}, nil},
 		{"asked for", map[string]string{"package.json": `{ "dependencies": { "daisyui": "^3.9.4", "@tailwindcss/forms": "^0.4.1" } }`},
 			[]string{other("@tailwindcss/forms", "^0.4.1", "0.5.11"), other("daisyui", "^3.9.4", "4.12.24")}},
-		{"installed", map[string]string{installed: `{ "version": "5.0.1" }`, "package.json": `{ "dependencies": { "daisyui": "^4.0.0" } }`}, []string{other("daisyui", "5.0.1", "4.12.24")}},
-		{"installed, the same", map[string]string{installed: `{ "version": "4.4.0" }`, "package.json": `{ "dependencies": { "daisyui": ">=3" } }`}, nil},
+		{"installed, the same", map[string]string{"node_modules/daisyui/package.json": `{ "version": "4.12.24" }`, "package.json": `{ "dependencies": { "daisyui": ">=3" } }`}, nil},
 	} {
 		dir := t.TempDir()
 		c.files = maps.Clone(c.files)

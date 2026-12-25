@@ -3,6 +3,7 @@ package tailwind4
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -204,12 +205,17 @@ func pluginOptions(n *node) *tailwind.Obj {
 // applyConfigs adds plugins and configs to the design system.
 func (s *stylesheet) applyConfigs(files []configFile) {
 	ds := s.ds
-	user := resolveConfig(ds.theme, files...)
-	config := ds.useConfigs(files)
-
-	for _, p := range config.plugins {
+	user, config, err := ds.resolveConfigs(files, s.replaced)
+	if err != nil {
+		ds.findGuilty(files, s.replaced, err)
+		panic(thrown{err})
+	}
+	for i, p := range config.plugins {
+		if p.Warning != "" && !slices.Contains(s.warnings, p.Warning) {
+			s.warnings = append(s.warnings, p.Warning)
+		}
 		if p.Handler != nil {
-			s.runPlugin(p, config)
+			s.runPlugin(i, p, config)
 		}
 	}
 	warn := func(text string) { s.warnings = append(s.warnings, text) }
@@ -271,18 +277,76 @@ func (s *stylesheet) applyConfigs(files []configFile) {
 	}
 }
 
-func (s *stylesheet) runPlugin(p configPlugin, config *resolvedConfig) {
+// runPlugin runs plugin number i of the config.
+func (s *stylesheet) runPlugin(i int, p configPlugin, config *resolvedConfig) {
 	defer locate(p.src)
 	s.budget.spend(pluginSize)
 	api := pluginAPI{s.ds, &s.ast, config, &s.features, p.reference, p.src}
-	p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors))
+	warn := func(message string) {
+		if !slices.Contains(s.warnings, message) {
+			s.warnings = append(s.warnings, message)
+		}
+	}
+	err := func() (err error) {
+		if p.Port != nil {
+			defer catch(&err)
+		}
+		p.Handler(tailwind.NewPluginAPI(api.functions(), defaults().colors, warn))
+		return nil
+	}()
+	if err == nil {
+		return
+	}
+	port, err := p.Port(err)
+	if err != nil {
+		panic(thrown{err})
+	}
+	panic(usePort{i, port})
+}
+
+// usePort is a panic for a plugin that can't be run, but that go4wind has in Go too. The
+// stylesheet has to be compiled again from the start with that one: the first can have
+// added some of its CSS, and to the theme.
+type usePort struct {
+	index int // in resolvedConfig.plugins
+	port  *tailwind.PluginDef
+}
+
+// resolveConfigs returns what the project's configs come to, alone and with the theme of
+// Tailwind 3 and of the stylesheet.
+func (ds *designSystem) resolveConfigs(files []configFile, replaced map[int]*tailwind.PluginDef) (user, all *resolvedConfig, err error) {
+	defer catch(&err)
+	return resolveConfig(ds.theme, replaced, files...), ds.useConfigs(files, replaced), nil
+}
+
+// findGuilty ends the compilation with usePort if a plugin's part of the theme is the
+// reason for err: with its port in its place there is none.
+func (ds *designSystem) findGuilty(files []configFile, replaced map[int]*tailwind.PluginDef, err error) {
+	c := &resolvedConfig{replaced: replaced}
+	for _, file := range files {
+		c.extract(file)
+	}
+	for i, p := range c.plugins {
+		if p.Port == nil {
+			continue
+		}
+		port, err := p.Port(err)
+		if err != nil {
+			continue
+		}
+		with := maps.Clone(replaced)
+		with[i] = port
+		if _, _, err := ds.resolveConfigs(files, with); err == nil {
+			panic(usePort{i, port})
+		}
+	}
 }
 
 // useConfigs makes theme() read configs, besides the theme of Tailwind 3 and
 // the stylesheet.
-func (ds *designSystem) useConfigs(files []configFile) *resolvedConfig {
+func (ds *designSystem) useConfigs(files []configFile, replaced map[int]*tailwind.PluginDef) *resolvedConfig {
 	theme := ds.theme.clone() // a config sees the theme as it is before configs change it
-	config := resolveConfig(theme, append([]configFile{{config: compatConfig(theme)}}, files...)...)
+	config := resolveConfig(theme, replaced, append([]configFile{{config: compatConfig(theme)}}, files...)...)
 	ds.legacy = &themeFunction{theme: ds.theme, config: config.theme}
 	return config
 }

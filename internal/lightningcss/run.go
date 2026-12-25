@@ -15,7 +15,9 @@ import (
 // left out, as browsers do. An error is an *Error: the style sheet is over one
 // of the limits, which are far above what real ones need.
 func Run(css string, t Targets) (string, error) {
-	return transform(strings.TrimPrefix(css, "\ufeff"), 0, t, true)
+	css = strings.TrimPrefix(css, "\ufeff")
+	out, _, err := transform(css, 0, t, true, maxOutput(len(css)))
+	return out, err
 }
 
 // Tailwind4Targets are the browsers that Tailwind CSS 4 is made for, with what
@@ -36,19 +38,66 @@ var Tailwind4Targets = Targets{
 // The result also works in the browsers in older, as far as lightningcss can see to
 // that. Tailwind itself has no such option.
 func Optimize(css string, minify bool, older Browsers) (string, error) {
+	out, _, err := OptimizeUpTo(0, css, minify, older)
+	return out, err
+}
+
+// OptimizeUpTo is Optimize for a style sheet that others wrote: it is also an error when
+// the CSS gets longer than most bytes, unless that is 0. And it returns what it leaves out
+// of the style sheet.
+func OptimizeUpTo(most int, css string, minify bool, older Browsers) (out string, skipped []Skipped, err error) {
 	targets := Tailwind4Targets
 	browsers := targets.Browsers.With(older)
 	targets.Browsers = &browsers
 	// Rules that come together when nesting is compiled are only merged the
 	// second time.
-	for range 2 {
-		var err error
-		if css, err = transform(css, flagCustomMedia|flagDeepCombinator, targets, minify); err != nil {
-			return "", err
+	out = css
+	for again := range 2 {
+		longest := maxOutput(len(out))
+		if most > 0 {
+			longest = min(longest, most)
+		}
+		var left []Skipped
+		if out, left, err = transform(out, flagCustomMedia|flagDeepCombinator, targets, minify, longest); err != nil {
+			return "", nil, err
+		}
+		if again == 0 {
+			skipped = left // and not where it is in the output of the first time
 		}
 	}
 	// For browsers that only know the media queries of level 3
-	return strings.ReplaceAll(css, "@media not (", "@media not all and ("), nil
+	return strings.ReplaceAll(out, "@media not (", "@media not all and ("), skipped, nil
+}
+
+// Skipped is a rule or a declaration that is not in the output, because it is not
+// valid CSS.
+type Skipped struct {
+	Pos    int    // where it starts in the style sheet, in bytes
+	Text   string // of a declaration, or of a rule up to its block
+	IsRule bool
+	// Lost are the properties of the declarations before it in the same rule. They
+	// are not in the output either, although browsers read them.
+	Lost []string
+}
+
+// skip notes that the parser leaves out what starts at pos, and these declarations
+// with it. The parser is after it now.
+func (p *Parser) skip(pos int, lost DeclarationBlock) {
+	t := p.t
+	for n := len(t.skipped); n > 0 && t.skipped[n-1].Pos >= pos; n-- {
+		t.skipped = t.skipped[:n-1] // which was in it
+	}
+	head := NewParser(t.input[pos:])
+	ParseUntilBefore(head, DelimCurlyBracketBlock|DelimSemicolon|closeCurly, func(*Parser) (struct{}, error) { return struct{}{}, nil })
+	next, _ := head.nextByte()
+	text := strings.TrimSpace(head.SliceFrom(0))
+	var names []string
+	for _, list := range [][]Property{lost.Normal, lost.Important} {
+		for _, d := range list {
+			names = append(names, d.ID.Prefix.String()+d.ID.name())
+		}
+	}
+	t.skipped = append(t.skipped, Skipped{pos, text, next == '{' || strings.HasPrefix(text, "@"), names})
 }
 
 // Error is an error in a style sheet that has no output because of it.

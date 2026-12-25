@@ -24,7 +24,7 @@ func TestMigrate(t *testing.T) {
 	// How many rules differ where a config does what needs an engine: functions
 	// for the content, and plugins that change nodes of PostCSS. Or a package has a class
 	// for each icon in any file.
-	differ := map[string]int{"content-functions": 4, "icons": 2, "installed-postcss": 19, "postcss-nodes": 18, "tailwind2": 2}
+	differ := map[string]int{"content-functions": 4, "icons": 2, "tailwind2": 2}
 	migrated, err := filepath.Abs("testdata/migrated")
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestMigrateErrors(t *testing.T) {
 // TestMigrateLineEnds expects the line ends of the old file in the new one.
 func TestMigrateLineEnds(t *testing.T) {
 	inProject(t, map[string]string{
-		"tailwind.config.js": "// a\r\nconst a = structuredClone(['1'])\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    Reflect.get([({ addBase }) => addBase({ a: { top: 0 } })], 0),\r\n  ],\r\n}\r\n",
+		"tailwind.config.js": "// a\r\nconst a = structuredClone(['1'])\r\n\r\nmodule.exports = {\r\n  content: a,\r\n  plugins: [\r\n    new Function('return this')().Array.of(({ addBase }) => addBase({ a: { top: 0 } }))[0],\r\n  ],\r\n}\r\n",
 	})
 	m, err := Migrate("tailwind.config.js")
 	if err != nil {

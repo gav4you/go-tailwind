@@ -2,6 +2,7 @@ package gotw_test
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -347,7 +348,10 @@ func TestBuildTextLimits(t *testing.T) {
 		"comments.css": "/*" + strings.Repeat("a b ", 250_000) + "*/",
 		"deep.css":     strings.Repeat("a{", deep),
 	})
-	for name, test := range map[string]struct{ css, page, err string }{
+	for name, test := range map[string]struct {
+		css, page, err string
+		errMinify      string // if there is no other
+	}{
 		"rules":     {css: strings.Repeat("a{", deep), err: "nested more than 1000 levels deep"},
 		"value":     {css: "a { b: " + strings.Repeat("(", deep) + strings.Repeat(")", deep) + " }", err: "nested more than 1000 levels deep"},
 		"selector":  {css: strings.Repeat(":is(", deep) + "a" + strings.Repeat(")", deep) + " { b: c }", err: "nested more than 1000 levels deep"},
@@ -356,6 +360,12 @@ func TestBuildTextLimits(t *testing.T) {
 		"comments":  {css: strings.Repeat("@import './comments.css';", 5000), err: "too large"},
 		"import":    {css: "@import './deep.css';", err: "nested more than 1000 levels deep"},
 		"sizes":     {css: "@tailwind utilities; @utility a-* {" + strings.Repeat("b: --value(integer);", 3000) + "}", page: numbered("a-%d ", 3000), err: "too large"},
+
+		"variants, nested": {css: "a {" + strings.Repeat("@variant not-hover { b { ", 40) + "c: d" + strings.Repeat("}}", 40) + "}", err: "too large"},
+
+		"long value":     {css: "@tailwind utilities; @utility u { b: " + strings.Repeat("a ", 10_000) + "}" + numbered(".a%d { @apply u }", 300), errMinify: "too large to minify"},
+		"rules, doubled": {css: "a {" + strings.Repeat("& & {", 30) + "b: c" + strings.Repeat("}", 30) + "}", errMinify: "more than 3 MB"},
+		"lists, copied":  {css: "@media print {" + strings.Repeat("a, b::-moz-c {", 30) + "top: 0" + strings.Repeat("}", 30) + "}" + strings.Repeat("@media print { d { top: 0 } }", 3), errMinify: "more than 500000 copies"},
 
 		"class":          {page: "[&" + strings.Repeat(":not(", deep) + "a" + strings.Repeat(")", deep) + "]:flex"},
 		"class, open":    {page: "w-[" + strings.Repeat("calc(", deep)},
@@ -374,8 +384,12 @@ func TestBuildTextLimits(t *testing.T) {
 			}
 			for _, minify := range []bool{false, true} {
 				res, err := gotw.BuildText(gotw.TextOptions{CSS: css, FS: files, Content: []string{test.page, "flex"}, Minify: minify})
-				if (err != nil) != (test.err != "") || err != nil && !strings.Contains(err.Error(), test.err) {
-					t.Errorf("minify %t: error %.300v, want %q", minify, err, test.err)
+				want := test.err
+				if minify {
+					want = cmp.Or(want, test.errMinify)
+				}
+				if (err != nil) != (want != "") || err != nil && !strings.Contains(err.Error(), want) {
+					t.Errorf("minify %t: error %.300v, want %q", minify, err, want)
 				}
 				if len(res.CSS) > 10_000_000 {
 					t.Errorf("minify %t: %d bytes of CSS", minify, len(res.CSS))

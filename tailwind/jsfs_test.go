@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -92,6 +93,37 @@ func TestFilesInMemory(t *testing.T) {
 	}
 	if got, want := toJSON(t, got), `{"text":"\u003csvg/\u003e","exists":[true,false,false],"kind":true,"folder":"ENOENT"}`; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// TestBaseStyles: configs that change Tailwind's base styles find them without the npm
+// package too. One that is installed has its own.
+func TestBaseStyles(t *testing.T) {
+	const lib, src = "tailwindcss/lib/css/preflight.css", "tailwindcss/src/css/preflight.css"
+	files := map[string]string{
+		"/p/tailwind.config.js": `const fs = require('fs')
+const size = (file) => { try { return fs.readFileSync(file(), 'utf8').length } catch (e) { return e.code } }
+module.exports = { got: [() => require.resolve('` + lib + `'), () => require.resolve('` + src + `'), () => require('other'),
+  () => __dirname + '/node_modules/` + lib + `', () => require.resolve('tailwindcss/lib/css/other.css')].map(size) }`,
+		"/p/node_modules/other/index.js": "module.exports = require.resolve('" + lib + "')",
+	}
+	size := strconv.Itoa(len(preflightCSS))
+	for _, want := range []string{
+		"[" + strings.Repeat(size+",", 4) + `"MODULE_NOT_FOUND"]`,
+		`["MODULE_NOT_FOUND","MODULE_NOT_FOUND","MODULE_NOT_FOUND","ENOENT","MODULE_NOT_FOUND"]`,
+		`[9,"MODULE_NOT_FOUND",9,9,"MODULE_NOT_FOUND"]`,
+	} {
+		got, err := ReadConfigFile("/p/tailwind.config.js", readFiles(files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := toJSON(t, got.lookup("got")); got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+		if files["/p/node_modules/tailwindcss/package.json"] != "" {
+			files["/p/node_modules/"+lib] = "/* own */"
+		}
+		files["/p/node_modules/tailwindcss/package.json"] = `{ "version": "3.0.0" }`
 	}
 }
 

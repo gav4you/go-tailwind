@@ -357,14 +357,14 @@ func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
 		return
 	}
 	ast := parseValue(n.value)
-	needed := false
+	mix := colorMix{comments: strings.Contains(n.value, "/*")}
 	walk(&ast, func(fn *valueNode, _ *visit[*valueNode]) valueAction {
 		if !fn.isFunction("color-mix") {
 			return valueAction{}
 		}
-		return o.replaceColorMix(fn, &needed)
+		return o.replaceColorMix(fn, &mix)
 	}, nil)
-	if !needed {
+	if !mix.needed {
 		return
 	}
 	fallback := *n
@@ -374,27 +374,41 @@ func (o *optimizer) addColorMixFallback(list *[]*node, n *node) {
 	splice(list, i, 1, &fallback, supports)
 }
 
+// colorMix is what replaceColorMix knows of a declaration.
+type colorMix struct {
+	comments bool // whether it has comments
+	needed   bool // whether it needs a fallback
+	steps    int  // how many parts of it were looked at
+}
+
 var cssComment = lazyregexp.New(`(?s)/\*.*?\*/`)
 
 // replaceColorMix changes a `color-mix()` to one that Lightning CSS can
 // compute, with the colors of the theme in it, or else to its first color.
-func (o *optimizer) replaceColorMix(fn *valueNode, needed *bool) valueAction {
+func (o *optimizer) replaceColorMix(fn *valueNode, mix *colorMix) valueAction {
 	// Custom properties keep their comments, and a comment can have a `,`
-	args := valueToCSS(fn.nodes)
-	if strings.Contains(args, "/*") {
-		args = cssComment.ReplaceAllString(args, " ")
-		fn.nodes = parseValue(args)
+	if mix.comments {
+		args := valueToCSS(fn.nodes)
+		o.budget.spend(int64(len(args)))
+		if strings.Contains(args, "/*") {
+			fn.nodes = parseValue(cssComment.ReplaceAllString(args, " "))
+		}
 	}
 	// Without `in oklab` Lightning CSS does not compute it
-	args = trimStart(args)
+	args := startOfValue(fn.nodes)
 	if len(args) < 3 || !strings.EqualFold(args[:2], "in") || trimStart(args[2:]) == args[2:] {
 		return valueAction{}
 	}
 
 	unknown := false // whether there are colors without a value
 	walk(&fn.nodes, func(n *valueNode, _ *visit[*valueNode]) valueAction {
+		// Each looks at all that is in it. When they are nested, that takes the square
+		// of the depth.
+		if mix.steps++; mix.steps > 1000 {
+			o.budget.spend(stepSize)
+		}
 		if n.kind == wordValue && asciiLower(n.value) == "currentcolor" {
-			unknown, *needed = true, true
+			unknown, mix.needed = true, true
 			return valueAction{}
 		}
 		// Follow the variables until there is a color
@@ -410,7 +424,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, needed *bool) valueAction {
 				return valueAction{}
 			}
 			seen[variable] = true
-			*needed = true
+			mix.needed = true
 			color, _ = o.ds.theme.resolveKeyValue(variable)
 			o.budget.spend(nodeSize + int64(len(color)))
 			if color == "" || asciiLower(color) == "currentcolor" {
@@ -422,6 +436,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, needed *bool) valueAction {
 				n = o.budget.parseValue(color)[0]
 			}
 		}
+		mix.comments = mix.comments || strings.Contains(color, "/*")
 		return valueAction{kind: walkReplace, nodes: []*valueNode{word(color)}}
 	}, nil)
 
@@ -436,7 +451,7 @@ func (o *optimizer) replaceColorMix(fn *valueNode, needed *bool) valueAction {
 	}
 
 	// The result has to be a color that older browsers know, so not `oklab()`
-	if *needed {
+	if mix.needed {
 		in := slices.IndexFunc(fn.nodes, func(n *valueNode) bool { return n.kind != separatorValue })
 		if i := in + 2; i < len(fn.nodes) && fn.nodes[i].kind == wordValue {
 			switch space := fn.nodes[i]; space.value {

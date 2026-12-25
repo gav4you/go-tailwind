@@ -6,6 +6,7 @@ package tailwind
 import (
 	"math"
 	"math/big"
+	"math/bits"
 	"net/url"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jsuri"
 )
 
 // ---- texts ----
@@ -619,7 +621,7 @@ func numberMethod(name string) func(c *jsCall) any {
 			if digits < 0 || digits > 100 {
 				c.m.fail(c.at, "toFixed() needs a number from 0 to 100")
 			}
-			return toFixed(c.this.(float64), int(digits))
+			return jsmath.ToFixed(c.this.(float64), int(digits))
 		}
 	case "toString":
 		return func(c *jsCall) any {
@@ -636,26 +638,6 @@ func numberMethod(name string) func(c *jsCall) any {
 		}
 	}
 	return nil
-}
-
-// toFixed writes a number with so many digits after the point. Halves are
-// rounded up, and only what is half in binary is one: 1.005 is a little less.
-func toFixed(x float64, digits int) string {
-	if x != x || math.Abs(x) >= 1e21 {
-		return jsmath.Format(x)
-	}
-	r := new(big.Rat).SetFloat64(math.Abs(x))
-	r.Mul(r, new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(digits)), nil)))
-	r.Add(r, big.NewRat(1, 2))
-	s := new(big.Int).Quo(r.Num(), r.Denom()).String()
-	if digits > 0 {
-		s = strings.Repeat("0", max(0, digits+1-len(s))) + s
-		s = s[:len(s)-digits] + "." + s[len(s)-digits:]
-	}
-	if x < 0 {
-		s = "-" + s
-	}
-	return s
 }
 
 // numberFunction finds what Number has.
@@ -748,15 +730,58 @@ func mathFunction(name string) func(c *jsCall) any {
 	one := func(f func(x float64) float64) func(c *jsCall) any {
 		return func(c *jsCall) any { return f(c.m.num(c.at, c.arg(0))) }
 	}
+	angle := func(f func(x float64) float64) func(c *jsCall) any {
+		return func(c *jsCall) any {
+			x := c.m.num(c.at, c.arg(0))
+			if math.Abs(x) > 800_000 {
+				c.m.unsupported(c.at, "Math."+name+"() of so large a number") // see jsmath
+			}
+			return f(x)
+		}
+	}
 	switch name {
 	case "abs":
 		return one(math.Abs)
+	case "acos":
+		return one(jsmath.Acos)
+	case "asin":
+		return one(jsmath.Asin)
+	case "atan":
+		return one(jsmath.Atan)
+	case "atan2":
+		return func(c *jsCall) any { return jsmath.Atan2(c.m.num(c.at, c.arg(0)), c.m.num(c.at, c.arg(1))) }
 	case "cbrt":
 		return one(jsmath.Cbrt)
 	case "ceil":
 		return one(math.Ceil)
+	case "clz32":
+		return one(func(x float64) float64 { return float64(bits.LeadingZeros32(uint32(toInt32(x)))) })
+	case "cos":
+		return angle(jsmath.Cos)
+	case "exp":
+		return one(jsmath.Exp)
 	case "floor":
 		return one(math.Floor)
+	case "fround":
+		return one(func(x float64) float64 { return float64(float32(x)) })
+	case "hypot":
+		return func(c *jsCall) any {
+			n := make([]float64, len(c.args))
+			for i, a := range c.args {
+				n[i] = c.m.num(c.at, a)
+			}
+			return jsmath.Hypot(n...)
+		}
+	case "imul":
+		return func(c *jsCall) any {
+			return float64(toInt32(c.m.num(c.at, c.arg(0))) * toInt32(c.m.num(c.at, c.arg(1))))
+		}
+	case "log":
+		return one(jsmath.Log)
+	case "log10":
+		return one(jsmath.Log10)
+	case "log2":
+		return one(jsmath.Log2)
 	case "max", "min":
 		return func(c *jsCall) any {
 			result := math.Inf(-1)
@@ -789,8 +814,12 @@ func mathFunction(name string) func(c *jsCall) any {
 			}
 			return math.Copysign(1, x)
 		})
+	case "sin":
+		return angle(jsmath.Sin)
 	case "sqrt":
 		return one(math.Sqrt)
+	case "tan":
+		return angle(jsmath.Tan)
 	case "trunc":
 		return one(math.Trunc)
 	}
@@ -800,4 +829,30 @@ func mathFunction(name string) func(c *jsCall) any {
 func encodeURIComponent(s string) string {
 	s = strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 	return strings.NewReplacer("%21", "!", "%27", "'", "%28", "(", "%29", ")", "%2A", "*").Replace(s)
+}
+
+// code is one of the functions that write a text in a code, or read it from one.
+func (c *jsCall) code(function string) string {
+	s, out, ok, mistake := c.str(0), "", true, "URI malformed"
+	switch function {
+	case "atob":
+		out, ok = jsuri.Atob(s)
+		mistake = "the text is not in base64"
+	case "btoa":
+		out, ok = jsuri.Btoa(s)
+		mistake = "btoa() has no code for a character of the text"
+	case "decodeURI":
+		out, ok = jsuri.Decode(s)
+	case "decodeURIComponent":
+		out, ok = jsuri.DecodeComponent(s)
+	case "encodeURI":
+		out = jsuri.Encode(s)
+	case "encodeURIComponent":
+		out = encodeURIComponent(s)
+	}
+	if !ok {
+		c.m.fail(c.at, "%s", mistake)
+	}
+	c.m.grow(c.at, len(out), 32*len(s)) // it takes longer than to copy them
+	return out
 }

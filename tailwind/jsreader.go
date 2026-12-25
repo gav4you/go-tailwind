@@ -15,10 +15,10 @@ import (
 type PluginWithOptions func(options *Obj) (*PluginDef, error)
 
 // JSReader reads plugins and configs in JavaScript or TypeScript for another
-// version of Tailwind than ReadConfigFile, with the same limits: what needs a
-// JavaScript engine is an *UnsupportedError. Package tailwind4 uses it.
+// version of Tailwind than [ReadConfigFile], with the same limits: what needs a
+// JavaScript engine is an [*UnsupportedError]. Package tailwind4 uses it.
 //
-// Values are as for JSFunc. A function in the theme of a config gets a *FuncArgs
+// Values are as for [JSFunc]. A function in the theme of a config gets a [*FuncArgs]
 // with Theme as its only argument.
 type JSReader struct {
 	// ReadFile reads a file by its absolute path, as for LoadConfigFile. nil means
@@ -29,9 +29,14 @@ type JSReader struct {
 	// tailwindcss/colors. A plugin is a *PluginDef or a PluginWithOptions.
 	// tailwindcss/plugin is not asked for. nil means that there are no others.
 	Module func(name string) (exports any, ok bool)
+
+	// Port returns the plugin from Module that is a port of one from npm, or nil if
+	// that one is no port. If a project has it installed in another version, the port
+	// only takes its place when that can't be used. nil means that none is a port.
+	Port func(name string) *Port
 }
 
-// Config reads a config file. The plugins in it are *PluginDef, or what a JSON
+// Config reads a config file. The plugins in it are [*PluginDef], or what a JSON
 // file has: their names.
 func (reader *JSReader) Config(name string) (config *Obj, err error) {
 	defer inFile(name, &err)
@@ -53,8 +58,8 @@ func (reader *JSReader) Config(name string) (config *Obj, err error) {
 	return nil, nil
 }
 
-// Plugin reads the file of a plugin. The result is a *PluginDef or a
-// PluginWithOptions.
+// Plugin reads the file of a plugin. The result is a [*PluginDef] or a
+// [PluginWithOptions].
 func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 	defer inFile(name, &err)
 	defer catchBuildError(&err)
@@ -65,29 +70,36 @@ func (reader *JSReader) Plugin(name string) (plugin any, err error) {
 	if err != nil {
 		return nil, err
 	}
+	def := func(v any) *PluginDef {
+		d, ok := v.(*PluginDef)
+		if !ok {
+			fail("the file exports no plugin (module.exports = plugin(...) or export default plugin(...))")
+		}
+		return d
+	}
+	var withOptions func(args []any) any
 	switch p := v.(type) {
 	case *jsNamedPlugin:
 		return p.make, nil
 	case *jsPluginWithOptions:
-		return PluginWithOptions(func(options *Obj) (d *PluginDef, err error) {
-			defer inFile(name, &err)
-			defer catchBuildError(&err)
-			var args []any
-			if options != nil {
-				args = []any{ownCopy(r.fromGo(options))}
-			}
-			d, ok := r.plugin(p.make(p.m, p.at, args)).(*PluginDef)
-			if !ok {
-				fail("the plugin is not a function")
-			}
-			return d, nil
-		}), nil
+		withOptions = func(args []any) any { return r.plugin(p.make(p.m, p.at, args)) }
+	default:
+		if isConfigFunction(v) && r.props(v).Has("__isOptionsFunction") { // the file has a plugin.withOptions() of its own
+			withOptions = func(args []any) any { return r.plugin(r.invoke(v, args...)) }
+		}
 	}
-	d, ok := r.plugin(v).(*PluginDef)
-	if !ok {
-		fail("the file exports no plugin (module.exports = plugin(...) or export default plugin(...))")
+	if withOptions == nil {
+		return def(r.plugin(v)), nil
 	}
-	return d, nil
+	return PluginWithOptions(func(options *Obj) (d *PluginDef, err error) {
+		defer inFile(name, &err)
+		defer catchBuildError(&err)
+		var args []any
+		if options != nil {
+			args = []any{ownCopy(r.fromGo(options))}
+		}
+		return def(withOptions(args)), nil
+	}), nil
 }
 
 // configNames are the settings that show that an object is a config.

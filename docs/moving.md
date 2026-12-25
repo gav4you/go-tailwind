@@ -39,7 +39,7 @@ Tailwind's command writes the stylesheet into another file, and `gotw` compares 
 - **If Tailwind's file lacks a rule, run its command again.** The minifier of version 4 [loses one now and then](../NOTES.md#tailwind-4s-own-minify-step), with some stylesheets in about one of 100 runs.
 - **If your pages use components from Go modules,** add `-no-libraries` to the second line. Tailwind [doesn't find their classes](go.md#component-libraries).
 
-The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte. 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code), and the other 12 differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
+The tests do this [every night](../research/bench) with 958 stylesheets of public Go projects. 944 are the same, byte for byte, and 2 have a config that needs [`gotwjs`](config.md#configs-that-run-code). From version 1.2 on, 950 are the same, and none needs it. The others differ [for known reasons](../research/bench/known.txt), such as a compiled program in the project, in which Tailwind looks for class names.
 
 ## If your Tailwind was older
 
@@ -53,7 +53,7 @@ The tests do this [every night](../research/bench) with 958 stylesheets of publi
 }
 ```
 
-**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. If your pages are written for version 4, [`gotw check`](check.md) finds the class names that version 5 dropped. The add-on [`gotwjs`](config.md#configs-that-run-code) takes the daisyUI that is installed instead.
+**daisyUI** is at 4.12.24 and 5.8.3. Its components look the same as with 4.10 and later. With version 5 some move by a few pixels, such as breadcrumbs and tabs. If your pages are written for version 4, [`gotw check`](check.md) finds the class names that version 5 dropped. From version 1.2 on, a project that has another version of daisyUI [gets that one](config.md#another-version-of-a-plugin), so nothing moves. In version 1.1 only the add-on `gotwjs` does this.
 
 **The stylesheet itself** changes more than the pages do, because each version writes some of it in another way. If yours is in git, the first diff can have hundreds of lines. `gotw` says so when it replaces such a file. From the same version nothing changes: of the 17 stylesheets in public Go projects that Tailwind 3.4.19 and 4.3.5 had written, 16 come out of `gotw` the same, byte for byte. The other one was out of date, and Tailwind's own command changes it in the same way.
 

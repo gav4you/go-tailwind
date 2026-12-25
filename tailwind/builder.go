@@ -11,7 +11,7 @@ import (
 // Builder builds one input stylesheet again and again while its candidates
 // change. The rules of a candidate are generated once, and candidates that
 // come and go without generating any cost no build at all. The output is
-// always the one BuildWith gives for the same candidates.
+// always the one [BuildWith] gives for the same candidates.
 //
 // A Builder is not safe for concurrent use.
 type Builder struct {
@@ -38,18 +38,22 @@ type kept struct {
 	prefixes map[string]*apPrefixes // by the browsers they are for
 }
 
-// NewBuilder returns a Builder for a config and an input stylesheet. It reads
+// NewBuilder returns a [Builder] for a config and an input stylesheet. It reads
 // each file that the stylesheet imports only once: when one changes, make a new
 // Builder.
 func NewBuilder(cfg *Config, inputCSS string, opts Options) *Builder {
 	return &Builder{cfg: cfg, css: inputCSS, opts: opts.readingOnce(), plain: &kept{}}
 }
 
-// Sheet returns a Builder for another input stylesheet with the same config.
-// Those without @layer rules share the work that depends only on the config,
-// so don't use the two at the same time.
+// Sheet returns a [Builder] for another input stylesheet with the same config.
+// If that has no @layer rules, the two share the work that depends only on the
+// config, so don't use them at the same time. It can also `@apply` the classes in
+// the @layer rules of b's stylesheet then, if b has built that.
 func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 	plain := b.plain
+	if b.kept != nil && b.kept.base != nil {
+		plain = b.kept
+	}
 	if opts.PostCSS != b.opts.PostCSS {
 		plain = &kept{}
 	}
@@ -151,11 +155,12 @@ func (c *Context) withPlugins(layers []Plugin) *Context {
 			}
 		}
 		if b.kept.base == nil {
-			b.kept.base = newContext(c.cfg, !c.opts.PostCSS, layers)
+			b.kept.base = newContext(c.cfg, c.opts, !c.opts.PostCSS, layers)
 		}
+		b.kept.base.opts = c.opts // the plugins of the config know this Context
 		n = b.kept.base.fork()
 	case c.offs == nil || len(layers) > 0: // not one of NewContext, or not enough
-		n = newContext(c.cfg, !c.opts.PostCSS, layers)
+		n = newContext(c.cfg, c.opts, !c.opts.PostCSS, layers)
 	}
 	n.opts, n.builder = c.opts, c.builder
 	return n
