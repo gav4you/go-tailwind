@@ -74,7 +74,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestClassList` | the class names and the variants that Tailwind suggests in editors, with the default stylesheet and nine unusual ones, and which of them have no CSS. One of the nine has a plugin, and one a config. |
 | `TestHasClass` | which of the 52,000 unusual class names have CSS |
 | `TestStylesheets` | examples and mistakes written by hand, and 2,300 unusual stylesheets |
-| `TestSourceMaps` | the source maps of 6,475 stylesheets, for every build of them, and the place of each mistake in the syntax: those above, and the examples in lightningcss's own tests. For 6,016 of them also the source maps after `optimize()` of `@tailwindcss/node`, minified and not. |
+| `TestSourceMaps` | the source maps of 6,475 stylesheets, for every build of them, and the place of each mistake in the syntax: those above, and the examples in lightningcss's own tests. For 6,017 of them also the source maps after `optimize()` of `@tailwindcss/node`, minified and not. |
 | `TestThemePaths` | 14,807 paths into the theme of Tailwind 3, with five themes |
 | `TestTexts` in `scanner` | the class names in the 1,731 strings of the source and the tests of Tailwind's scanner, each read as 16 languages, and in 40,000 random texts |
 | `TestTrees` in `scanner` | the files that sources name, in 47 folders of the tests of Tailwind's scanner, and in 2,000 random ones with links, git repositories and ignore files |

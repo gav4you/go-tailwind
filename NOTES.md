@@ -29,7 +29,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - 336,085 class names, and 2,316 of the 2,321 stylesheets in Tailwind's own tests, with their plugins and configs, through package `tailwind4`, against npm tailwindcss 4.3.5. The add-on builds three of the other five;
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
-- the source maps of 6,475 stylesheets, most of them from the tests of Tailwind and lightningcss, through package `tailwind4`, against npm tailwindcss 4.3.5, and for 6,016 of them those of the minified and the optimized CSS, against npm @tailwindcss/node 4.3.5;
+- the source maps of 6,475 stylesheets, most of them from the tests of Tailwind and lightningcss, through package `tailwind4`, against npm tailwindcss 4.3.5, and for 6,017 of them those of the minified and the optimized CSS, against npm @tailwindcss/node 4.3.5;
 - 17 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
 - 1,107 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,126 stylesheets, against npm @tailwindcss/node 4.3.5, and with older browsers on 80,062 class names and 3,753 stylesheets of any kind, against npm lightningcss 1.33.0;
