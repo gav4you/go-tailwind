@@ -45,12 +45,20 @@ func (c *checker) forbidden(class string) (pattern string, ok bool) {
 		return "", false
 	}
 	variants, names := c.Parts(class)
-	isFor := func(r rule) bool { return r.isFor(variants, names) }
-	i := slices.IndexFunc(c.forbid, isFor)
-	if i < 0 || slices.ContainsFunc(c.allow, isFor) {
+	i := slices.IndexFunc(c.forbid, func(r rule) bool { return r.isFor(variants, names) })
+	if i < 0 || c.isIgnored(class) {
 		return "", false
 	}
 	return c.forbid[i].pattern, true
+}
+
+// isIgnored reports whether CheckOptions.Ignore has a pattern for a class.
+func (c *checker) isIgnored(class string) bool {
+	if len(c.allow) == 0 {
+		return false
+	}
+	variants, names := c.Parts(class)
+	return slices.ContainsFunc(c.allow, func(r rule) bool { return r.isFor(variants, names) })
 }
 
 // atBracketRe matches the classes that start with a bracket, [color:red] and

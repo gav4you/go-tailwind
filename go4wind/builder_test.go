@@ -489,7 +489,7 @@ func TestBuilderSkips4(t *testing.T) {
 			}
 		}}, nil
 	})
-	const css = "@import 'tailwindcss/utilities';\n@import url(x.css) layer(x)\n;"
+	const css = "@import 'tailwindcss/utilities';\n@import url(x.css) layer(x)\n;* { padding: 0 }"
 	for _, tt := range []struct {
 		name, css string
 		every     bool // each edit compiles it again

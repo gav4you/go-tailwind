@@ -458,6 +458,7 @@ type tailwind4Engine struct {
 	// Of the last build
 	classes   []string
 	css       string
+	said      []string // its warnings
 	sourceMap *tailwind4.SourceMap
 	tree      *tailwind4.Tree
 	last      *tailwind4.Compiler
@@ -467,7 +468,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	c := e.compiled
 	e.compiled = nil
 	if c == nil && e.last != nil && e.isFixed && slices.Equal(e.classesIn(names, e.last), e.classes) {
-		e.warnings(e.last)
+		e.say()
 		return e.css, nil
 	}
 	if c == nil {
@@ -484,8 +485,12 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		}
 		return "", err
 	}
-	e.warnings(c)
 	e.classes, e.css, e.last = classes, css, c
+	e.said = slices.Concat(c.Warnings(), unclosed(c), openImports(c), withoutEffect(c, css, classes))
+	if !e.forNode {
+		e.said = append(e.said, lateImports(c)...)
+	}
+	e.say()
 	if e.withMap {
 		e.sourceMap = c.SourceMap()
 	}
@@ -495,13 +500,9 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	return css, nil
 }
 
-// warnings warns about what is in the stylesheet, after a build.
-func (e *tailwind4Engine) warnings(c *tailwind4.Compiler) {
-	all := slices.Concat(c.Warnings(), unclosed(c), openImports(c))
-	if !e.forNode {
-		all = append(all, lateImports(c)...)
-	}
-	for _, message := range all {
+// say gives the warnings of the last build.
+func (e *tailwind4Engine) say() {
+	for _, message := range e.said {
 		e.warn(message)
 	}
 }

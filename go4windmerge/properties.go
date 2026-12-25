@@ -100,6 +100,7 @@ var properties = func() map[string][]property {
 		"outline":         {"outline-width", "outline-style", "outline-color"},
 		"text-decoration": {"text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"},
 		"list-style":      {"list-style-type", "list-style-position", "list-style-image"},
+		"font":            {"font-style", "font-variant", "font-weight", "font-stretch", "font-size", "line-height", "font-family"},
 		"flex-flow":       {"flex-direction", "flex-wrap"},
 		"transition":      {"transition-property", "transition-duration", "transition-timing-function", "transition-delay"},
 		"background": {"background-color", "background-image", "background-position", "background-size",
