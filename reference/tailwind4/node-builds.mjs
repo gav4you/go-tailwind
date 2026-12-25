@@ -12,6 +12,9 @@ import { readFixture, root as installed } from './lib.mjs'
 export const top = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const modules = path.dirname(installed)
 
+/** Whether the Go tests can use what the plugins do here. */
+export const isForRecords = path.sep === '/' && !process.versions.bun // on Windows the paths are others, and in Bun there is no talk
+
 /** What gotw's plugin and gotw wrote to each other. */
 export const talk = []
 
@@ -139,6 +142,9 @@ export function finish(ok = true) {
   console.log(`${count} stylesheets, ${differing.length} not the same`)
   process.exit(ok && !differing.length ? 0 : 1) // gotw is still running
 }
+
+/** The messages of V8, and of Bun's engine, for a mistake that npm's plugins do not expect. */
+export const CRASH = /^(Cannot read properties of undefined|undefined is not an object)/
 
 /** For a mistake of which the case doesn't say where it is. */
 export const UNKNOWN = 'nobody knows where'

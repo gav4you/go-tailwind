@@ -153,6 +153,8 @@ func TestStdio(t *testing.T) {
 		Globs                []stdioGlob
 	}
 	read("expected.json", &expected)
+	var nodes map[string]any
+	read("nodes.json", &nodes)
 
 	p := newProject(t, in.Files)
 	b := startStdio(t, Options{})
@@ -174,6 +176,16 @@ func TestStdio(t *testing.T) {
 			t.Errorf("%s: CSS\n%s\nwant\n%s", c.Name, got.CSS, want.CSS)
 		} else if !slices.Equal(got.Sources, want.Sources) {
 			t.Errorf("%s: the nodes come from %v, want %v, in\n%s", c.Name, got.Sources, want.Sources, want.Request)
+		}
+		// The plugin of 1.0 and 1.1 asks for that. Newer ones want the nodes.
+		req.Nodes = true
+		var root any
+		if a := b.ask(req); a.CSS != "" || a.Sources == nil || len(a.Sources) > 0 {
+			t.Errorf("%s: the CSS comes with the nodes", c.Name)
+		} else if err := json.Unmarshal(a.Root, &root); err != nil {
+			t.Error(err)
+		} else if !reflect.DeepEqual(root, nodes[c.Name]) {
+			t.Errorf("%s: nodes\n%s\nwant\n%s", c.Name, asJSON(root), asJSON(nodes[c.Name]))
 		}
 		inDir := func(path string) string { return p.path(strings.TrimPrefix(path, "DIR/")) }
 		for i := range want.Files {

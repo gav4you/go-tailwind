@@ -621,7 +621,7 @@ func numberMethod(name string) func(c *jsCall) any {
 			if digits < 0 || digits > 100 {
 				c.m.fail(c.at, "toFixed() needs a number from 0 to 100")
 			}
-			return toFixed(c.this.(float64), int(digits))
+			return jsmath.ToFixed(c.this.(float64), int(digits))
 		}
 	case "toString":
 		return func(c *jsCall) any {
@@ -638,26 +638,6 @@ func numberMethod(name string) func(c *jsCall) any {
 		}
 	}
 	return nil
-}
-
-// toFixed writes a number with so many digits after the point. Halves are
-// rounded up, and only what is half in binary is one: 1.005 is a little less.
-func toFixed(x float64, digits int) string {
-	if x != x || math.Abs(x) >= 1e21 {
-		return jsmath.Format(x)
-	}
-	r := new(big.Rat).SetFloat64(math.Abs(x))
-	r.Mul(r, new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(digits)), nil)))
-	r.Add(r, big.NewRat(1, 2))
-	s := new(big.Int).Quo(r.Num(), r.Denom()).String()
-	if digits > 0 {
-		s = strings.Repeat("0", max(0, digits+1-len(s))) + s
-		s = s[:len(s)-digits] + "." + s[len(s)-digits:]
-	}
-	if x < 0 {
-		s = "-" + s
-	}
-	return s
 }
 
 // numberFunction finds what Number has.

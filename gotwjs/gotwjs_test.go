@@ -466,7 +466,7 @@ func TestLineClamp(t *testing.T) {
 }
 
 // TestDaisyUI runs the daisyUI that is installed, and the one in Go where it is
-// not. A migrated config keeps to the one in Go.
+// not. gotw does the same with a migrated config.
 func TestDaisyUI(t *testing.T) {
 	const config = `const themes = require('daisyui/src/theming/themes')
 module.exports = {
@@ -510,7 +510,7 @@ module.exports = {
 			if res, err = gotw.Build(gotw.Options{}); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(res.CSS, goButton) || !strings.Contains(res.CSS, goPrimary) || (res.Warnings != nil) != (c.files != nil) {
+			if inGo := c.files == nil; res.Warnings != nil || strings.Contains(res.CSS, goButton) != inGo || strings.Contains(res.CSS, goPrimary) != inGo || strings.Contains(res.CSS, "color: tomato") == inGo {
 				t.Errorf("in Go: warnings %q, CSS:\n%s\nconfig:\n%s", res.Warnings, res.CSS, m.Config)
 			}
 		})

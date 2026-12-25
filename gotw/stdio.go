@@ -193,6 +193,8 @@ type stdioRequest struct {
 	// again with the tree of the stylesheet in place of the CSS.
 	Tailwind4 bool            `json:"tailwind4"`
 	Tree      json.RawMessage `json:"tree,omitempty"` // a tailwind4.Tree
+	// Nodes says that the plugin takes the Root of an answer in place of its CSS.
+	Nodes bool `json:"nodes,omitempty"`
 	// These are the options of npm @tailwindcss/postcss. RebaseURLs is its
 	// transformAssetUrls.
 	Optimize   bool `json:"optimize"`
@@ -233,8 +235,10 @@ type stdioAnswer struct {
 	ID  int    `json:"id"`
 	CSS string `json:"css"`
 	// Sources has the tailwind.Node.SourceOffset of each node in CSS.
-	Sources  []int    `json:"sources"`
-	Warnings []string `json:"warnings"`
+	Sources []int `json:"sources"`
+	// Root is a stylesheet for Tailwind 3, a postcssNode.
+	Root     json.RawMessage `json:"root,omitempty"`
+	Warnings []string        `json:"warnings"`
 	// Files and Globs are what the stylesheet depends on besides its own text.
 	Files []string    `json:"files"`
 	Globs []stdioGlob `json:"globs"`
@@ -343,8 +347,11 @@ type stdioProject struct {
 type stdioSheet struct {
 	css      string
 	engine   *tailwind.Builder
-	sources  []int // of its last build
+	nodes    bool // whether the plugin takes root in place of the CSS
 	warnings []string
+	// Of its last build:
+	root    json.RawMessage
+	sources []int
 }
 
 func (s *stdio) answer(req stdioRequest) stdioAnswer {
@@ -461,15 +468,20 @@ func (s *stdio) build(req stdioRequest, a *stdioAnswer) error {
 		}
 	}
 	sheet := p.sheets[req.From]
-	if sheet == nil || sheet.css != req.CSS {
+	if sheet == nil || sheet.css != req.CSS || sheet.nodes != req.Nodes {
 		sheet = p.sheet(req)
 	}
 	delete(p.sheets, req.From)
 	sheet.warnings = nil
-	if a.CSS, err = sheet.engine.Build(candidates); err != nil {
+	css, err := sheet.engine.Build(candidates)
+	if err != nil {
 		return err
 	}
-	a.Sources = append(a.Sources, sheet.sources...)
+	if req.Nodes {
+		a.Root = sheet.root
+	} else {
+		a.CSS, a.Sources = css, append(a.Sources, sheet.sources...)
+	}
 	if i := slices.Index(sheet.warnings, tailwind.NoUtilities); i >= 0 { // Tailwind gives one of the two, once
 		sheet.warnings = slices.Delete(sheet.warnings, i, i+1)
 		if !slices.Contains(about, noContent) {
@@ -506,18 +518,21 @@ func (s *stdio) project(req stdioRequest) (*stdioProject, error) {
 }
 
 func (p *stdioProject) sheet(req stdioRequest) *stdioSheet {
-	s := &stdioSheet{css: req.CSS}
+	s := &stdioSheet{css: req.CSS, nodes: req.Nodes}
 	s.engine = p.base.Sheet(req.CSS, tailwind.Options{
 		PostCSS: true,
 		From:    req.From,
 		Bundled: true,
 		Warn:    func(message string) { s.warnings = append(s.warnings, message) },
 		Tree: func(root *tailwind.Node) {
+			if req.Nodes {
+				root.SettleOrphans()
+				s.root = asPostCSS(root)
+				return
+			}
 			s.sources = nil
 			root.Walk(func(n *tailwind.Node) bool {
-				if n.Type != tailwind.RootNode {
-					s.sources = append(s.sources, n.SourceOffset())
-				}
+				s.sources = append(s.sources, n.SourceOffset())
 				return true
 			})
 		},

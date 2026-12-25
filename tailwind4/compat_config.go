@@ -35,14 +35,15 @@ type contentFile struct {
 }
 
 type resolvedConfig struct {
-	configs []*tailwind.Obj // the ones that count most come last
-	plugins []configPlugin
-	content []contentFile
-	theme   *mergedTheme
+	configs  []*tailwind.Obj // the ones that count most come last
+	plugins  []configPlugin
+	replaced map[int]*tailwind.PluginDef // some of the plugins, see usePort
+	content  []contentFile
+	theme    *mergedTheme
 }
 
-func resolveConfig(t *theme, files ...configFile) *resolvedConfig {
-	c := &resolvedConfig{}
+func resolveConfig(t *theme, replaced map[int]*tailwind.PluginDef, files ...configFile) *resolvedConfig {
+	c := &resolvedConfig{replaced: replaced}
 	for _, file := range files {
 		c.extract(file)
 	}
@@ -70,6 +71,9 @@ func (c *resolvedConfig) extract(file configFile) {
 	}
 
 	for _, p := range plugins {
+		if port := c.replaced[len(c.plugins)]; port != nil {
+			p.PluginDef = port
+		}
 		c.plugins = append(c.plugins, p)
 		if p.Config != nil {
 			c.extract(configFile{p.Config, file.base, file.reference, file.src})

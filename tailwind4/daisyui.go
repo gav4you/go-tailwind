@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/go4wind/internal/jsmodule"
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 	"github.com/gav4you/go4wind/tailwind"
 )
@@ -257,35 +256,35 @@ var (
 	daisyUIFileVer  = lazyregexp.New(`(?m)^var version = "([^"]+)";`)
 )
 
-// daisyUIFile returns the port of daisyUI for one of the files daisyui.mjs and
-// daisyui-theme.mjs, which daisyUI offers to projects without Node. Running them
-// takes a JavaScript engine. path is "" when the file is not there, which is so
-// after a checkout: projects download it when they build.
+// daisyUIFile loads one of the files daisyui.mjs and daisyui-theme.mjs, which daisyUI
+// offers to projects without Node. If it is of the same version as the port, that is the
+// one to take. The second file does not say which version it is. path is "" when the
+// file is not there, which is so after a checkout: projects download it when they build.
 func daisyUIFile(r ModuleRequest, path string) (module Module, ok bool) {
 	name := daisyUIFileName.FindStringSubmatch(r.ID)
 	if name == nil {
 		return Module{}, false
 	}
-	module = Module{Base: r.Base, PluginWithOptions: daisyUI}
-	part := "// packages/daisyui/index.js"
+	port, part := ports["daisyui"], "// packages/daisyui/index.js"
 	if name[1] != "" {
-		module.PluginWithOptions = daisyUITheme
-		part = "// packages/daisyui/theme/index.js"
+		port, part = ports["daisyui/theme"], "// packages/daisyui/theme/index.js"
 	}
+	module = Module{Base: r.Base, PluginWithOptions: port.Plugin}
 	if path == "" {
 		module.Warnings = []string{fmt.Sprintf("There is no %s. go4wind uses its own port of daisyUI %s instead.", r.ID, daisyUIVersion)}
 		return module, true
 	}
-	read := r.ReadFile
-	if read == nil {
-		read = jsmodule.FromDisk
-	}
-	text, err := read(path)
+	text, err := r.readFile()(path)
 	if err != nil || !strings.HasPrefix(string(text), "/** 🌼") || !strings.Contains(string(text), part) {
 		return Module{}, false
 	}
-	if version := daisyUIFileVer.FindSubmatch(text); version != nil && string(version[1]) != daisyUIVersion {
-		module.Warnings = []string{fmt.Sprintf("%s is daisyUI %s, but go4wind uses its own port of %s, so some styles can differ.", r.ID, version[1], daisyUIVersion)}
+	other := r.ID
+	if version := daisyUIFileVer.FindSubmatch(text); version != nil {
+		if string(version[1]) == daisyUIVersion {
+			return module, true
+		}
+		other = fmt.Sprintf("%s (daisyUI %s)", r.ID, version[1])
 	}
+	module.PluginWithOptions = r.reader().PluginOr(port, other, path)
 	return module, true
 }

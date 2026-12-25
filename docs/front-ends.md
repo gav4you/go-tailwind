@@ -61,9 +61,11 @@ In `web/postcss.config.cjs` it takes the place of `tailwindcss` or `@tailwindcss
       },
     }
 
+Angular and Parcel read a JSON file in its place, `web/.postcssrc.json` and `web/.postcssrc`. There the plugin is `{ "plugins": { "./gotw.cjs": {} } }`.
+
 Nothing else changes, neither the config nor the CSS files and components. The CSS is the same, byte for byte, as from `tailwindcss` 3.4.19, and from `@tailwindcss/vite` and `@tailwindcss/postcss` 4.3.5, and the dev server still updates the page when you save a file with classes in it.
 
-- **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](go.md#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`.
+- **Classes in Go files:** with Tailwind 4, name their folder in the stylesheet, for example `@source "../../views";`, which starts from the stylesheet. With Tailwind 3, add the files to the config's `content`, for example `'../**/*.{templ,go,gohtml,tmpl}', '!../**/node_modules'`, which start in the folder where the Node tool runs. The [component libraries](go.md#component-libraries) that the files import are scanned as well. For files outside its own folder, Next.js also needs `turbopack: { root: path.join(__dirname, '..') }` in `next.config.js`. Parcel's dev server notices an edit only in the folder with the lock file, such as `package-lock.json`, and below it.
 - **Another config file:** name it in the CSS with `@config`. With Tailwind 3 you can also do it in the plugin's options, `{ config: '../tailwind.config.js' }`.
 - **The options of Tailwind's own plugins** for version 4 are the same here: `optimize`, and with PostCSS also `base` and `transformAssetUrls`. So the CSS is minified in production, unless you set `{ optimize: false }`.
 - **The version of Tailwind** in a PostCSS build is that of the [stylesheet](config.md#tailwind-3-or-4). Many stylesheets of components don't tell it. For those it goes by the front end's `package.json`, and then by the Tailwind in `node_modules`. `{ command: ['gotw', '-tailwind', '4'] }` sets it.
@@ -73,7 +75,7 @@ Nothing else changes, neither the config nor the CSS files and components. The C
 - **Other PostCSS plugins** stay as they are. `tailwindcss/nesting` is a part of the package `tailwindcss` 3: keep that installed for it, or use `postcss-nested` and write `@media screen(md)` instead of `@screen md` inside a rule.
 - **A file from `gotw` 1.0** builds only with Tailwind 3. Write it again for Tailwind 4.
 
-It is checked with Vite 5.2 to 8, Next.js 16, webpack 5 and postcss-cli 12. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
+It is checked with Vite 5.2 to 8, Next.js 16, webpack 5, Rspack 2, Rsbuild 2, Angular 22, Parcel 2 and postcss-cli 12. From version 1.2 on, Bun can run the build in place of Node. [NOTES.md](../NOTES.md#in-a-node-build) says how it works and what differs.
 
 ## In a Hugo site
 

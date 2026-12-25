@@ -644,7 +644,7 @@ func (e *engine) builtin(from *module, name string) *builtin {
 	if from != nil && e.readFile.HasOtherTailwind(from.file, name, version) {
 		return nil
 	}
-	if e.replaceable(name) {
+	if e.replaceable(from, name) {
 		if _, src := e.find(from, name, from.compiled); src != nil {
 			return nil
 		}
@@ -664,10 +664,14 @@ func (e *engine) builtin(from *module, name string) *builtin {
 // replaceable reports whether a built-in module only stands in for a package
 // that is not installed. Tailwind's own modules are always the built-in ones,
 // because those are of the version that go4wind is.
-func (e *engine) replaceable(name string) bool {
+func (e *engine) replaceable(from *module, name string) bool {
 	daisyui := name == "daisyui" || strings.HasPrefix(name, "daisyui/")
 	if e.ownPlugins && (daisyui || strings.HasPrefix(name, "@tailwindcss/")) {
-		return false
+		if name == "daisyui" || !daisyui {
+			return false
+		}
+		_, ok := tailwind.FindPort("daisyui").Other(e.readFile, filepath.Dir(from.file))
+		return ok // the themes in it can be others
 	}
 	plugins := tailwind.PluginNames
 	if e.v4 {

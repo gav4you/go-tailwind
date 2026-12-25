@@ -213,6 +213,8 @@ type jsRun struct {
 	tries          int             // the try statements and async functions that run
 	failed         bool            // Node has stopped at a mistake, see inBoth
 	required       map[string]bool // see findFile
+	others         []*otherPlugin  // the plugins that it imports in place of a port
+	pluginOptions  map[any]any     // what plugins of these were made with
 
 	globals   map[string]any  // see global
 	made      map[string]any  // the global variables that the config made
@@ -384,6 +386,9 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m.names = exports.Len()
 	m.run.exec(m, m.scope, f.Body)
 	m.done, done = true, true
+	if m.isCulori(src) {
+		m.culoriInGo()
+	}
 	if m.esm && !m.mixed() {
 		for range r.all(exports) { // finds names that are not defined
 		}
@@ -661,7 +666,15 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 
 // importModule finds a module by the name in require() or import.
 func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
-	if v, ok := m.builtin(name); ok {
+	i, port := m.importOther(name, at)
+	if i != nil {
+		return i
+	}
+	v, ok := any(port), port != nil
+	if !ok {
+		v, ok = m.builtin(name)
+	}
+	if ok {
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
 		}
@@ -673,14 +686,18 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 	if jsmodule.IsNode(name) {
 		m.unsupported(at, "Node's "+strings.TrimPrefix(name, "node:")+" module")
 	}
-	local := jsmodule.IsLocal(name)
+	return m.importFile(name, at, !jsmodule.IsLocal(name))
+}
+
+// importFile finds the file for a name and loads it. For a package as a whole, an error
+// about code that can't be read names the package.
+func (m *jsModule) importFile(name string, at jsread.Node, asWhole bool) *jsImported {
 	file, src := m.findFile(name, at)
 	if src == nil {
 		m.notFound(name, at)
 	}
 	loaded := func() *jsModule {
-		if !local {
-			// A package that runs code is unsupported as a whole.
+		if asWhole {
 			defer func() {
 				switch e := recover().(type) {
 				case nil:
@@ -718,7 +735,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 // notFound stops because no file has this name.
 func (m *jsModule) notFound(name string, at jsread.Node) {
 	e := m.mistake(at, "cannot find %q", name)
-	if !jsmodule.IsLocal(name) {
+	if !jsmodule.IsLocal(name) && m.run.port(name) == nil {
 		e.msg += ": it is not installed"
 		if m.run.reader == nil {
 			e.msg += ", and not one of the plugins that go4wind has (" + strings.Join(PluginNames(), ", ") + ")"
@@ -765,6 +782,11 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	}
 	if jsmodule.ReadFile(m.run.readFile).HasOtherTailwind(m.path, name, version) {
 		return nil, false
+	}
+	if strings.TrimSuffix(name, ".js") == daisyuiThemesFile {
+		if _, ok := FindPort("daisyui").Other(m.run.readFile, filepath.Dir(m.path)); ok {
+			return nil, false
+		}
 	}
 	if v, ok := m.run.tailwindModule(name); ok {
 		return v, true
@@ -819,15 +841,8 @@ func (m *jsModule) builtin(name string) (any, bool) {
 			return NewObj("postcssPlugin", name)
 		}, props: NewObj("postcss", true)}, true
 	}
-	if make, ok := namedPlugins[name]; ok && m.run.reader == nil {
-		files, dir, pkg := jsmodule.ReadFile(m.run.readFile), filepath.Dir(m.path), name
-		if name == flowbiteName {
-			if _, src := files.Find(dir, name); src != nil {
-				return nil, false // it can be read, whichever version it is
-			}
-			pkg = "flowbite"
-		}
-		return &jsNamedPlugin{name, warnOfVersion(pkg, name, files.Version(dir, pkg), make)}, true
+	if port := FindPort(name); port != nil && m.run.reader == nil {
+		return &jsNamedPlugin{name, port.inPackageJSON(jsmodule.ReadFile(m.run.readFile).Version(filepath.Dir(m.path), name))}, true
 	}
 	return nil, false
 }

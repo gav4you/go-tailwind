@@ -220,19 +220,21 @@ func (b *Builder) loadModule(r tailwind4.ModuleRequest) (*loadedModule, error) {
 		m.Module, err = load(r)
 		return m, withOurs(err, r)
 	}
-	if r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID) {
-		m.Module, err = load(r)
+	isOurs := r.Kind == tailwind4.PluginModule && slices.Contains(tailwind4.PluginNames(), r.ID)
+	if !isOurs {
+		id, err := b.findFile("js", r.ID, r.Base)
+		if err != nil {
+			return m, err
+		}
+		r.ID = cmp.Or(id, r.ID)
+	}
+	path, notFound := tailwind4.FindModule(r.ID, r.Base)
+	if isOurs && (notFound != nil || b.o.LoadModule == nil && !tailwind4.HasOtherVersion(r)) {
+		m.Module, err = load(r) // the one in Go, which all can use at the same time
 		return m, err
 	}
-
-	id, err := b.findFile("js", r.ID, r.Base)
-	if err != nil {
-		return m, err
-	}
-	r.ID = cmp.Or(id, r.ID)
 	b.sheet.lockModules()
-	path, err := tailwind4.FindModule(r.ID, r.Base)
-	if err != nil {
+	if notFound != nil {
 		m.Module, err = load(r)
 		return m, err
 	}

@@ -9,6 +9,7 @@ package tailwind
 import (
 	_ "embed"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -39,6 +40,12 @@ type FuncArgs struct {
 type PluginDef struct {
 	Handler Plugin
 	Config  *Obj
+
+	// Warning, if not empty, is what a user of the plugin has to know.
+	Warning string
+	// Port, when set, returns the plugin that takes the place of this one if Handler
+	// stops with err, or an error if there is none.
+	Port func(err error) (*PluginDef, error)
 
 	// warnings, when set, says what is wrong in the resolved config.
 	warnings func(config *Obj) []string
@@ -463,8 +470,11 @@ func (r *themeResolver) resolvePath(key string, def any) any {
 // ---- resolveConfig ----
 
 type configResolver struct {
+	configs  []*Obj // that of the user and its presets
 	plugins  map[*Obj][]*PluginDef
+	withPort []*PluginDef // those of the plugins that have a port
 	warnings []string
+	known    []string // the warnings before the config is resolved
 }
 
 func (r *configResolver) warn(format string, a ...any) {
@@ -493,9 +503,73 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 		user = user.Clone()
 		user.Set("plugins", append(list[:len(list):len(list)], plugins...))
 	}
-	r := &configResolver{plugins: map[*Obj][]*PluginDef{}}
-	configs := getAllConfigs(user, 0)
-	all := append(r.withPluginConfigs(configs, 0), NewObj("prefix", "", "important", false, "separator", ":"))
+	r := &configResolver{configs: getAllConfigs(user, 0), plugins: map[*Obj][]*PluginDef{}}
+	r.withPluginConfigs(r.configs, 0) // to find all plugins
+	r.known = r.warnings
+	for {
+		cfg, failed, err := r.try()
+		if err == nil {
+			return cfg, nil
+		}
+		if failed == nil {
+			failed = r.guilty(err)
+		}
+		if failed == nil {
+			return nil, err
+		}
+		port, err := failed.Port(err)
+		if err != nil {
+			return nil, err
+		}
+		r.replace(failed, port)
+	}
+}
+
+// try resolves the config, and runs the plugins that have a port: only then the reader of
+// configs gets to code in them that it can't run. failed is the one that stopped with err.
+func (r *configResolver) try() (cfg *Config, failed *PluginDef, err error) {
+	defer catchBuildError(&err)
+	cfg, defs := r.resolve()
+	for _, failed = range defs {
+		if failed.Port != nil && failed.Handler != nil {
+			failed.Handler(&PluginAPI{ctx: emptyContext(cfg, true)})
+		}
+	}
+	return cfg, nil, nil
+}
+
+// guilty finds the plugin whose part of the theme is the reason for err: with its port in
+// its place there is no error, or another one that comes later.
+func (r *configResolver) guilty(err error) *PluginDef {
+	for _, d := range r.withPort {
+		port, err := d.Port(err)
+		if err != nil {
+			continue
+		}
+		r.replace(d, port)
+		_, failed, err := r.try()
+		r.replace(port, d)
+		if err == nil || failed != nil {
+			return d
+		}
+	}
+	return nil
+}
+
+func (r *configResolver) replace(old, by *PluginDef) {
+	for _, defs := range r.plugins {
+		for i := range defs {
+			if defs[i] == old {
+				defs[i] = by
+			}
+		}
+	}
+}
+
+// resolve returns the config and its plugins, in the order in which they run.
+func (r *configResolver) resolve() (cfg *Config, defs []*PluginDef) {
+	r.warnings = slices.Clone(r.known)
+	all := append(r.withPluginConfigs(r.configs, 0), NewObj("prefix", "", "important", false, "separator", ":"))
 
 	var themes []*Obj
 	for _, c := range all {
@@ -533,10 +607,14 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 	}
 	cfg = r.newConfig(resolved)
 	// Preset plugins run before the plugins of the config that uses them.
-	for i := len(configs) - 1; i >= 0; i-- {
-		for _, p := range r.pluginsOf(configs[i]) {
+	for i := len(r.configs) - 1; i >= 0; i-- {
+		for _, p := range r.pluginsOf(r.configs[i]) {
+			defs = append(defs, p)
 			if p.Handler != nil {
 				cfg.Plugins = append(cfg.Plugins, p.Handler)
+			}
+			if p.Warning != "" {
+				r.warn("%s", p.Warning)
 			}
 			if p.warnings != nil {
 				for _, w := range p.warnings(resolved) {
@@ -549,7 +627,7 @@ func ResolveConfig(user *Obj, plugins ...any) (cfg *Config, err error) {
 		}
 	}
 	cfg.Warnings = r.warnings
-	return cfg, nil
+	return cfg, defs
 }
 
 func getAllConfigs(config *Obj, depth int) []*Obj {
@@ -626,6 +704,9 @@ func (r *configResolver) pluginsOf(c *Obj) []*PluginDef {
 					r.warn("plugins[%d] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.", i)
 				}
 				defs = append(defs, d)
+				if d.Port != nil {
+					r.withPort = append(r.withPort, d)
+				}
 			}
 		}
 	default:

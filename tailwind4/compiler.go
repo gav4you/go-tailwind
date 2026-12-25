@@ -22,8 +22,11 @@ package tailwind4
 
 import (
 	"embed"
+	"maps"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go4wind/tailwind"
 )
 
 // Port of index.ts. The at-rules that a stylesheet can use are in
@@ -74,6 +77,7 @@ type loaders struct {
 	stylesheet loadStylesheet
 	module     func(ModuleRequest) (Module, error)
 	budget     *budget
+	replaced   map[int]*tailwind.PluginDef // see usePort
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
@@ -94,7 +98,7 @@ type Compiler struct {
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
 	defer catch(&err)
-	c = options.compile(Stylesheet{Content: css, Path: options.From}.parse(nil), css)
+	c = options.compile(func() []*node { return Stylesheet{Content: css, Path: options.From}.parse(nil) }, css)
 	c.input = css
 	return c, nil
 }
@@ -107,13 +111,37 @@ func CompileTree(t *Tree, options Options) (c *Compiler, err error) {
 	for _, file := range t.Files {
 		texts = append(texts, file.Text)
 	}
-	c = options.compile(t.parse(), texts...)
+	c = options.compile(t.parse, texts...)
 	c.files = t.Files
 	return c, nil
 }
 
-// compile reads a stylesheet that was made from texts.
-func (o Options) compile(ast []*node, texts ...string) *Compiler {
+// compile reads a stylesheet that was made from texts. When a plugin has to be replaced
+// by its port, it does so once more.
+func (o Options) compile(parse func() []*node, texts ...string) *Compiler {
+	replaced := map[int]*tailwind.PluginDef{}
+	for {
+		c, use := o.compileWith(replaced, parse(), texts)
+		if c != nil {
+			return c
+		}
+		// The plugins after this one can have other numbers now
+		maps.DeleteFunc(replaced, func(i int, _ *tailwind.PluginDef) bool { return i > use.index })
+		replaced[use.index] = use.port
+	}
+}
+
+func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, texts []string) (c *Compiler, use usePort) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		var ok bool
+		if use, ok = r.(usePort); !ok {
+			panic(r)
+		}
+	}()
 	budget := newBudget(o.MaxCSS)
 	for _, text := range texts {
 		budget.allow(text)
@@ -143,7 +171,7 @@ func (o Options) compile(ast []*node, texts ...string) *Compiler {
 	if o.NoPropertyFallback {
 		polyfills = colorMixPolyfill
 	}
-	return compile(ast, o.Base, loaders{load, o.LoadModule, budget}, polyfills)
+	return compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced}, polyfills), use
 }
 
 // IsEmpty reports whether there is nothing of Tailwind in the stylesheet, so that

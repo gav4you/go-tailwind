@@ -36,6 +36,7 @@ type (
 		m     *jsModule
 		fn    *jsread.Func
 		scope *jsScope
+		inGo  func(c *jsCall) (result any, ok bool) // does the same for some arguments, or nil
 	}
 	// jsNative is a function written in Go. Its properties are props and the
 	// functions in methods.
@@ -252,7 +253,7 @@ func declares(st jsread.Stmt) bool {
 func (r *jsRun) execAll(m *jsModule, s *jsScope, body []jsread.Stmt) (result any, end jsEnd) {
 	for _, st := range body { // functions exist before their declaration
 		if d, ok := st.(*jsread.FuncDecl); ok {
-			s.vars.set(d.Func.Name, &jsVar{value: &jsFunc{m, d.Func, s}})
+			s.vars.set(d.Func.Name, &jsVar{value: &jsFunc{m: m, fn: d.Func, scope: s}})
 		}
 		if d, ok := st.(*jsread.Import); ok {
 			m.declareImport(s, d)
@@ -684,7 +685,7 @@ func (m *jsModule) evalNode(s *jsScope, n jsread.Node) any {
 	case *jsread.Object:
 		return m.evalObject(s, x)
 	case *jsread.Func:
-		f := &jsFunc{m, x, s}
+		f := &jsFunc{m: m, fn: x, scope: s}
 		if x.Name != "" { // it can call itself
 			f.scope = newScope(s)
 			f.scope.vars.set(x.Name, &jsVar{value: f, constant: true})
@@ -1071,6 +1072,11 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 	defer func() { r.depth, r.calls = r.depth-1, r.calls[:len(r.calls)-1] }()
 	switch f := function(fn).(type) {
 	case *jsFunc:
+		if f.inGo != nil {
+			if v, ok := f.inGo(&jsCall{m: m, at: at, args: args}); ok {
+				return v
+			}
+		}
 		r.calls[len(r.calls)-1] = f.m
 		if f.fn.Async {
 			r.tries++
@@ -1119,8 +1125,11 @@ func (m *jsModule) callWith(at jsread.Node, fn, this any, args []any) (result an
 	if c, ok := at.(*jsread.Call); ok {
 		name = describeNode(c.Fn)
 	}
-	m.fail(at, "%s is not a function", name)
-	return nil
+	mistake := m.mistake(at, "%s is not a function", name)
+	if p := r.exportedOther(fn); p != nil { // an old version, which took no options
+		return m.namedPlugin(at, p.instead(r.orPort(func() { panic(mistake) })), args)
+	}
+	panic(mistake)
 }
 
 // promise is what an async function gives. All that the function does before its

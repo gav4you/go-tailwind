@@ -2,7 +2,6 @@ package tailwind4
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,7 +35,7 @@ func TestRegisterPlugin(t *testing.T) {
 			api.AddVariant("barred", "&.barred")
 		}}, nil
 	})
-	defer delete(plugins, "test-bars")
+	defer delete(registered, "test-bars")
 
 	c, err := Compile(`@plugin "test-bars" { width: 2px; } @tailwind utilities;`, Options{LoadModule: LoadModule})
 	if err != nil {
@@ -147,28 +146,31 @@ func TestDaisyUIOptions(t *testing.T) {
 }
 
 // TestDaisyUIFile builds with the files that daisyUI has for projects without
-// Node.
+// Node. The port stands for the file of its own version, and for all that can't be read.
 func TestDaisyUIFile(t *testing.T) {
 	const (
 		license = "/** 🌼\n *  @license MIT\n *  daisyUI bundle\n *  https://daisyui.com/\n */\n\n"
-		plugin  = license + "// packages/daisyui/index.js\nvar version = \"%s\";\nvar daisyui_default = plugin.withOptions(() => {});\n"
-		theme   = license + "// packages/daisyui/theme/index.js\nvar theme_default = plugin.withOptions(() => {});\n"
+		plugin  = license + "// packages/daisyui/index.js\nvar version = \"%s\";\n"
+		theme   = license + "// packages/daisyui/theme/index.js\n"
+		broken  = "export default plugin.withOptions(() => {});\n"
+		works   = "const make = (options) => ({ handler: ({ addUtilities }) => addUtilities({ '.btn': { content: `%s${options.name ?? ''}` } }) })\n" +
+			"make.__isOptionsFunction = true\nexport default make\n"
 		css     = `@plugin "./%s" { themes: false; include: button; } @plugin "./%s" { name: mine; --color-primary: red; } @tailwind utilities;`
+		without = " is not defined. So it uses its own port of 5.8.3, and some styles can differ."
 	)
-	folder := t.TempDir()
+	folder, err := filepath.EvalSymlinks(t.TempDir()) // messages have it like this
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range map[string]string{
-		"daisyui.mjs":       fmt.Sprintf(plugin, daisyUIVersion),
-		"old/daisyui.js":    fmt.Sprintf(plugin, "5.0.43"),
-		"daisyui-theme.mjs": theme,
-		"own/daisyui.mjs":   "module.exports = 1",
+		"daisyui.mjs":           fmt.Sprintf(plugin, daisyUIVersion) + broken,
+		"old/daisyui.js":        fmt.Sprintf(plugin, "5.0.43") + fmt.Sprintf(works, "the old one"),
+		"old/daisyui-theme.mjs": theme + fmt.Sprintf(works, "the theme "),
+		"broken/daisyui.js":     fmt.Sprintf(plugin, "5.0.43") + broken,
+		"daisyui-theme.mjs":     theme + broken,
+		"own/daisyui.mjs":       "module.exports = 1",
 	} {
-		path := filepath.Join(folder, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		write(t, folder, name, content)
 	}
 	build := func(css string) (string, []string) {
 		c, err := Compile(css, Options{Base: folder, LoadModule: LoadModule})
@@ -181,30 +183,69 @@ func TestDaisyUIFile(t *testing.T) {
 		}
 		return out, c.Warnings()
 	}
-	want, _ := build(strings.ReplaceAll(fmt.Sprintf(css, "daisyui", "daisyui/theme"), "./", ""))
-	if !strings.Contains(want, `[data-theme="mine"]`) || !strings.Contains(want, ".btn {") {
-		t.Fatalf("daisyUI is not in this:\n%s", want)
+	port, _ := build(strings.ReplaceAll(fmt.Sprintf(css, "daisyui", "daisyui/theme"), "./", ""))
+	if !strings.Contains(port, `[data-theme="mine"]`) || !strings.Contains(port, ".btn {") {
+		t.Fatalf("daisyUI is not in this:\n%s", port)
 	}
 	for _, c := range []struct {
 		plugin, theme string
-		warnings      []string
+		warnings      []string // or what is in the CSS of files that can be read
 	}{
-		{"daisyui.mjs", "daisyui-theme.mjs", nil},
-		{"old/daisyui.js", "daisyui-theme.mjs", []string{"./old/daisyui.js is daisyUI 5.0.43, but go4wind uses its own port of 5.8.3, so some styles can differ."}},
+		{"daisyui.mjs", "daisyui-theme.mjs", []string{"go4wind can't use ./daisyui-theme.mjs: daisyui-theme.mjs:8:16: plugin" + without}},
+		{"broken/daisyui.js", "daisyui-theme.mjs", []string{
+			"go4wind can't use ./broken/daisyui.js (daisyUI 5.0.43): broken/daisyui.js:9:16: plugin" + without,
+			"go4wind can't use ./daisyui-theme.mjs: daisyui-theme.mjs:8:16: plugin" + without,
+		}},
 		{"no/daisyui.mjs", "no/daisyui-theme.js", []string{
 			"There is no ./no/daisyui.mjs. go4wind uses its own port of daisyUI 5.8.3 instead.",
 			"There is no ./no/daisyui-theme.js. go4wind uses its own port of daisyUI 5.8.3 instead.",
 		}},
 	} {
 		got, warnings := build(fmt.Sprintf(css, c.plugin, c.theme))
-		if got != want {
-			t.Errorf("%s: %s", c.plugin, difference(got, want))
+		if got != port {
+			t.Errorf("%s: %s", c.plugin, difference(got, port))
+		}
+		for i := range warnings {
+			warnings[i] = strings.ReplaceAll(filepath.ToSlash(warnings[i]), filepath.ToSlash(folder)+"/", "")
 		}
 		if !slices.Equal(warnings, c.warnings) {
 			t.Errorf("%s: warnings %q, want %q", c.plugin, warnings, c.warnings)
 		}
 	}
+	got, warnings := build(fmt.Sprintf(css, "old/daisyui.js", "old/daisyui-theme.mjs"))
+	if strings.Contains(got, "--color-primary") || !strings.Contains(got, "content: the old one;") || !strings.Contains(got, "content: the theme mine;") || warnings != nil {
+		t.Errorf("another version gives the warnings %q and\n%s", warnings, got)
+	}
 	if got, _ := build(`@plugin "./own/daisyui.mjs";`); !strings.Contains(got, "the file exports no plugin") {
 		t.Errorf("a file of another kind gives %s", got)
 	}
+}
+
+// TestRegisteredPort: a plugin that a program registers is the one also for a project that
+// has the package from npm, or that would get a port.
+func TestRegisteredPort(t *testing.T) {
+	folder := t.TempDir()
+	write(t, folder, "node_modules/tailwindcss-animate/package.json", `{ "version": "0.1.0" }`)
+	write(t, folder, "node_modules/tailwindcss-animate/index.js", "module.exports = ({ addUtilities }) => addUtilities({ '.of': { content: 'the project' } })")
+	write(t, folder, "tailwind.config.js", "module.exports = { plugins: [require('tailwindcss-animate')] }")
+	check := func(want string) {
+		t.Helper()
+		for _, css := range []string{"@plugin 'tailwindcss-animate';", "@config './tailwind.config.js';"} {
+			c, err := Compile(css+"@tailwind utilities;", Options{Base: folder, LoadModule: LoadModule})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := c.Build([]string{"of"}); err != nil || !strings.Contains(got, "content: "+want) || c.Warnings() != nil {
+				t.Errorf("%s: %v, warnings %q, want %s in\n%s", css, err, c.Warnings(), want, got)
+			}
+		}
+	}
+	check("the project")
+	RegisterPlugin("tailwindcss-animate", func(*tailwind.Obj) (*tailwind.PluginDef, error) {
+		return &tailwind.PluginDef{Handler: func(api *tailwind.PluginAPI) {
+			api.AddUtilities(tailwind.NewObj(".of", tailwind.NewObj("content", "the program")), nil)
+		}}, nil
+	})
+	defer delete(registered, "tailwindcss-animate")
+	check("the program")
 }

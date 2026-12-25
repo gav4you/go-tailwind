@@ -6,8 +6,9 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 
 ### New
 
-- Plugins that change stylesheets with PostCSS, or selectors with postcss-selector-parser, no longer need `gotwjs`. Neither package has to be installed. Of the 109 plugins from npm that we tried, 79 work with `gotw` alone now, 70 before. `tailwindcss-children`, `tailwindcss-named-groups`, `tailwindcss-scoped-preflight` and `tailwindcss-touch` are among the new ones.
+- Plugins that change stylesheets with PostCSS, or selectors with postcss-selector-parser, no longer need `gotwjs`. Neither package has to be installed. Of the 109 plugins from npm that we tried, 81 work with `gotw` alone now, 70 before. `tailwindcss-children`, `tailwindcss-named-groups`, `tailwindcss-scoped-preflight` and `tailwindcss-touch` are among the new ones.
 - Tailwind's base styles [for a part of the page only](docs/config.md#base-styles-for-a-part-of-the-page), without npm: with `tailwindcss-scoped-preflight`, or with ten lines in a config for Tailwind 3.
+- A project that has another version of a plugin than `gotw` gets [the one that it has](docs/config.md#another-version-of-a-plugin), such as an installed daisyUI 4.10, or an older file `daisyui.mjs`. Until now `gotw` used its own daisyUI, forms or typography for every project. So the stylesheet of such a project can change when you update `gotw`, and is then the same as with Tailwind's own command. If `gotw` can't read the project's plugin, it uses its own and says so.
 - `gotw` reads more of JavaScript in configs: the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, and messages on the console with the time in them.
 - `gotwjs` builds with packages that `gotw` has itself, such as lodash, when they are not installed. Its `Math.exp()`, `Math.log()` and `Math.atan2()` give the last digit that Node gives.
 - Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `gotw` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
@@ -17,6 +18,10 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 
 ### Fixed
 
+- The plugins for Vite and PostCSS stopped with an error when Bun runs the build itself (`bun --bun vite build`). Write the plugin file again with the new version for this and the next two.
+- With Tailwind 3 in a Node build, plugins that come after `gotw`'s now get the same nodes from it as from `tailwindcss`. Before, cssnano could drop another one of two equal declarations.
+- A warning from `gotw` stopped a build with Angular.
+- `gotwjs` builds with configs that use Node's `AsyncLocalStorage`, such as the one that Nuxt's module for Tailwind 3 writes. Functions given to `queueMicrotask()` and `process.nextTick()` run in the order of Node.
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, and `arguments` as a text. Now they get Node's, or `gotw` says that it can't read them.
 - `-minify` and `-optimize` could take hours for a stylesheet of a few hundred bytes, with lists of selectors nested in each other 20 or 30 times. Now it is [an error](docs/limits.md#known-limits).
 - With `-browsers`, the form of a color that older browsers know could be missing in nested rules.

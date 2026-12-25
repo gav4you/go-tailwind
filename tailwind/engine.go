@@ -96,7 +96,7 @@ type Context struct {
 	classCache         map[string]bool
 	classMatches       map[string][]*match
 	opts               Options
-	command            bool // see newContext
+	command            bool // see emptyContext
 	applyClassCache    map[string][]applyEntry
 	candidateRuleCache map[string][]*sortedRule
 	ruleCache          []*sortedRule
@@ -112,18 +112,18 @@ type PluginAPI struct {
 	// Those of another engine, from NewPluginAPI
 	functions *Obj
 	colors    *Obj
+
+	added *[]func(js *Obj) // what a plugin adds with JS, or nil; see once
 }
 
 // NewContext registers core plugins, variants and the config's plugins.
 func NewContext(cfg *Config) *Context { return newContext(cfg, Options{}, false, nil) }
 
-// newContext is NewContext with the options of a build, and with the input sheet's
-// @layer rules as the last plugins (createContext with a root). command is for a
-// build like that of the command tailwindcss.
-func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) *Context {
+// emptyContext is a Context without any plugins. command is for a build like that of the
+// command tailwindcss.
+func emptyContext(cfg *Config, command bool) *Context {
 	ctx := &Context{
 		cfg:                cfg,
-		opts:               opts,
 		command:            command,
 		candidateRuleMap:   map[string][]*pluginEntry{},
 		offs:               newOffsets(),
@@ -140,6 +140,14 @@ func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) 
 	for _, b := range cfg.Blocklist {
 		ctx.notClassCache[b] = true
 	}
+	return ctx
+}
+
+// newContext is NewContext with the options of a build, and with the input sheet's
+// @layer rules as the last plugins (createContext with a root).
+func newContext(cfg *Config, opts Options, command bool, layerPlugins []Plugin) *Context {
+	ctx := emptyContext(cfg, command)
+	ctx.opts = opts
 	api := &PluginAPI{ctx: ctx, warn: func(message string) { ctx.warn(message) }}
 
 	enabled := map[string]bool{}
