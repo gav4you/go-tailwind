@@ -1,6 +1,6 @@
-# `gotw check` on pages in React, Vue, Svelte and Astro
+# `go4wind check` on pages in React, Vue, Svelte and Astro
 
-Measured on 24 December 2026, for Q84. Four of five new Go projects with Tailwind have a front end in JavaScript ([growth](growth-2026-12-24.md)). `gotw check` was made for templ, Go and HTML. Is it of use there too?
+Measured on 24 December 2026, for Q84. Four of five new Go projects with Tailwind have a front end in JavaScript ([growth](growth-2026-12-24.md)). `go4wind check` was made for templ, Go and HTML. Is it of use there too?
 
 **Yes.** It finds mistakes in 4 of 10 such projects, nearly every report is right, and hardly any project has something else that would tell.
 
@@ -35,7 +35,7 @@ Hardly anything. 97 of the 102 stylesheets have a `package.json`. 41 of these na
 
 `eslint-plugin-better-tailwindcss` 4.12.0 has the rule `no-unknown-classes`, and it works with Tailwind 3 and 4 alike. I ran it on the same 88 projects, with the stylesheet as `entryPoint`, `detectComponentClasses` turned on, and the parsers for TypeScript, Svelte, Vue and Astro. 12 didn't run without their packages. 21 have several stylesheets with Tailwind, and there one has to set up the rule for each. For the 55 others:
 
-| | `gotw check` | The plugin |
+| | `go4wind check` | The plugin |
 | --- | ---: | ---: |
 | Projects without a report | 34 | 10 |
 | Different names, added up over the projects | 84 | 1,973 |
@@ -43,7 +43,7 @@ Hardly anything. 97 of the 102 stylesheets have a `package.json`. 41 of these na
 | … that only one of them reports | 15 | 1,904 |
 | Time for a project, in the middle | 0.13 s | 3.3 s |
 
-- **The 1,904** are mostly right classes. 1,725 have CSS in the project: in the `<style>` of a component (825), in another CSS file (820) or in the stylesheet itself (80). I read each of the other 179. Most are names for scripts and tests, or parts of a group that `gotw check` reports by its first name, as in `animate-in fade-in`. **Four names are mistakes that `gotw check` keeps to itself**: `text-link` and `ring-border/50`, whose colors the theme lacks, `flMex`, and `origin-top-center`. The last one is a slip in shadcn's own navigation menu, so 10 of the 55 have it.
+- **The 1,904** are mostly right classes. 1,725 have CSS in the project: in the `<style>` of a component (825), in another CSS file (820) or in the stylesheet itself (80). I read each of the other 179. Most are names for scripts and tests, or parts of a group that `go4wind check` reports by its first name, as in `animate-in fade-in`. **Four names are mistakes that `go4wind check` keeps to itself**: `text-link` and `ring-border/50`, whose colors the theme lacks, `flMex`, and `origin-top-center`. The last one is a slip in shadcn's own navigation menu, so 10 of the 55 have it.
 - **The 15** do get CSS, but with a value that browsers skip, as in `grid-cols-[280px,minmax(0,1fr)]` or `w-[--sidebar-width]` with Tailwind 4. The plugin doesn't look at that.
 - **All 84** are right, as far as I can tell from reading them.
 
@@ -52,4 +52,4 @@ The plugin does more than this: it runs in the editor while one types, it sorts 
 ## What this doesn't show
 
 - **Front ends without Go.** All these projects have a `go.mod`.
-- **Mistakes that neither of the two finds,** such as a class in a string that neither reads. For that, wrong classes were [put into 800 projects](misses-2026-12-24.md): of 389 in `.tsx` files, `gotw check` found 383.
+- **Mistakes that neither of the two finds,** such as a class in a string that neither reads. For that, wrong classes were [put into 800 projects](misses-2026-12-24.md): of 389 in `.tsx` files, `go4wind check` found 383.

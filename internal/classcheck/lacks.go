@@ -68,7 +68,7 @@ func (c *Checker) withoutShade(class string) string {
 	return ""
 }
 
-// plugins are those that components need and that gotw has. starts says how
+// plugins are those that components need and that go4wind has. starts says how
 // their classes start. sign is one that there is whenever the plugin is loaded,
 // or how one of its variants ends: typography has an option for the word prose.
 var plugins = [...]struct{ name, starts, sign string }{

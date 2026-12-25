@@ -13,12 +13,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/cssdiff"
 )
 
 // first says what somebody sees in "git diff" after they built their
-// stylesheet with gotw for the first time, for the projects that publish it.
+// stylesheet with go4wind for the first time, for the projects that publish it.
 // The new one is minified if the old one is.
 func first(root string, show int) error {
 	dirs, err := os.ReadDir(filepath.Join(root, "p"))
@@ -96,8 +96,8 @@ func first(root string, show int) error {
 }
 
 // published returns the first of the stylesheets that a project publishes and
-// gotw builds, as it is and as gotw writes it. It is nil if there is none.
-func published(source string, commands []ownCommand, asItIs bool) ([]byte, *gotw.Result) {
+// go4wind builds, as it is and as go4wind writes it. It is nil if there is none.
+func published(source string, commands []ownCommand, asItIs bool) ([]byte, *go4wind.Result) {
 	for _, c := range commands {
 		css, err := os.ReadFile(filepath.Join(source, c.output))
 		if err != nil || len(css) < 200 || !bytes.Contains(css, []byte("{")) {
@@ -105,12 +105,12 @@ func published(source string, commands []ownCommand, asItIs bool) ([]byte, *gotw
 		}
 		// Build takes the names of files from where this program runs.
 		folder := filepath.Join(source, c.folder)
-		o := gotw.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true}
+		o := go4wind.Options{Dir: folder, Input: filepath.Join(folder, optionValue(c.words, "-i", "--input")), NoLibraries: true}
 		if config := optionValue(c.words, "-c", "--config"); config != "" {
 			o.ConfigPath = filepath.Join(folder, config)
 		}
 		o.Minify = asItIs && isMinified(css)
-		if res, err := gotw.Build(o); err == nil {
+		if res, err := go4wind.Build(o); err == nil {
 			return css, &res
 		}
 	}

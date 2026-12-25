@@ -121,7 +121,7 @@ func report(dirs, tools []string, knownFile, folder string, least int) error {
 }
 
 // readKnown reads the list of known differences. Each line has a program, what
-// it does and the name of a stylesheet, such as "gotw stops NAME" when it can't
+// it does and the name of a stylesheet, such as "go4wind stops NAME" when it can't
 // build it, or a comment.
 func readKnown(file string) (map[string]bool, error) {
 	data, err := os.ReadFile(file)

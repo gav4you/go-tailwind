@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/go4wind/gotw"
+	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/tailwind"
 	"github.com/gav4you/go4wind/tailwind4"
 )
@@ -28,21 +28,21 @@ func TestSplitGlobs(t *testing.T) {
 }
 
 func TestMessage(t *testing.T) {
-	command = "gotw"
-	if got, want := message(errors.New("no file")), "gotw: no file"; got != want {
+	command = "go4wind"
+	if got, want := message(errors.New("no file")), "go4wind: no file"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	err := fmt.Errorf("config: %w", &tailwind.UnsupportedError{File: "a.js", Line: 1, Col: 2, What: ".map"})
 	got := message(err)
-	if want := "gotw: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "gotwjs") {
-		t.Errorf("got %q, want %q and where to find gotwjs", got, want)
+	if want := "go4wind: config: a.js:1:2: .map can't be read without a JavaScript engine\n"; !strings.HasPrefix(got, want) || !strings.Contains(got, "go4windjs") {
+		t.Errorf("got %q, want %q and where to find go4windjs", got, want)
 	}
 }
 
 // TestOlderStylesheet replaces stylesheets that an older Tailwind made. The first
 // time a line says so, and then they are from this one.
 func TestOlderStylesheet(t *testing.T) {
-	command = "gotw"
+	command = "go4wind"
 	t.Chdir(t.TempDir())
 	const old = "/*! tailwindcss v4.1.18 | MIT License | https://tailwindcss.com */\n.flex{display:flex}\n"
 	if err := os.WriteFile("classes.txt", []byte("flex"), 0o644); err != nil {
@@ -52,13 +52,13 @@ func TestOlderStylesheet(t *testing.T) {
 		if err := os.WriteFile("app.css", []byte(old), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		want := "\ngotw: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\n"
+		want := "\ngo4wind: app.css was from Tailwind 4.1.18, and now it is from " + tailwind4.Version + ". So lines that you didn't touch can be different\n"
 		if strings.Contains(options, "3") {
 			want = strings.Replace(want, tailwind4.Version, tailwind.Version, 1)
 		}
 		for i := range 2 {
 			var out, errs bytes.Buffer
-			status := runBuild(gotw.Options{}, append([]string{"-candidates", "classes.txt"}, strings.Fields(options)...), &out, &errs)
+			status := runBuild(go4wind.Options{}, append([]string{"-candidates", "classes.txt"}, strings.Fields(options)...), &out, &errs)
 			if stderr, says := errs.String(), i == 0 && !strings.Contains(options, "silent") && options != ""; status != 0 || strings.HasSuffix(stderr, want) != says || strings.Contains(stderr, "4.1.18") != says {
 				t.Errorf("%q, build %d: status %d, stderr\n%s\nshould it say %q: %v", options, i+1, status, stderr, want, says)
 			}
@@ -68,7 +68,7 @@ func TestOlderStylesheet(t *testing.T) {
 
 // TestRunDiff compares stylesheets that are in the project with what a build makes.
 func TestRunDiff(t *testing.T) {
-	command = "gotw"
+	command = "go4wind"
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("views", 0o755); err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestRunDiff(t *testing.T) {
 	}
 	run := func(line string) (status int, stdout, stderr string) {
 		var out, errs bytes.Buffer
-		status = runBuild(gotw.Options{}, strings.Fields(line), &out, &errs)
+		status = runBuild(go4wind.Options{}, strings.Fields(line), &out, &errs)
 		return status, filepath.ToSlash(out.String()), errs.String()
 	}
 
@@ -109,28 +109,28 @@ func TestRunDiff(t *testing.T) {
 	save("views/b.html", `<p class="p-5 flex"></p>`)
 	before := files()
 	const (
-		version   = "gotw: Tailwind 4, because in.css has @import \"tailwindcss\"\n"
+		version   = "go4wind: Tailwind 4, because in.css has @import \"tailwindcss\"\n"
 		lacking   = "in.css:1:43: \"card\" is not in out.css\nviews/b.html:1:11: \"p-5\" is not in out.css\n"
-		outOfDate = "gotw: out.css is out of date; without -diff, this command writes it again\n"
-		misused   = "gotw: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader\n"
+		outOfDate = "go4wind: out.css is out of date; without -diff, this command writes it again\n"
+		misused   = "go4wind: -diff needs -o and cannot be used with -watch, -stdio, -postcss-plugin, -vite-plugin or -webpack-loader\n"
 	)
 	for _, tt := range []struct {
 		line           string
 		status         int
 		stdout, stderr string
 	}{
-		{"-i in.css -o out.css -diff", 1, lacking, version + "gotw: 3 files, 4 candidates\n" + outOfDate},
+		{"-i in.css -o out.css -diff", 1, lacking, version + "go4wind: 3 files, 4 candidates\n" + outOfDate},
 		{"-i in.css -o out.css --diff --silent", 1, lacking, outOfDate},
 		{"-i in.css -o new.css -diff -silent", 1, "new.css:1:1: there is no such file\n", strings.Replace(outOfDate, "out.css", "new.css", 1)},
 		{"-i in.css -o out.css -diff -candidates classes.txt", 1, "in.css:1:43: \"card\" is not in out.css\nout.css:1:1: \"p-4\" is not needed any more\n", version + outOfDate},
-		{"-i none.css -o out.css -diff -silent", 2, "", "gotw: none.css:1:35: Cannot apply unknown utility class `none`\n"},
-		{"-i in.css -o out.css -diff -candidates none.txt -silent", 2, "", "gotw: open none.txt"},
+		{"-i none.css -o out.css -diff -silent", 2, "", "go4wind: none.css:1:35: Cannot apply unknown utility class `none`\n"},
+		{"-i in.css -o out.css -diff -candidates none.txt -silent", 2, "", "go4wind: open none.txt"},
 		{"-i in.css -diff", 2, "", misused},
 		{"-i in.css -o out.css -diff -watch", 2, "", misused},
 		{"-i in.css -o out.css -diff -stdio", 2, "", misused},
-		{"-o gotw.cjs -diff -postcss-plugin", 2, "", misused},
-		{"-o gotw.js -diff -vite-plugin", 2, "", misused},
-		{"-o gotw-loader.cjs -diff -webpack-loader", 2, "", misused},
+		{"-o go4wind.cjs -diff -postcss-plugin", 2, "", misused},
+		{"-o go4wind.js -diff -vite-plugin", 2, "", misused},
+		{"-o go4wind-loader.cjs -diff -webpack-loader", 2, "", misused},
 	} {
 		if status, stdout, stderr := run(tt.line); status != tt.status || stdout != tt.stdout || !strings.HasPrefix(stderr, tt.stderr) {
 			t.Errorf("%s: status %d, stdout\n%s\nstderr\n%s\nwant %d,\n%s\nand\n%s", tt.line, status, stdout, stderr, tt.status, tt.stdout, tt.stderr)

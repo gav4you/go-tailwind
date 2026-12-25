@@ -1,6 +1,6 @@
 ---
 id: 35
-question: What do projects tell AI assistants about Tailwind, and would these build with gotw?
+question: What do projects tell AI assistants about Tailwind, and would these build with go4wind?
 status: closed
 reach: 5
 impact: 2
@@ -10,7 +10,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Half of the projects that are worked on today have a file with instructions for AI assistants, and a third name Tailwind in it. They give the command that builds the stylesheet, and rules about mistakes that gotw check and gotw -diff find. gotw writes the same bytes in 75 of 81. The README should have a short text about gotw to copy into such a file, because no assistant knows gotw yet.
+outcome: Half of the projects that are worked on today have a file with instructions for AI assistants, and a third name Tailwind in it. They give the command that builds the stylesheet, and rules about mistakes that go4wind check and go4wind -diff find. go4wind writes the same bytes in 75 of 81. The README should have a short text about go4wind to copy into such a file, because no assistant knows go4wind yet.
 reopen: Users say that assistants still use another command, or a common place for such instructions of a Go module appears.
 ---
 
@@ -20,8 +20,8 @@ reopen: Users say that assistants still use another command, or a common place f
 
 - 327 of 1,303 projects have a version since July 2026. 168 of these (51%) have a file such as `AGENTS.md` or `CLAUDE.md`, and 100 (31%) name Tailwind in it. In the first half of 2025 it was 1%.
 - 142 projects name Tailwind. 81 give the command that builds the stylesheet, about 30 of them also how to get the program for it, and 27 say when to run it.
-- In 75 of the 81, `gotw` writes the same bytes as Tailwind for all stylesheets.
-- The instructions are scanned for class names with Tailwind 4. That matters only when daisyUI's text for assistants is in the project, in 3 of 200 stylesheets. `gotw check` finds that already.
+- In 75 of the 81, `go4wind` writes the same bytes as Tailwind for all stylesheets.
+- The instructions are scanned for class names with Tailwind 4. That matters only when daisyUI's text for assistants is in the project, in 3 of 200 stylesheets. `go4wind check` finds that already.
 
 ## Reported
 
@@ -29,8 +29,8 @@ The rules in these files are what went wrong before: a stylesheet that nobody bu
 
 ## Opinion
 
-**Build, documentation only.** A section "For AI assistants" in the README, with the text at the end of the page: the command, `gotw check`, `gotw -diff`, and that class names have to be whole. It is eight lines, tried as they stand. This is also the cheapest way to make `gotw check` known, because an assistant runs it each time, and people seldom do.
+**Build, documentation only.** A section "For AI assistants" in the README, with the text at the end of the page: the command, `go4wind check`, `go4wind -diff`, and that class names have to be whole. It is eight lines, tried as they stand. This is also the cheapest way to make `go4wind check` known, because an assistant runs it each time, and people seldom do.
 
 **Drop:** an `llms.txt` or a skill for assistants. 15 of the 1,303 projects have an `llms.txt`, and a third of these are component libraries, which have much more to explain. go4wind has one command with few options.
 
-**Drop:** that `gotw init` writes such a file. It is the project's own text, and most projects have one already.
+**Drop:** that `go4wind init` writes such a file. It is the project's own text, and most projects have one already.

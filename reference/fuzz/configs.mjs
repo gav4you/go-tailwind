@@ -1,5 +1,5 @@
 // Random configs for Tailwind 3, as the source of a tailwind.config.js. They
-// use what gotw reads without a JavaScript engine: no loops and no methods.
+// use what go4wind reads without a JavaScript engine: no loops and no methods.
 import { createRequire } from 'node:module'
 import { lines, words } from './random.mjs'
 
@@ -86,7 +86,7 @@ const ROOTS = {
   backgroundColor: ['bg'], textColor: ['text'], borderColor: ['border'], ringColor: ['ring'], ringWidth: ['ring'], outlineWidth: ['outline'],
   textDecorationThickness: ['decoration'], hueRotate: ['hue-rotate'], divideWidth: ['divide-x'], placeholderColor: ['placeholder'], fill: ['fill'],
 }
-/** The plugins from npm that gotw has in Go: with what options, and the class names that take the values of a section that only the plugin has. */
+/** The plugins from npm that go4wind has in Go: with what options, and the class names that take the values of a section that only the plugin has. */
 const PACKAGES = {
   'tailwindcss-animate': { options: [''], sections: {
     animationDelay: ['delay'], animationDuration: ['duration'], animationTimingFunction: ['ease'], animationFillMode: ['fill-mode'], animationDirection: ['direction'],

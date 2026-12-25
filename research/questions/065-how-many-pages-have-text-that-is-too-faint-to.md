@@ -1,17 +1,17 @@
 ---
 id: 65
-question: How many pages have text that is too faint to read, and could gotw check say so?
+question: How many pages have text that is too faint to read, and could go4wind check say so?
 status: closed
 reach: 3
 impact: 3
 effort: 3
-from: gotw check knows the theme's colors, so it could compare a text with its background
+from: go4wind check knows the theme's colors, so it could compare a text with its background
 opened: 2026-12-24
 closed: 2026-12-24
 because: answered
 decision: drop
-outcome: Many: a third of the projects have an element whose own two colors are too close. But gotw check would only see those, and they are 5% of all faint texts. A browser with axe sees all of them.
-reopen: Somebody asks for it, or gotw check learns which elements are around a text.
+outcome: Many: a third of the projects have an element whose own two colors are too close. But go4wind check would only see those, and they are 5% of all faint texts. A browser with axe sees all of them.
+reopen: Somebody asks for it, or go4wind check learns which elements are around a text.
 ---
 
 ## Measured

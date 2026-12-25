@@ -1,4 +1,4 @@
-// Command webapp is a small Go web app styled with gotw.
+// Command webapp is a small Go web app styled with go4wind.
 //
 //	go run .         serves the stylesheet that is built into the binary
 //	go run . -dev    rebuilds it, and updates open pages, as you edit
@@ -18,15 +18,15 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/gav4you/go4wind/gotw"
-	"github.com/gav4you/go4wind/gotwhttp"
-	"github.com/gav4you/go4wind/gotwhttp/gotwdev"
+	"github.com/gav4you/go4wind/go4wind"
+	"github.com/gav4you/go4wind/go4windhttp"
+	"github.com/gav4you/go4wind/go4windhttp/go4winddev"
 )
 
-//go:generate go run ../../cmd/gotw -i input.css -minify -o app.css
+//go:generate go run ../../cmd/go4wind -i input.css -minify -o app.css
 
 // styleOptions are what go generate builds app.css with.
-var styleOptions = gotw.Options{
+var styleOptions = go4wind.Options{
 	Input:  "input.css",
 	Minify: true,
 }
@@ -42,20 +42,20 @@ func main() {
 	dev := flag.Bool("dev", false, "use the files on disk and follow their changes")
 	flag.Parse()
 
-	var styles *gotwhttp.Styles
+	var styles *go4windhttp.Styles
 	var files fs.FS
 	if *dev {
-		styles = gotwdev.New(context.Background(), "/styles/", styleOptions)
+		styles = go4winddev.New(context.Background(), "/styles/", styleOptions)
 		files = os.DirFS(".")
 	} else {
-		styles = gotwhttp.New("/styles/", appCSS)
+		styles = go4windhttp.New("/styles/", appCSS)
 		files = templates
 	}
 	log.Printf("listening on http://%s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, handler(styles, files)))
 }
 
-func handler(styles *gotwhttp.Styles, files fs.FS) http.Handler {
+func handler(styles *go4windhttp.Styles, files fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /styles/", styles)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

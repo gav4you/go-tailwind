@@ -141,7 +141,7 @@ func TestGlobInfo(t *testing.T) {
 func TestFoldersToSkip(t *testing.T) {
 	const own = "vendor/github.com/gav4you/go4wind/"
 	tree := globTree{Files: []string{
-		"page.go", "vendor/example.com/ui/button.go", own + "gotw/own1.go", "app/" + own + "own2.go",
+		"page.go", "vendor/example.com/ui/button.go", own + "go4wind/own1.go", "app/" + own + "own2.go",
 		"go/pkg/mod/example.com/ui@v1.0.0/card.go", "go-build/00/compiled.go",
 	}}
 	root := tree.make(t)

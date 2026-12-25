@@ -18,7 +18,7 @@ reopen: The first release has the files, and somebody reports a system where it 
 
 From [`data/systems-2026-12-24.md`](../data/systems-2026-12-24.md) (S91):
 
-- `gotw` builds for 25 systems without any change, from FreeBSD to Plan 9, with 9 to 12 MB each.
+- `go4wind` builds for 25 systems without any change, from FreeBSD to Plan 9, with 9 to 12 MB each.
 - On six other processors, emulated, it writes the same bytes as on x64: 712 of 714 stylesheets on ARM64, where two took longer than a minute, and 99 of 99 on each of the others.
 
 ## Reported

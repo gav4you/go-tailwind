@@ -20,9 +20,9 @@ reopen: An app wants more than that, such as a stylesheet that grows with each r
 
 - 179 public repositories have a Go function that starts Tailwind. 8 of them do it while they run: Wave Terminal (22,870 stars), esm.sh (4,203), go-react-ssr (187), and five that hardly anybody knows yet. 49 are frameworks and site generators that do it for the people who use them.
 - Inside a Go program, half of the 243 projects with files up to 1 MB take 13 ms and 2 MB of memory, 9 of 10 at most 29 ms and 6 MB. Tailwind's program takes 136 ms and 76 MB for the same half.
-- 414 of 420 stylesheets have the same bytes as Tailwind's, as with `gotw`.
+- 414 of 420 stylesheets have the same bytes as Tailwind's, as with `go4wind`.
 - The engine makes a program 5.1 MB larger.
-- go4wind doesn't offer this today: `gotw.Build` wants files, and the parts that take texts are documented as open to change.
+- go4wind doesn't offer this today: `go4wind.Build` wants files, and the parts that take texts are documented as open to change.
 
 ## Reported
 

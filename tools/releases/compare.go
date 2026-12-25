@@ -129,7 +129,7 @@ func (e engine) compare(ctx context.Context, root, version, scratch string, log 
 		return c, nil
 	}
 
-	for _, module := range []string{".", "gotwjs"} {
+	for _, module := range []string{".", "go4windjs"} {
 		failed, ran, err := goTests(ctx, log, filepath.Join(updated, module))
 		if err != nil {
 			c.Problems = append(c.Problems, problem{Step: "go test", Output: err.Error()})

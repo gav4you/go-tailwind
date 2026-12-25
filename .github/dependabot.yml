@@ -1,5 +1,5 @@
 # Each week, one pull request for all new versions of the actions in the
-# workflows and one for the modules of gotwjs, once they are a week old. The npm
+# workflows and one for the modules of go4windjs, once they are a week old. The npm
 # packages in reference/ stay at the versions that the engines are compared with.
 version: 2
 updates:
@@ -13,7 +13,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: gomod
-    directory: /gotwjs
+    directory: /go4windjs
     schedule:
       interval: weekly
     cooldown:

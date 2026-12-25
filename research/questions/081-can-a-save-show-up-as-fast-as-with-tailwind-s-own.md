@@ -19,7 +19,7 @@ reopen: Somebody with thousands of files finds watch mode slow.
 
 - With 3,395 files a save shows up after 0.16 seconds, and with 6,655 files after 0.59. Tailwind's program takes 0.06 and 0.08.
 - Of 982 stylesheets of public Go projects, 25 read more than 1,000 files, and 7 more than 2,000. Only one project has more than 5,000.
-- `gotw` looks at the files over and over, and rests 50 times as long as a look takes. In the largest project that is most of the time that a save takes.
+- `go4wind` looks at the files over and over, and rests 50 times as long as a look takes. In the largest project that is most of the time that a save takes.
 
 **Opinion**
 

@@ -64,7 +64,7 @@ func (p *Port) InsteadOf(other string, options *Obj, err error) (*PluginDef, err
 	own := *d
 	own.Warning = fmt.Sprintf("go4wind can't use %s: %v. So it uses its own port of %s, and some styles can differ.", other, err, p.Version)
 	if u := (*UnsupportedError)(nil); errors.As(err, &u) {
-		own.Warning += " The add-on gotwjs runs the plugin itself."
+		own.Warning += " The add-on go4windjs runs the plugin itself."
 	}
 	return &own, nil
 }

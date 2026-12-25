@@ -24,5 +24,5 @@ From [`data/sizes-2026-12-24.md`](../data/sizes-2026-12-24.md) (S89).
 
 ## Opinion
 
-- What helps a page more than fewer rules is to load the stylesheet without waiting, from the same server and with a name that lets browsers keep it for a year. `gotwhttp` does the second already.
+- What helps a page more than fewer rules is to load the stylesheet without waiting, from the same server and with a name that lets browsers keep it for a year. `go4windhttp` does the second already.
 - For the few with much accidental CSS, one line `@source not "docs"` is enough. A list of what each file brings, as in question 17, would show them where.

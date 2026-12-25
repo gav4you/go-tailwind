@@ -9,8 +9,8 @@ on:
     paths:
       - .github/workflows/speed.yml
       - go.mod
-      - gotw/**
-      - gotwmerge/**
+      - go4wind/**
+      - go4windmerge/**
       - internal/**
       - tailwind/**
       - tailwind4/**

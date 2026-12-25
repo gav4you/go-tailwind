@@ -14,7 +14,7 @@ import (
 // LoadModule reads a plugin or a config the way the Tailwind CLI finds it. It is
 // for [Options.LoadModule]. The files can be JavaScript, TypeScript or JSON, but
 // there is no JavaScript engine: it reads values, functions and what those
-// import, and returns a [*tailwind.UnsupportedError] for more. Package gotwjs has a
+// import, and returns a [*tailwind.UnsupportedError] for more. Package go4windjs has a
 // LoadModule for all of them.
 //
 // The plugins in [PluginNames] are written in Go. A stylesheet or a config that names

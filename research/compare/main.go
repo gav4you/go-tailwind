@@ -5,15 +5,15 @@
 //	go run ./compare local -tailwind 3 DIR
 //	go run ./compare browser projects.csv DIR
 //	go run ./compare build -tool tailwind DIR
-//	go run ./compare build -tool gotw DIR
-//	go run ./compare diff -got gotw DIR
+//	go run ./compare build -tool go4wind DIR
+//	go run ./compare diff -got go4wind DIR
 //	go run ./compare report -known FILE -o FOLDER DIR...
-//	go run ./compare speed DIR tailwind gotw
+//	go run ./compare speed DIR tailwind go4wind
 //	go run ./compare size DIR tailwind
 //	go run ./compare stray DIR
 //	go run ./compare conflicts DIR
 //	go run ./compare unseen DIR
-//	go run ./compare options -program gotw DIR...
+//	go run ./compare options -program go4wind DIR...
 //	go run ./compare swap -tailwind "node DIR/node_modules/…/cli.js" DIR
 //	go run ./compare emails DIR...
 //	go run ./compare stale DIR
@@ -90,7 +90,7 @@ func run(args []string) error {
 		return buildAll(flags.Arg(0), *tool, *program, *parallel, *only, *unlike)
 	case "diff":
 		ref := flags.String("ref", "tailwind", "the build to compare with")
-		got := flags.String("got", "gotw", "the build to check")
+		got := flags.String("got", "go4wind", "the build to check")
 		show := flags.Int("n", 0, "how many differences to print for each stylesheet")
 		only := flags.String("only", "", "compare only the jobs whose name matches this regular `expression`")
 		if err := flags.Parse(args); err != nil {
@@ -98,7 +98,7 @@ func run(args []string) error {
 		}
 		return diffAll(flags.Arg(0), *ref, *got, *show, *only)
 	case "report":
-		tools := flags.String("tools", "gotw gotwjs", "the `programs` to compare with Tailwind")
+		tools := flags.String("tools", "go4wind go4windjs", "the `programs` to compare with Tailwind")
 		known := flags.String("known", "", "the `file` with the differences that nobody needs to hear about")
 		folder := flags.String("o", "", "the `folder` for the results")
 		least := flags.Int("least", 1, "how many stylesheets Tailwind has to have built, or else something is wrong with the bench")
@@ -164,7 +164,7 @@ func run(args []string) error {
 			tailwind = append(tailwind, s)
 			return nil
 		})
-		program := flags.String("program", "gotw", "the `command` that takes its place")
+		program := flags.String("program", "go4wind", "the `command` that takes its place")
 		modules := flags.String("modules", "", "the `folder` with the npm packages (default: DIR/node_modules)")
 		only := flags.String("only", "", "take only the projects whose name matches this regular `expression`")
 		parallel := flags.Int("j", 1, "how many projects at the same time")

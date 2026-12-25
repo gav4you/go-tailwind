@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Projects have moved to version 4, and one in three has Node only for Tailwind. Version 4 has to work in the gotw command with typography, forms and daisyUI and without Node; other plugins matter to 1 in 20.
+outcome: Projects have moved to version 4, and one in three has Node only for Tailwind. Version 4 has to work in the go4wind command with typography, forms and daisyUI and without Node; other plugins matter to 1 in 20.
 reopen: A new survey half a year from now that shows another picture, or numbers for private code.
 ---
 

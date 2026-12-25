@@ -1,9 +1,9 @@
 // What Tailwind 3 makes of a project with a Go back end and a Node front
-// end, as the oracle for TestMixedContent (gotw/) and examples/mixed.
+// end, as the oracle for TestMixedContent (go4wind/) and examples/mixed.
 //
 // 1. testdata/mixed/ has a small file of every type that such a project has
 //    class names in. Tailwind runs over them as a PostCSS plugin with the
-//    default theme and the globs that gotw.Options{Frontend: {"web"}} uses.
+//    default theme and the globs that go4wind.Options{Frontend: {"web"}} uses.
 //    Writes testdata/mixed/expected.json:
 //      content:    the globs (cwd = testdata/mixed)
 //      candidates: per file, everything Tailwind looked up as a class, sorted
@@ -31,7 +31,7 @@ const next = (css) => transform({ filename: 'input.css', code: Buffer.from(css),
   targets: browserslistToTargets(browserslist('chrome 111, edge 111, firefox 111, safari 16.4')),
   include: Features.MediaRangeSyntax | Features.Nesting }).code.toString();
 
-// The globs of gotw's Frontend option (gotw/frontend.go) for a front end in
+// The globs of go4wind's Frontend option (go4wind/frontend.go) for a front end in
 // web/, whose config has globs of its own or not.
 const frontend = (own) => [...own.map((g) => g.replace(/^(!?)(\.\/)?/, '$1web/')),
   './**/*.{templ,go,gohtml,gotmpl,tmpl,tpl,html}', '!./**/node_modules',

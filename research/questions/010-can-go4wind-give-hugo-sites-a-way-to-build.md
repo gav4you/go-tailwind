@@ -10,7 +10,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 because: answered
 decision: build
-outcome: Yes. gotw beside Hugo builds such a site today without Node, and our engine inside a copy of Hugo wrote the same CSS in 43 ms in place of 192. Write a guide for Hugo sites now; typography for version 4 has to be on main first for half of the themes. Offering the engine to Hugo's maintainers is a choice of the project's owner.
+outcome: Yes. go4wind beside Hugo builds such a site today without Node, and our engine inside a copy of Hugo wrote the same CSS in 43 ms in place of 192. Write a guide for Hugo sites now; typography for version 4 has to be on main first for half of the themes. Offering the engine to Hugo's maintainers is a choice of the project's owner.
 reopen: An answer from Hugo's maintainers, or typography for version 4 on main. Then build the 24 themes that call css.TailwindCSS again.
 ---
 
@@ -21,7 +21,7 @@ From [`data/hugo-2026-12-24.md`](../data/hugo-2026-12-24.md) (S58).
 - **12% of Hugo's themes use Tailwind**, 82 of the 660 that could be read, and 16% of those changed in 2026. Half are on version 4, and of the active ones 71%.
 - **82% of these need Node.** 24 themes call Hugo's own function `css.TailwindCSS`, 16 PostCSS, and 42 ship a built stylesheet so that the people who use the theme don't need Node.
 - **Half of them need typography**, because a Hugo site is mostly text. That is far more than among Go projects (18%).
-- **It works today without Node:** `gotw` writes the stylesheet in 10 ms, and `hugo server` shows a change after 290 to 470 ms.
+- **It works today without Node:** `go4wind` writes the stylesheet in 10 ms, and `hugo server` shows a change after 290 to 470 ms.
 - **Inside Hugo it is nearly free:** 43 ms for the whole site with a stylesheet, 39 ms without one, and 192 ms with Node. Same bytes on the four sites that could be compared. The program grows by 1.6 MB of 84.
 - **The trial needed no change to go4wind**, and the function in Hugo got shorter.
 

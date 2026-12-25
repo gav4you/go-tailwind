@@ -33,7 +33,7 @@ var packages = []struct {
 	name string
 	runs []selection
 }{
-	{"gotw", []selection{
+	{"go4wind", []selection{
 		{"^BenchmarkBuilder$/^small$/^cli$/^clean$", "200ms"}, // the others are too short to compare
 		{"^BenchmarkBuilder$/^large$/^next$/^clean$", "1x"},
 		{"^BenchmarkBuilder$/^large$/^next$/^new", "10x"}, // the first few take longer
@@ -41,7 +41,7 @@ var packages = []struct {
 	{"internal/lightningcss", []selection{{".", "300ms"}}},
 	{"tailwind4", []selection{{".", "300ms"}}},
 	{"tailwind4/scanner", []selection{{".", "300ms"}}},
-	{"gotwmerge", []selection{{".", "300ms"}}},
+	{"go4windmerge", []selection{{".", "300ms"}}},
 }
 
 // selection has the values of the flags -bench and -benchtime.

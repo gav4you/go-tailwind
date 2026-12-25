@@ -1,11 +1,11 @@
 ---
 id: 55
-question: When is Tailwind's own program the better choice than gotw?
+question: When is Tailwind's own program the better choice than go4wind?
 status: closed
 reach: 5
 impact: 2
 effort: 1
-from: Q3: the README says what gotw does better, but not when it is the wrong choice
+from: Q3: the README says what go4wind does better, but not when it is the wrong choice
 opened: 2026-12-24
 closed: 2026-12-24
 because: answered
@@ -18,14 +18,14 @@ reopen: One of the six is no longer true.
 
 | Tailwind's own program is better when … | Because | Evidence |
 |---|---|---|
-| a config or plugin reads files, fetches something or needs all of JavaScript | `gotw` stops with an error in 10 of 970 stylesheets. The add-on `gotwjs` builds them all, but it is a second program | [progress](../data/progress.md) |
+| a config or plugin reads files, fetches something or needs all of JavaScript | `go4wind` stops with an error in 10 of 970 stylesheets. The add-on `go4windjs` builds them all, but it is a second program | [progress](../data/progress.md) |
 | you want a new release on the day it comes out | a port comes later | S227 |
 | you watch thousands of files all day | with 6,655 files a change shows after 0.08 s in place of 0.59, for an eighth of the processor time. Below 500 files the difference is a twentieth of a second. 8 of 965 stylesheets read 2,000 files or more | S146 |
 | the CSS belongs to a front end with Vite or Next.js, and no Go file has classes | Node is there already, and Tailwind's plugin is one line | S186 |
-| you need a source map of the minified CSS, or a command that sorts class names | `gotw` has neither | S95, S100 |
+| you need a source map of the minified CSS, or a command that sorts class names | `go4wind` has neither | S95, S100 |
 | you want what many people have used for years | Tailwind is installed 110 million times a week. go4wind has no users yet, and one maintainer | S225 |
 
-In everything else that we measured `gotw` is as good or better: the same bytes, a ninth of the time for a build with version 4 and a 38th with version 3 (half of the time in the largest project), and a ninth of the size (S59).
+In everything else that we measured `go4wind` is as good or better: the same bytes, a ninth of the time for a build with version 4 and a 38th with version 3 (half of the time in the largest project), and a ninth of the size (S59).
 
 ## Reported
 

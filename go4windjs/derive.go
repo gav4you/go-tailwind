@@ -1,0 +1,382 @@
+package go4windjs
+
+// Finding what the function of a utility or a variant does, to write it for
+// go4wind. The function is called with marks, with a colour and with the values of
+// the theme: what comes out shows where the value goes.
+
+import (
+	"math"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/dop251/goja"
+)
+
+// Marks stand for a value, or for a part of what is made from it. Only their
+// places in a result matter.
+const (
+	valueMark    = "\ue000"
+	stringMark   = "\ue001" // the value as text
+	modifierMark = "\ue002"
+	suffixMark   = "\ue003" // the modifier, or nothing without one
+	colorMark    = "\ue004" // the colour that the value is, or that it returns
+	variableMark = "\ue005" // around the variable for the opacity of that colour
+	opacityMark  = "\ue006"
+)
+
+// marked is the code for each mark.
+var marked = map[string]string{
+	valueMark:    "value",
+	stringMark:   "value",
+	modifierMark: "modifier",
+	suffixMark:   "modifier ?? ''",
+	colorMark:    "toColorValue(value)",
+	opacityMark:  "opacityValue",
+}
+
+// filled is a result with code in the places of the marks.
+func filled(x any) any {
+	return mapped(x, func(s string, isKey bool) any {
+		p := pattern{""}
+		last := ""
+		for _, r := range s {
+			if c, ok := marked[string(r)]; ok {
+				p, last = append(p, c, ""), string(r)
+			} else {
+				p[len(p)-1] += string(r)
+			}
+		}
+		switch {
+		case len(p) == 1:
+			return str(s)
+		case s == last && !isKey && last != stringMark && last != suffixMark:
+			return code(p[1])
+		}
+		return p
+	})
+}
+
+// mapped is x with what f returns for its strings.
+func mapped(x any, f func(s string, isKey bool) any) any {
+	switch x := x.(type) {
+	case str:
+		return f(string(x), false)
+	case list:
+		out := make(list, len(x))
+		for i, v := range x {
+			out[i] = mapped(v, f)
+		}
+		return out
+	case object:
+		out := make(object, len(x))
+		for i, p := range x {
+			key := p.key
+			if s, ok := key.(str); ok {
+				key = f(string(s), true)
+			}
+			out[i] = property{key, mapped(p.value, f)}
+		}
+		return out
+	case choice:
+		return choice{mapped(x.test, f), mapped(x.yes, f), mapped(x.no, f)}
+	case lookup:
+		return lookup{mapped(x.of, f), mapped(x.key, f), mapped(x.other, f)}
+	case call:
+		return call{x.fn, mapped(list(x.args), f).(list)}
+	}
+	return x
+}
+
+// with is x with new text in the place of old.
+func with(x any, old, new string) any {
+	return mapped(x, func(s string, _ bool) any { return str(strings.ReplaceAll(s, old, new)) })
+}
+
+// has reports whether there is one of the marks in x.
+func has(x any, marks string) (found bool) {
+	mapped(x, func(s string, _ bool) any {
+		found = found || strings.ContainsAny(s, marks)
+		return str(s)
+	})
+	return found
+}
+
+// namedValue is one of the values that a utility or a variant has a name for.
+type namedValue struct {
+	name  string
+	value goja.Value
+}
+
+// ofValue is the function f of a utility or a variant as code. From the ways to
+// write it, it takes the one that is right for the most classes: others returns
+// how many it is wrong for, or -1 when go4wind can't use it.
+func (g *migration) ofValue(f *goja.Object, values []namedValue, others func(x any) int) (best any, least int) {
+	mark := g.e.vm.ToValue(valueMark)
+	byExample := func() any {
+		texts := []string{}
+		for _, v := range values {
+			if goja.IsString(v.value) && len(v.value.String()) > 1 {
+				texts = append(texts, v.value.String())
+			}
+		}
+		// A long one is easy to find in a result.
+		slices.SortStableFunc(texts, func(a, b string) int { return len(b) - len(a) })
+		for _, t := range texts {
+			if x := g.result(f, g.e.vm.ToValue(t), nil); !isNothing(x) {
+				return g.result(f, g.e.vm.ToValue(t), func(x any) any { return with(x, t, valueMark) })
+			}
+		}
+		return nil
+	}
+	ofMark := g.result(f, mark, nil)
+	// onlyIf is for a function that does nothing for what is not a number.
+	onlyIf := func(test string) func() any {
+		return func() any {
+			x := byExample()
+			if isNothing(x) || ofMark == nil || !isNothing(ofMark) {
+				return nil
+			}
+			return returning(choice{code(test), x, ofMark})
+		}
+	}
+	ways := []func() any{
+		func() any { return returning(ofMark) },
+		func() any { return returning(with(ofMark, valueMark, stringMark)) },
+		func() any { return returning(g.result(f, g.colorProbe(), withAlpha)) },
+		func() any { return returning(byExample()) },
+		onlyIf("parseFloat(value) >= 0"),
+		onlyIf("parseFloat(value) >= 0 && String(parseFloat(value)) !== value"), // with a unit
+		func() any { return g.source(f) },
+		func() any { return returning(g.table(f, values, ofMark)) },
+	}
+	best, least = arrow{"() =>", code("null")}, math.MaxInt
+	var tried []any
+	for _, way := range ways {
+		x := way()
+		if x == nil || slices.ContainsFunc(tried, func(y any) bool { return reflect.DeepEqual(x, y) }) {
+			continue
+		}
+		tried = append(tried, x)
+		if n := others(x); n >= 0 && n < least {
+			best, least = x, n
+		}
+		if least == 0 {
+			break
+		}
+	}
+	return best, least
+}
+
+// result is what f returns for a value, with the modifier in its places, or nil
+// when it fails. change is for the result, before that.
+func (g *migration) result(f *goja.Object, v goja.Value, change func(x any) any) any {
+	run, _ := goja.AssertFunction(f)
+	call := func(modifier any) (x any) {
+		_ = g.try(func() {
+			extra := g.e.vm.NewObject()
+			set(extra, "modifier", modifier)
+			x = g.value(g.e.call(run, v, extra), inCall, 0)
+		})
+		each(x, func(part any) {
+			if _, ok := part.(*goja.Object); ok {
+				x = nil // a function
+			}
+		})
+		if x != nil && change != nil {
+			x = change(x)
+		}
+		return x
+	}
+	x, y := call(goja.Null()), call(modifierMark)
+	if x == nil || y == nil {
+		return x
+	}
+	return byModifier(x, y)
+}
+
+// isNothing reports whether a function that returned x says with it that a
+// class does not exist.
+func isNothing(x any) bool {
+	l, ok := x.(list)
+	return x == nil || x == code("undefined") || x == code("null") || x == str("") || ok && len(l) == 0
+}
+
+// returning is a function of a value and its modifier that returns x, or nil
+// when that is nothing or has a mark that there is no code for.
+func returning(x any) any {
+	if isNothing(x) || has(x, variableMark) {
+		return nil
+	}
+	value, modifier := has(x, valueMark+stringMark+colorMark), has(x, modifierMark+suffixMark)
+	each(x, func(x any) {
+		if c, ok := x.(code); ok {
+			value = value || uses(string(c), "value") > 0
+		}
+	})
+	head := "() =>"
+	switch {
+	case value && modifier:
+		head = "(value, { modifier }) =>"
+	case value:
+		head = "(value) =>"
+	case modifier:
+		head = "(_, { modifier }) =>"
+	}
+	return arrow{head, filled(x)}
+}
+
+// byModifier is code for the result x without a modifier and y with one.
+func byModifier(x, y any) any {
+	if reflect.DeepEqual(x, y) {
+		return x
+	}
+	switch a := x.(type) {
+	case object:
+		b, ok := y.(object)
+		if !ok || !slices.EqualFunc(a, b, func(p, q property) bool { return p.key == q.key }) {
+			break
+		}
+		out := make(object, len(a))
+		for i, p := range a {
+			out[i] = property{p.key, byModifier(p.value, b[i].value)}
+		}
+		return out
+	case list:
+		b, ok := y.(list)
+		if !ok || len(a) != len(b) {
+			break
+		}
+		out := make(list, len(a))
+		for i, v := range a {
+			out[i] = byModifier(v, b[i])
+		}
+		return out
+	case str:
+		if b, ok := y.(str); ok && strings.ReplaceAll(string(b), modifierMark, "") == string(a) {
+			return with(b, modifierMark, suffixMark)
+		}
+	case code: // null
+		if y == str(modifierMark) {
+			return y
+		}
+	}
+	return choice{str(modifierMark), y, x}
+}
+
+// colorProbe is a colour that is a function. It returns marks.
+func (g *migration) colorProbe() goja.Value {
+	return g.e.function("color", func(c goja.FunctionCall) goja.Value {
+		color := colorMark
+		if o, ok := c.Argument(0).(*goja.Object); ok {
+			if v := o.Get("opacityVariable"); !isNullish(v) {
+				color += variableMark + v.String() + variableMark
+			} else if !isNullish(o.Get("opacityValue")) {
+				color += variableMark
+			}
+		}
+		return g.e.vm.ToValue(color)
+	})
+}
+
+// withAlpha is a result for the colour probe with what withAlphaVariable() of
+// Tailwind made in it as a call of that function.
+func withAlpha(x any) any {
+	switch x := x.(type) {
+	case list:
+		out := make(list, len(x))
+		for i, v := range x {
+			out[i] = withAlpha(v)
+		}
+		return out
+	case object:
+		var out object
+		for _, p := range x {
+			s, _ := p.value.(str)
+			parts := strings.Split(string(s), variableMark)
+			if len(parts) != 3 || parts[0] != colorMark || parts[2] != "" {
+				out = append(out, property{p.key, withAlpha(p.value)})
+				continue
+			}
+			// The variable comes before the properties that use it.
+			variable := str(parts[1])
+			i := slices.IndexFunc(out, func(q property) bool { return q.key == variable })
+			if i < 0 {
+				return x
+			}
+			options := object{{str("color"), str(valueMark)}, {str("property"), p.key}, {str("variable"), variable}}
+			if before, ok := out[i].value.(call); ok {
+				properties := before.args[0].(object)[1].value
+				if l, ok := properties.(list); ok {
+					options[1].value = append(l, p.key)
+				} else {
+					options[1].value = list{properties, p.key}
+				}
+			}
+			out[i].value = call{"withAlphaVariable", list{options}}
+		}
+		for i, p := range out {
+			if c, ok := p.value.(call); ok && c.fn == "withAlphaVariable" {
+				if out[i].key = nil; len(out) == 1 {
+					return c
+				}
+			}
+		}
+		return out
+	}
+	return x
+}
+
+// table looks up the results of f for these values, except where ofMark, the
+// result for a mark, says already what they are. For other values it is that.
+func (g *migration) table(f *goja.Object, values []namedValue, ofMark any) any {
+	if isNothing(ofMark) {
+		ofMark = code("null")
+	}
+	results := object{}
+	functions := false
+	for _, v := range values {
+		if isFunction(v.value) {
+			functions = true
+			continue
+		}
+		x := g.result(f, v.value, nil)
+		as := mapped(ofMark, func(s string, isKey bool) any {
+			if s == valueMark && !isKey {
+				return g.value(v.value, inCall, 0)
+			}
+			return str(strings.ReplaceAll(s, valueMark, v.value.String()))
+		})
+		key := str(v.value.String())
+		if x != nil && !reflect.DeepEqual(x, as) && !slices.ContainsFunc(results, func(p property) bool { return p.key == key }) {
+			results = append(results, property{key, x})
+		}
+	}
+	if len(results) == 0 {
+		return nil
+	}
+	var x any = lookup{results, code("value"), ofMark}
+	if functions {
+		x = choice{code("typeof value === 'function'"), code("null"), x}
+	}
+	return x
+}
+
+// tableOfNames is a function that has each value's name as the value, with the
+// result for the value. It is for values that are not text or a number.
+func (g *migration) tableOfNames(f *goja.Object, values []namedValue) any {
+	results := object{}
+	for _, v := range values {
+		if x := g.result(f, v.value, nil); !isNothing(x) {
+			results = append(results, property{str(v.name), x})
+		}
+	}
+	return returning(lookup{results, code("value"), code("null")})
+}
+
+// needNames reports whether a value is an object, which a table can't have.
+func needNames(values []namedValue) bool {
+	return slices.ContainsFunc(values, func(v namedValue) bool {
+		return !isFunction(v.value) && strings.Contains(v.value.String(), "[object ")
+	})
+}
