@@ -416,6 +416,27 @@ func TestNoClassesFolders(t *testing.T) {
 	check("link/web", "link")
 }
 
+// TestNoClassesGone: a file that is gone doesn't count, also before Watch searches again.
+func TestNoClassesGone(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"tailwind.config.js": "module.exports = { content: ['./*.html'] }", "input.css": "@tailwind utilities;", "a.html": "?", "b.html": "?",
+	})
+	w := calmWatch{watcher: watcher{b: NewBuilder(Options{Dir: p.dir, Input: p.path("input.css")})}}
+	patterns := " the content patterns in " + p.path("tailwind.config.js")
+	for i, why := range []string{
+		"the 2 files that match" + patterns + " have none",
+		filepath.ToSlash(p.path("a.html")) + ", the only file that matches" + patterns + ", has none",
+	} {
+		if i > 0 {
+			os.Remove(p.path("b.html"))
+			p.write("input.css", "@tailwind utilities;\n")
+		}
+		if e, want := w.untilCalm(), "the stylesheet has no classes, because "+why; e.Err != nil || len(e.Warnings) != 1 || e.Warnings[0] != want {
+			t.Errorf("%v, %q, want %q", e.Err, e.Warnings, want)
+		}
+	}
+}
+
 // TestNoClassesAgain: a Builder says what is right for the files as they are now.
 func TestNoClassesAgain(t *testing.T) {
 	p := newProject(t, map[string]string{

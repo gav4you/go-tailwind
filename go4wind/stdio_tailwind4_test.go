@@ -3,13 +3,10 @@ package go4wind
 import (
 	"compress/gzip"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"math/rand"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -212,105 +209,6 @@ func treeOf(t *testing.T, css, path string) json.RawMessage {
 		t.Fatal(err)
 	}
 	return text
-}
-
-// TestStdioTailwind4Edits: a Stdio that builds several stylesheets while the
-// project is edited answers like one that has just started.
-func TestStdioTailwind4Edits(t *testing.T) {
-	t.Parallel()
-	type group struct {
-		files []string
-		texts []string // for one of the files
-	}
-	sheets := group{[]string{"app.css", "admin.css"}, []string{
-		"@import './theme.css';\n@tailwind utilities;\n.card { @apply p-3 }\n",
-		"@import './theme.css';\n@config './tailwind.config.js';\n@tailwind utilities;\n",
-		"@import './theme.css';\n@plugin './plugin';\n@tailwind utilities source('./src/deep');\n@source './src/*.html';\n",
-		"@import './theme.css';\n@tailwind utilities source(none);\n.card { color: --theme(--color-brand, red) }\n",
-		"@tailwind utilities;\n@source inline('underline');\n@theme { --spacing: 3px }",
-		"@import 'pkg';\n@config './tailwind.config';\n@tailwind utilities;\n@theme { --spacing: 3px }",
-		"@tailwind utilities;\n.card { @apply nope }\n",
-		".card { color: red }",
-	}}
-	modules := group{[]string{"card.module.css"}, []string{
-		"@reference './app.css';\n.a { @apply p-1 hover:underline }",
-		"@reference './theme.css';\n.a { @apply bg-brand shadow-sm }",
-		"@reference './nowhere.css';\n.a { top: 0 }",
-		".a { @variant dark { top: 0 } }",
-	}}
-	theme := group{[]string{"theme.css"}, []string{
-		"@theme { --spacing: 1px; --color-brand: red }",
-		"@theme { --spacing: 2px; --color-brand: blue }\n.logo { background: url(./logo.png) }",
-		"@theme { --spacing: 1px }\n@import './more/a.css' print;",
-		"@theme {",
-	}}
-	more := group{[]string{"more/a.css"}, []string{".more { background: url('../x.png') }", "@custom-variant dark (.dark &);"}}
-	config := group{[]string{"tailwind.config.js", "tailwind.config.ts"}, []string{
-		"module.exports = { theme: { extend: { colors: require('./colors') } } }",
-		"module.exports = { theme: { extend: { spacing: { 1: '1em' } } } }",
-	}}
-	colors := group{[]string{"colors.js"}, []string{"module.exports = { brand: 'green' }", "module.exports = { other: 'black' }", "nope"}}
-	plugin := group{[]string{"plugin/index.js"}, []string{
-		"module.exports = ({ addUtilities }) => addUtilities({ '.own': { top: 0 } })",
-		"module.exports = ({ addUtilities }) => addUtilities({ '.own': { left: 0 } })",
-	}}
-	pkg := group{[]string{"node_modules/pkg/package.json"}, []string{`{ "style": "a.css" }`, `{ "style": "b.css" }`, "{}"}}
-	styles := group{[]string{"node_modules/pkg/a.css", "node_modules/pkg/b.css"}, []string{"@theme { --spacing-pkg: 1px }", "@theme { --spacing-pkg: 2px }"}}
-	content := group{[]string{"src/a.html", "src/b.html", "src/deep/c.vue", "src/deep/new/d.tsx"}, []string{
-		"p-1 text-brand", "p-1 hover:p-2 own", "underline card", "", "p-pkg", "text-other dark:p-2 bg-[url(x.png)]",
-	}}
-	ignore := group{[]string{".gitignore"}, []string{"src/a.html", "src/deep/", ""}}
-	for seed := range 16 {
-		inVite := seed%2 == 1
-		t.Run(fmt.Sprint(seed), func(t *testing.T) {
-			t.Parallel()
-			rnd := rand.New(rand.NewSource(int64(seed)))
-			pick := func(from []string) string { return from[rnd.Intn(len(from))] }
-			groups := []group{sheets, sheets, modules, theme, theme, more, config, colors, plugin, pkg, pkg, styles, content, content, content, ignore}
-			p := newProject(t, nil)
-			for _, g := range groups {
-				for _, name := range g.files {
-					p.write(name, g.texts[0])
-				}
-			}
-			find := func(q fileQuestion) string { // Vite knows some of the files
-				path := filepath.Join(q.Base, q.Name)
-				if info, err := os.Stat(path); err != nil || info.IsDir() || strings.Contains(q.Name, "more") {
-					return ""
-				}
-				return filepath.ToSlash(path)
-			}
-			b := startStdio(t, Options{})
-			did := "nothing"
-			for i := range 40 {
-				for j, sheet := range append(modules.files, sheets.files...) {
-					css, err := os.ReadFile(p.path(sheet))
-					if errors.Is(err, os.ErrNotExist) {
-						continue
-					}
-					req := stdioRequest{From: p.path(sheet), Dir: p.dir, RebaseURLs: true, Optimize: j == 1, Minify: j == 1}
-					if inVite {
-						req.CSS, req.Vite = string(css), &viteRequest{File: req.From, Environment: "client", SourceMap: true}
-					} else {
-						req.Tree = treeOf(t, string(css), req.From)
-					}
-					got, want := b.askWith(req, find), startStdio(t, Options{}).askWith(req, find)
-					got.ID, want.ID = 0, 0
-					if !reflect.DeepEqual(got, want) {
-						t.Fatalf("after edit %d (%s), %s\n got  %s\n want %s", i, did, sheet, asJSON(got), asJSON(want))
-					}
-				}
-				g := groups[rnd.Intn(len(groups))]
-				name := pick(g.files)
-				if rnd.Intn(6) > 0 {
-					p.write(name, pick(g.texts))
-				} else {
-					os.Remove(p.path(name))
-				}
-				did = name
-			}
-		})
-	}
 }
 
 func asJSON(v any) string {

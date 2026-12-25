@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -105,8 +106,7 @@ func TestVersion(t *testing.T) {
 		if _, ok := test.files["app.css"]; ok {
 			test.options.Input = p.path("app.css")
 		}
-		read := deps{}
-		version, reason, missing, err := test.options.version(read)
+		version, reason, missing, err := test.options.version(&versionFiles{deps: deps{}})
 		if err != nil {
 			t.Errorf("%v: %v", test.files, err)
 		}
@@ -126,7 +126,7 @@ func TestVersion(t *testing.T) {
 			}
 		}
 	}
-	if _, _, _, err := (Options{Input: "missing.css"}).version(deps{}); !errors.Is(err, fs.ErrNotExist) {
+	if _, _, _, err := (Options{Input: "missing.css"}).version(&versionFiles{deps: deps{}}); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("without a file: %v", err)
 	}
 }
@@ -222,6 +222,30 @@ func TestWatchVersionOfInput(t *testing.T) {
 	want("tailwind.config.json", "", "p-1 p-2", 4, `@import "tailwindcss"`, unused)
 	p.write("app.css", "@import 'tailwindcss';\n@config './tailwind.config.json';\n@theme { --spacing: 1px; }\n")
 	want("app.css", "", "p-1 p-2", 4, `@import "tailwindcss"`)
+}
+
+// TestVersionOfImport: an import that leads to another file can change the version.
+func TestVersionOfImport(t *testing.T) {
+	p := newProject(t, map[string]string{
+		"app.css": "@import './theme';\n@tailwind utilities;\n", "theme.css": ".a { top: 0 }\n", "a.html": "p-1",
+		"tailwind.config.js": "module.exports = { content: ['./*.html'] }\n",
+	})
+	o := Options{Dir: p.dir, Input: p.path("app.css")}
+	b := NewBuilder(o)
+	check := func(version int) {
+		t.Helper()
+		got, err := b.Build()
+		if want, _ := Build(o); err != nil || got.Version != version || !reflect.DeepEqual(got, want) {
+			t.Errorf("Tailwind %d, %v\n%+v\nwant\n%+v", version, err, got, want)
+		}
+	}
+	check(3)
+	p.write("theme", "@theme { --spacing: 1px; }\n") // comes before theme.css
+	check(4)
+	p.remove("theme")
+	check(3)
+	p.write("theme", ".b { top: 0 }\n")
+	check(3)
 }
 
 // TestVersionOfSheet: many stylesheets in a Node build have no sign of a version, or

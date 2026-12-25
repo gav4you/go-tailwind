@@ -54,6 +54,7 @@
 - In development, a page with `go4winddev` stopped following your edits after its connection died without a word: behind the proxy of Vite or Browsersync when the app was restarted, and on a phone that changed its network. Behind the proxy of air before v1.64, new styles and errors never got to the page. Now they do.
 - With Tailwind 4, watch mode and Node builds notice when a name in the stylesheet leads to another file, such as after an update of a package with pnpm. Until now they used the old file until the next edit of the stylesheet. And `go4wind -watch` says when the folder in `source(…)` is gone.
 - In development with htmx 1 or 2 and `hx-boost` or `hx-push-url`, a page showed its old text after someone went back to it, if its template had changed. And with htmx and Turbo, the message about a mistake in the stylesheet went away with the next link.
+- In watch mode, the reason why a stylesheet has no classes no longer counts pages that are gone.
 
 ## v1.1.0 (2026-12-25)
 

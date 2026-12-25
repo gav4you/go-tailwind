@@ -19,14 +19,15 @@ func (b *Builder) loadVersion() error {
 	if last != nil && !last.changed(note) && !b.missing {
 		return b.versionErr
 	}
-	b.versionOf = deps{}
-	version, reason, missing, err := b.o.version(b.versionOf)
-	b.versionErr = err
+	files := versionFiles{deps: deps{}}
+	version, reason, missing, err := b.o.version(&files)
+	b.versionOf, b.versionErr = files.deps, err
 	if err == nil {
 		b.res.Version, b.res.VersionReason = version, reason
 		if version == b.version {
 			if version == 3 {
-				b.missing = missing
+				b.missing, b.names = missing, nil
+				b.addNames(files.names...)
 			}
 			return nil
 		}
@@ -47,6 +48,7 @@ func (b *Builder) loadVersion() error {
 		b.version, b.missing, b.stale = version, missing, true
 		b.config, b.cfg, b.cfgPath, b.input, b.names, b.engine, b.unused = nil, nil, "", nil, nil, nil, ""
 		b.find, b.found, b.all, b.files, b.content = nil, nil, false, nil, nil
+		b.addNames(files.names...)
 	}
 	return err
 }
@@ -55,7 +57,7 @@ func (b *Builder) loadVersion() error {
 // one that the project is written for, with what tells that. It reads the
 // project with files. missing says that a stylesheet which could change the
 // answer is not there.
-func (o Options) version(files deps) (version int, reason string, missing bool, err error) {
+func (o Options) version(files *versionFiles) (version int, reason string, missing bool, err error) {
 	switch {
 	case o.Version != 0:
 		return o.Version, "", false, nil
@@ -127,7 +129,7 @@ func (o Options) versionOfSheet(css, file string) int {
 	if o.isForTailwind3() {
 		return 3
 	}
-	files, folder := deps{}, o.Dir
+	files, folder := versionFiles{deps: deps{}}, o.Dir
 	is3, is4 := false, false
 	if text, err := files.read(filepath.Join(o.Dir, "package.json")); err == nil {
 		is3, is4 = packageWith3.Match(text), packageWith4.Match(text)
@@ -171,10 +173,16 @@ var (
 	versionBefore4 = lazyregexp.New(`"version"\s*:\s*"[0-3]\.`)
 )
 
+// versionFiles are the files that tell the version of Tailwind CSS.
+type versionFiles struct {
+	deps
+	names []named // which the stylesheets among them import
+}
+
 // findSign returns the sign that counts in a stylesheet and in those that it
 // imports. missing says that one of those is not there. It skips stylesheets
 // that d has already.
-func (d deps) findSign(css, file, base string) (best filekind.Sign, missing bool) {
+func (d *versionFiles) findSign(css, file, base string) (best filekind.Sign, missing bool) {
 	best, imports := filekind.FindSign(css)
 	best.File = file
 	for _, name := range imports {
@@ -186,7 +194,8 @@ func (d deps) findSign(css, file, base string) (best filekind.Sign, missing bool
 		}
 		sheet, err := tailwind4.LoadFile(name, base)
 		if err == nil {
-			if d[sheet.Path] != nil {
+			d.names = append(d.names, importOf(sheet, name, base))
+			if d.deps[sheet.Path] != nil {
 				continue
 			}
 			err = d.readStylesheet(&sheet, name, base)
