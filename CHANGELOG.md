@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0 (not released yet)
+## v1.0.0 (2026-12-25)
 
 The first release of go4wind: Tailwind CSS 3.4.19 and 4.3.5, written in Go for Go developers. It needs no Node, JavaScript engine, cgo or wasm, and has no dependencies. The same config, classes and input CSS give the stylesheet that Tailwind itself writes, byte for byte, apart from the [known limits](README.md#known-limits).
 

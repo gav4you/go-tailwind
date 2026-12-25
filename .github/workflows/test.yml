@@ -25,7 +25,7 @@ jobs:
           - { os: ubuntu-latest, go: stable }
           - { os: windows-latest, go: stable }
           # ARM, like current Macs: floating-point results can differ there.
-          # GitHub is short of Macs, so mac.yml uses them only after a merge.
+          # GitHub is short of Macs, so mac.yml uses them only a few times a day.
           - { os: ubuntu-24.04-arm, go: stable }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +35,12 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: false # the core has no dependencies, and the add-on only a few
+      # On a Mac the folder for temporary files is behind a link. A test that doesn't
+      # expect that fails here too, and not only there after the merge.
+      - run: |
+          mkdir "$RUNNER_TEMP/files" && ln -s files "$RUNNER_TEMP/link"
+          echo "TMPDIR=$RUNNER_TEMP/link" >> "$GITHUB_ENV"
+        if: matrix.os == 'ubuntu-24.04-arm'
       - run: go vet ./...
       # Without -count=1 Go looks up every file that the tests used once more, to
       # remember the result. That takes some minutes on Windows.

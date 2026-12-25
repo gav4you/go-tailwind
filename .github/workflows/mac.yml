@@ -1,11 +1,10 @@
-# Tests on Macs. GitHub has few of them, and a job can wait long for one or be
-# cancelled, so no pull request waits for this: it runs after a merge, and again
-# a few times a day for what has not passed on both yet.
+# Tests on Macs. GitHub has few of them: after a merge, every third job was cancelled
+# because it had waited 15 minutes for one, and the commit looked as if it had failed.
+# So this runs a few times a day, for what has not passed on both kinds of Mac yet,
+# and no pull request waits for it.
 name: mac
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "47 3,9,15,21 * * *"
   workflow_dispatch:

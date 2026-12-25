@@ -1,0 +1,82 @@
+# Publishes the versions that have a date in CHANGELOG.md and no tag yet: it looks
+# whether all is there, tags them, and has release.yml make their releases. From then
+# on everybody can install them, and nobody can take that back. So this never starts by
+# itself, and no script or bot may start it: a person does, under Actions, with "Run
+# workflow". RELEASING.md says what comes before that.
+name: publish
+run-name: ${{ inputs.trial && 'Look whether everything is ready, and publish nothing' || 'Publish' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Only look whether everything is ready, and publish nothing
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  tag:
+    name: ${{ inputs.trial && 'Look whether everything is ready' || 'Tag the versions' }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write # looks whether the tests have passed, and starts release.yml
+      contents: write # pushes the tags
+    outputs:
+      versions: ${{ steps.tag.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # with the tags and the commits of the versions
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - id: tag
+        run: |
+          if [ "$TRIAL" = true ]; then
+            tools/publish/publish.sh check
+          else
+            gh auth setup-git
+            tools/publish/publish.sh tags
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          TRIAL: ${{ inputs.trial }}
+
+  install:
+    name: Install them as anybody would
+    needs: tag
+    if: ${{ !inputs.trial }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          for version in $VERSIONS; do
+            for command in cmd/go4wind go4windjs/cmd/go4windjs; do
+              # Go's proxy can take a moment to see a new tag
+              for wait in 15 30 60 120 0; do
+                if go install "github.com/$GITHUB_REPOSITORY/$command@$version"; then break; fi
+                if [ "$wait" = 0 ]; then exit 1; fi
+                sleep "$wait"
+              done
+              "$(go env GOPATH)/bin/${command##*/}" -version | tee version.txt
+              grep --fixed-strings "$version," version.txt
+            done
+          done
+        env:
+          VERSIONS: ${{ needs.tag.outputs.versions }}

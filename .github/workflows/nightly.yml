@@ -1,7 +1,8 @@
-# Compares the engines with the real tools on new random input every night, and
-# looks for input that crashes them: see reference/fuzz/hunt.mjs. What it finds
-# goes into one issue. The run is red only when the hunt itself did not work, or
-# when Go's race detector finds something in the tests.
+# Compares the engines with the real tools every night: on new random input, also
+# to look for input that crashes them (reference/fuzz/hunt.mjs), and on the
+# stylesheets of 896 public projects (research/bench). What it finds goes into one
+# issue. The run is red only when the comparison itself did not work, or when Go's
+# race detector finds something in the tests.
 name: nightly
 
 on:
@@ -27,14 +28,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: tailwind3-x64, what: projects, os: ubuntu-latest }
-          # Floating-point results can differ on ARM
-          - { name: tailwind3-arm64, what: projects, os: ubuntu-24.04-arm }
-          - { name: tailwind4-x64, what: "classes,stylesheets", os: ubuntu-latest }
-          - { name: tailwind4-arm64, what: "classes,stylesheets", os: ubuntu-24.04-arm }
+          - { name: tailwind3-x64, what: "projects,minified,images", os: ubuntu-latest }
+          # Floating-point results can differ on ARM. They do with the C library of
+          # ubuntu-24.04, see "Modern colours" in NOTES.md
+          - { name: tailwind3-arm64, what: "projects,minified,images", os: ubuntu-26.04-arm }
+          - { name: tailwind4-x64, what: "classes,stylesheets,optimize,css", os: ubuntu-latest }
+          - { name: tailwind4-arm64, what: "classes,stylesheets,optimize,css", os: ubuntu-26.04-arm }
           - { name: scanner, what: "texts,trees,patterns", os: ubuntu-latest }
-          - { name: loading, what: "loading,reading", os: ubuntu-latest }
-          - { name: crashes, what: "build,config,minify,check,judge,has,compile,extract,pattern", os: ubuntu-latest }
+          - { name: loading, what: "loading,reading,programs", os: ubuntu-latest }
+          - { name: crashes, what: "build,config,minify,check,judge,has,merge,compile,extract,pattern", os: ubuntu-latest, cache: fuzz }
+          - { name: slow-texts, what: "slow", os: ubuntu-latest, cache: slow }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,19 +55,86 @@ jobs:
         working-directory: reference/tailwind4
       # The input that Go found worth trying, so that each night goes on from it
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.name == 'crashes'
+        if: matrix.cache
         with:
           path: ~/.cache/go-build/fuzz
-          key: fuzz-${{ github.run_id }}
-          restore-keys: fuzz-
+          key: ${{ matrix.cache }}-${{ github.run_id }}
+          restore-keys: ${{ matrix.cache }}-
       - run: node reference/fuzz/hunt.mjs "$WHAT" "$MINUTES" "$((GITHUB_RUN_NUMBER * 1000 + JOB * 100))" results
         env:
           WHAT: ${{ matrix.what }}
           MINUTES: ${{ inputs.minutes || '50' }}
           JOB: ${{ strategy.job-index }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: ${{ matrix.name }}
+          path: results
+          retention-days: 14
+
+  # Tailwind and go4windjs run what strangers wrote in the configs of these projects.
+  # run.sh does that without network and as another user. Besides, this job has no
+  # secrets, may only read, and saves nothing that another one would run.
+  projects:
+    name: Public projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: go vet ./... && go test ./...
+        working-directory: research
+      - run: research/bench/run.sh /tmp/bench results
+      - run: cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-projects
+          path: results
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stylesheets # for the next job
+          path: /tmp/bench/*/out/tailwind*
+          retention-days: 1
+
+  # The same projects where paths and files work in another way. Only go4wind builds
+  # them there, and it runs nothing from a project.
+  projects-windows:
+    name: Public projects on Windows
+    needs: projects
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stylesheets
+          path: stylesheets
+      - run: research/bench/run.sh "$RUNNER_TEMP/bench" results stylesheets
+      - run: cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-projects-windows
           path: results
           retention-days: 14
 
@@ -84,8 +154,22 @@ jobs:
       - run: go test -race -count=1 -timeout 30m ./...
         working-directory: go4windjs
 
+  # GitHub starts scheduled runs late or never. This workflow is started by hand
+  # then, and so starts the other one that has to run each day.
+  releases:
+    name: Start Tailwind releases
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tailwind-releases.yml/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   report:
-    needs: hunt
+    needs: [hunt, projects, projects-windows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-slim
     timeout-minutes: 10
@@ -98,13 +182,14 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: "!stylesheets"
           path: results
       - run: node reference/fuzz/report.mjs results "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Open an issue, or add to the open one
         if: hashFiles('issue.md') != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: Random input that comes out wrong
+          TITLE: What the nightly run found
         run: |
           issues=repos/$GITHUB_REPOSITORY/issues
           number=$(gh api "$issues?creator=github-actions[bot]" --jq 'map(select(.title == env.TITLE))[0].number // empty')
