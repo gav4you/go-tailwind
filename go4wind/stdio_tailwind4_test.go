@@ -381,6 +381,9 @@ func TestStdioTailwind4Options(t *testing.T) {
 	if got := ask(Options{}, css); got.Error != nil || len(got.Warnings) > 0 {
 		t.Errorf("without classes, where Tailwind says nothing: %s", asJSON(got))
 	}
+	if got := ask(Options{}, "a { top: 0 } @import url('https://example.com/a.css');"+css); got.Error != nil || len(got.Warnings) > 0 {
+		t.Errorf("with a late @import, which bundlers move: %s", asJSON(got))
+	}
 }
 
 // TestStdioTailwind4Modules: the stylesheets of a Node build share a plugin, which
