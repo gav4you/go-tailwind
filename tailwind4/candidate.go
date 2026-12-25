@@ -304,6 +304,9 @@ func (ds *designSystem) parseVariant(raw string) *variant {
 		}
 		ds.tooDeep = false
 		ds.parsedVariants.set(raw, v)
+		if v != nil {
+			ds.order = nil
+		}
 	}
 	return v
 }

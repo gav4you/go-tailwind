@@ -13,7 +13,8 @@ import (
 )
 
 var (
-	svgAddress    = lazyregexp.New(`(?i)data:image/svg\+xml(;(?:(?:charset=)?utf-8|base64))?,`)
+	svgAddress    = lazyregexp.New(`(?i)data:image/svg\+xml(?:;(?:(?:charset=)?utf-8|base64))?,`)
+	svgInBase64   = lazyregexp.New(`(?i)data:image/svg\+xml;base64,`)
 	cssEscapeRe   = lazyregexp.New(`\\(?s:\r\n|.)`)
 	escapedQuotes = lazyregexp.New(jsRe(`\b([\w-]+)\s*=\s*\\"((?s:.)+?)\\"`))
 )
@@ -43,14 +44,14 @@ func (m *cssnano) minifySVGs(root *Node) {
 var errSVG = errors.New("no address of an SVG image that can be shorter")
 
 func minifySVGAddress(s, quote string) (address, newQuote string, err error) {
-	prefix := svgAddress.FindStringSubmatchIndex(s)
+	prefix := svgAddress.FindStringIndex(s)
 	if prefix == nil {
 		return "", "", errSVG
 	}
-	if prefix[2] >= 0 && strings.EqualFold(s[prefix[2]:prefix[3]], ";base64") {
+	if svgInBase64.MatchString(s) { // The original also takes an address for base64 that has this in its image.
 		// What new URL() leaves out
 		s = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(strings.TrimFunc(s, func(r rune) bool { return r <= ' ' }))
-		if prefix = svgAddress.FindStringSubmatchIndex(s); prefix[0] != 0 {
+		if prefix = svgAddress.FindStringIndex(s); prefix[0] != 0 {
 			return "", "", errSVG
 		}
 		data, hash, hasHash := strings.Cut(s[prefix[1]:], "#")

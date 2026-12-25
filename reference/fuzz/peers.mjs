@@ -39,7 +39,8 @@ export function mistaken(css, minified) {
   const rules = (end) => [...css.matchAll(/(@[^@;{}]+)([;{]|$)/g)].filter((m) => (m[2] || ';') === end).map((m) => m[1].trim().replace(/\s+/g, ' '))
   // Without escapes, comments and attributes
   const simple = css.replace(/\\([\da-f]{1,6}\s?|[^])/gi, '_').replace(/\/\*[^]*?\*\/|\[[^\]]*\]/g, '')
-  const uncommented = css.replace(/\/\*(?!!)[^]*?\*\//g, ' ') // cssnano takes /*! a */ for three values
+  // Without comments and addresses. cssnano takes /*! a */ for three values
+  const short = css.replace(/\/\*(?!!)[^]*?\*\//g, ' ').replace(/url\([^)]*\)/gi, 'url')
   let comment = false
   try {
     postcss.parse(minified).walkRules((rule) => {
@@ -57,7 +58,7 @@ export function mistaken(css, minified) {
     // [a/**/|b] becomes [ab]
     /\*\/\|(?!=)/.test(css) ||
     // The third value and those after it are lost, which is invalid anyway
-    /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(uncommented) ||
+    /(?<![\w-])(-\w+-)?columns\s*:\s*([^\0-\x20;{}]+[\0-\x20]+){2}[^\0-\x20;{}!]/i.test(short) ||
     // go4wind can't write hosts such as é.com in ASCII
     /\/\/[^\s"'()/]*[^\x00-\x7f]/.test(css) ||
     // Older versions of Node leave the ".." in http://a.b/c/.d/../e and file:///C:a/../b, and the "^" in //a.b/^
