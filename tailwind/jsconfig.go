@@ -665,7 +665,12 @@ func (i *jsImported) namespace(m *jsModule, at jsread.Stmt) any {
 func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 	switch {
 	case i.names.Has(name):
-		return m.run.get(i.names, name)
+		v := m.run.get(i.names, name)
+		if name == "default" && isNullish(v) && !m.run.nodeOnly {
+			// jiti takes all that the file exports then
+			m.unsupported(at, "a file whose default export is "+jsToString(v))
+		}
+		return v
 	case name == moduleExports && !i.file.passesOnModule():
 		return i.value // import x = require()
 	case i.names != nil:

@@ -125,10 +125,17 @@ func normalizeURL(s string) (short string, ok bool) {
 		s = "http:" + s[2:]
 	} else {
 		scheme, rest, _ := strings.Cut(s, ":")
-		if scheme = strings.ToLower(scheme); scheme != "http" && scheme != "https" && scheme != "file" {
-			return "", false
-		}
-		if !strings.HasPrefix(rest, "//") {
+		switch strings.ToLower(scheme) {
+		case "http", "https", "file":
+			if !strings.HasPrefix(rest, "//") {
+				s = "http:" + s
+			}
+		default:
+			if !strings.ContainsAny(scheme, "+-.") || isOtherURL(rest) {
+				return "", false
+			}
+			// The original doesn't take view-source://a:b/c for a URL, because "b" is
+			// no port, nor its scheme for one, because of the "-"
 			s = "http:" + s
 		}
 	}
@@ -153,6 +160,28 @@ func normalizeURL(s string) (short string, ok bool) {
 		short = strings.TrimPrefix(short, "http:")
 	}
 	return short, true
+}
+
+// isOtherURL reports whether the URL's standard allows what follows a scheme that
+// it doesn't know. It has rules only for a host and its port.
+func isOtherURL(s string) bool {
+	s, found := strings.CutPrefix(s, "//")
+	if !found {
+		return true
+	}
+	if end := strings.IndexAny(s, "/?#"); end >= 0 {
+		s = s[:end]
+	}
+	at := strings.LastIndexByte(s, '@')
+	if s = s[at+1:]; strings.HasPrefix(s, "[") {
+		return true
+	}
+	host, port, hasPort := strings.Cut(s, ":")
+	if host == "" && (at >= 0 || hasPort) || strings.ContainsAny(host, "\x00 <>[\\]^|") {
+		return false
+	}
+	_, err := strconv.ParseUint(port, 10, 16)
+	return port == "" || err == nil
 }
 
 func parseWebURL(s string) (*webURL, bool) {

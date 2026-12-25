@@ -52,9 +52,9 @@ func (m *cssnano) mergeRule(last, rule *Node) *Node {
 // putBehind moves a rule to where another one is, if that is in another block,
 // such as one of the same @media.
 func putBehind(first, second *Node) {
-	if first.Parent != second.Parent {
+	if to, from := first.up(), second.up(); to != nil && from != nil && to != from {
 		second.Remove()
-		first.Parent.Append(second)
+		to.Append(second)
 	}
 }
 
@@ -84,7 +84,7 @@ func sharedDecls(a, b *Node) []*Node {
 // sameParents reports whether two rules are in blocks of the same kind, all the
 // way up.
 func sameParents(a, b *Node) bool {
-	for a, b = a.Parent, b.Parent; a != b; a, b = a.Parent, b.Parent {
+	for a, b = a.up(), b.up(); a != b; a, b = a.up(), b.up() {
 		if a == nil || b == nil || a.Type != b.Type ||
 			a.Type == AtRuleNode && (a.Params != b.Params || !strings.EqualFold(a.Name, b.Name)) {
 			return false
@@ -320,11 +320,12 @@ func (m *cssnano) mergePartly(first, second *Node) *Node {
 
 // nextNode is the node after n in the same block.
 func (n *Node) nextNode() *Node {
-	if n.Parent == nil {
+	parent := n.up()
+	if parent == nil {
 		return nil
 	}
-	if i := n.Parent.Index(n) + 1; i < len(n.Parent.Nodes) {
-		return n.Parent.Nodes[i]
+	if i := parent.Index(n) + 1; i < len(parent.Nodes) {
+		return parent.Nodes[i]
 	}
 	return nil
 }

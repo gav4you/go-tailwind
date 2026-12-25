@@ -842,6 +842,11 @@
    "minified": "a{background:url(http://x.com/a) url(https://x.com) url(http://x.com/B) url(http://x.com/a?b=2&a=1#c) url(http://www.x.com/index.html) url(http://x.com/~a%2Fb/%C3%A9) url(http://u:p@x.com)}"
   },
   {
+   "css": "a { background: url(view-source://x.com:y/a//b/) url(view-source://x.com/a//b/) url(foo://x.com:y/a/) url(Ht-Tp://u@/a) url(a.b://x.com:99999) }",
+   "browsers": "defaults",
+   "minified": "a{background:url(http://view-source/x.com:y/a/b) url(view-source://x.com/a//b/) url(foo://x.com:y/a/) url(http://ht-tp/u@/a) url(http://a.b/x.com:99999)}"
+  },
+  {
    "css": "a { background: url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(\"#b c\") url(/a/./b/../c) url(a/../../b) url(..) }",
    "browsers": "defaults",
    "minified": "a{background:url(data:image/png;base64,iVBORw0KGgo=) url(\"data:font/woff2;base64,d09G\") url(chrome-extension://a/b) url(about:blank) url(#a) url(#b\\ c) url(/a/c) url(../b) url(..)}"
