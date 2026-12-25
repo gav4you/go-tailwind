@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -22,14 +21,15 @@ func jsonMethod(name string) func(c *jsCall) any {
 	switch name {
 	case "parse":
 		return func(c *jsCall) any {
-			if isFunction(c.arg(1)) {
-				c.m.unsupported(c.at, "JSON.parse() with a function")
-			}
 			text := c.str(0)
 			v, wrong := c.m.parseJSON(c.at, text)
 			if wrong >= 0 {
 				before := text[:wrong]
 				c.m.fail(c.at, "JSON.parse(): the text is not JSON (line %d, column %d)", strings.Count(before, "\n")+1, len(before)-strings.LastIndexByte(before, '\n'))
+			}
+			if f := function(c.arg(1)); isFunction(f) {
+				c.m.twoArguments(c.at, f)
+				return c.m.revive(c.at, f, ownObj("", v), "")
 			}
 			return v
 		}
@@ -283,22 +283,81 @@ func (r *jsonReader) number() (any, bool) {
 	return f, true
 }
 
+// twoArguments stops for a function that would see a third argument, which JSON.parse() has
+// for it in new versions of Node.
+func (m *jsModule) twoArguments(at jsread.Stmt, fn any) {
+	switch f := fn.(type) {
+	case *jsFunc:
+		if len(f.fn.Params) < 3 && f.fn.Rest == nil && !strings.Contains(f.m.file.Text(f.fn), "arguments") {
+			return
+		}
+	case *jsNative:
+		if n, ok := f.length(); ok && n < 3 && f.method == nil {
+			return
+		}
+	}
+	m.unsupported(at, "JSON.parse() with this function")
+}
+
+// revive replaces holder[key] and all in it by what a function makes of it.
+func (m *jsModule) revive(at jsread.Node, f, holder any, key string) any {
+	m.run.enter(m, at)
+	m.run.count(m, at)
+	v := m.property(holder, key, at)
+	each := func(key string) {
+		if made := m.revive(at, f, v, key); made == nil {
+			m.remove(at, v, key)
+		} else {
+			m.setProperty(at, v, key, made, false)
+		}
+	}
+	if items, ok := listOf(v); ok {
+		for i := range items {
+			each(strconv.Itoa(i))
+		}
+	} else if isObject(v) {
+		for _, kv := range m.listed(at, v) {
+			each(kv.k)
+		}
+	} else if isAnyObject(v) {
+		m.unsupported(at, "JSON.parse() with this function")
+	}
+	m.run.level--
+	return m.callWith(at, f, holder, []any{key, v})
+}
+
 // ---- stringify ----
 
 type jsonWriter struct {
 	c       *jsCall
+	replace any      // the function that replaces values, or nil
+	names   []string // of the properties to write; nil: all
 	out     strings.Builder
-	space   string // for each level
-	parents []any  // the objects and lists around a value
-	counted int    // how much of out was counted as steps
+	space   string       // for each level
+	parents map[any]bool // the objects and lists around a value
+	depth   int          // how many
+	counted int          // how much of out was counted as steps
 }
 
 func stringify(c *jsCall) any {
-	_, isList := listOf(c.arg(1))
-	if isList || isFunction(c.arg(1)) {
-		c.m.unsupported(c.at, "JSON.stringify() with a list or a function to choose values")
+	w := &jsonWriter{c: c, parents: map[any]bool{}}
+	if list, ok := listOf(c.arg(1)); ok {
+		w.names = []string{}
+		seen := map[string]bool{}
+		for _, v := range list {
+			switch v.(type) {
+			case string, float64:
+				if name := c.m.str(c.at, v); !seen[name] {
+					seen[name] = true
+					w.names = append(w.names, name)
+				}
+			}
+		}
+	} else if isFunction(c.arg(1)) {
+		w.replace = c.arg(1)
+	} else if _, ok := c.arg(1).(*jsProxy); ok {
+		c.m.unsupported(c.at, "JSON.stringify() with a Proxy to choose values")
 	}
-	w := &jsonWriter{c: c}
 	switch space := c.arg(2).(type) {
 	case float64:
 		if space > 0 {
@@ -308,23 +367,24 @@ func stringify(c *jsCall) any {
 		units := c.m.units(c.at, space)
 		w.space = c.m.text(c.at, units[:min(len(units), 10)])
 	}
-	if !w.value(w.read(c.arg(0), "")) {
+	if !w.value(w.read(ownObj("", c.arg(0)), c.arg(0), "")) {
 		return nil
 	}
 	return w.out.String()
 }
 
-// read lets an object with a function toJSON say what it is.
-func (w *jsonWriter) read(v any, key string) any {
-	switch v.(type) {
-	case jsread.BigInt, *jsHost:
-	default:
-		if !isObject(v) && !isFunction(v) || isPlain(v) {
-			return v
+// read is what gets written for the value v, which holder has as key: an object with a function
+// toJSON says that itself.
+func (w *jsonWriter) read(holder, v any, key string) any {
+	m, at := w.c.m, w.c.at
+	asks := isAnyObject(v) && !isPlain(v)
+	if _, ok := v.(jsread.BigInt); ok || asks {
+		if f := m.property(v, "toJSON", at); isFunction(f) {
+			v = m.callWith(at, f, v, []any{key})
 		}
 	}
-	if f := w.c.m.property(v, "toJSON", w.c.at); isFunction(f) {
-		return w.c.m.callWith(w.c.at, f, v, []any{key})
+	if w.replace != nil {
+		v = m.callWith(at, w.replace, holder, []any{key, v})
 	}
 	return v
 }
@@ -365,33 +425,49 @@ func (w *jsonWriter) value(v any) bool {
 	}
 	v = behind(v)
 	id := identity(v)
-	if id != nil && slices.Contains(w.parents, id) {
-		m.fail(at, "JSON.stringify() of an object that contains itself")
+	p, isProxy := v.(*jsProxy)
+	if isProxy {
+		id = p
+	}
+	if id != nil {
+		if w.parents[id] {
+			m.fail(at, "JSON.stringify() of an object that contains itself")
+		}
+		w.parents[id] = true
+		defer delete(w.parents, id)
 	}
 	m.run.enter(m, at)
-	w.parents = append(w.parents, id)
-	if items, ok := listOf(v); ok {
-		w.list(items)
+	w.depth++
+	if _, ok := listOf(m.targetOf(at, v)); ok {
+		w.list(v)
 	} else {
 		w.object(v)
 	}
-	w.parents = w.parents[:len(w.parents)-1]
+	w.depth--
 	m.run.level--
 	return true
 }
 
-func (w *jsonWriter) list(items []any) {
+func (w *jsonWriter) list(v any) {
 	w.out.WriteByte('[')
-	for i, v := range items {
+	n := int(w.c.m.num(w.c.at, w.c.m.property(v, "length", w.c.at)))
+	for i := range n {
 		if i > 0 {
 			w.out.WriteByte(',')
 		}
 		w.line(0)
-		if !w.value(w.read(v, strconv.Itoa(i))) {
+		key := strconv.Itoa(i)
+		var item any
+		if items, _ := listOf(v); i < len(items) { // as it is now: a function can have changed it
+			item = items[i]
+		} else {
+			item = w.c.m.property(v, key, w.c.at)
+		}
+		if !w.value(w.read(v, item, key)) {
 			w.out.WriteString("null")
 		}
 	}
-	if len(items) > 0 {
+	if n > 0 {
 		w.line(1)
 	}
 	w.out.WriteByte(']')
@@ -401,11 +477,19 @@ func (w *jsonWriter) object(v any) {
 	w.out.WriteByte('{')
 	first := true
 	_, isObj := v.(*Obj)
-	for _, kv := range w.c.m.listed(w.c.at, v) {
-		if isObj { // as it is now: a getter or a function toJSON() can have changed it
+	var kvs []keyVal
+	if w.names == nil {
+		kvs = w.c.m.listed(w.c.at, v)
+	}
+	for _, name := range w.names {
+		w.c.m.run.count(w.c.m, w.c.at)
+		kvs = append(kvs, keyVal{k: name})
+	}
+	for _, kv := range kvs {
+		if isObj || w.names != nil { // as it is now: a getter or a function can have changed it
 			kv.v = w.c.m.property(v, kv.k, w.c.at)
 		}
-		value := w.read(w.c.m.read(w.c.at, v, kv.v), kv.k)
+		value := w.read(v, w.c.m.read(w.c.at, v, kv.v), kv.k)
 		if value == nil || isFunction(value) || jsTypeof(value) == "symbol" {
 			continue
 		}
@@ -432,7 +516,7 @@ func (w *jsonWriter) object(v any) {
 func (w *jsonWriter) line(less int) {
 	if w.space != "" {
 		w.out.WriteByte('\n')
-		for range len(w.parents) - less {
+		for range w.depth - less {
 			w.out.WriteString(w.space)
 		}
 	}

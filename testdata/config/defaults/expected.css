@@ -1,0 +1,55 @@
+.lists-config {
+  content: [0,false,false,-1,[],[],[1],[],"undefined",false,true,"","","",[],[],true,[],"undefined",[],[],[],true,"[object Array]",true,false,{}]
+}
+
+.lists-default {
+  content: [0,false,false,-1,[],[],[1],[],"undefined",false,true,"","","",[],[],true,[],"undefined",[],[],[],true,"[object Array]",true,false,{}]
+}
+
+.lists-empty {
+  content: [0,false,false,-1,[],[],[1],[],"undefined",false,true,"","","",[],[],true,[],"undefined",[],[],[],true,"[object Array]",true,false,{}]
+}
+
+.lists-inside {
+  content: [0,false,false,-1,[],[],[1],[],"undefined",false,true,"","","",[],[],true,[],"undefined",[],[],[],true,"[object Array]",true,false,{}]
+}
+
+.lists-two {
+  content: [2,true,false,1,["aa","bb"],["a","b"],["a","b",1,"a","b"],["b"],"b",true,true,"ab","a-b","a,b",[[0,"a"],[1,"b"]],["0","1"],true,["a","b"],"b",["a","b","a","b"],["a","b"],["b"],false,"[object Array]",true,true,{"0":"a","1":"b"}]
+}
+
+.lists-variants {
+  content: [0,false,false,-1,[],[],[1],[],"undefined",false,true,"","","",[],[],true,[],"undefined",[],[],[],true,"[object Array]",true,false,{}]
+}
+
+.same-one {
+  content: [true,true,1,true,true,"empty","two"]
+}
+
+.same-other {
+  content: [false,false,false,false,false,"undefined"]
+}
+
+.chosen {
+  content: ["empty"]
+}
+
+.own-theme {
+  content: [true,true,true,false,1]
+}
+
+.own-config {
+  content: [true,true,true,false,true]
+}
+
+.own-changed {
+  content: [{"x":1},[2,3],2,{"a":{"b":2}}]
+}
+
+.own-text {
+  content: ["1px","undefined","a, b","a, b",["a","b"]]
+}
+
+.simple {
+  content: [5,"",null,"undefined",false,"undefined"]
+}

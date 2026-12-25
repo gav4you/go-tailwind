@@ -189,7 +189,7 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		return nil
 	case *jsList, []any:
 		items, _ := listOf(x)
-		out := make([]any, len(items))
+		out := makeList(len(items))
 		for i, e := range items {
 			out[i] = r.convert(e, api, depth+1)
 		}
@@ -501,6 +501,20 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 				panic(e)
 			}
 		}()
+		if (name == "theme" || name == "config") && (isAnyObject(c.arg(1)) || c.arg(1) == jsread.Null{}) {
+			def := c.arg(1)
+			var like any
+			if _, isList := listOf(def); isList {
+				like = []any(nil)
+			} else if isFunction(def) {
+				like = JSFunc(nil)
+			}
+			v, own := f.WithDefault(r.toGo(c.arg(0)), like, func() any { return r.toGo(def) })
+			if own {
+				return def
+			}
+			return r.fromGo(v)
+		}
 		args := make([]any, len(c.args))
 		for i, a := range c.args {
 			args[i] = r.toGo(a)

@@ -18,6 +18,33 @@ import (
 // that is null itself is Null{}. A variant's function gets its [*VariantCtx].
 type JSFunc func(args ...any) any
 
+// WithDefault calls f, which is theme() or config() of the plugin API, with a path and a default
+// value that is an object in JavaScript, or null. If nothing is there, a plugin gets that same
+// object back, which it can change or compare: then own is true. But theme() makes a text of some
+// lists, and calls a function, so it can be v all the same. like is a []any for a list, a JSFunc
+// for a function, and nil for the rest, and def gives the value itself.
+func (f JSFunc) WithDefault(path, like any, def func() any) (v any, own bool) {
+	missing := new(jsMissing)
+	if v = f(path, missing); v != any(missing) {
+		return v, false
+	}
+	switch like.(type) {
+	case []any:
+		_, own = f(path, []any{"", ""}).([]any)
+	case JSFunc:
+		own = isFunction(f(path, JSFunc(func(...any) any { return nil })))
+	default:
+		own = true
+	}
+	if own {
+		return nil, true
+	}
+	return f(path, def()), false
+}
+
+// jsMissing stands for a value that is not there. It has a size, so each one has its own place.
+type jsMissing struct{ _ byte }
+
 // JSLazy is a property of an argument that is worked out when it is read.
 type JSLazy func() any
 
@@ -50,7 +77,7 @@ func (a *PluginAPI) JS() *Obj {
 	})
 	add("theme", func(args jsArgs) any { return a.theme(args.path(toPath), fromJS(args.at(1))) })
 	add("corePlugins", func(args jsArgs) any { return a.corePluginEnabled(args.str(0)) })
-	add("variants", func(jsArgs) any { return []any{} })
+	add("variants", func(jsArgs) any { return makeList(0) })
 
 	add("addBase", func(args jsArgs) any { a.AddBase(args.styles()...); return nil })
 	add("addDefaults", func(args jsArgs) any {
@@ -382,7 +409,7 @@ func fromJS(v any) any {
 	case JSFunc:
 		return ConfigFunc(func(a *FuncArgs) any { return fromJS(x(a.colorArgs())) })
 	case []any:
-		out := make([]any, len(x))
+		out := makeList(len(x))
 		for i, e := range x {
 			out[i] = fromJS(e)
 		}

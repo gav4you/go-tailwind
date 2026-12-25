@@ -168,6 +168,30 @@ module.exports = {
     const made = [TypeError('a'), RangeError('b')]
     return [typeof load, typeof load.resolve, load === load, made.map((e) => [e.message, e instanceof Error])]
   }),
+  labels: run((log) => {
+    rows: for (const a of [1, 2, 3, 4]) { for (const b of 'xyz') { if (a === 2) continue rows; if (a === 4) break rows; if (b === 'z') break; log(a + b) } log(a) }
+    block: { log('in'); if (words.length) break block; log('never') }
+  }),
+  tagged: run(() => { const css = (parts, ...values) => String.raw({ raw: parts }, ...values) + parts.raw.length; return [css`a { color: ${'red'}; margin: ${1}px }`, String.raw`\d${1}\n`] }),
+  functionTexts: [String(function (a, b) { return a + b }), `${(x) => x * 2}`, /native code/.test(Math.max), (() => 1) + '', String(class A { b() {} })],
+  ownFunctions: run((log) => {
+    const has = Function.prototype.call.bind(Object.prototype.hasOwnProperty), slice = Function.prototype.bind.bind(Function.prototype.call)([].slice)
+    const f = Math.max.bind(null, 3); f.x = 1
+    log([f(1), f(5), Object.keys(f), f.length, 'x' in f])
+    return [has(nested, 'accent'), has(nested, 'x'), slice(words, 1), Object.keys.length, [].map.name, 'max' in Math, Object.getPrototypeOf(new Map()) === Map.prototype, Object.prototype.toString.call(JSON), String.fromCharCode(97, 98)]
+  }),
+  callee: (function (x) { return x < 2 ? 1 : x * arguments.callee(x - 1) })(5),
+  proxies: run((log) => {
+    const theme = new Proxy({ a: 1 }, { get: (o, k) => (k in o ? o[k] : `var(--${k})`), has: (o, k) => log(k) !== 'no', set(o, k, v) { log([k, v]); return Reflect.set(o, k, v) }, deleteProperty: (o, k) => delete o[k] })
+    theme.b = 2
+    const list = new Proxy([1, 2, 3], {}), call = new Proxy((x) => x, { apply: (f, self, all) => ['called', f(...all)] })
+    const before = [theme.a, theme.b, theme.primary, 'yes' in theme, 'no' in theme]
+    delete theme.a
+    return [before, theme.a, Object.keys(theme), JSON.stringify(list), Array.isArray(list), call(5)]
+  }),
+  goingOn: run((log) => { const re = /\w(\d)/g; re.lastIndex = 2; log([re.exec('a1b2c3')[1], re.lastIndex]); log([...'a1b2c3'.matchAll(re)].length); re.lastIndex = 0; return ['a1'.replace(re, '-'), re.lastIndex, re.test('a1'), re.lastIndex] }),
+  json: [JSON.stringify(nested, ['primary', 'dark']), JSON.stringify({ a: 1, b: [2, 'x'] }, (k, v) => (typeof v === 'number' ? v + 'px' : v)), JSON.stringify({ a: 1, b: 2 }, function (k, v) { return k === 'a' ? Object.keys(this) : v }, 1), JSON.parse('{"a":1,"b":[2]}', (k, v) => (typeof v === 'number' ? v * 2 : v))],
+  urls: [require('url').URL === URL, typeof require('node:url').URL],
   comparedFunctions: ((f) => [f === f, f === run, f == 1, f === undefined, Math.max === Math.max, [f].includes(f), [run, f].indexOf(f), text.trim === 'a'.trim, words.map === n.map])((x) => x),
   comparing: [1 == '1', '' == 0, null == 0, [1] == 1, 'a' == ['a'], ({}) == '[object Object]', '10' > 9, [2] > 1, 'b' > 'a', null >= 0],
   tailwind: run(() => { colors.brand = '#abc'; delete colors.lightBlue; defaultTheme.fontFamily.sans.unshift('Inter'); return [require('tailwindcss/colors').brand, 'lightBlue' in colors, require('tailwindcss/defaultTheme').fontFamily.sans.slice(0, 2)] }),

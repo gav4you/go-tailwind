@@ -235,6 +235,10 @@ func (e *engine) plugin(v goja.Value) any {
 // pluginAPI is the object a plugin is called with.
 func (e *engine) pluginAPI(api *tailwind.PluginAPI) goja.Value {
 	o := e.toJS(api.JS()).(*goja.Object)
+	for _, name := range []string{"theme", "config"} {
+		f, _ := api.JS().Get(name)
+		set(o, name, e.withDefault(f.(tailwind.JSFunc)))
+	}
 	if e.watch != nil {
 		for _, name := range o.Keys() {
 			f, _ := goja.AssertFunction(o.Get(name))

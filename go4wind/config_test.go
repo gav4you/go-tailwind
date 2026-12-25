@@ -389,7 +389,7 @@ func TestPluginError(t *testing.T) {
 		"({ addUtilities }) => addUtilities({ '.a': { color: () => 'red' } })":                        "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities({ '.a': { color: (async () => 'red')() } })":              "tailwind.config.js:3:35: the config or a plugin has a promise where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities(eval('({})'))":                                            "tailwind.config.js:3:48: eval() can't be read without a JavaScript engine",
-		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: .normalize can't be read without a JavaScript engine",
+		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: String.prototype.normalize() can't be read without a JavaScript engine",
 	} {
 		_, err := Build(config(plugin))
 		if err == nil || !strings.HasPrefix(filepath.Base(err.Error()), want) {

@@ -29,7 +29,7 @@ module.exports = {
         return '&:active'
       })
       addVariant('i', ({ container }) => {
-        container.walkDecls((decl) => { Reflect.set(decl, 'important', true) })
+        container.walkDecls(new Function('decl', 'decl.important = true'))
         return '&:active'
       })
     }),

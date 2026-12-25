@@ -59,7 +59,7 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		switch globalTypes[id.Name] {
 		case "function":
 			f := notHere(id.Name)
-			f.library = true
+			f.library, f.v8 = true, !slices.Contains(inNode, id.Name)
 			v = f
 		case "object":
 			v = &jsHost{name: id.Name, library: true}
@@ -79,6 +79,22 @@ func (m *jsModule) global(id *jsread.Ident) (any, bool) {
 		m.unsupported(id, "JavaScript's "+id.Name)
 	}
 	return nil, false
+}
+
+// isGlobal reports whether globalThis has a property.
+func (m *jsModule) isGlobal(at jsread.Stmt, name string) bool {
+	switch name {
+	case "require", "__filename", "__dirname", "import.meta":
+		_, ok := m.run.made[name]
+		return ok
+	case "__proto__", "constructor":
+		return true
+	}
+	if isSymbol(name) {
+		m.unsupported(at, "the in operator here")
+	}
+	_, ok := m.global(&jsread.Ident{At: jsread.At(at.Offset()), Name: name})
+	return ok
 }
 
 // importMeta is import.meta: where the file is.
@@ -117,72 +133,25 @@ func (m *jsModule) globalProperty(name string, at jsread.Stmt) any {
 	return v
 }
 
-// libraryNames are the names of what JavaScript's own functions and objects have in
-// every version of Node, besides the length, name and prototype of a function. What
-// is not here is undefined.
-var libraryNames = map[string]string{
-	"Array":    "from isArray of",
-	"BigInt":   "asIntN asUintN",
-	"Boolean":  "",
-	"Buffer":   "alloc allocUnsafe allocUnsafeSlow byteLength compare concat copyBytesFrom from isBuffer isEncoding of poolSize",
-	"Date":     "UTC now parse",
-	"Error":    "captureStackTrace",
-	"Function": "",
-	"JSON":     "parse stringify",
-	"Map":      "",
-	"Math": `E LN10 LN2 LOG10E LOG2E PI SQRT1_2 SQRT2 abs acos acosh asin asinh atan atan2 atanh cbrt ceil clz32 cos cosh exp expm1
-		floor fround hypot imul log log10 log1p log2 max min pow random round sign sin sinh sqrt tan tanh trunc`,
-	"Number": `EPSILON MAX_SAFE_INTEGER MAX_VALUE MIN_SAFE_INTEGER MIN_VALUE NEGATIVE_INFINITY NaN POSITIVE_INFINITY isFinite
-		isInteger isNaN isSafeInteger parseFloat parseInt`,
-	"Object": `assign create defineProperties defineProperty entries freeze fromEntries getOwnPropertyDescriptor
-		getOwnPropertyDescriptors getOwnPropertyNames getOwnPropertySymbols getPrototypeOf hasOwn is isExtensible isFrozen isSealed
-		keys preventExtensions seal setPrototypeOf values`,
-	"Promise": "all allSettled any race reject resolve",
-	"Reflect": `apply construct defineProperty deleteProperty get getOwnPropertyDescriptor getPrototypeOf has isExtensible ownKeys
-		preventExtensions set setPrototypeOf`,
-	"Set":    "",
-	"String": "fromCharCode fromCodePoint raw",
-	"Symbol": `asyncIterator for hasInstance isConcatSpreadable iterator keyFor match matchAll replace search species split
-		toPrimitive toStringTag unscopables`,
-	"WeakMap":            "",
-	"WeakSet":            "",
-	"atob":               "",
-	"btoa":               "",
-	"decodeURI":          "",
-	"decodeURIComponent": "",
-	"encodeURI":          "",
-	"encodeURIComponent": "",
-	"escape":             "",
-	"isFinite":           "",
-	"isNaN":              "",
-	"parseFloat":         "",
-	"parseInt":           "",
-	"unescape":           "",
-}
-
-// newerNames are those that only some versions of Node have.
-var newerNames = map[string]string{
-	"Array":   "fromAsync",
-	"Error":   "isError stackTraceLimit", // the second one is a number, and everywhere
-	"JSON":    "isRawJSON rawJSON",
-	"Map":     "groupBy",
-	"Math":    "f16round sumPrecise",
-	"Object":  "groupBy",
-	"Promise": "try withResolvers",
-	"Symbol":  "asyncDispose dispose",
-}
-
 // libraryProperty is a property of one of JavaScript's own functions or objects that
 // this reader does not have. Packages ask whether a function is there, or keep it in
 // a variable, so what needs an engine is only to call it.
-func (m *jsModule) libraryProperty(of, name string, at jsread.Stmt) any {
-	if slices.Contains(jsErrors, of) {
-		of = jsErrors[0] // the others inherit from it
+func (m *jsModule) libraryProperty(has any, name string, at jsread.Stmt) any {
+	of, v8 := "", true
+	switch x := has.(type) {
+	case *jsHost:
+		of = x.name
+	case *jsNative:
+		if of, v8 = x.name, x.v8; slices.Contains(jsErrors[1:], of) { // they inherit from the first one
+			of = jsErrors[0]
+			has, _ = m.global(&jsread.Ident{Name: of})
+		}
 	}
-	names, known := libraryNames[of]
+	_, known := libraryNames[of]
+	function, other := libraryHas(of, name)
 	switch {
 	case of == "Error" && name == "captureStackTrace":
-		return &jsNative{name: name, partly: true, call: func(c *jsCall) any {
+		return &jsNative{name: name, partly: true, v8: true, of: has, call: func(c *jsCall) any {
 			e, ok := c.arg(0).(*Obj)
 			if !ok {
 				c.m.unsupported(c.at, "Error."+name+"() of this value")
@@ -196,16 +165,35 @@ func (m *jsModule) libraryProperty(of, name string, at jsread.Stmt) any {
 			return *set
 		}
 		return notHere(of + "." + name)
-	case !known || name == "prototype" || slices.Contains(strings.Fields(newerNames[of]), name):
+	case name == "prototype" && prototypes[of] != nil:
+		return prototypes[of]
+	case !known || name == "prototype" || other:
 		m.unsupported(at, of+"."+name)
 	case m.run.unseen > 0 && of+"."+name == "Date.now":
 		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return float64(time.Now().UnixMilli()) }}
 	case m.run.unseen > 0 && of+"."+name == "Math.random":
 		return &jsNative{name: name, partly: true, call: func(*jsCall) any { return rand.Float64() }}
-	case slices.Contains(strings.Fields(names), name):
-		return notHere(of + "." + name)
+	case function:
+		f := notHere(of + "." + name)
+		f.name, f.of, f.v8 = libraryName(of, name), has, v8
+		return f
 	}
 	return nil
+}
+
+// libraryName is the name of a function of JavaScript. A few have two.
+func libraryName(of, name string) string {
+	switch of + "." + name {
+	case "Date.prototype.toGMTString":
+		return "toUTCString"
+	case "Set.prototype.keys":
+		return "values"
+	case "String.prototype.trimLeft":
+		return "trimStart"
+	case "String.prototype.trimRight":
+		return "trimEnd"
+	}
+	return name
 }
 
 // notHere is a function of JavaScript or Node that needs an engine when it is called.
@@ -229,6 +217,10 @@ var globalTypes = func() map[string]string {
 	}
 	return types
 }()
+
+// inNode are the functions among them that are written in JavaScript.
+var inNode = strings.Fields(`Buffer TextDecoder TextEncoder URL URLSearchParams atob btoa clearImmediate clearInterval clearTimeout
+	queueMicrotask setImmediate setInterval setTimeout`)
 
 // jsGlobals are the other global names in Node.
 var jsGlobals = strings.Fields(`AbortController AbortSignal Blob BroadcastChannel ByteLengthQueuingStrategy CompressionStream
@@ -266,13 +258,13 @@ func (r *jsRun) nodeProcess() *jsHost {
 // libraryGlobal finds a function or object of JavaScript's library.
 func libraryGlobal(name string) any {
 	of := func(call func(c *jsCall) any, methods jsMethods, props ...any) any {
-		return &jsNative{name: name, call: call, methods: methods, props: NewObj(props...), partly: true, library: true}
+		return &jsNative{name: name, call: call, methods: methods, props: NewObj(props...), partly: true, library: true, v8: !slices.Contains(inNode, name)}
 	}
 	switch name {
 	case "Array":
-		return of(newArray, arrayMethod, "prototype", arrayPrototype)
+		return of(newArray, arrayMethod)
 	case "Boolean":
-		return of(func(c *jsCall) any { return truthy(c.arg(0)) }, nil, "prototype", booleanPrototype)
+		return of(func(c *jsCall) any { return truthy(c.arg(0)) }, nil)
 	case "Buffer":
 		return of(notHere(name).call, func(name string) func(c *jsCall) any {
 			if name != "from" {
@@ -289,7 +281,7 @@ func libraryGlobal(name string) any {
 	case "Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError":
 		return of(newError, nil)
 	case "Function":
-		return of(notHere(name).call, nil, "prototype", functionPrototype)
+		return of(notHere(name).call, nil)
 	case "JSON":
 		return &jsHost{name: name, library: true, methods: jsonMethod}
 	case "Math":
@@ -312,7 +304,7 @@ func libraryGlobal(name string) any {
 			}
 			c.m.unsupported(c.at, "Object() of this value")
 			return nil
-		}, objectMethod, "prototype", objectPrototype)
+		}, objectMethod)
 	case "Reflect":
 		return &jsHost{name: name, library: true, methods: reflectMethod}
 	case "String":
@@ -321,7 +313,14 @@ func libraryGlobal(name string) any {
 				return ""
 			}
 			return c.str(0)
-		}, nil, "prototype", stringPrototype)
+		}, stringFunction)
+	case "RegExp":
+		return of(func(c *jsCall) any {
+			if re, ok := c.arg(0).(*RegExp); ok && c.arg(1) == nil {
+				return re
+			}
+			return newRegExp(c)
+		}, nil)
 	case "Symbol":
 		f := of(func(c *jsCall) any {
 			c.m.run.symbols++
@@ -354,7 +353,7 @@ func libraryGlobal(name string) any {
 // reflectMethod finds what Reflect has.
 func reflectMethod(name string) func(c *jsCall) any {
 	target := func(c *jsCall) any {
-		if !isObject(c.arg(0)) && !isFunction(c.arg(0)) {
+		if !isAnyObject(c.arg(0)) {
 			c.m.fail(c.at, "Reflect.%s() needs an object", name)
 		}
 		return c.arg(0)
@@ -369,10 +368,7 @@ func reflectMethod(name string) func(c *jsCall) any {
 				target = function(c.arg(2))
 			}
 			for _, f := range []any{class, target} {
-				if !isFunction(f) {
-					c.m.fail(c.at, "Reflect.construct() needs a constructor")
-				}
-				if f, ok := f.(*jsFunc); ok && !f.isConstructor() {
+				if !canConstruct(f) {
 					c.m.fail(c.at, "Reflect.construct() needs a constructor")
 				}
 			}
@@ -381,27 +377,29 @@ func reflectMethod(name string) func(c *jsCall) any {
 			}
 			return c.m.construct(c.at, class, args, target)
 		}
-	case "get":
+	case "deleteProperty":
+		return func(c *jsCall) any { return c.m.remove(c.at, target(c), c.m.propertyKey(c.at, c.arg(1))) }
+	case "get", "set":
 		return func(c *jsCall) any {
-			v, key := target(c), c.m.propertyKey(c.at, c.arg(1))
-			if len(c.args) < 3 || c.arg(2) == v {
-				return c.m.property(v, key, c.at)
+			v, key, more := target(c), c.m.propertyKey(c.at, c.arg(1)), 2
+			if name == "set" {
+				more = 3
 			}
-			if e, ok := c.m.run.props(v).prop(key); ok {
-				return c.m.read(c.at, c.arg(2), e)
+			receiver := v
+			if len(c.args) > more {
+				receiver = c.arg(more)
 			}
-			e, _, end := c.m.inherited(c.at, v, key)
-			if end == nil {
-				return c.m.read(c.at, c.arg(2), e)
+			if name == "set" {
+				return c.m.setFor(c.at, v, key, c.arg(2), receiver)
 			}
-			return c.m.property(c.m.create(c.at, end), key, c.at)
+			return c.m.getFor(c.at, v, key, receiver)
 		}
 	case "getOwnPropertyDescriptor":
 		return func(c *jsCall) any { return c.m.descriptor(c.at, target(c), c.m.propertyKey(c.at, c.arg(1))) }
 	case "getPrototypeOf":
 		return func(c *jsCall) any { return c.m.prototype(c.at, target(c)) }
 	case "has":
-		return func(c *jsCall) any { return c.m.operate(c.at, "in", c.arg(1), target(c)) }
+		return func(c *jsCall) any { v := target(c); return c.m.isIn(c.at, v, c.m.propertyKey(c.at, c.arg(1))) }
 	case "setPrototypeOf":
 		return func(c *jsCall) any {
 			c.m.setPrototype(c.at, target(c), c.arg(1))
@@ -426,6 +424,9 @@ func reflectMethod(name string) func(c *jsCall) any {
 // isInstance is v instanceof one of JavaScript's own classes. There is no value of
 // most of them here.
 func (m *jsModule) isInstance(at jsread.Stmt, v any, class string) bool {
+	if p, ok := v.(*jsProxy); ok {
+		v = m.targetOf(at, p, "getPrototypeOf")
+	}
 	switch x := v.(type) {
 	case nil, jsread.Null, string, float64, bool, jsSymbol, jsread.BigInt:
 		return false
@@ -474,24 +475,6 @@ func isBoolean(v any) bool {
 	return v == true || v == false || ok && h.name == booleanObject
 }
 
-func booleanPrototypeMethod(name string) func(c *jsCall) any {
-	if name != "valueOf" {
-		return nil
-	}
-	return func(c *jsCall) any { return c.this == true }
-}
-
-// functionPrototypeMethod finds what a function has from Function.prototype.
-func functionPrototypeMethod(name string) func(c *jsCall) any {
-	switch name {
-	case "apply", "bind", "call":
-		return func(c *jsCall) any { return functionMethod(c.this, name)(c) }
-	case "toString":
-		return func(c *jsCall) any { return c.m.str(c.at, c.this) }
-	}
-	return nil
-}
-
 // jsClass finds what new makes something of.
 func jsClass(name string) func(c *jsCall) any {
 	switch name {
@@ -509,31 +492,4 @@ func jsClass(name string) func(c *jsCall) any {
 		return newURL
 	}
 	return nil
-}
-
-// jsProxy is new Proxy(f, { get }) for a function f that the config made. esbuild puts
-// that into an ES module that has a require() in it.
-type jsProxy struct {
-	of    *jsFunc
-	traps *Obj
-}
-
-func newProxy(c *jsCall) any {
-	f, _ := c.arg(0).(*jsFunc)
-	traps, _ := c.arg(1).(*Obj)
-	if f == nil || traps == nil {
-		c.m.unsupported(c.at, "new Proxy() of this")
-	}
-	p := &jsProxy{f, traps}
-	p.trap(c.m, c.at)
-	return p
-}
-
-// trap is the function get, which must be all that there is.
-func (p *jsProxy) trap(m *jsModule, at jsread.Stmt) any {
-	get := m.run.get(p.traps, "get")
-	if !isFunction(get) || p.traps.Len() != 1 || p.traps.js != nil && p.traps.js.proto != nil {
-		m.unsupported(at, "new Proxy() with these functions")
-	}
-	return get
 }

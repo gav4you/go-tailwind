@@ -12,6 +12,9 @@ type parser struct {
 	layout       *Layout   // nil: nobody asked for it
 	vars         *[]string // Vars of the function or file
 	inner        int       // how many statements of the function or file are around this place
+	labels       []label   // those around this place in the function or file
+	before       int       // how many of them are directly before this statement
+	numbered     int       // how many labels got a number
 	hoists       bool      // there was a function in one of them
 	super        Node      // the first super() in this part of a class
 	generator    bool      // in a generator function, where yield is an operator
@@ -294,10 +297,10 @@ func (p *parser) block() []Stmt {
 
 // body parses what a function runs.
 func (p *parser) body(f *Func, generator bool) {
-	defer func(vars *[]string, generator, async, hoists bool, inner int) {
-		p.vars, p.generator, p.async, p.hoists, p.inner = vars, generator, async, hoists, inner
-	}(p.vars, p.generator, p.async, p.hoists, p.inner)
-	p.vars, p.generator, p.async, p.hoists, p.inner = &f.Vars, generator, f.Async, false, 0
+	defer func(vars *[]string, generator, async, hoists bool, inner int, labels []label) {
+		p.vars, p.generator, p.async, p.hoists, p.inner, p.labels = vars, generator, async, hoists, inner, labels
+	}(p.vars, p.generator, p.async, p.hoists, p.inner, p.labels)
+	p.vars, p.generator, p.async, p.hoists, p.inner, p.labels = &f.Vars, generator, f.Async, false, 0, nil
 	f.Body = p.block()
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, f.names()...)
@@ -346,6 +349,8 @@ func hoisted(body []Stmt, params ...string) (names []string) {
 					names = append(names, name)
 				}
 			case *Block:
+				block(d.Body, taken, true)
+			case *Labeled:
 				block(d.Body, taken, true)
 			case *If:
 				block(d.Then, taken, true)
@@ -400,6 +405,8 @@ func (p *parser) statement() []Stmt {
 	defer p.leave(p.enter(4))
 	p.inner++
 	defer func() { p.inner-- }()
+	labels := p.labels[len(p.labels)-p.before:]
+	p.before = 0
 	at := p.at()
 	if p.tok.kind == tokPunct {
 		switch p.tok.text {
@@ -452,15 +459,15 @@ func (p *parser) statement() []Stmt {
 	case "export":
 		return p.exportDeclaration()
 	case "for":
-		return p.forStatement()
+		return p.forStatement(ofLoop(labels))
 	case "while":
 		p.next()
-		l := &Loop{At: at, Test: p.condition()}
+		l := &Loop{At: at, Labels: ofLoop(labels), Test: p.condition()}
 		l.Body = p.statement()
 		return one(l)
 	case "do":
 		p.next()
-		l := &Loop{At: at, Do: true, Body: p.statement()}
+		l := &Loop{At: at, Labels: ofLoop(labels), Do: true, Body: p.statement()}
 		p.expect("while")
 		l.Test = p.condition()
 		p.eat(";")
@@ -496,20 +503,24 @@ func (p *parser) statement() []Stmt {
 		p.semicolon()
 		return one(t)
 	case "break", "continue":
-		var s Stmt = &Break{at}
-		if p.tok.is("continue") {
-			s = &Continue{at}
-		}
+		goesOn, to := p.tok.is("continue"), 0
 		p.next()
-		label := p.tok.kind == tokName && !p.tok.newline && !slices.Contains(reserved, p.tok.text)
-		if label {
+		if p.tok.kind == tokName && !p.tok.newline && !slices.Contains(reserved, p.tok.text) {
+			i := slices.IndexFunc(p.labels, func(l label) bool { return l.name == p.tok.text })
+			if i < 0 {
+				p.fail(p.tok.start, "there is no label "+p.tok.text+" around this")
+			}
+			if goesOn && !p.labels[i].loop {
+				p.fail(p.tok.start, "the label "+p.tok.text+" is not one of a loop")
+			}
+			to = p.labels[i].number
 			p.next()
 		}
 		p.semicolon()
-		if label {
-			return p.unsupported(at, "a label")
+		if goesOn {
+			return one(&Continue{at, to})
 		}
-		return one(s)
+		return one(&Break{at, to})
 	case "class":
 		c, name := p.class()
 		if name != "" {
@@ -531,12 +542,47 @@ func (p *parser) statement() []Stmt {
 		}
 	}
 	if p.tok.kind == tokName && p.peek().is(":") {
-		p.next()
-		p.next()
-		p.statement()
-		return p.unsupported(at, "a label")
+		return p.labeled(len(labels))
 	}
 	return p.expressionStatement()
+}
+
+// label is a name before a statement, for break and continue.
+type label struct {
+	name   string
+	number int
+	loop   bool // the statement is a loop
+}
+
+// ofLoop notes that labels are those of a loop, and returns their numbers.
+func ofLoop(labels []label) (numbers []int) {
+	for i := range labels {
+		labels[i].loop = true
+		numbers = append(numbers, labels[i].number)
+	}
+	return numbers
+}
+
+// labeled parses `name: statement`. before is how many other labels are before that one.
+func (p *parser) labeled(before int) []Stmt {
+	p.numbered++
+	l := &Labeled{At: p.at(), Label: p.numbered}
+	name := p.tok.text
+	if slices.ContainsFunc(p.labels, func(l label) bool { return l.name == name }) {
+		p.fail(p.tok.start, "the label "+name+" is there twice")
+	}
+	p.next()
+	p.next()
+	p.labels = append(p.labels, label{name: name, number: l.Label})
+	p.before = before + 1
+	l.Body = p.statement()
+	p.labels = p.labels[:len(p.labels)-1]
+	if len(l.Body) == 1 {
+		if _, ok := l.Body[0].(*FuncDecl); ok {
+			return p.unsupported(l.At, "a function after a label")
+		}
+	}
+	return one(l)
 }
 
 func (p *parser) unsupported(at At, what string) []Stmt {
@@ -559,19 +605,19 @@ func (p *parser) condition() Node {
 	return x
 }
 
-func (p *parser) forStatement() []Stmt {
+func (p *parser) forStatement(labels []int) []Stmt {
 	at := p.at()
 	p.next()
 	await := p.eat("await")
 	p.expect("(")
-	l := &Loop{At: at}
+	l := &Loop{At: at, Labels: labels}
 	if p.tok.is("const") || p.tok.is("let") || p.tok.is("var") {
 		kind := p.tok.text
 		p.next()
 		first := p.at()
 		target := p.pattern()
 		if p.tok.is("of") || p.tok.is("in") {
-			f := &ForOf{At: at, Kind: kind, Target: target, Keys: p.tok.is("in")}
+			f := &ForOf{At: at, Labels: labels, Kind: kind, Target: target, Keys: p.tok.is("in")}
 			p.hoist(kind, target)
 			p.next()
 			f.X = p.expression()
@@ -584,7 +630,7 @@ func (p *parser) forStatement() []Stmt {
 		}
 		l.Init = p.declarations(kind, first, target)
 	} else if !p.tok.is(";") {
-		f := &ForOf{At: at}
+		f := &ForOf{At: at, Labels: labels}
 		if p.try("a loop with variables that are there", func() {
 			f.Target = assigned(p.postfix(p.primary()))
 			if f.Target == nil || !p.tok.is("of") && !p.tok.is("in") {
@@ -913,6 +959,7 @@ func (p *parser) function(bodyless bool) *Func {
 		return f
 	}
 	p.body(f, generator)
+	f.text = Range{Start: int(f.At), End: p.last}
 	if generator {
 		f.Yields = true
 		f.stops(p.unsupported(f.At, "a generator function"))
@@ -1036,6 +1083,10 @@ func (p *parser) pattern() *Pattern {
 func (p *parser) propertyName() (string, Node) {
 	switch p.tok.kind {
 	case tokName, tokString:
+		if at, half := p.at(), p.tok.half; half {
+			p.next()
+			return "", &Unsupported{at, halfCharacter}
+		}
 		s := p.tok.text
 		p.next()
 		return s, nil
@@ -1223,6 +1274,7 @@ func (p *parser) arrow() Node {
 		f.Result = p.assignment()
 		p.async = outside
 	}
+	f.text = Range{Start: int(at), End: p.last}
 	return f
 }
 
@@ -1346,8 +1398,7 @@ func (p *parser) postfix(x Node) Node {
 				p.super = x
 			}
 		case p.tok.is("`"):
-			p.template()
-			x = &Unsupported{at, "a tagged template"}
+			x = &Call{At: At(x.Offset()), Fn: x, Args: p.tagged()}
 		case p.tok.is("!") && !p.tok.newline: // x!: TypeScript's non-null
 			p.types = true
 			p.next()
@@ -1413,8 +1464,11 @@ func (p *parser) primary() Node {
 	at := p.at()
 	switch p.tok.kind {
 	case tokString:
-		s := p.tok.text
+		s, half := p.tok.text, p.tok.half
 		p.next()
+		if half {
+			return &Unsupported{at, halfCharacter}
+		}
 		return &Literal{at, s}
 	case tokNumber:
 		return p.number()
@@ -1565,6 +1619,7 @@ func (p *parser) property(at At) Prop {
 		f := &Func{At: at, Method: true, Async: what == "an async function"}
 		p.signature(f)
 		p.body(f, what == "a generator function")
+		f.text = Range{Start: int(at), End: p.last}
 		prop.Value = f
 		switch what {
 		case "a getter":
@@ -1594,34 +1649,71 @@ func (p *parser) property(at At) Prop {
 	return prop
 }
 
+// halfCharacter is a surrogate without the other one.
+const halfCharacter = "half of a character"
+
 // template parses a template literal; the current token is its first "`".
 func (p *parser) template() Node {
-	t := &Template{At: p.at()}
+	t, exprs, half := p.templateParts(false)
+	if half {
+		return &Unsupported{t.At, halfCharacter}
+	}
+	return &Template{t.At, t.Strings, exprs}
+}
+
+// tagged is template for one after a function. It returns the arguments for that.
+func (p *parser) tagged() []Node {
+	t, exprs, half := p.templateParts(true)
+	if half {
+		return []Node{&Unsupported{t.At, halfCharacter}}
+	}
+	return append([]Node{t}, exprs...)
+}
+
+func (p *parser) templateParts(tagged bool) (t *TemplateStrings, exprs []Node, half bool) {
+	t = &TemplateStrings{At: p.at()}
 	open := p.tok.start
 	p.pos = p.tok.end
+	from, bad := p.pos, false
 	var b strings.Builder
+	end := func() {
+		t.Strings = append(t.Strings, b.String())
+		if tagged {
+			t.Raw = append(t.Raw, strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(p.src[from:p.pos]))
+			t.Bad = append(t.Bad, bad)
+		}
+		b.Reset()
+		bad = false
+	}
 	for {
 		if p.pos >= len(p.src) {
 			p.fail(open, "this template string is not closed")
 		}
 		switch c := p.src[p.pos]; {
 		case c == '`':
+			end()
 			p.pos++
-			t.Strings = append(t.Strings, b.String())
 			p.next()
-			return t
+			return t, exprs, half
 		case c == '\\':
-			p.readEscape(&b)
+			p.half = false
+			if !tagged {
+				p.readEscape(&b)
+			} else if !p.try("an escape", func() { p.readEscape(&b) }) {
+				bad = true
+				p.pos += 2
+			}
+			half = half || p.half
 		case strings.HasPrefix(p.src[p.pos:], "${"):
+			end()
 			p.pos += 2
-			t.Strings = append(t.Strings, b.String())
-			b.Reset()
 			p.next()
-			t.Exprs = append(t.Exprs, p.expression())
+			exprs = append(exprs, p.expression())
 			if !p.tok.is("}") {
 				p.expect("}")
 			}
 			p.pos = p.tok.end
+			from = p.pos
 		case c == '\r':
 			b.WriteByte('\n')
 			p.pos++
@@ -1654,6 +1746,7 @@ func (p *parser) class() (c Node, name string) {
 		x := &Class{At: p.at()}
 		x.Name, x.Extends = p.classHead()
 		p.classBody(x)
+		x.Constructor.text = Range{Start: int(x.At), End: p.last}
 		c, name = x, x.Name
 	}) {
 		return c, name
@@ -1662,6 +1755,7 @@ func (p *parser) class() (c Node, name string) {
 	f.Name, _ = p.classHead()
 	start := p.tok.start
 	p.skipBalancedAt("{")
+	f.text = Range{Start: int(f.At), End: p.last}
 	f.stops(p.unsupported(f.At, "a class"))
 	if strings.Contains(p.src[start:p.last], "static") {
 		return &Unsupported{f.At, "a class"}, ""
@@ -1740,7 +1834,7 @@ words:
 		c.Members = append(c.Members, m)
 		return
 	}
-	f := &Func{At: m.At, Method: true}
+	f := &Func{At: m.At, Method: true, text: Range{Start: p.tok.start}}
 	what := ""
 	if next := p.peek(); next.kind == tokName || next.kind == tokString || next.kind == tokNumber || next.is("[") || next.is("#") {
 		m.Getter, m.Setter = p.tok.is("get"), p.tok.is("set")
@@ -1801,7 +1895,7 @@ words:
 		p.unexpected()
 	}
 	p.body(f, generator)
-	f.Strict = true
+	f.Strict, f.text.End = true, p.last
 	if generator {
 		f.Yields = true
 		f.stops(p.unsupported(m.At, "a generator function"))

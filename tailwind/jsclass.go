@@ -69,6 +69,22 @@ func (f *jsFunc) parts() *jsParts {
 // isConstructor reports whether new can make something of the function.
 func (f *jsFunc) isConstructor() bool { return f.fn.Plain || f.fn.Class }
 
+// canConstruct reports whether new can call a function, as far as that is known.
+func canConstruct(fn any) bool {
+	switch f := function(fn).(type) {
+	case *jsFunc:
+		return f.isConstructor()
+	case *jsNative:
+		if f.bound != nil {
+			return canConstruct(f.bound.fn)
+		}
+		return !f.v8 || f.library && f.name[0] <= 'Z' && f.name != "Symbol" && f.name != "BigInt"
+	case *jsProxy:
+		return canConstruct(f.of)
+	}
+	return isFunction(fn) && fn != any(functionPrototype)
+}
+
 func (f *jsFunc) derived() bool { return f.more != nil && f.more.class != nil && f.more.class.derived }
 
 // prototype is F.prototype, which the objects inherit from that new F() makes.
@@ -229,7 +245,7 @@ func (m *jsModule) canInherit(at jsread.Stmt, proto any) any {
 			return p
 		}
 	case *jsNative:
-		if p.library && p.m == nil {
+		if p.library {
 			return p
 		}
 	}
@@ -246,10 +262,17 @@ func (m *jsModule) isPrototypeOf(at jsread.Stmt, proto, v any) bool {
 		return false
 	}
 	proto = behind(proto)
-	if _, isHost := proto.(*jsHost); !isHost && above(proto) == nil {
+	if isNullish(proto) {
+		m.fail(at, "isPrototypeOf() can't be called for %s", jsToString(proto))
+	}
+	switch proto.(type) {
+	case *Obj, *jsFunc, *jsNative, *jsHost:
+	case *jsList, []any, *jsArguments, *jsMap, *RegExp, string, float64, bool: // nothing can inherit from these, see canInherit
+		return false
+	default:
 		m.unsupported(at, "isPrototypeOf() of this value")
 	}
-	for v = behind(v); ; {
+	for v = m.targetOf(at, v, "getPrototypeOf"); ; {
 		m.run.count(m, at)
 		switch v = m.prototype(at, v); v {
 		case proto:
@@ -266,7 +289,7 @@ func (m *jsModule) enumerable(at jsread.Stmt, v any) []any {
 	for _, kv := range m.listed(at, v) {
 		out = append(out, kv.k)
 	}
-	v = behind(v)
+	v = m.targetOf(at, v, "getPrototypeOf")
 	if !inheritsMore(v) {
 		return out
 	}
@@ -310,6 +333,19 @@ func (m *jsModule) evalNew(s *jsScope, x *jsread.New) any {
 // extends it.
 func (m *jsModule) construct(at jsread.Node, fn any, args []any, target any) any {
 	fn, target = function(fn), function(target)
+	if p, ok := fn.(*jsProxy); ok {
+		if !canConstruct(p) {
+			m.fail(at, "%s is not a constructor", describeNew(at))
+		}
+		if trap := p.trap(m, at, "construct"); trap != nil {
+			made := p.call(m, at, trap, &jsList{items: args}, target)
+			if !isAnyObject(made) {
+				m.fail(at, "the construct of a Proxy must return an object")
+			}
+			return made
+		}
+		return m.construct(at, p.of, args, target)
+	}
 	f, ok := fn.(*jsFunc)
 	if !ok {
 		return m.constructNative(at, fn, args, target)
@@ -350,10 +386,17 @@ func (m *jsModule) constructNative(at jsread.Node, fn any, args []any, target an
 	case !isFunction(fn) && !isHost(fn) || fn == functionPrototype: // a class that extends null has that
 		m.fail(at, "%s is not a constructor", describeNew(at))
 	case f == nil:
+	case f.bound != nil:
+		if target == fn {
+			target = f.bound.fn
+		}
+		return m.construct(at, f.bound.fn, append(f.bound.args, args...), target)
 	case f.library && slices.Contains(jsErrors, f.name):
 		return m.newError(at, m.instance(at, target), args)
 	case f.library && f.name == "Object" && target != fn:
 		return m.instance(at, target)
+	case !canConstruct(f):
+		m.fail(at, "%s is not a constructor", describeNew(at))
 	case f.library && f.name == "Object":
 		return f.call(&jsCall{name: f.name, m: m, at: at, args: args})
 	case target != fn:
@@ -415,7 +458,7 @@ func (m *jsModule) madeBy(at jsread.Stmt, v any, f *jsFunc) bool {
 
 // inheritsFrom reports whether p is among what v inherits from.
 func (m *jsModule) inheritsFrom(at jsread.Stmt, v, p any) bool {
-	v = behind(v)
+	v = m.targetOf(at, v, "getPrototypeOf")
 	for {
 		next := m.run.climb(v)
 		if next == nil {
@@ -591,7 +634,7 @@ func (m *jsModule) extends(x *jsread.Class, f *jsFunc, proto *Obj, parent any) {
 		m.notClass(at, p)
 		known = p.isConstructor()
 	case *jsNative:
-		known = p.library && (p.name == "Object" || slices.Contains(jsErrors, p.name))
+		known = p.library && (p.name == "Object" || slices.Contains(jsErrors, p.name)) || p.bound != nil
 	}
 	if _, own := parent.(*jsFunc); !known && !own && (isFunction(parent) || isHost(parent)) {
 		m.unsupported(at, "a class that extends "+describeNode(at))

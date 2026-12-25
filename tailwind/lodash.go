@@ -907,7 +907,7 @@ func (c *jsCall) splitPath(path string) (names []string) {
 		names = append(names, "")
 	}
 	s := c.m.search(c.at, &lodashPathName, path)
-	for _, found := range s.all() {
+	for _, found := range s.all(0) {
 		name := s.group(found)
 		if s.group(found[4:]) != nil { // in quotes
 			name = strings.NewReplacer(`\\`, `\`, `\`, "").Replace(s.group(found[6:]).(string))
@@ -1016,7 +1016,7 @@ const lodashLetters = `[A-Z]?[a-z]+(?=[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]|[A-
 func (c *jsCall) wordCase(name string, find *RegExp) string {
 	s := c.m.search(c.at, find, strings.ReplaceAll(c.ascii(), "'", ""))
 	var words []string
-	for i, found := range s.all() {
+	for i, found := range s.all(0) {
 		word := s.group(found).(string)
 		switch lower := strings.ToLower(word); {
 		case name == "startCase" || name == "camelCase" && i > 0:
