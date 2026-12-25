@@ -20,11 +20,12 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '../..')
 
 // A comparison is a script that records what the real tool gives for count
-// random cases, and the Go test that reads the recording named by a variable.
+// random cases, and the Go test that reads the recording named by a variable. With two
+// packages, both have a test of that name.
 // The others are Go fuzz tests, which mostly look for crashes. minimize is how much
 // Go does to make each new input shorter: by default it spends up to a minute.
 const HUNTS = {
-  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: 'go4wind', test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
+  projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: 'TestRandomProjects', variable: 'TAILWIND3_CASES' },
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
@@ -36,7 +37,7 @@ const HUNTS = {
   patterns: { title: 'Tailwind 4: file patterns', script: '../tailwind4/patterns.mjs', count: 5000, cases: 'cases', pkg: 'tailwind4/scanner', test: 'TestPatterns', variable: 'TAILWIND4_PATTERNS' },
   loading: { title: 'Tailwind 4: imports of plugins and configs', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'go4windjs', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
   reading: { title: 'Tailwind 4: imports of plugins and configs, without an engine', script: '../tailwind4/loading.mjs', count: 1500, cases: 'projects', pkg: 'tailwind4', test: 'TestLoading', variable: 'TAILWIND4_LOADING' },
-  programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
+  programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -97,17 +98,21 @@ function compare(result, seed) {
     // random programs that fill 2 GB in the one second that they get: by default
     // Node gives up there on a machine with 16 GB
     must('node', ['--disable-wasm-trap-handler', '--max-old-space-size=8000', recorder, count, seed, recording])
-    return run(binary(pkg), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, pkg), env: { [variable]: recording } })
+    for (const name of [pkg].flat()) {
+      const { ok, output } = run(binary(name), ['-test.run', `^${test}$`, '-test.timeout', '15m'], { cwd: path.join(root, name), env: { [variable]: recording } })
+      if (!ok) return { name, output }
+    }
   }
-  let { ok, output } = attempt()
+  let failed = attempt()
   result.compared += JSON.parse(gunzipSync(fs.readFileSync(recording)))[cases].length
   // The real tools make mistakes too: in one of 128 processes, lightningcss
   // takes a rule for a repetition of another and drops it. So look twice.
-  if (!ok) ({ ok, output } = attempt())
-  if (ok) return fs.rmSync(recording)
+  if (failed) failed = attempt()
+  if (!failed) return fs.rmSync(recording)
+  const { name, output } = failed
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), output)
   const different = output.match(new RegExp(`^ +--- FAIL: ${test}/`, 'gm'))?.length ?? 1
-  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz go -C ${pkg} test -run ${test}`
+  const repeat = `node ${recorder} ${count} ${seed} /tmp/cases.json.gz && ${variable}=/tmp/cases.json.gz go -C ${name} test -run ${test}`
   result.differences.push({ different, repeat, output: output.slice(0, 5000) })
 }
 

@@ -6,6 +6,8 @@ import (
 	"math/big"
 	"sort"
 	"unicode/utf8"
+
+	"github.com/gav4you/go4wind/internal/jssort"
 )
 
 var layerPositions = map[string]int{
@@ -249,7 +251,7 @@ func (o *offsets) sortRules(list []*sortedRule) []*sortedRule {
 			r.sort.propertyOffset = pos[r.sort.property]
 		}
 	}
-	return v8Sort(list, func(a, b *sortedRule) int { return o.compare(a.sort, b.sort) })
+	return jssort.Sort(list, func(a, b *sortedRule) int { return o.compare(a.sort, b.sort) })
 }
 
 // utf16Less compares strings by UTF-16 code units like JS < on strings.

@@ -1,4 +1,4 @@
-package tailwind
+package jssort
 
 import (
 	"encoding/json"
@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// TestSort compares v8Sort with Node, which sorted the same lists
+// TestSort compares Sort with Node, which sorted the same lists
 // (reference/make-sort-cases.cjs): the order, also where the comparison contradicts
 // itself, and how often it is asked.
 func TestSort(t *testing.T) {
-	b, err := os.ReadFile("../testdata/sort.json")
+	b, err := os.ReadFile("../../testdata/sort.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestSort(t *testing.T) {
 			list[i], order[i] = i/c.Run*2+int(x%int64(c.Range)), i
 		}
 		compared, hash := 0, uint32(0)
-		for _, i := range v8Sort(order, func(i, j int) int {
+		for _, i := range Sort(order, func(i, j int) int {
 			compared++
 			return comparisons[c.Comparison](list[i], list[j], c.M)
 		}) {

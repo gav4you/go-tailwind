@@ -6,13 +6,13 @@ package tailwind
 // Node gives. Where that is not certain, it is an UnsupportedError.
 
 import (
-	"cmp"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jssort"
 )
 
 type (
@@ -588,49 +588,13 @@ func (c *jsCall) sorted() []any {
 		return append(values, missing...)
 	}
 	c.needsFunction()
-	compare := func(a, b any) float64 { return c.m.num(c.at, c.call(a, b)) }
-	if len(values) < 64 {
-		insertionSort(values, func(a, b any) bool { return compare(a, b) < 0 })
-		return append(values, missing...)
-	}
-	// Every way of sorting ends the same if the function is a real order. What
-	// Node makes of a long list with another one is not worth the code.
-	slices.SortStableFunc(values, func(a, b any) int { return cmp.Compare(compare(a, b), 0) })
-	for i := 1; i < len(values); i++ {
-		if order := compare(values[i-1], values[i]); !(order <= 0) || compare(values[i], values[i-1]) != -order {
-			c.m.unsupported(c.at, "sorting so many items with a function that is no order")
+	values = jssort.Sort(values, func(a, b any) int {
+		if c.m.num(c.at, c.call(a, b)) < 0 {
+			return -1
 		}
-	}
+		return 0
+	})
 	return append(values, missing...)
-}
-
-// insertionSort sorts a list as Node does if it has less than 64 items. So what
-// comes out is the same also with a function that is no order, such as
-// (a, b) => a > b.
-func insertionSort(list []any, before func(a, b any) bool) {
-	if len(list) < 2 {
-		return
-	}
-	// The items that are in order at the start stay, or are all in reverse order.
-	n, reversed := 2, before(list[1], list[0])
-	for n < len(list) && before(list[n], list[n-1]) == reversed {
-		n++
-	}
-	if reversed {
-		slices.Reverse(list[:n])
-	}
-	for ; n < len(list); n++ {
-		item, low, high := list[n], 0, n
-		for low < high {
-			if middle := (low + high) / 2; before(item, list[middle]) {
-				high = middle
-			} else {
-				low = middle + 1
-			}
-		}
-		copy(list[low+1:], list[low:n])
-		list[low] = item
-	}
 }
 
 // compareText is the order that < has for texts.

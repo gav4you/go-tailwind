@@ -23,6 +23,8 @@ module.exports = {
     names.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
     names.slice().sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })),
     ['z', 'ä', 'a'].sort((a, b) => a.localeCompare(b, 'sv')),
+    ...['sort', 'toSorted'].map((f) => { const list = [3, , 1, undefined], sorted = list[f]((a, b) => a - b); return [Object.entries(sorted), sorted.length, sorted === list, Array.isArray(sorted)] }),
+    Array.prototype.sort.call({ length: 2, 0: 'b', 1: 'a' }, (a, b) => (a < b ? -1 : 1)), attempt(() => Object.freeze([2, 1]).sort((a, b) => a - b)), attempt(() => [2, 1].sort(() => { throw new RangeError('no') })),
     'a'.localeCompare('A', undefined, { sensitivity: 'accent' }),
     attempt(() => 'a'.localeCompare('b', 'no such language')),
   ],

@@ -54,7 +54,7 @@ go4wind is a Go port. The code in `tailwind/` and `internal/` translates the fol
 | [fdlibm](https://www.netlib.org/fdlibm/) (its own permissive licence) | the angle functions, logarithms and `exp` of 5.3, as V8 has them | Sun Microsystems, Inc. | `internal/jsmath/angles.go`, `logs.go` |
 | [Arm Optimized Routines](https://github.com/ARM-software/optimized-routines) (MIT OR Apache-2.0 WITH LLVM-exception; used under MIT), which glibc has | 25.01 (`pow.c`) | Arm Limited | `internal/jsmath/pow.go`, `powtables.go` |
 | [msun](https://github.com/freebsd/freebsd-src/tree/main/lib/msun) of FreeBSD (the licence of fdlibm) | `s_cbrt.c` as V8 has it | Sun Microsystems, Inc.; optimized by Bruce D. Evans | `internal/jsmath/cbrt.go` |
-| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**, `python.txt`) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `timsort.go` |
+| the sort of [V8](https://github.com/v8/v8/blob/main/third_party/v8/builtins/array-sort.tq) (**Python's licence**, `python.txt`) | as in Node 24, with the sort of [Python](https://github.com/python/cpython/blob/main/Objects/listobject.c) in it | Python Software Foundation | `internal/jssort/jssort.go` |
 
 ## go4windjs/
 

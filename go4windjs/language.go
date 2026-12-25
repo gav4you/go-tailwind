@@ -19,6 +19,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/jsmodule"
+	"github.com/gav4you/go4wind/internal/jssort"
 )
 
 func (e *engine) setLanguage() {
@@ -56,6 +57,27 @@ func (e *engine) setLanguage() {
 		}
 		return e.call(stringify, c.Argument(0), c.Argument(1), space)
 	}))
+	for _, name := range []string{"sort", "toSorted"} {
+		native, _ := goja.AssertFunction(prototype("Array").Get(name))
+		e.hide(prototype("Array"), name, e.function(name, func(c goja.FunctionCall) goja.Value {
+			compare, ok := goja.AssertFunction(c.Argument(0))
+			if !ok {
+				return e.callAs(c.This, native, c.Arguments)
+			}
+			list := c.This.ToObject(e.vm)
+			items, holes := e.sorted(list, compare)
+			if name == "toSorted" {
+				return e.vm.NewArray(append(items, slices.Repeat([]any{goja.Undefined()}, holes)...)...)
+			}
+			for i, v := range items {
+				set(list, strconv.Itoa(i), v)
+			}
+			for i := range holes {
+				_ = list.Delete(strconv.Itoa(len(items) + i))
+			}
+			return list
+		}))
+	}
 	e.hide(prototype("String"), "localeCompare", e.function("localeCompare", e.localeCompare))
 	e.hide(prototype("Number"), "toLocaleString", e.function("toLocaleString", e.localeNumber))
 
@@ -110,6 +132,33 @@ func (e *engine) setLanguage() {
 		e.later(c.Argument(0))
 		return goja.Undefined()
 	}))
+}
+
+// sorted returns the items of a list in the order that a function gives, and how many
+// holes the list has. goja's own sort takes -0 for less than 0, so that equal items
+// change places with (a, b) => -(a - b). It also compares other pairs than Node does,
+// which shows when the function is no order, but gives NaN for some items.
+func (e *engine) sorted(list *goja.Object, compare goja.Callable) (items []any, holes int) {
+	var last []any // undefined, for which the function is not called
+	if n := list.Get("length"); n != nil {
+		for i := range n.ToInteger() {
+			switch v := list.Get(strconv.FormatInt(i, 10)); {
+			case v == nil:
+				holes++
+			case goja.IsUndefined(v):
+				last = append(last, v)
+			default:
+				items = append(items, v)
+			}
+		}
+	}
+	items = jssort.Sort(items, func(a, b any) int {
+		if e.call(compare, a.(goja.Value), b.(goja.Value)).ToFloat() < 0 {
+			return -1
+		}
+		return 0
+	})
+	return append(items, last...), holes
 }
 
 // setCallSites makes Error.prepareStackTrace work, a function that V8 calls for the

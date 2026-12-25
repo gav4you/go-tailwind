@@ -5,6 +5,7 @@ const colors = require('tailwindcss/colors')
 const defaultTheme = require('tailwindcss/defaultTheme')
 
 const text = '  Hello World-wide_web 2xl  ', words = ['sm', 'lg', '2xl', 'md'], n = [3, 1, 10, 2]
+const sizes = [['b', 1], ['a', 1], ['c', 0], ['d', 1], ['e', 2]], many = Array.from({ length: 100 }, (_, i) => (i * 37) % 64)
 const nested = { primary: { DEFAULT: '#123456', dark: '#000' }, 2: 'two', accent: 'red', 1: 'one' }
 const run = (f) => { const log = []; const end = f((x) => { log.push(x); return x }); return [log, end] }
 
@@ -124,6 +125,16 @@ module.exports = {
     reduce: [n.reduce((a, b) => a + b), n.reduceRight((a, b) => a + '>' + b, ''), words.reduce((o, w, i) => { o[w] = i; return o }, {})],
     slice: [n.slice(1), n.slice(-2), n.slice(1, -1), n.slice()],
     sort: [[...n].sort(), [...n].sort((a, b) => a - b), [...words].sort(), [...words].sort((a, b) => parseInt(a) - parseInt(b)), [3, 1, 2].sort((a, b) => a > b), n.toSorted((a, b) => b - a), ['é', 'z', 'a', 'Z', undefined, null].sort()],
+    // -0 is not less than 0, so equal items stay in their order. The functions after that are no order:
+    // what they give depends on which items are compared, and Node has two ways for that, by the length
+    falling: [sizes.toSorted((a, b) => -(a[1] - b[1])), [...sizes].sort((a, b) => (a[1] - b[1]) * -1)],
+    unordered: [
+      ['3xl', ...words, 'px', '0', '1.5', '10', '-1'].sort((a, b) => parseInt(a) - parseInt(b)), [3, 1, NaN, 2].sort((a, b) => b - a).map(String), [2, 1, 3].sort((a, b) => a < b),
+      many.toSorted((a, b) => (a * 7 + b) % 5 - 2), many.toSorted((a, b) => (a < b ? -1 : 1)), many.toSorted((a, b) => (a % 7 ? a - b : NaN)),
+    ],
+    compared: run((log) => [5, 1, 4, 2, 3].sort((a, b) => { log([a, b]); return a - b })),
+    compare: [null, undefined, '1', '-1', true, 'x', []].map((x) => [1, 2, 3].sort(() => x)),
+    last: run((log) => { const l = [3, undefined, 1, undefined, 2]; log(l.toSorted((a, b) => b - a).map(String)); log(l.sort((a, b) => log(a) - b) === l); return l.map(String) }),
     holes: run((log) => {
       const l = [1, , 3]; l[5] = 6; l[1] = undefined
       l.forEach((x, i) => log(i)); l.map((x) => log(x))
