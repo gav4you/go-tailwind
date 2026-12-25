@@ -21,6 +21,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - [A loader for webpack, Rspack and Turbopack](docs/front-ends.md#in-a-node-build) with Tailwind 4, which `go4wind -webpack-loader` writes. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`, and the CSS is the same. It also has source maps, and says where a mistake is.
 - `go4wind init` says how a front end [gets its CSS from `go4wind`](docs/front-ends.md#in-a-node-build), if Vite, Next.js, webpack or a tool like them builds the stylesheet: which command writes the plugin, and what to change in the config. Until now it printed a command for a second stylesheet.
 - The plugins for Node builds run `go4wind` in the same way as the command that wrote them, such as `go tool go4wind`, and need no option for that. If there is no Go, they run `go4wind` itself. So a stage with Node can build the front end [in a Dockerfile](docs/front-ends.md#in-a-dockerfile), and so can [hosts such as Vercel](docs/front-ends.md#on-vercel-netlify-or-cloudflare). `go4wind init` names the Dockerfiles that need it there.
+- A Go program that bundles scripts with esbuild can build their stylesheets too, [with a plugin of a few lines](docs/front-ends.md#with-esbuild). The new field `Inputs` of `go4wind.Result` is for tools like it: the stylesheets, configs and plugins that a build has read, which are worth watching.
 
 ### Fixed
 

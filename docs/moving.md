@@ -103,7 +103,7 @@ Of 717 public Go projects with a `package.json`, 273 have Node for nothing but t
 |---|---|
 | The stylesheet | `go4wind` |
 | Scripts for the page, such as htmx and Alpine | Download each file once, into the folder that the app serves |
-| Bundling your own scripts, or TypeScript | [esbuild](https://github.com/evanw/esbuild), which is written in Go, as a tool in `go.mod` |
+| Bundling your own scripts, or TypeScript | [esbuild](https://github.com/evanw/esbuild), which is written in Go, as a tool in `go.mod`, or [in a Go program](front-ends.md#with-esbuild) that also builds the stylesheets |
 | Running and reloading | [`go4winddev`](go.md#serve-it-from-a-go-web-app) in the app, or [`go4wind -watch`](command.md#watch-mode) beside [`templ generate --watch`](https://templ.guide/developer-tools/live-reload-with-other-tools) or [air](https://github.com/air-verse/air) |
 
 This gets esbuild and runs it:

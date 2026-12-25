@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -497,6 +498,37 @@ func TestBuilderCandidates(t *testing.T) {
 		}
 		if strings.Contains(got.CSS, ".x") != strings.Contains(input, ".x") || !strings.Contains(got.CSS, ".p-2") || strings.Contains(got.CSS, ".p-1") {
 			t.Errorf("unexpected CSS\n%s", got.CSS)
+		}
+	}
+}
+
+// TestInputs: a build says which files it read besides those with classes, also when it
+// failed.
+func TestInputs(t *testing.T) {
+	const page = `
+-- a.html --
+<p class="flex">
+-- css/b.css --
+.b { color: red }
+-- colors.js --
+module.exports = { a: 'red' }
+`
+	for _, tt := range []struct{ name, files, want string }{
+		{"Tailwind 4", page + "-- css/app.css --\n@import 'tailwindcss';\n@import './b.css';\n@config '../tw.js';\n@plugin 'daisyui';\n@plugin 'x';\n" +
+			"-- tw.js --\nmodule.exports = { theme: { colors: require('./colors') } }\n-- node_modules/x/index.js --\nmodule.exports = () => {}\n", "colors.js css/app.css css/b.css tw.js"},
+		{"Tailwind 3", page + "-- css/app.css --\n@import './b.css';\n@tailwind utilities;\n" +
+			"-- tailwind.config.js --\nmodule.exports = { content: ['*.html'], theme: { colors: require('./colors') } }\n", "colors.js css/app.css css/b.css tailwind.config.js"},
+		{"a mistake", page + "-- css/app.css --\n@import 'tailwindcss';\n@import './b.css';\na { @apply nix; }\n", "css/app.css css/b.css"},
+		{"a mistake in a config", page + "-- css/app.css --\n@tailwind utilities;\n-- tailwind.config.js --\nmodule.exports = {\n", "css/app.css tailwind.config.js"},
+	} {
+		o := writeProject(t, tt.files)
+		o.ConfigPath, o.Content, o.Input = "", nil, filepath.Join(o.Dir, "css/app.css")
+		res, err := Build(o)
+		if isMistake := strings.HasPrefix(tt.name, "a mistake"); (err != nil) != isMistake {
+			t.Errorf("%s: error %v", tt.name, err)
+		}
+		if got := strings.ReplaceAll(strings.Join(res.Inputs, " "), filepath.ToSlash(o.Dir)+"/", ""); got != tt.want {
+			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
 		}
 	}
 }
