@@ -34,16 +34,16 @@ func Main(name string, o gotw.Options, more ...Command) {
 	command, others = name, more
 	run, args := runBuild, os.Args[1:]
 	if len(args) > 0 {
+		for _, c := range more {
+			if args[0] == c.Name {
+				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
+			}
+		}
 		switch args[0] {
 		case "check":
 			run, args = runCheck, args[1:]
 		case "init":
 			run, args = runInit, args[1:]
-		}
-		for _, c := range more {
-			if args[0] == c.Name {
-				os.Exit(c.Run(args[1:], os.Stdout, os.Stderr))
-			}
 		}
 	}
 	os.Exit(run(o, args, os.Stdout, os.Stderr))
