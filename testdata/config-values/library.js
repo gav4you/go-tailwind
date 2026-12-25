@@ -67,6 +67,16 @@ module.exports = {
     const f = () => { try { return 'try' } finally { log('after') } }, g = () => { try { throw 1 } catch { return 'a' } finally { return 'b' } }
     return [f(), g()]
   }),
+  thisInLists: run((log) => { // what comes after the function is this in it
+    const list = [1, 2, 3], base = { size: 2, unit: 'rem' }, over = function (x) { return x > this.size }
+    log(list.map(function (x) { return x * this.size + this.unit }, base))
+    log([list.filter(over, base), list.find(over, base), list.findIndex(over, base), list.findLast(over, base), list.findLastIndex(over, base), list.some(over, base), list.every(over, base)])
+    log([list.flatMap(function (x) { return [x, this.unit] }, base), Array.from('ab', function (x, i) { return x + i + this.unit }, base)])
+    list.forEach(function (x) { this.size += x }, base)
+    new Map([['a', 1]]).forEach(function (v, k) { this[k] = v }, base)
+    new Set(['b']).forEach(function (v) { this[v] = this.size }, base)
+    return [base, list.map(function () { return this === globalThis }), list.map(function () { 'use strict'; return this === undefined }), list.map((x) => x + this.length, 'ab').length]
+  }),
   arguments: (function () { // the functions of lists take them too
     const { slice, map, forEach } = Array.prototype, all = []
     forEach.call(arguments, (x) => all.push(x))
