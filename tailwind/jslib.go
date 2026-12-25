@@ -116,6 +116,9 @@ func (c *jsCall) call(args ...any) any { return c.m.call(c.at, c.arg(0), args) }
 
 // items are those of the list that a method belongs to, as it is now.
 func (c *jsCall) items() []any {
+	if a, ok := c.this.(*jsArguments); ok {
+		return a.items
+	}
 	l, _ := listOf(c.this)
 	return l
 }
@@ -255,8 +258,7 @@ func listMethod(name string) func(c *jsCall) any {
 		}
 	case "flat":
 		return func(c *jsCall) any {
-			c.dense()
-			return &jsList{items: c.flatten(nil, c.this, c.integer(0, 1), 0)}
+			return &jsList{items: c.flatten(nil, &jsList{items: c.dense()}, c.integer(0, 1), 0)}
 		}
 	case "flatMap":
 		return func(c *jsCall) any {
@@ -386,13 +388,22 @@ func listMethod(name string) func(c *jsCall) any {
 		}
 	case "slice":
 		return func(c *jsCall) any {
-			l := c.items()
-			if !isList(c.this) {
-				l = c.m.likeList(c.at, c.this)
+			l, own := c.items(), &jsList{}
+			switch x := c.this.(type) {
+			case *jsList:
+				own = x
+			case *Obj: // the item 1 of { length: 2, 0: x } is left out
+				l = c.m.likeList(c.at, x)
+				for i, v := range l {
+					own.holes = own.holes || v == nil && !c.m.operate(c.at, "in", strconv.Itoa(i), x).(bool)
+				}
+			default:
+				if !isList(x) {
+					l = c.m.likeList(c.at, x)
+				}
 			}
 			from, to := c.position(0, len(l), 0), c.position(1, len(l), float64(len(l)))
-			own, ok := c.this.(*jsList)
-			return &jsList{items: slices.Clone(l[min(from, to):to]), holes: ok && own.holes}
+			return &jsList{items: slices.Clone(l[min(from, to):to]), holes: own.holes}
 		}
 	case "sort", "toSorted":
 		return func(c *jsCall) any {

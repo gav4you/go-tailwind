@@ -67,6 +67,13 @@ module.exports = {
     const f = () => { try { return 'try' } finally { log('after') } }, g = () => { try { throw 1 } catch { return 'a' } finally { return 'b' } }
     return [f(), g()]
   }),
+  arguments: (function () { // the functions of lists take them too
+    const { slice, map, forEach } = Array.prototype, all = []
+    forEach.call(arguments, (x) => all.push(x))
+    return [slice.call(arguments), slice.call(arguments, 1), map.call(arguments, (x) => x + 'px'), [].join.call(arguments, ' '),
+      [].flat.call(arguments), [].reduce.call(arguments, (a, x) => a + x, ''), [].filter.call(arguments, (x) => x > 1),
+      [].indexOf.call(arguments, 3), [].some.call(arguments, (x) => x === 3), [...[].entries.call(arguments)], all]
+  })(1, [2], 3),
   async: run((log) => { // what they do before their first await, they do at once
     const early = async (x) => { log('in ' + x); try { if (x) throw x } catch { return log('caught') } finally { log('finally') } log('end') }
     const o = { async method(x = 1) { log(x); return this.async }, async: 2, async async() { log('async') }, async 'a b'() { log('a b') } }

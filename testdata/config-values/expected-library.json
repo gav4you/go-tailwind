@@ -14,6 +14,7 @@
  "growing": [[1,2,3],[1,2,3]],
  "switches": ["first","b!?","c!?","1?","none"],
  "errors": [["in",["mine","object"],"finally","caught",5,"inner",1,"MODULE_NOT_FOUND","after"],["try","b"]],
+ "arguments": [[1,[2],3],[[2],3],["1px","2px","3px"],"1 2 3",[1,2,3],"123",[[2],3],2,true,[[0,1],[1,[2]],[2,3]],[1,[2],3]],
  "async": [["in 0","finally","end","in 1","caught","finally",1,"async","a b","a00","inner","b12","inner","no await","one","expression","after"],[["object","object","object","object","object","object","object","object","object","object"],true,false,false,"function",["length","name"],"[object AsyncFunction]","[object AsyncFunction]","[object Function]",true,5]],
  "updates": [[4,5,3],[19,{"n":3,"l":[2,3]},-20,1,9,15]],
  "random": [[0,1],[5,"function"]],
