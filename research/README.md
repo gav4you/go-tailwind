@@ -4,7 +4,7 @@ This folder is where go4wind decides what to build. It holds questions, their an
 
 ## What to build next
 
-This is the order that the answers below lead to, as of the night of 24 December 2026. What the earlier lists had is done, but for the release, see further down.
+This is the order that the answers below lead to, as of 25 December 2026. What the earlier lists had is done, but for the release, see further down.
 
 1. **Release it.** Nobody can put go4wind in a `go.mod` today, because the repository has another name than the module, and no version. 49 frameworks and site generators in Go and 27 starters run Tailwind's program for the people who use them. In a trial, four of them needed 110 lines for go4wind in place of 590 (Q21). The guide of the largest component library for templ installs every tool with Go but one, and that is Tailwind (Q28).
 2. **GitHub's private reports.** `SECURITY.md` asks for them, and only the owner of the repository can turn them on (Q74).
@@ -29,6 +29,10 @@ Done since the first list:
 - **A form for a wrong stylesheet,** which asks for what is needed to repeat it (Q73), a page on how to report a weakness, and what happens if go4wind is given up (Q74).
 - **A README of 1,349 words,** which had 11,362, and seven pages for the rest (Q70).
 - **What stopped people who moved a real project** with nothing but the pages: an older Go in a Docker image, a library that wants no new line in `go.mod`, a command that starts with `npx @tailwindcss/cli`, and advice that didn't fit (Q82).
+- **Front ends of real projects.** With the plugins for Vite, Next.js, webpack and others, 319 of 321 build the same CSS files to the byte as with Tailwind's own plugin (Q85).
+- **Eight rare faults** in code that no test had run, found with 3,430 cases and corrected (Q93).
+- **The right suggestion:** of 717 classes that `go4wind check` suggests in real projects, none is known to be wrong. It was 46 before (Q92).
+- **A small server is enough.** `go4wind` builds 95 of 100 real stylesheets with 64 MB, and can be compiled with 384 MB. It takes a setting for Go that [the guide](../docs/go.md#in-a-dockerfile-or-a-github-workflow) names now (Q94).
 - **A test with Go's next version,** each week, as long as there is a test version of it (Q78).
 - **Everybody can check the main claim** with two commands that are near the top of the README (Q66).
 - **What version 1 promises to keep** is a list, with a test that fails when something in it changes (Q62).
@@ -50,6 +54,7 @@ What the answers speak against:
 - **A report about styles that no page uses:** they are 1% of the CSS (Q44).
 - **A check for text that is too faint to read:** a third of the projects have some, but a check of class names would see one in twenty (Q65).
 - **Older versions of Go than 1.24** (Q53), **styles inside the page** (Q60), and **desktop apps** made with Wails, which have Node for their front end (Q58).
+- **Giving up Tailwind 3:** one of seven Go projects that are still worked on has it, mostly without Node, and the engine costs next to nothing to keep (Q97).
 - **An upgrade tool, for now:** one could do better than Tailwind's, which fails for 3 in 10 Go projects. But of the templ projects that changed in 2026, 311 are on version 4 and 63 still have a build with version 3, and `go4wind` builds version 3 too (Q9).
 
 ## Answered
