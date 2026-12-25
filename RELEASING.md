@@ -8,7 +8,7 @@ A release has two Go modules with the same version: go4wind itself, and the add-
 
 ## Next: versions 1.0.0 and 1.1.0
 
-The first two versions come out at the same moment. Both are prepared. GitHub has tested exactly these commits, and they get the tags:
+The first two versions come out at the same moment. Both are prepared, and somebody who had no part in that has checked them with a real project. GitHub has tested exactly these commits, and they get the tags:
 
 | Commit | Tag | Passed on GitHub |
 |---|---|---|
@@ -17,11 +17,10 @@ The first two versions come out at the same moment. Both are prepared. GitHub ha
 | `13beb9c4ba2b3cb3a05a69081c4c58728a4b3327` | `v1.1.0` | [test](https://github.com/gav4you/go-tailwind/actions/runs/51799265158), [release](https://github.com/gav4you/go-tailwind/actions/runs/51799267710), [security](https://github.com/gav4you/go-tailwind/actions/runs/51799270026), [mac](https://github.com/gav4you/go-tailwind/actions/runs/51799272567), [systems](https://github.com/gav4you/go-tailwind/actions/runs/51799275015) |
 | `20bc3296f8693b423965ebef6d4b555ef8c7a508` | `go4windjs/v1.1.0` | the same code, with version 1.1.0 in the `go.mod` of the add-on |
 
-What is left, in this order:
+Two steps are left, both for the owner, in this order:
 
-1. Somebody who has not prepared the versions checks both commits, by building a real project with them.
-2. The owner gives the repository its new name, `go4wind`, in the [settings](https://github.com/gav4you/go-tailwind/settings). Go can't install a version before that.
-3. The owner presses the button, as [below](#publish-it).
+1. Give the repository its new name, `go4wind`, in the [settings](https://github.com/gav4you/go-tailwind/settings). Go can't install a version before that.
+2. Press the button, as [below](#publish-it).
 
 ## Prepare a version
 
