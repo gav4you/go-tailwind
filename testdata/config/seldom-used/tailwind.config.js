@@ -1,7 +1,8 @@
 // Settings that few projects have: files named as on Windows, a function in
 // darkMode, a list of screens for the container, default values for only the
 // elements that need them, a list as the path of a theme value, variants that come
-// before others, a plugin that is an async function, and one that reads the content.
+// before others, a plugin that is an async function, one that reads the content, and
+// ones that give functions where Tailwind expects styles or values.
 const plugin = require('tailwindcss/plugin')
 
 module.exports = {
@@ -40,6 +41,20 @@ module.exports = {
           '--sections': Object.keys(theme('')).length,
         },
       })
+    }),
+    plugin(({ addBase, addComponents, addUtilities, addVariant, theme }) => {
+      const base = (theme) => ({ html: { '--called-with': JSON.stringify([theme, typeof theme]) } })
+      addBase(base)
+      addBase([{ body: { margin: theme('spacing.1') } }, (...args) => ({ body: { '--arguments': JSON.stringify(args) } }), () => []])
+      addComponents(() => [{ '.always, .there': { color: 'red' } }, [{ '@media print': { '.printed': { color: 'black' } } }]], { respectImportant: true })
+      addUtilities(() => ({ '.also': { '&:hover': { top: 0 }, bottom: 0 } }))
+      let message
+      try {
+        addVariant('broken', 'hover')
+      } catch (e) {
+        message = [e.name, e.message, e instanceof Error, `${e}`]
+      }
+      addUtilities({ '.caught': { content: JSON.stringify(message) }, '.source': { content: (x) => x + 1 } })
     }),
   ],
 }

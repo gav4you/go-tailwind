@@ -83,7 +83,7 @@ func jsToColorValue(a jsArgs) any {
 
 // jsColor makes a colour from JavaScript one for the functions of the engine.
 func jsColor(v any) any {
-	c, _ := colorFuncs(fromJS(v))
+	c, _ := colorFuncs(fromJS(v), nil)
 	return c
 }
 

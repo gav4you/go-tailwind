@@ -39,6 +39,7 @@ type Config struct {
 	allFuture, allExperimental bool            // the setting is "all"
 	contentRelative            bool            // content.relative: LoadConfigFile makes the globs absolute
 	resolved                   *Obj            // the resolved config as an object, for config() in plugins
+	js                         *Obj            // and with the plugins, see JS
 }
 
 // Object returns the config as an object, as resolveConfig() returns it in
@@ -49,6 +50,15 @@ func (c *Config) Object() *Obj {
 		o = NewObj("theme", c.Theme, "prefix", c.Prefix, "important", c.Important, "separator", c.Separator, "darkMode", c.DarkMode)
 	}
 	return o
+}
+
+// JS returns the config as resolveConfig() and a plugin's config() return it in JavaScript:
+// [Config.Object] with the plugins, which are a [*PluginDef] each.
+func (c *Config) JS() *Obj {
+	if c.js == nil {
+		return c.Object()
+	}
+	return c.js
 }
 
 // Plugin is a Tailwind plugin written in Go.

@@ -321,8 +321,9 @@ func (g *migration) apiCall(c *apiCall) any {
 	}
 	switch c.name {
 	case "addBase":
-		args = args[:1]
+		args = list{withTexts(args[0])}
 	case "addComponents", "addUtilities":
+		args[0] = withTexts(args[0])
 		if len(args) > 1 {
 			if options, ok := args[1].(object); ok {
 				options = slices.DeleteFunc(slices.Clone(options), func(p property) bool { return p.key == str("variants") })
@@ -342,6 +343,25 @@ func (g *migration) apiCall(c *apiCall) any {
 		return g.matchVariant(c, args)
 	}
 	return call{c.name, args}
+}
+
+// withTexts are styles with the texts that JavaScript makes of the functions in them.
+func withTexts(x any) any {
+	switch x := x.(type) {
+	case list:
+		for i := range x {
+			x[i] = withTexts(x[i])
+		}
+	case object:
+		for i, p := range x {
+			if f, ok := p.value.(*goja.Object); ok {
+				x[i].value = str(f.String())
+			} else {
+				x[i].value = withTexts(p.value)
+			}
+		}
+	}
+	return x
 }
 
 func (g *migration) matchUtilities(c *apiCall, args []any) any {

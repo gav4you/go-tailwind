@@ -37,7 +37,20 @@ const FUNCTIONS = lines(`
   () => undefined
   function (x) { return x }
 `).concat(words(`undefined null 'a' 'name' 'at.x' 'tags' 'tags[0]' 0 1 'length' 'age' 'a.b' _.identity _.isString _.isNil _.castArray _.isEmpty
-  _.noop _.constant(3) _.every _.some _.range _.uniq _.trim _.merge _.assign`))
+  _.noop _.constant(3) _.every _.some _.range _.uniq _.trim _.merge _.assign _.chunk _.take _.dropRight _.slice _.split _.words _.repeat
+  _.parseInt _.sortBy _.max _.sum _.size _.initial _.toString _.invert _.clone _.negate(_.isNil) _.property('a')`),
+  lines(`
+  { a: 1 }
+  { name: 'ann' }
+  { at: { x: 1 } }
+  { tags: ['b'] }
+  { a: undefined, b: 'a' }
+  {}
+  ['a', 1]
+  ['at.x', 2]
+  ['name', 'bob']
+  []
+`))
 const MERGERS = lines(`
   (o, s) => Array.isArray(o) ? o.concat(s) : undefined
   (o, s, k) => note(o, s, k) && undefined
@@ -52,6 +65,14 @@ const REDUCERS = lines(`
   (a, x) => [a, x]
   (a, x, k, all) => note(k, all) && k
 `).concat(words('_.merge _.assign _.defaults _.identity undefined'))
+const FILLERS = lines(`
+  (r, x) => { r.push(x) }
+  (r, x, k) => { r[k + 'x'] = x }
+  (r, x, k) => { r[x] = note(k); return x !== 2 }
+  (r, x, k, all) => { r[k] = typeof all }
+`)
+const COUNTS = words(`0 1 2 3 -1 1.5 '2' NaN null undefined 10 Infinity`)
+const NUMBERS = words(`0 1 2 3 -1 -2.5 1.005 4.35 1234.5678 -0 NaN Infinity 1e21 1e-7 '4.5' '' ' 7 ' 'x' null undefined true 0.1 99.995`)
 const TEXTS = [...words(`foo Bar XML 2 2nd 3RD 11th 1ST 4 10px - _ . -- aB ABc b2b H1 1a A1b2 : / ( ) # " fooBar space-x text-red-500 HTMLElement2 @media`),
   ' ', '  ', "don't", "'", 'Hello World']
 
@@ -66,6 +87,9 @@ export function lodash(r) {
   const all = (d = 2) => pick([object, object, list, list, list, () => pick(words('users theme theme.colors theme.spacing theme.colors.red same null undefined 5'))])(d)
   const f = () => pick(FUNCTIONS)
   const path = () => pick(PATHS)
+  const count = () => pick(COUNTS)
+  const number = () => pick(NUMBERS)
+  const letters = () => pick(words(`'' 'ab' 'ab1' 'a.b' 'aab'`))
   const text = () => `'${r.list(0, 6, () => pick(TEXTS)).join(chance(0.3) ? pick(['', ' ', '-']) : '').replace(/[\\']/g, '\\$&')}'`
 
   // Each group is the names of functions, and what they are called with
@@ -93,14 +117,52 @@ export function lodash(r) {
     call('times', () => pick(words(`0 1 3 -1 2.7 '2' NaN undefined`)), f),
     call('reduce', all, () => pick(REDUCERS), () => pick(words(`{} [] '' undefined`))),
     call('tap thru', any, () => '(x) => note(x, x && x.a)'),
+    changed('extend assignIn', object, object, object),
+    call('chunk drop dropRight take takeRight nth repeat', flat, count),
+    call('slice', flat, count, count),
+    call('dropWhile dropRightWhile takeWhile takeRightWhile findIndex findLastIndex sortedUniqBy maxBy minBy sumBy meanBy', list, f),
+    call('findLast findKey forOwn forIn eachRight forEachRight countBy sortBy flatMapDeep', all, f),
+    call('each filter map flatMap reduce some find keyBy groupBy mapValues transform toArray size values toPairs', letters, f),
+    call('sortBy', all, f, f),
+    call('orderBy', all, () => `[${f()}, ${f()}]`, () => pick(words(`undefined 'desc' ['asc','desc'] ['desc'] [] true`))),
+    call('reduceRight', all, () => pick(REDUCERS), () => pick(words(`{} [] '' undefined`))),
+    call('transform', all, () => pick(FILLERS), () => pick(words(`{} [] undefined null`))),
+    call('concat zip zipWith', () => pick([list, flat, simple])(), flat, () => pick([list, simple, () => '(a, b) => note(a, b)'])()),
+    call('unzip', () => `[${several(3, flat)}]`),
+    call('flattenDepth', () => list(3), count),
+    call('flatMapDepth', list, f, count),
+    call('initial sortedUniq max min sum mean toArray size invert', flat),
+    call('invert size toArray clone isArrayLike isArrayLikeObject isError isDate isMap isSet isSymbol isArguments isLength isSafeInteger toString', any),
+    call('indexOf', flat, simple),
+    call('isEqual isMatch', any, any),
+    () => {
+      const value = any(3), other = value.replace(chance(0.5) ? /\b1\b/ : /'a'/, simple)
+      return `[_.isEqual(${value}, ${value}), _.isEqual(${value}, ${other}), _.isMatch(${other}, ${value}), _.isMatch(${value}, _.pick(${other}, 'a', 'b'))]`
+    },
+    call('hasIn', () => all(3), path),
+    call('add subtract multiply divide eq gt gte lt lte inRange', number, number),
+    call('clamp inRange', number, number, number),
+    call('ceil floor round', number, () => pick(words('undefined 0 1 2 3 -1 -2 2.5 20 300 null'))),
+    call('toNumber toInteger toFinite toString', number),
+    call('pad padEnd padStart', text, count, () => pick([`undefined`, `'-'`, `'ab'`, `''`, '0', 'null'])),
+    call('trim trimEnd trimStart', text, () => pick([`undefined`, `' '`, `'-_ '`, `'ab'`, `''`, 'null'])),
+    call('toLower toUpper words escapeRegExp toString', text),
+    call('split', text, () => pick([`' '`, `'-'`, `''`, '/[a-c]/', 'undefined', 'null', '1']), () => pick(['undefined', '2', '0'])),
+    call('replace', text, () => pick([`'a'`, '/[a-z]+/', '/o/g', '1']), () => pick([`'x'`, `'<$&>'`, '(x) => note(x)', 'undefined'])),
+    call('words', text, () => pick(['/[a-z]+/g', '/x(y)?/', `'a'`, 'undefined'])),
+    call('repeat parseInt', text, count),
+    () => `_.${pick(words('flow flowRight'))}(${f()}, [${f()}, ${pick(words('note _.castArray _.identity _.size'))}])(${any()}, ${any()})`,
+    () => `((g) => [g(${any()}, 1), g(${any()}), g(${simple()}), g(1)])(_.${pick([
+      `iteratee(${f()})`, `matches(${object(1)})`, `matchesProperty(${path()}, ${any(1)})`, `property(${path()})`, `propertyOf(${object()})`, `negate(${f()})`,
+      'once(note)', 'memoize(note)', 'memoize(note, (x, y) => y)'])})`,
     () => `_.over(${f()}, [${f()}])(${any()}, ${any()})`,
     () => `((a) => { const b = _.cloneDeep(a); if (_.isObject(b)) b.z = 1; return [a, b, a === b] })(${any(3)})`,
     () => {
       const steps = r.list(0, 4, () => pick([
-        `${pick(words('map filter flatMap mapValues mapKeys reject'))}(${f()})`, `${pick(words('fromPairs toPairs keys values uniq castArray flatten compact chain'))}()`,
+        `${pick(words('map filter flatMap mapValues mapKeys reject sortBy'))}(${f()})`, `${pick(words('fromPairs toPairs keys values uniq castArray flatten compact chain sortedUniq toArray invert sort'))}()`,
         `${pick(words('merge assign defaults'))}(${object(1)})`, `${pick(words('omit pick'))}(${path()})`, `thru(${pick(words('note _.castArray _.identity _.keys'))})`,
       ]))
-      const last = pick(['value()', 'value()', 'value()', `forEach(${f()})`, 'reduce(_.assign, {})', 'isEmpty()', `some(${f()})`, `get(${path()})`, `join('-')`])
+      const last = pick(['value()', 'value()', 'value()', `forEach(${f()})`, 'reduce(_.assign, {})', 'isEmpty()', `some(${f()})`, `get(${path()})`, `join('-')`, 'size()', 'max()', `split('-').value()`])
       const chain = chance(0.4)
       return `${chain ? '_.chain' : '_'}(${all()}).${[...steps, last].join('.')}${chain && last !== 'value()' ? '.value()' : ''}`
     },

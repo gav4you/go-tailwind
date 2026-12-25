@@ -7,7 +7,7 @@ module.exports = {
   darkMode: [
     'variant',
     ({ modifySelectors, separator }) => {
-      modifySelectors(({ className }) => themes.sort((a, b) => a.localeCompare(b)).map((on) => `${on} .dark\\${separator}${className}`).join(', '))
+      modifySelectors(({ className }) => themes.sort((a, b) => a.localeCompare(b, 'da')).map((on) => `${on} .dark\\${separator}${className}`).join(', '))
     },
   ],
 }

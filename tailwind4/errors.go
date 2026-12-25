@@ -35,12 +35,21 @@ func (e *Error) Error() string {
 }
 
 // thrown is what a panic carries when it stands for JavaScript's throw.
-type thrown struct{ err error }
+type thrown struct {
+	err       error
+	catchable bool // see throwToPlugin
+}
 
 // throw ends the compilation the way `throw new Error(…)` does: the exported
 // functions return the error.
 func throw(format string, args ...any) {
-	panic(thrown{&Error{Message: fmt.Sprintf(format, args...)}})
+	panic(thrown{err: &Error{Message: fmt.Sprintf(format, args...)}})
+}
+
+// throwToPlugin is throw in a function for plugins, for what Tailwind throws there too: a
+// plugin can catch that.
+func throwToPlugin(format string, args ...any) {
+	panic(thrown{&Error{Message: fmt.Sprintf(format, args...)}, true})
 }
 
 // locate gives a mistake that ends the function which defers it a place, unless
@@ -61,7 +70,7 @@ func locate(src *Place) {
 	if e.Place == nil {
 		e.Place = src.ofUser()
 	}
-	panic(thrown{e})
+	panic(thrown{err: e})
 }
 
 // catch turns a thrown error into a returned one. Any other panic is a bug and

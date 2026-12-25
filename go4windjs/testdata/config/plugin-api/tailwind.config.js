@@ -46,7 +46,7 @@ module.exports = {
       })
       matchVariant('nth', (value, { modifier }) => `&:nth-child(${value}${modifier ? ` of .${modifier}` : ''})`, {
         values: { odd: '2n+1', 3: '3' },
-        sort: (a, b) => String(a.value).localeCompare(String(b.value)),
+        sort: (a, b) => String(a.value).localeCompare(String(b.value), 'da'),
       })
       matchVariant('min-h', (value) => `@media (min-height: ${value})`, { values: { low: '20rem', high: '50rem' }, sort: (a, b) => parseInt(a.value) - parseInt(b.value) })
     }),

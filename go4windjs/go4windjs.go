@@ -132,8 +132,10 @@ type engine struct {
 	start                     time.Time
 	depth                     int                  // see deeper
 	given                     map[any]*goja.Object // what give made, by the object or list of Go
-	giving                    bool
-	asking                    bool // see themeCall
+	giving, giving4           bool
+	resolving                 bool                               // given has what the config itself made too, see resolved
+	entries                   map[*tailwind.PluginDef]goja.Value // what the config has for its plugins
+	asking                    bool                               // see themeCall
 	answer                    *goja.Object
 	// missing is set when a package is not installed. go4wind has some itself that
 	// this engine does not have, such as lodash, and may be able to read the file.
@@ -162,6 +164,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 	e := &engine{
 		vm:        goja.New(),
 		given:     map[any]*goja.Object{},
+		entries:   map[*tailwind.PluginDef]goja.Value{},
 		readFile:  readFile,
 		modules:   map[string]*module{},
 		builtins:  map[string]*builtin{},
@@ -173,6 +176,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 	}
 	e.vm.SetMaxCallStackSize(10_000)
 	e.setLanguage()
+	e.setIntl()
 	e.setGlobals()
 	return e
 }

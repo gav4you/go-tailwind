@@ -4,13 +4,26 @@ package tailwind
 // theme() and the helpers of a theme section. Also the conversion of what a
 // config file evaluates to into the values ResolveConfig takes.
 
-import "github.com/gav4you/go4wind/internal/jsread"
+import (
+	"sync"
+
+	"github.com/gav4you/go4wind/internal/jsread"
+)
 
 type (
-	// jsNamedPlugin is a plugin ported to Go, as its module exports it.
+	// jsNamedPlugin is a plugin ported to Go whose module exports a function that takes options.
 	jsNamedPlugin struct {
-		name string
-		make PluginWithOptions
+		name  string
+		make  PluginWithOptions
+		names []string // of its properties on npm, or nil if they are not known
+	}
+	// jsPort is what the function handler of a plugin ported to Go is made from: the plugin
+	// itself is an object with its handler and its config, like any other.
+	jsPort struct {
+		name   string
+		plugin *PluginDef
+		err    error // why there is none
+		config any   // as the object has it
 	}
 	// jsPluginWithOptions is what plugin.withOptions() returns.
 	jsPluginWithOptions struct {
@@ -75,7 +88,7 @@ func (p *jsPluginWithOptions) make(m *jsModule, at jsread.Node, args []any) any 
 	}
 	var plugin *Obj
 	if err := m.run.orPort(func() { plugin = p.makeOwn(m, at, args) }); err != nil {
-		return m.namedPlugin(at, other.instead(err), args)
+		return m.portWith(at, other.Name, other.insteadOf(err), args)
 	}
 	if m.run.pluginOptions == nil {
 		m.run.pluginOptions = map[any]any{}
@@ -105,20 +118,77 @@ func firstOrNil(args []any) any {
 	return args[0]
 }
 
-func (m *jsModule) namedPlugin(at jsread.Node, p *jsNamedPlugin, args []any) any {
+// portWith is a plugin ported to Go for the options that a config calls it with.
+func (m *jsModule) portWith(at jsread.Node, name string, make PluginWithOptions, args []any) any {
 	var options *Obj
 	if len(args) > 0 && !isNullish(args[0]) {
 		o, ok := m.run.value(args[0]).(*Obj)
 		if !ok {
-			m.reject(at, "the options of %s are not an object", p.name)
+			m.reject(at, "the options of %s are not an object", name)
 		}
 		options = o
 	}
-	d, err := p.make(options)
+	d, err := make(options)
 	if err != nil {
-		m.reject(at, "%s: %v", p.name, err)
+		m.reject(at, "%s: %v", name, err)
 	}
-	return d
+	return m.run.portObject(&jsPort{name: name, plugin: d}, ownObj())
+}
+
+// portObject is a plugin ported to Go as JavaScript has it. config is what it has if it adds
+// nothing to the config.
+func (r *jsRun) portObject(p *jsPort, config any) *Obj {
+	if p.config = config; p.err == nil && p.plugin.Config != nil {
+		p.config = r.fromGo(p.plugin.Config)
+	}
+	handler := r.native("handler", func(args ...any) any {
+		functions, ok := firstOrNil(args).(*Obj)
+		if !ok || r.api == nil {
+			fail("a plugin needs the functions that Tailwind gives it")
+		}
+		p.plugin.Handler(NewPluginAPI(functions, r.api.colors, r.api.warn))
+		return nil
+	})
+	withOthers := handler.call
+	handler.port = p
+	handler.call = func(c *jsCall) any {
+		if p.def().Handler == nil {
+			return nil
+		}
+		if v := c.arg(0); r.apiValue == nil || v != any(r.apiValue) {
+			if port := FindPort(p.name); port != nil && !port.SameCalls() {
+				c.m.unsupported(c.at, "calling "+p.name+" with other functions than Tailwind's")
+			}
+			return withOthers(c)
+		}
+		p.plugin.Handler(r.api)
+		return nil
+	}
+	return ownObj("handler", handler, "config", p.config)
+}
+
+func (p *jsPort) def() *PluginDef {
+	if p.err != nil {
+		fail("config: %v", p.err)
+	}
+	return p.plugin
+}
+
+// with is the plugin with a config that can be another one.
+func (p *jsPort) with(r *jsRun, config any) *PluginDef {
+	d := p.def()
+	if sameValue(config, p.config) {
+		return d
+	}
+	other := *d
+	if other.Config = nil; !isNullish(config) {
+		o, ok := config.(*Obj)
+		if !ok {
+			fail("config: the config of a plugin is not an object")
+		}
+		other.Config = r.config(o)
+	}
+	return &other
 }
 
 // invoke calls a function of a config file from Go.
@@ -156,11 +226,11 @@ const maxConfigDepth = 200
 
 // value converts what a config file evaluates to into config values:
 // functions become ConfigFunc, null becomes nil.
-func (r *jsRun) value(v any) any { return r.convert(v, r.reader != nil, 0) }
+func (r *jsRun) value(v any) any { return r.convert(v, r.reader != nil, false, 0) }
 
 // toGo makes a value of a config file one for the plugin API: its functions
 // become JSFunc.
-func (r *jsRun) toGo(v any) any { return r.convert(v, true, 0) }
+func (r *jsRun) toGo(v any) any { return r.convert(v, true, false, 0) }
 
 // notInherited stops for an object that inherits from another one: Tailwind would not take
 // it for a plain object.
@@ -170,7 +240,9 @@ func (r *jsRun) notInherited(o *Obj) {
 	}
 }
 
-func (r *jsRun) convert(v any, api bool, depth int) any {
+// convert makes a Go value of one of a config file. api is as for value and toGo, and styles is
+// for what addBase() and similar functions get.
+func (r *jsRun) convert(v any, api, styles bool, depth int) any {
 	if depth > maxConfigDepth {
 		fail("config: a value contains itself")
 	}
@@ -184,8 +256,9 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		items, _ := listOf(x)
 		out := makeList(len(items))
 		for i, e := range items {
-			out[i] = r.convert(e, api, depth+1)
+			out[i] = r.convert(e, api, styles, depth+1)
 		}
+		r.madeOf(out, x)
 		return out
 	case *Obj:
 		if x.js != nil && x.js.odd != nil {
@@ -194,14 +267,20 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		r.notInherited(x)
 		out := NewObj()
 		for k, e := range r.all(x) {
-			out.Set(k, r.convert(e, api, depth+1))
+			if styles && isFunction(e) { // JavaScript makes a text of it
+				if text, ok := textOfFunction(e); ok {
+					e = text
+				}
+			}
+			out.Set(k, r.convert(e, api, styles, depth+1))
 		}
+		r.madeOf(out, x)
 		return out
 	case jsSymbol, jsread.BigInt:
 		fail("config: a %s is where Tailwind needs a value", jsTypeof(x))
 	case *jsExports:
 		if v := together(function(x)); v != any(x) {
-			return r.convert(v, api, depth)
+			return r.convert(v, api, styles, depth)
 		}
 		x.whole()
 	case *jsMap, *jsIter, *jsArguments:
@@ -229,6 +308,12 @@ func (r *jsRun) convert(v any, api bool, depth int) any {
 		}
 		warn := r.warn // several stylesheets can have the same config
 		return JSFunc(func(args ...any) any {
+			if len(args) == 1 {
+				if ask, ok := args[0].(*jsAsk); ok {
+					*ask = jsAsk{r, x}
+					return nil
+				}
+			}
 			if warn != nil {
 				r.warn = warn
 			}
@@ -289,6 +374,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 					presets[i] = r.value(p)
 				}
 			}
+			r.madeOf(presets, v)
 			out.Set(k, presets)
 			continue
 		}
@@ -305,35 +391,112 @@ func (r *jsRun) config(o *Obj) *Obj {
 			if r.reader != nil {
 				break // Tailwind 4 has no use for them
 			}
-			c, _ := v.(*Obj)
-			options, _ := r.get(c, "options").(*Obj)
-			r.noFunctions(k+".extract", r.get(c, "extract"))
-			r.noFunctions(k+".transform", r.get(c, "transform"))
-			r.noFunctions(k+".options.defaultExtractor", r.get(options, "defaultExtractor"))
-			r.noFunctions(k+".options.extractors", r.get(options, "extractors"))
+			out.Set(k, r.content(v))
+			continue
 		case "darkMode": // a function in it is one for addVariant()
 			out.Set(k, r.toGo(v))
 			continue
 		}
 		out.Set(k, r.value(v))
 	}
+	r.madeOf(out, o)
 	return out
 }
 
-// noFunctions refuses functions in v, which work on the text of the content.
-func (r *jsRun) noFunctions(name string, v any) {
-	switch f := v.(type) {
-	case *jsFunc:
-		f.m.unsupported(f.fn, name)
-	case *jsNative:
-		if f.m != nil {
-			f.m.unsupported(f.at, name)
-		}
-	case *Obj, *jsList, []any:
-		for _, kv := range forIn(v) {
-			r.noFunctions(name, r.read(v, kv.v))
+// content converts the content setting, or its options. Extractors and transform are functions
+// of text.
+func (r *jsRun) content(v any) any {
+	o, ok := v.(*Obj)
+	if !ok {
+		return r.value(v)
+	}
+	r.notInherited(o)
+	out := NewObj()
+	for k, e := range r.all(o) {
+		switch k {
+		case "extract", "extractors", "defaultExtractor":
+			out.Set(k, r.contentFuncs(e, func(f any) any {
+				return func(line string) (found []string) {
+					list, ok := listOf(r.ofText(f, line))
+					if !ok && !r.asking {
+						fail("config: a function of content.%s does not return a list of class names", k)
+					}
+					for _, name := range list {
+						found = append(found, textIn(name, "content."+k))
+					}
+					return found
+				}
+			}))
+		case "transform":
+			out.Set(k, r.contentFuncs(e, func(f any) any {
+				return func(text string) string { return textIn(r.ofText(f, text), "content."+k) }
+			}))
+		case "options":
+			out.Set(k, r.content(e))
+		default:
+			out.Set(k, r.value(e))
 		}
 	}
+	return out
+}
+
+// ofText calls a function of the content.
+func (r *jsRun) ofText(f any, text string) any {
+	if r.asking {
+		r.answer = f
+		return ""
+	} else if n, ok := f.(*jsNative); ok && n.f != nil {
+		return n.f(text) // from Tailwind's defaultExtractor()
+	}
+	return r.invoke(f, text)
+}
+
+// askContent finds the function of a config file that a function of the content is, or nil.
+func (r *jsRun) askContent(call func()) any {
+	r.asking, r.answer = true, nil
+	defer func() { r.asking = false }()
+	call()
+	return r.answer
+}
+
+// textIn is a text that a function of the content returns.
+func textIn(v any, name string) string {
+	s, ok := v.(string)
+	if !ok {
+		fail("config: a function of %s returns a value of the type %s, not a text", name, jsTypeof(v))
+	}
+	return s
+}
+
+// contentFuncs converts a function of text, an object of them by file extension, or a list of
+// { extractor, extensions }.
+func (r *jsRun) contentFuncs(v any, convert func(f any) any) any {
+	one := func(v any) any {
+		if isFunction(v) {
+			return convert(v)
+		}
+		return r.value(v)
+	}
+	if list, ok := listOf(v); ok {
+		out := makeList(len(list))
+		for i, e := range list {
+			if o, ok := e.(*Obj); ok {
+				out[i] = NewObj("extensions", r.value(r.get(o, "extensions")), "extractor", one(r.get(o, "extractor")))
+			} else {
+				out[i] = r.value(e)
+			}
+		}
+		return out
+	}
+	o, ok := v.(*Obj)
+	if !ok {
+		return one(v)
+	}
+	out := NewObj()
+	for ext, f := range r.all(o) {
+		out.Set(ext, one(f))
+	}
+	return out
 }
 
 // configKeys are the properties of a config that Tailwind reads.
@@ -371,13 +534,22 @@ func (r *jsRun) containsItself(v any, around map[any]bool) bool {
 // object has as its handler. Anything else adds nothing there, the name of a
 // package too, but undefined and null are errors.
 func (r *jsRun) plugin(v any) (d any) {
+	entry := v
+	defer func() {
+		if d, ok := d.(*PluginDef); ok {
+			if r.entries == nil {
+				r.entries = map[*PluginDef]any{}
+			}
+			r.entries[d] = entry
+		}
+	}()
 	v = together(function(v))
 	p := r.exportedOther(v)
 	if p == nil {
 		return r.toPlugin(v)
 	}
 	if err := r.orPort(func() { d = r.toPlugin(v) }); err != nil {
-		return r.plugin(p.instead(err))
+		return r.plugin(p.instead(r, err))
 	}
 	return d
 }
@@ -406,6 +578,9 @@ func (r *jsRun) toPlugin(v any) any {
 	case *jsPluginWithOptions:
 		return r.plugin(p.make(p.m, p.at, nil))
 	case *jsNative:
+		if p.port != nil {
+			return p.port.with(r, config)
+		}
 		if p.m != nil {
 			return r.pluginDef(p.m, p.at, p, config)
 		}
@@ -414,6 +589,9 @@ func (r *jsRun) toPlugin(v any) any {
 		case *jsFunc:
 			return r.withPort(p, h.m, r.pluginDef(h.m, h.fn, h, own("config")))
 		case *jsNative:
+			if h.port != nil {
+				return h.port.with(r, own("config"))
+			}
 			if h.m != nil {
 				return r.withPort(p, h.m, r.pluginDef(h.m, h.at, h, own("config")))
 			}
@@ -445,6 +623,116 @@ func (r *jsRun) toPlugin(v any) any {
 		}
 	}
 	return &PluginDef{}
+}
+
+// entry is a plugin in the list that a plugin gets with config('plugins').
+func (r *jsRun) entry(d *PluginDef) any {
+	v, ok := r.entries[d]
+	if !ok {
+		return r.portObject(&jsPort{name: "a plugin in Go", plugin: d}, ownObj())
+	}
+	if r.reader == nil {
+		return v
+	}
+	// Tailwind 4 makes an object of each one.
+	if truthy(r.get(r.props(v), "__isOptionsFunction")) {
+		v = r.invoke(v)
+	}
+	if o, ok := v.(*Obj); ok {
+		return o
+	}
+	return ownObj("handler", v)
+}
+
+// resolved is what resolveConfig() returns. The objects and lists in it that need no change are
+// still those of the config o, or Tailwind's own, which can't be changed here.
+func (r *jsRun) resolved(o *Obj) (*Obj, error) {
+	was := r.owners
+	r.owners = map[any]any{}
+	defer func() { r.owners = was }()
+	cfg, err := resolveConfig(r.config(o), func(from, to any) {
+		if own, ok := r.owners[partKey(from)]; ok {
+			r.madeOf(to, own)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	var part func(v any) any
+	part = func(v any) any {
+		key := partKey(v)
+		if key == nil || defaultParts()[key] {
+			return r.fromConfig(v)
+		} else if own, ok := r.owners[key]; ok {
+			return own
+		}
+		switch x := v.(type) {
+		case []any:
+			list := &jsList{items: make([]any, len(x))}
+			r.owners[key] = list
+			for i, e := range x {
+				list.items[i] = part(e)
+			}
+			return list
+		default:
+			o := ownObj()
+			r.owners[key] = o
+			for k, e := range v.(*Obj).All() {
+				o.set(k, part(e))
+			}
+			return o
+		}
+	}
+	return part(cfg.JS()).(*Obj), nil
+}
+
+// partKey is a key for an object or a list in a config, or nil.
+func partKey(v any) any {
+	switch x := v.(type) {
+	case *Obj:
+		return x
+	case []any:
+		if len(x) > 0 {
+			return struct {
+				first *any
+				n     int
+			}{&x[0], len(x)}
+		}
+	}
+	return nil
+}
+
+// defaultParts has the keys of what is in Tailwind's own config.
+var defaultParts = sync.OnceValue(func() map[any]bool {
+	parts := map[any]bool{}
+	var add func(v any)
+	add = func(v any) {
+		if key := partKey(v); key != nil {
+			parts[key] = true
+		}
+		switch x := v.(type) {
+		case []any:
+			for _, e := range x {
+				add(e)
+			}
+		case *Obj:
+			for _, e := range x.All() {
+				add(e)
+			}
+		}
+	}
+	d := loadDefaults()
+	add(d.config)
+	add(d.theme)
+	add(d.colors)
+	return parts
+})
+
+// madeOf notes which object or list of the config v is made of.
+func (r *jsRun) madeOf(v, own any) {
+	if key := partKey(v); r.owners != nil && key != nil {
+		r.owners[key] = own
+	}
 }
 
 // ---- what functions receive ----
@@ -492,6 +780,7 @@ func (r *jsRun) pluginAPI(api *PluginAPI) *Obj {
 	if r.reader == nil {
 		o.Set("postcss", r.postcssModule())
 	}
+	r.api, r.apiValue = api, o
 	return o
 }
 
@@ -502,7 +791,12 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 			switch e := recover().(type) {
 			case nil:
 			case *BuildError:
-				c.m.reject(c.at, "%s", e.Msg)
+				mistake := c.m.mistake(c.at, "%s", e.Msg)
+				if mistake.thrown = e.Catchable; mistake.thrown {
+					mistake.value = newError(&jsCall{name: jsErrors[0], m: c.m, at: c.at, args: []any{e.Msg}})
+				}
+				mistake.final = !e.Catchable
+				panic(mistake)
 			default:
 				panic(e)
 			}
@@ -519,14 +813,47 @@ func (r *jsRun) native(name string, f JSFunc) *jsNative {
 			if own {
 				return def
 			}
-			return r.fromGo(v)
+			return r.fromConfig(v)
 		}
 		args := make([]any, len(c.args))
 		for i, a := range c.args {
-			args[i] = r.toGo(a)
+			args[i] = r.convert(a, true, i == 0 && (name == "addBase" || name == "addComponents" || name == "addUtilities"), 0)
+		}
+		if name == "theme" || name == "config" {
+			return r.fromConfig(f(args...))
 		}
 		return r.fromGo(f(args...))
 	}}
+}
+
+// jsAsk is what a JSFunc is called with to find out which function of a config file it is.
+type jsAsk struct {
+	run *jsRun
+	f   any
+}
+
+// origin finds that for a function in the values of the config. run is nil if it is from
+// none.
+func origin(f JSFunc) (from jsAsk) {
+	defer func() { _ = recover() }() // it may be one that wants other arguments
+	f(&from)
+	return from
+}
+
+// functionOf finds the function of a config file that a function for a colour is, or nil.
+func functionOf(color ColorFunc) (f any) {
+	defer func() { _ = recover() }() // it may be one that wants other arguments
+	_, _ = color(ColorOptions{own: func(v any) any { f = v; return nil }})
+	return f
+}
+
+// fromConfig is fromGo for a value of the config, in which a function of a file is still that
+// one. With Tailwind 3 a plugin gets the same object each time.
+func (r *jsRun) fromConfig(v any) any {
+	was := r.ofConfig
+	r.ofConfig = true
+	defer func() { r.ofConfig = was }()
+	return r.fromGo(v)
 }
 
 // fromGo is what a config file gets for a value of the plugin API: functions
@@ -536,17 +863,60 @@ func (r *jsRun) fromGo(v any) any {
 	return v
 }
 
+// givenKey is the key in given for an object or a list, or nil if what is made of it is not kept.
+func (r *jsRun) givenKey(v any) any {
+	if !r.ofConfig || r.reader != nil {
+		return nil
+	}
+	if r.given == nil {
+		r.given = map[any]any{}
+	}
+	return partKey(v)
+}
+
 func (r *jsRun) convertGo(name string, v any) (out any, changed bool) {
+	if key := r.givenKey(v); key != nil {
+		if o, ok := r.given[key]; ok {
+			return o, true
+		}
+		defer func() {
+			if changed {
+				r.given[key] = out
+			}
+		}()
+	}
 	switch x := v.(type) {
 	case JSFunc:
+		if r.ofConfig {
+			from := origin(x)
+			if from.run == r {
+				return from.f, true
+			} else if from.run != nil {
+				name = "function"
+			}
+		}
 		return r.native(name, x), true
 	case JSLazy:
 		v, _ = r.convertGo(name, x())
 		return v, true
 	case *FuncArgs:
 		return r.reader.theme(r, x), true
+	case ColorFunc:
+		if f := functionOf(x); r.ofConfig && f != nil {
+			return f, true
+		}
+	case *PluginDef:
+		return r.entry(x), true
+	case func(string) []string: // of content.extract
+		if f := r.askContent(func() { x("") }); f != nil {
+			return f, true
+		}
+	case func(string) string: // of content.transform
+		if f := r.askContent(func() { x("") }); f != nil {
+			return f, true
+		}
 	case PluginWithOptions:
-		return &jsNamedPlugin{name, x}, true
+		return r.portValue(name, "", x), true
 	case *VariantCtx:
 		return r.fromGo(x.js()), true
 	case *Node:

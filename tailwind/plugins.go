@@ -65,7 +65,8 @@ func lineClampPlugin(options *Obj) (*PluginDef, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.Config = NewObj("theme", NewObj("lineClamp", NewObj("1", "1", "2", "2", "3", "3", "4", "4", "5", "5", "6", "6")))
+	d.Config = NewObj("theme", NewObj("lineClamp", NewObj("1", "1", "2", "2", "3", "3", "4", "4", "5", "5", "6", "6")),
+		"variants", NewObj("lineClamp", []any{"responsive"}))
 	return LineClamp(d), nil
 }
 
@@ -217,7 +218,7 @@ func rtlNameClass(prefix, key string) string {
 
 func rtlEach(api *PluginAPI, themeKey string, gen func(mod string, v any) *Obj) []*Obj {
 	var out []*Obj
-	th := api.ThemeObj(themeKey)
+	th := api.themeEntries(themeKey)
 	for _, k := range th.keys() {
 		out = append(out, gen(k, th.values[k]))
 	}

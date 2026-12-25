@@ -424,6 +424,14 @@ func (w *jsonWriter) value(v any) bool {
 		return false
 	}
 	v = behind(v)
+	switch v { // the prototypes of these classes are of the class too
+	case stringPrototype:
+		return w.value("")
+	case prototypes["Number"]:
+		return w.value(0.0)
+	case prototypes["Boolean"]:
+		return w.value(false)
+	}
 	id := identity(v)
 	p, isProxy := v.(*jsProxy)
 	if isProxy {

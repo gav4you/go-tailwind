@@ -13,9 +13,12 @@ import (
 
 // BuildError is an error Tailwind would throw while processing the CSS.
 type BuildError struct {
-	Msg    string
-	reason string // Msg without the place it begins with
-	at     *Node  // that place
+	Msg string
+	// Catchable is set for what Tailwind itself throws in a function for plugins. A plugin
+	// in JavaScript can catch that.
+	Catchable bool
+	reason    string // Msg without the place it begins with
+	at        *Node  // that place
 }
 
 func (e *BuildError) Error() string { return e.Msg }

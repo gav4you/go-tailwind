@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/gav4you/go4wind/internal/jsuri"
 )
 
 // Node's path module for config files. Paths have forward slashes on Windows
@@ -171,6 +173,27 @@ func FileURL(file string) string {
 		}
 	}
 	return out.String()
+}
+
+// NewURL is what new URL("file:" + p) makes of an absolute path. That keeps more
+// characters than import.meta.url. ok is false if the path has some that mean something
+// in a URL, or that not every version of Node takes in the same way.
+func NewURL(p string) (href string, ok bool) {
+	p = strings.TrimPrefix(filepath.ToSlash(p), "//")
+	if len(p) > 2 && p[1:3] == ":/" {
+		p = "/" + p // C:/
+	}
+	control := func(r rune) bool { return r < ' ' }
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasSuffix(p, " ") ||
+		strings.ContainsAny(p, `%?#^|\`) || strings.ContainsFunc(p, control) {
+		return "", false
+	}
+	for part := range strings.SplitSeq(p, "/") {
+		if part == "." || part == ".." {
+			return "", false
+		}
+	}
+	return "file://" + jsuri.Escape(p, " \"<>`{}"), true
 }
 
 // FilePath is url.fileURLToPath. ok is false when s is not the URL of a file.

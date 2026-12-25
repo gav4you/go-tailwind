@@ -30,8 +30,8 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - 40,000 random texts and the 1,731 strings in the source and the tests of Tailwind's own scanner, each read as 16 languages, and 2,000 random folders, through package `tailwind4/scanner`, against npm @tailwindcss/oxide 4.3.5;
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
 - the source maps of 6,475 stylesheets, most of them from the tests of Tailwind and lightningcss, through package `tailwind4`, against npm tailwindcss 4.3.5, and for 6,017 of them those of the minified and the optimized CSS, against npm @tailwindcss/node 4.3.5;
-- 17 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
-- 1,107 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
+- 18 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
+- 1,328 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,126 stylesheets, against npm @tailwindcss/node 4.3.5, and with older browsers on 80,062 class names and 3,753 stylesheets of any kind, against npm lightningcss 1.33.0;
 - the one of Tailwind 3, on 3,281 stylesheets, 1,113 images and 308 projects, against the cssnano 6.1.2 in its command, see [The minifier for Tailwind 3](#the-minifier-for-tailwind-3);
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, through the minifier, against npm lightningcss 1.33.0;
@@ -51,7 +51,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - the same for Tailwind 4, on 4,695 stylesheets next to npm @tailwindcss/postcss 4.3.5, through the plugin for Vite on 4,784 stylesheets and builds next to npm @tailwindcss/vite 4.3.5, and through the loader for webpack on 4,639 stylesheets next to npm @tailwindcss/webpack 4.3.5;
 - what is left of two classes when they are merged, for all pairs of 1,111 classes of Tailwind 3 and of 1,410 of Tailwind 4, against npm tailwind-merge 2.6.2 and 3.7.3: 3,217,209 of the 3,219,900 are the same, and `go4windmerge/pairs_test.go` says why the others are not;
 - 112 command lines, and the 1,647 of 798 public Go projects, through `go4wind` and the commands of Tailwind 3.4.19 and 4.3.5, see [The options of the command](#the-options-of-the-command);
-- some 2,300 values that a config computes, and 3,000 random programs, against Node 24, through the reader of configs;
+- some 3,400 values that a config computes, and 3,000 random programs, against Node 24, through the reader of configs;
 - the 958 stylesheets of 896 public Go projects, as they are and minified, [every night](research/bench), against the commands of Tailwind 3.4.19 and 4.3.5. `go4wind` and `go4windjs` write the same bytes for 950. [This list](research/bench/known.txt) has the others, with the reasons;
 - new random projects, stylesheets, class names and programs [every night](#random-input-every-night), for both versions, on x64 and ARM.
 
@@ -209,8 +209,10 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - `sort` with a function that is no order, such as `(a, b) => a > b` or one that gives `NaN` for some items, compares the same pairs in the same order as V8 (`internal/jssort`), so the result is the same.
 - `{ ...a, x: 1, y: 2, x: 3 }`: V8 moves `x` behind `y` when a spread comes first, and leaves it in front when not.
 - An `async` function does at once what comes before its first `await`, in Node too. So it runs like any other. What it gives is a promise, with which nothing can be done here, and a mistake in it ends the build even with a `try` around the call.
-- Refused: `await`, `localeCompare` of different texts, `toString` of fractions with a base, eight functions of `Math` that nothing has used so far (such as `sinh` and `log1p`), and `toUpperCase` of rare letters.
-- A config can change every object that it made, and gets Tailwind's own (`tailwindcss/colors`, `defaultTheme`, `defaultConfig`) as copies, so that nothing it does reaches the next build. What `theme()` returns can't be changed.
+- **Languages** (`internal/jslang`). `localeCompare()`, `toLocaleString()`, `Intl.Collator` and `Intl.NumberFormat` go by the rules of a language, which Node has from ICU. Here they are for texts in ASCII, in the 74 languages that treat these as English does, and for numbers in English. When a config names no language it is that of the system, as in Node: in Danish `aa` comes after `z`. Everything else is refused.
+- `toString(base)` of fractions and of large numbers is the algorithm of V8 (`jsmath.ToBase`, BSD).
+- Refused: `await`, eight functions of `Math` that nothing has used so far (such as `sinh` and `log1p`), and `toUpperCase` of rare letters.
+- A config can change every object that it made, and gets Tailwind's own (`tailwindcss/colors`, `defaultTheme`, `defaultConfig`) as copies, so that nothing it does reaches the next build. What `theme()` returns can't be changed. `resolveConfig()` gives the lists and objects of the config itself wherever Tailwind does, so that a change is seen in both (`resolved` in `jsapi.go`). Tailwind's own in it can't be changed: in Node that reaches everything that comes later.
 - `theme()` and `config()` give a plugin the same object each time, and its own default value when nothing is there, which it can change (`JSFunc.WithDefault`). Lists of Go without a value have a place in memory too, so that JavaScript can tell them apart (`makeList`).
 - Limits stop what never ends, or would fill the memory: 100 million steps for a file or a call, where copying and regular expressions count too, 512 MB more than there was before, 4 million items or characters in one list or text, 200 calls inside each other, and 100,000 levels of code in code, in all these calls together. A Go program can't recover from a full stack, and that needs less than half of the smallest one, on 32-bit. The memory is looked at every million steps, through `runtime/metrics`. Eleven such configs stop after 0.7 to 7 seconds and take 1 GB at most. The most that a real one needs is 42 million steps, for all 11,500 icons of a package as classes.
 
@@ -220,7 +222,7 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - `this`, `arguments`, `call`, `apply` and `bind` work, and so do classes, see below. PostCSS and postcss-selector-parser are made of them too, but are written in Go.
 - A bundle can have esbuild's stand-in for `require` in it, a `new Proxy(function, { get })`.
 
-**lodash** (`lodash.go`, MIT). 17 of the 109 plugins below import it, and Franken UI does. When it was ported, the reader could not read its file, which is made of prototypes and other rare things. So the 89 functions that plugins and configs use are written by hand. The other 216 are there as well and stop the build when something calls them, because a compiled plugin imports more than it uses.
+**lodash** (`lodash.go`, MIT). 17 of the 109 plugins below import it, and Franken UI does. When it was ported, the reader could not read its file, which is made of prototypes and other rare things. So 194 of its 305 functions are written by hand, those that plugins and configs use and the ones like them. The others are there as well and stop the build when something calls them, because a compiled plugin imports more than it uses. Most of these are for functions that remember something, such as `debounce` and `curry`, or change a list, such as `pull`.
 - They stand for `lodash`, for `lodash/merge` and for packages with one function, such as `lodash.merge`, installed or not. That goes for the versions that give the same: 4.17.11 and newer, and most of the single packages. In an older one, `merge` puts the values of an object into a function that was there, and Tailwind doesn't find them. It is read like any other package, and stops where it needs the engine.
 - What lodash makes of values that configs hardly have is refused: an object with a `length` or a `constructor`, a `Map` in `cloneDeep`, letters other than a to z in `kebabCase`, a path into an object in `omit`.
 - `_(list).map(f).uniq().value()` works as well. lodash works such a chain out only as far as it has to, so in `_(list).map(f).first()` it calls `f` once. That is refused.
@@ -228,6 +230,7 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 **PostCSS** (`jscss.go`, MIT). A variant or a plugin can change the stylesheet itself, and some plugins read CSS with `postcss.parse()`. They get the nodes of the build, so nothing is copied to and fro, and what they do to them is done as PostCSS does it.
 - The functions of nodes and lists are there, also for `new postcss.Rule()` and `instanceof`. `nodes` is a live list, as in PostCSS: a loop over it sees what the loop itself takes out. What gets into a node with `node.nodes = [...]` has no parent there. That shows in how it is indented, and here too.
 - They stand for PostCSS 8, installed or not. What its versions do in different ways follows the one that is installed (`postcssBefore`), as in `TestPostCSSChanges`: `append(undefined)` (since 8.4.35), whether `rule({ nodes })` takes nodes away from where they were (8.5.16), what `walk` returns (8.5.17), how a node from another stylesheet and an at-rule with new parameters are printed (8.5.19 to 8.5.22). An older major version is read like any other package.
+- A plugin can have a copy of PostCSS in its bundle. A comment or a declaration that it makes with that can go into the styles (`bundledCSS`), as with fluid-tailwind, which writes there what is wrong with a class.
 - Refused: `raws` and `source`, a node inside itself, and nodes that lack what PostCSS needs to print them.
 - `@tailwindcss/nesting`, and `css-selector-tokenizer` when it isn't installed, are there for the plugins that only load them, and stop the build when something calls them.
 
@@ -246,7 +249,7 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - **`fs`** has `readFileSync`, `readdirSync`, `existsSync`, `statSync` and `lstatSync`. Everything else in it is an error only when it is called, because a compiled package imports more than it uses for a build.
 - **Only the text of JSON, SVG and stylesheets.** A plugin can put what it reads into the stylesheet, and any other file could be a secret, such as `.env` or a key. What counts is the name of the file itself, not that of a link to it.
 - **Finding a package with icons** takes `require.resolve()` with `paths`, `import.meta`, `createRequire` and `new URL()` for a file beside another. `@egoist/tailwindcss-icons` looks in the folder of the file that calls it. It learns which one that is from the stack of an error, with `Error.prepareStackTrace`, a function of V8. So that works too, for names of files only, and in `go4windjs` as well.
-- **What nothing uses.** `@iconify/utils` before 3.1 makes a name out of the time and a random number when it is loaded, for a function that no plugin calls. So a variable that starts like that has no value, and only code that reads it stops the build (`jsrandom.go`). Writing it on the console is no reading, because nobody needs that value: some plugins say hello with a random message, or measure their time. Only what a plugin writes with `console.warn` and `console.error` is shown, as a warning, or with the error if the build ends. That is how a plugin for icons says that it has none with a name. The package also loads `debug`, which writes messages on the terminal when the variable `DEBUG` asks for them. Here it never does. With these two, `@egoist/tailwindcss-icons` works from 1.7.1 on. Older versions read the text of the stack, and that needs the engine.
+- **What nothing uses.** `@iconify/utils` before 3.1 makes a name out of the time and a random number when it is loaded, for a function that no plugin calls. So a variable that starts like that has no value, and only code that reads it stops the build (`jsrandom.go`). It can be one of two functions too, as in bignumber.js. Writing it on the console is no reading, because nobody needs that value: some plugins say hello with a random message, or measure their time. Only what a plugin writes with `console.warn` and `console.error` is shown, as a warning, or with the error if the build ends. That is how a plugin for icons says that it has none with a name. The package also loads `debug`, which writes messages on the terminal when the variable `DEBUG` asks for them. Here it never does. With these two, `@egoist/tailwindcss-icons` works from 1.7.1 on. Older versions read the text of the stack, and that needs the engine.
 - **Speed:** a build with a few icons takes 25 to 45 ms, also when one is out of a file of 3 MB (Tailwind in Node: 370). A plugin that makes a class for each icon first takes longer: 1.4 s for the 14,001 of Material Design Icons (Node: 0.7 s).
 
 **How files are loaded** is a part of what a config means. Tailwind lets Node run a config. If Node can't, because the config is TypeScript or an ES module, or requires one, Tailwind goes on with the loader jiti (1.21). For a compiled plugin the two are not the same:
@@ -270,7 +273,13 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 
 **The order of steps** is that of V8, which is not the one in the standard everywhere. In `list[key] = value` it works out the list, the key and the value, then looks if the list is `null`, and makes a text of the key last. In `({ a: x.y } = null)` it works out `x` before it stops. An iterator that has said `done` is not asked again. So a program that writes down its steps gives the same list here.
 
-**Limits:** no `await` or generators, no `Date` or random numbers that something uses, and of Node only what is above, `process.cwd()` and `process.env.NODE_ENV`. `content.extract`, `content.transform` and the extractors of Tailwind 2's `purge` as JavaScript functions.
+**Functions for the content** (`contentFuncs` in `jsapi.go`). With one of them, the files are read one after the other, as Tailwind does it, because the functions can remember something. Each line that is in any of the files goes to an extractor only once, so an extractor that looks at more than one line finds as little here as there.
+
+**Tailwind's own plugins inside others.** A config can look into a plugin that is ported: it is an object with `handler` and `config`, also for `{ ...plugin, config }`. A plugin can call the handler with functions of its own, for example one in place of `addComponents` that changes the selectors. Then the port calls that (`NewPluginAPI`). Six ports call these functions with the same arguments as the plugins on npm (`SameCalls`). With the others, such as daisyUI's, it is refused.
+
+**Errors that a plugin catches.** Tailwind has some that a plugin can go on after, such as that of `addVariant()` for a wrong selector. They have a mark in Go too (`BuildError.Catchable`), and a `try` around the call catches only these.
+
+**Limits:** no `await` or generators, no `Date` or random numbers that something uses, and of Node only what is above, `process.cwd()`, the names of the system and the processor, a few variables of the environment, and what packages use of its `util` module when they are loaded.
 
 **Plugins:** `typography.json` is the plugin's styles as data (`node reference/export-typography.cjs`); the plugin itself, forms, `tailwindcss-animate`, `@tailwindcss/container-queries` and `@tailwindcss/aspect-ratio` are ported by hand. All are MIT, texts in `licenses/`. The container queries sort the names of containers as `localeCompare` does in English (`compareEnglish`), for ASCII only.
 
@@ -294,15 +303,16 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - Preline has a plugin for Tailwind 3 as well. It is not here, because newer versions are not under the MIT licence alone.
 
 **Checks that stay** (no Node needed to run them):
-- `testdata/config/`: 40 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `go4wind/` the CSS byte for byte. Four of them use forms and typography, two daisyUI, and one the smaller plugins.
+- `testdata/config/`: 43 small projects, each with the resolved theme and the CSS of the real Tailwind CLI (`node reference/make-config-fixtures.cjs [name ...]`). `TestConfigFiles` in `tailwind/` compares the theme, in `go4wind/` the CSS byte for byte. Four of them use forms and typography, two daisyUI, and one the smaller plugins.
 - One of them, `compiled`, has a plugin as nine compilers and bundlers write it, in 13 ways. Its source is in `src/`, and the config says which they are. The theme lists what a config can see of the exports: their names, flags, tag, and which functions ran when.
 - `testdata/tailwind3/loading.json`: eight kinds of packages with six kinds of imports in three kinds of configs (`TestLoading`, `node reference/make-loading-fixtures.cjs`).
 - `testdata/plugins.json`: every class of the smaller plugins, and cases with variants, values in brackets, other themes, a prefix and `@apply` (`node reference/make-plugin-fixtures.cjs`).
 - `testdata/daisyui-classes.json`: the 461 classes of daisyUI, and the hash of the CSS for all of them in five configs, one with seven variants (`node reference/make-daisyui-fixtures.cjs [folder for the CSS]`). `testdata/daisyui-colors.json`: 252 colours in every notation, some of them wrong, and what daisyUI makes of each. `testdata/culori.json`: what three functions of culori make of 200 pairs of colours, to the last bit.
 - `internal/jsmath/testdata/`: what `**` and the functions of `Math` give in Node 24, and how it reads, rounds and prints numbers (`node reference/make-math-cases.cjs`). `math.Pow` differs from that in the last digit for one pair in two, which shows in a type scale such as `1.2 ** -2 + 'rem'`; `jsmath.Pow` does not. `math.Cbrt` differs for some numbers, which showed in the hue that daisyUI writes for a grey.
-- `testdata/config-values/`: some 2,700 values of expressions, statements, classes, imports and exports, of `JSON`, of Node's functions for files and paths, and of the nodes and plugins of PostCSS, as Tailwind's loader gives them (`TestConfigValues`).
+- `testdata/config-values/`: some 3,400 values of expressions, statements, classes, imports and exports, of `JSON`, of Node's functions for files and paths, and of the nodes and plugins of PostCSS, as Tailwind's loader gives them (`TestConfigValues`).
+- `internal/jslang/testdata/numbers.jsonl`: random numbers with random options, as `Intl.NumberFormat` writes them (`node reference/make-language-cases.cjs`).
 - `TestWatchIcons`: in watch mode, an icon that is new, changed or gone, for both versions of Tailwind.
-- `testdata/random/programs.json.gz`: 3,000 random programs, among them 278 with classes, 266 with JavaScript's own functions as values, `Proxy` and `JSON`, 287 with lodash, 210 that change a stylesheet, 197 with plugins for PostCSS and 204 that change selectors, and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)). In front of them are 615 programs written by hand, for each rule about classes, names and the order of steps that is easy to get wrong (`reference/fuzz/programs.txt`).
+- `testdata/random/programs.json.gz`: 3,000 random programs, among them 278 with classes, 266 with JavaScript's own functions as values, `Proxy` and `JSON`, 284 with lodash, 211 that change a stylesheet, 197 with plugins for PostCSS and 205 that change selectors, and what Node makes of them (`TestConfigPrograms`, and new ones [every night](#random-input-every-night)). In front of them are 616 programs written by hand, for each rule about classes, names and the order of steps that is easy to get wrong (`reference/fuzz/programs.txt`).
 - `TestConfigErrors` and `TestNodeErrors`: the message and the place for some 200 mistakes and unsupported things.
 - `TestPostCSSChanges`: what 13 versions of PostCSS do in different ways.
 
@@ -312,7 +322,9 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - 81,000 random programs with classes, constructor functions, prototypes, names used in odd places, and steps that write down when they run: all as in Node. Three to eight in 100 were refused.
 - 26,000 random programs with JavaScript's own functions as values, bound functions, `Proxy`, `JSON` with functions, and templates with a function in front, 6,000 with labels, and 40,000 of all kinds: all as in Node. One in 40 of the last ones is refused.
 - Packages for colors, each with up to 34 of its functions and seven colors, as `require` and as `import`: `chroma-js` 2 and 3, `color` 3, 4 and 5, `colord` with ten of its plugins, `polished`, `tinycolor2`, `@ctrl/tinycolor`, `colorjs.io`, `culori`, `d3-color`, `color2k`, `hsluv`, `color-convert` and `color-string` give the 2,200 values that they give in Node. So do 26 calls of functions of `ramda` and `remeda`.
-- 220,000 calls of lodash's functions with random values, as lodash 4.18.1 does them, and 20,000 more with each of three older versions from 4.17.11 on, and with the packages of one function: no difference, except that `lodash.topath` remembers `-0` for `0`. One in six is refused. 100,000 random programs with lodash: all as in Node.
+- 220,000 calls of lodash's functions with random values, as lodash 4.18.1 does them, and 20,000 more with each of three older versions from 4.17.11 on, and with the packages of one function: no difference, except that `lodash.topath` remembers `-0` for `0`. One in six is refused. 180,000 random programs with lodash: all as in Node.
+- 80,000 pairs of random texts with `localeCompare()` in 74 languages and with random options, 200,000 random numbers with options of `Intl.NumberFormat`, and 400,000 numbers with a base from 2 to 36: all as in Node.
+- 35 configs with functions for the content, and 133 with ported plugins whose config, or parts of the theme, were changed or taken away: as in Node, but for the color of rings with `colors: null`.
 - 96,000 random programs that change a stylesheet, with PostCSS 8.5.26, and 1,500 more with each of six other versions from 8.0.0 on: all as in Node, and one in 50 is refused. 32,000 programs that change selectors, with seven versions of postcss-selector-parser from 6.0.10 to 7.2.1: all as in Node.
 - 108,000 random programs that run plugins for PostCSS, of which one in 20 is refused, and 2,500 others with each of 22 versions of PostCSS from 8.1.14 on: all as in Node.
 - 124 plugins for PostCSS from npm, each on four stylesheets, as a config would run them: 45 give what they give in Node. The others are refused, 23 of them because they bring PostCSS 5, 6 or 7 along.
@@ -321,7 +333,8 @@ A project is set up and built with Go alone: `go4wind` reads `tailwind.config.js
 - Three plugins, compiled in 74 ways by 17 versions of nine compilers and bundlers: with Tailwind 3 and with Tailwind 4 the CSS is byte-identical for all of them.
 - The versions on npm of the plugins that are ported, each with all of its classes: 214 versions with Tailwind 3 in 546 builds, and 342 with Tailwind 4 in 1,114. Where npm's Tailwind builds, the CSS is byte-identical, in 1,403 builds. In the other 257 the plugin doesn't work with that version of Tailwind. `go4wind` takes its port in 167 of those, and stops in 90, as Tailwind does.
 - 60,000 random pairs of colours through the four functions of culori that are in Go: no difference to Node 24, to the last bit.
-- 109 plugins for Tailwind 3 from npm, each with all of its classes: `go4wind` gives the same CSS for 94. For two it is that of another version of Tailwind, which the plugin has as a dependency. The other 13 need the engine, Flowbite 5 among them, for which there is the port of an older version.
+- 109 plugins for Tailwind 3 from npm, each with all of its classes: `go4wind` gives the same CSS for 98. For two it is that of another version of Tailwind, which the plugin has as a dependency. The other nine need the engine, Flowbite 5 among them, for which there is the port of an older version.
+- 650 more packages on npm with a plugin or a preset, out of 1,826 that name Tailwind, each with all of its classes. With Tailwind 3, 619 build in Node: `go4wind` gives the same CSS for 588, `go4windjs` for 607. One brings its own older version of Tailwind, `go4windjs` gives other CSS for three with rare JavaScript, and the rest is refused. With Tailwind 4, 441 build in Node, 416 and 432 of them the same here. In one the names are random.
 - `tailwindcss-scoped-preflight` 3.5.9 with Tailwind 3 in 20 setups, and 4.0.6 with Tailwind 4 in five, with all of their options: byte-identical CSS.
 - Icons: all 18,151 of four sets on one page, with the six ways that `@iconify/tailwind` and `@egoist/tailwindcss-icons` have of making classes for them, and 4,150 with four ways for Tailwind 4. The CSS is byte-identical, up to 13.6 MB. So it is in 19 small projects with own folders and files, other sizes and prefixes, and in 43 with 13 sets of versions of the plugins and of `@iconify/utils`. One more makes its set with `@iconify/tools`, which needs the engine.
 - All 1.1 million characters through `toUpperCase` and `toLowerCase`: as in Node, or refused.
@@ -348,8 +361,8 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 **What differs from Node**
 - `Math.sinh`, `cosh`, `tanh`, `asinh` and `acosh` differ in the last digit for some numbers. The others do not (`internal/jsmath`), except `sin`, `cos` and `tan` for angles of more than a hundred thousand turns.
 - Powers are those of Node 24 and newer on Linux, which takes them from the C library: `1.25 ** -4` is `0.4096`. Node 22 and older calculate them in another way, and one in ten has another last digit there (`0.40959999999999996`). With the C library of Alpine one in 1,000 differs, and nobody has compared macOS and Windows, which have their own.
-- `toString(radix)` of fractions and of integers above 2^53, and `Date.toLocaleDateString()`. `toLocaleString()` of numbers and `localeCompare()` are there for what configs do with them, and an error beyond that.
-- No `Intl`, `URLSearchParams`, `WeakRef`, `FinalizationRegistry`, `Atomics` or `SharedArrayBuffer`.
+- `Date.toLocaleDateString()`. `localeCompare()` and `toLocaleString()` of numbers are those of the plain reader, and an error beyond that, except that `localeCompare()` also knows other letters than those of ASCII.
+- Of `Intl` only `Collator` and `NumberFormat`. No `URLSearchParams`, `WeakRef`, `FinalizationRegistry`, `Atomics` or `SharedArrayBuffer`.
 - Timers never fire. Tailwind doesn't wait for them either, nor for a promise.
 - Error messages are goja's: `Cannot read property 'a' of undefined`.
 - `const { a, ...rest } = object` leaves out of `rest` also what a getter for `a` reads: with `{ get lightBlue() { return this.sky } }` it has no `sky`. The getters in Tailwind's own `colors` don't read others here.
@@ -358,7 +371,7 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 - When a plugin sets an object as a property of its own on a node of the core, as in `rule.data = {}`, a clone of the node has the same object. PostCSS copies it.
 
 **Checks that stay** (no Node needed to run them):
-- `go4windjs/testdata/config/`: 7 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 39 of the core once more (`TestConfigFiles`).
+- `go4windjs/testdata/config/`: 7 projects with the CSS and theme of the real Tailwind CLI, compared byte for byte, and the 43 of the core once more (`TestConfigFiles`).
 - `go4windjs/testdata/values/`: what Node's functions, the language, imports and 250 random series of edits to CSS trees give in Node (`TestValues`). All of these come from `node reference/make-config-fixtures.cjs [name ...]`.
 - `TestErrors`: the message and the place for 44 mistakes, in compiled files too.
 - `TestRandomProjects` and `TestConfigPrograms`: the core's random projects for Tailwind 3 with their configs run here, and 724 of its random programs, those with JavaScript's own functions and those that change a stylesheet with the nodes of the core. New ones [every night](#random-input-every-night).
@@ -394,7 +407,7 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 - The new text has the layout of Prettier with the quotes, indentation and semicolons of the file (`layout.go`). Imports, variables and functions that nothing uses any more are removed.
 
 **What it can't write**, always with a note:
-- Functions that read the content: `content.extract`, `content.transform` and the extractors of Tailwind 2's `purge`. They are left out.
+- Functions for the content that the plain reader can't read. They are left out.
 - Variants that change what a rule sets instead of its selector, and plugins that keep one rule inside another.
 - Functions that treat a value in brackets in a way of their own, such as turning a hex colour into `rgb()`. The values of the theme are right, from the table.
 - Sorting that is neither by number nor by text.
@@ -402,8 +415,8 @@ The module `go4windjs/` runs a config in a JavaScript engine. `go4windjs.ReadCon
 Comments inside replaced code are lost, without a note.
 
 **Checks that stay** (no Node needed to run them):
-- `TestMigrate`: the 44 sample projects. The core's 36 have to stay as they are, except for one with a plugin in a package. The new configs of the 8 that need an engine are in `go4windjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader; four of them differ, in 2, 4, 18 and 19 rules, for the reasons above. Migrating a new config again has to change nothing.
-- `TestMigrateCases`: 14 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
+- `TestMigrate`: the 50 sample projects. The core's 43 have to stay as they are, except for one with a plugin in a package. The new configs of the 7 that need an engine are in `go4windjs/testdata/migrated/`, and have to give the CSS of the real Tailwind CLI with the plain reader. One of them differs in two rules, because of a function for the content that can't be written. Migrating a new config again has to change nothing.
+- `TestMigrateCases`: 15 small configs with the new one next to them, in `go4windjs/testdata/migrate/`. `go test -run TestMigrate -update` writes these and the ones above anew.
 - `TestMigrateErrors`, and the command itself in `go4windjs/cmd/go4windjs`.
 
 **Checked once, not kept:**
@@ -659,7 +672,7 @@ The command of Tailwind 3 minifies with cssnano 6.1.2, which it has in one file 
 
 A stylesheet that is a link to a file with another extension is an error (`internal/outfile`). Tailwind writes through such a link, so a project could put text of its own into a shell script of the person who builds it. A linked folder is followed, because deployments use them.
 
-`process.env` has only `NODE_ENV`. None of 1,045 configs from public projects uses another name.
+`process.env` has only `NODE_ENV` and what says how programs run, such as `CI` (`openVariables`). Another variable is `undefined` when it isn't set, and an error when it is. None of 1,045 configs from public projects uses another name, but packages from npm do, to color what they print for example. A config that calls `dotenv` gets no others from its file, and when it asks for one that is in there, the error names the file (`jsdotenv.go`).
 
 A config or a plugin gets the text of JSON, SVG and stylesheets, and no other. One of the harmful projects has a plugin that puts `.env` into the stylesheet, which it does with Node. It can list the names in any folder, though.
 

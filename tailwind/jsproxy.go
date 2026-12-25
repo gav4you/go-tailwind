@@ -163,6 +163,7 @@ func (m *jsModule) isIn(at jsread.Stmt, v any, name string) bool {
 	if v == any(globalThis) {
 		return m.isGlobal(at, name)
 	}
+	m.sure(at, v, name)
 	_, _, ok := m.own(at, v, name)
 	return ok || m.inherits(at, v, name)
 }

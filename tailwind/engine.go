@@ -262,6 +262,16 @@ func (a *PluginAPI) ThemeObj(path string) *Obj {
 	return a.values(a.Theme(path))
 }
 
+// themeEntries is ThemeObj for a plugin that goes through the section, which JavaScript can't
+// do with nothing.
+func (a *PluginAPI) themeEntries(section string) *Obj {
+	v := a.Theme(section)
+	if isNullish(v) {
+		fail("a plugin needs theme('%s'), which is not there", section)
+	}
+	return a.values(v)
+}
+
 // values returns v the way JavaScript finds values in it: a list has them under
 // their indexes. Nothing is found in a text or a number either, but there
 // Tailwind stops at the first class that asks for one.
@@ -572,7 +582,10 @@ func (a *PluginAPI) matchLayer(layer string, utils []NamedUtility, mo MatchOptio
 
 // AddVariant registers a variant made of format strings.
 func (a *PluginAPI) AddVariant(name string, formats ...string) {
-	if a.functions != nil {
+	if a.functions != nil && len(formats) == 1 {
+		a.call("addVariant", name, formats[0])
+		return
+	} else if a.functions != nil {
 		a.callVariant(name, formats)
 		return
 	}

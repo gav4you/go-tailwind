@@ -17,7 +17,7 @@ for (let i = 1; i <= 6; i++) {
 }
 
 const brand = Object.fromEntries(Object.entries(tokens.brand).map(([shade, hex]) => [shade, mix(hex, '#ffffff', shade / 4000)]))
-const steps = Object.keys(brand).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+const steps = Object.keys(brand).sort((a, b) => b.localeCompare(a, 'da', { numeric: true }))
 
 const fontSize = scale({ steps: ['xs', 'sm', 'base', 'lg', 'xl', '2xl'], from: -2, ratio: 1.2 })
 Object.keys(defaultTheme.fontSize).forEach((name) => {
@@ -70,7 +70,7 @@ switch (tokens.corners) {
   default:
     config.theme.extend.borderRadius = { card: '0' }
 }
-if (process.env.NO_SUCH_VARIABLE) config.important = true
+if (process.env.NO_SUCH_VARIABLE || new Function('return false')()) config.important = true
 try {
   Object.assign(config, require('./local.config'))
 } catch (e) {

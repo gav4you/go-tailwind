@@ -394,7 +394,7 @@ func TestPluginError(t *testing.T) {
 	}
 	for plugin, want := range map[string]string{
 		"({ addVariant }) => addVariant('a', ':b')":                                                   "tailwind.config.js:3:33: Your custom variant `a` has an invalid format string.",
-		"({ addUtilities }) => addUtilities({ '.a': { color: () => 'red' } })":                        "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
+		"({ addUtilities }) => addUtilities({ '.a': { color: [() => 'red'] } })":                      "tailwind.config.js:3:35: a plugin has a function where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities({ '.a': { color: (async () => 'red')() } })":              "tailwind.config.js:3:35: the config or a plugin has a promise where Tailwind needs a plain value",
 		"({ addUtilities }) => addUtilities(eval('({})'))":                                            "tailwind.config.js:3:48: eval() can't be read without a JavaScript engine",
 		"({ matchUtilities }) => matchUtilities({ a: (v) => v.normalize() }, { values: { 1: 'x' } })": "tailwind.config.js:3:65: String.prototype.normalize() can't be read without a JavaScript engine",
@@ -504,5 +504,59 @@ func TestContentFuncs(t *testing.T) {
 	}
 	if want := []string{"p-1", "p-3", "p-5", "p-6"}; !slices.Equal(got, want) {
 		t.Errorf("classes %q, want %q", got, want)
+	}
+}
+
+// TestContentFuncsFile does so with functions in a config file.
+func TestContentFuncsFile(t *testing.T) {
+	pages := map[string]string{
+		"a.html": "<p class='p-1 p-2'>\n\n",
+		"b.json": `{"list": ["p-3", "p-4"]}` + "\n",
+		"c.txt":  "p-5",
+	}
+	names := regexp.MustCompile(`(?m)^\.(p-\d) \{`)
+	for _, tt := range [][2]string{
+		{"content: { files, extract: (line) => line.match(/p-[135]/g) || [] }", "p-1 p-3 p-5"},
+		// An empty line is in the other files too.
+		{"content: { files, extract: { json: (line) => JSON.parse(line).list } }", "p-1 p-2 p-3 p-4 p-5"},
+		{"content: { files, extract: { json: (line) => line ? JSON.parse(line).list : null } }", "p-1 p-2 p-3 p-4 p-5"},
+		{"content: { files, transform: { html: (text) => text.replace('p-1', ''), DEFAULT: () => 'p-6' } }", "p-2 p-6"},
+		{"content: { files, extract: undefined, transform: { html: null } }", "p-1 p-2 p-3 p-4 p-5"},
+		// As with Tailwind 2.
+		{"purge: { content: files, options: { defaultExtractor: () => ['p-7'] } }", "p-7"},
+		{"purge: { content: files, options: { extractors: [{ extensions: ['html', 'txt'], extractor: () => ['p-8'] }] } }", "p-3 p-4 p-8"},
+
+		{"content: { files, extract: { txt: () => null } }", "config: a function of content.extract does not return a list of class names"},
+		{"content: { files, extract: { txt: () => [5] } }", "config: a function of content.extract returns a value of the type number, not a text"},
+		{"content: { files, transform: () => {} }", "config: a function of content.transform returns a value of the type undefined, not a text"},
+		{"content: { files, transform: () => { throw new Error('no') } }", "tailwind.config.js:2:57: no"},
+		{"content: { files, transform: { txt: () => fetch('/') } }", "tailwind.config.js:2:62: JavaScript's fetch can't be read without a JavaScript engine"},
+	} {
+		dir, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		write := func(name, text string) {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for name, text := range pages {
+			write(name, text)
+		}
+		write("tailwind.config.js", "const files = ['./*.{html,json,txt}']\nmodule.exports = { "+tt[0]+" }\n")
+		var got string
+		if res, err := Build(Options{Dir: dir, Pipeline: PostCSS}); err != nil {
+			got = strings.TrimPrefix(err.Error(), dir+string(filepath.Separator))
+		} else {
+			var found []string
+			for _, m := range names.FindAllStringSubmatch(res.CSS, -1) {
+				found = append(found, m[1])
+			}
+			got = strings.Join(found, " ")
+		}
+		if got != tt[1] {
+			t.Errorf("%s:\ngot  %s\nwant %s", tt[0], got, tt[1])
+		}
 	}
 }

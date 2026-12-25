@@ -24,7 +24,7 @@ func TestMigrate(t *testing.T) {
 	// How many rules differ where a config does what needs an engine: functions
 	// for the content, and plugins that change nodes of PostCSS. Or a package has a class
 	// for each icon in any file.
-	differ := map[string]int{"content-functions": 4, "icons": 2, "tailwind2": 2}
+	differ := map[string]int{"content-functions": 2, "icons": 2}
 	migrated, err := filepath.Abs("testdata/migrated")
 	if err != nil {
 		t.Fatal(err)
@@ -37,13 +37,6 @@ func TestMigrate(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				o := project(t, dir)
 				m, err := Migrate(filepath.ToSlash(o.ConfigPath)) // for the notes
-				if name == "called-functions" {
-					// Its plugin as go4wind reads it can't call the engine's functions like that.
-					if err == nil || !strings.HasSuffix(err.Error(), "the plugin does something that needs a JavaScript engine") {
-						t.Errorf("error %v", err)
-					}
-					return
-				}
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -151,14 +144,14 @@ func TestMigrateErrors(t *testing.T) {
 	for _, c := range []struct{ name, text, want string }{
 		{"a mistake in it", "module.exports = {\n  theme: a.b,\n}", "tailwind.config.js:2:10: ReferenceError: a is not defined"},
 		{"what is not data", "module.exports = { theme: { extend: { spacing: { a: new Date(0) } } } }", "tailwind.config.js: the config has something that is not data and that a config has no place for"},
-		{"a plugin with a function as a value", "module.exports = { plugins: [Reflect.get([({ addUtilities }) => addUtilities({ '.a': { color: () => {} } })], 0)] }", "tailwind.config.js:1:172: a plugin has a function where Tailwind needs a plain value"},
+		{"a plugin with a function as a value", "module.exports = { plugins: [Reflect.get([({ addUtilities }) => addUtilities({ '.a': { color: [() => {}] } })], 0)] }", "tailwind.config.js:1:172: a plugin has a function where Tailwind needs a plain value"},
 		{"a plugin of a package with one", "module.exports = { plugins: [require('tw-odd')] }", "tailwind.config.js: node_modules/tw-odd/index.js:1:42: a plugin has a function where Tailwind needs a plain value"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inProject(t, map[string]string{
 				config:                             c.text,
 				"node_modules/tw-odd/package.json": `{ "name": "tw-odd" }`,
-				"node_modules/tw-odd/index.js":     "module.exports = ({ addBase }) => addBase({ a: { color: () => {} } })",
+				"node_modules/tw-odd/index.js":     "module.exports = ({ addBase }) => addBase({ a: { color: [() => {}] } })",
 			})
 			if _, err := Migrate(config); err == nil || filepath.ToSlash(err.Error()) != c.want {
 				t.Errorf("error %v, want %s", err, c.want)

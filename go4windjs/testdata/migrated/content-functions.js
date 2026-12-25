@@ -1,8 +1,8 @@
-// tailwind.config.js:15: go4wind can't use content.transform, so it is left out
-// tailwind.config.js:16: go4wind can't use content.extract, so it is left out
+// tailwind.config.js:16: go4wind can't read content.transform, so it is left out
 // Extractors and transforms written as functions, content built in the config,
 // and content relative to the config file.
 const { readdirSync } = require('fs')
+const words = (content) => content.match(/[\w-/:[\]#.]+/g) || []
 
 module.exports = {
   content: {
@@ -13,6 +13,10 @@ module.exports = {
       { raw: '<b class="font-black">', extension: 'html' },
       { raw: 'title: underline' },
     ],
+    extract: {
+      haml: (content) => words(content).flatMap((word) => word.split('.')).filter(Boolean),
+      DEFAULT: (content) => [...words(content), 'from-default-extractor', 'italic'],
+    },
   },
   safelist: ['p-px', { pattern: new RegExp(`^bg-(${['red', 'blue'].join('|')})-[12]00$`), variants: ['hover'] }],
   blocklist: ['m-1'],

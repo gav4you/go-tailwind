@@ -29,6 +29,9 @@ type (
 		isError bool               // new Error() made it, or a class that extends that
 		frozen  bool               // by Object.freeze()
 		odd     error              // why it is no value for a config: Tailwind would not take it for a plain object
+		// left are the fields without a value in its class. In Node they are there from the
+		// start. Tailwind's loader leaves them out, so they come when something sets them.
+		left []string
 	}
 	jsAttrs int
 
@@ -188,7 +191,7 @@ func (r *jsRun) props(v any) *Obj {
 // identity is a key for the object, list or function that v is, or nil.
 func identity(v any) any {
 	switch x := v.(type) {
-	case *Obj, *jsList, *jsFunc, *jsNative, *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
+	case *Obj, *jsList, *jsFunc, *jsNative, *jsNamedPlugin, *jsPluginWithOptions:
 		return x
 	case []any:
 		if len(x) > 0 {
@@ -230,23 +233,30 @@ func (m *jsModule) functionNames(at jsread.Stmt, f *jsFunc) []string {
 var (
 	strictFunction = []string{"length", "name", "prototype"}
 	sloppyFunction = []string{"length", "name", "arguments", "caller", "prototype"}
-	pluginNames    = []string{"handler", "config"}
 	optionsPlugin  = append(slices.Clip(strictFunction), "__isOptionsFunction", "__pluginFunction", "__configFunction")
 )
 
-// npmPluginNames are the properties that the plugins ported to Go have on npm: a
-// function has those that plugin.withOptions() gives it.
+// npmPluginNames are the properties of the plugins ported to Go that are functions on npm:
+// those that plugin.withOptions() gives them.
 var npmPluginNames = map[string][]string{
-	"@tailwindcss/aspect-ratio":      pluginNames,
-	"@tailwindcss/container-queries": pluginNames,
-	"@tailwindcss/forms":             optionsPlugin,
-	"@tailwindcss/line-clamp":        pluginNames,
-	"@tailwindcss/typography":        optionsPlugin,
-	"daisyui":                        pluginNames,
-	"flowbite/plugin":                optionsPlugin,
-	"tailwind-scrollbar":             optionsPlugin,
-	"tailwindcss-animate":            pluginNames,
-	"tailwindcss-rtl":                pluginNames,
+	"@tailwindcss/forms":      optionsPlugin,
+	"@tailwindcss/typography": optionsPlugin,
+	"flowbite/plugin":         optionsPlugin,
+	"tailwind-scrollbar":      optionsPlugin,
+}
+
+// npmPluginObjects are the ported plugins that are what plugin() returns.
+var npmPluginObjects = []string{
+	"@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", lineClampName, "daisyui", "tailwindcss-animate", "tailwindcss-rtl",
+}
+
+// sure stops where Node and Tailwind's loader would give an object other properties, or in
+// another order. With a name only that one counts.
+func (m *jsModule) sure(at jsread.Stmt, v any, name string) {
+	o, ok := v.(*Obj)
+	if ok && o.js != nil && o.js.left != nil && (name == "" || slices.Contains(o.js.left, name) && !o.Has(name)) {
+		m.unsupported(at, "asking for the properties of an object whose class has fields without a value")
+	}
 }
 
 // ownNames is Object.getOwnPropertyNames(v).
@@ -270,6 +280,7 @@ func (m *jsModule) ownNames(at jsread.Stmt, v any) []string {
 func (m *jsModule) firstNames(at jsread.Stmt, v any) (names []string) {
 	switch x := v.(type) {
 	case *Obj:
+		m.sure(at, x, "")
 		if x.js == nil || x.js.names == nil {
 			return slices.Clone(x.names)
 		}
@@ -294,12 +305,10 @@ func (m *jsModule) firstNames(at jsread.Stmt, v any) (names []string) {
 		}
 	case *jsHost:
 		names = x.names
-	case *PluginDef:
-		names = pluginNames
 	case *jsPluginWithOptions:
 		names = optionsPlugin
 	case *jsNamedPlugin:
-		names = npmPluginNames[x.name]
+		names = x.names
 	}
 	if m.run.reader != nil && len(names) == len(optionsPlugin) && isFunction(v) {
 		names = optionsPlugin[:len(strictFunction)+1] // Tailwind 4 adds only __isOptionsFunction
@@ -407,6 +416,10 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		if value, ok = x.props.Get(name); ok {
 			return value, 0, true
 		}
+		if x == m.run.env && !isSymbol(name) {
+			value, ok = m.environment(at, name)
+			return value, 0, ok
+		}
 	}
 	if !slices.Contains(m.firstNames(at, v), name) {
 		return nil, 0, false
@@ -459,7 +472,7 @@ func (m *jsModule) symbolProperty(v any, name string, at jsread.Stmt) any {
 		}
 	}
 	switch x := v.(type) {
-	case *Obj, *jsList, []any, string, float64, bool, *PluginDef, *jsNamedPlugin, *jsPluginWithOptions:
+	case *Obj, *jsList, []any, string, float64, bool, *jsNamedPlugin, *jsPluginWithOptions:
 		return nil
 	case *jsHost:
 		if x.library {
@@ -559,6 +572,13 @@ func (m *jsModule) inherits(at jsread.Stmt, v any, name string) bool {
 
 // define is Object.defineProperty(v, name, desc).
 func (m *jsModule) define(at jsread.Node, v any, name string, desc any) {
+	if why := m.canDefine(at, v, name, desc); why != "" {
+		m.fail(at, "%q %s", name, why)
+	}
+}
+
+// canDefine is Reflect.defineProperty(v, name, desc). If that is false, it says why.
+func (m *jsModule) canDefine(at jsread.Node, v any, name string, desc any) (why string) {
 	d, ok := desc.(*Obj)
 	if !ok {
 		m.unsupported(at, "defining a property with "+describeNode(at))
@@ -631,16 +651,17 @@ func (m *jsModule) define(at jsread.Node, v any, name string, desc any) {
 		_, getsGetter := value.(*jsGetter)
 		if attrs&permanent == 0 || attrs&hidden != was&hidden || isGetter != (getsGetter && value.(*jsGetter).no == "") ||
 			was&readOnly != 0 && (attrs&readOnly == 0 || !sameKey(value, old)) {
-			m.fail(at, "%q can't be defined again", name)
+			return "can't be defined again"
 		}
 	}
 	if o, ok := v.(*Obj); ok && o.js != nil && o.js.frozen {
 		if !had {
-			m.fail(at, "%q can't be added to a frozen object", name)
+			return "can't be added to a frozen object"
 		}
-		return
+		return ""
 	}
 	m.assign(at, v, name, value, attrs)
+	return ""
 }
 
 // defineAll is Object.defineProperties(v, descs).
@@ -718,12 +739,6 @@ func (m *jsModule) prototype(at jsread.Stmt, v any) any {
 		return above(x)
 	case *jsList, []any:
 		return arrayPrototype
-	case *PluginDef:
-		return objectPrototype
-	case *jsNamedPlugin:
-		if !isFunction(x) {
-			return objectPrototype
-		}
 	case *jsHost:
 		switch x {
 		case objectPrototype:
@@ -809,8 +824,6 @@ func objectPrototypeMethod(name string) func(c *jsCall) any {
 				return "[object Arguments]"
 			case *Obj:
 				return c.m.tagged(c.at, x)
-			case *PluginDef:
-				return "[object Object]"
 			case jsSymbol:
 				return "[object Symbol]"
 			case jsread.BigInt:

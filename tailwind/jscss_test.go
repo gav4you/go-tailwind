@@ -166,7 +166,7 @@ func TestNodeErrors(t *testing.T) {
 		{parser + "§parser(5)", "postcss-selector-parser with this argument" + engine},
 		{parser + "parser§.attribute({ attribute: 'a' })", "postcss-selector-parser.attribute()" + engine},
 		{parser + "a§.type = 'tag'", "this change to a node of a selector" + engine},
-		{parser + "module.exports = { x: a§.raws }", ".raws of a node of a selector" + engine},
+		{parser + "module.exports = { x: parser.tag({ value: 'a' })§.raws }", ".raws of a node of a selector" + engine},
 
 		// The console may show a time or a random number, but nothing may keep one.
 		{"console.log([].push(Math§.random()))", "Math.random()" + engine},

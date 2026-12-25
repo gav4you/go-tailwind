@@ -46,6 +46,26 @@ func TestFrom(t *testing.T) {
 	}
 }
 
+// TestNewURL expects what new URL("file:" + path).href is in Node 18 to 24, or "" for paths that
+// not all of them take alike, or that a URL has another meaning for.
+func TestNewURL(t *testing.T) {
+	for _, c := range [][2]string{
+		{"/a/b.js", "file:///a/b.js"},
+		{"/a b/ü/ß.js", "file:///a%20b/%C3%BC/%C3%9F.js"},
+		{"/it's/(x)/[id]/a&b=c,d;e@f!~*+$.js", "file:///it's/(x)/[id]/a&b=c,d;e@f!~*+$.js"},
+		{"/a\"b<c>d`e{f}.js", "file:///a%22b%3Cc%3Ed%60e%7Bf%7D.js"},
+		{"C:/a/b.js", "file:///C:/a/b.js"},
+		{"/€/😀.js", "file:///%E2%82%AC/%F0%9F%98%80.js"},
+		{"///a/b.js", "file:///a/b.js"}, // "file://" + __filename
+		{"/a%20b.js", ""}, {"/a/../b.js", ""}, {"/a?b.js", ""}, {"/a#b.js", ""}, {"/a|b.js", ""}, {"/a^b.js", ""},
+		{"/a.js ", ""}, {"/a\nb.js", ""}, {"//host/a.js", ""}, {"a.js", ""},
+	} {
+		if got, ok := NewURL(c[0]); got != c[1] || ok != (c[1] != "") {
+			t.Errorf("NewURL(%q) = %q, %v, want %q", c[0], got, ok, c[1])
+		}
+	}
+}
+
 // testdata/path.json has what Node's path.posix returns
 // (reference/make-path-cases.cjs).
 func TestPath(t *testing.T) {

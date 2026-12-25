@@ -1,5 +1,7 @@
 {
  "read": [[[0,"comment","root","note"],[1,"rule","root",".card, .box"],[0,"decl","rule","color"],[1,"rule","rule","&:hover"],[0,"decl","rule","top"],[2,"atrule","root","print"],[0,"rule","atrule",".card"],[0,"decl","rule","--size"]],null],
+ "bundled": "/* note */\n.card, .box {\n  color: red;\n  &:hover { top: 0 !important }\n  /* error */\n}\n@media print {\n  .card { left: 1px; /* a */ --size: 1px }\n}\n",
+ "escaped": ".md\\:w-1\\/2\\.5.1x",
  "parts": ["comment","media",3,[".card",".box"],"red",true,null,null],
  "importance": [null,true,"0"],
  "filtered": [["--size","red",".card, .box",".card",[".card"],"print","note"],null],
@@ -28,7 +30,6 @@
  "abilities": ["function,function,function,function,function","function,function,function,function,function","function,function,function,function,function","undefined,undefined,undefined,function,function","undefined,undefined,undefined,function,function"],
  "packages": [true,true,"function","function","function",false],
  "classes": ".tw-a:hover > .tw-b\\/2, #c .tw-d",
- "escaped": ".md\\:w-1\\/2\\.5.1x",
  "kinds": [[["selector",null],["tag","a"],["class","b"],["id","c"],["combinator",">"],["universal","*"],["pseudo","::before"],["pseudo",":not"],["selector",null],["class","d"],["combinator"," "],["attribute","[e=f]"],["combinator"," "],["nesting","&"],["pseudo",":nth-child"],["selector",null],["tag","2n"],["combinator","+"],["tag","1"]],null],
  "walkInWalk": [[".a0",".b0",".c1",".d2"],null],
  "toTheEnd": [".a:focus::before",".a:hover:focus::after, .b:focus","a:focus"],

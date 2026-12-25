@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -42,6 +43,17 @@ func (p *Port) Other(readFile func(string) ([]byte, error), dir string) (version
 	// The port of Flowbite's plugin also has the classes in its scripts, for projects
 	// without the package.
 	return version, ok && (version != p.Version || p.Name == flowbiteName)
+}
+
+// SameCalls reports whether the port calls the functions of the plugin API with the same
+// arguments as the plugin on npm, so that a config can give it functions of its own.
+func (p *Port) SameCalls() bool {
+	switch p.Name {
+	case "@tailwindcss/aspect-ratio", "@tailwindcss/container-queries", "@tailwindcss/forms", "@tailwindcss/typography",
+		"flowbite/plugin", "tailwindcss-animate":
+		return true
+	}
+	return false
 }
 
 // InProject is how a warning names the plugin that a project has installed.
@@ -121,7 +133,7 @@ func (r *jsRun) port(name string) *Port {
 // importOther imports a plugin that go4wind has in Go too, if the project has another
 // version of it, and returns nil if not. When that version can't be used, port is what
 // stands for the plugin.
-func (m *jsModule) importOther(name string, at jsread.Node) (i *jsImported, port *jsNamedPlugin) {
+func (m *jsModule) importOther(name string, at jsread.Node) (i *jsImported, port any) {
 	r := m.run
 	own := r.port(name)
 	if own == nil {
@@ -139,14 +151,42 @@ func (m *jsModule) importOther(name string, at jsread.Node) (i *jsImported, port
 		i = m.importFile(name, at, false)
 	})
 	if err != nil {
-		return nil, p.instead(err)
+		return nil, p.instead(r, err)
 	}
 	return i, nil
 }
 
 // instead is the port as what the package exports.
-func (p *otherPlugin) instead(err error) *jsNamedPlugin {
-	return &jsNamedPlugin{p.Name, func(options *Obj) (*PluginDef, error) { return p.InsteadOf(p.name, options, err) }}
+func (p *otherPlugin) instead(r *jsRun, err error) any {
+	return r.portValue(p.Name, p.name, p.insteadOf(err))
+}
+
+func (p *otherPlugin) insteadOf(err error) PluginWithOptions {
+	return func(options *Obj) (*PluginDef, error) { return p.InsteadOf(p.name, options, err) }
+}
+
+// portValue is a plugin that is written in Go as what its package exports: the same each time,
+// since a config can change it.
+func (r *jsRun) portValue(name, version string, make PluginWithOptions) (v any) {
+	key := name + "@" + version
+	if v = r.ports[key]; v != nil {
+		return v
+	}
+	names := npmPluginNames[name]
+	if r.reader != nil && (name == "daisyui" || name == "daisyui/theme") {
+		names = optionsPlugin // it is a function since version 5
+	} else if slices.Contains(npmPluginObjects, name) {
+		d, err := make(nil)
+		v = r.portObject(&jsPort{name: name, plugin: d, err: err}, nil)
+	}
+	if v == nil {
+		v = &jsNamedPlugin{name, make, names}
+	}
+	if r.ports == nil {
+		r.ports = map[string]any{}
+	}
+	r.ports[key] = v
+	return v
 }
 
 // orPort calls f, which runs code of such a plugin. It returns the error if the port can take

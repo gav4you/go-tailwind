@@ -1,7 +1,7 @@
 // Writes what x ** y, Math.cbrt(x) and other functions give in Node to pow.txt,
 // cbrt.txt and so on in internal/jsmath/testdata, for the tests there: a line is
 // the arguments and the result, each as the bits of the number. In number.txt,
-// parse.txt, format.txt and precision.txt one of them is a text, as JSON.
+// parse.txt, format.txt, precision.txt and base.txt one of them is a text, as JSON.
 //
 // Since Node 24, x ** y is what the C library of the computer gives. Run this on
 // Linux with glibc, on a processor that has FMA:
@@ -58,6 +58,10 @@ texts('format.txt', numbers.map(([x]) => [bits(x), JSON.stringify(String(x))]))
 const halves = [0.5, 1.5, 2.5, 25, 1250, 0.125, 9.5, 99.5, 0.0625, 2 ** 60 + 2 ** 7].flatMap((x) => [1, 2, 3, 17].map((digits) => [x, digits]))
 texts('precision.txt', [...halves, ...numbers.map(([x], i) => [x, 1 + (i % 23)]), [5e-324, 100], [-1.7976931348623157e308, 100], [0.1, 60]]
   .map(([x, digits]) => [bits(x), JSON.stringify(digits + ' ' + x.toPrecision(digits))]))
+// the base, then the text; some end with a digit that is rounded up
+const bases = [0.1, 1 / 3, 2 / 3, 0.7999999999999999, 0.99999999999999, 1 - 2 ** -53, 255.99999999999997, 35.99999999999999, 1e21, 2 ** 53 + 2, 1.7976931348623157e308, 127.5, -0.75]
+  .flatMap((x) => [2, 3, 8, 16, 32, 36].map((base) => [x, base]))
+texts('base.txt', [...bases, ...numbers.map(([x], i) => [x, 2 + (i % 35)])].map(([x, base]) => [bits(x), JSON.stringify(base + ' ' + x.toString(base))]))
 const parsed = ['', ' ', '0', '-0', '+1', '1.', '.5', '.', '-.5e3', '1e400', '-1e400', '1e-400', '1e', '1e+', '1_000', '1 2', '12px', '0x10', '0XfF', '-0x10', '0x', '0x+1', '0xg', '0x123456789abcdef0123456789',
   '0o17', '0O8', '0b101', '0b2', 'Infinity', '-Infinity', '+Infinity', 'infinity', 'inf', 'NaN', 'nan', '\u00a0 7\ufeff', '\u20285\u2029', '\u200b5', '--1', '1-', '007', '0.1e1', '1E5', '123456789012345678901234567890', '0.30000000000000004', '5e-324', '2e-324']
 texts('number.txt', parsed.map((s) => [bits(Number(s)), JSON.stringify(s)]))
