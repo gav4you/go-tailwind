@@ -1,0 +1,73 @@
+# Tries the live preview of go4winddev on an emulated Android phone and iPhone, once, on a
+# branch. This file does not go to main.
+name: phones
+
+on:
+  push:
+    branches: [claude/project-thread-keyxhf]
+    paths: [.github/workflows/phones.yml, research/phones/**]
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    name: ${{ matrix.phone }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { phone: android, os: ubuntu-latest }
+    env:
+      BEFORE: 0152828742043bc27441cad64234ba590829290e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build the app as it was before and as it is
+        run: |
+          (cd research && go build -o /tmp/after ./phones)
+          git worktree add /tmp/then "$BEFORE"
+          cp -r research/phones /tmp/then/research/
+          (cd /tmp/then/research && go build -o /tmp/before ./phones)
+      - name: Start an Android phone
+        if: matrix.phone == 'android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          export ANDROID_AVD_HOME=$HOME/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-36;google_apis;x86_64'
+          "$tools/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tr '\r' '\n' | tail -1
+          "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7 < /dev/null
+          df -h / /mnt | tail -2; ls -la "$ANDROID_AVD_HOME" /dev/kvm
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.txt 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat /tmp/emulator.txt; exit 1; }
+          for _ in $(seq 100); do
+            [ "$(timeout 10 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed)" = 1 ] && break
+            sleep 2
+          done
+          tail -5 /tmp/emulator.txt
+      - name: Start an iPhone
+        if: matrix.phone == 'iphone'
+        run: |
+          xcrun simctl list runtimes
+          phone=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b | tail -3
+      - name: After
+        run: PICTURES=1 /tmp/after ${{ matrix.phone }}
+      - name: Before
+        run: /tmp/before ${{ matrix.phone }}
+      - name: After, once more
+        run: /tmp/after ${{ matrix.phone }}
