@@ -202,7 +202,7 @@ jobs:
       - run: go test ./...
 ```
 
-`setup-go` keeps what Go compiles for the next run, so `go4wind` too. The step with `check` fails when a class name [is wrong](check.md).
+`setup-go` keeps what Go compiles for the next run, so `go4wind` too. The step with `check` fails when a class name [is wrong](check.md), and GitHub shows that at its line in the pull request.
 
 Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
 

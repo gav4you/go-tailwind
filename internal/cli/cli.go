@@ -152,6 +152,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	fail := func(status int, err error) int {
 		fmt.Fprintln(stderr, message(err))
+		markError(stderr, err)
 		return status
 	}
 	writesPlugin := *postcssPlugin || *vitePlugin || *webpackLoader
@@ -207,6 +208,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		for _, p := range res.Problems {
 			fmt.Fprintln(stdout, p)
 		}
+		mark(stderr, res.Problems)
 		if len(res.Problems) > 0 {
 			return fail(1, fmt.Errorf("%s is out of date; without -diff, this command writes it again", to.stylesheet))
 		}

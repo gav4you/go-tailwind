@@ -82,6 +82,7 @@ func runCheck(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, message(err))
+		markError(stderr, err)
 		return 2
 	}
 	if *asJSON {
@@ -97,6 +98,7 @@ func runCheck(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 		for _, p := range res.Problems {
 			fmt.Fprintln(stdout, p)
 		}
+		mark(stderr, res.Problems)
 	}
 	for _, r := range res.Remarks {
 		fmt.Fprintf(stderr, "%s: %s\n", command, r)
