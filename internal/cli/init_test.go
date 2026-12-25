@@ -275,8 +275,9 @@ web/vite.config.js builds web/app.css with web/go4wind.js, so its CSS comes from
 				}
 			}
 			status, stdout, stderr := initWith(strings.Fields(tt.args)...)
-			if status != 0 || stdout != tt.want || stderr != "" {
-				t.Errorf("status %d\n%s\n%s\nwant\n%s", status, stdout, stderr, tt.want)
+			files, advice, _ := strings.Cut(stdout, "\n\n") // on Windows, only the first part has \ in its paths
+			if got := filepath.ToSlash(files) + "\n\n" + advice; status != 0 || got != tt.want || stderr != "" {
+				t.Errorf("status %d\n%s\n%s\nwant\n%s", status, got, stderr, tt.want)
 			}
 		})
 	}
