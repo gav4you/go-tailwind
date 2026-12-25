@@ -141,7 +141,7 @@ func parseTopLevelPrelude(p *Parser, name string, top topState) (atRulePrelude, 
 	switch name {
 	case "import":
 		if top > topImports {
-			return atRulePrelude{}, errInvalidValue
+			return atRulePrelude{}, errLateImport
 		}
 		return rule(parseImport(p))
 	case "namespace":

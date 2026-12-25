@@ -90,6 +90,8 @@ type tokenizer struct {
 	lookingFor []string
 	seenSubst  bool
 	looking    bool
+
+	skipped []Skipped // see Parser.skip
 }
 
 // reading is what the parsers over a style sheet and over parts of it have together.

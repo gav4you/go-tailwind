@@ -360,6 +360,9 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		return "", err
 	}
 	e.last = c
+	for _, message := range unclosed(c) {
+		e.warn(message)
+	}
 	if !e.forNode {
 		for _, message := range lateImports(c) {
 			e.warn(message)
@@ -374,14 +377,57 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 	return css, nil
 }
 
+// unclosed returns a warning for each `(` that takes the rest of its file along.
+func unclosed(c *tailwind4.Compiler) (warnings []string) {
+	for _, place := range c.Unclosed() {
+		missing := tailwind4.Error{Message: "Missing closing ), so this rule and all that comes after it in the file are not in the stylesheet", Place: place}
+		if message := missing.Error(); !slices.Contains(warnings, message) { // a file can be imported twice
+			warnings = append(warnings, message)
+		}
+	}
+	return warnings
+}
+
+const lateImport = "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS"
+
 // lateImports returns a warning for each `@import` that has no effect, such as that of
 // a font after `@import "tailwindcss"`.
 func lateImports(c *tailwind4.Compiler) (warnings []string) {
 	for _, place := range c.LateImports() {
-		late := tailwind4.Error{Message: "browsers pass over this @import, because other rules come before it. Move it to the top of the input CSS", Place: place}
+		late := tailwind4.Error{Message: lateImport, Place: place}
 		warnings = append(warnings, late.Error())
 	}
 	return warnings
+}
+
+// places4 returns where the CSS of the project is that is not in the minified
+// stylesheet, for leftOut.
+func places4(c *tailwind4.Compiler, starts []int) []string {
+	type start struct {
+		file *tailwind4.File
+		at   int
+	}
+	late := map[start]bool{} // lateImports has a warning about them
+	for _, place := range c.LateImports() {
+		late[start{place.File, place.Start}] = true
+	}
+	places := make([]string, len(starts))
+	for i, place := range c.PlacesAt(starts) {
+		if place != nil && !late[start{place.File, place.Start}] {
+			line, column := place.Position()
+			places[i] = fmt.Sprintf("%s:%d:%d", place.File.Path, line, column)
+		}
+	}
+	return places
+}
+
+// oneLine returns a piece of CSS for a message.
+func oneLine(css string) string {
+	css = strings.Join(strings.Fields(css), " ")
+	if len(css) > 200 {
+		css = strings.ToValidUTF8(css[:200], "") + "…"
+	}
+	return css
 }
 
 // sources returns where to look for the class names of a stylesheet for Tailwind 4.

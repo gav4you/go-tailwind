@@ -128,14 +128,15 @@ func (o TextOptions) build(res *Result) error {
 	if last.isOptimized() && len(css) > most {
 		return errors.New("go4wind: the CSS gets too large to minify: something in the stylesheet or in a class name repeats itself too many times")
 	}
-	if css, err = last.finish(css, 4, most); err != nil {
+	css, skipped, err := last.finish(css, 4, most)
+	if err != nil {
 		return err
 	}
 	*res = Result{
 		CSS:        styleEnd.ReplaceAllString(css, `<\/$1`),
 		Candidates: len(names),
 		Version:    4,
-		Warnings:   slices.Concat(c.Warnings(), lateImports(c), unusedSources(c), last.withoutLayers()),
+		Warnings:   slices.Concat(c.Warnings(), unclosed(c), lateImports(c), unusedSources(c), last.withoutLayers(), leftOut(skipped, places4(c, starts(skipped)))),
 	}
 	return nil
 }
