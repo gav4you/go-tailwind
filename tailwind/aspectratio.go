@@ -14,7 +14,7 @@ func aspectRatioPlugin(options *Obj) (*PluginDef, error) {
 	for i := 1; i <= 16; i++ {
 		sizes.Set(strconv.Itoa(i), strconv.Itoa(i))
 	}
-	d.Config = NewObj("theme", NewObj("aspectRatio", sizes))
+	d.Config = NewObj("theme", NewObj("aspectRatio", sizes), "variants", NewObj("aspectRatio", []any{"responsive"}))
 	return d, nil
 }
 

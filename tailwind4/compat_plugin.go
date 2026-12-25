@@ -25,12 +25,12 @@ func (a *pluginAPI) functions() *tailwind.Obj {
 	api := tailwind.NewObj()
 	add := func(name string, f func(args arguments) any) {
 		api.Set(name, tailwind.JSFunc(func(args ...any) any {
-			// To JavaScript an error is an exception, which it can catch
+			// To JavaScript an error is an exception
 			defer func() {
 				switch r := recover().(type) {
 				case nil:
 				case thrown:
-					panic(&tailwind.BuildError{Msg: r.err.Error()})
+					panic(&tailwind.BuildError{Msg: r.err.Error(), Catchable: r.catchable})
 				default:
 					panic(r)
 				}
@@ -110,7 +110,7 @@ func (a *pluginAPI) addUtilities(utilities any) {
 
 	classes := orderedMap[string, []*node]{}
 	for _, utilities := range list {
-		for names, css := range entries(utilities) {
+		for names, css := range entries(a.ds.budget.letters(utilities)) {
 			for _, name := range segment(names, ',') {
 				name = trim(name)
 				if strings.HasPrefix(name, "@keyframes ") {
@@ -130,7 +130,7 @@ func (a *pluginAPI) addUtilities(utilities any) {
 					classes.set(class, append(others, nodes...))
 				})
 				if !found {
-					throw("`addUtilities({ '%s' : … })` defines an invalid utility selector. Utilities must be a single class name and start with a lowercase letter, eg. `.scrollbar-none`.", name)
+					throwToPlugin("`addUtilities({ '%s' : … })` defines an invalid utility selector. Utilities must be a single class name and start with a lowercase letter, eg. `.scrollbar-none`.", name)
 				}
 			}
 		}
@@ -229,12 +229,16 @@ func (a *pluginAPI) matchUtilities(utilities, options any) {
 			types = []string{jsString(t)}
 		}
 	}
+	values, modifiers := a.ds.budget.letters(option("values")), option("modifiers")
+	if modifiers != "any" {
+		modifiers = a.ds.budget.letters(modifiers)
+	}
 
-	for name, f := range entries(utilities) {
+	for name, f := range entries(a.ds.budget.letters(utilities)) {
 		if !validUtilityName.MatchString(name) {
-			throw("`matchUtilities({ '%s' : … })` defines an invalid utility name. Utilities should be alphanumeric and start with a lowercase letter, eg. `scrollbar`.", name)
+			throwToPlugin("`matchUtilities({ '%s' : … })` defines an invalid utility name. Utilities should be alphanumeric and start with a lowercase letter, eg. `scrollbar`.", name)
 		}
-		m := matchedUtility{types: types, values: option("values"), modifiers: option("modifiers")}
+		m := matchedUtility{types: types, values: values, modifiers: modifiers}
 		add := func(prefix string) {
 			a.ds.utilities.add(prefix+name, functionalUtility, utility{types: types, compile: func(c *candidate) []*node {
 				value, modifier, ok := m.resolve(c)
@@ -365,7 +369,7 @@ func (m *matchedUtility) value(name string, isColor bool) (any, bool) {
 
 func (a *pluginAPI) addVariant(name string, variant any) {
 	if !validVariantName.MatchString(name) {
-		throw("`addVariant('%s')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.", name)
+		throwToPlugin("`addVariant('%s')` defines an invalid variant name. Variants should only contain alphanumeric, dashes, or underscore characters and start with a lowercase letter or number.", name)
 	}
 	if css, ok := variant.(*tailwind.Obj); ok {
 		if !hasMerge(css) {
@@ -456,7 +460,8 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 		return
 	}
 
-	values, _ := own(options, "values")
+	given, _ := own(options, "values")
+	values := a.ds.budget.letters(given)
 	var names []string
 	for name := range entries(values) {
 		names = append(names, name)
@@ -520,6 +525,9 @@ func (a *pluginAPI) matchVariant(name string, f, options any) {
 	a.ds.variants.group(compare, func() {
 		a.ds.variants.functional(name, compoundsStyleRules, func(n *node, v *variant) bool {
 			if v.value == nil {
+				if _, isText := given.(string); isText && given != "" {
+					throw("Cannot use 'in' operator to search for 'DEFAULT' in %s", given)
+				}
 				value, ok := own(values, "DEFAULT")
 				return ok && apply(n, value, v.modifier)
 			}
@@ -562,7 +570,7 @@ func isLess(a, z any) bool {
 
 // css returns the nodes for what a plugin adds.
 func (a *pluginAPI) css(rules any) []*node {
-	nodes := cssInJS(rules)
+	nodes := cssInJS(a.ds.budget, rules)
 	a.ds.budget.spendTree(nodes)
 	return nodes
 }
@@ -570,7 +578,7 @@ func (a *pluginAPI) css(rules any) []*node {
 var upperLetter = lazyregexp.New(`[A-Z]`)
 
 // cssInJS is objectToAst: the nodes for `{ '.btn': { color: 'red' } }`.
-func cssInJS(rules any) []*node {
+func cssInJS(b *budget, rules any) []*node {
 	list, ok := rules.([]any)
 	if !ok {
 		list = []any{rules}
@@ -580,7 +588,7 @@ func cssInJS(rules any) []*node {
 		if isNullish(rules) {
 			throw("Cannot convert undefined or null to object")
 		}
-		for name, value := range entries(rules) {
+		for name, value := range entries(b.letters(rules)) {
 			switch value := value.(type) {
 			case nil, tailwind.Null:
 			case []any:
@@ -588,11 +596,11 @@ func cssInJS(rules any) []*node {
 					if s, ok := item.(string); ok {
 						nodes = append(nodes, decl(name, s))
 					} else {
-						nodes = append(nodes, rule(name, cssInJS(item)...))
+						nodes = append(nodes, rule(name, cssInJS(b, item)...))
 					}
 				}
 			case *tailwind.Obj:
-				nodes = append(nodes, rule(name, cssInJS(value)...))
+				nodes = append(nodes, rule(name, cssInJS(b, value)...))
 			default:
 				if value == false {
 					continue

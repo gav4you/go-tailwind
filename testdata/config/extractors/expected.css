@@ -1,0 +1,102 @@
+.m-1 {
+  margin: 0.25rem
+}
+
+.m-2 {
+  margin: 0.5rem
+}
+
+.m-\[4px\] {
+  margin: 4px
+}
+
+.h-1 {
+  height: 0.25rem
+}
+
+.h-2 {
+  height: 0.5rem
+}
+
+.h-3 {
+  height: 0.75rem
+}
+
+.h-4 {
+  height: 1rem
+}
+
+.h-5 {
+  height: 1.25rem
+}
+
+.h-6 {
+  height: 1.5rem
+}
+
+.w-1 {
+  width: 0.25rem
+}
+
+.w-2 {
+  width: 0.5rem
+}
+
+.w-3 {
+  width: 0.75rem
+}
+
+.gap-x-1 {
+  -moz-column-gap: 0.25rem;
+       column-gap: 0.25rem
+}
+
+.gap-x-2 {
+  -moz-column-gap: 0.5rem;
+       column-gap: 0.5rem
+}
+
+.p-3 {
+  padding: 0.75rem
+}
+
+.p-\[5px\] {
+  padding: 5px
+}
+
+.p-\[6px\] {
+  padding: 6px
+}
+
+.p-\[7px\] {
+  padding: 7px
+}
+
+.text-lg {
+  font-size: 1.125rem;
+  line-height: 1.75rem
+}
+
+.seen {
+  --extract: md json pug;
+  --same: true
+}
+
+.called {
+  --md: b+c;
+  --html: xx
+}
+
+.hover\:p-4:hover {
+  padding: 1rem
+}
+
+@media (min-width: 768px) {
+  .md\:m-4 {
+    margin: 1rem
+  }
+
+  .md\:w-1\/2 {
+    width: 50%
+  }
+}

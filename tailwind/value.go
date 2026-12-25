@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
@@ -512,17 +513,26 @@ func lookupPath(v any, parts []string) (any, bool) {
 			}
 			cur = nv
 		case []any:
+			if p == "length" {
+				cur = float64(len(x))
+				continue
+			}
 			i := indexIn(p, len(x))
 			if i < 0 {
 				return nil, false
 			}
 			cur = x[i]
 		case string:
-			i := indexIn(p, len(x))
+			units := utf16.Encode([]rune(x))
+			if p == "length" {
+				cur = float64(len(units))
+				continue
+			}
+			i := indexIn(p, len(units))
 			if i < 0 {
 				return nil, false
 			}
-			cur = string(x[i])
+			cur = string(utf16.Decode(units[i : i+1]))
 		default:
 			return nil, false
 		}

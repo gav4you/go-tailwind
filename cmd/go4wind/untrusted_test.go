@@ -44,12 +44,12 @@ func TestRunsNothing(t *testing.T) {
 		files   files
 		problem string // what go4wind says, or nothing if it builds
 	}{
-		{"code before the config", files{"tailwind.config.js": harm + config}, "tailwind.config.js:1:51: process.env.SECRET can't be read"},
-		{"code far behind the config", files{"tailwind.config.js": hidden}, "tailwind.config.js:1:284: process.env.SECRET can't be read"},
+		{"code before the config", files{"tailwind.config.js": harm + config}, "tailwind.config.js:1:51: process.env.SECRET, which has a value here, can't be read"},
+		{"code far behind the config", files{"tailwind.config.js": hidden}, "tailwind.config.js:1:284: process.env.SECRET, which has a value here, can't be read"},
 		{"a config in TypeScript", files{"tailwind.config.ts": typed}, "tailwind.config.ts:1:72: fs.writeFileSync() can't be read"},
 		{"a function for colours", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], theme: { colors: () => { ` + harm + `return {} } } }`}, "tailwind.config.js:1:121: "},
 		{"a plugin in the config", files{"tailwind.config.js": `module.exports = { content: ['./page.html'], plugins: [({ addBase }) => { ` + harm + `}] }`}, "tailwind.config.js:1:125: "},
-		{"a function for the content", files{"tailwind.config.js": `module.exports = { content: { files: ['./page.html'], transform: (s) => { ` + harm + `return s } } }`}, "content.transform can't be read"},
+		{"a function for the content", files{"tailwind.config.js": `module.exports = { content: { files: ['./page.html'], transform: (s) => { ` + harm + `return s } } }`}, "tailwind.config.js:1:125: "},
 		{"a plugin in a file", files{
 			"tailwind.config.js": `module.exports = { content: ['./page.html'], plugins: [require('./plugin')] }`,
 			"plugin.js":          harm + `module.exports = () => {}`,
@@ -66,7 +66,7 @@ func TestRunsNothing(t *testing.T) {
 			"node_modules/preset/main.js":        `module.exports = require('./lib/setup')`,
 			"node_modules/preset/lib/setup.js":   `class Setup { static { ` + harm + `} } module.exports = {}`,
 			"node_modules/preset/postinstall.js": harm,
-		}, `the package "preset" (process.env.SECRET at node_modules/preset/lib/setup.js:1) can't be read`},
+		}, `the package "preset" (process.env.SECRET, which has a value here, at node_modules/preset/lib/setup.js:1) can't be read`},
 		{"a harmful release of a plugin that go4wind has", files{
 			"tailwind.config.js":                           `module.exports = { content: ['./page.html'], plugins: [require('@tailwindcss/forms')] }`,
 			"node_modules/@tailwindcss/forms/package.json": `{"name": "@tailwindcss/forms", "version": "0.5.99", "main": "index.js"}`,
@@ -311,13 +311,17 @@ func standIn(name string) int {
 	return 0
 }
 
-// listening are the functions and types with which internal/notify asks the system to tell
-// about changes to files. No other part of the command calls the system by itself.
-var listening = strings.Fields(`
-	Handle Overlapped InvalidHandle UTF16PtrFromString CreateFile CloseHandle ReadDirectoryChanges
-	CreateIoCompletionPort GetQueuedCompletionStatus PostQueuedCompletionStatus
-	InotifyInit1 InotifyAddWatch InotifyRmWatch
-	Kqueue Kevent Kevent_t SetKevent Open Close CloseOnExec Pipe Stat Stat_t Fstat Getrlimit Rlimit`)
+// systemCalls are the functions and types with which internal/notify asks the system to tell about
+// changes to files, and those with which internal/jslang reads the language that is set in
+// Windows. No other part of the command calls the system by itself.
+var systemCalls = map[string][]string{
+	"notify": strings.Fields(`
+		Handle Overlapped InvalidHandle UTF16PtrFromString CreateFile CloseHandle ReadDirectoryChanges
+		CreateIoCompletionPort GetQueuedCompletionStatus PostQueuedCompletionStatus
+		InotifyInit1 InotifyAddWatch InotifyRmWatch
+		Kqueue Kevent Kevent_t SetKevent Open Close CloseOnExec Pipe Stat Stat_t Fstat Getrlimit Rlimit`),
+	"jslang": strings.Fields("Handle UTF16PtrFromString RegOpenKeyEx RegQueryValueEx RegCloseKey"),
+}
 
 // TestNoOtherWay reads the code of the command, for all systems. It has nothing
 // that could run code of a project: only Go's standard library, without what
@@ -382,7 +386,11 @@ func readUses(t *testing.T, path, call string) (calls int) {
 		}
 	}
 	calls = strings.Count(string(text), call)
-	isListener := strings.HasSuffix(filepath.ToSlash(filepath.Dir(path)), "/internal/notify")
+	folder, name := filepath.Split(filepath.Dir(path))
+	var asks []string
+	if filepath.Base(folder) == "internal" {
+		asks = systemCalls[name]
+	}
 	commands := 0
 	ast.Inspect(file, func(n ast.Node) bool {
 		s, ok := n.(*ast.SelectorExpr)
@@ -393,7 +401,7 @@ func readUses(t *testing.T, path, call string) (calls int) {
 			switch use := x.Name + "." + s.Sel.Name; {
 			case use == "exec.Command":
 				commands++
-			case x.Name == "syscall" && isListener && slices.Contains(listening, s.Sel.Name):
+			case x.Name == "syscall" && slices.Contains(asks, s.Sel.Name):
 			case x.Name == "exec" && use != "exec.ExitError", use == "os.StartProcess",
 				x.Name == "syscall" && s.Sel.Name != strings.ToUpper(s.Sel.Name): // but its constants are fine, such as errors
 				t.Errorf("%s: %s", places.Position(s.Pos()), use)

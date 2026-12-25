@@ -30,7 +30,7 @@ func (g *migration) sameConfig(got, want *tailwind.Obj) bool {
 		case "presets":
 			same = items(g.samePreset)
 		case "content", "purge":
-			same = inContent.same
+			same = g.sameContent(inContent)
 		case "darkMode":
 			same = sameDarkMode
 		}
@@ -99,23 +99,59 @@ func (g *migration) sameTheme(got, want any, top bool) bool {
 	return true
 }
 
-// same compares the content setting, or its options, but for the functions that
-// go4wind can't call. They are left out.
-func (p place) same(got, want any) bool {
-	v, ok1 := got.(*tailwind.Obj)
-	w, ok2 := want.(*tailwind.Obj)
-	if !ok1 || !ok2 {
-		return sameData(got, want)
-	}
-	for k, w := range w.All() {
-		same := sameData
-		switch in := p.in(k); in {
-		case inReaders:
-			same = func(v, _ any) bool { return v == nil }
-		case inOptions:
-			same = in.same
+// sameContent compares the content setting, or its options at the place p, but for the
+// functions that are left out.
+func (g *migration) sameContent(p place) func(got, want any) bool {
+	return func(got, want any) bool {
+		v, ok1 := got.(*tailwind.Obj)
+		w, ok2 := want.(*tailwind.Obj)
+		if !ok1 || !ok2 {
+			return sameData(got, want)
 		}
-		if v, _ := v.Get(k); !same(v, w) {
+		for k, w := range w.All() {
+			same := sameData
+			switch in := p.in(k); in {
+			case inExtract, inTransform:
+				same = func(v, w any) bool { return v == nil && g.leftOut || equal(v, w, sameReader) }
+			case inOptions:
+				same = g.sameContent(in)
+			}
+			if v, _ := v.Get(k); !same(v, w) {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// contents are what functions for the content are tried with. An extractor gets one line
+// at a time from Tailwind.
+var contents = []string{
+	"",
+	"flex",
+	`<a class="flex md:hover:w-1/2 !p-[3px] bg-[url('a.png')]" :class="{ 'm-1': a }" class:p-2={b}>{{ c }}</a>`,
+	`#main.flex.sm:underline(class='p-2' @click="a = 1")`,
+	"---\ntitle: A\n---\n\n# B\n\nSome `m-1, m-2` and *b*, [c](d) {% if e %} <%= f %>\n\n<p\n  class='p-1\n  p-2'>\r\n</p>\n",
+	"<script>\nconst a = ['p-1', \"p-2\", `p-${3}`]\n</script>\n\n<style lang=\"scss\">\n.a { @apply p-4; }\n</style>\n",
+}
+
+// sameReader compares two functions for the content.
+func sameReader(got, want any) bool {
+	for _, content := range contents {
+		run := func(f any) (out string) {
+			if catch(func() {
+				switch f := f.(type) {
+				case func(string) []string:
+					out = strings.Join(f(content), "\x00")
+				case func(string) string:
+					out = f(content)
+				}
+			}) != nil {
+				return failed
+			}
+			return out
+		}
+		if run(got) != run(want) {
 			return false
 		}
 	}
@@ -195,6 +231,12 @@ func equal(got, want any, function func(got, want any) bool) bool {
 	switch w := want.(type) {
 	case tailwind.ConfigFunc, tailwind.ColorFunc:
 		return function(got, want)
+	case func(string) []string:
+		_, ok := got.(func(string) []string)
+		return ok && function(got, want)
+	case func(string) string:
+		_, ok := got.(func(string) string)
+		return ok && function(got, want)
 	case *tailwind.Obj:
 		v, ok := got.(*tailwind.Obj)
 		if !ok || !sameKeys(v, w) {
@@ -245,6 +287,10 @@ func (g *migration) sameHandler(got, want tailwind.Plugin) bool {
 		return want == nil
 	}
 	r := g.reference(want, g.record(want)...)
+	if g.asRead != nil { // for a plugin that asks for the other ones
+		defer func(cfg *tailwind.Config) { g.cfg = cfg }(g.cfg)
+		g.cfg = g.asRead
+	}
 	return g.build(r.with(got), r.classes) == r.css
 }
 

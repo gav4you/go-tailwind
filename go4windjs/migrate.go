@@ -82,6 +82,7 @@ type migration struct {
 	e      *engine
 	config *goja.Object
 	cfg    *tailwind.Config               // the config resolved
+	asRead *tailwind.Config               // the same as go4wind reads it, while all of it is compared
 	theme  func(path string, def any) any // theme() in a section of it
 	places map[*goja.Object]place         // of the objects in the config
 	themes []themeValue                   // what theme() gave the plugin that is being written
@@ -89,6 +90,7 @@ type migration struct {
 	files  map[string]fileRead
 
 	failure error // why something can't be written
+	leftOut bool  // whether that is so for functions for the content
 
 	stmts   []*statement
 	sites   []*site
@@ -184,11 +186,13 @@ func (g *migration) run() error {
 		probe := &tailwind.PluginDef{Config: tailwind.NewObj("theme", tailwind.NewObj("extend", tailwind.NewObj("(go4windjs)", keep)))}
 		var user *tailwind.Obj
 		g.e.run(func() { user = g.e.config(g.config) })
-		cfg, err := tailwind.ResolveConfigFile(g.name, user, probe)
+		_, err := tailwind.ResolveConfigFile(g.name, user, probe)
+		if err == nil {
+			g.cfg, err = tailwind.ResolveConfigFile(g.name, user) // without the probe, which a plugin can see
+		}
 		if err != nil {
 			panic(err)
 		}
-		g.cfg = cfg
 	})
 }
 
@@ -414,22 +418,23 @@ func (s *site) alone(text string) string {
 type place string
 
 const (
-	inConfig   place = "@"
-	inPresets  place = "{ presets: @ }"
-	inPreset   place = "{ presets: [@] }"
-	inPlugins  place = "{ plugins: @ }"
-	inPlugin   place = "{ plugins: [@] }"
-	inTheme    place = "{ theme: @ }"
-	inExtend   place = "{ theme: { extend: @ } }"
-	inSection  place = "{ theme: { a: @ } }"        // of the theme
-	inColors   place = "{ theme: { a: { b: @ } } }" // in a section, where functions are colours
-	inContent  place = "{ content: @ }"
-	inOptions  place = "{ content: { options: @ } }"            // as Tailwind 2 had them
-	inReaders  place = "{ content: { files: [], extract: @ } }" // or another of the readers
-	inDarkMode place = "{ darkMode: @ }"
-	inDark     place = "{ darkMode: ['variant', @] }" // selectors, or a function for a variant
-	elsewhere  place = "{ a: @ }"
-	inCall     place = "" // an argument of the plugin API, or what it calls returns
+	inConfig    place = "@"
+	inPresets   place = "{ presets: @ }"
+	inPreset    place = "{ presets: [@] }"
+	inPlugins   place = "{ plugins: @ }"
+	inPlugin    place = "{ plugins: [@] }"
+	inTheme     place = "{ theme: @ }"
+	inExtend    place = "{ theme: { extend: @ } }"
+	inSection   place = "{ theme: { a: @ } }"        // of the theme
+	inColors    place = "{ theme: { a: { b: @ } } }" // in a section, where functions are colours
+	inContent   place = "{ content: @ }"
+	inOptions   place = "{ content: { options: @ } }"            // as Tailwind 2 had them
+	inExtract   place = "{ content: { files: [], extract: @ } }" // or in an extractor of Tailwind 2
+	inTransform place = "{ content: { files: [], transform: @ } }"
+	inDarkMode  place = "{ darkMode: @ }"
+	inDark      place = "{ darkMode: ['variant', @] }" // selectors, or a function for a variant
+	elsewhere   place = "{ a: @ }"
+	inCall      place = "" // an argument of the plugin API, or what it calls returns
 )
 
 // in is the place of a property, or an item, of a value at the place p.
@@ -471,16 +476,18 @@ func (p place) in(key string) place {
 		return inColors
 	case inContent:
 		switch key {
-		case "extract", "transform":
-			return inReaders
+		case "extract":
+			return inExtract
+		case "transform":
+			return inTransform
 		case "options":
 			return inOptions
 		}
 	case inOptions:
 		if key == "defaultExtractor" || key == "extractors" {
-			return inReaders
+			return inExtract
 		}
-	case inReaders, inCall:
+	case inExtract, inTransform, inCall:
 		return p
 	}
 	return elsewhere
@@ -642,23 +649,20 @@ func (g *migration) fix(s *site) bool {
 		return true // what it is used for is another matter
 	}
 	p := g.placeOf(s)
-	if p == inReaders {
-		return g.drop(s)
-	}
 	ok := g.reads(s.alone(g.text(s.Start, s.End)), s.value, p)
 	if ok && (p != elsewhere || !isObject) {
 		return true
 	}
-	before := len(g.edits)
+	before, fixed := len(g.edits), true
 	for _, part := range s.parts {
 		if o, isObject := part.value.(*goja.Object); !ok || isObject && g.holdsPlace(o, 0) {
-			g.fix(part)
+			fixed = g.fix(part) && fixed
 		}
 	}
 	if !ok && len(g.edits) > before {
 		switch s.node.(type) {
-		case *jsread.Object, *jsread.Array: // all of its parts are fine
-			ok = g.readable(s.alone(g.text(s.Start, s.End)))
+		case *jsread.Object, *jsread.Array:
+			ok = fixed && g.readable(s.alone(g.text(s.Start, s.End)))
 		default:
 			ok = g.reads(s.alone(g.text(s.Start, s.End)), s.value, p)
 		}
@@ -670,7 +674,7 @@ func (g *migration) fix(s *site) bool {
 		}
 		text, written := g.write(s.value, p)
 		if !written {
-			return false
+			return (p == inExtract || p == inTransform) && g.drop(s)
 		}
 		g.replace(s, text)
 	} else if len(g.edits) > before && !strings.Contains(g.src[s.Start:s.End], "\n") {
@@ -727,7 +731,7 @@ func (g *migration) replace(s *site, text any) {
 	g.edits = append(g.edits, edit{start, s.End, text})
 }
 
-// drop leaves one of the readers out.
+// drop leaves the functions for the content out that s is.
 func (g *migration) drop(s *site) bool {
 	name, _, _ := strings.Cut(g.src[s.Prop:s.End], ":")
 	note, ok := readers[strings.Trim(name, " '\"")]
@@ -751,6 +755,7 @@ func (g *migration) drop(s *site) bool {
 		start = len(before)
 	}
 	g.edits = append(g.edits, edit{start, end, noted{note, code("")}})
+	g.leftOut = true
 	return true
 }
 
@@ -899,6 +904,10 @@ func (g *migration) sameAs(src string, v goja.Value, p place) bool {
 	ok := false
 	err := catch(func() {
 		got, err := g.readConfig(src)
+		if err == nil && p == inConfig {
+			g.asRead, err = tailwind.ResolveConfigFile(g.name, got)
+			defer func() { g.asRead = nil }()
+		}
 		if err != nil {
 			panic(err)
 		}

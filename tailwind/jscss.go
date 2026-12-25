@@ -637,13 +637,14 @@ func (c *jsCall) newCSS(typ string, props any) *Node {
 		}
 	}
 	o, ok := props.(*Obj)
-	if n.Type < 0 || props != nil && (!ok || o.js != nil) {
+	bundled := ok && bundledCSS(o, typ)
+	if n.Type < 0 || props != nil && (!ok || o.js != nil && !bundled) {
 		c.m.unsupported(c.at, "making this CSS node")
 	}
 	c.m.grow(c.at, 0, 256)
 	for k, v := range c.m.run.all(o) {
 		switch {
-		case k == "type" && v == typ:
+		case k == "type" && v == typ, k == "raws" && bundled:
 		case k == "nodes" && isList(v) && n.Type != DeclNode && n.Type != CommentNode:
 			n.HasBody = n.Type == AtRuleNode
 			items, _ := listOf(v)
@@ -670,7 +671,23 @@ func (c *jsCall) newCSS(typ string, props any) *Node {
 		}
 	}
 	n.NoParams = n.Type == AtRuleNode && !o.Has("params")
+	if bundled {
+		// PostCSS puts the object itself into the styles. Here n is there, so nothing may
+		// change the object any more, or ask where it is.
+		o.own = false
+		o.put("parent", &jsGetter{m: c.m, at: jsread.At(c.at.Offset()), no: "a CSS node of another PostCSS, once it is in a stylesheet,"}, hidden)
+	}
 	return n
+}
+
+// bundledCSS reports whether an object is a new comment or declaration that was made with a
+// copy of PostCSS in the bundle of a plugin.
+func bundledCSS(o *Obj, typ string) bool {
+	if o.js == nil || typ != "comment" && typ != "decl" || o.lookup("type") != any(typ) || o.js.hidden.Has("parent") {
+		return false
+	}
+	raws, ok := o.lookup("raws").(*Obj)
+	return ok && raws.js == nil && raws.Len() == 0
 }
 
 // parseCSS reads styles.

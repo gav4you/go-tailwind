@@ -28,6 +28,10 @@ module.exports = {
     'a'.localeCompare('A', undefined, { sensitivity: 'accent' }),
     attempt(() => 'a'.localeCompare('b', 'no such language')),
   ],
+  leftOut: [
+    (list) => list.sort((a, b) => a - b), (list) => list.sort(), (list) => list.toSorted((a, b) => b - a), (list) => list.toSorted(),
+    (list) => Array.prototype.sort.call({ ...list, length: 4 }, (a, b) => b - a), (list) => list.sort({}),
+  ].map((sort) => attempt(() => { const list = [30, , 10, undefined, 20], out = sort(list); return [out === list, out.length, Object.entries(out).join(' ')] })),
   numbers: [1234567.891, 0.0005, -1234.5, 999.9996, 12, 0, -0, 1e21].map((n) => n.toLocaleString('en-US')).concat((5000).toLocaleString()),
   errors: [new OldError('x').stack.split('\n')[0], new OldError('x') instanceof Error, Object.keys(new OldError('x')), typeof Error.stackTraceLimit],
   syntax: [

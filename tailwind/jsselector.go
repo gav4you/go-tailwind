@@ -29,6 +29,7 @@ type (
 		kind          string
 		value         any     // undefined for a root and a selector
 		text          string  // how the value is written, if that is another way
+		escaped       bool    // for a class: it has or had such a text
 		before, after string  // the spaces around it
 		nodes         *jsList // nil for one that can't have any
 		parent        *jsHost // the node that it was put in last
@@ -189,7 +190,7 @@ var selectorKinds = map[selKind]string{selAttr: "attribute", selClass: "class", 
 func (p *selectorParser) node(kind string, value any, text string, nodes ...*jsSelector) *jsSelector {
 	n := &jsSelector{kind: kind, value: value, by: p}
 	if text != value {
-		n.text = text
+		n.text, n.escaped = text, kind == "class" && text != ""
 	}
 	n.host = &jsHost{name: "a node of a selector", methods: selectorMethod, node: n}
 	if kind == "root" || kind == "selector" || kind == "pseudo" {
@@ -266,6 +267,15 @@ func (n *jsSelector) get(_ *jsModule, _ jsread.Stmt, name string) (v any, ok boo
 			return nil, true
 		}
 		return n.parent, true
+	case "raws": // how a class is written, if that is not as its value
+		if n.kind != "class" || !n.escaped {
+			return nil, n.kind == "class"
+		}
+		raws := &jsHost{name: "raws", props: NewObj(), names: []string{}}
+		if n.text != "" {
+			raws.props.Set("value", n.text)
+		}
+		return raws, true
 	}
 	if n.nodes == nil {
 		return nil, slices.Contains(selectorListNames, name)
@@ -302,7 +312,7 @@ func (n *jsSelector) set(m *jsModule, at jsread.Stmt, name string, v any) {
 	if n.kind == "class" { // the others go on being written as they were
 		n.text = ""
 		if escaped := cssescIdentifier(s); escaped != s {
-			n.text = escaped
+			n.text, n.escaped = escaped, true
 		}
 	}
 }
@@ -547,7 +557,7 @@ func (n *jsSelector) clone(c *jsCall, depth int) *jsSelector {
 		c.m.unsupported(c.at, "so deep a selector")
 	}
 	copied := n.by.node(n.kind, n.value, n.text)
-	copied.before, copied.after = n.before, n.after
+	copied.before, copied.after, copied.escaped = n.before, n.after, n.escaped
 	if n.nodes != nil {
 		for _, v := range n.nodes.items {
 			child := n.child(c, v).clone(c, depth+1)

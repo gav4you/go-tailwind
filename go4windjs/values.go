@@ -96,6 +96,7 @@ type converter struct {
 	// in Tailwind 4: functions become JSFunc, and null is Null. In a config
 	// functions become ConfigFunc, and null is nil.
 	api    bool
+	styles bool           // for addBase() and similar functions
 	around []*goja.Object // the objects around the value, to find circles
 }
 
@@ -161,6 +162,7 @@ func (c *converter) convert(v goja.Value) any {
 		for i := range list {
 			list[i] = c.convert(o.GetIdx(int64(i)))
 		}
+		c.e.madeOf(c.e.listKey(list), o)
 		return list
 	case "RegExp":
 		return &tailwind.RegExp{Source: o.Get("source").String(), Flags: o.Get("flags").String()}
@@ -173,9 +175,34 @@ func (c *converter) convert(v goja.Value) any {
 	}
 	out := tailwind.NewObj()
 	for _, k := range o.Keys() {
-		out.Set(k, c.convert(o.Get(k)))
+		v := o.Get(k)
+		if f, ok := v.(*goja.Object); ok && c.styles && isFunction(f) {
+			v = f.ToString()
+		}
+		out.Set(k, c.convert(v))
 	}
+	c.e.madeOf(out, o)
 	return out
+}
+
+// madeOf notes that the object or list of Go with this key is o in the config.
+func (e *engine) madeOf(key any, o *goja.Object) {
+	if e.resolving && key != nil {
+		e.given[key] = o
+	}
+}
+
+// resolved is what resolveConfig() returns. The objects and lists in it that need no change are
+// still those of the config o.
+func (e *engine) resolved(o *goja.Object) goja.Value {
+	given, giving, resolving := e.given, e.giving, e.resolving
+	e.given, e.giving, e.resolving = map[any]*goja.Object{}, true, true
+	defer func() { e.given, e.giving, e.resolving = given, giving, resolving }()
+	cfg, err := tailwind.ResolveConfig(e.config(o))
+	if err != nil {
+		panic(err)
+	}
+	return e.toJS(cfg.JS())
 }
 
 // configFunc is a function in a config: a section of the theme, a colour or a
@@ -231,12 +258,7 @@ func (e *engine) callAs(this goja.Value, f goja.Callable, args []goja.Value) goj
 // anything, but in Go it knows only what Tailwind calls it with. So e.asking makes such a
 // function answer with itself, to be called as it is.
 func (e *engine) themeCall(c goja.FunctionCall, call func() any) any {
-	ask := func() any {
-		e.asking, e.answer = true, nil
-		defer func() { e.asking = false }()
-		return call()
-	}
-	v := ask()
+	v := e.ask(call)
 	switch own, ok := v.(*goja.Object); {
 	case e.answer == nil:
 		return v
@@ -245,6 +267,13 @@ func (e *engine) themeCall(c goja.FunctionCall, call func() any) any {
 		return e.callAs(c.This, f, c.Arguments)
 	}
 	return call() // one in Go that calls one from JavaScript
+}
+
+// ask calls a function in Go to find out if it is one from JavaScript, which is e.answer then.
+func (e *engine) ask(call func() any) any {
+	e.asking, e.answer = true, nil
+	defer func() { e.asking = false }()
+	return call()
 }
 
 // answers reports whether the function o has to return itself, see themeCall.
@@ -304,28 +333,44 @@ func (e *engine) toJS(v any) goja.Value {
 				e.lazy(o, k, func() goja.Value { return e.toJS(f()) })
 				continue
 			}
-			_ = o.DefineDataProperty(k, e.toJS(v), goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_TRUE)
+			js := goja.Value(nil)
+			if f, ok := v.(tailwind.JSFunc); ok {
+				js = e.named(k, f)
+			} else {
+				js = e.toJS(v)
+			}
+			_ = o.DefineDataProperty(k, js, goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_TRUE)
 		}
 		return o
 	case *tailwind.Node:
 		return e.container(x)
 	case *tailwind.VariantCtx:
 		return e.variantAPI(x)
+	case *tailwind.PluginDef:
+		return e.entry(x)
+	case func(string) []string: // of content.extract
+		e.ask(func() any { return x("") })
+		if e.answer != nil {
+			return e.answer
+		}
+	case func(string) string: // of content.transform
+		e.ask(func() any { return x("") })
+		if e.answer != nil {
+			return e.answer
+		}
 	case *tailwind.FuncArgs:
 		return e.themeArgument(x)
 	case tailwind.JSFunc:
-		return e.goFunction(x, func(c goja.FunctionCall) any {
-			list := make([]any, len(c.Arguments))
-			for i, a := range c.Arguments {
-				list[i] = e.argument(a)
-			}
-			return x(list...)
-		})
+		return e.named("", x)
 	case tailwind.ConfigFunc:
 		return e.goFunction(x, func(c goja.FunctionCall) any {
 			return e.themeCall(c, func() any { return x(e.funcArgs(c.Arguments)) })
 		})
 	case tailwind.ColorFunc:
+		v := e.ask(func() any { v, _ := x(tailwind.ColorOptions{}); return v })
+		if own, ok := v.(*goja.Object); ok && own == e.answer {
+			return own
+		}
 		return e.goFunction(x, func(c goja.FunctionCall) any {
 			return e.themeCall(c, func() any {
 				v, err := x(e.funcArgs(c.Arguments).ColorOptions)
@@ -351,8 +396,45 @@ func (e *engine) toJS(v any) goja.Value {
 	return goja.Undefined() // a plugin in Go
 }
 
+// named is the function f of the core for JavaScript, with the name that it has in its object.
+func (e *engine) named(name string, f tailwind.JSFunc) goja.Value {
+	if own := e.origin(f); own != nil {
+		return own
+	}
+	o := e.goFunction(f, func(c goja.FunctionCall) any {
+		list := make([]any, len(c.Arguments))
+		for i, a := range c.Arguments {
+			styles := i == 0 && (name == "addBase" || name == "addComponents" || name == "addUtilities")
+			list[i] = (&converter{e: e, api: true, styles: styles}).convert(a)
+		}
+		return f(list...)
+	})
+	if e.giving4 && name == "__BARE_VALUE__" {
+		if text := f.BareValueText(); text != "" {
+			print := e.function("toString", func(goja.FunctionCall) goja.Value { return e.vm.ToValue(text) })
+			_ = o.DefineDataProperty("toString", print, goja.FLAG_TRUE, goja.FLAG_TRUE, goja.FLAG_FALSE)
+		}
+	}
+	return o
+}
+
+// origin is the function of JavaScript that f is, if give() has it from the config for
+// Tailwind 4. A plugin gets the same function, which can use this.
+func (e *engine) origin(f tailwind.JSFunc) *goja.Object {
+	if !e.giving4 {
+		return nil
+	}
+	e.asking, e.answer = true, nil
+	defer func() {
+		e.asking = false
+		_ = recover() // it is one of Tailwind that wants an argument
+	}()
+	f()
+	return e.answer
+}
+
 // goFunction is the function v of the core for JavaScript.
-func (e *engine) goFunction(v any, call func(c goja.FunctionCall) any) goja.Value {
+func (e *engine) goFunction(v any, call func(c goja.FunctionCall) any) *goja.Object {
 	o := e.function("", func(c goja.FunctionCall) goja.Value { return e.toJS(call(c)) })
 	e.setGoValue(o, v)
 	return o
@@ -384,12 +466,11 @@ func (e *engine) withDefault(f tailwind.JSFunc) goja.Value {
 }
 
 // give is toJS for a value of the config. With Tailwind 3 a plugin gets the same object each
-// time, as in Node. Those of Tailwind 4 are new ones there too.
+// time, as in Node. Those of Tailwind 4 are new ones there too, but the functions in them are
+// the same.
 func (e *engine) give(v any) goja.Value {
-	if !e.v4 {
-		e.giving = true
-		defer func() { e.giving = false }()
-	}
+	defer func(giving, giving4 bool) { e.giving, e.giving4 = giving, giving4 }(e.giving, e.giving4)
+	e.giving, e.giving4 = !e.v4, e.v4
 	return e.toJS(v)
 }
 

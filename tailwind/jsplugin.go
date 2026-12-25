@@ -70,16 +70,29 @@ func (a *PluginAPI) JS() *Obj {
 	add("prefix", func(args jsArgs) any { return a.Prefix(args.str(0)) })
 	add("e", func(args jsArgs) any { return escapeClassName(args.str(0)) })
 	add("config", func(args jsArgs) any {
+		config := a.ctx.cfg.JS()
 		if !truthy(args.at(0)) {
-			return a.configValue(nil, nil)
+			return config
 		}
-		return a.configValue(args.path(func(p string) []string { return strings.Split(p, ".") }), fromJS(args.at(1)))
+		if v, _ := lookupPath(config, args.path(func(p string) []string { return strings.Split(p, ".") })); v != nil {
+			return v
+		}
+		return fromJS(args.at(1))
 	})
 	add("theme", func(args jsArgs) any { return a.theme(args.path(toPath), fromJS(args.at(1))) })
 	add("corePlugins", func(args jsArgs) any { return a.corePluginEnabled(args.str(0)) })
 	add("variants", func(jsArgs) any { return makeList(0) })
 
-	add("addBase", func(args jsArgs) any { a.AddBase(args.styles()...); return nil })
+	add("addBase", func(args jsArgs) any {
+		for _, s := range args.styles() {
+			if f, ok := s.(JSFunc); ok {
+				a.addFunction("base", f, &UtilOptions{})
+			} else {
+				a.AddBase(s)
+			}
+		}
+		return nil
+	})
 	add("addDefaults", func(args jsArgs) any {
 		decls, ok := fromJS(args.at(1)).(*Obj)
 		if !ok {
@@ -89,11 +102,11 @@ func (a *PluginAPI) JS() *Obj {
 		return nil
 	})
 	add("addComponents", func(args jsArgs) any {
-		a.addStyles(args, a.AddComponents, false)
+		a.addStyles(args, "components", a.AddComponents, false)
 		return nil
 	})
 	add("addUtilities", func(args jsArgs) any {
-		a.addStyles(args, a.AddUtilities, true)
+		a.addStyles(args, "utilities", a.AddUtilities, true)
 		return nil
 	})
 	add("matchUtilities", func(args jsArgs) any {
@@ -109,15 +122,50 @@ func (a *PluginAPI) JS() *Obj {
 	return o
 }
 
-func (a *PluginAPI) addStyles(args jsArgs, add func(any, *UtilOptions), respectImportant bool) {
+func (a *PluginAPI) addStyles(args jsArgs, layer string, add func(any, *UtilOptions), respectImportant bool) {
 	opts := args.options(1)
 	for _, s := range args.styles() {
-		add(s, &UtilOptions{
+		options := &UtilOptions{
 			RespectPrefix:    opts.flag("respectPrefix", true),
 			RespectImportant: opts.flag("respectImportant", respectImportant),
 			preserveSource:   opts.flag("preserveSource", false),
-		})
+		}
+		if f, ok := s.(JSFunc); ok {
+			a.addFunction(layer, f, options)
+		} else {
+			add(s, options)
+		}
 	}
+}
+
+// addFunction adds a function in place of styles, as in addBase((theme) => ({ … })). It
+// can't know its classes, so what it returns is always in the stylesheet. Tailwind calls it as
+// one of its own that make styles, with a modifier in place of theme.
+func (a *PluginAPI) addFunction(layer string, f JSFunc, options *UtilOptions) {
+	if layer != "base" {
+		a.ctx.classList = append(a.ctx.classList, classEntry{name: notOnDemand})
+	}
+	a.ctx.addEntry(notOnDemand, &pluginEntry{
+		sort: a.ctx.offs.create(layer), layer: layer, options: options,
+		fn: func(modifier string, isOnlyPlugin bool) (out []*Obj) {
+			result := f(modifier, NewObj("isOnlyPlugin", isOnlyPlugin))
+			list, ok := result.([]any)
+			if !ok {
+				list = []any{result}
+			}
+			for _, v := range list {
+				if tuple, ok := v.([]any); ok && len(tuple) == 1 {
+					v = tuple[0]
+				}
+				styles, ok := fromJS(v).(*Obj)
+				if !ok {
+					fail("the function for the layer %s returned something else than styles", layer)
+				}
+				out = append(out, styles)
+			}
+			return out
+		},
+	})
 }
 
 func (a *PluginAPI) matchJS(args jsArgs, layer string, respectImportant bool) {
@@ -265,7 +313,7 @@ func (a *PluginAPI) matchVariantJS(args jsArgs) {
 
 func checkVariantFormat(name, format string) {
 	if !isValidVariantFormatString(format) {
-		fail("Your custom variant `%s` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder.", name)
+		panic(&BuildError{Catchable: true, Msg: "Your custom variant `" + name + "` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."})
 	}
 }
 
@@ -359,23 +407,32 @@ func (a jsArgs) path(split func(string) []string) []string {
 	return nil
 }
 
-// styles returns the first argument as style objects or CSS nodes.
+// styles returns the first argument as style objects, CSS nodes or functions.
 func (a jsArgs) styles() []any {
 	var out []any
-	var add func(v any)
-	add = func(v any) {
+	var add func(v any, level int)
+	add = func(v any, level int) {
 		switch x := v.(type) {
 		case []any:
 			for _, e := range x {
-				add(e)
+				add(e, level+1)
 			}
-		case *Obj, *Node:
+			return
+		case *Obj:
+			out = append(out, fromJS(x))
+			return
+		case *Node:
 			out = append(out, x)
-		default:
-			fail("%s() needs an object with styles", a.name)
+			return
+		case JSFunc:
+			if level < 2 {
+				out = append(out, x)
+				return
+			}
 		}
+		fail("%s() needs an object with styles", a.name)
 	}
-	add(fromJS(a.at(0)))
+	add(a.at(0), 0)
 	return out
 }
 

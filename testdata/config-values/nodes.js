@@ -17,6 +17,15 @@ const fn = () => {}, config = { theme: { extend: { spacing: { a: '1px' } } } }
 module.exports = {
   // ---- stylesheets ----
   read: noted((log) => { parse(CSS).walk((n, i) => { log([i, n.type, n.parent.type, n.selector ?? n.params ?? n.prop ?? n.text]) }) }),
+  // As a plugin makes them that has a copy of PostCSS in its bundle.
+  bundled: edited(CSS, (root) => {
+    class Node { constructor(props) { this.raws = {}; for (const k in props) this[k] = props[k] } }
+    class Comment extends Node { constructor(props) { super(props); this.type = 'comment' } }
+    class Declaration extends Node { constructor(props) { super(props); this.type = 'decl' } }
+    root.nodes[1].append(new Comment({ text: 'error' }))
+    root.last.first.prepend(new Declaration({ prop: 'left', value: '1px' }), new Comment({ text: 'a' }))
+  }),
+  escaped: ['a', 'a/2', '2xl:a.5'].map((name) => { const node = parser.className(); node.value = name; const { raws } = node; node.value = 'b'; return [raws?.value, node.raws?.value, node.toString()] }),
   parts: ((root) => [root.first.type, root.last.name, root.nodes.length, root.nodes[1].selectors, root.nodes[1].first.value, root.last.first.last.variable, root.parent, root.first.nodes])(parse(CSS)),
   importance: ((r) => [r.first.important, r.last.important, r.last.value])(parse('.a { top: 0; left: 0!important }').first),
   filtered: noted((log) => {

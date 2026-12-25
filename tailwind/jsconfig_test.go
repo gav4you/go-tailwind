@@ -169,7 +169,7 @@ module.exports = {
 		"/p/change.js": `const colors = require('tailwindcss/colors')
 const theme = require('tailwindcss/defaultTheme')
 const config = require('tailwindcss/defaultConfig')
-const resolved = require('tailwindcss/resolveConfig')({ theme: {} })
+const resolved = require('tailwindcss/resolveConfig')({ theme: { spacing: { 4: '1rem' } } })
 module.exports = { before: [colors.brand, theme.spacing.brand, config.theme.screens.brand, resolved.theme.spacing.brand] }
 colors.brand = '#123'
 delete theme.spacing[4]
@@ -226,10 +226,37 @@ cfg.theme.extend.fill.two = 'blue'
 	}
 }
 
-// TestConfigEnvironment: of the environment a config gets NODE_ENV, and what it
-// sets itself. Asking for more is an error, see TestConfigErrors.
+// TestPortConfig takes plugins apart that are written in Go. They are the same objects in all
+// files, which can be changed, and need their sections of the theme.
+func TestPortConfig(t *testing.T) {
+	const animate = "require('tailwindcss-animate')"
+	for _, c := range []struct{ config, want string }{
+		{animate + ".config = { theme: { extend: { fill: { own: 'red' } } } }\nmodule.exports = { plugins: [{ config: " + animate + ".config }] }", ".fill-own {\n  fill: red\n}"},
+		{"module.exports = { theme: { fill: { own: " + animate + " === " + animate + " ? 'red' : 'blue' } } }", ".fill-own {\n  fill: red\n}"},
+		{"module.exports = { plugins: [{ handler: " + animate + ".handler }] }", "a plugin needs theme('animationDuration'), which is not there"},
+		{"module.exports = { plugins: [{ ...require('@tailwindcss/typography')(), config: {} }] }", "a plugin needs theme('typography'), which is not there"},
+		{"module.exports = { theme: { padding: undefined }, plugins: [require('tailwindcss-rtl')] }", "a plugin needs theme('padding'), which is not there"},
+	} {
+		cfg, err := LoadConfigFile("/p/tailwind.config.js", readFiles(map[string]string{"/p/tailwind.config.js": c.config}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Build(cfg, "@tailwind utilities", []string{"fill-own"})
+		if err != nil {
+			got = err.Error()
+		}
+		if got != c.want {
+			t.Errorf("%s\ngot  %s\nwant %s", c.config, got, c.want)
+		}
+	}
+}
+
+// TestConfigEnvironment: of the environment a config gets NODE_ENV, a few names that say
+// how programs run, what is not there, and what it sets itself. Asking for more is an
+// error, see TestConfigErrors.
 func TestConfigEnvironment(t *testing.T) {
 	t.Setenv("SECRET", "hunter2")
+	t.Setenv("NO_COLOR", "1")
 	t.Setenv("NODE_ENV", "test") // so that it is as before after the test
 	const src = `process.env.OWN = 1
 		process.env.NODE_ENV ||= 'development'
@@ -252,6 +279,11 @@ func TestConfigEnvironment(t *testing.T) {
 	if got, err := read("module.exports = { x: typeof process.env.NODE_ENV }"); got != `"undefined"` {
 		t.Errorf("without NODE_ENV: got %s, %v", got, err)
 	}
+	const others = `const { CI, NO_SUCH_VARIABLE, NO_COLOR } = process.env
+		module.exports = { x: [typeof NO_SUCH_VARIABLE, process.env.NO_SUCH_VARIABLE ?? 'none', NO_COLOR, 'NO_SUCH_VARIABLE' in process.env, 'NO_COLOR' in process.env, process.env.hasOwnProperty('NODE_ENV')] }`
+	if got, err := read(others); got != `["undefined","none","1",false,true,false]` {
+		t.Errorf("other names: got %s, %v", got, err)
+	}
 	if _, err := read("module.exports = { x: { y: [process.env] } }"); err == nil || !strings.HasSuffix(err.Error(), ": all of process.env can't be a value, only process.env.NODE_ENV") {
 		t.Errorf("got the error %v", err)
 	}
@@ -260,6 +292,7 @@ func TestConfigEnvironment(t *testing.T) {
 // TestConfigErrors reads files that are wrong, or that need a JavaScript
 // engine. The error starts with the place marked with § in the file.
 func TestConfigErrors(t *testing.T) {
+	t.Setenv("SECRET", "hunter2")
 	const engine = " can't be read without a JavaScript engine"
 	pkg := map[string]string{
 		"/p/node_modules/fancy/package.json": `{"main": "lib/index.js"}`,
@@ -274,7 +307,13 @@ func TestConfigErrors(t *testing.T) {
 		{"§outer: function f() {}", "a function after a label" + engine},
 		{"class A<T = {}> extends §B<{}> implements C { x = /[}\"']/; static m() { return `}${1}` } }", "B is not defined"},
 		{"class A { x = 1 }\nmodule.exports = { x: §new A() }", "a value that inherits from another one" + engine},
-		{"class A { §x }\nnew A()\nexport default {}", "such a field of a class" + engine},
+		{"class A { §static x }\nexport default {}", "such a field of a class" + engine},
+		{"class A { x }\nObject§.keys(new A())\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
+		{"class A { x }\nObject§.getOwnPropertyNames(new A())\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
+		{"class A { x; y = 1; constructor() { this.x = 1 } }\nconst o = { ...§new A() }\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
+		{"class A { x }\n'x' §in new A()\nexport default {}", "asking for the properties of an object whose class has fields without a value" + engine},
+		{"class A { x() {} }\nclass B extends A { §x }\nnew B()\nexport default {}", "a field of a class in place of what is there" + engine},
+		{"class A { §toString }\nnew A()\nexport default {}", "a field of a class in place of what is there" + engine},
 		{"class A { §['x'] = 1 }\nnew A()\nexport default {}", "such a field of a class" + engine},
 		{"class A { x = 1; §#y = 2 }\nnew A()\nexport default {}", "a class with fields and private ones" + engine},
 		{"class A { get x() { return 1 } }\nclass B extends A { §x = 1 }\nnew B()\nexport default {}", "a field of a class in place of what is there" + engine},
@@ -293,7 +332,14 @@ func TestConfigErrors(t *testing.T) {
 		{"const o = Object.create(null)\no§.__proto__ = { x: 1 }", "a property with the name __proto__" + engine},
 		{"§String(Object.create(null))", "an object without a function toString() has no text"},
 		{"§enum Size { S, M }", "TypeScript's enum" + engine},
-		{"const f = §function* () { const a = yield 1; yield* a; yield }\nf()", "a generator function" + engine},
+		{"const g = (function* () { yield 1 })()\nmodule.exports = { x: [...g§.map((x) => x)] }", ".map" + engine},
+		{"const g = (function* () { yield 1 })()\nmodule.exports = { x: g§.constructor }", ".constructor" + engine},
+		{"const g = (function* () { g§.next(); yield 1 })()\ng.next()", "a generator can't go on while it runs"},
+		{"module.exports = { theme: { margin: { a: (§function* () {})() } } }", "a value that inherits from another one" + engine},
+		{"const g = (function* () { yield 1; yield 2 })()\ng.next()\nmodule.exports = { theme: { margin: () => ({ a: g§.next() }) } }",
+			"a generator that goes on after the call in which it started" + engine},
+		{"function* f(i) { yield 1; yield* f(i) }\nconst all = []\nfor (let i = 0; i < 1e5; i++) { const g = f(i); g§.next(); all.push(g) }",
+			"so many generators at the same time" + engine},
 		{"function f() { return §this }\nmodule.exports = { x: f.call(1) }", "this" + engine},
 		{"'use strict'; [§a] = [1]", "a is not defined"},
 		{"module.exports = { x: Object§.create({ y: 1 }) }", "a value that inherits from another one" + engine},
@@ -302,6 +348,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: JSON§.parse('1', (k, v, { source }) => source) }", "JSON.parse() with this function" + engine},
 		{"module.exports = { x: Math§.random() }", "Math.random()" + engine},
 		{"const id = 'a' + Math§.random().toString(36).slice(2) + Date.now()\nmodule.exports = { x: () => 1, [id]: 1 }", "Math.random()" + engine},
+		{"var n = 9, f = Math§.random() * n & 3 ? function () { return 1 } : function () { return 2 }\nmodule.exports = { x: f() }", "Math.random()" + engine},
 		{"let now = `at ${Date§.now()}`\nnow += 1", "Date.now()" + engine},
 		{"let now = -Date§.now()\nnow++", "Date.now()" + engine},
 		{"var now = Date§.now(), kind = typeof now", "Date.now()" + engine},
@@ -316,7 +363,15 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: require('debug')§.humanize(1000) }", "debug.humanize()" + engine},
 		{"module.exports = { x: 1n §+ 1n }", "computing with a BigInt" + engine},
 		{"module.exports = { '__proto__': §{ x: 1 } }", "a value that inherits from another one" + engine},
-		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b)) }", ".localeCompare" + engine},
+		{"module.exports = { x: ['b', 'a'].sort((a, b) => a§.localeCompare(b, 'da')) }", `.localeCompare() for the language "da"` + engine},
+		{"module.exports = { x: 'a'§.localeCompare('é', 'en') }", ".localeCompare() of a text with other letters than a to z" + engine},
+		{"module.exports = { x: (0.5)§.toLocaleString('en', { style: 'currency', currency: 'USD' }) }", ".toLocaleString() with this style" + engine},
+		{"module.exports = { x: (0.5)§.toLocaleString('de') }", `.toLocaleString() for the language "de"` + engine},
+		{"module.exports = { x: new Intl.NumberFormat('en')§.format('1234567890.1234567') }", "Intl.NumberFormat.format() of a number with so many digits" + engine},
+		{"module.exports = { x: new Intl.NumberFormat('en')§.formatToParts(1) }", ".formatToParts of a NumberFormat of Intl" + engine},
+		{"module.exports = { x: §new Intl.NumberFormat('en', { minimumFractionDigits: 200 }) }", "minimumFractionDigits value is out of range."},
+		{"module.exports = { x: §new Intl.Collator('da') }", `Intl.Collator() for the language "da"` + engine},
+		{"module.exports = { x: new Intl§.Segmenter('en') }", "Intl.Segmenter" + engine},
 		{"const s = 'Σ'\nmodule.exports = { x: s§.toLowerCase() }", `.toLowerCase of "Σ"` + engine},
 		{"const smile = '😀'\nmodule.exports = { x: smile§.charAt(0) }", "half of a character" + engine},
 		{"module.exports = { x: §'\\ud83d' }", "half of a character" + engine},
@@ -327,10 +382,11 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: 'aab'§.replace(/(?<=(a+))b/, '$1') }", "using the regular expression /(?<=(a+))b/" + engine},
 		// as deep as this it would need more than the stack that Go has
 		{"module.exports = { x: 'ab'.repeat(2e6)§.replace(/(?:(?:ab){1,9000}){1,9000}/, '') }", "a config that computes for so long" + engine},
-		{"module.exports = { x: process§.platform }", "process.platform" + engine},
-		{"module.exports = { x: process.env§.SECRET }", "process.env.SECRET" + engine},
-		{"import { env } from 'process'\nmodule.exports = { x: env§['SECRET'] }", "process.env.SECRET" + engine},
-		{"const { §SECRET } = process.env", "process.env.SECRET" + engine},
+		{"module.exports = { x: process§.pid }", "process.pid" + engine},
+		{"module.exports = { x: process.env§.SECRET }", "process.env.SECRET, which has a value here," + engine},
+		{"import { env } from 'process'\nmodule.exports = { x: env§['SECRET'] }", "process.env.SECRET, which has a value here," + engine},
+		{"const { §SECRET } = process.env", "process.env.SECRET, which has a value here," + engine},
+		{"module.exports = { x: 'SECRET' §in process.env }", "process.env.SECRET, which has a value here," + engine},
 		{"const { NODE_ENV, ...§rest } = process.env", "all of process.env" + engine},
 		{"module.exports = { x: { ...process§.env } }", "all of process.env" + engine},
 		{"module.exports = { x: Object§.assign({}, process.env) }", "all of process.env" + engine},
@@ -364,16 +420,12 @@ func TestConfigErrors(t *testing.T) {
 		{"const f = async (x) => §await\n  x\nf()", "await" + engine},
 		{"const o = { async f() { const [a] = [§await -1] } }\no.f()", "await" + engine},
 		{"async function f() { §for await (const x of []) f() }\nf()", "for await" + engine},
-		{"const f = §async function* () { yield 1 }\nf()", "a generator function" + engine},
-		{"const o = { §async *f() { yield /a/ } }\no.f()", "a generator function" + engine},
+		{"const f = §async function* () { yield 1 }\nf()", "an async generator function" + engine},
+		{"const o = { §async *f() { yield /a/ } }\no.f()", "an async generator function" + engine},
 		{"const f = async () => 1\nf()§.then(() => {})", ".then of a promise" + engine},
 		{"const f = async () => 1\nmodule.exports = { x: `${§f()}` }", "the text of f()" + engine},
 		{"const f = async () => 1\nmodule.exports = { x: Object§.getPrototypeOf(f) }", "the prototype of such a function" + engine},
 		{"module.exports = {\n  plugins: [§require('fancy')],\n}", `the package "fancy" (new Date() at /p/node_modules/fancy/lib/index.js:2)` + engine},
-		{"module.exports = { content: { extract: §(s) => [] } }", "content.extract" + engine},
-		{"module.exports = { content: { transform: { md: §(s) => s } } }", "content.transform" + engine},
-		{"module.exports = { purge: { options: { defaultExtractor: §(s) => [] } } }", "purge.options.defaultExtractor" + engine},
-		{"module.exports = { content: { options: { extractors: [{ extractor: §(s) => [], extensions: ['pug'] }] } } }", "content.options.extractors" + engine},
 		{"module.exports = { plugins: [({ postcss }) => postcss§.fromJSON([])] }", "postcss.fromJSON()" + engine},
 
 		// what never ends, or fills the memory
@@ -387,10 +439,11 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { theme: { margin: ({ theme }) => { const s = theme('spacing'); s§.x = '1px'; return s } } }", "changing this object (it is Tailwind's own, or frozen)" + engine},
 		{"module.exports = { theme: { margin: ({ colors }) => { colors§.red = {}; return {} } } }", "changing a color that Tailwind's own theme uses" + engine},
 		{"const l = Object.freeze([1])\nl§.push(2)", "changing this object (it is Tailwind's own, or frozen)" + engine},
+		{"'use strict'\nconst l = Object.freeze([1])\nl§[0] = 2", `"0" can't be changed`},
 
 		// a try statement does not hide what Node may see differently
 		{"try { §new Date() } catch {}", "new Date()" + engine},
-		{"try { §require('tailwindcss-rtl')({ a: true }) } catch {}", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
+		{"try { §require('tailwind-scrollbar')({ preferredStrategy: 'a' }) } catch {}", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},
 		{"§import x from './missing'\ntry { x } catch {}", `cannot find "./missing"`},
 		{"§import './missing'", `cannot find "./missing"`},
 		{"const f = async () => { §throw new Error('not today') }\ntry { f() } catch {}", "not today"},
@@ -421,7 +474,8 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: §require('./missing') }", `cannot find "./missing"`},
 		{"\n§import x from './missing'\nexport default { x }", `cannot find "./missing"`},
 		{"module.exports = { plugins: [§require('left-pad')] }", `cannot find "left-pad": it is not installed, and not one of the plugins that go4wind has (`},
-		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "tailwindcss-rtl: the options of this plugin are not supported in Go: a"},
+		{"module.exports = { plugins: [§require('tailwindcss-rtl')({ a: true })] }", "require() is not a function"},
+		{"const forms = require('@tailwindcss/forms')(), rtl = require('tailwindcss-rtl')\nmodule.exports = { content: [], plugins: [(api) => forms.handler(api), (api) => rtl§.handler({ ...api })] }", "calling tailwindcss-rtl with other functions than Tailwind's" + engine},
 		{"module.exports = { plugins: [§require('tailwind-scrollbar')({ preferredStrategy: 'x' })] }", "tailwind-scrollbar: preferredStrategy should be 'standard' or 'pseudoelements'"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', '&:b', { before: 'c', sort: 1 })] }", "addVariant() with the option sort is not supported"},
 		{"module.exports = { plugins: [({ addVariant }) => §addVariant('a', ':b')] }", "Your custom variant `a` has an invalid format string. Make sure it's an at-rule or contains a `&` placeholder."},

@@ -61,9 +61,11 @@ func animate(api *PluginAPI) {
 	// match adds utilities that set a property to a value of the theme; each has
 	// its name, the property, and what goes before the value
 	match := func(section string, withDefault bool, utilities ...[3]string) {
-		values := api.ThemeObj(section)
-		if !withDefault {
-			values = values.Clone()
+		var values *Obj
+		if withDefault {
+			values = api.ThemeObj(section)
+		} else {
+			values = api.themeEntries(section).Clone()
 			values.Delete("DEFAULT")
 		}
 		var named []NamedUtility

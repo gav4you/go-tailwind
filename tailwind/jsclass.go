@@ -40,6 +40,7 @@ type (
 		private  *jsPrivate
 		block    bool
 		compiled bool    // see compiledClass
+		filled   bool    // see filled
 		value    *jsFunc // gives the value; nil: undefined
 	}
 	// jsPrivate is one of the names such as #x in a class. Each time that the class is
@@ -69,6 +70,10 @@ func (f *jsFunc) parts() *jsParts {
 // isConstructor reports whether new can make something of the function.
 func (f *jsFunc) isConstructor() bool { return f.fn.Plain || f.fn.Class }
 
+// hasPrototype reports whether the function has a property prototype. An async generator
+// function has one too, but nothing can use that.
+func (f *jsFunc) hasPrototype() bool { return f.isConstructor() || f.fn.Yields && !f.fn.Async }
+
 // canConstruct reports whether new can call a function, as far as that is known.
 func canConstruct(fn any) bool {
 	switch f := function(fn).(type) {
@@ -87,12 +92,17 @@ func canConstruct(fn any) bool {
 
 func (f *jsFunc) derived() bool { return f.more != nil && f.more.class != nil && f.more.class.derived }
 
-// prototype is F.prototype, which the objects inherit from that new F() makes.
+// prototype is F.prototype, which the objects inherit from that new F() makes, or the call of
+// a generator function.
 func (f *jsFunc) prototype() any {
 	p := f.parts()
 	if !p.made {
 		o := ownObj()
-		o.put("constructor", f, hidden)
+		if f.fn.Yields {
+			o.js = &jsShape{proto: generatorPrototype, from: jsPlace{f.m, f.fn}}
+		} else {
+			o.put("constructor", f, hidden)
+		}
 		p.prototype, p.made = o, true
 	}
 	return p.prototype
@@ -447,7 +457,7 @@ func (m *jsModule) madeBy(at jsread.Stmt, v any, f *jsFunc) bool {
 		return false
 	}
 	var p any
-	if f.isConstructor() {
+	if f.hasPrototype() {
 		p = behind(f.prototype())
 	}
 	if !isAnyObject(p) {
@@ -551,6 +561,7 @@ func (m *jsModule) newClass(s *jsScope, x *jsread.Class) *jsFunc {
 		m.extends(x, f, proto, behind(m.eval(s, x.Extends)))
 	}
 	compiled := m.compiledClass(x)
+	filled := compiled && filled(x)
 	proto.put("constructor", f, hidden)
 	var static []jsField
 	for i := range x.Members {
@@ -574,7 +585,7 @@ func (m *jsModule) newClass(s *jsScope, x *jsread.Class) *jsFunc {
 		}
 		switch p := private[name]; {
 		case d.Block || d.Field:
-			field := jsField{at: d.At, name: name, value: fn, block: d.Block, compiled: compiled}
+			field := jsField{at: d.At, name: name, value: fn, block: d.Block, compiled: compiled, filled: filled}
 			if d.Private {
 				field.private = p
 			}
@@ -691,11 +702,22 @@ func (m *jsModule) addField(d jsField, this any) {
 	default:
 		old, attrs, had := m.own(at, this, d.name)
 		if d.compiled {
+			known := had
 			if !had && inheritsMore(this) {
-				old, attrs, _ = m.inherited(at, this, d.name)
+				var from any
+				old, attrs, from = m.inherited(at, this, d.name)
+				known = from == nil || slices.Contains(objectMethods, d.name)
 			}
-			if _, isGetter := old.(*jsGetter); isGetter || attrs&readOnly != 0 {
+			if _, isGetter := old.(*jsGetter); isGetter || attrs&readOnly != 0 || known && d.value == nil {
 				m.unsupported(at, "a field of a class in place of what is there")
+			}
+			if d.value == nil {
+				if o, ok := this.(*Obj); !ok {
+					m.unsupported(at, "such a field of a class")
+				} else if !d.filled {
+					o.light().left = append(o.light().left, d.name)
+				}
+				return
 			}
 		}
 		if had && attrs&permanent != 0 {
@@ -723,7 +745,7 @@ func (m *jsModule) compiledClass(x *jsread.Class) bool {
 		case d.Field && !d.Private:
 			fields = d
 			objects = objects || !d.Static
-			if d.Value == nil || d.Computed != nil && !d.Number {
+			if d.Computed != nil && !d.Number || d.Static && d.Value == nil {
 				m.unsupported(d, "such a field of a class")
 			}
 		case d.Block || d.Field:
@@ -740,6 +762,79 @@ func (m *jsModule) compiledClass(x *jsread.Class) bool {
 		m.unsupported(f.Super, "super() inside of something else, in a class with fields")
 	}
 	return fields != nil
+}
+
+// filled reports whether the constructor of a class begins with this.a = ..., this.b = ... for
+// its fields without a value, and these are its last ones. Then nothing can see that
+// Tailwind's loader leaves them out, and that they are undefined in Node until then.
+func filled(x *jsread.Class) bool {
+	var fields []*jsread.ClassMember
+	for i := range x.Members {
+		switch d := &x.Members[i]; {
+		case !d.Field || d.Static || d.Private:
+		case d.Value == nil:
+			fields = append(fields, d)
+		case fields != nil:
+			return false
+		}
+	}
+	body := x.Constructor.Body
+	if x.Constructor.Super != nil && len(body) > 0 {
+		body = body[1:] // super(), or compiledClass stops
+	}
+	if len(body) < len(fields) {
+		return false
+	}
+	for i, d := range fields {
+		st, _ := body[i].(*jsread.ExprStmt)
+		if st == nil {
+			return false
+		}
+		set, _ := st.X.(*jsread.Assign)
+		if set == nil || set.Op != "=" || !withoutThis(set.Value) {
+			return false
+		}
+		to, _ := set.Target.(*jsread.Member)
+		if to == nil || to.Index != nil || to.Name != d.Name {
+			return false
+		}
+		if _, this := to.X.(*jsread.This); !this {
+			return false
+		}
+	}
+	return true
+}
+
+// withoutThis reports whether this is nowhere in an expression. It knows only simple ones.
+func withoutThis(x jsread.Node) bool {
+	all := func(list ...jsread.Node) bool {
+		return !slices.ContainsFunc(list, func(x jsread.Node) bool { return !withoutThis(x) })
+	}
+	switch x := x.(type) {
+	case nil, *jsread.Ident, *jsread.Literal, *jsread.Regexp:
+		return true
+	case *jsread.Template:
+		return all(x.Exprs...)
+	case *jsread.Array:
+		return all(x.Elems...)
+	case *jsread.Object:
+		return !slices.ContainsFunc(x.Props, func(p jsread.Prop) bool { return !all(p.Computed, p.Value) })
+	case *jsread.Spread:
+		return all(x.X)
+	case *jsread.Unary:
+		return all(x.X)
+	case *jsread.Binary:
+		return all(x.L, x.R)
+	case *jsread.Cond:
+		return all(x.Test, x.Then, x.Else)
+	case *jsread.Member:
+		return all(x.X, x.Index)
+	case *jsread.Call:
+		return all(x.Fn) && all(x.Args...)
+	case *jsread.New:
+		return all(x.Fn) && all(x.Args...)
+	}
+	return false
 }
 
 // ---- super ----
@@ -926,7 +1021,7 @@ func (m *jsModule) simple(at jsread.Node, v any, want string) any {
 		if !ok {
 			if isObj && name == "toString" {
 				switch m.endsAt(at, o) {
-				case any(objectPrototype):
+				case any(objectPrototype), any(generatorPrototype):
 					return m.tagged(at, o)
 				case jsread.Null{}:
 				default:
@@ -954,6 +1049,9 @@ func (m *jsModule) tagged(at jsread.Stmt, o *Obj) string {
 	}
 	if o.js != nil && o.js.isError {
 		return "[object Error]"
+	}
+	if m.endsAt(at, o) == any(generatorPrototype) {
+		return "[object Generator]"
 	}
 	return "[object Object]"
 }

@@ -33,6 +33,8 @@
  "pathMistakes": ["mistake","mistake","mistake","mistake"],
  "urls": ["file:///a%20b/(c)/%5Bd%5D/%C3%BC%23%3F%25.js","file:///x/","file:///x","/a b/ü","/x/a b.js"],
  "newURL": ["file:///a/(b)/x","file:///a/(b)/x/y.js","file:///a/z","file:///a/(b)/","file:///a/(b)/","file:///w","file:///a/(b)/.x"],
+ "addresses": ["file:///a/b.js","file:///a/b.js","file:///a%20b/(c)/[d]/%C3%BC%F0%9F%98%80~+@$&=,;'!*%22%3C%3E%60%7B%7D.js","file:///C:/Users/a.js","file:///C:/a","file:///"],
+ "shims": [[true,"c"],[true,"c"]],
  "urlParts": ["/a/x.js","file:","file:///a/x.js"],
  "noURL": ["mistake","mistake","mistake"],
  "resolve": ["cjs.js","data.json","dir/index.ts","es-module.cjs"],
@@ -40,5 +42,7 @@
  "resolveNode": ["fs","node:path","path"],
  "resolveNothing": [["mistake","MODULE_NOT_FOUND"],["mistake","MODULE_NOT_FOUND"],["mistake","MODULE_NOT_FOUND"],["mistake","MODULE_NOT_FOUND"]],
  "require": ["function","function"],
+ "system": ["string",false,"string"],
+ "util": [[1,2],true,{"a":1},true,[],"function","function"],
  "stack": ["files.js","files.js","files.js","files.js","object",true]
 }

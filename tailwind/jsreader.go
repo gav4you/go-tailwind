@@ -151,7 +151,7 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 		return r, v, nil
 	}
 
-	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, required: map[string]bool{}}
+	r = &jsRun{readFile: readFile, modules: map[string]*jsModule{}, reader: reader, required: map[string]bool{}, failed: r.failed}
 	m := r.load(abs, shown, src, r.isForNode(abs, shown, src))
 	r.loaded = true
 	exports := m.imported(name, jsread.At(0), m)
@@ -174,13 +174,41 @@ func (reader *JSReader) load(name string, isIt func(r *jsRun, v any) bool) (r *j
 	return r, exports.value, nil
 }
 
+// bareValue is the name of a function in the theme of Tailwind 4: it makes the value for a
+// class such as border-7, which the theme does not have.
+const bareValue = "__BARE_VALUE__"
+
+// bareValueTexts are the texts of these functions in Tailwind 4.3.5, by what they make of 7
+// or of 7/7. Plugins that make a class for each value of the theme write them into the CSS.
+var bareValueTexts = map[string]string{
+	"7":                         "e=>{if(d(e.value))return e.value}",
+	"7%":                        "e=>{if(d(e.value))return`${e.value}%`}",
+	"7px":                       "e=>{if(d(e.value))return`${e.value}px`}",
+	"7ms":                       "e=>{if(d(e.value))return`${e.value}ms`}",
+	"7deg":                      "e=>{if(d(e.value))return`${e.value}deg`}",
+	"7/7":                       `e=>{if(e.fraction===null)return;let[t,r]=u(e.fraction,"/");if(!(!d(t)||!d(r)))return e.fraction}`,
+	"repeat(7, minmax(0, 1fr))": "e=>{if(d(Number(e.value)))return`repeat(${e.value}, minmax(0, 1fr))`}",
+}
+
+// BareValueText returns JavaScript's text of f, if that is Tailwind's own function
+// __BARE_VALUE__ in a section of the theme of Tailwind 4, or an empty text.
+func (f JSFunc) BareValueText() string {
+	made, _ := f(NewObj("kind", "named", "value", "7", "fraction", Null{})).(string)
+	if made == "" {
+		made, _ = f(NewObj("kind", "named", "value", "7/7", "fraction", "7/7")).(string)
+	}
+	return bareValueTexts[made]
+}
+
 // inNode runs a file as every version of Node does. It returns nil if there is a
-// version that can't, or that does something else.
+// version that can't, or that does something else. With r.failed set, none can.
 func (r *jsRun) inNode(abs, shown string, src []byte) (m *jsModule) {
 	defer func() {
 		switch e := recover().(type) {
 		case nil:
-		case needsLoader, *posError, *jsread.Error:
+		case *posError:
+			m, r.failed = nil, !e.final || e.byFile
+		case needsLoader, *jsread.Error:
 			m = nil
 		default:
 			panic(e)
@@ -498,9 +526,17 @@ type jsOnlyInJiti struct {
 	value any
 }
 
-// onlyInJiti finds such a property. def is the default export.
-func (e *jsExports) onlyInJiti(m *jsModule, name string, at jsread.Stmt) (v, def any, ok bool) {
-	def = m.run.get(e.props, "default")
+// onlyInJiti finds such a property of what an import or a require() gave. this is what has
+// it: the default export.
+func (m *jsModule) onlyInJiti(at jsread.Stmt, from any, name string) (v, this any, ok bool) {
+	e, ok := from.(*jsExports)
+	if !ok {
+		if name == "default" && m.run.isWrapped(from) && !m.run.failed && !m.has(at, from, name) {
+			return &jsOnlyInJiti{describeNode(at), from}, from, true
+		}
+		return nil, nil, false
+	}
+	def := m.run.get(e.props, "default")
 	if e.raw != nil || e.props.Has(name) || name == "__esModule" || !isObject(def) && !isFunction(def) {
 		return nil, nil, false
 	}
@@ -557,6 +593,15 @@ func (e *jsExports) property(m *jsModule, name string, at jsread.Stmt) any {
 	def := m.run.get(e.props, "default")
 	_, _, ok := m.own(at, e.raw, name)
 	switch {
+	case m.run.failed && (name == "__esModule" || name == "default"): // so this is jiti's
+		if o := m.run.props(def); name == "__esModule" {
+			return true
+		} else if isNullish(def) {
+			return e.raw
+		} else if f := m.run.get(o, name); m.run.isES(e.raw) && isFunction(f) {
+			return f
+		}
+		return def
 	case name == "__esModule":
 		if !m.run.isES(e.raw) {
 			m.unsupported(at, e.name+"."+name)
@@ -593,14 +638,44 @@ func (r *jsRun) exportsOf(v any) *jsModule {
 // its default.
 func (r *jsRun) withJiti() bool { return r.reader != nil && !r.nodeOnly }
 
-// onlyInJiti stops where v does not have a property, but would have it with jiti.
-func (m *jsModule) onlyInJiti(at jsread.Stmt, v any, name string) {
-	if name != "default" && name != "__esModule" || !m.run.withJiti() {
-		return
+// wrap remembers a module that is built in: jiti has a proxy of it.
+func (r *jsRun) wrap(v any) {
+	if key := placeOf(v); key != nil && r.withJiti() {
+		if r.wrapped == nil {
+			r.wrapped = map[any]bool{}
+		}
+		r.wrapped[key] = true
 	}
-	if from := m.run.exportsOf(v); from != nil && (from.file != nil || name == "default") {
+}
+
+func (r *jsRun) isWrapped(v any) bool { key := placeOf(v); return key != nil && r.wrapped[key] }
+
+func placeOf(v any) any {
+	if host, ok := v.(*jsHost); ok {
+		return host
+	}
+	return identity(v)
+}
+
+// ofProxy finds what only jiti's proxy has when v does not have the property itself. It
+// stops when it can be Node that runs the file.
+func (m *jsModule) ofProxy(at jsread.Stmt, v any, name string) (value any, ok bool) {
+	if name != "default" && name != "__esModule" || !m.run.withJiti() {
+		return nil, false
+	}
+	if !m.run.isWrapped(v) {
+		from := m.run.exportsOf(v)
+		if from == nil || from.file == nil && name != "default" || from == m && m.run.failed {
+			return nil, false
+		}
+	}
+	if !m.run.failed {
 		m.unsupported(at, "."+name+" of all that a file exports")
 	}
+	if name == "default" {
+		return v, true
+	}
+	return true, true
 }
 
 // ownInJiti is onlyInJiti for what asks v itself and not the proxy.
@@ -619,7 +694,7 @@ func (m *jsModule) notSameProxy(at jsread.Stmt, a, b any) {
 	}
 	_, ok1 := a.(*jsExports)
 	_, ok2 := b.(*jsExports)
-	if a, b = behind(a), behind(b); ok1 && ok2 || sameValue(a, b) && m.run.exportsOf(a) != nil {
+	if a, b = behind(a), behind(b); ok1 && ok2 || sameValue(a, b) && (m.run.exportsOf(a) != nil || m.run.isWrapped(a)) {
 		m.unsupported(at, "comparing all that a file exports")
 	}
 }

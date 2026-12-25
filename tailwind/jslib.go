@@ -26,7 +26,8 @@ type (
 		// an assignment beyond the end made all of them, else nil.
 		holes bool
 		left  map[int]bool
-		// props are properties besides the items: a match has index and groups.
+		// props are the properties besides the items, or nil: those that the config gave
+		// the list, and those that a match has, such as its index.
 		props *Obj
 		// css says that these are the nodes of a CSS node, which only its methods change.
 		css bool
@@ -75,6 +76,8 @@ func listOf(v any) (items []any, ok bool) {
 		return l.items, true
 	case []any:
 		return l, true
+	case *jsHost:
+		return nil, l == arrayPrototype
 	}
 	return nil, false
 }
@@ -613,27 +616,31 @@ func arrayMethod(name string) func(c *jsCall) any {
 	switch name {
 	case "from":
 		return func(c *jsCall) any {
-			out := &jsList{}
+			out, f := &jsList{}, c.arg(1)
+			add := func(v any) {
+				if f != nil {
+					v = c.m.callWith(c.at, f, c.arg(2), []any{v, float64(len(out.items))})
+				}
+				out.items = append(out.items, v)
+				c.m.grow(c.at, len(out.items), itemSize)
+			}
+			if f != nil && !isFunction(f) {
+				c.m.fail(c.at, "Array.from() needs a function as its second argument")
+			}
 			switch x := c.arg(0).(type) {
 			case nil, jsread.Null:
 				c.m.fail(c.at, "Array.from() needs a list")
 			case float64, bool:
 			case *Obj:
-				if _, ok := c.m.run.find(x, iteratorName); ok {
-					out.items = c.m.iterate(c.at, x)
-				} else {
-					out.items = c.m.likeList(c.at, x)
+				if !c.m.iterable(x) {
+					for _, v := range c.m.likeList(c.at, x) {
+						add(v)
+					}
+					break
 				}
+				c.m.each(c.at, x, add)
 			default:
-				out.items = slices.Clone(c.m.iterate(c.at, x))
-			}
-			if f := c.arg(1); f != nil {
-				if !isFunction(f) {
-					c.m.fail(c.at, "Array.from() needs a function as its second argument")
-				}
-				for i, v := range out.items {
-					out.items[i] = c.m.callWith(c.at, f, c.arg(2), []any{v, float64(i)})
-				}
+				c.m.each(c.at, x, add)
 			}
 			return out
 		}
@@ -710,11 +717,18 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	}
 	switch x := behind(v).(type) {
 	case *Obj:
+		m.sure(at, x, "")
 		m.grow(at, x.Len(), entrySize*x.Len())
+		kvs := forIn(x)
 		if _, ok := v.(*jsExports); ok && x.Has("default") {
-			m.property(v, "default", at) // stops if jiti has another one
+			def := m.property(v, "default", at) // stops if jiti has another one than Node
+			for i := range kvs {
+				if kvs[i].k == "default" {
+					kvs[i].v = def
+				}
+			}
 		}
-		return forIn(x)
+		return kvs
 	case string:
 		units := m.units(at, x)
 		m.grow(at, len(units), entrySize*len(units))
@@ -723,7 +737,7 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		}
 		return forIn(x)
 	case *jsList, []any:
-		if l, ok := x.(*jsList); ok && (l.holes && l.left == nil || l.props != nil) {
+		if l, ok := x.(*jsList); ok && l.holes && l.left == nil {
 			m.unsupported(at, "listing what such a list has")
 		}
 		items, _ := listOf(x)
@@ -743,7 +757,7 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		if !x.partly && (x.props.Len() == 0 || x.names != nil) && !isLibrary(x, jsErrors[0]) {
 			return append(forIn(x.props), m.given(x)...)
 		}
-	case *jsNamedPlugin, *jsPluginWithOptions, *PluginDef:
+	case *jsNamedPlugin, *jsPluginWithOptions:
 		var kvs []keyVal
 		for _, k := range m.ownNames(at, v) {
 			if value, attrs, _ := m.own(at, v, k); attrs&hidden == 0 {
@@ -798,7 +812,7 @@ func (m *jsModule) changes(at jsread.Stmt, v any, name string) {
 		if !x.frozen {
 			return
 		}
-	case *jsFunc, *jsPluginWithOptions, *PluginDef:
+	case *jsFunc, *jsPluginWithOptions:
 		return
 	case *jsNative:
 		if x.bound != nil {
@@ -905,7 +919,10 @@ func objectMethod(name string) func(c *jsCall) any {
 					c.m.changes(c.at, v, "")
 				}
 				v.frozen = true
-			case []any, *jsFunc, *jsPluginWithOptions, *PluginDef:
+				if v.props != nil {
+					v.props.shape().frozen = true
+				}
+			case []any, *jsFunc, *jsPluginWithOptions:
 				c.m.unsupported(c.at, "this Object.freeze()")
 			case *RegExp:
 				if strings.ContainsAny(v.Flags, "gy") { // using it changes its lastIndex
@@ -930,13 +947,13 @@ func objectMethod(name string) func(c *jsCall) any {
 	case "fromEntries":
 		return func(c *jsCall) any {
 			out := ownObj()
-			for _, e := range c.m.iterate(c.at, c.arg(0)) {
+			c.m.each(c.at, c.arg(0), func(e any) {
 				if !isObject(e) {
 					c.m.fail(c.at, "Object.fromEntries() needs pairs of a key and a value")
 				}
 				out.Set(c.m.propertyKey(c.at, c.m.property(e, "0", c.at)), c.m.property(e, "1", c.at))
 				c.m.grow(c.at, out.Len(), entrySize)
-			}
+			})
 			return out
 		}
 	case "getOwnPropertyDescriptor":
@@ -1002,6 +1019,7 @@ func (m *jsModule) has(at jsread.Stmt, v any, name string) bool {
 	case float64, bool, *jsMap, *jsIter:
 		return slices.ContainsFunc(m.properties(at, v), func(kv keyVal) bool { return kv.k == name })
 	}
+	m.sure(at, v, name)
 	_, _, ok := m.own(at, v, name)
 	return ok
 }
@@ -1014,16 +1032,16 @@ func newMap(c *jsCall) any {
 	if isNullish(c.arg(0)) {
 		return s
 	}
-	for _, v := range c.m.iterate(c.at, c.arg(0)) {
+	c.m.each(c.at, c.arg(0), func(v any) {
 		if s.set {
 			s.put(c, v, v)
-			continue
+			return
 		}
 		if !isObject(v) {
 			c.m.fail(c.at, "new Map() needs pairs of a key and a value")
 		}
 		s.put(c, c.m.property(v, "0", c.at), c.m.property(v, "1", c.at))
-	}
+	})
 	return s
 }
 

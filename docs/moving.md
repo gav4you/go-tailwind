@@ -92,7 +92,7 @@ Then it builds the project with the old and the new config and says whether the 
 - **`-o`** is the file to write: the config itself, or another name in its directory, because paths in a config are relative to it. Without `-o`, the new config is printed.
 - **Node can use the new config too,** for example while a front end is still built there.
 - **What was replaced stays as it is.** It no longer follows the environment, the date or files that the old code read. When one of those changes, migrate the old config again.
-- **What needs an engine is left out,** with a note that says where: functions for `content.extract` and `content.transform`, and what a plugin does for some classes in a way that can't be written down.
+- **What needs an engine is left out,** with a note that says where, such as what a plugin does for some classes in a way that can't be written down. Functions for `content.extract` and `content.transform` stay from version 1.2 on, because `go4wind` can run them then.
 - **Checked:** the configs of [143 public npm packages](config.md#configs-that-run-code) give the same CSS after it, and so do 41 of 43 popular plugins with every class that they have. The other two differ for a few rare classes, which [the notes](../NOTES.md#moving-a-config-away-from-the-engine) name.
 
 ## What else Node did

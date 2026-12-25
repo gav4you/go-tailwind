@@ -3,13 +3,14 @@ package go4windjs_test
 import (
 	"fmt"
 	"log"
+	"os"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/go4windjs"
 )
 
-// The config of this project takes a colour from the environment, which go4wind
-// itself does not give to a config:
+// The config of this project takes a colour from the environment. go4wind itself
+// does not give a config the values that are there:
 //
 //	const colors = { brand: process.env.BRAND_COLOR ?? '#663399' }
 //
@@ -61,6 +62,7 @@ func ExampleLoadModule() {
 
 // The same config again, written so that go4wind can read it without an engine.
 func ExampleMigrate() {
+	os.Setenv("BRAND_COLOR", "#663399")
 	m, err := go4windjs.Migrate("testdata/example/tailwind.config.js")
 	if err != nil {
 		log.Fatal(err)

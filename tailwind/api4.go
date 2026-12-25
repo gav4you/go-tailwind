@@ -73,7 +73,7 @@ func (a *PluginAPI) callMatch(layer string, utils []NamedUtility, mo MatchOption
 			return styleValue(u.Fn(args[0], withoutNull(extra.lookup("modifier"))))
 		}))
 	}
-	options := NewObj("supportsNegativeValues", mo.SupportsNegativeValues, "modifiers", mo.Modifiers)
+	options := NewObj()
 	if mo.Values != nil {
 		options.Set("values", mo.Values)
 	}
@@ -83,6 +83,12 @@ func (a *PluginAPI) callMatch(layer string, utils []NamedUtility, mo MatchOption
 			types[i] = t.Type
 		}
 		options.Set("type", types)
+	}
+	if mo.SupportsNegativeValues {
+		options.Set("supportsNegativeValues", true)
+	}
+	if mo.Modifiers != nil {
+		options.Set("modifiers", mo.Modifiers)
 	}
 	name := "matchUtilities"
 	if layer == "components" {

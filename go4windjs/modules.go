@@ -702,11 +702,7 @@ func (e *engine) newBuiltin(name string) goja.Value {
 			if !ok {
 				e.throw("resolveConfig() needs a config")
 			}
-			cfg, err := tailwind.ResolveConfig(e.config(o))
-			if err != nil {
-				panic(err)
-			}
-			return e.toJS(cfg.Object())
+			return e.resolved(o)
 		})
 	case "mini-svg-data-uri":
 		return e.svgModule()

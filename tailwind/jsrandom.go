@@ -17,12 +17,17 @@ import (
 // and only code that reads it stops the build, except to write it on the console.
 
 // declareRandom declares a variable whose first value depends on the time or a random
-// number. It returns false for any other, and does nothing.
+// number. It returns false for any other, and does nothing. bignumber.js has one of two
+// functions in such a variable.
 func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 	if d.Target.Kind != jsread.NamePattern {
 		return false
 	}
-	_, from := m.random(s, d.Init)
+	init := d.Init
+	if c, ok := init.(*jsread.Cond); ok && isFunc(c.Then) && isFunc(c.Else) {
+		init = c.Test
+	}
+	_, from := m.random(s, init)
 	if from == nil {
 		return false
 	}
@@ -39,6 +44,11 @@ func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 		return m.eval(s, d.Init)
 	}}
 	return true
+}
+
+func isFunc(n jsread.Node) bool {
+	_, ok := n.(*jsread.Func)
+	return ok
 }
 
 // consoleObject is console. Only the warnings and errors of a plugin are shown, such as
@@ -154,13 +164,19 @@ func (s *jsScope) onlyGives(fn jsread.Node) bool {
 
 // random finds what an expression without a value starts from, the first Date.now() or
 // Math.random() in it. Nothing in it is worked out, so all the rest has to be literals,
-// operators and functions that can't fail and change nothing. Then typ is what it gives,
+// variables, operators and functions that can't fail and change nothing. Then typ is what it gives,
 // "number" or "string". For any other expression it is "".
 func (m *jsModule) random(s *jsScope, n jsread.Node) (typ string, from jsread.Node) {
 	switch x := n.(type) {
 	case *jsread.Literal:
 		if typ := jsTypeof(x.Value); typ == "number" || typ == "string" {
 			return typ, nil
+		}
+	case *jsread.Ident:
+		if v := s.find(x.Name); v != nil && v.get == nil && !v.unready {
+			if typ := jsTypeof(v.value); typ == "number" || typ == "string" {
+				return typ, nil
+			}
 		}
 	case *jsread.Template:
 		for _, e := range x.Exprs {
