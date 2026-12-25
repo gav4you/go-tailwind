@@ -112,7 +112,7 @@ func (r *recorded) compile(from string) (c *Compiler, err error) {
 	if r.Polyfills != nil {
 		p = polyfills(*r.Polyfills)
 	}
-	load := loaders{r.load, r.loadModule, newBudget(0), nil, new([]*Place)}
+	load := loaders{r.load, r.loadModule, newBudget(0), nil, nil, new([]*Place)}
 	if from != "" {
 		load.stylesheet = func(id, base string) (Stylesheet, error) {
 			s, err := r.load(id, base)

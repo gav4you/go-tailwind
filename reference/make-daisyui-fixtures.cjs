@@ -73,8 +73,9 @@ const kinds = [
   () => 'rgb(' + pick(['1 2', '1 2 3 4', '1,2 3', 'a b c', '10px 2 3', '']) + ')',
 ]
 const cases = []
-for (let i = 0; i < 252; i++) {
-  const s = kinds[i % kinds.length]()
+const spaces = ['rgb( 1 2 3 )', 'rgb(1 2 3 / 0.5 )', 'color( srgb 1 0.5 0 /50% )', 'oklch(0.5 0.1 180/ 0.5)', 'rgb(1 2 3 0.5 )']
+for (let i = -spaces.length; i < 252; i++) {
+  const s = i < 0 ? spaces.at(i) : kinds[i % kinds.length]()
   let own = false
   try { own = functions.colorObjToString(oklch(s)) } catch {} // convertColorFormat leaves the theme out
   cases.push([s, own, functions.generateForegroundColorFrom(s, 0.8), functions.generateDarkenColorFrom(s, 0.07), functions.generateDarkenColorFrom(s, 0.14)])

@@ -26,6 +26,8 @@ type Kind int
 
 const (
 	NoSign Kind = iota
+	// What both versions have to use the utilities and the theme in other rules.
+	Uses
 	// A layer that Tailwind 3 takes for its own, and stops at because there is no
 	// @tailwind rule for it. To Tailwind 4 it is like any other layer.
 	Stops3
@@ -54,6 +56,14 @@ var signs = map[string]Kind{
 	"@theme":          Uses4,
 	"@utility":        Uses4,
 	"@variant":        Uses4,
+
+	"@apply":      Uses,
+	"@config":     Uses,
+	"@responsive": Uses,
+	"@screen":     Uses,
+	"@variants":   Uses,
+	"screen(":     Uses,
+	"theme(":      Uses,
 
 	"@tailwind utilities":             Either,
 	`@import "tailwindcss/utilities"`: Either,

@@ -178,7 +178,7 @@ ENTRYPOINT ["/app"]
 
 `go tool go4wind -version` compiles `go4wind` before the project's own files are there. Docker keeps that until `go.mod` changes, so the stylesheet takes less than a second when you build the image again. Other tools in `go.mod`, such as [esbuild](moving.md#what-else-node-did), can be compiled there too.
 
-The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves.
+The image needs Go 1.24 or later, also if your own code doesn't. An older one doesn't know the `tool` line in `go.mod`, and stops with `unknown directive: tool`. Go's images don't get a newer Go by themselves. The smaller `golang:1.27-alpine` works as well.
 
 If a stage with Node builds a front end, it can get its CSS from `go4wind` too: [this is how](front-ends.md#in-a-dockerfile).
 
@@ -204,6 +204,8 @@ jobs:
 Without Go, take the program from a [release](https://github.com/gav4you/go4wind/releases). This puts it into the current folder:
 
     curl -fsSL https://github.com/gav4you/go4wind/releases/latest/download/go4wind-linux-x64.tar.gz | tar -xz --strip-components=1 go4wind-linux-x64/go4wind
+
+On a server with less than 1 GB of memory, Go can stop while it compiles `go4wind`, with `compile: signal: killed`. With `GOGC=25 GOFLAGS=-p=1` in front of the command, such as `GOGC=25 GOFLAGS=-p=1 go generate ./...`, less than 400 MB are enough, and it takes about half as long again. The program from a release needs no compiling, and builds most stylesheets with 64 MB.
 
 **Or have no such file at all:** the app can [build the stylesheet when it starts](#build-it-inside-your-app), from the templates in its binary. That works with `go install` too, and nothing can be out of date.
 

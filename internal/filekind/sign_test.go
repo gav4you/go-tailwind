@@ -85,7 +85,7 @@ func TestFindSign(t *testing.T) {
 		"@import 'tailwindcs';\n@custom-variant a (&:b);": "@custom-variant",
 	} {
 		got, _ := FindSign(css)
-		if got.Kind == Either {
+		if got.Kind == Either || got.Kind == Uses {
 			got.Text = ""
 		}
 		if got.Text != want {

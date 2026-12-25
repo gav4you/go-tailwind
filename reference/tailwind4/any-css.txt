@@ -47,6 +47,10 @@ input:-moz-read-only, input:-moz-read-write { color: red } input:-moz-placeholde
 
 a:popover-open, a:modal, a:open, a:closed, a:picture-in-picture, a:defined, a:state(b), a:has-slotted { color: red }
 
+a:popover-open, a:not(#b):popover-open { color: red } :is(#a, .b):modal, .c.d:modal { color: red } a:nth-child(2 of #b):open, a:nth-child(2 of .b):open { color: red }
+
+a:popover-open, b { color-scheme: light dark; color: light-dark(red, blue); top: 0 }
+
 a:is(b) { color: red } a:is(.b, .c) { color: red } a:where(.b) { color: red } a:where() { color: red } a:is() { color: red } a:-webkit-any(b, c) { color: red } a:-moz-any(b, c) { color: red } a:any(b) { color: red } a:matches(b) { color: red }
 
 a:not(.b) { color: red } a:not(.b, .c) { color: red } a:not(:hover, .b .c) { color: red } a:not(:not(.b)) { color: red } a:has(> b, + c, ~ d, e) { color: red } a:has(:is(b, c)) { color: red } a:has(b >) { color: red }
@@ -238,6 +242,8 @@ a { animation: a 1s; animation: 1s ease-in-out 2s infinite alternate both paused
 a { animation-name: a, "b c", none; animation-name: "none"; animation-duration: 1s; animation-iteration-count: infinite, 2.5; animation-direction: normal, reverse; animation-play-state: paused; animation-delay: -1s; animation-fill-mode: forwards; animation-timing-function: ease; animation-composition: add; animation-timeline: auto, --a, scroll(), scroll(nearest block), view(x 1px auto), view(inline 1px 1px); animation-range: entry 10% cover; animation-range: normal; animation-range-start: 10%; animation-range-end: exit 100% }
 
 a { animation-name: a; animation-duration: 1s; animation-timing-function: ease; animation-iteration-count: 1; animation-direction: normal; animation-play-state: running; animation-delay: 0s; animation-fill-mode: none } b { animation-name: a, b; animation-duration: 1s; animation-timing-function: linear; animation-iteration-count: infinite; animation-direction: normal; animation-play-state: running; animation-delay: 0s; animation-fill-mode: both; animation-timeline: --a } c { animation-range-start: entry; animation-range-end: exit } d { -webkit-animation: a 1s; animation: a 1s }
+
+a { animation-range: 10% 20%; animation-name: var(--a); animation-duration: 1s } b { animation-range-start: 10%; animation-timeline: --a; animation: var(--b); animation-delay: 1s }
 
 a { view-transition-name: a; view-transition-name: none; view-transition-name: match-element; view-transition-class: a b; view-transition-class: none; view-transition-group: contain; view-transition-group: a; scroll-timeline: --a block; view-timeline-name: --a; offset-path: path("M0 0"); offset: none; scroll-snap-type: x mandatory; scroll-behavior: smooth; overscroll-behavior: contain; interpolate-size: allow-keywords; scrollbar-width: none; scrollbar-color: red blue; scrollbar-gutter: stable }
 
