@@ -228,6 +228,7 @@ func TestStdioTailwind4Edits(t *testing.T) {
 		"@import './theme.css';\n@plugin './plugin';\n@tailwind utilities source('./src/deep');\n@source './src/*.html';\n",
 		"@import './theme.css';\n@tailwind utilities source(none);\n.card { color: --theme(--color-brand, red) }\n",
 		"@tailwind utilities;\n@source inline('underline');\n@theme { --spacing: 3px }",
+		"@import 'pkg';\n@config './tailwind.config';\n@tailwind utilities;\n@theme { --spacing: 3px }",
 		"@tailwind utilities;\n.card { @apply nope }\n",
 		".card { color: red }",
 	}}
@@ -244,7 +245,7 @@ func TestStdioTailwind4Edits(t *testing.T) {
 		"@theme {",
 	}}
 	more := group{[]string{"more/a.css"}, []string{".more { background: url('../x.png') }", "@custom-variant dark (.dark &);"}}
-	config := group{[]string{"tailwind.config.js"}, []string{
+	config := group{[]string{"tailwind.config.js", "tailwind.config.ts"}, []string{
 		"module.exports = { theme: { extend: { colors: require('./colors') } } }",
 		"module.exports = { theme: { extend: { spacing: { 1: '1em' } } } }",
 	}}
@@ -253,17 +254,19 @@ func TestStdioTailwind4Edits(t *testing.T) {
 		"module.exports = ({ addUtilities }) => addUtilities({ '.own': { top: 0 } })",
 		"module.exports = ({ addUtilities }) => addUtilities({ '.own': { left: 0 } })",
 	}}
+	pkg := group{[]string{"node_modules/pkg/package.json"}, []string{`{ "style": "a.css" }`, `{ "style": "b.css" }`, "{}"}}
+	styles := group{[]string{"node_modules/pkg/a.css", "node_modules/pkg/b.css"}, []string{"@theme { --spacing-pkg: 1px }", "@theme { --spacing-pkg: 2px }"}}
 	content := group{[]string{"src/a.html", "src/b.html", "src/deep/c.vue", "src/deep/new/d.tsx"}, []string{
-		"p-1 text-brand", "p-1 hover:p-2 own", "underline card", "", "text-other dark:p-2 bg-[url(x.png)]",
+		"p-1 text-brand", "p-1 hover:p-2 own", "underline card", "", "p-pkg", "text-other dark:p-2 bg-[url(x.png)]",
 	}}
 	ignore := group{[]string{".gitignore"}, []string{"src/a.html", "src/deep/", ""}}
-	for seed := range 8 {
+	for seed := range 16 {
 		inVite := seed%2 == 1
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			rnd := rand.New(rand.NewSource(int64(seed)))
 			pick := func(from []string) string { return from[rnd.Intn(len(from))] }
-			groups := []group{sheets, sheets, modules, theme, theme, more, config, colors, plugin, content, content, content, ignore}
+			groups := []group{sheets, sheets, modules, theme, theme, more, config, colors, plugin, pkg, pkg, styles, content, content, content, ignore}
 			p := newProject(t, nil)
 			for _, g := range groups {
 				for _, name := range g.files {

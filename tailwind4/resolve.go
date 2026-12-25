@@ -37,6 +37,10 @@ func LoadFile(id, base string) (sheet Stylesheet, err error) {
 	return Stylesheet{Content: string(content), Base: filepath.Dir(path), Path: path}, err
 }
 
+// FindStylesheet returns the file that [LoadFile] reads. There is none for a stylesheet
+// that go4wind has itself.
+func FindStylesheet(id, base string) (path string, err error) { return stylesheets.find(id, base) }
+
 // FindModule returns the file of a plugin or config that a stylesheet names, the
 // way the Tailwind CLI finds it. base is the folder of the stylesheet.
 func FindModule(id, base string) (path string, err error) {
@@ -191,6 +195,9 @@ func (r *resolver) module(name string, isFolder bool) string {
 		}
 	}
 	for _, folder := range folders {
+		if !isFolderAt(folder) {
+			continue // to save looking for each name that the package can have
+		}
 		if path := r.inPackage(filepath.Join(folder, pkg), "."+name[len(pkg):], isFolder); path != "" {
 			return path
 		}
