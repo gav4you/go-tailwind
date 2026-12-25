@@ -189,7 +189,7 @@ func (b *Builder) look(everywhere bool) listing {
 			start = time.Now()
 		}
 		if l.err == nil {
-			b.found = f
+			b.found, b.scan = f, f.scan
 			for _, file := range f.files {
 				if e := stat(file); e.size >= 0 {
 					l.found = append(l.found, e)
@@ -297,9 +297,9 @@ func (b *Builder) loadConfig() (isNew bool, err error) {
 			b.files, b.content, b.syntax = nil, tailwind.NewContent(cfg), syn
 		}
 		b.cfg, b.cfgPath = cfg, path
-		b.find = func() ([]string, deps, error) {
+		b.find = func() (*found, error) {
 			files, err := tailwind.GlobFiles(b.o.Dir, cfg.Content)
-			return files, nil, err
+			return &found{files: files}, err
 		}
 		if path == "" && b.o.Config == nil && cfg.Content == nil && !b.bundled {
 			b.all, b.find = true, b.findAll()

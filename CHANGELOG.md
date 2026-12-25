@@ -25,6 +25,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - A Go program that bundles scripts with esbuild can build their stylesheets too, [with a plugin of a few lines](docs/front-ends.md#with-esbuild). The new field `Inputs` of `go4wind.Result` is for tools like it: the stylesheets, configs and plugins that a build has read, which are worth watching.
 - A theme copied from [shadcn/ui](https://ui.shadcn.com) builds without Node. The stylesheets that it imports, `tw-animate-css` 1.5.0 and `shadcn/tailwind.css` 4.24.1, [are part of `go4wind`](docs/config.md#tailwind-4). A project that has these packages gets its own.
 - When a stylesheet imports a package that isn't installed, the message says how to go on without Node. If there is a file with that name, it says to write `./` in front of it.
+- `go4wind -watch` and `go4wind.Watch` hear about a save from the system, on Linux, macOS, Windows and the BSDs. With 300 files a save is in the stylesheet after 0.03 s, which took 0.08, and with 6,600 after 0.06, which took 0.27. After the first save, waiting takes next to no time of the processor. Where the system says nothing, as on network drives, `go4wind` finds a save by itself, as before.
 
 ### Fixed
 
