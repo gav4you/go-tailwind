@@ -146,7 +146,7 @@ func (s *jsScope) onlyReads(list ...jsread.Node) bool {
 func (s *jsScope) onlyGives(fn jsread.Node) bool {
 	if name, ok := fn.(*jsread.Ident); ok {
 		v := s.find(name.Name)
-		return v != nil && slices.ContainsFunc(picocolors.keys(), func(k string) bool { return v.value == picocolors.values[k] })
+		return v != nil && slices.ContainsFunc(picocolors.keys(), func(k string) bool { return v.value == picocolors.lookup(k) })
 	}
 	f, isMember := fn.(*jsread.Member)
 	if !isMember || f.Index != nil {

@@ -148,7 +148,7 @@ func scrollbar(api *PluginAPI, pseudoElements, webkitOnly bool) {
 	themeColors := flattenColorPalette(api.Theme("colors"))
 	colors := emptyObj()
 	for _, k := range themeColors.names {
-		colors.Set(k, toColorValue(themeColors.values[k]))
+		colors.Set(k, toColorValue(themeColors.lookup(k)))
 	}
 	for _, c := range scrollbarComponents {
 		c := c
@@ -220,7 +220,7 @@ func rtlEach(api *PluginAPI, themeKey string, gen func(mod string, v any) *Obj) 
 	var out []*Obj
 	th := api.themeEntries(themeKey)
 	for _, k := range th.keys() {
-		out = append(out, gen(k, th.values[k]))
+		out = append(out, gen(k, th.lookup(k)))
 	}
 	return out
 }

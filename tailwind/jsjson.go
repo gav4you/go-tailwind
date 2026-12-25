@@ -59,17 +59,19 @@ func (r *jsRun) jsonFile(shown string, src []byte) any {
 
 // ---- parse ----
 
+// A jsonReader reads JSON for a config, or for ParseJSON if it has no module.
 type jsonReader struct {
 	m    *jsModule
 	at   jsread.Stmt
 	text string
 	i    int
+	open int // how many objects and lists it is in, without a module
 }
 
 // parseJSON reads a text as JSON.parse() does. wrong is the place of a mistake in it,
 // or -1.
 func (m *jsModule) parseJSON(at jsread.Stmt, text string) (v any, wrong int) {
-	r := &jsonReader{m, at, text, 0}
+	r := &jsonReader{m: m, at: at, text: text}
 	level := m.run.level
 	v, ok := r.value()
 	if ok && r.space() == 0 {
@@ -77,6 +79,31 @@ func (m *jsModule) parseJSON(at jsread.Stmt, text string) (v any, wrong int) {
 	}
 	m.run.level = level
 	return nil, min(r.i, len(text))
+}
+
+// enter counts an object or a list that begins, and leave one that ends.
+func (r *jsonReader) enter() (ok bool) {
+	if r.m == nil {
+		r.open++
+		return r.open <= 10_000 // like encoding/json
+	}
+	r.m.run.enter(r.m, r.at)
+	return true
+}
+
+func (r *jsonReader) leave() {
+	if r.m == nil {
+		r.open--
+	} else {
+		r.m.run.level--
+	}
+}
+
+// grow counts what a config takes in memory.
+func (r *jsonReader) grow(n, bytes int) {
+	if r.m != nil {
+		r.m.grow(r.at, n, bytes)
+	}
 }
 
 // space skips spaces, and returns the next character, or 0 at the end.
@@ -106,22 +133,28 @@ func (r *jsonReader) value() (any, bool) {
 	c := r.space()
 	switch c {
 	case '{', '[':
-		r.m.run.enter(r.m, r.at)
+		if !r.enter() {
+			return nil, false
+		}
 		r.i++
 		read := r.object
 		if c == '[' {
 			read = r.list
 		}
 		v, ok := read()
-		r.m.run.level--
+		r.leave()
 		return v, ok
 	case '"':
 		return r.string()
 	}
+	null := any(jsread.Null{})
+	if r.m == nil {
+		null = nil
+	}
 	for _, w := range [...]struct {
 		word  string
 		value any
-	}{{"true", true}, {"false", false}, {"null", jsread.Null{}}} {
+	}{{"true", true}, {"false", false}, {"null", null}} {
 		if strings.HasPrefix(r.text[r.i:], w.word) {
 			r.i += len(w.word)
 			return w.value, true
@@ -131,8 +164,9 @@ func (r *jsonReader) value() (any, bool) {
 }
 
 func (r *jsonReader) object() (any, bool) {
-	o := ownObj()
-	r.m.grow(r.at, 0, entrySize)
+	o := NewObj()
+	o.own = r.m != nil
+	r.grow(0, entrySize)
 	if r.space() == '}' {
 		r.i++
 		return o, true
@@ -150,8 +184,8 @@ func (r *jsonReader) object() (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		o.Set(key.(string), v)
-		r.m.grow(r.at, 0, entrySize)
+		o.set(key.(string), v)
+		r.grow(0, entrySize)
 		switch r.space() {
 		case ',':
 			r.i++
@@ -165,25 +199,33 @@ func (r *jsonReader) object() (any, bool) {
 }
 
 func (r *jsonReader) list() (any, bool) {
-	l := &jsList{}
-	r.m.grow(r.at, 0, entrySize)
+	var items []any
+	made := func() any {
+		if r.m != nil {
+			return &jsList{items: items}
+		} else if items == nil {
+			return makeList(0)
+		}
+		return items
+	}
+	r.grow(0, entrySize)
 	if r.space() == ']' {
 		r.i++
-		return l, true
+		return made(), true
 	}
 	for {
 		v, ok := r.value()
 		if !ok {
 			return nil, false
 		}
-		l.items = append(l.items, v)
-		r.m.grow(r.at, len(l.items), itemSize)
+		items = append(items, v)
+		r.grow(len(items), itemSize)
 		switch r.space() {
 		case ',':
 			r.i++
 		case ']':
 			r.i++
-			return l, true
+			return made(), true
 		default:
 			return nil, false
 		}
@@ -204,7 +246,7 @@ func (r *jsonReader) string() (any, bool) {
 				return r.text[start : r.i-1], true // a part of the text, not a copy
 			}
 			out.WriteString(r.text[start : r.i-1])
-			r.m.grow(r.at, out.Len(), out.Len())
+			r.grow(out.Len(), out.Len())
 			return out.String(), true
 		case c < ' ':
 			return nil, false
@@ -254,7 +296,9 @@ func (r *jsonReader) escape() (rune, bool) {
 			return u, true
 		}
 	}
-	r.m.unsupported(r.at, "half of a character")
+	if r.m != nil {
+		r.m.unsupported(r.at, "half of a character")
+	}
 	return 0, false
 }
 
@@ -279,8 +323,8 @@ func (r *jsonReader) number() (any, bool) {
 			return nil, false
 		}
 	}
-	f, _ := strconv.ParseFloat(r.text[start:r.i], 64) // one that is too large is Infinity
-	return f, true
+	f, err := strconv.ParseFloat(r.text[start:r.i], 64)
+	return f, err == nil || r.m != nil // one that is too large is Infinity in a config
 }
 
 // twoArguments stops for a function that would see a third argument, which JSON.parse() has

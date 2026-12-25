@@ -34,7 +34,7 @@ func TestConfigPrograms(t *testing.T) {
 		}
 		var got string
 		if err == nil {
-			got, _ = config.values["x"].(string)
+			got, _ = config.lookup("x").(string)
 		}
 		if (err != nil) == (c.Error != "") && got == c.Want {
 			continue

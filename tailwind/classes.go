@@ -36,8 +36,7 @@ func (c *Context) ClassList() []string {
 				continue
 			}
 			var negative []string
-			for _, key := range e.options.values.keys() {
-				v := e.options.values.values[key]
+			for key, v := range e.options.values().All() {
 				if v == nil {
 					continue
 				}
@@ -64,7 +63,7 @@ func (c *Context) ClassValue(class string) string {
 			if e.fn == nil {
 				continue
 			}
-			if v, ok := e.options.values.Get(strings.TrimPrefix(mp.modifier, "-")); ok {
+			if v, ok := e.options.values().Get(strings.TrimPrefix(mp.modifier, "-")); ok {
 				if s, ok := v.(string); ok {
 					return s
 				}

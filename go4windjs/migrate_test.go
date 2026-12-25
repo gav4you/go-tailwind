@@ -40,6 +40,13 @@ func TestMigrate(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				if name == "theme-calls" {
+					// Its functions count how often they are called, which no other config can do for them.
+					if len(m.Notes) == 0 || !strings.HasSuffix(m.Notes[0], "gives something else each time always gives the same now") {
+						t.Errorf("the notes %q", m.Notes)
+					}
+					return
+				}
 				o.ReadConfig = m.ReadConfig
 				if differ[name] == 0 {
 					checkCSS(t, o, "expected.css")

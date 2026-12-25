@@ -683,10 +683,10 @@ func (c *jsCall) newCSS(typ string, props any) *Node {
 // bundledCSS reports whether an object is a new comment or declaration that was made with a
 // copy of PostCSS in the bundle of a plugin.
 func bundledCSS(o *Obj, typ string) bool {
-	if o.js == nil || typ != "comment" && typ != "decl" || o.values["type"] != any(typ) || o.js.hidden.Has("parent") {
+	if o.js == nil || typ != "comment" && typ != "decl" || o.lookup("type") != any(typ) || o.js.hidden.Has("parent") {
 		return false
 	}
-	raws, ok := o.values["raws"].(*Obj)
+	raws, ok := o.lookup("raws").(*Obj)
 	return ok && raws.js == nil && raws.Len() == 0
 }
 

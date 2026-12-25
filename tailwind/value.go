@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/jsmath"
 )
@@ -28,11 +29,16 @@ import (
 // keys sorted. Where their order counts, as that of the declarations in a rule
 // does, use NewObj instead of a map.
 type Obj struct {
-	names  []string // the keys, in that order
-	values map[string]any
-	own    bool     // a config file made it, and can change it
-	js     *jsShape // what else a config file gave it, or nil
+	names []string       // the keys, in that order
+	few   []any          // the value of each
+	many  map[string]any // the values by key in place of few, from maxFew+1 keys on
+	own   bool           // a config file made it, and can change it
+	js    *jsShape       // what else a config file gave it, or nil
 }
+
+// maxFew is how many keys an object can have that is searched from the start. Most have
+// a few, and then this is as quick as a map, which takes several times the memory.
+const maxFew = 12
 
 // makeList makes a list with n values. One without any has a place in memory as well, so
 // that a config file can tell it from others (see noPlace).
@@ -40,9 +46,23 @@ func makeList(n int) []any { return make([]any, n, max(1, n)) }
 
 // NewObj makes an object from alternating key, value pairs.
 func NewObj(kv ...any) *Obj {
-	o := &Obj{values: map[string]any{}}
+	o := sizedObj(len(kv) / 2)
 	for i := 0; i+1 < len(kv); i += 2 {
 		o.Set(kv[i].(string), kv[i+1])
+	}
+	return o
+}
+
+// sizedObj makes an empty object with room for n keys.
+func sizedObj(n int) *Obj {
+	o := &Obj{}
+	if n > 0 {
+		o.names = make([]string, 0, n)
+	}
+	if n > maxFew {
+		o.many = make(map[string]any, n)
+	} else if n > 0 {
+		o.few = make([]any, 0, n)
 	}
 	return o
 }
@@ -60,8 +80,16 @@ func (o *Obj) Get(k string) (any, bool) {
 	if o == nil {
 		return nil, false
 	}
-	v, ok := o.values[k]
-	return v, ok
+	if o.many != nil {
+		v, ok := o.many[k]
+		return v, ok
+	}
+	for i, name := range o.names {
+		if name == k {
+			return o.few[i], true
+		}
+	}
+	return nil, false
 }
 
 // Has reports whether key is present.
@@ -75,16 +103,45 @@ func (o *Obj) Set(k string, v any) { o.set(k, goValue(v)) }
 
 // set is Set for what is one of the values of an Obj already.
 func (o *Obj) set(k string, v any) {
-	if o.values == nil {
-		o.values = map[string]any{}
-	}
-	if _, ok := o.values[k]; !ok {
-		o.insertKey(k)
-		if o.js != nil && o.js.names != nil {
-			o.js.names.Set(k, nil)
+	if o.many == nil {
+		for i, name := range o.names {
+			if name == k {
+				o.few[i] = v
+				return
+			}
 		}
+	} else if _, ok := o.many[k]; ok {
+		o.many[k] = v
+		return
 	}
-	o.values[k] = v
+	i := o.insertKey(k)
+	if o.many == nil && len(o.names) <= maxFew {
+		o.few = slices.Insert(o.few, i, v)
+	} else {
+		if o.many == nil {
+			o.many = make(map[string]any, 2*maxFew)
+			for i, v := range slices.Insert(o.few, i, v) {
+				o.many[o.names[i]] = v
+			}
+			o.few = nil
+		}
+		o.many[k] = v
+	}
+	if o.js != nil && o.js.names != nil {
+		o.js.names.Set(k, nil)
+	}
+}
+
+// order puts the keys in another order. names has them all.
+func (o *Obj) order(names []string) {
+	if o.many == nil {
+		few := make([]any, len(names))
+		for i, k := range names {
+			few[i] = o.lookup(k)
+		}
+		o.few = few
+	}
+	o.names = names
 }
 
 // Delete removes a key.
@@ -95,12 +152,15 @@ func (o *Obj) Delete(k string) {
 }
 
 func (o *Obj) remove(k string) bool {
-	if _, ok := o.values[k]; !ok {
+	i := slices.Index(o.names, k)
+	if i < 0 {
 		return false
 	}
-	delete(o.values, k)
-	if i := slices.Index(o.names, k); i >= 0 {
-		o.names = slices.Delete(o.names, i, i+1)
+	o.names = slices.Delete(o.names, i, i+1)
+	if o.many != nil {
+		delete(o.many, k)
+	} else {
+		o.few = slices.Delete(o.few, i, i+1)
 	}
 	return true
 }
@@ -202,11 +262,12 @@ func isArrayIndex(k string) (uint64, bool) {
 	return n, n < math.MaxUint32
 }
 
-func (o *Obj) insertKey(k string) {
+// insertKey puts a new key into the names, and returns its place.
+func (o *Obj) insertKey(k string) int {
 	n, ok := isArrayIndex(k)
 	if !ok {
 		o.names = append(o.names, k)
-		return
+		return len(o.names) - 1
 	}
 	// integer keys go before all string keys, ascending
 	pos := sort.Search(len(o.names), func(i int) bool {
@@ -214,14 +275,21 @@ func (o *Obj) insertKey(k string) {
 		return !ok || m > n
 	})
 	o.names = slices.Insert(o.names, pos, k)
+	return pos
 }
 
 // All iterates over the keys and values in order. The object must not gain
 // or lose keys meanwhile.
 func (o *Obj) All() iter.Seq2[string, any] {
 	return func(yield func(string, any) bool) {
-		for _, k := range o.keys() {
-			if !yield(k, o.values[k]) {
+		for i, k := range o.keys() {
+			var v any
+			if o.many == nil && i < len(o.names) && o.names[i] == k {
+				v = o.few[i]
+			} else {
+				v = o.lookup(k)
+			}
+			if !yield(k, v) {
 				return
 			}
 		}
@@ -230,11 +298,7 @@ func (o *Obj) All() iter.Seq2[string, any] {
 
 // Clone makes a shallow copy.
 func (o *Obj) Clone() *Obj {
-	c := &Obj{names: append([]string(nil), o.names...), values: make(map[string]any, len(o.values))}
-	for k, v := range o.values {
-		c.values[k] = v
-	}
-	return c
+	return &Obj{names: slices.Clone(o.names), few: slices.Clone(o.few), many: maps.Clone(o.many)}
 }
 
 // MarshalJSON writes the object with its keys in order, like JSON.stringify:
@@ -308,6 +372,16 @@ func hasJSON(v any) bool {
 
 // ParseJSON decodes JSON keeping object key order.
 func ParseJSON(data []byte) (any, error) {
+	r := &jsonReader{text: string(data)}
+	if v, ok := r.value(); ok && r.space() == 0 && utf8.ValidString(r.text) {
+		return v, nil
+	}
+	return decodeJSON(data)
+}
+
+// decodeJSON is ParseJSON with encoding/json, which takes four times as long, but says
+// what is wrong. It also knows what to make of text that is not in UTF-8.
+func decodeJSON(data []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	v, err := decodeValue(dec, 0)
@@ -332,7 +406,7 @@ func decodeValue(dec *json.Decoder, depth int) (any, error) {
 	case json.Delim:
 		switch x {
 		case '{':
-			o := &Obj{values: map[string]any{}}
+			o := NewObj()
 			for dec.More() {
 				kt, err := dec.Token()
 				if err != nil {

@@ -355,7 +355,7 @@ func (c *Context) themeFn(n *Node, args []string) string {
 
 func (c *Context) screenFn(n *Node, name string) string {
 	name = quoteTrimRe.ReplaceAllString(name, "")
-	for _, s := range normalizeScreens(c.cfg.Theme.values["screens"]) {
+	for _, s := range normalizeScreens(c.cfg.Theme.lookup("screens")) {
 		if s.name == name {
 			return buildMediaQuery([]*screen{s})
 		}
@@ -408,7 +408,14 @@ func collapseAdjacentRules(root *Node) {
 
 var wsRunRe = lazyregexp.New(jsRe(`\s+`))
 
-func normWS(s string) string { return wsRunRe.ReplaceAllString(s, " ") }
+func normWS(s string) string {
+	for i := range len(s) {
+		if c := s[i]; c >= 0x80 || '\t' <= c && c <= '\r' || c == ' ' && i > 0 && s[i-1] == ' ' {
+			return wsRunRe.ReplaceAllString(s, " ")
+		}
+	}
+	return s
+}
 
 var unitRe = lazyregexp.New(jsRe(`^-?\d*.?\d+([\w%]+)?$`))
 

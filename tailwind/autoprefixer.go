@@ -163,7 +163,7 @@ var loadAPData = sync.OnceValue(func() *apDataT {
 	pf, _ := o.Get("prefixes")
 	po := pf.(*Obj)
 	for _, name := range po.names {
-		fo := po.values[name].(*Obj)
+		fo := po.lookup(name).(*Obj)
 		list, _ := fo.Get("browsers")
 		f := &apFeature{name: name, needs: needs[int(list.(float64))]}
 		if p, ok := fo.Get("props"); ok {
@@ -283,13 +283,13 @@ func utilsRegexp(word string) string {
 }
 
 func vendorPrefix(prop string) string {
-	if m := apRe(`^(-\w+-)`).FindString(prop); m != "" {
-		return m
+	if !strings.HasPrefix(prop, "-") { // most have none
+		return ""
 	}
-	return ""
+	return apRe(`^-\w+-`).FindString(prop)
 }
 
-func vendorUnprefixed(prop string) string { return apRe(`^-\w+-`).ReplaceAllString(prop, "") }
+func vendorUnprefixed(prop string) string { return prop[len(vendorPrefix(prop)):] }
 
 func removeNote(s string) string {
 	if !strings.Contains(s, " ") {
@@ -2539,6 +2539,11 @@ var (
 	gridRe       = lazyregexp.New(jsRe(`(?i)(!\s*)?autoprefixer\s*grid:\s*(on|off|(no-)?autoplace)`))
 )
 
+// aboutPrefixes reports whether a comment can match one of these, which few do.
+func aboutPrefixes(comment string) bool {
+	return strings.Contains(strings.ToLower(comment), "autoprefixer")
+}
+
 type apProcessor struct{ p *apPrefixes }
 
 func prevNode(n *Node) *Node {
@@ -2561,7 +2566,7 @@ func (pr *apProcessor) disabled(n *Node) bool {
 		return s.disabled
 	}
 	if n.Parent != nil {
-		if p := prevNode(n); p != nil && p.Type == CommentNode && ignoreNextRe.MatchString(p.Text) {
+		if p := prevNode(n); p != nil && p.Type == CommentNode && aboutPrefixes(p.Text) && ignoreNextRe.MatchString(p.Text) {
 			s.disabledSet, s.disabled, s.selfDisabled = true, true, true
 			return true
 		}
@@ -2570,7 +2575,7 @@ func (pr *apProcessor) disabled(n *Node) bool {
 	if len(n.Nodes) > 0 || n.Type == RuleNode || (n.Type == AtRuleNode && n.HasBody) || n.Type == RootNode {
 		status, statusSet := false, false
 		for _, c := range n.Nodes {
-			if c.Type != CommentNode {
+			if c.Type != CommentNode || !aboutPrefixes(c.Text) {
 				continue
 			}
 			if controlRe.MatchString(c.Text) && !statusSet {
@@ -2632,7 +2637,7 @@ func (pr *apProcessor) gridStatus(n *Node) string {
 	if len(n.Nodes) > 0 || n.Type == RuleNode || (n.Type == AtRuleNode && n.HasBody) || n.Type == RootNode {
 		status := ""
 		for _, c := range n.Nodes {
-			if c.Type != CommentNode || !gridRe.MatchString(c.Text) || status != "" {
+			if c.Type != CommentNode || !aboutPrefixes(c.Text) || !gridRe.MatchString(c.Text) || status != "" {
 				continue
 			}
 			switch {

@@ -607,16 +607,37 @@ type parsedColor struct {
 }
 
 var (
-	hexRe      = lazyregexp.New(`(?i)^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$`)
-	shortHexRe = lazyregexp.New(`(?i)^#([a-f\d])([a-f\d])([a-f\d])([a-f\d])?$`)
-	cValue     = `(?:\d+|\d*\.\d+)%?`
-	cSep       = `(?:\s*,\s*|\s+)`
-	cAlphaSep  = `\s*[,/]\s*`
-	cCustom    = `var\(--(?:[^ )]*?)(?:,(?:[^ )]*?|var\(--[^ )]*?\)))?\)`
-	rgbRe      = lazyregexp.New(jsRe(`^(rgba?)\(\s*(` + cValue + `|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`))
-	hslRe      = lazyregexp.New(jsRe(`^(hsla?)\(\s*((?:` + cValue + `)(?:deg|rad|grad|turn)?|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`))
-	varOnlyRe  = lazyregexp.New(jsRe(`^var\(.*?\)$`))
+	cValue    = `(?:\d+|\d*\.\d+)%?`
+	cSep      = `(?:\s*,\s*|\s+)`
+	cAlphaSep = `\s*[,/]\s*`
+	cCustom   = `var\(--(?:[^ )]*?)(?:,(?:[^ )]*?|var\(--[^ )]*?\)))?\)`
+	rgbRe     = lazyregexp.New(jsRe(`^(rgba?)\(\s*(` + cValue + `|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`))
+	hslRe     = lazyregexp.New(jsRe(`^(hsla?)\(\s*((?:` + cValue + `)(?:deg|rad|grad|turn)?|` + cCustom + `)(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cSep + `(` + cValue + `|` + cCustom + `))?(?:` + cAlphaSep + `(` + cValue + `|` + cCustom + `))?\s*\)$`))
+	varOnlyRe = lazyregexp.New(jsRe(`^var\(.*?\)$`))
 )
+
+// hexParts returns the three or four numbers of a colour such as #a1b2c3 or #abc8, or nil.
+func hexParts(value string) (parts []int) {
+	digits, ok := strings.CutPrefix(value, "#")
+	if !ok {
+		return nil
+	}
+	n, err := strconv.ParseUint(digits, 16, 32)
+	if err != nil {
+		return nil
+	}
+	switch len(digits) {
+	case 3, 4:
+		for i := len(digits) - 1; i >= 0; i-- {
+			parts = append(parts, int(n>>(4*i)&0xf*0x11))
+		}
+	case 6, 8:
+		for i := len(digits)/2 - 1; i >= 0; i-- {
+			parts = append(parts, int(n>>(8*i)&0xff))
+		}
+	}
+	return parts
+}
 
 func parseColor(value string, loose bool) *parsedColor {
 	value = jsTrim(value)
@@ -626,26 +647,22 @@ func parseColor(value string, loose bool) *parsedColor {
 	if c, ok := namedColors[value]; ok {
 		return &parsedColor{mode: "rgb", color: []string{strconv.Itoa(c[0]), strconv.Itoa(c[1]), strconv.Itoa(c[2])}}
 	}
-	hexv := value
-	if m := shortHexRe.FindStringSubmatch(value); m != nil {
-		a := ""
-		if m[4] != "" {
-			a = m[4] + m[4]
+	if parts := hexParts(value); parts != nil {
+		pc := &parsedColor{mode: "rgb"}
+		for _, n := range parts[:3] {
+			pc.color = append(pc.color, strconv.Itoa(n))
 		}
-		hexv = "#" + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] + a
-	}
-	if m := hexRe.FindStringSubmatch(hexv); m != nil {
-		p := func(h string) string { n, _ := strconv.ParseInt(h, 16, 64); return strconv.FormatInt(n, 10) }
-		pc := &parsedColor{mode: "rgb", color: []string{p(m[1]), p(m[2]), p(m[3])}}
-		if m[4] != "" {
-			n, _ := strconv.ParseInt(m[4], 16, 64)
-			pc.alpha = jsmath.Format(float64(n) / 255)
+		if len(parts) == 4 {
+			pc.alpha = jsmath.Format(float64(parts[3]) / 255)
 			pc.hasAlpha = true
 		}
 		return pc
 	}
-	m := rgbRe.FindStringSubmatch(value)
-	if m == nil {
+	var m []string
+	switch {
+	case strings.HasPrefix(value, "rgb"):
+		m = rgbRe.FindStringSubmatch(value)
+	case strings.HasPrefix(value, "hsl"):
 		m = hslRe.FindStringSubmatch(value)
 	}
 	if m == nil {

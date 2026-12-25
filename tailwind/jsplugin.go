@@ -62,7 +62,7 @@ func (a *PluginAPI) JS() *Obj {
 	add := func(name string, f func(args jsArgs) any) {
 		o.Set(name, JSFunc(func(args ...any) any {
 			if a.added != nil && (strings.HasPrefix(name, "add") || strings.HasPrefix(name, "match")) {
-				*a.added = append(*a.added, func(js *Obj) { js.values[name].(JSFunc)(args...) })
+				*a.added = append(*a.added, func(js *Obj) { js.lookup(name).(JSFunc)(args...) })
 			}
 			return f(jsArgs{name, args})
 		}))
