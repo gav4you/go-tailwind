@@ -63,7 +63,7 @@ func TestPackageOfGo4wind(t *testing.T) {
 	const missing = "config.js:1:18: Cannot find module 'lodash': it is not installed, and not one that go4windjs has itself"
 	for _, c := range []struct{ config, want, err string }{
 		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: _.mapKeys({ a: '1px' }, (v, k) => k + 'b') } }", "padding: 1px", ""},
-		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: structuredClone(_.pick({ ab: '1px' }, 'ab')) } }", "", missing},
+		{"const _ = require('lodash')\nmodule.exports = { theme: { spacing: new Function('v', 'return v')(_.pick({ ab: '1px' }, 'ab')) } }", "", missing},
 	} {
 		folder := write(t, map[string]string{"app.css": "@config './config.js'; @tailwind utilities;", "index.html": "p-ab", "config.js": c.config})
 		for _, o := range []go4wind.Options{

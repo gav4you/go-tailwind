@@ -326,17 +326,11 @@ func stringMethod(name string) func(c *jsCall) any {
 		}
 	case "toLowerCase", "toUpperCase":
 		return func(c *jsCall) any {
-			s := c.this.(string)
-			for _, r := range s {
-				// Some letters become two, or another one at the end of a word, and
-				// Go and Node can know different versions of Unicode.
-				if strings.ContainsRune("ŉǰΐΰİΣ", r) || r > 0x0530 && unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt) {
-					c.m.unsupported(c.at, "."+name+" of "+strconv.Quote(string(r)))
-				}
-			}
 			if name == "toLowerCase" {
-				return strings.ToLower(s)
+				return c.m.lower(c.at, c.this.(string))
 			}
+			s := c.this.(string)
+			c.m.plainLetters(c.at, name, s)
 			return strings.ToUpper(strings.ReplaceAll(s, "ß", "ss"))
 		}
 	case "trim":
@@ -347,6 +341,22 @@ func stringMethod(name string) func(c *jsCall) any {
 		return func(c *jsCall) any { return strings.TrimLeftFunc(c.this.(string), isSpaceRune) }
 	}
 	return nil
+}
+
+// lower is s.toLowerCase().
+func (m *jsModule) lower(at jsread.Stmt, s string) string {
+	m.plainLetters(at, "toLowerCase", s)
+	return strings.ToLower(s)
+}
+
+// plainLetters stops at letters that become two, or another one at the end of a word, and
+// where Go and Node can know different versions of Unicode.
+func (m *jsModule) plainLetters(at jsread.Stmt, method, s string) {
+	for _, r := range s {
+		if strings.ContainsRune("ŉǰΐΰİΣ", r) || r > 0x0530 && unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt) {
+			m.unsupported(at, "."+method+" of "+strconv.Quote(string(r)))
+		}
+	}
 }
 
 func isSpaceRune(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) }
@@ -729,6 +739,18 @@ func numberMethod(name string) func(c *jsCall) any {
 				c.m.fail(c.at, "toFixed() needs a number from 0 to 100")
 			}
 			return jsmath.ToFixed(c.this.(float64), int(digits))
+		}
+	case "toPrecision":
+		return func(c *jsCall) any {
+			x := c.this.(float64)
+			if c.arg(0) == nil || x-x != 0 {
+				return jsmath.Format(x)
+			}
+			digits := c.integer(0, 0)
+			if digits < 1 || digits > 100 {
+				c.m.fail(c.at, "toPrecision() needs a number from 1 to 100")
+			}
+			return jsmath.ToPrecision(x, int(digits))
 		}
 	case "toString":
 		return func(c *jsCall) any {

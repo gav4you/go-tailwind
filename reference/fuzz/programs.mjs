@@ -17,12 +17,13 @@ import vm from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import _ from 'lodash'
 import postcss from 'postcss'
+import js from 'postcss-js'
 import parser from 'postcss-selector-parser'
 import { expressions, START } from './expressions.mjs'
 import { library, LIBRARY } from './library.mjs'
 import { lodash, LODASH } from './lodash.mjs'
 import { names, NAMES, order } from './names.mjs'
-import { NODES, selectors, styles } from './nodes.mjs'
+import { NODES, plugins, selectors, styles } from './nodes.mjs'
 import { objects, OBJECTS } from './objects.mjs'
 import { prototypes, PROTOTYPES } from './prototypes.mjs'
 import { paragraphs, random, words } from './random.mjs'
@@ -246,8 +247,9 @@ function search(r) {
 
 const [, , count, seed, out] = process.argv
 const start = START + RUN + OBJECTS + PROTOTYPES + LIBRARY + NAMES + LODASH + NODES
-const PACKAGES = { _: 'lodash', postcss: 'postcss', parser: 'postcss-selector-parser' }
-Object.assign(globalThis, { postcss, parser })
+const PACKAGES = { _: 'lodash', postcss: 'postcss', js: 'postcss-js', parser: 'postcss-selector-parser' }
+Object.assign(globalThis, { postcss, js, parser })
+console.warn = () => {} // postcss-js writes the warnings of plugins there
 const cases = []
 
 /** Records what a program gives, and returns false for one that is of no use. */
@@ -274,7 +276,7 @@ EXAMPLES.forEach((body, i) => {
 for (let i = 0; cases.length < +count + EXAMPLES.length; i++) {
   const r = random(+seed, i)
   const nodes = r.chance(0.2) // they run here, because postcss looks for a RegExp of its own context
-  const src = nodes ? r.pick([styles, selectors])(r) : r.choose([
+  const src = nodes ? r.pick([styles, selectors, plugins])(r) : r.choose([
     [55, () => `show(${expressions(r)(1 + r.upTo(3))})`],
     [35, () => `run(${statements(r)})`],
     [30, () => `run(${objects(r)})`],

@@ -559,13 +559,18 @@ func (m *jsModule) newClass(s *jsScope, x *jsread.Class) *jsFunc {
 		if d.Static {
 			target = f
 		}
-		var fn *jsFunc
-		if d.Value != nil {
-			fn = &jsFunc{m: m, fn: d.Value.(*jsread.Func), scope: s, more: &jsParts{home: target}}
-		}
-		name := d.Name
+		name, value := d.Name, d.Value
 		if d.Computed != nil {
 			name = m.propertyKey(d.Computed, m.eval(s, d.Computed))
+			if d.Field {
+				value = d.FieldNamed(name)
+			} else {
+				value = d.Function(name)
+			}
+		}
+		var fn *jsFunc
+		if value != nil {
+			fn = &jsFunc{m: m, fn: value.(*jsread.Func), scope: s, more: &jsParts{home: target}}
 		}
 		switch p := private[name]; {
 		case d.Block || d.Field:

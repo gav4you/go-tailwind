@@ -78,6 +78,8 @@ type Node struct {
 	// loops are the positions of the loops over Nodes that are running (Each).
 	loops []*int
 	near  int // where Index found a child last
+	// clean says that a run of PostCSS's plugins has seen the node as it is now: see markDirty.
+	clean bool
 
 	ap     *apState // autoprefixer's per-node cache (node._autoprefixer*)
 	src    *cssSource
@@ -136,6 +138,7 @@ func NewDecl(prop, value string) *Node {
 func (n *Node) Append(children ...*Node) {
 	nodes := n.normalize(children, n.last(), false)
 	n.Nodes = append(n.Nodes, nodes...)
+	n.markDirty()
 	n.changed(len(n.Nodes)-len(nodes), 0, nodes)
 	if n.Type == AtRuleNode {
 		n.HasBody = true
@@ -146,6 +149,7 @@ func (n *Node) Append(children ...*Node) {
 func (n *Node) Prepend(children ...*Node) {
 	nodes := n.normalize(children, n.first(), true)
 	n.Nodes = append(append([]*Node{}, nodes...), n.Nodes...)
+	n.markDirty()
 	n.changed(0, 0, nodes)
 	n.moveLoops(-1, len(nodes))
 	if n.Type == AtRuleNode {
@@ -184,6 +188,9 @@ func (n *Node) normalize(nodes []*Node, sample *Node, prepend bool) []*Node {
 	for _, c := range nodes {
 		if c.Parent != nil {
 			c.Parent.removeChildRaw(c, array)
+		}
+		if c.clean {
+			c.markTreeDirty()
 		}
 		if n.Type != RootNode && !c.BeforeSet && sample != nil && sample.BeforeSet {
 			c.Before, c.BeforeSet = stripNonSpace(sample.Before), true
@@ -235,6 +242,7 @@ func (n *Node) removeChildRaw(c *Node, ignore bool) {
 	} else {
 		n.Nodes = append(n.Nodes[:i], n.Nodes[i+1:]...)
 	}
+	n.markDirty()
 	n.changed(i, 1, nil)
 	n.moveLoops(i, -1)
 	c.Parent = nil
@@ -246,8 +254,27 @@ func (n *Node) removeAll() {
 		c.Parent, c.orphan = nil, false
 	}
 	n.Nodes = nil
+	n.markDirty()
 	if o, ok := n.Object.(childList); ok {
 		o.replaced()
+	}
+}
+
+// markDirty is Node#markDirty: after a change PostCSS calls its plugins for the node once
+// more, and for all that it is in.
+func (n *Node) markDirty() {
+	if n.clean {
+		for ; n != nil; n = n.up() {
+			n.clean = false
+		}
+	}
+}
+
+// markTreeDirty has PostCSS call its plugins for the node and all in it.
+func (n *Node) markTreeDirty() {
+	n.clean = false
+	for _, c := range n.Nodes {
+		c.markTreeDirty()
 	}
 }
 
@@ -278,13 +305,25 @@ func (n *Node) moveLoops(i, by int) {
 // Each calls f for the children, with their positions, until it returns false
 // (Container#each). Meanwhile f may add, remove and move children: the loop goes
 // on with the one after the child it is at.
-func (n *Node) Each(f func(c *Node, i int) bool) bool {
+func (n *Node) Each(f func(c *Node, i int) bool) bool { return n.each(false, f) }
+
+// each is Each. If the loop is early, it is at the next child already while f works on one.
+// So it leaves out what f adds right after that, and it ends if f removes the one at hand and
+// another one before the next.
+func (n *Node) each(early bool, f func(c *Node, i int) bool) bool {
 	at := new(int)
 	n.loops = append(n.loops, at)
 	defer func() { n.loops = slices.DeleteFunc(n.loops, func(p *int) bool { return p == at }) }()
-	for ; *at < len(n.Nodes); *at++ {
-		if !f(n.Nodes[*at], *at) {
+	for *at >= 0 && *at < len(n.Nodes) {
+		i := *at
+		if early {
+			*at++
+		}
+		if !f(n.Nodes[i], i) {
 			return false
+		}
+		if !early {
+			*at++
 		}
 	}
 	return true
@@ -325,6 +364,7 @@ func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
 	nodes = n.normalize(nodes, ref, false)
 	i := n.Index(ref)
 	n.Nodes = slices.Insert(n.Nodes, i+1, nodes...)
+	n.markDirty()
 	n.changed(i+1, 0, nodes)
 	n.moveLoops(i+1, len(nodes))
 }
@@ -334,6 +374,7 @@ func (n *Node) InsertAfter(ref *Node, nodes ...*Node) {
 func (n *Node) insertFirst(nodes []*Node) {
 	nodes = n.normalize(nodes, nil, false)
 	n.Nodes = slices.Insert(n.Nodes, 0, nodes...)
+	n.markDirty()
 	n.changed(0, 0, nodes)
 	n.moveLoops(0, len(nodes))
 }
@@ -348,6 +389,7 @@ func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
 	nodes = n.normalize(nodes, ref, i == 0)
 	i = n.Index(ref)
 	n.Nodes = slices.Insert(n.Nodes, i, nodes...)
+	n.markDirty()
 	n.changed(i, 0, nodes)
 	n.moveLoops(i, len(nodes))
 }
@@ -356,7 +398,7 @@ func (n *Node) InsertBefore(ref *Node, nodes ...*Node) {
 func (n *Node) Clone() *Node {
 	c := new(Node)
 	*c = *n
-	c.Parent, c.Object, c.loops, c.cache = nil, nil, nil, maps.Clone(n.cache)
+	c.Parent, c.Object, c.loops, c.cache, c.clean = nil, nil, nil, maps.Clone(n.cache), false
 	if n.tw != nil {
 		m := *n.tw
 		c.tw = &m

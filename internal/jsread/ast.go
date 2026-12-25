@@ -167,7 +167,12 @@ type (
 		Super    Node // the first super() in the constructor of a class, a *Call
 		Unread   bool // a class that can't be read, as Body says
 		Strict   bool // Body begins with "use strict", or it is in a class
-		text     Range
+		// Given is the name that a function or class without one of its own gets from where
+		// it is, such as f in `const f = () => {}`. If it is Unsure, a loader that compiles
+		// the file can take it away: it makes this.a = () => {} of a field of a class.
+		Given  string
+		Unsure bool
+		text   Range
 	}
 	// Class is `class Name extends Extends { ... }`.
 	Class struct {
@@ -183,6 +188,34 @@ type (
 		What string
 	}
 )
+
+// giveName gives x a name if it is a function or a class without one of its own.
+func giveName(x Node, name string, unsure bool) {
+	if c, ok := x.(*Class); ok {
+		x = c.Constructor
+	}
+	if f, ok := x.(*Func); ok && f.Name == "" {
+		f.Given, f.Unsure = name, unsure
+	}
+}
+
+// Named is x with a name that is known only now, such as that of the property [a + b]. It
+// returns x itself if that is no function or class, or has a name of its own.
+func Named(x Node, name string) Node {
+	switch old := x.(type) {
+	case *Class:
+		c := *old
+		c.Constructor = Named(old.Constructor, name).(*Func)
+		return &c
+	case *Func:
+		if old.Name == "" {
+			f := *old
+			f.Given = name
+			return &f
+		}
+	}
+	return x
+}
 
 // stops makes a function that ends when it is called.
 func (f *Func) stops(body []Stmt) { f.Body, f.Result, f.Plain = body, nil, false }
@@ -200,6 +233,31 @@ type Prop struct {
 	Getter   bool
 	Setter   bool
 	Proto    bool
+}
+
+// given is the name that the function gets which is the value of a property.
+func (p *Prop) given(name string) string {
+	switch {
+	case p.Getter:
+		return "get " + name
+	case p.Setter:
+		return "set " + name
+	}
+	return name
+}
+
+// Function is Value for a property whose name is known only now.
+func (p *Prop) Function(name string) Node { return Named(p.Value, p.given(name)) }
+
+// FieldNamed is Value for a field of a class whose name is known only now.
+func (d *ClassMember) FieldNamed(name string) Node {
+	f, ok := d.Value.(*Func)
+	if !ok {
+		return d.Value
+	}
+	named := *f
+	named.Result = Named(f.Result, name)
+	return &named
 }
 
 // ClassMember is a part of a class. Value is the function of a method, a getter or a

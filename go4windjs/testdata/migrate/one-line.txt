@@ -1,6 +1,6 @@
 A config on one line gets more lines only when it needs them.
 -- tailwind.config.js --
-const px = (n) => structuredClone(n) + 'px'
+const px = (n) => new Function('v', 'return v')(n) + 'px'
 module.exports = { content: [{ raw: 'p-a m-b' }], theme: { extend: { spacing: Object.assign({}, { a: px(1) }, { b: '2px' }) } } }
 -- new --
 module.exports = {

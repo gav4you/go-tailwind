@@ -11,7 +11,7 @@ import (
 func TestMigrate(t *testing.T) {
 	const (
 		page     = `<p class="p-a1 hover:p-a2 strong:underline"></p>`
-		copies   = "module.exports = {\n  content: ['./*.html'],\n  theme: { extend: { spacing: structuredClone({ a1: '1px', a2: '2px' }) } },\n}\n"
+		copies   = "module.exports = {\n  content: ['./*.html'],\n  theme: { extend: { spacing: new Function('v', 'return v')({ a1: '1px', a2: '2px' }) } },\n}\n"
 		migrated = "module.exports = {\n  content: ['./*.html'],\n  theme: { extend: { spacing: { a1: '1px', a2: '2px' } } },\n}\n"
 		// A variant that changes what a rule sets.
 		important = "module.exports = {\n  content: ['./*.html'],\n  plugins: [\n    ({ addVariant }) => addVariant('strong', ({ container }) => {\n      container.walkDecls(new Function('d', 'd.important = true'))\n      return '&:hover'\n    }),\n  ],\n}\n"

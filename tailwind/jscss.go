@@ -3,6 +3,7 @@ package tailwind
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsmodule"
@@ -19,7 +20,7 @@ import (
 //	}))
 //
 // The nodes are those of the build itself. What they have in raws and source needs an
-// engine, and so does running plugins of PostCSS.
+// engine. How PostCSS runs its plugins is in jspostcss.go.
 
 // jsCSS is a node as JavaScript sees it: the Object of the node.
 type jsCSS struct {
@@ -27,7 +28,9 @@ type jsCSS struct {
 	host *jsHost
 	// nodes is the list of its nodes, always the same one, once a config has asked for
 	// it. A config can't change that list, only have the node do it.
-	nodes *jsList
+	nodes   *jsList
+	proxies bool    // some in that list are proxies
+	proxy   *jsHost // see cssProxy
 }
 
 var cssTypes = map[NodeType]string{RootNode: "root", RuleNode: "rule", AtRuleNode: "atrule", DeclNode: "decl", CommentNode: "comment"}
@@ -82,30 +85,30 @@ func (x *jsCSS) changed(i, del int, added []*Node) {
 
 // replaced leaves the list that the node had to the config.
 func (x *jsCSS) replaced() {
-	if x.nodes != nil {
+	if x.proxies = false; x.nodes != nil {
 		x.nodes.css, x.nodes = false, nil
 	}
 }
 
 // setNodes is node.nodes = v. In PostCSS that changes nothing else: new nodes in the list
 // have no parent, which makes them orphans here, and those that are not in it any more
-// still have this one.
+// still have this one. Proxies stay proxies there.
 func (x *jsCSS) setNodes(m *jsModule, at jsread.Stmt, v any) {
 	l, ok := v.(*jsList)
 	if ok && l == x.nodes {
 		return
 	}
-	if !ok || !hasNodes(x.n) || l.css || l.frozen || l.holes || l.props != nil {
+	if !ok || x.n.Type == DeclNode || x.n.Type == CommentNode || l.css || l.frozen || l.holes || l.props != nil {
 		m.unsupported(at, "this change to a CSS node")
 	}
 	m.grow(at, 0, 128*(len(l.items)+len(x.n.Nodes)))
-	nodes, in := make([]*Node, len(l.items)), map[*Node]bool{}
+	nodes, in, proxies := make([]*Node, len(l.items)), map[*Node]bool{}, false
 	for i, v := range l.items {
 		n := cssNodeOf(v)
 		if n == nil || in[n] || n.Type == RootNode || n.Parent != nil && n.Parent != x.n || x.n.isIn(n) {
 			m.unsupported(at, "this change to a CSS node")
 		}
-		nodes[i], in[n] = n, true
+		nodes[i], in[n], proxies = n, true, proxies || isCSSProxy(v)
 	}
 	for _, n := range x.n.Nodes {
 		if n.orphan && !in[n] {
@@ -118,7 +121,15 @@ func (x *jsCSS) setNodes(m *jsModule, at jsread.Stmt, v any) {
 		}
 	}
 	x.replaced()
-	x.n.Nodes, x.nodes, l.css = nodes, l, true
+	x.n.Nodes, x.n.HasBody, x.nodes, x.proxies, l.css = nodes, x.n.Type == AtRuleNode, l, proxies, true
+}
+
+// noProxies stops for a node whose list has proxies, because PostCSS does not find a node
+// there any more.
+func (c *jsCall) noProxies(parent *Node) {
+	if x, ok := parent.Object.(*jsCSS); ok && x.proxies {
+		c.m.unsupported(c.at, "."+c.name+"() after a change to the list of nodes that a CSS node has")
+	}
 }
 
 // isIn says whether n is the other node or somewhere in it.
@@ -146,12 +157,17 @@ func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 		return cssTypes[n.Type], true
 	case "parent":
 		return cssNode(n.up()), true
+	case "proxyOf":
+		return x.host, true
 	case "nodes", "first", "last":
 		switch {
 		case !hasNodes(n):
 			return nil, true
 		case name == "nodes":
 			return x.list(), true
+		case x.proxies && len(n.Nodes) > 0:
+			list := x.list().items
+			return list[map[string]int{"last": len(list) - 1}[name]], true
 		case name == "first":
 			return cssNode(n.first()), true
 		}
@@ -238,9 +254,7 @@ func (x *jsCSS) set(m *jsModule, at jsread.Stmt, name string, v any) {
 }
 
 func (x *jsCSS) print(m *jsModule, at jsread.Stmt) string {
-	s := x.n.String()
-	m.grow(at, len(s), 32*len(s))
-	return s
+	return m.styles(at, x.n.write(&stringifier{postcss: m.postcssVersion()}))
 }
 
 // ---- what a node can do ----
@@ -324,9 +338,9 @@ func cssMethod(name string) func(c *jsCall) any {
 			return c.this
 		})
 	case "root":
-		return ofCSS(func(c *jsCall, n *Node) any { return cssNode(n.top()) })
+		return ofCSS(func(c *jsCall, n *Node) any { return c.given(n.top()) })
 	case "toString":
-		return ofCSS(func(c *jsCall, n *Node) any { return cssOf(n).print(c.m, c.at) })
+		return ofCSS(func(c *jsCall, _ *Node) any { return c.this.(*jsHost).node.print(c.m, c.at) })
 	}
 	return nil
 }
@@ -350,6 +364,7 @@ func containerMethod(name string) func(c *jsCall) any {
 			if n.Type == AtRuleNode {
 				n.HasBody = true
 			}
+			n.markDirty()
 			return c.this
 		})
 	case "each":
@@ -357,12 +372,19 @@ func containerMethod(name string) func(c *jsCall) any {
 			if len(n.Nodes) > 0 {
 				c.needsFunction()
 			}
-			return c.eachCSS(n, func(n *Node, i int) any { return c.call(cssNode(n), float64(i)) })
+			return c.eachCSS(n, func(n *Node, i int) any { return c.call(c.given(n), float64(i)) })
 		})
 	case "every", "some":
 		return ofCSS(func(c *jsCall, n *Node) any {
 			c.hasList(n)
-			return (&jsNative{method: listMethod(name)}).run(&jsCall{name: name, m: c.m, at: c.at, this: cssOf(n).list(), args: c.args})
+			args := c.args
+			if isCSSProxy(c.this) {
+				f := c.arg(0)
+				args = []any{&jsNative{name: name, partly: true, call: func(c *jsCall) any {
+					return c.m.call(c.at, f, append([]any{cssProxyOf(cssNodeOf(c.args[0]))}, c.args[1:]...))
+				}}}
+			}
+			return (&jsNative{method: listMethod(name)}).run(&jsCall{name: name, m: c.m, at: c.at, this: cssOf(n).list(), args: args})
 		})
 	case "index":
 		return ofCSS(func(c *jsCall, n *Node) any {
@@ -377,11 +399,38 @@ func containerMethod(name string) func(c *jsCall) any {
 			c.hasList(n)
 			ref := c.child(n, c.arg(0))
 			nodes := c.nodesFor(n, ref, c.arg(1))
-			if name == "insertAfter" {
-				n.InsertAfter(ref, nodes...)
-			} else {
+			if name == "insertBefore" {
 				n.InsertBefore(ref, nodes...)
+				return c.this
 			}
+			var spaced []*Node
+			if n.Type == RootNode && ref == n.first() && isCSSProxy(c.this) {
+				// After any node but the first, new ones get the space before that. A proxy
+				// takes the first for another one.
+				for _, x := range nodes {
+					if x.Parent != nil || !x.BeforeSet {
+						spaced = append(spaced, x)
+					}
+				}
+			}
+			n.InsertAfter(ref, nodes...)
+			for _, x := range spaced {
+				x.Before, x.BeforeSet = ref.Before, ref.BeforeSet
+			}
+			return c.this
+		})
+	case "push":
+		return ofCSS(func(c *jsCall, n *Node) any {
+			// The node gets a parent and nothing else, not even the spaces of the others.
+			c.hasList(n)
+			added := c.cssNode(c.arg(0))
+			if added.Parent != nil || added.Type == RootNode || n.isIn(added) || isCSSProxy(c.this) || isCSSProxy(c.arg(0)) {
+				c.m.unsupported(c.at, ".push() of this CSS node")
+			}
+			c.m.grow(c.at, 0, 64)
+			added.Parent = n
+			n.Nodes = append(n.Nodes, added)
+			n.changed(len(n.Nodes)-1, 0, []*Node{added})
 			return c.this
 		})
 	case "removeAll":
@@ -414,7 +463,10 @@ func ofCSS(method func(c *jsCall, n *Node) any) func(c *jsCall) any {
 // cssNodeOf is the node that v is, or nil.
 func cssNodeOf(v any) *Node {
 	if h, ok := v.(*jsHost); ok {
-		if x, ok := h.node.(*jsCSS); ok {
+		switch x := h.node.(type) {
+		case *jsCSS:
+			return x.n
+		case *cssProxy:
 			return x.n
 		}
 	}
@@ -438,6 +490,7 @@ func (c *jsCall) hasList(n *Node) {
 
 // indexCSS is where n is among the nodes of its parent, or -1.
 func (c *jsCall) indexCSS(parent, n *Node) int {
+	c.noProxies(parent)
 	from := parent.near
 	i := parent.Index(n)
 	c.m.grow(c.at, 0, 16*max(i-from, from-i))
@@ -468,6 +521,7 @@ func (c *jsCall) leaves(n *Node) {
 
 // child is the node in n that v is, or whose index it is.
 func (c *jsCall) child(n *Node, v any) *Node {
+	c.noProxies(n)
 	i, ok := v.(float64)
 	if !ok {
 		i = float64(c.indexCSS(n, c.cssNode(v)))
@@ -481,6 +535,9 @@ func (c *jsCall) child(n *Node, v any) *Node {
 // eachCSS calls f for the nodes in n until that returns false. What it returned last is the
 // result.
 func (c *jsCall) eachCSS(n *Node, f func(n *Node, i int) any) (result any) {
+	if !isCSSProxy(c.this) {
+		c.noProxies(n)
+	}
 	n.Each(func(n *Node, i int) bool {
 		c.m.grow(c.at, 0, 64)
 		result = f(n, i)
@@ -510,7 +567,7 @@ func (c *jsCall) walkCSS(n *Node, typ string) any {
 	walk = func(n *Node) any {
 		return c.eachCSS(n, func(n *Node, i int) (result any) {
 			if typ == "" || cssTypes[n.Type] == typ && wanted(n) {
-				result = c.m.call(c.at, f, []any{cssNode(n), float64(i)})
+				result = c.m.call(c.at, f, []any{c.given(n), float64(i)})
 			}
 			if result != false && n.Type != DeclNode && n.Type != CommentNode {
 				result = walk(n)
@@ -518,23 +575,10 @@ func (c *jsCall) walkCSS(n *Node, typ string) any {
 			return result
 		})
 	}
-	if result := walk(n); result == false || c.m.run.postcssBefore(c.m, walkVersions) {
+	if result := walk(n); result == false || c.m.postcssBefore(5, 17) {
 		return result
 	}
 	return nil
-}
-
-var (
-	// walkVersions are those before 8.5.17, whose walks return what the function returned last.
-	walkVersions = lazyregexp.New(`^8\.(?:[0-4]|5\.(?:\d|1[0-6]))(?:\.|$)`)
-	// copyVersions are those before 8.5.16. They copy each node of postcss.rule({ nodes }),
-	// and later ones only those that are in another node.
-	copyVersions = lazyregexp.New(`^8\.(?:[0-4]|5\.(?:\d|1[0-5]))(?:\.|$)`)
-)
-
-// postcssBefore says whether the project has one of these versions.
-func (r *jsRun) postcssBefore(m *jsModule, versions *lazyregexp.Regexp) bool {
-	return versions.MatchString(jsmodule.ReadFile(r.readFile).Version(filepath.Dir(m.path), "postcss"))
 }
 
 // ---- making nodes ----
@@ -556,6 +600,9 @@ func (c *jsCall) cloneCSS(n *Node) *Node {
 func (c *jsCall) nodesFor(n, ref *Node, v any) (nodes []*Node) {
 	switch x := v.(type) {
 	case nil:
+		if c.m.postcssBefore(4, 35) {
+			c.m.fail(c.at, "%s() of undefined", c.name)
+		}
 		return nil
 	case string:
 		nodes = slices.Clone(c.parseCSS(x).Nodes)
@@ -588,6 +635,13 @@ func (c *jsCall) nodesFor(n, ref *Node, v any) (nodes []*Node) {
 		if x.orphan && x.Parent != nil || x == ref || n.isIn(x) || x.Type == RootNode {
 			c.m.unsupported(c.at, "."+c.name+"() that puts this CSS node here")
 		}
+		switch {
+		case n.Type == RootNode && x.Parent == nil && x.BeforeSet && c.m.postcssBefore(5, 19):
+			// Later versions leave a node that is in no other the space before it.
+			x.Parent = &Node{Nodes: []*Node{x}}
+		case ref != nil && x.Parent == n && c.m.postcssBefore(4, 17) && n.Index(x) < n.Index(ref):
+			c.m.unsupported(c.at, "."+c.name+"() that moves a CSS node to the back with this version of PostCSS")
+		}
 	}
 	return nodes
 }
@@ -612,8 +666,11 @@ func (c *jsCall) newCSS(typ string, props any) *Node {
 			n.HasBody = n.Type == AtRuleNode
 			items, _ := listOf(v)
 			for _, v := range items {
-				if x := cssNodeOf(v); x != nil && (x.up() != nil || c.m.run.postcssBefore(c.m, copyVersions)) {
+				if x := cssNodeOf(v); x != nil && (x.up() != nil || c.m.postcssBefore(5, 16)) {
 					v = cssNode(x.Clone())
+				}
+				if v == nil {
+					c.m.fail(c.at, "a CSS node with undefined in it")
 				}
 				n.Append(c.nodesFor(n, nil, v)...)
 			}
@@ -640,13 +697,53 @@ func (c *jsCall) parseCSS(s string) (root *Node) {
 	if throws(func() { root = ParseCSS(s) }) {
 		c.m.fail(c.at, "%s() of styles that are not valid", c.name)
 	}
+	if c.m.postcssBefore(4, 7) {
+		root.Walk(func(n *Node) bool {
+			if n.RawText != "" || strings.HasPrefix(n.Prop, "--") && (strings.TrimSpace(n.Value) != n.Value || strings.Contains(n.Value, "/*")) {
+				c.m.unsupported(c.at, "a comment or space that this version of PostCSS reads in another way")
+			}
+			return true
+		})
+	}
 	return root
 }
 
 // ---- the package ----
 
-// postcssVersions are the versions of the package that work like this file.
-var postcssVersions = lazyregexp.New(`^(?:[~^]?8(?:\.|$)|$)`)
+var (
+	// postcssVersions are the versions of the package that work like this file.
+	postcssVersions = lazyregexp.New(`^(?:[~^]?8(?:\.|$)|$)`)
+	postcssNumbers  = lazyregexp.New(`^8\.(\d{1,5})\.(\d{1,5})`)
+)
+
+// postcssVersion is a version of PostCSS 8 where the file knows which one the project has:
+// the second number times 1000, the third one and 1. The newest is 0.
+type postcssVersion int
+
+func (v postcssVersion) before(minor, patch int) bool { return v != 0 && int(v) <= minor*1000+patch }
+
+// postcssBefore says whether the project has PostCSS for the file m, in a version before
+// this one of PostCSS 8.
+func (m *jsModule) postcssBefore(minor, patch int) bool {
+	return m.postcssVersion().before(minor, patch)
+}
+
+func (m *jsModule) postcssVersion() postcssVersion {
+	dir := filepath.Dir(m.path)
+	v, known := m.run.postcssVersions[dir]
+	if !known {
+		if numbers := postcssNumbers.FindStringSubmatch(jsmodule.ReadFile(m.run.readFile).Version(dir, "postcss")); numbers != nil {
+			minor, _ := strconv.Atoi(numbers[1])
+			patch, _ := strconv.Atoi(numbers[2])
+			v = postcssVersion(minor*1000 + patch + 1)
+		}
+		if m.run.postcssVersions == nil {
+			m.run.postcssVersions = map[string]postcssVersion{}
+		}
+		m.run.postcssVersions[dir] = v
+	}
+	return v
+}
 
 // postcss finds the package for the file m. A project need not have it installed.
 func (m *jsModule) postcss() (any, bool) {
@@ -697,7 +794,7 @@ func (r *jsRun) postcssModule() *jsNative {
 	if r.postcss != nil {
 		return r.postcss
 	}
-	postcss := &jsNative{name: "postcss", names: strictFunction, call: notHere("postcss").call}
+	postcss := &jsNative{name: "postcss", names: strictFunction, call: func(c *jsCall) any { return c.newProcessor(c.args...).host }}
 	list := func(name string, split func(s string) []string) *jsNative {
 		return &jsNative{name: name, partly: true, call: func(c *jsCall) any {
 			s, ok := c.arg(0).(string)

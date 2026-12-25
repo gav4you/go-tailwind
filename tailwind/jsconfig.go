@@ -206,21 +206,23 @@ type jsRun struct {
 	postcss  *jsNative            // see postcssModule
 	// postcssFolders are where the copies of it are that the files and Tailwind have.
 	postcssFolders map[string]bool
-	extras         map[any]*Obj    // the properties of functions and other values, see props
-	errors         map[string]*Obj // see errorPrototype
-	parsed         map[string]*jsread.File
-	trying         int             // the calls of tryNode that run
-	symbols        int             // how many were made with Symbol()
-	unseen         int             // what runs is for the console, see consoleObject
-	warn           func(string)    // gets what the plugin that runs writes there, or nil
-	reader         *JSReader       // nil for a config for Tailwind 3
-	nodeOnly       bool            // Node runs all files, see JSReader.load
-	loaded         bool            // all files that it needs at once have run
-	tries          int             // the try statements and async functions that run
-	failed         bool            // Node has stopped at a mistake, see inBoth
-	required       map[string]bool // see findFile
-	others         []*otherPlugin  // the plugins that it imports in place of a port
-	pluginOptions  map[any]any     // what plugins of these were made with
+	// postcssVersions has the versions of it, for the folders of the files that ask.
+	postcssVersions map[string]postcssVersion
+	extras          map[any]*Obj    // the properties of functions and other values, see props
+	errors          map[string]*Obj // see errorPrototype
+	parsed          map[string]*jsread.File
+	trying          int             // the calls of tryNode that run
+	symbols         int             // how many were made with Symbol()
+	unseen          int             // what runs is for the console, see consoleObject
+	warn            func(string)    // gets what the plugin that runs writes there, or nil
+	reader          *JSReader       // nil for a config for Tailwind 3
+	nodeOnly        bool            // Node runs all files, see JSReader.load
+	loaded          bool            // all files that it needs at once have run
+	tries           int             // the try statements and async functions that run
+	failed          bool            // Node has stopped at a mistake, see inBoth
+	required        map[string]bool // see findFile
+	others          []*otherPlugin  // the plugins that it imports in place of a port
+	pluginOptions   map[any]any     // what plugins of these were made with
 
 	globals   map[string]any  // see global
 	made      map[string]any  // the global variables that the config made
@@ -843,10 +845,14 @@ func (m *jsModule) builtin(name string) (any, bool) {
 		return picocolors, true
 	case "postcss":
 		return m.postcss()
-	case "css-selector-tokenizer":
+	case "css-selector-tokenizer", "postcss-js":
+		if jsmodule.ReadFile(m.run.readFile).Folder(filepath.Dir(m.path), name) != "" {
+			return nil, false
+		}
+		if name == "postcss-js" {
+			return m.run.postcssJS(), true
+		}
 		return selectorTokenizer, true
-	case "postcss-js":
-		return postcssJS, true
 	case "postcss-selector-parser":
 		return m.selectorParser()
 	}
@@ -855,7 +861,7 @@ func (m *jsModule) builtin(name string) (any, bool) {
 	}
 	if jsmodule.IsPostCSSPlugin(name) {
 		return &jsNative{name: name, names: strictFunction, call: func(*jsCall) any {
-			return NewObj("postcssPlugin", name)
+			return NewObj("postcssPlugin", name, "Once", notHere(name))
 		}, props: NewObj("postcss", true)}, true
 	}
 	if port := FindPort(name); port != nil && m.run.reader == nil {
@@ -1115,14 +1121,10 @@ var picocolors = func() *Obj {
 	return o
 }()
 
-// postcssJS is the package postcss-js, and selectorTokenizer css-selector-tokenizer. Some
-// plugins, such as daisyUI 4, load them for an option that hardly any project uses.
-var (
-	postcssJS = NewObj("objectify", notHere("postcss-js.objectify"), "parse", notHere("postcss-js.parse"),
-		"async", notHere("postcss-js.async"), "sync", notHere("postcss-js.sync"))
-	selectorTokenizer = NewObj("parse", notHere("css-selector-tokenizer.parse"), "stringify", notHere("css-selector-tokenizer.stringify"),
-		"parseValues", notHere("css-selector-tokenizer.parseValues"), "stringifyValues", notHere("css-selector-tokenizer.stringifyValues"))
-)
+// selectorTokenizer is the package css-selector-tokenizer where it is not installed. Some
+// plugins, such as daisyUI 4, load it for an option that few projects use.
+var selectorTokenizer = NewObj("parse", notHere("css-selector-tokenizer.parse"), "stringify", notHere("css-selector-tokenizer.stringify"),
+	"parseValues", notHere("css-selector-tokenizer.parseValues"), "stringifyValues", notHere("css-selector-tokenizer.stringifyValues"))
 
 // moduleModule is Node's module for ES modules that make a require() of their
 // own.

@@ -503,21 +503,10 @@ func (m *jsModule) throw(s *jsScope, d *jsread.Throw) {
 
 // try runs a try statement. What needs an engine stops the config anyway.
 func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsEnd) {
-	level := r.level
 	r.tries++
 	defer func() { r.tries-- }()
 	run := func(s *jsScope, body []jsread.Stmt) (thrown *posError) {
-		defer func() {
-			if e := recover(); e != nil {
-				ok := false
-				if thrown, ok = e.(*posError); !ok || thrown.final {
-					panic(e)
-				}
-				r.level = level
-			}
-		}()
-		result, end = r.block(m, s, body)
-		return nil
+		return r.catch(func() { result, end = r.block(m, s, body) })
 	}
 	thrown := run(s, d.Body)
 	if thrown != nil && d.Catch != nil {
@@ -544,6 +533,24 @@ func (r *jsRun) try(m *jsModule, s *jsScope, d *jsread.Try) (result any, end jsE
 		panic(thrown)
 	}
 	return result, end
+}
+
+// catch runs f and gives the mistake that a catch gets, if there is one.
+func (r *jsRun) catch(f func()) (thrown *posError) {
+	level := r.level
+	r.tries++
+	defer func() {
+		r.tries--
+		if e := recover(); e != nil {
+			ok := false
+			if thrown, ok = e.(*posError); !ok || thrown.final {
+				panic(e)
+			}
+			r.level = level
+		}
+	}()
+	f()
+	return nil
 }
 
 // count stops a config that runs for too long, or that keeps more and more.
@@ -1000,7 +1007,7 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 				*g = *other
 			}
 		}
-		f := m.eval(s, p.Value).(*jsFunc)
+		f := m.eval(s, p.Function(name)).(*jsFunc)
 		f.parts().home = o
 		if p.Getter {
 			g.f = f
@@ -1036,7 +1043,11 @@ func (m *jsModule) evalObject(s *jsScope, x *jsread.Object) any {
 			}
 			continue
 		}
-		v := m.eval(s, p.Value)
+		value := p.Value
+		if p.Computed != nil {
+			value = p.Function(name)
+		}
+		v := m.eval(s, value)
 		if fn, ok := p.Value.(*jsread.Func); ok && fn.Method {
 			v.(*jsFunc).parts().home = o
 		}
@@ -1342,10 +1353,12 @@ func (m *jsModule) runFunc(at jsread.Node, f *jsFunc, call *jsFrame) (result any
 // promise is what an async function gives. All that the function does before its
 // first await it does at once, in Node too, but nothing here can wait for its
 // result. A mistake in it ends Node later on, whether or not a try is around the call.
+const promiseName = "a promise"
+
 func promise(mistake any) *jsHost {
 	switch e := mistake.(type) {
 	case nil:
-		return &jsHost{name: "a promise"}
+		return &jsHost{name: promiseName}
 	case *posError:
 		e.final = true
 	}
@@ -1787,11 +1800,13 @@ func (m *jsModule) operate(at jsread.Node, op string, l, r any) any {
 		if m.run.noNumber(l) && !isText(r) || m.run.noNumber(r) && !isText(l) {
 			return m.operate(at, "===", l, r)
 		}
-		if jsTypeof(l) != jsTypeof(r) {
-			l, r = m.primitive(at, l), m.primitive(at, r)
-			if jsTypeof(l) != jsTypeof(r) {
-				return m.num(at, l) == m.num(at, r)
+		if isAnyObject(l) != isAnyObject(r) {
+			if l, r = m.primitive(at, l), m.primitive(at, r); isNullish(l) || isNullish(r) {
+				return false
 			}
+		}
+		if !isAnyObject(l) && jsTypeof(l) != jsTypeof(r) {
+			return m.num(at, l) == m.num(at, r)
 		}
 		return m.operate(at, "===", l, r)
 	case "!=":

@@ -81,6 +81,7 @@ var libraryNames = map[string]string{
 		trimRight:0 trimStart:0 valueOf:0`,
 	"Symbol":            "for keyFor",
 	"Symbol.prototype":  "toString:0 valueOf:0",
+	"structuredClone":   "",
 	"unescape":          "",
 	"WeakMap":           "",
 	"WeakMap.prototype": "delete get has set:2",

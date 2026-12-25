@@ -475,8 +475,11 @@ var (
 func message(err error) string {
 	s := command + ": " + shortPaths(strings.TrimPrefix(err.Error(), "go4wind: "))
 	var needsEngine *tailwind.UnsupportedError
-	if errors.As(err, &needsEngine) {
+	switch {
+	case errors.As(err, &needsEngine):
 		s += "\nThe command go4windjs has one, in Go too: https://github.com/gav4you/go4wind#configs-that-run-code"
+	case strings.Contains(s, ": it is not installed, and not one "):
+		s += "\nHow to get it, with npm or without: https://github.com/gav4you/go4wind/blob/main/docs/config.md#plugins-from-npm"
 	}
 	return s
 }
