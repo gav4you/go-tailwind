@@ -141,10 +141,15 @@ func TestWatchNames(t *testing.T) {
 		}
 	}
 	install := func(version string) error { // as pnpm does it
-		if err := os.Symlink(p.path("store/pkg@"+version), p.path("node_modules/new")); err != nil {
+		from, to := p.path("node_modules/new"), p.path("node_modules/pkg")
+		if err := os.Symlink(p.path("store/pkg@"+version), from); err != nil {
 			return err
 		}
-		return os.Rename(p.path("node_modules/new"), p.path("node_modules/pkg"))
+		if os.Rename(from, to) == nil {
+			return nil
+		}
+		os.Remove(to) // Windows puts no folder in the place of another one
+		return os.Rename(from, to)
 	}
 	pkg, noLinks := "store/pkg@1", install("1")
 	if noLinks != nil {
