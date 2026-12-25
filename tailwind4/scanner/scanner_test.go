@@ -113,7 +113,8 @@ func TestTrees(t *testing.T) {
 	if runtime.GOOS == "linux" { // elsewhere some names are not possible, or the same as others
 		trees = append(trees, data.Trees...)
 	}
-	all := t.TempDir()
+	all, err := filepath.EvalSymlinks(t.TempDir()) // as when it was recorded
+	must(t, err)
 	t.Chdir(all)
 	for i, tr := range trees {
 		tr.check(t, filepath.Join(all, "tree"), i)
@@ -147,13 +148,11 @@ func (tr *tree) check(t *testing.T, folder string, i int) {
 	names := s.Scan()
 
 	// A file can be found by its own path and through a link
-	resolvedRoot, err := filepath.EvalSymlinks(root)
-	must(t, err)
 	var files []string
 	for _, file := range s.Files() {
 		file, err := filepath.EvalSymlinks(file)
 		must(t, err)
-		file, err = filepath.Rel(resolvedRoot, file)
+		file, err = filepath.Rel(root, file)
 		must(t, err)
 		files = append(files, filepath.ToSlash(file))
 	}

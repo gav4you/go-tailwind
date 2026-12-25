@@ -47,7 +47,11 @@ func newWatched(t *testing.T) *watched {
 	if runtime.GOOS == "windows" {
 		t.Skip("cannot send the signal that stops it")
 	}
-	return &watched{t: t, dir: t.TempDir()}
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // messages have it like this
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &watched{t: t, dir: dir}
 }
 
 func (w *watched) save(name, text string) {
