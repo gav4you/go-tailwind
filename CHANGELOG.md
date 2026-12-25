@@ -13,6 +13,11 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - `gotw` reads more of JavaScript in configs: the functions of `Math` for angles, logarithms and powers of e, lists with gaps, `atob()` and `btoa()`, and messages on the console with the time in them.
 - `gotwjs` builds with packages that `gotw` has itself, such as lodash, when they are not installed. Its `Math.exp()`, `Math.log()` and `Math.atan2()` give the last digit that Node gives.
 - Front ends with Tailwind 4 and many stylesheets build faster, in Vite and with PostCSS, because `gotw` makes up to eight of them at the same time. A Vite build with 300 stylesheets of components takes 1.2 s in place of 2.1, and 6.6 s with Tailwind's own plugin. The plugin file in your project stays as it is.
+- When a plugin has something to say, `gotw` passes it on, such as `Cannot find "mdi--hom". Bad icon name?` from `@iconify/tailwind`. With Tailwind 4 such a name can end the build. Then the reason is with the error now, which was only "Cannot convert undefined or null to object".
+- With Tailwind 4, `gotw` warns about the `@import` of a font that comes after `@import "tailwindcss"`. Browsers pass over it there, so the font is missing.
+- With Tailwind 4, `-minify`, `-optimize` and `-browsers` say which broken CSS they leave out, and where it is. One wrong value can take more along: in `@theme` it is every variable before it, as with Tailwind, and only in the minified stylesheet.
+- `gotw check` reports each name that lacks a color or a font in your theme when it stands next to other classes of Tailwind's, such as `border-input` in a component that was copied from somewhere else, or `font-inter`. It kept some of them to itself. So if it is one of your tests, it can start to fail.
+- `gotw check` suggests the right class more often. For `min-w-sm` it had `max-w-sm`, which does the opposite, and has `min-w-[24rem]` now. For `hidden xs:block` it had `max-sm:block`, and now says that the theme has no breakpoint `xs`. With Tailwind 3 it says why `bg-brand/90` has no CSS when `bg-brand` has.
 - [A loader for webpack, Rspack and Turbopack](docs/front-ends.md#in-a-node-build) with Tailwind 4, which `gotw -webpack-loader` writes. It takes the place of `@tailwindcss/webpack` and `@tailwindcss/turbopack`, and the CSS is the same. It also has source maps, and says where a mistake is.
 
 ### Fixed
@@ -26,6 +31,7 @@ Version 1.1.0 is settled and only gets corrections, so what is new goes here.
 - Configs with rare JavaScript got other values than from Node, without an error: a regular expression or a function in a sum, such as `/a/ + 1`, one of JavaScript's own functions compared with itself, `arguments` as a text, and a name that is used above the line with its `let` or `const`. Now they get Node's, or `gotw` says that it can't read them.
 - `gotw` stopped at a function that a config declares in a block and calls after it, and at a variable that first had the time or a random number and then got another value.
 - With Tailwind 3, `-minify` wrote a few rare things in another way than Tailwind's command: selectors with a namespace or with a comment in an attribute, addresses with a `^` in them, and SVG images with a path or a `transform` that isn't valid. Random tests found them. No public project that we tried has one.
+- When a page imports a package of the project itself that isn't there, because a tool such as sqlc has yet to write it, the warning said to add it with `go get`. Now it says to run that tool first, and the build doesn't wait for the `go` command.
 
 ## v1.1.0 (not released yet)
 

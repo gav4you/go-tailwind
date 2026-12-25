@@ -195,6 +195,32 @@ func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
 // Warnings returns what Tailwind says about the configs and plugins.
 func (c *Compiler) Warnings() []string { return slices.Clone(c.warnings) }
 
+// LateImports returns the places of the `@import` rules in the last build that
+// browsers pass over, because other rules come before them or around them. Each one
+// after `@import "tailwindcss"` is such a rule, because Tailwind's own rules are in the
+// place of that.
+func (c *Compiler) LateImports() (places []*Place) {
+	isLate := false
+	var find func(nodes []*node)
+	find = func(nodes []*node) {
+		for _, n := range nodes {
+			isAtRule := n.kind == atRuleNode
+			switch {
+			case isAtRule && n.name == "@import":
+				if isLate {
+					places = append(places, n.src)
+				}
+			case n.kind == commentNode, isAtRule && n.name == "@charset", isAtRule && n.name == "@layer" && len(n.nodes) == 0:
+			default:
+				isLate = true
+				find(n.nodes)
+			}
+		}
+	}
+	find(c.tree)
+	return places
+}
+
 // Root returns the folder that the stylesheet names to find class names in, or
 // nil when it names none.
 func (c *Compiler) Root() *Root {

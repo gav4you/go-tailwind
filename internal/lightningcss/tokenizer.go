@@ -89,6 +89,8 @@ type tokenizer struct {
 	lookingFor []string
 	seenSubst  bool
 	looking    bool
+
+	skipped []Skipped // see Parser.skip
 }
 
 func (t *tokenizer) eof() bool             { return t.pos >= len(t.input) }

@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/gav4you/go4wind/internal/jsread"
 )
@@ -40,29 +41,60 @@ func (m *jsModule) declareRandom(s *jsScope, d *jsread.VarDecl) bool {
 	return true
 }
 
-// consoleObject is console. What a config writes on it is not shown. So there a random
-// number can be any, as in
+// consoleObject is console. Only the warnings and errors of a plugin are shown, such as
+// that there is no icon with a name. The rest is thanks and advertisements mostly. So
+// there a random number can be any, as in
 //
 //	console.log(`╰─ ${messages[Math.floor(Math.random() * messages.length)]}`)
 var consoleObject = func() *jsHost {
 	o := NewObj()
-	for _, k := range []string{"debug", "error", "info", "log", "warn"} {
+	for _, k := range []string{"debug", "info", "log"} {
 		o.Set(k, &jsNative{name: k, call: func(*jsCall) any { return nil }})
+	}
+	for _, k := range []string{"error", "warn"} {
+		o.Set(k, &jsNative{name: k, call: func(c *jsCall) any {
+			if warn := c.m.run.warn; warn != nil {
+				warn(consoleText(c.args))
+			}
+			return nil
+		}})
 	}
 	return &jsHost{name: "console", props: o}
 }()
 
+// consoleText is what the console shows for values. For an error Node also has where in
+// the code it is from, and for an object what is in it.
+func consoleText(args []any) string {
+	texts := make([]string, len(args))
+	for i, a := range args {
+		texts[i] = jsTypeof(a)
+		switch a := a.(type) {
+		case nil, jsread.Null, string, float64, bool:
+			texts[i] = jsToString(a)
+		case *Obj:
+			if a.js != nil && a.js.isError {
+				texts[i] = jsErrors[0]
+				if message, _ := a.prop("message"); isText(message) && message != "" {
+					texts[i] = message.(string)
+				}
+			}
+		}
+	}
+	return strings.Join(texts, " ")
+}
+
 // forConsole works out what a config writes on the console.
-func (m *jsModule) forConsole(s *jsScope, call *jsread.Call) {
+func (m *jsModule) forConsole(s *jsScope, call *jsread.Call) (args []any) {
 	for i, arg := range call.Args {
 		func() {
 			if s.onlyReads(arg) {
 				m.run.unseen++
 				defer func() { m.run.unseen-- }()
 			}
-			m.evalList(s, call, call.Args[i:i+1])
+			args = append(args, m.evalList(s, call, call.Args[i:i+1])...)
 		}()
 	}
+	return args
 }
 
 // onlyReads reports whether expressions change nothing and call nothing that could keep

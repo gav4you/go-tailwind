@@ -407,6 +407,14 @@ func (l list) with(src string, w classfind.Word) []string {
 	return out
 }
 
+// hasFull reports whether the list has a class for this value of CSS, which is one
+// of the suggestions: "cursor-n-resize": "n-resize".
+func (l list) hasFull(value string, suggestions []string) bool {
+	return slices.ContainsFunc(l.Words, func(w classfind.Word) bool {
+		return strings.HasSuffix(w.Text, "-"+value) && slices.Contains(suggestions, w.Text)
+	})
+}
+
 // isClasses reports whether a text, if it is one, is a list of classes: half of
 // its words exist, and two can only be Tailwind's. One is enough unless the text
 // can be CSS: "text-decoration: line-through", "opacity 1s, color 1s ease-in-out".
@@ -450,8 +458,8 @@ func (c *checker) lists(file, src string) []list {
 		if !l.isClasses() {
 			continue
 		}
-		if l.Kind == classfind.Code && l.exist == 0 && slices.ContainsFunc(l.Words, func(w classfind.Word) bool { return proseRe.MatchString(w.Text) }) {
-			continue // "file_classes": "By class, all (CSV)"
+		if l.Kind == classfind.Code && l.utilities == 0 && l.exist*2 < len(l.Words) && slices.ContainsFunc(l.Words, func(w classfind.Word) bool { return proseRe.MatchString(w.Text) }) {
+			continue // "file_classes": "By class, all in one group (CSV)"
 		}
 		out = append(out, l)
 	}
@@ -490,11 +498,15 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				i += strings.Count(class, " ")
 			} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
 				continue
-			} else if f = c.Judge(w.Text, l.with(src, w)...); !f.Likely {
+			} else if f = c.Judge(w.Text, l.with(src, w)...); l.Kind == classfind.Loose && l.hasFull(w.Text, f.Suggestions) {
+				continue
+			} else if !f.Likely {
 				// Next to Tailwind's classes, or in a file of them, one that is
-				// close to another of them is a slip as well. And prose is that of
+				// close to another of them is a slip as well, and text-heading
+				// needs a color that the theme lacks. And prose is that of
 				// Tailwind's plugin.
-				near := (len(f.Suggestions) > 0 || f.Default) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
+				lacks := f.Lacks != "" && l.Kind != classfind.Loose && !ownStartRe.MatchString(w.Text)
+				near := (len(f.Suggestions) > 0 || f.Default || lacks) && (l.utilities >= 2 || mostExist && strings.Contains(w.Text, "-")) && !c.hasFamily(l, w.Text)
 				isProse := w.Text == "prose" && f.Plugin != "" && l.utilities > 0
 				if !near && !isProse && (!c.strict || l.Kind == classfind.Loose || l.Kind == classfind.Code && l.exist == 0 || c.missing.has(w.Text)) {
 					continue
@@ -609,9 +621,12 @@ func (c *checker) spaced(src string, words []classfind.Word) (class string, f cl
 var (
 	letterRe    = lazyregexp.New(`\pL`)
 	entityRe    = lazyregexp.New(`&#?\w+;`)
-	directiveRe = lazyregexp.New(`^@[\w.]*(?:\(|$)`)
+	directiveRe = lazyregexp.New(`^@[\w.]*(?:[(,;]|$)`)
 	selectorRe  = lazyregexp.New(`^[.#]|^\[[^:]*\]$`)
 	proseRe     = lazyregexp.New(`^\pL+[,.;!?]$`)
+	// ownStartRe matches classes that take a color and that often are one's own:
+	// from-left, to-top.
+	ownStartRe = lazyregexp.New(`^(?:from|via|to|accent)-`)
 	// regexpRe matches the pieces of a regular expression that looks for classes:
 	// class="(btn-[^"]+)", class="text-[a-z]+".
 	regexpRe = lazyregexp.New(`^\(|\[\^|\][+*?]$`)
@@ -623,7 +638,7 @@ func couldBeClass(word string) bool {
 	if !letterRe.MatchString(word) || regexpRe.MatchString(word) || strings.HasSuffix(word, "-") || strings.Contains(word, `\`) || entityRe.MatchString(word) {
 		return false
 	}
-	if word != "@container" && directiveRe.MatchString(word) { // @if(...), @Model.Class
+	if word != "@container" && directiveRe.MatchString(word) || strings.HasPrefix(word, "::") { // @if(...), @Model.Class, ::Class
 		return false
 	}
 	depth := 0

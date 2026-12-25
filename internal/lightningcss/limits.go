@@ -57,19 +57,19 @@ type tooMuch struct {
 
 // transform reads a style sheet, minifies it for the targets, and prints it, up to most
 // bytes. An error is an *Error.
-func transform(css string, flags parserFlags, t Targets, minify bool, most int) (out string, err error) {
+func transform(css string, flags parserFlags, t Targets, minify bool, most int) (out string, skipped []Skipped, err error) {
 	defer func() {
 		switch r := recover().(type) {
 		case nil:
 		case tooMuch:
-			out, err = "", errorAt(css, r.pos, r.message)
+			out, skipped, err = "", nil, errorAt(css, r.pos, r.message)
 		default:
 			panic(r)
 		}
 	}()
 	s := parseStylesheet(css, flags)
 	if err := s.Minify(t); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return s.toCSS(minify, t, most), nil
+	return s.toCSS(minify, t, most), s.skipped, nil
 }

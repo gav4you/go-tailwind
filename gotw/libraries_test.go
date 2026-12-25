@@ -547,22 +547,32 @@ func TestLibrariesWarnings(t *testing.T) {
 	tree(t, dir, "templ", templStub)
 	tree(t, dir, "app", app, map[string]string{
 		"go.mod":           app["go.mod"] + replaceUI + replaceTempl,
-		"views/more.templ": "package views\n\nimport (\n\t\"example.com/missing/card\"\n\t\"example.com/ui/theme/dark\"\n)\n\ntempl More() {\n\t<p class={ \"m-2\", dark.Panel }>@card.Card()</p>\n}\n",
+		"views/more.templ": "package views\n\nimport (\n\t\"example.com/app/db\"\n\t\"example.com/missing/card\"\n\t\"example.com/ui/theme/dark\"\n)\n\ntempl More(u db.User) {\n\t<p class={ \"m-2\", dark.Panel }>@card.Card()</p>\n}\n",
+		"db/query.sql":     "SELECT 'p-9';\n",
 	})
 	o := Options{Dir: filepath.Join(dir, "app"), Content: TemplContent}
 	got, res := classes(t, o)
 	if want := "m-1 m-2 p-1 p-3 p-5 p-6 p-7"; got != want {
 		t.Errorf("missing packages: classes %s, want %s", got, want)
 	}
-	if w := res.Warnings; len(w) != 2 || !strings.HasPrefix(w[0], "classes from example.com/missing/card may be missing: ") ||
-		!strings.HasPrefix(w[1], "classes from example.com/ui/theme/dark may be missing: ") {
+	// go get would not help with a package of the app itself.
+	own := "classes from example.com/app/db may be missing: the project has no Go files there. If a tool such as sqlc writes them, run that first"
+	if w := res.Warnings; len(w) != 3 || w[0] != own ||
+		!strings.HasPrefix(w[1], "classes from example.com/missing/card may be missing: ") ||
+		!strings.HasPrefix(w[2], "classes from example.com/ui/theme/dark may be missing: ") {
 		t.Errorf("missing packages: warnings %q", w)
 	}
+	t.Run("ask go", func(t *testing.T) {
+		askGo(t)
+		if _, asked := classes(t, o); !slices.Equal(asked.Warnings, res.Warnings) {
+			t.Errorf("missing packages: warnings %q, want %q", asked.Warnings, res.Warnings)
+		}
+	})
 
 	t.Setenv("PATH", "")
 	got, res = classes(t, o)
-	if want := "m-1 m-2 p-1 p-3 p-5 p-6 p-7"; got != want || len(res.Warnings) != 1 ||
-		!strings.HasPrefix(res.Warnings[0], "classes from example.com/missing/card and example.com/ui/theme/dark may be missing: ") {
+	if want := "m-1 m-2 p-1 p-3 p-5 p-6 p-7"; got != want || len(res.Warnings) != 2 || res.Warnings[0] != own ||
+		!strings.HasPrefix(res.Warnings[1], "classes from example.com/missing/card and example.com/ui/theme/dark may be missing: ") {
 		t.Errorf("no go command: classes %s, want %s; warnings %q", got, want, res.Warnings)
 	}
 	askGo(t)

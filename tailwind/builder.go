@@ -155,11 +155,12 @@ func (c *Context) withPlugins(layers []Plugin) *Context {
 			}
 		}
 		if b.kept.base == nil {
-			b.kept.base = newContext(c.cfg, !c.opts.PostCSS, layers)
+			b.kept.base = newContext(c.cfg, c.opts, !c.opts.PostCSS, layers)
 		}
+		b.kept.base.opts = c.opts // the plugins of the config know this Context
 		n = b.kept.base.fork()
 	case c.offs == nil || len(layers) > 0: // not one of NewContext, or not enough
-		n = newContext(c.cfg, !c.opts.PostCSS, layers)
+		n = newContext(c.cfg, c.opts, !c.opts.PostCSS, layers)
 	}
 	n.opts, n.builder = c.opts, c.builder
 	return n

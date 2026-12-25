@@ -49,6 +49,46 @@ func TestConfigFiles(t *testing.T) {
 	}
 }
 
+// TestPluginWarnings has a plugin that writes on the console when it has no icon for a
+// name. If it returns nothing then, the build ends with Tailwind 4. With Tailwind 3 the
+// plugin runs only once, and is asked only once for a name.
+func TestPluginWarnings(t *testing.T) {
+	const config = `module.exports = { content: ["*.html"], plugins: [({ matchComponents }) => {
+  console.log("Thank you!")
+  console.warn("Old option:", null, 5, {})
+  matchComponents({ icon: name => {
+    if (name === "home") return { width: "1em" }
+    if (name === "none") console.error("No icon:", new Error(name))
+    else console.warn("No icon:", new (class extends TypeError {})(name), new Error())
+    return name === "none" ? undefined : {}
+  }})
+}] }`
+	const old = "Old option: null 5 object, "
+	for version, project := range map[int]struct{ css, second, third string }{
+		3: {"@tailwind components;", "No icon: hose Error", "No icon: none"},
+		4: {"@import 'tailwindcss/utilities';\n@config './tailwind.config.js';", old + "No icon: hose Error", "Cannot convert undefined or null to object. The plugin says: No icon: none"},
+	} {
+		p := newProject(t, map[string]string{"tailwind.config.js": config, "app.css": project.css})
+		b := NewBuilder(Options{Version: version, Dir: p.dir, Input: p.path("app.css")})
+		for _, step := range []struct{ page, want string }{
+			{"icon-[home] icon-[hom] hover:icon-[hom]", old + "No icon: hom Error"},
+			{"icon-[home] icon-[hose]", project.second},
+			{"icon-[home] icon-[none]", project.third},
+		} {
+			p.write("a.html", step.page)
+			var got string
+			if res, err := b.Build(); err != nil {
+				got = err.Error()
+			} else {
+				got = strings.Join(res.Warnings, ", ")
+			}
+			if got != step.want {
+				t.Errorf("Tailwind %d, %s:\ngot  %s\nwant %s", version, step.page, got, step.want)
+			}
+		}
+	}
+}
+
 // TestLineClamp expects that the plugin @tailwindcss/line-clamp is left out
 // where Tailwind runs as a PostCSS plugin. TestConfigFiles has what the command
 // makes of it.

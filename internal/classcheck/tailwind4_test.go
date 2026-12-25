@@ -61,6 +61,12 @@ func TestMistakes4(t *testing.T) {
 		blur-0 blur-none
 		backdrop-blur-0 backdrop-blur-none
 		-order-first order-first
+		max-h-4xl max-h-(--container-4xl) max-w-4xl
+		border-x-none border-x-0
+		border-px border
+		inset-l-4 left-4
+		max-w-sceen max-w-screen
+		size-sm size-(--container-sm) max-w-sm
 
 		mt4 mt-4
 		w-100px w-[100px]
@@ -169,8 +175,8 @@ func TestVariants4(t *testing.T) {
 		"md:hovr:flex":         "hovr md:hover:flex",
 		"dark-hover:flex":      "dark-hover dark:hover:flex",
 		"tablet:flex":          "tablet md:flex",
-		"xs:flex":              "xs max-sm:flex",
-		"3xl:flex":             "3xl 2xl:flex",
+		"xs:flex":              "xs ",
+		"3xl:flex":             "3xl ",
 		"hoccus:flex":          "hoccus hocus:flex",
 		"startng:flex":         "startng starting:flex",
 		"@lgg:flex":            "@lgg @lg:flex",
@@ -210,7 +216,11 @@ func TestOwnNames4(t *testing.T) {
 		duration duration-500
 		from-33 from-33%
 		lucide-arrow-down
+		openai:gpt-5
+		d-8841
+		size-screen
 		d-flex flex
+		col-md-6 md:col-span-6
 		center text-center
 	`)
 	for name := range ordinary {

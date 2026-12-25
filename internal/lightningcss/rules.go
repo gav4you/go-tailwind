@@ -170,8 +170,9 @@ type Stylesheet struct {
 	// without the delimiters.
 	LicenseComments []string
 
-	source string
-	flags  parserFlags
+	source  string
+	flags   parserFlags
+	skipped []Skipped
 }
 
 // styleContext is the chain of parent style rules while printing nested rules.
@@ -206,13 +207,16 @@ func parseStylesheet(css string, flags parserFlags) *Stylesheet {
 		start := p.State()
 		b, ok := p.nextByte()
 		if !ok {
+			s.skipped = p.t.skipped
 			return s
 		}
 		if b == '@' {
 			if tok, err := p.NextIncludingWhitespaceAndComments(); err == nil && tok.Type == TAtKeyword {
 				if first && equalFold(tok.Value, "charset") {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-				} else if r, err := parseTopLevelAtRule(p, tok.Value, start.pos, &top); err == nil && r != nil {
+				} else if r, err := parseTopLevelAtRule(p, tok.Value, start.pos, &top); err != nil {
+					p.skip(start.pos, DeclarationBlock{})
+				} else if r != nil {
 					s.Rules = append(s.Rules, r)
 				}
 				continue
@@ -222,6 +226,8 @@ func parseStylesheet(css string, flags parserFlags) *Stylesheet {
 		r, err := parseQualifiedRule(p, false)
 		if err == nil {
 			s.Rules = append(s.Rules, r)
+		} else {
+			p.skip(start.pos, DeclarationBlock{})
 		}
 		if err != errBadDeclaration {
 			top = topBody
@@ -259,7 +265,9 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseNestedAtRule(p, tok.Value, start.pos, nested); err == nil && r != nil {
+			if r, err := parseNestedAtRule(p, tok.Value, start.pos, nested); err != nil {
+				p.skip(start.pos, DeclarationBlock{})
+			} else if r != nil {
 				rules = append(rules, r)
 			}
 			continue
@@ -267,6 +275,8 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 		p.Reset(start)
 		if r, err := parseQualifiedRule(p, nested); err == nil {
 			rules = append(rules, r)
+		} else {
+			p.skip(start.pos, DeclarationBlock{})
 		}
 	}
 }
@@ -334,15 +344,16 @@ func looksLikeCustomProperty(p *Parser) bool {
 // item that is neither a declaration nor a rule is an error, and upstream
 // then drops every declaration parsed so far into decls.
 func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
-	fail := func() {
-		decls.Normal, decls.Important = nil, nil
-	}
 	for {
 		p.SkipWhitespace()
 		start := p.State()
 		tok, err := p.NextIncludingWhitespaceAndComments()
 		if err != nil {
 			return
+		}
+		fail := func() {
+			p.skip(start.pos, *decls)
+			decls.Normal, decls.Important = nil, nil
 		}
 		switch tok.Type {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
@@ -434,6 +445,7 @@ func parseKeyframes(p *Parser) []Keyframe {
 			continue
 		case TAtKeyword:
 			parseAtRule(p, func(*Parser) (atRulePrelude, error) { return atRulePrelude{}, errInvalidValue })
+			p.skip(start.pos, DeclarationBlock{})
 			continue
 		}
 		p.Reset(start)
@@ -441,6 +453,7 @@ func parseKeyframes(p *Parser) []Keyframe {
 			return ParseCommaSeparated(p, parseKeyframeSelector)
 		})
 		if p.ExpectCurlyBracketBlock() != nil || err != nil {
+			p.skip(start.pos, DeclarationBlock{})
 			continue
 		}
 		if d, err := ParseNestedBlock(p, parseDeclarationBlock); err == nil {
@@ -457,6 +470,7 @@ func parseRuleBody(p *Parser, declaration func(name string, p *Parser) error, at
 	var first error
 	for {
 		p.SkipWhitespace()
+		start := p.Position()
 		tok, err := p.NextIncludingWhitespaceAndComments()
 		if err != nil {
 			return first
@@ -481,6 +495,9 @@ func parseRuleBody(p *Parser, declaration func(name string, p *Parser) error, at
 				}
 				return struct{}{}, declaration(tok.Value, p)
 			})
+		}
+		if err != nil {
+			p.skip(start, DeclarationBlock{})
 		}
 		if first == nil {
 			first = err
