@@ -4,7 +4,7 @@ name: phones
 
 on:
   push:
-    branches: [claude/project-thread-keyxhf]
+    branches: [phones]
     paths: [.github/workflows/phones.yml, research/phones/**]
 
 permissions:
