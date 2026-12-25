@@ -129,6 +129,11 @@ type CheckResult struct {
 //
 // It says nothing about that when the options do not tell which files a build
 // scans, or when the page may be in a file that a build writes and git ignores.
+//
+// With Tailwind 4 it also reports the rules of the project that are in no layer and set
+// something else than a class on the same element. They win against all of Tailwind's
+// classes, so that one has no effect. Such a problem is at the place of the rule, and
+// Class is the first class that it takes the effect from.
 func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -198,6 +203,16 @@ func Check(o Options, co CheckOptions) (res CheckResult, err error) {
 		slices.SortStableFunc(found[i], func(a, b Problem) int { return cmp.Or(a.Line-b.Line, a.Column-b.Column) })
 	}
 	res.Problems = slices.Concat(found...)
+	if c.unlayered != nil && err == nil {
+		var own []Problem // in stylesheets
+		own, err = c.unlayered.problems(c, b.compiled())
+		for _, p := range own {
+			if !slices.Contains(res.Files, p.File) {
+				res.Files = append(res.Files, p.File)
+			}
+		}
+		res.Problems = append(res.Problems, own...)
+	}
 	res.Remarks = c.commonCauses(len(res.Problems))
 	if e, ok := b.engine.(*tailwind4Engine); ok {
 		res.Remarks = append(res.Remarks, openImports(b.compiled())...)
@@ -353,7 +368,11 @@ func (b *Builder) checker4(co CheckOptions) (c *checker, files []string, err err
 		missing: b.newMissing(4, own, scanned, b.input),
 	}
 	c.missing.sources = scanner.Sources(compiled, b.o.Dir)
-	return c, files, own.addVariants(c)
+	if err := own.addVariants(c); err != nil {
+		return nil, nil, err
+	}
+	c.unlayered = findUnlayered(compiled.Tree())
+	return c, files, nil
 }
 
 // ownFiles returns those of the content files that are the project's own and no
@@ -388,6 +407,7 @@ type checker struct {
 	plugins   string                                 // the file that says which plugins there are, or ""
 	missing   *missing
 	others    *others
+	unlayered *unlayered // with Tailwind 4
 
 	forbid, allow []rule
 
@@ -478,6 +498,7 @@ func (c *checker) lists(file, src string) []list {
 // check returns the problems in a file and how many classes it has.
 func (c *checker) check(file, src string) (problems []Problem, classes int) {
 	lists := c.lists(file, src)
+	c.unlayered.look(c, file, src, lists)
 	exist, utilities := 0, 0
 	for _, l := range lists {
 		classes += len(l.Words)

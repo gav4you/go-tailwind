@@ -88,6 +88,8 @@ var both = []list{
 	{"p-4 p-2", "p-2"},
 	{"p-[3px] p-2", "p-2"},
 	{"p-2 p-[3px]", "p-[3px]"},
+	{"text-lg font-bold [font:12px_serif]", "[font:12px_serif]"},
+	{"[font:12px_serif] text-lg"},
 
 	// A class goes when later ones set all its sides, alone or together.
 	{"px-2 p-4", "p-4"},

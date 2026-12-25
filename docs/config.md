@@ -182,6 +182,33 @@ module.exports = {
 
 The input CSS can hold your own styles in `@layer base`, `@layer components` and `@layer utilities`. With Tailwind 3, classes in the last two work with variants (`md:btn`) and `@apply`, and only those you use come out. With Tailwind 4, that takes `@utility btn { … }`, and all that is in a `@layer` comes out.
 
+**With Tailwind 4, put each rule into a layer.** All of Tailwind's classes are in one, and in every browser a rule in no layer wins against all rules in layers, wherever it stands and however short its selector is:
+
+```css
+@import "tailwindcss";
+
+* { margin: 0; padding: 0; }     /* no p-4 and no mt-2 has an effect */
+a { color: #0a7; }               /* no text-white on a link */
+.card { padding: 1rem; }         /* no p-8 and no md:p-8 next to card */
+```
+
+In a layer, the classes win:
+
+```css
+@layer base {
+  a { color: #0a7; }
+}
+@layer components {
+  .card { padding: 1rem; }
+}
+```
+
+Put rules for elements into `base` and those for your own classes into `components`. Do so with all of them at once, because `a { … }` in no layer also wins against `.button` in one. For a stylesheet that you import, write `@import "./more.css" layer(components);`. Tailwind already sets the margins and the padding of all elements to 0, so the rule for `*` can go.
+
+If daisyUI has the class too, its own rule would win against yours in `components`. So write `@layer utilities.own { .card { padding: 1rem; } }`: there your rule wins against daisyUI's, and `p-8` still wins against yours.
+
+From version 1.2 on, [`go4wind check`](check.md) names the rules in no layer that take the effect from a class on your pages, and the layer for each. A build warns when a rule for `*` does it.
+
 When `@apply` names a class that doesn't exist, the message says what the class needs: a color in the theme, a plugin, another name, or `@utility`:
 
     input.css:7:10: Cannot apply unknown utility class `btn`. In Tailwind 4 `@apply` only takes utilities: write `.btn { … }` as `@utility btn { … }`

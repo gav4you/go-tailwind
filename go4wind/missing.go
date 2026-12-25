@@ -43,6 +43,7 @@ type missing struct {
 	tried   map[string]bool // what added found out
 	project *classfind.Project
 	inGit   map[string]bool // the project's files that git does not ignore
+	others  *ownClasses     // those of its other stylesheets, once isElsewhere needs them
 }
 
 // newMissing returns what there is to know before a build. loaded are the files

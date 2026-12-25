@@ -475,7 +475,7 @@ func (e *tailwind4Engine) Build(names []string) (css string, err error) {
 		e.warn(message)
 	}
 	e.last = c
-	for _, message := range slices.Concat(unclosed(c), openImports(c)) {
+	for _, message := range slices.Concat(unclosed(c), openImports(c), withoutEffect(c, css, names)) {
 		e.warn(message)
 	}
 	if !e.forNode {
