@@ -16,28 +16,40 @@ import (
 )
 
 // Rule is a CSS rule.
-type Rule interface{ isRule() }
+type Rule interface {
+	isRule()
+	at() loc
+	setLoc(loc)
+}
+
+// loc is where a rule starts in the style sheet, in bytes. One that is made from
+// another rule has the loc of that.
+type loc int
+
+func (l *loc) at() loc       { return *l }
+func (l *loc) setLoc(at loc) { *l = at }
 
 // StyleRule is a qualified (style) rule.
 type StyleRule struct {
+	loc
 	Selectors    SelectorList
 	Decls        DeclarationBlock
 	Rules        []Rule
 	VendorPrefix VendorPrefix
-	pos          int // where the rule starts
 }
 
 // MediaRule is @media.
 type MediaRule struct {
+	loc
 	Query MediaList
 	Rules []Rule
-	pos   int // where the rule starts
 	list  minifiedRules
 }
 
 // ContainerRule is @container (rules/container.rs): an optional name and
 // an optional condition, kept as tokens when it does not parse.
 type ContainerRule struct {
+	loc
 	Name      string
 	Condition *QueryCondition
 	Rules     []Rule
@@ -47,11 +59,13 @@ type ContainerRule struct {
 // LayerStatementRule is @layer a, b; (rules/layer.rs). A name is its
 // dot-separated parts.
 type LayerStatementRule struct {
+	loc
 	Names [][]string
 }
 
 // LayerBlockRule is @layer [name] { rules }; Name is nil when anonymous.
 type LayerBlockRule struct {
+	loc
 	Name  []string
 	Rules []Rule
 	list  minifiedRules
@@ -98,16 +112,19 @@ func (p *Printer) writeLayerName(n []string) {
 // MozDocumentRule is @-moz-document url-prefix() (rules/document.rs), the
 // legacy Firefox hack: the only form upstream parses.
 type MozDocumentRule struct {
+	loc
 	Rules []Rule
 }
 
 // StartingStyleRule is @starting-style (rules/starting_style.rs).
 type StartingStyleRule struct {
+	loc
 	Rules []Rule
 }
 
 // SupportsRule is @supports.
 type SupportsRule struct {
+	loc
 	Condition *SupportsCondition
 	Rules     []Rule
 	list      minifiedRules
@@ -115,6 +132,7 @@ type SupportsRule struct {
 
 // KeyframesRule is @keyframes.
 type KeyframesRule struct {
+	loc
 	Name         string
 	NameIsString bool
 	VendorPrefix VendorPrefix
@@ -136,6 +154,7 @@ type KeyframeSelector struct {
 
 // UnknownAtRule is an at-rule kept as tokens.
 type UnknownAtRule struct {
+	loc
 	Name    string
 	Prelude TokenList
 	Block   *TokenList
@@ -145,10 +164,11 @@ type UnknownAtRule struct {
 // wraps declarations in when they follow a nested rule, or sit directly
 // inside an @media/@supports block nested in a style rule.
 type NestedDeclarationsRule struct {
+	loc
 	Decls DeclarationBlock
 }
 
-type ignoredRule struct{}
+type ignoredRule struct{ loc }
 
 func (*StyleRule) isRule()              {}
 func (*MediaRule) isRule()              {}
@@ -214,7 +234,7 @@ func parseStylesheet(css string, flags parserFlags) *Stylesheet {
 			if tok, err := p.NextIncludingWhitespaceAndComments(); err == nil && tok.Type == TAtKeyword {
 				if first && equalFold(tok.Value, "charset") {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
-				} else if r, err := parseTopLevelAtRule(p, tok.Value, start.pos, &top); err != nil {
+				} else if r, err := parseTopLevelAtRule(p, tok.Value, loc(start.pos), &top); err != nil {
 					p.skip(start.pos, DeclarationBlock{})
 					p.t.skipped[len(p.t.skipped)-1].IsLateImport = err == errLateImport
 				} else if r != nil {
@@ -243,11 +263,12 @@ func parseGroupBody(p *Parser, nested bool) []Rule {
 	if !nested {
 		return parseRuleList(p, false)
 	}
+	start := loc(p.Position())
 	var decls DeclarationBlock
 	var rules []Rule
 	parseStyleBody(p, &decls, &rules)
 	if decls.Len() > 0 {
-		rules = append([]Rule{&NestedDeclarationsRule{Decls: decls}}, rules...)
+		rules = append([]Rule{&NestedDeclarationsRule{loc: start, Decls: decls}}, rules...)
 	}
 	return rules
 }
@@ -266,7 +287,7 @@ func parseRuleList(p *Parser, nested bool) []Rule {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseNestedAtRule(p, tok.Value, start.pos, nested); err != nil {
+			if r, err := parseNestedAtRule(p, tok.Value, loc(start.pos), nested); err != nil {
 				p.skip(start.pos, DeclarationBlock{})
 			} else if r != nil {
 				rules = append(rules, r)
@@ -316,7 +337,7 @@ func parseQualifiedRule(p *Parser, nested bool) (Rule, error) {
 	}
 	return ParseNestedBlock(p, func(p *Parser) (Rule, error) {
 		r := parseStyleRuleBlock(p, sel)
-		r.pos = start
+		r.loc = loc(start)
 		return r, nil
 	})
 }
@@ -360,7 +381,7 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 		case TCloseCurlyBracket, TWhiteSpace, TSemicolon, TComment:
 			continue
 		case TAtKeyword:
-			if r, err := parseNestedAtRule(p, tok.Value, start.pos, true); err == nil {
+			if r, err := parseNestedAtRule(p, tok.Value, loc(start.pos), true); err == nil {
 				if r != nil {
 					*rules = append(*rules, r)
 				}
@@ -385,6 +406,9 @@ func parseStyleBody(p *Parser, decls *DeclarationBlock, rules *[]Rule) {
 			_, err := tryUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
 				if err := p.ExpectColon(); err != nil {
 					return struct{}{}, err
+				}
+				if fresh != nil {
+					fresh.loc = loc(p.Position())
 				}
 				return struct{}{}, parseDeclaration(name, p, target)
 			})
@@ -467,7 +491,7 @@ func parseKeyframes(p *Parser) []Keyframe {
 // rules. declaration parses a declaration after its colon, and atRule the
 // prelude of an at-rule; nil accepts none. An item that fails is skipped,
 // and the first error is returned: some rules are dropped for one.
-func parseRuleBody(p *Parser, declaration func(name string, p *Parser) error, atRule func(name string, p *Parser) (atRulePrelude, error)) error {
+func parseRuleBody(p *Parser, declaration func(name string, p *Parser) error, atRule func(name string, at loc, p *Parser) (atRulePrelude, error)) error {
 	var first error
 	for {
 		p.SkipWhitespace()
@@ -484,7 +508,7 @@ func parseRuleBody(p *Parser, declaration func(name string, p *Parser) error, at
 				if atRule == nil {
 					return atRulePrelude{}, errInvalidValue
 				}
-				return atRule(tok.Value, p)
+				return atRule(tok.Value, loc(start), p)
 			})
 		default:
 			_, err = ParseUntilAfter(p, DelimSemicolon, func(p *Parser) (struct{}, error) {
@@ -561,17 +585,17 @@ func (ctx *minifyContext) additionalRules(r *StyleRule) []Rule {
 	if err != nil {
 		panic(err)
 	}
-	style := &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)),
+	style := &StyleRule{loc: r.loc, Selectors: SelectorList(cloneList(r.Selectors)),
 		Decls: DeclarationBlock{Normal: append([]Property(nil), ctx.extra.dark...), size: r.Decls.size}}
-	return []Rule{&MediaRule{Query: q, Rules: []Rule{style}}}
+	return []Rule{&MediaRule{loc: r.loc, Query: q, Rules: []Rule{style}}}
 }
 
 // supportsRules is PropertyHandlerContext::get_supports_rules.
 func (ctx *minifyContext) supportsRules(r *StyleRule) []Rule {
 	var rules []Rule
 	for _, e := range ctx.extra.supports {
-		style := &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)), Decls: e.Decls.clone(), VendorPrefix: PrefixNone}
-		rules = append(rules, &SupportsRule{Condition: e.Condition, Rules: []Rule{style}})
+		style := &StyleRule{loc: r.loc, Selectors: SelectorList(cloneList(r.Selectors)), Decls: e.Decls.clone(), VendorPrefix: PrefixNone}
+		rules = append(rules, &SupportsRule{loc: r.loc, Condition: e.Condition, Rules: []Rule{style}})
 	}
 	return rules
 }
@@ -629,7 +653,7 @@ func optimizeLayers(rules []Rule, ctx *minifyContext, parentIsUnused bool) []Rul
 			stmt.Names = append(stmt.Names, layer.Name)
 			continue
 		}
-		stmt = &LayerStatementRule{Names: [][]string{layer.Name}}
+		stmt = &LayerStatementRule{loc: layer.loc, Names: [][]string{layer.Name}}
 		out = append(out, stmt)
 	}
 	return out
@@ -708,7 +732,7 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 				if _, ok := layerIdx[layerKey(n)]; !ok {
 					layerIdx[layerKey(n)] = len(rules)
 					hasLayers = true
-					rules = append(rules, &LayerBlockRule{Name: n})
+					rules = append(rules, &LayerBlockRule{loc: r.loc, Name: n})
 				}
 			}
 			continue
@@ -842,7 +866,7 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 			// they go between its declarations and its nested rules.
 			var nestedRule *StyleRule
 			if len(r.Rules) > 0 && len(r.Selectors) > 0 && (len(logical) > 0 || len(supports) > 0 || len(incompatibleRules) > 0) {
-				nestedRule = &StyleRule{Selectors: SelectorList(cloneList(r.Selectors)), Rules: r.Rules, VendorPrefix: r.VendorPrefix}
+				nestedRule = &StyleRule{loc: r.loc, Selectors: SelectorList(cloneList(r.Selectors)), Rules: r.Rules, VendorPrefix: r.VendorPrefix}
 				r.Rules = nil
 			}
 			if !merged && !r.isEmpty() {
@@ -882,9 +906,9 @@ func minifyMoreRules(list *minifiedRules, rules, in []Rule, ctx *minifyContext, 
 // again without a change to the other.
 func (ctx *minifyContext) copyRule(r *StyleRule, selectors SelectorList) *StyleRule {
 	if ctx.copies += 1 + r.Decls.Len() + countParts(selectors); ctx.copies > ctx.mostCopies {
-		panic(tooMuch{tooManyCopies, r.pos})
+		panic(tooMuch{tooManyCopies, int(r.loc)})
 	}
-	return &StyleRule{Selectors: selectors, Decls: r.Decls.clone(), Rules: ctx.copyRules(r.Rules), VendorPrefix: r.VendorPrefix, pos: r.pos}
+	return &StyleRule{loc: r.loc, Selectors: selectors, Decls: r.Decls.clone(), Rules: ctx.copyRules(r.Rules), VendorPrefix: r.VendorPrefix}
 }
 
 // copyRules does it for the rules in a style rule. Minifying leaves the kinds that are
@@ -897,24 +921,24 @@ func (ctx *minifyContext) copyRules(rules []Rule) []Rule {
 		case *StyleRule:
 			rules[i] = ctx.copyRule(r, cloneList(r.Selectors))
 		case *NestRule:
-			rules[i] = &NestRule{ctx.copyRule(r.Style, cloneList(r.Style.Selectors))}
+			rules[i] = &NestRule{r.loc, ctx.copyRule(r.Style, cloneList(r.Style.Selectors))}
 		case *NestedDeclarationsRule:
 			ctx.copies += r.Decls.Len()
-			rules[i] = &NestedDeclarationsRule{r.Decls.clone()}
+			rules[i] = &NestedDeclarationsRule{r.loc, r.Decls.clone()}
 		case *MediaRule:
-			rules[i] = &MediaRule{Query: slices.Clone(r.Query), Rules: ctx.copyRules(r.Rules), pos: r.pos}
+			rules[i] = &MediaRule{loc: r.loc, Query: slices.Clone(r.Query), Rules: ctx.copyRules(r.Rules)}
 		case *SupportsRule:
-			rules[i] = &SupportsRule{Condition: r.Condition, Rules: ctx.copyRules(r.Rules)}
+			rules[i] = &SupportsRule{loc: r.loc, Condition: r.Condition, Rules: ctx.copyRules(r.Rules)}
 		case *ContainerRule:
-			rules[i] = &ContainerRule{Name: r.Name, Condition: r.Condition, Rules: ctx.copyRules(r.Rules)}
+			rules[i] = &ContainerRule{loc: r.loc, Name: r.Name, Condition: r.Condition, Rules: ctx.copyRules(r.Rules)}
 		case *LayerBlockRule:
-			rules[i] = &LayerBlockRule{Name: r.Name, Rules: ctx.copyRules(r.Rules)}
+			rules[i] = &LayerBlockRule{loc: r.loc, Name: r.Name, Rules: ctx.copyRules(r.Rules)}
 		case *StartingStyleRule:
-			rules[i] = &StartingStyleRule{ctx.copyRules(r.Rules)}
+			rules[i] = &StartingStyleRule{r.loc, ctx.copyRules(r.Rules)}
 		case *ScopeRule:
-			rules[i] = &ScopeRule{Start: r.Start, End: r.End, Rules: ctx.copyRules(r.Rules)}
+			rules[i] = &ScopeRule{loc: r.loc, Start: r.Start, End: r.End, Rules: ctx.copyRules(r.Rules)}
 		case *MozDocumentRule:
-			rules[i] = &MozDocumentRule{ctx.copyRules(r.Rules)}
+			rules[i] = &MozDocumentRule{r.loc, ctx.copyRules(r.Rules)}
 		}
 	}
 	return rules
@@ -955,8 +979,8 @@ func (r *MediaRule) minify(ctx *minifyContext, parentIsUnused bool) {
 		return
 	}
 	if ctx.customMedia != nil {
-		if err := r.Query.applyCustomMedia(ctx, r.pos); err != nil {
-			ctx.err, ctx.errPos = err, r.pos
+		if err := r.Query.applyCustomMedia(ctx, int(r.loc)); err != nil {
+			ctx.err, ctx.errPos = err, int(r.loc)
 			return
 		}
 	}
@@ -1073,7 +1097,7 @@ func (k *KeyframesRule) lowerColors(t Targets) []Rule {
 		for i := range c.Keyframes {
 			c.Keyframes[i].Decls.Important = nil
 		}
-		rules = append(rules, &SupportsRule{Condition: kind.supportsCondition(), Rules: []Rule{c}})
+		rules = append(rules, &SupportsRule{loc: k.loc, Condition: kind.supportsCondition(), Rules: []Rule{c}})
 	}
 	if low != 0 {
 		k.setColors(low)
@@ -1121,11 +1145,11 @@ func declarationBlocksEqual(a, b *DeclarationBlock) bool {
 
 // ToCSS prints the stylesheet.
 func (s *Stylesheet) ToCSS(minify bool, t Targets) string {
-	return s.toCSS(minify, t, maxOutput(len(s.source)))
+	return s.print(minify, t, maxOutput(len(s.source))).CSS
 }
 
-// toCSS prints up to most bytes.
-func (s *Stylesheet) toCSS(minify bool, t Targets, most int) string {
+// print prints up to most bytes.
+func (s *Stylesheet) print(minify bool, t Targets, most int) Step {
 	p := &Printer{Minify: minify, Targets: t, limit: most}
 	p.Grow(len(s.source))
 	for _, c := range s.LicenseComments {
@@ -1133,8 +1157,12 @@ func (s *Stylesheet) toCSS(minify bool, t Targets, most int) string {
 	}
 	p.writeRules(s.Rules)
 	p.Newline()
-	return p.String()
+	return Step{p.String(), p.starts}
 }
+
+// start notes that a rule starts where the printer is. at is where it starts in the
+// style sheet. Upstream calls it add_mapping.
+func (p *Printer) start(at loc) { p.starts = append(p.starts, [2]int{p.Len(), int(at)}) }
 
 func (p *Printer) writeRules(rules []Rule) {
 	first := true
@@ -1180,6 +1208,17 @@ func (p *Printer) checkLimit() {
 func (p *Printer) writeRule(r Rule) {
 	p.checkLimit()
 	switch r := r.(type) {
+	case *StyleRule: // which can be there once for each vendor prefix
+	case *MediaRule:
+		if p.Minify && r.Query.alwaysMatches() {
+			p.writeRules(r.Rules)
+			return
+		}
+		p.start(r.loc)
+	default:
+		p.start(r.at())
+	}
+	switch r := r.(type) {
 	case *StyleRule:
 		if r.VendorPrefix == 0 {
 			p.writeStyleRuleBase(r)
@@ -1205,10 +1244,6 @@ func (p *Printer) writeRule(r Rule) {
 		p.writeMediaList(r.Query)
 		p.WriteByte(';')
 	case *MediaRule:
-		if p.Minify && r.Query.alwaysMatches() {
-			p.writeRules(r.Rules)
-			return
-		}
 		p.WriteString("@media ")
 		p.writeMediaList(r.Query)
 		p.writeRuleBlock(r.Rules)
@@ -1388,6 +1423,7 @@ func (p *Printer) writeStyleRuleBase(r *StyleRule) {
 	n := r.Decls.Len()
 	hasDecls := supportsNesting || n > 0 || len(r.Rules) == 0 || hasPreserved
 	if hasDecls {
+		p.start(r.loc)
 		serializeSelectorList(p, r.Selectors, p.ctx, false)
 		p.Whitespace()
 		p.WriteByte('{')
@@ -1434,7 +1470,7 @@ func (p *Printer) writeStyleRuleBase(r *StyleRule) {
 		newline()
 		saved := p.ctx
 		if saved == nil {
-			p.pos = r.pos
+			p.pos = int(r.loc)
 		}
 		p.ctx = &styleContext{selectors: r.Selectors, parent: saved}
 		var hoisted []Rule

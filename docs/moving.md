@@ -17,7 +17,7 @@ If PostCSS builds your stylesheet, as in `postcss input.css -o static/app.css`, 
 `go4wind` [was tried](../NOTES.md#the-options-of-the-command) with the commands of 798 public Go projects, next to Tailwind's own. It does the same, apart from this:
 
 - **The version of Tailwind** is 3.4.19 or 4.3.5. If yours was older, the first diff in git can be large, and `go4wind` says why. [This is what changes](#if-your-tailwind-was-older).
-- **`--map` with `--minify` or `--optimize`** gives a warning, and no source map yet. Without them the map is the same, but it names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `go4wind`.
+- **`--map`** names Tailwind's own stylesheets `tailwindcss/theme.css` and the like, because they are part of `go4wind`. Otherwise the source map is the same. With `--minify` or `--optimize`, there is one from version 1.2 on.
 - **`--postcss`** is an error, because the plugins in a PostCSS config are written in JavaScript. `go4wind` inlines imports and adds vendor prefixes without it.
 - **`--watch`** goes on until you stop it. Tailwind's command also ends when its standard input does, which `--watch=always` turns off. So without a terminal, as in most Docker containers, it ends at once, with no stylesheet and no error.
 - **Options that do nothing,** such as `--clean`, or `--content` with Tailwind 4, get a warning. Tailwind says nothing. An option that looks like a typing mistake, such as `--minfy`, is an error.
@@ -152,5 +152,4 @@ The script sees all classes that the page has in the end. A build only sees the 
 - **You want each release of Tailwind on the day it comes out.** `go4wind` is a port of it, so new versions come here later.
 - **You want what many people have used for years.** `go4wind` is new.
 - **Your stylesheet belongs to a front end with Vite or Next.js, and no Go file has classes.** Node is there anyway, and Tailwind has a plugin for it.
-- **You need a source map of the minified stylesheet.** `go4wind` only has one without `-minify`.
 - **Your config or a plugin has to start a program or use the network.** It can't with `go4wind`, nor with the add-on [for configs that run code](config.md#configs-that-run-code).

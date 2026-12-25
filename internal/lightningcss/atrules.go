@@ -13,6 +13,7 @@ import "strings"
 
 // NamespaceRule is @namespace; Prefix is empty for the default namespace.
 type NamespaceRule struct {
+	loc
 	Prefix, URL string
 }
 
@@ -20,6 +21,7 @@ type NamespaceRule struct {
 // declarations, which it does not minify: @counter-style, @position-try,
 // @viewport and @-ms-viewport.
 type DescriptorsRule struct {
+	loc
 	Name  string // without the @
 	Ident string // the name it declares, if any
 	Decls DeclarationBlock
@@ -27,17 +29,20 @@ type DescriptorsRule struct {
 
 // NestRule is @nest, a nested style rule in an older syntax.
 type NestRule struct {
+	loc
 	Style *StyleRule
 }
 
 // ScopeRule is @scope; Start and End are nil when it does not have them.
 type ScopeRule struct {
+	loc
 	Start, End *SelectorList
 	Rules      []Rule
 }
 
 // ViewTransitionRule is @view-transition.
 type ViewTransitionRule struct {
+	loc
 	Props []descriptor
 }
 
@@ -87,12 +92,12 @@ const (
 )
 
 // parseTopLevelAtRule parses an at-rule that is not in another rule.
-func parseTopLevelAtRule(p *Parser, name string, pos int, top *topState) (Rule, error) {
-	return parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
+func parseTopLevelAtRule(p *Parser, name string, at loc, top *topState) (Rule, error) {
+	r, err := parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
 		lower := toLower(name)
 		pre, err := parseTopLevelPrelude(p, lower, *top)
 		if pre.statement == nil && err == nil {
-			pre, err = parseNestedPrelude(p, name, pos, false)
+			pre, err = parseNestedPrelude(p, name, at, false)
 		}
 		if err != nil {
 			return pre, err
@@ -130,6 +135,10 @@ func parseTopLevelAtRule(p *Parser, name string, pos int, top *topState) (Rule, 
 		}
 		return pre, nil
 	})
+	if r != nil {
+		r.setLoc(at)
+	}
+	return r, err
 }
 
 // parseTopLevelPrelude parses the prelude of the rules that are known only
@@ -175,18 +184,22 @@ func parseTopLevelPrelude(p *Parser, name string, top topState) (atRulePrelude, 
 
 // parseNestedAtRule parses an at-rule in another rule; inStyle says that a
 // style rule is among those around it.
-func parseNestedAtRule(p *Parser, name string, pos int, inStyle bool) (Rule, error) {
-	return parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
-		pre, err := parseNestedPrelude(p, name, pos, inStyle)
+func parseNestedAtRule(p *Parser, name string, at loc, inStyle bool) (Rule, error) {
+	r, err := parseAtRule(p, func(p *Parser) (atRulePrelude, error) {
+		pre, err := parseNestedPrelude(p, name, at, inStyle)
 		if err == nil && inStyle && !pre.inStyle {
 			err = errInvalidValue
 		}
 		return pre, err
 	})
+	if r != nil {
+		r.setLoc(at)
+	}
+	return r, err
 }
 
 // parseNestedPrelude is NestedRuleParser's parse_prelude.
-func parseNestedPrelude(p *Parser, name string, pos int, inStyle bool) (atRulePrelude, error) {
+func parseNestedPrelude(p *Parser, name string, at loc, inStyle bool) (atRulePrelude, error) {
 	// group is a rule that holds the kinds of rules that are around it.
 	group := func(rule func([]Rule) Rule) atRulePrelude {
 		return atRulePrelude{inStyle: true, block: func(p *Parser) (Rule, error) {
@@ -205,7 +218,7 @@ func parseNestedPrelude(p *Parser, name string, pos int, inStyle bool) (atRulePr
 	switch lower := toLower(name); lower {
 	case "media":
 		q, err := parseMediaList(p)
-		return group(func(rules []Rule) Rule { return &MediaRule{Query: q, Rules: rules, pos: pos} }), err
+		return group(func(rules []Rule) Rule { return &MediaRule{Query: q, Rules: rules} }), err
 	case "supports":
 		c, err := parseSupportsCondition(p)
 		return group(func(rules []Rule) Rule { return &SupportsRule{Condition: c, Rules: rules} }), err
@@ -263,7 +276,11 @@ func parseNestedPrelude(p *Parser, name string, pos int, inStyle bool) (atRulePr
 	case "nest":
 		if inStyle {
 			sels, err := parseSelectorList(p, new(uint16), false, parseNestSelector)
-			pre := block(func(p *Parser) Rule { return &NestRule{Style: parseStyleRuleBlock(p, sels)} })
+			pre := block(func(p *Parser) Rule {
+				style := parseStyleRuleBlock(p, sels)
+				style.loc = at
+				return &NestRule{Style: style}
+			})
 			pre.inStyle = true
 			return pre, err
 		}

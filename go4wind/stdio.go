@@ -139,20 +139,23 @@ func (s *stdio) write(message any) error {
 	enc := json.NewEncoder(&line)
 	enc.SetEscapeHTML(false)
 	err := enc.Encode(message)
-
-	s.writing.Lock()
-	defer s.writing.Unlock()
 	if err == nil {
+		s.writing.Lock()
 		_, err = s.out.Write(line.Bytes())
+		s.writing.Unlock()
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.failed = cmp.Or(s.failed, err)
 	return err
 }
 
-// writeError returns the first error that there was.
+// writeError returns the first error that there was. It doesn't wait for what is
+// being written: the Node build may write all its requests before it reads an answer.
 func (s *stdio) writeError() error {
-	s.writing.Lock()
-	defer s.writing.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.failed
 }
 
@@ -309,11 +312,11 @@ type stdio struct {
 
 	folder workingFolder
 
-	writing sync.Mutex // for the next two
+	writing sync.Mutex // for out
 	out     io.Writer
-	failed  error // of writing
 
-	mu        sync.Mutex                // for the next three
+	mu        sync.Mutex                // for the next four
+	failed    error                     // of writing
 	questions map[int]chan stdioRequest // those that have no answer yet, or nil when there will be none
 	sheets    []sheetBuilder            // for Tailwind 4, those that no build uses, the one that was used last at the end
 	said      map[string]bool           // the warnings about libraries that an answer for Tailwind 4 had

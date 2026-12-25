@@ -4,12 +4,14 @@
 //   class-lists.json.gz   what editors suggest for unusual stylesheets
 //   stylesheets.json.gz   examples and unusual stylesheets
 //   theme-paths.json.gz   every path that `theme(…)` can have
-//   source-maps.json.gz   where the CSS for the stylesheets above comes from, and
-//                         for those in upstream.json.gz
+//   source-maps.json.gz   where the CSS for the stylesheets above comes from, and for
+//                         those in upstream.json.gz and ../lightningcss/upstream.json,
+//                         also when it is minified
 // upstream.json.gz comes from harvest-tests.mjs, and has to be there first.
 //
 // Run: cd reference/tailwind4 && npm ci && node make-fixtures.mjs
 import { createHash } from 'node:crypto'
+import fs from 'node:fs'
 import { classLists } from './class-lists.mjs'
 import { suggestedVariants, suggestions, utilities, variants } from './classes.mjs'
 import { EXAMPLES } from './examples.mjs'
@@ -75,11 +77,18 @@ async function paths() {
 }
 
 async function sourceMaps() {
-  const upstream = {}
-  for (const [name, records] of Object.entries(readFixture('upstream').files)) {
-    upstream[name] = await recordSourceMaps(records)
+  const lightningcss = JSON.parse(fs.readFileSync(new URL('../../testdata/lightningcss/upstream.json', import.meta.url)))
+  const all = {
+    ...readFixture('upstream').files,
+    stylesheets: readFixture('stylesheets').cases,
+    lightningcss: lightningcss.map(([css]) => ({ css, builds: [{ candidates: [] }] })),
   }
-  return { upstream, stylesheets: await recordSourceMaps(readFixture('stylesheets').cases) }
+  const { plain, optimized } = await recordSourceMaps(Object.values(all).flat())
+  const files = {}
+  for (const [name, { length }] of Object.entries(all)) {
+    files[name] = { plain: plain.splice(0, length), optimized: optimized.splice(0, length) }
+  }
+  return { files }
 }
 
 writeFixture('classes', await classes())

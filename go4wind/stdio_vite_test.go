@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -180,8 +181,8 @@ func testRecordedTexts(t *testing.T, tool string) {
 	}
 }
 
-// TestStdioWebpackMap: webpack can have the source map that Vite gets, if the CSS is not
-// optimized. npm @tailwindcss/webpack has none.
+// TestStdioWebpackMap: webpack can have the source map that Vite gets, and one for
+// optimized CSS too. npm @tailwindcss/webpack has none.
 func TestStdioWebpackMap(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, map[string]string{"colors.css": ".b {\n  color: red;\n}", "a.html": "flex"})
@@ -205,8 +206,13 @@ func TestStdioWebpackMap(t *testing.T) {
 		t.Errorf("when none is asked for: %s", asJSON(got))
 	}
 	req.Webpack.SourceMap, req.Optimize = true, true
-	if got := b.ask(req); got.CSS == want.CSS || got.Error != nil || got.Map != "" {
-		t.Errorf("for optimized CSS: %s", asJSON(got))
+	want.Map = regexp.MustCompile(`"mappings":"[^"]+`).ReplaceAllString(want.Map, `"mappings":";AAAA;;;;ACCA;;;;AACA`)
+	if got := b.ask(req); got.CSS == want.CSS || got.Map != want.Map {
+		t.Errorf("for optimized CSS: %s\nmap  %s\nwant %s", got.CSS, got.Map, want.Map)
+	}
+	ofVite.Optimize = true
+	if got := b.askWith(ofVite, func(fileQuestion) string { return "" }); got.CSS == want.CSS || got.Error != nil || got.Map != "" {
+		t.Errorf("for a build with Vite: %s", asJSON(got))
 	}
 }
 

@@ -187,9 +187,31 @@ func TestSourceMap(t *testing.T) {
 	if want := res.CSS + "\n/*# sourceMappingURL=data:application/json;base64,"; string(css) != res.WithSourceMap() || !strings.HasPrefix(string(css), want) {
 		t.Errorf("Write: %s", css)
 	}
-	for _, o := range []go4wind.Options{{Version: 4, Input: input}, {Version: 4, Input: input, SourceMap: true, Minify: true}, {Version: 3, SourceMap: true}} {
+	for _, o := range []go4wind.Options{{Version: 4, Input: input}, {Version: 3, SourceMap: true}} {
 		if res, err := go4wind.Build(o); err != nil || res.SourceMap != "" || res.WithSourceMap() != res.CSS {
 			t.Errorf("%+v: %v, %s", o, err, res.SourceMap)
+		}
+	}
+
+	// Each step after Tailwind itself keeps the places where rules start
+	const minified, optimized = ";AAAA,mBCCA", ";AAAA;;;;ACCA"
+	for _, test := range []struct {
+		options go4wind.Options
+		want    string
+	}{
+		{go4wind.Options{Minify: true}, minified},
+		{go4wind.Options{Optimize: true}, optimized},
+		{go4wind.Options{Browsers: []string{"chrome 100"}}, optimized},
+		{go4wind.Options{Minify: true, Browsers: []string{"chrome 100"}}, minified},
+		{go4wind.Options{Pipeline: go4wind.Next}, minified},
+		{go4wind.Options{Pipeline: go4wind.Next, Optimize: true, Minify: true}, minified},
+	} {
+		o := test.options
+		o.Version, o.Input, o.SourceMap, o.Candidates = 4, input, true, []string{"flex"}
+		later, err := go4wind.Build(o)
+		must(t, err)
+		if want := strings.Replace(res.SourceMap, sourceMap.Mappings, test.want, 1); later.SourceMap != want {
+			t.Errorf("%+v: %s\n%s\nwant %s", test.options, later.CSS, later.SourceMap, want)
 		}
 	}
 }
@@ -255,8 +277,8 @@ func TestTailwind4Options(t *testing.T) {
 		{"", "no autoprefixer", go4wind.Options{Input: input, NoAutoprefixer: true}},
 		{"", "only Tailwind 4 has it", go4wind.Options{Input: input3, ConfigPath: config, Optimize: true}},
 		{"", "only Tailwind 4 has them", go4wind.Options{Input: input3, ConfigPath: config, SourceMap: true}},
-		{"", "minifying and optimizing cannot keep one", go4wind.Options{Input: input, SourceMap: true, Minify: true}},
-		{"", "minifying and optimizing cannot keep one", go4wind.Options{Input: input, SourceMap: true, Pipeline: go4wind.Next}},
+		{"", "", go4wind.Options{Input: input, SourceMap: true, Minify: true}},
+		{"", "", go4wind.Options{Input: input, SourceMap: true, Pipeline: go4wind.Next}},
 		{"", "", go4wind.Options{Input: input, SourceMap: true, Pipeline: go4wind.PostCSS}},
 		{"", "", go4wind.Options{Input: input, SourceMap: true}},
 	} {

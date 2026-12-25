@@ -44,11 +44,11 @@ func safeRun(in string) (out string) {
 			out = fmt.Sprintf("PANIC: %v", r)
 		}
 	}()
-	out, _, err := Run(in, NextTargets)
+	res, err := Run(in, NextTargets)
 	if err != nil {
 		return fmt.Sprintf("ERROR: %v", err)
 	}
-	return out
+	return res.CSS
 }
 
 func loadPairs(t testing.TB, path string) [][2]string {

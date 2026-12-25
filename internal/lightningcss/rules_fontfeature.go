@@ -9,6 +9,7 @@ package lightningcss
 
 // FontFeatureValuesRule is @font-feature-values.
 type FontFeatureValuesRule struct {
+	loc
 	Families fontFamilyList
 	Rules    []*fontFeatureSubrule // one of a type
 }
@@ -18,6 +19,7 @@ func (*FontFeatureValuesRule) isRule() {}
 // fontFeatureSubrule is FontFeatureSubrule, such as @styleset: the names it
 // gives to feature indexes.
 type fontFeatureSubrule struct {
+	loc
 	Type   string
 	Values []fontFeatureValue // one of a name
 	place  map[string]int     // of a name in Values
@@ -28,14 +30,15 @@ type fontFeatureValue struct {
 	Indexes []int32
 }
 
-// subrule returns the sub-rule of a type, which it adds if there is none.
-func (r *FontFeatureValuesRule) subrule(typ string) *fontFeatureSubrule {
+// subrule returns the sub-rule of a type, which it adds if there is none. That one
+// starts at a place.
+func (r *FontFeatureValuesRule) subrule(typ string, at loc) *fontFeatureSubrule {
 	for _, s := range r.Rules {
 		if s.Type == typ {
 			return s
 		}
 	}
-	s := &fontFeatureSubrule{Type: typ, place: map[string]int{}}
+	s := &fontFeatureSubrule{loc: at, Type: typ, place: map[string]int{}}
 	r.Rules = append(r.Rules, s)
 	return s
 }
@@ -53,7 +56,7 @@ func (s *fontFeatureSubrule) set(v fontFeatureValue) {
 // merge is FontFeatureValuesRule::merge: a later rule for the same families.
 func (r *FontFeatureValuesRule) merge(o *FontFeatureValuesRule) {
 	for _, s := range o.Rules {
-		for t := r.subrule(s.Type); len(s.Values) > 0; s.Values = s.Values[1:] {
+		for t := r.subrule(s.Type, s.loc); len(s.Values) > 0; s.Values = s.Values[1:] {
 			t.set(s.Values[0])
 		}
 	}
@@ -62,7 +65,7 @@ func (r *FontFeatureValuesRule) merge(o *FontFeatureValuesRule) {
 // parseFontFeatureValues is FontFeatureValuesRule::parse, over the block.
 func parseFontFeatureValues(p *Parser, families []fontFamily) *FontFeatureValuesRule {
 	r := &FontFeatureValuesRule{Families: families}
-	parseRuleBody(p, nil, func(name string, p *Parser) (atRulePrelude, error) {
+	parseRuleBody(p, nil, func(name string, at loc, p *Parser) (atRulePrelude, error) {
 		typ := keywordIn(name)
 		switch typ {
 		case "stylistic", "historical-forms", "styleset", "character-variant", "swash", "ornaments", "annotation":
@@ -70,7 +73,7 @@ func parseFontFeatureValues(p *Parser, families []fontFamily) *FontFeatureValues
 			return atRulePrelude{}, errInvalidValue
 		}
 		return atRulePrelude{block: func(p *Parser) (Rule, error) {
-			s := r.subrule(typ)
+			s := r.subrule(typ, at)
 			parseRuleBody(p, func(name string, p *Parser) error {
 				v := fontFeatureValue{Name: name}
 				for {
@@ -102,6 +105,7 @@ func (p *Printer) writeFontFeatureValues(r *FontFeatureValuesRule) {
 		if i == 0 {
 			p.Newline()
 		}
+		p.start(s.loc)
 		p.WriteByte('@')
 		p.WriteString(s.Type)
 		p.WriteByte('{')

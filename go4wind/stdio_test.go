@@ -426,6 +426,31 @@ func TestStdioOptions(t *testing.T) {
 	}
 }
 
+// TestStdioUnread: Stdio goes on to read requests while an answer waits for the Node
+// build, which may write all of them first.
+func TestStdioUnread(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"a.html": "p-[1px]"})
+	in, requests := io.Pipe()
+	answers, out := io.Pipe()
+	go func() { out.CloseWithError(Stdio(Options{}, in, out)) }()
+	defer time.AfterFunc(time.Minute, func() { requests.Close() }).Stop()
+	var first [1]byte
+	for id := range 3 {
+		req := stdioRequest{ID: id, CSS: "@tailwind utilities;", From: p.path("app.css"), Dir: p.dir, Vite: &viteRequest{File: p.path("app.css")}}
+		if _, err := io.WriteString(requests, asJSON(req)); err != nil {
+			t.Fatalf("request %d: %v", id, err)
+		}
+		if id == 0 {
+			io.ReadFull(answers, first[:]) // the rest of the answer waits now
+		}
+	}
+	requests.Close()
+	if rest, err := io.ReadAll(answers); err != nil || bytes.Count(rest, []byte("padding: 1px")) != 3 {
+		t.Errorf("error %v, after %s%s", err, first, rest)
+	}
+}
+
 // TestStdioFolders: each stylesheet is made in the folder that its request names, also
 // when several are made at the same time.
 func TestStdioFolders(t *testing.T) {
