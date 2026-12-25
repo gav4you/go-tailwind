@@ -39,7 +39,7 @@ export function mistaken(css, minified) {
   const rules = (end) => [...css.matchAll(/(@[^@;{}]+)([;{]|$)/g)].filter((m) => (m[2] || ';') === end).map((m) => m[1].trim().replace(/\s+/g, ' '))
   // Without escapes, comments and attributes
   const simple = css.replace(/\\([\da-f]{1,6}\s?|[^])/gi, '_').replace(/\/\*[^]*?\*\/|\[[^\]]*\]/g, '')
-  const uncommented = css.replace(/\/\*[^]*?\*\//g, ' ')
+  const uncommented = css.replace(/\/\*(?!!)[^]*?\*\//g, ' ') // cssnano takes /*! a */ for three values
   let comment = false
   try {
     postcss.parse(minified).walkRules((rule) => {
