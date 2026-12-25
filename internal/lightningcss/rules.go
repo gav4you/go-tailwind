@@ -216,6 +216,7 @@ func parseStylesheet(css string, flags parserFlags) *Stylesheet {
 					ParseUntilAfter(p, DelimSemicolon|DelimCurlyBracketBlock, func(*Parser) (struct{}, error) { return struct{}{}, nil })
 				} else if r, err := parseTopLevelAtRule(p, tok.Value, start.pos, &top); err != nil {
 					p.skip(start.pos, DeclarationBlock{})
+					p.t.skipped[len(p.t.skipped)-1].IsLateImport = err == errLateImport
 				} else if r != nil {
 					s.Rules = append(s.Rules, r)
 				}

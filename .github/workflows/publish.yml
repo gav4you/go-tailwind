@@ -4,6 +4,7 @@
 # itself, and no script or bot may start it: a person does, under Actions, with "Run
 # workflow". RELEASING.md says what comes before that.
 name: publish
+run-name: ${{ inputs.trial && 'Look whether everything is ready, and publish nothing' || 'Publish' }}
 
 on:
   workflow_dispatch:

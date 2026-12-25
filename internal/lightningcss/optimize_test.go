@@ -91,7 +91,7 @@ func TestOptimize(t *testing.T) {
 					}
 				}
 				if c.Next != nil {
-					got, err := Run(css, NextTargets)
+					got, _, err := Run(css, NextTargets)
 					check("Next", *c.Next, got, err)
 				}
 				if c.Error != "" {
