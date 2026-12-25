@@ -123,6 +123,8 @@ var (
 	// errBadDeclaration: a rule that starts as a custom property does. It does
 	// not count as the rule after which @import is invalid.
 	errBadDeclaration = errCustom("bad declaration")
+	// errLateImport: browsers pass over an @import after other rules.
+	errLateImport = errCustom("late @import")
 )
 
 // ParserState is a saved parser position.

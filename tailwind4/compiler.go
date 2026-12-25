@@ -78,14 +78,17 @@ type loaders struct {
 	module     func(ModuleRequest) (Module, error)
 	budget     *budget
 	replaced   map[int]*tailwind.PluginDef // see usePort
+	unclosed   *[]*Place                   // see Compiler.Unclosed
 }
 
 // Compiler makes the CSS for class names. It must not be used by more than one
 // goroutine at a time.
 type Compiler struct {
 	input string  // the stylesheet as it was given to Compile
+	file  *File   // which has it, or nil when it has no name
 	files []*File // those of the tree that was given to CompileTree
 	*stylesheet
+	unclosed []*Place
 
 	candidates orderedMap[string, struct{}] // the class names so far
 	changed    bool                         // there are class names from the stylesheet
@@ -98,8 +101,17 @@ type Compiler struct {
 // Compile reads a stylesheet.
 func Compile(css string, options Options) (c *Compiler, err error) {
 	defer catch(&err)
-	c = options.compile(func() []*node { return Stylesheet{Content: css, Path: options.From}.parse(nil) }, css)
-	c.input = css
+	var unclosed *Place
+	c = options.compile(func() (ast []*node) {
+		ast, unclosed = Stylesheet{Content: css, Path: options.From}.parse(nil)
+		return ast
+	}, css)
+	if c.input = css; options.From != "" {
+		c.file = &File{Path: options.From, Text: css}
+	}
+	if unclosed != nil {
+		c.unclosed = append(c.unclosed, unclosed)
+	}
 	return c, nil
 }
 
@@ -171,7 +183,10 @@ func (o Options) compileWith(replaced map[int]*tailwind.PluginDef, ast []*node, 
 	if o.NoPropertyFallback {
 		polyfills = colorMixPolyfill
 	}
-	return compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced}, polyfills), use
+	var unclosed []*Place
+	c = compile(ast, o.Base, loaders{load, o.LoadModule, budget, replaced, &unclosed}, polyfills)
+	c.unclosed = unclosed
+	return c, use
 }
 
 // IsEmpty reports whether there is nothing of Tailwind in the stylesheet, so that
@@ -194,6 +209,17 @@ func (c *Compiler) Sources() []Source { return slices.Clone(c.sources) }
 
 // Warnings returns what Tailwind says about the configs and plugins.
 func (c *Compiler) Warnings() []string { return slices.Clone(c.warnings) }
+
+// Unclosed returns the place of each `(` that nothing closes, as in
+// `@media (width >= 640px {`. That rule and what comes after it in the same file are not
+// in the CSS, and Tailwind itself doesn't say so. It returns nothing when
+// [Options.From] was not set.
+func (c *Compiler) Unclosed() []*Place {
+	if c.IsEmpty() {
+		return nil
+	}
+	return slices.Clone(c.unclosed)
+}
 
 // LateImports returns the places of the `@import` rules in the last build that
 // browsers pass over, because other rules come before them or around them. Each one
