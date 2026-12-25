@@ -1,9 +1,7 @@
 package tailwind
 
 import (
-	"compress/gzip"
-	"encoding/json"
-	"io"
+	"cmp"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,42 +13,20 @@ import (
 // TestMinify minifies the examples in reference/fuzz/cssnano.txt, some for more
 // than one list of browsers, and expects what the cssnano in npm tailwindcss makes
 // of them (reference/fuzz/cssnano.mjs).
-func TestMinify(t *testing.T) {
-	f, err := os.Open("../testdata/minify.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	testMinify(t, f)
-}
+func TestMinify(t *testing.T) { testMinify(t, "../testdata/minify.json") }
 
 // TestRandomMinify does the same with random stylesheets. CSSNANO_CASES names a
 // recording of others.
 func TestRandomMinify(t *testing.T) {
-	file := "../testdata/random/cssnano.json.gz"
-	if other := os.Getenv("CSSNANO_CASES"); other != "" {
-		file = other
-	}
-	f, err := os.Open(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	testMinify(t, z)
+	testMinify(t, cmp.Or(os.Getenv("CSSNANO_CASES"), "../testdata/random/cssnano.json.gz"))
 }
 
-func testMinify(t *testing.T, recording io.Reader) {
+func testMinify(t *testing.T, recording string) {
 	var recorded struct {
 		Version string
 		Cases   []struct{ CSS, Browsers, Minified string }
 	}
-	if err := json.NewDecoder(recording).Decode(&recorded); err != nil {
-		t.Fatal(err)
-	}
+	readJSON(t, recording, &recorded)
 	if recorded.Version != Version || len(recorded.Cases) == 0 {
 		t.Fatalf("%d stylesheets of Tailwind %s", len(recorded.Cases), recorded.Version)
 	}
