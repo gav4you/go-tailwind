@@ -18,6 +18,36 @@ import (
 type values struct {
 	page    map[string]string // the variables for all elements: the theme, and what Tailwind's own start with
 	classes map[string]*classRule
+	words   []string // one of these is in each rule for the classes, or nil when there are many
+}
+
+// newValues returns the values for these classes, before read.
+func newValues(names []string) *values {
+	v := &values{page: map[string]string{}, classes: map[string]*classRule{}}
+	for i, name := range names {
+		if v.classes[name] == nil {
+			v.classes[name] = &classRule{number: "c" + strconv.Itoa(i), isPlain: true}
+		}
+	}
+	if len(v.classes) <= 10 {
+		for name := range v.classes {
+			name = strings.TrimLeft(name, "-0123456789") // a digit at the start is escaped
+			word := ""
+			for start, end := run(name, 0); start < end; start, end = run(name, end) {
+				if end-start > len(word) {
+					word = name[start:end]
+				}
+			}
+			v.words = append(v.words, word)
+		}
+	}
+	return v
+}
+
+// canHave reports whether a selector can have one of the classes. To take all selectors
+// apart takes much longer.
+func (v *values) canHave(selector string) bool {
+	return v.words == nil || slices.ContainsFunc(v.words, func(word string) bool { return strings.Contains(selector, word) })
 }
 
 // classRule is what a class sets for the element that it is on.
@@ -55,7 +85,7 @@ func (v *values) read(nodes []*tailwind4.TreeNode, depth int, isPlain bool) {
 					v.page[d.Prop] = d.Value
 				}
 			}
-		case depth > 0:
+		case depth > 0 && v.canHave(n.Selector):
 			for _, selector := range splitOutside(n.Selector, ",") {
 				own, isAlone := ownClass(selector)
 				if class := v.classes[own]; class != nil {
@@ -110,7 +140,10 @@ func (c *classRule) settle() {
 
 var slotRe = lazyregexp.New(`^var\((--tw-[\w-]+)`)
 
-var firstClassRe = lazyregexp.New(`^\.((?:[^\\.:\[]|\\.)+)(.*)$`)
+// escape is an escape in a selector. 2xl:p-4 has two: .\32 xl\:p-4
+const escape = `\\[0-9a-fA-F]{1,6} ?|\\.`
+
+var firstClassRe = lazyregexp.New(`^\.((?:` + escape + `|[^\\.:\[])+)(.*)$`)
 
 // ownClass returns the class of the element that a rule of Tailwind is for: hover:p-4 of
 // ".hover\:p-4:hover" and dark:p-4 of ":is(.dark .dark\:p-4)". It is empty when the rule
@@ -202,6 +235,8 @@ func resolve(value string, variables ...map[string]string) string {
 	return value
 }
 
+var escapeRe = lazyregexp.New(`^(?:` + escape + `)`)
+
 // splitOutside splits a text at these characters, where they are in no brackets and no
 // quotes.
 func splitOutside(text, at string) (out []string) {
@@ -209,7 +244,7 @@ func splitOutside(text, at string) (out []string) {
 	for i := 0; i < len(text); i++ {
 		switch c := text[i]; {
 		case c == '\\':
-			i++
+			i += max(1, len(escapeRe.FindString(text[i:min(i+8, len(text))]))-1)
 		case c == '"' || c == '\'':
 			if n := strings.IndexByte(text[i+1:], c); n >= 0 {
 				i += n + 1

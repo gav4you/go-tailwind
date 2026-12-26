@@ -35,6 +35,7 @@ export default (options = {}) => {
   const { command = go4wind, optimize = true } = options
   let config
   const finders = new Map() // by environment
+  const said = new Map() // the warnings of the last answer, by stylesheet
   return plugin({
     name: 'go4wind',
     enforce: 'pre',
@@ -69,12 +70,23 @@ export default (options = {}) => {
         for (const { dir, glob } of answer.globs) {
           this.addWatchFile(path.posix.join(relativeTo(config.root, dir), glob))
         }
-        for (const warning of answer.warnings) this.warn(warning)
+        for (const warning of answer.warnings) if (!said.get(id)?.includes(warning)) this.warn(warning)
         if (answer.error) throw mistake(answer.error, id, config)
+        said.set(id, answer.warnings)
         if (!answer.unchanged) return { code: answer.css, map: answer.map ?? null }
       },
     },
+    hotUpdate: addStylesheets,
+    handleHotUpdate: addStylesheets, // its name in Vite 5
   })
+}
+
+// addStylesheets adds the stylesheets that a changed file has classes for. Up to version 6,
+// Vite forgets them when the page could load the file, but has not yet, as with import().
+function addStylesheets({ modules }) {
+  const waiting = modules.filter((file) => file.isSelfAccepting === undefined)
+  const stylesheets = waiting.flatMap((file) => [...file.importers].filter(({ id }) => id && isStylesheet(id)))
+  if (stylesheets.length) return [...modules, ...stylesheets]
 }
 
 // TypeScript would compare the plugin with the types of the project's version of

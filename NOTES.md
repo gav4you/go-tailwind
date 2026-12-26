@@ -982,6 +982,8 @@ Whole runs of `go4wind` on published Go projects, with their modules in the modu
   | dozzle, 1,873 files, all themes of daisyUI | with a new class | 130 ms | 93 ms | 101 ms |
   | | without one | 129 ms | 62 ms | 88 ms |
 
+- **A file that the page has not loaded yet,** such as the part of an app in `lazy(() => import('./settings.jsx'))`: up to version 6, Vite does not update the stylesheet when such a file changes. It has seen the `import()`, but does not know yet whether the file accepts updates, and stops there. When the page loads it later, its new classes have no CSS until the next save. That is so with Tailwind's own plugins too, in 6 of 106 front ends of public Go projects. Our plugin names the stylesheet to Vite (`addStylesheets`). A plugin for PostCSS can't, because Vite does not tell it about changes.
+- **A warning** is printed once, and again when it is another one than in the last answer. Each save would repeat it.
 - **After an edit of Vite's config** everything that it imports is loaded again, the plugin too. The program goes on, because the list of the programs that run belongs to the whole process.
 - **Tailwind scans the plugin** as it does every script of the project, so there must be no class names in it. Two of the names that Vite has for hooks are such, `transform` and `filter`, and are in pieces there (`TestPluginWords`).
 - **TypeScript** checks nothing in the file, but works out types for what it exports. These have to fit every version of Vite and all values of the options. That is what the function `plugin` is for, and why the options are read in a line of their own.

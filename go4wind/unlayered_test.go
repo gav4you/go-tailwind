@@ -2,6 +2,7 @@ package go4wind
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -115,6 +116,35 @@ func TestUnlayeredWarnings(t *testing.T) {
 		}
 		if got := strings.Join(res.Warnings, "\n"); got != tt.warning {
 			t.Errorf("%s with %q: got\n%s\nwant\n%s", tt.css, tt.page, got, tt.warning)
+		}
+	}
+}
+
+// TestUnlayeredLater changes a page: a build only looks at the classes that are new then.
+func TestUnlayeredLater(t *testing.T) {
+	p := newProject(t, map[string]string{"app.css": "@import 'tailwindcss';\n* { margin: 0; padding: 0 }\n"})
+	opts := Options{Dir: p.dir, Input: p.path("app.css")}
+	b := NewBuilder(opts)
+	for _, tt := range []struct{ page, warning string }{
+		{"flex", ""},
+		{"flex p-4", `"p-4" has no effect`},
+		{"flex p-4 text-lg", `"p-4" has no effect`},
+		{"-m-2 p-4 2xl:mt-[3px] hover:px-1 m-0", `"-m-2" and 3 more of Tailwind's classes have no effect`},
+		{"2xl:mt-[3px]", `"2xl:mt-[3px]" has no effect`},
+		{"text-lg", ""},
+		{"text-lg -m-2", `"-m-2" has no effect`},
+	} {
+		p.write("a.html", tt.page)
+		got, err := b.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := NewBuilder(opts).Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := strings.Join(got.Warnings, "\n"); !slices.Equal(got.Warnings, want.Warnings) || !strings.Contains(text, tt.warning) || (text == "") != (tt.warning == "") {
+			t.Errorf("with %q: got\n%s\nwant\n%s", tt.page, text, strings.Join(want.Warnings, "\n"))
 		}
 	}
 }
