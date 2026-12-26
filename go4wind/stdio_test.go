@@ -155,6 +155,7 @@ func TestStdio(t *testing.T) {
 		Sheets []struct{ Name, File, CSS string }
 		Cases  []struct {
 			Name, Config, File string
+			PostCSS            string
 			NoFile             bool
 			After              []string // the names of the sheets that are built before it
 		}
@@ -186,7 +187,7 @@ func TestStdio(t *testing.T) {
 				}
 			}
 		}
-		req := stdioRequest{CSS: want.Request, From: p.path(cmp.Or(c.File, "styles/app.css")), Dir: p.dir, Config: c.Config}
+		req := stdioRequest{CSS: want.Request, From: p.path(cmp.Or(c.File, "styles/app.css")), Dir: p.dir, Config: c.Config, PostCSS: c.PostCSS}
 		if c.NoFile {
 			req.From = ""
 		}

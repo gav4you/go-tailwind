@@ -719,6 +719,16 @@ var (
 // the second number times 1000, the third one and 1. The newest is 0.
 type postcssVersion int
 
+func parsePostCSSVersion(version string) postcssVersion {
+	numbers := postcssNumbers.FindStringSubmatch(version)
+	if numbers == nil {
+		return 0
+	}
+	minor, _ := strconv.Atoi(numbers[1])
+	patch, _ := strconv.Atoi(numbers[2])
+	return postcssVersion(minor*1000 + patch + 1)
+}
+
 func (v postcssVersion) before(minor, patch int) bool { return v != 0 && int(v) <= minor*1000+patch }
 
 // postcssBefore says whether the project has PostCSS for the file m, in a version before
@@ -731,11 +741,7 @@ func (m *jsModule) postcssVersion() postcssVersion {
 	dir := filepath.Dir(m.path)
 	v, known := m.run.postcssVersions[dir]
 	if !known {
-		if numbers := postcssNumbers.FindStringSubmatch(jsmodule.ReadFile(m.run.readFile).Version(dir, "postcss")); numbers != nil {
-			minor, _ := strconv.Atoi(numbers[1])
-			patch, _ := strconv.Atoi(numbers[2])
-			v = postcssVersion(minor*1000 + patch + 1)
-		}
+		v = parsePostCSSVersion(jsmodule.ReadFile(m.run.readFile).Version(dir, "postcss"))
 		if m.run.postcssVersions == nil {
 			m.run.postcssVersions = map[string]postcssVersion{}
 		}
