@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/classcheck"
@@ -37,7 +38,7 @@ type missing struct {
 	sources []tailwind4.Source
 
 	words   map[string]bool // in the files that are scanned
-	built   bool            // the next four are there
+	built   sync.Once       // for the next four
 	engine  engine
 	sheet   string          // the stylesheet
 	css     map[string]bool // the classes in it
@@ -97,13 +98,13 @@ const maxClass = 1 << 8
 // build makes the stylesheet, to know the classes in it. ok is false when that
 // fails.
 func (m *missing) build() (ok bool) {
-	if !m.built {
-		m.built, m.tried = true, map[string]bool{}
+	m.built.Do(func() {
+		m.tried = map[string]bool{}
 		b := NewBuilder(m.o)
 		if _, err := b.Build(); err == nil {
 			m.engine, m.sheet, m.css = b.engine, b.built, styled(b.built)
 		}
-	}
+	})
 	return m.css != nil
 }
 

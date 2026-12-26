@@ -30,13 +30,14 @@ type hovers struct {
 	names    map[string]bool // the classes on them and around them
 	isTapped bool            // a tap does the same, as with Tailwind 3
 	isTried  bool
+	seen     map[placed]bool
+	inFiles
 }
 
 type hovered struct {
 	*box
-	what      string // what somebody would press: "this <button>" or "the links in this <div>"
-	isInTabs  bool   // the keyboard can get to it
-	file, src string
+	what     string // what somebody would press: "this <button>" or "the links in this <div>"
+	isInTabs bool   // the keyboard can get to it
 }
 
 var (
@@ -46,13 +47,14 @@ var (
 	hidesRe = lazyregexp.New(`opacity-(?:0|\[)|hidden|invisible|collapse`)
 )
 
-// look notes the elements in a file.
-func (t *hovers) look(c *checker, file, src string) {
-	if filepath.Ext(file) == ".go" || !slices.ContainsFunc(showsRe.FindAllStringIndex(src, -1), func(m []int) bool {
+// look notes the elements in a file or a page.
+func (t *hovers) look(c *checker, d *doc) {
+	src := d.src
+	if filepath.Ext(d.file) == ".go" || !slices.ContainsFunc(showsRe.FindAllStringIndex(src, -1), func(m []int) bool {
 		const quotes = "\"'`"
 		start, end := strings.LastIndexAny(src[:m[0]], quotes)+1, strings.IndexAny(src[m[1]:], quotes)
 		return end >= 0 && hidesRe.MatchString(src[start:m[1]+end])
-	}) || c.missing.isApart(file) {
+	}) || d.isApart {
 		return
 	}
 	if !t.isTried && c.missing.version == 3 { // its config can ask for what version 4 does
@@ -62,24 +64,25 @@ func (t *hovers) look(c *checker, file, src string) {
 	if t.isTried = true; t.isTapped {
 		return
 	}
-	plain, all := c.boxes(file, src)
+	plain, all := c.boxes(d)
 	for i, b := range all {
+		if t.has(b) && !b.isBound {
+			t.drop(b)
+		}
 		if b.isBound || !slices.ContainsFunc(b.classes, func(w classfind.Word) bool {
 			return showsRe.MatchString(w.Text) && c.Has(w.Text) && !c.isIgnored(w.Text)
 		}) {
 			continue
 		}
 		what, isInTabs := pressed(plain, all[i:])
-		if what == "" {
+		if what == "" || t.seen[b.placed()] {
 			continue
 		}
-		t.all = append(t.all, &hovered{b, what, isInTabs, file, src})
+		t.seen[b.placed()] = true
+		t.all = append(t.all, &hovered{b, what, isInTabs})
+		t.add(b)
 		for ; b != nil; b = b.around {
-			for _, w := range b.classes {
-				if c.Has(w.Text) && c.Exists(w.Text) {
-					t.names[w.Text] = true
-				}
-			}
+			c.addNames(t.names, b)
 		}
 	}
 }
@@ -93,7 +96,8 @@ var (
 	stopRe   = lazyregexp.New(`(?i)[\s"'}]\S*click[\w.:-]*\s*=\s*["'{]\s*(?:\(?\w*\)?\s*=>\s*)?\{?\s*(?:\$?\w+\.stopPropagation\(\);?)?\s*\}?\s*["'}]`)
 	tabRe    = lazyregexp.New(`(?i)[\s"'}]tabindex\s*=\s*["'{]*(-?)\d`)
 	submitRe = lazyregexp.New(`\stype=["'](?:submit|button|reset|image)`)
-	callRe   = lazyregexp.New(`@(?:\w+\.)*(\w+)\(`) // a component of templ
+	callRe   = lazyregexp.New(`@(?:\w+\.)*(\w+)\(`)          // a component of templ
+	otherRe  = lazyregexp.New(`\{\{template "(\w+)" \.\}\}`) // the same in a page
 	coversRe = lazyregexp.New(`(?:^|:)(?:inset-0|size-full)$`)
 )
 
@@ -142,10 +146,12 @@ func pressed(src string, all []*box) (what string, isInTabs bool) {
 			}
 			add(in)
 		}
-		if filepath.Ext(b.page) == ".templ" {
-			for _, m := range callRe.FindAllStringSubmatch(src[b.end:max(b.end, b.inside)], -1) {
-				add(&box{tag: m[1]})
-			}
+		calls := otherRe
+		if filepath.Ext(b.file) == ".templ" {
+			calls = callRe
+		}
+		for _, m := range calls.FindAllStringSubmatch(src[b.end:max(b.end, b.inside)], -1) {
+			add(&box{tag: m[1]})
 		}
 	}
 	var kinds []string
@@ -250,7 +256,7 @@ func isKeyboards(variant string) bool {
 // no classes if something else can bring it out.
 func (e *hovered) shows(l *layout) (classes []classfind.Word, byKeyboard bool) {
 	rest := l.atRest(e.box)
-	if rest["animation"].prop != "" || rest["animation-name"].prop != "" {
+	if rest["animation"].prop != "" || rest["animation-name"].prop != "" || l.mayChange(e.box) {
 		return nil, false
 	}
 	_, isInTabs := e.kind()
@@ -348,8 +354,8 @@ func (e *hovered) isMeant(c *checker, l *layout) bool {
 // ---- what to change ----
 
 // problems returns the problems in each file.
-func (t *hovers) problems(c *checker) (map[string][]Problem, error) {
-	if len(t.all) == 0 {
+func (t *hovers) problems(c *checker) (findings, error) {
+	if t.all = slices.DeleteFunc(t.all, func(e *hovered) bool { return t.isOut(e.box) }); len(t.all) == 0 {
 		return nil, nil
 	}
 	l, err := c.layout(t.names, sight)
@@ -366,7 +372,7 @@ func (t *hovers) problems(c *checker) (map[string][]Problem, error) {
 	if err := l.addAll(c); err != nil { // this takes longer
 		return nil, err
 	}
-	problems, isFound := map[string][]Problem{}, map[*box]bool{}
+	problems, isFound := findings{}, map[*box]bool{}
 	for _, e := range t.all {
 		isInOne := false
 		for b := e.around; b != nil; b = b.around {
@@ -374,14 +380,15 @@ func (t *hovers) problems(c *checker) (map[string][]Problem, error) {
 		}
 		if !isInOne && !isFine(e) {
 			isFound[e.box] = true
-			problems[e.file] = append(problems[e.file], e.problem(c, l))
+			p, pos := e.problem(c, l)
+			problems.add(c, e.doc, pos, p)
 		}
 	}
 	return problems, nil
 }
 
-// problem says what nobody sees.
-func (e *hovered) problem(c *checker, l *layout) Problem {
+// problem says what nobody sees, and where the class for it is.
+func (e *hovered) problem(c *checker, l *layout) (p Problem, pos int) {
 	classes, byKeyboard := e.shows(l)
 	rest := l.atRest(e.box)
 	isClosed := rest["display"].hides() || rest["visibility"].hides()
@@ -403,8 +410,7 @@ func (e *hovered) problem(c *checker, l *layout) Problem {
 			addFocus = append(addFocus, lead+focus+":"+name)
 		}
 	}
-	p := Problem{File: display(e.file), Class: classes[0].Text}
-	p.Line, p.Column = position(e.src, classes[0].Pos)
+	p.Class = classes[0].Text
 	p.Message = strconv.Quote(p.Class) + " needs a mouse, so nobody sees " + e.what + " on a phone"
 	if e.isInTabs && !byKeyboard && !isClosed {
 		p.Message += " or with the keyboard"
@@ -414,7 +420,7 @@ func (e *hovered) problem(c *checker, l *layout) Problem {
 	if isClosed && !isOne {
 		p.Message += ", or open it with a click as well"
 	}
-	return p
+	return p, classes[0].Pos
 }
 
 // lead returns the variant that is before all others in Tailwind 4 with a prefix: "tw:". In

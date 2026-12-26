@@ -4,6 +4,7 @@ package go4windjs
 // with the quotes, indentation and semicolons of the file.
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,15 +37,28 @@ type (
 	choice struct{ test, yes, no any }
 	// lookup is of[key] ?? other.
 	lookup struct{ of, key, other any }
+	// member is a property of an object, assign gives one a value, and remove deletes one.
+	member struct {
+		of   any
+		name string
+	}
+	assign struct{ to, value any }
+	// cast is a value that TypeScript doesn't check.
+	cast   struct{ of any }
+	remove struct{ of any }
 	// commented has a comment on the line before.
 	commented struct {
 		comment string
 		of      any
 	}
-	// noted is what does not do quite the same as before.
+	// noted is what does not do quite the same as before. now is for a note that depends on the
+	// rest of the new config: what it says of all of that, or "". A minor one is no reason for a
+	// plugin to stay, see inFull.
 	noted struct {
-		note string
-		of   any
+		note  string
+		of    any
+		now   func(m *Migration) string
+		minor bool
 	}
 	// document is a config file that has only the config.
 	document struct {
@@ -97,7 +111,7 @@ var indented = regexp.MustCompile(`(?m)^\S.*[{\[(]\r?\n(\t| {2,8})\S`)
 
 // text lays out x. indent is that of its line, col where it starts there.
 func (s *style) text(x any, indent string, col int) string {
-	if line, ok := s.line(x); ok && col+len(line) <= lineWidth {
+	if line, ok := s.short(x, lineWidth-col); ok && col+len(line) <= lineWidth {
 		return line
 	}
 	deeper := indent + s.indent
@@ -129,10 +143,14 @@ func (s *style) text(x any, indent string, col int) string {
 		text = strings.TrimSpace(text[1 : len(text)-1])
 		return strings.TrimSuffix(text, ",")
 	case arrow:
-		if _, ok := x.body.(object); ok {
-			return x.head + " (" + s.text(x.body, indent, col+len(x.head)+2) + ")"
+		body, after := x.body, ""
+		if c, ok := body.(cast); ok && !c.inBrackets() {
+			body, after = c.of, " as any"
 		}
-		return x.head + " " + s.text(x.body, indent, col+len(x.head)+1)
+		if _, ok := body.(object); ok {
+			return x.head + " (" + s.text(body, indent, col+len(x.head)+2) + ")" + after
+		}
+		return x.head + " " + s.text(body, indent, col+len(x.head)+1) + after
 	case function:
 		b.WriteString(x.head + " {\n")
 		lines(x.body, s.semi)
@@ -158,6 +176,14 @@ func (s *style) text(x any, indent string, col int) string {
 			return text + "(" + s.text(x.other, indent, lineWidth) + ")"
 		}
 		return text + s.text(x.other, indent, len(indent)+len(key)+8)
+	case assign:
+		to, _ := s.line(x.to)
+		return to + " = " + s.text(x.value, indent, col+len(to)+3)
+	case cast:
+		if x.inBrackets() {
+			return "(" + s.text(x.of, indent, col+1) + ") as any"
+		}
+		return s.text(x.of, indent, col) + " as any"
 	case commented:
 		text := s.text(x.of, indent, col)
 		if col > len(indent) { // not the first on its line
@@ -177,6 +203,28 @@ func (s *style) text(x any, indent string, col int) string {
 	return b.String()
 }
 
+// unnoted is what a note is about, and any other x itself.
+func unnoted(x any) any {
+	for {
+		n, ok := x.(noted)
+		if !ok {
+			return x
+		}
+		x = n.of
+	}
+}
+
+// inBrackets reports whether a cast needs brackets around what it is of.
+func (x cast) inBrackets() bool {
+	switch x := unnoted(x.of).(type) {
+	case arrow, function, choice, lookup:
+		return true
+	case code:
+		return !identifier.MatchString(string(x))
+	}
+	return false
+}
+
 // opens reports whether x starts with a bracket when it needs several lines.
 func opens(x any) bool {
 	switch x := x.(type) {
@@ -186,6 +234,8 @@ func opens(x any) bool {
 		return len(x) > 0
 	case function, arrow:
 		return true
+	case cast:
+		return opens(x.of)
 	}
 	return false
 }
@@ -218,13 +268,20 @@ func (x object) items() list {
 }
 
 // line is x on one line. ok is false when it needs more.
-func (s *style) line(x any) (line string, ok bool) {
+func (s *style) line(x any) (line string, ok bool) { return s.short(x, math.MaxInt) }
+
+// short is line for a text that is of use up to a length only. It can give up when
+// there is more: a plugin with 100,000 classes is no line, and neither is its half.
+func (s *style) short(x any, most int) (line string, ok bool) {
 	join := func(items list) (string, bool) {
-		parts := make([]string, len(items))
-		for i, v := range items {
-			if parts[i], ok = s.line(v); !ok {
+		var parts []string
+		room := most
+		for _, v := range items {
+			part, ok := s.short(v, room)
+			if room -= len(part); !ok || room < 0 {
 				return "", false
 			}
+			parts = append(parts, part)
 		}
 		return strings.Join(parts, ", "), true
 	}
@@ -245,20 +302,27 @@ func (s *style) line(x any) (line string, ok bool) {
 		in, ok := join(x)
 		return "[" + in + "]", ok
 	case property:
-		in, ok := s.line(x.value)
-		return s.before(x) + in, ok
+		in, ok := s.short(x.value, most)
+		if !ok {
+			return "", false
+		}
+		return s.before(x) + in, true
 	case inner:
 		if o, ok := x.of.(object); ok {
 			return join(o.items())
 		}
 		return join(x.of.(list))
 	case arrow:
-		in, ok := s.line(x.body)
-		switch x.body.(type) {
+		body, after := x.body, ""
+		if c, ok := body.(cast); ok && !c.inBrackets() {
+			body, after = c.of, " as any"
+		}
+		in, ok := s.short(body, most)
+		switch body.(type) {
 		case object, choice:
 			in = "(" + in + ")"
 		}
-		return x.head + " " + in, ok
+		return x.head + " " + in + after, ok
 	case function:
 		return x.head + " {}", len(x.body) == 0
 	case call:
@@ -279,6 +343,28 @@ func (s *style) line(x any) (line string, ok bool) {
 			other = "(" + other + ")"
 		}
 		return "(" + of + ")[" + key + "] ?? " + other, ok
+	case member:
+		of, ok := s.line(x.of)
+		switch {
+		case identifier.MatchString(x.name):
+			return of + "." + x.name, ok
+		case index.MatchString(x.name):
+			return of + "[" + x.name + "]", ok
+		}
+		return of + "[" + s.string(x.name) + "]", ok
+	case assign:
+		to, _ := s.line(x.to)
+		value, ok := s.line(x.value)
+		return to + " = " + value, ok
+	case remove:
+		of, ok := s.line(x.of)
+		return "delete " + of, ok
+	case cast:
+		of, ok := s.line(x.of)
+		if x.inBrackets() {
+			of = "(" + of + ")"
+		}
+		return of + " as any", ok
 	case noted:
 		return s.line(x.of)
 	}
@@ -332,6 +418,14 @@ func each(x any, f func(x any)) {
 		in = list{x.test, x.yes, x.no}
 	case lookup:
 		in = list{x.of, x.key, x.other}
+	case member:
+		in = list{x.of}
+	case assign:
+		in = list{x.to, x.value}
+	case remove:
+		in = list{x.of}
+	case cast:
+		in = list{x.of}
 	case commented:
 		in = list{x.of}
 	case noted:

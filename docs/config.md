@@ -142,7 +142,7 @@ A plugin that isn't in the table has to be in `node_modules`. `npm install tailw
     mkdir -p node_modules/tailwindcss-animated
     curl -fsSL https://registry.npmjs.org/tailwindcss-animated/-/tailwindcss-animated-2.1.0.tgz | tar -xz --strip-components 1 -C node_modules/tailwindcss-animated
 
-For a name with a `/` the file has only its second half: `https://registry.npmjs.org/@catppuccin/tailwindcss/-/tailwindcss-1.0.0.tgz`. If the plugin needs another package, the build names it, and you get that in the same way. Two in three need none. Keep these folders in your repository, so that every build has the same versions.
+For a name with a `/` the file has only its second half: `https://registry.npmjs.org/@catppuccin/tailwindcss/-/tailwindcss-1.0.0.tgz`. If the plugin needs another package, the build names it, and you get that in the same way. Four in five need none. Keep these folders in your repository, so that every build has the same versions.
 
 ### Another version of a plugin
 

@@ -29,18 +29,31 @@ type Migration struct {
 	Config string
 	// Changed is false when go4wind could read the old one already.
 	Changed bool
-	// Notes say what the new config does not do like the old one, and which
-	// line of that this is about.
+	// Notes say what the new config does not do like the old one, or which
+	// packages from npm it still needs, and which line of the old one this is
+	// about.
 	Notes []string
 
-	file string
+	file     string
+	packages folders // that it needs
 }
 
 // Migrate runs a config file and returns it as go4wind can read it without an
-// engine. Nothing in it comes from node_modules any more: a plugin of a package
-// is written out as what it adds for this project.
-func Migrate(name string) (m *Migration, err error) {
-	g := &migration{name: name, files: map[string]fileRead{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
+// engine. A plugin from a package is written out as what it adds for this project,
+// so that the package isn't needed any more. If that can't be done in full, the
+// plugin stays when go4wind can read its code, and a note names the packages that
+// the new config needs in node_modules.
+func Migrate(name string) (*Migration, error) {
+	m, err := migrate(name, false)
+	if err == errChanges {
+		return migrate(name, true)
+	}
+	return m, err
+}
+
+// migrate does it. If it is plain, what plugins change in the config only gets a note.
+func migrate(name string, plain bool) (m *Migration, err error) {
+	g := &migration{name: name, plain: plain, files: map[string]fileRead{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err
@@ -78,25 +91,36 @@ type migration struct {
 	name, file string // the path of the config, and the absolute one
 	src        string
 	style      style
+	plain      bool
 
-	e      *engine
-	config *goja.Object
-	cfg    *tailwind.Config               // the config resolved
-	asRead *tailwind.Config               // the same as go4wind reads it, while all of it is compared
-	theme  func(path string, def any) any // theme() in a section of it
-	places map[*goja.Object]place         // of the objects in the config
-	themes []themeValue                   // what theme() gave the plugin that is being written
-	ran    []ranPlugin                    // the plugins of the config, in their order
-	before int                            // how many of them the plugin that is being written needs
-	about  string                         // the comment about the package that this is from
-	files  map[string]fileRead
+	e        *engine
+	config   *goja.Object
+	cfg      *tailwind.Config               // the config resolved
+	asRead   *tailwind.Config               // the same as go4wind reads it, while all of it is compared
+	theme    func(path string, def any) any // theme() in a section of it
+	places   map[*goja.Object]place         // of the objects in the config
+	loaded   []*snapshot                    // the objects of the file, which plugins can change
+	themes   []themeValue                   // what theme() gave the plugin that is being written
+	ran      []ranPlugin                    // the plugins of the config, in their order
+	among    int                            // the place of the plugin that is being written, see placeAmong
+	changing bool                           // it changes the config
+	changer  tailwind.Plugin                // that plugin without its calls, see inPlace
+	ended    bool                           // all of the plugins have run
+	about    string                         // the comment about the package that this is from
+	files    map[string]fileRead
+	packages folders // those that the new config can use, see stays
+	needed   folders // those of them that are used while a site is tried with them
+	tooMuch  string  // why not all ways to write a plugin were tried, see quickNames
+	patient  bool    // whether they are
 
 	failure error // why something can't be written
 	leftOut bool  // whether that is so for functions for the content
 
 	stmts   []*statement
 	sites   []*site
-	at      int // the statement that is being changed
+	origins map[string]jsread.Node  // what the names of the file get their values from
+	makers  map[*goja.Object]string // the modules whose functions made what is in the config
+	at      int                     // the statement that is being changed
 	edits   []edit
 	esm     bool           // whether the file is an ES module
 	typed   bool           // whether it is TypeScript
@@ -177,6 +201,15 @@ func (g *migration) run() error {
 	return catch(func() {
 		g.e.run(func() {
 			exports := g.e.main(g.file, []byte(src))
+			g.keep()
+			g.makers = map[*goja.Object]string{}
+			for _, s := range g.sites {
+				if o, ok := s.value.(*goja.Object); ok {
+					if file := g.madeBy(s.node); file != "" {
+						g.makers[o] = file
+					}
+				}
+			}
 			for _, s := range g.sites {
 				if s.first != nil && !equalValues(s.first, s.value) {
 					s.value = s.first // later statements change it again
@@ -291,6 +324,12 @@ func equalValues(first, v goja.Value) bool {
 }
 
 func (g *migration) setStatements(f *jsread.File, layout *jsread.Layout) {
+	g.origins = map[string]jsread.Node{}
+	from := func(n jsread.Node, names ...string) {
+		for _, name := range names {
+			g.origins[name] = n
+		}
+	}
 	for _, r := range layout.Stmts {
 		st := &statement{StmtRange: r, kind: other}
 		if len(r.Stmts) == 0 {
@@ -303,6 +342,7 @@ func (g *migration) setStatements(f *jsread.File, layout *jsread.Layout) {
 				st.kind = variables
 				st.names = append(st.names, d.Target.Names()...)
 				value = d.Init
+				from(d.Init, d.Target.Names()...)
 			case *jsread.FuncDecl:
 				st.kind = hoisted
 				st.names = append(st.names, d.Func.Name)
@@ -311,6 +351,7 @@ func (g *migration) setStatements(f *jsread.File, layout *jsread.Layout) {
 				for _, n := range append([]jsread.ImportName{{Local: d.Default}, {Local: d.Namespace}}, d.Names...) {
 					if n.Local != "" {
 						st.names = append(st.names, n.Local)
+						from(&jsread.Call{Fn: &jsread.Ident{Name: "require"}, Args: []jsread.Node{&jsread.Literal{Value: d.From}}}, n.Local)
 					}
 				}
 			case *jsread.ExportDefault:
@@ -541,26 +582,29 @@ func (g *migration) migrate() *Migration {
 		g.tidy()
 		g.closeGaps()
 		g.addImports()
-		m.Config = g.text(0, len(g.src))
+		m.Config, m.packages = g.text(0, len(g.src)), g.packages
 		_, err := m.ReadConfig("", g.read)
 		fixed = err == nil
 	}
 	if !fixed {
+		g.packages, m.packages = nil, nil
 		g.stmts, g.edits, g.taken, g.imports = nil, nil, nil, nil
 		g.edits = []edit{{0, len(g.src), g.whole()}}
 		m.Config = g.text(0, len(g.src))
 	}
-	m.Changed = len(g.edits) > 0
+	m.Changed = m.Config != g.src
 	for _, e := range g.edits {
 		where := g.name
 		if fixed {
 			where = fmt.Sprintf("%s:%d", g.name, 1+strings.Count(g.src[:e.start], "\n"))
 		}
 		each(e.text, func(x any) {
-			if n, ok := x.(noted); ok {
-				if note := where + ": " + n.note; !slices.Contains(m.Notes, note) {
-					m.Notes = append(m.Notes, note)
-				}
+			n, ok := x.(noted)
+			if ok && n.now != nil {
+				n.note = n.now(m)
+			}
+			if note := where + ": " + n.note; n.note != "" && !slices.Contains(m.Notes, note) {
+				m.Notes = append(m.Notes, note)
 			}
 		})
 	}
@@ -570,7 +614,7 @@ func (g *migration) migrate() *Migration {
 // ReadConfig reads the new config as go4wind does, for go4wind.Options.ReadConfig: it
 // has no need to be a file yet, and packages of npm do not exist.
 func (m *Migration) ReadConfig(_ string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error) {
-	return tailwind.ReadConfigFile(m.file, withoutPackages(m.file, m.Config, readFile))
+	return tailwind.ReadConfigFile(m.file, withoutPackages(m.file, m.Config, m.packages, nil, readFile))
 }
 
 // fixStatements makes each statement of the file one that go4wind can read. It
@@ -672,15 +716,31 @@ func (g *migration) fix(s *site) bool {
 		}
 	}
 	if !ok {
+		parts := slices.Clone(g.edits[before:])
 		g.edits = g.edits[:before]
 		if isImport(s.node) && s.of == nil {
 			return false // its values go where they are used
 		}
-		text, written := g.write(s.value, p)
-		if !written {
-			return (p == inExtract || p == inTransform) && g.drop(s)
+		if why := g.otherVersion(s.value, p); why != "" && g.stays(s, p, parts, why) {
+			g.done[o] = true
+			return true
 		}
-		g.replace(s, text)
+		g.tooMuch = ""
+		text, written := g.write(s.value, p)
+		why, full := g.inFull(text, written)
+		stays := !full && g.stays(s, p, parts, why)
+		if !stays && g.tooMuch != "" {
+			g.tooMuch, g.patient = "", true
+			text, written = g.write(s.value, p)
+			g.patient = false
+		}
+		if stays {
+			// with the packages that it uses
+		} else if !written {
+			return (p == inExtract || p == inTransform) && g.drop(s)
+		} else {
+			g.replace(s, text)
+		}
 	} else if len(g.edits) > before && !strings.Contains(g.src[s.Start:s.End], "\n") {
 		g.oneLine(s, before)
 	}
@@ -758,7 +818,7 @@ func (g *migration) drop(s *site) bool {
 	} else if before, ok := strings.CutSuffix(strings.TrimRight(g.src[:start], " \t\n"), ","); ok {
 		start = len(before)
 	}
-	g.edits = append(g.edits, edit{start, end, noted{note, code("")}})
+	g.edits = append(g.edits, edit{start, end, noted{note: note, of: code("")}})
 	g.leftOut = true
 	return true
 }
@@ -823,7 +883,8 @@ func (g *migration) oneLine(s *site, before int) {
 				if e.start >= p.Start && e.end <= p.End {
 					each(e.text, func(in any) {
 						if n, ok := in.(noted); ok {
-							x = noted{n.note, x}
+							n.of = x
+							x = n
 						}
 					})
 				}
@@ -938,7 +999,7 @@ func (g *migration) around(v goja.Value, p place) *tailwind.Obj {
 
 // readConfig reads a config that is in the place of the file.
 func (g *migration) readConfig(src string) (*tailwind.Obj, error) {
-	return tailwind.ReadConfigFile(g.file, withoutPackages(g.file, src, g.read))
+	return tailwind.ReadConfigFile(g.file, withoutPackages(g.file, src, g.packages, g.needed, g.read))
 }
 
 // withConfig is a config with the text at the place p. It has the statements
@@ -962,8 +1023,8 @@ func (g *migration) withConfig(text string, p place) string {
 }
 
 // withoutPackages reads files where file has the text config and node_modules
-// is empty.
-func withoutPackages(file, config string, readFile func(string) ([]byte, error)) func(string) ([]byte, error) {
+// has nothing but these packages. It adds those with a file that is read to used.
+func withoutPackages(file, config string, packages, used folders, readFile func(string) ([]byte, error)) func(string) ([]byte, error) {
 	if readFile == nil {
 		readFile = jsmodule.FromDisk
 	}
@@ -971,10 +1032,18 @@ func withoutPackages(file, config string, readFile func(string) ([]byte, error))
 		if name == file {
 			return []byte(config), nil
 		}
-		if slices.Contains(strings.Split(filepath.ToSlash(name), "/"), "node_modules") {
+		if !slices.Contains(strings.Split(filepath.ToSlash(name), "/"), "node_modules") {
+			return readFile(name)
+		}
+		dir, ok := packages.has(name)
+		if !ok {
 			return nil, fs.ErrNotExist
 		}
-		return readFile(name)
+		data, err := readFile(name)
+		if used != nil && err == nil {
+			used[dir] = true
+		}
+		return data, err
 	}
 }
 
@@ -1123,6 +1192,7 @@ func uses(text, name string) (n int) {
 // whole is the config written anew: just its values, and what the file says
 // about itself at the top.
 func (g *migration) whole() any {
+	g.tooMuch, g.patient = "", true
 	text, ok := g.write(g.config, inConfig)
 	if !ok {
 		if strings.HasPrefix(g.failure.Error(), g.name+":") {

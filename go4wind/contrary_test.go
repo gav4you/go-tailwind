@@ -51,6 +51,7 @@ templ Home(open bool, class string) {
 	<p class="filter-none blur-sm !grayscale">always blurred</p>
 	<p class="bg-none bg-gradient-to-r from-red-500 md:to-blue-500"></p>
 	<p class="[line-height:2] leading-6 text-lg"></p>
+	<p class="inline-flex inline-block"></p>
 }
 -- views/list.go --
 package views

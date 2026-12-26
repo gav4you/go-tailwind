@@ -1,0 +1,92 @@
+More that plugins do: they run a built-in one with functions of their own, leave some values out,
+look at the unit of a value, also of a negative one, and give a function in the place of styles.
+-- tailwind.config.js --
+const { next } = require('./next')
+const ratio = require('@tailwindcss/aspect-ratio')
+
+module.exports = {
+  content: [{ raw: 'aspect-w-video -aspect-w-square aspect-none ring-in-red-500 ring-in-inherit wait-3 wait-[2s] lift-1/2 lift-2 -lift-1/2 -lift-2 a-1 b-1' }],
+  corePlugins: { preflight: false },
+  plugins: [
+    (api) => next(() => ratio.handler({ ...api, addComponents: () => {} })),
+    ({ matchUtilities, addUtilities, addComponents, theme }) => next(() => {
+      matchUtilities(
+        { 'ring-in': (value) => next(() => ({ inherit: [], currentColor: [] })[value] ?? { boxShadow: 'inset 0 0 1px ' + value }) },
+        { values: flat(theme('colors')), type: 'color' },
+      )
+      matchUtilities({ wait: (value) => next(() => ({ animationDelay: isNaN(value) ? value : value + 'ms' })) }, { values: { 3: '300', slow: '1s' } })
+      matchUtilities(
+        { lift: (value) => next(() => (value.includes('%') ? null : { marginBottom: value })) },
+        { values: { '1/2': '50%', 2: '2px' }, supportsNegativeValues: true },
+      )
+      addUtilities(() => next(() => ({ '.a-1': { order: 1 } })))
+      addComponents([{ '.b-1': { order: 2 } }, () => next(() => ({ '.b-1': { color: 'red' } }))])
+    }),
+  ],
+}
+
+const flat = (colors, name = '') => Object.entries(colors).reduce((all, [k, v]) => ({ ...all, ...(typeof v === 'object' ? flat(v, k + '-') : { [name + k]: v }) }), {})
+-- next.js --
+// Gives f(), in a way that go4wind can't.
+exports.next = (f) => new Function('f', 'return f()')(f)
+-- new --
+module.exports = {
+  content: [{ raw: 'aspect-w-video -aspect-w-square aspect-none ring-in-red-500 ring-in-inherit wait-3 wait-[2s] lift-1/2 lift-2 -lift-1/2 -lift-2 a-1 b-1' }],
+  corePlugins: { preflight: false },
+  plugins: [
+    ({ matchComponents, theme }) => {
+      matchComponents(
+        {
+          'aspect-w': (value) => [
+            {
+              position: 'relative',
+              paddingBottom: 'calc(var(--tw-aspect-h) / var(--tw-aspect-w) * 100%)',
+              '--tw-aspect-w': value,
+            },
+            {
+              '> *': {
+                position: 'absolute',
+                height: '100%',
+                width: '100%',
+                top: '0',
+                right: '0',
+                bottom: '0',
+                left: '0',
+              },
+            },
+          ],
+          'aspect-h': (value) => [{ '--tw-aspect-h': value }],
+        },
+        { values: theme('aspectRatio') },
+      )
+    },
+    ({ addComponents, addUtilities, matchUtilities, theme }) => {
+      const flattenColorPalette = require('tailwindcss/lib/util/flattenColorPalette').default
+      matchUtilities(
+        {
+          'ring-in': (value) => ({ inherit: [], currentColor: [] })[value] ?? { boxShadow: `inset 0 0 1px ${value}` },
+        },
+        { values: flattenColorPalette(theme('colors')), type: 'color' },
+      )
+      matchUtilities(
+        {
+          wait: (value) => ({
+            animationDelay: isNaN(+value) ? value : `${value}ms`,
+          }),
+        },
+        { values: { 3: '300', slow: '1s' } },
+      )
+      matchUtilities(
+        {
+          lift: (value) => ({ '50%': [], '-50%': [] })[value] ?? { marginBottom: value },
+        },
+        { values: { 2: '2px', '1/2': '50%' }, supportsNegativeValues: true },
+      )
+      addUtilities(() => ({ '.a-1': { order: 1 } }))
+      addComponents([
+        { '.b-1': { order: 2 } },
+        () => ({ '.b-1': { color: 'red' } }),
+      ])
+    },
+  ],
+}

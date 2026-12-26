@@ -394,7 +394,7 @@ func (e *engine) toJS(v any) goja.Value {
 	case tailwind.JSFunc:
 		return e.named("", x)
 	case tailwind.ConfigFunc:
-		if own := e.origin(func() { x(&tailwind.FuncArgs{}) }); own != nil {
+		if own := e.origin(func() { x(&tailwind.FuncArgs{Theme: noTheme}) }); own != nil {
 			return own
 		}
 		return e.goFunction(x, func(c goja.FunctionCall) any {
@@ -469,6 +469,11 @@ func (e *engine) origin(call func()) (own *goja.Object) {
 	call()
 	return e.answer
 }
+
+// noTheme is the theme of a function that origin calls. A call of nil would be a panic too, but
+// Windows puts that on the stack of the goroutine first, and Go ends the program when there is
+// no room for it.
+func noTheme(string, any) any { panic("go4windjs: this function gets no theme") }
 
 // goFunction is the function v of the core for JavaScript.
 func (e *engine) goFunction(v any, call func(c goja.FunctionCall) any) *goja.Object {

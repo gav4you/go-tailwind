@@ -112,10 +112,11 @@ func (r *looseRule) tags() int {
 }
 
 // look notes the classes in a file that are on elements with rules in no layer.
-func (u *unlayered) look(c *checker, file, src string, lists []list) {
-	if u == nil || len(u.rules) == 0 || c.missing.isApart(file) {
+func (u *unlayered) look(c *checker, d *doc, lists []list) {
+	if u == nil || len(u.rules) == 0 || d.isApart {
 		return
 	}
+	src := d.src
 	line, at := 1, 0
 	for _, l := range lists {
 		for _, words := range runs(src, l.Words) {
@@ -132,7 +133,7 @@ func (u *unlayered) look(c *checker, file, src string, lists []list) {
 					}
 					line += strings.Count(src[at:w.Pos], "\n")
 					at = w.Pos
-					one = &use{class: w.Text, rules: rules, file: file, line: line}
+					one = &use{class: w.Text, rules: rules, file: d.file, line: line}
 					u.uses = append(u.uses, one)
 				}
 				u.seen[key+w.Text] = one
@@ -145,13 +146,13 @@ func (u *unlayered) look(c *checker, file, src string, lists []list) {
 }
 
 // isApart reports whether a page is in a folder such as docs, where pages can have a
-// stylesheet of their own.
-func (m *missing) isApart(file string) bool {
-	is := func(file string) bool {
-		rel, ok := m.rel(realSlashPath(file))
+// stylesheet of their own. name is what realSlashPath returns.
+func (m *missing) isApart(name string) bool {
+	is := func(name string) bool {
+		rel, ok := m.rel(name)
 		return ok && (filekind.IsTest(rel) || spareRe.MatchString(rel))
 	}
-	return is(file) && !is(m.o.Input)
+	return is(name) && !is(realSlashPath(m.o.Input))
 }
 
 // runs returns the words of a list in groups that are always on an element together.

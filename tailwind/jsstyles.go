@@ -7,6 +7,7 @@ import (
 
 	"github.com/gav4you/go4wind/internal/jsmath"
 	"github.com/gav4you/go4wind/internal/jsread"
+	"github.com/gav4you/go4wind/internal/jsstyle"
 )
 
 // This file has the package postcss-js, which makes nodes of PostCSS of styles that are
@@ -108,11 +109,11 @@ func (c *jsCall) styleDecl(name string, v any) *Node {
 		c.m.unsupported(c.at, "undefined as the value of a declaration")
 	}
 	if !strings.HasPrefix(name, "--") {
-		name = c.m.lower(c.at, dashify(name))
+		name = c.m.lower(c.at, jsstyle.Dashify(name))
 	}
 	number, isNumber := v.(float64)
 	value := c.m.str(c.at, v)
-	if isNumber && number != 0 && !unitless[name] {
+	if isNumber && number != 0 && !jsstyle.Unitless(name) {
 		value += "px"
 	}
 	if name == "css-float" {
@@ -178,7 +179,7 @@ func (c *jsCall) objectify(n *Node) *Obj {
 			if parent := n.Up(); !strings.HasPrefix(name, "--") && (parent == nil || parent.Selector != ":export") {
 				name = c.camelCase(name)
 			}
-			if !strings.Contains(name, "-") && unitless[dashify(name)] && !math.IsNaN(jsmath.Number(n.Value)) {
+			if !strings.Contains(name, "-") && jsstyle.Unitless(jsstyle.Dashify(name)) && !math.IsNaN(jsmath.Number(n.Value)) {
 				value = jsmath.ParseFloat(n.Value)
 			}
 			if n.Important {

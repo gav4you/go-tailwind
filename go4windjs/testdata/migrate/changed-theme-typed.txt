@@ -1,0 +1,42 @@
+TypeScript knows what is in Tailwind's own theme, but not what a plugin adds.
+-- tailwind.config.ts --
+import type { Config } from 'tailwindcss'
+import plugin from 'tailwindcss/plugin'
+
+const js = <T>(value: T): T => (0, eval)('(v) => v')(value)
+
+export default {
+  content: [{ raw: 'rounded-card mine-a p-1' }],
+  safelist: ['p-2'],
+  plugins: [
+    plugin(({ config, theme }) => {
+      theme('borderRadius')!.card = js('12px')
+      config('theme').mine = { a: js('1px') }
+      config('safelist').push(js('p-3'))
+    }),
+    plugin(({ matchUtilities, theme }) => {
+      matchUtilities({ mine: (value) => ({ width: js(value) }) }, { values: theme('mine') })
+    }),
+  ],
+} satisfies Config
+-- new --
+import type { Config } from 'tailwindcss'
+import plugin from 'tailwindcss/plugin'
+
+export default {
+  content: [{ raw: 'rounded-card mine-a p-1' }],
+  safelist: ['p-2'],
+  plugins: [
+    plugin(({ theme, config }) => {
+      theme<any>('borderRadius').card = '12px'
+      config<any>('theme').mine = { a: '1px' }
+      config<any>('safelist').push('p-3')
+    }),
+    plugin(({ matchUtilities, theme }) => {
+      matchUtilities(
+        { mine: (value) => ({ width: value }) },
+        { values: theme('mine') },
+      )
+    }),
+  ],
+} satisfies Config

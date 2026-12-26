@@ -25,13 +25,10 @@ import (
 // tabs has the elements of the project that the keyboard gets to, and that have a class
 // for no outline.
 type tabs struct {
-	all   []*tabbed
+	all   []*box
 	names map[string]bool // the classes on them
-}
-
-type tabbed struct {
-	*box
-	file, src string
+	seen  map[placed]bool
+	inFiles
 }
 
 var (
@@ -48,24 +45,25 @@ var (
 // noCaret are the types of input without a caret, which would show where the keyboard is.
 var noCaret = setOf("checkbox radio range file color submit button reset image")
 
-// look notes the elements in a file.
-func (t *tabs) look(c *checker, file, src string) {
-	if filepath.Ext(file) == ".go" || !strings.Contains(src, "outline-") || c.missing.isApart(file) {
+// look notes the elements in a file or a page.
+func (t *tabs) look(c *checker, d *doc) {
+	if filepath.Ext(d.file) == ".go" || !strings.Contains(d.src, "outline-") || d.isApart {
 		return
 	}
-	plain, all := c.boxes(file, src)
+	plain, all := c.boxes(d)
 	for _, b := range all {
-		if b.isBound || !b.isInTabs() || !slices.ContainsFunc(b.classes, func(w classfind.Word) bool {
+		if t.has(b) && !b.isBound {
+			t.drop(b)
+		}
+		if b.isBound || !slices.ContainsFunc(b.classes, func(w classfind.Word) bool {
 			return noOutlineRe.MatchString(w.Text) && c.Has(w.Text) && !c.isIgnored(w.Text)
-		}) || b.isShown(c, plain) {
+		}) || !b.isInTabs() || b.isShown(c, plain) || t.seen[b.placed()] {
 			continue
 		}
-		t.all = append(t.all, &tabbed{b, file, src})
-		for _, w := range b.classes {
-			if c.Has(w.Text) && c.Exists(w.Text) {
-				t.names[w.Text] = true
-			}
-		}
+		t.seen[b.placed()] = true
+		t.all = append(t.all, b)
+		t.add(b)
+		c.addNames(t.names, b)
 	}
 }
 
@@ -92,6 +90,9 @@ func (b *box) isInTabs() bool {
 // for its outline.
 func (b *box) isShown(c *checker, src string) bool {
 	attrs := b.text
+	if slices.ContainsFunc(b.perhaps, func(w classfind.Word) bool { return strings.Contains(w.Text, "outline") }) {
+		return true
+	}
 	for _, w := range b.classes {
 		name, _, _ := strings.Cut(w.Text, "/")
 		switch {
@@ -105,9 +106,8 @@ func (b *box) isShown(c *checker, src string) bool {
 	if strings.Contains(attrs, "focus") || strings.Contains(src[b.end:max(b.end, b.inside)], "focus") {
 		return true
 	}
-	isGroup := strings.Contains(src, "group-focus-within")
 	for up := b.around; up != nil; up = up.around {
-		if withinRe.MatchString(up.text) || isGroup && strings.Contains(up.text, "group") {
+		if strings.Contains(up.text, "focus") && withinRe.MatchString(up.text) || strings.Contains(up.text, "group") && strings.Contains(src, "group-focus-within") {
 			return true
 		}
 	}
@@ -185,9 +185,9 @@ func (d drawn) hiddenBy() (class int, ok bool) {
 // outlines returns how the outline looks without these classes, at rest and when the keyboard
 // is at the element, and the class that should draw one for that. ok is false if it isn't
 // known.
-func (e *tabbed) outlines(l *layout, lead string, without []int) (rest, focus drawn, tried int, ok bool) {
+func (b *box) outlines(l *layout, lead string, without []int) (rest, focus drawn, tried int, ok bool) {
 	rest, focus, tried = drawn{"outline-style": {"none", 0, -1}}, drawn{"outline-style": {"auto", 0, -1}}, -1
-	for i, w := range e.classes {
+	for i, w := range b.classes {
 		if slices.Contains(without, i) {
 			continue
 		}
@@ -218,10 +218,10 @@ func (e *tabbed) outlines(l *layout, lead string, without []int) (rest, focus dr
 
 // noOutline returns the classes that take the outline away, and the one that should draw
 // another, or nil. There are none if a browser draws an outline.
-func (e *tabbed) noOutline(l *layout, lead string) (off []classfind.Word, tried *classfind.Word) {
+func (b *box) noOutline(l *layout, lead string) (off []classfind.Word, tried *classfind.Word) {
 	var all []int
 	for {
-		rest, focus, by, ok := e.outlines(l, lead, all)
+		rest, focus, by, ok := b.outlines(l, lead, all)
 		if !ok || (setting{prop: "opacity", value: focus["opacity"].value}).hides() {
 			return nil, nil
 		}
@@ -233,23 +233,23 @@ func (e *tabbed) noOutline(l *layout, lead string) (off []classfind.Word, tried 
 			break
 		}
 		if len(all) == 0 && by >= 0 {
-			tried = &e.classes[by]
+			tried = &b.classes[by]
 		}
-		if class < 0 || !strings.Contains(e.classes[class].Text, "outline-") {
+		if class < 0 || !strings.Contains(b.classes[class].Text, "outline-") {
 			return nil, nil // such as a class of a plugin, which does more than that
 		}
 		all = append(all, class)
 	}
 	slices.Sort(all)
 	for _, i := range all {
-		off = append(off, e.classes[i])
+		off = append(off, b.classes[i])
 	}
 	return off, tried
 }
 
 // problems returns the problems in each file.
-func (t *tabs) problems(c *checker) (map[string][]Problem, error) {
-	if len(t.all) == 0 {
+func (t *tabs) problems(c *checker) (findings, error) {
+	if t.all = slices.DeleteFunc(t.all, t.isOut); len(t.all) == 0 {
 		return nil, nil
 	}
 	l, err := c.layout(t.names, atFocus)
@@ -257,12 +257,15 @@ func (t *tabs) problems(c *checker) (map[string][]Problem, error) {
 		return nil, err
 	}
 	lead := c.lead()
-	isFine := func(e *tabbed) bool {
-		if off, _ := e.noOutline(l, lead); len(off) == 0 {
+	isFine := func(b *box) bool {
+		if off, _ := b.noOutline(l, lead); len(off) == 0 {
 			return true
 		}
-		for b := e.box; b != nil; b = b.around {
-			if l.canSet(b, setting.isSeen) {
+		if l.canSet(b, setting.isSeen) || l.showsElsewhere(b) {
+			return true
+		}
+		for b = b.around; b != nil; b = b.around {
+			if l.canSet(b, func(s setting) bool { return s.isAround && s.isSeen() }) {
 				return true
 			}
 		}
@@ -274,31 +277,31 @@ func (t *tabs) problems(c *checker) (map[string][]Problem, error) {
 	if err := l.addAll(c); err != nil { // this takes longer
 		return nil, err
 	}
-	problems := map[string][]Problem{}
-	for _, e := range t.all {
-		if isFine(e) {
+	problems := findings{}
+	for _, b := range t.all {
+		if isFine(b) {
 			continue
 		}
-		off, tried := e.noOutline(l, lead)
+		off, tried := b.noOutline(l, lead)
 		var names []string
 		for _, w := range off {
 			names = append(names, strconv.Quote(w.Text))
 		}
-		p, all := Problem{File: display(e.file), Class: off[0].Text}, join(names, len(names))
-		p.Line, p.Column = position(e.src, off[0].Pos)
-		p.Message = all + " hides the keyboard focus on this <" + e.tag + ">; leave it out"
+		at, all := off[0], join(names, len(names))
+		var p Problem
+		p.Message = all + " hides the keyboard focus on this <" + b.tag + ">; leave it out"
 		if len(off) > 1 {
-			p.Message = all + " hide the keyboard focus on this <" + e.tag + ">; leave them out"
+			p.Message = all + " hide the keyboard focus on this <" + b.tag + ">; leave them out"
 		}
-		if e.tag != "select" { // browsers draw one for that after a click too
+		if b.tag != "select" { // browsers draw one for that after a click too
 			p.Message += ", since a click shows no outline anyway"
 		}
 		if tried != nil {
-			p.Class = tried.Text
-			p.Line, p.Column = position(e.src, tried.Pos)
-			p.Message = strconv.Quote(p.Class) + " draws nothing next to " + all + ", so nobody sees the keyboard focus on this <" + e.tag + ">; leave " + all + " out"
+			at = *tried
+			p.Message = strconv.Quote(at.Text) + " draws nothing next to " + all + ", so nobody sees the keyboard focus on this <" + b.tag + ">; leave " + all + " out"
 		}
-		problems[e.file] = append(problems[e.file], p)
+		p.Class = at.Text
+		problems.add(c, b.doc, at.Pos, p)
 	}
 	return problems, nil
 }

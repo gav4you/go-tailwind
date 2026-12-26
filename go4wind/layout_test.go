@@ -35,7 +35,7 @@ func TestBoxes(t *testing.T) {
 		{"a.vue", `<Button as-child><a class="b"></a></Button>`, "Button?, a.b? in Button"},
 	} {
 		var got []string
-		for _, b := range boxes(tt.page, classfind.WithoutComments(tt.src)) {
+		for _, b := range boxes(&doc{file: tt.page}, classfind.WithoutComments(tt.src)) {
 			name := b.tag
 			for _, w := range b.classes {
 				name += "." + w.Text
@@ -80,12 +80,12 @@ func TestIsReached(t *testing.T) {
 		{`<div class="row">@card() { <p class="note">x</p> }</div>`, `.row p { display: grid } .row > .note { display: grid }`, "p"},
 		{`<div class="row">@card() { <p class="flex">x</p> }</div>`, `.row > p { display: grid }`, ""},
 	} {
-		l := &layout{topic: widths, names: map[string]bool{"flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+		l := &layout{topic: widths, names: map[string]bool{"flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[reach]bool{}}
 		if err := l.read(tt.css, at{to: math.Inf(1), depth: 1}); err != nil {
 			t.Fatal(err)
 		}
 		found := map[string]bool{}
-		for _, b := range boxes("a.templ", tt.page) {
+		for _, b := range boxes(&doc{file: "a.templ"}, tt.page) {
 			if b.text != "" && l.isReached(b) {
 				found[b.tag] = true
 			}
@@ -95,9 +95,9 @@ func TestIsReached(t *testing.T) {
 		}
 	}
 	// One that can fit in millions of ways
-	l := &layout{topic: widths, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: widths, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[reach]bool{}}
 	l.readRoughly("", "i"+strings.Repeat(" div", 12)+"{ display: grid }")
-	all := boxes("a.html", strings.Repeat("<div>", 60)+strings.Repeat("</div>", 60))
+	all := boxes(&doc{file: "a.html"}, strings.Repeat("<div>", 60)+strings.Repeat("</div>", 60))
 	if l.isReached(all[5]) || !l.isReached(all[59]) {
 		t.Error("the one with too many ways has to count as reached")
 	}
@@ -107,14 +107,14 @@ func TestIsReached(t *testing.T) {
 // have it, for some of them, and for those in a certain place.
 func TestLayoutOwn(t *testing.T) {
 	const css = `.badge { width: fit-content } .badge:first-child { width: 1px } .menu .badge { width: 2px } .group:hover .group-hover\:flex { display: flex }`
-	l := &layout{topic: widths, names: map[string]bool{"badge": true, "group-hover:flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[*box]bool{}}
+	l := &layout{topic: widths, names: map[string]bool{"badge": true, "group-hover:flex": true}, own: map[string][]setting{}, rules: map[string][]otherRule{}, reached: map[reach]bool{}}
 	if err := l.read(css, at{to: math.Inf(1), depth: 1, isTailwinds: true}); err != nil {
 		t.Fatal(err)
 	}
 	if own := l.own["badge"]; len(own) != 2 || own[0].isUnsure || !own[1].isUnsure || len(l.own["group-hover:flex"]) != 1 {
 		t.Errorf("the classes set %v", l.own)
 	}
-	all := boxes("a.html", `<p class="menu"><i class="badge"></i></p><b class="badge"></b>`)
+	all := boxes(&doc{file: "a.html"}, `<p class="menu"><i class="badge"></i></p><b class="badge"></b>`)
 	if !l.isReached(all[1]) || l.isReached(all[2]) {
 		t.Error("the rule for .menu .badge is for the first badge")
 	}

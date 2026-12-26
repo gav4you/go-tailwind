@@ -26,8 +26,9 @@ const root = path.join(here, '../..')
 // which migrates the configs.) Those with builders have scripts in place of
 // the test, which build the recorded cases in Node with go4wind's plugins and the real ones.
 // With a seed, the Go test makes the cases itself, from the seed in that variable, and has a
-// browser judge them. The others are Go fuzz tests, which mostly look for crashes. minimize
-// is how much Go does to make each new input shorter: by default it spends up to a minute.
+// browser judge them, or compares two ways to write the same page. The others are Go fuzz
+// tests, which mostly look for crashes. minimize is how much Go does to make each new input
+// shorter: by default it spends up to a minute.
 const HUNTS = {
   projects: { title: 'Tailwind 3: projects', script: 'tailwind3.mjs', count: 2000, cases: 'cases', pkg: ['go4wind', 'go4windjs'], test: '(TestRandomProjects|TestRandomMigrate)', variable: 'TAILWIND3_CASES' },
   extractor: { title: 'Tailwind 3: class names in texts', script: 'extractor.mjs', count: 60000, cases: 'texts', pkg: 'tailwind', test: 'TestExtractorRandom', variable: 'EXTRACTOR_CASES' },
@@ -53,10 +54,13 @@ const HUNTS = {
   plugins4: { title: 'Tailwind 4: the plugins for PostCSS, Vite and webpack', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', builders: ['tailwind4/make-postcss-fixtures.mjs', 'tailwind4/make-vite-fixtures.mjs', 'tailwind4/make-webpack-fixtures.mjs'], variable: 'TAILWIND4_STYLESHEETS' },
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
+  components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
+  live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
   check: { title: 'Crashes: go4wind check, a file', pkg: 'internal/classfind', test: 'FuzzFind' },
+  pages: { title: 'Crashes: go4wind check, components', pkg: 'internal/templpages', test: 'FuzzPages' },
   judge: { title: 'Crashes: go4wind check, a class', pkg: 'internal/classcheck', test: 'FuzzJudge' },
   has: { title: 'Crashes: go4wind check, Tailwind 3', pkg: 'tailwind', test: 'FuzzHasClass' },
   merge: { title: 'Merging classes', pkg: 'go4windmerge', test: 'FuzzMerge' },
@@ -148,8 +152,9 @@ function judge(result, seed) {
   result.compared += count('compared, ')
   if (ok) return
   const lines = output.replace(/^=== .*\n/gm, '')
+  const driver = process.env.WEBDRIVER ? `WEBDRIVER=${process.env.WEBDRIVER} ` : ''
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), lines)
-  result.differences.push({ different: count('wrong, ') || 1, repeat: `${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
+  result.differences.push({ different: count('wrong, ') || 1, repeat: `${driver}${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
 }
 
 /** Has Go look for input that crashes a program, for some milliseconds. */

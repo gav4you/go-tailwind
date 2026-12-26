@@ -32,6 +32,8 @@ import (
 type contrary struct {
 	files map[string][]string // that have a group, by its words
 	names map[string]bool     // all of the classes
+	mixed []*mixed            // the groups of classes from several places
+	seen  map[string]bool     // those of them that are the same in other pages
 }
 
 // group are classes that are on an element together.
@@ -250,12 +252,12 @@ func (g group) isMerged(src string, pos int) bool {
 }
 
 // problems returns the problems in each file.
-func (t *contrary) problems(c *checker) (map[string][]Problem, error) {
+func (t *contrary) problems(c *checker) (findings, error) {
 	groups, err := t.losses(c)
 	if len(groups) == 0 || err != nil {
 		return nil, err
 	}
-	all := map[string][]Problem{}
+	all := findings{}
 	for group := range groups {
 		for _, file := range t.files[group] {
 			all[file] = nil
@@ -269,7 +271,11 @@ func (t *contrary) problems(c *checker) (map[string][]Problem, error) {
 		src := string(text)
 		known := map[int]bool{} // the places that have a problem
 		for _, g := range c.groups(src, c.lists(file, src)) {
-			for _, lost := range groups[g.key()] {
+			lost := groups[g.key()]
+			if len(lost) > mostLosses {
+				continue
+			}
+			for _, lost := range lost {
 				w := g.words[lost.place]
 				if known[w.Pos] || g.isMerged(src, w.Pos) {
 					continue
@@ -284,8 +290,15 @@ func (t *contrary) problems(c *checker) (map[string][]Problem, error) {
 			}
 		}
 	}
+	for _, m := range t.mixed {
+		m.problems(c, groups[m.key()], all)
+	}
 	return all, nil
 }
+
+// mostLosses is how many classes of a list can have no effect. More are what a script can
+// choose from.
+const mostLosses = 2
 
 // losses returns the groups with classes that have no effect.
 func (t *contrary) losses(c *checker) (map[string][]lost, error) {
@@ -339,7 +352,7 @@ func (t *contrary) losses(c *checker) (map[string][]lost, error) {
 				found = append(found, lost{place[r.Class], r.By})
 			}
 		}
-		if len(found) == 1 || len(found) == 2 { // more are what a script can choose from
+		if len(found) > 0 {
 			all[group] = found
 		}
 	}
@@ -456,6 +469,8 @@ func isLike(a, b string) bool {
 		return b == "absolute" || b == "fixed" || b == "sticky"
 	case "block":
 		return b == "flex" || b == "grid" || b == "table" || b == "flow-root"
+	case "inline-block":
+		return b == "inline-flex" || b == "inline-grid" || b == "inline-table"
 	}
 	return false
 }
