@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go4wind/go4wind"
 	"github.com/gav4you/go4wind/internal/cssdiff"
@@ -168,6 +169,32 @@ func TestMigrateErrors(t *testing.T) {
 	}
 	if _, err := Migrate("no such file.js"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("error %v for a file that is not there", err)
+	}
+}
+
+// TestStopAfter stops a loop that has no end. The engine works again after it.
+func TestStopAfter(t *testing.T) {
+	e := newEngine(nil)
+	run := func(code string, after time.Duration) string {
+		defer e.stopAfter(after)()
+		v, err := e.vm.RunString(code)
+		if err != nil {
+			return err.Error()
+		}
+		return v.String()
+	}
+	for _, c := range []struct {
+		code  string
+		after time.Duration
+		want  string
+	}{
+		{"1 + 1", time.Hour, "2"},
+		{"for (;;) try { for (;;) {} } catch {}", 10 * time.Millisecond, "it takes too long"},
+		{"2 + 2", time.Hour, "4"},
+	} {
+		if got := run(c.code, c.after); !strings.Contains(got, c.want) {
+			t.Errorf("%s: %s, want %s", c.code, got, c.want)
+		}
 	}
 }
 

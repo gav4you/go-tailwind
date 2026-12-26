@@ -1,0 +1,69 @@
+A plugin stays when what it adds can't be written out in full, or only in thousands of lines,
+and go4wind can read its package. So do functions for the content. The note names the packages
+that go4wind reads, with those that they use.
+-- tailwind.config.js --
+const plugin = require('tailwindcss/plugin')
+const { trim } = require('trim-text')
+const fluid = require('tw-fluid'), sizes = { sm: '10', lg: '20px' }
+const next = (f) => new Function('f', 'return f()')(f)
+
+module.exports = {
+  content: {
+    files: [{ raw: 'fluid-sm fluid-lg fluid-[30px] many-7 md:many-1200 dot p-1' }],
+    transform: { md: (text) => trim(text) },
+  },
+  theme: { extend: { fluid: next(() => sizes) } },
+  plugins: [
+    // sizes that grow
+    fluid({ min: 320 }),
+    require('tw-many'),
+    ({ addUtilities }) => next(() => addUtilities({ '.dot': { content: '"."' } })),
+  ],
+}
+-- node_modules/trim-text/package.json --
+{ "name": "trim-text" }
+-- node_modules/trim-text/index.js --
+exports.trim = (text) => text.trim()
+-- node_modules/tw-fluid/package.json --
+{ "name": "tw-fluid", "main": "lib/index.js" }
+-- node_modules/tw-fluid/lib/index.js --
+const plugin = require('tailwindcss/plugin')
+const postcss = require('postcss')
+const half = require('half')
+module.exports = plugin.withOptions(({ min }) => ({ addBase, matchUtilities, theme }) => {
+  addBase(postcss.rule({ selector: 'html', nodes: [postcss.decl({ prop: 'min-width', value: min + 'px' })] }))
+  matchUtilities({ fluid: (value) => ({ fontSize: `clamp(${half(value)}px, 2vw, ${parseFloat(value)}px)` }) }, { values: theme('fluid') })
+})
+-- node_modules/half/package.json --
+{ "name": "half" }
+-- node_modules/half/index.js --
+module.exports = (value) => parseFloat(value) / 2
+-- node_modules/tw-many/package.json --
+{ "name": "tw-many" }
+-- node_modules/tw-many/index.js --
+module.exports = ({ addUtilities }) => {
+  for (let i = 1; i <= 5000; i++) addUtilities({ [`.many-${i}`]: { order: i, zIndex: i } })
+}
+-- new --
+// tailwind.config.js:9: what this does can't be written out, so it stays, and needs the package trim-text in node_modules
+// tailwind.config.js:14: the plugin tw-fluid gives other CSS for fluid-[0.5], fluid-[1px], fluid-[1s] and 2 more, so it stays, and needs the packages half and tw-fluid in node_modules
+// tailwind.config.js:15: what this adds has 5003 lines, so it stays, and needs the package tw-many in node_modules
+const plugin = require('tailwindcss/plugin')
+const { trim } = require('trim-text')
+const fluid = require('tw-fluid'), sizes = { sm: '10', lg: '20px' }
+
+module.exports = {
+  content: {
+    files: [{ raw: 'fluid-sm fluid-lg fluid-[30px] many-7 md:many-1200 dot p-1' }],
+    transform: { md: (text) => trim(text) },
+  },
+  theme: { extend: { fluid: { sm: '10', lg: '20px' } } },
+  plugins: [
+    // sizes that grow
+    fluid({ min: 320 }),
+    require('tw-many'),
+    ({ addUtilities }) => {
+      addUtilities({ '.dot': { content: '"."' } })
+    },
+  ],
+}

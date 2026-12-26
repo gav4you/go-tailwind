@@ -5,6 +5,7 @@ package go4windjs
 // and the modifier of a class in their places.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,15 +50,26 @@ func (g *migration) plugin(o *goja.Object) any {
 	if f, ok := g.e.made[o]; ok {
 		from = f
 	}
-	name, about := g.packageOf(from)
+	name, about, file := g.packageOf(from)
 	if slices.Contains(tailwind.PluginNames(), name) {
 		var x any = code(g.require(name))
 		if options := o.Get("__options"); !isNullish(options) {
 			x = call{g.require(name), list{g.value(options, inCall, 0)}}
 		}
-		if g.reads(g.style.text(x, "", 0), o, inPlugin) {
+		same := func() bool { return g.reads(g.style.text(x, "", 0), o, inPlugin) }
+		if same() {
 			return x
 		}
+		if why := g.otherVersion(o, inPlugin); why != "" {
+			packages := g.usedBy(file, "")
+			packages[packageDir(file)] = true
+			if needed, ok := g.tryWith(packages, same); ok {
+				return noted{note: fmt.Sprintf("%s, so it needs %s in node_modules", why, needed), of: x, minor: true}
+			}
+		}
+	}
+	if name == "" {
+		name, about = g.aboutPackage(g.makers[o])
 	}
 	def, ok := g.e.plugin(o).(*tailwind.PluginDef)
 	if !ok {
@@ -73,8 +85,16 @@ func (g *migration) plugin(o *goja.Object) any {
 		}
 		return object{{str("config"), config}}
 	}
+	what := "the plugin"
+	if name != "" {
+		what = "the plugin " + name
+	}
 	calls, changing := g.record(def)
 	defer func() { g.among = 0 }()
+	if n := len(g.allNames(calls)); n > quickNames && !g.patient {
+		g.tooMuch = fmt.Sprintf("adds more than %d classes", quickNames)
+		panic(errors.New(what + " " + g.tooMuch))
+	}
 	var theme, settings, body []any
 	if changing && !g.plain {
 		err := g.try(func() { theme, settings = g.changes(def.Handler) }) // there is a note if it fails
@@ -93,10 +113,6 @@ func (g *migration) plugin(o *goja.Object) any {
 	r := g.reference(def.Handler, calls...)
 	others, ok := g.others(g.pluginFunc(o, body), r)
 	var x any = g.pluginFunc(o, slices.Concat(theme, settings, body))
-	what := "the plugin"
-	if name != "" {
-		what = "the plugin " + name
-	}
 	if !ok {
 		panic(errors.New(what + " does something that needs a JavaScript engine"))
 	}
@@ -109,7 +125,10 @@ func (g *migration) plugin(o *goja.Object) any {
 		x = commented{about, x}
 	}
 	if len(others) > 0 {
-		n := noted{note: what + " " + differ(others), of: x}
+		n := noted{note: what + " " + differ(others), of: x, minor: !slices.ContainsFunc(others, isPlain)}
+		if g.tooMuch != "" {
+			n.note = what + " " + g.tooMuch
+		}
 		if g.among > 0 { // the others here were still the old ones, which don't see all that this one changes
 			n.now = func(m *Migration) string {
 				if left := g.stillOther(m, others, r.classes); len(left) > 0 {
@@ -121,17 +140,29 @@ func (g *migration) plugin(o *goja.Object) any {
 		x = n
 	}
 	if changing {
-		x = noted{of: x, now: func(m *Migration) string {
+		note := what + " changes the theme or something else in the config, and the new one doesn't do all of it"
+		n := noted{of: x, now: func(m *Migration) string {
 			same, err := g.sameInTheEnd(m)
 			if err != nil && !g.plain {
 				panic(errChanges)
 			} else if same {
 				return ""
 			}
-			return what + " changes the theme or something else in the config, and the new one doesn't do all of it"
+			return note
 		}}
+		if g.changer == nil {
+			n.note = note // as far as can be said now
+		}
+		x = n
 	}
 	return x
+}
+
+// isPlain reports whether a class has a selector with nothing but its name, and a name without
+// brackets for a property. Many functions for variants only work for those: they drop the rest of
+// the selector of space-x-1, or escape a name twice. No page needs that from the new config.
+func isPlain(class string) bool {
+	return !strings.HasSuffix(class, "space-x-1") && !strings.HasSuffix(class, "[--a:b]") && !strings.ContainsAny(class, `\ `)
 }
 
 // runs reports whether go4wind can run these statements in the plugin that is being written. Those
@@ -497,9 +528,9 @@ func (g *migration) apiCall(c *apiCall) any {
 	}
 	switch c.name {
 	case "addBase":
-		args = list{withTexts(args[0])}
+		args = list{g.styles(args[0])}
 	case "addComponents", "addUtilities":
-		args[0] = withTexts(args[0])
+		args[0] = g.styles(args[0])
 		if len(args) > 1 {
 			if options, ok := args[1].(object); ok {
 				options = slices.DeleteFunc(slices.Clone(options), func(p property) bool { return p.key == str("variants") })
@@ -519,6 +550,24 @@ func (g *migration) apiCall(c *apiCall) any {
 		return g.matchVariant(c, args)
 	}
 	return call{c.name, args}
+}
+
+// styles are what addBase() and the like get. Tailwind calls a function in their place, and that
+// always with the same: one that uses theme as its argument fails there.
+func (g *migration) styles(x any) any {
+	switch x := x.(type) {
+	case list:
+		for i := range x {
+			x[i] = g.styles(x[i])
+		}
+	case *goja.Object:
+		made := g.result(x, g.e.vm.ToValue("DEFAULT"), nil)
+		if made == nil {
+			panic(errUnwritable)
+		}
+		return arrow{"() =>", g.styles(made)}
+	}
+	return withTexts(x)
 }
 
 // withTexts are styles with the texts that JavaScript makes of the functions in them.
@@ -859,7 +908,10 @@ func (x object) with(p property) object {
 
 // preset is a preset as code.
 func (g *migration) preset(o *goja.Object) any {
-	_, about := g.packageOf(o)
+	_, about, _ := g.packageOf(o)
+	if about == "" {
+		_, about = g.aboutPackage(g.makers[o])
+	}
 	if f, ok := goja.AssertFunction(o); ok {
 		o = g.e.call(f).(*goja.Object)
 	}
@@ -871,38 +923,48 @@ func (g *migration) preset(o *goja.Object) any {
 	return commented{about, g.value(o, inConfig, 0)}
 }
 
-// packageOf is the name of the package that exports o, and a comment about it.
-func (g *migration) packageOf(o *goja.Object) (name, about string) {
+// packageOf is the name of the package that exports o, a comment about it, and the file that o is
+// from. A plugin that go4wind has itself has only a name.
+func (g *migration) packageOf(o *goja.Object) (name, about, file string) {
 	for _, name := range tailwind.PluginNames() {
 		if b := g.e.builtins[name]; b != nil && b.exports == goja.Value(o) {
-			return name, ""
+			return name, "", ""
 		}
 	}
 	// The one that was loaded last is where o is from when others export it too.
 	for _, m := range slices.Backward(g.e.files) {
-		dir := packageDir(m.file)
-		if dir == "" {
+		if packageDir(m.file) == "" {
 			continue
 		}
 		exports, ok := m.exports().(*goja.Object)
-		if !ok || exports != o && exports.Get("default") != goja.Value(o) {
-			continue
+		if ok && (exports == o || exports.Get("default") == goja.Value(o)) {
+			name, about = g.aboutPackage(m.file)
+			return name, about, m.file
 		}
-		b, _ := g.read(filepath.Join(dir, "package.json"))
-		var p struct{ Name, Version string }
-		var license struct{ License any }
-		_ = json.Unmarshal(b, &p)
-		_ = json.Unmarshal(b, &license)
-		about = strings.TrimSpace(p.Name + " " + p.Version)
-		if l, ok := license.License.(string); ok && l != "" {
-			about += " (" + l + ")"
-		}
-		if name = p.Name; name == "flowbite" {
-			name += "/plugin" // the package itself is a script for pages
-		}
-		return name, strings.Join(strings.Fields(about), " ")
 	}
-	return "", ""
+	return "", "", ""
+}
+
+// aboutPackage is the name of the package that a file is in, and a comment about it.
+func (g *migration) aboutPackage(file string) (name, about string) {
+	dir := packageDir(file)
+	if dir == "" {
+		return "", ""
+	}
+	b, _ := g.read(filepath.Join(dir, "package.json"))
+	var p struct{ Name, Version string }
+	var license struct{ License any }
+	_ = json.Unmarshal(b, &p)
+	_ = json.Unmarshal(b, &license)
+	name = cmp.Or(p.Name, folderName(dir))
+	about = strings.TrimSpace(name + " " + p.Version)
+	if l, ok := license.License.(string); ok && l != "" {
+		about += " (" + l + ")"
+	}
+	if name == "flowbite" {
+		name += "/plugin" // the package itself is a script for pages
+	}
+	return name, strings.Join(strings.Fields(about), " ")
 }
 
 // packageDir is the directory of the package in node_modules that a file is in.
@@ -914,6 +976,40 @@ func packageDir(file string) string {
 				i++
 			}
 			return filepath.FromSlash(strings.Join(parts[:min(i+1, len(parts))], "/"))
+		}
+	}
+	return ""
+}
+
+// madeBy is the file of the module whose function gives what n, a call, gives. For tabs({ … }) that
+// is tw-tabs with const tabs = require('tw-tabs') and with import { tabs } from 'tw-tabs'.
+func (g *migration) madeBy(n jsread.Node) string {
+	if _, ok := n.(*jsread.Call); !ok || isImport(n) {
+		return ""
+	}
+	for range 20 { // const a = a.b has no end
+		switch x := n.(type) {
+		case *jsread.Member:
+			n = x.X
+		case *jsread.Ident:
+			n = g.origins[x.Name]
+		case *jsread.Call:
+			if !isImport(x) {
+				n = x.Fn
+				continue
+			}
+			if len(x.Args) != 1 {
+				return ""
+			}
+			name, _ := x.Args[0].(*jsread.Literal)
+			for _, m := range g.e.files {
+				if name != nil && m.file == g.file && m.uses[fmt.Sprint(name.Value)] != "" {
+					return m.uses[fmt.Sprint(name.Value)]
+				}
+			}
+			return ""
+		default:
+			return ""
 		}
 	}
 	return ""
