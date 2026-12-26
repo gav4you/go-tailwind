@@ -191,7 +191,15 @@ What the answers speak against:
 <!-- open -->
 | | Question | Score | Reach | Impact | Effort | Where it came from |
 |---|---|---|---|---|---|---|
+| Q116 | [Which elements lose the browser's focus outline and get nothing in its place, and should go4wind check say so?](questions/116-which-elements-lose-the-browser-s-focus-outline.md) | 8.0 | 4 | 4 | 2 | question 112, where one of 119 text fields showed nothing at all with the focus |
+| Q115 | [Which elements only show under the mouse, so that nobody on a phone sees them, and can go4wind check find them?](questions/115-which-elements-only-show-under-the-mouse-so-that.md) | 6.7 | 5 | 4 | 3 | questions 110 and 114: mistakes that only show in a state that the author doesn't look at, here a phone |
+| Q121 | [How many projects with Tailwind 4 still have a config of version 3 that nothing reads, and does go4wind say what they lose?](questions/121-how-many-projects-with-tailwind-4-still-have-a.md) | 4.5 | 3 | 3 | 2 | question 112: one of its projects has a config of version 3 left over that loads the plugin, and version 4 doesn't read it |
 | Q100 | [Can a stranger move a project to go4wind with nothing but the documentation?](questions/100-can-a-stranger-move-a-project-to-go4wind-with.md) | 4.0 | 5 | 4 | 5 | The lab: everybody who tried go4wind so far knew it. It needs a published version and a person |
+| Q117 | [Which variants never apply because the group, the peer or the dark class that they need is nowhere in the project?](questions/117-which-variants-never-apply-because-the-group-the.md) | 4.0 | 4 | 3 | 3 | question 112, which left out classes that need a class on another element |
+| Q119 | [Do Windows Defender, SmartScreen or Smart App Control stop a go4wind that was downloaded or compiled, and what helps?](questions/119-do-windows-defender-smartscreen-or-smart-app.md) | 4.0 | 3 | 4 | 3 | looking for what stands between a download and the first build, once version 1 is out |
+| Q120 | [Does a class that a script adds, such as hidden, win against those in the page, and can go4wind check say when it does not?](questions/120-does-a-class-that-a-script-adds-such-as-hidden.md) | 4.0 | 4 | 4 | 4 | questions 110 and 111, which leave out what a script does |
+| Q118 | [Why does go4wind check take 5 to 8 seconds for two real projects, and can it take less?](questions/118-why-does-go4wind-check-take-5-to-8-seconds-for.md) | 3.0 | 2 | 3 | 2 | question 114: measuring its rule showed two projects for which go4wind check takes 5 to 8 seconds, also without the rule |
+| Q122 | [How many Go projects with Tailwind are documented in another language than English, and would a translation help?](questions/122-how-many-go-projects-with-tailwind-are-documented.md) | 2.0 | 2 | 2 | 2 | a look at the READMEs of new Go projects with Tailwind, of which many are not in English |
 <!-- /open -->
 
 The score is reach × impact ÷ effort. Reach is how many Go developers a question is about, impact is how much the answer can change what gets built, and effort is the work to answer it, each from 1 to 5. They are estimates, and only there to put the questions in an order.
