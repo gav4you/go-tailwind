@@ -752,7 +752,7 @@ func (m *missing) hasOther() bool {
 			}
 			other = sheets > 0
 		} else {
-			other = cdnRe.Match(text)
+			other = cdnRe.Match(text) && cdnRe.MatchString(classfind.WithoutComments(string(text)))
 		}
 	})
 	return other
