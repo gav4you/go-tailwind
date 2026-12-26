@@ -73,7 +73,7 @@ func buildExtractorRegexps(separator, prefix string) []*jsRegex {
 		reAny(
 			rePattern(reSrc(`([^\s"'Ⓑ\[\\]+-)?\[[^\sⒷ]+\]\/[\w_-]+`), sep),
 			rePattern(reSrc(`([^\s"'Ⓑ\[\\]+-)?\[[^\sⒷ]+\]`), sep),
-			rePattern(reSrc(`[^\sⒷ\[\\]+`), sep),
+			rePattern(reSrc(`[^\s"'Ⓑ\[\\]+`), sep),
 		),
 	}
 	var out []*jsRegex
