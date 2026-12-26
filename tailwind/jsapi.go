@@ -976,6 +976,11 @@ func functionOf(color ColorFunc) (f any) {
 	return f
 }
 
+// noTheme is the theme of a function that is only called to find out which one it is. A call of
+// nil would be a panic too, but Windows puts that on the stack of the goroutine first, and Go
+// ends the program when there is no room for it.
+func noTheme(string, any) any { panic("tailwind: this function gets no theme") }
+
 // fromConfig is fromGo for a value of the config, in which a function of a file is still that
 // one. With Tailwind 3 a plugin gets the same object each time. name is that of the value where
 // it is, or "function".

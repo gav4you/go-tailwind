@@ -39,8 +39,17 @@ type Migration struct {
 // Migrate runs a config file and returns it as go4wind can read it without an
 // engine. Nothing in it comes from node_modules any more: a plugin of a package
 // is written out as what it adds for this project.
-func Migrate(name string) (m *Migration, err error) {
-	g := &migration{name: name, files: map[string]fileRead{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
+func Migrate(name string) (*Migration, error) {
+	m, err := migrate(name, false)
+	if err == errChanges {
+		return migrate(name, true)
+	}
+	return m, err
+}
+
+// migrate does it. If it is plain, what plugins change in the config only gets a note.
+func migrate(name string, plain bool) (m *Migration, err error) {
+	g := &migration{name: name, plain: plain, files: map[string]fileRead{}, places: map[*goja.Object]place{}, done: map[*goja.Object]bool{}}
 	abs, err := filepath.Abs(name)
 	if err != nil {
 		return nil, err
@@ -78,18 +87,23 @@ type migration struct {
 	name, file string // the path of the config, and the absolute one
 	src        string
 	style      style
+	plain      bool
 
-	e      *engine
-	config *goja.Object
-	cfg    *tailwind.Config               // the config resolved
-	asRead *tailwind.Config               // the same as go4wind reads it, while all of it is compared
-	theme  func(path string, def any) any // theme() in a section of it
-	places map[*goja.Object]place         // of the objects in the config
-	themes []themeValue                   // what theme() gave the plugin that is being written
-	ran    []ranPlugin                    // the plugins of the config, in their order
-	before int                            // how many of them the plugin that is being written needs
-	about  string                         // the comment about the package that this is from
-	files  map[string]fileRead
+	e        *engine
+	config   *goja.Object
+	cfg      *tailwind.Config               // the config resolved
+	asRead   *tailwind.Config               // the same as go4wind reads it, while all of it is compared
+	theme    func(path string, def any) any // theme() in a section of it
+	places   map[*goja.Object]place         // of the objects in the config
+	loaded   []*snapshot                    // the objects of the file, which plugins can change
+	themes   []themeValue                   // what theme() gave the plugin that is being written
+	ran      []ranPlugin                    // the plugins of the config, in their order
+	among    int                            // the place of the plugin that is being written, see placeAmong
+	changing bool                           // it changes the config
+	changer  tailwind.Plugin                // that plugin without its calls, see inPlace
+	ended    bool                           // all of the plugins have run
+	about    string                         // the comment about the package that this is from
+	files    map[string]fileRead
 
 	failure error // why something can't be written
 	leftOut bool  // whether that is so for functions for the content
@@ -177,6 +191,7 @@ func (g *migration) run() error {
 	return catch(func() {
 		g.e.run(func() {
 			exports := g.e.main(g.file, []byte(src))
+			g.keep()
 			for _, s := range g.sites {
 				if s.first != nil && !equalValues(s.first, s.value) {
 					s.value = s.first // later statements change it again
@@ -557,10 +572,12 @@ func (g *migration) migrate() *Migration {
 			where = fmt.Sprintf("%s:%d", g.name, 1+strings.Count(g.src[:e.start], "\n"))
 		}
 		each(e.text, func(x any) {
-			if n, ok := x.(noted); ok {
-				if note := where + ": " + n.note; !slices.Contains(m.Notes, note) {
-					m.Notes = append(m.Notes, note)
-				}
+			n, ok := x.(noted)
+			if ok && n.now != nil {
+				n.note = n.now(m)
+			}
+			if note := where + ": " + n.note; n.note != "" && !slices.Contains(m.Notes, note) {
+				m.Notes = append(m.Notes, note)
 			}
 		})
 	}
@@ -758,7 +775,7 @@ func (g *migration) drop(s *site) bool {
 	} else if before, ok := strings.CutSuffix(strings.TrimRight(g.src[:start], " \t\n"), ","); ok {
 		start = len(before)
 	}
-	g.edits = append(g.edits, edit{start, end, noted{note, code("")}})
+	g.edits = append(g.edits, edit{start, end, noted{note: note, of: code("")}})
 	g.leftOut = true
 	return true
 }
@@ -823,7 +840,8 @@ func (g *migration) oneLine(s *site, before int) {
 				if e.start >= p.Start && e.end <= p.End {
 					each(e.text, func(in any) {
 						if n, ok := in.(noted); ok {
-							x = noted{n.note, x}
+							n.of = x
+							x = n
 						}
 					})
 				}

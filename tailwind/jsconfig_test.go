@@ -278,6 +278,19 @@ func TestPortConfig(t *testing.T) {
 	}
 }
 
+// TestAskedFunction: a function of a plugin that is written in Go is called to find out if it is
+// one of a config file. It has a theme to call then, see noTheme.
+func TestAskedFunction(t *testing.T) {
+	var asked, theme bool
+	color, _ := colorFunc(ConfigFunc(func(a *FuncArgs) any {
+		asked, theme = true, a.Theme != nil
+		return a.Theme("colors", nil)
+	}))
+	if f := functionOf(color); f != nil || !asked || !theme {
+		t.Errorf("got %v, called %v, with a theme %v", f, asked, theme)
+	}
+}
+
 // TestConfigEnvironment: of the environment a config gets NODE_ENV, a few names that say
 // how programs run, what is not there, and what it sets itself. Asking for more is an
 // error, see TestConfigErrors.

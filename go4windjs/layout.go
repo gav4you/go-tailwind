@@ -36,15 +36,24 @@ type (
 	choice struct{ test, yes, no any }
 	// lookup is of[key] ?? other.
 	lookup struct{ of, key, other any }
+	// member is a property of an object, assign gives one a value, and remove deletes one.
+	member struct {
+		of   any
+		name string
+	}
+	assign struct{ to, value any }
+	remove struct{ of any }
 	// commented has a comment on the line before.
 	commented struct {
 		comment string
 		of      any
 	}
-	// noted is what does not do quite the same as before.
+	// noted is what does not do quite the same as before. now is for a note that depends on the
+	// rest of the new config: what it says of all of that, or "".
 	noted struct {
 		note string
 		of   any
+		now  func(m *Migration) string
 	}
 	// document is a config file that has only the config.
 	document struct {
@@ -158,6 +167,9 @@ func (s *style) text(x any, indent string, col int) string {
 			return text + "(" + s.text(x.other, indent, lineWidth) + ")"
 		}
 		return text + s.text(x.other, indent, len(indent)+len(key)+8)
+	case assign:
+		to, _ := s.line(x.to)
+		return to + " = " + s.text(x.value, indent, col+len(to)+3)
 	case commented:
 		text := s.text(x.of, indent, col)
 		if col > len(indent) { // not the first on its line
@@ -279,6 +291,22 @@ func (s *style) line(x any) (line string, ok bool) {
 			other = "(" + other + ")"
 		}
 		return "(" + of + ")[" + key + "] ?? " + other, ok
+	case member:
+		of, ok := s.line(x.of)
+		switch {
+		case identifier.MatchString(x.name):
+			return of + "." + x.name, ok
+		case index.MatchString(x.name):
+			return of + "[" + x.name + "]", ok
+		}
+		return of + "[" + s.string(x.name) + "]", ok
+	case assign:
+		to, _ := s.line(x.to)
+		value, ok := s.line(x.value)
+		return to + " = " + value, ok
+	case remove:
+		of, ok := s.line(x.of)
+		return "delete " + of, ok
 	case noted:
 		return s.line(x.of)
 	}
@@ -332,6 +360,12 @@ func each(x any, f func(x any)) {
 		in = list{x.test, x.yes, x.no}
 	case lookup:
 		in = list{x.of, x.key, x.other}
+	case member:
+		in = list{x.of}
+	case assign:
+		in = list{x.to, x.value}
+	case remove:
+		in = list{x.of}
 	case commented:
 		in = list{x.of}
 	case noted:
