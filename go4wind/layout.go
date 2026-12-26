@@ -61,10 +61,11 @@ type otherRule struct {
 // widths is about how wide an element gets with a long text.
 var widths = topic{
 	props: setOf(`display position float inset inset-inline inset-inline-start inset-inline-end left right
-		width min-width max-width inline-size min-inline-size max-inline-size overflow overflow-x overflow-inline
+		width min-width max-width inline-size min-inline-size max-inline-size overflow overflow-x overflow-y overflow-inline overflow-block
 		margin margin-inline margin-inline-start margin-inline-end margin-left margin-right
-		flex flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self justify-items justify-self place-items place-self
-		grid grid-template grid-template-columns grid-auto-columns grid-auto-flow table-layout columns column-count
+		flex flex-grow flex-shrink flex-basis flex-flow flex-direction flex-wrap align-items align-self justify-items justify-self place-items place-self
+		grid grid-template grid-template-columns grid-auto-columns grid-auto-flow grid-column grid-column-end grid-area
+		table-layout columns column-count
 		white-space text-wrap text-wrap-mode text-overflow container container-type contain writing-mode zoom`),
 	matters: func(s setting, _ compound) bool { return s.isWide() },
 	applied: func(text string) []setting {
@@ -288,12 +289,16 @@ func (s setting) isWide() bool {
 		return s.value == "absolute" || s.value == "fixed"
 	case "display":
 		return s.value != "none" && s.value != "list-item"
-	case "overflow", "overflow-x", "white-space", "text-wrap", "text-wrap-mode", "table-layout":
+	case "overflow", "overflow-x", "overflow-y", "white-space", "text-wrap", "text-wrap-mode", "table-layout":
 		return s.value != "visible" && s.value != "nowrap" && s.value != "auto"
-	case "left", "right":
-		return false
 	}
-	return !strings.HasPrefix(s.prop, "inset") && (!strings.HasPrefix(s.prop, "margin") || strings.Contains(s.value, "auto"))
+	return !strings.HasPrefix(s.prop, "margin") || strings.Contains(s.value, "auto")
+}
+
+// isPlace reports whether it says where something is that is placed with "absolute". That
+// decides how wide it gets, and does nothing for others.
+func (s setting) isPlace() bool {
+	return s.prop == "left" || s.prop == "right" || strings.HasPrefix(s.prop, "inset")
 }
 
 // lineCommentRe matches the comments that Sass and Less have as well.
@@ -673,7 +678,7 @@ func (b *box) isStray() bool {
 func (l *layout) isReached(b *box) bool {
 	is, ok := l.reached[b]
 	if !ok {
-		is = l.canSet(b, func(setting) bool { return true })
+		is = l.canSet(b, func(s setting) bool { return !s.isPlace() })
 		l.reached[b] = is
 	}
 	return is
@@ -709,8 +714,13 @@ func (s shape) set(prop, value, class string) {
 	switch prop {
 	case "inline-size", "min-inline-size", "max-inline-size":
 		prop = strings.Replace(prop, "inline-size", "width", 1)
-	case "overflow", "overflow-inline":
+	case "overflow":
+		s["overflow-y"] = words[len(words)-1]
 		prop, value = "overflow-x", words[0]
+	case "overflow-inline":
+		prop = "overflow-x"
+	case "overflow-block":
+		prop = "overflow-y"
 	case "inset":
 		s["right"] = words[min(1, len(words)-1)]
 		prop, value = "left", words[len(words)-1]
@@ -751,7 +761,7 @@ func (s shape) set(prop, value, class string) {
 		}
 		return
 	case "flex": // none, 1, auto, 1 1 0%, 0 auto
-		s["flex-shrink"], s["flex-basis"], s["flex-shrink by"] = "1", "auto", class
+		s["flex-grow"], s["flex-shrink"], s["flex-basis"], s["flex-shrink by"] = "1", "1", "auto", class
 		numbers := 0
 		for _, word := range words {
 			if _, err := strconv.ParseFloat(word, 64); err != nil {
@@ -759,13 +769,16 @@ func (s shape) set(prop, value, class string) {
 				continue
 			}
 			if numbers++; numbers == 1 {
-				s["flex-basis"] = "0"
+				s["flex-grow"], s["flex-basis"] = word, "0"
 			} else {
 				s["flex-shrink"] = word
 			}
 		}
-		if words[0] == "none" {
-			s["flex-shrink"], s["flex-basis"] = "0", "auto"
+		switch words[0] {
+		case "none":
+			s["flex-grow"], s["flex-shrink"], s["flex-basis"] = "0", "0", "auto"
+		case "initial":
+			s["flex-grow"], s["flex-basis"] = "0", "auto"
 		}
 		return
 	case "text-wrap", "text-wrap-mode":
@@ -827,13 +840,76 @@ func (l *layout) shape(b *box, width float64) (s shape, ok bool) {
 	for _, one := range all {
 		s.set(one.prop, one.value, one.class)
 	}
+	if b.tag == "button" || b.tag == "fieldset" { // browsers lay them out in their own way
+		switch display := s["display"]; {
+		case s.isFlex() || s.isGrid() || display == "none" || display == "contents":
+		case strings.HasPrefix(display, "inline"):
+			s["display"] = "inline-block"
+		default:
+			s["display"] = "block"
+		}
+	}
 	return s, s["writing-mode"] == "" && s["zoom"] == "" && s["columns"] == "" && s["column-count"] == ""
+}
+
+// laid is an element and how it is laid out.
+type laid struct {
+	*box
+	shape
+}
+
+// chain returns an element and what is around it, from the inside outwards. The last one
+// has no shape if that also goes by something else. isHidden is true if one of them isn't
+// there.
+func (l *layout) chain(b *box, width float64) (all []laid, isHidden bool) {
+	isKnown := true
+	for ; b != nil; b = b.around {
+		switch s, ok := l.shape(b, width); {
+		case ok && s.is("display", "none"):
+			return nil, true
+		case !isKnown || ok && s.is("display", "contents"): // that has no box
+		default:
+			if isKnown = ok; !ok {
+				s = nil
+			}
+			all = append(all, laid{b, s})
+		}
+	}
+	for i := len(all) - 1; i >= 0; i-- { // items and what stands apart are no parts of a line or a table
+		e := all[i]
+		if i+1 < len(all) && (all[i+1].isFlex() || all[i+1].isGrid()) || e.is("position", "absolute", "fixed") || !e.is("float", "", "none") {
+			switch display := e.shape["display"]; {
+			case display == "inline" || display == "inline-block" || e.isInTable():
+				e.shape["display"] = "block"
+			default:
+				e.shape["display"] = strings.TrimPrefix(display, "inline-")
+			}
+		}
+	}
+	return all, false
 }
 
 func (s shape) is(prop string, values ...string) bool { return slices.Contains(values, s[prop]) }
 
-func (s shape) isFlex() bool { return s.is("display", "flex", "inline-flex") }
-func (s shape) isGrid() bool { return s.is("display", "grid", "inline-grid") }
+func (s shape) isFlex() bool    { return s.is("display", "flex", "inline-flex") }
+func (s shape) isRow() bool     { return s.isFlex() && !strings.HasPrefix(s["flex-direction"], "column") }
+func (s shape) isGrid() bool    { return s.is("display", "grid", "inline-grid") }
+func (s shape) isTable() bool   { return s.is("display", "table", "inline-table") }
+func (s shape) isInTable() bool { return strings.HasPrefix(s["display"], "table-") }
+
+// width returns what kind of width a property says.
+func (s shape) width(prop string) int { return widthKind(s[prop]) }
+
+// isPart reports whether an element is no wider than its place.
+func (s shape) isPart() bool {
+	return s.width("width") == widthPart || s.width("max-width") == widthPart
+}
+
+// isLimited reports whether an element is no wider with a long text in it than with a
+// short one.
+func (s shape) isLimited() bool {
+	return s.width("width") == widthFixed && !s.is("display", "table-cell") || s.width("max-width") == widthFixed || s.isContained()
+}
 
 // cuts reports whether an element has what truncate sets.
 func (s shape) cuts() bool {
@@ -841,19 +917,42 @@ func (s shape) cuts() bool {
 }
 
 // canShrink reports whether an element in a flex row or a grid can be narrower than what is
-// in it.
+// in it. If it scrolls one way, it does so the other way too.
 func (s shape) canShrink() bool {
-	least := widthKind(s["min-width"])
-	return least == widthFixed || least == widthPart || !s.is("overflow-x", "", "visible", "clip")
+	least := s.width("min-width")
+	scrolls := func(prop string) bool { return !s.is(prop, "", "visible", "clip") }
+	return least == widthFixed || least == widthPart || scrolls("overflow-x") || scrolls("overflow-y")
 }
 
-// isContained reports whether nothing around an element goes by what is in it.
+// hasBasis reports whether an item of a flex row has the same width with any text, unless
+// that is too wide for the row.
+func (s shape) hasBasis() bool {
+	return s.width("flex-basis") == widthFixed && s.is("flex-grow", "", "0")
+}
+
+// isStiff reports whether an item of a flex row is always as wide as what is in it.
+func (s shape) isStiff() bool {
+	return s.is("flex-shrink", "0") && s.is("flex-basis", "", "auto") && !s.isPart() && !s.isLimited()
+}
+
+// isContained reports whether nothing around an element goes by what is in it. Parts of a
+// line and tables can't do that.
 func (s shape) isContained() bool {
-	return !s.is("container-type", "", "normal") || strings.Contains(s["contain"], "size") || s.is("contain", "strict")
+	return !s.is("display", "inline") && !s.isTable() && !s.isInTable() &&
+		(!s.is("container-type", "", "normal") || strings.Contains(s["contain"], "size") || s.is("contain", "strict"))
 }
 
 // plainColumnRe matches the columns that are at least as wide as what is in them.
 var plainColumnRe = lazyregexp.New(`^(?:auto|\d*\.?\d+fr|repeat\(\s*\d+\s*,\s*(?:auto|\d*\.?\d+fr)\s*\))$`)
+
+// hasShares reports whether a grid has columns that share the place, with fr. An element that
+// spans two or more columns doesn't make these any wider.
+func (s shape) hasShares() bool { return strings.Contains(s["grid-template-columns"], "fr") }
+
+// spans reports whether an item of a grid can be in two or more columns.
+func (s shape) spans() bool {
+	return s["grid-column"] != "" || s["grid-column-end"] != "" || s["grid-area"] != ""
+}
 
 // columns reports whether each column of a grid is at least as wide as what is in it, as
 // those are that a grid makes on its own. isGiven is false for these.
