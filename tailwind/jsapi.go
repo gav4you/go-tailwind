@@ -357,12 +357,18 @@ func (r *jsRun) config(o *Obj) *Obj {
 			}
 			presets := make([]any, len(list))
 			for i, p := range list {
-				switch p := together(p).(type) {
+				p = together(p)
+				if o := r.props(p); o != nil && r.reader != nil {
+					presets[i] = r.config(o) // of a function or a list, those that it has as properties
+					continue
+				}
+				switch p := p.(type) {
 				case *Obj:
 					presets[i] = r.config(p)
 				case *jsFunc:
 					if r.reader != nil {
-						break // only Tailwind 3 calls it
+						presets[i] = NewObj() // only Tailwind 3 calls it
+						break
 					}
 					presets[i] = ConfigFunc(func(*FuncArgs) any {
 						if o, ok := r.invoke(p).(*Obj); ok {
@@ -612,7 +618,15 @@ func (r *jsRun) toPlugin(v any) any {
 		}
 	}
 	if r.reader != nil {
-		return r.value(v)
+		v = r.value(v)
+		name := v
+		if list, ok := v.([]any); ok && len(list) > 0 {
+			name = list[0]
+		}
+		if name, ok := name.(string); ok && !r.hasNames { // with or without options
+			return jsread.PluginName(name)
+		}
+		return v
 	}
 	switch p := v.(type) {
 	case nil, jsread.Null, *PluginDef:

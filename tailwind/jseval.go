@@ -618,7 +618,7 @@ func (m *jsModule) declareImport(s *jsScope, d *jsread.Import) {
 	}
 	if !hasNames(d) {
 		load() // import "x" is there to run x
-	} else if m.run.nodeOnly {
+	} else if m.native {
 		load = m.loadAtOnce(d, load)
 	}
 	declare := func(name string, get func() any) {
