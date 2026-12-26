@@ -70,12 +70,23 @@ func (f *finder) hasQuoted(ps []piece) bool {
 func (f *finder) words(ps []piece, kind Kind) []Word {
 	matchBlocks(ps)
 	var words []Word
+	depth, outside := 0, f.when
+	defer func() { f.when = outside }()
 	for i, p := range ps {
+		switch {
+		case p.kind == opening:
+			depth++
+		case p.kind == closing && depth > 0:
+			depth--
+		}
 		if p.kind != word && p.kind != filled || !apart(ps, i-1, -1, 0) || !apart(ps, i+1, 1, 0) {
 			continue
 		}
+		if f.when = outside; depth > 0 {
+			f.when = max(outside, Sometimes)
+		}
 		if p.kind == word {
-			words = append(words, Word{f.src[p.start:p.end], p.start})
+			words = append(words, Word{f.src[p.start:p.end], p.start, f.when})
 			continue
 		}
 		// ${open ? "block" : "hidden"} has classes of its own

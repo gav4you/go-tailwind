@@ -205,13 +205,21 @@ var tagRe = lazyregexp.New(`<([a-zA-Z][\w.:-]*)`)
 // elementAt returns the name of the element whose tag pos is in, or "" when that is not
 // certain.
 func elementAt(src string, pos int) string {
-	src = src[max(0, pos-maxTag):pos]
+	_, name, _ := tagAt(src, pos)
+	return name
+}
+
+// tagAt returns where the tag starts that pos is in, its name, and how many braces are
+// open there: one in the class of <p if on { class="flex" }>. The name is "" when that
+// is not certain.
+func tagAt(src string, pos int) (start int, name string, depth int) {
+	start = max(0, pos-maxTag)
+	src = src[start:pos]
 	tags := tagRe.FindAllStringSubmatchIndex(src, -1)
 	if tags == nil {
-		return ""
+		return 0, "", 0
 	}
 	last := tags[len(tags)-1]
-	depth := 0
 	for i := last[1]; i < len(src); i++ {
 		switch src[i] {
 		case '{':
@@ -224,11 +232,11 @@ func elementAt(src string, pos int) string {
 			}
 		case '>':
 			if depth == 0 {
-				return "" // the tag ends before it
+				return 0, "", 0 // the tag ends before it
 			}
 		}
 	}
-	return src[last[2]:last[3]]
+	return start + last[0], src[last[2]:last[3]], depth
 }
 
 // problems returns one problem for each rule in no layer that wins against a class

@@ -52,7 +52,8 @@ module.exports = (options = {}) => {
       const dir = resolve(base)
       const { rawCache } = root
       const { css, nodes } = print(root, postcss)
-      let answer = await ask(command, { css, from, config, dir, tailwind4: true, nodes: true })
+      const { version } = result.processor || {}
+      let answer = await ask(command, { css, from, config, dir, tailwind4: true, nodes: true, postcss: version })
 
       const isTailwind4 = answer.version === 4
       let inputs = [] // the files of a tree

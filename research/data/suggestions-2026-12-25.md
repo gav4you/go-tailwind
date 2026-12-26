@@ -1,6 +1,6 @@
 # Does go4wind check suggest the right class for a wrong one?
 
-Measured on 25 December 2026, for Q92. `go4wind check` names a class to write in place of a wrong one. Whether its reports are right was looked at before (Q32, Q45, Q88), but not whether these suggestions are. A wrong one does harm, because the message sounds sure: whoever takes it over gets a page that looks different from what they meant, and no further message.
+Measured on 25 December 2026, for Q92, and [at the end](#could-it-write-them-into-the-files) for Q107 and Q108. `go4wind check` names a class to write in place of a wrong one. Whether its reports are right was looked at before (Q32, Q45, Q88), but not whether these suggestions are. A wrong one does harm, because the message sounds sure: whoever takes it over gets a page that looks different from what they meant, and no further message.
 
 **Of 707 different suggestions, 46 were for another thing than the name says. They are corrected, and none of the 717 suggestions that are left is known to be wrong.**
 
@@ -43,3 +43,46 @@ For [another question](check-2026-12-24.md) 532 mistakes were followed through t
 - The version before is commit `075e9b7`. All projects ran through both versions, and each of the 432 reports that differ was compared by hand. That showed two real mistakes that the new version had lost, `bg-gray-25` and `inset-shadow-xxs`, because the suggested class stands next to them. They are reported again.
 - All suggestions whose class starts otherwise than the name were read once more, because most of the wrong ones were of that kind.
 - 70 new cases in the tests, for Tailwind 3 and 4, and 40 seconds of random names, each with the check that a suggested class exists.
+
+## Could it write them into the files?
+
+Counted for Q107, with the version on main after #192, over the 1,021 stylesheets of 949 public Go projects:
+
+| Findings of `go4wind check` | | Projects |
+| --- | ---: | ---: |
+| All | 7,976 | 449 |
+| … with exactly one class to write instead | 2,637 | 294 |
+| … with two or three to choose from | 351 | 111 |
+| … with none | 4,988 | |
+
+- **It would be easy to do.** A short script read the output of `-json` and found the class at the place it names for all of 2,856 findings, without loss: 2,848 by counting bytes, and the other 8, which stand behind letters such as è, by counting characters, as `-json` does.
+- **Most projects have little to correct.** Of the 294, the median has two such places with one and the same name. 225 have five at most, and 15 have more than twenty. The ten projects with the most have 59% of all places.
+- **Where there is much, it would mostly be wrong.** Read by hand, in the ten projects with the most places:
+
+| | Projects | Places |
+| --- | ---: | ---: |
+| The suggested class is what the page needs, such as `card-sm` for daisyUI's old `card-compact` | 4 | 362 |
+| The templates are right and the theme is not. In one, 281 places say `dark:text-black-500`, and the theme starts at `black-600`. In another it has one `gray` without shades, so that 285 texts, borders and backgrounds would all get the same one. In the third the colors take no opacity | 3 | 954 |
+| Something else was meant. `:bg-gray-800` has lost its `dark`, and stands next to another background such as `bg-white`. `uk-width-1-1` is all of the width, and `uk-width-1-2` is half of it | 3 | 234 |
+
+The last row also shows what the count [above](#what-was-wrong) can't: it went by the names. `uk-width-1-1` is the one suggestion that was missed there.
+
+## Hundreds at once
+
+Counted for Q108. The median project with problems has three. 81 of the 449 have more than 20, 32 more than 50 and 15 more than 100, and the most is 525 for one stylesheet. In these 81, the most frequent cause of the problems is:
+
+| | Projects |
+| --- | ---: |
+| The theme lacks some colors, 28 of them in one project | 41 |
+| Class names of an older daisyUI, such as `input-bordered` | 19 |
+| One wrong class that is everywhere, such as `shadow-outline` | 13 |
+| A plugin is not loaded | 3 |
+| Class names of Tailwind 3 in a project with version 4 | 3 |
+| Variants of a class that is an ordinary rule and no `@utility` | 2 |
+
+With #196 `go4wind check` ends with a sentence for each cause that a fifth of the problems has:
+
+    go4wind: 425 of the 453 problems have one cause: the theme in app/static/css/main.css lacks the colors "gray-900", "white", "gray-400", "gray-700", "gray-600", "gray-200" and 22 more
+    go4wind: 453 problems in 102 files
+
+69 of the 81 projects get one such line, 11 get two, and one gets three. Together they explain 91% of the problems in the median project, and more than 80% in 60 of the 81. All of them were read by hand.
