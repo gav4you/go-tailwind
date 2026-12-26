@@ -27,6 +27,8 @@ reopen: A project is reported whose stylesheet differs, or a new minor version o
 
 Well-known Go projects, among them Gitea, Tailscale, Coder, Ollama and Memos ([S60](../data/projects-2026-12-24.md)): all 24 the same with `go4windjs`. The last two mistakes were found here and in autobrr and Dify, and are fixed: a package that brings a Tailwind 3 of its own got the colours of version 4, and the engine couldn't list folders within folders.
 
+**Two days later, with many more of them** ([S366](../data/front-ends-2026-12-26.md)): of the stylesheets of 520 popular projects that Tailwind's command builds, `go4wind` alone writes 522 of 523 the same with Tailwind 4, and 210 of 217 with version 3. Half take less than 0.09 and 0.06 seconds, against 0.65 and 0.95 with Tailwind.
+
 ## Opinion
 
 - Correctness is what sets go4wind apart from every other attempt in Go or Rust, and it now holds for projects that are larger than most in Go. It can be said in the README with these numbers.
