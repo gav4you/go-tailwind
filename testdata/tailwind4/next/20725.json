@@ -1,0 +1,187 @@
+{
+  "what": "A CSS mixin in `@apply` can have spaces in its arguments",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "mixins",
+      "css": "\n    .a { @apply --m(red, 2rem); @apply --m({ 1px, 2px }, 3px) --n(a b); @apply --m( 1px ) --n; @apply --m(\"a b\" 'c d') --n[a b]; }\n    .b { @apply --m(red,\n      2rem); }\n    @tailwind utilities;\n  ",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "flex"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  @apply --m(red, 2rem);\n  @apply --m({ 1px, 2px }, 3px) --n(a b);\n  @apply --m( 1px ) --n;\n  @apply --m(\"a b\" 'c d') --n[a b];\n}\n.b {\n  @apply --m(red, 2rem);\n}\n.flex {\n  display: flex;\n}\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "the arguments are no utilities",
+      "css": "\n    @utility card { @apply --card({ red, card }, 2rem); }\n    @utility tile { @apply --card(red tile box); }\n    @utility box { @apply flex  underline; }\n    @tailwind utilities;\n  ",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "card",
+            "tile",
+            "box"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.box {\n  display: flex;\n  text-decoration-line: underline;\n}\n.card {\n  @apply --card({ red, card }, 2rem);\n}\n.tile {\n  @apply --card(red tile box);\n}\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "mixins next to utilities",
+      "css": ".a { @apply --m(red, 2rem) flex; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "You cannot use `@apply` with both mixins and utilities. Please move `@apply --m(red, 2rem)` into a separate rule."
+    },
+    {
+      "test": "mixins behind utilities",
+      "css": ".a { @apply flex underline --m(red, 2rem) --n; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "You cannot use `@apply` with both mixins and utilities. Please move `@apply --m(red, 2rem) --n` into a separate rule."
+    },
+    {
+      "test": "spaces in a class name",
+      "css": ".a { @apply bg-[url('a b')]; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "Cannot apply unknown utility class `bg-[url('a`. Are you using CSS modules or similar and missing `@reference`? https://tailwindcss.com/docs/functions-and-directives#reference-directive"
+    },
+    {
+      "test": "a space in brackets",
+      "css": ".a { @apply flex (a b) underline; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "Cannot apply unknown utility class `(a`. Are you using CSS modules or similar and missing `@reference`? https://tailwindcss.com/docs/functions-and-directives#reference-directive"
+    },
+    {
+      "test": "spaces of other kinds",
+      "css": ".a { @apply flex\tunderline italic  block; } .b { @apply --m(a b\tc); } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  display: block;\n  display: flex;\n  font-style: italic;\n  text-decoration-line: underline;\n}\n.b {\n  @apply --m(a b\tc);\n}\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a bracket that nothing closes",
+      "css": ".a { @apply flex --m[a b underline; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "You cannot use `@apply` with both mixins and utilities. Please move `@apply --m[a b underline` into a separate rule."
+    },
+    {
+      "test": "a circle",
+      "css": "@utility a { @apply b --m(x y); } @utility b { @apply a; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "You cannot `@apply` the `b` utility here because it creates a circular dependency."
+    },
+    {
+      "test": "nothing",
+      "css": ".a { @apply; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "nothing with a body",
+      "css": ".a { @apply { color: red; } top: 0; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  top: 0;\n}\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "a mixin inside of the brackets of a word",
+      "css": ".a { @apply flex (a --x b); } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": []
+        }
+      ],
+      "error": "You cannot use `@apply` with both mixins and utilities. Please move `@apply --x` into a separate rule."
+    },
+    {
+      "test": "a mixin with a body",
+      "css": ".a { @apply --m(a b) { color: red; } } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  @apply --m(a b) {\n    color: red;\n  }\n}\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    },
+    {
+      "test": "only spaces",
+      "css": ".a { @apply ; color: red; } @tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.a {\n  color: red;\n}\n"
+        }
+      ],
+      "features": 17,
+      "root": null,
+      "sources": []
+    }
+  ]
+}

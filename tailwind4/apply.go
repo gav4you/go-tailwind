@@ -123,7 +123,7 @@ func (a *applier) collect(root *node) (found bool) {
 // utilitiesIn lists the names of the utilities that an `@apply` uses.
 func (a *applier) utilitiesIn(apply *node) []string {
 	var names []string
-	for _, class := range splitSpace(apply.params) {
+	for _, class := range applyParts(apply.params) {
 		for _, c := range a.ds.parse(class) {
 			if c.kind != arbitraryCandidate {
 				names = append(names, c.root)
@@ -164,7 +164,7 @@ func (a *applier) throwCircular(n *node, path []*node) {
 	if isUtility(n) && isUtility(next) {
 		walk(&n.nodes, func(child *node, _ *visit[*node]) nodeAction {
 			if isApply(child) {
-				for _, class := range splitSpace(child.params) {
+				for _, class := range applyParts(child.params) {
 					for _, c := range a.ds.parse(class) {
 						if c.kind != arbitraryCandidate && c.root == utilityName(next) {
 							defer locate(child.src.word(class))
@@ -184,7 +184,7 @@ func (a *applier) throwCircular(n *node, path []*node) {
 func (ds *designSystem) apply(n *node) nodeAction {
 	defer locate(n.src)
 	var classes, mixins []string
-	for _, name := range splitSpace(n.params) {
+	for _, name := range applyParts(n.params) {
 		if strings.HasPrefix(name, "--") {
 			mixins = append(mixins, name)
 		} else {
@@ -193,11 +193,11 @@ func (ds *designSystem) apply(n *node) nodeAction {
 	}
 	switch {
 	// `@apply --mixin` is CSS: https://drafts.csswg.org/css-mixins-1/#apply-rule
-	case len(classes) == 0:
+	case len(classes) == 0 && len(mixins) > 0:
 		return nodeAction{kind: walkSkip}
 	case len(mixins) > 0:
 		throw("You cannot use `@apply` with both mixins and utilities. Please move `@apply %s` into a separate rule.", strings.Join(mixins, " "))
-	case len(n.nodes) > 0:
+	case len(n.nodes) > 0 && len(classes) > 0:
 		throw("The rule `@apply %s` must not have a body.", strings.Join(classes, " "))
 	}
 	// If several classes are unknown, the message names the first one. The original has
@@ -300,11 +300,21 @@ func (ds *designSystem) isValidClass(class string) bool {
 	return valid && len(ds.optimizeAST(nodes, 0, ds.budget)) > 0
 }
 
-// splitSpace is split(/\s+/): a string without words is one empty word.
-func splitSpace(s string) []string {
-	words := strings.FieldsFunc(s, isJSSpace)
-	if len(words) == 0 {
-		return []string{""}
+// applyParts lists what an `@apply` has: utilities, and mixins such as
+// `--card(red, 2rem)`, which keep the spaces in their arguments.
+func applyParts(params string) (parts []string) {
+	params = strings.Map(func(r rune) rune {
+		if isJSSpace(r) {
+			return ' '
+		}
+		return r
+	}, params)
+	for _, part := range segment(params, ' ') {
+		if strings.HasPrefix(part, "--") {
+			parts = append(parts, part)
+			continue
+		}
+		parts = append(parts, strings.FieldsFunc(part, isJSSpace)...)
 	}
-	return words
+	return parts
 }
