@@ -87,13 +87,13 @@ func FromDisk(path string) ([]byte, error) {
 	return text.Bytes(), nil
 }
 
-// Missing makes the error about a name that Windows refuses, such as one with a ? or a line
-// break, one about a file that does not exist: no file there can have such a name, and Node
-// says so too.
+// Missing makes the error about a name that Windows does not allow, such as one with a ? or a
+// line break, one about a file that does not exist: there can be none with that name, and
+// Node says so too.
 func Missing(err error) error {
-	const invalidName = syscall.Errno(123) // ERROR_INVALID_NAME
+	isRefused := func(c rune) bool { return c < ' ' || strings.ContainsRune(`<>:"|?*`, c) }
 	var e *fs.PathError
-	if runtime.GOOS == "windows" && errors.Is(err, invalidName) && errors.As(err, &e) {
+	if runtime.GOOS == "windows" && errors.As(err, &e) && strings.ContainsFunc(e.Path[len(filepath.VolumeName(e.Path)):], isRefused) {
 		return &fs.PathError{Op: e.Op, Path: e.Path, Err: fs.ErrNotExist}
 	}
 	return err
