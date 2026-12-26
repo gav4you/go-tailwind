@@ -258,9 +258,26 @@ async function recorded() {
   }
 }
 
+// warnings compares when go4wind's plugin says that it left out the config that it got.
+// The one of Tailwind takes a whole config where go4wind's has its options.
+async function warnings() {
+  const dir = project({ 'tailwind.config.js': "module.exports = { content: [{ raw: 'flex' }] }" })
+  const config = './tailwind.config.js'
+  const cases = [[{}, false], [{ config }, false], [{ base: '.' }, false], [{ content: [] }, true], [{ default: { theme: {} } }, true], [{ config, theme: {} }, false]]
+  for (const [options, want] of cases) {
+    const result = await newest([go4wind({ command, ...options })]).process('@tailwind utilities;', { from: `${dir}/in.css` })
+    const got = result.warnings().some(({ text }) => text.includes('left out the one that this plugin was given'))
+    if (got !== want) differing.push(`warning for ${JSON.stringify(options)}`)
+  }
+  remove(dir)
+}
+
 ;(async () => {
   if (parts) await random()
-  else if (!others) await recorded()
+  else if (!others) {
+    await recorded()
+    await warnings()
+  }
   const areSame = parts || (await inParts())
   if (count) console.log(`${count} stylesheets, ${differing.length} not the same: ${differing.join(', ')}`)
   if (!areSame || differing.length) process.exitCode = 1
