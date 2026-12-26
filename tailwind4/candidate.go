@@ -154,7 +154,11 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if !ok || property == "" || value == "" {
 			return found
 		}
-		value, ok = decodeValidArbitraryValue(value)
+		// The property is written as it is, so what is true of the value is of it too
+		if !isValidArbitrary(property, false) {
+			return found
+		}
+		value, ok = decodeValidArbitraryValue(value, true)
 		if !ok {
 			return found
 		}
@@ -196,7 +200,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 		if parts := segment(value, ':'); len(parts) == 2 {
 			dataType, value = parts[0]+":", parts[1]
 		}
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value) {
+		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value, false) {
 			return found
 		}
 		roots = []root{{name, "[" + dataType + "var(" + value + ")]", true}}
@@ -226,7 +230,7 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 			if value[len(value)-1] != ']' {
 				return found
 			}
-			arbitrary, ok := decodeValidArbitraryValue(slice(value, start+1, len(value)-1))
+			arbitrary, ok := decodeValidArbitraryValue(slice(value, start+1, len(value)-1), true)
 			if !ok {
 				continue
 			}
@@ -265,8 +269,8 @@ func (ds *designSystem) parseCandidate(input string) []*candidate {
 // decodeValidArbitraryValue decodes a value, unless it has a `;` or `}` that
 // would end the declaration. That is checked before decoding, because decoding
 // can hide unbalanced parentheses.
-func decodeValidArbitraryValue(raw string) (string, bool) {
-	if !isValidArbitrary(raw) || isTooDeep(raw, maxClassNesting) {
+func decodeValidArbitraryValue(raw string, isDeclarationValue bool) (string, bool) {
+	if !isValidArbitrary(raw, isDeclarationValue) || isTooDeep(raw, maxClassNesting) {
 		return "", false
 	}
 	return decodeArbitraryValue(raw), true
@@ -274,7 +278,7 @@ func decodeValidArbitraryValue(raw string) (string, bool) {
 
 func parseModifier(value string) *modifier {
 	if len(value) > 1 && value[0] == '[' && value[len(value)-1] == ']' {
-		arbitrary, ok := decodeValidArbitraryValue(value[1 : len(value)-1])
+		arbitrary, ok := decodeValidArbitraryValue(value[1:len(value)-1], false)
 		if !ok || trim(arbitrary) == "" {
 			return nil
 		}
@@ -282,7 +286,7 @@ func parseModifier(value string) *modifier {
 	}
 	if len(value) > 1 && value[0] == '(' && value[len(value)-1] == ')' {
 		value = value[1 : len(value)-1]
-		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value) || isTooDeep(value, maxClassNesting) {
+		if !strings.HasPrefix(value, "--") || !isValidArbitrary(value, false) || isTooDeep(value, maxClassNesting) {
 			return nil
 		}
 		return &modifier{arbitrary: true, value: decodeArbitraryValue("var(" + value + ")")}
@@ -317,7 +321,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 		if raw[1] == '@' && strings.Contains(raw, "&") {
 			return nil
 		}
-		selector, ok := decodeValidArbitraryValue(raw[1 : len(raw)-1])
+		selector, ok := decodeValidArbitraryValue(raw[1:len(raw)-1], false)
 		if !ok || trim(selector) == "" {
 			return nil
 		}
@@ -373,7 +377,7 @@ func (ds *designSystem) readVariant(raw string) *variant {
 			if isVariable && value[0] != '(' || !isVariable && value[0] != '[' {
 				continue
 			}
-			arbitrary, ok := decodeValidArbitraryValue(slice(value, 1, len(value)-1))
+			arbitrary, ok := decodeValidArbitraryValue(slice(value, 1, len(value)-1), false)
 			if !ok || trim(arbitrary) == "" {
 				return nil
 			}

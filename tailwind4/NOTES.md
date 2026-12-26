@@ -184,7 +184,7 @@ Most files are named after the one they are a port of, and the functions are in 
 | `core_utilities.go`, `fixed_utilities.css` | `createUtilities` in `utilities.ts` |
 | `classes.go` | `intellisense.ts`, without the modifiers |
 | `suggestions.go`, `suggestions.txt` | the calls of `suggest` in `createUtilities`: the values that editors show |
-| `arbitrary_value.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
+| `arbitrary_value.go`, `is_valid_arbitrary.go` | `decode-arbitrary-value.ts`, `math-operators.ts`, `is-valid-arbitrary.ts` |
 | `data_type.go` | `infer-data-type.ts`, `is-color.ts`, `dimensions.ts` |
 | `compat.go` | `compat/apply-compat-hooks.ts` |
 | `compat_config.go`, `default_theme.json` | `compat/config`, `compat/default-theme.ts`, `compat/colors.ts` |
