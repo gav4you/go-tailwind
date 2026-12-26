@@ -63,6 +63,16 @@ Of two classes for the same thing, the one that comes later in Tailwind's CSS wi
 
 That is only reported when the class that you wrote last loses. Take the other one out. If the classes come from several places, as in a component, [merge them](go.md#merge-conflicting-classes).
 
+A class that is there under a condition has to win against those that are always there. Here the open tab looks like all others:
+
+```templ
+<a class={ "border-b-2 border-transparent", templ.KV("border-blue-600", isOpen) }>
+```
+
+    views/tabs.templ:4:56: "border-blue-600" has no effect next to "border-transparent", which is always there and comes later in Tailwind's CSS
+
+Tailwind sorts the colors by their names, so blue comes before gray, red, transparent and white. Give the other class the opposite condition, here `templ.KV("border-transparent", !isOpen)`. The check also reads `{{if}}` in templates, `clsx` and `? :` in JavaScript, and the attributes that Alpine, Datastar, Vue and Svelte have for this.
+
 With Tailwind 4 it can also be `hidden` that loses. Next to `inline-flex`, `inline-block` or `table` the element shows, and with Tailwind 3 it did not:
 
     views/toolbar.templ:8:19: "hidden" has no effect next to "inline-flex", which comes later in Tailwind's CSS

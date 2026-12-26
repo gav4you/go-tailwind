@@ -94,6 +94,7 @@ func TestFind(t *testing.T) {
 		// Vue, Alpine, Angular, Svelte, Astro
 		{"bound attribute", "a.vue", `<p :class="{ 'flex p-2': on, 'm-2': !on }" x-bind:class="on ? 'a' : 'b'" v-bind:class="cls">`, "attr: flex p-2 | attr: m-2 | attr: a | attr: b"},
 		{"bound list", "a.vue", `<p :class="['flex', on ? 'p-2' : '', other]">`, "attr: flex | attr: p-2"},
+		{"bound comparison", "a.html", `<p :class="n > 0 && n < 9 ? 'flex p-2' : 'grid'">`, "attr: flex p-2 | attr: grid"},
 		{"alpine in templ", "a.templ", `<p x-bind:class="{'flex': on}" x-transition:enter="transition ease-out duration-200">`, "attr: flex | text: transition ease-out duration-200"},
 		{"angular", "a.html", `<p [ngClass]="{'flex': on}" ng-class="{'p-2': on}">`, "attr: flex | attr: p-2"},
 		{"svelte", "a.svelte", `<p class="flex {on ? 'p-2' : 'p-4'} m-{n}" class:hidden={!on} class:block>`, "attr: flex | attr: p-2 | attr: p-4 | attr: hidden | attr: block"},
@@ -137,6 +138,51 @@ func showBuilt(src string, b Built) string {
 		out = append(out, text)
 	}
 	return strings.Join(out, " ")
+}
+
+// TestWhen has a question mark behind classes that are there under a condition, and a
+// tilde behind those that can be left out for another reason. "+" is between the lists
+// of one value.
+func TestWhen(t *testing.T) {
+	tests := []struct{ name, file, src, want string }{
+		{"templ", "a.templ", `<p class={ "flex", templ.KV("p-2 m-2", on), utils.IfElse(on, "w-2", "w-3"), p.Class } id="x">`, "flex + p-2? m-2? + w-2? + w-3?"},
+		{"map of conditions", "a.templ", `<p class={ "flex", map[string]bool{"p-2": on} }>`, "flex + p-2?"},
+		{"map of classes", "a.templ", `<p class={ "flex", map[string]string{"sm": "p-2"}[size] }>`, "flex + p-2~"},
+		{"functions", "a.templ", `<p class={ "flex", templ.Classes("p-2"), templ.SafeClass("m-2"), twmerge.Merge("w-2", "w-3"), buttonClass("h-2") }>`, "flex + p-2 + m-2 + w-2~ + w-3~ + h-2~"},
+		{"function literal", "a.templ", `<p class={ "flex", func() string { if on { return "p-2" }; return "p-3" }() }>`, "flex + p-2~ + p-3~"},
+		{"template", "a.html", `<p class="flex {{ if .On }}p-2 {{ if .Big }}m-2{{ end }}{{ else }}p-3{{ end }} w-2 {{ .Class }}">`, "flex p-2? m-2? p-3? w-2"},
+		{"alpine", "a.html", `<p class="flex" :class="{ 'p-2 m-2': on, 'w-2': !on }" x-bind:class="on ? 'h-2' : 'h-3'">`, "flex | p-2? m-2? + w-2? | h-2? + h-3?"},
+		{"vue", "a.vue", `<p :class="['flex', on ? 'p-2' : '', { 'm-2': on }]">`, "flex + p-2? + m-2?"},
+		{"jsx", "a.jsx", "<p className={`flex ${on ? 'p-2' : 'p-3'} ${on && 'm-2'} w-2`} />", "flex w-2 + p-2? + p-3? + m-2?"},
+		{"clsx", "a.tsx", `<p className={clsx("flex", on && "p-2", { "m-2": on }, ["w-2", on ? "h-2" : "h-3"])} />`, "flex + p-2? + m-2? + w-2 + h-2? + h-3?"},
+		{"comma", "a.tsx", `<p className={clsx(on && "p-2", "flex")} />`, "p-2? + flex"},
+		{"cva", "a.ts", `cva("flex", { variants: { size: { sm: "p-2" } } })`, "flex~ + p-2~"},
+		{"svelte", "a.svelte", `<p class="flex {on ? 'p-2' : ''}" class:m-2={on}>`, "flex + p-2? | m-2?"},
+		{"variables", "a.templ", "class := \"flex\"\nif on {\n\tclass += \" p-2\"\n}\nclass = \"grid\"\nclass += \" m-2\"", "flex + p-2? | grid | m-2~"},
+		{"variables of two functions", "a.templ", "func a() {\n\tclass := \"flex\"\n}\n\nfunc b() {\n\tclass += \" p-2\"\n}", "flex | p-2~"},
+		{"variables of javascript", "a.js", "let className = 'flex';\nif (on) className += ' p-2';", "flex + p-2?"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got strings.Builder
+			value := 0
+			for i, l := range Find(tt.file, tt.src) {
+				if i > 0 {
+					got.WriteString(map[bool]string{true: " +", false: " |"}[l.Value == value])
+				}
+				value = l.Value
+				for j, w := range l.Words {
+					if i+j > 0 {
+						got.WriteString(" ")
+					}
+					got.WriteString(w.Text + [...]string{"", "?", "~"}[w.When])
+				}
+			}
+			if got.String() != tt.want {
+				t.Errorf("Find(%s)\n got %s\nwant %s", tt.src, got.String(), tt.want)
+			}
+		})
+	}
 }
 
 func TestBuilt(t *testing.T) {

@@ -40,7 +40,17 @@ const (
 type Word struct {
 	Text string
 	Pos  int // byte offset
+	When When
 }
+
+// When says when an element has a class that is in its code.
+type When int
+
+const (
+	Always    When = iota
+	Sometimes      // under a condition: templ.KV("flex", on), on ? "flex" : "grid"
+	Unsure         // it is one to choose from, or goes to a function that can leave it out
+)
 
 // List is the words of one string or, when Loose, of several.
 type List struct {
@@ -48,6 +58,10 @@ type List struct {
 	Words []Word
 	// Built are the names in it that are put together at run time.
 	Built []Built
+	// Value is where the value starts that the list is in: that of an attribute,
+	// a field or a variable. An element has the lists with the same one
+	// together, as far as their words' When goes. It is 0 for any other text.
+	Value int
 }
 
 func (l List) pos() int {
@@ -90,7 +104,10 @@ type finder struct {
 	goLike bool         // backquotes are raw strings, without ${...}
 	svelte bool         // class:name={...} names a class
 	code   bool         // strings hold JavaScript: ":class": "{ 'hidden': !open }"
+	whole  bool         // src ends where the expression does, such as in :class="n > 0 ? ..."
 	binary bool         // it is not a text: Unknown is in it
+	value  int          // where the value starts that is being read
+	when   When         // when an element has the string that is being read
 	done   []bool       // bytes of the strings already read
 	joined map[int]bool // strings that are joined to one before them, by their offsets
 	lists  *[]List
@@ -104,7 +121,7 @@ const (
 
 func (f *finder) add(kind Kind, words []Word, built []Built) {
 	if len(words)+len(built) > 0 {
-		*f.lists = append(*f.lists, List{kind, words, built})
+		*f.lists = append(*f.lists, List{kind, words, built, f.value})
 	}
 }
 
@@ -164,11 +181,16 @@ var nameRe = lazyregexp.New(`([\w$@:.\-\[]*)(?:[cC]lass(?:es|Names?|List|:list)?
 
 var directiveRe = lazyregexp.New(`^[^\s=>{"'/]+`)
 
+// declareRe matches what comes before the name of a new variable.
+var declareRe = lazyregexp.New(`\b(?:var|let|const)\s+$`)
+
 // named reads the values of attributes, fields and variables named for classes.
 func (f *finder) named() {
 	if !strings.Contains(f.src, "lass") && !strings.Contains(f.src, "LASS") && !strings.Contains(f.src, "cls") && !strings.Contains(f.src, "Cls") {
 		return // most files of a project, without the time the expression takes
 	}
+	defer func() { f.value, f.when = 0, Always }()
+	variables := map[string]int{} // where the values start that they are declared with
 	for _, m := range nameRe.FindAllStringSubmatchIndex(f.src, -1) {
 		before, op, p := f.src[m[2]:m[3]], f.src[m[4]:m[5]], m[1]
 		if p >= len(f.src) || f.done[p] {
@@ -181,10 +203,22 @@ func (f *finder) named() {
 		if before != "" && strings.HasPrefix(f.src[m[3]:], "cls") && before[len(before)-1] != '_' && isNameByte(before[len(before)-1]) {
 			continue // acls
 		}
+		f.value, f.when = p, Always
+		switch name := strings.TrimRight(f.src[m[2]:m[4]], " \t"); op {
+		case ":=", "=":
+			if delete(variables, name); op == ":=" || declareRe.MatchString(f.src[max(0, m[2]-10):m[2]]) {
+				variables[name] = p
+			}
+		case "+=":
+			f.when = Unsure
+			if value, ok := variables[name]; ok && p < value+maxExpression && !strings.Contains(f.src[value:p], "\n}") {
+				f.value, f.when = value, Sometimes
+			}
+		}
 		touching := p == m[5]
 		if f.svelte && op == ":" && touching && strings.HasSuffix(f.src[:m[4]], "class") {
 			if d := directiveRe.FindString(f.src[p:]); d != "" {
-				f.add(Attr, []Word{{d, p}}, nil)
+				f.add(Attr, []Word{{d, p, Sometimes}}, nil)
 			}
 			continue
 		}
@@ -301,7 +335,7 @@ func (f *finder) attribute(bound bool, p int, quote string, start int) {
 // script reads JavaScript that is written in a string.
 func (f *finder) script(start, end int, kind Kind) {
 	inner := *f
-	inner.src, inner.goLike, inner.code = f.src[:end], false, false
+	inner.src, inner.goLike, inner.code, inner.whole = f.src[:end], false, false, true
 	inner.expression(start, kind, nil)
 }
 
@@ -320,7 +354,9 @@ func (f *finder) calls() {
 		case c == '`' && name == "tw": // tw`flex gap-2`
 			f.expression(open, Code, nil)
 		case c == '(' && isClassFunc(name):
+			f.value = open + 1
 			f.expression(open+1, Code, []frame{callFrame(name)})
+			f.value = 0
 		}
 	}
 }
@@ -384,18 +420,67 @@ type frame struct {
 	inherit bool // what they are outside it
 	classes bool // classes
 	first   bool // this holds for the first argument only: templ.KV("flex", on)
+	when    When
+	argument
+}
+
+// argument is what an expression says so far about when an element has the next
+// string in it, up to the next comma.
+type argument struct {
+	questions int  // whose : is still to come
+	chosen    bool // on ? "flex" : "grid", on && "flex"
+	value     bool // {"sm": "text-sm"}
+}
+
+// after is called for each operator of the argument.
+func (a *argument) after(op string) {
+	switch op {
+	case ",", ";":
+		*a = argument{}
+	case "?":
+		a.questions++
+		a.chosen = true
+	case "&&", "||", "??":
+		a.chosen = true
+	case ":":
+		if a.questions--; a.questions < 0 {
+			a.questions, a.value = 0, true
+		}
+	}
+}
+
+func (a argument) when() When {
+	switch {
+	case a.value:
+		return Unsure
+	case a.chosen:
+		return Sometimes
+	}
+	return Always
 }
 
 func callFrame(name string) frame {
 	last := name[strings.LastIndexByte(name, '.')+1:]
 	if isClassFunc(name) {
-		return frame{classes: true, first: last == "KV"}
+		fr := frame{classes: true, first: last == "KV"}
+		switch last {
+		case "KV", "ClassIf":
+			fr.when = Sometimes
+		case "clsx", "classnames", "classNames", "twJoin", "TwJoin", "Join", "Class", "SafeClass":
+		default:
+			if name != "templ.Classes" {
+				fr.when = Unsure // it can merge them
+			}
+		}
+		return fr
 	}
 	switch last {
 	case "Sprintf":
 		return frame{inherit: true, first: true}
-	case "append", "Sprint", "Join", "TrimSpace", "String", "join", "trim", "filter", "concat", "If", "IfElse", "Ternary", "TwIf", "TwIfElse":
+	case "append", "Sprint", "Join", "TrimSpace", "String", "join", "trim", "filter", "concat":
 		return frame{inherit: true}
+	case "If", "IfElse", "Ternary", "TwIf", "TwIfElse":
+		return frame{inherit: true, when: Sometimes}
 	}
 	return frame{}
 }
@@ -424,7 +509,7 @@ var searchRe = lazyregexp.New(`^\s*\.(?:includes|indexOf|some|every)\(`)
 func (f *finder) expression(p int, kind Kind, frames []frame) {
 	src := f.src[:min(len(f.src), p+maxExpression)]
 	depth := len(frames)
-	questions := 0
+	var outer argument
 	operand := false // the last token was a value
 	last := ""       // the last name or operator, or "string"
 	spaced := false  // the last string ended in a space
@@ -443,12 +528,21 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			named := (last == "{" || last == ",") && after == ":" && f.stringAfter(next, ':') > 0
 			compared := isComparison(last) || last == "case" || isComparison(after)
 			if !named && !compared && holdsClasses(frames) && !f.done[p] {
+				when := f.when
+				f.when = max(when, outer.when())
+				for _, fr := range frames {
+					f.when = max(f.when, fr.when, fr.argument.when())
+				}
+				if (last == "{" || last == ",") && after == ":" { // {"flex": on}
+					f.when = max(f.when, Sometimes)
+				}
 				ps := f.glued(start, end, last == "+" && !spaced, after == "+" && f.gluedAfter(next))
 				if f.code || f.hasQuoted(ps) {
 					f.script(start, end, kind)
 				} else {
 					f.add(kind, f.words(ps, kind), f.chain(p, last == "+"))
 				}
+				f.when = when
 				f.mark(p, next)
 			}
 			spaced = endsInSpace(f.src[start:end])
@@ -487,8 +581,11 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			if operand && len(frames) == 0 && isSpace(src[p-1]) {
 				return // a block
 			}
-			names := last == ":" && variantNamesRe.MatchString(src[max(p-40, 0):p])
-			frames, operand = append(frames, frame{inherit: !names}), false
+			fr := frame{inherit: last != ":" || !variantNamesRe.MatchString(src[max(p-40, 0):p])}
+			if last == "=>" || last == ")" || operand && isSpace(src[p-1]) { // the body of a function
+				fr.when = Unsure
+			}
+			frames, operand = append(frames, fr), false
 		case ")", "]", "}":
 			if len(frames) == 0 {
 				return
@@ -501,21 +598,23 @@ func (f *finder) expression(p int, kind Kind, frames []frame) {
 			if len(frames) == 0 {
 				return
 			}
-			if fr := &frames[len(frames)-1]; fr.first {
+			fr := &frames[len(frames)-1]
+			if fr.after(op); fr.first {
 				*fr = frame{}
 			}
 			operand = false
 		default:
-			if len(frames) == 0 {
+			if len(frames) > 0 {
+				frames[len(frames)-1].after(op)
+			} else {
 				switch op {
-				case "?":
-					questions++
-				case ":":
-					if questions--; questions < 0 {
-						return
-					}
 				case "<", ">", "</", "/>", "=":
-					return // the end of a tag
+					if !f.whole {
+						return // the end of a tag
+					}
+				}
+				if outer.after(op); outer.value {
+					return
 				}
 			}
 			operand = false
