@@ -208,6 +208,9 @@ func (m *jsModule) remove(at jsread.Stmt, v any, name string) bool {
 		m.unsupported(at, "this delete")
 	}
 	m.changes(at, v, name)
+	if o, ok := v.(*Obj); ok {
+		m.looks(2 * o.Len())
+	}
 	if i, isIndex := isArrayIndex(name); isIndex && isList {
 		l.remove(int(i))
 		return true

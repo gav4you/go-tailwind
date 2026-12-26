@@ -233,5 +233,34 @@ module.exports = {
     log([o.theme.extend.colors.x, o.theme.extend.colors.y, o.content, o.plugins.length, handler.config.theme.glow, again.theme.glow, again.theme.spacing, again.theme.colors.x, again.theme.newer])
     return [t.padding, t.width, t.backgroundColor.y, resolveConfig(c).theme.width]
   }),
+  variables: run((log) => { // what is used again when code has run, and what stays
+    const kept = [], b = 'outer'
+    for (let i = 0; i < 3; i++) { const own = i * 2; kept.push(() => [i, own]); { let own = 9 - i; kept.push(() => own) } }
+    for (const { a = 1, c = a + 1 } of [{}, { a: 5 }, { c: 7 }]) kept.push(() => [a, c])
+    const walk = (n, all) => { const here = n + ':'; { const less = Math.max(0, n - 2); if (n) all = walk(n - 1, walk(less, all + here)) } return all + here }
+    function sum(x, y) { return arguments.length > 2 ? [...arguments].reduce((p, q) => p + q) : x + y }
+    function times(x) { var y; { const y = 9; kept.push(() => y) } y = [1, 2].map((z) => z * arguments.length + x); return y }
+    function again(x, y = () => x) { var x; const before = x; x = 5; return [before, x, y()] }
+    log([walk(4, ''), sum(1, sum(2, sum(3, 4, 5))), sum(sum(1, 2), 3, sum(4, 5)), times(3, 0, 0), again(1), ((x, x2) => [x, x2])(1), ((x) => x)(1, log('evaluated'))])
+    for (const early of [({ a = b, b }) => a, () => { for (const { a = b, b } of [{}]) return a }, () => { try { throw {} } catch ({ a = b, b }) { return a } }]) {
+      try { log(early({})) } catch (e) { log(typeof e) }
+    }
+    return kept.map((f) => f())
+  }),
+  sums: run((log) => {
+    const of = (name, value) => ({ valueOf: () => log(name) && value }), a = 1.5
+    return [of('x', 1) + of('y', 2) + a + 'px' + of('z', 4) + null + [1, [2]], 1 + 2 + 'a' + 1 + 2, '' + 1 + 2 + 3, 1 + +'2' + '3', 'a' + ('b' + 'c') + ('d' + 1 + 1), 0.1 + 0.2 + '' + -0 + 1e21, a + a + a, true + true + undefined + 'x']
+  }),
+  sites: [['b', 'a'], 'ba', { at: (i) => 'own ' + i }, Object.assign(['x'], { at: () => 'changed' }), [7], { __proto__: { at: () => 'from above' } }, 'c'].map((x) => x.at(0))
+    .concat([12.5, 'text', [1, [2]], true, /re/g, 'x', 7].map((x) => x.toString())),
+  cuts: ['tailwind', 'täilwind', 'il😀wind', ''].map((s) => [
+    s.slice(1, -2), s.at(-1), s.charAt(1), String(s.charCodeAt(2)), s.codePointAt(2), s.indexOf('w'), s.indexOf('i', -5), s.indexOf('ä'), s.lastIndexOf('i'), s.lastIndexOf('i', 3), s.includes('wind', 4), s.includes('wind', 5),
+    s.startsWith('l', 1), s.endsWith('win', 7), s.padEnd(11, 'ä-'), s.padStart(9), s.split('i'), s.split(/(l|n)/), s.split('w', 1), s.substr(-4, 2), s.substring(6, 4), s.length, s[1], s[20], s.concat(1, 'ß').toUpperCase(),
+  ]),
+  characters: ['abc'.split(''), 'äb'.split(''), [...'a😀'], '😀😀'.split('😀'), 'a😀b'.replace('😀', '$&$&'), 'a😀b'.replace(/b|$/g, '-'), Object.keys('äb'), 'x'.padEnd(3, '😀')],
+  templates: ['$1', '$01', '$10', '$0', '$2$1', '$$', '$&$&', "[$`|$']", '$<word>', '$<none>', '$', '$x', '$1$', '$<word', 'ä$1'].map((to) => [
+    '2xl-a'.replace(/(\d)(?<word>[a-z]+)/, to), '2xl-a'.replace('xl', to), 'é2xl 3xl'.replaceAll(/(\d)(x)/g, to), 'aXbX'.replaceAll('X', to), 'ab'.replaceAll('', to),
+  ]),
+  replacing: run((log) => ['a1b22'.replace(/([a-z])(\d+)/g, (...all) => log(all) && all[2].repeat(2) + 'ä'), 'aba'.replace('b', (...all) => log(all) && '$&'), 'aba'.replaceAll('a', (x, at) => x + at), 'ß1'.replace(/(\d)|(x)/, (x, one, none) => typeof none + one)]),
   tailwind: run(() => { colors.brand = '#abc'; delete colors.lightBlue; defaultTheme.fontFamily.sans.unshift('Inter'); return [require('tailwindcss/colors').brand, 'lightBlue' in colors, require('tailwindcss/defaultTheme').fontFamily.sans.slice(0, 2)] }),
 }

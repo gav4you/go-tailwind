@@ -19,6 +19,7 @@ func (c *jsCall) iterateeOf(f any) func(args ...any) any {
 	}
 	made := func(v any) any { return v }
 	if pair, ok := listOf(f); ok {
+		c.m.grow(c.at, len(pair), itemSize*len(pair))
 		pair = append(slices.Clone(pair), nil, nil)
 		made = c.matchesProperty(pair[0], pair[1])
 	} else if isAnyObject(f) {
@@ -66,6 +67,11 @@ func (c *jsCall) matchesProperty(path, want any) func(v any) any {
 // lists may have another order. inside has the objects that are being compared, each with the
 // other one.
 func (c *jsCall) equal(a, b any, part bool, inside map[any]any) bool {
+	c.m.run.count(c.m, c.at)
+	if text, ok := a.(string); ok {
+		other, ok := b.(string)
+		return ok && c.m.equal(text, other)
+	}
 	if sameKey(a, b) {
 		return true
 	}
@@ -192,6 +198,7 @@ func (c *jsCall) ordered(by, orders []any) *jsList {
 		by    []any
 	}
 	var fs []func(args ...any) any
+	c.m.grow(c.at, len(by), itemSize*len(by))
 	for _, f := range by {
 		if _, ok := listOf(f); ok { // that is a path only since lodash 4.17.21
 			c.m.unsupported(c.at, "lodash."+c.name+"() with a list in place of a function")
@@ -211,7 +218,6 @@ func (c *jsCall) ordered(by, orders []any) *jsList {
 		c.m.grow(c.at, len(items), itemSize*(2+len(fs)))
 	}
 	items = jssort.Sort(items, func(a, b item) int {
-		c.m.run.count(c.m, c.at)
 		for i := range fs {
 			if order := c.compare(a.by[i], b.by[i]); order != 0 {
 				if i < len(orders) && c.m.operate(c.at, "==", orders[i], "desc") == true {
@@ -231,6 +237,7 @@ func (c *jsCall) ordered(by, orders []any) *jsList {
 
 // compare says which of two values comes first. null, undefined and NaN come last, in this order.
 func (c *jsCall) compare(a, b any) int {
+	c.m.run.count(c.m, c.at)
 	if sameValue(a, b) {
 		return 0
 	}

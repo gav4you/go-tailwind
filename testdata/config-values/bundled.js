@@ -44,5 +44,11 @@ module.exports = {
     const match = /(?<year>\d+)-(\w)/.exec('on 2024-x'), list = Object.assign([1, [2]], { by: 'me', deep: { a: [1] } }), copy = structuredClone(list), again = structuredClone(match)
     return [copy.by, copy.deep !== list.deep, copy.deep, Object.keys(copy), again.index, again.input, { ...again.groups }, again.groups !== match.groups, Object.keys(again), again.length]
   })(),
+  inBlocks: [1, 2].map((x) => { // without strict mode, the code around a block can use its functions too
+    const before = typeof inside
+    if (x > 1) { function inside(y) { return y ? 'inside ' + y : inside(x) } }
+    { function other() { return 1 } other = () => 5 }
+    return [before, typeof inside, inside && inside(), other()]
+  }),
   noPrototype: [Object.getPrototypeOf(structuredClone(Object.create(null))) === Object.prototype, Object.getPrototypeOf(structuredClone(/(?<a>b)/.exec('b')).groups) === Object.prototype],
 }

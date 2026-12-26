@@ -374,7 +374,7 @@ func TestConfigErrors(t *testing.T) {
 		{"module.exports = { x: 'ab'§.match(/b/y) }", "using the regular expression /b/y" + engine},
 		{"module.exports = { x: 'aab'§.replace(/(?<=(a+))b/, '$1') }", "using the regular expression /(?<=(a+))b/" + engine},
 		// as deep as this it would need more than the stack that Go has
-		{"module.exports = { x: 'ab'.repeat(2e6)§.replace(/(?:(?:ab){1,9000}){1,9000}/, '') }", "a config that computes for so long" + engine},
+		{"module.exports = { x: ('ab'.repeat(2e6) + 'c')§.replace(/(?:(?:ab){1,900}){1,900}d/, '') }", "a config that computes for so long" + engine},
 		{"module.exports = { x: process§.pid }", "process.pid" + engine},
 		{"module.exports = { x: process.env§.SECRET }", "process.env.SECRET, which has a value here," + engine},
 		{"import { env } from 'process'\nmodule.exports = { x: env§['SECRET'] }", "process.env.SECRET, which has a value here," + engine},

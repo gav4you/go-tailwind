@@ -5,6 +5,8 @@ package tailwind
 import (
 	"math/big"
 	"sort"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/jssort"
@@ -266,25 +268,27 @@ func utf16Less(a, b string) bool {
 	if a[i] < utf8.RuneSelf && b[i] < utf8.RuneSelf {
 		return a[i] < b[i]
 	}
-	ra, rb := []rune(a), []rune(b)
-	ua, ub := utf16Units(ra), utf16Units(rb)
-	for i := 0; i < len(ua) && i < len(ub); i++ {
-		if ua[i] != ub[i] {
-			return ua[i] < ub[i]
-		}
+	for i > 0 && !(utf8.RuneStart(a[i]) && utf8.RuneStart(b[i])) {
+		i--
 	}
-	return len(ua) < len(ub)
+	for a, b = a[i:], b[i:]; a != "" && b != ""; {
+		x, n := utf8.DecodeRuneInString(a)
+		y, m := utf8.DecodeRuneInString(b)
+		if x != y {
+			if high, other := firstUnit(x), firstUnit(y); high != other {
+				return high < other
+			}
+			return x < y
+		}
+		a, b = a[n:], b[m:]
+	}
+	return len(a) < len(b)
 }
 
-func utf16Units(rs []rune) []uint16 {
-	out := make([]uint16, 0, len(rs))
-	for _, r := range rs {
-		if r >= 0x10000 {
-			r -= 0x10000
-			out = append(out, uint16(0xd800+(r>>10)), uint16(0xdc00+(r&0x3ff)))
-		} else {
-			out = append(out, uint16(r))
-		}
+// firstUnit is the first UTF-16 unit of a character.
+func firstUnit(r rune) rune {
+	if high, _ := utf16.EncodeRune(r); high != unicode.ReplacementChar {
+		return high
 	}
-	return out
+	return r
 }

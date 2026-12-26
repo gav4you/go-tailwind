@@ -114,6 +114,9 @@ func (o *Obj) set(k string, v any) {
 		o.many[k] = v
 		return
 	}
+	if o.names == nil {
+		o.names, o.few = make([]string, 0, 4), make([]any, 0, 4)
+	}
 	i := o.insertKey(k)
 	if o.many == nil && len(o.names) <= maxFew {
 		o.few = slices.Insert(o.few, i, v)
@@ -152,6 +155,9 @@ func (o *Obj) Delete(k string) {
 }
 
 func (o *Obj) remove(k string) bool {
+	if _, ok := o.many[k]; o.many != nil && !ok {
+		return false
+	}
 	i := slices.Index(o.names, k)
 	if i < 0 {
 		return false

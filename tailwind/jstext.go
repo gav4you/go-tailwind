@@ -4,6 +4,7 @@ package tailwind
 // (jsregex.go matches them) and numbers. See jslib.go.
 
 import (
+	"iter"
 	"math"
 	"math/big"
 	"math/bits"
@@ -20,51 +21,6 @@ import (
 )
 
 // ---- texts ----
-
-// text makes a text of UTF-16 units, which JavaScript counts and cuts by. A
-// text in Go can't have half of a character.
-func (m *jsModule) text(at jsread.Stmt, u []uint16) string {
-	for i := 0; i < len(u); i++ {
-		if !utf16.IsSurrogate(rune(u[i])) {
-			continue
-		}
-		if i+1 == len(u) || utf16.DecodeRune(rune(u[i]), rune(u[i+1])) == unicode.ReplacementChar {
-			m.unsupported(at, "half of a character")
-		}
-		i++
-	}
-	m.grow(at, len(u), len(u))
-	return utf16Decode(u)
-}
-
-// units is the opposite of text. Nobody may change them: those of the last long texts are
-// kept, for code that goes through them step by step.
-func (m *jsModule) units(at jsread.Stmt, s string) []uint16 {
-	long := &m.run.long
-	if len(s) > 100 {
-		for i := range long.texts {
-			if long.texts[i] == s {
-				return long.units[i]
-			}
-		}
-	}
-	m.grow(at, len(s), 2*len(s))
-	u := utf16Encode(s)
-	if len(s) > 100 {
-		long.texts[long.next], long.units[long.next] = s, u
-		long.next = (long.next + 1) % len(long.texts)
-	}
-	return u
-}
-
-func indexUnits(s, sub []uint16, from int) int {
-	for i := from; i+len(sub) <= len(s); i++ {
-		if slices.Equal(s[i:i+len(sub)], sub) {
-			return i
-		}
-	}
-	return -1
-}
 
 // stringFunction finds what String has.
 func stringFunction(name string) func(c *jsCall) any {
@@ -144,30 +100,31 @@ func rawText(c *jsCall) any {
 }
 
 func stringMethod(name string) func(c *jsCall) any {
-	units := func(c *jsCall) []uint16 { return c.m.units(c.at, c.this.(string)) }
+	units := func(c *jsCall) jsText { return c.m.units(c.at, c.this.(string)) }
 	switch name {
 	case "at", "charAt", "charCodeAt", "codePointAt":
+		outside := map[string]any{"charAt": "", "charCodeAt": math.NaN()}[name]
 		return func(c *jsCall) any {
 			s, i := units(c), c.integer(0, 0)
 			if name == "at" && i < 0 {
-				i += float64(len(s))
+				i += float64(s.len())
 			}
-			if i < 0 || i >= float64(len(s)) {
-				return map[string]any{"at": nil, "charAt": "", "charCodeAt": math.NaN(), "codePointAt": nil}[name]
+			if i < 0 || i >= float64(s.len()) {
+				return outside
 			}
-			u := s[int(i):]
+			at := int(i)
 			switch name {
 			case "charCodeAt":
-				return float64(u[0])
+				return number(float64(s.unit(at)))
 			case "codePointAt":
-				if len(u) > 1 {
-					if r := utf16.DecodeRune(rune(u[0]), rune(u[1])); r != unicode.ReplacementChar {
+				if at+1 < s.len() {
+					if r := utf16.DecodeRune(rune(s.unit(at)), rune(s.unit(at+1))); r != unicode.ReplacementChar {
 						return float64(r)
 					}
 				}
-				return float64(u[0])
+				return number(float64(s.unit(at)))
 			}
-			return c.m.text(c.at, u[:1])
+			return c.m.cut(c.at, s, at, at+1)
 		}
 	case "concat":
 		return func(c *jsCall) any {
@@ -183,32 +140,27 @@ func stringMethod(name string) func(c *jsCall) any {
 			if _, ok := c.arg(0).(*RegExp); ok && !strings.HasSuffix(name, "ndexOf") {
 				c.m.fail(c.at, "%s() needs a text, not a regular expression", name)
 			}
-			s, sub := units(c), utf16Encode(c.str(0))
-			at := func(def float64) int { return int(min(max(0, c.integer(1, def)), float64(len(s)))) }
+			s, sub := units(c), c.m.units(c.at, c.str(0))
+			at := func(def float64) int { return int(min(max(0, c.integer(1, def)), float64(s.len()))) }
 			switch name {
 			case "endsWith":
-				to := at(float64(len(s)))
-				return to >= len(sub) && slices.Equal(s[to-len(sub):to], sub)
+				to := at(float64(s.len()))
+				return to >= sub.len() && s.has(sub, to-sub.len())
 			case "startsWith":
 				from := at(0)
-				return len(s)-from >= len(sub) && slices.Equal(s[from:from+len(sub)], sub)
+				return s.len()-from >= sub.len() && s.has(sub, from)
 			case "lastIndexOf":
-				from := len(s)
+				from := s.len()
 				if v := c.arg(1); v != nil && !math.IsNaN(c.m.num(c.at, v)) {
 					from = at(0)
 				}
-				for i := min(from, len(s)-len(sub)); i >= 0; i-- {
-					if slices.Equal(s[i:i+len(sub)], sub) {
-						return float64(i)
-					}
-				}
-				return -1.0
+				return number(float64(c.m.lastIndex(s, sub, min(from, s.len()-sub.len()))))
 			}
-			i := indexUnits(s, sub, at(0))
+			i := c.m.index(c.at, s, sub, at(0))
 			if name == "includes" {
 				return i >= 0
 			}
-			return float64(i)
+			return number(float64(i))
 		}
 	case "localeCompare":
 		return (*jsCall).localeCompare
@@ -238,7 +190,10 @@ func stringMethod(name string) func(c *jsCall) any {
 				return s.result(s.from(0))
 			}
 			if name == "matchAll" {
-				all := s.all(c.m.run.lastIndex[re])
+				var all [][]int
+				for found := range s.all(c.m.run.lastIndex[re]) {
+					all = append(all, slices.Clone(found))
+				}
 				i := -1
 				return &jsIter{func() (any, bool) {
 					if i++; i < len(all) {
@@ -249,36 +204,32 @@ func stringMethod(name string) func(c *jsCall) any {
 				}}
 			}
 			delete(c.m.run.lastIndex, re)
-			all := s.all(0)
+			var all []any
+			for found := range s.all(0) {
+				all = append(all, s.group(found))
+			}
 			if all == nil {
 				return jsread.Null{}
 			}
-			out := &jsList{items: make([]any, len(all))}
-			for i, m := range all {
-				out.items[i] = c.m.text(c.at, s.in[m[0]:m[1]])
-			}
-			return out
+			return &jsList{items: all}
 		}
 	case "padEnd", "padStart":
 		return func(c *jsCall) any {
-			s, fill := units(c), []uint16{' '}
+			fill := " "
 			if c.arg(1) != nil {
-				fill = utf16Encode(c.str(1))
+				fill = c.str(1)
 			}
-			missing := c.integer(0, 0) - float64(len(s))
-			if missing <= 0 || len(fill) == 0 {
+			missing := c.integer(0, 0) - float64(units(c).len())
+			if missing <= 0 || fill == "" {
 				return c.this
 			}
 			c.m.newItems(c.at, missing)
-			var pad []uint16
-			for len(pad) < int(missing) {
-				pad = append(pad, fill...)
-			}
-			pad = pad[:int(missing)]
+			fill = strings.Repeat(fill, int(missing)/c.m.units(c.at, fill).len()+1)
+			pad := c.m.cut(c.at, c.m.units(c.at, fill), 0, int(missing)).(string)
 			if name == "padStart" {
-				return c.m.text(c.at, pad) + c.this.(string)
+				return pad + c.this.(string)
 			}
-			return c.this.(string) + c.m.text(c.at, pad)
+			return c.this.(string) + pad
 		}
 	case "repeat":
 		return func(c *jsCall) any {
@@ -298,24 +249,24 @@ func stringMethod(name string) func(c *jsCall) any {
 	case "slice":
 		return func(c *jsCall) any {
 			s := units(c)
-			from, to := c.position(0, len(s), 0), c.position(1, len(s), float64(len(s)))
-			return c.m.text(c.at, s[min(from, to):to])
+			from, to := c.position(0, s.len(), 0), c.position(1, s.len(), float64(s.len()))
+			return c.m.cut(c.at, s, min(from, to), to)
 		}
 	case "split":
 		return (*jsCall).split
 	case "substr":
 		return func(c *jsCall) any {
 			s := units(c)
-			from := c.position(0, len(s), 0)
-			n := min(max(0, c.integer(1, math.Inf(1))), float64(len(s)-from))
-			return c.m.text(c.at, s[from:from+int(n)])
+			from := c.position(0, s.len(), 0)
+			n := min(max(0, c.integer(1, math.Inf(1))), float64(s.len()-from))
+			return c.m.cut(c.at, s, from, from+int(n))
 		}
 	case "substring":
 		return func(c *jsCall) any {
 			s := units(c)
-			clamp := func(p float64) int { return int(min(max(0, p), float64(len(s)))) }
-			from, to := clamp(c.integer(0, 0)), clamp(c.integer(1, float64(len(s))))
-			return c.m.text(c.at, s[min(from, to):max(from, to)])
+			clamp := func(p float64) int { return int(min(max(0, p), float64(s.len()))) }
+			from, to := clamp(c.integer(0, 0)), clamp(c.integer(1, float64(s.len())))
+			return c.m.cut(c.at, s, min(from, to), max(from, to))
 		}
 	case "toLocaleLowerCase", "toLocaleUpperCase":
 		return func(c *jsCall) any { return c.inLanguage(name) }
@@ -325,17 +276,25 @@ func stringMethod(name string) func(c *jsCall) any {
 				return c.m.lower(c.at, c.this.(string))
 			}
 			s := c.this.(string)
-			c.m.plainLetters(c.at, name, s)
-			return strings.ToUpper(strings.ReplaceAll(s, "ß", "ss"))
+			if !c.m.plainLetters(c.at, name, s) {
+				s = strings.ReplaceAll(s, "ß", "ss")
+			}
+			return strings.ToUpper(s)
 		}
 	case "trim":
-		return func(c *jsCall) any { return jsTrim(c.this.(string)) }
+		return func(c *jsCall) any { return c.trimmed(jsTrim(c.this.(string))) }
 	case "trimEnd", "trimRight":
-		return func(c *jsCall) any { return strings.TrimRightFunc(c.this.(string), isSpaceRune) }
+		return func(c *jsCall) any { return c.trimmed(strings.TrimRightFunc(c.this.(string), isSpaceRune)) }
 	case "trimLeft", "trimStart":
-		return func(c *jsCall) any { return strings.TrimLeftFunc(c.this.(string), isSpaceRune) }
+		return func(c *jsCall) any { return c.trimmed(strings.TrimLeftFunc(c.this.(string), isSpaceRune)) }
 	}
 	return nil
+}
+
+// trimmed is for what is left of a text without the spaces around it.
+func (c *jsCall) trimmed(s string) string {
+	c.m.looks(len(c.this.(string)) - len(s))
+	return s
 }
 
 // lower is s.toLowerCase().
@@ -345,13 +304,19 @@ func (m *jsModule) lower(at jsread.Stmt, s string) string {
 }
 
 // plainLetters stops at letters that become two, or another one at the end of a word, and
-// where Go and Node can know different versions of Unicode.
-func (m *jsModule) plainLetters(at jsread.Stmt, method, s string) {
+// where Go and Node can know different versions of Unicode. It reports whether all are ASCII.
+func (m *jsModule) plainLetters(at jsread.Stmt, method, s string) (ascii bool) {
+	m.grow(at, len(s), 4*len(s))
+	if isASCII(s) {
+		return true
+	}
+	m.looks(16 * len(s))
 	for _, r := range s {
 		if strings.ContainsRune("ŉǰΐΰİΣ", r) || r > 0x0530 && unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt) {
 			m.unsupported(at, "."+method+" of "+strconv.Quote(string(r)))
 		}
 	}
+	return false
 }
 
 func isSpaceRune(r rune) bool { return r < 0x10000 && isJSSpace(uint16(r)) }
@@ -373,170 +338,141 @@ func (c *jsCall) split() any {
 	case c.arg(0) == nil:
 		add(c.this)
 	case isRE:
-		s := c.m.search(c.at, re, c.this.(string))
-		if len(in) == 0 {
-			if found := s.from(0); found == nil {
+		s := c.m.search(c.at, re, in.s)
+		state := s.begin()
+		defer s.end(state)
+		if in.len() == 0 {
+			if !s.re.find(state, 0) {
 				add("")
 			}
 			break
 		}
 		start := 0
-		for i := 0; i < len(in); {
-			if !s.re.matchAt(s.state, i) || s.state.end == start || s.state.end > len(in) {
+		for i := 0; s.re.find(state, i) && state.caps[0] < in.len(); {
+			if i = state.caps[0]; state.end == start {
 				i++
 				continue
 			}
-			more := add(c.m.text(c.at, in[start:i]))
-			start, i = s.state.end, s.state.end
-			for g := 2; g < len(s.state.caps) && more; g += 2 {
-				more = add(s.group(s.state.caps[g:]))
+			more := add(c.m.cut(c.at, in, start, i))
+			start, i = state.end, state.end
+			for g := 2; g < len(state.caps) && more; g += 2 {
+				more = add(s.group(state.caps[g:]))
 			}
 			if !more {
 				return out
 			}
 		}
-		add(c.m.text(c.at, in[start:]))
+		add(c.m.cut(c.at, in, start, in.len()))
 	default:
-		sep := utf16Encode(c.str(0))
-		if len(sep) == 0 {
-			for i := range in {
-				if !add(c.m.text(c.at, in[i:i+1])) {
+		sep := c.m.units(c.at, c.str(0))
+		if sep.s == "" {
+			for i := range in.len() {
+				if !add(c.m.cut(c.at, in, i, i+1)) {
 					break
 				}
 			}
 			break
 		}
 		start := 0
-		for i := indexUnits(in, sep, 0); i >= 0; i = indexUnits(in, sep, start) {
-			if !add(c.m.text(c.at, in[start:i])) {
+		for i := c.m.index(c.at, in, sep, 0); i >= 0; i = c.m.index(c.at, in, sep, start) {
+			if !add(c.m.cut(c.at, in, start, i)) {
 				return out
 			}
-			start = i + len(sep)
+			start = i + sep.len()
 		}
-		add(c.m.text(c.at, in[start:]))
+		add(c.m.cut(c.at, in, start, in.len()))
 	}
+	c.m.grow(c.at, len(out.items), 4*itemSize*len(out.items))
 	return out
 }
 
 func (c *jsCall) replace(all bool) any {
-	var in []uint16
-	var found [][]int
-	var names []string
 	re, isRE := c.arg(0).(*RegExp)
-	var with any = c.arg(1)
+	sub := ""
+	if !isRE {
+		sub = c.str(0)
+	} else if all && !strings.Contains(re.Flags, "g") {
+		c.m.fail(c.at, `replaceAll() needs a regular expression with the flag "g"`)
+	}
+	with, change := "", isFunction(c.arg(1))
+	if !change {
+		with = c.m.str(c.at, c.arg(1))
+	}
+	out := jsPieces{of: c.m.units(c.at, c.this.(string))}
+	var names []string
+	var found iter.Seq[[]int]
 	if isRE {
-		s := c.m.search(c.at, re, c.this.(string))
-		in, names = s.in, s.names
-		switch {
-		case s.global:
+		s := c.m.search(c.at, re, out.of.s)
+		if names, found = s.re.names, s.all(0); s.global {
 			delete(c.m.run.lastIndex, re)
-			found = s.all(0)
-		case all:
-			c.m.fail(c.at, `replaceAll() needs a regular expression with the flag "g"`)
-		default:
-			if m := s.from(0); m != nil {
-				found = append(found, m)
-			}
+			all = true
 		}
 	} else {
-		in = c.m.units(c.at, c.this.(string))
-		sub := utf16Encode(c.str(0))
-		for i := indexUnits(in, sub, 0); i >= 0; i = indexUnits(in, sub, i+max(1, len(sub))) {
-			found = append(found, []int{i, i + len(sub)})
-			if !all {
-				break
-			}
+		found = c.places(out.of, c.m.units(c.at, sub))
+	}
+	if change && all { // a function is only called when all of them are found
+		var list [][]int
+		for match := range found {
+			list = append(list, slices.Clone(match))
+		}
+		found = slices.Values(list)
+	}
+	end := -1
+	for match := range found {
+		if end < 0 {
+			end = 0
+			out.bytes.Grow(len(out.of.s) + len(out.of.s)/4)
+		}
+		before := out.len()
+		out.cut(end, match[0])
+		if change {
+			out.add(c.m.str(c.at, c.m.call(c.at, c.arg(1), c.found(out.of, match, names))))
+		} else {
+			out.expand(with, match, names)
+		}
+		end = match[1]
+		c.m.grow(c.at, out.len(), 2*(out.len()-before))
+		if !all {
+			break
 		}
 	}
-	if !isFunction(with) {
-		with = utf16Encode(c.m.str(c.at, with))
-	}
-	if len(found) == 0 {
+	if end < 0 {
 		return c.this
 	}
-	out := make([]uint16, 0, len(in)+len(in)/4)
-	end := 0
-	for _, m := range found {
-		before := len(out)
-		out = append(out, in[end:m[0]]...)
-		if template, ok := with.([]uint16); ok {
-			out = append(out, expand(template, in, m, names)...)
-		} else {
-			args := []any{c.m.text(c.at, in[m[0]:m[1]])}
-			for g := 2; g < len(m); g += 2 {
-				args = append(args, c.m.group(c.at, in, m[g:]))
-			}
-			args = append(args, float64(m[0]), c.this)
-			if names != nil {
-				args = append(args, c.m.namedGroups(c.at, in, m, names))
-			}
-			out = append(out, utf16Encode(c.m.str(c.at, c.m.call(c.at, with, args)))...)
-		}
-		end = m[1]
-		c.m.grow(c.at, len(out), 2*(len(out)-before))
-	}
-	return c.m.text(c.at, append(out, in[end:]...))
+	out.cut(end, out.of.len())
+	return out.text(c.m, c.at)
 }
 
-// expand fills in $1, $& and the like in what replaces a match.
-func expand(template, in []uint16, m []int, names []string) []uint16 {
-	digit := func(i int) int {
-		if i < len(template) && template[i] >= '0' && template[i] <= '9' {
-			return int(template[i] - '0')
-		}
-		return -1
-	}
-	group := func(g int) []uint16 {
-		if m[2*g] < 0 {
-			return nil
-		}
-		return in[m[2*g]:m[2*g+1]]
-	}
-	var out []uint16
-	for i := 0; i < len(template) && len(out) <= maxJSLength; i++ {
-		if template[i] != '$' || i+1 == len(template) {
-			out = append(out, template[i])
-			continue
-		}
-		switch next := template[i+1]; {
-		case next == '$':
-			out = append(out, '$')
-			i++
-		case next == '&':
-			out = append(out, group(0)...)
-			i++
-		case next == '`':
-			out = append(out, in[:m[0]]...)
-			i++
-		case next == '\'':
-			out = append(out, in[m[1]:]...)
-			i++
-		case next == '<' && names != nil:
-			end := slices.Index(template[i:], '>')
-			if end < 0 {
-				out = append(out, '$')
-				continue
+// places yields where a text stands in another one, in the form of jsSearch.all.
+func (c *jsCall) places(in, sub jsText) iter.Seq[[]int] {
+	return func(yield func([]int) bool) {
+		for i := c.m.index(c.at, in, sub, 0); i >= 0; {
+			end := i + sub.len()
+			if !yield([]int{i, end}) {
+				return
 			}
-			if g := slices.Index(names, utf16Decode(template[i+2:i+end])); g >= 0 {
-				out = append(out, group(g)...)
+			if end == i {
+				end++
 			}
-			i += end
-		case digit(i+1) >= 0:
-			g, n := digit(i+1), 1
-			if d := digit(i + 2); d >= 0 && 2*(10*g+d) < len(m) {
-				g, n = 10*g+d, 2
+			if end > in.len() {
+				return
 			}
-			if g == 0 || 2*g >= len(m) {
-				out = append(out, '$')
-				continue
-			}
-			out = append(out, group(g)...)
-			i += n
-		default:
-			out = append(out, '$')
+			i = c.m.index(c.at, in, sub, end)
 		}
 	}
-	return out
+}
+
+// found is what a function gets that makes the text to put in the place of a match.
+func (c *jsCall) found(in jsText, match []int, names []string) []any {
+	args := make([]any, 0, len(match)/2+3)
+	for g := 0; g < len(match); g += 2 {
+		args = append(args, c.m.group(c.at, in, match[g:]))
+	}
+	args = append(args, number(float64(match[0])), c.this)
+	if names != nil {
+		args = append(args, c.m.namedGroups(c.at, in, match, names))
+	}
+	return args
 }
 
 // ---- regular expressions ----
@@ -546,10 +482,7 @@ type jsSearch struct {
 	m      *jsModule
 	at     jsread.Stmt
 	re     *jsRegex
-	state  *reState
-	in     []uint16
-	text   string
-	names  []string // of the groups by number, nil without names
+	in     jsText
 	global bool
 }
 
@@ -559,58 +492,76 @@ func (m *jsModule) search(at jsread.Stmt, r *RegExp, text string) *jsSearch {
 		if m.run.regexps == nil {
 			m.run.regexps = map[RegExp]*jsRegex{}
 		}
+		m.run.steps += 8 * len(r.Source)
 		re, _ = compileJSRegexFlags(r.Source, r.Flags)
 		m.run.regexps[*r] = re
 	}
 	in := m.units(at, text)
 	if re == nil || re.inexact || strings.ContainsAny(r.Flags, "dy") ||
-		re.flags.unicode && slices.ContainsFunc(in, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
+		re.flags.unicode && slices.ContainsFunc(in.units, func(u uint16) bool { return utf16.IsSurrogate(rune(u)) }) {
 		m.unsupported(at, "using the regular expression "+r.String())
 	}
-	state := re.newState()
-	state.begin(in)
-	state.count = func(units int) {
-		m.run.steps += units / 16
-		m.run.count(m, at)
+	return &jsSearch{m, at, re, in, strings.Contains(r.Flags, "g")}
+}
+
+// begin makes a state to look at the text with. That of the last search is used again, except in
+// a search that goes on meanwhile.
+func (s *jsSearch) begin() *reState {
+	state := s.re.last
+	if s.re.last = nil; state == nil {
+		state = s.re.newState()
 	}
-	return &jsSearch{m, at, re, state, in, text, re.names, strings.Contains(r.Flags, "g")}
+	state.m, state.at = s.m, s.at
+	if in := s.m.wide(s.in, state.short); s.in.units == nil && len(in) <= shortText {
+		state.short = in
+		state.begin(in)
+	} else {
+		state.begin(in)
+	}
+	return state
+}
+
+func (s *jsSearch) end(state *reState) {
+	state.in = nil
+	s.re.last = state
 }
 
 // from finds the first match that starts at a unit or later: where it starts and
 // ends, and the same for each group.
-func (s *jsSearch) from(start int) []int {
-	for ; start <= len(s.in); start++ {
-		if s.re.matchAt(s.state, start) {
-			return append([]int{start, s.state.end}, s.state.caps[2:]...)
-		}
+func (s *jsSearch) from(start int) (found []int) {
+	state := s.begin()
+	if s.re.find(state, start) {
+		found = slices.Clone(state.caps)
 	}
-	return nil
+	s.end(state)
+	return found
 }
 
-// all finds all matches from a unit on.
-func (s *jsSearch) all(start int) (found [][]int) {
-	for m := s.from(start); m != nil; {
-		found = append(found, m)
-		next := m[1]
-		if m[1] == m[0] {
-			next++
+// all yields all matches from a unit on, each as from does it. What it yields only stays that
+// until the next one.
+func (s *jsSearch) all(start int) iter.Seq[[]int] {
+	return func(yield func([]int) bool) {
+		state := s.begin()
+		for s.re.find(state, start) && yield(state.caps) {
+			if start = state.caps[1]; start == state.caps[0] {
+				start++
+			}
 		}
-		m = s.from(next)
+		s.end(state)
 	}
-	return found
 }
 
 func (s *jsSearch) group(m []int) any { return s.m.group(s.at, s.in, m) }
 
 // group is the text of a group, or undefined.
-func (m *jsModule) group(at jsread.Stmt, in []uint16, g []int) any {
+func (m *jsModule) group(at jsread.Stmt, in jsText, g []int) any {
 	if g[0] < 0 {
 		return nil
 	}
-	return m.text(at, in[g[0]:g[1]])
+	return m.cut(at, in, g[0], g[1])
 }
 
-func (m *jsModule) namedGroups(at jsread.Stmt, in []uint16, found []int, names []string) any {
+func (m *jsModule) namedGroups(at jsread.Stmt, in jsText, found []int, names []string) any {
 	if names == nil {
 		return nil
 	}
@@ -628,10 +579,11 @@ func (s *jsSearch) result(m []int) any {
 	if m == nil {
 		return jsread.Null{}
 	}
-	out := &jsList{props: ownObj("index", float64(m[0]), "input", s.text, "groups", s.m.namedGroups(s.at, s.in, m, s.names))}
+	out := &jsList{items: make([]any, 0, len(m)/2)}
 	for g := 0; g < len(m); g += 2 {
 		out.items = append(out.items, s.group(m[g:]))
 	}
+	out.props = ownObj("index", number(float64(m[0])), "input", s.in.s, "groups", s.m.namedGroups(s.at, s.in, m, s.re.names))
 	return out
 }
 
@@ -687,6 +639,7 @@ func newRegExp(c *jsCall) any {
 	if c.arg(1) != nil {
 		re.Flags = c.str(1)
 	}
+	c.m.run.steps += 8 * len(re.Source)
 	if _, err := compileJSRegexFlags(re.Source, re.Flags); err != nil {
 		c.m.unsupported(c.at, "the regular expression "+re.String())
 	}
@@ -783,7 +736,9 @@ func numberFunction(name string) func(c *jsCall) any {
 	return nil
 }
 
-func (c *jsCall) parseFloat() any { return jsmath.ParseFloat(c.str(0)) }
+func (c *jsCall) parseFloat() any {
+	return jsmath.ParseFloat(c.str(0))
+}
 
 func (c *jsCall) parseInt() any {
 	x, exact := parseInt(c.str(0), toInt32(c.m.num(c.at, orZero(c.arg(1)))))
@@ -810,22 +765,41 @@ func parseInt(s string, base int32) (x float64, exact bool) {
 	if base < 2 || base > 36 {
 		return math.NaN(), true
 	}
-	end := strings.IndexFunc(digits, func(r rune) bool {
-		_, err := strconv.ParseInt(string(r), int(base), 32)
-		return err != nil
-	})
-	if end >= 0 {
-		digits = digits[:end]
+	end := 0
+	for end < len(digits) && digit(digits[end]) < base {
+		end++
 	}
-	n, ok := new(big.Int).SetString(digits, int(base))
-	if !ok {
+	digits, exact = digits[:end], base == 10
+	switch {
+	case digits == "":
 		return math.NaN(), true
+	case exact:
+		x, _ = strconv.ParseFloat(digits, 64) // infinite if it is too large
+	default:
+		if digits = strings.TrimLeft(digits, "0"); len(digits) > 1024 {
+			x = math.Inf(1)
+			break
+		}
+		n := new(big.Int)
+		n.SetString("0"+digits, int(base))
+		x, _ = new(big.Float).SetInt(n).Float64()
+		exact = n.BitLen() <= 53
 	}
-	x, _ = new(big.Float).SetInt(n).Float64()
 	if negative {
 		x = -x
 	}
-	return x, n.BitLen() <= 53 || base == 10
+	return x, exact
+}
+
+// digit is the value of a digit, or a large number.
+func digit(c byte) int32 {
+	switch {
+	case '0' <= c && c <= '9':
+		return int32(c - '0')
+	case 'a' <= c|0x20 && c|0x20 <= 'z':
+		return int32(c|0x20-'a') + 10
+	}
+	return 99
 }
 
 func orZero(v any) any {

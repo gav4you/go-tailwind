@@ -7,6 +7,7 @@ package tailwind
 
 import (
 	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,6 +70,10 @@ func (m *jsModule) grow(at jsread.Stmt, n, bytes int) {
 	m.run.count(m, at)
 }
 
+// looks is for a function that goes through n items or letters and makes nothing of that length:
+// this counts as steps too.
+func (m *jsModule) looks(n int) { m.run.steps += n / 16 }
+
 // listOf returns the items of a list.
 func listOf(v any) (items []any, ok bool) {
 	switch l := v.(type) {
@@ -108,7 +113,11 @@ func (c *jsCall) position(i, n int, def float64) int {
 	return int(min(p, float64(n)))
 }
 
-func (c *jsCall) str(i int) string { return c.m.str(c.at, c.arg(i)) }
+func (c *jsCall) str(i int) string {
+	s := c.m.str(c.at, c.arg(i))
+	c.m.looks(len(s))
+	return s
+}
 
 // needsFunction stops unless the first argument is a function, which call calls.
 func (c *jsCall) needsFunction() {
@@ -271,6 +280,7 @@ func listMethod(name string) func(c *jsCall) any {
 					out.items = append(out.items, v)
 				}
 			}
+			c.m.grow(c.at, len(out.items), itemSize*len(out.items))
 			return out
 		}
 	case "entries", "keys", "values":
@@ -310,6 +320,7 @@ func listMethod(name string) func(c *jsCall) any {
 			for i := from; i < to; i++ {
 				l.items[i] = c.arg(0)
 			}
+			c.m.looks(4 * max(0, to-from))
 			l.holes = l.holes && (from > 0 || to < n)
 			return l
 		}
@@ -360,17 +371,16 @@ func listMethod(name string) func(c *jsCall) any {
 	case "includes":
 		return func(c *jsCall) any {
 			l := c.items()
-			return slices.ContainsFunc(l[c.position(1, len(l), 0):], func(v any) bool { return c.m.same(c.at, v, c.arg(0)) || sameKey(v, c.arg(0)) })
+			return c.m.indexOf(c.at, l, c.arg(0), c.position(1, len(l), 0), func(i int) bool { return sameKey(l[i], c.arg(0)) }) >= 0
 		}
 	case "indexOf":
 		return func(c *jsCall) any {
 			l, left := c.known()
-			for i := c.position(1, len(l), 0); i < len(l); i++ {
-				if !left[i] && c.m.same(c.at, l[i], c.arg(0)) {
-					return float64(i)
-				}
+			i := c.position(1, len(l), 0) - 1
+			for next := true; next; next = i >= 0 && left[i] {
+				i = c.m.indexOf(c.at, l, c.arg(0), i+1, nil)
 			}
-			return -1.0
+			return number(float64(i))
 		}
 	case "join":
 		return func(c *jsCall) any {
@@ -390,7 +400,7 @@ func listMethod(name string) func(c *jsCall) any {
 				}
 			}
 			for i := int(min(from, float64(len(l)-1))); i >= 0; i-- {
-				if !left[i] && c.m.same(c.at, l[i], c.arg(0)) {
+				if c.m.looks(16); !left[i] && c.m.same(c.at, l[i], c.arg(0)) {
 					return float64(i)
 				}
 			}
@@ -462,9 +472,12 @@ func listMethod(name string) func(c *jsCall) any {
 		}
 	case "reverse", "toReversed":
 		return func(c *jsCall) any {
-			l := &jsList{items: slices.Clone(c.dense())}
+			l := &jsList{items: c.dense()}
+			c.m.grow(c.at, len(l.items), itemSize*len(l.items))
 			if name == "reverse" {
 				l = c.own()
+			} else {
+				l.items = slices.Clone(l.items)
 			}
 			slices.Reverse(l.items)
 			return l
@@ -474,7 +487,9 @@ func listMethod(name string) func(c *jsCall) any {
 			l := c.items()
 			own, isOwn := c.this.(*jsList)
 			from, to := c.position(0, len(l), 0), c.position(1, len(l), float64(len(l)))
-			return &jsList{items: slices.Clone(l[min(from, to):to]), holes: isOwn && own.holes}
+			part := l[min(from, to):to]
+			c.m.grow(c.at, len(part), itemSize*len(part))
+			return &jsList{items: slices.Clone(part), holes: isOwn && own.holes}
 		}
 	case "sort", "toSorted":
 		return func(c *jsCall) any {
@@ -493,6 +508,7 @@ func listMethod(name string) func(c *jsCall) any {
 				l = c.own()
 			} else {
 				l = &jsList{items: slices.Clone(c.items())}
+				c.m.grow(c.at, len(l.items), itemSize*len(l.items))
 			}
 			n := len(l.items)
 			from, count := c.position(0, n, 0), 0.0
@@ -525,11 +541,39 @@ func listMethod(name string) func(c *jsCall) any {
 			if i < 0 || i >= float64(len(l)) {
 				c.m.fail(c.at, "with() needs the index of an item")
 			}
+			c.m.grow(c.at, len(l), itemSize*len(l))
 			l[int(i)] = c.arg(1)
 			return &jsList{items: l}
 		}
 	}
 	return nil
+}
+
+// indexOf is where a value stands in a list, from an index on, or -1. also says what else counts
+// as the same.
+func (m *jsModule) indexOf(at jsread.Stmt, l []any, v any, from int, also func(i int) bool) int {
+	simple := false // nothing but itself is the same, and it takes no time to see that
+	switch x := v.(type) {
+	case nil, bool:
+		simple = true
+	case string:
+		simple = len(x) <= shortText
+	case float64:
+		simple = x == x
+	}
+	i := from
+	for i < len(l) && !(simple && l[i] == v) {
+		if !simple {
+			if m.run.count(m, at); m.same(at, l[i], v) || also != nil && also(i) {
+				break
+			}
+		}
+		i++
+	}
+	if m.looks(4 * (i - from)); i < len(l) {
+		return i
+	}
+	return -1
 }
 
 // join writes the items of a list with a text between them.
@@ -545,6 +589,7 @@ func (m *jsModule) join(at jsread.Stmt, items []any, sep string) string {
 		}
 		n += len(parts[i]) + len(sep)
 	}
+	m.looks(8 * len(items))
 	m.grow(at, n, n)
 	return strings.Join(parts, sep)
 }
@@ -578,7 +623,9 @@ func (c *jsCall) sorted() []any {
 		}
 	}
 	missing := make([]any, len(all)-len(values))
+	c.m.run.steps += len(all)
 	if c.arg(0) == nil {
+		c.m.run.steps += len(values) * bits.Len(uint(len(values)))
 		texts := make([]keyVal, len(values))
 		for i, v := range values {
 			texts[i] = keyVal{c.m.str(c.at, v), v}
@@ -721,6 +768,9 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 	case *Obj:
 		m.sure(at, x, "")
 		m.grow(at, x.Len(), entrySize*x.Len())
+		if x.many != nil {
+			m.run.steps += 6 * x.Len() // to find a name among many takes longer
+		}
 		kvs := forIn(x)
 		if _, ok := v.(*jsExports); ok && x.Has("default") {
 			def := m.property(v, "default", at) // stops if jiti has another one than Node
@@ -733,9 +783,9 @@ func (m *jsModule) listed(at jsread.Stmt, v any) []keyVal {
 		return kvs
 	case string:
 		units := m.units(at, x)
-		m.grow(at, len(units), entrySize*len(units))
-		for i := range units {
-			m.text(at, units[i:i+1])
+		m.grow(at, units.len(), entrySize*units.len())
+		for i := range units.units {
+			m.cut(at, units, i, i+1) // stops at half of a character
 		}
 		return forIn(x)
 	case *jsList, []any:
@@ -968,6 +1018,7 @@ func objectMethod(name string) func(c *jsCall) any {
 			out := ownObj()
 			for _, k := range c.m.ownNames(c.at, c.arg(0)) {
 				out.Set(k, c.m.descriptor(c.at, c.arg(0), k))
+				c.m.grow(c.at, out.Len(), 5*entrySize) // each is an object with four properties
 			}
 			return out
 		}
@@ -1065,6 +1116,7 @@ func (s *jsMap) key(c *jsCall, v any) any {
 			return "NaN" // a text has its own type
 		}
 	case string:
+		c.m.looks(len(x) / 8)
 		return jsread.PluginName(x)
 	case []any:
 		if noPlace(x) {
@@ -1156,6 +1208,7 @@ func mapMethod(class, name string) func(c *jsCall) any {
 		}
 	case "clear":
 		return func(c *jsCall) any {
+			c.m.looks(len(of(c).entries))
 			for _, e := range of(c).entries {
 				e.deleted = true
 			}

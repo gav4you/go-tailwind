@@ -149,11 +149,11 @@ Plugins change their styles now and then, in small releases too. So from version
 
 For that, `go4wind` reads the plugin's code. We tried it with 214 versions of these plugins for Tailwind 3 and 342 for Tailwind 4. Where Tailwind's own command works with one, the CSS is the same, byte for byte. If `go4wind` can't read the code, such as after a change of yours, it uses its own version and says so, and [`go4windjs`](#configs-that-run-code) can run it.
 
-A build with a daisyUI before 4.3 takes a second or two, because its code works out all colours each time. With Tailwind's own command it is one to three. In [watch mode](command.md#watch-mode) that is only the first build, and one after a change of the config.
+A build with a daisyUI before 4.3 takes up to a second, because its code works out all colours each time. With Tailwind's own command it is one to three. In [watch mode](command.md#watch-mode) that is only the first build, and one after a change of the config.
 
 `go4wind` still uses its own for a plugin that is in `package.json` and not installed, and for the names in a JSON config and in `-plugins`. Version 1.1 does so for all of them. There is a warning when `package.json` has another major version.
 
-Let a plugin for icons draw only those that your pages have. `addDynamicIconSelectors()` of `@iconify/tailwind` does that for classes such as `icon-[mdi--home]`, and `dynamicIconsPlugin()` of `@egoist/tailwindcss-icons` for `i-[mdi--home]`. `addIconSelectors()` and `iconsPlugin()` draw whole sets when the config loads, and a set with thousands of icons takes `go4wind` some seconds.
+Let a plugin for icons draw only those that your pages have. `addDynamicIconSelectors()` of `@iconify/tailwind` does that for classes such as `icon-[mdi--home]`, and `dynamicIconsPlugin()` of `@egoist/tailwindcss-icons` for `i-[mdi--home]`. `addIconSelectors()` and `iconsPlugin()` draw whole sets when the config loads, and a set with more than ten thousand icons takes `go4wind` a second or two.
 
 ### Base styles for a part of the page
 

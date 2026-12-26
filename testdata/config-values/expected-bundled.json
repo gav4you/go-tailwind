@@ -10,5 +10,6 @@
  "isBuffer": 1,
  "clocks": ["number",true,true,true],
  "clones": ["me",true,{"a":[1]},["0","1","by","deep"],3,"on 2024-x",{"year":"2024"},true,["0","1","2","index","input","groups"],3],
+ "inBlocks": [["undefined","undefined",null,1],["undefined","function","inside 2",1]],
  "noPrototype": [true,true]
 }
