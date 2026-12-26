@@ -167,4 +167,5 @@ var otherScripts = map[string]string{
 	"reference/tailwind4/export-packages.mjs":  "is about tw-animate-css and shadcn",
 	"reference/export-flowbite.cjs":            "is about Flowbite",
 	"reference/make-merge-fixtures.cjs":        "is about tailwind-merge",
+	"reference/tailwind4/next.mjs":             "is about what Tailwind has not released yet",
 }
