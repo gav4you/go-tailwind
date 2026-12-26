@@ -5,10 +5,13 @@ package go4windjs
 // the theme: what comes out shows where the value goes.
 
 import (
+	"fmt"
 	"math"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dop251/goja"
 )
@@ -38,15 +41,16 @@ var marked = map[string]string{
 // filled is a result with code in the places of the marks.
 func filled(x any) any {
 	return mapped(x, func(s string, isKey bool) any {
-		p := pattern{""}
-		last := ""
-		for _, r := range s {
+		var p pattern
+		last, from := "", 0
+		for i, r := range s {
 			if c, ok := marked[string(r)]; ok {
-				p, last = append(p, c, ""), string(r)
-			} else {
-				p[len(p)-1] += string(r)
+				last = string(r)
+				p = append(p, s[from:i], c)
+				from = i + len(last)
 			}
 		}
+		p = append(p, s[from:])
 		switch {
 		case len(p) == 1:
 			return str(s)
@@ -106,13 +110,21 @@ func has(x any, marks string) (found bool) {
 type namedValue struct {
 	name  string
 	value goja.Value
+	as    string // for an object: the text that the new config has in its place
 }
 
 // ofValue is the function f of a utility or a variant as code. From the ways to
 // write it, it takes the one that is right for the most classes: others returns
-// how many it is wrong for, or -1 when go4wind can't use it.
-func (g *migration) ofValue(f *goja.Object, values []namedValue, others func(x any) int) (best any, least int) {
+// how many it is wrong for, or -1 when go4wind can't use it. named says that the
+// options have texts in the place of objects, see withNames.
+func (g *migration) ofValue(f *goja.Object, values []namedValue, named bool, others func(x any) int) (best any, least int) {
 	mark := g.e.vm.ToValue(valueMark)
+	ofExample := func(t string) any {
+		if x := g.result(f, g.e.vm.ToValue(t), nil); isNothing(x) {
+			return nil
+		}
+		return g.result(f, g.e.vm.ToValue(t), func(x any) any { return with(x, t, valueMark) })
+	}
 	byExample := func() any {
 		texts := []string{}
 		for _, v := range values {
@@ -123,13 +135,17 @@ func (g *migration) ofValue(f *goja.Object, values []namedValue, others func(x a
 		// A long one is easy to find in a result.
 		slices.SortStableFunc(texts, func(a, b string) int { return len(b) - len(a) })
 		for _, t := range texts {
-			if x := g.result(f, g.e.vm.ToValue(t), nil); !isNothing(x) {
-				return g.result(f, g.e.vm.ToValue(t), func(x any) any { return with(x, t, valueMark) })
+			if x := ofExample(t); x != nil {
+				return x
 			}
 		}
 		return nil
 	}
-	ofMark := g.result(f, mark, nil)
+	var ofMark any
+	g.inTheEnd(func() { ofMark = g.result(f, mark, nil) })
+	if slices.ContainsFunc(values, isObject) && saysUndefined(ofMark) {
+		ofMark = nil // the function needs an object, and what it makes of a text is no use
+	}
 	// onlyIf is for a function that does nothing for what is not a number.
 	onlyIf := func(test string) func() any {
 		return func() any {
@@ -140,6 +156,14 @@ func (g *migration) ofValue(f *goja.Object, values []namedValue, others func(x a
 			return returning(choice{code(test), x, ofMark})
 		}
 	}
+	// withUnit is for a function that gives a number its unit, and takes another text as it is.
+	withUnit := func() any {
+		x := ofExample("123")
+		if isNothing(x) || isNothing(ofMark) {
+			return nil
+		}
+		return returning(either(ofMark, x, func(x, y any) any { return choice{code("isNaN(+value)"), x, y} }))
+	}
 	ways := []func() any{
 		func() any { return returning(ofMark) },
 		func() any { return returning(with(ofMark, valueMark, stringMark)) },
@@ -147,13 +171,27 @@ func (g *migration) ofValue(f *goja.Object, values []namedValue, others func(x a
 		func() any { return returning(byExample()) },
 		onlyIf("parseFloat(value) >= 0"),
 		onlyIf("parseFloat(value) >= 0 && String(parseFloat(value)) !== value"), // with a unit
-		func() any { return g.source(f) },
-		func() any { return returning(g.table(f, values, ofMark)) },
+		withUnit,
+	}
+	if !named {
+		ways = append(ways, func() any { return g.source(f, ofPlugins...) })
+	}
+	if len(values) > quickValues && !g.patient {
+		g.tooMuch = fmt.Sprintf("has a utility with %d values", len(values))
+	} else if named || !slices.ContainsFunc(values, isObject) {
+		all := g.withNegative(values)
+		ways = append(ways,
+			func() any { return returning(g.table(f, values, ofMark)) },
+			func() any { return returning(g.table(f, values, byExample())) },
+			func() any { return returning(g.table(f, all, ofMark)) },
+			func() any { return returning(g.table(f, all, byExample())) },
+		)
 	}
 	best, least = arrow{"() =>", code("null")}, math.MaxInt
 	var tried []any
 	for _, way := range ways {
-		x := way()
+		var x any
+		g.inTheEnd(func() { x = way() })
 		if x == nil || slices.ContainsFunc(tried, func(y any) bool { return reflect.DeepEqual(x, y) }) {
 			continue
 		}
@@ -174,6 +212,7 @@ func (g *migration) result(f *goja.Object, v goja.Value, change func(x any) any)
 	run, _ := goja.AssertFunction(f)
 	call := func(modifier any) (x any) {
 		_ = g.try(func() {
+			defer g.e.stopAfter(longestCall)()
 			extra := g.e.vm.NewObject()
 			set(extra, "modifier", modifier)
 			x = g.value(g.e.call(run, v, extra), inCall, 0)
@@ -193,6 +232,25 @@ func (g *migration) result(f *goja.Object, v goja.Value, change func(x any) any)
 		return x
 	}
 	return byModifier(x, y)
+}
+
+// longestCall is how long a function can take for one value. Most of the values that it is called
+// with here are made up, and there are loops that only end for the ones that it is made for.
+const longestCall = 2 * time.Second
+
+// stopAfter stops what runs in the engine after a time, except when end is called before that.
+func (e *engine) stopAfter(d time.Duration) (end func()) {
+	stopped := make(chan struct{})
+	timer := time.AfterFunc(d, func() {
+		e.vm.Interrupt("it takes too long")
+		close(stopped)
+	})
+	return func() {
+		if !timer.Stop() {
+			<-stopped
+			e.vm.ClearInterrupt()
+		}
+	}
 }
 
 // isNothing reports whether a function that returned x says with it that a
@@ -228,6 +286,23 @@ func returning(x any) any {
 
 // byModifier is code for the result x without a modifier and y with one.
 func byModifier(x, y any) any {
+	return either(x, y, func(x, y any) any {
+		switch a := x.(type) {
+		case str:
+			if b, ok := y.(str); ok && strings.ReplaceAll(string(b), modifierMark, "") == string(a) {
+				return with(b, modifierMark, suffixMark)
+			}
+		case code: // null
+			if y == str(modifierMark) {
+				return y
+			}
+		}
+		return choice{str(modifierMark), y, x}
+	})
+}
+
+// either is code for two results, with choose for the parts that they don't have in common.
+func either(x, y any, choose func(x, y any) any) any {
 	if reflect.DeepEqual(x, y) {
 		return x
 	}
@@ -239,7 +314,7 @@ func byModifier(x, y any) any {
 		}
 		out := make(object, len(a))
 		for i, p := range a {
-			out[i] = property{p.key, byModifier(p.value, b[i].value)}
+			out[i] = property{p.key, either(p.value, b[i].value, choose)}
 		}
 		return out
 	case list:
@@ -249,19 +324,11 @@ func byModifier(x, y any) any {
 		}
 		out := make(list, len(a))
 		for i, v := range a {
-			out[i] = byModifier(v, b[i])
+			out[i] = either(v, b[i], choose)
 		}
 		return out
-	case str:
-		if b, ok := y.(str); ok && strings.ReplaceAll(string(b), modifierMark, "") == string(a) {
-			return with(b, modifierMark, suffixMark)
-		}
-	case code: // null
-		if y == str(modifierMark) {
-			return y
-		}
 	}
-	return choice{str(modifierMark), y, x}
+	return choose(x, y)
 }
 
 // colorProbe is a colour that is a function. It returns marks.
@@ -345,14 +412,18 @@ func (g *migration) table(f *goja.Object, values []namedValue, ofMark any) any {
 			functions, ofFunction = true, x
 			continue
 		}
-		as := mapped(ofMark, func(s string, isKey bool) any {
+		key := str(v.value.String())
+		if isObject(v) {
+			key = str(v.as)
+		} else if reflect.DeepEqual(x, mapped(ofMark, func(s string, isKey bool) any {
 			if s == valueMark && !isKey {
 				return g.value(v.value, inCall, 0)
 			}
 			return str(strings.ReplaceAll(s, valueMark, v.value.String()))
-		})
-		key := str(v.value.String())
-		if x != nil && !reflect.DeepEqual(x, as) && !slices.ContainsFunc(results, func(p property) bool { return p.key == key }) {
+		})) {
+			continue
+		}
+		if x != nil && !slices.ContainsFunc(results, func(p property) bool { return p.key == key }) {
 			results = append(results, property{key, x})
 		}
 	}
@@ -361,6 +432,13 @@ func (g *migration) table(f *goja.Object, values []namedValue, ofMark any) any {
 	}
 	x := ofMark
 	if len(results) > 0 {
+		if !isNothing(ofMark) {
+			for i, p := range results {
+				if isNothing(p.value) {
+					results[i].value = list{} // which is nothing too, but not for the ?? after the table
+				}
+			}
+		}
 		x = lookup{results, code("value"), ofMark}
 	}
 	if functions {
@@ -369,21 +447,76 @@ func (g *migration) table(f *goja.Object, values []namedValue, ofMark any) any {
 	return x
 }
 
-// tableOfNames is a function that has each value's name as the value, with the
-// result for the value. It is for values that are not text or a number.
-func (g *migration) tableOfNames(f *goja.Object, values []namedValue) any {
-	results := object{}
+// positive is a value that Tailwind has the negative of for classes such as -top-1.
+var positive = regexp.MustCompile(`^(\d+|\d*\.\d+)(e[+-]?\d+)?(%|\w+)?$`)
+
+// withNegative are these values and their negatives.
+func (g *migration) withNegative(values []namedValue) []namedValue {
+	all := slices.Clone(values)
 	for _, v := range values {
-		if x := g.result(f, v.value, nil); !isNothing(x) {
-			results = append(results, property{str(v.name), x})
+		if s := v.value.String(); positive.MatchString(s) && s != "0" {
+			all = append(all, namedValue{name: "-" + v.name, value: g.e.vm.ToValue("-" + s)})
 		}
 	}
-	return returning(lookup{results, code("value"), code("null")})
+	return all
 }
 
-// needNames reports whether a value is an object, which a table can't have.
-func needNames(values []namedValue) bool {
-	return slices.ContainsFunc(values, func(v namedValue) bool {
-		return !isFunction(v.value) && strings.Contains(v.value.String(), "[object ")
+// saysUndefined reports whether a function that returned x used a property that its value lacks.
+func saysUndefined(x any) (found bool) {
+	mapped(x, func(s string, _ bool) any {
+		found = found || strings.Contains(s, "undefined")
+		return str(s)
 	})
+	return found
+}
+
+// isObject reports whether a value is an object, or has one in it. A table can't have that.
+func isObject(v namedValue) bool { return v.as != "" }
+
+// inBestWay is what write returns, with the fewest classes that get other CSS. If some values are
+// objects, it can try their names in their place, for a table.
+func inBestWay(values []namedValue, write func(named bool) (x any, others int)) any {
+	x, others := write(false)
+	if others > 0 && slices.ContainsFunc(values, isObject) {
+		if named, n := write(true); n < others {
+			return named
+		}
+	}
+	return x
+}
+
+// withNames are the options of a call with texts in the place of the values that are objects.
+func withNames(options any, values []namedValue) any {
+	texts := object{}
+	for _, v := range values {
+		if isObject(v) {
+			texts = append(texts, property{str(v.name), str(v.as)})
+		}
+	}
+	if len(texts) == 0 {
+		return options
+	}
+	o, _ := options.(object)
+	i := slices.IndexFunc(o, func(p property) bool { return p.key == str("values") })
+	if i < 0 {
+		panic(errUnwritable)
+	}
+	o = slices.Clone(o)
+	if len(texts) == len(values) {
+		o[i].value = texts
+		return o
+	}
+	all, isLiteral := o[i].value.(object)
+	if all = slices.Clone(all); !isLiteral {
+		all = object{{nil, o[i].value}}
+	}
+	for _, p := range texts {
+		if i := slices.IndexFunc(all, func(q property) bool { return q.key == p.key }); i >= 0 {
+			all[i] = p
+		} else {
+			all = append(all, p)
+		}
+	}
+	o[i].value = all
+	return o
 }

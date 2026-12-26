@@ -241,13 +241,38 @@ func (t *Twins) check(c any) (changed bool) {
 				t.refuse("changing the setting " + name + " of the config while the plugins run")
 			}
 		}
-		if t.running && !t.loose[c] {
+		if t.running && t.inConfig(c) {
 			t.changes++
 		}
 		t.run.changing(nil, nil, c)
 	}
 	fill(c, names, values)
 	return true
+}
+
+// inConfig reports whether c is in the config. What a plugin made can be there too, if one put it
+// into the theme, for example.
+func (t *Twins) inConfig(c any) bool {
+	if !t.loose[c] {
+		return true
+	}
+	seen := map[any]bool{}
+	var has func(in any) bool
+	has = func(in any) bool {
+		_, values := contentsOf(in)
+		return slices.ContainsFunc(values, func(v any) bool {
+			if v == nil || !t.values.IsData(v) {
+				return false
+			}
+			part := t.copies[v]
+			if part == nil || !t.loose[part] || seen[part] {
+				return false
+			}
+			seen[part] = true
+			return part == c || has(part)
+		})
+	}
+	return slices.ContainsFunc(t.all, func(in any) bool { return !t.loose[in] && has(in) })
 }
 
 // Changes returns how often plugins have changed the config so far, or its theme.

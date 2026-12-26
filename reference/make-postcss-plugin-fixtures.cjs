@@ -20,7 +20,7 @@
 // ../testdata/layers and the projects of ../testdata/random/tailwind3.json.gz with both
 // plugins, and prints where the CSS, a node, its source or an error is not the same, or
 // a file to watch is missing. That is a failure. Every second random project is for
-// PostCSS 8.4.31. Needs Go and the network.
+// PostCSS 8.4.31. A few stylesheets are Sass and Less. Needs Go and the network.
 //
 // To build other random projects with both plugins, and only these:
 //   node fuzz/tailwind3.mjs 2000 7 /tmp/tailwind3.json.gz
@@ -249,7 +249,9 @@ async function recorded() {
     if (!fs.statSync(dir).isDirectory()) continue
     process.chdir(dir)
     const from = [path.join(dir, 'input.css'), path.join(dir, '..', 'input.css')].find((f) => fs.existsSync(f))
-    await compare(`config/${name}`, undefined, { from, css: fs.readFileSync(from, 'utf8') })
+    const sheet = { from, css: fs.readFileSync(from, 'utf8') }
+    await compare(`config/${name}`, undefined, sheet)
+    await withOlderPlugins(`config/${name}`, sheet)
   }
   for (const { name, css, content = '', config } of json('layers', 'cases.json')) {
     dir = project({ 'tailwind.config.js': `module.exports = ${JSON.stringify({ content: [{ raw: content }], ...config })}` })
@@ -258,9 +260,103 @@ async function recorded() {
   }
 }
 
+// withOlderPlugins compares the CSS that the plugins of older versions make. Projects keep
+// the files with these, so they have to work with every newer go4wind.
+async function withOlderPlugins(name, sheet) {
+  const want = await build(tailwindcss(), sheet)
+  if (isRefused(want.css)) return // These plugins read what go4wind makes with PostCSS
+  for (const version of ['1.0.0', '1.1.0']) {
+    const got = await build(require(path.join(td, 'plugins', version, 'go4wind.cjs'))({ command }), sheet)
+    count++
+    if (got.css === want.css) continue
+    differing.push(`${name} with the plugin of ${version}`)
+    console.log(`${name} with the plugin of ${version}\n  ${got.reason ?? got.css}`)
+  }
+}
+
+// syntaxes builds stylesheets that PostCSS reads and prints as Sass or Less. In both,
+// @apply stands behind a comment once. Tailwind puts its declarations on the same line,
+// where they are a part of the comment, and go4wind on the next one.
+async function syntaxes() {
+  const sheets = {
+    'postcss-scss': `
+// first, with "quotes' and */
+/// with three
+$space: ( a: 1px, // of a map
+  b: 2px );
+%box { top: 0 }
+.a-#{$name}, .b { @extend %box; color: theme('colors.red.500'); // of a declaration
+  @apply flex; }
+.c {
+  // alone
+  @apply p-4 hover:flex;
+  #{$side}: map-get($space, a); margin-#{$side}: calc(100% - #{$width}); font: bold { family: x; size: 1px }
+  width: 1px // in a value
+    + 2px;
+  height: // it's } in front of one
+    1px;
+  background: url(//example.org/a.png) "//";
+}
+@media #{$query} { @include box($space) { .d { @apply flex } } }
+.f, // it's } in a selector
+.f-#{"a#{$name}"}:nth-child(#{$n + 1}) // it's { behind one
+{ @apply flex }
+@layer components { .g { margin: 1px // in a layer
+  2px } }
+.h { @apply g }
+@tailwind components; @tailwind utilities;
+@each $i in 1, 2 { .e-#{$i} { width: $i } }
+// last`,
+    'postcss-less': `
+// first, with "quotes' and */
+@color: red; @detached: { color: blue };
+.mixin(@a: 1; @b: 2) when (iscolor(@color)) { width: @a }
+.a-@{name}, .b { .mixin(1; 2) !important; .c; #ns > .mixin(); @detached(); .mixin(theme('spacing.4')); .mixin({ top: 0; }); color: theme('colors.red.500'); // of a declaration
+  @apply flex; }
+.c {
+  // alone
+  @apply p-4 hover:flex;
+  &:extend(.b); @{side}: @color; margin-@{side}: ~"calc(100% - @{width})"; background+: url(x.png);
+}
+@media @query { .d { @apply flex } }
+@tailwind utilities;
+.e { each(@list, {
+  .f-@{value} { width: 1px }
+}); }
+// last`,
+  }
+  const dir = project({ 'tailwind.config.js': "module.exports = { content: [{ raw: 'flex p-4 g' }] }" })
+  for (const [name, css] of Object.entries(sheets)) {
+    const build = async (plugin) => (await newest([plugin]).process(css, { from: `${dir}/in.css`, syntax: require(name) })).css
+    const want = (await build(tailwindcss())).replace(/(?<=of a declaration) /, '\n '), got = await build(go4wind({ command }))
+    count++
+    if (got !== want) differing.push(name)
+    if (got !== want) console.log(`${name}\n--- want\n${want}\n--- got\n${got}`)
+  }
+  remove(dir)
+}
+
+// warnings compares when go4wind's plugin says that it left out the config that it got.
+// The one of Tailwind takes a whole config where go4wind's has its options.
+async function warnings() {
+  const dir = project({ 'tailwind.config.js': "module.exports = { content: [{ raw: 'flex' }] }" })
+  const config = './tailwind.config.js'
+  const cases = [[{}, false], [{ config }, false], [{ base: '.' }, false], [{ content: [] }, true], [{ default: { theme: {} } }, true], [{ config, theme: {} }, false]]
+  for (const [options, want] of cases) {
+    const result = await newest([go4wind({ command, ...options })]).process('@tailwind utilities;', { from: `${dir}/in.css` })
+    const got = result.warnings().some(({ text }) => text.includes('left out the one that this plugin was given'))
+    if (got !== want) differing.push(`warning for ${JSON.stringify(options)}`)
+  }
+  remove(dir)
+}
+
 ;(async () => {
   if (parts) await random()
-  else if (!others) await recorded()
+  else if (!others) {
+    await recorded()
+    await syntaxes()
+    await warnings()
+  }
   const areSame = parts || (await inParts())
   if (count) console.log(`${count} stylesheets, ${differing.length} not the same: ${differing.join(', ')}`)
   if (!areSame || differing.length) process.exitCode = 1

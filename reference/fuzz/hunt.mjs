@@ -55,6 +55,7 @@ const HUNTS = {
   programs: { title: 'Configs: programs', script: 'programs.mjs', count: 20000, cases: 'cases', pkg: ['tailwind', 'go4windjs'], test: 'TestConfigPrograms', variable: 'CONFIG_PROGRAMS' },
   browser: { title: 'go4wind check: what a browser says', pkg: 'go4wind', test: 'TestInBrowser', seed: 'BROWSER_SEED' },
   components: { title: 'go4wind check: pages cut into components', pkg: 'go4wind', test: 'TestCheckComponents', seed: 'COMPONENTS_SEED' },
+  live: { title: 'Live reload: pages of an app that changes', pkg: 'go4windhttp', test: 'TestLiveInBrowser', seed: 'LIVE_SEED' },
   build: { title: 'Crashes: Tailwind 3', pkg: 'tailwind', test: 'FuzzBuild' },
   config: { title: 'Crashes: tailwind.config.js', pkg: 'tailwind', test: 'FuzzReadConfig' },
   minify: { title: 'Crashes: minifier', pkg: 'internal/lightningcss', test: 'FuzzRun' },
@@ -151,8 +152,9 @@ function judge(result, seed) {
   result.compared += count('compared, ')
   if (ok) return
   const lines = output.replace(/^=== .*\n/gm, '')
+  const driver = process.env.WEBDRIVER ? `WEBDRIVER=${process.env.WEBDRIVER} ` : ''
   fs.writeFileSync(path.join(folder, `${result.name}-${seed}.txt`), lines)
-  result.differences.push({ different: count('wrong, ') || 1, repeat: `${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
+  result.differences.push({ different: count('wrong, ') || 1, repeat: `${driver}${variable}=${seed} go test -run ${test} ./${pkg}`, output: lines.slice(0, 5000) })
 }
 
 /** Has Go look for input that crashes a program, for some milliseconds. */

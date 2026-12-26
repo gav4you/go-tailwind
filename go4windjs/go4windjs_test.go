@@ -537,7 +537,12 @@ module.exports = {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(m.Config, "require('daisyui')") || !strings.Contains(m.Config, "'#123'") || m.Notes != nil {
+			notes := []string{"tailwind.config.js:6: daisyui 5.0.0 gives other CSS than version " + tailwind.FindPort("daisyui").Version +
+				", which go4wind has itself, so it stays, and needs the package daisyui in node_modules"}
+			if c.files == nil {
+				notes = nil
+			}
+			if !strings.Contains(m.Config, "require('daisyui')") || !strings.Contains(m.Config, "'#123'") || !slices.Equal(m.Notes, notes) {
 				t.Errorf("migrated to\n%s\nwith the notes %q", m.Config, m.Notes)
 			}
 			if err := os.WriteFile("tailwind.config.js", []byte(m.Config), 0o644); err != nil {

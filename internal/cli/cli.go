@@ -88,7 +88,7 @@ func runBuild(o go4wind.Options, args []string, stdout, stderr io.Writer) int {
 	f.Optional("p, poll", "changes nothing, because -watch never relies on the system to report a save", isNumber)
 	postcssPlugin := f.Bool("postcss-plugin", "write the PostCSS plugin that lets a Node build use this command in place of tailwindcss, e.g. with -o go4wind.cjs")
 	vitePlugin := f.Bool("vite-plugin", "write the plugin that does the same for Vite with Tailwind 4, in place of @tailwindcss/vite, e.g. with -o go4wind.js, or go4wind.ts in a project with TypeScript")
-	webpackLoader := f.Bool("webpack-loader", "write the loader that does the same for webpack, Rspack and Turbopack without PostCSS, in place of @tailwindcss/webpack or @tailwindcss/turbopack, e.g. with -o go4wind-loader.cjs")
+	webpackLoader := f.Bool("webpack-loader", "write the loader that does the same for webpack, Rspack and Turbopack without PostCSS, in place of @tailwindcss/webpack, @tailwindcss/turbopack or @rsbuild/plugin-tailwindcss, e.g. with -o go4wind-loader.cjs")
 	stdio := f.Bool("stdio", "build what a Node build asks for on standard input: how these plugins run this command")
 	printVersion := f.Bool("version", "print the version of this command and those of Tailwind CSS that it is a port of")
 	// Options of Tailwind's own commands that are not for new projects

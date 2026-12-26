@@ -51,6 +51,9 @@ var (
 
 // readPage reads a file. It returns nil if there is nothing for the script in it.
 func readPage(file, text string) *page {
+	if !strings.Contains(strings.ToLower(text), "tailwind") {
+		return nil // as in most files, and what follows is slow
+	}
 	code := classfind.WithoutComments(text) // everything stays in its place
 	p, first := page{file: file}, len(text)
 	if m := loadsRe.FindStringSubmatchIndex(code); m != nil {
