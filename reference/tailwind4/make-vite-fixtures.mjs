@@ -188,6 +188,12 @@ async function addFiles(plugin) {
   return out
 }
 
+/** Saves a file in one step. A watcher can hear twice of a file that is emptied and then written. */
+function save(file, text) {
+  const { size } = fs.statSync(file, { throwIfNoEntry: false }) ?? {}
+  fs.writeFileSync(file, text.padEnd(size), { flag: fs.constants.O_WRONLY | fs.constants.O_CREAT })
+}
+
 /** Runs `vite build --watch` in a folder where git ignores nothing, and returns the builds and classes after each save. */
 async function buildAndWatch(plugin) {
   const files = {
@@ -207,7 +213,7 @@ async function buildAndWatch(plugin) {
     async closeBundle() {
       await sleep(50)
       const file = path.join(folder, 'web/dist/count.txt'), date = Date.now() / 1000 + 0.016
-      fs.writeFileSync(file, `p-[${Math.min(++count, 6)}px]`)
+      save(file, `p-[${Math.min(++count, 6)}px]`)
       fs.utimesSync(file, date, date) // as can happen on Windows
     },
   }
@@ -230,7 +236,7 @@ async function buildAndWatch(plugin) {
   const out = []
   const read = (name) => fs.readFileSync(path.join(folder, 'web/dist', name), 'utf8')
   for (const [name, text] of [['start'], ...saves]) {
-    if (text !== undefined) fs.writeFileSync(path.join(folder, name), text)
+    if (text !== undefined) save(path.join(folder, name), text)
     if (name === 'views/old.templ') fs.renameSync(path.join(folder, 'web/node_modules/old.templ'), path.join(folder, name))
     for (const end = Date.now() + (text === '' || name === 'nothing' ? 1500 : 5000); !builds && Date.now() < end; ) await sleep(20)
     await sleep(500)
@@ -238,6 +244,41 @@ async function buildAndWatch(plugin) {
     builds = 0
   }
   await watcher.close()
+  fs.rmSync(folder, { recursive: true })
+  return out
+}
+
+/**
+ * Runs `vite build --watch` for a server and for the browser, and returns the builds for the browser and their classes
+ * after each save. SvelteKit starts such a build after each one for the server, and then closes its watcher.
+ */
+async function buildBothAndWatch(plugin, isSvelteKit) {
+  const folder = write({ 'main.js': 'import "./app.css"', 'app.css': '@import "tailwindcss";', '.gitignore': 'dist' })
+  const to = (outDir) => ({ build: { outDir, rollupOptions: { input: path.join(folder, 'main.js'), output: { assetFileNames: 'app.css' } } } })
+  const slow = { name: 'slow', buildStart() { if (this.environment.name === 'client' && !isSvelteKit) return sleep(1500) } }
+  const builder = await vite.createBuilder(settings(folder, {}, { plugins: [plugin, slow], build: { watch: {} }, environments: { ssr: to('dist/server'), client: to('dist/client') } }))
+  let builds = 0
+  const { ssr, client } = builder.environments, watchers = [await builder.build(ssr)]
+  const buildForBrowser = async () => {
+    const watcher = await builder.build(client)
+    watcher.on('event', async ({ code }) => {
+      if (code !== 'BUNDLE_END') return
+      builds++
+      if (isSvelteKit) await watcher.close()
+    })
+    if (!isSvelteKit) watchers.push(watcher)
+  }
+  if (!isSvelteKit) await buildForBrowser()
+  else watchers[0].on('event', ({ code }) => code === 'BUNDLE_END' && sleep(1500).then(buildForBrowser)) // it runs the app first
+  const out = []
+  for (const [name, text] of [['start'], ['new.html', 'm-1'], ['nothing'], ['main.js', 'import "./app.css" // m-2'], ['nothing'], ['newer.html', 'm-3']]) {
+    if (text) save(path.join(folder, name), text)
+    for (const end = Date.now() + (name === 'nothing' ? 1500 : 8000); !builds && Date.now() < end; ) await sleep(20)
+    await sleep(500)
+    out.push(`${name}: ${builds} build, ${fs.readFileSync(path.join(folder, 'dist/client/app.css'), 'utf8').match(/\.m-\d/g)}`)
+    builds = 0
+  }
+  await Promise.all(watchers.map((watcher) => watcher.close()))
   fs.rmSync(folder, { recursive: true })
   return out
 }
@@ -301,9 +342,11 @@ if (parts) {
     'web/part.css: 1 build, .m-2,.m-3,.m-5,.x',
     'views/old.templ: 1 build, .m-2,.m-3,.m-5,.m-7,.x',
   ]
-  const [added, watched] = await Promise.all([addFiles(go4wind()), buildAndWatch(go4wind())])
+  const builtBoth = ['start: 1 build, null', 'new.html: 1 build, .m-1', 'nothing: 0 build, .m-1', 'main.js: 1 build, .m-1,.m-2', 'nothing: 0 build, .m-1,.m-2', 'newer.html: 1 build, .m-1,.m-2,.m-3']
+  const [added, watched, ...watchedBoth] = await Promise.all([addFiles(go4wind()), buildAndWatch(go4wind()), buildBothAndWatch(go4wind(), false), buildBothAndWatch(go4wind(), true)])
   check('new files in the dev server', wanted, added)
   check('vite build --watch', built, watched)
+  check('vite build --watch with two builds', [builtBoth, builtBoth], watchedBoth)
   // The watcher of Vite 5 to 7 ignores what matches a pattern that it no longer gets
   const folder = write({ 'src/app.css': '@import "tailwindcss";' })
   const [{ globs }] = await run(go4wind(), folder, { command: 'build', meta: { watchMode: true } })
