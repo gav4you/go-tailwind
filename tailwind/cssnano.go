@@ -73,6 +73,7 @@ type cssnano struct {
 	// What the plugins ask about the browsers when they start.
 	hasInitial, hasAlphaHex, hasTransparent bool
 	hasIE11, hasAllBug, hasUnicodeBug       bool
+	postcss                                 postcssVersion
 }
 
 var cssnanoSteps = []func(m *cssnano, root *Node){
@@ -116,7 +117,7 @@ func (c *Context) minify(root *Node) {
 
 func (c *Context) newCSSNano() *cssnano {
 	project := newBrowserSupport(c.browsers(c.opts.From))
-	m := &cssnano{browserSupport: project, projectSupport: project}
+	m := &cssnano{browserSupport: project, projectSupport: project, postcss: c.postcss()}
 	if st, err := os.Stat(cmp.Or(c.opts.From, ".")); err == nil && st.IsDir() {
 		// Without the name of a stylesheet, cssnano looks for a config from its
 		// own folder up, and finds the one of the package tailwindcss.
@@ -638,8 +639,8 @@ func (m *cssnano) uniqueSelectors(root *Node) {
 				n.Selector = selector.String()
 			}
 		}
-		n.Selector = strings.Join(sortedSet(n.Selectors()), ",")
-		n.SetSelectors(n.Selectors())
+		n.Selector = strings.Join(sortedSet(n.selectors(m.postcss)), ",")
+		n.SetSelectors(n.selectors(m.postcss))
 		return true
 	})
 }

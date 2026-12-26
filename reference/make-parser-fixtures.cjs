@@ -1,4 +1,4 @@
-// Builds the CSS parser fixtures with postcss 8.5.26 and postcss-selector-parser
+// Builds the CSS parser fixtures with postcss 8.5.35 and postcss-selector-parser
 // 6.1.6.
 // Run: node make-parser-fixtures.cjs
 //   reads  ../testdata/parser/cases.json    [css]

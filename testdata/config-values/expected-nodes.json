@@ -20,7 +20,7 @@
  "made": [".a {}",".a, .b {\n    top: 0\n}","top: 0 !important","/* a */","@x","@x y {}","",".a { top: 0 }.b { left: 0 }"],
  "madeOfText": "@media print { .c { left: 0 } }.a { color: red }.b { top: 0 }",
  "same": [true,true,true,false],
- "lists": [["a","b(c, d) \"e, f\""],["1px","solid","rgb(1, 2, 3)"],[""]],
+ "lists": [["a","b(c, d) \"e, f\""],["1px","solid","rgb(1, 2, 3)"],[""],["a","","b",""],["a/* , */ (/* ) */, b)","c /* ,"],["a","b","/* c d */"],[]],
  "mistakes": ["caught","caught","caught","caught"],
  "live": [[[["c: 2","d: 3","e: 4"],true,3,3],"c","e","d0","d1"],[4,0]],
  "assigned": ["\n.d { e: 3 }.a { c: 2 }",".a {/* b: 1 */x: y; c: 2 }","/* scoped */@scope (.box) {/* note */\n.card, .box {\n  color: red;\n  &:hover { top: 0 !important }\n}\n@media print {\n  .card { --size: 1px }\n}\n}\n",[[[true,"d: 4",false]],".a {d: 4 }"]],

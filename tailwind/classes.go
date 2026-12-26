@@ -90,7 +90,7 @@ func (c *Context) Ambiguous(class string) (instead []string, ok bool) {
 			if e.fn == nil {
 				continue
 			}
-			rules := parseObjectStyles(e.fn(mp.modifier, false)...)
+			rules := c.postcss().parseObjectStyles(e.fn(mp.modifier, false)...)
 			if len(rules) != 1 || len(rules[0].Nodes) != 1 || rules[0].Selector != asClass(strings.TrimPrefix(class, c.cfg.Prefix)) {
 				continue
 			}

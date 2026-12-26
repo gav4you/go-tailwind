@@ -80,16 +80,74 @@ module.exports = { got: [spaced, rule({ selector: 'a', nodes: [atRule({ name: 'x
 		}
 	}
 
+	const later = `const postcss = require('postcss'), { parse, list, comment, rule } = postcss
+const caught = (f) => { try { return f() } catch { return 'an error' } }
+const commented = (css) => { const root = parse(css); root.first.append(comment({ text: 'c' })); return root }
+module.exports = { got: [list.comma('a,,b').length, commented('a{*--x:y}'), commented('a{b:c; ;--x:y}'), list.comma('a/*,*/,b').length, caught(() => parse('a{b:url(c),url(/d/*)}')),
+  list.space('a\rb').length, parse('a{b:! important}').first.first.important, postcss([]).process('a{b:"</style>"}').css, rule({ selector: 'a,,b' }).selectors.length].map(String) }`
+	want = []string{"2", "a{*--x:y;/* c */}", "a{b:c; ;--x:y; /* c */}", "3", "an error", "1", "undefined", "", "2"}
+	for _, c := range []struct {
+		version string
+		want    map[int]string // what is new in this version
+	}{
+		{"8.5.26", nil},
+		{"8.5.27", map[int]string{0: "3", 8: "3", 1: "a{*--x:y/* c */}", 2: "a{b:c; ;--x:y /* c */}"}}, {"8.5.28", nil},
+		{"8.5.29", map[int]string{2: "a{b:c; ;--x:y; /* c */}", 3: "2"}}, {"8.5.32", nil},
+		{"8.5.33", map[int]string{4: "a{b:url(c),url(/d/*)}"}}, {"8.5.34", nil},
+		{"8.5.35", map[int]string{5: "2", 6: "true", 7: `a{b:"\3c /style>"}`}}, {"", nil},
+	} {
+		for i, s := range c.want {
+			want[i] = s
+		}
+		src := later
+		if want[7] == "" { // which the reader leaves to an engine
+			src = strings.Replace(src, `postcss([]).process('a{b:"</style>"}').css`, "''", 1)
+		}
+		read := readFiles(map[string]string{"/p/tailwind.config.js": src, "/p/node_modules/postcss/package.json": `{ "version": "` + c.version + `" }`})
+		got, err := ReadConfigFile("/p/tailwind.config.js", read)
+		if err != nil {
+			t.Fatalf("%s: %v", c.version, err)
+		}
+		if got, want := toJSON(t, got.lookup("got")), toJSON(t, want); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", c.version, got, want)
+		}
+	}
+
 	const engine = " can't be read without a JavaScript engine"
 	for _, c := range []struct{ version, src, want string }{
 		{"8.4.18", "postcss([]).process('a {}').css", "process() of PostCSS before version 8.4.19" + engine},
 		{"8.4.16", "postcss.parse('a { b: c; d: e }').first.each((n) => { n.parent.last.after(n) })", ".after() that moves a CSS node to the back with this version of PostCSS" + engine},
 		{"8.4.6", "postcss.parse('a { --b: /* c */ d }')", "a comment or space that this version of PostCSS reads in another way" + engine},
+		{"8.5.28", "postcss([() => {}]).process('a { b: \"</style>\" }').css", "the text of these styles" + engine}, {"8.5.29", "postcss([() => {}]).process('a { b: \"</style>\" }').css", ""},
 		{"8.4.7", "postcss.parse('a { --b: /* c */ d }')", ""}, {"8.4.6", "postcss.parse('a { b: /* c */ d }')", ""},
 	} {
 		read := readFiles(map[string]string{"/p/tailwind.config.js": "const postcss = require('postcss')\n" + c.src, "/p/node_modules/postcss/package.json": `{ "version": "` + c.version + `" }`})
 		if _, err := ReadConfigFile("/p/tailwind.config.js", read); (err == nil) != (c.want == "") || err != nil && !strings.HasSuffix(err.Error(), ": "+c.want) {
 			t.Errorf("%s: %s\ngot  %v\nwant %s", c.version, c.src, err, c.want)
+		}
+	}
+}
+
+// TestPostCSSVersion: a build does what Tailwind does with the version of PostCSS that a
+// project has. The values are those that Node gives with them.
+func TestPostCSSVersion(t *testing.T) {
+	const (
+		urls   = "bg-[url(a.png),url(/b/*.png)]" // before 8.5.33 not CSS, but the start of a comment
+		commas = "@layer utilities { .a,,b { color: red } }\n"
+	)
+	cfg, err := LoadConfigFile("/p/tailwind.config.js", readFiles(map[string]string{"/p/tailwind.config.js": "module.exports = { corePlugins: ['backgroundImage'], important: '#x' }"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ version, css, class, want string }{
+		{"8.5.32", "", urls, ""},
+		{"8.5.33", "", urls, `#x .bg-\[url\(a\.png\)\2c url\(\/b\/\*\.png\)\] {` + "\n    background-image: url(a.png),url(/b/*.png)\n}"},
+		{"8.5.26", commas, "a", "#x .a,#x b { color: red }"},
+		{"8.5.27", commas, "a", "#x .a,#x ,#x b { color: red }"},
+	} {
+		got, err := BuildWith(cfg, c.css+"@tailwind utilities;", []string{c.class}, Options{PostCSS: true, PostCSSVersion: c.version})
+		if err != nil || strings.TrimSpace(got) != c.want {
+			t.Errorf("%s: %s%s\ngot  %v %s\nwant %s", c.version, c.css, c.class, err, got, c.want)
 		}
 	}
 }
@@ -154,7 +212,7 @@ func TestNodeErrors(t *testing.T) {
 		{css + "postcss([]).process('a {}')§.then(() => {})", ".then of a result of PostCSS" + engine},
 		{css + "postcss([(root, r) => { r§.root = 5 }]).process('a {}').css", "this change to a result of PostCSS" + engine},
 		{css + "postcss([])§.plugins = []", "this change to a processor of PostCSS" + engine},
-		{css + "postcss([]).process('a { b: \"</style>\" }')§.css", "the text of these styles" + engine},
+		{css + "postcss([]).process('a {} /*# sourceMappingURL=a.map */')§.css", "the text of these styles" + engine},
 		{css + "postcss([{ postcssPlugin: 'a', Rule(r) { r.nodes = r.nodes.slice(1); r.first§.remove() } }]).process('a { b: c; d: e }').css",
 			".remove() after a change to the list of nodes that a CSS node has" + engine},
 		{"require('postcss-js')§.async([])", "postcss-js.async()" + engine},

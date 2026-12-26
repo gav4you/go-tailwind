@@ -12,7 +12,7 @@
     "daisyui": "4.12.24",
     "flowbite": "2.5.2",
     "lightningcss": "1.33.0",
-    "postcss": "8.5.26",
+    "postcss": "8.5.35",
     "postcss-less": "6.0.0",
     "postcss-scss": "4.0.9",
     "tailwind-scrollbar": "3.1.0",

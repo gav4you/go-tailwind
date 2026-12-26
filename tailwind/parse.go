@@ -1,6 +1,7 @@
 package tailwind
 
-// Port of postcss 8.5.26 (MIT) lib/tokenize.js and lib/parser.js.
+// Port of postcss 8.5.35 (MIT) lib/tokenize.js and lib/parser.js, and of what they did
+// in other ways before.
 
 import (
 	"cmp"
@@ -15,7 +16,10 @@ import (
 func ParseCSS(src string) *Node { return parseCSSFile(src, "") }
 
 // parseCSSFile is ParseCSS for the stylesheet at path file (postcss's from).
-func parseCSSFile(css, file string) *Node {
+func parseCSSFile(css, file string) *Node { return postcssVersion(0).parse(css, file) }
+
+// parse is parseCSSFile as the version of postcss does it.
+func (v postcssVersion) parse(css, file string) *Node {
 	root := &Node{Type: RootNode}
 	// postcss Input: a leading U+FEFF/U+FFFE is dropped and remembered;
 	// the Stringifier puts U+FEFF back.
@@ -25,7 +29,7 @@ func parseCSSFile(css, file string) *Node {
 			break
 		}
 	}
-	src := &cssSource{file: file, css: css}
+	src := &cssSource{file: file, css: css, postcss: v}
 	root.src = src
 	p := &cssParser{t: cssTokenizer{src: src, css: css, badParen: -1}, current: root}
 	p.parse()
@@ -34,9 +38,10 @@ func parseCSSFile(css, file string) *Node {
 
 // cssSource is the stylesheet a node was parsed from (postcss's Input).
 type cssSource struct {
-	file  string // absolute path, "" when unknown
-	css   string
-	input bool // it is the input of the build, and not a file that it imports
+	file    string // absolute path, "" when unknown
+	css     string
+	input   bool // it is the input of the build, and not a file that it imports
+	postcss postcssVersion
 }
 
 // name is the file as postcss's messages print it.
@@ -139,7 +144,7 @@ type cssTokenizer struct {
 	css      string
 	pos      int
 	returned []cssToken
-	urls     []bool // for each word since the last "(" took one: is it url
+	urls     []bool // before 8.5.33, for each word since the last "(" took one: is it url
 	badParen int    // no "(" before this offset starts brackets
 }
 
@@ -174,6 +179,28 @@ func (t *cssTokenizer) closing(c byte, what string) int {
 	}
 }
 
+// isURL reports whether the "(" at hand is the one of a url() without quotes, in which
+// anything can stand up to the ")".
+func (t *cssTokenizer) isURL() bool {
+	before, after := t.css[:t.pos], t.css[t.pos+1:]
+	if t.src.postcss.before(5, 33) {
+		// The last word that no other "(" took is what counts, wherever it is.
+		n := len(t.urls)
+		if n == 0 {
+			return false
+		}
+		url := t.urls[n-1]
+		t.urls = t.urls[:n-1]
+		return url && (after == "" || strings.IndexByte("'\" \n\t\f\r", after[0]) < 0)
+	}
+	name := len(before) - len("url")
+	if name < 0 || !strings.EqualFold(before[name:], "url") || name > 0 && strings.IndexByte("\t\n\f\r \"'(),/:;[]{}", before[name-1]) < 0 {
+		return false
+	}
+	after = strings.TrimLeft(after, "\t\n\f\r ")
+	return after == "" || after[0] != '"' && after[0] != '\''
+}
+
 func (t *cssTokenizer) next() cssToken {
 	if n := len(t.returned); n > 0 {
 		tok := t.returned[n-1]
@@ -190,11 +217,7 @@ func (t *cssTokenizer) next() cssToken {
 		}
 	case '[', ']', '{', '}', ':', ';', ')':
 	case '(':
-		url := false
-		if n := len(t.urls); n > 0 {
-			url, t.urls = t.urls[n-1], t.urls[:n-1]
-		}
-		if url && (end == len(css) || !strings.ContainsRune("'\" \n\t\f\r", rune(css[end]))) {
+		if t.isURL() {
 			kind, end = 'b', t.closing(')', "bracket")
 		} else if pos > t.badParen {
 			i := strings.IndexByte(css[end:], ')')
@@ -227,7 +250,10 @@ func (t *cssTokenizer) next() cssToken {
 				for end < len(css) && isHexByte(css[end]) {
 					end++
 				}
-				if end < len(css) && css[end] == ' ' {
+				switch isOld := t.src.postcss.before(5, 35); {
+				case strings.HasPrefix(css[end:], "\r\n") && !isOld:
+					end += 2
+				case end < len(css) && isSpace(css[end]) && (css[end] == ' ' || !isOld):
 					end++
 				}
 			}
@@ -245,7 +271,9 @@ func (t *cssTokenizer) next() cssToken {
 		for end < len(css) && strings.IndexByte(wordEnd, css[end]) < 0 && !strings.HasPrefix(css[end:], "/*") {
 			end++
 		}
-		t.urls = append(t.urls, css[pos:end] == "url")
+		if t.src.postcss.before(5, 33) {
+			t.urls = append(t.urls, css[pos:end] == "url")
+		}
 	}
 	t.pos = end
 	return cssToken{kind, css[pos:end], pos}
@@ -520,17 +548,21 @@ func (p *cssParser) decl(tokens []cssToken, custom bool) {
 	for i := len(tokens) - 1; i >= 0; i-- {
 		tok := tokens[i]
 		if strings.EqualFold(tok.text, "!important") {
-			raw := tokensText(tokens[i:])
-			for tokens = tokens[:i]; len(tokens) > 0 && tokens[len(tokens)-1].kind == 's'; tokens = tokens[:len(tokens)-1] {
-				raw = tokens[len(tokens)-1].text + raw
-			}
-			n.Important = true
-			if raw != " !important" {
-				n.ImportantRaw, n.ImportantRawSet = raw, true
+			if tokens = p.important(n, tokens, i); n.ImportantRaw == " !important" {
+				n.ImportantRaw, n.ImportantRawSet = "", false
 			}
 			break
 		}
-		if strings.EqualFold(tok.text, "important") {
+		if strings.EqualFold(tok.text, "important") && !p.t.src.postcss.before(5, 35) {
+			bang := i - 1
+			for bang >= 0 && tokens[bang].blank() {
+				bang--
+			}
+			if bang >= 0 && tokens[bang].text == "!" {
+				tokens = p.important(n, tokens, bang)
+			}
+			break
+		} else if strings.EqualFold(tok.text, "important") {
 			rest, raw := tokens, ""
 			for j := i; j > 0; j-- {
 				if strings.HasPrefix(jsTrim(raw), "!") && rest[j].kind != 's' {
@@ -562,6 +594,17 @@ func (p *cssParser) decl(tokens []cssToken, custom bool) {
 	if !custom && strings.Contains(n.Value, ":") {
 		p.checkMissedSemicolon(tokens)
 	}
+}
+
+// important makes n important. It takes the words for that, which begin at i, and the
+// spaces before them off the end of tokens.
+func (p *cssParser) important(n *Node, tokens []cssToken, i int) []cssToken {
+	for i > 0 && tokens[i-1].kind == 's' {
+		i--
+	}
+	n.Important = true
+	n.ImportantRaw, n.ImportantRawSet = tokensText(tokens[i:]), true
+	return tokens[:i]
 }
 
 func (p *cssParser) checkMissedSemicolon(tokens []cssToken) {

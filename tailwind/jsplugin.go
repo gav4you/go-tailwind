@@ -350,7 +350,7 @@ func (v *VariantCtx) js() *Obj {
 				if r.Type != RuleNode {
 					continue
 				}
-				sels := r.Selectors()
+				sels := r.selectors(v.api.ctx.postcss())
 				for i, s := range sels {
 					sels[i] = jsString(fromJS(f(NewObj("className", ClassOf(s), "selector", s))))
 				}

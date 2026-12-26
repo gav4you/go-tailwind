@@ -140,7 +140,7 @@ func createUtilityPlugin(themeKey string, groups [][]cupItem, o cupOpts) Plugin 
 					for _, p := range item.props {
 						switch x := p.(type) {
 						case string:
-							out.Set(x, transformThemeValue(themeKey, value, ColorOptions{}))
+							out.Set(x, api.ctx.postcss().transformThemeValue(themeKey, value, ColorOptions{}))
 						case fixed:
 							if x.v == nil {
 								out.Set(x.k, emptyObj())
@@ -538,7 +538,7 @@ func dynamicPlugins() map[string]Plugin {
 		api.AddDefaults("box-shadow", NewObj("--tw-ring-offset-shadow", "0 0 #0000", "--tw-ring-shadow", "0 0 #0000", "--tw-shadow", "0 0 #0000", "--tw-shadow-colored", "0 0 #0000"))
 		def := "var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)"
 		api.MatchUtilities([]NamedUtility{{"shadow", func(value any, _ any) []*Obj {
-			s := jsString(transformThemeValue("boxShadow", value, ColorOptions{}))
+			s := jsString(api.ctx.postcss().transformThemeValue("boxShadow", value, ColorOptions{}))
 			ast := parseBoxShadowValue(s)
 			for _, sh := range ast {
 				if sh.valid {

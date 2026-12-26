@@ -43,6 +43,8 @@ type importer struct {
 	files  map[importScope]bool
 	hashes map[importScope]bool
 	chain  []string // the sheets around the one being read
+
+	postcss postcssVersion
 }
 
 // inlineImports puts the sheets the root's @imports name in their place.
@@ -53,8 +55,9 @@ func (c *Context) inlineImports(root *Node) {
 		warn: func(n *Node, format string, a ...any) {
 			c.warnAt(n, "postcss-import: "+format, a...)
 		},
-		files:  map[importScope]bool{},
-		hashes: map[importScope]bool{},
+		files:   map[importScope]bool{},
+		hashes:  map[importScope]bool{},
+		postcss: c.postcss(),
 	}
 	if im.find.read == nil {
 		im.find.read = jsmodule.FromDisk
@@ -410,7 +413,7 @@ func (im *importer) load(s *importStmt, file, css string) ([]*importStmt, bool) 
 	im.chain = append(im.chain, file)
 	defer func() { im.chain = im.chain[:len(im.chain)-1] }()
 
-	styles := parseCSSFile(css, absPath(file))
+	styles := im.postcss.parse(css, absPath(file))
 	hasImport := false
 	for _, n := range styles.Nodes {
 		hasImport = hasImport || (n.Type == AtRuleNode && n.Name == "import")

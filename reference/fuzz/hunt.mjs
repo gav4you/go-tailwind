@@ -38,6 +38,7 @@ const HUNTS = {
   minified: { title: 'Tailwind 3: minified stylesheets', script: 'cssnano.mjs', count: 30000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomMinify', variable: 'CSSNANO_CASES' },
   images: { title: 'Tailwind 3: images in minified stylesheets', script: 'images.mjs', count: 10000, cases: 'cases', pkg: 'internal/svgo', test: 'TestRandomImages', variable: 'IMAGE_CASES' },
   prefixes: { title: 'Tailwind 3: prefixes for the browsers of a project', script: 'autoprefixer.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestRandomPrefixes', variable: 'AUTOPREFIXER_CASES' },
+  postcss: { title: 'Tailwind 3: what the versions of PostCSS read and write', script: 'postcss.mjs', count: 20000, cases: 'cases', pkg: 'tailwind', test: 'TestPostCSSRandom', variable: 'POSTCSS_CASES' },
   classes: { title: 'Tailwind 4: class names', script: 'tailwind4.mjs', count: 3000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   stylesheets: { title: 'Tailwind 4: stylesheets', script: '../tailwind4/stylesheets.mjs', count: 6000, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },
   daisyui: { title: 'Tailwind 4: options and themes of daisyUI', script: '../tailwind4/daisyui-options.mjs', count: 1500, cases: 'cases', pkg: 'tailwind4', test: 'TestStylesheets', variable: 'TAILWIND4_STYLESHEETS' },

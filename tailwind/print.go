@@ -2,14 +2,16 @@ package tailwind
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/gav4you/go4wind/internal/lazyregexp"
 )
 
-// Format prints a root the way postcss 8.5.26's Stringifier does (a port of
-// lib/stringifier.js): own raws first, otherwise raws inferred from the rest
+// Format prints a root the way postcss 8.5.35's Stringifier does (a port of
+// lib/stringifier.js and lib/stringify.js): own raws first, otherwise raws inferred from the rest
 // of the tree, cached per root like root.rawCache. The Tailwind CLI's
 // formatNodes pass (formatNodes below) is applied by [Build] before this in
 // CLI mode; in PostCSS-plugin mode the parsed raws are printed as they are.
@@ -60,7 +62,7 @@ func (n *Node) write(s *stringifier) string {
 		s.b.WriteString("\ufeff")
 	}
 	s.stringify(n, false)
-	return s.b.String()
+	return s.escaped()
 }
 
 // formatNodes is the Tailwind CLI's formatNodes (src/cli/build/plugin.js):
@@ -100,7 +102,51 @@ var (
 	trailingLine  = lazyregexp.New(`[^\n]+$`)
 )
 
-// escapeHTMLInCSS escapes "<style", "</style" and "<!--" (postcss 8.5).
+// escaped is what is printed, without anything that could end a <style> in a page.
+func (s *stringifier) escaped() string {
+	css := s.b.String()
+	if s.postcss.before(5, 29) { // part has done it
+		return css
+	}
+	safe := escapeHTMLInCSS(css)
+	if len(safe) == len(css) || s.starts == nil {
+		return safe
+	}
+	// Each "<" that is escaped moves what comes behind it.
+	moved := append(styleTagRe.FindAllStringIndex(css, -1), commentOpenRe.FindAllStringIndex(css, -1)...)
+	slices.SortFunc(moved, func(a, b []int) int { return a[0] - b[0] })
+	starts := make(map[int]*Node, len(s.starts))
+	for start, n := range s.starts {
+		before, _ := slices.BinarySearchFunc(moved, start, func(at []int, start int) int { return at[0] - start })
+		starts[start+before*(len(`\3c `)-len("<"))] = n
+	}
+	s.starts = starts
+	return safe
+}
+
+// part prints a part of a node. Before 8.5.29, postcss escaped each by itself, and not
+// what begins in one part and ends in the next.
+func (s *stringifier) part(css string) {
+	if s.postcss.before(5, 29) {
+		css = escapeHTMLInCSS(css)
+	}
+	s.b.WriteString(css)
+}
+
+// isCustomProperty says whether the printer takes a declaration for one, to which spaces
+// belong: "*--x" is none, where the "*" is in Before.
+func (s *stringifier) isCustomProperty(n *Node) bool {
+	if !strings.HasPrefix(n.Prop, "--") {
+		return false
+	}
+	if n.Before == "" || s.postcss.before(5, 27) {
+		return true
+	}
+	last, _ := utf8.DecodeLastRuneInString(n.Before)
+	return isJSSpaceRune(last) || last == ';' && !s.postcss.before(5, 29)
+}
+
+// escapeHTMLInCSS escapes "<style", "</style" and "<!--".
 func escapeHTMLInCSS(s string) string {
 	if !strings.Contains(s, "<") {
 		return s
@@ -425,11 +471,9 @@ func (s *stringifier) body(n *Node) {
 		semi := last != i || semicolon
 		if !semi && i < len(n.Nodes)-1 {
 			semi = c.Type == AtRuleNode && !c.HasBody && !s.postcss.before(5, 21) ||
-				c.Type == DeclNode && strings.HasPrefix(c.Prop, "--") && !s.postcss.before(5, 22)
+				c.Type == DeclNode && s.isCustomProperty(c) && !s.postcss.before(5, 22)
 		}
-		if before := s.rawStr(c, "before", ""); before != "" {
-			s.b.WriteString(escapeHTMLInCSS(before))
-		}
+		s.part(s.rawStr(c, "before", ""))
 		s.stringify(c, semi)
 	}
 	s.proxied = proxied
@@ -456,7 +500,8 @@ func (s *stringifier) atruleStart(n *Node) string {
 
 func (s *stringifier) block(n *Node, start string) {
 	between := s.rawStr(n, "between", "beforeOpen")
-	s.b.WriteString(escapeHTMLInCSS(start+between) + "{")
+	s.part(start + between)
+	s.b.WriteByte('{')
 	var after string
 	if len(n.Nodes) > 0 {
 		s.body(n)
@@ -464,9 +509,7 @@ func (s *stringifier) block(n *Node, start string) {
 	} else {
 		after = s.rawStr(n, "after", "emptyBody")
 	}
-	if after != "" {
-		s.b.WriteString(escapeHTMLInCSS(after))
-	}
+	s.part(after)
 	s.b.WriteByte('}')
 }
 
@@ -478,14 +521,14 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 	case RootNode: // in another one, as a plugin adds a stylesheet that it parsed
 		s.body(n)
 		if n.AfterSet {
-			s.b.WriteString(escapeHTMLInCSS(n.After))
+			s.part(n.After)
 		}
 	case CommentNode:
 		text := n.Text
 		if n.NoRaws {
 			text = s.rawStr(n, "left", "commentLeft") + n.Text + s.rawStr(n, "right", "commentRight")
 		}
-		s.b.WriteString(escapeHTMLInCSS("/*" + text + "*/"))
+		s.part("/*" + text + "*/")
 	case DeclNode:
 		str := n.Prop + s.rawStr(n, "between", "colon") + n.source(n.Value)
 		if n.Important {
@@ -498,12 +541,10 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 		if semicolon {
 			str += ";"
 		}
-		s.b.WriteString(escapeHTMLInCSS(str))
+		s.part(str)
 	case RuleNode:
 		s.block(n, n.source(n.Selector))
-		if n.OwnSemicolon != "" {
-			s.b.WriteString(escapeHTMLInCSS(n.OwnSemicolon))
-		}
+		s.part(n.OwnSemicolon)
 	case AtRuleNode:
 		start := s.atruleStart(n)
 		if n.HasBody {
@@ -517,6 +558,6 @@ func (s *stringifier) stringify(n *Node, semicolon bool) {
 		if semicolon {
 			end += ";"
 		}
-		s.b.WriteString(escapeHTMLInCSS(start + end))
+		s.part(start + end)
 	}
 }

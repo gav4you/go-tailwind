@@ -1080,7 +1080,7 @@ func (e *engine) newPostCSS() goja.Value {
 		}
 	}
 	list := e.vm.NewObject()
-	e.functions(list, map[string]func(c goja.FunctionCall) goja.Value{"comma": split(","), "space": split(" \n\t")})
+	e.functions(list, map[string]func(c goja.FunctionCall) goja.Value{"comma": split(","), "space": split(" \n\t\r\f")})
 	set(o, "list", list)
 	e.functions(o, map[string]func(c goja.FunctionCall) goja.Value{
 		"parse": func(c goja.FunctionCall) goja.Value {
@@ -1104,16 +1104,24 @@ func (e *engine) newPostCSS() goja.Value {
 	return o
 }
 
-// splitCSS is postcss.list.split: it splits outside of quotes and parentheses.
+// splitCSS is postcss.list.split: it splits outside of quotes, parentheses and comments.
 func splitCSS(s, separators string, last bool) []string {
 	out := []string{}
 	current := ""
+	add := func() {
+		if value := strings.TrimSpace(current); last || value != "" {
+			out = append(out, value)
+		}
+		current = ""
+	}
 	depth := 0
 	var quote rune
 	escaped := false
-	for _, c := range s {
+	comment := 0 // where the comment at hand ends
+	for i, c := range s {
 		split := false
 		switch {
+		case i < comment:
 		case escaped:
 			escaped = false
 		case c == '\\':
@@ -1124,6 +1132,11 @@ func splitCSS(s, separators string, last bool) []string {
 			}
 		case c == '"' || c == '\'':
 			quote = c
+		case strings.HasPrefix(s[i:], "/*"):
+			comment = len(s)
+			if end := strings.Index(s[i+2:], "*/"); end >= 0 {
+				comment = i + 2 + end + 2
+			}
 		case c == '(':
 			depth++
 		case c == ')':
@@ -1132,16 +1145,11 @@ func splitCSS(s, separators string, last bool) []string {
 			split = strings.ContainsRune(separators, c)
 		}
 		if split {
-			if current != "" {
-				out = append(out, strings.TrimSpace(current))
-			}
-			current = ""
+			add()
 		} else {
 			current += string(c)
 		}
 	}
-	if last || current != "" {
-		out = append(out, strings.TrimSpace(current))
-	}
+	add()
 	return out
 }

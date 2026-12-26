@@ -624,7 +624,7 @@
   {
    "css": ".c:is(b,a,b), .c:not(:is(a,a),:is(a)), a:nth-child(2n+1 of a,a), .d:is(*.a,.a) { color: red } a, { left: 0 }",
    "browsers": "defaults",
-   "minified": ".c:is(b,a),.c:not(:is(a)),.d:is(.a,.a),a:nth-child(2n+1 of a,a){color:red}a{left:0}"
+   "minified": ".c:is(b,a),.c:not(:is(a)),.d:is(.a,.a),a:nth-child(2n+1 of a,a){color:red},a{left:0}"
   },
   {
    "css": "a > , > b, + c { color: red }",
@@ -684,12 +684,12 @@
   {
    "css": "a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }",
    "browsers": "defaults",
-   "minified": ">a,a,a:is(),a>,a>>b,b{color:red}a,a b{color:red}"
+   "minified": ",>a,a,a:is(),a>,a>>b,b{color:red},a,a b{color:red}"
   },
   {
    "css": "a >, > a, a > > b, a,, b, a:is(), a:is( ) { color: red } ,a { color: red } a b , { color: red }",
    "browsers": "chrome 120",
-   "minified": ">a,a,a b,a:is(),a>,a>>b,b{color:red}"
+   "minified": ",>a,a,a b,a:is(),a>,a>>b,b{color:red}"
   },
   {
    "css": "1.5% { color: red } 1.5% , 10% { left: 0 } .1a, #1a { left: 1px } [a b c], [a=\"b\" x y], [a=b c], [a=\"b\"c], a||b { left: 2px }",

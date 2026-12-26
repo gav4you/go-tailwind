@@ -57,6 +57,87 @@ func TestParserFixtures(t *testing.T) {
 	}
 }
 
+// TestPostCSSRandom reads, prints and splits texts as each version of PostCSS from 8.5.26 on
+// does it (reference/fuzz/postcss.mjs). POSTCSS_CASES names a recording of others.
+func TestPostCSSRandom(t *testing.T) {
+	var recorded struct {
+		Version string
+		Cases   []struct {
+			CSS string
+			By  map[string]json.RawMessage
+		}
+		Lists []struct {
+			Text string
+			By   map[string][2][]string // list.comma and list.space
+		}
+	}
+	readJSON(t, cmp.Or(os.Getenv("POSTCSS_CASES"), "../testdata/random/postcss.json.gz"), &recorded)
+	if len(recorded.Cases) == 0 || len(recorded.Lists) == 0 {
+		t.Fatal("nothing is recorded")
+	}
+	read := func(css string, version postcssVersion) (got map[string]any) {
+		var err error
+		func() {
+			defer catchBuildError(&err)
+			root := version.parse(css, "")
+			b, _ := json.Marshal(dumpNode(root))
+			got = map[string]any{"root": json.RawMessage(b)}
+			if printed := root.write(&stringifier{postcss: version}); printed != css {
+				got["printed"] = printed
+			}
+			bare := root.Clone()
+			bare.HasBOM = root.HasBOM
+			bare.SemiSet = false
+			bare.Walk(func(n *Node) bool { n.SemiSet = false; return true })
+			got["bare"] = bare.write(&stringifier{postcss: version})
+		}()
+		if err != nil {
+			return map[string]any{"error": err.Error()}
+		}
+		return got
+	}
+	// The newest is also what counts when no version is known
+	versions := []string{"8.5.26", "8.5.27", "8.5.28", "8.5.29", "8.5.32", "8.5.33", "8.5.34", "8.5.35", ""}
+	if recorded.Version != versions[len(versions)-2] {
+		t.Errorf("the recording is of PostCSS %s: are there changes since %s?", recorded.Version, versions[len(versions)-2])
+	}
+	for _, c := range recorded.Cases {
+		var want any
+		for _, version := range versions {
+			if by, ok := c.By[version]; ok {
+				want = nil
+				if err := json.Unmarshal(by, &want); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got any
+			b, err := json.Marshal(read(c.CSS, parsePostCSSVersion(version)))
+			if err == nil {
+				err = json.Unmarshal(b, &got)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				w, _ := json.Marshal(want)
+				t.Errorf("PostCSS %s: %q\nwant %s\ngot  %s", version, c.CSS, w, b)
+			}
+		}
+	}
+	for _, c := range recorded.Lists {
+		var want [2][]string
+		for _, version := range versions {
+			if by, ok := c.By[version]; ok {
+				want = by
+			}
+			v := parsePostCSSVersion(version)
+			if got := [2][]string{v.comma(c.Text), v.space(c.Text)}; !slices.Equal(got[0], want[0]) || !slices.Equal(got[1], want[1]) {
+				t.Errorf("PostCSS %s splits %q into %q, want %q", version, c.Text, got, want)
+			}
+		}
+	}
+}
+
 // TestSelectorFixtures reads the selectors in testdata/parser/selectors.json, and
 // expects the classes, text and errors of postcss-selector-parser.
 func TestSelectorFixtures(t *testing.T) {

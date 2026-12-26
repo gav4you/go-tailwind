@@ -161,7 +161,7 @@ func (x *jsCSS) get(m *jsModule, at jsread.Stmt, name string) (v any, ok bool) {
 		case "selectors":
 			m.grow(at, len(n.Selector), 32*len(n.Selector))
 			list := &jsList{}
-			for _, s := range n.Selectors() {
+			for _, s := range n.selectors(m.postcssVersion()) {
 				list.items = append(list.items, s)
 			}
 			return list, true
@@ -693,7 +693,7 @@ func bundledCSS(o *Obj, typ string) bool {
 // parseCSS reads styles.
 func (c *jsCall) parseCSS(s string) (root *Node) {
 	c.m.grow(c.at, len(s), 64*len(s))
-	if throws(func() { root = ParseCSS(s) }) {
+	if throws(func() { root = c.m.postcssVersion().parse(s, "") }) {
 		c.m.fail(c.at, "%s() of styles that are not valid", c.name)
 	}
 	if c.m.postcssBefore(4, 7) {
@@ -720,6 +720,9 @@ var (
 type postcssVersion int
 
 func parsePostCSSVersion(version string) postcssVersion {
+	if version == "" {
+		return 0
+	}
 	numbers := postcssNumbers.FindStringSubmatch(version)
 	if numbers == nil {
 		return 0
@@ -800,15 +803,15 @@ func (r *jsRun) postcssModule() *jsNative {
 		return r.postcss
 	}
 	postcss := &jsNative{name: "postcss", names: strictFunction, call: func(c *jsCall) any { return c.newProcessor(c.args...).host }}
-	list := func(name string, split func(s string) []string) *jsNative {
+	list := func(name string, split func(v postcssVersion, s string) []string) *jsNative {
 		return &jsNative{name: name, partly: true, call: func(c *jsCall) any {
 			s, ok := c.arg(0).(string)
-			if !ok || strings.Contains(s, "/*") || strings.ContainsAny(s, "\r\f") { // versions differ
+			if !ok {
 				c.m.unsupported(c.at, "postcss.list."+name+"() of this value")
 			}
 			c.m.grow(c.at, len(s), 32*len(s))
 			out := &jsList{}
-			for _, s := range split(s) {
+			for _, s := range split(c.m.postcssVersion(), s) {
 				out.items = append(out.items, s)
 			}
 			return out
@@ -823,7 +826,7 @@ func (r *jsRun) postcssModule() *jsNative {
 			return cssNode(c.parseCSS(s))
 		}},
 		"fromJSON", notHere("postcss.fromJSON"),
-		"list", NewObj("comma", list("comma", listComma), "space", list("space", listSpace), "split", notHere("postcss.list.split")))
+		"list", NewObj("comma", list("comma", postcssVersion.comma), "space", list("space", postcssVersion.space), "split", notHere("postcss.list.split")))
 	for _, kind := range [][2]string{{"comment", "comment"}, {"atRule", "atrule"}, {"decl", "decl"}, {"rule", "rule"}, {"root", "root"}} {
 		postcss.props.Set(kind[0], &jsNative{name: kind[0], partly: true, call: func(c *jsCall) any { return cssNode(c.newCSS(kind[1], c.arg(0))) }})
 	}

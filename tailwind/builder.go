@@ -54,7 +54,7 @@ func (b *Builder) Sheet(inputCSS string, opts Options) *Builder {
 	if b.kept != nil && b.kept.base != nil {
 		plain = b.kept
 	}
-	if opts.PostCSS != b.opts.PostCSS {
+	if opts.PostCSS != b.opts.PostCSS || opts.PostCSSVersion != b.opts.PostCSSVersion {
 		plain = &kept{}
 	}
 	return &Builder{cfg: b.cfg, css: inputCSS, opts: opts.readingOnce(), plain: plain}

@@ -57,7 +57,7 @@ module.exports = {
     atRule({ name: 'x' }), atRule({ name: 'x', params: 'y', nodes: [] }), postcss.root(), postcss.root().append('.a { top: 0 }', '.b { left: 0 }')].map(String),
   madeOfText: edited('', (root) => { root.append('.a { color: red }\n\n.b { top: 0 }'); root.prepend('@media print { .c { left: 0 } }') }),
   same: ((root) => [root.first === root.nodes[0], root.first.parent === root, root.last.first.root() === root, root.clone() === root])(parse(CSS)),
-  lists: [list.comma('a, b(c, d) "e, f"'), list.space('1px  solid rgb(1, 2, 3)'), list.comma('')],
+  lists: [list.comma('a, b(c, d) "e, f"'), list.space('1px  solid rgb(1, 2, 3)'), list.comma(''), list.comma('a,, b ,'), list.comma('a/* , */ (/* ) */, b), c /* ,'), list.space(' a\r\nb\f /* c d */ '), list.space('\r')],
   mistakes: [caught(() => parse('.a {')), caught(() => parse('}')), caught(() => postcss.root().after('.a {}')), caught(() => parse('').first.remove())],
   live: noted((log) => { // the list of a node's nodes changes with the node
     const { first } = parse('.a { b: 1; c: 2; d: 3 }'), { nodes } = first

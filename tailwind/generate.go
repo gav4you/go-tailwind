@@ -107,21 +107,21 @@ func looksLikeURI(decl string) bool {
 }
 
 // isParsableCssValue reports whether postcss reads the declaration.
-func isParsableCssValue(prop, value string) bool {
-	return !looksLikeURI(prop+":"+value) && !throws(func() { ParseCSS("a{" + prop + ":" + value + "}") })
+func (v postcssVersion) isParsableCssValue(prop, value string) bool {
+	return !looksLikeURI(prop+":"+value) && !throws(func() { v.parse("a{"+prop+":"+value+"}", "") })
 }
 
-func isParsableNode(n *Node) bool {
+func (v postcssVersion) isParsableNode(n *Node) bool {
 	ok := true
 	n.Walk(func(x *Node) bool {
-		if x.Type == DeclNode && !isParsableCssValue(x.Prop, x.Value) {
+		if x.Type == DeclNode && !v.isParsableCssValue(x.Prop, x.Value) {
 			ok = false
 			return false
 		}
 		return true
 	})
 	if n.Type == DeclNode {
-		return isParsableCssValue(n.Prop, n.Value)
+		return v.isParsableCssValue(n.Prop, n.Value)
 	}
 	return ok
 }
@@ -139,7 +139,7 @@ func (c *Context) extractArbitraryProperty(classCandidate string) []*pluginEntry
 		return nil
 	}
 	normalized := normalize(value, property)
-	if !isParsableCssValue(property, normalized) {
+	if !c.postcss().isParsableCssValue(property, normalized) {
 		return nil
 	}
 	sortOff := c.offs.arbitraryProperty(classCandidate)
@@ -236,7 +236,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			var perPlugin []*match
 			if pe.fn != nil {
 				for _, rs := range pe.fn(mp.modifier, isOnlyPlugin) {
-					for _, rule := range parseObjectStyles(rs) {
+					for _, rule := range c.postcss().parseObjectStyles(rs) {
 						perPlugin = append(perPlugin, &match{sort: pe.sort, layer: pe.layer, options: pe.options, node: rule})
 					}
 				}
@@ -279,7 +279,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 					for _, gi := range idxs {
 						mt := typesByMatches[gi]
 						for _, m := range groups[gi] {
-							if !isParsableNode(m.node) {
+							if !c.postcss().isParsableNode(m.node) {
 								continue
 							}
 							for _, t := range m.options.types {
@@ -304,7 +304,7 @@ func (c *Context) resolveMatches(candidate string) []*match {
 			for gi, g := range groups {
 				var kept []*match
 				for _, m := range g {
-					if isParsableNode(m.node) {
+					if c.postcss().isParsableNode(m.node) {
 						kept = append(kept, m)
 					}
 				}
@@ -509,7 +509,7 @@ func (c *Context) generateRules(candidates []string) {
 							return
 						}
 						var sels []string
-						for _, x := range r.Selectors() {
+						for _, x := range r.selectors(c.postcss()) {
 							sels = append(sels, applyImportantSelector(x, s))
 						}
 						r.Selector = joinSelectors(r.Selector, sels)

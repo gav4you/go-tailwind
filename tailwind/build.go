@@ -32,8 +32,9 @@ type Options struct {
 	// the Tailwind CLI: no postcss-import step and no formatNodes, so the
 	// output keeps the input's raws and postcss infers the rest.
 	PostCSS bool
-	// PostCSSVersion is the version of PostCSS that runs the plugin, if it isn't the newest.
-	// Before 8.5.19, some rules get other spaces around them.
+	// PostCSSVersion is the version of PostCSS that runs Tailwind, such as "8.4.49", if it
+	// isn't the newest. They differ in the spaces around some rules, in a few things that
+	// are rare in CSS, such as url( a.png ), and in how they take mistakes.
 	PostCSSVersion string
 	// InlineImports runs postcss-import before Tailwind in the PostCSS
 	// pipeline, like postcss([postcssImport, tailwindcss]). Without it only
@@ -97,9 +98,10 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	if from != "" {
 		from = absPath(from)
 	}
-	root := parseCSSFile(inputCSS, from)
+	postcss := c.postcss()
+	root := postcss.parse(inputCSS, from)
 	root.src.input = true
-	root.overwrites = parsePostCSSVersion(c.opts.PostCSSVersion).before(5, 19)
+	root.overwrites = postcss.before(5, 19)
 	c.warnOpen(root)
 	if !c.opts.PostCSS {
 		c.inlineImportsCLI(root)
@@ -114,7 +116,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 		// The plugin prints the sheet here to see if it changed
 		// (hasContentChanged). postcss remembers the raws it infers then for
 		// nodes without their own, which are those postcss-import made.
-		Format(root)
+		root.write(&stringifier{postcss: postcss})
 	}
 	c = c.withPlugins(collectLayerPlugins(root))
 	c.expandTailwind(root, candidates)
@@ -140,7 +142,7 @@ func (c *Context) Build(inputCSS string, candidates []string) (out string, err e
 	if c.opts.Tree != nil {
 		c.opts.Tree(root)
 	}
-	return Format(root), nil
+	return root.write(&stringifier{postcss: postcss}), nil
 }
 
 // expandTailwind replaces the @tailwind directives with the generated layers
@@ -331,7 +333,7 @@ func (c *Context) themeFn(n *Node, args []string) string {
 		if !isThemeValue(v) {
 			return nil, false
 		}
-		return transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
+		return c.postcss().transformThemeValue(parts[0], v, ColorOptions{OpacityValue: alpha}), true
 	}
 	value, ok := try(path, nil)
 	var alpha any

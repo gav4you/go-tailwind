@@ -235,7 +235,7 @@ func (a *PluginAPI) theme(path []string, def any) any {
 			return nil
 		}
 	}
-	return transformThemeValue(path[0], v, ColorOptions{})
+	return a.ctx.postcss().transformThemeValue(path[0], v, ColorOptions{})
 }
 
 // colorsOf returns theme(section) for the colours of a utility. When that is a list,
@@ -246,7 +246,7 @@ func (a *PluginAPI) colorsOf(section string) any {
 	if section == "backgroundColor" {
 		list, _ := a.ctx.cfg.Theme.lookup(section).([]any)
 		if i := slices.IndexFunc(list, hasFunction); i >= 0 {
-			return transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
+			return a.ctx.postcss().transformThemeValue(section, append(slices.Clone(list[:i]), ""), ColorOptions{})
 		}
 	}
 	return a.Theme(section)
@@ -363,7 +363,7 @@ func (r *selRoot) prefixClasses(prefix string, prependNegative bool) {
 // ---- registration ----
 
 // withIdentifiers pairs every node with each candidate it contains.
-func withIdentifiers(nodes []*Node) [][2]any {
+func (v postcssVersion) withIdentifiers(nodes []*Node) [][2]any {
 	var out [][2]any
 	for _, node := range nodes {
 		nonOnDemand := false
@@ -374,7 +374,7 @@ func withIdentifiers(nodes []*Node) [][2]any {
 				return
 			}
 			r.readSelector(func() {
-				for _, s := range r.Selectors() {
+				for _, s := range r.selectors(v) {
 					c := getClassesIgnoringNot(s)
 					if len(c) == 0 {
 						nonOnDemand = true
@@ -398,29 +398,38 @@ func withIdentifiers(nodes []*Node) [][2]any {
 	return out
 }
 
-func toNodes(styles []any) []*Node {
+func (v postcssVersion) toNodes(styles []any) []*Node {
 	var out []*Node
 	for _, s := range styles {
 		switch x := s.(type) {
 		case *Node:
 			out = append(out, x)
 		case *Obj:
-			out = append(out, parseObjectStyles(x)...)
+			out = append(out, v.parseObjectStyles(x)...)
 		case []*Obj:
-			out = append(out, parseObjectStyles(x...)...)
+			out = append(out, v.parseObjectStyles(x...)...)
 		case []*Node:
 			out = append(out, x...)
 		default:
 			switch x := goValue(s).(type) {
 			case *Obj:
-				out = append(out, parseObjectStyles(x)...)
+				out = append(out, v.parseObjectStyles(x)...)
 			case []any:
-				out = append(out, toNodes(x)...)
+				out = append(out, v.toNodes(x)...)
 			}
 		}
 	}
 	return out
 }
+
+// identified are the nodes of styles, each with the candidates that it contains.
+func (c *Context) identified(styles []any) [][2]any {
+	v := c.postcss()
+	return v.withIdentifiers(v.toNodes(styles))
+}
+
+// postcss is the version of PostCSS that the build is as with.
+func (c *Context) postcss() postcssVersion { return parsePostCSSVersion(c.opts.PostCSSVersion) }
 
 func (c *Context) addEntry(key string, e *pluginEntry) {
 	c.candidateRuleMap[key] = append(c.candidateRuleMap[key], e)
@@ -441,7 +450,7 @@ func (a *PluginAPI) AddBase(styles ...any) {
 		}
 		return
 	}
-	for _, p := range withIdentifiers(toNodes(styles)) {
+	for _, p := range a.ctx.identified(styles) {
 		id := a.ctx.prefixIdentifier(p[0].(string), false)
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("base"), layer: "base", options: &UtilOptions{}, static: p[1].(*Node)})
 	}
@@ -452,7 +461,7 @@ func (a *PluginAPI) AddDefaults(group string, decls *Obj) {
 	if a.functions != nil {
 		a.call("addDefaults")
 	}
-	for _, p := range withIdentifiers(toNodes([]any{NewObj("@defaults "+group, decls)})) {
+	for _, p := range a.ctx.identified([]any{NewObj("@defaults "+group, decls)}) {
 		id := a.ctx.prefixIdentifier(p[0].(string), false)
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("defaults"), layer: "defaults", options: &UtilOptions{}, static: p[1].(*Node)})
 	}
@@ -468,7 +477,7 @@ func (a *PluginAPI) AddComponents(styles any, opts *UtilOptions) {
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true}
 	}
-	for _, p := range withIdentifiers(toNodes([]any{styles})) {
+	for _, p := range a.ctx.identified([]any{styles}) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
 		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("components"), layer: "components", options: opts, static: p[1].(*Node)})
@@ -485,7 +494,7 @@ func (a *PluginAPI) AddUtilities(styles any, opts *UtilOptions) {
 	if opts == nil {
 		opts = &UtilOptions{RespectPrefix: true, RespectImportant: true}
 	}
-	for _, p := range withIdentifiers(toNodes([]any{styles})) {
+	for _, p := range a.ctx.identified([]any{styles}) {
 		id := a.ctx.prefixIdentifier(p[0].(string), opts.RespectPrefix)
 		a.ctx.classList = append(a.ctx.classList, classEntry{name: id})
 		a.ctx.addEntry(id, &pluginEntry{sort: a.ctx.offs.create("utilities"), layer: "utilities", options: opts, static: p[1].(*Node)})
