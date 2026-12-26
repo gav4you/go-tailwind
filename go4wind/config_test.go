@@ -206,6 +206,8 @@ func TestConfigSources(t *testing.T) {
 				`plugins[1] in your Tailwind CSS configuration is the text "@tailwindcss/typography" and not a plugin, so it adds nothing. The plugin itself is require("@tailwindcss/typography").`,
 				"plugins[2] in your Tailwind CSS configuration has neither a function nor a config, so it adds nothing.",
 			}},
+		{"a plugin from import()", map[string]string{"tailwind.config.js": strings.Replace(js, "theme", "plugins: [import('@tailwindcss/typography')], theme", 1)}, Options{}, []string{"p-1", "p-js"},
+			[]string{"One of the plugins in your Tailwind CSS configuration is a promise, for which Tailwind doesn't wait. If it comes from import(), use require() in its place."}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()

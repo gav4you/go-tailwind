@@ -345,15 +345,15 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 // not for an import statement. at is only for errors.
 func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (string, []byte) {
 	r, files := m.run, jsmodule.ReadFile(m.run.readFile)
-	if r.reader == nil && m.byNode {
-		return files.Require(dir, name)
-	}
-	if r.reader == nil {
-		return files.Find(dir, name)
-	}
 	byNode := files.Import
 	if isCall {
 		byNode = files.Require
+	}
+	switch {
+	case r.reader == nil && m.byNode:
+		return byNode(dir, name)
+	case r.reader == nil:
+		return files.Find(dir, name)
 	}
 	file, src := byNode(dir, name)
 	if m.native {

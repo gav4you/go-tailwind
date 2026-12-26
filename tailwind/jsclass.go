@@ -341,7 +341,7 @@ func (m *jsModule) enumerable(at jsread.Stmt, v any) []any {
 // class of the config.
 func (m *jsModule) evalNew(s *jsScope, x *jsread.New) any {
 	id, ok := x.Fn.(*jsread.Ident)
-	if ok && m.variable(s, id.No, id.Name) == nil && m.run.made[id.Name] == nil {
+	if ok && m.variable(s, id.No, id.Name) == nil && !m.run.made.Has(id.Name) {
 		if class := jsClass(id.Name); class != nil {
 			return class(&jsCall{name: id.Name, m: m, at: x, args: m.evalList(s, x, x.Args)})
 		}

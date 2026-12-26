@@ -516,9 +516,10 @@ func (c *jsCall) toText(v any) string {
 		c.m.grow(c.at, len(text), itemSize*len(items)+len(text))
 		return text
 	}
-	if isAnyObject(v) {
-		c.m.unsupported(c.at, "lodash."+c.name+"() of this value")
+	if _, ok := v.(*jsProxy); ok {
+		c.m.unsupported(c.at, "lodash."+c.name+"() of a Proxy")
 	}
+	v = c.m.primitive(c.at, v)
 	if n, ok := v.(float64); ok && n == 0 && math.Signbit(n) {
 		return "-0"
 	}

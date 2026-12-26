@@ -2228,10 +2228,11 @@ func (m *jsModule) put(to *jsRef, v any) {
 	case *jsread.Ident, *jsread.Pattern:
 		switch {
 		case to.v == nil:
-			if _, ok := m.global(&jsread.Ident{At: jsread.At(t.Offset()), Name: to.name}); !ok && m.strict(to.s, nil) {
+			strict := m.strict(to.s, nil)
+			if _, ok := m.global(&jsread.Ident{At: jsread.At(t.Offset()), Name: to.name}); !ok && strict {
 				m.fail(t, "%s is not defined", to.name)
 			}
-			m.setGlobal(t, to.name, v)
+			m.setProperty(t, globalThis, to.name, v, strict)
 		case to.v.state == isVar:
 			to.v.value = v
 		case to.v.state == isUnready:
@@ -2334,10 +2335,6 @@ func (m *jsModule) set(at jsread.Node, obj any, name string, v, receiver any) (r
 			return ""
 		}
 	case *jsHost:
-		if o == globalThis {
-			m.setGlobal(at, name, v)
-			return ""
-		}
 		if o.node != nil {
 			o.node.set(m, at, name, v)
 			return ""

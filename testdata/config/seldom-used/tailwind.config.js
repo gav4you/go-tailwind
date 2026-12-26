@@ -1,8 +1,9 @@
 // Settings that few projects have: files named as on Windows, a function in
 // darkMode, a list of screens for the container, default values for only the
 // elements that need them, a list as the path of a theme value, variants that come
-// before others, a plugin that is an async function, one that reads the content, and
-// ones that give functions where Tailwind expects styles or values.
+// before others, a plugin that is an async function, one that reads the content, ones that
+// give functions where Tailwind expects styles or values, and promises in the list of
+// plugins, for which Tailwind doesn't wait.
 const plugin = require('tailwindcss/plugin')
 
 module.exports = {
@@ -21,6 +22,8 @@ module.exports = {
     },
   },
   plugins: [
+    import('./later.mjs'),
+    (async () => plugin(({ addUtilities }) => addUtilities({ '.later': { color: 'red' } })))(),
     plugin(({ addVariant, matchVariant }) => {
       addVariant('hocus', ['&:hover', '&:focus'])
       addVariant('inverted', '@media (inverted-colors: inverted)', { before: 'hocus' })

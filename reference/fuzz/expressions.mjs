@@ -221,12 +221,20 @@ export function expressions(r) {
     )
   }
 
+  // An object that names a key twice after a spread has V8's own order in Node and go4wind, and
+  // that of the standard in go4windjs. So the first of the two is left out.
+  function withoutTwins(entries) {
+    const key = (entry) => /^(\w+|"x y"): /.exec(entry)?.[1]
+    const spread = entries.findIndex((entry) => entry.startsWith('...'))
+    return entries.filter((entry, i) => spread < 0 || i < spread || !key(entry) || entries.slice(i + 1).every((later) => key(later) !== key(entry)))
+  }
+
   function record(d) {
     if (d <= 0) return pick(['object', 'colors', '({})', '({ a: 1, b: 2 })', `({ 2: 'x', 1: 'y', z: 0 })`, `({ DEFAULT: '1px', sm: '2px' })`])
     d--
     const entry = () => (chance(0.2) ? `...${any(d)}` : `${one(() => pick(['a', 'b', '1', '2', 'length', `"x y"`, '[`c${1}`]']), () => `[${string(d)}]`)}: ${any(d)}`)
     return one(
-      () => `({ ${many(0, 4, entry)} })`,
+      () => `({ ${withoutTwins(r.list(0, 4, entry)).join(', ')} })`,
       () => `Object.fromEntries(Object.entries(${record(d)}).map(([k, v]) => ${pick(['[k, v]', '[`--${k}`, v]', '[k + 1, [v]]', '[v, k]', '[k.toUpperCase(), v]'])}))`,
       () => `Object.fromEntries(Object.entries(${record(d)}).filter(([k]) => k ${pick(['!==', '>', '<='])} ${string(0)}))`,
       () => `Object.fromEntries(${array(d)}.map((x, i) => [${pick(['x, i', 'i, x', 'i * 4, `${i / 4}rem`', '`k${x}`, x'])}]))`,
