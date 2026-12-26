@@ -138,7 +138,7 @@ func (t *fields) problems(c *checker) (map[string][]Problem, error) {
 	var own *looks
 	for _, f := range t.all {
 		p, ok := f.problem(c, v)
-		if !ok {
+		if !ok || c.others.has(f.file, "form-input", classcheck.Finding{}) {
 			continue
 		}
 		if own == nil {
@@ -314,9 +314,6 @@ func (l *looks) add(more looks) { l.line, l.box = l.line || more.line, l.box || 
 // ownLooks looks for such CSS in the whole project. It isn't known what of it a page
 // loads.
 func (c *checker) ownLooks() *looks {
-	if c.others.has("form-input", classcheck.Finding{}) {
-		return &looks{true, true}
-	}
 	all := looksIn(c.sheet)
 	c.missing.o.walk(func(file string, _ bool) {
 		isSheet := filekind.IsStylesheet(file)

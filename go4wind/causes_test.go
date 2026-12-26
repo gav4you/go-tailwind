@@ -59,11 +59,21 @@ func TestCommonCauses(t *testing.T) {
 		})
 	}
 
+	// A project that moved to Tailwind 4 and still has its config
+	unread := writeProject(t, "\n-- a.templ --\n"+strings.Repeat(`<p class="flex p-4 bg-muted font-head"></p>`+"\n", 11)+
+		"\n-- in.css --\n@import \"tailwindcss\";\n-- tailwind.config.js --\nmodule.exports = { theme: { extend: { colors: { muted: 'red' }, fontFamily: { head: ['a'] } } } }")
+	t.Chdir(unread.Dir)
+	res, err := Check(Options{Input: "in.css"}, CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, strings.Join(res.Remarks, "\n"), "all 22 problems have one cause: Tailwind 4 doesn't read tailwind.config.js")
+
 	// With Tailwind 3 the colours are in the config
 	o := writeProject(t, "\n-- a.templ --\n"+strings.Repeat(`<p class="flex p-4 bg-muted animate-in bg-primary/50"></p>`+"\n", 10)+
 		"\n-- tailwind.config.json --\n"+`{"content": ["*.templ"], "theme": {"extend": {"colors": {"primary": "var(--primary)"}}}}`)
 	t.Chdir(o.Dir)
-	res, err := Check(Options{Version: 3, ConfigPath: filepath.FromSlash("tailwind.config.json")}, CheckOptions{})
+	res, err = Check(Options{Version: 3, ConfigPath: filepath.FromSlash("tailwind.config.json")}, CheckOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

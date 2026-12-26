@@ -172,7 +172,21 @@ func (g *migration) function(o *goja.Object, p place) any {
 		return g.color(o, f)
 	case inDark:
 		return g.first(o, p, "the function in darkMode changes rules in a way that go4wind can't, so dark: gives other CSS",
-			func() any { return g.source(o) },
+			func() any {
+				text := g.source(o)
+				if text == nil {
+					return nil
+				}
+				config, err := g.readConfig(g.withConfig(g.style.text(text, "", 0), p))
+				if err != nil {
+					return nil
+				}
+				mode, _ := config.Get("darkMode")
+				if _, err := g.darkCSS(mode); err != nil {
+					return nil // the build would stop at it
+				}
+				return text
+			},
 			func() any { return g.darkVariant(o) })
 	case elsewhere: // Tailwind doesn't call it
 		return g.first(o, p, "", func() any { return g.source(o) }, func() any { return code("undefined") })
@@ -196,10 +210,12 @@ func (g *migration) first(v goja.Value, p place, note string, ways ...func() any
 			return x
 		}
 	}
-	if x == nil {
+	switch {
+	case x == nil && p == inDark:
+		panic(errors.New("go4wind can't run the function in darkMode"))
+	case x == nil:
 		panic(errUnwritable)
-	}
-	if note == "" {
+	case note == "":
 		return x
 	}
 	return noted{note, x}

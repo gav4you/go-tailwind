@@ -111,8 +111,8 @@ type CheckResult struct {
 // letter away from a class that exists. When the project has daisyUI, a class that
 // only an older version of that has is reported too, such as form-control. A name
 // like card-title or js-toggle is only reported with Strict. The message says so
-// when the theme lacks the colour, or when the class is from a plugin that is not
-// loaded.
+// when the theme lacks the colour, when the class is from a plugin that is not
+// loaded, or when only a config has it that Tailwind 4 does not read.
 //
 // It also says why a class that exists is not in the stylesheet of a build with
 // these options:
@@ -626,6 +626,8 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 				i += strings.Count(class, " ")
 			} else if !couldBeClass(w.Text) || l.Kind == classfind.Text && l.utilities == 1 && !strings.Contains(w.Text, "-") {
 				continue
+			} else if config := c.others.config(w.Text); config != "" {
+				f = classcheck.Finding{Config: config, Cause: classcheck.Cause{Kind: classcheck.NotRead, Name: display(config)}}
 			} else if f = c.Judge(w.Text, l.with(src, w)...); l.Kind == classfind.Loose && l.hasFull(w.Text, f.Suggestions) {
 				continue
 			} else if !f.Likely {
@@ -643,7 +645,7 @@ func (c *checker) check(file, src string) (problems []Problem, classes int) {
 			if l.Kind != classfind.Attr && l.exist == 0 && bracketRe.MatchString(class) && !bracketedRe.MatchString(class) {
 				continue // it can be anything: "[text](url)"
 			}
-			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(class, f)) {
+			if !ok && (c.isPartOf(class, f.Suggestions) || c.others.has(file, class, f)) {
 				continue
 			}
 			all = append(all, found{w.Pos, Problem{Class: class, Message: c.message(class, f), Suggestions: f.Suggestions}, f.Cause})
@@ -793,6 +795,8 @@ func couldBeClass(word string) bool {
 func (c *checker) message(class string, f classcheck.Finding) string {
 	why := ""
 	switch {
+	case f.Config != "":
+		why = ": Tailwind 4 doesn't read " + display(f.Config) + ", which has it; add '" + c.others.atConfig(f.Config) + "' to " + display(c.others.o.inputName())
 	case f.Lacks != "":
 		why = ": the theme has no " + f.Lacks
 	case f.Plugin != "" && c.plugins != "":

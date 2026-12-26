@@ -32,7 +32,7 @@ func (g *migration) sameConfig(got, want *tailwind.Obj) bool {
 		case "content", "purge":
 			same = g.sameContent(inContent)
 		case "darkMode":
-			same = sameDarkMode
+			same = g.sameDarkMode
 		}
 		if !same(v, w) {
 			return false
@@ -159,19 +159,28 @@ func sameReader(got, want any) bool {
 }
 
 // sameDarkMode compares what the dark variant makes.
-func sameDarkMode(got, want any) bool {
+func (g *migration) sameDarkMode(got, want any) bool {
 	css := func(darkMode any) string {
-		cfg, err := tailwind.ResolveConfig(tailwind.NewObj("darkMode", darkMode))
+		css, err := g.darkCSS(darkMode)
 		if err != nil {
-			return err.Error()
-		}
-		css, err := tailwind.Build(cfg, "@tailwind utilities;", []string{"dark:flex", "hover:dark:flex", "dark:divide-x"})
-		if err != nil {
-			return err.Error()
+			return failed + err.Error()
 		}
 		return css
 	}
 	return css(got) == css(want)
+}
+
+func (g *migration) darkCSS(darkMode any) (string, error) {
+	sep := g.cfg.Separator
+	cfg, err := tailwind.ResolveConfig(tailwind.NewObj("darkMode", darkMode, "separator", sep))
+	if err != nil {
+		return "", err
+	}
+	var classes []string
+	for _, class := range []string{"dark:flex", "hover:dark:flex", "dark:divide-x"} {
+		classes = append(classes, strings.ReplaceAll(class, ":", sep))
+	}
+	return tailwind.Build(cfg, "@tailwind utilities;", classes)
 }
 
 // opacities are what Tailwind calls a colour with.
