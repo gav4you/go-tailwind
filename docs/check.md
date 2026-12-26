@@ -30,6 +30,10 @@ Often the class is right and the stylesheet lacks what it needs, because a compo
 
 With Tailwind 4 each takes one line in `input.css`: `@theme { --color-muted: #f4f4f5; }`, `@plugin "tailwindcss-animate";` and `@theme { --breakpoint-xs: 30rem; }`. With Tailwind 3 they go into the config. [These plugins](config.md#plugins) are part of go4wind, so there is nothing to install.
 
+Tailwind 4 doesn't look for a config by itself, as Tailwind 3 did. If your project still has one and a class needs it, the message has the line that loads it:
+
+    views/home.templ:4:15: unknown class "font-heading": Tailwind 4 doesn't read tailwind.config.js, which has it; add '@config "./tailwind.config.js";' to input.css
+
 With Tailwind 3 a color only takes an opacity when the config says where it goes:
 
     views/button.templ:4:15: "bg-brand/90" has no CSS, because its color is "var(--brand)", without <alpha-value>; did you mean "bg-brand"?
@@ -127,6 +131,16 @@ Who works with the keyboard has to see where on the page it is. Browsers draw an
 
 Many templates have this class, because browsers once drew the outline after a click on a button too. They [no longer do](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible). For an outline of your own write `focus-visible:outline-2 focus-visible:outline-blue-600`, with Tailwind 3 `focus-visible:outline` as well. But with Tailwind 4 this draws nothing next to `outline-none`, so the check reports that too. For a ring write `focus:outline-hidden focus-visible:ring-2`, with Tailwind 3 `focus:outline-none focus-visible:ring-2`. Then there is still an outline with the contrast themes of Windows, which show no rings.
 
+Components from elsewhere, such as those of shadcn/ui, often have `outline-none` next to their ring. With Tailwind 4 these lines in the stylesheet, in no layer, give them all an outline with such a theme:
+
+```css
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid;
+  }
+}
+```
+
 The check looks at buttons, links, checkboxes and the like, and not at text fields, because these show a caret. It says nothing when another class, a script or your own CSS may show where the keyboard is. By the [rules for accessible pages](https://www.w3.org/WAI/WCAG22/Techniques/failures/F78) something has to. If you want to leave it as it is, use `-ignore "*outline-none"`.
 
 The classes with `dark:` go by the setting of the system, not by the page. So this button for a dark theme changes nothing about them:
@@ -167,7 +181,7 @@ func TestClasses(t *testing.T) {
 
 It looks at class attributes, at the arguments of class helpers such as `templ.KV`, `clsx` and `cn`, at variables and fields named for classes, such as `rowClass` or `cls`, at what follows the attribute's name in code, as in `SetAttr("class", "…")`, and at other strings that are plainly lists of classes. templ, Go, HTML, JSX, Vue and Svelte files all work.
 
-**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
+**Your own classes** are known when a stylesheet or a `<style>` element in the project has a rule for them, or when a script looks them up. So are those of other Tailwind stylesheets and configs in the project, and those of Tailwind, daisyUI or Bootstrap if a page loads them from a CDN. A page that stands alone, such as a mock-up, has these only for itself. Any other class is reported if it looks like one of Tailwind's, such as `text-smm`, `hover:btn` or `bg-primary`. A name like `card-title` is left alone.
 
 In Tailwind 4 a variant only works with a class of your own that `@utility` defines. If `.btn` is an ordinary rule, `hover:btn` does nothing, so it is reported.
 

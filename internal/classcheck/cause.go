@@ -23,6 +23,7 @@ const (
 	Wrong                // the class or its variant: there is none of that name
 	ThemeLacks           // the theme, which has no Name
 	NotLoaded            // the stylesheet or the config, which does not load the plugin
+	NotRead              // the stylesheet, which does not name the config
 	Outdated             // the class: only an older version of What has it
 	NotUtility           // the rule for the class: with a variant it has to be a @utility
 	NoAlpha              // the colour in the config: it says nowhere where an opacity goes

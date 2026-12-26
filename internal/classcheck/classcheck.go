@@ -217,6 +217,8 @@ type Finding struct {
 	// "muted"`. Plugin is the plugin that has the class, or its variant, and that
 	// is not loaded. Both are "" when they are not the reason.
 	Lacks, Plugin string
+	// Config is a config that has the class, but that Tailwind 4 does not read.
+	Config string
 	// Default is set for an unknown class that Tailwind has without a config.
 	Default bool
 	// Suggestions are classes that exist and are close, the closest first.
