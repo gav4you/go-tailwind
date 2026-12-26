@@ -565,16 +565,17 @@ func (w *walk) asks(request string, step func() error) (bool, error) {
 // move goes back or forward, if there is something. A template can change just then.
 func (w *walk) move(where string) error {
 	var entry string
-	by := map[string]int{"back": -1, "forward": 1}[where]
-	err := w.browser.eval("const n = window.navigation; return n?.entries()[n.currentEntry?.index + arguments[0]]?.key ?? ''", &entry, by)
+	// In Safari, a page that took the place of another one can be there twice, with the same key
+	err := w.browser.eval("const all = window.navigation?.entries() ?? [], now = window.navigation?.currentEntry;"+
+		" const way = arguments[0] == 'back' ? all.slice(0, now?.index).reverse() : all.slice(now?.index + 1);"+
+		" return way.find((entry) => entry.key != now.key)?.key ?? ''", &entry, where)
 	if err != nil || entry == "" {
 		return nil
 	}
 	w.note("%s", where)
 	w.want, w.leaving, w.gone, w.mayMiss = "", entry, 0, true // the page before is where it can go to
-	// A page that takes the place of another one in the history can be there twice for Firefox
-	// and Safari, such as after a link to the page itself. And an error has another entry once
-	// the browser has got the page.
+	// Firefox can also have it twice with two keys, such as after a link to the page itself. And
+	// an error has another entry once the browser has got the page.
 	w.maybe = w.isBusy || !w.browser.isChromium || w.failed
 	if err := w.browser.do("POST", "/"+where, map[string]any{}, nil); err != nil {
 		w.note("  %.60v", err) // the driver waited for something else, as when the page loads again just then
