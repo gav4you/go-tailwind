@@ -35,16 +35,29 @@ func rebaseAddress(url, folder, root string) string {
 	if volume, _ := splitVolume(url); volume != "" && len(url) > len(volume) {
 		return url
 	}
+	// What follows a `?` or a `#` is no path
+	name, suffix := url, ""
+	if i := strings.IndexAny(url, "?#"); i >= 0 {
+		name, suffix = url[:i], url[i:]
+		if last := name[strings.LastIndexByte(name, '/')+1:]; last == "." || last == ".." {
+			name += "/"
+		}
+	}
+	isFolder := strings.HasSuffix(name, "/")
+
 	folderVolume, folder := splitVolume(folder)
 	rootVolume, root := splitVolume(root)
+	var address string
 	if folderVolume != rootVolume {
-		address := path.Join("/", folder, url)
-		if strings.HasSuffix(url, "/") && address != "/" {
-			address += "/"
-		}
-		return folderVolume + address
+		address = folderVolume + path.Join("/", folder, name)
+	} else {
+		address = rebase(name, folder, root)
+		isFolder = isFolder && suffix != "" // else it loses the slash
 	}
-	return rebase(url, folder, root)
+	if isFolder && !strings.HasSuffix(address, "/") {
+		address += "/"
+	}
+	return address + suffix
 }
 
 // splitVolume returns the drive of a path, such as `C:`, or the shared folder of a

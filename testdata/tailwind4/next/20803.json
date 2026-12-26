@@ -1,0 +1,1650 @@
+{
+  "what": "What follows a `?` or a `#` in an address stays as it is",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "addresses": [
+    {
+      "value": "url('./image.svg?source=https://cdn.example/image.svg')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/image.svg?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(./image.svg#sprite//mark)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../image.svg#sprite//mark)"
+    },
+    {
+      "value": "url(./image.svg?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(./image.svg?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('./image.svg?')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../image.svg?')"
+    },
+    {
+      "value": "url(./image.svg#)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./x/image.svg#)"
+    },
+    {
+      "value": "url(./image.svg?a=../b#c?d)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/b/image.svg?a=../b#c?d)"
+    },
+    {
+      "value": "url('./image.svg?./../x')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./b/image.svg?./../x')"
+    },
+    {
+      "value": "url(\"./image.svg?a b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/image.svg?a b\")"
+    },
+    {
+      "value": "url(\"./image.svg?it's\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../image.svg?it's\")"
+    },
+    {
+      "value": "url('./image.svg?\"x\"')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('./image.svg?\"x\"')"
+    },
+    {
+      "value": "url('../a.svg?source=https://cdn.example/image.svg')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../../a.svg?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(../a.svg#sprite//mark)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(../a.svg#sprite//mark)"
+    },
+    {
+      "value": "url(../a.svg?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../a.svg?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('../a.svg?')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./a.svg?')"
+    },
+    {
+      "value": "url(../a.svg#)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/a.svg#)"
+    },
+    {
+      "value": "url(../a.svg?a=../b#c?d)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./a.svg?a=../b#c?d)"
+    },
+    {
+      "value": "url('../a.svg?./../x')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./a.svg?./../x')"
+    },
+    {
+      "value": "url(\"../a.svg?a b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../../a.svg?a b\")"
+    },
+    {
+      "value": "url(\"../a.svg?it's\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"../a.svg?it's\")"
+    },
+    {
+      "value": "url('../a.svg?\"x\"')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../a.svg?\"x\"')"
+    },
+    {
+      "value": "url('a//b/../c.png?source=https://cdn.example/image.svg')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('./a/c.png?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(a//b/../c.png#sprite//mark)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../a/c.png#sprite//mark)"
+    },
+    {
+      "value": "url(a//b/../c.png?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./x/a/c.png?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('a//b/../c.png?')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/b/a/c.png?')"
+    },
+    {
+      "value": "url(a//b/../c.png#)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./b/a/c.png#)"
+    },
+    {
+      "value": "url(a//b/../c.png?a=../b#c?d)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./styles/a/c.png?a=../b#c?d)"
+    },
+    {
+      "value": "url('a//b/../c.png?./../x')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../a/c.png?./../x')"
+    },
+    {
+      "value": "url(\"a//b/../c.png?a b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a/c.png?a b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?it's\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a/c.png?it's\")"
+    },
+    {
+      "value": "url('a//b/../c.png?\"x\"')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/a/c.png?\"x\"')"
+    },
+    {
+      "value": "url('./icons/?source=https://cdn.example/image.svg')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../icons/?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(./icons/#sprite//mark)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./x/icons/#sprite//mark)"
+    },
+    {
+      "value": "url(./icons/?source=/icons/../mark.svg#sprite//mark)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/b/icons/?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('./icons/?')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./b/icons/?')"
+    },
+    {
+      "value": "url(./icons/#)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./styles/icons/#)"
+    },
+    {
+      "value": "url(./icons/?a=../b#c?d)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../icons/?a=../b#c?d)"
+    },
+    {
+      "value": "url('./icons/?./../x')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('./icons/?./../x')"
+    },
+    {
+      "value": "url(\"./icons/?a b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../icons/?a b\")"
+    },
+    {
+      "value": "url(\"./icons/?it's\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/icons/?it's\")"
+    },
+    {
+      "value": "url('./icons/?\"x\"')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/b/icons/?\"x\"')"
+    },
+    {
+      "value": "url('./icons/..?source=https://cdn.example/image.svg')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(./icons/..#sprite//mark)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/b/#sprite//mark)"
+    },
+    {
+      "value": "url(./icons/..?source=/icons/../mark.svg#sprite//mark)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./b/?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('./icons/..?')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/?')"
+    },
+    {
+      "value": "url(./icons/..#)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../#)"
+    },
+    {
+      "value": "url(./icons/..?a=../b#c?d)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(./?a=../b#c?d)"
+    },
+    {
+      "value": "url('./icons/..?./../x')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../?./../x')"
+    },
+    {
+      "value": "url(\"./icons/..?a b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/?a b\")"
+    },
+    {
+      "value": "url(\"./icons/..?it's\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/?it's\")"
+    },
+    {
+      "value": "url('./icons/..?\"x\"')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./b/?\"x\"')"
+    },
+    {
+      "value": "url('.?source=https://cdn.example/image.svg')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/b/?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(.#sprite//mark)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./b/#sprite//mark)"
+    },
+    {
+      "value": "url(.?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./styles/?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('.?')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../?')"
+    },
+    {
+      "value": "url(.#)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(./#)"
+    },
+    {
+      "value": "url(.?a=../b#c?d)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../?a=../b#c?d)"
+    },
+    {
+      "value": "url('.?./../x')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/?./../x')"
+    },
+    {
+      "value": "url(\".?a b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/?a b\")"
+    },
+    {
+      "value": "url(\".?it's\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/?it's\")"
+    },
+    {
+      "value": "url('.?\"x\"')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/?\"x\"')"
+    },
+    {
+      "value": "url('..?source=https://cdn.example/image.svg')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(..#sprite//mark)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./#sprite//mark)"
+    },
+    {
+      "value": "url(..?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../../?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('..?')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('../?')"
+    },
+    {
+      "value": "url(..#)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../#)"
+    },
+    {
+      "value": "url(..?a=../b#c?d)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./?a=../b#c?d)"
+    },
+    {
+      "value": "url('..?./../x')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/?./../x')"
+    },
+    {
+      "value": "url(\"..?a b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./?a b\")"
+    },
+    {
+      "value": "url(\"..?it's\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./?it's\")"
+    },
+    {
+      "value": "url('..?\"x\"')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../../?\"x\"')"
+    },
+    {
+      "value": "url('./?source=https://cdn.example/image.svg')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(./#sprite//mark)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../#sprite//mark)"
+    },
+    {
+      "value": "url(./?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(./?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('./?')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../?')"
+    },
+    {
+      "value": "url(./#)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./x/#)"
+    },
+    {
+      "value": "url(./?a=../b#c?d)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/b/?a=../b#c?d)"
+    },
+    {
+      "value": "url('./?./../x')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./b/?./../x')"
+    },
+    {
+      "value": "url(\"./?a b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/?a b\")"
+    },
+    {
+      "value": "url(\"./?it's\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../?it's\")"
+    },
+    {
+      "value": "url('./?\"x\"')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('./?\"x\"')"
+    },
+    {
+      "value": "url('../?source=https://cdn.example/image.svg')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../../?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(../#sprite//mark)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(../#sprite//mark)"
+    },
+    {
+      "value": "url(../?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('../?')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./?')"
+    },
+    {
+      "value": "url(../#)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/#)"
+    },
+    {
+      "value": "url(../?a=../b#c?d)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./?a=../b#c?d)"
+    },
+    {
+      "value": "url('../?./../x')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./?./../x')"
+    },
+    {
+      "value": "url(\"../?a b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../../?a b\")"
+    },
+    {
+      "value": "url(\"../?it's\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"../?it's\")"
+    },
+    {
+      "value": "url('../?\"x\"')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../?\"x\"')"
+    },
+    {
+      "value": "url('a/.?source=https://cdn.example/image.svg')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('./a/?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(a/.#sprite//mark)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../a/#sprite//mark)"
+    },
+    {
+      "value": "url(a/.?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./x/a/?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('a/.?')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/b/a/?')"
+    },
+    {
+      "value": "url(a/.#)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./b/a/#)"
+    },
+    {
+      "value": "url(a/.?a=../b#c?d)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./styles/a/?a=../b#c?d)"
+    },
+    {
+      "value": "url('a/.?./../x')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../a/?./../x')"
+    },
+    {
+      "value": "url(\"a/.?a b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a/?a b\")"
+    },
+    {
+      "value": "url(\"a/.?it's\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a/?it's\")"
+    },
+    {
+      "value": "url('a/.?\"x\"')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/a/?\"x\"')"
+    },
+    {
+      "value": "url('../../../..?source=https://cdn.example/image.svg')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(../../../..#sprite//mark)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./#sprite//mark)"
+    },
+    {
+      "value": "url(../../../..?source=/icons/../mark.svg#sprite//mark)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('../../../..?')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('../?')"
+    },
+    {
+      "value": "url(../../../..#)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(../#)"
+    },
+    {
+      "value": "url(../../../..?a=../b#c?d)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../../?a=../b#c?d)"
+    },
+    {
+      "value": "url('../../../..?./../x')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('../../?./../x')"
+    },
+    {
+      "value": "url(\"../../../..?a b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?a b\")"
+    },
+    {
+      "value": "url(\"../../../..?it's\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./?it's\")"
+    },
+    {
+      "value": "url('../../../..?\"x\"')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/?\"x\"')"
+    },
+    {
+      "value": "url('.hidden?source=https://cdn.example/image.svg')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/.hidden?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(.hidden#sprite//mark)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(H:/a/b/.hidden#sprite//mark)"
+    },
+    {
+      "value": "url(.hidden?source=/icons/../mark.svg#sprite//mark)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./b/.hidden?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('.hidden?')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/.hidden?')"
+    },
+    {
+      "value": "url(.hidden#)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../.hidden#)"
+    },
+    {
+      "value": "url(.hidden?a=../b#c?d)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(.hidden?a=../b#c?d)"
+    },
+    {
+      "value": "url('.hidden?./../x')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../.hidden?./../x')"
+    },
+    {
+      "value": "url(\".hidden?a b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/.hidden?a b\")"
+    },
+    {
+      "value": "url(\".hidden?it's\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/.hidden?it's\")"
+    },
+    {
+      "value": "url('.hidden?\"x\"')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./b/.hidden?\"x\"')"
+    },
+    {
+      "value": "url('a..?source=https://cdn.example/image.svg')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/b/a..?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(a..#sprite//mark)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(./b/a..#sprite//mark)"
+    },
+    {
+      "value": "url(a..?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./styles/a..?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('a..?')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../a..?')"
+    },
+    {
+      "value": "url(a..#)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(./a..#)"
+    },
+    {
+      "value": "url(a..?a=../b#c?d)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(../a..?a=../b#c?d)"
+    },
+    {
+      "value": "url('a..?./../x')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/a..?./../x')"
+    },
+    {
+      "value": "url(\"a..?a b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/a..?a b\")"
+    },
+    {
+      "value": "url(\"a..?it's\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/a..?it's\")"
+    },
+    {
+      "value": "url('a..?\"x\"')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/a..?\"x\"')"
+    },
+    {
+      "value": "url('x/..a?source=https://cdn.example/image.svg')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('./b/x/..a?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(x/..a#sprite//mark)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(./styles/x/..a#sprite//mark)"
+    },
+    {
+      "value": "url(x/..a?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(../../x/..a?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('x/..a?')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('./x/..a?')"
+    },
+    {
+      "value": "url(x/..a#)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(..a#)"
+    },
+    {
+      "value": "url(x/..a?a=../b#c?d)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(./x/x/..a?a=../b#c?d)"
+    },
+    {
+      "value": "url('x/..a?./../x')",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url('H:/a/b/x/..a?./../x')"
+    },
+    {
+      "value": "url(\"x/..a?a b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/x/..a?a b\")"
+    },
+    {
+      "value": "url(\"x/..a?it's\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/x/..a?it's\")"
+    },
+    {
+      "value": "url('x/..a?\"x\"')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../x/..a?\"x\"')"
+    },
+    {
+      "value": "url('é.png?source=https://cdn.example/image.svg')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('é.png?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(é.png#sprite//mark)",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(é.png#sprite//mark)"
+    },
+    {
+      "value": "url(é.png?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(é.png?source=/icons/../mark.svg#sprite//mark)"
+    },
+    {
+      "value": "url('é.png?')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('é.png?')"
+    },
+    {
+      "value": "url(é.png#)",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(é.png#)"
+    },
+    {
+      "value": "url(é.png?a=../b#c?d)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(é.png?a=../b#c?d)"
+    },
+    {
+      "value": "url('é.png?./../x')",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url('é.png?./../x')"
+    },
+    {
+      "value": "url(\"é.png?a b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"é.png?a b\")"
+    },
+    {
+      "value": "url(\"é.png?it's\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"é.png?it's\")"
+    },
+    {
+      "value": "url('é.png?\"x\"')",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url('é.png?\"x\"')"
+    },
+    {
+      "value": "url('a%3Fb.png?source=https://cdn.example/image.svg')",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url('../../a%3Fb.png?source=https://cdn.example/image.svg')"
+    },
+    {
+      "value": "url(a%3Fb.png#sprite//mark)",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a%3Fb.png#sprite//mark\")"
+    },
+    {
+      "value": "url(a%3Fb.png?source=/icons/../mark.svg#sprite//mark)",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a%3Fb.png?source=/icons/../mark.svg#sprite//mark\")"
+    },
+    {
+      "value": "url('a%3Fb.png?')",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url('./x/a%3Fb.png?')"
+    },
+    {
+      "value": "url(a%3Fb.png#)",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/a%3Fb.png#\")"
+    },
+    {
+      "value": "url(a%3Fb.png?a=../b#c?d)",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/a%3Fb.png?a=../b#c?d\")"
+    },
+    {
+      "value": "url('a%3Fb.png?./../x')",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url('./styles/a%3Fb.png?./../x')"
+    },
+    {
+      "value": "url(\"a%3Fb.png?a b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../a%3Fb.png?a b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?it's\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a%3Fb.png?it's\")"
+    },
+    {
+      "value": "url('a%3Fb.png?\"x\"')",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url('../a%3Fb.png?\"x\"')"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/.hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/x/..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(\"./styles/a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../../a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../../?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../../?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../../?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../.hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../x/..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "/root",
+      "to": "/root/foo/bar",
+      "rebased": "url(\"../../a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"../a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"../../?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\".hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./x/..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "/root/foo",
+      "to": "/root/foo",
+      "rebased": "url(\"./a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../.hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "/",
+      "to": "/x",
+      "rebased": "url(\"../a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/.hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/x/..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "/x",
+      "to": "/",
+      "rebased": "url(\"./x/a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/.hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/x/..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "H:/a/b",
+      "to": "C:/x",
+      "rebased": "url(\"H:/a/b/a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./image.svg?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/image.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"../a.svg?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./a.svg?#a//b\")"
+    },
+    {
+      "value": "url(\"a//b/../c.png?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/a/c.png?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/icons/?#a//b\")"
+    },
+    {
+      "value": "url(\"./icons/..?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/?#a//b\")"
+    },
+    {
+      "value": "url(\".?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/?#a//b\")"
+    },
+    {
+      "value": "url(\"..?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"./?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/?#a//b\")"
+    },
+    {
+      "value": "url(\"../?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./?#a//b\")"
+    },
+    {
+      "value": "url(\"a/.?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/a/?#a//b\")"
+    },
+    {
+      "value": "url(\"../../../..?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"../?#a//b\")"
+    },
+    {
+      "value": "url(\".hidden?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/.hidden?#a//b\")"
+    },
+    {
+      "value": "url(\"a..?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/a..?#a//b\")"
+    },
+    {
+      "value": "url(\"x/..a?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/x/..a?#a//b\")"
+    },
+    {
+      "value": "url(\"é.png?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"é.png?#a//b\")"
+    },
+    {
+      "value": "url(\"a%3Fb.png?#a//b\")",
+      "from": "C:/a/b",
+      "to": "C:/a",
+      "rebased": "url(\"./b/a%3Fb.png?#a//b\")"
+    },
+    {
+      "value": "image-set('./image.svg#sprite//mark' 1x, url(a.png?b=//c) 2x)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "image-set(url('./styles/image.svg#sprite//mark') 1x, url(./styles/a.png?b=//c) 2x)"
+    },
+    {
+      "value": "url(?a) url(#a//b) url(/a?b//c) url(https://a.com/b?c//d)",
+      "from": "/root/styles",
+      "to": "/root",
+      "rebased": "url(?a) url(#a//b) url(/a?b//c) url(https://a.com/b?c//d)"
+    }
+  ]
+}
