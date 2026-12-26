@@ -250,8 +250,8 @@ func (a *devApp) page(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "<!DOCTYPE html>%s<title>%s</title>%s%s\n", start, r.URL.Path, tags, body)
 	fmt.Fprintf(w, "<p id=\"what\">%s %s</p><p id=\"version\">%d</p><p id=\"styles\">styles</p>\n", r.Method, r.URL.Path, version)
 	// Safari shows a page that is still coming only when it has some text, and runs its scripts
-	// after that. It is small, so that no button gets behind the message at the bottom.
-	fmt.Fprintf(w, "<p style=\"font-size:3px;margin:0\">%s</p>\n", strings.Repeat("Some text of the page. ", 20))
+	// after that. With it, the message at the bottom of the window is in front of some buttons.
+	fmt.Fprintf(w, "<p>%s</p>\n", strings.Repeat("Some text of the page. ", 20))
 	for _, name := range []string{"home", "list", "order"} {
 		fmt.Fprintf(w, "<a id=\"to-%[1]s\" href=\"/%[1]s\">%[1]s</a>\n", name)
 	}
@@ -410,7 +410,7 @@ func (w *walk) step() error {
 	case n < 38:
 		w.note("press to-top") // this stays in the page
 		w.clicked = time.Now()
-		if err := w.browser.click("to-top"); err != nil {
+		if err := w.browser.click("#to-top"); err != nil {
 			w.note("  %.60v", err)
 		}
 	case n < 44:
@@ -507,13 +507,19 @@ func (w *walk) press(id, method, path, want string) error {
 			return w.open("/home")
 		}
 		if err == nil {
-			if page.Path == path {
-				delete(w.pages, page.Entry) // the next page can take its place
+			// The next page can take its place. In Firefox the answer to a form also does so when
+			// this one has not loaded completely.
+			if page.Path == path || !page.IsDone {
+				delete(w.pages, page.Entry)
 			}
 			w.want, w.leaving, w.clicked = "", "", time.Now()
 			var isAsked bool
-			if isAsked, err = w.asks(method+" "+path, func() error { return w.browser.click(id) }); isAsked {
+			if isAsked, err = w.asks(method+" "+path, func() error { return w.browser.click("#" + id) }); isAsked {
 				w.want, w.gone = want, w.steps // nothing else may take its place now
+			}
+			if err != nil && strings.Contains(err.Error(), "click intercepted") {
+				w.note("  close the message in front of it")
+				w.browser.click("[role=alert] button")
 			}
 		}
 		if err == nil {
@@ -847,10 +853,10 @@ func (d *driver) eval(script string, out any, args ...any) error {
 	return d.do("POST", "/execute/sync", map[string]any{"script": script, "args": append([]any{}, args...)}, out)
 }
 
-// click clicks on the element with that id.
-func (d *driver) click(id string) error {
+// click clicks on an element.
+func (d *driver) click(selector string) error {
 	var element map[string]string
-	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": "#" + id}, &element); err != nil {
+	if err := d.do("POST", "/element", map[string]any{"using": "css selector", "value": selector}, &element); err != nil {
 		return err
 	}
 	for _, id := range element {

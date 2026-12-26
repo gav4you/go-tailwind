@@ -1,0 +1,16 @@
+A project with only some of the core plugins. What the function does shows with a class from another one too.
+-- tailwind.config.js --
+module.exports = {
+  content: [{ raw: 'dark:p-1' }],
+  corePlugins: ['padding'],
+  darkMode: ['variant', ({ modifySelectors, separator }) => {
+    const on = ['.dark', '.night'].sort((a, b) => a.localeCompare(b, 'da'))[0]
+    modifySelectors(({ className }) => `${on} .dark\\${separator}${className}`)
+  }],
+}
+-- new --
+module.exports = {
+  content: [{ raw: 'dark:p-1' }],
+  corePlugins: ['padding'],
+  darkMode: ['variant', '.dark &'],
+}

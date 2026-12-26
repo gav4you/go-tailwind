@@ -32,7 +32,7 @@ class Tab {
     this.time += 300
     const page = { address, mark, entry, notices: new Map(), timers: new Map(), connections: [], sheet: { cssRules: ['a{}'] }, link, swap, end }
     page.links = [link('head')]
-    Object.defineProperty(page, 'says', { get: () => [...page.notices.keys()].map((n) => n.textContent).join() })
+    Object.defineProperty(page, 'says', { get: () => [...page.notices.keys()].map((n) => (n.style.display === 'none' ? '' : n.firstChild.data)).join() })
     const place = (name) => ({ append: (notice) => page.notices.set(notice, name) })
     const listeners = {}
     function listen(name, f) {
@@ -58,6 +58,7 @@ class Tab {
         createElement: () => ({
           style: {},
           setAttribute() {},
+          append(data, button) { Object.assign(this, { firstChild: { data }, button }) },
           remove() { page.notices.delete(this) },
           get isConnected() { return page.notices.has(this) },
         }),
@@ -206,6 +207,20 @@ const tests = {
     // A link to the same address gives another page, at the same place in the history.
     tab.open(order, 'a.4', { entry: answer.entry })
     assert.equal(await tab.tell('a.5', 'home.html'), true)
+  },
+  async 'someone closes a message'() {
+    const tab = new Tab()
+    const page = tab.open(home, 'a.1')
+    await tab.tell('a.1', '', { error: 'no such class' })
+    page.notices.keys().next().value.button.onclick()
+    assert.equal(page.says, '')
+    await tab.tell('a.1', '', { error: 'no such class', css: 'app.3.css' })
+    assert.equal(page.says, '')
+    await tab.tell('a.1', '', { error: 'no such file' })
+    assert.match(page.says, /no such file$/)
+    await tab.tell('a.1', '')
+    await tab.tell('a.1', '', { error: 'no such file' })
+    assert.match(page.says, /no such file$/)
   },
   async 'the answer to a form, when the computer is busy'() {
     const tab = new Tab()

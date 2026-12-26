@@ -219,15 +219,22 @@
   }
 
   function show(text, parent = document.body ?? document.documentElement) {
-    if (notice?.isConnected && notice.textContent === text) return; // someone may be copying it
+    if (notice?.isConnected && notice.firstChild.data === text) return; // someone may be copying it, or closed it
     notice?.remove();
     if (!text) return;
     notice = document.createElement('pre');
     notice.setAttribute('role', 'alert');
-    notice.textContent = text;
-    notice.style.cssText = 'all: initial; position: fixed; inset: auto 0 0; z-index: 2147483647; max-height: 50vh;' +
-      ' overflow: auto; box-sizing: border-box; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere;' +
-      ' font: 14px/1.5 ui-monospace, monospace; color: #fff; background: #991b1b';
+    notice.style.cssText = 'all: initial; display: flex; position: fixed; inset: auto 0 0; z-index: 2147483647;' +
+      ' max-height: 50vh; overflow: auto; box-sizing: border-box; padding: 16px; white-space: pre-wrap;' +
+      ' overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, monospace; color: #fff; background: #991b1b';
+    // It can be in front of a button at the end of the page.
+    const close = document.createElement('button');
+    close.textContent = '×';
+    close.title = 'Close';
+    close.style.cssText = 'all: initial; position: sticky; top: 0; align-self: flex-start; margin: -8px -8px 0 auto;' +
+      ' padding: 4px 12px; font: 20px/1.2 ui-monospace, monospace; color: #fff; cursor: pointer; outline: revert';
+    close.onclick = () => (notice.style.display = 'none');
+    notice.append(text, close);
     parent.append(notice);
   }
 

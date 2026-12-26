@@ -99,7 +99,7 @@ This is the same for Tailwind 3 and 4. All files in the folder that the app runs
 
 - new styles show without loading the page again;
 - the page loads again when a template changes or the app restarts, but not by itself when it is the answer to a form, because that would send the form once more;
-- an error in the CSS or in a template shows in the page until it is fixed.
+- an error in the CSS or in a template shows in the page until it is fixed, or until you close the message.
 
 This also works with htmx and Turbo, and on a phone in the same network, if the app listens on `:8080` instead of `localhost:8080`.
 
