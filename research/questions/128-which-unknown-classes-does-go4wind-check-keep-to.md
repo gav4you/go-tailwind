@@ -23,7 +23,7 @@ reopen: Somebody shows a mistake that the check keeps to itself because of anoth
 - **In five projects one page is wrong for all the others:** a `404.html`, an old start page, a saved page for a test, mock-ups, and a template with a config for a script that it no longer loads.
 - **The new rule finds 16 places in three of them,** and the CSS of the real Tailwind has none of these classes. Nothing else changes on all stylesheets.
 - The other two projects stay as they are, with 392 places. A rule for them would have to guess.
-- **With a framework it is only half right:** 14 of 34 names aren't in the CSS that the page loads, such as `text-md`. 15 places in six projects stay unsaid, because the check would need the lists of 16 frameworks to know.
+- **With a framework it is only half right:** 14 of 34 names aren't in the CSS that the page loads, such as `text-md`. 15 places in five projects stay unsaid, because the check would need the lists of 16 frameworks to know.
 
 ## Opinion
 
