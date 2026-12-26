@@ -57,8 +57,8 @@ func decodeUnderscores(ast []*valueNode) {
 }
 
 var mathFunctions = []string{
-	"calc", "min", "max", "clamp", "mod", "rem", "sin", "cos", "tan", "asin",
-	"acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "round",
+	"abs", "acos", "asin", "atan", "atan2", "calc", "clamp", "cos", "exp", "hypot", "log",
+	"max", "min", "mod", "pow", "rem", "round", "sign", "sin", "sqrt", "tan",
 }
 
 func isMathFunction(name string) bool { return slices.Contains(mathFunctions, asciiLower(name)) }

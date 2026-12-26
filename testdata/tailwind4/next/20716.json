@@ -1,0 +1,57 @@
+{
+  "what": "`abs(…)` and `sign(…)` are math functions",
+  "version": "0.0.0-insiders.Xe4b450a",
+  "cases": [
+    {
+      "test": "the type and the spaces",
+      "css": "@tailwind utilities;",
+      "base": "/base",
+      "builds": [
+        {
+          "candidates": [
+            "text-[abs(var(--size))]",
+            "w-[abs(var(--size))]",
+            "bg-[abs(var(--size))]",
+            "[--x:abs(var(--size))]",
+            "text-[abs(20%-100px)]",
+            "w-[abs(20%-100px)]",
+            "bg-[abs(20%-100px)]",
+            "[--x:abs(20%-100px)]",
+            "text-[sign(10px-20px)]",
+            "w-[sign(10px-20px)]",
+            "bg-[sign(10px-20px)]",
+            "[--x:sign(10px-20px)]",
+            "text-[calc(abs(1rem-2rem)*2)]",
+            "w-[calc(abs(1rem-2rem)*2)]",
+            "bg-[calc(abs(1rem-2rem)*2)]",
+            "[--x:calc(abs(1rem-2rem)*2)]",
+            "text-[calc(1px*sign(var(--x)-50%))]",
+            "w-[calc(1px*sign(var(--x)-50%))]",
+            "bg-[calc(1px*sign(var(--x)-50%))]",
+            "[--x:calc(1px*sign(var(--x)-50%))]",
+            "text-[--abs(1px-2px)]",
+            "w-[--abs(1px-2px)]",
+            "bg-[--abs(1px-2px)]",
+            "[--x:--abs(1px-2px)]",
+            "text-[sign(1px)]",
+            "w-[sign(1px)]",
+            "bg-[sign(1px)]",
+            "[--x:sign(1px)]",
+            "text-[ABS(1px-2px)]",
+            "w-[ABS(1px-2px)]",
+            "bg-[ABS(1px-2px)]",
+            "[--x:ABS(1px-2px)]",
+            "text-[design(1px-2px)]",
+            "w-[design(1px-2px)]",
+            "bg-[design(1px-2px)]",
+            "[--x:design(1px-2px)]"
+          ],
+          "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n.w-\\[--abs\\(1px-2px\\)\\] {\n  width: --abs(1px-2px);\n}\n.w-\\[ABS\\(1px-2px\\)\\] {\n  width: ABS(1px-2px);\n}\n.w-\\[abs\\(20\\%-100px\\)\\] {\n  width: abs(20% - 100px);\n}\n.w-\\[abs\\(var\\(--size\\)\\)\\] {\n  width: abs(var(--size));\n}\n.w-\\[calc\\(1px\\*sign\\(var\\(--x\\)-50\\%\\)\\)\\] {\n  width: calc(1px * sign(var(--x) - 50%));\n}\n.w-\\[calc\\(abs\\(1rem-2rem\\)\\*2\\)\\] {\n  width: calc(abs(1rem - 2rem) * 2);\n}\n.w-\\[design\\(1px-2px\\)\\] {\n  width: design(1px-2px);\n}\n.w-\\[sign\\(1px\\)\\] {\n  width: sign(1px);\n}\n.w-\\[sign\\(10px-20px\\)\\] {\n  width: sign(10px - 20px);\n}\n.bg-\\[--abs\\(1px-2px\\)\\] {\n  background-color: --abs(1px-2px);\n}\n.bg-\\[design\\(1px-2px\\)\\] {\n  background-color: design(1px-2px);\n}\n.bg-\\[ABS\\(1px-2px\\)\\] {\n  background-position: ABS(1px-2px);\n}\n.bg-\\[abs\\(20\\%-100px\\)\\] {\n  background-position: abs(20% - 100px);\n}\n.bg-\\[abs\\(var\\(--size\\)\\)\\] {\n  background-position: abs(var(--size));\n}\n.bg-\\[calc\\(1px\\*sign\\(var\\(--x\\)-50\\%\\)\\)\\] {\n  background-position: calc(1px * sign(var(--x) - 50%));\n}\n.bg-\\[calc\\(abs\\(1rem-2rem\\)\\*2\\)\\] {\n  background-position: calc(abs(1rem - 2rem) * 2);\n}\n.bg-\\[sign\\(1px\\)\\] {\n  background-position: sign(1px);\n}\n.bg-\\[sign\\(10px-20px\\)\\] {\n  background-position: sign(10px - 20px);\n}\n.text-\\[ABS\\(1px-2px\\)\\] {\n  font-size: ABS(1px-2px);\n}\n.text-\\[abs\\(20\\%-100px\\)\\] {\n  font-size: abs(20% - 100px);\n}\n.text-\\[abs\\(var\\(--size\\)\\)\\] {\n  font-size: abs(var(--size));\n}\n.text-\\[calc\\(1px\\*sign\\(var\\(--x\\)-50\\%\\)\\)\\] {\n  font-size: calc(1px * sign(var(--x) - 50%));\n}\n.text-\\[calc\\(abs\\(1rem-2rem\\)\\*2\\)\\] {\n  font-size: calc(abs(1rem - 2rem) * 2);\n}\n.text-\\[sign\\(1px\\)\\] {\n  font-size: sign(1px);\n}\n.text-\\[sign\\(10px-20px\\)\\] {\n  font-size: sign(10px - 20px);\n}\n.text-\\[--abs\\(1px-2px\\)\\] {\n  color: --abs(1px-2px);\n}\n.text-\\[design\\(1px-2px\\)\\] {\n  color: design(1px-2px);\n}\n.\\[--x\\:--abs\\(1px-2px\\)\\] {\n  --x: --abs(1px-2px);\n}\n.\\[--x\\:ABS\\(1px-2px\\)\\] {\n  --x: ABS(1px-2px);\n}\n.\\[--x\\:abs\\(20\\%-100px\\)\\] {\n  --x: abs(20% - 100px);\n}\n.\\[--x\\:abs\\(var\\(--size\\)\\)\\] {\n  --x: abs(var(--size));\n}\n.\\[--x\\:calc\\(1px\\*sign\\(var\\(--x\\)-50\\%\\)\\)\\] {\n  --x: calc(1px * sign(var(--x) - 50%));\n}\n.\\[--x\\:calc\\(abs\\(1rem-2rem\\)\\*2\\)\\] {\n  --x: calc(abs(1rem - 2rem) * 2);\n}\n.\\[--x\\:design\\(1px-2px\\)\\] {\n  --x: design(1px-2px);\n}\n.\\[--x\\:sign\\(1px\\)\\] {\n  --x: sign(1px);\n}\n.\\[--x\\:sign\\(10px-20px\\)\\] {\n  --x: sign(10px - 20px);\n}\n"
+        }
+      ],
+      "features": 16,
+      "root": null,
+      "sources": []
+    }
+  ]
+}
