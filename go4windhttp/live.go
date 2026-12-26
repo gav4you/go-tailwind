@@ -141,11 +141,12 @@ func (l *live) merger() *go4windmerge.Merger {
 	return l.merge
 }
 
-// script returns the tag for live.js. It runs as soon as it is there, also when the rest of
-// the page takes long, so that it knows of a form that someone sends from the first part.
+// script returns the tag for live.js. It runs before the page shows, so that it knows of a form
+// that someone sends from the first part of a page that takes long. With defer it would run at
+// the end of the page, and in Safari also with async.
 func (l *live) script(prefix string) string {
 	st, _ := l.state()
-	return `<script src="` + html.EscapeString(prefix+liveFile) + `" data-page="` + st.Page + `" async></script>`
+	return `<script src="` + html.EscapeString(prefix+liveFile) + `" data-page="` + st.Page + `"></script>`
 }
 
 //go:embed live.js

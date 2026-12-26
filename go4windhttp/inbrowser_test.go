@@ -249,8 +249,8 @@ func (a *devApp) page(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Fprintf(w, "<!DOCTYPE html>%s<title>%s</title>%s%s\n", start, r.URL.Path, tags, body)
 	fmt.Fprintf(w, "<p id=\"what\">%s %s</p><p id=\"version\">%d</p><p id=\"styles\">styles</p>\n", r.Method, r.URL.Path, version)
-	// Safari shows a page that is still coming only when it has some text, and runs its scripts
-	// after that. With it, the message at the bottom of the window is in front of some buttons.
+	// With this, the message at the bottom of the window is in front of some buttons. And Safari
+	// shows a page that is still coming only when it has some text.
 	fmt.Fprintf(w, "<p>%s</p>\n", strings.Repeat("Some text of the page. ", 20))
 	for _, name := range []string{"home", "list", "order"} {
 		fmt.Fprintf(w, "<a id=\"to-%[1]s\" href=\"/%[1]s\">%[1]s</a>\n", name)
@@ -549,7 +549,11 @@ func (w *walk) asks(request string, step func() error) (bool, error) {
 	if err := step(); err != nil {
 		return false, err
 	}
-	for start := time.Now(); time.Since(start) < time.Second/2; time.Sleep(time.Millisecond) {
+	limit := time.Second / 2
+	if w.hidden {
+		limit = 2 * time.Second // Safari takes its time in a window that is hidden
+	}
+	for start := time.Now(); time.Since(start) < limit; time.Sleep(time.Millisecond) {
 		if times() > before {
 			return true, nil
 		}
