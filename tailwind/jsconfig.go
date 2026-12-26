@@ -698,7 +698,7 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 		return v
 	case name == moduleExports && !i.file.passesOnModule():
 		return i.value // import x = require()
-	case name == "default" && i.file != nil && !i.file.esm:
+	case name == "default" && i.file != nil && (!i.file.esm || i.file.passesOnModule()):
 		m.unsupported(at, fmt.Sprintf("the default export of %s, which depends on the version of Node,", jsmodule.RelPath(i.file.path)))
 	case name == "default" && i.file != nil && i.file.done:
 		m.failedInNode() // it does not start to run this file then, and jiti has all that the other one exports

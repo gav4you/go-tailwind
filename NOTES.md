@@ -31,7 +31,7 @@ The tests compare the output with the real tools' output, byte for byte. This is
 - 7,329 `@import`s and 2,529 `@plugin`s in 452 projects, through package `tailwind4`, against npm @tailwindcss/node 4.3.5;
 - the source maps of 6,475 stylesheets, most of them from the tests of Tailwind and lightningcss, through package `tailwind4`, against npm tailwindcss 4.3.5, and for 6,017 of them those of the minified and the optimized CSS, against npm @tailwindcss/node 4.3.5;
 - 18 projects with a stylesheet for Tailwind 4, two of them web apps with templ files, against the command of npm @tailwindcss/cli 4.3.5;
-- 2,508 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
+- 2,523 projects whose plugin or config for Tailwind 4 imports other files, and two plugins from npm, through the add-on, against npm @tailwindcss/node 4.3.5;
 - the minify step that Tailwind 4 has of its own, on 80,062 class names and 5,126 stylesheets, against npm @tailwindcss/node 4.3.5, and with older browsers on 80,062 class names and 3,753 stylesheets of any kind, against npm lightningcss 1.33.0;
 - the one of Tailwind 3, on 3,281 stylesheets, 1,113 images and 308 projects, against the cssnano 6.1.2 in its command, see [The minifier for Tailwind 3](#the-minifier-for-tailwind-3);
 - Bootstrap 5.3.9, Pico 2.1.1, Open Props 1.7.23, Bulma 1.0.4, 734 cases of modern colours, such as `oklch()`, `color-mix()` and `light-dark()`, and the 2,614 test inputs of lightningcss itself, through the minifier, against npm lightningcss 1.33.0;

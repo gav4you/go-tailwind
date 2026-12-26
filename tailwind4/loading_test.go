@@ -32,7 +32,7 @@ func TestLoading(t *testing.T) {
 		})
 	}
 	t.Logf("read %d of %d", read, len(cases))
-	if atLeast := 1966; os.Getenv("TAILWIND4_LOADING") == "" && read < atLeast {
+	if atLeast := 1967; os.Getenv("TAILWIND4_LOADING") == "" && read < atLeast {
 		t.Errorf("read %d projects, before it was %d", read, atLeast)
 	}
 }

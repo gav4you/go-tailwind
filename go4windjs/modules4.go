@@ -62,7 +62,7 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 		if m := e.byNode(file, src); !statement {
 			return e.required(m)
 		} else {
-			return e.imported(from, name, m.exports())
+			return e.imported(from, name, e.namespaceOf(m))
 		}
 	}
 
@@ -84,11 +84,7 @@ func (e *engine) require4(from *module, name string, statement bool) goja.Value 
 	if forNode {
 		if m := e.tryNode(file, src); m != nil {
 			if statement {
-				all := e.namespace(m.exports())
-				if !m.compiled && !m.saysES && !e.isNamespace(m.exports().ToObject(e.vm)) {
-					_ = all.Delete("__esModule")
-				}
-				return e.interop4(all)
+				return e.interop4(e.namespaceOf(m))
 			}
 			return e.interop4(e.required(m))
 		}
@@ -234,6 +230,17 @@ func (e *engine) namespace(exports goja.Value) *goja.Object {
 	}
 	all := e.listExports(o, keys, more)
 	e.namespaces[all] = true
+	return all
+}
+
+// namespaceOf is namespace for a file. Of one in CommonJS Node finds the name __esModule
+// only in the text.
+func (e *engine) namespaceOf(m *module) *goja.Object {
+	exports := m.exports()
+	all := e.namespace(exports)
+	if !m.compiled && !m.saysES && exports != goja.Value(all) {
+		_ = all.Delete("__esModule")
+	}
 	return all
 }
 

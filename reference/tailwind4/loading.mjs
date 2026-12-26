@@ -471,6 +471,13 @@ export default {
       })),
     ),
   )),
+  // A file without a default export that passes on one in CommonJS: all of it has one more name
+  // since Node 23
+  ...['main.mjs', 'main.ts'].flatMap((main) => ['lib.mjs', 'lib.ts'].flatMap((lib) => ['x', `Object.keys(x).join('-')`, 'x.zeta'].map((use) => config(main, {
+    [main]: `import x from './${lib}'\nexport default { theme: { spacing: { a: '3px', m0: ${use} } } }\n`,
+    [lib]: `export const alpha = '1px'\nexport * from './other.cjs'\n`,
+    'other.cjs': `exports.zeta = '2px'\n`,
+  })))),
   // What is no preset, no plugin or no list of files. Of a function that is a preset the
   // properties count, because only Tailwind 3 calls it
   ...[
@@ -672,6 +679,7 @@ const INSIDE = [
   `import * as x from 'tailwindcss/colors'\nexport default [typeof x.red, typeof x.default.red, typeof x.default.default].join('-')\n`,
   `import x from './other.cjs'\nexport default [x.alpha, typeof x.default, typeof x.__esModule].join('-')\n`,
   `import * as x from './other.cjs'\nexport default [x.alpha, typeof x.default, typeof x.default.default].join('-')\n`,
+  `import * as x from './bundled.cjs'\nexport default [x.alpha, typeof x.__esModule].join('-')\n`,
   `import x from './converted.cjs'\nexport default [x.alpha, typeof x, typeof x.default].join('-')\n`,
   `import x from 'common'\nexport default typeof x.alpha\n`,
   ...[`import x from 'umd'\nexport default typeof x`, `import * as x from 'umd'\nexport default typeof x.alpha`, `import 'umd'\nexport default typeof globalThis.Umd`]
@@ -683,6 +691,7 @@ const INSIDE = [
     'types.ts': 'export const alpha: number = 1\n',
     'other.cjs': `exports.alpha = '1px'\n`,
     'converted.cjs': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '2px'\nexports.default = () => {}\n`,
+    'bundled.cjs': `${BUNDLED}module.exports = __toCommonJS({ alpha: () => a })\nvar a = '3px'\n0 && (module.exports = { alpha })\n`,
     'node_modules/umd/package.json': '{ "type": "module", "main": "index.js" }',
     'node_modules/umd/index.js': UMD,
     'node_modules/common/package.json': '{ "type": "module", "main": "index.js" }',
@@ -826,6 +835,8 @@ export function randomProjects(count, seed) {
     const ids = (pattern) => [...texts.matchAll(pattern)].map((m) => m[1].replace(/\.\w+$/, '').replace(/\/index$/, ''))
     const required = ids(/require\('(\.[^']*)'\)/g)
     if (twice.length > 0 || ids(/from '(\.[^']*)'/g).some((id) => required.includes(id))) return project()
+    // jiti can pass on the letters of a module that is a text, which go4windjs does not do
+    if (texts.includes('export * from') && Object.values(files).some((text) => text.startsWith(`module.exports = '`))) return project()
     return (isPlugin ? plugin : config)(chance(0.9) ? 'main' + extension : 'main', files)
   }
   return Array.from({ length: count }, project)
