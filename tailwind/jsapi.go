@@ -391,7 +391,7 @@ func (r *jsRun) config(o *Obj) *Obj {
 		}
 		if r.containsItself(v, map[any]bool{identity(o): true}) {
 			if configKeys[k] {
-				fail("config: %s contains itself, which Tailwind can't read either (an object that a file exports by name and also as its default gets a property with that name: itself)", k)
+				fail("config: %s contains itself, which Tailwind can't read either", k)
 			}
 			// So does the config itself in `export const config = {...};
 			// export default config`, where nothing reads it.

@@ -3,6 +3,7 @@ package scanner
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -27,7 +28,7 @@ var (
 
 // compileGlob returns a function that tells whether a path matches a glob.
 func compileGlob(glob string) (matches func(path string) bool, err error) {
-	tokens, err := parseGlob(glob)
+	tokens, err := parseGlob(glob, separators)
 	if err != nil {
 		return nil, err
 	}
@@ -123,9 +124,14 @@ func quote(c rune) string {
 	return quoted
 }
 
+// separators are what can be before and after a `**`. On Windows that is also a `\`,
+// although it stands before a character that means itself in other places.
+const separators = "/" + string(filepath.Separator)
+
 type globParser struct {
-	glob []rune
-	pos  int
+	glob       []rune
+	pos        int
+	separators string
 
 	// The tokens so far. Inside braces each alternative has its own, and
 	// groups has the index of the first one of each `{`.
@@ -136,8 +142,8 @@ type globParser struct {
 	unclosed bool
 }
 
-func parseGlob(glob string) ([]token, error) {
-	p := globParser{glob: []rune(glob), branches: [][]token{nil}}
+func parseGlob(glob, separators string) ([]token, error) {
+	p := globParser{glob: []rune(glob), branches: [][]token{nil}, separators: separators}
 	for p.pos < len(p.glob) {
 		c := p.glob[p.pos]
 		p.pos++
@@ -228,24 +234,25 @@ func (p *globParser) star() {
 	// A `**` that is not a part of the path by itself is the same as a `*`
 	branch := &p.branches[len(p.branches)-1]
 	next := p.next()
+	isSeparator := func(c rune) bool { return strings.ContainsRune(p.separators, c) }
 	if len(*branch) == 0 {
-		if next != '/' && next != -1 {
+		if !isSeparator(next) && next != -1 {
 			p.push(anyName)
 			return
 		}
 		p.push(anyFolders)
-		if next == '/' {
+		if next != -1 {
 			p.pos++
 		}
 		return
 	}
-	if previous != '/' && (len(p.groups) == 0 || previous != ',' && previous != '{') {
+	if !isSeparator(previous) && (len(p.groups) == 0 || previous != ',' && previous != '{') {
 		p.push(anyName)
 		return
 	}
 	folders := everything
 	switch {
-	case next == '/':
+	case isSeparator(next):
 		p.pos++
 		folders = foldersInner
 	case next != -1 && (len(p.groups) == 0 || next != ',' && next != '}'):

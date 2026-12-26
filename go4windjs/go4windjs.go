@@ -55,28 +55,44 @@ import (
 // The functions in the config run in one JavaScript engine, so only one build at
 // a time can use it.
 func ReadConfig(name string, readFile func(string) ([]byte, error)) (*tailwind.Obj, error) {
+	user, _, err := readConfig(name, readFile)
+	return user, err
+}
+
+// readConfig is ReadConfig. It also reports whether only later versions of Node run the
+// config, see engine.noDefault.
+func readConfig(name string, readFile func(string) ([]byte, error)) (user *tailwind.Obj, newer bool, err error) {
 	if strings.EqualFold(filepath.Ext(name), ".json") {
-		return tailwind.ReadConfigFile(name, readFile)
+		user, err = tailwind.ReadConfigFile(name, readFile)
+		return user, false, err
 	}
 	if readFile == nil {
 		readFile = jsmodule.FromDisk
 	}
 	abs, err := filepath.Abs(name)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	src, err := readFile(abs)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	abs = jsmodule.RealPath(abs)
 	e := newEngine(readFile)
-	user, err := e.readConfig(name, jsmodule.RealPath(abs), src)
-	if err != nil && e.missing {
-		if user, err := tailwind.ReadConfigFile(name, readFile); err == nil {
-			return user, nil
+	user, err = e.readConfig(name, abs, src)
+	if err != nil && e.noDefault {
+		e := newEngine(readFile)
+		e.newer = true
+		if user, err := e.readConfig(name, abs, src); err == nil {
+			return user, true, nil
 		}
 	}
-	return user, err
+	if err != nil && e.missing {
+		if user, err := tailwind.ReadConfigFile(name, readFile); err == nil {
+			return user, false, nil
+		}
+	}
+	return user, false, err
 }
 
 func (e *engine) readConfig(name, file string, src []byte) (user *tailwind.Obj, err error) {
@@ -102,6 +118,9 @@ func inFile(name string, err *error) {
 func (e *engine) main(file string, src []byte) goja.Value {
 	if e.v4 {
 		return e.main4(file, src)
+	}
+	if m := e.tryNode(file, src); m != nil {
+		return e.defaultExport(m.exports())
 	}
 	return e.defaultExport(e.interop(e.load(file, src, jiti).exports()))
 }
@@ -147,9 +166,17 @@ type engine struct {
 	// watch gets each call that plugins make to the plugin API.
 	watch func(name string, args []goja.Value, result goja.Value)
 
+	natives map[string]*module // that Node runs, by absolute path; for Tailwind 3 the same as modules
+	trying  int                // how many files Node tries to run, see tryNode
+	holds   goja.Callable      // see exportHolds
+	// noDefault is set when a file imports the default export of one that was compiled from an
+	// ES module and has none. That is undefined, except in versions of Node from 20.19 and
+	// 22.12 on, where it is all that the file exports, as for any other file in CommonJS. A
+	// config that stops then runs once more, with newer.
+	noDefault, newer bool
+
 	// For Tailwind 4 (modules4.go, tailwind4.go):
 	v4         bool
-	natives    map[string]*module            // that Node runs, by absolute path
 	proxied    map[*goja.Object]*goja.Object // what interop4 gave, and of which exports
 	namespaces map[*goja.Object]bool         // what namespace made
 
@@ -174,6 +201,7 @@ func newEngine(readFile func(string) ([]byte, error)) *engine {
 		console:   func(text string) { fmt.Fprintln(os.Stderr, text) },
 		start:     time.Now(),
 	}
+	e.natives = e.modules
 	e.vm.SetMaxCallStackSize(10_000)
 	e.setLanguage()
 	e.setIntl()

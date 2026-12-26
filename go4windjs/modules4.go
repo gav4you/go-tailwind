@@ -101,6 +101,8 @@ func (e *engine) byNode(file string, src []byte) *module {
 
 // tryNode is byNode for a file that Node may not be able to run: it is nil then.
 func (e *engine) tryNode(file string, src []byte) (m *module) {
+	e.trying++
+	defer func() { e.trying-- }()
 	e.vm.Try(func() {
 		defer e.rethrow()
 		m = e.byNode(file, src)

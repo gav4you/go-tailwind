@@ -346,7 +346,7 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (string, []byte) {
 	r, files := m.run, jsmodule.ReadFile(m.run.readFile)
 	if r.reader == nil && m.byNode {
-		return files.Require(dir, name)
+		return files.RequireOlder(dir, name)
 	}
 	if r.reader == nil {
 		return files.Find(dir, name)

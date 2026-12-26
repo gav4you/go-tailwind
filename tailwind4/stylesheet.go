@@ -108,15 +108,15 @@ func readStylesheet(ast []*node, base string, load loaders, polyfills polyfills)
 	if n := s.utilities; n != nil {
 		n.become(context(contextValues{}, n.nodes...))
 	}
-	// The `@apply` rules in these had to be replaced first
+	// The `@apply` rules in these had to be replaced first. A variant can bring one into a rule
 	walk(&s.ast, func(n *node, _ *visit[*node]) nodeAction {
 		switch {
-		case n.kind == contextNode:
+		case n.kind != atRuleNode:
 			return nodeAction{}
-		case n.kind == atRuleNode && n.name == "@utility":
+		case n.name == "@utility":
 			return nodeAction{kind: walkReplace}
 		}
-		return nodeAction{kind: walkSkip} // they are never nested
+		return nodeAction{kind: walkSkip}
 	}, nil)
 
 	license := comment("! tailwindcss v" + Version + " | MIT License | https://tailwindcss.com ")

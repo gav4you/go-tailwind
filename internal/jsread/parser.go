@@ -8,25 +8,26 @@ import (
 
 type parser struct {
 	lexer
-	noReturnType int       // > 0: arrow functions have no return type
-	ambient      bool      // in a `declare`, which gives no values
-	layout       *Layout   // nil: nobody asked for it
-	vars         *[]string // Vars of the function or file
-	inner        int       // how many statements of the function or file are around this place
-	labels       []label   // those around this place in the function or file
-	before       int       // how many of them are directly before this statement
-	numbered     int       // how many labels got a number
-	hoists       bool      // there was a function in one of them
-	super        Node      // the first super() in this part of a class
-	generator    bool      // in a generator function, where yield is an operator
-	async        bool      // in an async function, where await is one
-	types        bool      // there is syntax of TypeScript
-	modules      bool      // there is syntax of ES modules
-	accessible   bool      // a parameter with a word like private came, which makes it a property
-	numbers      int32     // the last one that a name got
-	calls        int32     // and that a Call got
-	closures     int       // how many functions and classes there were
-	ownArguments bool      // the word arguments was in this function, or in an arrow function in it
+	noReturnType int             // > 0: arrow functions have no return type
+	ambient      bool            // in a `declare`, which gives no values
+	layout       *Layout         // nil: nobody asked for it
+	vars         *[]string       // Vars of the function or file
+	inner        int             // how many statements of the function or file are around this place
+	labels       []label         // those around this place in the function or file
+	before       int             // how many of them are directly before this statement
+	numbered     int             // how many labels got a number
+	hoists       bool            // there was a function in one of them
+	super        Node            // the first super() in this part of a class
+	generator    bool            // in a generator function, where yield is an operator
+	async        bool            // in an async function, where await is one
+	types        bool            // there is syntax of TypeScript
+	modules      bool            // there is syntax of ES modules
+	accessible   bool            // a parameter with a word like private came, which makes it a property
+	numbers      int32           // the last one that a name got
+	calls        int32           // and that a Call got
+	closures     int             // how many functions and classes there were
+	ownArguments bool            // the word arguments was in this function, or in an arrow function in it
+	used         map[string]bool // the variables that the code uses, from the first import on
 
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
@@ -118,7 +119,7 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 			f, err = nil, &Error{name, line, col, e.msg}
 		}
 	}()
-	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}}
+	p := &parser{lexer: lexer{src: src}, layout: layout, failed: map[attempt]bool{}, used: map[string]bool{}}
 	if layout != nil {
 		p.names = layout.Names
 	}
@@ -134,6 +135,7 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 		}
 	}
 	p.declaredOnce(nil, f.Body)
+	p.markUsed(f.Body)
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
@@ -141,6 +143,25 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 	f.Calls = int(p.calls)
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
 	return f, nil
+}
+
+// markUsed sets Used of the import statements in a file.
+func (p *parser) markUsed(body []Stmt) {
+	if !p.modules {
+		return
+	}
+	for _, s := range body {
+		if d, ok := s.(*ExportNames); ok && d.From == "" {
+			for _, n := range d.Names {
+				p.used[n.Name] = true
+			}
+		}
+	}
+	for _, s := range body {
+		if d, ok := s.(*Import); ok {
+			d.Used = p.used[d.Default] || p.used[d.Namespace] || slices.ContainsFunc(d.Names, func(n ImportName) bool { return p.used[n.Local] })
+		}
+	}
 }
 
 // strict reports whether the body of a file or function begins with the directive
@@ -1233,6 +1254,9 @@ func (p *parser) defaultValue(pt *Pattern) {
 func (p *parser) ident(at At, name string) *Ident {
 	p.numbers++
 	p.ownArguments = p.ownArguments || name == "arguments"
+	if p.modules {
+		p.used[name] = true
+	}
 	return &Ident{at, name, p.numbers}
 }
 

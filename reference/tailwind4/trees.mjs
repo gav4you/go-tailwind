@@ -211,10 +211,27 @@ export function randomTrees(count, seed) {
 // A tree is this deep in a folder of its own, for sources that start with `../`.
 const DEPTH = 5
 
+/**
+ * Tells whether this system can have the names of a tree, and each as a file of its own.
+ * Where A.html is a.html too, no source may name one for the other.
+ */
+function isPossible({ files, folders, links, sources }) {
+  if (process.platform === 'linux') return true
+  const all = [...Object.keys(files), ...folders, ...Object.keys(links)]
+  const paths = new Set(all.flatMap((name) => name.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+  const names = [...new Set(all.flatMap((name) => name.split('/')))]
+  const inSources = sources.flatMap(({ base, pattern }) => `${base}/${pattern}`.split(/[/{},]/))
+  return (
+    !all.some((name) => /[. ](\/|$)/.test(name)) &&
+    new Set([...paths].map((name) => name.toLowerCase())).size === paths.size &&
+    !inSources.some((name) => names.some((other) => other !== name && other.toLowerCase() === name.toLowerCase()))
+  )
+}
+
 /** Makes a tree in a new folder and returns where it is. */
 export function writeTree(folder, tree) {
   const root = path.join(folder, ...'abcdefgh'.slice(0, DEPTH))
-  const real = (text) => text.replaceAll('/ROOT/', root + '/')
+  const real = (text) => text.replaceAll('/ROOT/', root.replaceAll(path.sep, '/') + '/')
   const inside = (file) => {
     const full = path.join(root, file)
     fs.mkdirSync(path.dirname(full), { recursive: true })
@@ -231,30 +248,31 @@ export function writeTree(folder, tree) {
  * globs for new files, which are a folder and a pattern.
  */
 export function scanTree(tree) {
-  const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-tree-'))
+  const folder = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'tw4-tree-'))
   const root = writeTree(folder, tree)
   process.chdir(path.join(root, tree.current))
   const scanner = new Scanner({
     sources: tree.sources.map(({ base, pattern, negated }) => ({
       base: path.join(root, base),
-      pattern: pattern.replace('/ROOT/', root + '/'),
+      pattern: pattern.replace('/ROOT/', root.replaceAll(path.sep, '/') + '/'),
       negated,
     })),
   })
   const names = scanner.scan()
   // A file behind a link is in the list twice, by the path of the link and by its own
-  const files = [...new Set(scanner.files.map((file) => path.relative(root, fs.realpathSync(file))))].sort()
+  const inRoot = (file) => path.relative(root, file).replaceAll(path.sep, '/')
+  const files = [...new Set(scanner.files.map((file) => inRoot(fs.realpathSync.native(file))))].sort()
   // Of a file with a link, the scanner counts the extension of the name that it finds
   // first. The file system decides which one that is.
   const hasLinks = Object.keys(tree.links).length > 0
-  const globs = scanner.globs.map(({ base, pattern }) => [path.relative(root, base), hasLinks ? pattern.replace(/\*\.\{[^}]*\}/g, '*') : pattern])
-  process.chdir('/')
+  const globs = scanner.globs.map(({ base, pattern }) => [inRoot(base), hasLinks ? pattern.replace(/\*\.\{[^}]*\}/g, '*') : pattern])
+  process.chdir(os.tmpdir())
   fs.rmSync(folder, { recursive: true })
   return { ...tree, found: { files, names, globs } }
 }
 
 if (process.argv[1]?.endsWith('trees.mjs')) {
   const [, , count, seed, out] = process.argv
-  const trees = randomTrees(+count, +seed).map(scanTree)
+  const trees = randomTrees(+count, +seed).filter(isPossible).map(scanTree)
   fs.writeFileSync(out, gzipSync(JSON.stringify({ version: VERSION, upstream: [], trees })))
 }

@@ -896,7 +896,7 @@ export async function record(projects) {
   // seems to work, and then the mistake ends the program
   let hasCrashed = false
   process.on('unhandledRejection', () => (hasCrashed = true))
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-loading-'))
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'tw4-loading-'))
   const recorded = []
   for (const [i, project] of projects.entries()) {
     hasCrashed = false

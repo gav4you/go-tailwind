@@ -39,6 +39,9 @@ export const EXAMPLES = [
   ].map((ignore) => ({ sources: [{ base: '', pattern: '**/*', negated: false }], ignore })),
 ]
 
+// Windows leaves out a dot or a space at the end of a name in a path
+const isPossible = ({ sources }) => process.platform !== 'win32' || !sources.some(({ pattern }) => /[^/\\{,.][. ]+([/\\},]|$)/.test(pattern))
+
 /** Returns count random cases { sources, ignore }, the same ones each time. */
 export function randomPatterns(count, seed) {
   const next = random(seed)
@@ -94,14 +97,18 @@ export function randomPatterns(count, seed) {
       () => ({ sources: [all], ignore: Array.from({ length: 1 + Math.floor(next() * 3) }, line).join('\n') }),
       () => ({ sources: [all], ignore: Array.from({ length: 1 + Math.floor(next() * 3) }, line).join('\n') }),
     ])()
-  })
+  }).filter(isPossible)
 }
 
 /** Returns the files that a case names, by their index. */
 function find(folder, { sources, ignore = '' }) {
   fs.writeFileSync(path.join(folder, '.gitignore'), ignore)
   const scanner = new Scanner({ sources: sources.map((s) => ({ ...s, base: folder })) })
-  return scanner.files.map((file) => FILES.indexOf(path.relative(folder, file).replaceAll('\\', '/'))).sort((a, b) => a - b)
+  const index = (file) => {
+    const name = path.relative(folder, file).replaceAll('\\', '/')
+    return FILES.includes(name) ? FILES.indexOf(name) : name
+  }
+  return scanner.files.map(index).sort((a, b) => a - b)
 }
 
 /** Adds what Tailwind finds to each case: `found`, or `error` where it crashes. */
@@ -109,7 +116,7 @@ export async function findFiles(cases) {
   const results = new Array(cases.length)
   let next = 0
   async function work() {
-    const all = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-patterns-'))
+    const all = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'tw4-patterns-'))
     const folder = path.join(all, 'a/b/c/d/e/f') // for patterns with `..`
     for (const file of FILES) {
       fs.mkdirSync(path.join(folder, path.dirname(file)), { recursive: true })
@@ -122,6 +129,8 @@ export async function findFiles(cases) {
         let at
         const give = () => (next < cases.length ? child.send(cases[(at = next++)]) : child.disconnect())
         child.on('message', (found) => {
+          const other = found.find((file) => typeof file === 'string')
+          if (other !== undefined) throw new Error(`${other} is not in the list, for ${JSON.stringify(cases[at])}`)
           results[at] = { ...cases[at], found }
           give()
         })

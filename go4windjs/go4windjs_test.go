@@ -235,7 +235,7 @@ func TestValues(t *testing.T) {
 			e := newEngine(jsmodule.FromDisk)
 			e.run(func() {
 				stringify, _ := goja.AssertFunction(e.vm.Get("JSON").ToObject(e.vm).Get("stringify"))
-				exports := e.defaultExport(e.interop(e.load(abs, src, jiti).exports())).(*goja.Object)
+				exports := e.main(abs, src).(*goja.Object)
 				for _, k := range exports.Keys() {
 					if v := exports.Get(k); !isFunction(v) {
 						got[k] = e.call(stringify, v).String()

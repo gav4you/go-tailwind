@@ -1,0 +1,41 @@
+.order-names {
+  order: 2
+}
+
+.-mt-gutter {
+  margin-top: -1.125rem
+}
+
+.border-bark-light {
+  --tw-border-opacity: 1;
+  border-color: rgb(139 107 74 / var(--tw-border-opacity, 1))
+}
+
+.bg-bark-dark {
+  --tw-bg-opacity: 1;
+  background-color: rgb(59 42 26 / var(--tw-bg-opacity, 1))
+}
+
+.bg-page\/50 {
+  background-color: rgb(34 139 34 / 0.5)
+}
+
+.p-gutter {
+  padding: 1.125rem
+}
+
+.text-leaf {
+  --tw-text-opacity: 1;
+  color: rgb(34 139 34 / var(--tw-text-opacity, 1))
+}
+
+.shadow-card {
+  --tw-shadow: 0 0 1.125rem black;
+  --tw-shadow-colored: 0 0 1.125rem var(--tw-shadow-color);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)
+}
+
+.blur-own {
+  --tw-blur: blur(1.125rem);
+  filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)
+}

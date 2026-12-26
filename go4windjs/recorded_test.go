@@ -66,3 +66,19 @@ func TestConfigs(t *testing.T) {
 		})
 	}
 }
+
+// TestLoadingRandom reads the configs of random projects that import files in every way.
+func TestLoadingRandom(t *testing.T) {
+	cases, err := recorded.Loading3("../testdata", go4windjs.ReadConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			spacing, err := c.Build()
+			if spacing != c.Want || (err != nil) != (c.Error != "") {
+				t.Errorf("got %s %v\nwant %s %s", spacing, err, c.Want, c.Error)
+			}
+		})
+	}
+}

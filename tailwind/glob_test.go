@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -92,10 +93,17 @@ func TestGlobFilesRandom(t *testing.T) {
 	}
 }
 
+// otherOnWindows are patterns with which Tailwind finds other files there than on the
+// system with the recordings, see splitQuestionMark and prunes.
+var otherOnWindows = regexp.MustCompile(`\?|^![^*{]*[()\[\]][^*{/]*$`)
+
 func (g *globTree) check(t *testing.T) {
 	t.Parallel()
 	root := g.make(t)
 	for _, c := range g.Cases {
+		if runtime.GOOS == "windows" && os.Getenv("GLOB_CASES") == "" && slices.ContainsFunc(c.Content, otherOnWindows.MatchString) {
+			continue
+		}
 		content := slices.Clone(c.Content)
 		for i := range content {
 			content[i] = strings.Replace(content[i], "/ROOT/", filepath.ToSlash(root)+"/", 1)
@@ -115,6 +123,28 @@ func (g *globTree) check(t *testing.T) {
 		slices.Sort(got)
 		if want := slices.Sorted(slices.Values(c.Files)); !slices.Equal(got, want) {
 			t.Errorf("%s %q:\n got %q\nwant %q", c.Dir, c.Content, got, want)
+		}
+	}
+}
+
+func TestSplitQuestionMark(t *testing.T) {
+	for _, c := range []struct {
+		pattern, base string
+		rest          []string
+	}{
+		{"/src/C?rd.tsx", "/src", []string{"C?rd.tsx"}},
+		{"/C?rd.tsx", "/", []string{"C?rd.tsx"}},
+		{"/src/C?rd/x.tsx", "/src/C?rd/x.tsx", nil}, // no such folder
+		{"/src/C?rd/*.tsx", "/src/C?rd", []string{"*.tsx"}},
+		{"/src/Card/*.t?x", "/src/Card", []string{"*.t?x"}},
+		{"!/src/(app)/C?rd/(ui)/x.tsx", "/src/(app)", []string{"C?rd", `\(ui\)`, "x.tsx"}},
+		{"!/src/C?rd/*.tsx", "/src", []string{"C?rd", "*.tsx"}},
+	} {
+		p, negated := strings.CutPrefix(c.pattern, "!")
+		base, rest := splitGlob(p)
+		base, rest = splitQuestionMark(filepath.FromSlash(base), rest, negated)
+		if base = filepath.ToSlash(base); base != c.base || !slices.Equal(rest, c.rest) {
+			t.Errorf("%s: %q %q, want %q %q", c.pattern, base, rest, c.base, c.rest)
 		}
 	}
 }
