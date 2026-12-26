@@ -48,7 +48,7 @@ func (s *cssSource) name() string {
 func (s *cssSource) at(pos int) string {
 	before := s.css[:pos]
 	line := strings.LastIndexByte(before, '\n') + 1
-	column := len(utf16Units([]rune(before[line:]))) + 1
+	column := len(utf16Encode(before[line:])) + 1
 	return fmt.Sprintf("%s:%d:%d", s.name(), strings.Count(before, "\n")+1, column)
 }
 

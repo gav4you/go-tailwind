@@ -135,7 +135,8 @@ func (c *jsCall) collation(name string, i int) jslang.Options {
 
 // inOrder says which of two texts comes first.
 func (c *jsCall) inOrder(name, a, b string, o jslang.Options) any {
-	c.m.grow(c.at, len(a)+len(b), len(a)+len(b))
+	c.m.run.steps += len(a) + len(b)
+	c.m.grow(c.at, len(a)+len(b), 0)
 	order, ok := jslang.Compare(a, b, o)
 	if !ok {
 		c.m.unsupported(c.at, name+"() of a text with other letters than a to z")
@@ -150,6 +151,7 @@ func (c *jsCall) inLanguage(name string) any {
 	if strings.ContainsFunc(s, func(r rune) bool { return r >= 0x80 }) {
 		c.m.unsupported(c.at, "."+name+"() of a text with other letters than a to z")
 	}
+	c.m.grow(c.at, len(s), len(s))
 	if name == "toLocaleLowerCase" {
 		return strings.ToLower(s)
 	}

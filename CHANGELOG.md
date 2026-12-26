@@ -39,6 +39,7 @@
 - In a workflow on GitHub, `go4wind check` and `go4wind -diff` show each problem at its line in the pull request, and a build that fails shows its error there. GitHub did that by itself only for Go files, and 95% of what `go4wind check` finds in public projects is in templates.
 - With Tailwind 4, `go4wind -map` also works with `-minify`, `-optimize` and `-browsers`, and `SourceMap` in Go with `Minify` and the like. The source map says which rule of which file a part of the minified stylesheet comes from. The places in it are those from Tailwind's command. But they are also right with `-optimize`, and in a minified stylesheet behind a character such as `é`, where Tailwind's are off.
 - On Windows, files that you write with `>` in PowerShell work, as in `'@import "tailwindcss";' > input.css`. They are in UTF-16. Tailwind's own command stops at such a stylesheet with an error such as "Invalid declaration", and finds no classes in such a page.
+- Configs and plugins that compute a lot take less time. With all 14,001 Material Design Icons, a build takes 0.8 s with `addIconSelectors()` of `@iconify/tailwind`, which took 1.4, and 2.2 s with a class for each of them from `@egoist/tailwindcss-icons`, which took 3.7. There can be more of them too: up to about 100,000 icons as classes, where version 1.1 stopped at 40,000.
 
 ### Fixed
 
@@ -85,6 +86,7 @@
 - With Tailwind 3, a mistake in a stylesheet that you import into a layer, as in `@import "./card.css" layer(components)`, is reported with the name of that file. It was `<css input>`. And an `@import` finds the stylesheet of a package whose `package.json` has an empty `style`.
 - In a stylesheet that isn't in UTF-8, a character such as an `é` from an old editor becomes `�`, as with Tailwind's command. Browsers show it like that anyway.
 - With Tailwind 4, some rare things in the files that a config or a plugin imports are as with Tailwind's command now: what `require()` gives in a file that Node runs for a config in TypeScript, and `export *` from a file that is a text. Random tests found both.
+- A config that never ends stops the build with an error. With some, such as `while (!list.includes(name)) {}` and a long list, the build went on all the same.
 
 ## v1.1.0 (2026-12-25)
 

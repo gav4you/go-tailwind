@@ -363,7 +363,7 @@ func (m *jsModule) own(at jsread.Stmt, v any, name string) (value any, attrs jsA
 		if name == "length" {
 			return m.property(x, name, at), hidden | readOnly | permanent, true
 		}
-		if i, isIndex := isArrayIndex(name); isIndex && i < uint64(len(m.units(at, x))) {
+		if i, isIndex := isArrayIndex(name); isIndex && i < uint64(m.units(at, x).len()) {
 			return m.property(x, name, at), readOnly | permanent, true
 		}
 		return nil, 0, false
@@ -1031,16 +1031,13 @@ func (a *jsArguments) at(i int) any {
 	if i >= len(a.vars) || a.vars[i] == nil {
 		return a.items[i]
 	}
-	if v := a.vars[i]; v.get == nil {
-		return v.value
-	}
-	return a.vars[i].get()
+	return a.vars[i].value
 }
 
 func (a *jsArguments) set(i int, v any) {
 	a.items[i] = v
 	if i < len(a.vars) && a.vars[i] != nil {
-		a.vars[i].value, a.vars[i].get = v, nil
+		a.vars[i].value = v
 	}
 }
 
@@ -1079,6 +1076,7 @@ func (m *jsModule) arrayLike(at jsread.Node, v any) []any {
 		return slices.Clone(a.list())
 	}
 	if items, ok := listOf(v); ok {
+		m.looks(len(items))
 		return items
 	}
 	if _, ok := v.(*Obj); ok {
@@ -1172,7 +1170,7 @@ func (m *jsModule) arguments(s *jsScope, at jsread.Node) any {
 		for i := range f.list.vars {
 			name := f.fn.Params[i].Name
 			if !slices.ContainsFunc(f.fn.Params[i+1:], func(p *jsread.Pattern) bool { return p.Name == name }) {
-				f.list.vars[i] = own.vars.get(name)
+				f.list.vars[i] = own.get(name)
 			}
 		}
 	}

@@ -218,6 +218,7 @@ type jsRun struct {
 	trying          int             // the calls of tryNode that run
 	symbols         int             // how many were made with Symbol()
 	generators      map[*jsGen]bool // those that have started and not ended
+	blocks, called  []*jsScope      // that nothing uses any more, see free
 	waiting         int             // the levels of code that those keep which wait
 	warn            func(string)    // gets what the plugin that runs writes there, or nil
 	api             *PluginAPI      // what the plugin that runs got
@@ -242,16 +243,14 @@ type jsRun struct {
 	entries         map[*PluginDef]any // what the config has for them, see entry
 
 	globals   map[string]any  // see global
+	fixed     []any           // those of them that names in the files mean, see jsWhere
 	made      map[string]any  // the global variables that the config made
 	builtins  map[string]any  // see tailwindModule
 	colors    *Obj            // tailwindcss/colors, which functions in the theme get too
 	lastIndex map[*RegExp]int // where exec() and test() go on with the flag g, if that is not 0
 	regexps   map[RegExp]*jsRegex
-	long      struct { // see units
-		texts [4]string
-		units [4][]uint16
-		next  int
-	}
+	long      jsLong
+	brief     []*jsBrief                          // that no call uses now
 	templates map[*jsread.TemplateStrings]*jsList // see templateStrings
 
 	prepareStack *any // what the config put into Error.prepareStackTrace, see jsstack.go
@@ -269,6 +268,8 @@ type jsModule struct {
 	passedOn map[string]*jsModule // see passOnAll
 	json     any
 	scope    *jsScope
+	where    []jsWhere // for each name in the file, by its number
+	sites    []jsSite  // the same for each call
 
 	require *jsNative // see requireFunction
 
@@ -408,17 +409,9 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	m.saysES = r.reader != nil && jsmodule.SaysES(src)
 	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
-	m.scope = &jsScope{call: &jsFrame{}}
-	if !m.isES {
-		m.scope.vars.set("exports", &jsVar{value: exports})
-		m.scope.vars.set("module", &jsVar{value: m.module})
-	}
+	m.scope, m.where, m.sites = m.fileScope(), make([]jsWhere, f.Numbers+1), make([]jsSite, f.Calls+1)
 	if byNode && !m.isES {
 		m.scope.call.this = exports
-	}
-	m.declareVars(m.scope, f.Vars)
-	if f.Hoisted != nil && !m.strict(m.scope, nil) {
-		m.declareVars(m.scope, f.Hoisted)
 	}
 	m.esm = m.isES || slices.ContainsFunc(f.Body, isExport)
 	if m.esm {
@@ -426,6 +419,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 		m.declareExports(f.Body)
 	}
 	m.names = exports.Len()
+	m.hoist(m.scope)
 	m.run.exec(m, m.scope, f.Body)
 	m.done, done = true, true
 	if m.isCulori(src) {
@@ -527,7 +521,7 @@ func isExportAll(d *jsread.ExportNames) bool {
 // export makes a variable of the file an export.
 func (m *jsModule) export(name, variable string, at jsread.At) {
 	m.exports.put(name, &jsGetter{of: func() any {
-		if v := m.scope.find(variable); !m.done && (v == nil || v.unready) {
+		if v := m.scope.get(variable); !m.done && (v == nil || v.state == isUnready) {
 			return nil // not yet, for files that import each other
 		}
 		return m.lookup(m.scope, &jsread.Ident{At: at, Name: variable})
@@ -1013,6 +1007,7 @@ var pathModule = func() *jsHost {
 				if !ok {
 					c.m.fail(c.at, "path.%s needs strings", name)
 				}
+				c.m.looks(len(s))
 				args[i] = s
 			}
 			return f(c, args)

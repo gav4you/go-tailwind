@@ -23,6 +23,10 @@ type parser struct {
 	types        bool      // there is syntax of TypeScript
 	modules      bool      // there is syntax of ES modules
 	accessible   bool      // a parameter with a word like private came, which makes it a property
+	numbers      int32     // the last one that a name got
+	calls        int32     // and that a Call got
+	closures     int       // how many functions and classes there were
+	ownArguments bool      // the word arguments was in this function, or in an arrow function in it
 
 	depth  int              // of what is around the current token
 	height int              // of the tree that was read last, in this place of its parent
@@ -133,6 +137,8 @@ func parse(name, src string, layout *Layout) (f *File, err error) {
 	if p.hoists {
 		f.Hoisted = hoisted(f.Body, "exports", "require", "module", "__filename", "__dirname")
 	}
+	f.Scope, f.Numbers = scopeOf(true, nil, f.Vars, f.Body).and(f.Hoisted), int(p.numbers)
+	f.Calls = int(p.calls)
 	f.Types, f.Modules, f.Strict = p.types, p.modules, p.strict(f.Body)
 	return f, nil
 }
@@ -287,7 +293,7 @@ func (p *parser) semicolon() {
 
 // ---- statements ----
 
-func (p *parser) block() []Stmt {
+func (p *parser) statements() []Stmt {
 	open := p.tok
 	p.expect("{")
 	out := []Stmt{}
@@ -296,6 +302,98 @@ func (p *parser) block() []Stmt {
 	}
 	p.declaredOnce(nil, out)
 	return out
+}
+
+// block parses { ... } with a scope of its own.
+func (p *parser) block() Body {
+	before := p.closures
+	return p.bodyOf(before, p.statements())
+}
+
+// single parses the statement after if (...) and the like.
+func (p *parser) single() Body {
+	before := p.closures
+	return p.bodyOf(before, p.statement())
+}
+
+// bodyOf makes a Body. before is how many functions and classes there were before it.
+func (p *parser) bodyOf(before int, body []Stmt) Body {
+	if !slices.ContainsFunc(body, declares) {
+		return Body{Stmts: body}
+	}
+	return Body{body, scopeOf(p.closures > before, nil, nil, body)}
+}
+
+// declares reports whether a statement gives the scope around it a name.
+func declares(st Stmt) bool {
+	switch d := st.(type) {
+	case *VarDecl:
+		return d.Kind != "var"
+	case *FuncDecl, *Import:
+		return true
+	}
+	return false
+}
+
+// scopeOf makes the Scope for parameters, the names of var statements and what bodies declare.
+func scopeOf(kept bool, params []*Pattern, vars []string, bodies ...[]Stmt) *Scope {
+	s := &Scope{Kept: kept}
+	for _, p := range params {
+		s.declare(p)
+	}
+	s.Late = len(s.Names)
+	for _, body := range bodies {
+		for _, st := range body {
+			if d, ok := st.(*VarDecl); ok && d.Kind != "var" {
+				s.declare(d.Target)
+			}
+		}
+	}
+	s.Early = len(s.Names)
+	for _, name := range vars {
+		s.add(name)
+	}
+	for _, body := range bodies {
+		for _, st := range body {
+			switch d := st.(type) {
+			case *FuncDecl:
+				d.Index = s.add(d.Func.Name)
+				s.First = append(s.First, d)
+			case *Import:
+				for _, name := range d.Locals() {
+					s.add(name)
+				}
+				s.First = append(s.First, d)
+			}
+		}
+	}
+	return s
+}
+
+// and gives s its Sloppy.
+func (s *Scope) and(hoisted []string) *Scope {
+	if hoisted != nil {
+		s.Sloppy = s.With(hoisted...)
+	}
+	return s
+}
+
+// declare adds the names of a pattern, and tells it where they are.
+func (s *Scope) declare(p *Pattern) {
+	if p == nil {
+		return
+	}
+	if p.Kind == NamePattern {
+		p.Index = int32(s.add(p.Name))
+		return
+	}
+	for _, prop := range p.Props {
+		s.declare(prop.Target)
+	}
+	for _, e := range p.Elems {
+		s.declare(e)
+	}
+	s.declare(p.Rest)
 }
 
 // declaredOnce stops at a name that the statements of a block declare twice. Only var
@@ -351,12 +449,44 @@ func (p *parser) body(f *Func, generator bool) {
 		p.vars, p.generator, p.async, p.hoists, p.inner, p.labels = vars, generator, async, hoists, inner, labels
 	}(p.vars, p.generator, p.async, p.hoists, p.inner, p.labels)
 	p.vars, p.generator, p.async, p.hoists, p.inner, p.labels = &f.Vars, generator, f.Async, false, 0, nil
-	f.Body = p.block()
-	p.declaredOnce(f.names(), f.Body)
+	f.Body.Stmts = p.statements()
+	p.declaredOnce(f.names(), f.Body.Stmts)
 	if p.hoists {
-		f.Hoisted = hoisted(f.Body, f.names()...)
+		f.Hoisted = hoisted(f.Body.Stmts, f.names()...)
 	}
-	f.Strict = p.strict(f.Body)
+	f.Strict = p.strict(f.Body.Stmts)
+}
+
+// outside is what the parser knew before a function.
+type outside struct {
+	closures  int
+	arguments bool
+}
+
+// begin is for the start of a function, with its parameters.
+func (p *parser) begin() outside {
+	around := outside{p.closures, p.ownArguments}
+	p.ownArguments = false
+	return around
+}
+
+// end gives a function its scopes.
+func (p *parser) end(f *Func, around outside) {
+	f.Arguments = p.ownArguments && !f.Arrow
+	p.ownArguments = around.arguments || p.ownArguments && f.Arrow
+	kept := p.closures > around.closures || f.Arguments || f.Yields
+	p.closures++
+	params := f.Params
+	if f.Rest != nil {
+		params = append(slices.Clip(params), f.Rest)
+	}
+	if f.Defaults {
+		f.Scope = scopeOf(kept, params, nil)
+		f.Body.Scope = scopeOf(kept, nil, f.Vars, f.Body.Stmts).and(f.Hoisted)
+		return
+	}
+	f.Scope = scopeOf(kept, params, f.Vars, f.Body.Stmts).and(f.Hoisted)
+	f.Simple = f.Rest == nil && f.Scope.Late == len(f.Params) && !slices.ContainsFunc(f.Params, func(p *Pattern) bool { return p.Kind != NamePattern })
 }
 
 // names are those of the parameters.
@@ -400,12 +530,12 @@ func hoisted(body []Stmt, params ...string) (names []string) {
 					names = append(names, name)
 				}
 			case *Block:
-				block(d.Body, taken, true)
+				block(d.Body.Stmts, taken, true)
 			case *Labeled:
-				block(d.Body, taken, true)
+				block(d.Body.Stmts, taken, true)
 			case *If:
-				block(d.Then, taken, true)
-				block(d.Else, taken, true)
+				block(d.Then.Stmts, taken, true)
+				block(d.Else.Stmts, taken, true)
 			case *Loop:
 				taken := taken
 				for _, st := range d.Init {
@@ -413,12 +543,12 @@ func hoisted(body []Stmt, params ...string) (names []string) {
 						taken = append(taken, v.Target.Names()...)
 					}
 				}
-				block(d.Body, taken, true)
+				block(d.Body.Stmts, taken, true)
 			case *ForOf:
 				if d.Kind == "" || d.Kind == "var" {
-					block(d.Body, taken, true)
+					block(d.Body.Stmts, taken, true)
 				} else {
-					block(d.Body, append(taken, d.Target.Names()...), true)
+					block(d.Body.Stmts, append(taken, d.Target.Names()...), true)
 				}
 			case *Switch:
 				var all []Stmt
@@ -427,13 +557,13 @@ func hoisted(body []Stmt, params ...string) (names []string) {
 				}
 				block(all, taken, true)
 			case *Try:
-				block(d.Body, taken, true)
+				block(d.Body.Stmts, taken, true)
 				if d.Param != nil && d.Param.Kind != NamePattern {
-					block(d.Catch, append(taken, d.Param.Names()...), true)
+					block(d.Catch.Stmts, append(taken, d.Param.Names()...), true)
 				} else {
-					block(d.Catch, taken, true)
+					block(d.Catch.Stmts, taken, true)
 				}
-				block(d.Finally, taken, true)
+				block(d.Finally.Stmts, taken, true)
 			}
 		}
 	}
@@ -498,9 +628,9 @@ func (p *parser) statement() []Stmt {
 	case "if":
 		p.next()
 		s := &If{At: at, Test: p.condition()}
-		s.Then = p.statement()
+		s.Then = p.single()
 		if p.eat("else") {
-			s.Else = p.statement()
+			s.Else = p.single()
 		}
 		return one(s)
 	case "import":
@@ -514,11 +644,11 @@ func (p *parser) statement() []Stmt {
 	case "while":
 		p.next()
 		l := &Loop{At: at, Labels: ofLoop(labels), Test: p.condition()}
-		l.Body = p.statement()
+		l.Body = p.single()
 		return one(l)
 	case "do":
 		p.next()
-		l := &Loop{At: at, Labels: ofLoop(labels), Do: true, Body: p.statement()}
+		l := &Loop{At: at, Labels: ofLoop(labels), Do: true, Body: p.single()}
 		p.expect("while")
 		l.Test = p.condition()
 		p.eat(";")
@@ -533,7 +663,7 @@ func (p *parser) statement() []Stmt {
 	case "try":
 		p.next()
 		t := &Try{At: at, Body: p.block()}
-		if p.eat("catch") {
+		if before := p.closures; p.eat("catch") {
 			if p.eat("(") {
 				t.Param = p.pattern()
 				p.typeAnnotation()
@@ -541,10 +671,11 @@ func (p *parser) statement() []Stmt {
 			}
 			t.Catch = p.block()
 			if t.Param != nil {
-				p.declaredOnce(t.Param.Names(), t.Catch)
+				p.declaredOnce(t.Param.Names(), t.Catch.Stmts)
+				t.Scope = scopeOf(p.closures > before, []*Pattern{t.Param}, nil)
 			}
 		}
-		if t.Catch == nil && !p.tok.is("finally") {
+		if t.Catch.Stmts == nil && !p.tok.is("finally") {
 			p.unexpected()
 		}
 		if p.eat("finally") {
@@ -578,7 +709,7 @@ func (p *parser) statement() []Stmt {
 	case "class":
 		c, name := p.class()
 		if name != "" {
-			return one(&VarDecl{At: at, Kind: "let", Target: &Pattern{At: at, Name: name}, Init: c})
+			return one(&VarDecl{At: at, Kind: "let", Target: p.namePattern(at, name), Init: c})
 		}
 		return one(&ExprStmt{at, c})
 	case "abstract":
@@ -629,10 +760,10 @@ func (p *parser) labeled(before int) []Stmt {
 	p.next()
 	p.labels = append(p.labels, label{name: name, number: l.Label})
 	p.before = before + 1
-	l.Body = p.statement()
+	l.Body = p.single()
 	p.labels = p.labels[:len(p.labels)-1]
-	if len(l.Body) == 1 {
-		if _, ok := l.Body[0].(*FuncDecl); ok {
+	if len(l.Body.Stmts) == 1 {
+		if _, ok := l.Body.Stmts[0].(*FuncDecl); ok {
 			return p.unsupported(l.At, "a function after a label")
 		}
 	}
@@ -660,7 +791,7 @@ func (p *parser) condition() Node {
 }
 
 func (p *parser) forStatement(labels []int) []Stmt {
-	at := p.at()
+	at, before := p.at(), p.closures
 	p.next()
 	await := p.eat("await")
 	p.expect("(")
@@ -676,7 +807,10 @@ func (p *parser) forStatement(labels []int) []Stmt {
 			p.next()
 			f.X = p.expression()
 			p.expect(")")
-			f.Body = p.statement()
+			f.Body = p.single()
+			if kind != "var" {
+				f.Scope = scopeOf(p.closures > before, []*Pattern{target}, nil)
+			}
 			if await {
 				return p.unsupported(at, "for await")
 			}
@@ -695,7 +829,7 @@ func (p *parser) forStatement(labels []int) []Stmt {
 			p.next()
 			f.X = p.expression()
 			p.expect(")")
-			f.Body = p.statement()
+			f.Body = p.single()
 			if await {
 				return p.unsupported(at, "for await")
 			}
@@ -713,7 +847,8 @@ func (p *parser) forStatement(labels []int) []Stmt {
 		l.Step = p.expression()
 	}
 	p.expect(")")
-	l.Body = p.statement()
+	l.Body = p.single()
+	l.Scope = p.bodyOf(before, l.Init).Scope
 	return one(l)
 }
 
@@ -721,7 +856,7 @@ func (p *parser) switchStatement() []Stmt {
 	s := &Switch{At: p.at()}
 	p.next()
 	s.X = p.condition()
-	open := p.tok
+	open, before := p.tok, p.closures
 	p.expect("{")
 	for !p.closes(open, "}") {
 		var c Case
@@ -735,11 +870,15 @@ func (p *parser) switchStatement() []Stmt {
 		}
 		s.Cases = append(s.Cases, c)
 	}
-	bodies := make([][]Stmt, len(s.Cases))
+	bodies, own := make([][]Stmt, len(s.Cases)), false
 	for i, c := range s.Cases {
 		bodies[i] = c.Body
+		own = own || slices.ContainsFunc(c.Body, declares)
 	}
 	p.declaredOnce(nil, bodies...)
+	if own {
+		s.Scope = scopeOf(p.closures > before, nil, nil, bodies...)
+	}
 	return one(s)
 }
 
@@ -916,13 +1055,13 @@ func (p *parser) exportDeclaration() []Stmt {
 		case p.atFunction():
 			f := p.function(true)
 			switch {
-			case f.Body == nil:
+			case f.Body.Stmts == nil:
 				return nil
 			case f.Name == "":
 				giveName(f, "default", true)
 				return one(&ExportDefault{at, f})
 			}
-			return []Stmt{&FuncDecl{At: f.At, Func: f}, &ExportDefault{at, &Ident{at, f.Name}}}
+			return []Stmt{&FuncDecl{At: f.At, Func: f}, &ExportDefault{at, p.ident(at, f.Name)}}
 		case p.atClass():
 			start := p.at()
 			c, name := p.class()
@@ -930,7 +1069,7 @@ func (p *parser) exportDeclaration() []Stmt {
 				giveName(c, "default", true)
 				return one(&ExportDefault{at, c})
 			}
-			return []Stmt{&VarDecl{At: start, Kind: "let", Target: &Pattern{At: start, Name: name}, Init: c}, &ExportDefault{at, &Ident{at, name}}}
+			return []Stmt{&VarDecl{At: start, Kind: "let", Target: p.namePattern(start, name), Init: c}, &ExportDefault{at, p.ident(at, name)}}
 		case p.tok.is("interface"):
 			p.typeDeclaration()
 			return nil
@@ -1003,7 +1142,7 @@ func (p *parser) atFunction() bool {
 // that has only types: an overload, or a function in a `declare`.
 func (p *parser) functionDeclaration() []Stmt {
 	d := &FuncDecl{At: p.at(), Func: p.function(true)}
-	if d.Func.Body == nil {
+	if d.Func.Body.Stmts == nil {
 		return nil
 	}
 	p.hoists = p.hoists || p.inner > 1
@@ -1013,7 +1152,7 @@ func (p *parser) functionDeclaration() []Stmt {
 // function parses from the keyword on: async function* name(params) { body }. With
 // bodyless set the body can be missing, and is nil then.
 func (p *parser) function(bodyless bool) *Func {
-	f := &Func{At: p.at()}
+	f, around := &Func{At: p.at()}, p.begin()
 	f.Async = p.eat("async")
 	p.expect("function")
 	generator := p.eat("*")
@@ -1023,10 +1162,12 @@ func (p *parser) function(bodyless bool) *Func {
 	}
 	p.signature(f)
 	if bodyless && !p.tok.is("{") {
+		p.ownArguments = around.arguments
 		p.semicolon()
 		return f
 	}
 	p.body(f, generator)
+	p.end(f, around)
 	f.text = Range{Start: int(f.At), End: p.last}
 	return f
 }
@@ -1088,6 +1229,20 @@ func (p *parser) defaultValue(pt *Pattern) {
 	}
 }
 
+// ident makes the name that stands at a place.
+func (p *parser) ident(at At, name string) *Ident {
+	p.numbers++
+	p.ownArguments = p.ownArguments || name == "arguments"
+	return &Ident{at, name, p.numbers}
+}
+
+// namePattern makes a pattern of a name.
+func (p *parser) namePattern(at At, name string) *Pattern {
+	p.numbers++
+	p.ownArguments = p.ownArguments || name == "arguments"
+	return &Pattern{At: at, Name: name, No: p.numbers}
+}
+
 func (p *parser) pattern() *Pattern {
 	defer p.leave(p.enter(1))
 	pt := &Pattern{At: p.at()}
@@ -1108,7 +1263,7 @@ func (p *parser) pattern() *Pattern {
 			if p.eat(":") {
 				prop.Target = p.pattern()
 			} else if shorthand {
-				prop.Target = &Pattern{At: at, Name: prop.Name}
+				prop.Target = p.namePattern(at, prop.Name)
 			} else {
 				p.expect(":")
 			}
@@ -1141,7 +1296,7 @@ func (p *parser) pattern() *Pattern {
 		if p.tok.kind == tokName && slices.Contains(reserved, p.tok.text) {
 			p.unexpected()
 		}
-		pt.Name = p.name()
+		return p.namePattern(pt.At, p.name())
 	}
 	return pt
 }
@@ -1247,7 +1402,7 @@ func (p *parser) assignment() (x Node) {
 func assigned(x Node) *Pattern {
 	switch x := x.(type) {
 	case *Ident:
-		return &Pattern{At: x.At, Name: x.Name}
+		return &Pattern{At: x.At, Name: x.Name, No: x.No}
 	case *Member:
 		return &Pattern{At: x.At, Kind: MemberPattern, Member: x}
 	case *Pattern:
@@ -1308,6 +1463,7 @@ func (p *parser) arrow() Node {
 	at := p.at()
 	f := &Func{At: at}
 	async := false
+	var around outside
 	head := func() {
 		if p.tok.is("async") && !p.peek().is("=>") {
 			async = true
@@ -1335,7 +1491,9 @@ func (p *parser) arrow() Node {
 	default:
 		return nil
 	}
+	around = p.begin()
 	if !p.try("an arrow function", head) {
+		p.ownArguments = around.arguments
 		return nil
 	}
 	f.Arrow, f.Async = true, async
@@ -1348,6 +1506,7 @@ func (p *parser) arrow() Node {
 		p.generator, p.async = generator, outside
 	}
 	f.text = Range{Start: int(at), End: p.last}
+	p.end(f, around)
 	return f
 }
 
@@ -1457,7 +1616,8 @@ func (p *parser) postfix(x Node) Node {
 		case p.eat("?."):
 			switch {
 			case p.tok.is("("):
-				x = &Call{At(x.Offset()), x, p.arguments(), true}
+				x = p.call(x, p.arguments())
+				x.(*Call).Optional = true
 			case p.eat("["):
 				x = &Member{At: at, X: x, Index: p.expression(), Optional: true}
 				p.expect("]")
@@ -1466,12 +1626,12 @@ func (p *parser) postfix(x Node) Node {
 			}
 		case p.tok.is("("):
 			_, super := x.(*Super)
-			x = &Call{At(x.Offset()), x, p.arguments(), false}
+			x = p.call(x, p.arguments())
 			if super && p.super == nil {
 				p.super = x
 			}
 		case p.tok.is("`"):
-			x = &Call{At: At(x.Offset()), Fn: x, Args: p.tagged()}
+			x = p.call(x, p.tagged())
 		case p.tok.is("!") && !p.tok.newline: // x!: TypeScript's non-null
 			p.types = true
 			p.next()
@@ -1489,6 +1649,11 @@ func (p *parser) postfix(x Node) Node {
 		}
 		p.link()
 	}
+}
+
+func (p *parser) call(fn Node, args []Node) Node {
+	p.calls++
+	return &Call{At: At(fn.Offset()), Fn: fn, Args: args, No: p.calls}
 }
 
 // member parses .name or [index] after x.
@@ -1556,7 +1721,9 @@ func (p *parser) primary() Node {
 			return &Literal{at, Null{}}
 		case "function", "async":
 			if p.atFunction() {
-				return p.function(false)
+				f := p.function(false)
+				f.callsItself()
+				return f
 			}
 		case "class":
 			c, _ := p.class()
@@ -1587,7 +1754,7 @@ func (p *parser) primary() Node {
 			if p.eat(".") {
 				p.modules = true
 				p.name()
-				return &Ident{at, "import.meta"}
+				return p.ident(at, "import.meta")
 			}
 			p.arguments()
 			return &Unsupported{at, "a dynamic import"}
@@ -1604,7 +1771,7 @@ func (p *parser) primary() Node {
 		if slices.Contains(reserved, p.tok.text) {
 			p.unexpected()
 		}
-		return &Ident{at, p.name()}
+		return p.ident(at, p.name())
 	case tokPunct:
 		switch p.tok.text {
 		case "(":
@@ -1684,16 +1851,17 @@ func (p *parser) property(at At) Prop {
 	key := p.src[start:p.last]
 	switch {
 	case p.tok.is("(") || p.tok.is("<"):
-		f := &Func{At: at, Method: true, Async: what == "async"}
+		f, around := &Func{At: at, Method: true, Async: what == "async"}, p.begin()
 		p.signature(f)
 		p.body(f, generator)
+		p.end(f, around)
 		f.text = Range{Start: int(at), End: p.last}
 		prop.Value, prop.Getter, prop.Setter = f, what == "get", what == "set"
 	case p.eat(":"):
 		prop.Value = p.assignment()
 		prop.Proto = prop.Name == "__proto__"
 	case shorthand && !slices.Contains(reserved, prop.Name):
-		prop.Value = &Ident{at, prop.Name}
+		prop.Value = p.ident(at, prop.Name)
 		if p.eat("=") {
 			prop.Default = p.assignment()
 			giveName(prop.Default, prop.Name, true)
@@ -1810,16 +1978,20 @@ func (p *parser) class() (c Node, name string) {
 		x.Name, x.Extends = p.classHead()
 		p.classBody(x)
 		x.Constructor.text = Range{Start: int(x.At), End: p.last}
+		x.Scope = x.scope()
+		p.closures++
 		c, name = x, x.Name
 	}) {
 		return c, name
 	}
-	f := &Func{At: p.at(), Class: true, Unread: true}
+	f := &Func{At: p.at(), Class: true, Unread: true, Scope: &Scope{Kept: true}}
 	f.Name, _ = p.classHead()
 	start := p.tok.start
 	p.skipBalancedAt("{")
 	f.text = Range{Start: int(f.At), End: p.last}
 	f.stops(p.unsupported(f.At, "a class"))
+	f.callsItself()
+	p.closures++
 	if strings.Contains(p.src[start:p.last], "static") {
 		return &Unsupported{f.At, "a class"}, ""
 	}
@@ -1860,7 +2032,28 @@ func (p *parser) classBody(c *Class) {
 		p.classMember(c)
 	}
 	if c.Constructor == nil {
-		c.Constructor = &Func{At: c.At, Name: c.Name, Class: true, Strict: true}
+		c.Constructor = &Func{At: c.At, Name: c.Name, Class: true, Strict: true, Scope: &Scope{}, Simple: true}
+	}
+}
+
+// scope has the name of a class, and its private names.
+func (c *Class) scope() *Scope {
+	s := &Scope{Kept: true}
+	if c.Name != "" {
+		s.add(c.Name)
+	}
+	for _, d := range c.Members {
+		if d.Private {
+			s.add(d.Name)
+		}
+	}
+	return s
+}
+
+// callsItself lets a function expression know its own name.
+func (f *Func) callsItself() {
+	if f.Name != "" {
+		f.Self = &Scope{Names: []string{f.Name}, Kept: true}
 	}
 }
 
@@ -1890,8 +2083,9 @@ words:
 		p.next()
 	}
 	if m.Static && p.tok.is("{") {
-		f := &Func{At: p.at(), Method: true}
+		f, around := &Func{At: p.at(), Method: true}, p.begin()
 		p.body(f, false)
+		p.end(f, around)
 		f.Strict = true
 		m.Block, m.Value = true, f
 		c.Members = append(c.Members, m)
@@ -1928,8 +2122,10 @@ words:
 		p.typeAnnotation()
 		m.Field = true
 		if p.eat("=") {
+			around := p.begin()
 			f.At, f.Strict = p.at(), true
 			f.Result = p.assignment()
+			p.end(f, around)
 			if m.Computed == nil {
 				giveName(f.Result, m.Name, !m.Private)
 			}
@@ -1948,12 +2144,13 @@ words:
 	p.accessible = false
 	defer func(outside Node) { p.super = outside }(p.super)
 	p.super = nil
+	around := p.begin()
 	p.signature(f)
 	if p.accessible {
 		p.unexpected() // the parameter would be a property too
 	}
 	if !p.tok.is("{") { // only its type
-		p.types = true
+		p.types, p.ownArguments = true, around.arguments
 		p.semicolon()
 		return
 	}
@@ -1961,6 +2158,7 @@ words:
 		p.unexpected()
 	}
 	p.body(f, generator)
+	p.end(f, around)
 	f.Strict, f.text.End = true, p.last
 	if constructor {
 		f.Name, f.Method, f.Class, f.Super = c.Name, false, true, p.super

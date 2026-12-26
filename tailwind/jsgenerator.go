@@ -124,7 +124,7 @@ func (g *jsGen) start() {
 				panic(e)
 			}
 		}()
-		g.value, _ = r.exec(g.f.m, g.scope, g.f.fn.Body)
+		g.value, _ = r.exec(g.f.m, g.scope, g.f.fn.Body.Stmts)
 	})
 	if r.generators == nil {
 		r.generators = map[*jsGen]bool{}

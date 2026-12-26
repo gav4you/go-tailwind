@@ -316,7 +316,9 @@ var prototypes = func() map[string]*jsHost {
 var (
 	arrayPrototype    = prototypes["Array"]
 	functionPrototype = prototypes["Function"]
+	numberPrototype   = prototypes["Number"]
 	objectPrototype   = prototypes["Object"]
+	regexpPrototype   = prototypes["RegExp"]
 	stringPrototype   = prototypes["String"]
 )
 
