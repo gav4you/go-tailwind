@@ -51,13 +51,13 @@ module.exports = (options = {}) => {
     postcssPlugin: 'go4wind',
     async Once(root, { result, postcss }) {
       const { from, parser, syntax, stringifier } = result.opts
-      const isCSS = !parser && !syntax
+      const more = (parser || syntax) && moreThanCSS()
       const dir = resolve(base)
       const { rawCache } = root
-      const { css, nodes } = print(root, postcss, isCSS)
+      const { css, nodes } = print(root, postcss, more)
       const { version } = result.processor || {}
       let answer = await ask(command, { css, from, config, dir, tailwind4: true, nodes: true, postcss: version })
-      if (!isCSS) answer = JSON.parse(show(JSON.stringify(answer)))
+      if (more) answer = more.show(answer)
 
       const isTailwind4 = answer.version === 4
       let inputs = [] // the files of a tree
@@ -107,27 +107,15 @@ module.exports = (options = {}) => {
         // need it to find the files that a url() names, and source maps are made
         // of it.
         if (root.source && !root.source.end) root.source.end = root.source.start
-        const make = ({ type, nodes: children, source, orphan, ...parts }) => {
-          const origin = nodes.get(source) || root
-          // In Sass or Less, a node that was there before can be more than CSS knows: a
-          // .mixin() is an at-rule too. So only what Tailwind changes in one is new
-          const isOld =
-            !isCSS && !children && origin.type === type.toLowerCase() && origin.name === parts.name && origin.prop === parts.prop
-          const node = isOld ? origin.clone() : postcss[type](parts)
-          if (isOld) {
-            const { params, value, important, raws } = parts
-            if (type === 'atRule') node.params = params
-            if (type === 'decl') Object.assign(node, { value, important })
-            node.raws.before = raws.before
-          }
-          node.source = origin.source
+        const make = ({ type, source, nodes: _, orphan, ...parts }) => {
+          const node = (more && more.restore(parts)) || postcss[type](parts)
+          node.source = (nodes.get(source) || root).source
           return node
         }
         root.raws = { ...root.raws, ...answer.root.raws }
         root.removeAll()
         appendNodes(root, answer.root.nodes, make)
-        const printer = stringifier || syntax
-        if (printer) root.walkComments((comment) => endLine(comment, printer))
+        if (stringifier || syntax) root.walkComments((comment) => endLine(comment, stringifier || syntax))
         return
       }
 
@@ -149,36 +137,80 @@ module.exports.postcss = true
 
 // print returns the CSS of a stylesheet, and its nodes by the byte where they
 // begin in it.
-function print(root, postcss, isCSS) {
+function print(root, postcss, more) {
   let css = ''
   let length = 0
   const nodes = new Map()
   postcss.stringify(root, (text, node, type) => {
     if (node === root) return // a byte order mark, which stays with root
-    if (node && type !== 'end') nodes.set(length, node)
-    if (!isCSS) text = hide(text, node)
+    if (node && type !== 'end') {
+      nodes.set(length, node)
+      if (more) text = more.hide(text, node)
+    }
     css += text
     length += Buffer.byteLength(text)
   })
   return { css, nodes }
 }
 
-// Sass and Less have #{$name} and @{name} where CSS can't have braces, and a comment
-// that begins with // can have the end of another one in it. In place of these, go4wind
-// gets signs that no text has, and show puts them back.
-const signs = ['#{', '@{', '}', '*/']
-const sign = (text) => String.fromCharCode(0xfdd0 + signs.indexOf(text))
-const show = (text) => text.replace(/[\ufdd0-\ufdd3]/g, (sign) => signs[sign.charCodeAt() - 0xfdd0])
-const hide = (text, node) =>
-  node && node.type === 'comment'
-    ? text.replace(/\*\/(?!$)/g, sign)
-    : text.replace(/([#@]\{)([^{}]*)\}/g, (_, start, name) => sign(start) + name + sign('}'))
+// moreThanCSS is for the parts of Sass and Less that CSS doesn't have. go4wind gets
+// signs in their place, which no text has, and what it answers gets the parts back.
+function moreThanCSS() {
+  const kept = []
+  const keep = (part) => `\ufdd3${kept.push(part) - 1}\ufdd4`
+  const braces = ['#{', '@{', '}'] // of #{$name} and @{name}
+  const sign = (text) => String.fromCharCode(0xfdd0 + braces.indexOf(text))
+
+  // hide returns the text of a node without them.
+  function hide(text, node) {
+    if (node.type === 'comment') return `/*${keep(node)}*/`
+    const isCall = node.mixin || node.function // .rounded(); and each(); in Less
+    const isNested = node.type === 'decl' && node.nodes // font: bold { family: serif } in Sass
+    let start = ''
+    if (isCall || isNested) {
+      start = `@${keep(node)}`
+      const hasFunction = isCall && /\b(theme|screen)\(/.test(text)
+      text = hasFunction ? text.slice(1 + node.name.length) : text.endsWith(';') ? ';' : ''
+    }
+    for (const raw of Object.values(node.raws)) {
+      const own = raw && (raw.scss || raw.less) // where PostCSS has made /* */ of //
+      if (own) text = text.replace(raw.raw, () => own)
+    }
+    text = text.replace(comments, (part) => (part.startsWith('//') ? `/*${keep(part)}*/` : part))
+    for (let last; text !== last; ) {
+      last = text
+      text = text.replace(/([#@]\{)([^{}]*)\}/g, (_, open, name) => sign(open) + name + sign('}'))
+    }
+    return start + text
+  }
+
+  // show returns an answer with all of them but the nodes, and restore the node for
+  // which one in the answer stands.
+  function show(answer) {
+    const json = JSON.stringify(answer)
+      .replace(/\/\*\ufdd3(\d+)\ufdd4\*\//g, (_, i) => JSON.stringify(kept[i]).slice(1, -1))
+      .replace(/[\ufdd0-\ufdd2]/g, (sign) => braces[sign.charCodeAt() - 0xfdd0])
+    return JSON.parse(json)
+  }
+  function restore({ name, text, params, raws }) {
+    const [, i] = /^\ufdd3(\d+)\ufdd4$/.exec(name ?? text) || []
+    if (!i) return
+    const node = kept[i].clone()
+    node.raws.before = raws.before
+    if (params) node.params = params
+    return node
+  }
+  return { hide, show, restore }
+}
+// The other three can have a // that begins no comment.
+const comments = /"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'|\/\*[^]*?\*\/|\burl\((?!\s*["'])(?:[^()]|\([^()]*\))*\)|\/\/[^\n\r\f]*/g
 
 // endLine puts what comes behind a comment with // on the next line. Tailwind puts it
 // on the same one, where it would be a part of the comment.
-function endLine(comment, printer) {
+function endLine(comment, stringifier) {
   const { raws } = comment.next() || {}
-  if (raws && !/[\n\r\f]/.test(raws.before) && comment.toString(printer).startsWith('//')) raws.before = '\n' + raws.before
+  if (!raws || /[\n\r\f]/.test(raws.before ?? '\n')) return
+  if (comment.toString(stringifier).startsWith('//')) raws.before = '\n' + raws.before
 }
 
 // appendNodes adds the nodes that Tailwind 3 made to parent, and returns that. It adds

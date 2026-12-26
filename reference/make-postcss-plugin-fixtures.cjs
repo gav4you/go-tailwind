@@ -265,6 +265,7 @@ async function syntaxes() {
   const sheets = {
     'postcss-scss': `
 // first, with "quotes' and */
+/// with three
 $space: ( a: 1px, // of a map
   b: 2px );
 %box { top: 0 }
@@ -276,16 +277,25 @@ $space: ( a: 1px, // of a map
   #{$side}: map-get($space, a); margin-#{$side}: calc(100% - #{$width}); font: bold { family: x; size: 1px }
   width: 1px // in a value
     + 2px;
+  height: // it's } in front of one
+    1px;
+  background: url(//example.org/a.png) "//";
 }
 @media #{$query} { @include box($space) { .d { @apply flex } } }
-@tailwind utilities;
+.f, // it's } in a selector
+.f-#{"a#{$name}"}:nth-child(#{$n + 1}) // it's { behind one
+{ @apply flex }
+@layer components { .g { margin: 1px // in a layer
+  2px } }
+.h { @apply g }
+@tailwind components; @tailwind utilities;
 @each $i in 1, 2 { .e-#{$i} { width: $i } }
 // last`,
     'postcss-less': `
 // first, with "quotes' and */
 @color: red; @detached: { color: blue };
 .mixin(@a: 1; @b: 2) when (iscolor(@color)) { width: @a }
-.a-@{name}, .b { .mixin(1; 2) !important; .c; #ns > .mixin(); @detached(); color: theme('colors.red.500'); // of a declaration
+.a-@{name}, .b { .mixin(1; 2) !important; .c; #ns > .mixin(); @detached(); .mixin(theme('spacing.4')); .mixin({ top: 0; }); color: theme('colors.red.500'); // of a declaration
   @apply flex; }
 .c {
   // alone
@@ -299,7 +309,7 @@ $space: ( a: 1px, // of a map
 }); }
 // last`,
   }
-  const dir = project({ 'tailwind.config.js': "module.exports = { content: [{ raw: 'flex p-4' }] }" })
+  const dir = project({ 'tailwind.config.js': "module.exports = { content: [{ raw: 'flex p-4 g' }] }" })
   for (const [name, css] of Object.entries(sheets)) {
     const build = async (plugin) => (await newest([plugin]).process(css, { from: `${dir}/in.css`, syntax: require(name) })).css
     const want = (await build(tailwindcss())).replace(/(?<=of a declaration) /, '\n '), got = await build(go4wind({ command }))
