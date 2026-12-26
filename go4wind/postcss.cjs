@@ -50,12 +50,14 @@ module.exports = (options = {}) => {
   return {
     postcssPlugin: 'go4wind',
     async Once(root, { result, postcss }) {
-      const { from } = result.opts
+      const { from, parser, syntax, stringifier } = result.opts
+      const isCSS = !parser && !syntax
       const dir = resolve(base)
       const { rawCache } = root
-      const { css, nodes } = print(root, postcss)
+      const { css, nodes } = print(root, postcss, isCSS)
       const { version } = result.processor || {}
       let answer = await ask(command, { css, from, config, dir, tailwind4: true, nodes: true, postcss: version })
+      if (!isCSS) answer = JSON.parse(show(JSON.stringify(answer)))
 
       const isTailwind4 = answer.version === 4
       let inputs = [] // the files of a tree
@@ -105,10 +107,27 @@ module.exports = (options = {}) => {
         // need it to find the files that a url() names, and source maps are made
         // of it.
         if (root.source && !root.source.end) root.source.end = root.source.start
-        const sourceOf = (offset) => (nodes.get(offset) || root).source
+        const make = ({ type, nodes: children, source, orphan, ...parts }) => {
+          const origin = nodes.get(source) || root
+          // In Sass or Less, a node that was there before can be more than CSS knows: a
+          // .mixin() is an at-rule too. So only what Tailwind changes in one is new
+          const isOld =
+            !isCSS && !children && origin.type === type.toLowerCase() && origin.name === parts.name && origin.prop === parts.prop
+          const node = isOld ? origin.clone() : postcss[type](parts)
+          if (isOld) {
+            const { params, value, important, raws } = parts
+            if (type === 'atRule') node.params = params
+            if (type === 'decl') Object.assign(node, { value, important })
+            node.raws.before = raws.before
+          }
+          node.source = origin.source
+          return node
+        }
         root.raws = { ...root.raws, ...answer.root.raws }
         root.removeAll()
-        appendNodes(root, answer.root.nodes, sourceOf, postcss)
+        appendNodes(root, answer.root.nodes, make)
+        const printer = stringifier || syntax
+        if (printer) root.walkComments((comment) => endLine(comment, printer))
         return
       }
 
@@ -130,29 +149,42 @@ module.exports.postcss = true
 
 // print returns the CSS of a stylesheet, and its nodes by the byte where they
 // begin in it.
-function print(root, postcss) {
+function print(root, postcss, isCSS) {
   let css = ''
   let length = 0
   const nodes = new Map()
   postcss.stringify(root, (text, node, type) => {
     if (node === root) return // a byte order mark, which stays with root
     if (node && type !== 'end') nodes.set(length, node)
+    if (!isCSS) text = hide(text, node)
     css += text
     length += Buffer.byteLength(text)
   })
   return { css, nodes }
 }
 
+// Sass and Less have #{$name} and @{name} where CSS can't have braces, and a comment
+// that begins with // can have the end of another one in it. In place of these, go4wind
+// gets signs that no text has, and show puts them back.
+const signs = ['#{', '@{', '}', '*/']
+const sign = (text) => String.fromCharCode(0xfdd0 + signs.indexOf(text))
+const show = (text) => text.replace(/[\ufdd0-\ufdd3]/g, (sign) => signs[sign.charCodeAt() - 0xfdd0])
+const hide = (text, node) =>
+  node && node.type === 'comment'
+    ? text.replace(/\*\/(?!$)/g, sign)
+    : text.replace(/([#@]\{)([^{}]*)\}/g, (_, start, name) => sign(start) + name + sign('}'))
+
+// endLine puts what comes behind a comment with // on the next line. Tailwind puts it
+// on the same one, where it would be a part of the comment.
+function endLine(comment, printer) {
+  const { raws } = comment.next() || {}
+  if (raws && !/[\n\r\f]/.test(raws.before) && comment.toString(printer).startsWith('//')) raws.before = '\n' + raws.before
+}
+
 // appendNodes adds the nodes that Tailwind 3 made to parent, and returns that. It adds
 // them all at once, or PostCSS would give them the raws of each other.
-function appendNodes(parent, list, sourceOf, postcss) {
-  parent.append(
-    list.map(({ type, nodes, source, orphan, ...parts }) => {
-      const node = postcss[type](parts)
-      node.source = sourceOf(source)
-      return nodes ? appendNodes(node, nodes, sourceOf, postcss) : node
-    }),
-  )
+function appendNodes(parent, list, make) {
+  parent.append(list.map((item) => (item.nodes ? appendNodes(make(item), item.nodes, make) : make(item))))
   // Some have no parent, as in Tailwind. PostCSS prints them in another way
   list.forEach(({ orphan }, i) => orphan && (parent.nodes[i].parent = undefined))
   return parent
