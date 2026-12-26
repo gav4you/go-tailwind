@@ -49,14 +49,16 @@ Tailwind imports a plugin or a config with Node, and if that throws, once more w
 | an import of JSON | needs `with { type: "json" }` | works |
 | a name that the module does not export | an error, also for a type that TypeScript imports without `type` | `undefined` |
 | the default of an ES module without one | an error | all of its exports |
-| the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it |
+| the default of a CommonJS module | all of `module.exports` | the same, but its `default` if jiti had to compile it, or if that is a function and the text of the file has `__esModule` |
 | `require()` of an ES module | its exports, and `__esModule`. If it has the export `module.exports`: that one. All of a CommonJS module has this name since Node 23, and `export * from` passes it on | its exports, `__esModule`, and what its default export has |
 | `export *` from two modules with the same name in both | leaves the name out, unless both have it from the same module | an error |
 | TypeScript in `node_modules`, or with an `enum` | an error | works |
 
-`go4windjs/modules4.go` goes the same two ways. The second one leaves to the first what needs no compiler, as jiti does. `internal/jsmodule` finds the files, for all three.
+jiti leaves to Node what it can: a file in CommonJS, with everything that this one requires, and an ES module that an `import` asks for. So most packages give what they give in Node, also in a config in TypeScript. What is left for jiti to compile is TypeScript, files with `import` or `export` that Node takes for CommonJS, ES modules that `require()` asks for, and files that Node stops at. In a file that jiti has compiled, `require()` gives a proxy for the exports: it always has `__esModule`, its `default` is all of the exports if there is none, and it looks for other names in the default export too. An `import` gives the default without this proxy.
 
-Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. Node's versions differ in what they run, though. Where some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
+`go4windjs/modules4.go` goes the same two ways. `internal/jsmodule` finds the files, for all three.
+
+Without an engine, `LoadModule` goes them too (`tailwind/jsreader.go`). First it reads the files as Node runs them. If every version of Node throws, it reads them as jiti does. But Node's versions differ in what they run. Where only some of them throw, it goes on with what Node and jiti agree on. They don't agree on `__esModule`, for example, or on the `default` of exports without one, or on whether two `require()` of a file give the same object. For these, and for a package with different files for the two, it returns a `*tailwind.UnsupportedError`. With `import * as colors from "tailwindcss/colors"`, only jiti finds `colors.red`. `LoadModule` reads `colors.red[500]`, because Node throws there and jiti runs the file. `colors.red` alone is undefined in Node, and an `UnsupportedError` here.
 
 ## How it is checked
 
@@ -67,7 +69,7 @@ The Go tests compare the output with recorded output of the npm packages, byte f
 | `TestUpstream` | 2,316 of the 2,321 stylesheets in Tailwind's own unit tests, with their errors. 297 of them have plugins and configs. `go4windjs` builds three of the other five (`TestRecorded4`). Two need the functions of the test. |
 | `TestPlugins` | the CSS of the four official plugins and `tailwindcss-animate`, with their options, a prefix, `important` and other themes |
 | `TestPackages` in `go4windjs` | those with `tailwindcss-animate` or `@tailwindcss/container-queries` alone once more, with the npm packages, which the engine runs |
-| `TestLoading`, here and in `go4windjs` | the CSS for 1,328 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. Without an engine 1,016 of them are read, and the others are an `UnsupportedError`. |
+| `TestLoading`, here and in `go4windjs` | the CSS for 2,508 projects whose plugin or config imports other files: it shows what each import gives. 200 of them are random, and most of the others are a table of what a file can export and what is done with it. In 110 the presets, the plugins or the content are of a wrong kind. Without an engine 1,966 of them are read, and the others are an `UnsupportedError`. |
 | `TestConfigs`, here and in `go4windjs` | the CSS for 1,379 projects, each with one of 22 values, such as `null`, a list or a number, in one of 87 places of a config for Tailwind 3 or of a plugin; and for 265 random ones with configs and plugins of their own |
 | `TestDaisyUI` | every class of daisyUI 5, with and without a prefix, and 70 stylesheets with its options, themes and variants |
 | `TestPackageStylesheets` | every class of `tw-animate-css` and of shadcn's stylesheet, and 22 more stylesheets that import them: with a prefix, variants, other values, a theme of shadcn/ui or in another order |

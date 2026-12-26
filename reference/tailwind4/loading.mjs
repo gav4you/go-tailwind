@@ -60,6 +60,34 @@ const STAR = `((mod, all = {}) => {
   return all
 })`
 
+// The default export of a module x, as compilers write it for `import y from 'x'` (TypeScript,
+// SWC and Babel, two versions of TypeScript's for `import * as`, esbuild for the two kinds of
+// files, webpack, and two of Rollup) and as people do
+const TO_ESM = `((mod, isNode) => {
+  const { getPrototypeOf, defineProperty, getOwnPropertyNames, getOwnPropertyDescriptor } = Object
+  const to = mod != null ? Object.create(getPrototypeOf(mod)) : {}
+  if (isNode || !mod || !mod.__esModule) defineProperty(to, 'default', { value: mod, enumerable: true })
+  if ((mod && typeof mod === 'object') || typeof mod === 'function')
+    for (const key of getOwnPropertyNames(mod))
+      if (!Object.prototype.hasOwnProperty.call(to, key)) defineProperty(to, key, { get: () => mod[key], enumerable: getOwnPropertyDescriptor(mod, key).enumerable })
+  return to
+})`
+const DEFAULTS = [
+  `${DEFAULT}(x).default`,
+  `${STAR}(x).default`,
+  `(function (mod) { if (mod && mod.__esModule) return mod; const all = {}; if (mod != null) for (const k in mod) all[k] = mod[k]; all.default = mod; return all })(x).default`,
+  `${TO_ESM}(x).default`,
+  `${TO_ESM}(x, 1).default`,
+  `((module) => module && module.__esModule ? () => module.default : () => module)(x)()`,
+  `(x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x.default : x)`,
+  `((e) => e && typeof e === 'object' && 'default' in e ? e : { default: e })(x).default`,
+  `(x && x.__esModule ? x.default : x)`,
+  `(x.default || x)`,
+  `(() => { let y = x; if (y.default) y = y.default; return y })()`,
+  'x.default',
+  'x.__esModule',
+]
+
 export const EXAMPLES = [
   // Each kind of module from an ES module
   config('main.mjs', {
@@ -425,6 +453,32 @@ export default {
     `const theme = require('tailwindcss/defaultTheme').default\nconst b = theme.spacing[4], c = theme.fontFamily.sans.length + 'px'`,
     `const { basename } = require('path').default\nconst b = basename('x/1px'), c = '2px'`,
   ].map((lines) => config(main, { [main]: `${lines}\n${exports} { theme: { spacing: { a: '0', b, c } } }\n` })))),
+  // The same in a package in CommonJS. Node runs that also when jiti runs the config, so a
+  // require() in it gives no proxy. But when Node can't, jiti does all of it: here it finds a
+  // file without its extension, or older versions of Node can't load an ES module like that.
+  ...[
+    [`import x from 'ui'`, ''], [`import x from 'ui'`, `require('./es')\n`], [`import x from 'ui'`, `require('./es.mjs')\n`],
+    [`import './es'\nimport x from 'ui'`, ''], [`import './es'\nimport x from 'ui'`, `require('./es.mjs')\n`], [`import x from 'ui'\nconst own = require('ID')`, ''],
+  ].flatMap(([line, first], i) => (i === 0 ? ['main.mjs', 'main.js', 'main.ts'] : ['main.ts']).flatMap((main) =>
+    ['tailwindcss/plugin', 'tailwindcss/colors', 'tailwindcss/lib/util/flattenColorPalette', 'path', './other.js', './converted.js'].flatMap((id) =>
+      DEFAULTS.map((made) => config(main, {
+        [main]: `${line.replace('ID', id.replace('./', 'ui/'))}\nexport default { theme: { spacing: { a: '3px', m0: x } } }\n`,
+        'es.mjs': '',
+        'node_modules/ui/es.mjs': '',
+        'node_modules/ui/index.js': `${first}const x = require('${id}')\nconst y = ${made}\nmodule.exports = { alpha: [typeof y, typeof y?.withOptions, y?.black, typeof y?.basename, y?.alpha].join('-') }\n`,
+        'node_modules/ui/other.js': `exports.alpha = '1px'\n`,
+        'node_modules/ui/converted.js': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '2px'\nexports.default = { alpha: '4px' }\n`,
+      })),
+    ),
+  )),
+  // What is no preset, no plugin or no list of files. Of a function that is a preset the
+  // properties count, because only Tailwind 3 calls it
+  ...[
+    'undefined', 'null', `''`, '0', 'false', `'x'`, '{}', '{ a: {} }', '[]', '[[]]', '() => {}', `[{ theme: { spacing: { b: '2px' } } }]`, `() => ({ theme: { spacing: { b: '2px' } } })`,
+    `Object.assign(() => ({}), { theme: { spacing: { b: '2px' } } })`, `Object.assign([], { theme: { spacing: { b: '2px' } } })`, `class { static theme = { spacing: { b: '2px' } } }`,
+  ].flatMap((x) => [`presets: ${x}`, `presets: [${x}]`, `presets: [{ presets: [${x}] }]`, `plugins: ${x}`, `plugins: [${x}]`, `content: ${x}`, ...(/'x?'/.test(x) ? [] : [`content: { files: ${x} }`])].map((setting) =>
+    config('main.mjs', { 'main.mjs': `export default { theme: { extend: { spacing: { a: '3px' } } }, ${setting} }\n` }),
+  )),
   // What a plugin gives to Tailwind's functions that is no object: a text has its
   // letters, and other values have nothing. A plugin can catch what they throw
   ...[
@@ -568,7 +622,7 @@ const USES = [
   text(`[x.hasOwnProperty('default'), Object.hasOwn(x, '__esModule')].join('-')`), text(`typeof x + Object.prototype.toString.call(x)`),
   text('Object.getPrototypeOf(x) === Object.prototype'), text('x === x.default'),
 ]
-export const TABLE = FILES.flatMap(([name, body]) => {
+const REQUIRED = FILES.flatMap(([name, body]) => {
   // Node does not find this file without its extension, and then jiti runs all of it.
   // Some versions of Node can't load an ES module like that, so jiti does it there too.
   const inJiti = `require('./empty')\n`
@@ -579,6 +633,73 @@ export const TABLE = FILES.flatMap(([name, body]) => {
   )
 })
 
+// The same with import x, and some more files, most of them with a function as the default.
+// Node runs the first of these configs and jiti the last two, one of them for a require().
+// What runs the others depends on the version of Node.
+const IMPORTED = [
+  ...FILES.filter(([name]) => name !== 'x.json'),
+  ...['.js', '.ts'].map((extension) => [`x${extension}`, `export const alpha = '1px'\nexport const zeta = () => {}\n`]),
+  ...[`exports.default = () => '2px'\n`, `exports.default = Object.assign(() => '2px', { alpha: '4px' })\nexports.alpha = '1px'\n`, `module.exports = () => '1px'\nmodule.exports.default = () => '2px'\n`]
+    .flatMap((text) => [['x.cjs', `Object.defineProperty(exports, '__esModule', { value: true })\n${text}`], ['x.cjs', text]]),
+  ['x.cjs', `${BUNDLED}module.exports = __toCommonJS({ default: () => b })\nfunction b() {}\n`],
+].flatMap(([name, body]) =>
+  [
+    ['x.alpha', 'x.default', 'x.__esModule'], [`Object.keys(x).join('-')`, `typeof x + Object.prototype.toString.call(x)`, '(x.default ?? x).alpha'],
+    [`['default' in x, 'zeta' in x].join('-')`, '(x.default || x).zeta', 'x === x.default'],
+  ].flatMap((uses) => {
+    const main = `import x from './${name}'\nexport default { theme: { spacing: { a: '3px', ${uses.map((use, i) => `m${i}: ${text(use)}`).join(', ')} } } }\n`
+    const files = { [name]: body, 'empty.mjs': '' }
+    return [
+      ...['main.mjs', 'main.js', 'main.ts'].map((name) => config(name, { [name]: main, ...files })),
+      config('main.mjs', { 'main.mjs': `import './empty'\n${main}`, ...files }),
+      config('main.cjs', { 'main.cjs': `require('./empty')\nmodule.exports = require('./imports.mjs').default\n`, 'imports.mjs': main, ...files }),
+    ]
+  }),
+)
+
+// What an ES module finds that such a config imports. jiti compiles it only if Node can't run
+// it, or for a require(). In a package of ES modules that includes files in CommonJS
+const UMD = `(function (global, factory) {
+  typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports) :
+  (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.Umd = {}))
+})(this, function (exports) { exports.alpha = '1px' })
+`
+const INSIDE = [
+  ...['require', 'module', 'exports', '__dirname', 'this'].map((name) => `export default typeof ${name}\n`),
+  `let a = 'none'\ntry { a = typeof require('path').join } catch {}\nexport default a\n`,
+  `import './empty'\nexport default typeof require\n`,
+  `import './types.ts'\nexport default typeof require\n`,
+  `import * as x from 'tailwindcss/colors'\nexport default [typeof x.red, typeof x.default.red, typeof x.default.default].join('-')\n`,
+  `import x from './other.cjs'\nexport default [x.alpha, typeof x.default, typeof x.__esModule].join('-')\n`,
+  `import * as x from './other.cjs'\nexport default [x.alpha, typeof x.default, typeof x.default.default].join('-')\n`,
+  `import x from './converted.cjs'\nexport default [x.alpha, typeof x, typeof x.default].join('-')\n`,
+  `import x from 'common'\nexport default typeof x.alpha\n`,
+  ...[`import x from 'umd'\nexport default typeof x`, `import * as x from 'umd'\nexport default typeof x.alpha`, `import 'umd'\nexport default typeof globalThis.Umd`]
+    .map((lines) => `${lines}\nglobalThis.Umd = undefined\n`), // the next project runs in the same process
+].flatMap((lib) => {
+  const files = {
+    'lib.mjs': lib,
+    'empty.mjs': '',
+    'types.ts': 'export const alpha: number = 1\n',
+    'other.cjs': `exports.alpha = '1px'\n`,
+    'converted.cjs': `Object.defineProperty(exports, '__esModule', { value: true })\nexports.alpha = '2px'\nexports.default = () => {}\n`,
+    'node_modules/umd/package.json': '{ "type": "module", "main": "index.js" }',
+    'node_modules/umd/index.js': UMD,
+    'node_modules/common/package.json': '{ "type": "module", "main": "index.js" }',
+    'node_modules/common/index.js': `module.exports = { alpha: '1px' }\n`,
+  }
+  const used = Object.fromEntries(Object.entries(files).filter(([name]) => name === 'empty.mjs' || Object.values({ lib }).some((text) => name.startsWith('node_modules/') ? text.includes(`'${name.split('/')[1]}'`) : name === 'lib.mjs' || text.includes(name))))
+  const main = `import x from './lib.mjs'\nexport default { theme: { spacing: { a: '3px', m0: x } } }\n`
+  return [
+    config('main.mjs', { 'main.mjs': main, ...used }),
+    config('main.ts', { 'main.ts': main, ...used }),
+    config('main.mjs', { 'main.mjs': `import './empty'\n${main}`, ...used }),
+    config('main.cjs', { 'main.cjs': `require('./empty')\nmodule.exports = { theme: { spacing: { a: '3px', m0: require('./lib.mjs').default } } }\n`, ...used }),
+  ]
+})
+
+export const TABLE = [...REQUIRED, ...IMPORTED, ...INSIDE]
+
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed) {
   const next = random(seed)
@@ -587,6 +708,8 @@ export function randomProjects(count, seed) {
   const pick = (list) => list[upTo(list.length - 1)]
   let sizes = 0
   const size = () => (chance(0.8) ? `'${++sizes}px'` : `{ ${pick(NAMES)}: '${++sizes}px' }`)
+
+  const shown = (made, x) => `((x) => { const y = ${made}; return y && typeof y === 'object' ? { ...y } : typeof y === 'function' ? 'function' : String(y) })(${x})`
 
   // The text of a module that imports others. In CommonJS it has its exports in
   // a form in which Node sees their names.
@@ -598,11 +721,12 @@ export function randomProjects(count, seed) {
         ? [
             [`import ${value} from '${id}'`, value], [`import * as ${value} from '${id}'`, `{ ...${value} }`], [`import { ${name} as ${value} } from '${id}'`, value],
             [`import ${value}, { ${name} as ${other} } from '${id}'`, chance(0.5) ? other : value],
+            [pick([`import ${value} from '${id}'`, `import * as ${value} from '${id}'`]), shown(pick(DEFAULTS), value)],
           ]
         : [
             [`const ${value} = require('${id}')`, `{ ...${value} }`], [`const { ${name}: ${value} } = require('${id}')`, value], [`const ${value} = require('${id}').default`, value],
             [`const ${value} = ${DEFAULT}(require('${id}'))`, `${value}.default`], [`const ${value} = ${STAR}(require('${id}'))`, pick([`${value}.${name}`, `{ ...${value} }`])],
-            [`const ${value} = require('${id}')`, `Object.keys(${value}).join('-') + 'px'`],
+            [`const ${value} = require('${id}')`, `Object.keys(${value}).join('-') + 'px'`], [`const ${value} = require('${id}')`, shown(pick(DEFAULTS), value)],
           ])
       lines.push(line)
       return result === value && id.endsWith('.json') ? `{ ...${value} }` : result

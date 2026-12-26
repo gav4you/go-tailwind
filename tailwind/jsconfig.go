@@ -228,8 +228,10 @@ type jsRun struct {
 	tries           int             // the try statements and async functions that run
 	failed          bool            // Node has stopped at a mistake, see inBoth
 	required        map[string]bool // see findFile
-	wrapped         map[any]bool    // see wrap
+	unsure          map[string]bool // see jsModule.unsure
+	got             map[any]jsGot   // see remember
 	ofConfig        bool            // see fromConfig
+	hasNames        bool            // for a JSReader: the config is JSON, which has plugins by name
 	given           map[any]any     // what fromConfig made of the objects and lists in a config with Tailwind 3
 	owners          map[any]any     // which objects and lists of the config others are made of, see resolved
 	asking          bool            // a function of the content answers with itself, see askContent
@@ -271,6 +273,9 @@ type jsModule struct {
 	require *jsNative // see requireFunction
 
 	byNode     bool // Node runs it, see start
+	native     bool // for a JSReader: Node runs it in any case, see loadNative
+	unsure     bool // and here it depends on the version, whatever runs the first file
+	saysES     bool // see jsmodule.SaysES
 	babel      bool // Tailwind 3's loader compiles it with Babel, which knows import.meta
 	isES       bool // and as an ES module, see howInNode
 	strictFile bool // all of it is in strict mode
@@ -387,6 +392,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	}()
 	exports := ownObj()
 	m := &jsModule{run: r, path: abs, module: ownObj("exports", exports), exports: exports, byNode: byNode}
+	m.native = r.nodeOnly || r.reader != nil && r.trying > 0
 	r.modules[abs] = m
 	if strings.EqualFold(filepath.Ext(abs), ".json") {
 		m.json, done = r.jsonFile(shown, src), true
@@ -398,7 +404,8 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 		m.module.put(k, &jsGetter{m: m, no: "module." + k}, hidden)
 	}
 	m.module.put("require", &jsNative{name: "module.require", partly: true, call: m.requireFunction().call}, hidden)
-	m.isES = r.nodeOnly && f.Modules
+	m.isES, m.unsure = m.native && (f.Modules || r.isESFile(abs)), r.unsure[abs]
+	m.saysES = r.reader != nil && jsmodule.SaysES(src)
 	m.babel = bytes.Contains(src, []byte("import.meta"))
 	m.strictFile = f.Strict || !byNode || m.isES
 	m.scope = &jsScope{call: &jsFrame{}}
@@ -413,7 +420,7 @@ func (r *jsRun) load(abs, shown string, src []byte, byNode bool) *jsModule {
 	if f.Hoisted != nil && !m.strict(m.scope, nil) {
 		m.declareVars(m.scope, f.Hoisted)
 	}
-	m.esm = slices.ContainsFunc(f.Body, isExport)
+	m.esm = m.isES || slices.ContainsFunc(f.Body, isExport)
 	if m.esm {
 		exports.put("__esModule", true, hidden|readOnly|permanent)
 		m.declareExports(f.Body)
@@ -470,7 +477,7 @@ func (m *jsModule) declareExports(body []jsread.Stmt) {
 	}
 	imported := map[string]bool{}
 	for i, s := range body {
-		if d, ok := s.(*jsread.Import); ok && (m.run.nodeOnly || !hasNames(d)) {
+		if d, ok := s.(*jsread.Import); ok && (m.native || !hasNames(d)) {
 			m.declareImport(m.scope, d) // the files run in the order of the statements
 		}
 		if from := importedFile(s); from != "" && !imported[from] {
@@ -633,7 +640,7 @@ func (r *jsRun) isES(v any) bool {
 // find stops if Node does not find a name before it runs a file. That is a mistake for
 // all versions, or depends on the version.
 func (i *jsImported) find(m *jsModule, name string, at jsread.Stmt) {
-	if m.run.nodeOnly && i.names != nil && !i.names.Has(name) {
+	if m.native && i.names != nil && !i.names.Has(name) {
 		m.notInNode(at, name)
 	}
 }
@@ -684,13 +691,21 @@ func (i *jsImported) member(m *jsModule, name string, at jsread.Stmt) any {
 	switch {
 	case i.names.Has(name):
 		v := m.run.get(i.names, name)
-		if name == "default" && isNullish(v) && !m.run.nodeOnly {
+		if name == "default" && isNullish(v) && !m.native {
 			// jiti takes all that the file exports then
 			m.unsupported(at, "a file whose default export is "+jsToString(v))
 		}
 		return v
 	case name == moduleExports && !i.file.passesOnModule():
 		return i.value // import x = require()
+	case name == "default" && i.file != nil && !i.file.esm:
+		m.unsupported(at, fmt.Sprintf("the default export of %s, which depends on the version of Node,", jsmodule.RelPath(i.file.path)))
+	case name == "default" && i.file != nil && i.file.done:
+		m.failedInNode() // it does not start to run this file then, and jiti has all that the other one exports
+		if i.file.native {
+			return m.run.namespace(i.names)
+		}
+		return i.file.exports
 	case i.names != nil:
 		m.unsupported(at, fmt.Sprintf("an import of %q from a file that does not export it", name))
 	}
@@ -724,9 +739,7 @@ func (m *jsModule) importModule(name string, at jsread.Node) *jsImported {
 		if !m.byNode && m.run.reader == nil {
 			v = m.interop(at, v)
 		}
-		if isRequire(at) {
-			m.run.wrap(v)
-		}
+		m.remember(at, v, true)
 		if m.run.reader == nil || isRequire(at) || jsmodule.IsNode(name) {
 			return &jsImported{value: v}
 		}
@@ -761,7 +774,7 @@ func (m *jsModule) importFile(name string, at jsread.Node, asWhole bool) *jsImpo
 		}
 		return m.run.loadFor(m, name, at, file, src)
 	}()
-	if m.run.nodeOnly {
+	if m.native {
 		return m.importedInNode(name, at, loaded)
 	}
 	if m.run.reader != nil {
@@ -798,7 +811,7 @@ func (m *jsModule) notFound(name string, at jsread.Node) {
 func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, src []byte) *jsModule {
 	shown := jsmodule.RelPath(file)
 	switch {
-	case r.nodeOnly:
+	case m.native:
 		isES, ok := r.howInNode(file, shown, src)
 		if isRequire(at) {
 			ok = r.isForNode(file, shown, src)
@@ -806,9 +819,11 @@ func (r *jsRun) loadFor(m *jsModule, name string, at jsread.Node, file string, s
 		if other := r.modules[file]; !ok || isES && other != nil && !other.done {
 			m.notInNode(at, name)
 		}
+		r.trying++
+		defer func() { r.trying-- }()
 		return r.load(file, shown, src, true)
 	case r.reader != nil:
-		return r.load(file, shown, src, r.isForNode(file, shown, src))
+		return m.openForJiti(at, file, shown, src)
 	case !m.byNode:
 		return r.open(file, shown, src)
 	case r.modules[file] == nil && !r.isForNode(file, shown, src):

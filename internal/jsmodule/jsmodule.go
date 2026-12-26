@@ -458,6 +458,14 @@ var moduleSyntax = lazyregexp.New(`(?m)([\s;]|^)(import[\s\w*,{}]*from|import\s*
 // Tailwind 3.
 func HasModuleSyntax(src []byte) bool { return moduleSyntax.Match(src) }
 
+// saysES is what Node looks for in the text of a CommonJS file to find the export __esModule,
+// or those of another file that this one passes on.
+var saysES = lazyregexp.New(`\bexports\s*(?:\.\s*|\[\s*["']|,\s*["'])__esModule|\bmodule\.exports\s*=\s*(?:require\b|\{[^{}]*__esModule)|__export(?:Star)?\(\s*require\b|\.\.\.\s*require\b`)
+
+// SaysES reports whether an import of a CommonJS file can have the name __esModule in Node. It
+// does not if the file only gets that export when it runs, such as one that esbuild has made.
+func SaysES(src []byte) bool { return saysES.Match(src) }
+
 // IsForNode reports whether the loader of Tailwind 3 lets Node run a file, and
 // compiles it only if that fails.
 func (r ReadFile) IsForNode(file string, src []byte) bool {
