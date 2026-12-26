@@ -57,6 +57,18 @@ With Tailwind 4 it also finds rules of your own that switch Tailwind's classes o
 
 [Your own CSS](config.md#your-own-css) says why, and what to do.
 
+Of two classes for the same thing, the one that comes later in Tailwind's CSS wins, wherever they are in the list. So this heading is white, and not a gradient:
+
+    views/cart.templ:45:112: "text-transparent" has no effect next to "text-white", which comes later in Tailwind's CSS
+
+That is only reported when the class that you wrote last loses. Take the other one out. If the classes come from several places, as in a component, [merge them](go.md#merge-conflicting-classes).
+
+With Tailwind 4 it can also be `hidden` that loses. Next to `inline-flex`, `inline-block` or `table` the element shows, and with Tailwind 3 it did not:
+
+    views/toolbar.templ:8:19: "hidden" has no effect next to "inline-flex", which comes later in Tailwind's CSS
+
+HTML's attribute `hidden` always works there, and so does `hidden!`. Use one of them, too, when a script hides such an element, because the check doesn't see that.
+
 It checks the files that a [build](command.md) scans, without tests and bundled scripts. With Tailwind 4 it also leaves out documents and data, such as Markdown and JSON. To check other files, name them after the options. `-c`, `-content`, `-cwd`, `-frontend`, `-i`, `-plugins` and `-tailwind` work as they do for a build. Without `-i` it uses the stylesheet in the project that has `@import "tailwindcss"`, if there is just one. The exit status is 1 when there are problems and 2 when it could not check, because the stylesheet doesn't build or [no classes are found](command.md#when-no-classes-are-found).
 
 Tailwind 4 takes class names from every text file of the project. When a file that is no page makes a large part of the stylesheet, such as a plugin or instructions for an AI assistant, there is a remark with the line that leaves it out:

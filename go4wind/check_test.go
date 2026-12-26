@@ -720,7 +720,7 @@ a.html:2:51: unknown class "hover:bg-muted/50": the theme has no color "muted"
 func TestCheckOpacity(t *testing.T) {
 	o := writeProject(t, `
 -- a.html --
-<p class="hover:bg-one/90 bg-two/90 bg-three/90 border-current/30 bg-one xs:flex">
+<p class="hover:bg-one/90 bg-two/90 md:bg-three/90 border-current/30 lg:bg-one xs:flex">
 -- tailwind.config.js --
 module.exports = { content: ["./*.html"], theme: { extend: { colors: {
 	one: "var(--one)",
@@ -730,8 +730,8 @@ module.exports = { content: ["./*.html"], theme: { extend: { colors: {
 `)
 	want(t, problems(t, Options{Dir: o.Dir}, CheckOptions{}), `
 a.html:1:11: "hover:bg-one/90" has no CSS, because its color is "var(--one)", without <alpha-value>; did you mean "hover:bg-one"?
-a.html:1:49: "border-current/30" has no CSS, because its color is "currentColor", without <alpha-value>; did you mean "border-current"?
-a.html:1:74: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
+a.html:1:52: "border-current/30" has no CSS, because its color is "currentColor", without <alpha-value>; did you mean "border-current"?
+a.html:1:80: unknown variant "xs" in "xs:flex": the theme has no breakpoint "xs"
 `)
 }
 

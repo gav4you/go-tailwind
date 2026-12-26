@@ -89,15 +89,19 @@ func (c *classRule) add(nodes []*tailwind4.TreeNode, isPlain bool) {
 	}
 }
 
-// settle leaves out what a class only sets for others to change it, as border-2 has
-// border-style: var(--tw-border-style) and text-lg has a line height.
-func (c *classRule) settle() {
+func (c *classRule) findVariables() {
 	c.variables = map[string]string{}
 	for _, d := range c.sets {
 		if strings.HasPrefix(d.Prop, "--") {
 			c.variables[d.Prop] = d.Value
 		}
 	}
+}
+
+// settle leaves out what a class only sets for others to change it, as border-2 has
+// border-style: var(--tw-border-style) and text-lg has a line height.
+func (c *classRule) settle() {
+	c.findVariables()
 	c.sets = slices.DeleteFunc(c.sets, func(d *tailwind4.TreeNode) bool {
 		m := slotRe.FindStringSubmatch(d.Value)
 		return m != nil && c.variables[m[1]] == "" && len(splitOutside(d.Value, " ,")) == 1
