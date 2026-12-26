@@ -492,7 +492,7 @@ const PLACES = [
     { theme: V }
     { theme: { extend: V } }
   `) },
-  { classes: 'foo -foo-a -foo-1 foo-a foo-1 foo-b foo-0 foo-1/2 foo-red foo-red/50 foo-DEFAULT foo-[x] foo-[3px] foo-a/b foo-a/1 foo-a/[2px]', places: lines(`
+  { classes: 'foo -foo-a -foo-1 foo-a foo-1 foo-b foo-0 foo-1/2 foo-red foo-red/50 foo-DEFAULT foo-[x] foo-[3px] foo-a/b foo-a/1 foo-a/[2px] foo-[x]/a', places: lines(`
     addBase(V)
     addBase({ '.foo': V })
     addBase({ '.foo': { fontSize: V, '--x': V } })
@@ -519,6 +519,7 @@ const PLACES = [
     matchUtilities({ foo: (value) => ({ width: value }) }, { values: { DEFAULT: V, a: V, 1: V }, supportsNegativeValues: true })
     matchUtilities({ foo: (value) => ({ width: value }) }, { values: { a: '3px' }, supportsNegativeValues: V })
     matchUtilities({ foo: (value) => ({ width: value }) }, { values: { a: 'x' }, type: V })
+    matchUtilities({ foo: (width) => ({ width }) }, { values: { a: 'x' }, type: V }); matchUtilities({ foo: (value, { modifier }) => ({ margin: value, padding: modifier }) }, { values: { a: 'y' }, modifiers: 'any' })
     matchUtilities({ foo: (value) => ({ width: value }) }, { values: { a: '3px', __BARE_VALUE__: () => V } })
     matchUtilities({ foo: (value) => ({ color: value }) }, { values: { DEFAULT: V, a: V, 1: V, red: 'red' }, type: 'color' })
     matchUtilities({ foo: (value, { modifier }) => ({ width: value, height: modifier }) }, { values: { DEFAULT: 1, a: 2, 1: 3 }, modifiers: V })

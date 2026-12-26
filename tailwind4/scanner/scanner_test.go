@@ -115,7 +115,7 @@ func TestTrees(t *testing.T) {
 		t.Fatalf("the recording is of Tailwind %s", data.Version)
 	}
 	trees := data.Upstream
-	if runtime.GOOS == "linux" { // elsewhere some names are not possible, or the same as others
+	if runtime.GOOS == "linux" || os.Getenv("TAILWIND4_TREES") != "" { // elsewhere some names are not possible, or the same as others
 		trees = append(trees, data.Trees...)
 	}
 	all, err := filepath.EvalSymlinks(t.TempDir()) // as when it was recorded
@@ -205,6 +205,25 @@ func (tr *tree) check(t *testing.T, folder string, i int) {
 	}
 }
 
+// TestBackslashInIgnore: in a .gitignore file a backslash makes the next character mean
+// itself. But on Windows it ends the name of a folder when it is next to a `**`.
+func TestBackslashInIgnore(t *testing.T) {
+	folder := t.TempDir()
+	for _, file := range []string{"a/x/b.html", "c/x/b.html", "d/x/b.html"} {
+		write(t, folder, file, "")
+	}
+	write(t, folder, ".gitignore", "a/**\\b.html\nc\\\\**\nd/**/b.html\n")
+	files, err := scanner.Files([]tailwind4.Source{{Base: folder, Pattern: "**/*"}})
+	must(t, err)
+	want := 2
+	if runtime.GOOS == "windows" {
+		want = 0
+	}
+	if len(files) != want {
+		t.Errorf("found %q", files)
+	}
+}
+
 // TestPatterns looks for the files in one folder that patterns name, and those
 // that ignore files leave. There are some examples, and the rest is random.
 func TestPatterns(t *testing.T) {
@@ -229,16 +248,17 @@ func TestPatterns(t *testing.T) {
 		write(t, folder, file, "")
 	}
 	cases := data.Cases
-	if runtime.GOOS == "windows" { // where it takes much longer to open files
+	recordedElsewhere := runtime.GOOS == "windows" && os.Getenv("TAILWIND4_PATTERNS") == ""
+	if recordedElsewhere { // it takes much longer to open files on Windows
 		cases = cases[:min(len(cases), 1000)]
 	}
 	for i, c := range cases {
-		escaped := false
+		escaped := strings.Contains(c.Ignore, `**\`) || strings.Contains(c.Ignore, `\**`)
 		for i := range c.Sources {
 			c.Sources[i].Base = folder
 			escaped = escaped || strings.Contains(c.Sources[i].Pattern, `\`)
 		}
-		if escaped && filepath.Separator == '\\' {
+		if escaped && recordedElsewhere {
 			continue // it separates folders on Windows
 		}
 		write(t, folder, ".gitignore", c.Ignore)

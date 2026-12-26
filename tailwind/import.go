@@ -554,10 +554,8 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 	base = jsmodule.RealPath(base)
 	if relativeIDRe.MatchString(id) {
 		path := jsmodule.From(base, id)
-		if !strings.HasSuffix(id, "/") {
-			if file, css, ok = r.asFile(path); ok {
-				return file, css, true
-			}
+		if file, css, ok = r.named(id, path); ok {
+			return file, css, true
 		}
 		file, css, _ = r.asDirectory(path, 0)
 		return jsmodule.RealPath(file), css, file != ""
@@ -565,10 +563,7 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 	for dir := base; ; dir = filepath.Dir(dir) {
 		for _, modules := range []string{"web_modules", "node_modules"} {
 			path := filepath.Join(dir, modules, filepath.FromSlash(id))
-			if !strings.HasSuffix(id, "/") {
-				file, css, ok = r.asFile(path)
-			}
-			if !ok {
+			if file, css, ok = r.named(id, path); !ok {
 				file, css, ok = r.asDirectory(path, 0)
 			}
 			if ok {
@@ -579,6 +574,18 @@ func (r cssResolver) resolve(id, base string) (file, css string, ok bool) {
 			return "", "", false
 		}
 	}
+}
+
+// named looks for the file with this id and path. A slash at the end of an id says that it
+// is a folder, but Node on Windows finds a file with it too.
+func (r cssResolver) named(id, path string) (file, css string, ok bool) {
+	switch {
+	case !strings.HasSuffix(id, "/"):
+		return r.asFile(path)
+	case filepath.Separator == '\\':
+		css, ok = r.file(path)
+	}
+	return path, css, ok
 }
 
 // file reads the file at path, if there is one.

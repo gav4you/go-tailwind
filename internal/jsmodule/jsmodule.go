@@ -169,22 +169,27 @@ func IsPostCSSPlugin(name string) bool {
 
 // rules are those of Node for looking for a file.
 type rules struct {
-	// conditions are those of "exports", besides "default". Those in a later
-	// list count only when a package has nothing for the ones before.
-	conditions [][]string
-	exact      bool // a path must have the extension, and be that of a file
+	conditions []string // those of "exports", besides "default"
+	exact      bool     // a path must have the extension, and be that of a file
 }
 
 var (
-	forLoader  = rules{conditions: [][]string{{"node", "require"}, {"node", "import"}}}
-	forRequire = rules{conditions: [][]string{{"node", "require", "module-sync"}}}
-	forImport  = rules{conditions: [][]string{{"node", "import", "module-sync"}}, exact: true}
+	forRequire = rules{conditions: []string{"node", "require", "module-sync"}}
+	forImport  = rules{conditions: []string{"node", "import", "module-sync"}, exact: true}
+	forOlder   = rules{conditions: []string{"node", "require"}}
+	onlyImport = rules{conditions: []string{"node", "import"}}
 )
 
 // Require returns the file that require(name) means for Node itself in a file of
 // the directory dir, and its content, like Find.
 func (r ReadFile) Require(dir, name string) (string, []byte) {
 	return r.find(dir, name, forRequire)
+}
+
+// RequireOlder is Require for the versions of Node before 20.19 and 22.10, with which
+// Tailwind 3 is compared. They don't know the condition "module-sync".
+func (r ReadFile) RequireOlder(dir, name string) (string, []byte) {
+	return r.find(dir, name, forOlder)
 }
 
 // Import does the same for an import statement.
@@ -203,7 +208,7 @@ func (r ReadFile) DependsOnNode(dir, name string, isRequire bool) bool {
 		how = forRequire
 	}
 	file, _ := r.find(dir, name, how)
-	how.conditions = [][]string{how.conditions[0][:2]}
+	how.conditions = how.conditions[:2]
 	older, _ := r.find(dir, name, how)
 	return file != older
 }
@@ -218,7 +223,8 @@ func (r ReadFile) find(dir, name string, how rules) (string, []byte) {
 
 // Find returns the file that name means for the loader of Tailwind 3 in a file of
 // the directory dir, and its content. The content is nil when there is no such
-// file.
+// file. A package that is only for import statements counts too, which that loader
+// does not find.
 func (r ReadFile) Find(dir, name string) (string, []byte) {
 	names := []string{name}
 	for _, ext := range []string{".mjs", ".cjs", ".ts", ".mts", ".cts"} { // added by the loader
@@ -227,7 +233,10 @@ func (r ReadFile) Find(dir, name string) (string, []byte) {
 	if js, ok := strings.CutSuffix(name, "js"); ok {
 		names = append(names, js+"ts") // TypeScript files import each other as ./x.js
 	}
-	return r.findAny(dir, names, forLoader)
+	if f, b := r.findAny(dir, names, forOlder); b != nil {
+		return f, b
+	}
+	return r.findAny(dir, names, onlyImport)
 }
 
 // Find4 is Find for the loader of Tailwind 4. In a package with files for both,
@@ -244,7 +253,7 @@ func (r ReadFile) Find4(dir, name string, isImport bool) (string, []byte) {
 		slices.Reverse(conditions)
 	}
 	for _, c := range conditions {
-		if f, b := r.findAny(dir, names, rules{conditions: [][]string{{"node", c}}, exact: true}); b != nil {
+		if f, b := r.findAny(dir, names, rules{conditions: []string{"node", c}, exact: true}); b != nil {
 			return f, b
 		}
 	}
@@ -668,12 +677,10 @@ func (how rules) target(v value, star string) string {
 			return t
 		}
 	}
-	for _, conditions := range how.conditions {
-		for i, k := range v.keys {
-			if k == "default" || slices.Contains(conditions, k) {
-				if t := how.target(v.vals[i], star); t != "" {
-					return t
-				}
+	for i, k := range v.keys {
+		if k == "default" || slices.Contains(how.conditions, k) {
+			if t := how.target(v.vals[i], star); t != "" {
+				return t
 			}
 		}
 	}

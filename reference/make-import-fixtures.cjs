@@ -15,7 +15,7 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const postcss = require('postcss'), atImport = require('postcss-import'), tailwindcss = require('tailwindcss');
 const pkg = path.join(__dirname, 'node_modules', 'tailwindcss');
-const command = path.join(pkg, 'lib', 'cli', 'build', 'plugin.js');
+const command = require.resolve('tailwindcss/lib/cli/build/plugin');
 
 /** What the command does after it has read its arguments. */
 async function cli(args) {
@@ -36,9 +36,10 @@ async function cli(args) {
  */
 async function record(project, names) {
   const { files, links, input = 'in.css', content = '' } = project;
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-import-')));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'go4wind-import-')));
+  const inCSS = dir.replaceAll(path.sep, '/');
   const put = (name, write) => { const file = path.join(dir, name); fs.mkdirSync(path.dirname(file), { recursive: true }); write(file); };
-  for (const name in files) put(name, (file) => fs.writeFileSync(file, files[name].replaceAll('/ROOT/', dir + '/')));
+  for (const name in files) put(name, (file) => fs.writeFileSync(file, files[name].replaceAll('/ROOT/', inCSS + '/')));
   for (const name in links) put(name, (file) => fs.symlinkSync(links[name], file));
   put('node_modules/tailwindcss', (file) => fs.symlinkSync(pkg, file));
   process.chdir(dir);
@@ -48,6 +49,8 @@ async function record(project, names) {
   // In a circle of imports with media queries these can double each time around
   const loads = {};
   const load = (file) => {
+    // Windows finds a.css also as a.css/, and postcss-import takes that for another file
+    if (/[\\/]$/.test(file)) throw new RangeError('no file');
     loads[file] = (loads[file] ?? 0) + 1;
     if (loads[file] > 8) throw new RangeError('endless');
     return require('postcss-import/lib/load-content')(file);
@@ -79,7 +82,14 @@ async function record(project, names) {
   }
   process.chdir(__dirname);
   fs.rmSync(dir, { recursive: true });
-  return crashed ? null : { ...project, ...JSON.parse(JSON.stringify(results).replaceAll(JSON.stringify(dir).slice(1, -1), 'DIR')) };
+  const inDIR = (value, key) => {
+    if (Array.isArray(value)) return value.map((v) => inDIR(v, key));
+    if (typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, inDIR(v, key)]));
+    const text = value.replaceAll(inCSS, 'DIR').replaceAll(dir, 'DIR');
+    // On Windows, a path in a message has `\`
+    return key === 'css' ? text : text.replaceAll(path.sep, '/');
+  };
+  return crashed ? null : { ...project, ...inDIR(results) };
 }
 
 async function main() {

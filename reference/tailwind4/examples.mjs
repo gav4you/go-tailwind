@@ -156,6 +156,14 @@ export const EXAMPLES = [
     .b { @variant not-hover { @variant blue, focus { color: red; } } }
     @tailwind utilities;
   `),
+  example('a utility in a variant', `
+    @custom-variant blue { @utility foo { color: red; } }
+    @custom-variant green { @media print { @utility foo { color: red; } } }
+    .a { @variant blue { color: red; } b { @variant blue { color: red; } top: 1px; } }
+    .b { @variant green { color: red; } }
+    @media print { .c { @variant blue { color: red; } } }
+    @tailwind utilities;
+  `, 'blue:flex green:flex foo'),
   example('a line separator', '.a::before { content: "\u2028\\u2029\u2029"; } @tailwind utilities;'),
 
   // Mistakes

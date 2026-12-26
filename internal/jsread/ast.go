@@ -529,6 +529,7 @@ type (
 		Default   string
 		Namespace string
 		Names     []ImportName
+		Used      bool // the code uses one of these names, and not only as a type
 	}
 	// ExportDefault is `export default X` or `export = X`.
 	ExportDefault struct {

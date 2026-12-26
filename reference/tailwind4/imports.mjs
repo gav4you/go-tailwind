@@ -137,10 +137,11 @@ export const EXAMPLES = [
       '""', 'false', '0', '"."', '[""]', '["", "./a.css"]', '["./a.css", ""]', '[["./b.css"], "./a.css"]', '{ ".": "" }', '{ ".": ["", "./a.css"] }', '{ ".": {} }', '{ "": "./a.css" }',
       '[{ "import": "./b.css" }, { "style": "./a.css" }]', '[{ "style": { "import": "./b.css" } }, "./a.css"]', '[{ "style": ["../b.css", "./a.css"] }]', '[{ "style": null }, "./a.css"]',
       '["./b.css", "./a.css"]', '["../b.css", "./a.css"]', '["./a.css", "../b.css"]', '["../b.css", "../a.css"]', '[]', '{}',
+      '[{ "style": "" }, "./a.css"]', '[{ "style": { "style": "" }, "default": "./a.css" }]', '[{ "style": "../b.css" }, { "style": "" }]', '[{ "style": ["", "./a.css"] }]',
     ].flatMap((json, n) => [[`node_modules/${n}/package.json`, `{ "exports": ${json} }`], [`node_modules/${n}/index.css`, ''], [`node_modules/${n}/a.css`, '']])),
-    ids: Array.from({ length: 22 }, (_, n) => `${n}`),
+    ids: Array.from({ length: 26 }, (_, n) => `${n}`),
   },
-  ...['""', 'false', '[]', '{ "#a": ["", "./a.css"] }', '{ "#a": [""] }', '{ "#a": [["./a.css"]] }', '{ "": "./a.css", "#": "./a.css" }'].map((json) => (
+  ...['""', 'false', '[]', '{ "#a": ["", "./a.css"] }', '{ "#a": [""] }', '{ "#a": [["./a.css"]] }', '{ "": "./a.css", "#": "./a.css" }', '{ "#a": [{ "style": "" }, "./a.css"] }'].map((json) => (
     { files: { 'package.json': `{ "imports": ${json} }`, 'a.css': '' }, ids: ['#a'] }
   )),
 ].map(({ files, links = {}, from = '', ids }) => ({
@@ -151,6 +152,9 @@ export const EXAMPLES = [
 function named(files) {
   return Object.fromEntries(Object.entries(files).map(([file, content], n) => [file, content || `n${n}{}`]))
 }
+
+// Some mistakes have messages of their own, on Windows also a.css/#b
+const STRANGE = process.platform === 'win32' ? /^#$|.[?#].*\/$|.\/[?#]/ : /^#$|.[?#].*\/$/
 
 /** Returns count random projects, the same ones each time. */
 export function randomProjects(count, seed) {
@@ -261,7 +265,7 @@ export function randomProjects(count, seed) {
         () => (privateKeys.length > 0 ? fill(pick(privateKeys)) : '#button'), () => (privateKeys.length > 0 ? fill(pick(privateKeys)) : '#button'),
         () => pick(['.', '..', './', '../', '@org', '@org/', '#/', 'button.css', 'ui/', '/ROOT/' + pick(Object.keys(files)), '/ROOT/', './a#b', './a#b.css']),
       ])()
-      return { id: /^#$|.[?#].*\/$/.test(id) ? 'ui' : id, from } // some mistakes have messages of their own
+      return { id: STRANGE.test(id) ? 'ui' : id, from }
     })
     return { files: named(files), folders: [], links, imports }
   }
@@ -285,8 +289,9 @@ export function withPlugins(projects, seed) {
 
 /** Returns a project with what Tailwind finds for its imports. */
 export async function resolveImports(project) {
-  const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'tw4-imports-'))
+  const folder = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'tw4-imports-'))
   const root = writeTree(folder, project)
+  const slashes = (text) => text.replaceAll(path.sep, '/')
   const imports = []
   for (const { id, from } of project.imports) {
     let found
@@ -296,7 +301,7 @@ export async function resolveImports(project) {
       globalThis.__tw_load = (url) => ((found = fileURLToPath(url)), () => {})
     }
     try {
-      await compile(`@${project.plugins ? 'plugin' : 'import'} '${id.replace('/ROOT/', root + '/')}';`, {
+      await compile(`@${project.plugins ? 'plugin' : 'import'} '${id.replace('/ROOT/', slashes(root) + '/')}';`, {
         base: path.join(root, from),
         onDependency: (file) => project.plugins || (found = file),
       })
@@ -304,10 +309,10 @@ export async function resolveImports(project) {
       // It finds a package.json too, which is not a stylesheet
       if (!error.message.startsWith('Invalid declaration: ')) {
         // Node adds a path to one message, and cuts it where the length of root says
-        result.error = error.message.replace(/ Received '.*/s, '').replaceAll(root, '/ROOT')
+        result.error = slashes(error.message.replace(/ Received '.*/s, '')).replaceAll(slashes(root), '/ROOT')
       }
     }
-    if (!result.error) result.path = path.relative(root, found)
+    if (!result.error) result.path = slashes(path.relative(root, found))
     imports.push(result)
   }
   fs.rmSync(folder, { recursive: true })

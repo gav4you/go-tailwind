@@ -346,14 +346,15 @@ func (m *jsModule) findFile(name string, at jsread.Node) (string, []byte) {
 func (m *jsModule) findIn(dir, name string, at jsread.Node, isCall bool) (string, []byte) {
 	r, files := m.run, jsmodule.ReadFile(m.run.readFile)
 	byNode := files.Import
-	if isCall {
-		byNode = files.Require
-	}
 	switch {
-	case r.reader == nil && m.byNode:
-		return byNode(dir, name)
-	case r.reader == nil:
+	case r.reader == nil && !m.byNode:
 		return files.Find(dir, name)
+	case r.reader == nil && isCall:
+		return files.RequireOlder(dir, name)
+	case r.reader == nil:
+		return files.Import(dir, name)
+	case isCall:
+		byNode = files.Require
 	}
 	file, src := byNode(dir, name)
 	if m.native {

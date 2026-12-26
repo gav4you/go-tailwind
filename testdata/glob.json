@@ -606,6 +606,51 @@
    {
     "dir": "web",
     "content": [
+     "./src/**/*.tsx",
+     "!./src/{generated/,.cache/}"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./src/{,generated}/",
+     "./src/App.tsx"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/**/*.tsx",
+     "!./**/{generated/,.cache/}"
+    ],
+    "files": [
+     "web/src/App.test.tsx",
+     "web/src/App.tsx",
+     "web/src/_draft.tsx",
+     "web/src/generated/deep/more.tsx",
+     "web/src/generated/icons.tsx",
+     "web/src/lib/Card.stories.tsx",
+     "web/src/mynode_modules/a.tsx"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
      "./src/**/*.svelte",
      "!./src/routes/(app)"
     ],
@@ -932,6 +977,49 @@
    {
     "dir": "web",
     "content": [
+     "./src/*/(app)/*.svelte"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/(s)/*.svelte"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/(s)/*.svelte",
+     "./src/routes/*.svelte"
+    ],
+    "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/(s)/*.svelte",
+     "./src/*/*/*.vue"
+    ],
+    "files": [
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/*/(s)/*.svelte",
+     "./src/l*/**/*.vue"
+    ],
+    "files": [
+     "web/src/lib/Card.vue",
+     "web/src/routes/s/+page.svelte"
+    ]
+   },
+   {
+    "dir": "web",
+    "content": [
      "./src/routes/[slug]/**/*.svelte"
     ],
     "files": [
@@ -1180,6 +1268,15 @@
      "./src/**/{,lib}"
     ],
     "files": []
+   },
+   {
+    "dir": "web",
+    "content": [
+     "./src/{App.tsx/,*.jsx/,lib/}"
+    ],
+    "files": [
+     "web/src/App.tsx"
+    ]
    },
    {
     "dir": "web",
